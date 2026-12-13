@@ -330,6 +330,12 @@ on their own, movePoints and a triangle-fan vertex fill, plus points prepared / 
 Options: `--frames N`, `--bodies a,b`, `--food a,b`, `--engine wasm|js|both` (the WasmQuadTree index
 or the JS PointQuadTree fallback), `--src file` / `--qt file` (another ogario.v4.js / wasm_quadtree.js in one
 file, e.g. an older version: [bench README](../bench/README.md#comparing-with-an-older-version-the-virtual-monolith-paths)), `--json`. Without `--bench` it runs a quick self-check.
+`--equal --src file [--qt file] [--frames N]` checks a change meant to keep the physics' output: the same seeded
+scenes (with zoom changes) run frame by frame through the working copy and the other version, with both
+collision indexes, and every perimeter value must be the same double after every frame (default 300 frames
+per scene). Math.random is one seeded generator on both sides; the jelly jitter (mulberry32 since #233
+DLM-06, `window._lmJellyRnd`) seeds itself from it, so an older version that drew the jitter from
+Math.random differs from the first frame.
 glbatch.js takes its jelly points from it.
 
 ## Dense-world acceptance benchmark (whole client)

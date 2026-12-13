@@ -217,6 +217,19 @@
                     len - 1
                 ];
 
+            /* The jitter of the wave: uniform in [0, 1) like Math.random() and as random, from
+             * mulberry32 computed here. Math.random() returned every number in a new heap
+             * object (one per point every frame, up to some 17 MB/s in a dense scene, #233
+             * DLM-06). The state is the window's (_lmJellyRnd), seeded once from Math.random(),
+             * so a test that sets Math.random and empties it replays the same jitter. */
+            var rndState: Int32Array | undefined =
+                window._lmJellyRnd;
+            if (rndState === undefined) {
+                rndState = window._lmJellyRnd = new Int32Array(1);
+                rndState[0] = Math.random() * 4294967296 | 0;
+            }
+            var rnd = rndState[0];
+
             for (
                 var i = 0;
                 i < len;
@@ -235,10 +248,14 @@
                         ]
                         : originalFirstVelocity;
 
+                rnd = rnd + 0x6D2B79F5 | 0;
+                var rndT = Math.imul(rnd ^ rnd >>> 15, rnd | 1);
+                rndT ^= rndT + Math.imul(rndT ^ rndT >>> 7, rndT | 61);
+
                 var newVelocity =
                     (
                         currentOriginalVelocity +
-                        Math.random() -
+                        ((rndT ^ rndT >>> 14) >>> 0) / 4294967296 -
                         0.5
                     ) *
                     0.7;
@@ -266,6 +283,8 @@
                 previousOriginalVelocity =
                     currentOriginalVelocity;
             }
+
+            rndState[0] = rnd;
 
 
             /*

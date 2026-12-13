@@ -345,6 +345,9 @@ interface Window {
     /* cell-jelly.js: the outline tables by point count and the point pool */
     _lmJellyTrig?: Record<number, LmWorldJellyTrig>;
     _lmJellyPointPool?: LmJellyView[];
+    /* cell-jelly.js: the state of the jelly wave's jitter (mulberry32), seeded from Math.random() when
+     * absent: a test that sets Math.random empties it to replay the same jitter */
+    _lmJellyRnd?: Int32Array | undefined;
     /* leaderboard.js: the Legend Mod team nicks and their skins (app-skin-lookup.js) */
     teammatelegendmodnicks?: string[];
     _lmTeamSkins?: LmTeamSkins;

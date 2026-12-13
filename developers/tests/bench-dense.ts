@@ -20,6 +20,9 @@
  *     --src FILE      another copy of ogario.v4.js (for example an older version from git)
  *     --qt FILE       another copy of wasm_quadtree.js
  *     --json          also print the results as JSON
+ *   node developers/tests/bench-dense.js --equal --src OLD [--qt OLD_QT] [--frames N]
+ *                   the working copy's jelly frames equal another version's, value for value
+ *                   (default 300 frames per scene; see equalRuns)
  * Also used as a library by developers/tests/glbatch.js (require: nothing runs). */
 'use strict';
 import fs = require('fs');
@@ -289,7 +292,9 @@ function loadJelly(opts: { src?: string | null; qt?: string | null; physicsSeed?
         },
         /* 'wasm' uses the module when it loaded; 'js' hides it so the JS fallback runs. */
         setEngine: function (engine: string) { scope.setQT(engine === 'js' ? undefined : wasmRef); },
-        setRandomSeed: function (seed: number) { env.rng = makeRng(seed); }
+        /* the jelly wave's jitter state (window._lmJellyRnd) is emptied too: the next step seeds
+         * it from this Math.random */
+        setRandomSeed: function (seed: number) { env.rng = makeRng(seed); delete env.window['_lmJellyRnd']; }
     };
     return api;
 }
@@ -1649,9 +1654,58 @@ function jellyLodChecks(J: LoadedJelly, check: (n: string, c: boolean) => void):
     }
 }
 
+/* --equal: the working copy's jelly frames against another version's (--src and / or --qt), value for
+ * value. The same seeded scenes (Math.random replaced by one LCG on both sides, the jelly jitter state
+ * seeded from it) run frame by frame through both, with zoom changes (point counts grow and shrink, far
+ * out the cells rest), for the grid and the JS PointQuadTree index. After every frame every perimeter
+ * value (point count, maxPointRad, step centre, touching, x, y, rl, velocity of each point) must be the
+ * same double. For a change meant to keep the physics' output (#233 DLM-06). */
+function snapJelly(cells: readonly JellyCell[]): Float64Array {
+    const v: number[] = [];
+    for (const c of cells) {
+        if (c.isFood) continue;
+        const pts = c.points || [], vel = c.pointsVel || [], x = c as JellyCell & { _lmJellyCX?: number; _lmJellyCY?: number; _lmJellyTouching?: boolean };
+        v.push(pts.length, c.maxPointRad || 0, x._lmJellyCX ?? NaN, x._lmJellyCY ?? NaN, x._lmJellyTouching ? 1 : 0);
+        for (let i = 0; i < pts.length; i++) v.push(pts[i].x, pts[i].y, pts[i].rl ?? NaN, vel[i]);
+    }
+    return Float64Array.from(v);
+}
+async function equalRuns(src: string | null, qt: string | null, frames: number): Promise<number> {
+    let bad = 0, values = 0;
+    const scales = [0.35, 0.3, 0.42, 0.5, 0.33, 0.12];
+    for (const engine of ['wasm', 'js']) for (const [bodies, food, seed] of [[1000, 10000, 1], [500, 2000, 2], [100, 2000, 3], [150, 500, 4]]) {
+        const sides = [loadJelly({ src: src, qt: qt, physicsSeed: seed }), loadJelly({ physicsSeed: seed })].map((J) => ({ J: J, cells: [] as JellyCell[], scratch: [] as JellyCell[] }));
+        for (const s of sides) {
+            await s.J.initWasm(); s.J.setEngine(engine); s.J.setRandomSeed(seed * 31);
+            s.cells = makeScene(s.J, bodies, food, 4242 + seed);
+        }
+        let first = -1;
+        for (let f = 0; f < frames && first < 0; f++) {
+            const out = sides.map((s) => {
+                s.J.drawRender.scale = scales[((f / 25) | 0) % scales.length];
+                setCamera(s.J);
+                stepWorld(s.J, s.cells);
+                runFrame(s.J, s.scratch, false);
+                return snapJelly(s.cells);
+            });
+            values += out[1].length;
+            if (out[0].length !== out[1].length || out[0].some((x, i) => !Object.is(x, out[1][i]))) first = f;
+        }
+        console.log((first < 0 ? 'equal ' : 'DIFF  ') + engine + ' ' + bodies + ' bodies ' + food + ' food, ' + frames + ' frames' + (first >= 0 ? ': first difference at frame ' + first : ''));
+        if (first >= 0) bad++;
+    }
+    console.log(bad ? bad + ' scene(s) differ' : 'every frame equal (' + values + ' values compared)');
+    return bad;
+}
+
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const opt = (name: string, def: string | null): string | null => { const i = args.indexOf(name); return i >= 0 && i + 1 < args.length ? args[i + 1] : def; };
+    if (args.indexOf('--equal') >= 0) {
+        if (!opt('--src', null) && !opt('--qt', null)) { console.log('--equal needs --src and / or --qt (the other version)'); process.exit(2); }
+        const bad = await equalRuns(opt('--src', null), opt('--qt', null), parseInt(opt('--frames', '300') || '300', 10));
+        process.exit(bad ? 1 : 0);
+    }
     const J = loadJelly({ src: opt('--src', null), qt: opt('--qt', null) });
     const wasmOk = await J.initWasm();
     if (args.indexOf('--bench') < 0) {

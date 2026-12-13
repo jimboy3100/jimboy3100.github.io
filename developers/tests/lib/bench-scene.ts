@@ -1820,6 +1820,8 @@ interface BenchWindowRoot {
             dr = DR();
             gpuWaitMs = await frameHold(true);
             Math.random = makeRng(777);
+            /* the jelly jitter state seeds itself from this Math.random again */
+            delete window._lmJellyRnd;
             try {
                 l.cells.forEach(function (c: LmCell | null | undefined) { if (c && c.points) { c.points.length = 0; if (c.pointsVel) c.pointsVel.length = 0; } });
                 pixiFrames = denseFrames(dr, frames);

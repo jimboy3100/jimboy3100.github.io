@@ -2022,6 +2022,8 @@
             dr = DR();
             gpuWaitMs = await frameHold(true);
             Math.random = makeRng(777);
+            /* the jelly jitter state seeds itself from this Math.random again */
+            delete window._lmJellyRnd;
             try {
                 l.cells.forEach(function (c) { if (c && c.points) {
                     c.points.length = 0;

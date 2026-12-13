@@ -1031,6 +1031,8 @@
             /* the snapshot: fresh jelly points, a seeded Math.random, 12 frames (as capture()) */
             var s = 777;
             Math.random = function () { s = (Math.imul(s, 48271) % 2147483647 + 2147483647) % 2147483647; return (s - 1) / 2147483646; };
+            /* the jelly jitter state seeds itself from this Math.random again */
+            delete window._lmJellyRnd;
             L.cells.forEach(function (c) { if (c && c.points) {
                 c.points.length = 0;
                 if (c.pointsVel)
