@@ -1793,15 +1793,11 @@ function sourceTests(): void {
     const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);
     check('S7b owner 12-13: the stats written again after the quiet logout and login of a server join make a missing Daily Challenges entry again while the stats are open',
         mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf('(us.offsetWidth > 0 || us.offsetHeight > 0)', back) > mc);
-    /* owner request 2026-12-13: logged out, the profile panel shows only the Daily Challenges entry, made as the Profile tab opens */
-    const mp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-panels.ts'), 'utf8');
-    const tab = mp.indexOf("if ('menu-panel' === e && i.hasClass('profile-tab')) {"), made = mp.indexOf('window._lmLiveTrophiesProfile();', tab);
+    /* owner 2026-12-13 (later): the logged-out "only Daily Challenges" view of the Profile tab is removed; logged in or
+     * out the whole profile panel shows, as before it */
     const css = fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8').replace(/\r\n/g, '\n');
-    const out = '#helloContainer:not([data-logged-in="1"]) #profile ';
-    check('S7c logged out: the Profile tab makes the Daily Challenges entry; the panel hides all but it and keeps #user-stats open; logged in nothing is hidden',
-        tab > 0 && made > tab && made - tab < 600 &&
-        css.indexOf(out + '.agario-profile-panel:not(#exp-bar) > :not(:first-child),\n' + out + '.agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats),\n' + out + '#user-stats > :not(#lm-daily-challenges) {\n   display: none !important;') > 0 &&
-        css.indexOf(out + '#user-stats {\n   display: block !important;') > 0 && !/(?<!:not\()\[data-logged-in="1"\][^{]*\{[^}]*display:\s*none/.test(css));
+    check('S7c the Profile tab hides nothing by login state: no rule hides profile parts for a logged-out (or logged-in) player',
+        !/\[data-logged-in[^\]]*\][^{]*#profile[^{]*\{[^}]*display:\s*none/.test(css) && css.indexOf('#user-stats > :not(#lm-daily-challenges)') < 0);
     /* owner 12-13: logged in after a server join, the Profile tab showed only Daily Challenges: the quiet logout set
      * data-logged-in="0" and the saved-token re-login never set it back; the server-confirmed login (type 11) sets it */
     const pa = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-account.ts'), 'utf8');
