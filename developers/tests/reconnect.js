@@ -8693,6 +8693,74 @@ pending.push((async () => {
         check('agile alt relay failover (REL-03/04): no toast while both down, toast after alt opens, full communication on /team-ws, recovery waits for Delta opcode 0', noPrematureToast && stillNoToast && toastAfterOpen && fullOut && fullIn && stayedOnAltUntilOp0 && revertedCleanly, JSON.stringify({ noPrematureToast, stillNoToast, toastAfterOpen, toasts: p.toasts, fullOut, fullIn, stayedOnAltUntilOp0, revertedCleanly }));
     }
     {
+        /* Relay hunt: the Delta ids over Agile across reconnects, while dead (the life state dropped the 43, no 44).
+         * Teammate T: Delta 777, Agile 501. (a) Delta comes back from the full mode: the Agile socket stayed in its
+         * room, so Agile sends no new snapshot and T's 16 pair was dropped at the recovery; one snapshot request
+         * (4) brings it back (T's wave verified again, no legacy Delta peer left). (b) Our new Delta id reaches
+         * Agile (the full mode's 43 had cleared it); (c) so does it on a new Agile connection. */
+        const p = page(false), d0 = p.made[0];
+        const le16 = (n) => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
+        const le32 = (n) => Buffer.from(Uint32Array.of(n).buffer).toString('hex');
+        const pair16 = (agile, delta) => '10' + le16(agile) + '0802' + le16(delta) + '0802' + '0000';
+        const waveIn = (agile) => '2d' + le16(agile) + le16(agile) + '04' + le32(100) + le32(200);
+        const pos777 = '1e' + le32(777) + le32(1) + le32(2) + le32(300);
+        const waves = [];
+        p.relay.onmessage = (e) => {
+            if (new Uint8Array(e.data)[0] === 45)
+                waves.push(e.lmAltColorPid || 0);
+        };
+        /* the Delta id Agile holds for us: the last 43 (at 2) or 44 (at 1) sent on that socket, -1: none */
+        const aliasOn = (s) => {
+            const f = s.sent.map(hex).filter((h) => (h.indexOf('2b') === 0 && h.length === 12) || h.indexOf('2c') === 0).pop();
+            if (!f)
+                return -1;
+            const b = Buffer.from(f, 'hex');
+            return b[0] === 43 ? b.readUInt32LE(2) : b.readUInt32LE(1);
+        };
+        const legacy = () => p.relay.hasLegacyDeltaPeers();
+        p.open(d0);
+        p.recv(d0, '00' + le32(4242));
+        p.relay.send(new Uint8Array([43, 2]).buffer);
+        const a0 = p.made[1];
+        p.open(a0);
+        p.recv(a0, '00' + le32(9001));
+        p.recv(d0, pos777);
+        p.recv(a0, pair16(501, 777));
+        p.recv(a0, waveIn(501));
+        const verifiedBefore = waves.join() === '777' && !legacy();
+        p.relay.send(new Uint8Array([46, 1, 65]).buffer); /* a shop effect: the Agile socket is kept at the recovery */
+        p.relay.send(new Uint8Array([2]).buffer); /* death: the 43 is dropped */
+        d0.readyState = 3;
+        d0.onclose();
+        p.fire(5000);
+        const d1 = p.made.filter((m) => m.url.indexOf('chat.delt.io') > 0).pop();
+        const nA = a0.sent.length;
+        p.open(d1);
+        p.recv(d1, '00' + le32(4343));
+        const afterRecovery = a0.sent.slice(nA).map(hex);
+        const asked = afterRecovery.filter((h) => h === '04').length === 1;
+        const ownAliasRecovery = aliasOn(a0);
+        /* Agile's answer to 4 (T's pair before Delta's 30 of T), Delta's 30, then T's wave */
+        p.recv(a0, pair16(501, 777));
+        p.recv(d1, pos777);
+        waves.length = 0;
+        p.recv(a0, waveIn(501));
+        const verifiedAfter = waves.join() === '777' && !legacy();
+        p.recv(d1, '00' + le32(4343)); /* the same id again: no second request */
+        const onceOnly = a0.sent.slice(nA).map(hex).filter((h) => h === '04').length === 1;
+        /* (c) the Agile socket reconnects, still dead */
+        a0.readyState = 3;
+        a0.onclose();
+        p.fire(5000);
+        const a1 = p.made.filter((m) => m.url === 'wss://api.legendmod.ml/team-ws').pop();
+        p.open(a1);
+        p.recv(a1, '00' + le32(9002));
+        const ownAliasNewAgile = a1 !== a0 ? aliasOn(a1) : -2;
+        const deltaLegacyOnly = p.made.filter((m) => m.url.indexOf('chat.delt.io') > 0)
+            .every((m) => m.sent.every((f) => typeof f === 'number' || [4, 43, 44, 45, 46, 47, 48].indexOf(new Uint8Array(f)[0]) < 0));
+        check('relay hunt: Delta ids over Agile across reconnects while dead (a Delta recovery asks Agile once for the room snapshot, T verified again; our new Delta id reaches Agile after the recovery and on a new Agile connection; nothing new to Delta)', verifiedBefore && asked && verifiedAfter && onceOnly && ownAliasRecovery === 4343 && ownAliasNewAgile === 4343 && deltaLegacyOnly, JSON.stringify({ verifiedBefore, asked, afterRecovery, waves, legacy: legacy(), onceOnly, ownAliasRecovery, ownAliasNewAgile, deltaLegacyOnly }));
+    }
+    {
         /* 3. Test A (REL-01, REL-03, REL-05): established Delta disconnects BEFORE Rust has opened */
         const p = page(false), s0 = p.made[0];
         p.open(s0);

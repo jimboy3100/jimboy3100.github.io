@@ -530,6 +530,27 @@ if (!window.recovery) {
             if (dp)
                 alt._lmAliasSentPid = dp >>> 0;
         }
+        /* our Delta id (the alias of 43/44) on this Agile connection, once per id. It went only inside a
+         * stored 43 or 44: after the life state dropped the 43 (dead, spectating) and with no 44, a new Agile
+         * connection or a Delta that came back from the full mode left Agile without it (the full mode's
+         * 43/44 cleared it) until the next spawn, and teammates saw this player unverified. Extras mode,
+         * the room registration sent on this connection, the Delta id known; the stored 44 when there is one
+         * (an empty pSkin would clear it), else the alias packet sendAltExtPos30 sends */
+        function announceAltAlias(alt) {
+            if (_lmClosed || self._lmClosed || self._lmAltFullMode || altIdx < 0 || typeof alt !== 'object' || alt === null ||
+                alt !== self.sockets[altIdx] || alt.readyState !== 1 || !alt._lmOpened || roomSeq <= 0 || altRoomReadySeq !== roomSeq)
+                return;
+            var head = self.sockets[0];
+            var deltaPid = typeof head === 'object' && head !== null && head.isOpened() && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0;
+            if (!deltaPid || alt._lmAliasSentPid === deltaPid)
+                return;
+            var pkt = altRoomBufs[44] ? altOp44Packet(altRoomBufs[44]) : buildAltAliasPacket(deltaPid);
+            try {
+                alt.send(pkt);
+                markAltAliasSent(alt, pkt);
+            }
+            catch (e) { }
+        }
         function sendAltExtPos30(data) {
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]')
                 return false;
@@ -803,6 +824,7 @@ if (!window.recovery) {
             }
             if (sentAll && seqSnap > 0 && seqSnap === roomSeq && hasRoomRegBuf()) {
                 altRoomReadySeq = seqSnap;
+                announceAltAlias(so);
                 if (altSpfxBuf)
                     flushAltSpfx(so);
                 emitVoiceReady(so);
@@ -1223,6 +1245,20 @@ if (!window.recovery) {
                                             altIdx = -1;
                                         }
                                     }
+                                }
+                                /* the Agile socket stays in its room: Agile sends no new room snapshot, and the
+                                 * Delta ids of its teammates (their 16 pairs) were dropped above and came in full
+                                 * mode without one. Without them their waves, effects, commands and extra units
+                                 * stayed unverified and every invite and picture also went over Delta until each
+                                 * teammate's next 43/44. One snapshot request (4, as at the full activation) */
+                                if (altIdx >= 0) {
+                                    var keptAlt = self.sockets[altIdx];
+                                    announceAltAlias(keptAlt);
+                                    if (wasAltFull && isCurrentReadyAlt(keptAlt))
+                                        try {
+                                            keptAlt.send(new Uint8Array([4]).buffer);
+                                        }
+                                        catch (e) { }
                                 }
                             }
                             if (typeof self.settedOnmsg === 'function') {
@@ -1955,8 +1991,10 @@ if (!window.recovery) {
                 if (altIdx >= 0 && s === self.sockets[altIdx] && altSpfxDirty && altSpfxBuf && isCurrentReadyAlt(s)) {
                     flushAltSpfx(s);
                 }
-                if (altIdx >= 0 && s === self.sockets[altIdx])
+                if (altIdx >= 0 && s === self.sockets[altIdx]) {
+                    announceAltAlias(s);
                     emitVoiceReady(s);
+                }
             });
         }.bind(this);
         var display = function (p, m) {
