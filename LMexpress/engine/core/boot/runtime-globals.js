@@ -817,9 +817,13 @@ function _lmPrivateGameMode(val) {
 /* delt.io's game servers take only Delta's own client protocol: since Delta's server commit 92df5473
  * (2026-11-27, kept by 03beceed on 2026-12-01: NodeServer.ts disable_protocol of its Legacy, Senpa and
  * Imsolo protocols) the 254 / 255 hello Legend Mod sends is closed as 'Invalid protocol'. Its list
- * entries stay, disabled and marked unavailable (a saved pick of one starts on 5001); a direct link or
- * the Join box still tries the address. false: the entries are enabled again. */
+ * entries are not shown (owner 2026-12-13; a saved pick of one starts on 5001); a direct link or
+ * the Join box still tries the address. false: the entries are shown again. */
 var LM_DELTIO_LIST_UNAVAILABLE = true;
+/* The ImSolo entries (6-10) are not shown either (owner 2026-12-13; a saved pick of one starts on 5001).
+ * Their change handling below stays as on 2026-12-11 (6618586cc); a direct link or the Join box still
+ * plays an ImSolo address. false: the entries are shown again. */
+var LM_IMSOLO_LIST_HIDDEN = true;
 /* Raga.pw (LMexpress/protocols/Raga.md): the skins of its config (one request, kept for the page;
  * after a failed one the next use asks again, at most every 30 s), asked only by a Raga connection's
  * world update (lmRagaSkinUrl): nothing on a gameplay path waits for it, a skin id not known yet stays
@@ -1001,13 +1005,14 @@ function deleteGamemode(temp, restoreLast) {
     $('#gamemode').empty();
     /* Raga.pw, Sigmally, Senpa.io and Gota.io are not in this list and nothing here asks for theirs (#231) */
     $.each(privateModOptions, /** @param {number} _i @param {{ text: string, value: number, disabled?: boolean }} el */ function (_i, el) {
-        var _lmDtOff = LM_DELTIO_LIST_UNAVAILABLE && el.value >= 10020 && el.value <= 10028;
+        if (LM_DELTIO_LIST_UNAVAILABLE && el.value >= 10020 && el.value <= 10028)
+            return;
+        if (LM_IMSOLO_LIST_HIDDEN && el.value >= 6 && el.value <= 10)
+            return;
         /* the number becomes the option's value text */
-        var opt = new Option(_lmDtOff ? lmT('game2.privateListUnavailable', [el.text]) : el.text, /** @type {string} */ /** @type {unknown} */ ((el.value)));
-        if (el.disabled || _lmDtOff)
+        var opt = new Option(el.text, /** @type {string} */ /** @type {unknown} */ ((el.value)));
+        if (el.disabled)
             opt.disabled = true;
-        if (_lmDtOff)
-            opt.title = lmT('game2.deltioLegacyClosed');
         $('#gamemode').append(opt);
     });
     /* the saved server must still be in the list and enabled, otherwise 5001 as before */

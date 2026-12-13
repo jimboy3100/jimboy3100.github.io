@@ -3907,16 +3907,23 @@ pending.push((async () => {
             + aj + '\nwindow.deleteGamemode = deleteGamemode;', ctx);
         return { ctx, dom, connects, timers, LMo, fetched };
     };
-    const a = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');
+    /* a listed entry (delt.io and ImSolo are not shown since 2026-12-13): NA-Garix Teams */
+    const a = run('https://www.legendmod.ml/play.html?sip=wss://teams.garix.io&r=Private&m=9003');
     a.ctx.joinSIPonstart!();
     a.timers.splice(0).forEach((f) => f());
     check('EN-1: a ?sip= private-server link stays on its server (deleteGamemode\'s 100 ms timer does not connect Expanding Land FFA after the join)',
-        a.connects.length === 1 && a.connects[0] === 'wss://party.delt.io', JSON.stringify(a.connects));
-    check('EN-1: ...and the Private list shows the link\'s mode (m=10020)', a.dom.gm === '10020', a.dom.gm);
-    check('EN-5: ...and plays the mode the Private list gives that entry (10020, party.delt.io: :party, not the raw m= number)', a.LMo.gameMode === ':party', a.LMo.gameMode);
+        a.connects.length === 1 && a.connects[0] === 'wss://teams.garix.io', JSON.stringify(a.connects));
+    check('EN-1: ...and the Private list shows the link\'s mode (m=9003)', a.dom.gm === '9003', a.dom.gm);
+    check('EN-5: ...and plays the mode the Private list gives that entry (9003, teams.garix.io: :teams, not the raw m= number)', a.LMo.gameMode === ':teams', a.LMo.gameMode);
     /* R12-1: no change event and the timer skips, so the room window (Private room 5003, closed without
      * joining) needs the link's entry to put the list back to */
-    check('R12-1: ...and the room window has the link\'s entry to restore (_lmPrivGmPrev = 10020)', a.ctx._lmPrivGmPrev === '10020', String(a.ctx._lmPrivGmPrev));
+    check('R12-1: ...and the room window has the link\'s entry to restore (_lmPrivGmPrev = 9003)', a.ctx._lmPrivGmPrev === '9003', String(a.ctx._lmPrivGmPrev));
+    /* a link to a server whose entry is not shown (delt.io) still joins its address and leaves the list alone */
+    const a2 = run('https://www.legendmod.ml/play.html?sip=wss://party.delt.io&r=Private&m=10020');
+    a2.ctx.joinSIPonstart!();
+    a2.timers.splice(0).forEach((f) => f());
+    check('EN-1: ...a ?sip= link to a delt.io server (not shown in the list) still joins its address only',
+        a2.connects.length === 1 && a2.connects[0] === 'wss://party.delt.io', JSON.stringify(a2.connects));
     /* nothing connected within the 100 ms: the timer still selects and connects Expanding Land FFA as before */
     const b = run('https://www.legendmod.ml/play.html');
     b.dom.region = 'Private';
@@ -3944,13 +3951,12 @@ pending.push((async () => {
         return !!opt && opt.text === text && !opt.disabled && b.connects.length === 1 && b.connects[0] === url && b.LMo.gameMode === mode;
     });
     check('#231: the six Garix entries are listed with Delta\'s names and each connects its own address (Teams plays :teams)', garixSeen.every(Boolean), JSON.stringify(garixSeen));
-    check('#231: ImSolo (6-10), Expanding Land (5001, 5002) and the private room (5003) stay in the list',
-        ['5001', '5002', '5003', '6', '7', '8', '9', '10'].every((v) => values.indexOf(v) >= 0), JSON.stringify(values));
-    /* #231: delt.io takes only Delta's own protocol now (its legacy hello is refused): its nine entries stay,
-     * disabled and marked unavailable, so none is picked or restored */
-    const dt = b.dom.opts.filter((o) => Number(o.value) >= 10020 && Number(o.value) <= 10028) as Array<{ text: string; value: string; disabled?: boolean; title?: string }>;
-    check('#231: the nine delt.io entries stay, disabled and marked unavailable with the reason',
-        dt.length === 9 && dt.every((o) => o.disabled === true && o.text === 'game2.privateListUnavailable' && o.title === 'game2.deltioLegacyClosed'), JSON.stringify(dt));
+    check('#231: Expanding Land (5001, 5002) and the private room (5003) stay in the list; ImSolo (6-10) is not shown (owner 2026-12-13)',
+        ['5001', '5002', '5003'].every((v) => values.indexOf(v) >= 0) && !['6', '7', '8', '9', '10'].some((v) => values.indexOf(v) >= 0), JSON.stringify(values));
+    /* #231: delt.io takes only Delta's own protocol now (its legacy hello is refused): its nine entries are
+     * not shown (owner 2026-12-13), so none is picked or restored */
+    const dt = b.dom.opts.filter((o) => Number(o.value) >= 10020 && Number(o.value) <= 10028 || /delta/i.test(o.text));
+    check('#231: the Private list shows no delt.io entry', dt.length === 0, JSON.stringify(dt));
     /* #231: a saved pick that is no longer offered (a Raga.pw mode 11003, a disabled delt.io entry) starts on
      * 5001; a saved Garix pick is restored */
     const saved = (v: string): string => {
@@ -3960,9 +3966,9 @@ pending.push((async () => {
         (s.ctx['deleteGamemode'] as (t?: boolean, r?: boolean) => void)(true, true);
         return s.connects.join() + ' ' + s.dom.gm + ' ' + s.fetched.length;
     };
-    const rRaga = saved('11003'), rDelt = saved('10022'), rGarix = saved('9004');
-    check('#231: a saved Raga.pw or delt.io pick falls back to Expanding Land FFA (5001); a saved Garix pick is restored; nothing is asked for',
-        rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rGarix]));
+    const rRaga = saved('11003'), rDelt = saved('10022'), rImsolo = saved('7'), rGarix = saved('9004');
+    check('#231: a saved Raga.pw, delt.io or ImSolo pick falls back to Expanding Land FFA (5001); a saved Garix pick is restored; nothing is asked for',
+        rRaga === 'wss://ffa.legendmod.ml:8080 5001 0' && rDelt === 'wss://ffa.legendmod.ml:8080 5001 0' && rImsolo === 'wss://ffa.legendmod.ml:8080 5001 0' && rGarix === 'wss://mega.garix.io 9004 0', JSON.stringify([rRaga, rDelt, rImsolo, rGarix]));
     /* #229 F12: a player's pick in the Private list runs two change handlers, the list's own (bound on
      * #gamemode by deleteGamemode) and then the page's delegated one (app-ui-bindings.js setUI). The
      * delegated one wrote the raw entry ('9003') over the list's ':teams', and setParty (Play, join,
