@@ -138,9 +138,11 @@
     if (dup.length)
         fail.push('options built twice: ' + dup.slice(0, 5).join(', '));
     // options in their section, and every heading has a text
-    const place = { showDevConsole: 'statsGroup', hudMergeSound: 'mergeGroup', mergeRings: 'mergeGroup', virusSound: 'soundsGroup',
-        reducedMotion: 'expandingLandGroup', showStatsWorldSize: 'expandingLandGroup', showStatsDecayInfo: 'expandingLandGroup',
-        showStatsServerHz: 'expandingLandGroup',
+    // #226: the rows moved into their category's section (settingsAutoSync to Configuration ... showDevConsole to Extras)
+    const place = { showDevConsole: 'extrasGroup', hudMergeSound: 'mergeGroup', mergeRings: 'mergeGroup', mergeTimer: 'mergeGroup', virusSound: 'soundsGroup',
+        reducedMotion: 'accessibilityGroup', showStatsWorldSize: 'expandingLandGroup', showStatsDecayInfo: 'expandingLandGroup',
+        showStatsServerHz: 'expandingLandGroup', settingsAutoSync: 'profiles', mobileVibration: 'vibrationGroup', notificationCentre: 'notifyGroup',
+        clanTrophyReports: 'clanGroup', autobrewing: 'macroGroup', potionsDrinker: 'macroGroup',
         'profileNumber-slider': 'profiles', showCellShadows: 'transparencyGroup' };
     Object.keys(place).forEach((id) => {
         const el = document.getElementById(id);
@@ -311,6 +313,14 @@
                 await wait(250);
                 if (activeTab() !== tab)
                     fail.push('#217 the ' + tab + ' hint opened ' + activeTab());
+                /* #226: a Theme hint opens the Theme part that holds its slider, not only the Theme tab */
+                if (tab === '#theme') {
+                    const sl = document.getElementById(String(go.attr('data-hk-id')) + '-slider'), part = sl ? $(sl).closest('#theme .submenu-panel').attr('id') : '';
+                    const subOn = $('#theme > .submenu-tabs li.active a').attr('href') || '';
+                    if (!part || subOn !== '#' + part || $('#' + part).css('display') === 'none')
+                        fail.push('#226 the Theme hint opened part ' + subOn + ', its slider is in #' + part);
+                    $('#theme > .submenu-tabs a[href="#theme-main"]').first().trigger('click');
+                }
             }
             toSettings();
             await wait(100);
@@ -364,6 +374,140 @@
     }
     catch (e) {
         fail.push('#217 probe: ' + e);
+    }
+    // #226 six categories as the Theme tab's: one shown at a time (also clicked fast), each section in one, a search in all of
+    // them (clearing it gives the category back, a category click clears it), a jump to a row of another category, the widgets
+    // made once, Theme and Hotkeys unchanged; the desktop and phone screenshots of the run (<outDir>/settings226-*.png)
+    try {
+        const w8 = (ms) => new Promise((r) => { setTimeout(r, ms); });
+        const shot = (name) => new Promise((res) => {
+            if (typeof window.__lmInput !== 'function') {
+                res();
+                return;
+            }
+            const t = setTimeout(res, 8000);
+            window.__lmInputDone = () => { clearTimeout(t); window.__lmInputDone = null; res(); };
+            window.__lmInput(JSON.stringify({ id: 's226', type: 'shot', name: 'settings226-' + (window.isMobile === true ? 'phone' : 'desktop') + '-' + name }));
+        });
+        const app = application, catOf = app._lmSettingsCatOf, setCat = app._lmSettingsCategory;
+        const links = $('#og-settings > .lm-set-cats a[data-lm-cat]'), inp = $('#lm-settings-search');
+        const ids = links.map(function () { return this.getAttribute('data-lm-cat'); }).get().join();
+        const r226 = { ids };
+        if (ids !== 'gameplay,graphics,hud,chat,multibox,general' || !catOf || !setCat)
+            fail.push('#226 categories: ' + ids);
+        else {
+            const tabWas = $('.menu-tabs > li.active > a').attr('href') || '#main-panel';
+            $('.menu-tabs a[href="#og-settings"]').first().trigger('click');
+            await w8(200);
+            links.each(function () { if (!(this.getAttribute('aria-label') || '').trim() || !(this.getAttribute('title') || this.getAttribute('data-original-title') || '').trim())
+                fail.push('#226 category ' + this.getAttribute('data-lm-cat') + ' has no name'); });
+            const secs = () => $('#og-options > .options-box').get();
+            const shownCats = () => secs().filter((s) => getComputedStyle(s).display !== 'none').map((s) => catOf(s));
+            const activeCat = () => $('#og-settings > .lm-set-cats li.active a').map(function () { return this.getAttribute('data-lm-cat'); }).get().join();
+            inp.val('').trigger('input');
+            await w8(200);
+            r226['default'] = activeCat();
+            const seen = {};
+            for (const c of ['gameplay', 'graphics', 'hud', 'chat', 'multibox', 'general']) {
+                links.filter('[data-lm-cat="' + c + '"]').first().trigger('click');
+                await w8(120);
+                const sc = shownCats();
+                if (activeCat() !== c || !sc.length || sc.some((x) => x !== c))
+                    fail.push('#226 category ' + c + ' shows ' + sc.join('/') + ' (active ' + activeCat() + ')');
+                secs().forEach((s) => { if (getComputedStyle(s).display !== 'none')
+                    seen[s.className] = (seen[s.className] || 0) + 1; });
+                /* the switches of the shown sections made (once), none of a hidden one */
+                if ($('#og-options > .options-box').filter(function () { return getComputedStyle(this).display !== 'none'; }).find('[data-lm-lazy]').length)
+                    fail.push('#226 ' + c + ': a shown switch or slider not made');
+                if (c === 'gameplay' || c === 'general')
+                    await shot(c);
+            }
+            const unseen = secs().filter((s) => seen[s.className] !== 1).map((s) => s.className);
+            if (unseen.length)
+                fail.push('#226 sections not shown in exactly one category: ' + unseen.join(' / '));
+            let doubled = 0;
+            $('#og-options input.js-switch').each(function () { if ($(this).siblings('.switchery').length > 1)
+                doubled++; });
+            if (doubled)
+                fail.push('#226 ' + doubled + ' switch(es) made twice');
+            /* rapid switching: only the last category stays; the Theme tab keeps one part */
+            ['hud', 'general', 'chat', 'graphics', 'multibox', 'gameplay'].forEach((c) => { links.filter('[data-lm-cat="' + c + '"]').first().trigger('click'); });
+            await w8(150);
+            if (shownCats().some((x) => x !== 'gameplay') || activeCat() !== 'gameplay')
+                fail.push('#226 fast switching left ' + shownCats().join('/'));
+            /* the search looks in every category: a Graphics row while Gameplay is chosen; clearing gives Gameplay back */
+            const gridLab = $.trim($('#showGrid').closest('label').text());
+            inp.val(gridLab).trigger('input');
+            await w8(300);
+            if (!$('#showGrid').closest('label').is(':visible'))
+                fail.push('#226 the search does not find ' + gridLab + ' in another category');
+            if (activeCat() !== 'gameplay')
+                fail.push('#226 a search changed the category');
+            await shot('search');
+            inp.val('').trigger('input');
+            await w8(300);
+            if (shownCats().some((x) => x !== 'gameplay') || !shownCats().length)
+                fail.push('#226 clearing the search shows ' + shownCats().join('/'));
+            /* a category clicked during a search: the search is cleared, the category opens */
+            inp.val(gridLab).trigger('input');
+            await w8(300);
+            links.filter('[data-lm-cat="hud"]').first().trigger('click');
+            await w8(150);
+            if (String(inp.val()) !== '' || shownCats().some((x) => x !== 'hud'))
+                fail.push('#226 a category click during a search: query ' + inp.val() + ', shows ' + shownCats().join('/'));
+            /* a jump to a row of another category (Gameplay > Team and clan from HUD) chooses its category and shows it */
+            const jump = window.LMSmallTools && typeof window.LMSmallTools['jump'] === 'function' ? window.LMSmallTools['jump'] : null;
+            if (jump)
+                jump('clanTrophyReports');
+            else
+                app._lmSettingsReveal('clanTrophyReports');
+            await w8(500);
+            r226['jump'] = (jump ? 'jump ' : 'reveal ') + activeCat();
+            if (activeCat() !== 'gameplay' || !$('#clanTrophyReports').closest('label').is(':visible'))
+                fail.push('#226 the jump to clanTrophyReports: ' + r226['jump']);
+            /* a jump while a search hides the row: the search is cleared */
+            inp.val(gridLab).trigger('input');
+            await w8(300);
+            app._lmSettingsReveal('showDevConsole');
+            await w8(150);
+            if (String(inp.val()) !== '' || activeCat() !== 'general' || !$('#showDevConsole').closest('label').is(':visible'))
+                fail.push('#226 a jump under a search: ' + activeCat() + ' ' + inp.val());
+            /* a phone: Mobile / Touch only in Multibox & Touch; a row its device hides stays hidden under a search */
+            const sp = document.getElementById('lm-sp');
+            if (sp) {
+                links.filter('[data-lm-cat="gameplay"]').first().trigger('click');
+                await w8(120);
+                const onGameplay = getComputedStyle(sp).display !== 'none';
+                links.filter('[data-lm-cat="multibox"]').first().trigger('click');
+                await w8(120);
+                if (onGameplay || getComputedStyle(sp).display === 'none')
+                    fail.push('#226 Mobile / Touch: on Gameplay ' + onGameplay + ', on Multibox & Touch ' + (getComputedStyle(sp).display !== 'none'));
+                await shot('multibox');
+                const hid = $(sp).children('label').filter(function () { return this.style.display === 'none'; }).first();
+                if (hid.length) {
+                    inp.val($.trim(hid.text())).trigger('input');
+                    await w8(300);
+                    if (getComputedStyle(hid[0]).display !== 'none')
+                        fail.push('#226 a row this device hides shows under a search');
+                    inp.val('').trigger('input');
+                    await w8(200);
+                }
+                r226['mobileSection'] = 'checked';
+            }
+            /* Theme and Hotkeys tabs unchanged: one Theme part at a time */
+            $('.menu-tabs a[href="#theme"]').first().trigger('click');
+            await w8(150);
+            const thParts = $('#theme > .submenu-panel').filter(function () { return getComputedStyle(this).display !== 'none'; }).length;
+            if (thParts !== 1)
+                fail.push('#226 Theme shows ' + thParts + ' parts');
+            links.filter('[data-lm-cat="gameplay"]').first().trigger('click');
+            $('.menu-tabs a[href="' + tabWas + '"]').first().trigger('click');
+            r226['shown'] = Object.keys(seen).length;
+        }
+        info['settings226'] = r226;
+    }
+    catch (e) {
+        fail.push('#226 probe: ' + e);
     }
     // #203 Show Shortcuts and Show Everything: Settings > HUD switches, on at defaults, the Tools buttons gone; off hides
     // the HUD boxes by one page class, the menu stays; on again gives each box back as its own setting left it

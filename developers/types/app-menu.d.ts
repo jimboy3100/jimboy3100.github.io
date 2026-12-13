@@ -76,6 +76,14 @@ interface LmApplication {
     _lmPresetUndoSync?: () => void;
     /* the starter setups of the presets row (setMenu): id -> its text keys and the values it sets */
     lmPresets?: Record<string, LmPreset>;
+    /* #226 the six categories of the Settings tab (setMenu): their sections by class; a section none names is in General */
+    _lmSettingsCats?: LmSettingsCategory[];
+    /* the category id of a section of #og-options ('general' for one no category names) */
+    _lmSettingsCatOf?: (sec: Element | null) => string;
+    /* a category tab: clears a typed search, shows the category at its top */
+    _lmSettingsCategory?: (cat: string) => void;
+    /* a jump to a setting: chooses its category (a search hiding its row is cleared); false when it is no Settings row */
+    _lmSettingsReveal?: (id: string) => boolean;
 
     /* ---- the player profiles ---- */
     profiling(): void;
@@ -222,6 +230,8 @@ interface LmApplication {
 
 /* a starter setup of the presets row (setMenu): its name and tip text keys, its English name, the
  * settings it sets and the text keys of those that have no menu label */
+/* #226 a category of the Settings tab: id, the text key of its name, its icon class, the classes of its sections */
+interface LmSettingsCategory { id: string; key: string; icon: string; groups: string[] }
 interface LmPreset { key: string; en: string; tip?: string; set: Record<string, boolean | number | string>; lbl?: Record<string, string> }
 
 /* defaultmapsettings read or written under a key the code has as a string (a key that is no

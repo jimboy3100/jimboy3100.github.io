@@ -120,7 +120,7 @@ Offered on `agario.ffa`. Only a day requiring it (January 6) loads `../../../cor
 (`LMClanFfa`, feature `trophyClanFfa`); `live-game.ts` starts it after the attachment and pushes a
 `clan` observation at the commit of a world update while the family is requested.
 
-- Opt-in: setting `clanTrophyReports` (default off; its switch is in Settings > Chat since the day is published, #223).
+- Opt-in: setting `clanTrophyReports` (default off; its switch is in Settings > Gameplay > Team and clan since the day is published, #223).
   Off, logged out (no Agar.io account: `loggedIn`, `agarioUID`), without a clan tag or a server token:
   the family is `incomplete` `unavailable` and nothing counts (fail closed).
 - Reports: P1's main connection only (Multibox units never report and never count as players), at

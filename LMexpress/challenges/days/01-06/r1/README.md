@@ -14,7 +14,7 @@ identity. The family, its builder rules and its canonical validation are specifi
 `../../../sdk/spec/evidence.md` ("clanFfa") and `../../../sdk/spec/observations.md` ("clan"); Legend
 Mod's source is `../../../core/clan-ffa.ts` (`../../../sdk/adapters/legend-mod/README.md` "Clan").
 
-- Opt-in (`clanTrophyReports`, off by default; its switch is in Settings > Chat), a logged-in
+- Opt-in (`clanTrophyReports`, off by default; its switch is in Settings > Gameplay > Team and clan), a logged-in
   Agar.io account, a clan tag and the official FFA server: otherwise the family is unavailable and
   nothing counts (fail closed).
 - One report per account about once a second, from the earning player's main connection only (no
@@ -70,7 +70,7 @@ through the Legend Mod adapter and the attachment P1-P4, the participants source
 
 Published as revision 1 with the January calendar (owner decisions of 2026-12-12: D1 option (a), D15
 automated certification; `../../../INVENTORY.md` "Certification"). The reports stay opt-in: the
-switch "Clan Warfare trophies: send my progress to my clan room" (Settings > Chat) is off by default.
+switch "Clan Warfare trophies: send my progress to my clan room" (Settings > Gameplay > Team and clan) is off by default.
 The steps that led there:
 
 1. Agile relay with command 16 (`server/lm-team-relay`): **deployed 2026-12-12** (`lm-team-relay.service`,

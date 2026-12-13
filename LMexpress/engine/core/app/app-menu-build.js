@@ -262,6 +262,84 @@
                     catch (e) { }
                     return s.toLowerCase();
                 };
+                /* #226: the Settings tab in six categories, as the Theme tab's six parts (its tab row, icons and
+                 * tooltips). One #og-options keeps every section (options-box) with its switches and handlers; each
+                 * section is in one category by its class (CATS), a section no category names is in General. The
+                 * category shows by one class on #og-options and one stylesheet rule per category (lm-ss-style), so a
+                 * section mounted later (Mobile / Touch, Voice) follows it with no second pass. Navigation only: kept
+                 * for this page, it changes no setting. A typed search looks in every category (the class is off
+                 * meanwhile); clearing it shows the chosen category again. */
+                var CATS = [
+                    { id: 'gameplay', key: 'settings.catGameplay', icon: 'ogicon-pacman', groups: ['zoomGroup', 'respGroup', 'helpersGroup', 'mergeGroup', 'clanGroup', 'lineSplitGroup', 'macroGroup'] },
+                    { id: 'graphics', key: 'settings.catGraphics', icon: 'ogicon-image', groups: ['animationGroup', 'namesGroup', 'massGroup', 'skinsGroup', 'foodGroup', 'transparencyGroup', 'gridGroup'] },
+                    { id: 'hud', key: 'settings.catHud', icon: 'ogicon-display', groups: ['hudGroup', 'boardGroup', 'miniMapGroup', 'statsGroup', 'expandingLandGroup'] },
+                    { id: 'chat', key: 'settings.catChatAudio', icon: 'ogicon-bubbles3', groups: ['chatGroup', 'notifyGroup', 'soundsGroup', 'voiceGroup'] },
+                    { id: 'multibox', key: 'settings.catMultiboxTouch', icon: 'ogicon-users', groups: ['multiBox', 'vibrationGroup', 'mobileTouchGroup'] },
+                    { id: 'general', key: 'settings.catGeneral', icon: 'ogicon-cogs', groups: ['accessibilityGroup', 'profiles', 'extrasGroup'] }
+                ];
+                application._lmSettingsCats = CATS;
+                /* the category shown with no search (the first one when the page opens) */
+                var cat = 'gameplay';
+                /** @param {Element | null} sec a section of #og-options @returns {string} its category */
+                var catOf = function (sec) {
+                    for (var ci = 0; sec && ci < CATS.length; ci++) {
+                        for (var gi = 0; gi < CATS[ci].groups.length; gi++)
+                            if (sec.classList.contains(CATS[ci].groups[gi]))
+                                return CATS[ci].id;
+                    }
+                    return 'general';
+                };
+                application._lmSettingsCatOf = catOf;
+                var nav = $('<ul class="submenu-tabs lm-set-cats" role="tablist"></ul>');
+                CATS.forEach(function (c) {
+                    var on = c.id === cat, t = lmT(c.key);
+                    $('<li></li>').toggleClass('active', on).append($('<a href="#og-options" data-toggle="tab-tooltip" role="tab"></a>').addClass(c.icon).toggleClass('active', on)
+                        .attr({ 'data-lm-cat': c.id, title: t, 'aria-label': t, 'aria-selected': String(on), 'data-i18n-title': c.key, 'data-i18n-aria-label': c.key })).appendTo(nav);
+                });
+                $('#og-settings > .submenu-panel').first().before(nav);
+                $('#og-options').addClass('lm-cat-' + cat);
+                /** @returns {HTMLElement | undefined} the Settings tab's scroll list */
+                var panelEl = function () { return $('#og-settings > .submenu-panel')[0]; };
+                /** @param {string} c @param {boolean} [keepQuery] a typed search stays (a jump to a row it shows) */
+                var setCat = function (c, keepQuery) {
+                    if (!CATS.some(function (x) { return x.id === c; }))
+                        c = 'general';
+                    cat = c;
+                    nav.find('a').each(/** @this {HTMLElement} */ function () {
+                        var on = this.getAttribute('data-lm-cat') === c;
+                        $(this).toggleClass('active', on).attr('aria-selected', String(on)).parent().toggleClass('active', on);
+                    });
+                    if (!keepQuery && norm(inp.val()).trim())
+                        inp.val('');
+                    if (timer !== null)
+                        clearTimeout(timer);
+                    timer = null;
+                    apply();
+                };
+                /* a category tab (the one .submenu-tabs click handler of app-ui-bindings.js calls it): a typed search
+                 * is cleared, the category opens at its top */
+                application._lmSettingsCategory = function (c) {
+                    setCat(c);
+                    var p = panelEl();
+                    if (p) {
+                        p.scrollTop = 0;
+                        try {
+                            $(p).perfectScrollbar('update');
+                        }
+                        catch (e) { }
+                    }
+                };
+                /* a jump to a setting (LMSmallTools.jump): its category is chosen; a search that hides its row is
+                 * cleared. false: not a row of the Settings tab */
+                application._lmSettingsReveal = function (id) {
+                    var o = document.getElementById('og-options');
+                    var el = document.getElementById(id) || document.getElementById(id + '-slider');
+                    if (!o || !el || !o.contains(el))
+                        return false;
+                    var hidden = !!norm(inp.val()).trim() && $(el).closest('.lm-ss-hide').length > 0;
+                    setCat(catOf($(el).closest('#og-options > .options-box')[0] || null), !hidden);
+                    return true;
+                };
                 /* the mouse buttons and gamepad are in the Hotkeys tab: a match there is listed
                  * under the box, and a click opens that tab at it (LMSmallTools.jump) */
                 var hkHint = $('<div id="lm-ss-hk" style="display:none;padding:4px 0 0;font-size:11px;line-height:1.9;"></div>');
@@ -314,8 +392,24 @@
                     e.preventDefault();
                     var id = this.getAttribute('data-hk-id');
                     var sl = document.getElementById(id + '-slider');
-                    if (sl && $(sl).closest('#theme').length)
+                    if (sl && $(sl).closest('#theme').length) {
+                        /* #226: the Theme tab at the part that holds the slider (HUD), at the slider */
                         $('.menu-tabs a[href="#theme"]').first().trigger('click');
+                        var sub = $(sl).closest('#theme .submenu-panel').attr('id');
+                        if (sub)
+                            $('#theme > .submenu-tabs a[href="#' + sub + '"]').first().trigger('click');
+                        var bx = $(sl).closest('.slider-box')[0];
+                        if (bx) {
+                            try {
+                                bx.scrollIntoView({ block: 'center' });
+                            }
+                            catch (eS) { }
+                        }
+                        try {
+                            $('#theme .submenu-panel').perfectScrollbar('update');
+                        }
+                        catch (eP) { }
+                    }
                     else if (window.LMSmallTools && typeof window.LMSmallTools['jump'] === 'function')
                         window.LMSmallTools['jump'](id);
                     else
@@ -325,6 +419,11 @@
                     var q = norm(inp.val()).trim();
                     var crossHits = hkMatches(q);
                     var shown = 0;
+                    /* #226: the chosen category while nothing is typed, every category while a search is */
+                    var optsEl = document.getElementById('og-options');
+                    if (optsEl)
+                        for (var ci = 0; ci < CATS.length; ci++)
+                            optsEl.classList.toggle('lm-cat-' + CATS[ci].id, !q && CATS[ci].id === cat);
                     $('#og-options > .options-box').each(/** @this {HTMLElement} */ function () {
                         var sec = $(this);
                         var items = sec.children().not('h5');
@@ -337,6 +436,9 @@
                         var headHit = norm(sec.children('h5').text()).indexOf(q) >= 0;
                         var any = false;
                         items.each(/** @this {HTMLElement} */ function () {
+                            /* #226: a row its device does not offer (hidden in its own style, Mobile / Touch) is no result */
+                            if (this.style.display === 'none')
+                                return;
                             /* the option's own text only: a dropdown's choices (e.g. every hotkey command) matched everything */
                             var hit = headHit;
                             if (!hit) {
@@ -354,6 +456,21 @@
                             shown++;
                     });
                     empty.toggle(shown === 0 && !!q && !crossHits);
+                    /* #226: the switches and sliders of the sections now shown, the first time (_lmPanelWidgets makes
+                     * only those on screen; the others wait), then the scroll bar measures the list */
+                    var p = panelEl();
+                    if (p) {
+                        if (p.getClientRects().length && typeof application._lmPanelWidgets === 'function') {
+                            try {
+                                application._lmPanelWidgets(p);
+                            }
+                            catch (eW) { }
+                        }
+                        try {
+                            $(p).perfectScrollbar('update');
+                        }
+                        catch (eP) { }
+                    }
                 };
                 inp.on('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
                 /* #217: a language change renames the rows (and the hints): a typed query is matched again against the
@@ -369,7 +486,17 @@
                 if (!document.getElementById('lm-ss-style')) {
                     var st = document.createElement('style');
                     st.id = 'lm-ss-style';
-                    st.textContent = '#og-options .lm-ss-hide{display:none!important}' +
+                    /* #226: per category, the sections of the others hidden (General: also every section no
+                     * category names) */
+                    var catCss = CATS.map(function (c) {
+                        if (c.id !== 'general')
+                            return '#og-options.lm-cat-' + c.id + '>.options-box' + c.groups.map(function (g) { return ':not(.' + g + ')'; }).join('') + '{display:none!important}';
+                        var others = [];
+                        CATS.forEach(function (o) { if (o.id !== 'general')
+                            o.groups.forEach(function (g) { others.push('#og-options.lm-cat-general>.options-box.' + g); }); });
+                        return others.join(',') + '{display:none!important}';
+                    }).join('');
+                    st.textContent = '#og-options .lm-ss-hide{display:none!important}' + catCss +
                         '.lm-settings-search-wrap #lm-settings-search{display:block;width:100%;max-width:none;box-sizing:border-box}';
                     document.head.appendChild(st);
                 }
@@ -631,7 +758,8 @@
             /* "Spawn special effects" is gone: its effect was taken out, and the switch only made every frame use the Canvas renderer */
             this.addOptions(["quickResp", "autoResp"], "respGroup");
             this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke", "fitLongNames"], "namesGroup");
-            this.addOptions(["showMass", "mergeTimer", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "potionsDrinker", "autobrewing", "hudRelativeMass"], "massGroup");
+            /* the merge timer is in Merging, the potions in Macros (#226) */
+            this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType", "settings.virMassType", [[0, 'settings.virMassOff'], [1, 'settings.virMassFull'], [2, 'settings.virMassShort'], [3, 'settings.virMassSimple']]);
             this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
@@ -639,7 +767,9 @@
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["noColors", "myCustomColor", "myTransparentSkin", "transparentSkins", "transparentCells", "transparentViruses", "virusGlow", 'cellContours', "cellStrokePlayer", "showCellShadows", "animatedRainbowColor"], "transparencyGroup");
             this.addOptions(["showGrid", "showBgSectors", "showCustomMapBg", "showMapBorders", "borderGlow", "rainbowMapBorders"], "gridGroup");
-            this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "voiceShowSpeaking", "showChatTranslation", "coloredNicks", "hidecountry", "agarToolTeam", "clanTrophyReports", "mentionNotify", "chatShowId"], "chatGroup");
+            this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "voiceShowSpeaking", "showChatTranslation", "coloredNicks", "hidecountry", "agarToolTeam", "mentionNotify", "chatShowId"], "chatGroup");
+            /* Notifications (#226): the notification centre (it was in HUD), in Chat & Audio */
+            this.addOptions(["notificationCentre"], "notifyGroup", "lmNotifTitle");
             //this.addOptions(["disableChat", "chatSounds", "chatEmoticons", "showChatImages", "showChatVideos", "showChatBox", "showChat", "showChatMyOwn", "showChatTranslation", "coloredNicks", "hidecountry"], "chatGroup"); // OLD: without universalChat
             /* Sounds: each sound's switch, file and volume, and the master volume, applied where each
              * sound plays (playSound through the mixer of LMexpress/modules/notifications.js, lmSoundVolume
@@ -662,7 +792,7 @@
                 ['camera', 'settings.audioListenerCamera'],
                 ['unit', 'settings.audioListenerUnit']
             ]);
-            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking", "mobileVibration"], "soundsGroup");
+            this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
             this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
@@ -678,14 +808,16 @@
              * so here and not in the Hotkeys window) */
             this.addOptionTo('.helpersGroup', 'stickyCell');
             /* Merging: sound and rings together, with what each needs from the server */
-            this.addOptions(["hudMergeSound", "mergeRings"], "mergeGroup");
+            this.addOptions(["hudMergeSound", "mergeRings", "mergeTimer"], "mergeGroup");
+            /* Team and clan (#226): the clan trophy reports (opt-in, it was in Chat), in Gameplay */
+            this.addOptions(["clanTrophyReports"], "clanGroup");
             /* The mouse buttons, sticky cells and gamepad support are in the Hotkeys window
              * (buildHotkeysControls): all input bindings live there, none in Settings. */
             //this.addOptions(["showTop5", "showTargeting", "showLbData", "centeredLb", "normalLb", "fpsAtTop", "tweenMaxEffect"], "hudGroup"),
             /* Show Shortcuts and Show Everything (#203): the Tools tab buttons before. Phones never show the
              * shortcut row (owner decision 2026-12-12), so they get no Show Shortcuts switch either. */
-            this.addOptions(["showShortcuts", "showEverything", "showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins", "notificationCentre", "settingsAutoSync"].filter(function (k) { return k !== "showShortcuts" || window.isMobile !== true; }), "hudGroup");
-            this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime", "showDevConsole"], "statsGroup");
+            this.addOptions(["showShortcuts", "showEverything", "showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins"].filter(function (k) { return k !== "showShortcuts" || window.isMobile !== true; }), "hudGroup");
+            this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime"], "statsGroup");
             this.addChoiceBox(".statsGroup", "timeHudTemplate", "settings.timeHudTemplate", [
                 ['', 'settings.timeFmtDefault'],
                 ['%H:%i:%s', 'settings.timeFmtClock'],
@@ -715,6 +847,9 @@
             this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['target', 'settings.mbInactiveTarget'], ['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
             /* spectators centred on each of your players where Full Map is refused (#137 gap 2) */
             this.addChoiceBox(".multiBox", "spectFollowViews", "settings.spectFollowViews", [[0, 'settings.spectFollowOff'], [1, 'settings.spectFollow1'], [4, 'settings.spectFollow4']]);
+            /* Vibration (#226): the gameplay switch (it was in Sounds), in Multibox & Touch on every device; the
+             * phone's own feedback choices stay in Mobile / Touch (LMmobile.js, touch devices only) */
+            this.addOptions(["mobileVibration"], "vibrationGroup");
             /* Line split section; its key is set in Hotkeys ("Line split"). */
             this.addOptions([], "lineSplitGroup");
             this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);
@@ -725,21 +860,26 @@
             _lmSplitHelp.innerHTML = _lmG1h('game1.set.lineSplitHelp');
             $(".lineSplitGroup").append(_lmSplitHelp);
             /* Expanding Land: options that do something only there. The world size, decay and
-             * server Hz parts of the stats line (still dimmed while the stats line is off), and
-             * Reduced motion (its death shake and particles, its entrance spin) */
-            this.addOptions(["showStatsWorldSize", "showStatsDecayInfo", "showStatsServerHz", "reducedMotion"], "expandingLandGroup");
-            /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged) */
-            this.addOptions([], "accessibilityGroup");
+             * server Hz parts of the stats line (still dimmed while the stats line is off) */
+            this.addOptions(["showStatsWorldSize", "showStatsDecayInfo", "showStatsServerHz"], "expandingLandGroup");
+            /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged).
+             * Reduced motion (#226, it was in Expanding Land): the same setting, read where it was (the death
+             * shake and particles, the Expanding Land entrance spin, the small tools' flash) */
+            this.addOptions(["reducedMotion"], "accessibilityGroup");
             this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
-            this.addOptions([], "macroGroup");
-            /* Configuration: keeps the 'profiles' class (the probes find the section by it) */
-            this.addOptions([], "profiles", "configGroup");
+            /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */
+            this.addOptions(["potionsDrinker", "autobrewing"], "macroGroup");
+            /* Configuration: keeps the 'profiles' class (the probes find the section by it); the cross-domain
+             * settings sync (#226, it was in HUD) and the presets row (built above, beside the search before) */
+            this.addOptions(["settingsAutoSync"], "profiles", "configGroup");
+            $('.lm-presets-row').first().appendTo($('#og-options > .options-box.profiles').first());
+            /* the developer console switch (#226, it was in Stats) is in Extras, beside Copy debug info */
             if (!this.protocolMode) {
-                this.addOptions(["blockPopups", "hideUserForms"], "extrasGroup");
+                this.addOptions(["blockPopups", "hideUserForms", "showDevConsole"], "extrasGroup");
             }
             else {
-                this.addOptions(["hideUserForms"], "extrasGroup");
+                this.addOptions(["hideUserForms", "showDevConsole"], "extrasGroup");
                 /* noSkins and noColors are LM's own checkboxes (created by addOptions with
                  * class js-switch): they already get a Switchery from the js-switch loop.
                  * Adding js-switch-vanilla to them caused a SECOND Switchery (duplicate toggle).

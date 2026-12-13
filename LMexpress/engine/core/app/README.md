@@ -23,7 +23,10 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - `app-menu.js`: the menu's settings: import, restore and live application (`importSettings`,
   `setSettings`), the skin preview. The rest of the menu, loaded right after it in this order (#80 E2,
   moved unchanged): `app-menu-controls.js` (the setting controls: `addOption` .. `setLang`),
-  `app-menu-build.js` (`setMenu`, the starter setups `lmPresets`), `app-ui-bindings.js` (`setUI`),
+  `app-menu-build.js` (`setMenu`, the starter setups `lmPresets`; the Settings tab's six categories, #226: one
+  `#og-options`, each section in one category by its class in `CATS`, a section no category names in General,
+  shown by one class on `#og-options` and its stylesheet rule; the search looks in every category;
+  `_lmSettingsCategory`, `_lmSettingsReveal` for jumps), `app-ui-bindings.js` (`setUI`),
   `app-menu-panels.js` (tabs, default settings, quality, canvas scale, stream mode, quick panels:
   `switchMenuTabs` .. `_lmQuickSwitchBR`) and `app-play-controls.js` (`setShowSkinsPanel`,
   `unlockButtons`, `setMainButtons`).

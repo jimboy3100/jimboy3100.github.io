@@ -20,6 +20,9 @@
             $(document).on("click", ".submenu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (this: HTMLElement, event: LmJqEvent) {
                 event.preventDefault();
                 if (defaultmapsettings.menuSounds && typeof app.playMenuSound === 'function') app.playMenuSound();
+                /* #226: a Settings category is a filter of the one list (#og-options), not a panel of its own */
+                var cat = this.getAttribute('data-lm-cat');
+                if (cat !== null) { if (typeof app._lmSettingsCategory === 'function') app._lmSettingsCategory(cat); return; }
                 app.switchMenuTabs($(this), "submenu-panel");
             });
             /* the three quick HUD buttons work as tabs (toggleQuickPanel); blur: no focus ring stays on a closed one */
@@ -624,6 +627,9 @@
             if (!list.length) { if (ro) ro.unobserve(root); return; }
             /* a sub-panel of root: shown (its own display; root is being shown) */
             var shown = new Map<Element, boolean>();
+            /* #226: a section of the Settings tab another category or the search hides, and a row the search
+             * hides, keep their widgets waiting (made when they show: the category or search, _lmSettingsCategory) */
+            var secShown = new Map<Element, boolean>();
             for (var i = 0; i < list.length; i++) {
                 var el = list[i], panel = el.closest('.submenu-panel');
                 if (panel && panel !== root) {
@@ -631,6 +637,13 @@
                     if (on === undefined) { on = getComputedStyle(panel).display !== 'none'; shown.set(panel, on); }
                     if (!on) continue;
                 }
+                var sec = el.closest('.options-box');
+                if (sec) {
+                    var sOn = secShown.get(sec);
+                    if (sOn === undefined) { sOn = getComputedStyle(sec).display !== 'none'; secShown.set(sec, sOn); }
+                    if (!sOn) continue;
+                }
+                if (el.closest('.lm-ss-hide')) continue;
                 var fn = make[el.getAttribute('data-lm-lazy') || ''];
                 el.removeAttribute('data-lm-lazy');
                 if (fn) try { fn(el); } catch (e) { }

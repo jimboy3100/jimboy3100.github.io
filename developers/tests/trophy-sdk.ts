@@ -2839,8 +2839,9 @@ async function clanFfaRuleTests(): Promise<void> {
         !day.requiredCapabilities.some(r => r.id === 'observe.party' || r.id === 'party.ownership'));
     const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] };
     const menu = read('LMexpress/engine/core/app/app-menu-build.ts'), settingsSrc = read('LMexpress/engine/core/settings/map-settings.ts');
-    check('JAN6 R26 published (revision 1 with the owner approval of 2026-12-12, revision 2 since the #223 reachability review R6-1; these tests keep revision 1) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Chat',
-        manifest.days.some(x => x.date === '01-06' && x.revision === 2) && /clanTrophyReports: false,/.test(settingsSrc) && /"agarToolTeam", "clanTrophyReports"/.test(menu));
+    check('JAN6 R26 published (revision 1 with the owner approval of 2026-12-12, revision 2 since the #223 reachability review R6-1; these tests keep revision 1) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Gameplay > Team and clan (#226; it was in Chat)',
+        manifest.days.some(x => x.date === '01-06' && x.revision === 2) && /clanTrophyReports: false,/.test(settingsSrc) && /this\.addOptions\(\["clanTrophyReports"\], "clanGroup"\);/.test(menu) &&
+        /id: 'gameplay'[^\n]*'clanGroup'/.test(menu) && !/"agarToolTeam", "clanTrophyReports"/.test(menu));
 }
 
 /* negotiation: the Legend Mod adapter of contract 1.4.0 offers the family; an adapter of 1.3.0 does not */

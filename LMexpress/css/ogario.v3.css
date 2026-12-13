@@ -903,7 +903,11 @@ input.hide-url::selection,input.stream-mode::selection{
 #og-settings.menu-panel,#hotkeys.menu-panel{
     padding-top:0 
 }
-#og-settings .submenu-panel,#hotkeys .submenu-panel{
+/* #226: the Settings tab has the Theme tab's category row: its list is as high as the Theme tab's (.submenu-panel) */
+#og-settings .submenu-panel{
+    display:block 
+}
+#hotkeys .submenu-panel{
     max-height:640px;
     display:block 
 }
@@ -1644,7 +1648,7 @@ input.hide-url::selection,input.stream-mode::selection{
     .submenu-panel{
         max-height:550px 
    }
-    #og-settings .submenu-panel,#hotkeys .submenu-panel{
+    #hotkeys .submenu-panel{
         max-height:590px 
    }
 }
@@ -1652,7 +1656,7 @@ input.hide-url::selection,input.stream-mode::selection{
     .submenu-panel{
         max-height:450px 
    }
-    #og-settings .submenu-panel,#hotkeys .submenu-panel{
+    #hotkeys .submenu-panel{
         max-height:490px 
    }
 }

@@ -1640,6 +1640,107 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     } finally {
         ctx['ResizeObserver'] = ro0; ctx['getComputedStyle'] = gcs0;
     }
+    /* #226: a section another Settings category hides (or the search) and a row the search hides keep their widgets
+     * waiting; shown later (the category, the search cleared) they are made, once */
+    {
+        const cAll: WEl[] = [];
+        const cmk = (name: string, parent: WEl | null, cls: string, display?: string): WEl => {
+            const e: WEl = {
+                name, parent, panel: cls === 'submenu-panel', display: display || 'block', attrs: {},
+                closest(s: string) {
+                    const want = s.replace(/^\./, '');
+                    for (let n: WEl | null = e; n; n = n.parent) if ((n as WEl & { cls: string }).cls === want) return n;
+                    return null;
+                },
+                setAttribute(k: string, v: string) { e.attrs[k] = v; },
+                getAttribute(k: string) { return k in e.attrs ? e.attrs[k] : null; },
+                removeAttribute(k: string) { delete e.attrs[k]; },
+                querySelectorAll() { return cAll.filter(n => 'data-lm-lazy' in n.attrs && inside(n, e)); },
+                querySelector(s: string) { return e.querySelectorAll(s)[0] || null; },
+                classList: { contains(c: string) { return c === cls; } }
+            };
+            (e as WEl & { cls: string }).cls = cls;
+            cAll.push(e);
+            return e;
+        };
+        const tab = cmk('tab', null, 'menu-panel'), list = cmk('list', tab, 'submenu-panel');
+        const gameplay = cmk('gameplay', list, 'options-box'), graphics = cmk('graphics', list, 'options-box', 'none');
+        const row = cmk('row', gameplay, 'label'), hitRow = cmk('hitRow', gameplay, 'label');
+        const w1 = cmk('w1', hitRow, 'input'), w2 = cmk('w2', row, 'input'), w3 = cmk('w3', graphics, 'input');
+        (row as WEl & { cls: string }).cls = 'lm-ss-hide';
+        const made: string[] = [];
+        const gcs0 = ctx['getComputedStyle'], ro0 = ctx['ResizeObserver'];
+        ctx['getComputedStyle'] = (e: WEl) => ({ display: e.display });
+        ctx['ResizeObserver'] = function (this: { observe(p: WEl): void; unobserve(p: WEl): void }) { this.observe = () => { }; this.unobserve = () => { }; };
+        try {
+            const LZ = vm.runInContext('({\n' + mainAst.through('_lmLazyWidgets', '_lmPanelWidgets') + '\n})', ctx) as { _lmLazyWidgets(els: WEl[], kind: string, make: (el: WEl) => void): void; _lmPanelWidgets(root: WEl): void };
+            LZ._lmLazyWidgets([w1, w2, w3], 'switch', (el) => { made.push(el.name); });
+            LZ._lmPanelWidgets(tab);
+            const first = J(made);
+            (row as WEl & { cls: string }).cls = 'label'; graphics.display = 'block';
+            LZ._lmPanelWidgets(list); LZ._lmPanelWidgets(list);
+            check('#226 lazy widgets: only the shown category and the rows a search shows are made; the others when they show, once',
+                first === J(['w1']) && J(made) === J(['w1', 'w2', 'w3']) && !('data-lm-lazy' in w3.attrs), J({ first, made }));
+        } finally { ctx['getComputedStyle'] = gcs0; ctx['ResizeObserver'] = ro0; }
+    }
+}
+
+// ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the
+// issue puts them, the category rules of the stylesheet, one tab handler (static: the builder's own source)
+{
+    const rd = (p: string) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+    /* the source without its line comments (old calls kept there as notes); the built script for the parts run here */
+    const mb = rd('LMexpress/engine/core/app/app-menu-build.ts').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+    const mbJs = rd('LMexpress/engine/core/app/app-menu-build.js');
+    const catsSrc = (/var CATS = (\[[\s\S]*?\n\s*\]);/.exec(mbJs) || [])[1] || '[]';
+    const cats = vm.runInNewContext('(' + catsSrc + ')') as { id: string; key: string; icon: string; groups: string[] }[];
+    /* the sections the builder makes (addOptions' second argument) and the two mounted later by their modules */
+    const built = Array.from(mb.matchAll(/this\.addOptions\((?:\[[^\]]*\]|\[\][^,]*|\[[\s\S]*?\]\.filter\([\s\S]*?\)), "(\w+)"/g)).map((m) => m[1]!);
+    const late = [['voiceGroup', 'LMexpress/modules/voice/voice-chat.ts', 'options-box voiceGroup'], ['mobileTouchGroup', 'LMmobile/LMmobile.ts', "'options-box mobileTouchGroup'"]]
+        .filter((l) => rd(l[1]!).indexOf(l[2]!) >= 0).map((l) => l[0]!);
+    const named = cats.flatMap((c) => c.groups);
+    const once = named.every((g) => named.filter((x) => x === g).length === 1);
+    const allNamed = built.concat(late).every((g) => named.indexOf(g) >= 0) && named.every((g) => built.indexOf(g) >= 0 || late.indexOf(g) >= 0);
+    check('#226 six categories (Gameplay, Graphics, HUD, Chat & Audio, Multibox & Touch, General) with existing icons; each section in exactly one, every built or late section named',
+        cats.map((c) => c.id).join() === 'gameplay,graphics,hud,chat,multibox,general' && once && allNamed && late.length === 2 &&
+        cats.every((c) => /^ogicon-[a-z0-9-]+$/.test(c.icon) && new RegExp('\\.' + c.icon + ':before').test(rd('LMexpress/css/ogicomoon.css').replace(/\s/g, ''))),
+        J({ cats: cats.map((c) => c.id), built, late, once, allNamed }));
+    /* every setting row of the builder once, with its section (addOptions lists, addOptionTo / addChoiceBox / addSliderBox / addInputBox) */
+    const rows: Record<string, string[]> = {};
+    const add = (k: string, g: string) => { (rows[k] = rows[k] || []).push(g); };
+    /* (Extras has two lists, agar.io's and the other servers': the second is the first without Block popups) */
+    const elseExtras = '} else {\n                this.addOptions(["hideUserForms", "showDevConsole"], "extrasGroup");';
+    const mbRows = mb.indexOf(elseExtras) > 0 && mb.indexOf('this.addOptions(["blockPopups", "hideUserForms", "showDevConsole"], "extrasGroup");') > 0 ? mb.replace(elseExtras, '} else {') : mb;
+    for (const m of mbRows.matchAll(/this\.addOptions\((\[[^\]]*\])[^,]*, "(\w+)"/g)) (vm.runInNewContext('(' + m[1]! + ')') as string[]).forEach((k) => { add(k, m[2]!); });
+    for (const m of mbRows.matchAll(/this\.add(?:OptionTo|ChoiceBox|SliderBox|InputBox)\(['"]\.(\w+)['"], ['"](\w+)['"]/g)) add(m[2]!, m[1]!);
+    const twice = Object.keys(rows).filter((k) => rows[k]!.length > 1);
+    const want: Record<string, string> = { settingsAutoSync: 'profiles', reducedMotion: 'accessibilityGroup', mobileVibration: 'vibrationGroup', notificationCentre: 'notifyGroup',
+        clanTrophyReports: 'clanGroup', autobrewing: 'macroGroup', potionsDrinker: 'macroGroup', mergeTimer: 'mergeGroup', showDevConsole: 'extrasGroup' };
+    const catOfGroup = (g: string) => (cats.find((c) => c.groups.indexOf(g) >= 0) || { id: '' }).id;
+    const wantCat: Record<string, string> = { settingsAutoSync: 'general', reducedMotion: 'general', mobileVibration: 'multibox', notificationCentre: 'chat',
+        clanTrophyReports: 'gameplay', autobrewing: 'gameplay', potionsDrinker: 'gameplay', mergeTimer: 'gameplay', showDevConsole: 'general' };
+    const misplaced = Object.keys(want).filter((k) => J(rows[k]) !== J([want[k]]) || catOfGroup(want[k]!) !== wantCat[k]);
+    check('#226 every setting row of the Settings builder once; the moved rows in their new section and category (not copied)',
+        Object.keys(rows).length > 150 && !twice.length && !misplaced.length && /\$\('\.lm-presets-row'\)\.first\(\)\.appendTo\(\$\('#og-options > \.options-box\.profiles'\)\.first\(\)\);/.test(mb),
+        J({ rows: Object.keys(rows).length, twice, misplaced: misplaced.map((k) => k + ':' + J(rows[k])) }));
+    /* the stylesheet rules: a category hides every section of the others; General also hides none it does not know */
+    const cssSrc = (/var catCss = (CATS\.map[\s\S]*?\n\s*\}\)\.join\(''\));/.exec(mbJs) || [])[1] || "''";
+    const css = String(vm.runInNewContext(cssSrc, { CATS: cats }));
+    const rules = css.split('}').filter(Boolean).map((r) => r.split('{')[0]!);
+    const hides = (cid: string, g: string) => {
+        const rule = rules.find((r) => r.indexOf('.lm-cat-' + cid + '>') >= 0) || '';
+        return cid === 'general' ? rule.split(',').indexOf('#og-options.lm-cat-general>.options-box.' + g) >= 0 : rule.indexOf(':not(.' + g + ')') < 0;
+    };
+    const cssOk = rules.length === 6 && cats.every((c) => named.concat(['someLateGroup']).every((g) => hides(c.id, g) === (catOfGroup(g) !== c.id && !(c.id === 'general' && g === 'someLateGroup'))));
+    /* one click handler: the .submenu-tabs handler of app-ui-bindings sends a category link to _lmSettingsCategory before switchMenuTabs */
+    const ub = rd('LMexpress/engine/core/app/app-ui-bindings.ts');
+    const oneHandler = /var cat = this\.getAttribute\('data-lm-cat'\);\s*if \(cat !== null\) \{ if \(typeof app\._lmSettingsCategory === 'function'\) app\._lmSettingsCategory\(cat\); return; \}\s*app\.switchMenuTabs\(\$\(this\), "submenu-panel"\);/.test(ub) &&
+        (mb.match(/lm-set-cats/g) || []).length === 1 && !/\.on\('click', '\.lm-set-cats|lm-set-cats[^\n]*\.on\(/.test(mb);
+    /* the jump to a setting chooses its category first (smalltools jumpSetting) and the Theme hint opens its Theme part */
+    const st = rd('LMexpress/modules/smalltools.ts');
+    const jumps = /app\._lmSettingsReveal\(id\);[\s\S]{0,400}tab\.click\(\);/.test(st) && /\$\('#theme > \.submenu-tabs a\[href="#' \+ sub \+ '"\]'\)\.first\(\)\.trigger\('click'\);/.test(mb);
+    check('#226 the category stylesheet (each category hides the others\' sections, General also any section no category names), one tab click handler, jumps reveal their category',
+        cssOk && oneHandler && jumps, J({ rules: rules.length, oneHandler, jumps }));
 }
 
 // ── S5b3 the colour pickers of the Theme sub-panels wait too (the real _lmAddThemeColorBox with the real

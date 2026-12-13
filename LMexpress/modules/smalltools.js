@@ -1103,10 +1103,19 @@
             return;
         }
         showMenu();
+        /* #226: the setting's category first (a search that hides its row is cleared), then the tab, whose
+         * opening makes the switches and sliders now shown */
+        var app = W.application;
+        try {
+            if (app && typeof app._lmSettingsReveal === 'function')
+                app._lmSettingsReveal(id);
+        }
+        catch (e) { }
         var tab = /** @type {HTMLElement | null} */ (D.querySelector('.menu-tabs a[href="#og-settings"]'));
         if (tab)
             tab.click();
-        setTimeout(function () { var n = D.getElementById(id); flash(n && n.closest ? n.closest('.preset-box, label, div') || n : n); }, 300);
+        /* a slider's id is its setting's with -slider */
+        setTimeout(function () { var n = D.getElementById(id) || D.getElementById(id + '-slider'); flash(n && n.closest ? n.closest('.preset-box, label, div') || n : n); }, 300);
     }
     function openShotWindow() {
         var w = openWin('lm-st-shot', t('shotTitle'), 420);

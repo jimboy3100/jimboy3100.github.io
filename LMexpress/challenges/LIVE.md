@@ -9,7 +9,7 @@ with the approval of 2026-12-12 after their automated certification (INVENTORY.m
 offline browser run of every staged package, the Practice engine's reachability estimates and the
 cross-calendar balance check). Certification of the Legend Mod adapter's offers on official captures is
 still pending (`sdk/adapters/legend-mod/README.md`). January 6 (Clan Warfare, #221) counts only for
-players who turn its reports on (`clanTrophyReports`, Settings > Chat). No version 2 day is published. Each day's package
+players who turn its reports on (`clanTrophyReports`, Settings > Gameplay > Team and clan). No version 2 day is published. Each day's package
 (rules, thresholds, tests, texts, banner) is authored separately and published only after owner
 approval.
 
