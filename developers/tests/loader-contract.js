@@ -3681,6 +3681,23 @@ function verifyServerSearch() {
         realSearch(legacy);
         assert(clicks.includes('#server-reconnect') && !clicks.includes('#server-connect'), 'legacy arena scan preserved');
     }
+    /* #229 audit: a party link in another spelling (http, www., capitals) joins the party (before: only the exact
+     * 'https://agar.io/#' and 'agar.io/#' did; the rest was searched as a nickname with server hops) */
+    for (const [link, button] of [
+        ['https://agar.io/#ABCDEF', '#join-party-btn-2'],
+        ['http://agar.io/#ABCDEF', '#join-party-btn-2'],
+        ['https://www.agar.io/#ABCDEF', '#join-party-btn-2'],
+        ['HTTPS://AGAR.IO/#ABCDEF', '#join-party-btn-2'],
+        ['agar.io/#ABCDEF', '#join-party-btn'],
+        ['www.agar.io/#ABCDEF', '#join-party-btn']
+    ]) {
+        reset();
+        values['#party-token'] = '';
+        realSearch(link);
+        assert(clicks.includes(button) && !clicks.includes('#server-reconnect') && !ctx.searching, '#229: a party link joins the party: ' + link);
+        if (button === '#join-party-btn-2')
+            assert.equal(values['#party-token'], 'ABCDEF', '#229: the party code is kept: ' + link);
+    }
     /* RA-14-05: a malformed players_list and a closed transport are not successful empty lists.
      * The manual search retains its existing single fallback on transport failure. */
     reset();

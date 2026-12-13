@@ -354,17 +354,16 @@
     /** @param {string} str */
     function searchTKHandler(str) {
         str = str.trim();
-        if (str.startsWith('https://agar.io/#')) {
-            joinpartyfromconnect(str.replace('https://agar.io/#', ''));
-            realmodereturn();
-        }
-        else if (str.startsWith('agar.io/#')) {
-            joinToken(str.replace('agar.io/#', ''));
-            realmodereturn();
-        }
-        else {
+        /* a party link in any spelling of its address (http or https, www., capitals); before, only the exact
+         * 'https://agar.io/#' and 'agar.io/#' joined and the rest was searched as a nickname with server hops (#229) */
+        var link = /^(https?:\/\/)?(?:www\.)?agar\.io\/#(.+)$/i.exec(str);
+        if (!link)
             return false;
-        }
+        if (link[1])
+            joinpartyfromconnect(String(link[2]));
+        else
+            joinToken(String(link[2]));
+        realmodereturn();
         $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
         if (typeof window.hideSearchHud === 'function')
             window.hideSearchHud();

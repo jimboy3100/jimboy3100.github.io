@@ -3197,9 +3197,10 @@
                 /* a sample is one record with a quadrant (_lmQSeq moves), counted after our quadrant last changed
                  * (ownSeq): both observations then refer to the same reference at compatible times. A
                  * new quadrant came in a packet of its own and counts; the one held when our quadrant
-                 * changed, or from an older connection, waits for the next packet */
+                 * changed, or from an older connection, waits for the next packet. A cached quadrant shown
+                 * again after a silent tick (-1, then the same record) is no new record: no sample (ORI-R06) */
                 if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
-                    p._lmOriN = ok && p._lmOriG === ori.gen && p._lmOriS === ori.ownSeq ? 1 : 0;
+                    p._lmOriN = ok && p._lmOriG === ori.gen && p._lmOriS === ori.ownSeq && qSeq !== p._lmOriT ? 1 : 0;
                     p._lmOriG = ori.gen;
                     p._lmOriQ = seenQ;
                     p._lmOriS = ori.ownSeq;

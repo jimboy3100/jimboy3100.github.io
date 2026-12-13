@@ -5159,6 +5159,31 @@ pending.push((async () => {
         }
         return positionsOnly && c.lm.setrot === 1 && c.lm.vnr !== 0 && ori(c).commits === 1 && ori(c).why === 'peer';
     })();
+    /* 11b. ORI-R06 after a gap (#229 audit): a teammate silent for one tick (no packet for 4 s) and heard again
+     * without a new quadrant record shows its cached quadrant again; that is no sample. The quadrant held at the
+     * first sighting and one new record later (one sample) turn nothing, with or without the gap (before: the gap
+     * counted the cached quadrant as a sample, two in all, and the client turned) */
+    r['oriR06Gap'] = (() => {
+        const run = (gap) => {
+            const c = mk(170, 0, 1000);
+            const m = { id: 171, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+            c.app.teamPlayers = [m];
+            c.st.relay = true;
+            for (let i = 0; i < 10; i++) {
+                clock.t += 1000;
+                c.lm.bgpi = 0;
+                m.updateTime = gap && i === 2 ? clock.t - 4000 : clock.t;
+                if (i === 4)
+                    m._lmQSeq = (m._lmQSeq || 0) + 1;
+                c.app.updatevnr();
+                if (c.lm.setrot)
+                    return i;
+            }
+            return -1;
+        };
+        const plain = run(false), gapped = run(true);
+        return plain === -1 && gapped === -1 ? true : { plain, gapped };
+    })();
     /* 12. ORI-R06 refresh: a locked client sends its unchanged quadrant again (the same opcode 43) only while a teammate
      * heard alive shows none or one in another frame: once a second for 8 times, then once in 10 s; a teammate in its
      * frame gets nothing; a changed quadrant of that teammate (a new connection: 255) starts the budget again */
@@ -5254,7 +5279,7 @@ pending.push((async () => {
         return heldOk && expiredOk && deadOk && agreedOk && unevenOk && lockedOk ? true :
             { held: held.commitAt, expired: expired.commitAt, dead: dead.commitAt, agreed: agreed.commitAt, uneven: uneven.commitAt, locked: lockedB.commitAt, flips: lockedB.c.st.vnrChanges };
     })();
-    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample, a locked player sends its quadrant again (bounded) to a teammate without one or in another frame; ORI-R07: while pending, one fresh sample of another frame holds a commit back (until it is 12 s old, the teammate dies or agrees), uneven arrival in agreement commits, nothing turns after the lock', Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
+    check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample (nor a cached quadrant heard again after a silent tick), a locked player sends its quadrant again (bounded) to a teammate without one or in another frame; ORI-R07: while pending, one fresh sample of another frame holds a commit back (until it is 12 s old, the teammate dies or agrees), uneven arrival in agreement commits, nothing turns after the lock', Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
 })();
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
  * is drawn in the live arena, not into the Practice arena or a replay. */
