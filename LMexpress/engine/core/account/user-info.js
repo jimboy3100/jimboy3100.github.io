@@ -90,6 +90,12 @@
 <span data-i18n="game2.stConsumed">${lmT('game2.stConsumed')}</span> : ${f(v.massConsumed)}<br/>
 <span data-i18n="game2.stMostCells">${lmT('game2.stMostCells')}</span> : ${f(v.mostCellsEaten)}
       `);
+            /* owner 2026-12-13: a server join logs out and in again quietly (the server-switch cleanup), and the
+             * logout removes the Daily Challenges entry (_lmBadgesReset) while the stats stay open: the entry is
+             * made again with the new account's stats when it is missing from open stats */
+            var us = document.getElementById('user-stats');
+            if (us && $(us).is(':visible') && !document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function')
+                window._lmLiveTrophiesProfile();
         },
         /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         updateUserInfo(i) {

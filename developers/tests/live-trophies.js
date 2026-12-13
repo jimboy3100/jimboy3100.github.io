@@ -1883,6 +1883,9 @@ function sourceTests() {
     const show = ui.indexOf("$('#user-stats').show();"), call = ui.indexOf('window._lmLiveTrophiesProfile();', show);
     check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
         show > 0 && call > show && call - show < 300);
+    const ui2 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-info.ts'), 'utf8');
+    const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);
+    check('S7b owner 12-13: the stats written again after the quiet logout and login of a server join make a missing Daily Challenges entry again while the stats are open', mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf("$(us).is(':visible')", back) > mc);
     const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8'));
     check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12 and the revised categories, 1 otherwise (monthly cadence)', manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
