@@ -25,8 +25,9 @@
             lmSetGameMode.copy(gmMode, 'app', this);
             /* a Private list entry (5001, 10020, ...): the application's copy keeps the entry, legendmod
              * keeps the mode the list, the launch link or the server gave it (':party' for
-             * party.delt.io, ':expandingland' from the Expanding Land beacon), not the raw number (#229 F12) */
-            if (gmMode !== gmVal || !/^\d+$/.test(String(gmVal)))
+             * party.delt.io, ':expandingland' from the Expanding Land beacon), not the raw number (#229 F12).
+             * An ImSolo entry (6-10) gives legendmod its raw number, as on 2026-12-11 (6618586cc, #231) */
+            if (gmMode !== gmVal || !/^\d+$/.test(String(gmVal)) || (+gmVal >= 6 && +gmVal <= 10))
                 lmSetGameMode(gmMode, 'party');
             /* the Battle Royale button and HUD follow the mode */
             this.syncQuickPanels();

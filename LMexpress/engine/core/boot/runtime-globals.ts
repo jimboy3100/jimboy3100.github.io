@@ -768,26 +768,17 @@ function lmRagaParseConfig(raw: unknown): LmRagaConfig | null {
     });
     return modes.length || Object.keys(skins).length ? { modes: modes, skins: skins } : null;
 }
-/* fetch and read its body with an 8 s deadline over both: the promise settles by then at the latest,
- * rejected with Error('timeout') (the abort also ends a stalled request and body; without AbortController
- * only the request runs on, its late answer is dropped). read gets the response and returns what its body
- * gives. The Private list's ImSolo load balancer (lmImsoloConnect); Raga.pw's config (lmRagaConfig); the
- * browser bots' core (agar-actions.js LMBotsWorkerSocket); a sound to store (app-audio.js setSound). */
+/* fetch and read its body with an 8 s deadline over both (the abort ends a stalled body too; without
+ * AbortController the request runs on). read gets the response and returns what its body gives. The
+ * Private list's ImSolo load balancer; Raga.pw's config (lmRagaConfig); the browser bots'
+ * core (agar-actions.js LMBotsWorkerSocket); a sound to store (app-audio.js setSound). */
 /** @template T @param {string} url @param {RequestInit} init @param {(r: Response) => Promise<T>} read @returns {Promise<T>} */
 function _lmFetchWithin<T>(url: string, init: RequestInit, read: (r: Response) => Promise<T>): Promise<T> {
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
     if (ctl) init.signal = ctl.signal;
-    return new Promise<T>(function (resolve, reject) {
-        var settled = false;
-        var tm = setTimeout(function () {
-            if (settled) return;
-            settled = true;
-            reject(new Error('timeout'));
-            if (ctl) ctl.abort();
-        }, 8000);
-        var end = function (): boolean { if (settled) return false; settled = true; clearTimeout(tm); return true; };
-        fetch(url, init).then(read).then(function (v) { if (end()) resolve(v); }, function (e) { if (end()) reject(e); });
-    });
+    var tm = ctl ? setTimeout(function () { (ctl as AbortController).abort(); }, 8000) : null;
+    var done = function () { if (tm) clearTimeout(tm); };
+    return fetch(url, init).then(read).then(function (v) { done(); return v; }, function (e) { done(); throw e; });
 }
 /** @returns {Promise<LmRagaConfig | null>} */
 function lmRagaConfig(): Promise<LmRagaConfig | null> {
@@ -814,69 +805,6 @@ function lmRagaSkinUrl(skin: string): string {
     if (id.indexOf('rm_') === 0) return /^[a-z0-9_.-]{1,80}$/i.test(id) ? LM_RAGA_API + 'skins/normal/' + id : skin;
     if (!_lmRagaCfg) { lmRagaConfig(); return skin; }
     return Object.prototype.hasOwnProperty.call(_lmRagaCfg.skins, id) ? _lmRagaCfg.skins[id] : skin;
-}
-
-/* ImSolo in the Private list (Arctida 6, Dagestan 7, Rookery 8, Maxisplit 9, Exp Rookery 10): the mode's load
- * balancer names its game server (gameurl); else the mode's own address (the one Delta's catalog lists,
- * feeds.ts CUSTOM_STATIC). The load balancer keys and addresses are those of ImSolo's own client
- * (imsolo.pro/web main_out.js, EU region: selfeed, megasplit, rookery, x32 and bigbotsexp). A reply is used
- * only when it is a success (HTTP 2xx) whose JSON gameurl is a wss:// address of imsolo.pro or a subdomain
- * (the host rule of ws-client.js _lmConnResolve, _lmAddrHostIs), without a user name or password, at most 300
- * characters (#231 IM-R02); a gameurl without a scheme (ImSolo's client reads it with or without wss://) is
- * that host over wss://. */
-var LM_IMSOLO_LIST: Readonly<Record<number, { readonly lb: string, readonly fallback: string }>> = {
-    6: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/selfeed', fallback: 'wss://arctida.ws.imsolo.pro/' },
-    7: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/megasplit', fallback: 'wss://dagestan.ws.imsolo.pro/' },
-    8: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/rookery', fallback: 'wss://rookery.ws.imsolo.pro/' },
-    9: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/x32', fallback: 'wss://maxisplit.ws.imsolo.pro/' },
-    10: { lb: 'https://loadbalancer.static.imsolo.pro/getserver/bigbotsexp', fallback: 'wss://exprookery.ws.imsolo.pro/' }
-};
-/** @param {unknown} data the load balancer's JSON @returns {string} its gameurl, or '' when it is none or not allowed */
-function lmImsoloGameUrl(data: unknown): string {
-    if (!data || typeof data !== 'object') return '';
-    var u = (data as { gameurl?: unknown }).gameurl;
-    if (typeof u === 'string' && /^[a-z0-9_.-]+(:\d{1,5})?(\/[^\s"'<>\\\u0000-\u001f\u007f]*)?$/i.test(u)) u = 'wss://' + u;
-    if (typeof u !== 'string' || u.length > 300 || !/^wss:\/\/[^\s"'<>\\\u0000-\u001f\u007f]+$/i.test(u)) return '';
-    try {
-        var p = new URL(u);
-        if (p.username || p.password) return '';
-    } catch (e) { return ''; }
-    return _lmAddrHostIs(u, 'imsolo.pro') ? u : '';
-}
-/* Connects ImSolo pick val: its load balancer (8 s at the latest, _lmFetchWithin), then core.connect to the
- * game server it names, or, when the request failed, timed out, was no success, not JSON, empty or named an
- * address outside the rule above, to the mode's own address, with a status toast (no other server is tried;
- * that connection's own retries and their "connection lost" notice follow as for every server). stale(): a
- * newer pick or a newer join owns the connection (IM-R03): nothing is connected. Resolves with the address
- * connected ('' none). */
-/** @param {number} val @param {() => boolean} stale @returns {Promise<string>} */
-function lmImsoloConnect(val: number, stale: () => boolean): Promise<string> {
-    var cfg = Object.prototype.hasOwnProperty.call(LM_IMSOLO_LIST, val) ? LM_IMSOLO_LIST[val] : undefined;
-    if (!cfg) return Promise.resolve('');
-    var mode = cfg;
-    return _lmFetchWithin(mode.lb, {}, function (r): Promise<unknown> {
-        if (!r || !r.ok) return Promise.reject(new Error('HTTP ' + (r ? r.status : '?')));
-        return r.json();
-    }).then(function (data: unknown) {
-        var url = lmImsoloGameUrl(data);
-        return { url: url, why: url ? '' : data == null ? 'empty reply' : 'no allowed gameurl' };
-    }, function (err: unknown) {
-        return { url: '', why: err instanceof Error ? String(err.message).slice(0, 80) : 'failed' };
-    }).then(function (res: { url: string, why: string }): string {
-        if (stale()) {
-            console.log('%c[ImSolo]%c Load balancer reply dropped: a newer pick or join owns the connection', 'color:#f93', 'color:inherit');
-            return '';
-        }
-        if (res.url) {
-            console.log('%c[ImSolo]%c Load balancer: ' + res.url, 'color:#f3a', 'color:inherit');
-            core.connect(res.url);
-            return res.url;
-        }
-        console.log('%c[ImSolo]%c Load balancer failed (' + res.why + '), using the mode\'s own address ' + mode.fallback, 'color:#f33', 'color:inherit');
-        if (typeof toastr !== 'undefined' && toastr) toastr.info(lmT('game2.imsoloFinderFailed'));
-        core.connect(mode.fallback);
-        return mode.fallback;
-    });
 }
 
 /* restoreLast: only from the region picker (changeregion). Replays keep 5001 exactly as before;
@@ -983,15 +911,11 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
        (end of this function); triggering it again here connected twice in 100 ms. */
     /* A connect made within these 100 ms (a ?sip= link joins its own server right after this
        call) stays: the timer selects and connects 5001 only when nothing connected meanwhile. */
-    /* A pick made within them stays too (#231 IM-R03): an ImSolo pick connects only after its load
-       balancer answers, and the timer put 5001 over it before that. */
     var _lmArmedLm = window.legendmod;
     var _lmArmedWs = _lmArmedLm ? _lmArmedLm.ws : null, _lmArmedSeq = _lmArmedLm ? _lmArmedLm._connectSeq : 0;
-    var _lmArmedPick = window._lmGamemodeSeq || 0;
     if (temp !== true) setTimeout(function () {
         var _lmNowLm = window.legendmod;
         if (_lmNowLm && (_lmNowLm.ws !== _lmArmedWs || _lmNowLm._connectSeq !== _lmArmedSeq)) return;
-        if ((window._lmGamemodeSeq || 0) !== _lmArmedPick) return;
         if ($('#region').val() !== 'Private') return;
         var gmEl = $('#gamemode')[0] as HTMLSelectElement | undefined;
         if (!gmEl) return;
@@ -1032,15 +956,35 @@ function deleteGamemode(temp?: boolean, restoreLast?: boolean) {
         else if ($('#gamemode').val() == 5002) {
             core.connect(_lmPrivateListUrls[5002]);
         }
-        // Imsolo servers (Arctida, Dagestan, Rookery, Maxisplit, Exp Rookery): the load balancer, else the mode's own address (lmImsoloConnect)
-        else if (_lmGmPick >= 6 && _lmGmPick <= 10 && String(_lmGmVal) === String(_lmGmPick)) {
-            /* the pick owns the connection until a newer pick (_lmGmStale) or a newer join: any connect but
-             * the connection's own automatic retry (ws-client.js connect: _lmJoinSeq) */
-            var _lmImLm = window.legendmod, _lmImJoin = _lmImLm ? _lmImLm._lmJoinSeq || 0 : 0;
-            lmImsoloConnect(_lmGmPick, function () {
-                var lmNow = window.legendmod;
-                return _lmGmStale(_lmGmPick) || !!(lmNow && (lmNow._lmJoinSeq || 0) !== _lmImJoin);
-            }).catch(function (e: unknown) { console.error('[ImSolo] connect failed:', e); });
+        // Imsolo servers (Arctida, Dagestan, Rookery, Maxisplit, Exp Rookery): use ImSolo load balancer API with fallback to hardcoded URLs
+        else if ($('#gamemode').val() == 6 || $('#gamemode').val() == 7 || $('#gamemode').val() == 8 || $('#gamemode').val() == 9 || $('#gamemode').val() == 10) {
+            (/** @param {number} val */ function connectImsolo(val: number) {
+                /** @type {Record<number, { url: string, fallback: string }>} */
+                var imsoloLbMap: Record<number, { url: string, fallback: string }> = {
+                    6: { url: 'https://loadbalancer.static.imsolo.pro/getserver/selfeed', fallback: 'wss://arctida.ws.imsolo.pro/' },
+                    7: { url: 'https://loadbalancer.static.imsolo.pro/getserver/megasplit', fallback: 'wss://dagestan.ws.imsolo.pro/' },
+                    8: { url: 'https://loadbalancer.static.imsolo.pro/getserver/rookery', fallback: 'wss://rookery.ws.imsolo.pro/' },
+                    9: { url: 'https://loadbalancer.static.imsolo.pro/getserver/maxisplit', fallback: 'wss://maxisplit.ws.imsolo.pro/' },
+                    10: { url: 'https://loadbalancer.static.imsolo.pro/getserver/exprookery', fallback: 'wss://exprookery.ws.imsolo.pro/' }
+                };
+                var cfg = imsoloLbMap[val];
+                if (!cfg) return;
+                /* within 8 s (a load balancer that never answers or stalls its body): else the fallback */
+                _lmFetchWithin(cfg.url, {}, function (r): Promise<{ gameurl?: string } | null> { return r.json(); }).then(/** @param {{ gameurl?: string } | null} data the load balancer's JSON */ function (data: { gameurl?: string } | null) {
+                    if (_lmGmStale(val)) return;
+                    if (data && data.gameurl) {
+                        console.log('%c[ImSolo]%c Load balancer: ' + data.gameurl, 'color:#f3a', 'color:inherit');
+                        core.connect(data.gameurl);
+                    } else {
+                        console.log('%c[ImSolo]%c No gameurl in response, using fallback', 'color:#f93', 'color:inherit');
+                        core.connect(cfg.fallback);
+                    }
+                }).catch(/** @param {Error} err fetch and json() reject with an Error (TypeError, SyntaxError) */ function (err: Error) {
+                    if (_lmGmStale(val)) return;
+                    console.log('%c[ImSolo]%c API failed (' + err.message + '), using fallback', 'color:#f33', 'color:inherit');
+                    core.connect(cfg.fallback);
+                });
+            })(parseInt($('#gamemode').val()));
         }
         // delt.io servers (10020-10028) and Garix servers (9001-9006), lists from Delta's client (servers/feeds.ts)
         else if ((_lmGmPick >= 10020 && _lmGmPick <= 10028) || (_lmGmPick >= 9001 && _lmGmPick <= 9006)) {

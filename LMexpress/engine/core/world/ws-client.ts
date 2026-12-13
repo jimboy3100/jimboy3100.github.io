@@ -14,10 +14,6 @@
          * (_lmConnResetLink, _lmConnResetServer), then the socket: the protocol adapter's connect step
          * (Garix, Sigmally, Senpa: ../protocols/) or _finishConnect (agar.io family, private servers). */
         connect(t) {
-            /* a join: every connect but the connection's own automatic retry (_lmAutoReconnect), counted
-             * before the logout wait below can defer it. A pick still finding its server (the Private
-             * list's ImSolo load balancer, runtime-globals.js lmImsoloConnect) stops when it changed */
-            if (!this._lmAutoReconnect) this._lmJoinSeq = (this._lmJoinSeq || 0) + 1;
             var r = this._lmConnResolve(t);
             var _earlyType = r.type;
             /* Keep a pending World Spectate request only for the exact Expanding Land URL that the user

@@ -101,9 +101,10 @@
                  * A Private list entry (5001, 10020, ...): the application's copy keeps the entry (the
                  * chat server is told it), legendmod's mode stays the one the list's own handler
                  * (runtime-globals.js deleteGamemode, run just before this one) gave it, e.g. ':party'
-                 * for party.delt.io, not the raw number (#229 F12) */
+                 * for party.delt.io, not the raw number (#229 F12). An ImSolo entry (6-10) keeps its raw
+                 * number in legendmod too, as on 2026-12-11 (6618586cc; owner 2026-12-13, #231) */
                 lmSetGameMode.copy(modeVal, 'app', app);
-                if (!/^\d+$/.test(String(dummy))) lmSetGameMode(modeVal, 'mode pick');
+                if (!/^\d+$/.test(String(dummy)) || (+dummy >= 6 && +dummy <= 10)) lmSetGameMode(modeVal, 'mode pick');
                 /* the Battle Royale button and HUD follow the mode */
                 app.syncQuickPanels();
                 if (typeof LM !== 'undefined' && LM) lmSetLegendWorld(false, 'mode pick', LM);

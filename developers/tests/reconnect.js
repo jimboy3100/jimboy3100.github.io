@@ -2284,7 +2284,7 @@ pending.push((async () => {
             throw new Error('agar-auth.js: ' + from + ' not found'); return authJs.slice(a, b + '\n    };'.length); };
         const authWrapSrc = authPiece('    window._lmHasLoginSession = function') + '\n' + authPiece('    var _origLogout = window.logout;');
         const ARCTIDA = 'wss://arctida.imsolo.pro:443';
-        const elToPrivate = (provider, target = ARCTIDA) => {
+        const elToPrivate = (provider) => {
             const hp = createMasterHarness();
             const obj = new Function('window', 'setTimeout', 'clearTimeout', 'console', 'return {' + connectPrefix + ',\n' + differential.method(wsSrc, '_lmClearWorldSpectatePending') + '};')(hp.s, hp.s.setTimeout, hp.s.clearTimeout, hp.s.console);
             Object.assign(hp.s.legendmod, {
@@ -2310,7 +2310,7 @@ pending.push((async () => {
             const profile = () => hp.s['lmIdentitySet']({ expandingLandUID: 'el-uid-1' }, 'user-info');
             profile();
             hp.coreConnects.length = 0;
-            hp.s.core.connect(target);
+            hp.s.core.connect(ARCTIDA);
             /* the old Expanding Land socket, still open in the wait, sends its profile again */
             hp.s.setTimeout(profile, 100);
             hp.advance(500);
@@ -2324,16 +2324,6 @@ pending.push((async () => {
             guest.connects.length === 2 && guest.connects.every((u) => u === ARCTIDA), JSON.stringify(guest));
         const google = elToPrivate('google');
         check('owner 12-13: the same from a logged-in Expanding Land account: connects to Arctida, one logout and one "Logged out!"', google.ws === ARCTIDA && google.logouts === 1 && google.loggedOutToasts === 1 && !google.pending, JSON.stringify(google));
-        /* #231 IM-R01: each of the five ImSolo entries' own addresses (the Private list's fallbacks) and a load
-         * balancer's game server, from Expanding Land, as a guest and logged in: one logout, then that server */
-        const imsoloTargets = ['wss://arctida.ws.imsolo.pro/', 'wss://dagestan.ws.imsolo.pro/', 'wss://rookery.ws.imsolo.pro/',
-            'wss://maxisplit.ws.imsolo.pro/', 'wss://exprookery.ws.imsolo.pro/', 'wss://eu-7.ws.imsolo.pro:2101/'];
-        const imsoloSwitch = imsoloTargets.map((u) => {
-            const g = elToPrivate('', u), a = elToPrivate('google', u);
-            return g.ws === u && g.logouts === 1 && g.loggedOutToasts === 0 && !g.pending && g.connects.every((x) => x === u) &&
-                a.ws === u && a.logouts === 1 && a.loggedOutToasts === 1 && !a.pending && a.connects.every((x) => x === u);
-        });
-        check('#231 IM-R01: Expanding Land -> each ImSolo address (Arctida, Dagestan, Rookery, Maxisplit, Exp Rookery, a load balancer server), guest and logged in: one logout, then that server, no loop', imsoloSwitch.every(Boolean), JSON.stringify(imsoloSwitch));
     }
     /* 18. AUTH-R01: 5s open socket without world update (guest) or loginConfirmed (account) must NOT reset realm recovery */
     {
@@ -3870,129 +3860,125 @@ pending.push((async () => {
     c.LMo.gameMode = ':expandingland';
     partyHost.setParty.call(appF12);
     check('#229 F12: ...and setParty on Expanding Land FFA (5001) keeps the beacon\'s :expandingland', c.LMo.gameMode === ':expandingland' && appF12.gameMode === '5001', String(c.LMo.gameMode));
-    const IM = [['6', 'selfeed', 'wss://arctida.ws.imsolo.pro/'], ['7', 'megasplit', 'wss://dagestan.ws.imsolo.pro/'],
-        ['8', 'rookery', 'wss://rookery.ws.imsolo.pro/'], ['9', 'x32', 'wss://maxisplit.ws.imsolo.pro/'], ['10', 'bigbotsexp', 'wss://exprookery.ws.imsolo.pro/']];
-    const imRun = (saved) => {
+    /* #231 golden (owner 2026-12-13: ImSolo as it was on 2026-12-11, 6618586cc, recorded on the real play.html):
+     * each of the five ImSolo entries asks its load balancer under the key of that day (selfeed, megasplit, rookery,
+     * maxisplit, exprookery) with an empty init, joins the reply's gameurl as it is, and on a failed request or a
+     * reply without one joins the mode's own address, with no toast. legendmod plays the raw entry ('6'...'10') after
+     * both change handlers and setParty, and the application's copy keeps it. */
+    const IM_GOLD = [['6', 'selfeed', 'wss://arctida.ws.imsolo.pro/'], ['7', 'megasplit', 'wss://dagestan.ws.imsolo.pro/'],
+        ['8', 'rookery', 'wss://rookery.ws.imsolo.pro/'], ['9', 'maxisplit', 'wss://maxisplit.ws.imsolo.pro/'], ['10', 'exprookery', 'wss://exprookery.ws.imsolo.pro/']];
+    const imGold = (v, reply) => {
         const h = run('https://www.legendmod.ml/play.html');
-        const answers = [], toasts = [];
-        const timed = [];
-        h.LMo._connectSeq = 1;
+        const asked = [], toasts = [];
         Object.assign(h.ctx, {
-            URL, _lmAddrHostIs: HOST._lmAddrHostIs, toastr: { error() { }, info: (m) => toasts.push(m) },
-            /* the list's 100 ms timer is run by the test (h.timers); the 8 s deadline separately (timed) */
-            setTimeout: (f, ms) => { if (ms === 8000) {
-                timed.push({ ms, f });
-                return 1000 + timed.length;
-            } h.timers.push(f); return h.timers.length; },
-            fetch: (u) => { h.fetched.push(u); return new Promise((res, rej) => answers.push({ url: u, settle: (r) => r instanceof Error ? rej(r) : res(r) })); },
-            localStorage: { getItem: (k) => k === 'lmLastPrivateServer' && saved ? saved : null, setItem() { } }
+            toastr: { error() { }, info: (m) => toasts.push(m), warning: (m) => toasts.push(m) },
+            fetch: (u, init) => { asked.push([u, JSON.stringify(init)]); return reply(); }
         });
         h.dom.region = 'Private';
-        const pick = (v) => { h.dom.gm = v; h.dom.handlers.forEach((f) => f({ isTrigger: 0 })); };
-        return { h, answers, toasts, timed, pick };
+        h.ctx.deleteGamemode();
+        h.timers.splice(0);
+        h.connects.length = 0;
+        h.dom.gm = v;
+        h.dom.handlers.forEach((f) => f({ isTrigger: 0 }));
+        const afterList = h.LMo.gameMode;
+        const app = { gameMode: '', leaves: 0, leaveParty() { this.leaves++; }, syncQuickPanels() { } };
+        Object.assign(h.ctx, { app, ogario: {}, _lmElTeamsActive: () => false });
+        const del = vm.runInContext('(' + block(ub.slice(ub.indexOf('function (', gmAt)), 'function (') + ')', h.ctx);
+        const party = vm.runInContext('({' + block(ps, 'setParty() {') + '})', h.ctx);
+        del.call({ value: v });
+        const afterPick = h.LMo.gameMode;
+        party.setParty.call(app);
+        return { h, asked, toasts, afterList, afterPick, afterPlay: h.LMo.gameMode, app: app.gameMode };
     };
-    const ok = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) });
-    const flush = async () => { for (let i = 0; i < 6; i++)
-        await tick(); };
     pending.push((async () => {
-        const cases = {};
-        const one = async (name, v, reply, expect, toast) => {
-            const t = imRun();
-            t.h.ctx.deleteGamemode();
-            t.h.timers.splice(0);
-            t.h.connects.length = 0;
-            t.pick(v);
-            const a = t.answers[0];
-            if (!a) {
-                (cases[name] = cases[name] || []).push(v + ': no request');
-                return;
-            }
-            const r = reply(a.url);
-            if (r === 'timeout')
-                t.timed.forEach((x) => x.f());
-            else
-                a.settle(r);
-            await flush();
-            const fb = IM.find((x) => x[0] === v)[2], want = expect(fb);
-            const lbOk = a.url === 'https://loadbalancer.static.imsolo.pro/getserver/' + IM.find((x) => x[0] === v)[1];
-            const good = lbOk && t.h.connects.join() === want && t.h.LMo.gameMode === ':ffa' && (t.toasts.length === (toast ? 1 : 0)) &&
-                (!toast || t.toasts[0] === 'game2.imsoloFinderFailed');
-            if (!good)
-                (cases[name] = cases[name] || []).push(v + ': ' + JSON.stringify({ lb: a.url, connects: t.h.connects, gm: t.h.LMo.gameMode, toasts: t.toasts }));
-        };
-        for (const [v] of IM) {
-            await one('success', v, () => ok({ gameurl: 'wss://eu-' + v + '.ws.imsolo.pro:2101/' }), () => 'wss://eu-' + v + '.ws.imsolo.pro:2101/', false);
-            /* ImSolo's own client reads a gameurl with or without wss:// (its fallback addresses are bare hosts) */
-            await one('success, gameurl without a scheme', v, () => ok({ gameurl: 'live_arena_' + v + '.ws.imsolo.pro' }), () => 'wss://live_arena_' + v + '.ws.imsolo.pro', false);
-            for (const bareBad of ['evilimsolo.pro', 'imsolo.pro.evil.example', 'arctida.ws.imsolo.pro@evil.example', 'arctida.ws.imsolo.pro:2101 x']) {
-                await one('unsupported URL without a scheme ' + bareBad, v, () => ok({ gameurl: bareBad }), (fb) => fb, true);
-            }
-            await one('HTTP error with a gameurl', v, () => ok({ gameurl: 'wss://eu-1.ws.imsolo.pro:2101/' }, 503), (fb) => fb, true);
-            await one('invalid JSON', v, () => ({ ok: true, status: 200, json: () => Promise.reject(new SyntaxError('Unexpected token <')) }), (fb) => fb, true);
-            await one('empty response', v, () => ok(null), (fb) => fb, true);
-            await one('no gameurl', v, () => ok({}), (fb) => fb, true);
-            for (const bad of ['wss://imsolo.pro.evil.example/', 'ws://arctida.ws.imsolo.pro/', 'wss://u:p@arctida.ws.imsolo.pro/', 'https://arctida.ws.imsolo.pro/', 'wss://evilimsolo.pro/', 'wss://imsolo.pro.replay:2000', 'javascript:alert(1)', 7]) {
-                await one('unsupported URL ' + String(bad), v, () => ok({ gameurl: bad }), (fb) => fb, true);
-            }
-            await one('network error', v, () => new TypeError('Failed to fetch'), (fb) => fb, true);
-            await one('timeout (8 s, no AbortController)', v, () => 'timeout', (fb) => fb, true);
-        }
-        const bad = Object.keys(cases);
-        check('#231 IM-R02/R04: each of the five ImSolo picks (6-10) asks its load balancer (the keys of ImSolo\'s own client: selfeed, megasplit, rookery, x32, bigbotsexp) and connects a successful reply\'s imsolo.pro wss:// game server (a gameurl without a scheme over wss://); an HTTP error (even with a gameurl), invalid JSON, an empty reply, no or an unsupported gameurl, a network error or the 8 s timeout connect the mode\'s own address once with the status toast (no other server)', bad.length === 0, JSON.stringify(cases));
-        /* IM-R03 stale: a newer join (the ?sip= link, the Join box, history: _lmJoinSeq) before the reply */
-        const staleRes = await Promise.all(IM.map(async ([v]) => {
-            const t = imRun();
-            t.h.ctx.deleteGamemode();
-            t.h.timers.splice(0);
-            t.h.connects.length = 0;
-            t.pick(v);
-            t.h.LMo._lmJoinSeq = (t.h.LMo._lmJoinSeq || 0) + 1;
-            t.answers[0].settle(ok({ gameurl: 'wss://eu-1.ws.imsolo.pro:2101/' }));
-            const t2 = imRun();
-            t2.h.ctx.deleteGamemode();
-            t2.h.timers.splice(0);
-            t2.h.connects.length = 0;
-            t2.pick(v);
-            t2.h.LMo._lmJoinSeq = 5;
-            t2.timed.forEach((x) => x.f());
-            await flush();
-            return t.h.connects.length === 0 && t2.h.connects.length === 0 && t2.toasts.length === 0;
+        const res = await Promise.all(IM_GOLD.map(async ([v, key, own]) => {
+            const lbUrl = 'https://loadbalancer.static.imsolo.pro/getserver/' + key;
+            const fail = imGold(v, () => Promise.reject(new TypeError('Failed to fetch')));
+            const ok = imGold(v, () => Promise.resolve({ json: () => Promise.resolve({ gameurl: 'wss://eu-' + v + '.ws.imsolo.pro:2101/' }) }));
+            const none = imGold(v, () => Promise.resolve({ json: () => Promise.resolve({}) }));
+            for (let i = 0; i < 6; i++)
+                await tick();
+            const one = (t, want) => t.asked.length === 1 && t.asked[0][0] === lbUrl && t.asked[0][1] === '{}' &&
+                t.h.connects.join() === want && t.toasts.length === 0 && t.afterList === ':ffa' && t.afterPick === v && t.afterPlay === v && t.app === v;
+            const r = [one(fail, own), one(ok, 'wss://eu-' + v + '.ws.imsolo.pro:2101/'), one(none, own)];
+            return r.every(Boolean) ? 'ok' : v + ': ' + JSON.stringify([fail, ok, none].map((t) => ({ asked: t.asked, connects: t.h.connects, toasts: t.toasts, gm: [t.afterList, t.afterPick, t.afterPlay, t.app] })));
         }));
-        check('#231 IM-R03: a load balancer reply (or its timeout) after a newer join connects nothing for any of the five ImSolo picks', staleRes.every(Boolean), JSON.stringify(staleRes));
-        /* rapid switch: Arctida, then Rookery, then Exp Rookery; the replies arrive in reverse order: only the last pick connects */
-        const rs = imRun();
-        rs.h.ctx.deleteGamemode();
-        rs.h.timers.splice(0);
-        rs.h.connects.length = 0;
-        rs.pick('6');
-        rs.pick('8');
-        rs.pick('10');
-        rs.answers[2].settle(ok({ gameurl: 'wss://eu-10.ws.imsolo.pro:2101/' }));
-        rs.answers[1].settle(ok({ gameurl: 'wss://eu-8.ws.imsolo.pro:2101/' }));
-        rs.answers[0].settle(new TypeError('Failed to fetch'));
-        await flush();
-        check('#231 IM-R03: a rapid switch (Arctida -> Rookery -> Exp Rookery, replies in reverse order) connects only the last pick\'s server, once', rs.answers.length === 3 && rs.h.connects.join() === 'wss://eu-10.ws.imsolo.pro:2101/' && rs.toasts.length === 0, JSON.stringify({ n: rs.answers.length, connects: rs.h.connects }));
-        /* the list's 100 ms timer: an ImSolo pick made before it fires (its load balancer not answered yet) stays;
-         * with no pick it still selects and connects Expanding Land FFA (EN-1) */
-        const it = imRun();
-        it.h.ctx.deleteGamemode();
-        it.pick('7');
-        it.h.timers.splice(0).forEach((f) => f());
-        const afterTimer = { gm: it.h.dom.gm, connects: it.h.connects.slice() };
-        it.answers[0].settle(ok({ gameurl: 'wss://eu-7.ws.imsolo.pro:2101/' }));
-        await flush();
-        check('#231 IM-R03: an ImSolo pick within the Private list\'s first 100 ms is not replaced by Expanding Land FFA (5001) before its load balancer answers; then its server is joined', afterTimer.gm === '7' && afterTimer.connects.length === 0 && it.h.connects.join() === 'wss://eu-7.ws.imsolo.pro:2101/', JSON.stringify({ afterTimer, connects: it.h.connects }));
-        /* saved selection (the region picker: deleteGamemode(true, true)): each saved ImSolo entry is selected and joined */
-        const savedRes = await Promise.all(IM.map(async ([v, , fb]) => {
-            const t = imRun(v);
-            t.h.ctx['deleteGamemode'](true, true);
-            const req = t.answers.length;
-            t.answers[0]?.settle(ok({}));
-            await flush();
-            return req === 1 && t.h.dom.gm === v && t.h.connects.join() === fb;
-        }));
-        check('#231: a saved ImSolo pick (6-10) is selected again and joined through its load balancer (here: its own address)', savedRes.every(Boolean), JSON.stringify(savedRes));
+        check('#231 golden (6618586cc): ImSolo picks 6-10 ask selfeed / megasplit / rookery / maxisplit / exprookery, join the reply\'s gameurl as it is or else the mode\'s own address with no toast, and legendmod plays the raw entry after both change handlers and setParty', res.every((x) => x === 'ok'), res.filter((x) => x !== 'ok').join(' | '));
     })());
+    /* #231 golden bytes: what an ImSolo game socket carried on 2026-12-11 (6618586cc), recorded on the real play.html
+     * (offline-guarded headless Chrome, a fake socket, guest, picks 6-10): no subprotocol, binaryType arraybuffer, the
+     * hello 254 + u32 6 and 255 + u32 1, the 0xFE heartbeat every 2 s, the spawn [0][nick][0][skin][0][uuid][0][party][0],
+     * each action after its aim (cursor 16 + i32 x + i32 y + u32 0, 13 bytes): split 17, double 28, triple 26, quad 27,
+     * eject 21, chat 99 (UTF-16LE), spectate 1. The real ws-actions.js, ws-spawn.js, the legacy adapter of
+     * protocols/agario.js, the ImSolo heartbeat of ws-client.js _finishConnect and buildChat99View send here over a
+     * socket that records the bytes. */
+    {
+        const GOLD = {
+            hello: 'fe06000000 ff01000000', heartbeat: 'fe@2000', spawn: '0050726f66696c6520233100000000',
+            actions: 'M 11 M 1c M 1a M 1b M 15', chat: '6300680069000000', spectate: '01', cursor: '10e8030000d0f8ffff00000000'
+        };
+        const out = [];
+        const intervals = [];
+        const sock = { readyState: 1, OPEN: 1, bufferedAmount: 0, send: (b) => { out.push(Buffer.from(b).toString('hex')); } };
+        const lm = {};
+        const g = {
+            console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, String, Number, JSON, ArrayBuffer, DataView, Uint8Array, TextEncoder,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            setInterval: (f, ms) => { intervals.push({ f, ms }); return intervals.length; }, clearInterval() { }, setTimeout: () => 0, clearTimeout() { },
+            WebSocket: { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }, legendmod: lm, ogario: { play: false },
+            application: { partyInput: '', createView: (n) => new DataView(new ArrayBuffer(n)) }, ogarcopythelb: { skinURL: '' },
+            gameBots: {}, customProtol: 6, customClient: 1, LMEvents: { _has: () => false, emit() { } }, lmSetFreeSpectate() { }, lmSetMbUnit() { }
+        };
+        g['window'] = g;
+        g['LM'] = lm;
+        vm.createContext(g);
+        const wsDir = 'LMexpress/engine/core/world/';
+        vm.runInContext(block(rg, 'function lmSendViewBytes(') + '\n' + block(rg, 'function lmSendCipherSequence(') + '\n' +
+            _lmReadSource(wsDir + 'ws-actions.js') + '\n' + _lmReadSource(wsDir + 'ws-spawn.js') + '\n' + _lmReadSource('LMexpress/engine/core/protocols/agario.js'), g);
+        let aim = true;
+        Object.assign(lm, {
+            serverType: 'imsolo', ws: 'wss://arctida.ws.imsolo.pro/', socket: sock, connectionOpened: false, connectionIntegrity: false, clientKey: null,
+            _lmConnState: 'open', _connectSeq: 1, play: false, playerCells: [], isSocketOpen: () => true, _lmConnIs: () => true,
+            sendPosition: () => { if (aim)
+                out.push('M'); return 'sent'; }
+        });
+        const L = lm;
+        const take = () => out.splice(0).join(' ');
+        g['lmProtocolAdapters']['legacy'].onOpen(lm);
+        const hello = take();
+        const wc = _lmReadSource(wsDir + 'ws-client.js').replace(/\r\n/g, '\n');
+        const hbAt = wc.indexOf('// Imsolo/Agar2 heartbeat'), hbEnd = wc.indexOf('// delt.io heartbeat', hbAt);
+        vm.runInContext('(function (_lmSock) {\n' + wc.slice(hbAt, hbEnd) + '\n})', g).call(lm, sock);
+        if (intervals[0])
+            intervals[0].f();
+        const heartbeat = take() + '@' + (intervals[0] ? intervals[0].ms : 0) + (intervals.length === 1 ? '' : ' intervals ' + intervals.length);
+        L.sendNick('Profile #1');
+        const spawn = take();
+        L.play = true;
+        L.sendSplit();
+        L.sendDoubleSplit();
+        L.sendTripleSplit();
+        L.sendQuadSplit();
+        L.sendEject();
+        const actions = take();
+        /* the cursor of the 40 ms timer as ws-aim-auth.js sendPosition builds it (16, i32 x, i32 y, u32 the protocol
+         * key, none: 0) goes out as it is */
+        const cv = new DataView(new ArrayBuffer(13));
+        cv.setUint8(0, 16);
+        cv.setInt32(1, 1000, true);
+        cv.setInt32(5, -1840, true);
+        cv.setUint32(9, 0, true);
+        L.sendMessage(cv);
+        const cursor = take();
+        const chatSrc = _lmReadSource('LMexpress/engine/core/app/app-chat-state.js');
+        const chatHost = vm.runInContext('({' + sourceAst.symbols(chatSrc, 'app-chat-state.js').members('buildChat99View') + '})', g);
+        L.sendMessage(chatHost.buildChat99View('hi'));
+        const chat = take();
+        L.sendSpectate();
+        const spectate = take();
+        const got = { hello, heartbeat, spawn, actions, chat, spectate, cursor };
+        check('#231 golden bytes (6618586cc recording): an ImSolo socket gets the same hello, heartbeat, spawn, aim + split / double / triple / quad / eject, cursor, chat and spectate bytes', JSON.stringify(got) === JSON.stringify(GOLD), JSON.stringify({ got, want: GOLD }));
+    }
 })();
 /* #229 F10: Rotate Map by hand is refused while a teammate shares the team frame (#213). Only a teammate
  * updatevnr counts holds it (alive, with mass, heard in the last 3 s): the cached quadrant of one who died or
