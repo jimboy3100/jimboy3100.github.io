@@ -96,7 +96,7 @@
              * logout removes the Daily Challenges entry (_lmBadgesReset) while the stats stay open: the entry is
              * made again with the new account's stats when it is missing from open stats */
             var us = document.getElementById('user-stats');
-            if (us && $(us).is(':visible') && !document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();
+            if (us && (us.offsetWidth > 0 || us.offsetHeight > 0) && !document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();
         },
         /** @param {{ level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined} i */
         updateUserInfo(i: { level?: number | string, xp?: number | string, userId?: string, realmInfo?: { realmId?: string | undefined, avatarUrl?: string | undefined } | null, displayName?: string, actionCounters?: { potionsObtained?: number, questsCompleted?: number, skinsCreated?: number } | null, accountAge?: number | string, isNewUser?: boolean, latestCountryCode?: string } | null | undefined) {

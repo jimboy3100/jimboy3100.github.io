@@ -1792,7 +1792,7 @@ function sourceTests(): void {
     const ui2 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-info.ts'), 'utf8');
     const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);
     check('S7b owner 12-13: the stats written again after the quiet logout and login of a server join make a missing Daily Challenges entry again while the stats are open',
-        mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf("$(us).is(':visible')", back) > mc);
+        mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf('(us.offsetWidth > 0 || us.offsetHeight > 0)', back) > mc);
     /* owner request 2026-12-13: logged out, the profile panel shows only the Daily Challenges entry, made as the Profile tab opens */
     const mp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-panels.ts'), 'utf8');
     const tab = mp.indexOf("if ('menu-panel' === e && i.hasClass('profile-tab')) {"), made = mp.indexOf('window._lmLiveTrophiesProfile();', tab);

@@ -66,6 +66,11 @@ const check = (n, c, info) => {
     ctx['lmT'] = (key) => key;
     ctx['_lmTH'] = ctx['lmT'];
     ctx['PremiumUsersLMscore'] = () => { };
+    /* the stats render looks for open profile stats (owner 12-13: the Daily Challenges entry made again after a server join) */
+    const statsDoc = (ctx['document'] || {});
+    if (typeof statsDoc['getElementById'] !== 'function')
+        statsDoc['getElementById'] = () => null;
+    ctx['document'] = statsDoc;
     vm.runInContext(_lmReadSource('LMexpress/engine/core/account/user-info.js'), ctx);
     const display = lm['displayStats'];
     display.call(lm, { allTimeScore: long, gamesPlayed: 3, massConsumed: 0 });
@@ -4565,7 +4570,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     const swCtx = {
         $: (sel) => sel === '.menu-panel' ? panelsQ('', '') : sel === '.submenu-panel' ? panelsQ('', '') : panelsQ(sel, ''),
-        ogarhusettings() { }
+        ogarhusettings() { },
+        /* the Profile tab makes the Daily Challenges entry when it opens (window._lmLiveTrophiesProfile, owner 12-13) */
+        window: {}
     };
     const swApp = vm.runInNewContext('({\n' + sourceAst.symbols(mb.length ? rd('LMexpress/engine/core/app/app-menu-panels.js') : '', 'app-menu-panels.js').members('switchMenuTabs') +
         ',\n setBlockPopups() { this.blocks++; }, _lmPanelWidgets() { this.widgets++; }, blocks: 0, widgets: 0 })', swCtx);
