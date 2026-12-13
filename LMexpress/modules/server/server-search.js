@@ -440,6 +440,9 @@
         if (!window.searching) {
             if ($.trim(searchIP) !== '') {
                 window.searching = true;
+                /* #229 F4 (owner 2026-12-13): the cancel icon while the search runs; every end, cancel and
+                 * failure below puts the search icon back */
+                $('#searchSpan>i').removeClass('fa fa-search').addClass('fa fa-times');
                 var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
                 toastr.success(esc(window.Premadeletter21) + " 'wss://" + esc(searchIP) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
                 numTries++;
@@ -566,6 +569,8 @@
         if (!window.searching) {
             if ($.trim(searchString) !== '') {
                 window.searching = true;
+                /* #229 F4: the cancel icon while the search runs (as findIP) */
+                $('#searchSpan>i').removeClass('fa fa-search').addClass('fa fa-times');
                 var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
                 toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
                 var leaderboard = boardRows();

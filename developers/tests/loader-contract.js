@@ -3621,6 +3621,21 @@ function verifyServerSearch() {
     assert(ctx.searching);
     ctx.searchPlayer('MissingPlayer2');
     assert(!ctx.searching && !classes['#searchSpan>i'].has('fa-times') && classes['#searchSpan>i'].has('fa-search'), 'searchPlayer cancel restores search icon');
+    /* #229 F4 (owner 2026-12-13): while a search runs the icon is the cancel icon (before: it stayed the
+     * search icon, and the removals of fa-times above never had one to remove) */
+    reset();
+    classes['#searchSpan>i'] = new Set(['fa', 'fa-search']);
+    ctx.searchPlayer('MissingPlayer3');
+    assert(ctx.searching && classes['#searchSpan>i'].has('fa-times') && !classes['#searchSpan>i'].has('fa-search'), '#229 F4: a running player search shows the cancel icon');
+    ctx.searchPlayer('MissingPlayer3');
+    assert(!ctx.searching && classes['#searchSpan>i'].has('fa-search') && !classes['#searchSpan>i'].has('fa-times'), '#229 F4: ...and its cancel shows the search icon again');
+    reset();
+    classes['#searchSpan>i'] = new Set(['fa', 'fa-search']);
+    realSearch('192.0.2.1:443');
+    assert(ctx.searching && classes['#searchSpan>i'].has('fa-times') && !classes['#searchSpan>i'].has('fa-search'), '#229 F4: a running IPv4:port search shows the cancel icon');
+    realSearch('192.0.2.1:443');
+    assert(!ctx.searching && classes['#searchSpan>i'].has('fa-search') && !classes['#searchSpan>i'].has('fa-times'), '#229 F4: ...and its cancel shows the search icon again');
+    reset();
     delete lbConn.leaderboard;
     timers.clear();
     /* LM-SEARCH-14: the join notice reads the session's server, not the token box; only the newest join
