@@ -4021,6 +4021,15 @@ const p1Lobby = (c) => {
         const rotOk = afterRot.some((e) => e.slot === 2 && e.x === -200 && e.y === 300) && afterRot.some((e) => e.slot === 6 && e.x === -600 && e.y === 700);
         check('#169 spawn burst controller: P1-P6 independent colours/coords, (0,0) & >150ms cell, both arrival orders, PROVISIONAL deferral, passive spectator ignored, focus/expiry & Rotate Map', case1Ok && case2Ok && case3Ok && p2Deferred && allSix.length === 6 && coloursDistinct && p2AtVerified && fiveLeft && rotOk, JSON.stringify({ case1Ok, case2Ok, case3Ok, p2Deferred, n: allSix.length, coloursDistinct, p2AtVerified, fiveLeft, rotOk }));
     }
+    /* Long sessions: a unit's raw-map miss reads LM.indexedCells through Reflect.get. A keyed load of the
+     * new id string there kept every such string in _lmCellOf's own feedback in Chrome 158 (570000 strings,
+     * 17 MB after 150 s of a 3-connection world, never released; Node's V8 does not keep them, so the
+     * source form is checked). The function's body: no keyed load of LM.indexedCells, the Reflect.get read */
+    {
+        const src = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/spect/unit-own.js'), 'utf8').replace(/\r\n/g, '\n');
+        const at = src.indexOf('        _lmCellOf(ids, rawId, id) {'), body = at >= 0 ? src.slice(at, src.indexOf('\n        },', at)) : '';
+        check('long sessions: Spect._lmCellOf reads LM.indexedCells with Reflect.get (no keyed load of a new id string: its feedback kept every string in Chrome)', !!body && /Reflect\.get\(legendmod\.indexedCells, '' \+ id\)/.test(body) && !/indexedCells\[/.test(body), body.slice(0, 120));
+    }
     /* SP-10..SP-13: relay close independence, delayed multibox calibration raw-frame preservation,
      * duplicate spawn pending cleanup, and real gameplay closeConnection isolation */
     {

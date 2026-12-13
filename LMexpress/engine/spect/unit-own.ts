@@ -269,7 +269,12 @@
                     ids.delete(rawId);
                 }
             }
-            const current = legendmod.indexedCells['' + id];
+            /* Long sessions: read through Reflect.get, not a keyed load here. Each miss makes a new
+             * id string (a unit id is above 2^32: no array index), and Chrome 158's keyed load kept
+             * every such string in this function's own feedback: 570000 of them, 8 MB in one array
+             * plus 9 MB of strings after 150 s of a 3-connection Multibox world, never released (heap
+             * snapshot, offline bench b1000-f10000-s3). Reflect.get is the same [[Get]] on the plain index object */
+            const current = Reflect.get(legendmod.indexedCells, '' + id) as LmCell | undefined;
             if (!current || current.removed || current.spectator !== this.number || current._lmGen !== gen || current._lmRawId !== rawId) return null;
             if (ids !== null) ids.set(rawId, current);
             return current;
