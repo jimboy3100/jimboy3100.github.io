@@ -6749,6 +6749,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* #218 browser check 4: the menu's Mod Info control is reached with Tab and opened with Enter (an <a> with no href
      * is not focusable: the keyboard could not open Mod Info from the menu) */
     check('#218 the Mod Info menu control is keyboard focusable (href and role button)', /<a id="ModInfoQuick" href="#" role="button"[^>]*onclick="openhelper\(\);return false;"/.test(mb), '');
+    /* #233 DLM-15: the icon-only menu tabs, quick buttons and side links had no accessible name (title="" and a
+     * Bootstrap data-original-title only): each has a translated aria-label that follows a language change */
+    {
+        const unnamed = ['href="#main-panel" class="active ogicon-home"', 'href="#og-settings" class="ogicon-cog"', 'href="#legend" class="fa fa-puzzle-piece fa-lg"', 'href="#theme" class="ogicon-droplet"',
+            'href="#hotkeys" class="hotkeys-link ogicon-keyboard"', 'href="#profile" class="ogicon-user"', 'quick quick-menu ogicon-menu', 'quick quick-bots ogicon-trophy', 'quick quick-br ogicon-target',
+            'quick quick-replay ogicon-file-play', 'quick quick-skins ogicon-images', 'id="themesBtn"', 'id="ModInfoQuick"', 'id="PrivacyLink"']
+            .filter((m) => { const i = mb.indexOf(m), e = i < 0 ? -1 : mb.indexOf('</a>', i); return i < 0 || e < 0 || mb.slice(i, e).indexOf("_lmG1a('aria-label', '") < 0; });
+        check('#233 DLM-15 the icon-only menu tabs, quick buttons and side links carry a translated aria-label', unnamed.length === 0, unnamed.join(', '));
+        /* the Switchery switches (role switch, Tab stops) had no name and no state: every maker names each by its label and
+         * keeps aria-checked with its box (one capture listener: a value set from code sends a non-bubbling change) */
+        const ub = rd('LMexpress/engine/core/app/app-ui-bindings.ts'), mp = rd('LMexpress/engine/core/app/app-menu-panels.ts'), su = rd('LMexpress/modules/settings/settings-ui.ts');
+        const a11y = (/_lmSwitchA11y\(el\) \{([\s\S]*?)\n {8}\},/.exec(ub) || ['', ''])[1];
+        check('#233 DLM-15 every Switchery switch is focusable, a named switch (aria-labelledby its label) with aria-checked kept by one capture change listener', /setAttribute\('role', 'switch'\)/.test(a11y) && /setAttribute\('aria-checked'/.test(a11y) && /setAttribute\('aria-labelledby', lab\.id\)/.test(a11y) && /setAttribute\('tabindex', '0'\)/.test(a11y) &&
+            /new Switchery\(el, \{[^}]*\}\);\s*app\._lmSwitchA11y\(el\);/.test(ub) && /new Switchery\(el, \{[^}]*\}\);\s*swApp\._lmSwitchA11y\(el\);/.test(mp) &&
+            (su.match(/_lmSwitchA11y\(elemLegendSwitch2?\)/g) || []).length === 2 &&
+            /document\.addEventListener\('change', function \(ev\) \{[\s\S]{0,400}?setAttribute\('aria-checked', String\(!!box!\.checked\)\);\s*\}, true\);/.test(ub), '');
+    }
     check('#217 a language change during a query refilters the Settings search (LMi18n.onChange re-runs the filter while a query is typed)', /LMi18n\.onChange\(function \(\) \{\s*if \(!norm\(inp\.val\(\)\)\.trim\(\)\) return;\s*clearTimeout\(timer\); timer = setTimeout\(apply, 120\);/.test(mb), '');
     /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the presets and Undo use) skipped the setter
      * when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,

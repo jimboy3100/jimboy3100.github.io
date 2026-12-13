@@ -24,6 +24,8 @@
                 color: ogarioswitchbackcolor,
                 jackColor: 'rgb(250, 250, 250)'
             });
+            /* #233 DLM-15: focusable, a named switch with its state, as the Settings switches */
+            if (window.application && typeof window.application._lmSwitchA11y === 'function') window.application._lmSwitchA11y(elemLegendSwitch);
         }
         $('#import-settings').before('<label><input type="checkbox" id="import-LegendSettings" class="js-switch" data-switchery="true" checked style="display: none;"> <span data-i18n="lmx.ex.legendModSettings">' + xE('lmx.ex.legendModSettings') + '</span></label>');
         var elemLegendSwitch2 = document.querySelector('#import-LegendSettings');
@@ -33,6 +35,7 @@
                 color: ogarioswitchbackcolor,
                 jackColor: 'rgb(250, 250, 250)'
             });
+            if (window.application && typeof window.application._lmSwitchA11y === 'function') window.application._lmSwitchA11y(elemLegendSwitch2);
         }
         try {
             window.LegendJSON = JSON.parse(((document.getElementById('export-settings')) as HTMLTextAreaElement).value);

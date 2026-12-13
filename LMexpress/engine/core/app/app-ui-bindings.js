@@ -596,19 +596,23 @@
                     "color": swColor,
                     "size": "small"
                 });
-                var sw = el.nextElementSibling;
-                if (sw && sw.classList.contains('switchery')) {
-                    sw.setAttribute('tabindex', '0');
-                    sw.setAttribute('role', 'switch');
-                }
+                app._lmSwitchA11y(el);
             });
             /* Switchery hides the real checkbox, so the switches could not be used with the
              * keyboard: make them focusable and toggle them with Space / Enter. Handled in the
              * capture phase on window and stopped there, so the key never reaches the game's
              * hotkeys (Space = split). */
-            $('.switchery').attr({ tabindex: '0', role: 'switch' });
+            $('.switchery').each(function () { var box = this.previousElementSibling; if (box && box.tagName === 'INPUT')
+                app._lmSwitchA11y(box); });
             if (!window._lmSwitchKeys) {
                 window._lmSwitchKeys = true;
+                /* #233 DLM-15: a switch's aria-checked follows its box: a click, the label and a value set from code
+                 * (_lmOptionUi, a non-bubbling change: seen in the capture phase) all send change on the box */
+                document.addEventListener('change', function (ev) {
+                    var box = /** @type {HTMLInputElement | null} */ (ev.target), sw = box && box.nextElementSibling;
+                    if (sw && sw.classList && sw.classList.contains('switchery') && sw.getAttribute('role') === 'switch')
+                        sw.setAttribute('aria-checked', String(!!box.checked));
+                }, true);
                 window.addEventListener('keydown', function (ev) {
                     var t = /** @type {HTMLElement | null} an element when it has classList (checked next) */ (ev.target);
                     if (!t || !t.classList || !t.classList.contains('switchery'))
@@ -667,6 +671,24 @@
                 "positionClass": "toast-bottom-left",
                 "timeOut": 15000
             };
+        },
+        /* #233 DLM-15: the Switchery switch made for box el (the span after it) is reached with Tab, is a switch
+         * for assistive technology, says whether it is on (aria-checked; kept by the change listener of setUI) and is
+         * named by its label (aria-labelledby: the label's text, so it follows a language change). Every maker
+         * (the Settings and Theme switches, the vanilla ones) calls it once per switch. */
+        _lmSwitchA11y(el) {
+            var sw = el && el.nextElementSibling;
+            if (!sw || !sw.classList.contains('switchery'))
+                return;
+            sw.setAttribute('tabindex', '0');
+            sw.setAttribute('role', 'switch');
+            sw.setAttribute('aria-checked', String(!!el.checked));
+            var lab = typeof el.closest === 'function' ? el.closest('label') : null;
+            if (lab && !sw.hasAttribute('aria-labelledby')) {
+                if (!lab.id)
+                    lab.id = 'lm-swl-' + (el.id || String(this._lmSwitchN = (this._lmSwitchN || 0) + 1));
+                sw.setAttribute('aria-labelledby', lab.id);
+            }
         },
         /* Switchery and rangeslider read the layout once for each widget they make (a forced
          * layout each, about 250 while the mod started). A widget inside a settings sub-panel

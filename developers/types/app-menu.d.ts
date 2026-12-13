@@ -65,6 +65,10 @@ interface LmApplication {
     _lmLazyWidgets(els: ArrayLike<Element>, kind: string, make: (el: Element) => void): void;
     /* makes the waiting widgets inside a shown panel (switchMenuTabs, the observer) */
     _lmPanelWidgets(root: Element | null | undefined): void;
+    /* the Switchery switch just made for box el: focusable, role switch, named by its label, aria-checked (app-ui-bindings.js) */
+    _lmSwitchA11y(el: Element): void;
+    /* the number behind the label ids _lmSwitchA11y gave to labels of boxes without an id */
+    _lmSwitchN?: number;
     /* the makers by kind, and the observer of the sub-panels that have waiting widgets */
     _lmWidgetMake?: Record<string, (el: Element) => void>;
     _lmPanelRO?: ResizeObserver | null;

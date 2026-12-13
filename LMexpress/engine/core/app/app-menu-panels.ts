@@ -97,12 +97,13 @@
             this.setParty();
             if (":party" === this.gameMode && window.location.hash) $("#join-party-btn-2").click();
             /* #skipStats is in the Settings tab: made when it is first shown (_lmLazyWidgets) */
-            var swColor = defaultSettings.menuMainColor;
+            var swColor = defaultSettings.menuMainColor, swApp = this;
             this._lmLazyWidgets(document.querySelectorAll(".js-switch-vanilla"), 'vanilla', function (el) {
                 new Switchery(el, {
                     "color": swColor,
                     "size": "small"
                 });
+                swApp._lmSwitchA11y(el);
             });
             $("#nick").val(ogarcopythelb.nick).blur();
             /* #noNames is now the LM "No names" switch (not the inverted vanilla "Show names") */
