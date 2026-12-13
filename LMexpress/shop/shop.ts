@@ -269,6 +269,11 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 				/* review 7650841371 SHOP-F02/F03: the element that had the focus before this open (the Shop button) */
 				var act = document.activeElement as HTMLElement | null;
 				var back = act && act !== document.body && !shopEl.contains(act) ? act : null;
+				/* #209 browser check: a pointer click on the Shop button leaves no focus (every .btn blurs on mouseup,
+				 * app-ui-bindings.js), so the focus went back to the page. A request of the Shop button's loader (its
+				 * tag, BeforeLegendmodShop) made with the focus nowhere has that button as its opener; release() still
+				 * gives it the focus only while it is in the page and shown */
+				if (!back && (!act || act === document.body) && _lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.hasAttribute('data-lm-req')) back = document.getElementById('LegendmodShop');
 				/* this open's own cleanup, once, on every way the window goes (its close, a newer open, a failed
 				 * load, shopscript.js's close): its Esc listener goes at once (no key needed) and the focus goes back */
 				var released = false;

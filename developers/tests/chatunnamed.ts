@@ -3850,6 +3850,92 @@ unnamedLeaderboard();
         check('#197 follow-up: the menu keyboard guard reads the menu\'s effective visibility: the menu hidden inside a laid out #overlays (MC) lets every key play, shown again the control owns Tab / Enter / Space',
             childHiddenPlays && effOwns, JSON.stringify({ tabChildHidden, childHiddenPlays, tabEff, effOwns, cmdsFired }));
     }
+    /* #197 item 4 (fast Esc / Play toggling, Esc in the death menu: the menu state does not stick), in node: the real key
+     * handlers (input-handlers.js document.onkeydown / onkeyup and its window keyup fallback) with the real menu owner
+     * (app-menu-visibility.js showMenu / hideMenu and its one menuVisibility detector). Esc only shows the menu (it never
+     * hides it); every taken Esc marks the menu as opened by hand; a keyup that never reaches the document (a window
+     * that keeps it) is released by the fallback, so the next Esc is not ignored */
+    {
+        type MEl = { style: { display: string }; parent: MEl | null; readonly offsetParent: object | null; readonly offsetHeight: number; getClientRects(): { length: number } };
+        const upV = (e: MEl | null): boolean => { for (let x = e; x; x = x.parent) if (x.style.display === 'none') return false; return true; };
+        const mkEl = (parent: MEl | null): MEl => ({ style: { display: '' }, parent,
+            get offsetParent() { return upV(this) ? {} : null; }, get offsetHeight() { return upV(this) ? 600 : 0; }, getClientRects() { return { length: upV(this) ? 1 : 0 }; } });
+        const ovEl = mkEl(null), hcEl = mkEl(ovEl);
+        let pend = false, obsCb: (() => void) | null = null;
+        const evs: boolean[] = [];
+        /* the observer's callback once per task */
+        const flush = () => { const p = pend; pend = false; if (p && obsCb) obsCb(); };
+        type MQ = { show(): MQ; hide(): MQ; fadeIn(): MQ; fadeOut(): MQ; is(s: string): boolean };
+        const jq = (sel: unknown): MQ => {
+            const els = sel === '#overlays' ? [ovEl] : sel === '#helloContainer' ? [hcEl] : [];
+            const set = (d: string) => () => { els.forEach((e) => { e.style.display = d; pend = true; }); return q; };
+            const q: MQ = { show: set('block'), hide: set('none'), fadeIn: set('block'), fadeOut: () => q, is: (s: string) => s === ':visible' && els.length > 0 && els.every((e) => upV(e)) };
+            return q;
+        };
+        let byHand = 0;
+        const menuApp: Record<string, unknown> = { agarStatsAfterDeath: () => false, _lmMbMenuByHand() { byHand++; } };
+        const getById = (id: string) => (id === 'overlays' ? ovEl : id === 'helloContainer' ? hcEl : null);
+        const mvCtx: Record<string, unknown> = {
+            console: { log() { } }, Date, Number, Map, setTimeout: () => 0, clearTimeout() { },
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            application: menuApp, ogario: { play: false }, defaultmapsettings: { autoResp: false }, legendmod: {}, _isExpandingLandClient: () => false, $: jq,
+            MutationObserver: class { constructor(cb: () => void) { obsCb = cb; } observe() { } },
+            document: { getElementById: getById, addEventListener() { }, visibilityState: 'visible' },
+            _lmHooks: { emit(n: string, d: { visible: boolean }) { if (n === 'menuVisibility') evs.push(d.visible); } }
+        };
+        mvCtx['window'] = mvCtx;
+        vm.createContext(mvCtx);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8'), mvCtx, { filename: 'app-menu-visibility.js' });
+        const A = menuApp as { showMenu(v?: number): void; hideMenu(v?: number): void; _lmMenuVisibleNow(): boolean };
+        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmHeldCmdOf'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
+        const timers: Array<() => void> = [], winUp: Array<(e: unknown) => void> = [];
+        const kDoc: Record<string, unknown> = { getElementById: getById };
+        const kCtx: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Object, Array, document: kDoc, application: menuApp, $: jq,
+            keyBlind: {} as Record<string, boolean>, _lmHeldByCode: {}, _lmKeyPressId: {}, _lmKeyFeedEpoch: {}, _lmKeyFocus: {}, _lmFocusNow: () => 0, _lmHeldCmd: {}, _lmPressSeq: 0,
+            hotkeys: {}, hotkeysCommand: {},
+            hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (ev: { key: string }) => (ev.key === 'Escape' ? 'ESC' : ev.key.toUpperCase()) },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+            addEventListener: (t: string, f: (e: unknown) => void) => { if (t === 'keyup') winUp.push(f); }
+        };
+        kCtx['window'] = kCtx;
+        vm.createContext(kCtx);
+        vm.runInContext(escSlice, kCtx, { filename: 'input-handlers.js#keys' });
+        const onDown = kDoc['onkeydown'] as (e: unknown) => void, onUp = kDoc['onkeyup'] as (e: unknown) => void;
+        const page = { id: '', tagName: 'BODY' };
+        const escDown = (repeat?: boolean) => { onDown({ key: 'Escape', keyCode: 27, target: page, repeat: !!repeat, preventDefault() { }, stopPropagation() { } }); flush(); };
+        /* the window's capture listener first, then the document's handler (unless a window kept the keyup), then the timers */
+        const escUp = (kept?: boolean) => { const ev: Record<string, unknown> = { key: 'Escape', keyCode: 27, target: page }; winUp.forEach((f) => f(ev)); if (!kept) onUp(ev); timers.splice(0).forEach((f) => f()); flush(); };
+        const shown = () => A._lmMenuVisibleNow();
+        const blindEsc = () => !!(kCtx['keyBlind'] as Record<string, boolean>)['ESC'];
+        const play = () => { A.hideMenu(); flush(); };
+        /* fast Esc: six presses in a row, one held with its auto-repeat */
+        play();
+        const fast: boolean[] = [];
+        for (let i = 0; i < 6; i++) { escDown(); if (i === 2) escDown(true); escUp(); fast.push(shown()); }
+        const fastOk = fast.every(Boolean) && byHand === 6 && !blindEsc();
+        /* Play / Esc toggling: each Play hides, each Esc shows again */
+        const toggles: string[] = [];
+        for (let i = 0; i < 5; i++) { play(); const h = shown(); escDown(); escUp(); toggles.push(String(h) + '>' + String(shown())); }
+        const toggleOk = toggles.every((t) => t === 'false>true') && byHand === 11 && !blindEsc();
+        /* the Esc keyup kept from the document (a window stops it): the fallback releases it, the next Esc still works */
+        play(); escDown(); escUp(true);
+        const keptReleased = shown() && !blindEsc();
+        play(); escDown(); escUp();
+        const afterKept = keptReleased && shown() && byHand === 13;
+        /* the death menu: its fade in (showMenu(300)) while playing, Esc twice, then Play hides it and Esc shows it again */
+        play(); A.showMenu(300); flush();
+        escDown(); escUp(); escDown(); escUp();
+        const deathShown = shown() && byHand === 15;
+        play();
+        const deathPlay = !shown();
+        escDown(); escUp();
+        const deathOk = deathShown && deathPlay && shown() && byHand === 16 && !blindEsc();
+        /* the one detector sent each real change once (no two equal events in a row) and ends on "shown" */
+        const evOk = evs.length > 0 && evs.every((v, i) => i === 0 || v !== evs[i - 1]) && evs[evs.length - 1] === true;
+        check('#197 item 4: fast Esc (six presses, one auto-repeated), Play / Esc toggling and Esc in the death menu with the real key handlers and menu owner: Esc always shows the menu (never hides it) and marks it opened by hand, Play hides it, a keyup a window kept is released so the next Esc works; no stuck Esc or menu state, one menuVisibility per change',
+            fastOk && toggleOk && afterKept && deathOk && evOk, JSON.stringify({ fast, toggles, keptReleased, afterKept, deathShown, deathPlay, byHand, evs }));
+    }
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;
     const ck = docHandlers['click'];

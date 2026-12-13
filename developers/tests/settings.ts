@@ -6339,6 +6339,87 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         Object.values(cases).every(Boolean) && Object.values(wiring).every(Boolean), J(Object.assign({}, cases, wiring)));
 }
 
+/* #203 acceptance 1 in node (the headless browser profile kept no storage between two runs): the four Show Shortcuts /
+ * Show Everything combinations through the real saveSettings and loadSettings (a reload starts from the defaults), the
+ * real exportSettings and importSettings (app-menu.js; only its live apply and notices are left out), and an older
+ * partial export: no switches and the old button value (legendSettings SHOSHOBtn) shows the row once and leaves Show
+ * Everything as the export or the default has it; a switch the export or the save has is never overruled by it */
+{
+    const g = ctx as unknown as Record<string, unknown>;
+    const ls = ctx.localStorage;
+    const io = vm.runInContext('({\n' + mainAst.symbol('exportSettings') + ',\n' + mainAst.symbol('importSettings') + '\n})', ctx) as {
+        exportSettings(): void; importSettings(): void; _lmImportLive(): string[]; _lmImportDone(): void; _lmRenderBackendNotice(): void; _lmSettingsSaveT: number | null;
+    };
+    io._lmImportLive = () => []; io._lmImportDone = () => { }; io._lmRenderBackendNotice = () => { }; io._lmSettingsSaveT = null;
+    const vals: Record<string, string> = {}, errs: string[] = [];
+    const names = ['$', 'Settings', 'chatCommand', 'hotkeys', 'hotkeysCommand', 'toastr', '_lmG1tag', '_lmG1e', 'LM', 'LMThemeWorkshop', 'legendmod6'];
+    const had = names.filter((n) => Object.prototype.hasOwnProperty.call(g, n)), was: Record<string, unknown> = {};
+    had.forEach((n) => { was[n] = g[n]; });
+    g['$'] = (sel: unknown) => ({
+        blur() { },
+        val(v?: string) { if (v === undefined) return vals[String(sel)] || ''; vals[String(sel)] = v; return undefined; },
+        prop: () => sel === '#export-ogarioSettings' || sel === '#import-ogarioSettings'
+    });
+    if (!had.includes('Settings')) g['Settings'] = { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0 };
+    ['chatCommand', 'hotkeys', 'hotkeysCommand'].forEach((n) => { if (!had.includes(n)) g[n] = {}; });
+    g['toastr'] = { error(m: string) { errs.push(m); }, warning(m: string) { errs.push(m); }, info() { } };
+    g['_lmG1tag'] = (_t: string, k: string) => k; g['_lmG1e'] = (v: unknown) => String(v);
+    g['LM'] = undefined; g['LMThemeWorkshop'] = undefined; g['legendmod6'] = undefined;
+    const keepS = { sc: S['showShortcuts'], se: S['showEverything'] }, keepRaw = ls.getItem('ogarioSettings'), keepOld = ls.getItem('SHOSHOBtn');
+    /* a new page: the shipped values, then the real load */
+    const reload = () => { S['showShortcuts'] = D['showShortcuts']; S['showEverything'] = D['showEverything']; app.loadSettings(); return [S['showShortcuts'], S['showEverything']]; };
+    const doImport = (text: string) => { vals['#import-settings'] = text; io.importSettings(); return reload(); };
+    const combos: Array<[boolean, boolean]> = [[true, true], [true, false], [false, true], [false, false]];
+    const res: Record<string, unknown> = {};
+    let ok = true;
+    for (const [sc, se] of combos) {
+        /* an old button value that says the opposite stays in storage (the old key is kept): it never overrules a saved switch */
+        ls.setItem('SHOSHOBtn', sc ? 'false' : 'true');
+        S['showShortcuts'] = sc; S['showEverything'] = se;
+        app.saveSettings(S, 'ogarioSettings');
+        const afterReload = reload();
+        io.exportSettings();
+        const text = vals['#export-settings'] || '';
+        const exp = ((JSON.parse(text || '{}') as { ogarioSettings?: Record<string, unknown> }).ogarioSettings) || {};
+        /* the other values are saved before the import */
+        S['showShortcuts'] = !sc; S['showEverything'] = !se;
+        app.saveSettings(S, 'ogarioSettings');
+        const afterImport = doImport(text);
+        const r = { afterReload, exported: [exp['showShortcuts'], exp['showEverything']], afterImport };
+        res[String(sc) + '/' + String(se)] = r;
+        ok = ok && J(afterReload) === J([sc, se]) && J(r.exported) === J([sc, se]) && J(afterImport) === J([sc, se]);
+    }
+    /* an older partial export: its settings have neither switch and its Legend Mod part has the old button value */
+    const older = (s: Record<string, unknown>, old: string) => doImport(J({ ogarioSettings: s, legendSettings: { SHOSHOBtn: old } }));
+    S['showShortcuts'] = false; S['showEverything'] = false; app.saveSettings(S, 'ogarioSettings');
+    const partial = {
+        /* "false" too: the old loader left it for players who never chose (owner decision 2026-12-12) */
+        oldFalse: older({ showMass: true }, 'false'),
+        oldTrue: older({ showMass: true }, 'true'),
+        /* Show Everything of the export stays, the old row value folds into Show Shortcuts only */
+        everythingOff: older({ showMass: true, showEverything: false }, 'false'),
+        /* an explicit switch in the export wins over the old button value */
+        explicitOff: older({ showMass: true, showShortcuts: false }, 'true'),
+        explicitOn: older({ showMass: true, showShortcuts: true, showEverything: false }, 'false')
+    };
+    const partialOk = J(partial.oldFalse) === J([true, true]) && J(partial.oldTrue) === J([true, true]) && J(partial.everythingOff) === J([true, false]) &&
+        J(partial.explicitOff) === J([false, true]) && J(partial.explicitOn) === J([true, false]);
+    /* a modern save with Show Shortcuts off and a Legend Mod part that wrote the old key "true" (an import of that part only) */
+    S['showShortcuts'] = false; S['showEverything'] = true; app.saveSettings(S, 'ogarioSettings');
+    ls.setItem('SHOSHOBtn', 'true');
+    const legendOnly = reload();
+    const legendOnlyOk = J(legendOnly) === J([false, true]);
+    /* back as before */
+    had.forEach((n) => { g[n] = was[n]; });
+    names.filter((n) => !had.includes(n)).forEach((n) => { delete g[n]; });
+    if (keepRaw === null) ls.removeItem('ogarioSettings'); else ls.setItem('ogarioSettings', keepRaw);
+    if (keepOld === null) ls.removeItem('SHOSHOBtn'); else ls.setItem('SHOSHOBtn', keepOld);
+    app.loadSettings();
+    S['showShortcuts'] = keepS.sc; S['showEverything'] = keepS.se;
+    check('#203 acceptance 1: the four Show Shortcuts / Show Everything combinations survive a reload (real saveSettings, loadSettings) and the export / import round trip (real exportSettings, importSettings) with an opposite old button value stored; an older partial export (no switches, legendSettings SHOSHOBtn) shows the row once and keeps Show Everything, an explicit switch wins; a modern save keeps its switch over the old key',
+        ok && partialOk && legendOnlyOk && errs.length === 0, J({ res, partial, legendOnly, errs }));
+}
+
 /* Backspace opens the server search as a key of the Hotkeys window (hk-serverSearch, default BACKSPACE):
  * the real command runs the search button, getPressedKey names the key, a saved hotkey map without the
  * command gets its default, and event-bindings.js has no listener of its own any more */
@@ -7874,6 +7955,157 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         JSON.stringify(cls) === JSON.stringify([['lm-ui-scaled', false], ['lm-ui-scaled', true], ['lm-ui-scaled', false]]) && refits === 3 && fits === 3;
     check('#219 one interface scale: _lmUiScale is 1 at the default on every screen; the menu plan scales the default fit in proportion (no dead zone, never past the fit); setHudScale publishes --lm-ui-scale / --lm-win-scale (windows only smaller), toggles lm-ui-scaled and refits the phone HUD',
         relOk && menuOk && pubOk, J({ rel, menu, pub }));
+}
+
+/* #211 item 4 (the per-control check of the static-only Theme controls), a table over every control of the Theme tab:
+ * the real setThemeMenu (app-theme-controls.js) names the controls and their setters; each control gets a value other
+ * than its default, as its handler sets it (setFont for a font list), and its real setter (app-theme-apply.js) runs.
+ * A setter must change the CSS variable, rule, inline style, class or redraw it claims (the table below); a control
+ * without a setter is drawn from the theme each frame, so a renderer or consumer file reads its key (a font: its
+ * family key). A setter or a control the table does not know fails the check */
+{
+    const tpS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
+    const ihS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8'), 'input-handlers.js');
+    const stS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8'), 'settings-theme.js');
+    const TDEF = vm.runInContext('LM_THEME_DEFAULTS', ctx) as Record<string, unknown>;
+    const TSCH = vm.runInContext('LM_THEME_SCHEMA', ctx) as Record<string, unknown>;
+    const TVAL = (ctx as unknown as { lmThemeValue(k: string, v: unknown): unknown }).lmThemeValue;
+    const ds: Record<string, unknown> = Object.assign({}, TDEF);
+    const cssLog: Array<[string, string, unknown]> = [], rootVars: Record<string, string> = {}, sheets: Record<string, string> = {};
+    const els: Record<string, { id: string; textContent: string; parentNode: unknown }> = {};
+    const count = { indicator: 0, sectors: 0, depth: 0 };
+    const jqT = (sel: unknown): Record<string, unknown> => {
+        const o: Record<string, unknown> = { length: 0 };
+        ['append', 'on', 'val', 'text', 'closest', 'find', 'each', 'colorpicker', 'removeData', 'data', 'get', 'prop', 'trigger', 'removeClass', 'addClass', 'toggleClass', 'attr', 'appendTo', 'tooltip'].forEach((m) => { o[m] = () => o; });
+        o['css'] = (p: unknown, v?: unknown) => { if (typeof p === 'string') cssLog.push([String(sel), p, v]); else if (p && typeof p === 'object') Object.keys(p).forEach((k) => cssLog.push([String(sel), k, (p as Record<string, unknown>)[k]])); return o; };
+        o['width'] = (v: unknown) => { cssLog.push([String(sel), 'width', v]); return o; };
+        o['height'] = (v: unknown) => { cssLog.push([String(sel), 'height', v]); return o; };
+        return o;
+    };
+    const docT: Record<string, unknown> = {
+        documentElement: { style: { setProperty: (k: string, v: string) => { rootVars[k] = v; } }, classList: { toggle() { } } },
+        getElementById: (id: string) => els[id] || null,
+        createElement: () => ({ id: '', textContent: '', parentNode: null }),
+        head: { appendChild: (e: { id: string; textContent: string; parentNode: unknown }) => { els[e.id] = e; e.parentNode = docT['head']; }, removeChild: (e: { id: string }) => { delete els[e.id]; } }
+    };
+    const S: Record<string, unknown> = {};
+    const DR: Record<string, unknown> = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false };
+    const tw: Record<string, unknown> = {
+        Settings: S, application: { resetMiniMapSectors() { count.sectors++; }, _lmSkinDepthNow() { count.depth++; } }, drawRender: DR, ogario: {}, defaultmapsettings: {},
+        defaultSettings: ds, LM_THEME_DEFAULTS: TDEF, LM_THEME_SCHEMA: TSCH, lmThemeValue: TVAL, textLanguage: {}, indicatorMenus: {}, graphicMenus: {},
+        _lmMergeDescriptors: (o: object, f: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(f)),
+        _lmG1e: (v: unknown) => String(v), _lmG1a: (k: string, v: string) => k + '="' + v + '"', $: jqT, document: docT, screen: { height: 1440 },
+        Math, isFinite, parseFloat, String, Object, Number, Array, console: { warn() { }, log() { } }, setTimeout: () => 0, clearTimeout() { },
+        _lmMenuFitQueue() { }, addEventListener() { }, confirm: () => false
+    };
+    tw['window'] = tw;
+    vm.createContext(tw);
+    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'),
+        ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
+    Object.assign(S, vm.runInContext('({\n' + stS.symbol('setFont') + ',\n' + stS.symbol('setFontFamily') + ',\n' + stS.symbol('setFontWeight') + '\n})', tw) as object);
+    /* the style element of addCustomCSS (jQuery) is not under test: its text is kept */
+    S['addCustomCSS'] = (id: string, v: string) => { sheets[id] = v; };
+    /* the controls as setThemeMenu builds them */
+    type Ctl = { kind: string; name: string; cb: string };
+    const ctls: Ctl[] = [];
+    const rec = Object.create(S) as Record<string, unknown>;
+    const take = (kind: string, cbAt: number) => function (...a: unknown[]) { ctls.push({ kind, name: String(a[1]), cb: typeof a[cbAt] === 'string' ? String(a[cbAt]) : '' }); };
+    rec['addColorBox'] = take('color', 2); rec['addRgbaColorBox'] = take('rgba', 2); rec['addSliderBox'] = take('slider', 5); rec['addThemeCheckBox'] = take('switch', 2);
+    rec['addInputBox'] = take('input', 3); rec['addFontBox'] = take('font', 2); rec['addPresetBox'] = take('preset', 4); rec['addCursorBox'] = () => { };
+    (S['setThemeMenu'] as () => void).call(rec);
+    /* a value other than the default, as the control sets it */
+    const valueFor = (c: Ctl): unknown => {
+        if (c.kind === 'color') return '#1a2b3c';
+        if (c.kind === 'rgba') return 'rgba(1,2,3,0.5)';
+        if (c.kind === 'switch') return ds[c.name] !== true;
+        if (c.kind === 'font') return 'oswald-bold';
+        if (c.kind === 'input') return 'https://example.com/' + c.name + '.png';
+        if (c.kind === 'preset') return 'x';
+        const r = TSCH[c.name] as readonly number[] | undefined;
+        if (!Array.isArray(r)) return 0.5;
+        const lo = TVAL(c.name, r[0]), hi = TVAL(c.name, c.name === 'hudScale' ? 0.9 : r[1]);
+        return ds[c.name] !== lo ? lo : hi;
+    };
+    const sheetHas = (id: string, s: string) => (sheets[id] || '').indexOf(s) >= 0;
+    const logged = (sel: string, p: string, v: unknown) => cssLog.some((l) => l[0] === sel && l[1] === p && String(l[2]) === String(v));
+    const VARS: Record<string, string> = {
+        menuMainColor: '--lm-mc', menuPanelColor: '--lm-pc', menuPanelColor2: '--lm-pc2', menuTextColor: '--lm-tc', menuTextColor2: '--lm-tc2',
+        menuBtnTextColor: '--lm-btn-tc', btn1Color: '--lm-btn1', btn1Color2: '--lm-btn1b', btn2Color: '--lm-btn2', btn2Color2: '--lm-btn2b',
+        btn3Color: '--lm-btn3', btn3Color2: '--lm-btn3b', btn4Color: '--lm-btn4', btn4Color2: '--lm-btn4b', hudMainColor: '--lm-hud-mc', hudColor: '--lm-hud-bg', hudTextColor: '--lm-hud-tc'
+    };
+    const HUD_RULE: Record<string, string> = { statsHudColor: '.stats-hud-color{color:', timeHudColor: '.time-hud-color{color:', top5MassColor: '.top5-mass-color{color:', lbMeColor: '#leaderboard-positions .me{color:', lbTeammateColor2: '#leaderboard-positions .teammate{color:' };
+    const CHAT_RULE: Record<string, string> = {
+        messageColor: '.toast-success{background-color:', messageTextColor: '.toast-success .message-text{color:', messageNickColor: '.toast .mute-user:hover{color:', messageTimeColor: '.message-time{color:',
+        commandsColor: '.toast-warning{background-color:', commandsTextColor: '.toast-warning .command-text{color:', commandsNickColor: '.toast-warning .mute-user:hover{color:', commandsTimeColor: '.command-time{color:', chatBoxColor: '#chat-box{background-color:'
+    };
+    /* each setter: what it claims to change for the key and value */
+    const CLAIMS: Record<string, (k: string, v: unknown) => boolean> = {
+        setBgColor: (_k, v) => logged('body', 'background-color', v),
+        setIndicatorColor: () => count.indicator === 1,
+        setSectorsCount: () => count.sectors === 1,
+        setMiniMapSectorsColor: () => count.sectors === 1,
+        changeGraphics: () => count.depth === 1,
+        setGameFilter: (k, v) => !!els['lm-game-filter'] && els['lm-game-filter'].textContent.indexOf((k === 'gameBrightness' ? 'brightness(' : 'saturate(') + String(v) + '%)') >= 0,
+        setMenuOpacity: (_k, v) => logged('#helloContainer', 'opacity', v) && sheetHas('lmWinCSS', '--lm-op:' + String(v)),
+        setMenuBlur: (_k, v) => sheetHas('menuBlurCSS', 'blur(' + String(v) + 'px)'),
+        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
+        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
+        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
+        setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)),
+        setMenuBg: (_k, v) => sheetHas('menuBgVarCSS', '--lm-menu-bg:url("' + String(v) + '")') && sheetHas('menuBgCSS', 'background-image:url("' + String(v) + '")'),
+        setHudColors: (k, v) => (VARS[k] ? sheetHas('hudCSS', VARS[k] + ':' + String(v)) : sheetHas('hudCSS', HUD_RULE[k] + String(v))) && (k !== 'hudMainColor' || logged('.top5-mass-bar', 'background-color', v)),
+        setHudFont: () => logged('#overlays-hud', 'font-family', 'Oswald') && sheetHas('hudFontVarCSS', '--lm-hud-font:Oswald'),
+        setHudScale: (_k, v) => sheetHas('hudScaleVarCSS', '--lm-hud-scale:' + String(v)) && logged('#overlays-hud', 'font-size', Math.round(20 * Number(v)) + 'px'),
+        setHudTransparency: (_k, v) => sheetHas('hudTransparencyCSS', 'opacity:' + String(v)),
+        setHudCorners: (_k, v) => rootVars['--lm-radius'] === (v ? '10px' : '0px') && rootVars['--lm-radius-s'] === (v ? '6px' : '0px'),
+        setChatColors: (k, v) => sheetHas('chatCSS', CHAT_RULE[k] + String(v)),
+        setChatScale: (k, v) => k === 'chatScale' ? sheetHas('chatScaleCSS', '#toast-container{width:' + Math.round(280 * Number(v)) + 'px') :
+            sheetHas('chatScaleCSS', 'font-size:' + Math.round(14 * Number(ds['chatScale']) * Number(v)) + 'px}'),
+        setMiniMapFont: () => ds['miniMapFontFamily'] === 'Oswald' && count.sectors === 1,
+        setMiniMapWidth: (_k, v) => logged('#minimap-hud', 'width', v) && logged('#minimap-hud', 'height', Number(v) + Math.round(20 * Number(v) / 200)),
+        setMiniMapSectorsOpacity: (_k, v) => logged('#minimap-sectors', 'opacity', v),
+        setCustomBackground: () => DR['_lmBgDirty'] === true,
+        setCustomCursor: (_k, v) => sheetHas('cursorCSS', 'url("' + String(v) + '")')
+    };
+    /* setters that change no page style: the value is drawn from the theme each frame */
+    const FRAME = ['setFoodColor', 'changeIndicators'];
+    const READERS = ['LMexpress/engine', 'LMexpress/modules', 'LMexpress/utils']
+        .filter((d) => fs.existsSync(path.join(root, d)));
+    const NOT_READERS = /(app-theme-controls|app-theme-apply|theme-presets|settings-theme|themeworkshop)\.ts$/;
+    let readText = '';
+    const walk = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) => {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p); else if (/\.ts$/.test(e.name) && !/\.d\.ts$/.test(e.name) && !NOT_READERS.test(e.name)) readText += fs.readFileSync(p, 'utf8') + '\n';
+    });
+    READERS.forEach((d) => walk(path.join(root, d)));
+    /* defaultSettings.key, ['key'] or a list of the keys ('mbRingColorP1', the Multibox player colours) */
+    const isRead = (k: string) => new RegExp('(?:\\.|[\'"])' + k + '\\b').test(readText);
+    const rows: Array<{ name: string; cb: string; ok: boolean; how: string }> = [];
+    for (const c of ctls) {
+        const keep = ds[c.name], keepFam = ds[c.name + 'Family'];
+        cssLog.length = 0; Object.keys(sheets).forEach((k) => { delete sheets[k]; }); Object.keys(rootVars).forEach((k) => { delete rootVars[k]; });
+        count.indicator = count.sectors = count.depth = 0; DR['_lmBgDirty'] = false; delete els['lm-game-filter'];
+        const v = valueFor(c);
+        if (c.kind === 'font') (S['setFont'] as (n: string, f: string) => void).call(S, c.name, String(v)); else ds[c.name] = v;
+        let ok = false, how = '';
+        try {
+            if (c.cb && typeof S[c.cb] !== 'function') how = 'no setter ' + c.cb;
+            else if (c.cb && CLAIMS[c.cb]) { (S[c.cb] as () => void).call(S); ok = CLAIMS[c.cb]!(c.name, v); how = c.cb; }
+            else if (!c.cb || FRAME.indexOf(c.cb) >= 0) {
+                if (c.cb) (S[c.cb] as (x: unknown) => void).call(S, v);
+                const key = c.kind === 'font' ? c.name + 'Family' : c.name;
+                ok = (c.kind !== 'font' || ds[key] === 'Oswald') && isRead(key); how = 'frame:' + key;
+            } else how = 'unknown setter ' + c.cb;
+        } catch (e) { how = 'threw ' + String(e); }
+        rows.push({ name: c.name, cb: c.cb, ok, how });
+        ds[c.name] = keep; if (c.kind === 'font') ds[c.name + 'Family'] = keepFam;
+    }
+    const bad = rows.filter((r) => !r.ok);
+    const kinds = ctls.reduce((a: Record<string, number>, c) => { a[c.kind] = (a[c.kind] || 0) + 1; return a; }, {});
+    check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame',
+        ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

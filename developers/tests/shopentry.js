@@ -5368,6 +5368,41 @@ async function runRest() {
                 shopCloses[shopCloses.length - 1]({ preventDefault() { } });
             f08['hiddenOpener'] = !!s8 && !s8.isConnected && !focusCalls.includes('lowerBtn');
             lowerBtn.rects = true;
+            /* #209 browser check: a pointer click on the Shop button leaves the focus nowhere (every .btn blurs on
+             * mouseup, app-ui-bindings.js), so shop.js saw no opener and the focus went to the page. A request of the
+             * Shop button's loader tag gets that button back after a failed load and a close before shopscript.js
+             * loaded; a hidden Shop button gets nothing; a script tag that is not the loader's keeps no opener */
+            const shopBtn = mkN('LegendmodShop', 0, ['btn']);
+            addRoot(shopBtn);
+            /* the loader's tag of a request still loading (the mark goes at its load, after the run) */
+            const reqTag = { id: 'lm-shop-script', isConnected: true, hasAttribute: (a) => a === 'data-lm-req' || a === 'data-lm-loading', getAttribute: (a) => (a === 'data-lm-loading' ? '1' : a === 'data-lm-req' ? '1' : null) };
+            const blurredOpen = () => { doc2['currentScript'] = reqTag; doc2['activeElement'] = body2; const s = open(); doc2['currentScript'] = null; return s; };
+            const fBtn = {};
+            const b1 = blurredOpen();
+            focusCalls = [];
+            pend2[pend2.length - 1]?.rej(new Error('offline'));
+            await Promise.resolve();
+            await Promise.resolve();
+            fBtn['failedLoad'] = !!b1 && !b1.isConnected && doc2['activeElement'] === shopBtn;
+            const b2 = blurredOpen();
+            if (shopCloses.length)
+                shopCloses[shopCloses.length - 1]({ preventDefault() { } });
+            fBtn['closedWhileLoading'] = !!b2 && !b2.isConnected && doc2['activeElement'] === shopBtn;
+            shopBtn.rects = false;
+            const b3 = blurredOpen();
+            focusCalls = [];
+            if (shopCloses.length)
+                shopCloses[shopCloses.length - 1]({ preventDefault() { } });
+            fBtn['hiddenButton'] = !!b3 && !b3.isConnected && !focusCalls.includes('LegendmodShop');
+            shopBtn.rects = true;
+            doc2['activeElement'] = body2;
+            const b4 = open();
+            focusCalls = [];
+            if (shopCloses.length)
+                shopCloses[shopCloses.length - 1]({ preventDefault() { } });
+            fBtn['otherTag'] = !!b4 && !b4.isConnected && !focusCalls.includes('LegendmodShop');
+            dropRoot(shopBtn);
+            check('#209 browser check: a Shop opened by a pointer click on the Shop button (its focus taken by the .btn mouseup blur) gives the focus back to that button after a failed load and a close while shopscript.js loads; a hidden button or another script tag gets none', Object.values(fBtn).every(Boolean), fBtn);
             untrapLower();
             check('#209 review 7657326433 SHOP-F07: with an older Esc window open (its Esc listener and Tab trap first), the Shop opened while shopscript.js loads owns Esc and Tab from its insertion (the real winstack.js escFor and modal-chrome.js trapFocus): Esc closes the Shop only, Tab / Shift+Tab cycle in it, the focus goes back to the opener; the same after a rejected, a replaced and a successful load', Object.values(f07).every(Boolean), f07);
             check('#209 review 7657326433 SHOP-F08: a Shop load that fails under another dialog leaves that dialog\'s focus alone; a removed or hidden opener gets no focus', Object.values(f08).every(Boolean), f08);
