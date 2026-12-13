@@ -266,7 +266,9 @@ function build(): SkinBuildResult {
     /* files already deleted (or never kept, see --alias) stay resolvable: their manifest record names
      * the canonical file and the hash both had when it was written */
     const legacy: SkinPath[] = [];
-    for (const r of readManifest().records) {
+    /* grouped records count as the per-file records they expand to (developers/audit/deletion-guard.js) */
+    const guard = require('../audit/deletion-guard') as { expandManifest(doc: unknown): { records: AuditRecord[] } };
+    for (const r of guard.expandManifest(readManifest()).records) {
         if (!r || !r.oldPath || !r.canonicalPath || localSet.has(r.oldPath) || !MANAGED_DIR.test(r.oldPath)) continue;
         const rc = resName(r.canonicalPath);
         const c = canonOf.get(rc) || (j.indexOf(rc) !== -1 ? rc : null);

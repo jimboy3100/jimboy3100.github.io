@@ -567,6 +567,27 @@ check('cross-repository-used paths are compatibility URLs with a why, and deleti
     for (const p of crossRepoPaths)
         assert(problems.includes(p + ': protected public path; retain original address'), 'deletion-guard does not refuse to delete ' + p);
 });
+/* Grouped manifest records (deletion-guard.js --compact) are the per-file records they expand to: a
+   listed file keeps its evidence, any other file inside the grouped folder has no record and fails,
+   and a list that does not match its count or sha256 is refused. */
+check('deletion-guard: a deletion inside a grouped folder with no record fails, a grouped one passes', () => {
+    const man = JSON.parse(fs.readFileSync(path.join(puRoot, 'developers/audit/manifest.json'), 'utf8'));
+    const g = (man.groups || []).find(x => x.prefix === 'LMexpress/challenges/days/');
+    assert(g && g.count === 1336 && g.names.includes('02-01/r1/banner/.gitkeep'), 'the 1336 Daily Challenges placeholders are not one group');
+    const ex = puGuard.expandManifest(man);
+    assert.deepEqual(ex.problems, []);
+    const listed = g.prefix + '02-01/r1/banner/.gitkeep', unlisted = g.prefix + '02-01/r1/banner/unrecorded.png';
+    const listedRecord = ex.records.find(r => r.oldPath === listed);
+    assert(listedRecord && listedRecord.reason.includes('02-01/r1/banner/') && !/\{(?:path|name|dir)\}/.test(JSON.stringify(listedRecord)), 'the grouped record does not expand to its file');
+    const problems = puGuard.validate([listed, unlisted], puDoc, puDoc, [], ex.records, puSitemap);
+    assert.deepEqual(problems, [unlisted + ': missing approved migration record']);
+    /* the old evidence is not fresh evidence for a second deletion of the same path */
+    assert(puGuard.validate([listed], puDoc, puDoc, ex.records, ex.records, puSitemap).includes(listed + ': old manifest record is not fresh evidence for this deletion'));
+    const tampered = Object.assign({}, man, { groups: (man.groups || []).map(x => x === g ? Object.assign({}, x, { names: [...x.names, '12-31/zz-unrecorded.png'].sort() }) : x) });
+    assert(puGuard.expandManifest(tampered).problems.some(p => /LMexpress\/challenges\/days\/\): count 1336 is not the 1337 listed names/.test(p)), 'a name added to a group without its count is not refused');
+    const rehashed = Object.assign({}, man, { groups: (tampered.groups || []).map(x => x.prefix === g.prefix && x.names.length === 1337 ? Object.assign({}, x, { count: 1337 }) : x) });
+    assert(puGuard.expandManifest(rehashed).problems.some(p => /sha256 does not match/.test(p)), 'a name added to a group without its sha256 is not refused');
+});
 check('every ok cross-repository target is a protected public path (sibling checkouts)', () => {
     const audit = require('../audit/audit');
     const base = audit.reposBase(puRoot);

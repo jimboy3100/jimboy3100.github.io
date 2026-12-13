@@ -162,6 +162,7 @@ function assertCompatibilityGuard() {
 }
 const A = require('../audit/audit');
 const R = require('../audit/references');
+const G = require('../audit/deletion-guard');
 const { readJson, textFiles, TEXT_EXT, readBatchTexts, requireCompleteTextScan } = require('../audit/inventory');
 const repo = path.resolve(__dirname, '..', '..');
 const argv = process.argv.slice(2);
@@ -272,9 +273,13 @@ try {
 catch (e) {
     fail('developers/audit/manifest.json: ' + (e instanceof Error ? e.message : String(e)));
 }
-const records = man && Array.isArray(man.records) ? man.records : [];
 if (man && !Array.isArray(man.records))
     fail('developers/audit/manifest.json: "records" must be an array');
+/* grouped records are checked as the per-file records they expand to (deletion-guard.js expandManifest) */
+const expanded = man && Array.isArray(man.records) ? G.expandManifest(man) : { records: [], problems: [] };
+for (const p of expanded.problems)
+    fail('developers/audit/manifest.json: ' + p);
+const records = expanded.records;
 const olds = new Set();
 records.forEach((r, i) => {
     const id = 'manifest.json record ' + i + (r && typeof r['oldPath'] === 'string' ? ' (' + r['oldPath'] + ')' : '');
@@ -316,7 +321,7 @@ records.forEach((r, i) => {
     const tracked = new Set([...ctx.inv.byPath.keys()].filter(p => ctx.inv.exist.has(p)));
     for (const e of validateCompatibilityIndex(SOCKET_COMPATIBILITY, ctx.inv.byPath, ctx.inv.exist))
         fail(e);
-    for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man, publicUrls, tracked, p => readCompatibilityFile(repo, p)))
+    for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man ? { records } : null, publicUrls, tracked, p => readCompatibilityFile(repo, p)))
         fail(e);
 }
 /* Phase 0 ownership ledger (developers/audit/ownership.json): every file under its scope has one reviewed

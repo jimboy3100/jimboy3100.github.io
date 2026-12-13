@@ -48,7 +48,11 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
    `canonicalPath`, `reason`, `internalReferencesMigrated`, `legacyResolverSupported`,
    `externalUrlSupported`, `legacyResolverNeeded`, `externalUrlNeeded`, `verification`,
    `approvedForDeletion`). A file leaves the tree only when its record is approved and nothing still points
-   at it (`node developers/tests/repo-integrity.js`). Archived and deleted pages are also listed in
+   at it (`node developers/tests/repo-integrity.js`). After a bulk deletion, `node developers/audit/deletion-guard.js
+   --compact` folds the records that differ only in their path into one `groups` entry (`prefix`, the exact
+   sorted `names`, their `count` and `sha256`, one `record` whose `{path}`, `{name}` and `{dir}` stand for each
+   file); every reader expands a group into the same per-file records, so a file missing from `names` has no
+   record and its deletion fails. Archived and deleted pages are also listed in
    `developers/i18n/scan-config.json`. A file added, moved or deleted under the scope of
    `developers/audit/ownership.json` also needs its ownership record changed (`node developers/audit/audit.js --ownership`).
 5. The git history is the archive for genuinely retired material. Do not add redundant historical

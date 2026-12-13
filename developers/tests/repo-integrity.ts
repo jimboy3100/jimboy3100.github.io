@@ -69,6 +69,9 @@ interface InventoryMod {
 interface ManifestFile {
     records?: Array<Record<string, unknown>>;
 }
+interface DeletionGuardMod {
+    expandManifest(doc: unknown): { records: Array<Record<string, unknown>>; problems: string[] };
+}
 
 interface CompatibilityContract {
     legacy: string;
@@ -201,6 +204,7 @@ function assertCompatibilityGuard(): void {
 
 const A = require('../audit/audit') as AuditMod;
 const R = require('../audit/references') as ReferencesMod;
+const G = require('../audit/deletion-guard') as DeletionGuardMod;
 const { readJson, textFiles, TEXT_EXT, readBatchTexts, requireCompleteTextScan } =
     require('../audit/inventory') as InventoryMod;
 
@@ -290,8 +294,11 @@ const FIELDS: Record<string, string> = {
 };
 let man: ManifestFile | null = null;
 try { man = readJson(path.join(repo, 'developers', 'audit', 'manifest.json')) as ManifestFile; } catch (e: unknown) { fail('developers/audit/manifest.json: ' + (e instanceof Error ? e.message : String(e))); }
-const records = man && Array.isArray(man.records) ? man.records : [];
 if (man && !Array.isArray(man.records)) fail('developers/audit/manifest.json: "records" must be an array');
+/* grouped records are checked as the per-file records they expand to (deletion-guard.js expandManifest) */
+const expanded = man && Array.isArray(man.records) ? G.expandManifest(man) : { records: [], problems: [] };
+for (const p of expanded.problems) fail('developers/audit/manifest.json: ' + p);
+const records = expanded.records;
 const olds = new Set<string>();
 records.forEach((r, i) => {
     const id = 'manifest.json record ' + i + (r && typeof r['oldPath'] === 'string' ? ' (' + r['oldPath'] + ')' : '');
@@ -320,7 +327,7 @@ records.forEach((r, i) => {
     }
     const tracked = new Set([...ctx.inv.byPath.keys()].filter(p => ctx.inv.exist.has(p)));
     for (const e of validateCompatibilityIndex(SOCKET_COMPATIBILITY, ctx.inv.byPath, ctx.inv.exist)) fail(e);
-    for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man, publicUrls, tracked,
+    for (const e of validateCompatibilityContracts(SOCKET_COMPATIBILITY, man ? { records } : null, publicUrls, tracked,
         p => readCompatibilityFile(repo, p))) fail(e);
 }
 

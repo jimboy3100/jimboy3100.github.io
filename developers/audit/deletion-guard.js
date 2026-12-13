@@ -5,12 +5,208 @@
 // This is an evidence gate, not a proof that no external user exists.
 // Every page of the sitemaps (at BASE and at HEAD) is protected too: a page dropped from
 // sitemap.xml and deleted in the same push is refused, so retiring one takes two pushes.
+// Grouped records: many removed files whose records differ only in their path are kept as one
+// "groups" entry (prefix, the exact sorted name list, its count and sha256, and one record whose
+// {path}, {name} and {dir} stand for the file's oldPath, its name after the prefix and that name's
+// folder). Every reader expands them (expandManifest) into the very per-file records they replace,
+// so a file missing from a group's list has no record. node developers/audit/deletion-guard.js
+// --compact folds the records that expand back byte for byte (--compact --check only reports).
 'use strict';
+const crypto = require("crypto");
+const fs = require("fs");
 const path = require("path");
 const invMod = require("./inventory");
 const { git, globMatcher } = invMod;
 const REG = 'developers/audit/public-urls.json';
 const MAN = 'developers/audit/manifest.json';
+const GROUP_TOKEN = /\{(path|name|dir)\}/g;
+const GROUP_MIN = 3;
+function isObject(v) {
+    return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function mapStrings(v, f) {
+    if (typeof v === 'string')
+        return f(v);
+    if (Array.isArray(v))
+        return v.map(x => mapStrings(x, f));
+    if (isObject(v)) {
+        const o = {};
+        for (const [k, x] of Object.entries(v))
+            o[k] = mapStrings(x, f);
+        return o;
+    }
+    return v;
+}
+function nameParts(prefix, name) {
+    const i = name.lastIndexOf('/');
+    return { path: prefix + name, name, dir: i < 0 ? '' : name.slice(0, i + 1) };
+}
+/* sha256 of the group's full paths, each followed by a newline, in the listed (sorted) order */
+function groupHash(prefix, names) {
+    return crypto.createHash('sha256').update(names.map(n => prefix + n + '\n').join('')).digest('hex');
+}
+function expandGroupRecord(prefix, name, record) {
+    const p = nameParts(prefix, name);
+    const body = mapStrings(record, s => s.replace(GROUP_TOKEN, (_m, k) => p[k]));
+    /* the fields are type checked where records are read (validate, repo-integrity.js) */
+    return Object.assign({ oldPath: p.path }, body);
+}
+/* records plus the per-file records of every group; problems names each malformed group */
+function expandManifest(doc) {
+    const problems = [];
+    const d = isObject(doc) ? doc : {};
+    const records = (Array.isArray(d['records']) ? d['records'] : []);
+    const out = records.slice();
+    const groups = d['groups'];
+    if (groups === undefined)
+        return { records: out, problems };
+    if (!Array.isArray(groups))
+        return { records: out, problems: ['groups must be an array'] };
+    groups.forEach((g, i) => {
+        const id = 'group ' + i + (isObject(g) && typeof g['prefix'] === 'string' ? ' (' + g['prefix'] + ')' : '');
+        if (!isObject(g)) {
+            problems.push(id + ': not an object');
+            return;
+        }
+        const { prefix, names, count, sha256, record } = g;
+        if (typeof prefix !== 'string' || (prefix !== '' && !prefix.endsWith('/'))) {
+            problems.push(id + ': prefix must be "" or a folder ending in /');
+            return;
+        }
+        if (!Array.isArray(names) || names.length < 1 || !names.every((n) => typeof n === 'string' && n !== '')) {
+            problems.push(id + ': names must be a list of file names');
+            return;
+        }
+        const list = names;
+        if (!list.every((n, j) => j === 0 || list[j - 1] < n)) {
+            problems.push(id + ': names must be sorted and unique');
+            return;
+        }
+        if (count !== list.length) {
+            problems.push(id + ': count ' + String(count) + ' is not the ' + list.length + ' listed names');
+            return;
+        }
+        if (sha256 !== groupHash(prefix, list)) {
+            problems.push(id + ': sha256 does not match the listed paths');
+            return;
+        }
+        if (!isObject(record) || Object.hasOwn(record, 'oldPath')) {
+            problems.push(id + ': record must be an object without oldPath');
+            return;
+        }
+        for (const n of list)
+            out.push(expandGroupRecord(prefix, n, record));
+    });
+    return { records: out, problems };
+}
+/* the shared record of r under prefix, or null when it does not expand back to r exactly */
+function groupTemplate(prefix, r) {
+    if (Object.keys(r)[0] !== 'oldPath' || !r.oldPath.startsWith(prefix) || r.oldPath === prefix)
+        return null;
+    const rest = Object.assign({}, r);
+    delete rest['oldPath'];
+    if (/\{(?:path|name|dir)\}/.test(JSON.stringify(rest)))
+        return null;
+    const p = nameParts(prefix, r.oldPath.slice(prefix.length));
+    const t = mapStrings(rest, s => {
+        s = s.split(p.path).join('{path}').split(p.name).join('{name}');
+        return p.dir ? s.split(p.dir).join('{dir}') : s;
+    });
+    return JSON.stringify(expandGroupRecord(prefix, p.name, t)) === JSON.stringify(r) ? t : null;
+}
+/* folds every set of at least GROUP_MIN records (package-owned records excepted) that share a prefix
+ * and expand back exactly into a group; existing groups are expanded and folded again, so the result
+ * does not depend on earlier runs. Only the "records" and "groups" arrays are rewritten; the rest of the
+ * file and the layout of each kept record (one-line or indented) stay byte for byte. */
+function compactManifest(text) {
+    const doc = JSON.parse(text);
+    /* one-line records keep their exact original text */
+    const oneLine = new Map();
+    for (const l of text.split('\n')) {
+        const raw = l.trim().replace(/,$/, '');
+        if (raw.startsWith('{"oldPath"'))
+            oneLine.set(JSON.stringify(JSON.parse(raw)), raw);
+    }
+    const recordsText = (rs) => rs.length ? '[\n' + rs.map(r => {
+        const raw = oneLine.get(JSON.stringify(r));
+        return raw !== undefined ? '    ' + raw : JSON.stringify(r, null, 2).replace(/^/gm, '    ');
+    }).join(',\n') + '\n  ]' : '[]';
+    /* [start, end) of the top-level array "key" (its value and the separator before it), or null */
+    const region = (t, key) => {
+        const head = '\n  ' + JSON.stringify(key) + ': ';
+        const s = t.indexOf(head);
+        if (s < 0)
+            return null;
+        const v = s + head.length;
+        const e = t.startsWith('[]', v) ? v + 2 : t.indexOf('\n  ]', v) + 4;
+        return e < v ? null : [s, v, e];
+    };
+    const rec = region(text, 'records');
+    if (!rec || text.slice(rec[1], rec[2]) !== recordsText(doc.records))
+        throw new Error(MAN + ': layout of "records" not recognised; nothing written');
+    const ex = expandManifest(doc);
+    if (ex.problems.length)
+        throw new Error(MAN + ': ' + ex.problems.join('; '));
+    const all = ex.records;
+    const cands = new Map();
+    all.forEach((r, i) => {
+        if (!isObject(r) || typeof r.oldPath !== 'string' || Object.hasOwn(r, 'package'))
+            return;
+        const segs = r.oldPath.split('/');
+        for (let k = 0; k < segs.length; k++) {
+            const prefix = segs.slice(0, k).map(s => s + '/').join('');
+            const t = groupTemplate(prefix, r);
+            if (!t)
+                continue;
+            const key = prefix + '\0' + JSON.stringify(t);
+            const c = cands.get(key);
+            if (c)
+                c.idx.push(i);
+            else
+                cands.set(key, { prefix, t, idx: [i] });
+        }
+    });
+    const used = new Set(), groups = [];
+    for (;;) {
+        let best = null, bestKey = '';
+        for (const [key, c] of cands) {
+            const idx = c.idx.filter(i => !used.has(i));
+            if (idx.length < GROUP_MIN) {
+                cands.delete(key);
+                continue;
+            }
+            c.idx = idx;
+            if (!best || idx.length > best.idx.length || (idx.length === best.idx.length && (c.prefix.length > best.prefix.length || (c.prefix.length === best.prefix.length && key < bestKey)))) {
+                best = c;
+                bestKey = key;
+            }
+        }
+        if (!best)
+            break;
+        cands.delete(bestKey);
+        const names = best.idx.map(i => all[i].oldPath.slice(best.prefix.length)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+        for (const i of best.idx)
+            used.add(i);
+        groups.push({ prefix: best.prefix, count: names.length, sha256: groupHash(best.prefix, names), names, record: best.t });
+    }
+    groups.sort((a, b) => a.prefix < b.prefix ? -1 : a.prefix > b.prefix ? 1 : a.names[0] < b.names[0] ? -1 : 1);
+    let out = text;
+    const old = region(out, 'groups');
+    if (old) {
+        if (old[1] < rec[2] || out[old[0] - 1] !== ',')
+            throw new Error(MAN + ': "groups" must follow "records"; nothing written');
+        out = out.slice(0, old[0] - 1) + out.slice(old[2]);
+    }
+    const r2 = region(out, 'records');
+    const kept = all.filter((_r, i) => !used.has(i));
+    out = out.slice(0, r2[1]) + recordsText(kept) +
+        (groups.length ? ',\n  "groups": ' + JSON.stringify(groups, null, 2).replace(/\n/g, '\n  ') : '') + out.slice(r2[2]);
+    const after = expandManifest(JSON.parse(out));
+    const key = (r) => JSON.stringify(r);
+    if (after.problems.length || after.records.length !== all.length || after.records.map(key).sort().join('\n') !== all.map(key).sort().join('\n'))
+        throw new Error(MAN + ': the compacted manifest does not expand to the same records; nothing written');
+    return { text: out, groups: groups.length, grouped: used.size };
+}
 function removedPaths(repo, base, head) {
     return git(repo, ['diff', '--name-only', '--diff-filter=D', '--no-renames', '-z', base, head, '--']).split('\0').filter(Boolean);
 }
@@ -110,8 +306,29 @@ function validate(paths, before, after, oldRecords, records, sitemap = []) {
     }
     return problems;
 }
+function compactMain(check) {
+    const file = path.resolve(__dirname, '..', '..', MAN);
+    const text = fs.readFileSync(file, 'utf8');
+    const r = compactManifest(text);
+    const sizes = text.length + ' -> ' + r.text.length + ' bytes; ' + r.groups + ' groups hold ' + r.grouped + ' records';
+    if (r.text === text) {
+        console.log('deletion-guard --compact: ' + MAN + ' is compact (' + sizes + ')');
+        return;
+    }
+    if (check) {
+        console.error('FAIL deletion-guard --compact --check: ' + MAN + ' is not compact (' + sizes + '); run node developers/audit/deletion-guard.js --compact');
+        process.exitCode = 1;
+        return;
+    }
+    fs.writeFileSync(file, r.text);
+    console.log('deletion-guard --compact: wrote ' + MAN + ' (' + sizes + ')');
+}
 function main() {
     const repo = path.resolve(__dirname, '..', '..');
+    if (process.argv[2] === '--compact') {
+        compactMain(process.argv[3] === '--check');
+        return;
+    }
     const base = process.argv[2], head = process.argv[3] || 'HEAD';
     if (!base || base.startsWith('-') || head.startsWith('-'))
         throw Error('usage: node developers/audit/deletion-guard.js BASE [HEAD]');
@@ -122,7 +339,10 @@ function main() {
     }
     const read = (rev, file) => JSON.parse(git(repo, ['show', rev + ':' + file]));
     const before = read(base, REG), after = read(head, REG);
-    const prior = read(base, MAN), next = read(head, MAN);
+    /* grouped records count as the per-file records they expand to; a malformed group at HEAD fails */
+    const nextExpanded = expandManifest(read(head, MAN));
+    const prior = { records: expandManifest(read(base, MAN)).records };
+    const next = Object.assign(read(head, MAN), { records: nextExpanded.records });
     const sitemap = [];
     const revs = [[base, before], [head, after]];
     for (const [rev, doc] of revs) {
@@ -153,7 +373,7 @@ function main() {
             console.warn('deletion-guard: 118 explicitly retired paths; external compatibility not certified');
         }
     }
-    const errors = validate(normalPaths, before, after, prior.records, next.records, sitemap);
+    const errors = nextExpanded.problems.map(p => MAN + ': ' + p).concat(validate(normalPaths, before, after, prior.records, next.records, sitemap));
     for (const r of next.records)
         if (paths.includes(r.oldPath) && r.canonicalPath) {
             try {
@@ -170,7 +390,7 @@ function main() {
     }
     console.log('deletion-guard: ' + normalPaths.length + ' evidence-reviewed removals; ' + (paths.length - normalPaths.length) + ' explicit owner retirements; run integrity and affected runtime probes before deployment');
 }
-const api = { validate, protectedMatcher, removedPaths, sitemapPages };
+const api = { validate, protectedMatcher, removedPaths, sitemapPages, expandManifest, compactManifest, groupHash };
 Object.assign(module.exports, api);
 if (require.main === module) {
     try {
