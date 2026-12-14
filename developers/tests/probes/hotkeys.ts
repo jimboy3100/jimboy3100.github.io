@@ -133,6 +133,39 @@
       if (!again.core || !again.menu) fail.push('#197 R09 the menu shown again is not lm-menu: ' + JSON.stringify(again));
     } else info['r197R09Skipped'] = 'no LMmobile host';
   } catch (e) { fail.push('#197 R09 probe: ' + e); }
+  // #248: seven category tabs over the one list; each shows only its rows, every command is in one category, a jump opens its category
+  try {
+    const hs = window.hotkeysSetup;
+    const ov248 = document.getElementById('overlays'), ov248Was = ov248 ? ov248.style.display : '';
+    if (ov248) ov248.style.display = 'block';
+    $('.hotkeys-link').first().trigger('click');
+    await new Promise((r) => setTimeout(r, 600));
+    const links = Array.from(document.querySelectorAll('#hotkeys > .submenu-tabs.lm-hk-cats a[data-lm-hk-cat]')) as HTMLElement[];
+    const rows = Array.from(document.querySelectorAll('#hotkeys-cfg > [data-lm-hk-cat]')) as HTMLElement[];
+    const untagged = Array.from(document.querySelectorAll('#hotkeys-cfg > .row:not([data-lm-hk-cat])')).length;
+    const fieldIds = Array.from(document.querySelectorAll('#hotkeys-cfg .custom-key-in')).map((e) => e.id);
+    const missing = ids.filter((id) => fieldIds.indexOf(id) < 0);
+    const dup = fieldIds.filter((v, i) => fieldIds.indexOf(v) !== i);
+    if (links.length !== 7) fail.push('#248 expected 7 Hotkeys category tabs, found ' + links.length);
+    if (untagged || missing.length || dup.length) fail.push('#248 rows ' + JSON.stringify({ untagged, missing, dup }));
+    const shown: Record<string, number> = {};
+    for (const a of links) {
+      a.click();
+      const c = a.getAttribute('data-lm-hk-cat') || '';
+      const vis = rows.filter((r) => r.getClientRects().length > 0);
+      shown[c] = vis.length;
+      if (!vis.length || vis.some((r) => r.getAttribute('data-lm-hk-cat') !== c)) fail.push('#248 category ' + c + ' shows other rows or none');
+      if (a.getAttribute('aria-selected') !== 'true' || !a.classList.contains('active')) fail.push('#248 tab ' + c + ' not marked');
+    }
+    info['hkCats'] = shown;
+    if (window.LMSmallTools && typeof window.LMSmallTools['jump'] === 'function' && hs) {
+      window.LMSmallTools['jump']('hk-bots-ai');
+      if (hs._lmHkCat !== 'bots') fail.push('#248 a jump to hk-bots-ai opened ' + hs._lmHkCat);
+    }
+    if (links[0]) links[0].click();
+    $('a[href="#main-panel"]').first().trigger('click');
+    if (ov248) ov248.style.display = ov248Was;
+  } catch (e) { fail.push('#248 probe: ' + e); }
   if (fail.length > 20) fail = fail.slice(0, 20).concat(['...']);
   return { fail, info };
 })()

@@ -913,9 +913,9 @@ input.hide-url::selection,input.stream-mode::selection{
 #og-settings .submenu-panel{
     display:block 
 }
+/* #248: the Hotkeys tab has the category row too: its list is as high as the other tabs' (.submenu-panel) */
 #hotkeys .submenu-panel{
-    max-height:640px;
-    display:block 
+    display:block
 }
 .restore-settings{
     background-color:#002f52;
@@ -1545,9 +1545,18 @@ input.hide-url::selection,input.stream-mode::selection{
 #hotkeys-cfg .command-in,#hotkeys-cfg div.row:hover{
     background-color:#002f52 
 }
-/* the Hotkeys tab (#197): compact rows in the menu panel; bold labels as before */
-#hotkeys-cfg{
-    font-weight:700 
+/* the Hotkeys tab (#197): compact rows in the menu panel. #248: the command names and default keys as the
+   Settings and Theme tabs' labels (12px, normal weight; the text scale of accessibility.js scales them) */
+#hotkeys-cfg .key-label,#hotkeys-cfg .default-key{
+    font-size:12px;
+    font-weight:400
+}
+/* #248: a category (hotkeysSetup._lmHkShow) shows only its own rows; seven category tabs in the row */
+#hotkeys-cfg .lm-hk-out{
+    display:none!important
+}
+#hotkeys .submenu-tabs.lm-hk-cats li{
+    width:14.285%
 }
 #hotkeys-cfg .lm-hk-head[title]{
     cursor:help 
@@ -1599,7 +1608,8 @@ input.hide-url::selection,input.stream-mode::selection{
     background-color:#8d5fe6;
     border-color:#8d5fe6;
     border-radius:20px;
-    cursor:pointer 
+    font-weight:700;
+    cursor:pointer
 }
 .btn-hotkeys{
     margin:5px 0 15px 
@@ -1711,18 +1721,12 @@ input.hide-url::selection,input.stream-mode::selection{
 }
 @media screen and (max-height:820px){
     .submenu-panel{
-        max-height:550px 
-   }
-    #hotkeys .submenu-panel{
-        max-height:590px 
+        max-height:550px
    }
 }
 @media screen and (max-height:650px){
     .submenu-panel{
-        max-height:450px 
-   }
-    #hotkeys .submenu-panel{
-        max-height:490px 
+        max-height:450px
    }
 }
 #pos-skin, #pos-skin img {

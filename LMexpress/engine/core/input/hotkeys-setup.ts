@@ -433,6 +433,63 @@
             var g = window.LMGamepad;
             return g && typeof g.bind === 'function' && typeof g.keysOf === 'function' ? g : null;
         },
+        /* #248: the Hotkeys tab in categories, as the Settings tab's six (app-menu-build.js CATS): a row of icon
+         * tabs (.submenu-tabs, sent here by the one .submenu-tabs click handler of app-ui-bindings.js) over the one
+         * list #hotkeys-cfg, whose rows each name their category (data-lm-hk-cat) by the command's id. A chat
+         * command row is in Commands, the free spectate row in Multibox & Spectate, the gamepad block in Controls
+         * & Tools; a command no list names is in Gameplay. The Keyboard heading (its help) shows in every
+         * category. Navigation only: kept for this page, no binding, default, saved choice or command changes. */
+        _lmHkCats: [
+            { id: 'gameplay', key: 'settings.catGameplay', icon: 'ogicon-pacman', ids: ['hk-feed', 'hk-macroFeed', 'hk-macroFeedPerm', 'hk-split', 'hk-doubleSplit', 'hk-tripleSplit', 'hk-popSplit', 'hk-split16',
+                'hk-crazyDoubleSplit', 'hk-lineSplit', 'hk-starburst', 'hk-pause', 'hk-dance', 'hk-scanTrick', 'hk-limitposition', 'hk-quickResp', 'hk-autoResp', 'hk-Autoplay'] },
+            { id: 'multibox', key: 'pkg.hk.catMultibox', icon: 'ogicon-users', ids: ['hk-multiboxswap', 'hk-multiboxFollowMouse', 'hk-middleMultiView', 'hk-multiboxOff', 'spec-freeSpectate',
+                'hk-specNextTop', 'hk-showSpectator', 'hk-ingameSpectatorMode', 'hk-GhostCellsInfo'] },
+            { id: 'graphics', key: 'pkg.hk.catGraphics', icon: 'ogicon-display', ids: ['hk-toggleSkins', 'hk-showSkins', 'hk-toggleCells', 'hk-showFood', 'hk-showMass', 'hk-showNames', 'hk-showOppColors',
+                'hk-hideBots', 'hk-showSplitRange', 'hk-showSplitInd', 'hk-showTeammatesInd', 'hk-showGrid', 'hk-showBgSectors', 'hk-customMapTexture', 'hk-toggleDeath', 'hk-toggleAutoZoom',
+                'hk-resetZoom', 'hk-zoom1', 'hk-zoom2', 'hk-zoom3', 'hk-zoom4', 'hk-zoom5', 'hk-showMiniMap', 'hk-showMiniMapGuides', 'hk-showLb', 'hk-showTop5', 'hk-showTime', 'hk-showStats', 'hk-showHUD'] },
+            { id: 'chat', key: 'pkg.hk.catChat', icon: 'ogicon-bubbles3', ids: ['hk-chatMessage', 'hk-clearChat', 'hk-hideChat', 'hk-voiceChat', 'hk-wave', 'hk-minimapDraw'] },
+            { id: 'commands', key: 'pkg.hk.catCommands', icon: 'ogicon-menu', ids: [] },
+            { id: 'bots', key: 'pkg.hk.catBots', icon: 'ogicon-trophy', ids: ['hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-doubleBotSplit', 'hk-popBotSplit', 'hk-splitBot16'] },
+            { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow'] }
+        ],
+        /* the category shown (Gameplay when the page opens) */
+        _lmHkCat: 'gameplay',
+        _lmHkCatOf(id) {
+            var c = hotkeysCommand[id];
+            if (c && c.type === 'command') return 'commands';
+            var cats = this._lmHkCats;
+            for (var i = 0; i < cats.length; i++) if (cats[i]!.ids.indexOf(id) >= 0) return cats[i]!.id;
+            return 'gameplay';
+        },
+        /* the rows of category c shown, the others' hidden (a class: the website boot's show() of every row
+         * cannot bring one back), its tab marked */
+        _lmHkShow(c) {
+            this._lmHkCat = c;
+            $('#hotkeys-cfg').children('[data-lm-hk-cat]').each(/** @this {HTMLElement} */ function (this: HTMLElement) { $(this).toggleClass('lm-hk-out', this.getAttribute('data-lm-hk-cat') !== c); });
+            $('#hotkeys > .lm-hk-cats a').each(/** @this {HTMLElement} */ function (this: HTMLElement) {
+                var on = this.getAttribute('data-lm-hk-cat') === c;
+                $(this).toggleClass('active', on).attr('aria-selected', String(on)).parent().toggleClass('active', on);
+            });
+        },
+        /* a category tab: the list's capture ends as on leaving the tab (no key field keeps the focus in a row
+         * now hidden, a waiting modifier is dropped, a waiting save written, a heading tip closed; the focus
+         * stays on the tab link), then the category opens at its top */
+        _lmHkCategory(c) {
+            if (!this._lmHkCats.some(function (x) { return x.id === c; })) c = 'gameplay';
+            this.leaveHotkeys('#hotkeys-cfg');
+            this._lmHkShow(c);
+            var p = $('#hotkeys > .submenu-panel')[0];
+            if (p) { p.scrollTop = 0; try { $(p).perfectScrollbar('update'); } catch (e) { } }
+        },
+        /* a jump to a row or control of the list (LMSmallTools.jump, the settings search): its category first.
+         * false: not in the list. The Keyboard heading (#hotkeys-help) is in every category. */
+        _lmHkReveal(id) {
+            var el = document.getElementById(id), cfg = document.getElementById('hotkeys-cfg');
+            if (!el || !cfg || !cfg.contains(el)) return false;
+            var c = $(el).closest('#hotkeys-cfg > [data-lm-hk-cat]').attr('data-lm-hk-cat');
+            if (c && c !== this._lmHkCat) this._lmHkCategory(c);
+            return true;
+        },
         /* The Hotkeys tab (#197): #hotkeys is a native panel of the menu (app-menu-build.js setMenu), opened
          * and left through the shared switchMenuTabs path like Settings and Theme. The keys scroll in a
          * .submenu-panel as Settings does, Restore is a restore row as the Theme tab's. No window, title,
@@ -451,16 +508,18 @@
                     text = setup.keysText(command);
                     /* stored/imported key names go into a value attribute too (the one escaper, _lmG1e) */
                     text = _lmG1e(text);
+                    /* #248: the row's category, by the command's id */
+                    var rowOpen = '<div class=\"row\" data-lm-hk-cat=\"' + setup._lmHkCatOf(command) + '\">';
                     if ('command' === currentCommand.type) {
                         var replaceHk = command.replace('hk-', '');
                         /* chat command texts are user/imported text: escape them for the value attribute (a quote cut the text off) */
                         var commandText = _lmG1e(chatCommand[replaceHk]);
-                        $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
-                    } else $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                        $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                    } else $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     /* free spectate has its own row under Double split (Q by default for both): its
                      * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
                      * may share a key with a command; it acts only while spectating (spectateBlind) */
-                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
+                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\" data-lm-hk-cat=\"' + setup._lmHkCatOf('spec-freeSpectate') + '\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
                 }
             /* the instructions that were the footer, as tooltips of the two headings (built just below) */
             var showHelp = function () {
@@ -515,6 +574,19 @@
             $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function (this: HTMLInputElement) { if (this.id) setup.showKeys(this.id); });
             /* the gamepad, above the keys */
             if (application && typeof application.buildHotkeysControls === 'function') application.buildHotkeysControls();
+            $('#lm-hk-controls').attr('data-lm-hk-cat', setup._lmHkCatOf('lm-hk-controls'));
+            /* #248: the category tabs, as the Settings tab's (role tab, translated tooltip and name) */
+            var nav = $('<ul class="submenu-tabs lm-hk-cats" role="tablist"></ul>');
+            setup._lmHkCats.forEach(function (c) {
+                var t = lmT(c.key);
+                $('<li></li>').append($('<a href="#hotkeys-cfg" data-toggle="tab-tooltip" role="tab"></a>').addClass(c.icon)
+                    .attr({ 'data-lm-hk-cat': c.id, title: t, 'aria-label': t, 'aria-selected': 'false', 'data-i18n-title': c.key, 'data-i18n-aria-label': c.key })).appendTo(nav);
+            });
+            panel.prepend(nav);
+            /* the menu's tab tips were made before this tab was built (app-ui-bindings.js setUI) */
+            var navLinks = nav.find('a');
+            if (typeof navLinks.tooltip === 'function') navLinks.tooltip({ trigger: 'hover' });
+            setup._lmHkShow(setup._lmHkCat);
             showHelp();
             $(document).on('click', '#reset-hotkeys', /** @param {{ preventDefault(): void }} event a jQuery event */ function (event: { preventDefault(): void }) {
                 event.preventDefault();
@@ -544,10 +616,11 @@
         /* leaving the Hotkeys tab or the menu: no key field keeps the focus in the hidden panel (a key
          * pressed then would be bound, not played; a key pressed on a field holds no command, input-handlers.js),
          * a bare modifier waiting there is dropped, a change still waiting (or one the full storage refused)
-         * is saved now, as Close did, and an open heading tip is closed (it is shown in body). Idempotent. */
-        leaveHotkeys() {
+         * is saved now, as Close did, and an open heading tip is closed (it is shown in body). Idempotent.
+         * scope: where a focus is let go ('#hotkeys-cfg' for a category switch: the tab link keeps it) */
+        leaveHotkeys(scope) {
             var focused = /** @type {HTMLElement | null} */ ((document.activeElement) as HTMLElement | null);
-            if (focused && focused !== document.body && $(focused).closest('#hotkeys').length && typeof focused.blur === 'function') focused.blur();
+            if (focused && focused !== document.body && $(focused).closest(scope || '#hotkeys').length && typeof focused.blur === 'function') focused.blur();
             this._lmShiftPending = '';
             this.flushSave();
             var heads = $('#hotkeys-cfg .lm-hk-head[data-lm-sec]');

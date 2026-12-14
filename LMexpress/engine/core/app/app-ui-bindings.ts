@@ -20,6 +20,9 @@
             $(document).on("click", ".submenu-tabs a", /** @this {HTMLElement} @param {LmJqEvent} event */ function (this: HTMLElement, event: LmJqEvent) {
                 event.preventDefault();
                 if (defaultmapsettings.menuSounds && typeof app.playMenuSound === 'function') app.playMenuSound();
+                /* #248: a Hotkeys category, a filter of the one list (#hotkeys-cfg) as the Settings category below */
+                var hkCat = this.getAttribute('data-lm-hk-cat'), hs = window.hotkeysSetup;
+                if (hkCat !== null) { if (hs && typeof hs._lmHkCategory === 'function') hs._lmHkCategory(hkCat); return; }
                 /* #226: a Settings category is a filter of the one list (#og-options), not a panel of its own */
                 var cat = this.getAttribute('data-lm-cat');
                 if (cat !== null) { if (typeof app._lmSettingsCategory === 'function') app._lmSettingsCategory(cat); return; }

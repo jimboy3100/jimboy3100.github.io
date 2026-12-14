@@ -1078,6 +1078,13 @@
      * the tab opens through the shared menu tab path (switchMenuTabs) */
     /** @param {string} cmd */
     function jumpHotkey(cmd) {
+        /* #248: the category that holds the row first (a row of another category is hidden) */
+        var hs = W.hotkeysSetup;
+        try {
+            if (hs && typeof hs._lmHkReveal === 'function')
+                hs._lmHkReveal(cmd);
+        }
+        catch (e) { }
         var hkWin = D.getElementById('hotkeys');
         if (hkWin && !(hkWin.offsetWidth || hkWin.offsetHeight)) {
             showMenu();

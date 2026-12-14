@@ -115,6 +115,14 @@ interface Window {
     legendmod6: LmHotkeysSetup;
 }
 
+/* #248: one category of the Hotkeys tab (hotkeys-setup.js _lmHkCats): its id, the pack key of its name, its
+ * icon class and the command ids (and the free spectate row, the gamepad block) it holds */
+interface LmHotkeyCategory {
+    id: string;
+    key: string;
+    icon: string;
+    ids: string[];
+}
 /* window.hotkeysSetup (alias window.legendmod6): the members hotkeys-setup.js merges into it and the
  * fields input-handlers.js adds */
 interface LmHotkeysSetup {
@@ -158,8 +166,18 @@ interface LmHotkeysSetup {
     saveHotkeys(): boolean;
     queueSave(): void;
     flushSave(): void;
-    /* leaving the Hotkeys tab or the menu: blur a key field, drop a waiting modifier, save now, close a heading tip */
-    leaveHotkeys(): void;
+    /* leaving the Hotkeys tab or the menu: blur a key field, drop a waiting modifier, save now, close a heading tip
+     * (scope: where a focus is let go, '#hotkeys' when left out) */
+    leaveHotkeys(scope?: string): void;
+    /* #248: the Hotkeys tab's categories (ids: the commands, rows and controls of each; a command no list names
+     * is in gameplay, a chat command in commands), the one shown, a row's category, showing one, a category tab,
+     * and a jump's reveal (false: not in the list) */
+    _lmHkCats: LmHotkeyCategory[];
+    _lmHkCat: string;
+    _lmHkCatOf(id: string): string;
+    _lmHkShow(c: string): void;
+    _lmHkCategory(c: string): void;
+    _lmHkReveal(id: string): boolean;
     saveCommands(): void;
     resetHotkeys(): void;
     showAllKeys(): void;

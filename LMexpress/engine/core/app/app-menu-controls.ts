@@ -80,7 +80,9 @@
             if (!document.getElementById('lm-hk-controls-style')) {
                 var st = document.createElement('style');
                 st.id = 'lm-hk-controls-style';
-                st.textContent = '#hotkeys-cfg .lm-hk-head{display:block;margin:0;padding:14px 2% 6px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;border-bottom:2px solid currentColor}' +
+                /* #248: the headings as the Settings and Theme tabs' (.agario-panel h5: 12px, bold, upper case, centred,
+                 * the menu's line under it), without their space below (the rows are compact) */
+                st.textContent = '#hotkeys-cfg .lm-hk-head{display:block;margin:0}' +
                     '#hotkeys-cfg #lm-hk-controls{display:block;width:100%}' +
                     '#hotkeys-cfg div.row.lm-hk-btnrow{padding:8px 2%}' +
                     '#hotkeys-cfg .lm-hk-btnrow .btn{white-space:normal}' +

@@ -5377,14 +5377,14 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const q = {};
         const self = new Proxy(q, { get: (_t, k) => k === 'length' ? (sel === '#hotkeys' || sel === focusField || sel === HEADS ? 1 : 0) : q[k] || (() => self) });
         q['append'] = (h) => { if (sel === '#hotkeys')
-            built = true; appended.push(String(h)); return self; };
+            built = true; appended.push(typeof h === 'string' ? h : '[jq]'); return self; };
         q['attr'] = (k, v) => { if (heads.indexOf(sel) >= 0 && k === 'tabindex')
             sel.ti = String(v); attrs.push([String(sel), v === undefined ? k : [k, v]]); return self; };
         q['tooltip'] = (o) => { tips.push([sel === HEADS ? HEADS : heads.indexOf(sel), o]); return self; };
         q['on'] = (ev, s, fn) => { if (sel === doc)
             ons.push([String(ev), String(s), fn]); return self; };
         q['hasClass'] = (c) => !!(sel && sel.cls === c);
-        q['closest'] = (s) => jq(s === '#hotkeys' && sel === focusField ? focusField : null);
+        q['closest'] = (s) => jq((s === '#hotkeys' || s === '#hotkeys-cfg') && sel === focusField ? focusField : null);
         q['perfectScrollbar'] = () => { scrollbars++; return self; };
         q['each'] = (fn) => { if (sel === HEADS)
             heads.forEach((h) => fn.call(h)); return self; };
@@ -5401,7 +5401,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     hkCtx['_lmHooks'] = { on(name, fn) { hooks[name] = fn; } };
     hkCtx['window'] = hkCtx;
     vm.createContext(hkCtx);
-    const hs = vm.runInContext('({\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
+    const hs = vm.runInContext('({\n' + hsSrc.through('_lmHkCats', '_lmHkReveal') + ',\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
         ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'Q', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
         ' keysText(id) { return this.keysOf(id).join(" / "); }, showKeys() { this.shown++; }, showAllKeys() { this.shown++; }, pad() { return null; }, queueSave() { this.saves++; }, flushSave() { this.flushes++; } })', hkCtx);
     hs.setHotkeysMenu();
@@ -5455,7 +5455,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* P2: the headings' help is a tip shown by hover, keyboard focus and a tap/click, made once per heading
      * (a language change runs showHelp again and makes none) */
     /* #197 review R08: one state of its own (manual trigger), R07: a language change gives each made tip its new title (fixTitle) */
-    const made = () => tips.filter((t) => typeof t[0] === 'number' && typeof t[1] === 'object');
+    /* (-1: the category tabs' hover tips, #248) */
+    const made = () => tips.filter((t) => typeof t[0] === 'number' && t[0] >= 0 && typeof t[1] === 'object');
     const tipOnce = made().length === 2 && heads.every((h) => h.ti === '0') && made().every((t) => J(t[1]).indexOf('"trigger":"manual"') >= 0 && J(t[1]).indexOf('lm-hk-tip') >= 0);
     if (i18nFn)
         i18nFn();
@@ -5592,6 +5593,53 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const leftovers = ['LMexpress/engine/core/input/hotkeys-setup.js', 'LMexpress/engine/core/app/app-theme-apply.js', 'LMexpress/engine/core/app/app-menu-panels.js', 'LMexpress/utils/LanguagePackHandler.js', 'LMmobile/LMmobile.js', 'LMexpress/modules/winstack.js', 'LMexpress/modules/accessibility.js', 'LMexpress/css/ogario.v3.css']
         .filter((p) => /hotkeys-inst|close-hotkeys|fitHotkeysList|lm-hk-title|#hotkeys-menu|\$\('body'\)\.append\('<div id=\\?"hotkeys|hasClass\('hotkeys-link'\)\) return|o\.id === 'hotkeys'/.test(rd(p)));
     check('#197: the settings search and SmallTools jumps reach the Hotkeys tab; no popup-only code or CSS is left', searchTarget && leftovers.length === 0, J({ searchTarget, leftovers }));
+    /* #248: the Hotkeys tab in seven categories over the one list: every command of the real registry (and the free
+     * spectate row, the gamepad block) in exactly one category by its id, the 31 chat commands in Commands; the rows
+     * carry it; a category switch ends the list's capture (blur, modifier, save) but keeps a focus outside the list;
+     * the one .submenu-tabs handler sends it; a jump reveals the row's category; the typography of Settings / Theme */
+    const hcCtx248 = vm.createContext({ window: {}, chatCommand: {}, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, application: null, lmT: (k) => k, $: () => ({}) });
+    vm.runInContext(rd('LMexpress/engine/hotkeysCommand.js'), hcCtx248);
+    const reg248 = vm.runInContext('hotkeysCommand', hcCtx248);
+    hkCtx['hotkeysCommand'] = reg248;
+    const cats248 = hs._lmHkCats, catIds = cats248.map((c) => c.id);
+    const listed = [].concat(...cats248.map((c) => c.ids));
+    const regIds = Object.keys(reg248);
+    const dupListed = listed.filter((v, i) => listed.indexOf(v) !== i);
+    const unknownListed = listed.filter((v) => v !== 'spec-freeSpectate' && v !== 'lm-hk-controls' && !reg248[v]);
+    const cmdIds = regIds.filter((id) => reg248[id].type === 'command');
+    /* a command no list names (one added later) is in Gameplay; listed in the details */
+    const unlisted = regIds.filter((id) => reg248[id].type !== 'command' && listed.indexOf(id) < 0);
+    const perCat = {};
+    regIds.concat(['spec-freeSpectate', 'lm-hk-controls']).forEach((id) => { const c = hs._lmHkCatOf(id); perCat[c] = (perCat[c] || 0) + 1; });
+    const cssV3 = rd('LMexpress/css/ogario.v3.css');
+    const i18nHk = i18nSrc('pkg-hk'), i18nSet = i18nSrc('settings');
+    const catsOk = J(catIds) === J(['gameplay', 'multibox', 'graphics', 'chat', 'commands', 'bots', 'tools']) && hs._lmHkCat === 'gameplay' &&
+        cats248.every((c) => rd('LMexpress/css/ogicomoon.css').indexOf('.' + c.icon + ':before') >= 0 && !!((i18nHk[c.key] || i18nSet[c.key] || {})['en'])) &&
+        !dupListed.length && !unknownListed.length && unlisted.every((id) => hs._lmHkCatOf(id) === 'gameplay') && cmdIds.length === 31 && cmdIds.every((id) => hs._lmHkCatOf(id) === 'commands') &&
+        hs._lmHkCatOf('spec-freeSpectate') === 'multibox' && hs._lmHkCatOf('lm-hk-controls') === 'tools' && hs._lmHkCatOf('hk-someNewCommand') === 'gameplay';
+    /* the rows built above (hk-feed, the free spectate row, hk-comm1) name their category */
+    const rowCats = /data-lm-hk-cat="gameplay"><div class="key-label">Feed/.test(html) && /data-lm-hk-cat="multibox"><div class="key-label" data-i18n="settings.hk-freeSpectate"/.test(html) &&
+        /data-lm-hk-cat="commands"><div class="key-label"><input id="comm1"/.test(html) && attrs.some((a) => a[0] === '#lm-hk-controls' && J(a[1]) === J(['data-lm-hk-cat', 'tools']));
+    /* a switch: a focused key field let go, the waiting modifier dropped, a save now; a focus outside the list (the tab link) stays */
+    doc['activeElement'] = focusField;
+    hs._lmShiftPending = 'hk-feed';
+    const b248 = blurs, f248 = hs.flushes;
+    hs._lmHkCategory('bots');
+    const switched = hs._lmHkCat === 'bots' && blurs === b248 + 1 && hs._lmShiftPending === '' && hs.flushes === f248 + 1;
+    doc['activeElement'] = { id: 'tab-link' };
+    hs._lmHkCategory('no-such-category');
+    const keptFocus = blurs === b248 + 1 && hs._lmHkCat === 'gameplay' && hs.flushes === f248 + 2;
+    const ub248 = rd('LMexpress/engine/core/app/app-ui-bindings.ts');
+    const handler = /var hkCat = this\.getAttribute\('data-lm-hk-cat'\), hs = window\.hotkeysSetup;\s*if \(hkCat !== null\) \{ if \(hs && typeof hs\._lmHkCategory === 'function'\) hs\._lmHkCategory\(hkCat\); return; \}\s*\/\*[^*]*\*\/\s*var cat = this\.getAttribute\('data-lm-cat'\);/.test(ub248);
+    const reveal = /function jumpHotkey\(cmd: string\) \{[\s\S]{0,300}hs\._lmHkReveal\(cmd\)/.test(rd('LMexpress/modules/smalltools.ts'));
+    /* typography: the names and default keys 12px and normal weight (no bold list), the binding fields bold as .btn, the
+     * headings the menu's h5 (no size of their own), seven tabs in the row, the list as high as the other tabs' */
+    const typo = /#hotkeys-cfg \.key-label,#hotkeys-cfg \.default-key\{\s*font-size:12px;\s*font-weight:400/.test(cssV3) && !/#hotkeys-cfg\{\s*font-weight:700/.test(cssV3) &&
+        /#hotkeys-cfg \.custom-key-in\{[^}]*font-weight:700/.test(cssV3) && /#hotkeys \.submenu-tabs\.lm-hk-cats li\{\s*width:14\.285%/.test(cssV3) &&
+        !/#hotkeys \.submenu-panel\{[^}]*max-height/.test(cssV3) && /#hotkeys-cfg \.lm-hk-out\{\s*display:none!important/.test(cssV3) &&
+        /'#hotkeys-cfg \.lm-hk-head\{display:block;margin:0\}'/.test(rd('LMexpress/engine/core/app/app-menu-controls.ts')) &&
+        /'#hotkeys \.key-label', '#hotkeys \.default-key', '#hotkeys \.lm-hk-head'/.test(rd('LMexpress/modules/accessibility.ts'));
+    check('#248: the Hotkeys tab in seven category tabs (every registry command in one category by its id, the 31 chat commands in Commands, rows tagged), a switch ends the list\'s capture and keeps the tab focus, one submenu handler, jumps reveal the category, the Settings / Theme typography', catsOk && rowCats && switched && keptFocus && handler && reveal && typo, J({ catsOk, perCat, dupListed, unknownListed, unlisted, cmds: cmdIds.length, rowCats, switched, keptFocus, handler, reveal, typo }));
 }
 /* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its
  * floating panel are gone; the same controls, storage key, defaults, slider ranges, save, reset, export / import
