@@ -16675,7 +16675,8 @@ pending.push((async () => {
         Math.abs(s2.x - w2[0] / 1.01) < 1e-9 && Math.abs(s2.y - w2[1] / 0.99) < 1e-9 && s2.mass === 300 && R.teamPlayers.length === 1 && owner.mass === 500;
     R.top5 = [];
     R._lmTeamUnitsTick(Date.now());
-    const rowsOk = R.top5.map((r) => r.id).sort().join() === '42:2,42:3' && R.top5.every((r) => r.nick && r.mass > 0);
+    /* #255: no rows of their own; the owner's one row (made here: his own row is not in this top5) carries all three */
+    const rowsOk = R.top5.length === 1 && R.top5[0].id === 42 && R.top5[0].mass === 500 + 300 + 800 && R.top5[0].nick === 'Owner';
     feed(pktsOne);
     const oneOk = units2().map((c) => c.id).join() === '42:2';
     feed(pktsNone);
@@ -16716,7 +16717,7 @@ pending.push((async () => {
         threw = true;
     }
     const badOk = !threw && JSON.stringify(units2().map((c) => [c.id, c.x, c.mass])) === before;
-    check('#141 item 12 receiver: the block\'s players are shown in the owner\'s colour (minimap entries "owner:slot", own team list rows), a missing one goes at once, all after 3 s without a block, when the owner leaves, in our Practice or a replay; a cut block, another version or 6 records change nothing', shownOk && rowsOk && oneOk && noneOk && expireOk && ownerGoneOk && practiceIgnored && replayDropped && badOk, JSON.stringify({ shownOk, shown: shown.map((c) => [c.id, c.nick, c.x, c.y, c.mass, c.color]), rowsOk, oneOk, noneOk, expireOk, ownerGoneOk, practiceIgnored, replayDropped, badOk, threw }));
+    check('#141 item 12 receiver: the block\'s players are shown in the owner\'s colour (minimap entries "owner:slot"; #255 in the owner\'s one team list row), a missing one goes at once, all after 3 s without a block, when the owner leaves, in our Practice or a replay; a cut block, another version or 6 records change nothing', shownOk && rowsOk && oneOk && noneOk && expireOk && ownerGoneOk && practiceIgnored && replayDropped && badOk, JSON.stringify({ shownOk, shown: shown.map((c) => [c.id, c.nick, c.x, c.y, c.mass, c.color]), rowsOk, oneOk, noneOk, expireOk, ownerGoneOk, practiceIgnored, replayDropped, badOk, threw }));
     /* the opcode 30 handler as shipped before #141 item 12 (readMessage case 30 and updateTeamPlayerPosition) */
     const oldRecv = (mates, v) => {
         if (v.getUint8(0) !== 30)
@@ -16860,6 +16861,146 @@ pending.push((async () => {
         check('#240 more than six players: the first five of P1-P6 in the version 1 block as before, the others in a third opcode 30 (version 2); builds before #240 drop it (receiver, relay wrapper check) or read it as the same position; this build shows all 14, a block drops only its own missing players, one empty version 2 block follows its last', splitOk && oldDrop && newAccept && oldSame && allShown && dropOk && emptyOk && quietOk, JSON.stringify({ splitOk, n: q.length, q1: q1 && q1.map((r) => r.slot), q2: q2 && q2.map((r) => r.slot), oldDrop, newAccept, oldSame, allShown, dropOk, ids, emptyOk, quietOk, qn: qn.length }));
         units.length = 0;
     }
+    /* #255: one team list row per teammate with the mass of all his players, whichever he controls. The real
+     * sender (sendPlayerPosition, _lmTeamUnitsOut) and receiver (readMessage, updateTeamPlayerPosition,
+     * _lmTeamUnitsIn, _lmTeamUnitsTick); the owners' rows as updateTeamPlayers lists them (its real code: the
+     * teamboard check below). Before: a switch P1 -> P2 whose position record came before its block gave
+     * "42 P2 400" and "42:2 P2 400" (two rows of the same nick, mass and place, 800 for 1,000). */
+    {
+        const board = () => {
+            R.top5 = [];
+            for (const m of R.teamPlayers)
+                if (m.alive)
+                    R.top5.push({ id: m.id, nick: m.nick, x: m.x, y: m.y, mass: m.mass });
+            R._lmTeamUnitsTick(Date.now());
+            return R.top5.map((r) => r.id + '=' + r.mass).sort().join();
+        };
+        const mk = (slot, x, y, mass, nick) => ({ player: true, active: true, slotId: slot, playerCellIDs: [1], playerX: x, playerY: y, playerMass: mass, nick, transformReady: () => true });
+        const LMs = made.LM;
+        const reset = () => { app._lmTeamUnitsSent = false; app['_lmTeamUnitsSent2'] = false; R._lmTeamUnits = []; };
+        reset();
+        LMs['playerMass'] = 600;
+        LMs['viewXTrue'] = 100;
+        LMs['viewYTrue'] = -200;
+        units.length = 0;
+        units.push(mk(2, 1000, 1500, 400, 'Two'));
+        ctl.focus = 1;
+        feed(tick());
+        const before = board();
+        /* P2 becomes the controlled player: its position record first, the block late, then the block */
+        ctl.focus = 2;
+        const sw = tick();
+        feed([sw[0]]);
+        const recordFirst = board();
+        const lateAgain = board();
+        feed(sw.slice(1));
+        const blockIn = board();
+        const perSlot = units2().map((c) => c.id + '/' + c.mass).sort().join();
+        /* rapid switches with blocks lost, late (behind the next record) and in order */
+        const rapid = [];
+        let held = null;
+        for (let n = 0; n < 12; n++) {
+            ctl.focus = n % 2 ? 2 : 1;
+            const p = tick();
+            feed([p[0]]);
+            if (held)
+                feed([held]);
+            held = null;
+            if (n % 3 === 0)
+                held = p[1];
+            else if (n % 3 === 1)
+                feed(p.slice(1));
+            rapid.push(board());
+        }
+        if (held)
+            feed([held]);
+        ctl.focus = 1;
+        feed(tick());
+        const rapidOk = rapid.every((s) => s === '42=1000') && board() === '42=1000';
+        /* a real change of mass, then a death (one empty block: the owner's own record alone), respawn of that slot */
+        units[0].playerMass = 700;
+        feed(tick());
+        const grown = board();
+        units[0].active = false;
+        feed(tick());
+        const died = board();
+        units[0].active = true;
+        units[0].playerMass = 100;
+        feed(tick());
+        const reborn = board();
+        /* the controlled player dead and kept focused: the record is of the first living player, which the block leaves out */
+        units.length = 0;
+        units.push(mk(2, 1000, 1500, 300, 'Two'), mk(3, -2500, 400, 200, 'Three'));
+        ctl.focus = 2;
+        feed(tick());
+        const twoAlive = board();
+        units[0].active = false;
+        units[0].playerMass = 0;
+        const fb = tick();
+        feed(fb);
+        const fallback = board();
+        const fbHead = new DataView(fb[0]).getUint32(13, true);
+        /* two of our players at the very same place: one is the record's, the other still counts */
+        units.length = 0;
+        units.push(mk(2, 100, -200, 250, 'Twin'));
+        ctl.focus = 1;
+        feed(tick());
+        const samePlace = board();
+        /* another teammate with the same nick, mass and place (relay id 43), and an old client (44, records only) */
+        const pkt = tick();
+        const as43 = pkt.map((b) => { const c = b.slice(0); new DataView(c).setUint32(1, 43, true); return c; });
+        const mate43 = new MiniCell(43, 'Owner', 'Owner', ''), mate44 = new MiniCell(44, 'Old', 'Old', '');
+        R.teamPlayers.push(mate43, mate44);
+        feed(pkt);
+        feed(as43);
+        const old = new DataView(new ArrayBuffer(17));
+        old.setUint8(0, 30);
+        old.setUint32(1, 44, true);
+        old.setInt32(5, 10, true);
+        old.setInt32(9, 20, true);
+        old.setUint32(13, 321, true);
+        R.readMessage(old);
+        const twins = board();
+        R.teamPlayers.splice(1, 2);
+        /* a block of another route without the owner's fresh record (its record went stale): one row, from the block's send */
+        owner.alive = false;
+        const staleOwner = board();
+        owner.alive = true;
+        /* #240: version 1 and version 2 blocks of two different sends (a switch to P7): the last total of one send */
+        reset();
+        units.length = 0;
+        for (let s = 2; s <= 8; s++)
+            units.push(mk(s, s * 100, -s * 50, 10 * s, 'S' + s));
+        ctl.focus = 1;
+        feed(tick());
+        const v12 = board();
+        ctl.focus = 7;
+        const sw7 = tick();
+        feed(sw7.slice(0, 2));
+        const v12Mixed = board();
+        feed(sw7.slice(2));
+        const v12After = board();
+        /* as many players as the profiles allow (54): P1 and 53 more */
+        reset();
+        units.length = 0;
+        for (let s = 2; s <= 54; s++)
+            units.push(mk(s, s * 37, -s * 23, s, 'M' + s));
+        ctl.focus = 1;
+        feed(tick());
+        const maxRows = board(), maxUnits = units2().length;
+        ctl.focus = 33;
+        feed(tick());
+        const maxSwitched = board();
+        units.length = 0;
+        feed(tick());
+        reset();
+        ctl.focus = 1;
+        LMs['playerMass'] = 500;
+        check('#255 one team list row per teammate (his relay id) with the mass of all his players: P1 600 + P2 400 = 1,000 before, right after, while the block is late and after a switch, through 12 rapid switches with lost and late blocks; a real gain, a death (his record alone) and a respawn change it; the dead-focused record counts once; a second player at the very same place counts; two teammates of one nick, mass and place stay two rows; an old client shows its record; a stale record with fresh blocks keeps one row; version 1 and 2 blocks of two sends hold the last total; 54 players add up; the minimap entries stay per player', before === '42=1000' && recordFirst === '42=1000' && lateAgain === '42=1000' && blockIn === '42=1000' && perSlot === '42:1/600' && rapidOk &&
+            grown === '42=1300' && died === '42=600' && reborn === '42=700' && twoAlive === '42=1100' && fbHead === 200 && fallback === '42=800' &&
+            samePlace === '42=850' && twins === '42=850,43=850,44=321' && staleOwner === '42=850' &&
+            v12 === '42=950' && v12Mixed === '42=950' && v12After === '42=950' && maxRows === '42=2084' && maxUnits === 53 && maxSwitched === '42=2084', JSON.stringify({ before, recordFirst, lateAgain, blockIn, perSlot, rapid, grown, died, reborn, twoAlive, fbHead, fallback, samePlace, twins, staleOwner, v12, v12Mixed, v12After, maxRows, maxUnits, maxSwitched }));
+    }
 })();
 /* #146 LM-TEAM-01..03, the teamboard: the real displayTop5 (both list styles) of app-hud.js, updateTeamPlayers of
  * app-ppv7.js and lmTeamSkinMap / lmTeamSkinFor / lmTop5TempTeammates of ui/team-panels.js.
@@ -16949,6 +17090,43 @@ pending.push((async () => {
         twoMatesSectors.push(matches.join(','));
     }
     check('#146 RA-13-03: one ghost cannot overwrite two distinct same-nick teammate sectors (both keep own E5)', twoMatesSectors.join(';') === '[E5],[E5];[E5],[E5]', twoMatesSectors.join(';'));
+    /* #255: the real updateTeamPlayers, _lmTeamUnitsTick and displayTop5 (both list styles): a teammate whose P2 is
+     * controlled (his record: P2 400) with a block of the send before (P2 400 in it, its record P1 600) is one row
+     * of 1,000, the teammate count 1 and the team total 1,000; his Multibox nicks still name teammates (leaderboard) */
+    {
+        const ppv7b = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        vm.runInContext('Object.assign(application, {' + ['checkPlayerID', '_lmTeamUnitsTick'].map((n) => ppv7b.symbol('application/' + n)).join(',\n') + '});', g);
+        const a = app;
+        const stubTick = a['_lmTeamUnitsTick'];
+        const writes = [];
+        const write = a['_lmTop5Write'];
+        a['_lmTop5Write'] = (html, mass, count) => { writes.push({ html, mass, count }); };
+        const now = Date.now();
+        const unit = (slot, mass, nick) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1, _lmTeamHead: 600, _lmTeamHeadKey: '1,1,600' });
+        const out = [];
+        let slotNicks = '';
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            ghosts.length = 0;
+            a.teamPlayers = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 400, alive: true, lbgpi: 0, updateTime: now }];
+            a['_lmTeamUnits'] = [unit(2, 400, 'X2')];
+            a.top5 = [];
+            writes.length = 0;
+            a.updateTeamPlayers();
+            const w = writes[writes.length - 1];
+            const html = w ? w.html.replace(/<[^>]*>/g, ' ') : '';
+            out.push([a.top5.length, a.top5[0] && a.top5[0].mass, w && w.count, w && w.mass, (html.match(/\[1000\]/g) || []).length, (html.match(/\[400\]/g) || []).length].join('/'));
+            const slots = a.top5[0]._lmSlots;
+            slotNicks = slots ? slots.map((s) => s.nick + ':' + s.mass).join() : '';
+        }
+        a['_lmTeamUnitsTick'] = stubTick;
+        a['_lmTop5Write'] = write;
+        a['_lmTeamUnits'] = [];
+        a.teamPlayers = [];
+        a.top5 = [];
+        settings['top5skins'] = false;
+        check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
+    }
     const map = g['lmTeamSkinMap'];
     const skinFor = g['lmTeamSkinFor'];
     const two = (a, b) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];

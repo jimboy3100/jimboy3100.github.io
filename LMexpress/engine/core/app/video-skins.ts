@@ -280,8 +280,13 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         for (var i = 0; i < list.length; i++) {
             var p = list[i];
             if (!p || !p.nick) continue;
-            var k = normNick(p.nick), m = p.mass || 0, had = top5.get(k);
-            if (had === undefined || m > had) top5.set(k, m);
+            /* #255: a teammate's row with Multibox players: each player by its own nick and mass */
+            var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p];
+            for (var j = 0; j < slots.length; j++) {
+                if (!slots[j] || !slots[j]!.nick) continue;
+                var k = normNick(slots[j]!.nick), m = slots[j]!.mass || 0, had = top5.get(k);
+                if (had === undefined || m > had) top5.set(k, m);
+            }
         }
         var settings = env.settings();
         lastTop5 = top5;

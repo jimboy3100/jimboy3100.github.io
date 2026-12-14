@@ -549,15 +549,23 @@ interface LmTeamMateExtra {
     /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the
      * teamboard's game skin (_lmTeamboardSkinUrl) */
     _lmGameSkin?: string;
+    /* #255 _lmTeamUnitsTick: the owner's last combined mass whose blocks came from one send, and when
+     * (Date.now()); held while its version 1 and version 2 blocks are from two different sends */
+    _lmTeamAgg?: number;
+    _lmTeamAggAt?: number;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
  * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-54), _lmTeamVer the
- * block version that carried it last (#240: 1 the first five of slots 1-6, 2 the rest; undefined: 1) */
-type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number; _lmTeamVer?: number };
+ * block version that carried it last (#240: 1 the first five of slots 1-6, 2 the rest; undefined: 1).
+ * #255: _lmTeamHead the mass of the 17-byte record in front of that block (the player the owner's
+ * position is from, in the same send) and _lmTeamHeadKey that record's x, y and mass (which send) */
+type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number; _lmTeamVer?: number; _lmTeamHead?: number; _lmTeamHeadKey?: string };
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
- * colour, skin URL, agar.io skin id and map fingerprint) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number }
+ * colour, skin URL, agar.io skin id and map fingerprint). #255: a teammate with Multibox players is one
+ * row whose mass is the sum of all of them; _lmSlots then lists each player's nick and own mass (the
+ * first one: the player its position is from) for the readers that go by a player's nick */
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }> }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;

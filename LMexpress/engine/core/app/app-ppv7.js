@@ -1506,15 +1506,19 @@
             var recs = [];
             if (LM && st !== 'practice' && st !== 'replay' && main.byteLength >= 17) {
                 var mx = main.getInt32(5, true), my = main.getInt32(9, true);
-                var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]);
+                var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]), front = false;
                 var add = function (slot, x, y, mass, nick) {
                     var m = Math.round(+mass || 0);
                     if (recs.length >= max - 1 || !(slot >= 1 && slot <= max) || !Number.isFinite(x) || !Number.isFinite(y) || !(m >= 1))
                         return;
                     app.lmTeamWorldXY(x, y, xy);
-                    /* the player the record in front already carries */
-                    if (xy[0] === mx && xy[1] === my)
+                    /* the player the record in front already carries: lmTeamWorldOut put it there from the same
+                     * numbers through the same lmTeamWorldXY, so its place is the same exactly. #255: only one
+                     * player is that one (another at the very same place is a player of its own and counts) */
+                    if (!front && xy[0] === mx && xy[1] === my) {
+                        front = true;
                         return;
+                    }
                     recs.push({ slot: slot, x: xy[0], y: xy[1], mass: Math.min(m, 249999), nick: String(nick || '').slice(0, 15) });
                 };
                 if (LM.play && LM.playerCells && LM.playerCells.length)
@@ -2171,6 +2175,10 @@
                 off += 14 + len * 2;
             }
             var list = this._lmTeamUnits || (this._lmTeamUnits = []), now = Date.now();
+            var head = view.getUint32(13, true);
+            if (head > 249999)
+                head = 0;
+            var headKey = view.getInt32(5, true) + ',' + view.getInt32(9, true) + ',' + head;
             /* the slots this block carries (#240: a list, not a bit per slot: up to 54) */
             var seen = [];
             for (k = 0; k < got.length; k++) {
@@ -2207,6 +2215,10 @@
                 u.updateTime = now;
                 u.lbgpi = owner.lbgpi;
                 u._lmTeamVer = ver;
+                /* #255: the 17 bytes in front are the owner's position record of the same send (the player
+                 * the block leaves out): its mass and which send, for the owner's combined row */
+                u._lmTeamHead = head;
+                u._lmTeamHeadKey = headKey;
             }
             /* the owner's players this kind of block carried before and not now died or closed (a player
              * that moved to the other block is that block's now) */
@@ -2216,22 +2228,75 @@
                     list.splice(i, 1);
             }
         },
-        /* #141 item 12, once a second (updateTeamPlayers): teammates' players with no block for 3 s, or
-         * whose owner left the relay list (opcode 12, a flush), are dropped; while we are in Practice or
-         * a replay all are; the others join the team list (top5) as their own rows. */
+        /* #141 item 12, once a second (updateTeamPlayers, after the owners' rows): teammates' players with
+         * no block for 3 s, or whose owner left the relay list (opcode 12, a flush), are dropped; while we
+         * are in Practice or a replay all are. #255: the others are no rows of their own (the same teammate
+         * twice, and while he switched players his new position record came before his new block, so the
+         * player now in that record was still in the old block: the same nick, mass and place twice and a
+         * wrong total). The owner's one row (by his relay id only, never by nick, place or mass) shows the
+         * mass of all his players: the record in front of the block plus the block, both from one send, so
+         * a switch, a late or lost block or a block by another route counts no player twice; the position
+         * record that arrives alone (owner.mass) does not change it. Version 1 and version 2 blocks of two
+         * different sends hold the last total of one send (3 s). An owner whose own record went stale while
+         * his blocks still come (another route) keeps a row from them. The minimap entries, the Team Target
+         * and the row's place stay per player (the owner's record: the player he controls). */
         _lmTeamUnitsTick(now) {
             var list = this._lmTeamUnits;
             if (!list || !list.length)
                 return;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
             var off = st === 'practice' || st === 'replay';
-            for (var i = list.length - 1; i >= 0; i--) {
-                var u = list[i];
+            var owners = [], i, u;
+            for (i = list.length - 1; i >= 0; i--) {
+                u = list[i];
                 if (off || now - (u.updateTime || 0) >= 3000 || this.checkPlayerID(u._lmTeamOwner) === null) {
                     list.splice(i, 1);
                     continue;
                 }
-                this.top5.push({ id: u.id, nick: u.nick, x: u.x, y: u.y, mass: u.mass, color: u.color, skin: '', lbgpi: u.lbgpi });
+                if (owners.indexOf(u._lmTeamOwner) < 0)
+                    owners.push(u._lmTeamOwner);
+            }
+            for (var k = 0; k < owners.length; k++) {
+                var oi = this.checkPlayerID(owners[k]);
+                var owner = oi === null ? null : this.teamPlayers[oi];
+                if (!owner)
+                    continue;
+                var sum = 0, head = -1, key = '', newest = -1, mixed = false;
+                var slots = [];
+                for (i = 0; i < list.length; i++) {
+                    u = list[i];
+                    if (u._lmTeamOwner !== owner.id)
+                        continue;
+                    sum += u.mass;
+                    slots.push({ nick: String(u.nick || ''), mass: u.mass });
+                    var ut = u.updateTime || 0;
+                    if (head >= 0 && (u._lmTeamHeadKey || '') !== key)
+                        mixed = true;
+                    if (ut > newest) {
+                        newest = ut;
+                        head = u._lmTeamHead || 0;
+                        key = u._lmTeamHeadKey || '';
+                    }
+                }
+                var total = Math.max(0, head) + sum;
+                if (!mixed) {
+                    owner._lmTeamAgg = total;
+                    owner._lmTeamAggAt = now;
+                }
+                else if (typeof owner._lmTeamAgg === 'number' && now - (owner._lmTeamAggAt || 0) < 3000) {
+                    total = owner._lmTeamAgg;
+                }
+                var row = null;
+                for (i = 0; i < this.top5.length && !row; i++)
+                    if (this.top5[i] && this.top5[i].id === owner.id)
+                        row = this.top5[i];
+                if (!row) {
+                    row = { id: owner.id, nick: owner.nick, x: owner.x, y: owner.y, mass: 0, color: owner.color, skin: owner.skinURL, gameSkin: owner._lmGameSkin || '', lbgpi: owner.lbgpi };
+                    this.top5.push(row);
+                }
+                row.mass = total;
+                slots.unshift({ nick: String(row.nick || ''), mass: Math.max(0, head) });
+                row._lmSlots = slots;
             }
         },
         /*

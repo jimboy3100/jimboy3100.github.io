@@ -36,6 +36,12 @@
                      * was shown (and kept from the bot count) as a teammate's */
                     if (application.top5[i].nick)
                         window.teammatelegendmodnicks.push(application.top5[i].nick);
+                    /* #255: a teammate's Multibox players share his one row; their nicks are teammates' too */
+                    var lmSlots = application.top5[i]._lmSlots;
+                    for (var si = 1; lmSlots && si < lmSlots.length; si++) {
+                        if (lmSlots[si].nick && window.teammatelegendmodnicks.indexOf(lmSlots[si].nick) < 0)
+                            window.teammatelegendmodnicks.push(lmSlots[si].nick);
+                    }
                 }
             }
             window.teammatenicks = window.teammatelegendmodnicks;
