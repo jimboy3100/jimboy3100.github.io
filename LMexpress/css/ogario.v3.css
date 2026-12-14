@@ -456,7 +456,37 @@ label:hover{
 }
 .btn-play,.btn-spectate,#logoutbtn{
     width:100%;
-    margin-left:0 
+    margin-left:0
+}
+/* Logged in, the Logout button is the big red one again (owner 2026-12-14: "so people can easily logout"):
+   44 px tall, red whatever the theme's fourth button colour, the power icon and its name (dom-setup.ts and
+   the language pack write the name; the icon is drawn here, so a language change keeps it). Logged out it
+   stays hidden (master.css). */
+#helloContainer[data-logged-in="1"] .btn-logout{
+    height:44px;
+    margin-top:6px;
+    font-size:16px;
+    color:#fff;
+    background-color:#d9534f!important;
+    border-color:#c9302c!important
+}
+#helloContainer[data-logged-in="1"] .btn-logout:hover,#helloContainer[data-logged-in="1"] .btn-logout:focus,#helloContainer[data-logged-in="1"] .btn-logout:active{
+    color:#fff;
+    background-color:#c9302c!important;
+    border-color:#ac2925!important
+}
+#helloContainer[data-logged-in="1"] .btn-logout:focus-visible{
+    outline:3px solid #fff;
+    outline-offset:-5px
+}
+#helloContainer[data-logged-in="1"] .btn-logout::before{
+    content:"\e017";
+    content:"\e017" / "";
+    font-family:'Glyphicons Halflings';
+    font-weight:400;
+    position:relative;
+    top:2px;
+    margin-right:8px
 }
 #clantag,#region,#server-connect,#server-token,#server-ws,.btn-server-info,.btn-spectate,.skin{
     float:left;
