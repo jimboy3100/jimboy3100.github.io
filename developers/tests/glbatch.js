@@ -7270,7 +7270,7 @@ function legend3dChecks(check) {
     c13.id = 77;
     R._lm3dRoll(c13);
     const sameF = q(c13);
-    check('#222 roll (L3D-R02): no turn across 1 s or 300 ms between drawn frames (a stall, a held replay frame), a Rotate Map vnr change or a Replay Studio start / seek / stop; it rolls on after each; an object recycled in the frame it was stepped in starts upright at once', stall === 0 && stall2 === 0 && Math.abs(after - 0.1) < 1e-9 && Math.abs(vflip - 0.1) < 1e-9 && Math.abs(seek - 0.1) < 1e-9 && Math.abs(goes - 0.2) < 1e-9 && sameF === '0,0,0,1', [stall, stall2, after, vflip, seek, goes, sameF].join());
+    check('#222 roll (L3D-R02): no turn across 1 s or 300 ms between drawn frames (a stall, a held replay frame), a Rotate Map vnr change or a Replay Studio start / seek / stop (which starts the roll again, L3D-R10); it rolls on after each; an object recycled in the frame it was stepped in starts upright at once', stall === 0 && stall2 === 0 && Math.abs(after - 0.1) < 1e-9 && Math.abs(vflip - 0.1) < 1e-9 && seek === 0 && Math.abs(goes - 0.1) < 1e-9 && sameF === '0,0,0,1', [stall, stall2, after, vflip, seek, goes, sameF].join());
     const replaySrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'replaystudio.js'), 'utf8');
     check('#222 roll (L3D-R02): Replay Studio tells every new played-world epoch (start, seek, stop, rebuild) to the renderer: no playEpoch++ outside nextEpoch', (replaySrc.match(/playEpoch\+\+/g) || []).length === 1 && (replaySrc.match(/nextEpoch\(\)/g) || []).length >= 5 && /window\._lmReplayEpoch = \(window\._lmReplayEpoch \|\| 0\) \+ 1/.test(replaySrc));
     const c10 = mk(10, 5);
@@ -7376,6 +7376,60 @@ function legend3dChecks(check) {
         R._lm3dRoll(fresh);
         const reseed = sh(rc) === sh(fresh) && q(rc) === '0,0,0,1';
         check('#252 3D-01 orientation: a life starts at a stable turn of its own id (same id alike, neighbours unrelated, no random draw), spread over the sphere, the roll shown after it, a split piece showing its parent\'s turn, a recycled object its new id\'s', same && unit && spread && composed && kidSame && reseed, JSON.stringify({ same, unit, m: [mx / 4000, my / 4000, mz / 4000], front, composed, kidSame, reseed }));
+        /* L3D-R10 (the review's own fixture): id 123, radius 100; roll 100 units in 100 ms, then a Replay Studio seek
+         * back to the start: the shown turn equals a fresh object's there; two objects with different played histories
+         * (another path, another frame rate) show the same turn after the same seek */
+        const sbe = sb;
+        const ep0 = sbe._lmReplayEpoch || 0;
+        const r1 = mk(123, 100);
+        R._lm3dRoll(r1);
+        const start = sh(r1);
+        for (let i = 0; i < 6; i++) {
+            frame(100 / 6);
+            r1.x += 100 / 6;
+            R._lm3dRoll(r1);
+        }
+        const rolled = sh(r1) !== start;
+        const r2 = mk(123, 100);
+        R._lm3dRoll(r2);
+        for (let i = 0; i < 3; i++) {
+            frame(40);
+            r2.y -= 30;
+            r2.x += 7;
+            R._lm3dRoll(r2);
+        }
+        frame();
+        sbe._lmReplayEpoch = ep0 + 1;
+        r1.x = 0;
+        r2.x = 0;
+        r2.y = 0;
+        R._lm3dRoll(r1);
+        R._lm3dRoll(r2);
+        const fresh123 = mk(123, 100);
+        R._lm3dRoll(fresh123);
+        const seekSame = sh(r1) === start && sh(r2) === start && sh(fresh123) === start;
+        sbe._lmReplayEpoch = ep0;
+        frame();
+        check('#252 L3D-R10 replay seek: the shown turn at a seek point is the life\'s starting turn, whatever was played before (two histories, two frame rates) and the same as a fresh object\'s there', rolled && seekSame, JSON.stringify({ rolled, start, r1: sh(r1), r2: sh(r2), fresh: sh(fresh123) }));
+        /* L3D-R11: the seed is the id within its server: the same id on another server is another life (another turn), the
+         * copies of every connection to one server agree, and without a server address the seeds are those of before */
+        const lmw = LM;
+        const oldWs = lmw.ws;
+        const seedOf = (ws, id) => {
+            if (ws === undefined)
+                delete lmw.ws;
+            else
+                lmw.ws = ws;
+            const c = mk(id, 100);
+            R._lm3dRoll(c);
+            return sh(c);
+        };
+        const noWs = seedOf(undefined, 5001), srvA = seedOf('wss://a.example.invalid:443', 5001), srvA2 = seedOf('wss://a.example.invalid:443', 5001), srvB = seedOf('wss://b.example.invalid:443', 5001);
+        if (oldWs === undefined)
+            delete lmw.ws;
+        else
+            lmw.ws = oldWs;
+        check('#252 L3D-R11 life identity: one id on one server is one turn (its Multibox / Full Map copies agree), on another server another; with no server address the seeds of before', noWs === sh(a1) && srvA === srvA2 && srvA !== srvB && srvA !== noWs, JSON.stringify({ noWs, srvA, srvB }));
         const seedSrc = String(R['_lm3dSeed']);
         check('#252 3D-01 orientation: the seed draws no random number and reads no frame count, camera or clock', !/Math\.random|_jellyFrameId|_glSkinFrame|camX|Date\.now|performance/.test(seedSrc));
     }
@@ -7401,7 +7455,7 @@ function legend3dChecks(check) {
     jd[6 * 11 + 3] = 1.1;
     R._lm3dJellyPut(jv, 2, 4, 7, c12, true, false, jd, 11, 100);
     const near = (x, y) => Math.abs(x - y) < 1e-5;
-    check('#222 orientations: a virus is a lit dome (w 2) with no turn and no state; an animated skin is lit upright; a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)', cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === '0,0,0,1' && o[9] < 0 && o[11] === 1 &&
+    check('#222 orientations: a virus is a lit dome (w 2) with no turn and no state; an animated skin carries its turn as any ball (L3D-R12: varied, not forced upright); a ball carries its turn; a jelly body\'s contour ring is unlit, its fill vertices carry the turn and 1 + 1 / s (s: the distance from the centre in skin radii; the centre the outline\'s mean)', cv._lm3d === undefined && o.slice(0, 4).join() === '0,0,0,2' && o.slice(4, 8).join() === o.slice(8, 12).join() && o[5] < 0 && o[9] < 0 && o[11] === 1 &&
         jv.slice(8, 16).join() === '0,0,0,0,0,0,0,0' && jv.slice(16, 19).join() === o.slice(8, 11).join() && jv.slice(24, 27).join() === o.slice(8, 11).join() &&
         near(jv[23], 2) && near(jv[27], 1 + 1 / 1.2) && near(jv[19], 1 + (1 + 1 / 1.2) / 2) &&
         jv[28] === 9 && jv[7] === 9, Array.from(o).join() + ' / ' + Array.from(jv).join());

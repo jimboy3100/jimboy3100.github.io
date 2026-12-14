@@ -4059,7 +4059,11 @@
             if (st.f === f && st.id === cell.id && st.rev === rev && st.vnr === vnr && st.ep === ep) return st;
             var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
             var x = cell.x, y = cell.y, r = cell.size, dt = (now - st.t) / 1000;
-            if (st.id !== cell.id) {
+            /* #252 L3D-R10: a Replay Studio start, seek or stop starts the roll again from the life's
+             * starting turn, as a new life: the turn shown at a seek point is the same whatever was
+             * played before (another history, speed or frame rate); from there it rolls with the drawn
+             * moves. (Not a reconstruction of the roll the recorded game had up to that point.) */
+            if (st.id !== cell.id || st.ep !== ep) {
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
                 st.b = f;
@@ -4100,7 +4104,10 @@
         _lm3dSeed(st: LmRoll3d, id: CellId | number): void {
             var n = +id;
             if (!Number.isFinite(n)) { st.ax = st.ay = st.az = 0; st.aw = 1; return; }
-            var h = (Math.floor(n) % 4294967296) >>> 0, k = this._lm3dU || (this._lm3dU = [0, 0, 0]);
+            /* #252 L3D-R11: the id within its server (the world key of _lm3dWorld): every connection to one
+             * server (Multibox units, Full Map sources) shares its ids, so its copies agree; the same id on
+             * another server is another life and gets another turn */
+            var h = ((Math.floor(n) % 4294967296) ^ this._lm3dWorld()) >>> 0, k = this._lm3dU || (this._lm3dU = [0, 0, 0]);
             for (var i = 0; i < 3; i++) {
                 h = (h + 0x9e3779b9) >>> 0;
                 var z = h;
@@ -4113,6 +4120,23 @@
             var x = s1 * Math.sin(t1), y = s1 * Math.cos(t1), zq = s2 * Math.sin(t2), w = s2 * Math.cos(t2);
             if (w < 0) { x = -x; y = -y; zq = -zq; w = -w; }
             st.ax = x; st.ay = y; st.az = zq; st.aw = w;
+        },
+        /* #252 L3D-R11: the world key of the seeds, an FNV-1a hash of the server address (legendmod.ws; a
+         * replay its own fixed address), kept until the address changes; 0 without an address (the seeds
+         * of before) */
+        _lm3dWorld(): number {
+            var LM = window.legendmod, ws = LM && typeof LM.ws === 'string' ? LM.ws : '';
+            if (this._lm3dWs !== ws) {
+                var h = 0;
+                if (ws) {
+                    h = 2166136261;
+                    for (var i = 0; i < ws.length; i++) h = Math.imul(h ^ ws.charCodeAt(i), 16777619);
+                    h >>>= 0;
+                }
+                this._lm3dWs = ws;
+                this._lm3dWk = h;
+            }
+            return this._lm3dWk || 0;
         },
         /* the shown turn p: the roll q applied after the life's starting turn a (q * a), w >= 0 */
         _lm3dShow(st: LmRoll3d): void {
@@ -4138,6 +4162,8 @@
             if (!st) st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
                 ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0 };
             if (st.id !== piece.id) { st.id = piece.id; st.f = -1; st.b = f; }
+            /* (the turn belongs to this replay epoch: L3D-R10 starts it again only at the next seek) */
+            st.ep = window._lmReplayEpoch || 0;
             /* (#252: the parent's starting turn too: the piece shows exactly the parent's turn) */
             st.qx = ps.qx; st.qy = ps.qy; st.qz = ps.qz; st.qw = ps.qw;
             st.ax = ps.ax; st.ay = ps.ay; st.az = ps.az; st.aw = ps.aw;
@@ -4157,8 +4183,9 @@
         },
         /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball (its shown
          * turn, _lm3dShow), 2 for a virus (the spiked ball of _lmGlsl3dVirus, no turn and no state);
-         * still: an animated skin (GIF, video, camera) keeps the upright mapping, its frames stay where
-         * they are drawn and readable (the ball is lit, its nick too stays upright on it) */
+         * still: an animated skin (GIF, video, camera). #252 L3D-R12: it shows its varied, stable turn
+         * and rolls like any skin (the requested default); only its nick stays upright on it (st.s,
+         * render-pixi-text.js), so the name stays readable */
         _lm3dPut4(o: Float32Array, k: number, cell: LmCell, lit: boolean, still: boolean): void {
             if (!lit) {
                 o[k] = o[k + 1] = o[k + 2] = 0;
@@ -4173,9 +4200,9 @@
             }
             var st = this._lm3dRoll(cell);
             st.s = still;
-            o[k] = still ? 0 : st.px;
-            o[k + 1] = still ? 0 : st.py;
-            o[k + 2] = still ? 0 : st.pz;
+            o[k] = st.px;
+            o[k + 1] = st.py;
+            o[k + 2] = st.pz;
             o[k + 3] = 1;
         },
         /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's

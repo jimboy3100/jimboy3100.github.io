@@ -2080,6 +2080,7 @@ interface DrawRender {
     _lm3dRoll(cell: LmCell): LmRoll3d;
     /* #252: a life's starting turn from its id, and the shown turn (roll after start) */
     _lm3dSeed(st: LmRoll3d, id: CellId | number): void;
+    _lm3dWorld(): number;
     _lm3dShow(st: LmRoll3d): void;
     /* #252 L3D-I01: the frame's 3D bodies given up with its scene */
     _lm3dAbort(): void;
@@ -2100,7 +2101,7 @@ interface DrawRender {
     /* the frame (_jellyFrameId) last drawn 3D, and the one _lm3dWhy was decided in */
     _lm3dDrawnF?: number; _lm3dWhyF?: number; _lm3dNoted?: boolean;
     /* #252: whether the frame drawn 3D was ordered (L3D-I01), the frame whose food was lit (L3D-I02), the seed scratch */
-    _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dU?: number[];
+    _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dU?: number[]; _lm3dWs?: string; _lm3dWk?: number;
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
     _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
