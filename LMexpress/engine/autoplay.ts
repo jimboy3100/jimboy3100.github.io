@@ -44,7 +44,7 @@ Object.defineProperty(window, 'autoPlay', {
     configurable: true,
     get: function () { return _apOn; },
     /* #129 AP-19: switching autoplay on or off starts it clean (_apReset) */
-    set: function (v: unknown) { var on = !!v; if (on !== _apOn) { _apEpoch++; _apReset(_apMainSt); } _apOn = on; }
+    set: function (v: unknown) { var on = !!v; if (on !== _apOn) { _apEpoch++; _apReset(_apMainSt); _apPartyReset(0); _apPartyClear(); } _apOn = on; }
 });
 window.bestDist = 10000;
 /* #129 AP-01 / AP-13: one decision per world update. The cells loop only collects what it sees (the
@@ -218,7 +218,8 @@ function _apHud(key: string, html: string): void {
 /* the main player's decision, at each world update of the main connection (world-updates.js) */
 function calcTarget(): void {
     var LM = window.legendmod;
-    _apDecide(null, _apMainSt, LM.playerCells, LM._connectSeq, LM._lmLife, LM.food, LM.cells);
+    try { _apDecide(null, _apMainSt, LM.playerCells, LM._connectSeq, LM._lmLife, LM.food, LM.cells); }
+    finally { _apPartyClear(); }
 }
 
 /* #137: a unit's own observations (lmObsOfSource: the cells its socket tracks), split into its
@@ -466,7 +467,7 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
     /* #249 Party: this player's part in the team's cycle (_apPartyRole: none outside the :party mode
      * or alone; a carrier with a shot, a danger or a virus to flee ends the cycle). Safety first: a
      * role acts only below the shot, the escape, the virus flight and a double split under way */
-    var role = _apTeamN ? _apPartyRole(now, shot || !!danger || !!virusTouch) : 0;
+    var role = _apTeamN >= 2 ? _apPartyRole(now, shot || !!danger || !!virusTouch || dblNow) : 0;
     if (shot) {
         /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
          * one eject every 100 ms (it ejected on every world update: 3 in 80 ms); the aim goes on */
@@ -843,39 +844,38 @@ function _apMateHere(nick: string, cx: number, cy: number, cr: number): boolean 
     return false;
 }
 
-/* #249 Party cooperation (owner 2026-12-14: comments 7687097597, 7687261180, 7687270515): in the
- * :party mode (LM.gameMode, the one owner), only on Expanding Land or in Practice (_apPartyPlace;
- * never on agar.io or another third-party server), your playing players work as one team, by fixed rules (no
- * learning, no randomness). The team is who you started: the main player while it plays (P1) and
- * every unit autoplay may drive (_apUnitOk: Pn by its number), by ownership (their own cell lists),
- * never by a nick. Its cycle (_apParty, one for the team, kept by whichever player decides first):
- * - spread (_AP_PARTY_SPREAD_MS): each plays on its own as in FFA;
- * - feed (at most _AP_PARTY_FEED_MS): one carrier, the next member in turn (P1, P2, ... the roles
- *   rotate each cycle), holds still; every other member comes to _AP_PARTY_GAP of its edge and feeds
- *   it: a split-feed (its half thrown into the carrier, no mass lost, the feeder following it for
- *   _AP_PARTY_SF_MS) where the carrier eats the half and the throw reaches, else ejects (the
- *   teammate feed's 100 ms and 200 mass floor), only along a
- *   line no virus or other cell crosses. It ends when no feeder has more than 200 mass to give;
- * - split (at most _AP_PARTY_SPLIT_MS): the carrier splits once toward the most food, where no piece
- *   can eat or be eaten (enemies, viruses, teammates), and the team spreads again.
- * It stops cleanly, back to spread with no carrier: when a member joins or leaves (dies, closes,
- * stops playing), when autoplay is switched off or on (_apEpoch: off stops every player at once, as
- * before) and when the carrier has to flee (the next member carries next). Outside :party, or alone,
- * nothing here runs: FFA and the other modes decide as before. Safety first in every phase (the shot,
- * escape and virus flight win; _apPartyGuard keeps your cells off every teammate's cell; _apHaz
- * keeps every flight clear of them). Bounded: the members are the players you
- * started (the Multibox capacity), each with its own cells.
- * Physics notes and what is verified or assumed: LMexpress/engine/autoplay-party.md. */
-interface LmApPartyMember { key: number; cells: LmCell[]; big: LmCell | null; bigM: number; }
-/* sf: per member key, until when its split-feed's half is still on its way (it follows it there) */
-interface LmApPartyState { epoch: number; sig: string; phase: number; at: number; cycle: number; carrier: number; split: boolean; sf: Record<number, number>; }
-var _AP_PT_SPREAD = 0, _AP_PT_FEED = 1, _AP_PT_SPLIT = 2;
-var _AP_PARTY_SPREAD_MS = 6000, _AP_PARTY_FEED_MS = 8000, _AP_PARTY_SPLIT_MS = 1000, _AP_PARTY_SF_MS = 400;
-/* the mass a feeder keeps (as the teammate feed), the edge gap it feeds from, the farthest it feeds
- * from, the gap your cells keep from a teammate's, the farthest a split-feed's half must go (from
- * your centre to its place inside the carrier) */
+/* #249 coordination: one state in the existing Autoplay engine. It proposes responsibilities
+ * using current owned-cell observations; it does not own player creation, connections or input.
+ * The existing action guards remain the final authority. Only the local Practice transport is
+ * admitted until an explicitly authorized server boundary is established. */
+type LmApPartyRoleName = 'carrier' | 'supporter' | 'farmer' | 'scout' | 'reserve' | 'recovering';
+interface LmApPartyMember {
+    key: number; identity: string; cells: LmCell[]; big: LmCell | null; bigM: number;
+    mass: number; count: number; ready: boolean;
+}
+interface LmApPartySample { at: number; safe: boolean; splitReady: boolean; }
+interface LmApPartyRecharge { floor: number; at: number; dropped: boolean; }
+interface LmApPartyState {
+    epoch: number; sig: string; session: LmConnection | null;
+    phase: number; at: number; cycle: number; carrier: number; supporter: number;
+    split: boolean; sf: Record<number, number>; roles: Record<number, LmApPartyRoleName>;
+    samples: Record<number, LmApPartySample>; recharge: Record<number, LmApPartyRecharge>;
+    carrierMass: number; donorMass: number; sent: number;
+}
+var _AP_PT_SPREAD = 0, _AP_PT_FEED = 1, _AP_PT_SPLIT = 2, _AP_PT_RECOVER = 3;
+/* These are local simulation policy bounds, not live physics. Timeouts only cancel or release a
+ * plan; elapsed time alone never starts a transfer or a split. */
+var _AP_PARTY_SETTLE_MS = 250, _AP_PARTY_SAMPLE_MS = 500, _AP_PARTY_FEED_MS = 8000,
+    _AP_PARTY_SPLIT_MS = 1000, _AP_PARTY_RECOVER_MS = 1000, _AP_PARTY_RECOVER_MAX = 15000,
+    _AP_PARTY_SF_MS = 400, _AP_PARTY_SEND_MAX = 4;
 var _AP_PARTY_KEEP = 200, _AP_PARTY_GAP = 200, _AP_PARTY_FAR = 450, _AP_PARTY_GUARD = 60, _AP_PARTY_THROW = 600;
-var _apParty: LmApPartyState = { epoch: -1, sig: '', phase: 0, at: 0, cycle: 0, carrier: -1, split: false, sf: {} };
+function _apPartyNew(now: number): LmApPartyState {
+    return { epoch: _apEpoch, sig: '', session: null, phase: _AP_PT_SPREAD, at: now, cycle: 0,
+        carrier: -1, supporter: -1, split: false, sf: {}, roles: {}, samples: {}, recharge: {},
+        carrierMass: 0, donorMass: 0, sent: 0 };
+}
+var _apParty: LmApPartyState = _apPartyNew(0);
+function _apPartyReset(now: number): void { _apParty = _apPartyNew(now); }
 /* this decision's team (sorted by key, _apTeamN of the reused records), the teammates' cells (not the
  * deciding player's) and their members' keys; emptied after each decision of a unit */
 var _apTeam: LmApPartyMember[] = [];
@@ -896,13 +896,22 @@ function _apPartyTeam(u: Spect | null): number {
     var LM = window.legendmod;
     _apPartyClear();
     _apSelf = u ? u.number : 1;
-    if (!LM || LM.gameMode !== ':party' || !_apPartyPlace(LM)) return 0;
-    if (LM.play) _apPartyAdd(1, LM.playerCells);
+    if (!_apOn || !LM || LM.gameMode !== ':party' || !_apPartyPlace(LM)) {
+        if (_apParty.sig) _apPartyReset(performance.now());
+        return 0;
+    }
+    if (u && !_apPartyLocalSocket(u.socket)) return 0;
+    if (LM.play) _apPartyAdd(1, '1:' + LM._connectSeq + ':' + LM._lmLife, LM.playerCells, !LM.pause);
     var sps = window.spects;
     if (sps) {
         for (var i = 0; i < sps.length; i++) {
             var s = sps[i];
-            if (s && s.number > 1 && _apUnitOk(s) && typeof s.getOwnPlayerCells === 'function') _apPartyAdd(s.number, s.getOwnPlayerCells());
+            if (s && s.number > 1 && _apUnitOk(s) && _apPartyLocalSocket(s.socket) && !s._lmRemoved && !s.closedByUser &&
+                (typeof s.isSocketOpen !== 'function' || s.isSocketOpen()) &&
+                (typeof lmMbUnitValid !== 'function' || lmMbUnitValid(s)) && typeof s.getOwnPlayerCells === 'function') {
+                _apPartyAdd(s.number, s.number + ':' + s.slotEpoch + ':' + s.connectionGeneration + ':' + s._lmLife,
+                    s.getOwnPlayerCells(), typeof s._lmAimHeld !== 'function' || !s._lmAimHeld());
+            }
         }
     }
     var T = _apTeam, n = _apTeamN;
@@ -917,37 +926,39 @@ function _apPartyTeam(u: Spect | null): number {
             if (_apPartyCellOk(tc)) { _apTmC.push(tc); _apTmK.push(mb.key); }
         }
     }
+    if (n < 2) { if (_apParty.sig) _apPartyReset(performance.now()); }
     return n;
 }
-/* #249 (owner): Party cooperation only where automation is allowed: the owner's own Expanding Land
- * (LegendWorld) servers (_isExpandingLandClient, el-teams.js: the one Expanding Land client test) and
- * a Practice run (its stand-in socket's _lmPractice, as mergetimer.js and profiler-net.js read it;
- * Practice plays :ffa today, the node simulations stand in for it). On agar.io and every other
- * third-party server the Party code stays off: Autoplay plays there as in FFA.
- * @param {LmConnection} LM @returns {boolean} */
+/* A server's type/name is not an automation permission. Keep the redesigned cooperation in the
+ * existing offline Practice transport, with no new settings or public-server capability. */
 function _apPartyPlace(LM: LmConnection): boolean {
-    var sock = LM.socket as { _lmPractice?: unknown } | null | undefined;
-    if (sock && sock._lmPractice === true) return true;
-    return typeof _isExpandingLandClient === 'function' && _isExpandingLandClient(LM);
+    return _apPartyLocalSocket(LM.socket);
+}
+function _apPartyLocalSocket(socket: unknown): boolean {
+    var sock = socket as { _lmPractice?: unknown } | null | undefined;
+    return !!sock && sock._lmPractice === true;
 }
 /** @param {LmCell | null | undefined} c @returns {c is LmCell} */
 function _apPartyCellOk(c: LmCell | null | undefined): c is LmCell {
     return !!c && !c.removed && Number.isFinite(_apX(c)) && Number.isFinite(_apY(c)) && _apR(c) > 0;
 }
 /** @param {number} key @param {LmCell[] | null | undefined} cells */
-function _apPartyAdd(key: number, cells: LmCell[] | null | undefined): void {
+function _apPartyAdd(key: number, identity: string, cells: LmCell[] | null | undefined, ready: boolean): void {
     if (!cells) return;
     for (var k = 0; k < _apTeamN; k++) if (_apTeam[k]!.key === key) return;
-    var big: LmCell | null = null, bigM = 0;
+    var big: LmCell | null = null, bigM = 0, mass = 0, count = 0;
     for (var i = 0; i < cells.length; i++) {
         var c = cells[i];
         if (!_apPartyCellOk(c)) continue;
         var m = _apMass(c);
+        mass += m; count++;
         if (m > bigM) { bigM = m; big = c; }
     }
     if (!big) return;
-    var r = _apTeam[_apTeamN] || (_apTeam[_apTeamN] = { key: 0, cells: _apNoCells, big: null, bigM: 0 });
+    var r = _apTeam[_apTeamN] || (_apTeam[_apTeamN] = { key: 0, identity: '', cells: _apNoCells, big: null, bigM: 0, mass: 0, count: 0, ready: false });
     r.key = key;
+    r.identity = identity;
+    r.mass = mass; r.count = count; r.ready = ready;
     r.cells = cells;
     r.big = big;
     r.bigM = bigM;
@@ -958,56 +969,140 @@ function _apPartyMember(key: number): LmApPartyMember | null {
     for (var i = 0; i < _apTeamN; i++) if (_apTeam[i]!.key === key) return _apTeam[i]!;
     return null;
 }
-/* the team's cycle at this decision and the deciding player's part: 0 none (on its own), 1 the
- * carrier holding, 2 a feeder, 3 the carrier's split
- * @param {number} now @param {boolean} unsafe this player has a shot, a danger or a virus to flee
- * @returns {number} */
-function _apPartyRole(now: number, unsafe: boolean): number {
-    var P = _apParty, n = _apTeamN, sig = '';
-    for (var i = 0; i < n; i++) sig += (i ? ',' : '') + _apTeam[i]!.key;
-    if (P.epoch !== _apEpoch || P.sig !== sig) {
-        /* switched off or on, or a member joined or left: the cycle stops, on their own again */
-        if (P.epoch !== _apEpoch) P.cycle = 0;
-        P.epoch = _apEpoch;
-        P.sig = sig;
-        P.phase = _AP_PT_SPREAD;
-        P.at = now;
-        P.carrier = -1;
-        P.split = false;
-        P.sf = {};
-    }
-    if (n < 2) return 0;
-    if (P.phase === _AP_PT_SPREAD) {
-        if (now - P.at < _AP_PARTY_SPREAD_MS) return 0;
-        P.phase = _AP_PT_FEED;
-        P.at = now;
-        P.carrier = _apTeam[P.cycle % n]!.key;
-    }
-    if (P.phase === _AP_PT_FEED) {
-        if (unsafe && _apSelf === P.carrier) { _apPartyNext(now); return 0; }
-        /* on while a feeder has mass to give or a split-feed's half is on its way */
-        var more = false;
-        for (var j = 0; j < n; j++) {
-            var mk = _apTeam[j]!.key;
-            if (mk !== P.carrier && (_apTeam[j]!.bigM > _AP_PARTY_KEEP || now < (P.sf[mk] || 0))) more = true;
-        }
-        if (more && now - P.at < _AP_PARTY_FEED_MS) return _apSelf === P.carrier ? 1 : 2;
-        P.phase = _AP_PT_SPLIT;
-        P.at = now;
-        P.split = false;
-    }
-    if (P.split || now - P.at >= _AP_PARTY_SPLIT_MS) { _apPartyNext(now); return 0; }
-    return _apSelf === P.carrier ? 3 : 0;
+/* The shared coordinator consumes only the existing current roster and each player's last local
+ * safety decision. Missing/stale observations prohibit cooperation rather than invent readiness.
+ * Numeric action roles 1/2/3 are retained for the existing action owner; named roles are the
+ * coordination contract for the other Party workstreams. */
+function _apPartySafe(m: LmApPartyMember, now: number): boolean {
+    var v = _apParty.samples[m.key];
+    return !!v && m.ready && v.safe && now >= v.at && now - v.at <= _AP_PARTY_SAMPLE_MS;
 }
-/** @param {number} now */
-function _apPartyNext(now: number): void {
+function _apPartyCarrierReady(m: LmApPartyMember, now: number): boolean {
+    return _apPartySafe(m, now) && m.count === 1 && m.bigM >= 2 * _AP_PARTY_KEEP;
+}
+function _apPartyDist(a: LmApPartyMember, b: LmApPartyMember): number {
+    return a.big && b.big ? Math.hypot(_apX(a.big) - _apX(b.big), _apY(a.big) - _apY(b.big)) : Infinity;
+}
+function _apPartyRoles(now: number): void {
+    var P = _apParty, c = _apPartyMember(P.carrier);
+    for (var i = 0; i < _apTeamN; i++) {
+        var m = _apTeam[i]!;
+        P.roles[m.key] = !_apPartySafe(m, now) ? 'recovering' :
+            m.key === P.supporter ? 'supporter' :
+            m.count > 1 || !!P.recharge[m.key] ? 'recovering' :
+            m.key === P.carrier ? 'carrier' : m.bigM < 2 * _AP_PARTY_KEEP ? 'farmer' :
+            c && _apPartyDist(m, c) > 1600 ? 'scout' : 'reserve';
+    }
+}
+function _apPartyRecover(now: number, dropCarrier: boolean): void {
     var P = _apParty;
-    P.phase = _AP_PT_SPREAD;
+    if (P.phase === _AP_PT_FEED || P.phase === _AP_PT_SPLIT) P.cycle++;
+    P.phase = _AP_PT_RECOVER;
     P.at = now;
-    P.carrier = -1;
+    if (dropCarrier) P.carrier = -1;
+    P.supporter = -1;
     P.split = false;
     P.sf = {};
-    P.cycle++;
+    P.sent = 0;
+}
+function _apPartyRole(now: number, unsafe: boolean): number {
+    var P = _apParty, n = _apTeamN, LM = window.legendmod;
+    var sig = String(LM._connectSeq) + ':' + String(LM._lmLife);
+    for (var i = 0; i < n; i++) sig += '|' + _apTeam[i]!.identity;
+    if (n < 2) return 0;
+    if (P.epoch !== _apEpoch || P.session !== LM || P.sig !== sig || now < P.at) {
+        _apPartyReset(now); P = _apParty;
+        P.session = LM; P.sig = sig;
+    }
+    var self = _apPartyMember(_apSelf);
+    if (!self) return 0;
+    var blocked = unsafe || _apMacroBusy();
+    P.samples[_apSelf] = { at: now, safe: !blocked && self.ready, splitReady: now >= _apSt.splitUntil };
+    /* A donor that actually sent mass is not eligible again until its own observed mass recovers.
+     * This stops alternating redistribution from repeatedly consuming the same team mass. */
+    for (var j = 0; j < n; j++) {
+        var m = _apTeam[j]!;
+        var charge = P.recharge[m.key];
+        if (!charge) continue;
+        if (m.mass < charge.floor - 1) charge.dropped = true;
+        /* Other members decide against the same snapshot immediately after a send. Do not
+         * mistake that pre-transfer mass for replenishment. */
+        if (P.phase === _AP_PT_FEED && m.key === P.supporter) continue;
+        if ((charge.dropped && m.mass >= charge.floor) || (!charge.dropped && now - charge.at >= _AP_PARTY_RECOVER_MAX)) delete P.recharge[m.key];
+    }
+    var c = _apPartyMember(P.carrier), d = _apPartyMember(P.supporter);
+    if ((P.phase === _AP_PT_FEED || P.phase === _AP_PT_SPLIT) &&
+        (!c || !_apPartySafe(c, now) || !d || !_apPartySafe(d, now))) {
+        _apPartyRecover(now, !c || !_apPartySafe(c, now));
+        _apPartyRoles(now); return 0;
+    }
+    if (P.phase === _AP_PT_RECOVER) {
+        /* A timeout releases the plan, never forces a new action. A fragmented carrier cannot
+         * become ready until its actual cell count recovers. */
+        if (now - P.at < _AP_PARTY_RECOVER_MS ||
+            (c && !_apPartyCarrierReady(c, now) && now - P.at < _AP_PARTY_RECOVER_MAX)) {
+            _apPartyRoles(now); return 0;
+        }
+        P.phase = _AP_PT_SPREAD; P.at = now;
+    }
+    if (P.phase === _AP_PT_SPREAD) {
+        if (now - P.at < _AP_PARTY_SETTLE_MS) { _apPartyRoles(now); return 0; }
+        /* Keep a viable carrier across plans. A larger teammate alone is not a reason to rotate.
+         * Elect the largest single-cell ready member only when the previous carrier is unavailable. */
+        if (c && _apPartySafe(c, now) && c.mass >= 2 * _AP_PARTY_KEEP && c.count > 1) {
+            _apPartyRoles(now); return 0;
+        }
+        if (!c || !_apPartyCarrierReady(c, now)) {
+            c = null;
+            for (var k = 0; k < n; k++) {
+                var m2 = _apTeam[k]!;
+                if (_apPartyCarrierReady(m2, now) && !P.recharge[m2.key] && (!c || m2.bigM > c.bigM)) c = m2;
+            }
+            P.carrier = c ? c.key : -1;
+        }
+        if (!c) { _apPartyRoles(now); return 0; }
+        d = null;
+        var nearest = Infinity;
+        for (var q = 0; q < n; q++) {
+            var m3 = _apTeam[q]!;
+            if (m3.key === c.key || !_apPartySafe(m3, now) || m3.count !== 1 ||
+                m3.bigM < 2 * _AP_PARTY_KEEP || P.recharge[m3.key]) continue;
+            var dist = _apPartyDist(c, m3);
+            /* Prefer nearby ready surplus; do not make a distant player traverse the arena just
+             * because a timer fired. Existing geometry/action checks still decide every send. */
+            if (dist <= 1600 && dist < nearest) { d = m3; nearest = dist; }
+        }
+        if (!d) { _apPartyRoles(now); return 0; }
+        P.supporter = d.key; P.carrierMass = c.mass; P.donorMass = d.mass;
+        P.phase = _AP_PT_FEED; P.at = now; P.sent = 0; P.split = false; P.sf = {};
+    }
+    if (P.phase === _AP_PT_FEED && c && d) {
+        var gain = c.mass - P.carrierMass;
+        var transferObserved = P.sent > 0 && gain >= 40 && d.mass < P.donorMass;
+        var inFlight = now < (P.sf[d.key] || 0);
+        if (!inFlight && transferObserved && _apPartyCarrierReady(c, now)) {
+            P.phase = _AP_PT_SPLIT; P.at = now;
+        } else if (now - P.at >= _AP_PARTY_FEED_MS || (!inFlight && d.bigM <= _AP_PARTY_KEEP)) {
+            _apPartyRecover(now, false); _apPartyRoles(now); return 0;
+        }
+    }
+    if (P.phase === _AP_PT_SPLIT) {
+        if (P.split || !c || !_apPartyCarrierReady(c, now) || now - P.at >= _AP_PARTY_SPLIT_MS) {
+            _apPartyRecover(now, false); _apPartyRoles(now); return 0;
+        }
+    }
+    _apPartyRoles(now);
+    if (blocked || !self.ready) return 0;
+    if (P.phase === _AP_PT_FEED) return self.key === P.carrier ? 1 : self.key === P.supporter ? 2 : 0;
+    return P.phase === _AP_PT_SPLIT && self.key === P.carrier && P.samples[self.key]!.splitReady ? 3 : 0;
+}
+/* Record only a successful existing transport action, not an intent. One bounded transfer plan
+ * may issue a single split-feed or at most four ejects; the donor then has to replenish. */
+function _apPartySent(split: boolean, now: number): void {
+    var P = _apParty;
+    if (!P.recharge[_apSelf]) P.recharge[_apSelf] = { floor: P.donorMass, at: now, dropped: false };
+    P.sent = split ? _AP_PARTY_SEND_MAX : P.sent + 1;
+    if (split) P.sf[_apSelf] = now + _AP_PARTY_SF_MS;
 }
 /* the deciding player's part (_apPartyRole); false: nothing of the team to do now (its own play goes on)
  * @param {number} role @param {number} now @param {LmApOwnCandidate} big your biggest cell
@@ -1047,6 +1142,7 @@ function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: num
         _apCommit(_apAim, 0, 0, c.key);
         return true;
     }
+    if (_apParty.sent >= _AP_PARTY_SEND_MAX || ownN !== 1) return false;
     var dx = cx - bx, dy = cy - by, d = Math.sqrt(dx * dx + dy * dy);
     if (!(d > 0)) return false;
     var gap = d - bigR - cr, stand = cr + bigR + _AP_PARTY_GAP;
@@ -1055,18 +1151,18 @@ function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: num
         /* split-feed: one cell, each half keeps the floor, the carrier eats the half (1.4 times it, over
          * the 1.25 a cell needs) and the throw reaches its centre (_AP_PARTY_THROW) */
         var half = bigM / 2, hr = Math.sqrt(half * 100);
-        if (ownN === 1 && ownN < maxCells && half >= _AP_PARTY_KEEP && cm > half * 1.4 && d - cr + hr / 3 <= _AP_PARTY_THROW && now >= st.splitUntil) {
+        if (_apParty.sent === 0 && ownN === 1 && ownN < maxCells && half >= _AP_PARTY_KEEP && cm > half * 1.4 && d - cr + hr / 3 <= _AP_PARTY_THROW && now >= st.splitUntil) {
             _apAim.x = cx;
             _apAim.y = cy;
             if (_apSplitSafe(_apAim, 1, c.key)) {
-                if (_apCommit(_apAim, 17, 2000, c.key)) _apParty.sf[_apSelf] = now + _AP_PARTY_SF_MS;
+                if (_apCommit(_apAim, 17, 2000, c.key)) _apPartySent(true, now);
                 return true;
             }
         }
-        if (bigM > _AP_PARTY_KEEP && now >= st.feedUntil) {
+        if (bigM >= _AP_PARTY_KEEP + 18 && now >= st.feedUntil) {
             _apAim.x = cx;
             _apAim.y = cy;
-            _apCommit(_apAim, 21, 0, c.key);
+            if (_apCommit(_apAim, 21, 0, c.key)) _apPartySent(false, now);
             return true;
         }
     }
