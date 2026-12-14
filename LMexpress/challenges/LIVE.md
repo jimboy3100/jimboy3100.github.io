@@ -255,7 +255,13 @@ pending then has completed and its lease is released, and a stale attachment's d
 A stop that outlives the 10 s is this page's own lease, never another tab: the new activation then fails closed as
 `storage` (nothing counts, the game goes on) and activates again by itself once that lease is released, only if
 nothing else happened meanwhile (generation-checked; its first life is a joined one) (live-trophies.js DC-251-R05a-f,
-trophy-sdk.js DC-251-R05). The engine announces a spawn once per life (`spawnAcked`, one
+trophy-sdk.js DC-251-R05). That host state is no attachment's, so an open Daily Challenges window (Today, a challenge's
+page) reads Today again when it starts and when the retirement settles and the reason it replaced is back (one notice
+per reason; DC-251-R06). An awaited `LMLiveGame.stop()` settles only once every stop still running has settled (its
+final write done, its lease released), however many stops joined; the collector's own teardown never waits for it
+(DC-251-R07). A cloud sync adds no award of a scope and day whose attachment is still stopping; the held awards are
+added by one sync once every stop settled (DC-251-R08, with #238 DC-R04) (live-trophies.js DC-251-R06, R07, CS14).
+The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
 The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life
 is a joined one (`LMLiveGame.live().joined`, `today().joined`), Today shows a note that trials needing a whole

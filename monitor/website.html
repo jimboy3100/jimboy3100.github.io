@@ -15,40 +15,31 @@
         .header-left { display: flex; align-items: center; gap: 12px; }
         .header-left img { height: 28px; }
         .nav-links a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; }
-        .lm-monitor-website .stats-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-        @media (max-width: 1050px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        .lm-monitor-website .stats-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
         @media (max-width: 650px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
         .stat-card .sub { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 4px; }
         .lm-web-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 16px; margin-top: 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
         .lm-web-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
-        .lm-web-filters label.lm-web-inline { flex-direction: row; align-items: center; min-height: 34px; }
-        .lm-web-filters :is(input, select) { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
-        .lm-web-filters input[type="text"] { width: 9em; }
-        .lm-web-filters #lm-web-country { width: 4em; text-transform: uppercase; }
-        .lm-web-custom[hidden] { display: none; }
-        .lm-web-custom { display: flex; gap: 10px; }
+        .lm-web-filters select { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
         .btn { min-height: 34px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--lmweb-line, #e8eaed); font: 600 13px inherit; cursor: pointer; background: var(--lmweb-button, #f0f0f5); color: var(--lmweb-ink, #2d3436); }
-        .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        .btn.lm-web-small { min-height: 0; padding: 2px 10px; font-size: 11px; }
         #lm-web-status { margin: 12px 2px 0; font-size: 12px; color: var(--lmweb-muted, #636e72); }
         #lm-web-status.lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
         .lm-web-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
         @media (max-width: 900px) { .lm-web-grid { grid-template-columns: minmax(0, 1fr); } }
         .lm-web-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
-        .lm-web-panel.lm-web-wide { grid-column: 1 / -1; }
         .lm-web-panel h2 { font-size: 15px; margin-bottom: 8px; }
-        .lm-web-panel .lm-web-note { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 6px; }
-        .lm-web-scroll { overflow: auto; max-height: 420px; }
+        .lm-web-scroll { overflow: auto; max-height: 520px; }
         .lm-monitor .lm-web-panel table { width: 100%; min-width: 0; font-size: 12px; border-collapse: collapse; }
         .lm-web-panel :is(td, th) { padding: 6px 8px; text-align: start; border-bottom: 1px solid var(--lmweb-line, #e8eaed); }
-        .lm-web-panel th button { all: unset; cursor: pointer; text-decoration: underline dotted; }
-        .lm-web-panel th button[aria-pressed="true"] { font-weight: 800; text-decoration: underline; }
+        .lm-web-panel tr.lm-web-group :is(th, td) { font-weight: 700; background: var(--lmweb-subtle, #eef0f4); }
+        .lm-web-panel td.lm-web-host { padding-inline-start: 22px; }
+        .lm-web-panel td small { color: var(--lmweb-muted, #636e72); }
         .lm-web-num { text-align: end !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
         .lm-web-empty { color: var(--lmweb-muted, #636e72); font-style: italic; }
-        .lm-web-bar { display: inline-block; width: 100%; min-width: 60px; height: 8px; border-radius: 4px; background: var(--lmweb-subtle, #eef0f4); overflow: hidden; vertical-align: middle; }
-        .lm-web-bar > span { display: block; height: 100%; background: #7c3aed; }
-        .lm-web-about { margin: 16px 2px 24px; font-size: 12px; color: var(--lmweb-muted, #636e72); line-height: 1.6; }
-        .lm-web-measured { margin-top: 24px; }
-        .lm-web-measured > h2 { font-size: 17px; }
+        .lm-web-about { margin: 16px 2px 24px; font-size: 12px; color: var(--lmweb-muted, #636e72); }
+        .lm-web-tools { margin-top: 10px; }
+        .lm-web-tools summary { cursor: pointer; font-weight: 600; font-size: 12px; }
         .lm-web-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0; }
         .lm-web-form label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
         .lm-web-form :is(input, select) { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
@@ -58,7 +49,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:cb6996d64bd3"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:94fdcf877a76"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -85,104 +76,31 @@
         <label><span data-i18n="site.monitor.history.web.period">Period (UTC)</span>
             <select id="lm-web-range">
                 <option value="today" data-i18n="site.monitor.history.web.today">Today</option>
-                <option value="yesterday" data-i18n="site.monitor.history.web.yesterday">Yesterday</option>
                 <option value="7d" selected data-i18n="site.monitor.history.web.last7">Last 7 days</option>
                 <option value="30d" data-i18n="site.monitor.history.web.last30">Last 30 days</option>
                 <option value="90d" data-i18n="site.monitor.history.web.last90">Last 90 days</option>
-                <option value="custom" data-i18n="site.monitor.history.web.custom">Custom</option>
             </select>
         </label>
-        <span class="lm-web-custom" id="lm-web-custom" hidden>
-            <label><span data-i18n="site.monitor.history.from">From</span><input type="date" id="lm-web-from"></label>
-            <label><span data-i18n="site.monitor.history.to">To</span><input type="date" id="lm-web-to"></label>
-        </span>
-        <label><span data-i18n="site.monitor.history.web.host">Host</span>
-            <select id="lm-web-host">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option value="www.legendmod.ml">www.legendmod.ml</option>
-                <option value="legendmod.ml">legendmod.ml</option>
-            </select>
-        </label>
-        <label><span data-i18n="site.monitor.history.web.page">Page path</span><input type="text" id="lm-web-path" placeholder="/play.html" maxlength="200" autocomplete="off"></label>
-        <label><span data-i18n="site.monitor.history.web.country">Country</span><input type="text" id="lm-web-country" placeholder="GR" maxlength="2" autocomplete="off"></label>
-        <label><span data-i18n="site.monitor.history.web.device">Device</span>
-            <select id="lm-web-device">
-                <option value="" data-i18n="site.monitor.history.all">All</option>
-                <option value="desktop" data-i18n="site.monitor.history.web.desktop">Desktop</option>
-                <option value="mobile" data-i18n="site.monitor.history.web.mobile">Mobile</option>
-                <option value="tablet" data-i18n="site.monitor.history.web.tablet">Tablet</option>
-            </select>
-        </label>
-        <label class="lm-web-inline"><input type="checkbox" id="lm-web-compare" checked> <span data-i18n="site.monitor.history.web.compare">Compare with the prior period</span></label>
-        <button type="button" class="btn btn-primary" id="lm-web-apply" data-i18n="site.monitor.history.web.apply">Apply</button>
-        <button type="button" class="btn" id="lm-web-refresh" data-i18n="site.monitor.history.web.refresh">Refresh</button>
-        <button type="button" class="btn" id="lm-web-csv" data-i18n="site.monitor.history.web.csv">Export CSV (aggregates)</button>
     </div>
     <p id="lm-web-status" role="status" aria-live="polite"></p>
 
     <div class="stats-row">
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.visits">Visits</div><div class="value green" id="lm-web-visits">—</div><div class="sub" id="lm-web-visits-change"></div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.pageViews">Page views</div><div class="value blue" id="lm-web-pageviews">—</div><div class="sub" id="lm-web-pageviews-change"></div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.aiReferrals">AI assistant referrals</div><div class="value purple" id="lm-web-ai">—</div><div class="sub" id="lm-web-ai-change"></div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.externalReferrals">External referrals</div><div class="value orange" id="lm-web-external">—</div><div class="sub" id="lm-web-external-change"></div></div>
-        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.directShare">Direct / unknown share</div><div class="value" id="lm-web-direct">—</div><div class="sub" id="lm-web-direct-change"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.visits">Visits</div><div class="value green" id="lm-web-visits">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.avgTime">Average time on site</div><div class="value blue" id="lm-web-avg">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.medianTime">Median time on site</div><div class="value purple" id="lm-web-median">—</div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.startedPlaying">Started playing</div><div class="value orange" id="lm-web-played">—</div><div class="sub" id="lm-web-played-sub"></div></div>
     </div>
 
     <div class="lm-web-grid">
         <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.channels">Sources by channel</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.channel">Channel</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-web-channels"></tbody></table></div>
-            <p class="lm-web-note" id="lm-web-coverage"></p>
+            <h2 data-i18n="site.monitor.history.web.whoSends">Who sends people</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.source">Source</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-sources"></tbody></table></div>
         </section>
         <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.aiTitle">AI assistants</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.provider">Provider</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-ai-table"></tbody></table></div>
-            <p class="lm-web-note" data-i18n="site.monitor.history.web.aiNote">Counted only from an observed referring host of the assistant. Ordinary Google or Bing search is never counted as Gemini or Copilot; assistants that hide the referrer stay direct / unknown; crawler requests are not visits.</p>
-        </section>
-        <section class="lm-web-panel lm-web-wide">
-            <h2 data-i18n="site.monitor.history.web.sources">Referring hosts</h2>
-            <label><span data-i18n="site.monitor.history.web.channel">Channel</span>
-                <select id="lm-web-channel">
-                    <option value="" data-i18n="site.monitor.history.all">All</option>
-                    <option value="ai" data-i18n="site.monitor.history.web.channel.ai">AI assistants</option>
-                    <option value="search" data-i18n="site.monitor.history.web.channel.search">Search</option>
-                    <option value="social" data-i18n="site.monitor.history.web.channel.social">Social &amp; community</option>
-                    <option value="other" data-i18n="site.monitor.history.web.channel.other">Other sites</option>
-                    <option value="direct" data-i18n="site.monitor.history.web.channel.direct">Direct / unknown</option>
-                    <option value="internal" data-i18n="site.monitor.history.web.channel.internal">Own pages</option>
-                </select>
-            </label>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th><button type="button" data-web-sort="host" data-i18n="site.monitor.history.web.host">Host</button></th><th data-i18n="site.monitor.history.web.channel">Channel</th><th data-i18n="site.monitor.history.web.provider">Provider</th><th class="lm-web-num"><button type="button" data-web-sort="visits" data-i18n="site.monitor.history.web.visits">Visits</button></th><th class="lm-web-num"><button type="button" data-web-sort="pageViews" data-i18n="site.monitor.history.web.pageViews">Page views</button></th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-sources"></tbody></table></div>
-            <p class="lm-web-note" id="lm-web-sources-note"></p>
-        </section>
-        <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.pages">Pages</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.page">Page path</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th class="lm-web-num" data-i18n="site.monitor.history.web.entries">Entries (visits)</th></tr></thead><tbody id="lm-web-pages"></tbody></table></div>
-        </section>
-        <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.trend">Visits per day</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.day">Day (UTC)</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-web-trend"></tbody></table></div>
-        </section>
-        <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.countries">Countries</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.country">Country</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th></tr></thead><tbody id="lm-web-countries"></tbody></table></div>
-        </section>
-        <section class="lm-web-panel">
-            <h2 data-i18n="site.monitor.history.web.devices">Devices</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.device">Device</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th></tr></thead><tbody id="lm-web-devices"></tbody></table></div>
-            <h2 data-i18n="site.monitor.history.web.performance" style="margin-top:14px;">Page performance</h2>
-            <div class="lm-web-scroll" tabindex="0"><table><tbody id="lm-web-perf"></tbody></table></div>
-        </section>
-    </div>
-
-    <section class="lm-web-measured" aria-labelledby="lm-wa-title">
-        <h2 id="lm-wa-title" data-i18n="site.monitor.history.web.measuredTitle">Opt-in website measurement</h2>
-        <p class="lm-web-note" id="lm-wa-status" role="status" aria-live="polite"></p>
-        <p class="lm-web-note" id="lm-wa-coverage"></p>
-        <div class="lm-web-grid">
-            <section class="lm-web-panel lm-web-wide">
-                <h2 data-i18n="site.monitor.history.web.campaigns">Campaigns</h2>
-                <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.campaignCode">Code</th><th data-i18n="site.monitor.history.web.campaignLabel">Label</th><th class="lm-web-num" data-i18n="site.monitor.history.web.measuredSessions">Measured sessions</th><th class="lm-web-num" data-i18n="site.monitor.history.web.firstPlay">First real play</th><th data-i18n="site.monitor.history.web.landingPages">Landing pages</th><th data-i18n="site.monitor.history.web.actions">Actions</th></tr></thead><tbody id="lm-wa-campaigns"></tbody></table></div>
+            <h2 data-i18n="site.monitor.history.web.howFind">How they find us</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.campaign">Campaign</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.startedPlaying">Started playing</th><th></th></tr></thead><tbody id="lm-wa-campaigns"></tbody></table></div>
+            <details class="lm-web-tools">
+                <summary data-i18n="site.monitor.history.web.campaignLinks">Campaign links</summary>
                 <div class="lm-web-form" role="group" aria-labelledby="lm-wa-register-title">
                     <strong id="lm-wa-register-title" data-i18n="site.monitor.history.web.register">Register a campaign code</strong>
                     <label><span data-i18n="site.monitor.history.web.campaignCode">Code</span><input type="text" id="lm-wa-code" maxlength="40" placeholder="discord-dec" autocomplete="off"></label>
@@ -200,32 +118,15 @@
                     <input type="text" id="lm-wa-link" readonly aria-label="Link" data-i18n-aria-label="site.monitor.history.web.builder">
                     <button type="button" class="btn" id="lm-wa-copy" data-i18n="site.monitor.history.web.copy">Copy</button>
                 </div>
-                <p class="lm-web-note" data-i18n="site.monitor.history.web.campaignNote">Only registered codes are counted under their own name; other codes count as (unregistered). A tagged link is self-declared attribution, not proof of origin, and is no proof of a person or a reward.</p>
-                <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.utmSource">Source</th><th data-i18n="site.monitor.history.web.utmMedium">Medium</th><th class="lm-web-num" data-i18n="site.monitor.history.web.measuredSessions">Measured sessions</th></tr></thead><tbody id="lm-wa-sm"></tbody></table></div>
-            </section>
-            <section class="lm-web-panel">
-                <h2 data-i18n="site.monitor.history.web.engagement">Engagement (visible time per session)</h2>
-                <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.visibleAtLeast">Tab visible at least</th><th class="lm-web-num" data-i18n="site.monitor.history.web.measuredSessions">Measured sessions</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-wa-engagement"></tbody></table></div>
-                <p class="lm-web-note" data-i18n="site.monitor.history.web.engagementNote">Time the tab was visible, summed over the pages of one tab session (a session ends after 30 minutes without activity). Visible is not the same as active or playing.</p>
-            </section>
-            <section class="lm-web-panel">
-                <h2 data-i18n="site.monitor.history.web.funnel">Website-to-game funnel</h2>
-                <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.stage">Stage</th><th class="lm-web-num" data-i18n="site.monitor.history.web.measuredSessions">Measured sessions</th><th class="lm-web-num" data-i18n="site.monitor.history.web.ofEntries">Of entries</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-wa-funnel"></tbody></table></div>
-                <p class="lm-web-note" data-i18n="site.monitor.history.web.funnelNote">Each stage counts a tab session once: game connection ready, first real play (a spawn in a live game, not Practice or Replay; Multibox units count once), 5 and 15 minutes of real play. Stages are counted on the UTC day they happen, so a session that crosses the edge of the period can be split.</p>
-            </section>
-            <section class="lm-web-panel lm-web-wide">
-                <h2 data-i18n="site.monitor.history.web.funnelBy">Funnel by</h2>
-                <label class="lm-web-form"><select id="lm-wa-by">
-                    <option value="byCampaign" data-i18n="site.monitor.history.web.campaigns">Campaigns</option>
-                    <option value="byChannel" data-i18n="site.monitor.history.web.channel">Channel</option>
-                    <option value="byLanding" data-i18n="site.monitor.history.web.landing">Landing page</option>
-                </select></label>
-                <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.group">Group</th><th class="lm-web-num" data-i18n="site.monitor.history.web.measuredSessions">Measured sessions</th><th class="lm-web-num" data-i18n="site.monitor.history.web.ready">Game ready</th><th class="lm-web-num" data-i18n="site.monitor.history.web.firstPlay">First real play</th><th class="lm-web-num" data-i18n="site.monitor.history.web.play5">5 min play</th><th class="lm-web-num" data-i18n="site.monitor.history.web.play15">15 min play</th></tr></thead><tbody id="lm-wa-by-table"></tbody></table></div>
-            </section>
-        </div>
-    </section>
+            </details>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.landingPages">Landing pages</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.page">Page path</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th></tr></thead><tbody id="lm-web-pages"></tbody></table></div>
+        </section>
+    </div>
 
-    <p class="lm-web-about" data-i18n="site.monitor.history.web.about">Source: Cloudflare Web Analytics of www.legendmod.ml (cookieless; no query strings, referrer paths or individual visitors). A visit is a page view whose referrer is not the same site, as Cloudflare defines it: not a person, a browser or a game session. Large periods are sampled by Cloudflare and the totals are estimates. Visits from jimboy3100.github.io, from the userscript and extension on Agar.io, and from browsers that block the beacon or send Global Privacy Control are not measured. Times are UTC.</p>
+    <p class="lm-web-about"><span data-i18n="site.monitor.history.web.footnote">Data: Cloudflare + opted-in visitors · UTC</span> <button type="button" class="btn lm-web-small" id="lm-web-csv" data-i18n="site.monitor.history.web.csvButton">CSV</button></p>
 
     </main><!-- end main-content -->
 
@@ -824,16 +725,23 @@
 <!-- lm-monitor-website:start -->
 <script>
 // GENERATED by developers/tools/build-typescript.js from lib/lm-monitor-website.ts
-/* Monitor "Website" tab (#260 WA-02/WA-03): Cloudflare Web Analytics aggregates for the owner.
- * Reads only GET /history/website of the Monitor API (behind the monitor key, LMMonitorCommon gate); the
- * server's read-only adapter (server/lm-server/web-analytics.ts) asks Cloudflare, caches 15 minutes and
- * classifies the referring hosts. This page never calls Cloudflare, never polls, and shows only aggregates;
- * the CSV export holds the same aggregates. A failure here touches no other Monitor page. */
+/* Monitor "Website" tab (#260): a simple acquisition dashboard for the owner. Who sends people (referring
+ * sites by channel), how they find us (campaign links), where they arrive (landing pages), how long they stay
+ * and how many go on to play. Two independent reads behind the monitor key (LMMonitorCommon gate):
+ * - GET /history/website of the Monitor API: Cloudflare Web Analytics aggregates (server/lm-server/web-analytics.ts:
+ *   it asks Cloudflare, caches 15 minutes and classifies the referring hosts);
+ * - GET /wa/v1/admin/report of the opt-in intake (server/lm-server/web-events.ts): campaigns, visible time and
+ *   first play of the visitors who allowed measurement.
+ * Each has its own errors: a failure clears only its own panels (old values are never shown as new). This page
+ * never calls Cloudflare, never polls, and shows only aggregates; the CSV holds the same aggregates. */
 (function () {
     'use strict';
     const API = 'https://api.legendmod.ml';
     const C = LMMonitorCommon;
-    const CHANNELS = ['ai', 'search', 'social', 'other', 'direct', 'internal'];
+    /* the channels of "Who sends people", in this order; own pages are not a source */
+    const CHANNELS = ['search', 'ai', 'social', 'other', 'direct'];
+    const HOSTS_PER_CHANNEL = 10;
+    const LANDING_ROWS = 10;
     const t = (key, english) => C.translate('site.monitor.history.web.' + key, english);
     const channelName = (c) => t('channel.' + c, { ai: 'AI assistants', search: 'Search', social: 'Social & community',
         other: 'Other sites', direct: 'Direct / unknown', internal: 'Own pages' }[c]);
@@ -851,42 +759,47 @@
     }
     const fmt = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
     const share = (part, whole) => whole > 0 ? (Math.round(1000 * part / whole) / 10) + '%' : '—';
-    function change(v) {
-        if (v === null || v === undefined)
-            return t('noComparison', 'no comparison');
-        return (v > 0 ? '+' : '') + v + '% ' + t('vsPrior', 'vs prior period');
+    function duration(seconds) {
+        if (seconds < 60)
+            return Math.round(seconds) + ' s';
+        const m = Math.floor(seconds / 60), s = Math.round(seconds - m * 60);
+        return m + ' min' + (s ? ' ' + s + ' s' : '');
     }
+    const span = (seconds) => seconds >= 60 ? (seconds / 60) + ' min' : seconds + ' s';
     let report = null;
-    let generation = 0;
-    let controller = null;
-    let sortKey = 'visits';
-    const STAGES = ['entry', 'ready', 'play', 'p5', 'p15'];
-    const stageName = (s) => t('stage.' + s, { entry: 'Entry (measured session)', ready: 'Game connection ready',
-        play: 'First real play', p5: '5 minutes of real play', p15: '15 minutes of real play' }[s]);
     let measured = null;
+    let generation = 0;
     let measuredGeneration = 0;
+    let controller = null;
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
-    /* the Cloudflare period as UTC days for the measurement report */
-    function measuredRange() {
-        const range = field('lm-web-range').value, now = Date.now(), d = 86400000;
-        if (range === 'custom')
-            return { from: field('lm-web-from').value, to: field('lm-web-to').value };
-        if (range === 'yesterday')
-            return { from: day(now - d), to: day(now - d) };
-        const span = range === '30d' ? 30 : range === '90d' ? 90 : range === '7d' ? 7 : 1;
-        return { from: day(now - (span - 1) * d), to: day(now) };
+    /* the period as UTC days (the same days Cloudflare's range names cover) */
+    function period() {
+        const name = field('lm-web-range').value, now = Date.now(), d = 86400000;
+        const n = name === '90d' ? 90 : name === '30d' ? 30 : name === '7d' ? 7 : 1;
+        return { name, from: day(now - (n - 1) * d), to: day(now) };
     }
-    function measuredStatus(text, warn) {
-        const s = el('lm-wa-status');
+    function status(text, warn) {
+        const s = el('lm-web-status');
         s.textContent = text;
         s.classList.toggle('lm-web-warn', warn);
     }
+    let cfError = '', waError = '';
+    function showErrors() { status([cfError, waError].filter(Boolean).join(' · '), !!(cfError || waError)); }
+    function errorText(code) {
+        const known = {
+            'not-configured': t('err.notConfigured', 'Cloudflare analytics is not configured on the server yet (read-only token missing). Nothing else is affected.'),
+            'unauthorized': t('err.unauthorized', 'Cloudflare refused the read-only token.'),
+            'rate-limited': t('err.rateLimited', 'Too many Cloudflare requests: try again in a few minutes.'),
+            'timeout': t('err.timeout', 'Cloudflare did not answer in time.'),
+            'unreachable': t('err.unreachable', 'Cloudflare could not be reached.'),
+            'not-deployed': t('err.notDeployed', 'The Website analytics service is not available on the server.')
+        };
+        return known[code] || t('err.upstream', 'Cloudflare answered with an error.');
+    }
+    /* ---- the opt-in measurement: campaigns, time on site, first play ---- */
     function loadMeasured() {
-        if (!gate.isAuthorized())
-            return;
         const mine = ++measuredGeneration;
-        const r = measuredRange();
-        measuredStatus(t('loading', 'Loading…'), false);
+        const r = period();
         const opts = { timeoutMs: 15000 };
         gate.apiFetch(API + '/wa/v1/admin/report?from=' + encodeURIComponent(r.from) + '&to=' + encodeURIComponent(r.to), opts)
             .then((res) => res.status === 404 || res.status === 502 || res.status === 503 ? null : gate.readJson(res, opts))
@@ -895,39 +808,68 @@
                 return;
             const data = raw;
             if (!data || data.ok !== true) {
-                measuredStatus(data ? t('wa.error', 'The measurement service refused the request.') : t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+                measuredFailed();
                 return;
             }
             measured = data;
+            waError = '';
             renderMeasured();
+            showErrors();
         }).catch((e) => {
             if (mine !== measuredGeneration || (e instanceof Error && e.message === 'unauthorized'))
                 return;
-            measuredStatus(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+            measuredFailed();
         });
     }
-    function pctOf(part, whole) { return whole > 0 ? share(Math.min(part, whole), whole) : '—'; }
+    function measuredFailed() {
+        measured = null;
+        clearMeasured();
+        waError = t('wa.notDeployed', 'The opt-in measurement service is not available on the server.');
+        showErrors();
+    }
+    /* time on site from the visible-time marks of the opted-in sessions: sessions between two marks form a bucket;
+     * the median is the bucket that holds the middle session, the average an estimate from the bucket middles */
+    function timeOnSite(m) {
+        const total = m.engagement.sessions;
+        if (!(total > 0))
+            return { average: '—', median: '—' };
+        const marks = m.engagement.visible.slice().sort((a, b) => a.seconds - b.seconds);
+        const edges = [0].concat(marks.map((v) => v.seconds));
+        const atLeast = [total];
+        for (const v of marks)
+            atLeast.push(Math.min(v.sessions, atLeast[atLeast.length - 1] ?? total));
+        let sum = 0, seen = 0, median = '';
+        for (let i = 0; i < edges.length; i++) {
+            const lo = edges[i] ?? 0, hi = edges[i + 1];
+            const n = (atLeast[i] ?? 0) - (atLeast[i + 1] ?? 0);
+            sum += n * (hi === undefined ? lo : (lo + hi) / 2);
+            seen += n;
+            if (!median && seen * 2 >= total)
+                median = hi === undefined ? '≥ ' + span(lo) : lo ? span(lo) + ' – ' + span(hi) : '< ' + span(hi);
+        }
+        return { average: '≈ ' + duration(sum / total), median: median || '—' };
+    }
+    function clearMeasured() {
+        for (const id of ['lm-web-avg', 'lm-web-median', 'lm-web-played'])
+            el(id).textContent = '—';
+        el('lm-web-played-sub').textContent = '';
+        el('lm-wa-campaigns').replaceChildren();
+    }
     function renderMeasured() {
         const m = measured;
         if (!m)
             return;
-        measuredStatus(t('wa.period', 'Opt-in measurement {from} – {to} (UTC days)').replace('{from}', m.range.from).replace('{to}', m.range.to), false);
-        el('lm-wa-coverage').textContent = t('wa.coverage', 'Only tab sessions whose visitor allowed measurement are counted ({n} in this period; data since {since}). Visitors who declined, never answered, send Global Privacy Control or Do Not Track, or block the request are not measured. These are not Cloudflare visits: the two populations are shown apart and never divided.')
-            .replace('{n}', fmt(m.sessions)).replace('{since}', m.dataSince || '—') + (m.overflow > 0 ? ' ' + t('wa.overflow', '{n} counts did not fit the daily limit.').replace('{n}', fmt(m.overflow)) : '');
+        const time = timeOnSite(m);
+        el('lm-web-avg').textContent = time.average;
+        el('lm-web-median').textContent = time.median;
+        el('lm-web-played').textContent = fmt(m.funnel.overall.play);
+        el('lm-web-played-sub').textContent = t('playedOf', 'of {n} opted-in visits').replace('{n}', fmt(m.sessions));
         const play = new Map(m.funnel.byCampaign.map((c) => [c.key, c.play]));
-        const camps = m.campaigns;
-        el('lm-wa-campaigns').innerHTML = camps.length ? camps.map((c) => '<tr><td>' + C.escape(c.code) + '</td><td>' + C.escape(c.label) + '</td><td class="lm-web-num">' + fmt(c.entries) +
-            '</td><td class="lm-web-num">' + fmt(play.get(c.code) || 0) + '</td><td>' + C.escape(c.landings.map((l) => l.landing + ' ' + fmt(l.entries)).join(', ')) + '</td><td>' +
-            (c.registered ? '<button type="button" class="btn" data-wa-delete="' + C.escape(c.code) + '">' + C.escape(t('wa.remove', 'Remove')) + '</button>' : '') + '</td></tr>').join('')
-            : rowsHtml([], t('wa.noCampaigns', 'No campaign codes registered or measured yet.'), 6);
-        el('lm-wa-sm').innerHTML = rowsHtml(m.sourceMedium.map((s) => [s.source, s.medium, s.entries]), t('noData', 'No data for this period.'), 3);
-        const total = m.engagement.sessions;
-        el('lm-wa-engagement').innerHTML = m.engagement.visible.map((v) => '<tr><td>' + C.escape(v.seconds >= 60 ? (v.seconds / 60) + ' min' : v.seconds + ' s') + '</td><td class="lm-web-num">' + fmt(v.sessions) +
-            '</td><td class="lm-web-num">' + pctOf(v.sessions, total) + '</td><td>' + bar(Math.min(v.sessions, total), total) + '</td></tr>').join('');
-        const o = m.funnel.overall;
-        el('lm-wa-funnel').innerHTML = STAGES.map((s) => '<tr><td>' + C.escape(stageName(s)) + '</td><td class="lm-web-num">' + fmt(o[s]) + '</td><td class="lm-web-num">' +
-            (s === 'entry' ? '—' : pctOf(o[s], o.entry)) + '</td><td>' + bar(Math.min(o[s], o.entry), o.entry) + '</td></tr>').join('');
-        renderFunnelBy();
+        const camps = m.campaigns.filter((c) => c.code !== '(none)');
+        el('lm-wa-campaigns').innerHTML = camps.length ? camps.map((c) => '<tr><td>' + C.escape(c.code) + (c.label ? ' <small>' + C.escape(c.label) + '</small>' : '') +
+            '</td><td class="lm-web-num">' + fmt(c.entries) + '</td><td class="lm-web-num">' + fmt(play.get(c.code) || 0) + '</td><td>' +
+            (c.registered ? '<button type="button" class="btn lm-web-small" data-wa-delete="' + C.escape(c.code) + '">' + C.escape(t('wa.remove', 'Remove')) + '</button>' : '') + '</td></tr>').join('')
+            : emptyRow(t('wa.noCampaigns', 'No campaign codes registered or measured yet.'), 4);
         const codes = field('lm-wa-bcode'), keep = codes.value;
         codes.innerHTML = m.registry.map((c) => '<option value="' + C.escape(c.code) + '">' + C.escape(c.code + (c.label ? ' – ' + c.label : '')) + '</option>').join('');
         if (keep)
@@ -939,15 +881,6 @@
                 sel.value = was;
         }
         buildLink();
-    }
-    function renderFunnelBy() {
-        const m = measured;
-        if (!m)
-            return;
-        const by = field('lm-wa-by').value;
-        const rows = m.funnel[by] || [];
-        el('lm-wa-by-table').innerHTML = rows.length ? rows.map((r) => '<tr><td>' + C.escape(r.key) + '</td>' + STAGES.map((s) => '<td class="lm-web-num">' + fmt(r[s]) +
-            (s === 'entry' ? '' : ' <small>(' + pctOf(r[s], r.entry) + ')</small>') + '</td>').join('') + '</tr>').join('') : rowsHtml([], t('noData', 'No data for this period.'), 6);
     }
     function buildLink() {
         const code = field('lm-wa-bcode').value;
@@ -971,63 +904,29 @@
         gate.apiFetch(API + path, opts).then((res) => gate.readJson(res, opts)).then((raw) => {
             const d = (raw || {});
             if (d.ok !== true) {
-                measuredStatus(t('wa.registryError', 'The code was not saved: {error}').replace('{error}', String(d.error || '?')), true);
+                status(t('wa.registryError', 'The code was not saved: {error}').replace('{error}', String(d.error || '?')), true);
                 return;
             }
             loadMeasured();
         }).catch((e) => {
             if (!(e instanceof Error && e.message === 'unauthorized'))
-                measuredStatus(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+                status(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
         });
     }
-    function query(refresh) {
-        const p = new URLSearchParams();
-        const range = field('lm-web-range').value;
-        p.set('range', range);
-        if (range === 'custom') {
-            p.set('from', field('lm-web-from').value);
-            p.set('to', field('lm-web-to').value);
-        }
-        for (const [id, name] of [['lm-web-country', 'country'], ['lm-web-device', 'device'], ['lm-web-host', 'host'], ['lm-web-path', 'path']]) {
-            const v = field(id).value.trim();
-            if (v)
-                p.set(name, v);
-        }
-        if (field('lm-web-compare').checked)
-            p.set('compare', '1');
-        if (refresh)
-            p.set('refresh', '1');
-        return API + '/history/website?' + p.toString();
-    }
-    function status(text, warn) {
-        const s = el('lm-web-status');
-        s.textContent = text;
-        s.classList.toggle('lm-web-warn', warn);
-    }
-    function errorText(code, message) {
-        const known = {
-            'not-configured': t('err.notConfigured', 'Cloudflare analytics is not configured on the server yet (read-only token missing). Nothing else is affected.'),
-            'unauthorized': t('err.unauthorized', 'Cloudflare refused the read-only token.'),
-            'rate-limited': t('err.rateLimited', 'Too many Cloudflare requests: try again in a few minutes.'),
-            'timeout': t('err.timeout', 'Cloudflare did not answer in time.'),
-            'unreachable': t('err.unreachable', 'Cloudflare could not be reached.'),
-            'not-deployed': t('err.notDeployed', 'The Website analytics service is not available on the server.'),
-            'bad-request': t('err.badRequest', 'These filters are not supported.')
-        };
-        return (known[code] || t('err.upstream', 'Cloudflare answered with an error.')) + (message ? ' (' + message + ')' : '');
-    }
-    function load(refresh = false) {
+    /* ---- Cloudflare: visits, who sends people, landing pages ---- */
+    function load() {
         if (!gate.isAuthorized())
             return;
         const mine = ++generation;
         controller?.abort();
         controller = typeof AbortController === 'function' ? new AbortController() : null;
+        cfError = waError = '';
         status(t('loading', 'Loading…'), false);
         loadMeasured();
         const opts = { timeoutMs: 25000 };
         if (controller)
             opts.signal = controller.signal;
-        gate.apiFetch(query(refresh), opts).then((r) => {
+        gate.apiFetch(API + '/history/website?range=' + encodeURIComponent(period().name), opts).then((r) => {
             if (r.status === 404)
                 return { ok: false, configured: true, error: 'not-deployed' };
             return gate.readJson(r, opts);
@@ -1036,183 +935,124 @@
                 return;
             const data = raw;
             if (!data || data.ok !== true) {
-                const d = (raw || {});
-                status(errorText(String(d.error || ''), String(d.message || '')), true);
+                reportFailed(String((raw || {}).error || ''));
                 return;
             }
             report = data;
+            cfError = data.stale ? t('stale', 'STALE: the last good answer is shown') : '';
             render();
+            showErrors();
         }).catch((e) => {
             if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
                 return;
-            status(errorText(e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'not-deployed', ''), true);
+            reportFailed(e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'not-deployed');
         });
+    }
+    function reportFailed(code) {
+        report = null;
+        clearReport();
+        cfError = errorText(code);
+        showErrors();
+    }
+    function clearReport() {
+        el('lm-web-visits').textContent = '—';
+        for (const id of ['lm-web-sources', 'lm-web-pages'])
+            el(id).replaceChildren();
     }
     function clear() {
         ++generation;
+        ++measuredGeneration;
         controller?.abort();
         report = null;
         measured = null;
-        ++measuredGeneration;
-        for (const id of ['lm-wa-campaigns', 'lm-wa-sm', 'lm-wa-engagement', 'lm-wa-funnel', 'lm-wa-by-table'])
-            el(id).replaceChildren();
-        for (const id of ['lm-web-trend', 'lm-web-channels', 'lm-web-ai-table', 'lm-web-sources', 'lm-web-pages', 'lm-web-countries', 'lm-web-devices', 'lm-web-perf'])
-            el(id).replaceChildren();
+        cfError = waError = '';
+        clearReport();
+        clearMeasured();
+        status('', false);
     }
-    function rowsHtml(rows, empty, cols) {
-        if (!rows.length)
-            return '<tr><td colspan="' + cols + '" class="lm-web-empty">' + C.escape(empty) + '</td></tr>';
-        return rows.map((r) => '<tr>' + r.map((c, i) => '<td' + (i && typeof c === 'number' ? ' class="lm-web-num"' : '') + '>' +
-            (typeof c === 'number' ? fmt(c) : C.escape(c)) + '</td>').join('') + '</tr>').join('');
-    }
-    function bar(part, whole) {
-        const w = whole > 0 ? Math.min(100, 100 * part / whole) : 0;
-        return '<span class="lm-web-bar" aria-hidden="true"><span style="width:' + w.toFixed(1) + '%"></span></span>';
+    function emptyRow(text, cols) { return '<tr><td colspan="' + cols + '" class="lm-web-empty">' + C.escape(text) + '</td></tr>'; }
+    /* the landing pages: Cloudflare's entries (visits) per path, both host names together */
+    function landings(r) {
+        const by = new Map();
+        for (const p of r.pages)
+            by.set(p.path, (by.get(p.path) || 0) + p.visits);
+        return Array.from(by, ([path, visits]) => ({ path, visits })).filter((p) => p.visits > 0)
+            .sort((a, b) => b.visits - a.visits || a.path.localeCompare(b.path)).slice(0, LANDING_ROWS);
     }
     function render() {
         const r = report;
         if (!r)
             return;
-        const o = r.overview;
         const none = t('noData', 'No data for this period.');
-        el('lm-web-visits').textContent = fmt(o.visits);
-        el('lm-web-pageviews').textContent = fmt(o.pageViews);
-        el('lm-web-ai').textContent = fmt(o.aiVisits);
-        el('lm-web-external').textContent = fmt(o.externalVisits);
-        el('lm-web-direct').textContent = o.directShare === null ? '—' : o.directShare + '%';
-        el('lm-web-visits-change').textContent = change(o.change?.visits);
-        el('lm-web-pageviews-change').textContent = change(o.change?.pageViews);
-        el('lm-web-ai-change').textContent = change(o.change?.aiVisits);
-        el('lm-web-external-change').textContent = change(o.change?.externalVisits);
-        el('lm-web-direct-change').textContent = fmt(o.directVisits) + ' ' + t('visitsWord', 'visits');
-        const sampled = r.sampling.sampled ? t('sampled', 'sampled, about 1 in {n} page loads').replace('{n}', String(Math.round(r.sampling.sampleInterval * 10) / 10)) : t('unsampled', 'not sampled');
-        const when = r.cachedAt ? C.formatTime(Date.parse(r.cachedAt) / 1000) : '—';
-        status(t('updated', 'Cloudflare data of {when} (cached up to 15 minutes)').replace('{when}', when) + ' · ' +
-            r.range.from.slice(0, 10) + ' – ' + r.range.to.slice(0, 16).replace('T', ' ') + ' UTC · ' + sampled +
-            (r.stale ? ' · ' + t('stale', 'STALE: the last good answer is shown') + (r.error ? ' (' + r.error + ')' : '') : ''), !!r.stale);
-        el('lm-web-coverage').textContent = o.notInTopSources > 0
-            ? t('coverage', '{n} visits come from referring hosts outside the top list (long tail).').replace('{n}', fmt(o.notInTopSources)) : '';
-        const maxDay = Math.max(1, ...r.trend.map((d) => d.visits));
-        el('lm-web-trend').innerHTML = r.trend.length ? r.trend.map((d) => '<tr><td>' + C.escape(d.date) + '</td><td class="lm-web-num">' + fmt(d.visits) +
-            '</td><td class="lm-web-num">' + fmt(d.pageViews) + '</td><td>' + bar(d.visits, maxDay) + '</td></tr>').join('') : rowsHtml([], none, 4);
-        const acquisition = CHANNELS.filter((c) => c !== 'internal').reduce((s, c) => s + (r.channels[c] || 0), 0);
-        el('lm-web-channels').innerHTML = CHANNELS.map((c) => '<tr><td>' + C.escape(channelName(c)) + '</td><td class="lm-web-num">' + fmt(r.channels[c] || 0) +
-            '</td><td class="lm-web-num">' + (c === 'internal' ? '—' : share(r.channels[c] || 0, acquisition)) + '</td><td>' +
-            (c === 'internal' ? '' : bar(r.channels[c] || 0, acquisition)) + '</td></tr>').join('');
-        el('lm-web-ai-table').innerHTML = rowsHtml(r.ai.map((a) => [a.provider, a.visits, a.pageViews, share(a.visits, o.aiVisits)]), t('noAi', 'No AI assistant referrals observed. AI apps that hide the referrer count as direct / unknown.'), 4);
-        renderSources();
-        el('lm-web-pages').innerHTML = rowsHtml(r.pages.map((p) => [p.host + p.path, p.pageViews, p.visits]), none, 3);
-        el('lm-web-countries').innerHTML = rowsHtml(r.countries.map((c) => [c.country, c.visits, c.pageViews]), none, 3);
-        el('lm-web-devices').innerHTML = rowsHtml(r.devices.map((d) => [d.device, d.visits, d.pageViews]), none, 3);
-        const p = r.performance, v = r.webVitals;
-        const ms = (n) => n === null ? '—' : fmt(n) + ' ms';
-        const perf = [];
-        if (p && p.samples > 0)
-            perf.push([t('perf.load50', 'Page load, median'), ms(p.pageLoadP50ms)], [t('perf.load75', 'Page load, 75th percentile'), ms(p.pageLoadP75ms)], [t('perf.fcp75', 'First contentful paint, 75th percentile'), ms(p.firstContentfulPaintP75ms)], [t('perf.samples', 'Measured page loads'), p.samples]);
-        if (v && v.samples > 0)
-            perf.push([t('perf.lcp75', 'Largest contentful paint (LCP), 75th percentile'), ms(v.lcpP75ms)], [t('perf.inp75', 'Interaction to next paint (INP), 75th percentile'), ms(v.inpP75ms)], [t('perf.cls75', 'Cumulative layout shift (CLS), 75th percentile'), v.clsP75 === null ? '—' : String(v.clsP75)]);
-        el('lm-web-perf').innerHTML = rowsHtml(perf, t('perf.none', 'Performance data is not available for this period.'), 2);
+        el('lm-web-visits').textContent = fmt(r.overview.visits);
+        const acquisition = CHANNELS.reduce((s, c) => s + (r.channels[c] || 0), 0);
+        const rows = [];
+        for (const c of CHANNELS) {
+            const total = r.channels[c] || 0;
+            if (!total)
+                continue;
+            rows.push('<tr class="lm-web-group"><th scope="rowgroup">' + C.escape(channelName(c)) + '</th><td class="lm-web-num">' + fmt(total) + '</td><td class="lm-web-num">' + share(total, acquisition) + '</td></tr>');
+            const hosts = r.sources.filter((s) => s.channel === c && s.host).sort((a, b) => b.visits - a.visits).slice(0, HOSTS_PER_CHANNEL);
+            for (const s of hosts)
+                rows.push('<tr><td class="lm-web-host">' + C.escape(c === 'ai' && s.provider ? s.provider + ' · ' + s.host : s.host) + '</td><td class="lm-web-num">' + fmt(s.visits) +
+                    '</td><td class="lm-web-num">' + share(s.visits, acquisition) + '</td></tr>');
+        }
+        el('lm-web-sources').innerHTML = rows.length ? rows.join('') : emptyRow(none, 3);
+        const pages = landings(r);
+        el('lm-web-pages').innerHTML = pages.length ? pages.map((p) => '<tr><td>' + C.escape(p.path) + '</td><td class="lm-web-num">' + fmt(p.visits) + '</td></tr>').join('') : emptyRow(none, 2);
     }
-    function renderSources() {
-        const r = report;
-        if (!r)
-            return;
-        const only = field('lm-web-channel').value;
-        const list = r.sources.filter((s) => !only || s.channel === only).slice();
-        list.sort((a, b) => sortKey === 'host' ? (a.host || '~').localeCompare(b.host || '~') : b[sortKey] - a[sortKey]);
-        const acquisition = r.overview.visits - r.overview.internalVisits;
-        el('lm-web-sources').innerHTML = rowsHtml(list.map((s) => [s.host || t('noReferrer', '(no referrer)'), channelName(s.channel), s.provider, s.visits, s.pageViews,
-            s.channel === 'internal' ? '—' : share(s.visits, acquisition)]), t('noData', 'No data for this period.'), 6);
-        el('lm-web-sources-note').textContent = r.truncated.sources ? t('truncated', 'Only the top 500 referring hosts are listed.') : '';
-        document.querySelectorAll('[data-web-sort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset['webSort'] === sortKey)));
-    }
-    /* the aggregates as long-format CSV (dataset, period, dimension, metric, value, unit), spreadsheet-safe */
-    function csv(r) {
-        const period = r.range.from + '/' + r.range.to;
-        const rows = [['dataset', 'period_utc', 'dimension', 'metric', 'value', 'unit']];
-        const add = (dataset, dim, metric, value, unit, at = period) => { rows.push([dataset, at, dim, metric, value, unit]); };
-        add('metadata', '', 'sample_interval', r.sampling.sampleInterval, 'page_loads_per_sample');
-        const o = r.overview;
-        add('overview', '', 'visits', o.visits, 'visits');
-        add('overview', '', 'page_views', o.pageViews, 'page_views');
-        add('overview', '', 'ai_visits', o.aiVisits, 'visits');
-        add('overview', '', 'external_visits', o.externalVisits, 'visits');
-        add('overview', '', 'direct_visits', o.directVisits, 'visits');
-        add('overview', '', 'not_in_top_sources', o.notInTopSources, 'visits');
-        if (o.prior) {
-            add('prior_period', '', 'visits', o.prior.visits, 'visits');
-            add('prior_period', '', 'page_views', o.prior.pageViews, 'page_views');
+    /* what the page shows, as long-format CSV (dataset, period, dimension, metric, value), spreadsheet-safe */
+    function csv() {
+        const rows = [['dataset', 'period_utc', 'dimension', 'metric', 'value']];
+        const r = report, m = measured;
+        if (r) {
+            const at = r.range.from.slice(0, 10) + '/' + r.range.to.slice(0, 10);
+            rows.push(['visits', at, '', 'visits', r.overview.visits]);
+            for (const c of CHANNELS) {
+                rows.push(['source_channel', at, c, 'visits', r.channels[c] || 0]);
+                for (const s of r.sources)
+                    if (s.channel === c && s.host)
+                        rows.push(['source', at, c + ':' + s.host, 'visits', s.visits]);
+            }
+            for (const p of landings(r))
+                rows.push(['landing_page', at, p.path, 'visits', p.visits]);
         }
-        for (const c of CHANNELS)
-            add('channel', c, 'visits', r.channels[c] || 0, 'visits');
-        for (const a of r.ai) {
-            add('ai_provider', a.provider, 'visits', a.visits, 'visits');
-            add('ai_provider', a.provider, 'page_views', a.pageViews, 'page_views');
-        }
-        for (const s of r.sources) {
-            const d = s.channel + ':' + (s.host || '(none)');
-            add('source', d, 'visits', s.visits, 'visits');
-            add('source', d, 'page_views', s.pageViews, 'page_views');
-        }
-        for (const p of r.pages) {
-            add('page', p.host + p.path, 'page_views', p.pageViews, 'page_views');
-            add('page', p.host + p.path, 'visits', p.visits, 'visits');
-        }
-        for (const c of r.countries)
-            add('country', c.country, 'visits', c.visits, 'visits');
-        for (const d of r.devices)
-            add('device', d.device, 'visits', d.visits, 'visits');
-        for (const d of r.trend) {
-            add('day', '', 'visits', d.visits, 'visits', d.date);
-            add('day', '', 'page_views', d.pageViews, 'page_views', d.date);
-        }
-        /* the opt-in measurement: its own population (measured tab sessions), its own period of UTC days */
-        const m = measured;
         if (m) {
-            const mp = m.range.from + '/' + m.range.to;
-            for (const s of STAGES)
-                add('measured_funnel', '', s, m.funnel.overall[s], 'measured_sessions', mp);
+            const at = m.range.from + '/' + m.range.to;
+            rows.push(['opted_in', at, '', 'visits', m.sessions]);
+            rows.push(['opted_in', at, '', 'started_playing', m.funnel.overall.play]);
             for (const v of m.engagement.visible)
-                add('measured_visible', String(v.seconds) + 's', 'sessions_at_least', v.sessions, 'measured_sessions', mp);
-            for (const by of ['byCampaign', 'byChannel', 'byLanding'])
-                for (const row of m.funnel[by])
-                    for (const s of STAGES)
-                        add('measured_' + by, row.key, s, row[s], 'measured_sessions', mp);
+                rows.push(['opted_in_time_on_site', at, 'at_least_' + v.seconds + 's', 'visits', v.sessions]);
+            const play = new Map(m.funnel.byCampaign.map((c) => [c.key, c.play]));
             for (const c of m.campaigns)
-                for (const l of c.landings)
-                    add('measured_campaign_landing', c.code + ':' + l.landing, 'entries', l.entries, 'measured_sessions', mp);
+                if (c.code !== '(none)') {
+                    rows.push(['campaign', at, c.code, 'visits', c.entries]);
+                    rows.push(['campaign', at, c.code, 'started_playing', play.get(c.code) || 0]);
+                }
         }
         return rows.map((row) => row.map(C.csvCell).join(',')).join('\r\n') + '\r\n';
     }
     function exportCsv() {
-        const r = report;
-        if (!r)
+        if (!report && !measured)
             return;
-        const blob = new Blob(['\uFEFF' + csv(r)], { type: 'text/csv;charset=utf-8' });
+        const p = period();
+        const blob = new Blob(['﻿' + csv()], { type: 'text/csv;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'legendmod-website-' + r.range.from.slice(0, 10) + '-' + r.range.to.slice(0, 10) + '.csv';
+        link.download = 'legendmod-website-' + p.from + '-' + p.to + '.csv';
         document.body.appendChild(link);
         link.click();
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-    function customFields() {
-        const custom = field('lm-web-range').value === 'custom';
-        el('lm-web-custom').hidden = !custom;
     }
     const gate = C.createGate({
         kind: 'history', validationUrl: API + '/history/stats', expectedUsername: 'Jan',
         onAuthorized: () => { load(); }, onUnauthorized: clear
     });
     gate.bind();
-    el('lm-web-range').addEventListener('change', customFields);
-    el('lm-web-apply').addEventListener('click', () => { load(); });
-    el('lm-web-refresh').addEventListener('click', () => { load(true); });
+    el('lm-web-range').addEventListener('change', () => { load(); });
     el('lm-web-csv').addEventListener('click', exportCsv);
-    el('lm-web-channel').addEventListener('change', renderSources);
-    el('lm-wa-by').addEventListener('change', renderFunnelBy);
     for (const id of ['lm-wa-bcode', 'lm-wa-source', 'lm-wa-medium', 'lm-wa-landing', 'lm-wa-ref'])
         el(id).addEventListener('change', buildLink);
     el('lm-wa-copy').addEventListener('click', () => { const v = field('lm-wa-link').value; if (v && navigator.clipboard)
@@ -1224,18 +1064,10 @@
         if (code && window.confirm(t('wa.confirmRemove', 'Remove the code {code} from the registry? Its past counts stay; new visits with it count as (unregistered).').replace('{code}', code)))
             registry('/wa/v1/admin/campaigns/delete', { code });
     });
-    document.querySelectorAll('[data-web-sort]').forEach((b) => b.addEventListener('click', () => {
-        const k = b.dataset['webSort'];
-        if (k === 'visits' || k === 'pageViews' || k === 'host') {
-            sortKey = k;
-            renderSources();
-        }
-    }));
     if (window.LMi18n)
         LMi18n.onChange(() => { if (report)
             render(); if (measured)
             renderMeasured(); });
-    customFields();
     if (gate.checkAuth())
         load();
 })();

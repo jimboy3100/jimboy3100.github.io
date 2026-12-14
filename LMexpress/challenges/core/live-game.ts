@@ -1207,7 +1207,7 @@
                 const d = attachment ? attachment.diagnostics() : null;
                 if (d && !failedAt && retryable(d)) failedAt = Date.now();
                 const h = d && g === gen ? heldOf(d) : '';
-                if (h !== heldShown) { heldShown = h; if (!refreshQueued) { refreshQueued = true; void Promise.resolve().then(refreshViews); } }
+                if (h !== heldShown) { heldShown = h; refreshSoon(); }
                 if (d && (d.state === 'otherTab' || d.state === 'storage')) tell(d.state);
                 /* another writer changed today's record (a tab without Web Locks): tracking stopped and
                  * nothing was overwritten (sdk/spec/persistence.md); the player is told as for a lease */
@@ -1223,7 +1223,7 @@
         const at = await DailyTrophies.create(platform).attach(handle.adapter);
         attachment = at;
         /* #251 DC-251-R05: a stale attachment's activation may already hold the scope's lease: its detach is a retirement too */
-        if (g !== gen || scopeOf() !== scope) { void retire(() => at.detach()); return; }
+        if (g !== gen || scopeOf() !== scope) { void retire(() => at.detach(), { scope, year: today.year, date: today.date }); return; }
         if (clanSrc) { clanSrc.start(today.date); clan = clanSrc; W._lmClanFfa = clanSrc; }
         track({
             partyLocal, scope, year: today.year, date: today.date, dayEnd: today.end, push: handle.record, board: handle.flush, status: handle.statusChanged,
@@ -1263,9 +1263,19 @@
              * again once it is released, only while nothing else happened meanwhile (generation-checked, a joined life) */
             if (!released) {
                 checking = false;
+                /* #251 DC-251-R06: a state of this page alone (no attachment, no collector): an open Daily Challenges window
+                 * reads Today again (every unfinished trial held, the reason named), and again when the retirement settled
+                 * and the reason it replaced is back (a later timeout keeps the first one's) */
+                if (!retireHeld) retireBefore = reason;
+                const mark = retireHeld = ++retireMarks;
                 reason = 'storage';
                 tell('storage');
+                refreshSoon();
                 void old.then(function () {
+                    if (retireHeld === mark) {
+                        retireHeld = 0;
+                        if (!act && reason === 'storage') { reason = retireBefore; refreshSoon(); }
+                    }
                     if (g !== gen || act || checking || conn !== W.legendmod || !conn.play) return;
                     const at = Date.now();
                     if (closedDay === utcDate(at) || at < retryAt) return;
@@ -1338,20 +1348,37 @@
      * follows its release) */
     let retiring: Promise<void> | null = null;
     const RETIRE_MS = 10000;
+    /* #251 DC-251-R06: the mark of the latest activation that ran out of RETIRE_MS (0: none holds the page now) and the
+     * page's reason before the first of them */
+    let retireHeld = 0, retireMarks = 0, retireBefore = '';
+    /* #251 DC-251-R08: the scope and UTC day of each attachment still stopping (its final write and lease release are
+     * pending): a cloud sync adds no award of such a day until that stop settled (cloudAdd, cloudReleased) */
+    const retiringDays: { readonly scope: string; readonly year: number; readonly date: string }[] = [];
     /* #251 DC-251-R05: an attachment's stop joins the retirement: an activation waits for every stop still running (an
-     * earlier one that outlived RETIRE_MS included), and retiring clears once all of them settled. Returns this stop alone */
-    function retire(stop: () => Promise<void>): Promise<void> {
+     * earlier one that outlived RETIRE_MS included), and retiring clears once all of them settled (DC-251-R08: then the
+     * awards a sync held back are added). Returns this stop alone (the bounded waits of rollover and activate use it) */
+    function retire(stop: () => Promise<void>, day: { readonly scope: string; readonly year: number; readonly date: string }): Promise<void> {
         const prev = retiring;
-        const stopped = Promise.resolve().then(stop).then(() => undefined, () => undefined);
+        retiringDays.push(day);
+        const stopped = Promise.resolve().then(stop).then(() => undefined, () => undefined).then(function () {
+            const i = retiringDays.indexOf(day);
+            if (i >= 0) retiringDays.splice(i, 1);
+        });
         const all = prev ? Promise.all([prev, stopped]).then(() => undefined) : stopped;
         retiring = all;
-        void all.then(function () { if (retiring === all) retiring = null; });
+        void all.then(function () { if (retiring === all) { retiring = null; cloudReleased(); } });
         return stopped;
+    }
+    /* #251 DC-251-R07: settles once no attachment of this page is stopping any more (every final write done, every lease
+     * released), however many stops joined meanwhile: what an awaited LMLiveGame.stop() promises. Never on the game's path */
+    async function retired(): Promise<void> {
+        while (retiring) await retiring;
     }
     async function deactivate(why: string): Promise<void> {
         const a = act;
         gen++;
         checking = false;
+        /* (cloudReleased waits for a retirement still running: a second stop is no release) */
         if (!a) { cloudReleased(); return; }
         endLife('stop');
         act = null;
@@ -1367,7 +1394,7 @@
         if (clan) { if (W._lmClanFfa === clan) W._lmClanFfa = undefined; clan.stop(); clan = null; }
         if (tickTimer) { clearInterval(tickTimer); tickTimer = 0; }
         reason = why;
-        await retire(() => a.stop());
+        await retire(() => a.stop(), { scope: a.scope, year: a.year, date: a.date });
         /* detached, its lease released: the awards of its day from another device (a timer only) */
         cloudReleased();
     }
@@ -1457,7 +1484,7 @@
         summaries.clear();
         /* the views refresh after every commit, whether or not a notice is shown (a muted category, no
          * toastr, an award of another scope): once per synchronous batch of awards, off the SDK's stack */
-        if (!refreshQueued) { refreshQueued = true; void Promise.resolve().then(refreshViews); }
+        refreshSoon();
         /* the copy on the player's devices (cloudSync below): written a little after the last award */
         cloudSoon(CLOUD_AWARD_MS);
         if (!a || typeof a.id !== 'string' || announced.indexOf(a.id) >= 0 || queued.some(q => q.id === a.id)) return;
@@ -1466,6 +1493,10 @@
     }
     /* after a commit: the profile entry this page mounted (still in the page) and an open Daily Challenges window
      * (history-badges.js _lmDailyRefresh) read the ledger again; each read keeps its own generation and scope checks */
+    /* one read of the views, off the caller's stack, however many changes ask for it before it runs */
+    function refreshSoon(): void {
+        if (!refreshQueued) { refreshQueued = true; void Promise.resolve().then(refreshViews); }
+    }
     function refreshViews(): void {
         refreshQueued = false;
         if (profileEl && profileEl.isConnected) void profile(profileEl);
@@ -1957,9 +1988,10 @@
     }
     /* the tracker of this page detached (its lease released) or an activation ended without one: the
      * awards of the tracked day that a sync left to it are added by one sync now (DC-R04); an account
-     * change meanwhile drops it */
+     * change meanwhile drops it. #251 DC-251-R08: never while an attachment still stops (its final write may hold that
+     * day's award): retire() calls it again once every stop settled */
     function cloudReleased(): void {
-        if (cloudHeld === '' || act || checking) return;
+        if (cloudHeld === '' || act || checking || retiring) return;
         const scope = cloudHeld;
         cloudHeld = '';
         if (scopeOf() === scope) cloudSoon(CLOUD_OPEN_MS);
@@ -2047,11 +2079,12 @@
     function cloudRetryable(r: { readonly status: number } | null): boolean {
         return !r || r.status === 0 || r.status === 408 || r.status === 429 || r.status >= 500;
     }
-    /* adds the record's awards this ledger lacks (never under the tracker of their day: those wait
-     * for cloudReleased); a merged award raises no toast, the views refresh */
+    /* adds the record's awards this ledger lacks (never under the tracker of their day, nor under one of that scope and
+     * day still stopping (#251 DC-251-R08): those wait for cloudReleased); a merged award raises no toast, the views refresh */
     async function cloudAdd(store: LmLiveStore, scope: string, remote: readonly LmLiveAward[], mine: ReadonlySet<string>): Promise<void> {
         const now = Date.now(), year = new Date(now).getUTCFullYear(), date = utcDate(now), a0 = act;
-        const held = (a: LmLiveAward): boolean => (!!a0 && a0.scope === scope && a0.year === a.year && a0.date === a.date) || (checking && a.year === year && a.date === date);
+        const held = (a: LmLiveAward): boolean => (!!a0 && a0.scope === scope && a0.year === a.year && a0.date === a.date) || (checking && a.year === year && a.date === date) ||
+            retiringDays.some(r => r.scope === scope && r.year === a.year && r.date === a.date);
         const missing = remote.filter(a => !mine.has(a.id)), add = missing.filter(a => !held(a));
         cloudHeld = add.length < missing.length ? scope : '';
         if (add.length && typeof store.merge === 'function') {
@@ -2059,7 +2092,7 @@
             if (n > 0) {
                 ledgerEpoch++;
                 summaries.clear();
-                if (!refreshQueued) { refreshQueued = true; void Promise.resolve().then(refreshViews); }
+                refreshSoon();
             }
         }
         /* the tracker detached meanwhile: its day's awards are added by the next sync */
@@ -2112,5 +2145,5 @@
         return true;
     }
     const daily: LmDailyApi = Object.freeze({ scope: scopeOf, summary, today, history, describe, badge, live, epoch: function () { return ledgerEpoch; } });
-    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop'); }, profile, stage, daily });
+    W.LMLiveGame = Object.freeze({ spawn, reason: function () { return reason; }, stop: function () { return deactivate('stop').then(retired); }, profile, stage, daily });
 })();
