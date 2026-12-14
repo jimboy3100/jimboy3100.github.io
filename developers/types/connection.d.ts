@@ -1088,6 +1088,9 @@ interface LmConnection {
     init(): void;
     resetTargetPosition(): void;
     setTargetPosition(t: number, e: number): void;
+    /* #257 TT-R04: the target point in the drawn world frame (setTargetPosition takes the relay's frame); the distance from the player you control, NaN while none plays */
+    _lmSetTargetLocal(tx: number, ty: number): void;
+    _lmTargetMeasure(tx: number, ty: number): number;
     setZoom(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; }): void;
     _lmWheelSteps(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; deltaMode?: number | undefined; deltaY?: number | undefined; }): number;
     /* LMexpress/engine/core/world/world-session.ts */

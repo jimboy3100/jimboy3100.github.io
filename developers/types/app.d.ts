@@ -269,6 +269,13 @@ interface LmApplication {
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;
+    /* #257 TT-R09: the entry's place is an observed one in our frame (positionInitialized, not _lmNoDot) */
+    _lmTgSeen(tp: LmTeamMate): boolean;
+    /* #257 TT-R04: the kept position in the drawn world frame (Expanding Land's raw coordinates kept), the one conversion; the target point from it; the distance shown (NaN: none), measured at most every 250 ms */
+    _lmTargetLocal(out: { x: number; y: number }): boolean;
+    _lmTargetPoint(): void;
+    _lmTargetDistNow(): number;
+    _lmTgLoc?: { x: number; y: number }; _lmTgDmPos?: { x: number; y: number } | null; _lmTgDmAt?: number; // their scratch point and measure cache
     /* a relay's coordinate or mass when a finite number, else null; a time of this life's last valid value still fresh (3 s) */
     _lmTgNum(v: unknown): number | null;
     _lmTgFresh(at: number | undefined): boolean;

@@ -42,8 +42,16 @@
             return m === 1 ? dy / 3 : m === 2 ? dy : dy / 100;
         },
         /** @param {number} t @param {number} e */
+        /** A point in the relay's frame (the drawn world frame plus the map offset): kept for callers that have one.
+         * #257 TT-R04: Team Target converts its teammate once (application._lmTargetLocal: Expanding Land's raw
+         * coordinates have no offset taken off) and calls _lmSetTargetLocal itself.
+         * @param {number} t @param {number} e */
         setTargetPosition(t, e) {
-            var tx = t - this.mapOffsetX, ty = e - this.mapOffsetY;
+            this._lmSetTargetLocal(t - this.mapOffsetX, e - this.mapOffsetY);
+        },
+        /** The target point in the drawn world frame (LM.playerX/Y's, which sendPosition translates).
+         * @param {number} tx @param {number} ty */
+        _lmSetTargetLocal(tx, ty) {
             /* #228: a pause holds its own point (resetTargetPosition, sent every 40 ms while paused): a
              * teammate's update ran the paused player to the teammate. The distance is still measured;
              * application._lmTargetReapply sets the teammate's point again when the pause ends. */
@@ -51,12 +59,20 @@
                 this.targetX = tx;
                 this.targetY = ty;
             }
-            /* from the player you control (lmPlayerPoint), not playerX/Y: the camera, between the
-             * players with "View on middle of the players" */
+            this._lmTargetMeasure(tx, ty);
+        },
+        /** #257 TT-R04: the distance from the player you control (lmPlayerPoint: the active Multibox player, else P1)
+         * to (tx, ty) in the drawn world frame, rounded, into targetDistance. NaN while neither plays: lmPlayerPoint's
+         * camera (slot 0, between the players or a spectator's view) is no position of yours. Only measures: the
+         * target point (the camera and aim while spectating) is not written.
+         * @param {number} tx @param {number} ty @returns {number} */
+        _lmTargetMeasure(tx, ty) {
             var me = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(false, false, this._lmMePt || (this._lmMePt = { x: 0, y: 0, mass: 0 })) : null;
-            var meX = me ? me.x : this.playerX, meY = me ? me.y : this.playerY;
-            this.targetDistance = Math.round(Math.sqrt(Math.pow(meX - tx, 2) + Math.pow(meY - ty, 2)));
-            window.targetDistance = this.targetDistance;
+            var d = me && (me.slot || 0) > 0 && Number.isFinite(me.x) && Number.isFinite(me.y) && Number.isFinite(tx) && Number.isFinite(ty) ?
+                Math.round(Math.sqrt(Math.pow(me.x - tx, 2) + Math.pow(me.y - ty, 2))) : NaN;
+            this.targetDistance = d;
+            window.targetDistance = d;
+            return d;
         },
         resetTargetPosition() {
             /* Keep targetX/Y in local space like setTargetPosition; sendPosition translates.

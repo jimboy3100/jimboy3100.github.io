@@ -21391,7 +21391,7 @@ pending.push((async () => {
             codec: rdT('LMexpress/engine/core/protocols/ppv7.js'),
             /* the real teammate entry (positionInitialized, setPosition's observation time _lmPosAt) */
             cell: sourceAst.symbols(rdT('LMexpress/engine/core/ui/gui-context-chat.js'), 'gui-context-chat.js').symbol('/minimapCell'),
-            wi: wi.symbol('setTargetPosition') + ',\n' + wi.symbol('resetTargetPosition'),
+            wi: ['setTargetPosition', '_lmSetTargetLocal', '_lmTargetMeasure', 'resetTargetPosition'].map((s) => wi.symbol(s)).join(',\n'),
             pp: sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmPlayerPoint'),
             mm: sourceAst.symbols(rdT('LMexpress/engine/core/app/app-minimap.js'), 'app-minimap.js').symbol('calculateMapSector'),
             sc: sc.symbol('setPause'),
@@ -22177,6 +22177,85 @@ pending.push((async () => {
             info
         };
     });
+    /* #257 TT-R04 (reviews 7711144796, 7715891779): one coordinate contract for the arrow, the target point (spectator
+     * follow) and the distance. An Expanding Land raw point (200,300) with offsets (1000,1000) and the controlled player
+     * at (100,100) gave the arrow (200,300) but the target point (-800,-700) and the distance 1204 (not 224), and the
+     * distance stayed 1204 after the player moved onto the teammate (no new packet). Now one point and 224, then 0
+     * after your own move (measured at most every 250 ms, the target point not written), no distance without a player
+     * of yours (never the camera), the pause hold point kept.
+     * TT-R09 (review 7715891779): an AgarTool / Agarbot.ovh place whose frame is not verified (_lmNoDot, which the
+     * minimap already skips) is no position for Team Target: not targetable, no arrow, distance or follow point; the
+     * selection and targeting stay; a verified place resumes it, an unverified one drops it again */
+    scen('#257 TT-R04 / TT-R09: Expanding Land raw point: arrow, follow point and distance in one frame (224, not 1204); the distance follows your own move without a packet (250 ms bound, no target point write), none without a player of yours; pause hold kept; an unverified-frame place gives no arrow, distance or follow point, the selection stays, a verified one resumes; Next skips it', () => {
+        const clock = { now: 700000 };
+        const s = make(clock);
+        s.g['lmSessionType'] = () => 'live';
+        const app = s.app;
+        const out = { x: NaN, y: NaN };
+        const pt = () => app._lmTargetArrowPt(out) ? out.x + ',' + out.y : 'none';
+        const sum = () => s.node('#target-summary').html;
+        Object.assign(s.world, { isLegendWorld: true, mapOffsetX: 1000, mapOffsetY: 1000, viewXTrue: 100, viewYTrue: 100 });
+        const r = s.mate(21, 'R', true, 200, 300, 500);
+        r._elRawCoords = true;
+        app.teamPlayers = [r];
+        app.setTarget(21);
+        const one = { arrow: pt(), tx: s.world.targetX, ty: s.world.targetY, dist: s.world.targetDistance, label: app._lmTargetDistLabel(), box: sum() };
+        const oneOk = one.arrow === '200,300' && one.tx === 200 && one.ty === 300 && one.dist === 224 && /^Distance: 224 \[[A-E][1-5]\]$/.test(one.label) &&
+            /Distance: <span class="hud-main-color">224 \[/.test(one.box);
+        /* your own move, no teammate packet: the same within 250 ms, then 0; the target point is not written */
+        s.world.viewXTrue = 200;
+        s.world.viewYTrue = 300;
+        s.world.targetX = 12345;
+        clock.now += 100;
+        const within = app._lmTargetDistLabel();
+        clock.now += 150;
+        const moved = app._lmTargetDistLabel();
+        const movedOk = within === one.label && /^Distance: 0 \[/.test(moved) && s.world.targetX === 12345;
+        /* no player of yours: no distance (the camera, playerX/Y, is not one); the arrow stays */
+        s.world.play = false;
+        s.world.playerCells = [];
+        clock.now += 250;
+        const noMe = app._lmTargetDistLabel();
+        const noMeOk = /^Distance: \[[A-E][1-5]\]$/.test(noMe) && pt() === '200,300';
+        s.world.play = true;
+        s.world.playerCells = [{}];
+        /* Pause: its hold point through an update; the teammate's point after it */
+        s.world.viewXTrue = 150;
+        app.setPause(true);
+        const hold = s.world.targetX;
+        app.updateTarget('R', '', 210, 300, 500, '#00ff00');
+        const held = s.world.targetX === hold && hold === 150;
+        app.setPause(false);
+        const pauseOk = held && s.world.targetX === 210;
+        /* TT-R09: an unverified frame (non-EL server, offsets 1000) */
+        s.world['isLegendWorld'] = false;
+        const u = s.mate(22, 'U', true, 2200, 300, 500);
+        u._lmNoDot = true;
+        const v = s.mate(23, 'V', true, 1500, 1500, 400);
+        app.teamPlayers = [u, v];
+        const targetable = app._lmTargetable(u);
+        app.setTarget(22);
+        const sel = { id: app.targetID, targeting: app.targeting, status: app.targetStatus, pos: app._lmTargetPos, arrow: pt(), tx: s.world.targetX, label: app._lmTargetDistLabel(), st: s.node('#target-status').html };
+        const selOk = !targetable && sel.id === 22 && sel.targeting && sel.status === 2 && !sel.pos && sel.arrow === 'none' && sel.tx !== 1200 && sel.label === '' && sel.st === '[No position]';
+        u._lmNoDot = false;
+        u.x = 2300;
+        clock.now += 10;
+        app._lmTargetFeed(u);
+        const ver = { status: app.targetStatus, arrow: pt(), tx: s.world.targetX };
+        const verOk = ver.status === 1 && ver.arrow === '1300,-700' && ver.tx === 1300;
+        /* the entry turns unverified: no arrow at once (checked per call); its next feed drops the point */
+        u._lmNoDot = true;
+        const between = pt();
+        app._lmTargetFeed(u);
+        const drop = { status: app.targetStatus, pos: app._lmTargetPos, tx: s.world.targetX, id: app.targetID, targeting: app.targeting };
+        const dropOk = between === 'none' && drop.status === 2 && !drop.pos && drop.tx !== 1300 && drop.id === 22 && drop.targeting;
+        /* Next teammate passes over the unverified place */
+        app.cancelTargeting();
+        app.changeTarget();
+        const nextOk = app.targetID === 23;
+        const info = { one, oneOk, within, moved, movedOk, noMe, noMeOk, hold, pauseOk, targetable, sel, selOk, ver, verOk, between, drop, dropOk, next: app.targetID };
+        return { ok: oneOk && movedOk && noMeOk && pauseOk && selOk && verOk && dropOk && nextOk, info };
+    });
     /* #257: the real edge drawing (modules/hudhelpers.js frame) with the real projection (mb-camera-hud.js
      * lmWorldToScreen): one Team Target arrow while the point is off the screen, none on it; the direction is the
      * screen direction at every zoom and side; its look is its own (an open chevron and a reticle: strokes and arcs,
@@ -22184,10 +22263,10 @@ pending.push((async () => {
      * once per nick; the teammate arrows skip the selected teammate; with targeting off the owner is not asked */
     {
         let tgtPt = null, asked = 0;
-        const calls = [], labels = [], rot = [], tr = [], arcs = [], textY = [];
+        const calls = [], labels = [], rot = [], tr = [], arcs = [], textY = [], textX = [], textMax = [];
         let measures = 0, font = '', perfNow = 1000, uiCalls = 0, distText = '';
         const edgeCtx = new Proxy({
-            fillText: (str, _x, y) => { labels.push(str); textY.push(y); }, translate: (x, y) => { tr.push([x, y]); }, rotate: (a) => { rot.push(a); },
+            fillText: (str, x, y, mw) => { labels.push(str); textY.push(y); textX.push(x); textMax.push(mw); }, translate: (x, y) => { tr.push([x, y]); }, rotate: (a) => { rot.push(a); },
             arc: (_x, _y, r) => { calls.push('arc'); arcs.push(r); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
             measureText: (str) => { measures++; return { width: str.length * 7 }; }
         }, { get: (o, k) => (k === 'font' ? font : k in o ? o[k] : () => { }), set: (_o, k, v) => { if (k === 'font')
@@ -22207,14 +22286,14 @@ pending.push((async () => {
             legendmod5: {}, application: app, legendmod: conn, drawRender: render, LM_THEME_COLOR: /^#[0-9a-f]{6}$/i, lmThemeEffective: () => ({ hudMainColor: '#ff7800' })
         };
         hc['window'] = hc;
-        let drawOk = false, drawInfo = null;
+        let drawOk = false, drawInfo = null, r08Ok = false, r08Info = null;
         try {
             vm.createContext(hc);
             vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };
             const hh = hc['LMHudHelpers'];
-            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; arcs.length = 0; textY.length = 0; hh.frame(render, null, conn); };
+            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; arcs.length = 0; textY.length = 0; textX.length = 0; textMax.length = 0; hh.frame(render, null, conn); };
             /* off to the right at zoom 1: one arrow, pointing right, its tip inside the screen near the right edge */
             tgtPt = { x: 2000, y: 1000 };
             frame();
@@ -22299,6 +22378,68 @@ pending.push((async () => {
                 Math.abs(r15 - r1 * 1.5) < 1e-9 && font05 === '700 6.5px Ubuntu, Arial, sans-serif' && Math.abs(r05 - r1 * 0.5) < 1e-9 && rot.length === 1;
             hc['lmUiScale'] = undefined;
             distText = '';
+            /* #257 TT-R03 (review 7711144796): one of our Multibox units has the selected teammate's nick. That is no
+             * identity (no verified link ties a relay id to a unit), so the Team Target arrow still shows, beside P2.
+             * TT-R08: its tip stays inside the other arrows' line at HUD scale 1 and 2 on a desktop and a small screen
+             * (the fixed step put both tips at W - 14 / W - 9 at scale 2), and inside the P2 label as well when P2
+             * shares its ray; on a narrow screen the label lines get a maxWidth inside it and stay centred on it */
+            const s5 = hc['legendmod5'];
+            s5['mbOffscreenArrows'] = true;
+            conn.multiBoxPlayerExists = true;
+            conn['playerNick'] = 'Me';
+            hc['lmMbUnits'] = (arr) => { arr.length = 0; arr.push({ nick: app.targetNick }); return arr; };
+            let ownPt = { x: 0, y: 0 };
+            hc['lmMbOffscreen'] = () => ({ n: 1, list: [{ x: ownPt.x, y: ownPt.y, color: '#ff0000', label: 'P2' }] });
+            const geo = {};
+            let geoOk = true;
+            const place = (name, W, H, k, ownRight) => {
+                render.canvasWidth = W;
+                render.canvasHeight = H;
+                conn.canvasWidth = W;
+                conn.canvasHeight = H;
+                hc['innerWidth'] = W;
+                hc['innerHeight'] = H;
+                hc['lmUiScale'] = () => k;
+                perfNow += 1000;
+                ownPt = { x: ownRight ? W * 3 : -W * 2, y: H / 2 };
+                tgtPt = { x: render.camX + W * 2, y: render.camY };
+                frame();
+                const small = H < 500, size = small ? 9 : 12, margin = small ? 18 : 26;
+                const n = tr.length, tx = n ? tr[n - 1][0] : NaN, ts = 2 * (arcs[0] ?? NaN);
+                const tip = tx + ts + 2.5 * k, back = tx - 1.05 * ts - 2.5 * k;
+                const ownBack = W - margin - 0.7 * size * 1.25 - 0.75;
+                const ownLabelIn = W - margin - (size + 14) - (small ? 10 : 12) * 3.75;
+                const drawn = n === 2 && rot.length === 2 && labels.indexOf('P2') >= 0 && labels.indexOf(label) >= 0;
+                const clear = Math.abs(ts - (size + 3) * k) < 1e-9 && tip <= ownBack - 4 + 1e-9 && (!ownRight || tip <= ownLabelIn - 4 + 1e-9) && back > W / 2;
+                geo[name] = { tx, ts, tip, back, ownBack, ownLabelIn, drawn, clear };
+                if (!drawn || !clear)
+                    geoOk = false;
+            };
+            place('desktop k1 shared', 800, 600, 1, true);
+            place('desktop k2 shared', 800, 600, 2, true);
+            place('desktop k1', 800, 600, 1, false);
+            place('desktop k2', 800, 600, 2, false);
+            place('small k1 shared', 700, 400, 1, true);
+            place('small k2 shared', 700, 400, 2, true);
+            place('small k2', 700, 400, 2, false);
+            /* a long distance line at scale 2 on a 240 px wide screen: each label line gets maxWidth W - 8k, centred */
+            distText = 'Distance: 1234567 [E5] ' + 'x'.repeat(16);
+            place('narrow k2', 240, 400, 2, false);
+            const narrow = { textMax: textMax.slice(), textX: textX.slice(), labels: labels.slice() };
+            const iT = narrow.labels.indexOf(label), iD = narrow.labels.indexOf(distText);
+            const narrowOk = iT >= 0 && iD >= 0 && narrow.textMax[iT] === 224 && narrow.textMax[iD] === 224 && narrow.textX[iT] === 120 && narrow.textX[iD] === 120;
+            r08Ok = geoOk && narrowOk;
+            r08Info = { geo, narrow, narrowOk };
+            distText = '';
+            hc['lmUiScale'] = undefined;
+            s5['mbOffscreenArrows'] = false;
+            conn.multiBoxPlayerExists = false;
+            render.canvasWidth = 800;
+            render.canvasHeight = 600;
+            conn.canvasWidth = 800;
+            conn.canvasHeight = 600;
+            hc['innerWidth'] = 800;
+            hc['innerHeight'] = 600;
             drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
             drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, zoomedOut, mates, matesOk, offOk, distLabels, distLabels2, distY, m: [m0, m1, m2, m3], distOk, font1, font15, font05, r1, r15, r05, uiCalls, scaleOk };
         }
@@ -22306,6 +22447,7 @@ pending.push((async () => {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
         check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom, none in view or with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
+        check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen', r08Ok, JSON.stringify(r08Info));
     }
     /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
      * minimap toolbar's one dismissal (the real modules/ui/panel-toggles.js), with its listeners bound once while open */

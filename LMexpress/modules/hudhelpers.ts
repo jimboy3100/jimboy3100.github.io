@@ -563,6 +563,7 @@
             var m = off.list[i];
             edgePoint(cx, cy, m.x, m.y, W, H, margin, _edge);
             drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, m.color, 0.9);
+            seenEdge(_edge.x, _edge.y);
             var lx = _edge.x - Math.cos(_edge.a) * (size + 14), ly = _edge.y - Math.sin(_edge.a) * (size + 10);
             ctx.globalAlpha = 0.85;
             ctx.lineWidth = 3;
@@ -579,9 +580,9 @@
      * mb-camera-hud.js: the frame's own world-to-screen step, so zoom, the Multibox camera and Rotate Map's drawn
      * frame are the cells'; off the w x h screen as lmMbOffscreen tests it; edgePoint). Its look is its own: an open
      * chevron and a target reticle, outlined, in the HUD colour, labelled with the teammate's nick (as the target box
-     * shows it, Unicode kept, at most 12 characters), a little inside the other arrows' line so it does not sit on
-     * a P<n> marker. No arrow for one of our own Multibox players while their P<n> markers are on (one player
-     * never gets two), and the teammate arrows (hudEdgeTeammates) skip the selected teammate while it shows.
+     * shows it, Unicode kept, at most 12 characters), inside the other arrows' line so it never sits on one, also at
+     * HUD scale 2 (targetInset). The selected teammate keeps it whatever his nick (#257 TT-R03: no nick match), and
+     * the teammate arrows (hudEdgeTeammates) skip the selected teammate while it shows.
      * Nothing allocated per frame: the point and the label are reused; the label and its width are made again only
      * when the nick changes.
      * Owner answers 2026-12-14: no switch of its own; under the nick the distance as the target box shows it
@@ -613,12 +614,15 @@
         return _tgtFont;
     }
     /** the selected teammate's arrow this frame: true with its screen point in _tgt
-     * @param {HhRender} render @param {LmConnection} LM @param {Partial<LmSettingsValues>} s */
-    function targetArrow(render: HhRender, LM: LmConnection, s: Partial<LmSettingsValues>): boolean {
+     * @param {HhRender} render @param {LmConnection} LM */
+    function targetArrow(render: HhRender, LM: LmConnection): boolean {
         var app = window.application;
         /* the cheap gates first: nothing more runs while no target is live */
         if (!app || !app.targetID || !app.targeting || typeof app._lmTargetArrowPt !== 'function' || !app._lmTargetArrowPt(_tgt)) return false;
-        if (s.mbOffscreenArrows && LM.multiBoxPlayerExists && gatherOwnPlayers(LM) > 0 && isOwnPlayerNick(app.targetNick)) return false;
+        /* #257 TT-R03: no nick match here. The teammate was selected by his relay id, and the relay never lists our own
+         * id (app-ppv7.js); no verified link ties a relay id to one of our Multibox units, and a nick is no identity (a
+         * different teammate may use our nick). So the selected teammate always keeps his arrow; when it shares a ray
+         * with a P<n> marker it is drawn clear of it (targetInset). */
         if (typeof lmWorldToScreen !== 'function') return false;
         lmWorldToScreen(LM, _tgt);
         var W = render.canvasWidth || window.innerWidth, H = render.canvasHeight || window.innerHeight;
@@ -635,6 +639,41 @@
             _tgtLabelFont = '';
         }
         return _tgtLabel;
+    }
+    /* #257 TT-R08: the edge points of the other arrows drawn this frame (teammates, our players, threats; drawEdges
+     * clears them), so the Team Target arrow keeps clear of one on its ray. Fixed storage, nothing allocated per
+     * frame; past EDGE_SEEN arrows every ray counts as shared. */
+    var EDGE_SEEN = 32, _seenX = new Float64Array(EDGE_SEEN), _seenY = new Float64Array(EDGE_SEEN), _seenN = 0;
+    /** @param {number} x @param {number} y */
+    function seenEdge(x: number, y: number) {
+        if (_seenN < EDGE_SEEN) { _seenX[_seenN] = x; _seenY[_seenN] = y; }
+        _seenN++;
+    }
+    var TGT_GAP = 4;
+    /** #257 TT-R08: the Team Target arrow's inset from the screen edge (edgePoint's margin) at the HUD scale. Its tip
+     * (ts, the arrow's scaled size, and its 2.5k halo) stays TGT_GAP inside the inner end of the other arrows: their
+     * centre is margin in, their back 0.7 of their size behind it (a threat's 1.25 times larger) with a 0.75 px
+     * outline. A fixed step did not do that: at HUD scale 2 both tips met (W - 14 on a desktop, W - 9 on a small
+     * screen). When another arrow's edge point is close to where this ray crosses their line, the arrow moves in past
+     * that arrow's label too (its centre size + 16 further in, at most labelHalf wide: a 12-character nick).
+     * @param {number} cx @param {number} cy @param {number} W @param {number} H @param {number} size @param {number} margin
+     * @param {number} ts @param {number} k @param {boolean} small */
+    function targetInset(cx: number, cy: number, W: number, H: number, size: number, margin: number, ts: number, k: number, small: boolean): number {
+        var tip = ts + 2.5 * k;
+        var inset = margin + size * 1.25 * 0.7 + 0.75 + TGT_GAP + tip;
+        if (_seenN === 0) return inset;
+        var labelHalf = (small ? 10 : 12) * 3.75;
+        var shared = _seenN > EDGE_SEEN;
+        if (!shared) {
+            edgePoint(cx, cy, _tgt.x, _tgt.y, W, H, margin, _edge);
+            /* close: within the two symbols' and a label's reach of each other (the rays meet further in) */
+            var near = 2 * (0.8 * ts + 2.5 * k + labelHalf);
+            for (var i = 0; i < _seenN && !shared; i++) {
+                var dx = /** @type {number} */ ((_seenX[i]) as number) - _edge.x, dy = /** @type {number} */ ((_seenY[i]) as number) - _edge.y;
+                if (dx * dx + dy * dy < near * near) shared = true;
+            }
+        }
+        return shared ? Math.max(inset, margin + size + 16 + labelHalf + TGT_GAP + tip) : inset;
     }
     /** @param {CanvasRenderingContext2D} ctx @param {number} cx @param {number} cy @param {number} W @param {number} H
      *  @param {number} size @param {number} margin @param {string} color @param {string} font @param {number} k the HUD scale (size is scaled already) */
@@ -674,23 +713,26 @@
         if (dist !== _tgtDist || _tgtDistFont !== font) { _tgtDist = dist; _tgtDistFont = font; _tgtDistW = dist ? ctx.measureText(dist).width : 0; }
         /* the nick over the distance: a line apart, the pair centred where the nick alone was */
         var lineH = (label && dist) ? 14 * k : 0;
+        /* #257 TT-R08: no line wider than the screen less a pad each side (a long distance line at HUD scale 2 on a
+         * narrow phone): fillText's maxWidth narrows that line, so the pair always fits and stays centred on it */
+        var maxW = Math.max(1, W - 8 * k);
         /* inward past the reticle, by half its width more along the direction: never over the arrow at a side edge */
-        var half = Math.max(_tgtLabelW, _tgtDistW) / 2 + 4 * k;
+        var half = Math.min(Math.max(_tgtLabelW, _tgtDistW), maxW) / 2 + 4 * k;
         var lx = x - Math.cos(a) * (size + r * 2.2 + 8 * k + half), ly = y - Math.sin(a) * (size + r * 2.2 + 12 * k + lineH / 2);
         var edgeY = 10 * k + lineH / 2;
-        if (lx < half) lx = half; else if (lx > W - half) lx = W - half;
+        if (2 * half >= W) lx = W / 2; else if (lx < half) lx = half; else if (lx > W - half) lx = W - half;
         if (ly < edgeY) ly = edgeY; else if (ly > H - edgeY) ly = H - edgeY;
         ctx.globalAlpha = 0.95;
         ctx.lineWidth = 3 * k;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
         ctx.fillStyle = color;
         if (label) {
-            ctx.strokeText(label, lx, ly - lineH / 2);
-            ctx.fillText(label, lx, ly - lineH / 2);
+            ctx.strokeText(label, lx, ly - lineH / 2, maxW);
+            ctx.fillText(label, lx, ly - lineH / 2, maxW);
         }
         if (dist) {
-            ctx.strokeText(dist, lx, ly + lineH / 2);
-            ctx.fillText(dist, lx, ly + lineH / 2);
+            ctx.strokeText(dist, lx, ly + lineH / 2, maxW);
+            ctx.fillText(dist, lx, ly + lineH / 2, maxW);
         }
     }
     /** the HUD colour as shown (the team list's bar colour, app-hud.js), white without one */
@@ -726,6 +768,7 @@
         if (!Number.isFinite(camX) || !Number.isFinite(camY)) return;
         var cx = W / 2, cy = H / 2, small = H < 500, size = small ? 9 : 12, margin = small ? 18 : 26;
         var i, sx, sy;
+        _seenN = 0;
         ctx.font = small ? FONT_SMALL : FONT_NORMAL;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
@@ -750,6 +793,7 @@
                     edgePoint(cx, cy, sx, sy, W, H, margin, _edge);
                     var col = (typeof tm.color === 'string' && tm.color.charAt(0) === '#') ? tm.color : '#4dd2ff';
                     drawArrow(ctx, _edge.x, _edge.y, _edge.a, size, col, 0.9);
+                    seenEdge(_edge.x, _edge.y);
                     var nk = nickOf(tm);
                     if (nk) {
                         var lx = _edge.x - Math.cos(_edge.a) * (size + 14), ly = _edge.y - Math.sin(_edge.a) * (size + 10);
@@ -785,6 +829,7 @@
                     var al = age < 300 ? 0.9 : 0.9 * (1 - (age - 300) / (THREAT_FADE - 300));
                     if (al <= 0.02) continue;
                     drawArrow(ctx, _edge.x, _edge.y, _edge.a, size * 1.25, '#ff3b3b', al);
+                    seenEdge(_edge.x, _edge.y);
                     var rt = ratioText(t.mass / refMass);
                     if (rt && rt !== '=') {
                         ctx.globalAlpha = al;
@@ -800,11 +845,11 @@
         } else {
             for (i = 0; i < THREAT_SLOTS; i++) threats[i].id = -1;
         }
-        /* the Team Target arrow last (above the others), its tip a little inside their line (that step not scaled:
-         * a smaller HUD scale never brings it onto a P<n> marker); its size, strokes and label at the HUD scale */
+        /* the Team Target arrow last (above the others), its tip inside their line at every HUD scale and past the
+         * label of one on its ray (targetInset, #257 TT-R08); its size, strokes and label at the HUD scale */
         if (tgt) {
-            var tk = targetScale(now);
-            drawTargetEdge(ctx, cx, cy, W, H, (size + 3) * tk, margin + size + 6, targetColor(), targetFont(small, tk), tk);
+            var tk = targetScale(now), ts = (size + 3) * tk;
+            drawTargetEdge(ctx, cx, cy, W, H, ts, targetInset(cx, cy, W, H, size, margin, ts, tk, small), targetColor(), targetFont(small, tk), tk);
         }
         ctx.globalAlpha = 1;
     }
@@ -840,7 +885,7 @@
             /* the multibox off-screen arrows have their own switch (Settings > Multibox) */
             var off0 = render && LM ? ownOffscreen(render, LM, s) : null;
             /* and the Team Target arrow (#257) its own: Show targeting and targeting on */
-            var tg0 = render && LM ? targetArrow(render, LM, s) : false;
+            var tg0 = render && LM ? targetArrow(render, LM) : false;
             if (off0 || tg0) drawEdges(/** @type {HhRender} off0 or tg0: set */ ((render) as HhRender), /** @type {LmConnection} off0 or tg0: set */ ((LM) as LmConnection), performance.now(), s, off0, tg0);
             else hideEdges();
             return;
@@ -853,7 +898,7 @@
         if (s.hudMergeSound) mergeFrame(LM, now);
         /* sound off: the splits armed meanwhile are not new when it is turned on again */
         else for (var _so = 0; _so < MAX_OWNERS; _so++) { owners[_so].seq = -1; owners[_so].beep = false; }
-        var off = ownOffscreen(render, LM, s), tg = targetArrow(render, LM, s);
+        var off = ownOffscreen(render, LM, s), tg = targetArrow(render, LM);
         if (s.hudEdgeTeammates || s.hudEdgeThreats || off || tg) drawEdges(render, LM, now, s, off, tg);
         else hideEdges();
     }

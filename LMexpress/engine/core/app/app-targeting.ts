@@ -66,8 +66,16 @@
         /* a teammate the target can be: alive with an observed (positionInitialized; an adapter without the flag
          * counts by its coordinates), finite and, when its time is known (_lmPosAt), fresh position */
         _lmTargetable(tp) {
-            return !!(tp && tp.alive && tp.positionInitialized !== false && Number.isFinite(tp.x) && Number.isFinite(tp.y) &&
+            return !!(tp && tp.alive && this._lmTgSeen(tp) && Number.isFinite(tp.x) && Number.isFinite(tp.y) &&
                 (typeof tp._lmPosAt !== 'number' || this._lmTgFresh(tp._lmPosAt)));
+        },
+        /* #257 TT-R09: the entry's coordinates are an observed position in our frame: set by an observation
+         * (positionInitialized) and not one whose frame is unverified. AgarTool and Agarbot.ovh mark a place whose
+         * frame team-frames.js has not verified (perhaps mirrored) with _lmNoDot, and the minimap draws no dot there;
+         * Team Target uses no such place either (no arrow, distance, sector or follow point): the teammate stays
+         * selected, alive without a position, until a verified place comes. */
+        _lmTgSeen(tp) {
+            return tp.positionInitialized !== false && !tp._lmNoDot;
         },
         /* a relay's coordinate or mass: only a finite number (all three relays read numbers; no null, '',
          * true or text ever becomes 0), else null */
@@ -125,21 +133,48 @@
          * coordinates). false: no arrow. */
         _lmTargetArrowPt(out) {
             if (!this.targetID || !this.targeting || this.targetStatus !== 1) return false;
-            var pos = this._lmTargetPos;
-            if (!pos || !defaultmapsettings.showTargeting || !this._lmTgFresh(this._lmTargetPosAt)) return false;
-            var LM = window.legendmod;
-            if (!LM || typeof lmSessionType !== 'function' || lmSessionType() !== 'live') return false;
-            var raw = false;
-            if (LM.isLegendWorld) {
-                raw = pos.x < 0 || pos.y < 0;
-                if (!raw) {
-                    var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
-                    raw = !!(tm && tm._elRawCoords);
-                }
-            }
+            if (!this._lmTargetPos || !defaultmapsettings.showTargeting || !this._lmTgFresh(this._lmTargetPosAt)) return false;
+            if (typeof lmSessionType !== 'function' || lmSessionType() !== 'live') return false;
+            return this._lmTargetLocal(out);
+        },
+        /* #257 TT-R04: the selected teammate's kept position in the drawn world frame (LM.playerX/Y's: the cells, the
+         * target point, lmPlayerPoint), the one conversion of the arrow, the distance, the sector and the target point:
+         * less the map offset, except Expanding Land's raw coordinates (a negative one, or a teammate the minimap marked
+         * _elRawCoords), the teammate arrows' and the minimap's rule. setTargetPosition took the offset off always, so
+         * a raw teammate's follow point and distance were a whole offset away from his arrow. false: no position, or
+         * (TT-R09) his entry's place is no longer a verified one. Nothing allocated. */
+        _lmTargetLocal(out) {
+            var pos = this._lmTargetPos, LM = window.legendmod;
+            if (!pos || !LM) return false;
+            var ti = this.targetID ? this.checkPlayerID(this.targetID) : null, tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
+            if (tm && !this._lmTgSeen(tm)) return false;
+            var raw = !!LM.isLegendWorld && (pos.x < 0 || pos.y < 0 || !!(tm && tm._elRawCoords));
             out.x = pos.x - (raw ? 0 : (+LM.mapOffsetX || 0));
             out.y = pos.y - (raw ? 0 : (+LM.mapOffsetY || 0));
             return Number.isFinite(out.x) && Number.isFinite(out.y);
+        },
+        /* the target point (the spectator camera's, aim while following) and the distance, from the kept position
+         * converted once (_lmTargetLocal); no position: nothing is written */
+        _lmTargetPoint() {
+            var loc = this._lmTgLoc || (this._lmTgLoc = { x: 0, y: 0 });
+            if (this._lmTargetLocal(loc) && typeof ogario._lmSetTargetLocal === 'function') ogario._lmSetTargetLocal(loc.x, loc.y);
+        },
+        /* #257 TT-R04: the distance shown by the box and the arrow: from the player you control now (lmPlayerPoint, not
+         * the camera; NaN while none plays) to the same fresh position in the same frame. Measured again when the
+         * position changed and else at most every 250 ms, so it follows your own movement and a Multibox switch
+         * without a new teammate packet; only measured (ogario._lmTargetMeasure): the target point is not written. */
+        _lmTargetDistNow() {
+            var pos = this._lmTargetPos;
+            if (!pos || !this._lmTgFresh(this._lmTargetPosAt)) return NaN;
+            var now = Date.now(), at = this._lmTgDmAt || 0;
+            if (pos !== this._lmTgDmPos || now - at >= 250 || now < at) {
+                this._lmTgDmPos = pos; this._lmTgDmAt = now;
+                var loc = this._lmTgLoc || (this._lmTgLoc = { x: 0, y: 0 });
+                if (typeof ogario._lmTargetMeasure !== 'function' || !this._lmTargetLocal(loc)) { this._lmTgDmPos = null; return NaN; }
+                ogario._lmTargetMeasure(loc.x, loc.y);
+            }
+            var d = Number(ogario.targetDistance);
+            return Number.isFinite(d) ? d : NaN;
         },
         /* #228 follow-up: the open actions never share the minimap toolbar's band (its rows and the picture-in-picture
          * button, as panel-toggles.js placed them): when they would, they go below it, else above it, else below with a
@@ -270,7 +305,7 @@
                  * has no observed position has none */
                 var idx = this.checkPlayerID(this.targetID);
                 var tp = idx !== null ? this.teamPlayers[idx] : null;
-                if (!tp || !tp.alive || tp.positionInitialized === false) {
+                if (!tp || !tp.alive || !this._lmTgSeen(tp)) {
                     this._lmTargetPos = null;
                     this._lmTargetMass = null;
                 }
@@ -331,7 +366,7 @@
             if (tp.alive) {
                 /* a life with no observed position yet (a PPv7 alive-only record, before or after a death that
                  * left the old coordinates) has none: nothing of an earlier life is used */
-                var seen = tp.positionInitialized !== false;
+                var seen = this._lmTgSeen(tp);
                 if (!seen) {
                     this._lmTargetPos = null;
                     this._lmTargetMass = null;
@@ -418,12 +453,13 @@
             var pos = this._lmTargetPos;
             var html = '';
             if (pos) {
-                html = this.escapeHTML(textLanguage['targetDistance']) + ': <span class="hud-main-color">' +
-                    this.escapeHTML(this._lmTargetDistValue()) + '</span>';
+                /* no Distance line without a distance or a sector (#257 TT-R04: none is made up) */
+                var dv = this._lmTargetDistValue();
+                if (dv) html = this.escapeHTML(textLanguage['targetDistance']) + ': <span class="hud-main-color">' + this.escapeHTML(dv) + '</span>';
                 var mine = this._lmTargetMyMass(), theirs = this._lmTargetMass;
                 /* the combined mass only with both known: none is made up from a missing mass */
                 if (mine > 0 && typeof theirs === 'number') {
-                    html += ' | ' + this.escapeHTML(textLanguage['targetMass']) + ': <span class="hud-main-color">' +
+                    html += (html ? ' | ' : '') + this.escapeHTML(textLanguage['targetMass']) + ': <span class="hud-main-color">' +
                         this.escapeHTML(this.shortMassFormat(theirs + mine)) + '</span>';
                 }
             }
@@ -432,26 +468,30 @@
             this._lmTgSet('#target-status', 'shown', st ? '1' : '0');
             if (st) this._lmTgSet('#target-status', 'html', st);
         },
-        /* the target box's distance and sector ("4791 [B2]": ogario.targetDistance and the position's sector), ''
-         * without a position: the one formatter of the box's Distance line and the Team Target arrow's label (#257) */
+        /* the target box's distance and sector ("4791 [B2]": _lmTargetDistNow and the position's sector; "[B2]" while
+         * you have no player), '' without a fresh position: the one formatter of the box's Distance line and the Team
+         * Target arrow's label (#257). The sector from the same converted point as the arrow (#257 TT-R04: the own
+         * position's sector call, app-minimap.js, so Expanding Land's raw coordinates get their sector too). */
         _lmTargetDistValue() {
-            var pos = this._lmTargetPos;
-            if (!pos) return '';
-            var dist = Number(ogario.targetDistance);
-            var sector = this.calculateMapSector(pos.x, pos.y);
-            return (Number.isFinite(dist) ? String(dist) : '') + (sector ? ' [' + sector + ']' : '');
+            var loc = this._lmTgLoc || (this._lmTgLoc = { x: 0, y: 0 });
+            if (!this._lmTargetPos || !this._lmTgFresh(this._lmTargetPosAt) || !this._lmTargetLocal(loc)) return '';
+            var sector = this.calculateMapSector(loc.x, loc.y, true);
+            var dist = this._lmTargetDistNow(), ds = Number.isFinite(dist) ? String(dist) : '';
+            return sector ? (ds ? ds + ' [' + sector + ']' : '[' + sector + ']') : ds;
         },
-        /* #257 the arrow's distance line as the box shows it ("Distance: 4791 [B2]"), '' without a position. Asked each
-         * frame by modules/hudhelpers.js, it is formatted again only when the distance, the position or the word changed
-         * (the distance changes with a teammate's position update, not per frame): otherwise the same string comes back
-         * and nothing is allocated. */
+        /* #257 the arrow's distance line as the box shows it ("Distance: 4791 [B2]"), '' without one. Asked each frame by
+         * modules/hudhelpers.js, it is formatted again only when the distance, the position or the word changed (the
+         * distance is measured at most every 250 ms, _lmTargetDistNow): otherwise the same string comes back and nothing
+         * is allocated. */
         _lmTargetDistLabel() {
-            var pos = this._lmTargetPos, d = Number(ogario.targetDistance), word = textLanguage['targetDistance'];
+            var pos = this._lmTargetPos, word = textLanguage['targetDistance'];
             if (!pos) return '';
+            var d = this._lmTargetDistNow();
             if (!Number.isFinite(d)) d = -1; /* NaN never equals itself: it would format each frame */
             if (pos.x !== this._lmTgDlX || pos.y !== this._lmTgDlY || d !== this._lmTgDlD || word !== this._lmTgDlWord || this._lmTgDl === undefined) {
                 this._lmTgDlX = pos.x; this._lmTgDlY = pos.y; this._lmTgDlD = d; this._lmTgDlWord = word;
-                this._lmTgDl = (typeof word === 'string' ? word : '') + ': ' + this._lmTargetDistValue();
+                var v = this._lmTargetDistValue();
+                this._lmTgDl = v ? (typeof word === 'string' ? word : '') + ': ' + v : '';
             }
             return this._lmTgDl || '';
         },
@@ -556,7 +596,7 @@
                 return;
             }
             if (!this.targeting || this.targetStatus !== 1) return;
-            if (typeof ogario.setTargetPosition === 'function') ogario.setTargetPosition(pos.x, pos.y);
+            this._lmTargetPoint();
             this._lmTargetSummary();
         },
         /* the selected teammate's nick, skin and colour on the HUD */
@@ -671,7 +711,7 @@
                 this._lmTargetPos = { x: px, y: py };
                 this._lmTargetPosAt = at;
                 /* the targeting point (spectator camera) and the distance from the player you control */
-                if (this.targeting && ogario && typeof ogario.setTargetPosition === 'function') ogario.setTargetPosition(px, py);
+                if (this.targeting && ogario) this._lmTargetPoint();
             } else if (this._lmTargetPos && !this._lmTgFresh(this._lmTargetPosAt)) {
                 /* this life's last valid position, no longer fresh: unavailable (_lmTargetFeed), no distance */
                 this._lmTargetPos = null;
