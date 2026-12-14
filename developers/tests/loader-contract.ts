@@ -2121,6 +2121,46 @@ function verifyStartupCoordination(): void {
     assert.equal(clearedTimers.join(','), '1', 'AK2: failed LM.init cleans its newly allocated 40ms timer');
     assert.throws(() => wcObj.init(), /already failed/);
 
+    /* #233 (owner 2026-12-14: "fix the firefox mouse wheel zoom we have"): the real setZoom / _lmWheelSteps. Chrome/Edge
+     * (wheelDelta) keep the old expression exactly; Firefox's DOMMouseScroll counted lines (3 a notch), so one notch zoomed
+     * by the cube of Chrome's step: now one notch is one step; a standard wheel event counts pixels (100 a notch), lines
+     * (3) and pages (1); trackpad pixel deltas stay small; the phones' and gamepad's synthetic events carry notches. */
+    const wheelText = ['setZoom', '_lmWheelSteps'].map((name) => sourceAst.slice(sfWc, sourceAst.unique(sourceAst.all(ts, sfWc, n => ts.isMethodDeclaration(n) && sourceAst.ident(ts, n.name, name)), 'LM.' + name))).join(', ');
+    type WheelObj = { zoomValue: number; setZoom(e: object): void; _lmWheelSteps(e: object): number };
+    const zm = vm.runInNewContext('({' + wheelText + ', zoomValue: 1, viewScale: 1 })', { defaultmapsettings: { zoomSpeedValue2: -0.13 } }) as WheelObj;
+    type OldWheel = { type: string; isTrusted: boolean; wheelDelta?: number; detail?: number; deltaMode?: number; deltaY?: number };
+    const oldSteps = (e: OldWheel): number => Number(e.wheelDelta) / -120 || e.detail || 0;
+    const chromeEvents: OldWheel[] = [[-120, 0], [120, 0], [-240, 0], [-3, 0], [0, 0], [0, -1], [7.5, 1], [-150, 0]].map(([wd, det]) =>
+        ({ type: 'mousewheel', isTrusted: true, wheelDelta: wd!, detail: det!, deltaMode: 0, deltaY: -wd! / 1.2 }));
+    chromeEvents.push({ type: 'wheel', isTrusted: true, wheelDelta: -120, detail: 0, deltaMode: 0, deltaY: 100 });
+    chromeEvents.push({ type: 'mousewheel', isTrusted: false, wheelDelta: -30, detail: 1, deltaMode: 0, deltaY: 30 });
+    assert.equal(chromeEvents.filter((e) => !Object.is(zm._lmWheelSteps(e), oldSteps(e))).length, 0, 'wheel: Chrome/Edge (wheelDelta) steps are exactly the old expression');
+    const steps = (e: OldWheel): number => zm._lmWheelSteps(e);
+    const ff = (detail: number, trusted = true): OldWheel => ({ type: 'DOMMouseScroll', isTrusted: trusted, detail: detail });
+    const wh = (mode: number, dy: number): OldWheel => ({ type: 'wheel', isTrusted: true, deltaMode: mode, deltaY: dy });
+    assert.deepEqual([steps(ff(3)), steps(ff(-3)), steps(ff(6)), steps(ff(32768)), steps(ff(-32768)), steps(ff(1))], [1, -1, 2, 1, -1, 1 / 3],
+        'wheel: Firefox DOMMouseScroll counts 3 lines a notch, a page step as one notch, one trackpad line a third');
+    assert.deepEqual([steps(ff(0.25, false)), steps(ff(-0.5, false))], [0.25, -0.5], 'wheel: the phones\' and gamepad\'s synthetic DOMMouseScroll already carry notches');
+    assert.deepEqual([steps(wh(0, 100)), steps(wh(0, -100)), steps(wh(0, 4)), steps(wh(1, 3)), steps(wh(1, -3)), steps(wh(2, 1)), steps(wh(2, -1))], [1, -1, 0.04, 1, -1, 1, -1],
+        'wheel: a standard wheel event: deltaMode 0 pixels (100 a notch, a trackpad\'s 4 px a small step), 1 lines (3), 2 pages (1)');
+    const zoomAfter = (e: OldWheel): number => { zm.zoomValue = 1; zm.setZoom(e); return zm.zoomValue; };
+    const chromeNotch = zoomAfter({ type: 'mousewheel', isTrusted: true, wheelDelta: -120, detail: 0 });
+    assert.equal(chromeNotch, Math.pow(-0.13 + 1, 1),'wheel: a Chrome notch zooms by one step of "Zoom speed"');
+    assert.deepEqual([zoomAfter(ff(3)), zoomAfter(wh(0, 100)), zoomAfter(wh(1, 3)), zoomAfter(wh(2, 1))], [chromeNotch, chromeNotch, chromeNotch, chromeNotch],
+        'wheel: one Firefox notch (DOMMouseScroll or wheel in pixels, lines or pages) zooms as one Chrome notch (was 0.87^3)');
+    /* one listener per browser: Chrome/Edge the body's onmousewheel, Firefox DOMMouseScroll on the document */
+    assert(typeof (wcDoc.body as { onmousewheel?: unknown }).onmousewheel === 'function' && !wcDocListeners['DOMMouseScroll'], 'wheel: Chrome binds onmousewheel only');
+    const ffListeners: Record<string, (e: object) => void> = {};
+    const ffDoc = { body: {} as { onmousewheel?: unknown }, hidden: false, addEventListener(type: string, fn: (e: object) => void) { ffListeners[type] = fn; } };
+    const ffEnv: vm.Context = { window: null, addEventListener() { }, navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; rv:133.0) Gecko/20100101 Firefox/133.0' }, document: ffDoc,
+        lmNetTick: { RANK_MAIN: 0, add: () => 1, remove() { } }, master: { clientVersion: 1 }, defaultmapsettings: { zoomSpeedValue2: -0.13 } };
+    ffEnv['window'] = ffEnv;
+    const ffObj = vm.runInNewContext('({' + wcInitText + ', ' + wheelText + ', zoomValue: 1, viewScale: 1, setClientVersion(){ throw new Error("ver boom"); }, releaseScanTrickInput(){}, stopLineSplit(){} })', ffEnv) as WheelObj & { init(): void };
+    assert.throws(() => ffObj.init(), /ver boom/);
+    assert(typeof ffListeners['DOMMouseScroll'] === 'function' && ffDoc.body.onmousewheel === undefined, 'wheel: Firefox binds DOMMouseScroll only');
+    ffListeners['DOMMouseScroll']!(ff(3));
+    assert.equal(ffObj.zoomValue, chromeNotch, 'wheel: a Firefox notch through LM.init\'s own listener zooms one step');
+
     /* 3) AI + AK3 + AL1 + AL3: core-init essential short-circuit & modules/boot/init.js coordination */
     const pipeLogs: string[] = [];
     interface PipeCtx extends vm.Context {

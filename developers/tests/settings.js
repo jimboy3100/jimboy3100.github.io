@@ -368,6 +368,9 @@ check('massFormat 1.7 -> 2 (a mode, not a fraction)', V('massFormat', 1.7) === 2
 check('fractional step values snap to the slider step', V('zoomSpeedValue2', -0.134) === -0.13 && V('volMaster', 0.123) === 0.12 && V('a11yTextScale', 1.12) === 1.1 && V('a11yHudTextScale', 1.12) === 1.1 && V('gamepadTrigger', 0.93) === 0.95);
 check('the top of a range that is not a whole number of steps stays reachable (gamepadTrigger 0.95)', V('gamepadTrigger', 0.95) === 0.95 && V('gamepadTrigger', 5) === 0.95);
 check('zero where the range allows it', V('lineSplitHold', 0) === 0 && V('zoomSpeedValue2', 0) === 0 && V('volMaster', 0) === 0);
+check('#233 Camera smoothness: default 1 (today\'s glide), 0 (no glide) to 10, steps of 0.1, out of range fitted, text and NaN refused, a slider in the zoom group', D['cameraSmoothness'] === 1 && V('cameraSmoothness', 0) === 0 && V('cameraSmoothness', 10) === 10 && V('cameraSmoothness', 2.34) === 2.3 &&
+    V('cameraSmoothness', -3) === 0 && V('cameraSmoothness', 50) === 10 && V('cameraSmoothness', NaN) === undefined && V('cameraSmoothness', 'smooth') === undefined &&
+    main.includes('this.addSliderBox(".zoomGroup", "cameraSmoothness", 0, 10, 0.1);'));
 check('NaN, Infinity, -Infinity refused (the default stays)', [NaN, Infinity, -Infinity].every((x) => V('animation', x) === undefined && V('volMaster', x) === undefined));
 check('numeric strings from old saves converted and fitted, other strings refused', V('fpsLimit', '60') === 60 && V('fpsLimit', ' 65 ') === 70 && V('fpsLimit', '') === undefined && V('fpsLimit', '6O') === undefined && V('fpsLimit', true) === undefined);
 const SCAN_OLD = ['scanTrick', 'scanTrickRounded', 'scanTrickOnlyWhileLMB', 'scanTrickDirections', 'scanTrickDistance', 'scanTrickRoundedDistance', 'scanTrickStatus'];

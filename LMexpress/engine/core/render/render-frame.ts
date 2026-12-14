@@ -198,13 +198,19 @@
             if (!Number.isFinite(targetCamX)) targetCamX = Number.isFinite(this.camX) ? this.camX : 0;
             if (!Number.isFinite(targetCamY)) targetCamY = Number.isFinite(this.camY) ? this.camY : 0;
             var camInvalid = !Number.isFinite(this.camX) || !Number.isFinite(this.camY);
+            /* "Camera smoothness" (#233): the playing camera's glide takes this many times as long (its time constant
+             * times the setting, so alike at every refresh rate). 1, the default, is exactly the old glide (f / 1 is f);
+             * 0 goes straight to the target. Anything but a number of the schema's range is the default. The snaps above stay. */
+            var _lmCamSet: unknown = defaultmapsettings.cameraSmoothness;
+            var _lmCamS = typeof _lmCamSet === 'number' && _lmCamSet >= 0 && _lmCamSet <= 10 ? _lmCamSet : 1;
+            var _lmKFollow = _lmCamS > 0 ? 1 - Math.pow(1 / 3, _lmF / _lmCamS) : 1;
             if (activeHasCells) {
                 if (snap || camInvalid || (this.camX == null && this.camY == null) || Math.hypot(targetCamX - this.camX, targetCamY - this.camY) > 1500 || (_lmCamSwitched && (!defaultmapsettings.cameraSmoothLerp || (defaultmapsettings.mbSkipCameraScroll && !defaultmapsettings.middleMultiView)))) {
                     this.camX = targetCamX;
                     this.camY = targetCamY;
                 } else {
-                    /* was (camX + 2*target)/3 per frame: same at 60 fps */
-                    var _lmKCam = 1 - Math.pow(1 / 3, _lmF);
+                    /* was (camX + 2*target)/3 per frame: same at 60 fps (Camera smoothness 1) */
+                    var _lmKCam = _lmKFollow;
                     this.camX += (targetCamX - this.camX) * _lmKCam;
                     this.camY += (targetCamY - this.camY) * _lmKCam;
                 }
@@ -225,7 +231,7 @@
                 var rcx = Number.isFinite(this._lmRecCamX) ? (this._lmRecCamX as number) : this.camX;
                 var rcy = Number.isFinite(this._lmRecCamY) ? (this._lmRecCamY as number) : this.camY;
                 if (activeHasCells) {
-                    var kRec = snap || Math.hypot(targetCamX - rcx, targetCamY - rcy) > 1500 ? 1 : (1 - Math.pow(1 / 3, _lmF));
+                    var kRec = snap || Math.hypot(targetCamX - rcx, targetCamY - rcy) > 1500 ? 1 : _lmKFollow;
                     rcx += (targetCamX - rcx) * kRec;
                     rcy += (targetCamY - rcy) * kRec;
                 } else {

@@ -1434,6 +1434,16 @@
         0.01
       ]
     },
+    "cameraSmoothness": {
+      "label": "Camera smoothness",
+      "owner": "camera",
+      "default": 1,
+      "range": [
+        0,
+        10,
+        0.1
+      ]
+    },
     "videoSkinSoundLevel": {
       "label": "Video skin sound level",
       "owner": "skins",

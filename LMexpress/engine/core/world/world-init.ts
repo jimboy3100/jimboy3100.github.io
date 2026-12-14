@@ -11,13 +11,33 @@
         /** @param {Event & { wheelDelta?: number | undefined, detail?: number | undefined }} t a wheel event (DOMMouseScroll: no wheelDelta, so detail) */
         setZoom(t: Event & { wheelDelta?: number | undefined, detail?: number | undefined }) {
             //t.preventDefault(), this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2, t.wheelDelta / -120 || t.detail || 0), this.zoomValue > 4 / this.viewScale && (this.zoomValue = 4 / this.viewScale);
-            this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2 + 1, Number(t.wheelDelta) / -120 || t.detail || 0);
+            this.zoomValue *= Math.pow(defaultmapsettings.zoomSpeedValue2 + 1, this._lmWheelSteps(t));
             if (this.zoomValue > 4 / this.viewScale) {
                 this.zoomValue = 4 / this.viewScale;
             }
             if (this.zoomValue < 0.01) {
                 this.zoomValue = 0.01;
             }
+        },
+        /* The zoom steps of one wheel event, in mouse-wheel notches (the one place that reads wheel events for the
+         * zoom). Chrome/Edge's mousewheel (and every event with a wheelDelta, the phones' and gamepad's synthetic
+         * ones included): wheelDelta / -120, exactly as before. Firefox's DOMMouseScroll counts lines, 3 a notch,
+         * and a page step as +-32768: one notch zoomed by the cube of Chrome's step (#233 DLM-08 8.10); the phones'
+         * and gamepad's synthetic DOMMouseScroll already carry notches. A standard wheel event: deltaMode 0 pixels
+         * (100 a notch, as Chrome reports a notch), 1 lines (3 a notch), 2 pages (1 a notch); a trackpad's small
+         * pixel deltas stay small steps. */
+        /** @param {Event & { wheelDelta?: number | undefined, detail?: number | undefined, deltaMode?: number | undefined, deltaY?: number | undefined }} t @returns {number} */
+        _lmWheelSteps(t: Event & { wheelDelta?: number | undefined, detail?: number | undefined, deltaMode?: number | undefined, deltaY?: number | undefined }): number {
+            if (typeof t.wheelDelta === 'number' || (t.type !== 'DOMMouseScroll' && t.type !== 'wheel')) return Number(t.wheelDelta) / -120 || t.detail || 0;
+            if (t.type === 'DOMMouseScroll') {
+                var d = Number(t.detail) || 0;
+                if (!t.isTrusted) return d;
+                if (Math.abs(d) >= 32768) return d > 0 ? 1 : -1;
+                return d / 3;
+            }
+            /* deltaMode first: Firefox reports lines only to a page that reads deltaMode before deltaY */
+            var m = t.deltaMode, dy = Number(t.deltaY) || 0;
+            return m === 1 ? dy / 3 : m === 2 ? dy : dy / 100;
         },
         /** @param {number} t @param {number} e */
         setTargetPosition(t: number, e: number) {

@@ -7692,6 +7692,84 @@ function frameClockChecks(check) {
     check('camera: a tab return\'s snap request lands the next frame on its target (World Spectate pan included) once; the frame after glides', resumeX === 3100 && flagLeft === false && dr.camX > 100 && dr.camX < 3100, 'resume ' + resumeX + ' flag ' + flagLeft + ' next ' + dr.camX);
     Object.assign(ws, { _isWorldSpectating: false, isLegendWorld: false, _worldSpecPanX: 0 });
 }
+/* #233 "Camera smoothness" (owner 2026-12-14: "make the camera slider"): the playing camera's glide on the real setView.
+ * The setting multiplies the glide's time constant: 1 (the default) is bit-identical to the old 1 - (1/3)^f, 0 goes
+ * straight to the target, 10 glides ten times as long; alike at 60/144/240 Hz. The stall snap, a jump over 1500, the
+ * Multibox switch jump, the spectate glide and the replay's recorded camera keep their rules. */
+function cameraSmoothnessChecks(check) {
+    const clk = { perf: 0 };
+    const LM = { playerCells: [{}], viewX: 1000, viewY: 0, calculatePlayerMassAndPosition() { }, updateMultiboxUnitPositions() { } };
+    const dr = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, getMultiboxFrame: () => null, setScale() { }, setView() { } };
+    const ms = { cameraSmoothLerp: true };
+    const sb = {
+        legendmod: LM, application: {}, drawRender: dr, defaultmapsettings: ms,
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        performance: { now: () => clk.perf }
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8'), sb, { filename: 'render-frame.js' });
+    /* frames every 1000 / hz ms for dur ms from the camera at 0 toward 1000; the setting s (undefined: not set) */
+    const run = (s, hz, dur, cells = true) => {
+        ms['cameraSmoothness'] = s;
+        LM['playerCells'] = cells ? [{}] : [];
+        dr.camX = 0;
+        dr.camY = 0;
+        dr._lmViewT = 0;
+        dr._lmCamUnit = 0;
+        for (let k = 1; k * 1000 / hz <= dur + 1e-6; k++)
+            dr.setView(k * 1000 / hz);
+        return dr.camX;
+    };
+    /* the old glide, as the source had it before the setting */
+    const old = (hz, dur) => {
+        let x = 0, prev = 0;
+        for (let k = 1; k * 1000 / hz <= dur + 1e-6; k++) {
+            const now = k * 1000 / hz, dt = Math.min(100, Math.max(0, now - prev));
+            prev = now;
+            x += (1000 - x) * (1 - Math.pow(1 / 3, dt / 16.667));
+        }
+        return x;
+    };
+    const END = 1000 / 12; /* 83.3 ms: a whole number of frames at 60, 144 and 240 Hz */
+    const defOk = [60, 144, 240].every((hz) => run(1, hz, END) === old(hz, END) && run(undefined, hz, END) === old(hz, END));
+    check('camera smoothness: the default (1, or not set) is bit-identical to the old glide at 60, 144 and 240 Hz (' + run(1, 60, END) + ')', defOk, [60, 144, 240].map((hz) => run(1, hz, END) + '/' + old(hz, END)).join(' '));
+    const bad = ['x', -1, 11, NaN, null].every((v) => run(v, 60, END) === old(60, END));
+    check('camera smoothness: a value off the schema range (text, -1, 11, NaN, null) glides as the default', bad);
+    const inst = run(0, 60, 1000 / 60), inst144 = run(0, 144, 1000 / 144), one = run(1, 60, 1000 / 60), ten = run(10, 60, 1000 / 60);
+    const tenWant = 1000 * (1 - Math.pow(1 / 3, (1000 / 60) / 16.667 / 10));
+    check('camera smoothness: 0 lands on the target in one frame; 10 takes a tenth of the default\'s time-constant step (' + ten.toFixed(2) + ' vs ' + one.toFixed(2) + ')', inst === 1000 && inst144 === 1000 && Math.abs(ten - tenWant) < 1e-9 && ten < one && one < 1000, [inst, inst144, one, ten].join());
+    const rates = [0.5, 3, 10].map((s) => [60, 144, 240].map((hz) => run(s, hz, END)));
+    const rateOk = rates.every((r) => Math.max(...r) - Math.min(...r) < 1e-6);
+    check('camera smoothness: alike at 60, 144 and 240 Hz at 0.5, 3 and 10 (spread < 1e-6 units)', rateOk, JSON.stringify(rates));
+    /* the snaps and the other cameras */
+    ms['cameraSmoothness'] = 10;
+    LM['playerCells'] = [{}];
+    dr.camX = 0;
+    dr._lmViewT = 0;
+    dr._lmCamUnit = 0;
+    dr.setView(16.667, true);
+    const stallSnap = dr.camX;
+    dr.camX = 0;
+    LM['viewX'] = 5000;
+    dr.setView(33.334);
+    const farJump = dr.camX;
+    LM['viewX'] = 1000;
+    dr.camX = 0;
+    dr._lmCamUnit = 1;
+    ms['cameraSmoothLerp'] = false;
+    dr.setView(50);
+    const mbJump = dr.camX;
+    ms['cameraSmoothLerp'] = true;
+    const spec10 = run(10, 60, 1000 / 60, false), spec1 = run(1, 60, 1000 / 60, false);
+    sb['_lmEvReplayOn'] = true;
+    dr._lmRecCamX = 0;
+    dr['_lmRecCamY'] = 0;
+    run(4, 60, END);
+    const recSame = dr._lmRecCamX === dr.camX && dr.camX > 0 && dr.camX < 1000;
+    sb['_lmEvReplayOn'] = false;
+    check('camera smoothness 10: the stall/tab-return snap, a jump over 1500 and the Multibox switch jump ("Smooth multibox camera lerp" off) still land at once; the spectate glide is unchanged; the replay\'s recorded camera glides with the live one', stallSnap === 1000 && farJump === 5000 && mbJump === 1000 && spec10 === spec1 && spec1 > 0 && spec1 < 1000 && recSame, JSON.stringify({ stallSnap, farJump, mbJump, spec10, spec1, rec: dr._lmRecCamX, cam: dr.camX }));
+}
 /* #233 DLM-10: "Suck animation" (on by default) eases the size by min(1, t / 800) of its gap per 60 fps frame (t: since
  * the glide began). It took that step once per drawn frame, so the size closed its gap faster the higher the refresh
  * rate and a long frame took a short frame's step. Now each frame takes its share of a 60 fps frame: the same steps as
@@ -8099,6 +8177,12 @@ async function selfTest() {
     }
     catch (e) {
         check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        cameraSmoothnessChecks(check);
+    }
+    catch (e) {
+        check('camera smoothness checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         accessoryChecks(check);

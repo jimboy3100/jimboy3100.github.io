@@ -1063,6 +1063,7 @@ interface LmConnection {
     resetTargetPosition(): void;
     setTargetPosition(t: number, e: number): void;
     setZoom(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; }): void;
+    _lmWheelSteps(t: Event & { wheelDelta?: number | undefined; detail?: number | undefined; deltaMode?: number | undefined; deltaY?: number | undefined; }): number;
     /* LMexpress/engine/core/world/world-session.ts */
     _colorByRawMap?: Map<unknown, unknown> | undefined;
     _colorByRawNick?: Map<unknown, unknown> | undefined;
