@@ -509,7 +509,7 @@
     L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
     /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (always on, also without a tag; no socket or timer off agar.io) */
     L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
-    /* Agarbot.ovh team: Agarbot.ovh players on the same agar.io server as teammates (no socket or timer while its option is off) */
+    /* Agarbot.ovh team: Agarbot.ovh players on the same agar.io server as teammates (always on; no socket or timer off agar.io) */
     L.load('ovh', 'https://www.legendmod.ml/LMexpress/modules/ovh.js?v=' + v());
     /* where AgarTool and Agarbot.ovh players are on our map (their connections can be mirrored): used by the two above, nothing on its own */
     L.load('teamFrames', 'https://www.legendmod.ml/LMexpress/modules/team-frames.js?v=' + v());

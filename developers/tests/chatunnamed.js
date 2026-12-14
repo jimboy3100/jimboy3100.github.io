@@ -6254,7 +6254,7 @@ function teamFramesCtx(lm) {
 }
 /* Agarbot.ovh team (LMexpress/modules/ovh.js, the real file with team-frames.js on a fake socket and timers):
  * the room is the game server's address, our place goes out, its players become teammates (not one a relay
- * teammate already shows), chat both ways without our own echo, another server is a new session, off closes */
+ * teammate already shows), chat both ways without our own echo, another server is a new session, leaving agar.io closes */
 {
     const sent = [];
     const socks = [];
@@ -6283,11 +6283,10 @@ function teamFramesCtx(lm) {
         displayChatMessage(_t, _c, id, msg) { shown.push([id, msg]); },
         isChatUserMuted: () => false, isChatNickMuted: () => false
     };
-    const settings = { ovhTeam: true };
     const ctx = {
         Object, Math, JSON, Date, Number, String, Array, Map, Set, console,
         setTimeout: () => 1, clearTimeout() { }, setInterval: (f) => { ticks.push(f); return 1; }, clearInterval() { },
-        WebSocket: FakeWs, defaultmapsettings: settings, legendmod: lm, ogario: lm, application: app,
+        WebSocket: FakeWs, defaultmapsettings: {}, legendmod: lm, ogario: lm, application: app,
         lmMyPosition: () => ({ x: 100, y: -200, mass: 400 }),
         minimapCell: function (id, nick) { this.id = id; this.nick = nick; this.alive = false; this.x = 0; this.y = 0; this.mass = 0; },
         document: { getElementById: (id) => ({ value: id === 'nick' ? 'Me' : '' }), documentElement: { dataset: {} } }
@@ -6331,9 +6330,71 @@ function teamFramesCtx(lm) {
     lm['ws'] = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/5-6-7-8';
     O._test.tick();
     const newSession = socks.length === before + 1 && socks[before - 1].closed === 1 && !app.teamPlayers.some((p) => String(p.id).indexOf('ovh:') === 0);
-    settings.ovhTeam = false;
+    /* leaving agar.io (a non-agar.io game: no integrity) ends it */
+    lm['integrity'] = false;
+    lm['ws'] = 'wss://eu.expanding.land:443';
     O._test.tick();
-    check('Agarbot.ovh: another game server is a new session (the old players go); off closes the socket', newSession && ws().closed === 1 && !O.status().ready, JSON.stringify({ socks: socks.length, status: O.status() }));
+    check('Agarbot.ovh: another game server is a new session (the old players go); leaving agar.io closes the socket', newSession && ws().closed === 1 && !O.status().ready, JSON.stringify({ socks: socks.length, status: O.status() }));
+}
+{
+    /* Agarbot.ovh team is always on, with no setting (owner 2026-12-14, as AgarTool): on agar.io it joins; off
+     * agar.io there is no socket and no timer. The page's signals (connectionReady, spawn) look again, deferred
+     * (the game's own work never waits for it); an old saved ovhTeam switch is ignored. */
+    const oSocks = [];
+    class OWs {
+        constructor(url) {
+            this.readyState = 0;
+            this.closed = 0;
+            this.url = '';
+            this.onopen = null;
+            this.onmessage = null;
+            this.onclose = null;
+            this.onerror = null;
+            this.url = url;
+            oSocks.push(this);
+        }
+        send() { }
+        close() { this.closed++; }
+    }
+    const later = [];
+    const listeners = {};
+    let intervals = 0, cleared = 0;
+    const oCtx = {
+        Object, Math, JSON, Date, Number, String, Array, Map, Set, console,
+        /* only the deferred looks (0 ms) are kept: the 10 s ready watchdog and the retries are not this check's */
+        setTimeout: (fn, ms) => { if (!ms)
+            later.push(fn); return 1; }, clearTimeout() { },
+        setInterval: () => { intervals++; return 7; }, clearInterval: () => { cleared++; },
+        WebSocket: OWs, defaultmapsettings: { ovhTeam: false }, legendmod: { integrity: false, ws: 'wss://eu.expanding.land:443' },
+        ogario: { play: false }, application: { teamPlayers: [] },
+        LMEvents: { on: (n, f) => { (listeners[n] = listeners[n] || []).push(f); } },
+        document: { getElementById: () => null, documentElement: { dataset: {} } }
+    };
+    oCtx['window'] = oCtx;
+    vm.createContext(oCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ovh.js'), 'utf8'), oCtx);
+    const oO = oCtx['LMOvh'];
+    const flush = () => { while (later.length)
+        later.shift()(); };
+    const offAtLoad = oSocks.length === 0 && intervals === 0 && !oO.status().on;
+    const hooked = !!(listeners['connectionReady'] && listeners['spawn'] && !listeners['settingsChange']);
+    /* agar.io (an old saved ovhTeam: false does not matter): joins, deferred */
+    Object.assign(oCtx['legendmod'], { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' });
+    for (const f of listeners['connectionReady'] || [])
+        f({});
+    const deferred = oSocks.length === 0 && later.length === 1;
+    flush();
+    const joined = oSocks.length === 1 && oSocks[0].url.indexOf('wss://minimap.agarbot.ovh:2096/') === 0 && intervals === 1 && oO.status().on;
+    Object.assign(oCtx['legendmod'], { integrity: false, ws: 'wss://eu.expanding.land:443' });
+    for (const f of listeners['connectionReady'] || [])
+        f({});
+    flush();
+    const offAgar = oSocks[0].closed === 1 && cleared === 1 && !oO.status().on;
+    for (const f of listeners['spawn'] || [])
+        f({});
+    flush();
+    const staysOff = oSocks.length === 1 && intervals === 1;
+    check('Agarbot.ovh always on: off agar.io -> no socket or timer; agar.io -> joins (deferred); leaving agar.io -> socket and timer end; an old saved ovhTeam changes nothing', offAtLoad && hooked && deferred && joined && offAgar && staysOff, JSON.stringify({ offAtLoad, hooked, deferred, joined, offAgar, staysOff, socks: oSocks.length, intervals, cleared }));
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

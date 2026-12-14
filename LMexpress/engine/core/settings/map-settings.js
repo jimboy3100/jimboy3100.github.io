@@ -305,7 +305,6 @@ var defaultmapsettings = {
     notificationCentre: false, /* bell + list of the last toasts (LMexpress/modules/notifications.js) */
     x16Sound: false, /* sound when the own cells reach 16 pieces */
     non16Sound: false, /* sound when they merge back below 16 */
-    ovhTeam: false, /* Agarbot.ovh players on my server as teammates: team list, minimap, chat (LMexpress/modules/ovh.js) */
     /* Settings > Sounds volumes, 0..1: the sound's own volume x master; 1 = unchanged */
     volMaster: 1,
     volChat: 1, /* chat message sound */
@@ -619,7 +618,6 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     notificationCentre: { owner: 'notifications (modules/notifications)', consumers: ['notifications'] },
     x16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     non16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
-    ovhTeam: { owner: 'ovh (modules/ovh)', consumers: ['ovh'] },
     volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['musicfx', 'notifications', 'utils/dyinglight', 'video-skins'] },
     volChat: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
     volCommands: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
@@ -805,6 +803,12 @@ function lmFoldLegacySettings(s, undo) {
      * "AgarTool team" (agarToolTeam) is dropped quietly from a stored, imported or profile set */
     if (has('agarToolTeam')) {
         delete s['agarToolTeam'];
+        changed = true;
+    }
+    /* Agarbot.ovh team is always on too (on agar.io, modules/ovh.js): its old switch "Agarbot.ovh team"
+     * (ovhTeam) is dropped quietly the same way */
+    if (has('ovhTeam')) {
+        delete s['ovhTeam'];
         changed = true;
     }
     if (lmFoldHiDpiOn(s, undo))

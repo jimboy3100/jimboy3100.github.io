@@ -1,5 +1,5 @@
 // @ts-check
-/* Agarbot.ovh team (Settings > Chat > "Agarbot.ovh team", off by default): Legend Mod also joins
+/* Agarbot.ovh team (always on, no setting: owner 2026-12-14): on agar.io, Legend Mod also joins
  * Agarbot.ovh's minimap server (wss://minimap.agarbot.ovh:2096), so players of the Agarbot.ovh
  * extension (and other mods on it) on the same agar.io server are Legend Mod teammates: in the team
  * list, on the minimap, and in the chat both ways. The Legend Mod / Delta relay and AgarTool
@@ -22,7 +22,8 @@
  * While the Agarbot.ovh extension is installed in this browser (html[data-agarbot-extension-version])
  * it sends our place itself: we only listen then.
  *
- * No socket, listener or timer while the option is off or the game is not on agar.io. */
+ * No socket or timer while the game is not on agar.io; then only the page's own signals (a new
+ * game connection, a spawn) look again. Nothing of the game (input, spawn, world) waits for this module. */
 (/** @param {Window} root */ function (root: Window) {
     'use strict';
     if (root.LMOvh) return;
@@ -55,7 +56,8 @@
     function app() { return root.application || null; }
     function game() { return root.legendmod || null; }
     function frames() { return root.LMTeamFrames || null; }
-    function enabled() { return !!(root.defaultmapsettings && root.defaultmapsettings.ovhTeam); }
+    /* on (no setting): on agar.io, where room() is the game server's address (the AgarTool rule) */
+    function enabled() { return !!room(); }
     /* the room: the game server's address (agar.io only: LM.integrity), its :443 / :80 left out as the
      * extension writes it */
     function room(): string {
@@ -338,9 +340,9 @@
     }
 
     /* ---------- lifecycle ---------- */
+    /* off agar.io: no socket and no timer (sync starts it again) */
     function tick() {
         if (!enabled()) { stop(); return; }
-        if (!room()) { if (S.ws || S.retry) close(); return; }
         if (!S.ws && !S.retry) { connect(); return; }
         var now = Date.now();
         syncRoom();
@@ -390,8 +392,13 @@
         _test: { state: S, room: room, onMessage: onMessage, syncTeam: syncTeam, tick: tick }
     };
 
+    /* Looks again when the game server may have changed: a new game connection (connectionReady: also a
+     * reconnect to the same server) and a spawn. Deferred: the game's own work never waits for this; while
+     * on, the tick follows them anyway. */
+    var later = function () { setTimeout(sync, 0); };
     if (root.LMEvents && typeof root.LMEvents.on === 'function') {
-        root.LMEvents.on('settingsChange', function (d) { if (d && d.key === 'ovhTeam') setTimeout(sync, 0); });
+        root.LMEvents.on('connectionReady', later);
+        root.LMEvents.on('spawn', later);
     }
     sync();
 })(typeof window !== 'undefined' ? window : /** @type {Window} */ ((/** @type {unknown} */ (((this)) as unknown)) as Window)); /* this: the global object outside a page (tests), standing in for window */

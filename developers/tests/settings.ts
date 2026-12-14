@@ -660,6 +660,10 @@ check('fold: old saved "true" / "false" strings: "true" turns the virus sound on
 check('AgarTool team is always on (owner 2026-12-14): no agarToolTeam setting; an old saved or imported switch (on or off) is dropped quietly',
     !Object.prototype.hasOwnProperty.call(D, 'agarToolTeam') && J(lfold({ agarToolTeam: true, showMass: true })) === J({ showMass: true }) && J(lfold({ agarToolTeam: 'false' })) === J({}) &&
     vm.runInContext('lmFoldLegacySettings({ agarToolTeam: false })', ctx) === true);
+check('Agarbot.ovh team is always on (owner 2026-12-14): no ovhTeam setting or schema entry; an old saved, imported or profile switch (on or off) is dropped quietly',
+    !Object.prototype.hasOwnProperty.call(D, 'ovhTeam') && !Object.prototype.hasOwnProperty.call(SCH, 'ovhTeam') &&
+    J(lfold({ ovhTeam: true, showMass: true })) === J({ showMass: true }) && J(lfold({ ovhTeam: 'false' })) === J({}) &&
+    vm.runInContext('lmFoldLegacySettings({ ovhTeam: false })', ctx) === true);
 check('fold: both off keep the virus sound as it was, the old keys go', J(lfold({ virusSound: false, virusPopSound: false, virusEatSound: false })) === J({ virusSound: false }) && J(lfold({ virusSound: true, virusPopSound: false })) === J({ virusSound: true }));
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
 app.loadSettings();
