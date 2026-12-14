@@ -17,9 +17,12 @@ function check(name: string, ok: boolean, detail?: unknown): void {
 const J = (v: unknown): string => JSON.stringify(v);
 
 interface Answer { status: number; body: Record<string, unknown> }
-interface CareerStore { handle(req: { method: string; path: string; query: URLSearchParams; headers: Record<string, string>; body: string; ip: string }): Answer; expire(): { batches: number } }
+interface CareerStore { handle(req: { method: string; path: string; query: URLSearchParams; headers: Record<string, string>; body: string; ip: string }): Answer; expire(): { batches: number }; archive(): { archived: number } }
 interface CareerModule {
-    createCareer(db: unknown, o: { gateKey: string; salt: string; now?: () => number; awardsKept?: number }): CareerStore;
+    createCareer(db: unknown, o: { gateKey: string; salt: string; now?: () => number; awardsKept?: number; premiumOf?: (account: string) => boolean }): CareerStore;
+    titleFor(season: string, category: string, rank: number, value: number): string;
+    seasonEnd(season: string): number;
+    competitionRanks(values: readonly number[]): number[];
     monthLength(y: number, m: number): number;
     realDate(y: number, d: string): boolean;
     streaks(days: readonly number[], today: number): { current: number; best: number };
@@ -138,7 +141,7 @@ function careerChecks(): void {
     check('LL-RANK only published profiles are ranked (none before opt-in; a private account is never listed); A and C tie at 15 with rank 1, B is 3 (competition ranks), B\'s own rank is answered beyond the first page; the values are labelled reported, never verified; an opaque id, never the account',
         J(privateOnly['rows']) === J([]) && noNick === 400 && xss['nick'] === 'img src=xCee' &&
         rows.length === 2 && rows.every(r => r.rank === 1 && r.value === 15) && J(page2.map(r => [r.rank, r.nick, r.value])) === J([[3, 'Bee', 5]]) &&
-        J(r1['own']) === J({ public: true, value: 5, rank: 3 }) && r1['reported'] === true && r1['verified'] === false && r1['total'] === 3 &&
+        J(r1['own']) === J({ public: true, ranked: true, value: 5, rank: 3 }) && r1['reported'] === true && r1['verified'] === false && r1['total'] === 3 &&
         rows.every(r => /^[A-Za-z0-9_-]{12}$/.test(r.id)) && !J(r1).includes('google') && !J(r1).includes('agario:u'), [privateOnly, rows, page2, r1['own']]);
     const peakRank = call('GET', '/career/v1/rankings?metric=peak&period=month&mode=ffa', null).body['rows'] as Array<{ nick: string; value: number }>;
     const elWrong = call('GET', '/career/v1/rankings?ns=el&metric=trophies', null).status;
@@ -179,6 +182,175 @@ function careerChecks(): void {
         (exp2['awards'] as unknown[]).length === 5 && (exp2['days'] as unknown[]).length === 3 && J(again2.body['awards']) === J({ added: 0, duplicate: 5 }) &&
         J(smallMe.month) === J({ trophies: 45, trials: 15, days: 3 }) && smallMe.collection.filter(s => s.complete).map(s => s.day).join() === '2,3,4',
         [(exp2['awards'] as unknown[]).length, again2.body, smallMe.month]);
+}
+
+/* 1b. LL-04 passport and comparison, LL-05 championships, LL-06 mutual friends, LL-07 the Premium hook, on a store
+ *     of their own (January 2028: six accounts with full Daily Challenges days) */
+function passportChecks(): void {
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const mod = require(path.join(root, 'server', 'lm-server', 'career.js')) as CareerModule;
+
+    /* a version 1 database (before the passport choices) is migrated in place; its published profile stays ranked */
+    const old = new DatabaseSync(':memory:');
+    old.exec("CREATE TABLE career_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL); INSERT INTO career_meta VALUES ('schema', 1);" +
+        "CREATE TABLE career_profiles (acct TEXT PRIMARY KEY, public_id TEXT NOT NULL UNIQUE, public INTEGER NOT NULL DEFAULT 0, nick TEXT NOT NULL DEFAULT '', created INTEGER NOT NULL, updated INTEGER NOT NULL);" +
+        "INSERT INTO career_profiles VALUES ('x', 'abcdefghijkl', 1, 'Old', 1, 1);");
+    mod.createCareer(old, { gateKey: 'g', salt: 's' });
+    const cols = (old.prepare('PRAGMA table_info(career_profiles)').all() as Array<{ name: string }>).map(c => c.name);
+    const oldRow = old.prepare('SELECT ranked, friends, hide FROM career_profiles').get() as { ranked: number; friends: number; hide: number };
+    const schema = (old.prepare("SELECT value FROM career_meta WHERE name = 'schema'").get() as { value: number }).value;
+    check('LL-MIGRATE a version 1 career.db gains the passport columns in place (schema 2); a profile published before stays ranked, friends off, nothing hidden',
+        ['ranked', 'friends', 'hide'].every(c => cols.indexOf(c) >= 0) && schema === 2 && J(oldRow) === J({ ranked: 1, friends: 0, hide: 0 }), [cols, oldRow, schema]);
+
+    let clock = Date.UTC(2028, 0, 20, 12);
+    const store = mod.createCareer(new DatabaseSync(':memory:'), {
+        gateKey: 'g', salt: 's4', now: () => clock,
+        premiumOf: (a) => { if (a === 'google:boom') throw new Error('entitlement lookup failed'); return a === 'google:p1'; }
+    });
+    let ip = 0, seq = 0;
+    const call = (method: string, route: string, account: string | null, body: unknown = null): Answer => {
+        const u = new URL(route, 'http://x');
+        const headers: Record<string, string> = { 'x-lm-career-gate': 'g' };
+        if (account) headers['x-lm-career-account'] = account;
+        return store.handle({ method, path: u.pathname, query: u.searchParams, headers, body: body === null ? '' : J(body), ip: '203.0.113.' + (++ip % 200) });
+    };
+    const P = ['google:p1', 'google:p2', 'google:p3', 'google:p4', 'google:p5', 'google:p6'] as const;
+    const [P1, P2, P3, P4, P5, P6] = P;
+    /* n full January days (1..n), 12 days a batch */
+    const days = (acct: string, n: number, from = 1): void => {
+        const aw: unknown[][] = [];
+        for (let d = from; d < from + n; d++) for (let s = 1; s <= 5; s++) aw.push([2028, '01-' + String(d).padStart(2, '0'), s, 1, clock - 1000]);
+        for (let i = 0; i < aw.length; i += 60) call('POST', '/career/v1/sync', acct, { v: 1, ns: 'agario', batch: 'pass' + String(++seq).padStart(8, '0'), scope: 'agario:' + acct.slice(7), awards: aw.slice(i, i + 60) });
+        clock += 1000;
+    };
+    days(P1, 14); days(P2, 14); days(P3, 8); days(P4, 4); days(P5, 20); days(P6, 15);
+    call('POST', '/career/v1/sync', P1, { v: 1, ns: 'agario', batch: 'passlife0001', lives: [['L' + (clock - 5000) + '-1', clock - 5000, 600000, 9000, 'ffa', 'manual']] });
+    call('POST', '/career/v1/profile', P1, { public: true, nick: 'Alpha', hide: ['records'] });
+    call('POST', '/career/v1/profile', P2, { public: true, nick: 'Beta' });
+    call('POST', '/career/v1/profile', P3, { public: true, nick: 'Gamma' });
+    call('POST', '/career/v1/profile', P4, { public: true, nick: 'Del%ta' });
+    call('POST', '/career/v1/profile', P5, { public: false, nick: 'Hidden', friends: true });
+    const zeta = call('POST', '/career/v1/profile', P6, { public: true, nick: 'Zeta', ranked: false }).body;
+    const idOf = (a: string): string => String(((call('GET', '/career/v1/me', a).body['profile']) as { id: string | null }).id);
+    const [id1, , id3, id4, id5] = P.map(idOf) as [string, string, string, string, string, string];
+
+    /* LL-04 passport */
+    const q = '&period=month&key=2028-01&mode=ffa';
+    const pass1 = call('GET', '/career/v1/passport?id=' + id1 + q, null);
+    const p1 = pass1.body as { access: string; hidden: string[]; records: unknown; challenges: { period: Dc } | null; history: Array<{ month: string; trophies: number | null }>; rank: number | null; titles: unknown[] };
+    const pass3 = call('GET', '/career/v1/passport?id=' + id3 + q, null).body as { records: { period: unknown; all: unknown } };
+    const priv = call('GET', '/career/v1/passport?id=' + id5 + q, null).status, unknown = call('GET', '/career/v1/passport?id=AAAAAAAAAAAA' + q, null).status;
+    const bad = call('GET', '/career/v1/passport?id=x' + q, null).status;
+    const selfP1 = call('GET', '/career/v1/passport?id=' + id1 + q, P1).body as { access: string; records: { period: { peak: number } | null }; shared: Record<string, boolean> };
+    check('LL-PASSPORT a published passport opens by its opaque id without a login: a hidden category is null and listed (records), the month\'s challenges, 12 months of history (a month without a record is null, not 0), the trophy rank; a player without lives shows records as unavailable (null); a private, unknown or malformed id is the same 404; no account, provider or scope id in it; the owner sees everything and which categories are shared',
+        pass1.status === 200 && p1.access === 'public' && J(p1.hidden) === J(['records']) && p1.records === null && J(p1.challenges && p1.challenges.period) === J({ trophies: 210, trials: 70, days: 14 }) &&
+        p1.history.length === 12 && (p1.history[11] as { month: string; trophies: number | null }).month === '2028-01' && (p1.history[11] as { trophies: number | null }).trophies === 210 && (p1.history[0] as { trophies: number | null }).trophies === null &&
+        p1.rank === 1 && J(pass3.records) === J({ period: null, all: null }) && priv === 404 && unknown === 404 && bad === 404 &&
+        !/google|agario:|acct|"ip"/.test(J(pass1.body)) && selfP1.access === 'self' && !!selfP1.records.period && selfP1.records.period.peak === 9000 && selfP1.shared['records'] === false && selfP1.shared['challenges'] === true,
+        [pass1.status, p1.hidden, p1.challenges, p1.rank, pass3.records, priv, unknown, bad, selfP1]);
+
+    const cmp = call('GET', '/career/v1/compare?id=' + id1 + q, P3);
+    const cb = cmp.body as { me: { access: string; key: string; mode: string; shared: Record<string, boolean>; challenges: { period: Dc } }; them: { access: string; key: string; mode: string; records: unknown; challenges: { period: Dc } } };
+    check('LL-COMPARE compare answers the asker\'s own values (marked self, with what is shared) next to the other\'s, for the same month and mode; the other\'s hidden records stay null; a login is needed; a private passport is 404',
+        cmp.status === 200 && cb.me.access === 'self' && cb.them.access === 'public' && cb.me.key === '2028-01' && cb.them.key === '2028-01' && cb.me.mode === 'ffa' && cb.them.mode === 'ffa' &&
+        cb.me.shared['records'] === true && cb.them.records === null && cb.me.challenges.period.trophies === 120 && cb.them.challenges.period.trophies === 210 &&
+        call('GET', '/career/v1/compare?id=' + id1 + q, null).status === 401 && call('GET', '/career/v1/compare?id=' + id5 + q, P3).status === 404, [cmp.status, cb]);
+
+    const names = (r: Answer): string[] => ((r.body['rows'] || []) as Array<{ nick: string }>).map(x => x.nick);
+    check('LL-SEARCH search finds published passports by the start of the nickname only (a login is needed; a private profile is never found; % and _ are literal)',
+        call('GET', '/career/v1/search?q=al', null).status === 401 && J(names(call('GET', '/career/v1/search?q=al', P2))) === J(['Alpha']) &&
+        J(names(call('GET', '/career/v1/search?q=Del%25', P2))) === J(['Del%ta']) && J(names(call('GET', '/career/v1/search?q=%25a', P2))) === J([]) &&
+        J(names(call('GET', '/career/v1/search?q=Hi', P2))) === J([]) && call('GET', '/career/v1/search?q=a', P2).status === 400);
+
+    const rank = call('GET', '/career/v1/rankings?metric=trophies&period=month&key=2028-01', P6).body;
+    check('LL-RANKED a published passport that opted out of the rankings (Zeta, 225 trophies) is not ranked and has no own rank, while its passport stays public; ties keep competition ranks',
+        J((rank['rows'] as Array<{ rank: number; nick: string }>).map(r => [r.rank, r.nick])) === J([[1, 'Alpha'], [1, 'Beta'], [3, 'Gamma'], [4, 'Del%ta']]) &&
+        J(rank['own']) === J({ public: true, ranked: false, value: 225, rank: null }) && zeta['ranked'] === false &&
+        call('GET', '/career/v1/passport?id=' + String(zeta['id']) + q, null).status === 200, [rank['rows'], rank['own'], zeta]);
+
+    /* LL-05 championships */
+    clock = Date.UTC(2028, 1, 1, 12);                  /* February 1, 12:00: January ended, the grace day runs */
+    const early = store.archive().archived;
+    clock = Date.UTC(2028, 1, 2, 0, 0, 1);
+    const first = store.archive().archived, again = store.archive().archived;
+    const res = (cat: string, who: string | null = null): Answer => call('GET', '/career/v1/seasons?season=m2028-01&category=' + cat, who);
+    const tro = res('trophies', P4).body, dys = res('days').body;
+    const list = call('GET', '/career/v1/seasons', null).body['seasons'] as Array<{ season: string; category: string; entrants: number }>;
+    days(P4, 1, 15);                                     /* a late January award after the archive */
+    const late = res('trophies').body;
+    const p4Titles = (call('GET', '/career/v1/me', P4).body['titles']) as Array<{ season: string; title: string; rank: number }>;
+    const p1Titles = (call('GET', '/career/v1/passport?id=' + id1 + q, null).body['titles']) as Array<{ title: string }>;
+    const rowsOf = (b: Record<string, unknown>): unknown[] => (b['rows'] as Array<{ rank: number; nick: string | null; value: number; title: string }>).map(r => [r.rank, r.nick, r.value, r.title]);
+    check('LL-SEASON January is archived once, a grace day after its UTC end (not before): the ranked published profiles only (the private 300 and the unranked 225 are not entrants), competition ranks with ties sharing gold, the titles of TITLE_RULES (Golden Legend, Silver, Bronze); complete days archived without titles; a second run and a late award change nothing; the titles show in /me and the passport',
+        early === 0 && first === 2 && again === 0 && list.length === 2 && list.every(s => s.season === 'm2028-01' && s.entrants === 4) &&
+        J(rowsOf(tro)) === J([[1, 'Alpha', 210, 'golden'], [1, 'Beta', 210, 'golden'], [3, 'Gamma', 120, 'silver'], [4, 'Del%ta', 60, 'bronze']]) &&
+        J(rowsOf(dys)) === J([[1, 'Alpha', 14, ''], [1, 'Beta', 14, ''], [3, 'Gamma', 8, ''], [4, 'Del%ta', 4, '']]) &&
+        J(tro['own']) === J({ rank: 4, value: 60, title: 'bronze' }) && tro['verified'] === false && J(rowsOf(late)) === J(rowsOf(tro)) &&
+        p4Titles.length === 1 && (p4Titles[0] as { season: string }).season === 'm2028-01' && (p4Titles[0] as { title: string }).title === 'bronze' && J(p1Titles.map(t => t.title)) === J(['golden']) &&
+        call('GET', '/career/v1/seasons?season=m2028-02&category=trophies', null).status === 404 && call('GET', '/career/v1/seasons?season=x&category=trophies', null).status === 400,
+        [early, first, again, list, rowsOf(tro), rowsOf(dys), tro['own'], p4Titles, p1Titles]);
+    check('LL-TITLES the title rules are deterministic: a month\'s first place needs 150 trophies for Golden Legend (149 is Silver), a year\'s first 1500 for Hall of Fame, the first ten 1000 for Grandmaster; complete days earn no title; competition ranks share equal values; a season ends at its UTC boundary',
+        mod.titleFor('m2028-01', 'trophies', 1, 149) === 'silver' && mod.titleFor('m2028-01', 'trophies', 1, 150) === 'golden' && mod.titleFor('m2028-01', 'trophies', 11, 400) === '' &&
+        mod.titleFor('y2028', 'trophies', 1, 1500) === 'hall' && mod.titleFor('y2028', 'trophies', 1, 1499) === 'grandmaster' && mod.titleFor('y2028', 'trophies', 10, 1000) === 'grandmaster' &&
+        mod.titleFor('y2028', 'trophies', 11, 3000) === '' && mod.titleFor('m2028-01', 'days', 1, 31) === '' &&
+        J(mod.competitionRanks([5, 5, 3, 3, 1])) === J([1, 1, 3, 3, 5]) && mod.seasonEnd('m2028-12') === Date.UTC(2029, 0, 1) && mod.seasonEnd('y2028') === Date.UTC(2029, 0, 1) && isNaN(mod.seasonEnd('all')));
+
+    /* hiding titles, and withdrawing after the archive */
+    call('POST', '/career/v1/profile', P1, { public: true, nick: 'Alpha', hide: ['records', 'titles'] });
+    call('POST', '/career/v1/profile', P3, { public: false, nick: 'Gamma' });
+    const hidT = call('GET', '/career/v1/passport?id=' + id1 + q, null).body['titles'];
+    const afterW = rowsOf(res('trophies').body);
+    check('LL-SEASON-PRIVACY hidden titles are null in the passport; a player who withdrew after the archive keeps the place but its name and id are no longer shown',
+        hidT === null && J(afterW) === J([[1, 'Alpha', 210, 'golden'], [1, 'Beta', 210, 'golden'], [3, null, 120, 'silver'], [4, 'Del%ta', 60, 'bronze']]), [hidT, afterW]);
+
+    /* LL-06 mutual friends */
+    const fr = (who: string, op: string, id: string): Answer => call('POST', '/career/v1/friends', who, { op, id });
+    const off = fr(P3, 'add', id5).status;
+    call('POST', '/career/v1/profile', P3, { public: false, nick: 'Gamma', friends: true });
+    const pending = fr(P3, 'add', id5).body['state'];
+    const inc = call('GET', '/career/v1/friends', P5).body as { incoming: Array<{ nick: string }>; friends: unknown[] };
+    const beforeMutual = call('GET', '/career/v1/compare?id=' + id5 + q, P3).status;
+    const mutualState = fr(P5, 'add', id3).body['state'];
+    const asFriend = call('GET', '/career/v1/compare?id=' + id5 + q, P3).body as { them: { access: string; challenges: { period: Dc } | null } };
+    const anonFriend = call('GET', '/career/v1/passport?id=' + id5 + q, null).status;
+    call('POST', '/career/v1/profile', P5, { public: false, nick: 'Hidden', friends: true, hide: ['challenges'] });
+    const hidden = (call('GET', '/career/v1/compare?id=' + id5 + q, P3).body as { them: { challenges: unknown } }).them.challenges;
+    call('POST', '/career/v1/profile', P5, { public: false, nick: 'Hidden', friends: false });
+    const optedOut = call('GET', '/career/v1/compare?id=' + id5 + q, P3).status;
+    const listOut = (call('GET', '/career/v1/friends', P3).body['friends'] as Array<{ nick: string | null; active: boolean }>);
+    call('POST', '/career/v1/profile', P5, { public: false, nick: 'Hidden', friends: true });
+    const back = call('GET', '/career/v1/compare?id=' + id5 + q, P3).status;
+    fr(P5, 'remove', id3);
+    const removed = call('GET', '/career/v1/compare?id=' + id5 + q, P3).status;
+    check('LL-FRIENDS a friendship needs both to add each other and both to allow it (off: 409): pending first, then a friend may compare a private passport (no one else may); a hidden category stays hidden from friends; opting out or removing ends the sharing at once (the opted-out friend\'s name is no longer shown)',
+        off === 409 && pending === 'pending' && J(inc.incoming.map(x => x.nick)) === J(['Gamma']) && beforeMutual === 404 && mutualState === 'friends' &&
+        asFriend.them.access === 'friend' && !!asFriend.them.challenges && asFriend.them.challenges.period.trophies === 300 && anonFriend === 404 &&
+        hidden === null && optedOut === 404 && J(listOut) === J([{ id: id5, nick: null, active: false }]) && back === 200 && removed === 404,
+        [off, pending, inc, beforeMutual, mutualState, asFriend.them, anonFriend, hidden, optedOut, listOut, back, removed]);
+
+    call('POST', '/career/v1/profile', P1, { public: true, nick: 'Alpha', friends: true });
+    call('POST', '/career/v1/profile', P4, { public: true, nick: 'Del%ta', friends: true });
+    const blocked = fr(P1, 'block', id4).body['state'];
+    const silent = fr(P4, 'add', id1).body['state'];
+    const p1Inc = (call('GET', '/career/v1/friends', P1).body['incoming'] as unknown[]).length;
+    check('LL-BLOCK a block drops their request and refuses the next ones without telling (pending); it never shows in the blocker\'s requests',
+        blocked === 'blocked' && silent === 'pending' && p1Inc === 0, [blocked, silent, p1Inc]);
+
+    /* deletion: friendships both ways and the archived places go; the other places stay as archived */
+    fr(P3, 'add', id5); fr(P5, 'add', id3);
+    call('POST', '/career/v1/delete', P5);
+    call('POST', '/career/v1/delete', P4);
+    const p3List = call('GET', '/career/v1/friends', P3).body as { friends: unknown[]; outgoing: unknown[] };
+    const afterDel = rowsOf(res('trophies').body);
+    check('LL-DELETE deleting an account removes its friendships both ways and its archived places; the others keep their archived ranks',
+        p3List.friends.length === 0 && p3List.outgoing.length === 0 && J(afterDel) === J([[1, 'Alpha', 210, 'golden'], [1, 'Beta', 210, 'golden'], [3, null, 120, 'silver']]), [p3List, afterDel]);
+
+    /* LL-07: the Premium hook only tells /me; nothing ranks or archives by it */
+    const prem = (a: string): unknown => (call('GET', '/career/v1/me', a).body['premium'] as { verified: boolean }).verified;
+    const rk = call('GET', '/career/v1/rankings?metric=trophies&period=month&key=2028-01', P1).body;
+    check('LL-PREMIUM the verified entitlement hook marks only /me (premium.verified; a failing check is false); Alpha (Premium) and Beta (free) tie with the same rank and the same Golden Legend title; no ranking or season answer carries Premium',
+        prem(P1) === true && prem(P2) === false && prem('google:boom') === false && !J(rk).includes('premium') && !J(res('trophies').body).includes('premium') &&
+        J((rk['rows'] as Array<{ rank: number }>).slice(0, 2).map(r => r.rank)) === J([1, 1]), [prem(P1), prem(P2), rk['rows']]);
 }
 
 /* 2. the client sync over a fake environment whose requests go to a real career store (the proxy is played by
@@ -350,6 +522,7 @@ async function clientChecks(): Promise<void> {
 }
 
 careerChecks();
+passportChecks();
 clientChecks().catch((e: unknown) => { check('client checks ran', false, String(e && (e as Error).stack || e)); }).then(() => {
     console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exitCode = failed ? 1 : 0;

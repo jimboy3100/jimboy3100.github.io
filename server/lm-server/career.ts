@@ -37,6 +37,28 @@
  * independent evidence of skill or of a challenge completion (LL-08).
  * Retention: batch ids 7 days; recent lives LIVES_KEPT; detailed awards AWARDS_KEPT; day rows and
  * aggregates permanent until the owner deletes them (POST /career/v1/delete); export GET /career/v1/export.
+ *
+ * Passport (LL-04): a published profile (public) is a passport other players can open by its opaque id and
+ * find by nickname (published profiles only); its owner hides whole categories (HIDE_BITS: challenges,
+ * records, titles, history) and chooses separately whether it is ranked (ranked) and whether mutual friends
+ * may compare with it while it is not published (friends). A hidden or missing value is null (unavailable),
+ * never 0. A passport carries only the nickname, the opaque id and career values: never an account, a provider
+ * id, an address, a room, a session or monitor data. A passport that may not be seen answers 404, as one that
+ * does not exist. Compare gives the asker's own values (with which of them are shared) next to the other's,
+ * for the same namespace, mode and period.
+ * Friends (LL-06): a friendship is mutual (both added each other's opaque id) and needs both owners' friends
+ * consent; remove or block ends it for the future (block also drops their request and refuses a new one,
+ * answered as pending so a block is never told). No notifications and nothing is polled: the list is read
+ * when its owner opens it. Clans are not part of the career store (no explicit membership exists).
+ * Championships (LL-05): archive() (hourly, from career-service.js, never in a request) archives every ended
+ * month and year once, ARCHIVE_GRACE_MS after its UTC end: the ranked published profiles of each category
+ * (CHAMPIONSHIP_CATEGORIES), competition ranks with the rankings' deterministic order, the first RESULTS_KEPT
+ * and the earned cosmetic titles of TITLE_RULES (Daily Challenges trophies only). Season ids are the period
+ * keys (m2026-12, y2026); a season and category is archived in one transaction and never again, so a title is
+ * never given twice. Titles are cosmetic: no coins, DNA, potions, XP or wallet; nothing is bought.
+ * Premium (LL-07): opts.premiumOf, a verified entitlement check of the host, only tells /me whether the
+ * presentation extras may show; no sync, ranking, archive or title reads it. None exists today (the Legend Mod
+ * licence is a local flag, not a verified entitlement), so it is unset and premium.verified is false.
  */
 
 'use strict';
@@ -80,6 +102,48 @@ export const KINDS = Object.freeze(['manual', 'multibox', 'assisted']);
  * life of manual lives per mode */
 export const METRICS = Object.freeze(['trophies', 'days', 'peak', 'life']);
 export const PERIODS = Object.freeze(['month', 'year', 'all']);
+/* the version of the database layout (career_meta 'schema'); the batch format stays SCHEMA_VERSION */
+export const STORE_VERSION = 2;
+/* LL-04: the passport categories an owner can hide (bits of career_profiles.hide) */
+export const HIDE_BITS: Readonly<Record<string, number>> = Object.freeze({ challenges: 1, records: 2, titles: 4, history: 8 });
+const HISTORY_MONTHS = 12;
+const SEARCH_MAX = 20;
+/* LL-06 */
+export const FRIENDS_MAX = 100;
+const FRIEND_LIST_MAX = 100;
+/* LL-05: the championship categories archived per season, and the cosmetic titles (Decided, reversible: change
+ * these rules; seasons already archived keep their titles) */
+export const CHAMPIONSHIP_CATEGORIES = Object.freeze(['trophies', 'days']);
+export const RESULTS_KEPT = 100;
+export const ARCHIVE_GRACE_MS = DAY;
+const ARCHIVE_PER_RUN = 24;
+export interface TitleRule { title: string; maxRank: number; min: number }
+export const TITLE_RULES: Readonly<{ month: readonly TitleRule[]; year: readonly TitleRule[] }> = Object.freeze({
+  /* of a month's Daily Challenges trophies (at most 465 in a 31-day month) */
+  month: Object.freeze([{ title: 'golden', maxRank: 1, min: 150 }, { title: 'silver', maxRank: 3, min: 100 }, { title: 'bronze', maxRank: 10, min: 50 }]),
+  /* of a year's */
+  year: Object.freeze([{ title: 'hall', maxRank: 1, min: 1500 }, { title: 'grandmaster', maxRank: 10, min: 1000 }])
+});
+/** the title a final place earns in a season of the trophies championship ('' none): the first rule it meets */
+export function titleFor(season: string, category: string, rank: number, value: number): string {
+  if (category !== 'trophies') return '';
+  const rules = season.charAt(0) === 'm' ? TITLE_RULES.month : season.charAt(0) === 'y' ? TITLE_RULES.year : [];
+  for (const r of rules) if (rank <= r.maxRank && value >= r.min) return r.title;
+  return '';
+}
+/** the UTC time a season (m2026-12, y2026) ends; NaN for another key */
+export function seasonEnd(season: string): number {
+  let m = /^m(\d{4})-(0[1-9]|1[0-2])$/.exec(season);
+  if (m) return Date.UTC(Number(m[1]), Number(m[2]), 1);
+  m = /^y(\d{4})$/.exec(season);
+  return m ? Date.UTC(Number(m[1]) + 1, 0, 1) : NaN;
+}
+/** competition ranks of values already in the order to show (value descending): equal values share a rank */
+export function competitionRanks(values: readonly number[]): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < values.length; i++) out.push(i > 0 && values[i] === values[i - 1] ? out[i - 1] as number : i + 1);
+  return out;
+}
 
 export interface CareerRequest {
   method: string;
@@ -99,6 +163,9 @@ export interface CareerOptions {
   log?: (line: string) => void;
   /** the detailed awards kept per account (default AWARDS_KEPT; the tests use a small one) */
   awardsKept?: number;
+  /** LL-07: the host's verified Premium entitlement of a verified account (unset: none exists, never verified);
+   *  read by /me only, never by a ranking, an archive or a sync */
+  premiumOf?: (account: string) => boolean;
 }
 
 export type LifeTuple = [string, number, number, number, string, string];
@@ -261,8 +328,21 @@ export function ensureSchema(db: SqlDb): void {
     CREATE INDEX IF NOT EXISTS career_dc_trophies_idx ON career_dc(period, trophies DESC);
     CREATE INDEX IF NOT EXISTS career_dc_days_idx ON career_dc(period, days DESC);
     CREATE TABLE IF NOT EXISTS career_batches (acct TEXT NOT NULL, batch TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT NOT NULL, PRIMARY KEY (acct, batch));
+    CREATE TABLE IF NOT EXISTS career_friends (acct TEXT NOT NULL, other TEXT NOT NULL, state TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (acct, other));
+    CREATE INDEX IF NOT EXISTS career_friends_other_idx ON career_friends(other, state);
+    CREATE TABLE IF NOT EXISTS career_seasons (season TEXT NOT NULL, category TEXT NOT NULL, archived INTEGER NOT NULL, entrants INTEGER NOT NULL, PRIMARY KEY (season, category));
+    CREATE TABLE IF NOT EXISTS career_results (
+      season TEXT NOT NULL, category TEXT NOT NULL, acct TEXT NOT NULL, rank INTEGER NOT NULL, value INTEGER NOT NULL,
+      reached INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', PRIMARY KEY (season, category, acct)
+    );
+    CREATE INDEX IF NOT EXISTS career_results_acct_idx ON career_results(acct);
   `);
-  db.prepare("INSERT INTO career_meta(name, value) VALUES ('schema', ?) ON CONFLICT(name) DO NOTHING").run(SCHEMA_VERSION);
+  /* version 1 -> 2 (LL-04, LL-06): the passport choices of a profile; existing profiles keep being ranked as before */
+  const cols = (db.prepare('PRAGMA table_info(career_profiles)').all() as Array<{ name: string }>).map(c => String(c.name));
+  if (cols.indexOf('ranked') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN ranked INTEGER NOT NULL DEFAULT 1');
+  if (cols.indexOf('friends') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN friends INTEGER NOT NULL DEFAULT 0');
+  if (cols.indexOf('hide') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN hide INTEGER NOT NULL DEFAULT 0');
+  db.prepare("INSERT INTO career_meta(name, value) VALUES ('schema', ?) ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)").run(STORE_VERSION);
 }
 
 function inTransaction<T>(db: SqlDb, fn: () => T): T {
@@ -284,6 +364,13 @@ function sameKey(given: string, key: string): boolean {
 interface StatRow { lives: number; ms_total: number; peak: number; longest: number }
 interface DcRow { trophies: number; trials: number; days: number }
 interface RankRow { public_id: string; nick: string; value: number }
+interface Profile { acct: string; public_id: string; public: number; nick: string; ranked: number; friends: number; hide: number }
+const PROFILE_COLS = 'acct, public_id, public, nick, ranked, friends, hide';
+/** the category names of a hide mask */
+export function hiddenOf(mask: number): string[] {
+  return Object.keys(HIDE_BITS).filter(k => (mask & (HIDE_BITS[k] as number)) !== 0);
+}
+const isPublicId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{12}$/.test(v);
 
 export function createCareer(db: SqlDb, opts: CareerOptions) {
   ensureSchema(db);
@@ -398,14 +485,19 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     });
   }
 
-  function profileOf(acct: string, create: boolean): { public_id: string; public: number; nick: string } | null {
-    let p = db.prepare('SELECT public_id, public, nick FROM career_profiles WHERE acct = ?').get(acct) as { public_id: string; public: number; nick: string } | undefined;
+  function profileOf(acct: string, create: boolean): Profile | null {
+    let p = db.prepare('SELECT ' + PROFILE_COLS + ' FROM career_profiles WHERE acct = ?').get(acct) as Profile | undefined;
     if (!p && create) {
       const t0 = now();
       db.prepare('INSERT INTO career_profiles(acct, public_id, public, nick, created, updated) VALUES (?, ?, 0, \'\', ?, ?)').run(acct, crypto.randomBytes(9).toString('base64url'), t0, t0);
-      p = db.prepare('SELECT public_id, public, nick FROM career_profiles WHERE acct = ?').get(acct) as { public_id: string; public: number; nick: string } | undefined;
+      p = db.prepare('SELECT ' + PROFILE_COLS + ' FROM career_profiles WHERE acct = ?').get(acct) as Profile | undefined;
     }
     return p || null;
+  }
+  /* the profile's choices as its owner sees them */
+  function choicesOf(p: Profile | null): Record<string, unknown> {
+    return p ? { public: !!p.public, nick: p.nick, id: p.public || p.friends ? p.public_id : null, ranked: !!p.ranked, friends: !!p.friends, hide: hiddenOf(Number(p.hide)) }
+      : { public: false, nick: '', id: null, ranked: true, friends: false, hide: [] };
   }
 
   function stats(acct: string, ns: string, period: string): Array<{ mode: string; kind: string } & StatRow> {
@@ -417,7 +509,7 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
   }
 
   /* the own career of a namespace: coverage, the three periods, the month's 31-slot collection and streaks */
-  function me(acct: string, ns: string, monthKey: string): CareerResponse {
+  function me(acct: string, ns: string, monthKey: string, premiumVerified: boolean): CareerResponse {
     const t0 = now(), p = utcParts(t0);
     let year = p.year, month = p.month;
     if (monthKey) {
@@ -429,7 +521,9 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     const cov = coverage(acct, ns), prof = profileOf(acct, false);
     const body: Record<string, unknown> = {
       ns, month: year + '-' + String(month).padStart(2, '0'), reported: true,
-      profile: prof ? { public: !!prof.public, nick: prof.nick, id: prof.public ? prof.public_id : null } : { public: false, nick: '', id: null },
+      profile: choicesOf(prof),
+      titles: titlesOf(acct),
+      premium: { verified: premiumVerified },
       coverage: cov ? { since: cov.since, archivedBefore: cov.pruned_before || null, lives: cov.lives, awards: cov.awards } : null,
       lives: { month: stats(acct, ns, mKey), year: stats(acct, ns, yKey), all: stats(acct, ns, 'all') }
     };
@@ -452,19 +546,259 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     return { status: 200, body };
   }
 
+  /* the profile's choices: public (the passport is published and searchable), nick, and optionally ranked (in the
+   * rankings and the championships while published), friends (mutual friends may compare) and hide (categories) */
   function setProfile(acct: string, raw: string): CareerResponse {
     let j: unknown;
     try { j = JSON.parse(raw || '{}'); } catch (e) { return { status: 400, body: { error: 'not JSON' } }; }
     if (!isRecord(j) || typeof j['public'] !== 'boolean') return { status: 400, body: { error: 'public' } };
+    for (const k of Object.keys(j)) if (['public', 'nick', 'ranked', 'friends', 'hide'].indexOf(k) < 0) return { status: 400, body: { error: 'field ' + k.slice(0, 20) } };
     const nick = j['nick'] === undefined ? '' : cleanNick(j['nick']);
     if (nick === null) return { status: 400, body: { error: 'nick' } };
     if (j['public'] && !nick) return { status: 400, body: { error: 'a public profile needs a nickname' } };
+    if (j['ranked'] !== undefined && typeof j['ranked'] !== 'boolean') return { status: 400, body: { error: 'ranked' } };
+    if (j['friends'] !== undefined && typeof j['friends'] !== 'boolean') return { status: 400, body: { error: 'friends' } };
+    let hide: number | null = null;
+    if (j['hide'] !== undefined) {
+      const h = j['hide'];
+      if (!Array.isArray(h) || h.length > 8) return { status: 400, body: { error: 'hide' } };
+      hide = 0;
+      for (const c of h as unknown[]) { if (typeof c !== 'string' || !(c in HIDE_BITS)) return { status: 400, body: { error: 'hide' } }; hide |= HIDE_BITS[c] as number; }
+    }
     return inTransaction(db, () => {
-      profileOf(acct, true);
-      db.prepare('UPDATE career_profiles SET public = ?, nick = ?, updated = ? WHERE acct = ?').run(j['public'] ? 1 : 0, nick, now(), acct);
+      const old = profileOf(acct, true) as Profile;
+      const ranked = typeof j['ranked'] === 'boolean' ? (j['ranked'] ? 1 : 0) : Number(old.ranked);
+      const friends = typeof j['friends'] === 'boolean' ? (j['friends'] ? 1 : 0) : Number(old.friends);
+      db.prepare('UPDATE career_profiles SET public = ?, nick = ?, ranked = ?, friends = ?, hide = ?, updated = ? WHERE acct = ?')
+        .run(j['public'] ? 1 : 0, nick, ranked, friends, hide === null ? Number(old.hide) : hide, now(), acct);
       cache.clear();
-      const p = profileOf(acct, false);
-      return { status: 200, body: { public: !!(p && p.public), nick: p ? p.nick : '', id: p && p.public ? p.public_id : null } };
+      return { status: 200, body: choicesOf(profileOf(acct, false)) };
+    });
+  }
+
+  /* ---------------------------------------------------------------- LL-05 championships */
+  function titlesOf(acct: string): Array<{ season: string; category: string; title: string; rank: number; value: number }> {
+    return (db.prepare("SELECT season, category, title, rank, value FROM career_results WHERE acct = ? AND title != '' ORDER BY season DESC, category LIMIT 200").all(acct) as
+      Array<{ season: string; category: string; title: string; rank: number; value: number }>).map(r => ({ season: r.season, category: r.category, title: r.title, rank: Number(r.rank), value: Number(r.value) }));
+  }
+  /* one season and category, archived once: the ranked published profiles, ordered as the rankings (value, who
+   * reached it first, the opaque id), competition ranks, the first RESULTS_KEPT, the titles of TITLE_RULES */
+  function archiveOne(season: string, category: string, t0: number): number {
+    return inTransaction(db, () => {
+      if (db.prepare('SELECT 1 AS x FROM career_seasons WHERE season = ? AND category = ?').get(season, category)) return 0;
+      const value = category === 'trophies' ? 's.trophies' : 's.days', at = category === 'trophies' ? 's.trophies_at' : 's.days_at';
+      const where = 'p.public = 1 AND p.ranked = 1 AND s.period = ? AND ' + value + ' > 0';
+      const entrants = Number((db.prepare('SELECT COUNT(*) AS n FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE ' + where).get(season) as { n: number }).n);
+      const rows = db.prepare('SELECT s.acct AS acct, ' + value + ' AS value, ' + at + ' AS reached FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE ' + where +
+        ' ORDER BY value DESC, reached ASC, p.public_id ASC LIMIT ?').all(season, RESULTS_KEPT) as Array<{ acct: string; value: number; reached: number }>;
+      const ranks = competitionRanks(rows.map(r => Number(r.value)));
+      const put = db.prepare('INSERT INTO career_results(season, category, acct, rank, value, reached, title) VALUES (?, ?, ?, ?, ?, ?, ?)');
+      rows.forEach((r, i) => { const rank = ranks[i] as number; put.run(season, category, r.acct, rank, Number(r.value), Number(r.reached), titleFor(season, category, rank, Number(r.value))); });
+      db.prepare('INSERT INTO career_seasons(season, category, archived, entrants) VALUES (?, ?, ?, ?)').run(season, category, t0, entrants);
+      return 1;
+    });
+  }
+  /* every ended season not archived yet (at most ARCHIVE_PER_RUN a run; the next run goes on) */
+  function archive(): { archived: number } {
+    const t0 = now();
+    let n = 0;
+    const periods = db.prepare("SELECT DISTINCT period FROM career_dc WHERE period != 'all' ORDER BY period").all() as Array<{ period: string }>;
+    for (const { period } of periods) {
+      const end = seasonEnd(period);
+      if (!(end + ARCHIVE_GRACE_MS <= t0)) continue;
+      for (const c of CHAMPIONSHIP_CATEGORIES) {
+        if (n >= ARCHIVE_PER_RUN) return { archived: n };
+        n += archiveOne(period, c, t0);
+      }
+    }
+    if (n) cache.clear();
+    return { archived: n };
+  }
+  /* the archived seasons, or one season's results (the names of players no longer published are not shown) */
+  function seasons(req: CareerRequest, acct: string | null): CareerResponse {
+    const season = req.query.get('season') || '', category = req.query.get('category') || 'trophies';
+    if (!season) {
+      const list = db.prepare('SELECT season, category, archived, entrants FROM career_seasons ORDER BY season DESC, category LIMIT 48').all() as Array<{ season: string; category: string; archived: number; entrants: number }>;
+      return { status: 200, body: { seasons: list.map(s => ({ season: s.season, category: s.category, archived: Number(s.archived), entrants: Number(s.entrants) })), titles: TITLE_RULES } };
+    }
+    if (isNaN(seasonEnd(season)) || CHAMPIONSHIP_CATEGORIES.indexOf(category) < 0) return { status: 400, body: { error: 'season or category' } };
+    const meta = db.prepare('SELECT archived, entrants FROM career_seasons WHERE season = ? AND category = ?').get(season, category) as { archived: number; entrants: number } | undefined;
+    if (!meta) return { status: 404, body: { error: 'not archived' } };
+    const offset = Math.max(0, Math.min(RESULTS_KEPT - 1, Math.floor(Number(req.query.get('offset')) || 0)));
+    const limit = Math.max(1, Math.min(PAGE_MAX, Math.floor(Number(req.query.get('limit')) || 25)));
+    const rows = db.prepare('SELECT r.rank AS rank, r.value AS value, r.title AS title, p.public AS pub, p.public_id AS public_id, p.nick AS nick FROM career_results r LEFT JOIN career_profiles p ON p.acct = r.acct ' +
+      'WHERE r.season = ? AND r.category = ? ORDER BY r.rank ASC, r.reached ASC, p.public_id ASC LIMIT ? OFFSET ?').all(season, category, limit, offset) as
+      Array<{ rank: number; value: number; title: string; pub: number | null; public_id: string | null; nick: string | null }>;
+    const total = Number((db.prepare('SELECT COUNT(*) AS n FROM career_results WHERE season = ? AND category = ?').get(season, category) as { n: number }).n);
+    let own: Record<string, unknown> | null = null;
+    if (acct) {
+      const r = db.prepare('SELECT rank, value, title FROM career_results WHERE season = ? AND category = ? AND acct = ?').get(season, category, acct) as { rank: number; value: number; title: string } | undefined;
+      own = r ? { rank: Number(r.rank), value: Number(r.value), title: r.title } : null;
+    }
+    return {
+      status: 200, body: {
+        season, category, archived: Number(meta.archived), entrants: Number(meta.entrants), offset, limit, total, reported: true, verified: false, own,
+        rows: rows.map(r => { const shown = Number(r.pub) === 1; return { rank: Number(r.rank), value: Number(r.value), title: r.title, id: shown ? r.public_id : null, nick: shown ? r.nick : null }; })
+      }
+    };
+  }
+
+  /* ---------------------------------------------------------------- LL-04 passport, LL-06 friends */
+  function byPublicId(id: string): Profile | null {
+    return isPublicId(id) ? (db.prepare('SELECT ' + PROFILE_COLS + ' FROM career_profiles WHERE public_id = ?').get(id) as Profile | undefined) || null : null;
+  }
+  function friendState(acct: string, other: string): string {
+    const r = db.prepare('SELECT state FROM career_friends WHERE acct = ? AND other = ?').get(acct, other) as { state: string } | undefined;
+    return r ? r.state : '';
+  }
+  /* both added each other and both allow friends to compare */
+  function mutual(a: Profile, b: Profile): boolean {
+    return !!a.friends && !!b.friends && friendState(a.acct, b.acct) === 'add' && friendState(b.acct, a.acct) === 'add';
+  }
+  /* what the viewer may see of the target: 'self', 'public', 'friend', or '' (answered as not found) */
+  function accessOf(target: Profile, viewer: Profile | null): string {
+    if (viewer && viewer.acct === target.acct) return 'self';
+    if (target.public) return 'public';
+    if (viewer && mutual(target, viewer)) return 'friend';
+    return '';
+  }
+  interface ViewQuery { ns: string; mode: string; period: string; key: string; month: number; year: number }
+  function viewQuery(q: URLSearchParams): ViewQuery | string {
+    const ns = q.get('ns') || 'agario', period = q.get('period') || 'month', mode = q.get('mode') || (ns === 'el' ? 'el' : 'ffa');
+    if (NAMESPACES.indexOf(ns) < 0 || PERIODS.indexOf(period) < 0 || (MODES[ns] || []).indexOf(mode) < 0) return 'ns, mode or period';
+    const p = utcParts(now());
+    let key = q.get('key') || '', year = p.year, month = p.month;
+    if (period === 'all') key = 'all';
+    else if (period === 'year') { if (key) { if (!/^\d{4}$/.test(key)) return 'key'; year = Number(key); month = 12; } key = 'y' + year; }
+    else { if (key) { if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(key)) return 'key'; year = Number(key.slice(0, 4)); month = Number(key.slice(5)); } key = 'm' + year + '-' + String(month).padStart(2, '0'); }
+    return { ns, mode, period, key, month, year };
+  }
+  /* one passport as the viewer may see it; a hidden category is null and listed in hidden (the owner sees all and
+   * which categories are shared) */
+  function passportOf(target: Profile, access: string, v: ViewQuery): Record<string, unknown> {
+    const self = access === 'self', mask = Number(target.hide), out: Record<string, unknown> = {
+      id: target.public || target.friends || !self ? target.public_id : null, nick: target.nick || null, access,
+      ns: v.ns, mode: v.mode, period: v.period, key: v.key === 'all' ? 'all' : v.key.slice(1),
+      hidden: self ? [] : hiddenOf(mask), reported: true, verified: false
+    };
+    if (self) out['shared'] = Object.keys(HIDE_BITS).reduce((o: Record<string, boolean>, k) => { o[k] = !!(target.public || target.friends) && !(mask & (HIDE_BITS[k] as number)); return o; }, {});
+    const shows = (cat: string): boolean => self || !(mask & (HIDE_BITS[cat] as number));
+    /* challenges (Agar.io): the period's and all-time Daily Challenges; null when there is no record at all */
+    if (v.ns !== 'agario') out['challenges'] = null;
+    else if (!shows('challenges')) out['challenges'] = null;
+    else {
+      const any = db.prepare('SELECT 1 AS x FROM career_dc WHERE acct = ? LIMIT 1').get(target.acct);
+      out['challenges'] = any ? { period: dc(target.acct, v.key), all: dc(target.acct, 'all') } : null;
+    }
+    /* records: manual lives of the mode; a period without a life is null (unavailable, not 0) */
+    if (!shows('records')) out['records'] = null;
+    else {
+      const row = (period: string): Record<string, number> | null => {
+        const r = db.prepare("SELECT lives, ms_total, peak, longest FROM career_stats WHERE acct = ? AND ns = ? AND period = ? AND mode = ? AND kind = 'manual'").get(target.acct, v.ns, period, v.mode) as StatRow | undefined;
+        return r ? { lives: Number(r.lives), msTotal: Number(r.ms_total), peak: Number(r.peak), longest: Number(r.longest) } : null;
+      };
+      out['records'] = { period: row(v.key), all: row('all') };
+    }
+    out['titles'] = shows('titles') ? titlesOf(target.acct) : null;
+    /* history: the HISTORY_MONTHS months up to the chosen one (a month without a record is null) */
+    if (!shows('history') || v.ns !== 'agario') out['history'] = null;
+    else {
+      const months: Array<{ month: string; trophies: number | null; days: number | null }> = [];
+      for (let i = HISTORY_MONTHS - 1; i >= 0; i--) {
+        const d = new Date(Date.UTC(v.year, v.month - 1 - i, 1)), m = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+        const r = db.prepare('SELECT trophies, days FROM career_dc WHERE acct = ? AND period = ?').get(target.acct, 'm' + m) as { trophies: number; days: number } | undefined;
+        months.push({ month: m, trophies: r ? Number(r.trophies) : null, days: r ? Number(r.days) : null });
+      }
+      out['history'] = months;
+    }
+    /* the place in the period's trophy ranking: only a ranked published profile has one */
+    if (v.ns === 'agario' && target.public && target.ranked && shows('challenges')) {
+      const mine = dc(target.acct, v.key).trophies;
+      out['rank'] = mine > 0 ? 1 + Number((db.prepare('SELECT COUNT(*) AS n FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE p.public = 1 AND p.ranked = 1 AND s.period = ? AND s.trophies > ?').get(v.key, mine) as { n: number }).n) : null;
+    } else out['rank'] = null;
+    return out;
+  }
+  function passport(req: CareerRequest, acct: string | null): CareerResponse {
+    const v = viewQuery(req.query);
+    if (typeof v === 'string') return { status: 400, body: { error: v } };
+    const target = byPublicId(req.query.get('id') || ''), viewer = acct ? profileOf(acct, false) : null;
+    const access = target ? accessOf(target, viewer) : '';
+    if (!target || !access) return { status: 404, body: { error: 'not found' } };
+    return { status: 200, body: passportOf(target, access, v) };
+  }
+  /* the asker's own values next to the other's, same namespace, mode and period */
+  function compare(req: CareerRequest, acct: string): CareerResponse {
+    const v = viewQuery(req.query);
+    if (typeof v === 'string') return { status: 400, body: { error: v } };
+    const viewer = profileOf(acct, true) as Profile, target = byPublicId(req.query.get('id') || '');
+    const access = target ? accessOf(target, viewer) : '';
+    if (!target || !access) return { status: 404, body: { error: 'not found' } };
+    return { status: 200, body: { me: passportOf(viewer, 'self', v), them: passportOf(target, access, v) } };
+  }
+  /* published passports by the start of their nickname (never a private one) */
+  function search(req: CareerRequest): CareerResponse {
+    const q = cleanNick(req.query.get('q') || '');
+    if (!q || q.length < 2) return { status: 400, body: { error: 'q' } };
+    const like = q.replace(/[%_\\]/g, (c) => '\\' + c) + '%';
+    const rows = db.prepare("SELECT public_id, nick, hide, acct FROM career_profiles WHERE public = 1 AND nick LIKE ? ESCAPE '\\' ORDER BY nick COLLATE NOCASE, public_id LIMIT ?").all(like, SEARCH_MAX) as
+      Array<{ public_id: string; nick: string; hide: number; acct: string }>;
+    return {
+      status: 200, body: {
+        rows: rows.map(r => {
+          const t = Number(r.hide) & (HIDE_BITS['titles'] as number) ? [] : titlesOf(r.acct);
+          return { id: r.public_id, nick: r.nick, title: t.length ? (t[0] as { title: string }).title : null };
+        })
+      }
+    };
+  }
+  function friendsList(acct: string): CareerResponse {
+    const me = profileOf(acct, true) as Profile;
+    const mine = db.prepare('SELECT other, state FROM career_friends WHERE acct = ? ORDER BY at DESC LIMIT ?').all(acct, FRIEND_LIST_MAX) as Array<{ other: string; state: string }>;
+    const theirs = db.prepare("SELECT acct FROM career_friends WHERE other = ? AND state = 'add' ORDER BY at DESC LIMIT ?").all(acct, FRIEND_LIST_MAX) as Array<{ acct: string }>;
+    const prof = (a: string): Profile | null => (db.prepare('SELECT ' + PROFILE_COLS + ' FROM career_profiles WHERE acct = ?').get(a) as Profile | undefined) || null;
+    const friends: unknown[] = [], outgoing: unknown[] = [], incoming: unknown[] = [], blocked: unknown[] = [];
+    const added = new Set<string>();
+    for (const r of mine) {
+      const p = prof(r.other);
+      if (!p) continue;
+      if (r.state === 'block') { blocked.push({ id: p.public_id }); continue; }
+      added.add(r.other);
+      if (friendState(r.other, acct) === 'add') { const active = mutual(me, p); friends.push({ id: p.public_id, nick: active || p.public ? p.nick || null : null, active }); }
+      else outgoing.push({ id: p.public_id, nick: p.public ? p.nick : null });
+    }
+    for (const r of theirs) {
+      if (added.has(r.acct) || friendState(acct, r.acct) === 'block') continue;
+      const p = prof(r.acct);
+      if (p && p.friends) incoming.push({ id: p.public_id, nick: p.nick || null });
+    }
+    return { status: 200, body: { enabled: !!me.friends, id: me.friends || me.public ? me.public_id : null, friends, incoming, outgoing, blocked } };
+  }
+  function friendsChange(acct: string, raw: string): CareerResponse {
+    let j: unknown;
+    try { j = JSON.parse(raw || '{}'); } catch (e) { return { status: 400, body: { error: 'not JSON' } }; }
+    if (!isRecord(j) || ['add', 'remove', 'block', 'unblock'].indexOf(String(j['op'])) < 0 || !isPublicId(j['id'])) return { status: 400, body: { error: 'op or id' } };
+    const op = String(j['op']), id = j['id'] as string;
+    return inTransaction(db, () => {
+      const me = profileOf(acct, true) as Profile, other = byPublicId(id);
+      if (!other || other.acct === acct) return { status: 404, body: { error: 'not found' } };
+      const t0 = now();
+      if (op === 'add') {
+        if (!me.friends) return { status: 409, body: { error: 'friends comparison is off' } };
+        if (friendState(acct, other.acct) !== 'add') {
+          const n = Number((db.prepare("SELECT COUNT(*) AS n FROM career_friends WHERE acct = ? AND state = 'add'").get(acct) as { n: number }).n);
+          if (n >= FRIENDS_MAX) return { status: 409, body: { error: 'too many friends' } };
+        }
+        db.prepare('INSERT INTO career_friends(acct, other, state, at) VALUES (?, ?, \'add\', ?) ON CONFLICT(acct, other) DO UPDATE SET state = \'add\', at = excluded.at').run(acct, other.acct, t0);
+        /* a block of theirs is never told: the request just stays pending */
+        return { status: 200, body: { state: friendState(other.acct, acct) === 'add' ? 'friends' : 'pending' } };
+      }
+      if (op === 'block') {
+        db.prepare('INSERT INTO career_friends(acct, other, state, at) VALUES (?, ?, \'block\', ?) ON CONFLICT(acct, other) DO UPDATE SET state = \'block\', at = excluded.at').run(acct, other.acct, t0);
+        db.prepare('DELETE FROM career_friends WHERE acct = ? AND other = ?').run(other.acct, acct);
+        return { status: 200, body: { state: 'blocked' } };
+      }
+      db.prepare('DELETE FROM career_friends WHERE acct = ? AND other = ? AND state = ?').run(acct, other.acct, op === 'remove' ? 'add' : 'block');
+      return { status: 200, body: { state: 'none' } };
     });
   }
 
@@ -491,7 +825,7 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     const rq = rankQuery(ns, metric, key, mode);
     if (typeof rq === 'string') return { status: 400, body: { error: rq } };
     const scoped = rq.from === 'career_stats s' ? " AND s.ns = ? AND s.mode = ? AND s.kind = 'manual'" : '';
-    const where = 'p.public = 1 AND s.period = ?' + scoped + ' AND ' + rq.value + ' > 0';
+    const where = 'p.public = 1 AND p.ranked = 1 AND s.period = ?' + scoped + ' AND ' + rq.value + ' > 0';
     const ck = [ns, metric, key, mode, offset, limit].join('|');
     let page = cache.get(ck);
     const t0 = now();
@@ -514,9 +848,9 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
       const prof = profileOf(acct, false);
       const mine = db.prepare('SELECT ' + rq.value + ' AS value FROM ' + rq.from + ' JOIN career_profiles p ON p.acct = s.acct WHERE p.acct = ? AND s.period = ?' + scoped).get(acct, ...rq.args) as { value: number } | undefined;
       const value = mine ? Number(mine.value) : 0;
-      const ranked = !!prof && !!prof.public && value > 0;
+      const ranked = !!prof && !!prof.public && !!prof.ranked && value > 0;
       own = {
-        public: !!(prof && prof.public), value,
+        public: !!(prof && prof.public), ranked: !!(prof && prof.public && prof.ranked), value,
         rank: ranked ? 1 + (db.prepare('SELECT COUNT(*) AS n FROM ' + rq.from + ' JOIN career_profiles p ON p.acct = s.acct WHERE ' + where + ' AND ' + rq.value + ' > ?').get(...rq.args, value) as { n: number }).n : null
       };
     }
@@ -528,19 +862,23 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     return {
       status: 200, body: {
         v: SCHEMA_VERSION, exported: now(),
-        profile: prof ? { public: !!prof.public, nick: prof.nick, id: prof.public_id } : null,
+        profile: prof ? { public: !!prof.public, nick: prof.nick, id: prof.public_id, ranked: !!prof.ranked, friends: !!prof.friends, hide: hiddenOf(Number(prof.hide)) } : null,
         coverage: db.prepare('SELECT ns, since, pruned_before, lives, awards FROM career_coverage WHERE acct = ?').all(acct),
         lives: db.prepare('SELECT ns, id, t, ms, peak, mode, kind FROM career_lives WHERE acct = ? ORDER BY ns, t').all(acct),
         days: db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year, date').all(acct),
         awards: db.prepare('SELECT year, date, slot, revision, at FROM career_awards WHERE acct = ? ORDER BY year, date, slot').all(acct),
         stats: db.prepare('SELECT ns, period, mode, kind, lives, ms_total, peak, longest FROM career_stats WHERE acct = ? ORDER BY ns, period, mode, kind').all(acct),
-        challenges: db.prepare('SELECT period, trophies, trials, days FROM career_dc WHERE acct = ? ORDER BY period').all(acct)
+        challenges: db.prepare('SELECT period, trophies, trials, days FROM career_dc WHERE acct = ? ORDER BY period').all(acct),
+        results: db.prepare('SELECT season, category, rank, value, title FROM career_results WHERE acct = ? ORDER BY season, category').all(acct),
+        friends: db.prepare('SELECT p.public_id AS id, f.state AS state, f.at AS at FROM career_friends f JOIN career_profiles p ON p.acct = f.other WHERE f.acct = ? ORDER BY f.at').all(acct)
       }
     };
   }
   function deleteAll(acct: string): CareerResponse {
     inTransaction(db, () => {
-      for (const t of ['career_profiles', 'career_coverage', 'career_lives', 'career_awards', 'career_days', 'career_stats', 'career_dc', 'career_batches']) db.prepare('DELETE FROM ' + t + ' WHERE acct = ?').run(acct);
+      for (const t of ['career_profiles', 'career_coverage', 'career_lives', 'career_awards', 'career_days', 'career_stats', 'career_dc', 'career_batches', 'career_results']) db.prepare('DELETE FROM ' + t + ' WHERE acct = ?').run(acct);
+      /* friendships both ways and blocks: nothing of the account stays */
+      db.prepare('DELETE FROM career_friends WHERE acct = ? OR other = ?').run(acct, acct);
     });
     cache.clear();
     return { status: 200, body: { deleted: true } };
@@ -557,9 +895,10 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     if (!opts.gateKey || !opts.salt) return { status: 503, body: { error: 'the career service is not configured' } };
     if (!sameKey(header(req, 'x-lm-career-gate'), opts.gateKey)) return { status: 403, body: { error: 'not through the account gate' } };
     const acct = accountOf(req), route = req.method + ' ' + req.path;
-    if (route === 'GET /career/v1/rankings') {
+    /* the public reads (a login only adds the asker's own place): rankings, a published passport, the archived seasons */
+    if (route === 'GET /career/v1/rankings' || route === 'GET /career/v1/passport' || route === 'GET /career/v1/seasons') {
       if (limited(perAddress, crypto.createHash('sha256').update(rateSalt + req.ip).digest('hex').slice(0, 16), READS_PER_ADDRESS)) return { status: 429, body: { error: 'too many requests' } };
-      return rankings(req, acct);
+      return route === 'GET /career/v1/rankings' ? rankings(req, acct) : route === 'GET /career/v1/passport' ? passport(req, acct) : seasons(req, acct);
     }
     if (!acct) return { status: 401, body: { error: 'login needed' } };
     if (req.method === 'POST') {
@@ -577,9 +916,15 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
       case 'GET /career/v1/me': {
         const ns = req.query.get('ns') || 'agario';
         if (NAMESPACES.indexOf(ns) < 0) return { status: 400, body: { error: 'ns' } };
-        return me(acct, ns, req.query.get('month') || '');
+        let premium = false;
+        try { premium = !!opts.premiumOf && opts.premiumOf(header(req, 'x-lm-career-account')) === true; } catch (e) { premium = false; }
+        return me(acct, ns, req.query.get('month') || '', premium);
       }
       case 'POST /career/v1/profile': return setProfile(acct, req.body);
+      case 'GET /career/v1/compare': return compare(req, acct);
+      case 'GET /career/v1/search': return search(req);
+      case 'GET /career/v1/friends': return friendsList(acct);
+      case 'POST /career/v1/friends': return friendsChange(acct, req.body);
       case 'GET /career/v1/export': return exportAll(acct);
       case 'POST /career/v1/delete': return deleteAll(acct);
       default: return { status: 404, body: { error: 'not found' } };
@@ -587,5 +932,5 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
   }
 
   log('career: store ready (schema ' + SCHEMA_VERSION + ')');
-  return { handle, expire, validateBatch: (body: string) => validateBatch(body, now()) };
+  return { handle, expire, archive, validateBatch: (body: string) => validateBatch(body, now()) };
 }

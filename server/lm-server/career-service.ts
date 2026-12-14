@@ -73,7 +73,11 @@ server.requestTimeout = 10000;
 server.headersTimeout = 5000;
 server.listen(PORT, '127.0.0.1', () => { console.log('Legend Legacy career service on 127.0.0.1:' + PORT); });
 
-/* retention, once an hour */
-setInterval(() => {
+/* retention and the championship archive (#259 LL-05: the ended months and years, once each), once an hour and a
+ * minute after the start; never in a request */
+function housekeeping(): void {
   try { const r = store.expire(); console.log('career: expired ' + r.batches + ' batch ids'); } catch (e) { console.log('career: expiry failed'); }
-}, 3600 * 1000).unref();
+  try { const a = store.archive(); if (a.archived) console.log('career: archived ' + a.archived + ' season results'); } catch (e) { console.log('career: archive failed'); }
+}
+setTimeout(housekeeping, 60 * 1000).unref();
+setInterval(housekeeping, 3600 * 1000).unref();

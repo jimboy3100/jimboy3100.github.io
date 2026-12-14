@@ -62,6 +62,15 @@ existing account check) are served; accounts are stored as salted hashes (`LM_CA
 Routes: `POST /career/v1/sync` (16 KiB, 50 lives, 60 awards), `GET /career/v1/me`, `POST /career/v1/profile` (opt-in to the
 rankings, private by default), `GET /career/v1/rankings` (published profiles only, cached 60 s, pages of 50, the first 1000
 places, the own rank beyond them; every value is labelled reported), `GET /career/v1/export`, `POST /career/v1/delete`.
+Passport, championships and friends (LL-04..LL-06, schema 2, migrated in place): `POST /career/v1/profile` also takes
+`ranked`, `friends` and `hide` (challenges, records, titles, history); `GET /career/v1/passport?id=` (a published passport
+by its opaque id, or a mutual friend's; anything else 404; a hidden or missing value is null), `GET /career/v1/compare?id=`
+(own and other values, same namespace, mode and period), `GET /career/v1/search?q=` (published nicknames, 20, login
+needed), `GET|POST /career/v1/friends` (mutual add, remove, block; both owners' consent; read on open, never polled),
+`GET /career/v1/seasons[?season=&category=]` (archived months and years). `archive()` runs hourly in the service: every
+ended month and year, a day after its UTC end, once (ranked published profiles, competition ranks, the first 100,
+cosmetic titles of `TITLE_RULES`: Golden Legend, Silver, Bronze per month, Hall of Fame and Grandmaster per year).
+`premiumOf` (a verified entitlement) only marks `/me`; none exists, so it is unset.
 Nothing is deployed and no route is exposed until the owner approves the endpoint, the gate, the budgets and the publishing
 policy. Tests: `node developers/tests/legend-legacy.js`.
 
