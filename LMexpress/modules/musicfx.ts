@@ -153,7 +153,10 @@
         /* req: the station request that may still answer (clearTimers ends it); playSeq / waitPlay: the newest
          * play() and the one still waiting to start; playAt: when the current playback started; stall*: the
          * playback position seen last and since when */
-        req: 0, playSeq: 0, waitPlay: 0, playAt: 0, stallCt: -1, stallAt: 0
+        req: 0, playSeq: 0, waitPlay: 0, playAt: 0, stallCt: -1, stallAt: 0,
+        /* the slug whose credit was shown last: set only once its play() started (MFX-R15: a retry of a track that
+         * never started still shows it), cleared by a start and a stop */
+        announced: ''
     };
     var own: MfxLook = { style: 'spectrum', color: '#ff4fd8', intensity: 0.7, lv: new Float32Array(BANDS), beat: 0, energy: 0, pt: 0, ptAt: 0, echoAt: -1e9, wasBeat: false, fade: 1 };
     var ownAvgLow = 0;
@@ -326,7 +329,6 @@
         if (gen !== A.gen) return;
         /* graph() makes the element on the first play */
         if (!graph() || !A.el) { fail(gen); return; }
-        var newTrack = !A.track || A.track.slug !== t.slug;
         A.track = t;
         /* only the newest play() may change the state: an older one's late answer (its source was replaced) does not */
         var ps = ++A.playSeq;
@@ -352,20 +354,30 @@
             A.playAt = clock();
             status('playing');
             startSampler();
-            if (newTrack) credit();
+            /* the credit once per track that started (MFX-R15): not again for a retry of the track already shown */
+            if (A.announced !== t.slug) { A.announced = t.slug; credit(); }
         }, function (e: unknown) {
             if (gen !== A.gen || ps !== A.playSeq || A.waitPlay !== ps) return;
             A.waitPlay = 0;
             if (e && (e as { name?: string }).name === 'NotAllowedError') {
                 clearTimers();
                 stopSampler();
+                /* the refused media let go as well (MFX-R16): nothing loads while it waits for Play, which asks
+                 * the station again; its error events then start no retry (the error listener: state, waitPlay) */
                 status('blocked');
+                release();
                 /* nothing plays or samples until Play: no visibility listener either */
                 listen(false);
                 return;
             }
             fail(gen);
         });
+    }
+    /* the element paused and its source let go; the element, its source node and the shared context stay */
+    function release(): void {
+        if (!A.el) return;
+        try { A.el.pause(); } catch (e) { }
+        try { A.el.removeAttribute('src'); A.el.load(); } catch (e) { }
     }
     function fail(gen: number): void {
         if (gen !== A.gen) return;
@@ -384,10 +396,7 @@
         /* nothing plays while it waits: the failed media paused and its source let go (a stalled stream that
          * resumes is not heard); the element, its source node and the shared context stay for the retry. The
          * media events this teardown may raise start no retry of their own (the error listener: waitPlay) */
-        if (A.el) {
-            try { A.el.pause(); } catch (e) { }
-            try { A.el.removeAttribute('src'); A.el.load(); } catch (e) { }
-        }
+        release();
         A.retryTimer = root.setTimeout(function () { A.retryTimer = 0; if (gen === A.gen) nextTrack(gen, 0); }, wait) as unknown as number;
     }
     /* the radio off: every pending request and timer of the last start ends with it (gen), and the visibility
@@ -401,11 +410,9 @@
         A.playAt = 0;
         A.playSeq++;
         A.waitPlay = 0;
-        if (A.el) {
-            try { A.el.pause(); } catch (e) { }
-            try { A.el.removeAttribute('src'); A.el.load(); } catch (e) { }
-        }
+        release();
         A.track = null;
+        A.announced = '';
         A.zeroSince = 0;
         own.lv.fill(0);
         own.beat = own.energy = 0;
@@ -425,6 +432,8 @@
         A.gen++;
         A.tries = 0;
         A.playAt = 0;
+        /* a start (Play after a refused autoplay too) shows its first track's credit */
+        A.announced = '';
         /* a new start draws again after a drawing failure */
         drawErr = 0;
         clearTimers();
@@ -1026,6 +1035,9 @@
             if (d.key === 'musicFxShowOthers' && !showOthers()) clearRemote();
             if (d.key === 'musicFx' && !enabled() && A.state !== 'off') stop();
             if (d.key === 'musicFx') renderPanel();
+            /* mute and volume reach the radio's gain at once, a hidden tab too (MFX-R14: not only with the sampler,
+             * which a hidden tab stops) */
+            if (d.key === 'musicFxMuted' || d.key === 'musicFxVolume' || d.key === 'volMaster') applyVolume();
         });
     }
     mount();
