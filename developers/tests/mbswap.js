@@ -4301,6 +4301,7 @@ const p1Lobby = (c) => {
     };
     /* syncPlay: play() settles at once (a thenable): the runs are synchronous, so a promise's settlement never
      * comes and a run longer than the 8 s play deadline would give the attempt up (a pause of its own) */
+    /* stream / retired: as video-skins.js's env (#245: a live camera skin's key; one whose stream ended) */
     const vsRig = (opt) => {
         const clock = { now: 160000, timers: [], frames: [] };
         const videos = new Map(), made = new Map(), freed = [];
@@ -4349,6 +4350,8 @@ const p1Lobby = (c) => {
             },
             onFree: (url) => { freed.push({ url, at: clock.now }); },
             keep: () => false,
+            stream: (url) => (opt.stream ? opt.stream(url) : false),
+            retired: (url) => (opt.retired ? opt.retired(url) : false),
             startTimer: (fn, ms) => {
                 const id = ++seq;
                 live.add(id);
@@ -4621,7 +4624,9 @@ const p1Lobby = (c) => {
                     log.push([u, n]); if (r)
                     r.reg.presented(u, n, s, g); },
                 _lmVideoSkins: { frame: (route) => { if (r)
-                        r.reg.frame(route); }, eligible: (n) => (r ? r.reg.eligible(n) : false) },
+                        r.reg.frame(route); }, eligible: (n) => (r ? r.reg.eligible(n) : false),
+                    /* R244-09 / R244-10: passed on only when the built registry has them */
+                    eligibleCount: () => (r && r.reg.eligibleCount ? r.reg.eligibleCount() : 0), streamed: (u) => !!(r && r.reg.streamed && r.reg.streamed(u)) },
                 lmMultiboxRingPlayer: (c) => c.slot || 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
             });
             return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
@@ -4848,6 +4853,80 @@ const p1Lobby = (c) => {
             many.cand === 64 && many.log.length === 64;
         check('video skins (#244 follow-up R244-04/05): a show only in an earlier frame starts nothing (top 5 or music switch changed 0 to 240 ms after leaving, 32 tick phases: silent; on screen: the level), a shared URL keeps the level of the one still shown and then fades without restart, stalled frames keep the level for SEEN and rise nothing; the confirmations take one candidate per URL and nick, only cells given a layer and none of our own players, and favour an eligible player when full (64 split cells, 64 other players, 64 own cells: T confirmed; 200 players: at most 64)', r04 && r05, JSON.stringify({ r04Runs, r04Max, stayed, shLevel, shMin, shMax, shLast: shOff[shOff.length - 1], slLevel, slMin, slMax, slLast: slFade[slFade.length - 1], slBack: slv.volume,
             split: { cand: split.cand, log: split.log }, others: { cand: others.cand, n: others.log.length, t: others.log.indexOf('dl/T') }, ours: ours.log, refused, many: { cand: many.cand, n: many.log.length } }));
+        /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
+         * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a
+         * muted camera stream took one of the 64. The built registry and _lmVidShownMark / _lmVidShownFlush /
+         * _lmVidFrameDone for 3.5 s of submitted frames, the cells all on screen and kept by the batch: the target T
+         * (its own URL, the others share one) reaches the level with 64 and 65 contributors, first or last, and behind
+         * one camera; the camera stays muted at 0 and is never confirmed; a retired camera whose player falls back to
+         * an ordinary video is heard; failed frames hear nothing; an ineligible player adds nothing once 64 are full */
+        {
+            const slotsOf = (from, to) => Array.from({ length: to - from }, (_x, i) => ({ nick: 'P' + (from + i), mass: 24000 }));
+            const dense = (c) => {
+                /* rows of 33 players (P0..P65 and T): one row with an empty nick (#255: its players still count) */
+                const all = slotsOf(0, 65).concat([{ nick: 'T', mass: 24000 }, { nick: 'C', mass: 24000 }]);
+                const rows = [{ nick: '', mass: 0, _lmSlots: all.slice(0, 33) }, { nick: 'Owner2', mass: 0, _lmSlots: all.slice(33) }];
+                let retired = false;
+                const r = vsRig({ top5: rows, syncPlay: true, stream: (u) => u.indexOf('cam:') === 0, retired: (u) => retired && u.indexOf('cam:') === 0 });
+                r.own = ownOf(1, 'u1', 'u2', false);
+                const lg = [];
+                const R = renderer(r, lg);
+                const marks = [];
+                const cell = (nick) => ({ x: 0, y: 0, size: 100, targetNick: nick, removed: false, slot: 0 });
+                /* the contributors before T share one URL ('sh'); T has its own ('dl'); the camera C its stream key */
+                for (let i = 0; i < c.n - 1; i++)
+                    marks.push([cell('P' + i), 'sh']);
+                if (c.first)
+                    marks.unshift([cell('T'), 'dl']);
+                else
+                    marks.push([cell('T'), 'dl']);
+                if (c.cam)
+                    marks.unshift([cell('C'), 'cam:C']);
+                if (c.extra)
+                    marks.push([cell(c.extra), 'xx']);
+                const out = { target: 0, cand: 0, logT: false, camLog: false, camVol: 0, camMuted: false, markMs: 0, frames: 0 };
+                for (let t = 0; t < 3500; t += 16) {
+                    /* R244-10 / CAM-R09: halfway the camera's stream ends; its player falls back to an ordinary video */
+                    if (c.retire && t >= 1750 && !retired) {
+                        retired = true;
+                        marks[0][1] = 'cv';
+                    }
+                    R._jellyFrameId++;
+                    lg.length = 0;
+                    const t0 = process.hrtime.bigint();
+                    for (const m of marks) {
+                        r.reg.draw(m[1], m[0]['targetNick'], 0);
+                        m[0]['_webglRendered'] = true;
+                        R._lmVidShownMark(m[0], m[1], 3);
+                    }
+                    out.markMs += Number(process.hrtime.bigint() - t0) / 1e6;
+                    out.frames++;
+                    out.cand = Math.max(out.cand, R._lmVidCand ? R._lmVidCand.cells.length : 0);
+                    R._lmVidShownFlush(true);
+                    if (lg.some((x) => x[0] === 'dl' && x[1] === 'T'))
+                        out.logT = true;
+                    if (lg.some((x) => x[0].indexOf('cam:') === 0))
+                        out.camLog = true;
+                    R._lmVidFrameDone(c.outcome || 'submitted');
+                    advanceClock(r.clock, 16);
+                }
+                out.target = r.videos.get(c.retire ? 'cv' : 'dl').volume;
+                const cv = r.videos.get('cam:C');
+                out.camVol = cv ? cv.volume : 0;
+                out.camMuted = !!(cv && cv.muted);
+                return out;
+            };
+            const d64 = dense({ n: 64 }), d65 = dense({ n: 65 }), d65f = dense({ n: 65, first: true }), dCam = dense({ n: 64, cam: true });
+            const dRet = dense({ n: 64, cam: true, retire: true }), dFail = dense({ n: 65, outcome: 'failed' }), dX = dense({ n: 65, extra: 'Nobody' });
+            const near = (x) => Math.abs(x - LEVEL) < EPS;
+            const r09 = near(d64.target) && d64.logT && near(d65.target) && d65.logT && d65.cand === 65 && near(d65f.target) &&
+                dFail.target === 0 && near(dX.target) && dX.cand === 65;
+            const r10 = near(dCam.target) && dCam.logT && !dCam.camLog && dCam.camVol === 0 && dCam.camMuted && dCam.cand === 64 &&
+                near(dRet.target) && !dRet.camLog;
+            /* the bookkeeping of the dense frame (66 marks), ms per frame: reported, not a gate */
+            const perFrame = (d) => Math.round(d.markMs / d.frames * 1000) / 1000;
+            check('video skins (#244 review R244-09/R244-10): with 64 eligible contributors (#255 teammate rows of 33 players, one row without a nick) a 65th eligible player is confirmed and heard, first or last; a muted camera stream takes no confirmation (64 others + T: T heard, the camera muted at 0, never confirmed); a retired camera falling back to an ordinary video is heard; failed frames hear nothing; an ineligible player adds no candidate once 64 are full', r09 && r10, JSON.stringify({ d64, d65, d65f, dCam, dRet, dFail, dX, msPerFrame: { d65: perFrame(d65), dCam: perFrame(dCam) } }));
+        }
         /* #244 follow-up review 2026-12-14 (comment 7701329496). R244-06: a show counts only once the renderer really
          * submitted its frame. The built game loop (render-2d-overlays.js: render, its scheduler, the outcome), the built
          * _lmPixiPresent (render-pixi-init.js) on a fake PixiJS state, the built _lmVidShownMark / _lmVidShownFlush /

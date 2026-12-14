@@ -824,6 +824,18 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
     function eligible(nick: string | null | undefined): boolean {
         return !!nick && lastMusic2 && !!lastTop5 && lastTop5.has(normNick(nick));
     }
+    /* R244-09: how many nicks could be heard now (eligible: the players of the top 5 rows, #255 a teammate's row by
+     * each of its players): the renderer keeps room for one confirmation of each beyond its shared 64 */
+    function eligibleCount(): number {
+        return lastMusic2 && lastTop5 ? lastTop5.size : 0;
+    }
+    /* R244-10: the element of url plays a stream its owner made (a live camera skin, CAM-R11): muted, never heard, so
+     * the renderer spends no sound confirmation on it (its picture, frame clock and stream stay as they are) */
+    function streamed(url: string | null | undefined): boolean {
+        if (!url) return false;
+        var st = urls.get(url);
+        return st ? !!st.stream : !!(env.stream && env.stream(url));
+    }
     /* a click, key or touch may allow a play() the browser refused before */
     function kick() {
         urls.forEach(function (st) {
@@ -835,6 +847,8 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         presented: presented,
         frame: frame,
         eligible: eligible,
+        eligibleCount: eligibleCount,
+        streamed: streamed,
         tick: tick,
         kick: kick,
         frameClock: frameClock,

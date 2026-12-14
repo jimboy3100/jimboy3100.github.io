@@ -608,9 +608,14 @@
          * or not yet uploaded one, -1, is none) and whose body is on screen (_lmCellOnScreen): a candidate of
          * this frame (_jellyFrameId); nothing is heard from it yet. One candidate per contributor (URL and
          * nick: the other cells of a split player add nothing), none for our own players (slot 1.., MB-R05:
-         * they need no show), at most 64; when full, a contributor who could be heard now
-         * (_lmVideoSkins.eligible: top 5, music switch on) takes the place of one who could not (R244-05: 64
-         * split cells of one player left a top-5 player's video unconfirmed). _lmVidShownFlush, after the
+         * they need no show), none for a stream-owned element (R244-10: a live camera skin is muted, its
+         * confirmation would serve no sound; its picture is drawn as before), 64 shared; when full, a
+         * contributor who could be heard now (_lmVideoSkins.eligible: top 5, music switch on) takes the place
+         * of one who could not (R244-05: 64 split cells of one player left a top-5 player's video
+         * unconfirmed), and with all 64 eligible it is added while the list holds fewer than 64 plus the
+         * number of eligible nicks (R244-09, eligibleCount: one more for each player who could be heard, #255
+         * a teammate's row by each of its players; a nick drawn with several URLs is the documented
+         * same-name limit). The bound follows the registry's top 5 rows, no world scan. _lmVidShownFlush, after the
          * frame's cells, lets the video be heard only for a candidate the batch kept (cell._webglRendered:
          * drawn by PixiJS with that layer, since a video cell without its layer is left to Canvas2D or
          * aborts the batch, which resets the flag). A Canvas2D draw (Cell paint) confirms its own
@@ -619,19 +624,22 @@
             if (!(layer >= 0) || !cell || !url || !cell.targetNick || !this._lmCellOnScreen(cell)) return layer;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined;
             if (((slot as number)) >= 1) return layer;
+            var reg = typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.eligible === 'function' ? _lmVideoSkins : null;
+            if (reg && typeof reg.streamed === 'function' && reg.streamed(url)) return layer;
             var nick = cell.targetNick, fid = this._jellyFrameId || 0;
             var c = this._lmVidCand || (this._lmVidCand = { fid: fid, cells: [], urls: [] });
             if (c.fid !== fid) { c.fid = fid; c.cells.length = 0; c.urls.length = 0; }
             var n = c.cells.length, i = 0;
             for (; i < n; i++) if (c.urls[i] === url && (c.cells[i] as LmCell).targetNick === nick) return layer;
             if (n >= 64) {
-                var reg = typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.eligible === 'function' ? _lmVideoSkins : null;
                 if (!reg || !reg.eligible(nick)) return layer;
                 for (i = 0; i < n && reg.eligible((c.cells[i] as LmCell).targetNick); i++) { }
-                if (i >= n) return layer;
-                c.cells[i] = cell;
-                c.urls[i] = url;
-                return layer;
+                if (i < n) {
+                    c.cells[i] = cell;
+                    c.urls[i] = url;
+                    return layer;
+                }
+                if (n >= 64 + (typeof reg.eligibleCount === 'function' ? reg.eligibleCount() : 0)) return layer;
             }
             c.cells.push(cell);
             c.urls.push(url);
