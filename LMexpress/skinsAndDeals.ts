@@ -63,6 +63,11 @@
     ];
 
     window._lmShopAutoOpenOnLoad = true;
+    /* #253 A3-03: one batch at a time. A second run while this file's batch still loads adds no second copy
+     * of its scripts (it appended all of them again): the open it asks for is the pending batch's (the
+     * auto-open above). Each script ends its wait on load or error; once all have, a later run adds what is
+     * still missing (the loaded ones are skipped by their flags) */
+    if (LM.shop._lmBatchPending) return;
 
     var base = 'https://www.legendmod.ml/LMexpress/modules/';
     var ver = '';
@@ -87,6 +92,8 @@
     } catch (e) {}
 
     var head = document.head || document.documentElement;
+    var waiting = 0;
+    var settled = function () { if (--waiting <= 0) LM.shop._lmBatchPending = false; };
     for (var m = 0; m < SHOP_MODULES.length; m++) {
         var entry = SHOP_MODULES[m];
         if (window[entry[1]]) continue;
@@ -94,6 +101,10 @@
         s.async = false;
         s.type = 'text/javascript';
         s.src = base + entry[0] + ver;
+        s.onload = settled;
+        s.onerror = settled;
+        waiting++;
         head.appendChild(s);
     }
+    if (waiting) LM.shop._lmBatchPending = true;
 })();

@@ -375,6 +375,8 @@ interface LmShop {
     _executeSkinPurchase?: (productId: string, purchaseInfo: LmSkinPurchaseInfo | null | undefined) => boolean;
     /* shop-modal.js: the shop modal (window.SpecialDeals) */
     _modalReady?: boolean;
+    /* skinsAndDeals.js: its batch of shop modules is still loading (#253 A3-03: a second run adds no second batch) */
+    _lmBatchPending?: boolean;
     closeSpecialShopModal?: () => void;
     SpecialDeals?: (defaultTab?: string) => false | void;
     bootstrap?: () => void;

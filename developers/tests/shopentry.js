@@ -34,6 +34,37 @@ function check(name, ok, info) {
     if (!ok)
         fail++;
 }
+/* #253 A3-03: the public skinsAndDeals.js (run as built) appends one batch of shop modules at a time: a second
+ * run while it loads appends nothing (it appended all 28 again) and keeps the auto-open; once every script has
+ * settled (load or error) a later run appends what is still missing, and only that */
+{
+    const appended = [];
+    const sdCtx = {
+        document: {
+            head: { appendChild(s) { appended.push(s); return s; } },
+            documentElement: {}, scripts: [], currentScript: { src: 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=1' },
+            createElement: () => ({ src: '' }), getElementById: () => null, querySelector: () => null, body: null
+        },
+        Object
+    };
+    sdCtx['window'] = sdCtx;
+    vm.createContext(sdCtx);
+    const sdSrc = rd('LMexpress/skinsAndDeals.js');
+    vm.runInContext(sdSrc, sdCtx);
+    const first = appended.length;
+    vm.runInContext(sdSrc, sdCtx);
+    const second = appended.length - first;
+    const pendingWhileLoading = sdCtx['LM'].shop._lmBatchPending === true;
+    /* all but the last two load (no module of this fixture registers itself), the last two fail */
+    appended.slice(0, first - 2).forEach((s) => { if (s.onload)
+        s.onload(); });
+    appended.slice(first - 2, first).forEach((s) => { if (s.onerror)
+        s.onerror(); });
+    const pendingAfter = sdCtx['LM'].shop._lmBatchPending === true;
+    vm.runInContext(sdSrc, sdCtx);
+    const third = appended.length - first;
+    check('#253 A3-03: skinsAndDeals.js appends one batch at a time (a second run while it loads appends nothing, the auto-open kept); once every script settled a later run appends again', first === 28 && second === 0 && pendingWhileLoading && !pendingAfter && third === 28 && sdCtx['_lmShopAutoOpenOnLoad'] === true, { first, second, pendingWhileLoading, pendingAfter, third });
+}
 function makeJq(handlers) {
     const $ = (sel) => {
         const api = {
