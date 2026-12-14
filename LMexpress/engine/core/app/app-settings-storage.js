@@ -279,12 +279,11 @@
                     if (!Array.isArray(hidden))
                         throw new Error('Invalid hidden profile list');
                 }
-                /* Issue #12: if the minimap is enlarged via hotkey, export the original width.
-                 * The hotkey keeps it on Settings (this is application, which has no such field).
+                /* Issue #12: the big minimap is not exported: it is no theme value (settings-theme.js lmMiniMapW,
+                 * #253 ROOT-A11-03), defaultSettings keeps the chosen width.
                  * Exclude unconfirmed Theme Workshop preview values from exports (#146 LM-ORG-12). */
                 var _expTw = window.LMThemeWorkshop;
                 var _expTheme = _expTw && typeof _expTw.cleanThemeView === 'function' ? _expTw.cleanThemeView(defaultSettings) : defaultSettings;
-                _expTheme = Settings._lmThemeKept(_expTheme);
                 var _expSettings = lmSettingsUserView();
                 /** @type {Record<string, unknown> | string | null} the export, then its JSON */
                 let options = {

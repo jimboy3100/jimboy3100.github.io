@@ -60,13 +60,15 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmThemeLoadPending: boolean;
     /* the stored theme could not be read or migrated: persistence paused until reload or import */
     _lmThemeReadBlocked?: boolean;
-    /* lmToggleBigMinimap: the minimap width before the big minimap (0: not big), and its resize running */
+    /* lmToggleBigMinimap (#253 ROOT-A11-03): the enlarged width (0: not big) and the chosen width it enlarged
+     * (setMiniMap keeps the big minimap while the theme's width is still that one); defaultSettings keeps the chosen width */
     _lmMiniBigOrig?: number;
-    _lmMiniBigBusy?: boolean;
-    /* the enlarged width it set (setMiniMap keeps the big minimap while the width is still this) */
     _lmMiniBigW?: number;
-    /* #253 RC-10/11: the theme as it is kept (saved, exported, captured): the normal minimap width while the big one is on */
-    _lmThemeKept<T extends object>(theme: T): T;
+    /* the effective minimap geometry (the big minimap or the chosen width): what draws, sizes and maps the minimap reads */
+    lmMiniMapW(): number;
+    lmMiniMapTop(): number;
+    /* app-theme-apply.js: the minimap box (and its canvases before the first frame) at the effective geometry */
+    _lmMiniMapFit(): void;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
     /* setThemeMenu: drop / run now the pending auto-save of the Theme tab */

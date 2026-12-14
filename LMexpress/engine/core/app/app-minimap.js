@@ -11,6 +11,8 @@
     var application = /** @type {LmApplication} */ (window.application);
     var drawRender = window.drawRender;
     var ogario = window.ogario;
+    /* the effective minimap geometry (settings-theme.js lmMiniMapW / lmMiniMapTop: the big minimap or the chosen width) */
+    var Settings = window.Settings;
     window._lmMergeDescriptors(application, {
         /* ─── §4.10 Minimap & HUD ─── */
         calculateMapSector(t, xgh2, closeExpr = false) {
@@ -138,12 +140,13 @@
                 return;
             /* inverse of drawMiniMap's projection: px = 9.5 + (x + r) * n, py = miniMapTop + 9.5 + (y + l) * n
              * (r/l = mapOffsetX/Y on Expanding Land) */
-            var n = (defaultSettings.miniMapWidth - 18) / LM.mapSize;
+            var mW = Settings.lmMiniMapW(), mT = Settings.lmMiniMapTop();
+            var n = (mW - 18) / LM.mapSize;
             /* in the minimap's CSS px (drawMiniMap's units), not its backing store's (at the pixel ratio) */
-            var px = (e.clientX - rect.left) * defaultSettings.miniMapWidth / rect.width;
-            var py = (e.clientY - rect.top) * (defaultSettings.miniMapWidth + defaultSettings.miniMapTop) / rect.height;
+            var px = (e.clientX - rect.left) * mW / rect.width;
+            var py = (e.clientY - rect.top) * (mW + mT) / rect.height;
             var wx = (px - 9.5) / n - ogario.mapOffsetX;
-            var wy = (py - defaultSettings.miniMapTop - 9.5) / n - ogario.mapOffsetY;
+            var wy = (py - mT - 9.5) / n - ogario.mapOffsetY;
             if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(LM.viewX) || !Number.isFinite(LM.viewY))
                 return;
             LM._worldSpecPanX = wx - LM.viewX;
@@ -186,8 +189,8 @@
                 }
             }
             if (ogario.mapOffsetFixed) {
-                const t = defaultSettings.miniMapWidth;
-                const e = defaultSettings.miniMapTop;
+                const t = Settings.lmMiniMapW();
+                const e = Settings.lmMiniMapTop();
                 const s = t + e;
                 const o = t - 18;
                 const a = e + 9.5;
@@ -889,7 +892,7 @@
         },
         /* the minimap projection of drawMiniMap: [r, l, n] (offsets and scale), null without a map */
         _lmMdFrame() {
-            var n = (defaultSettings.miniMapWidth - 18) / LM.mapSize;
+            var n = (Settings.lmMiniMapW() - 18) / LM.mapSize;
             if (!ogario.mapOffsetFixed || !(LM.mapSize > 0) || !(n > 0) || !Number.isFinite(n))
                 return null;
             var off = LM.isLegendWorld ? 0 : (LM.mapOffset || 0);
@@ -993,7 +996,7 @@
                 st.cur = null;
                 return;
             }
-            var rect = cv.getBoundingClientRect(), W = defaultSettings.miniMapWidth, T = defaultSettings.miniMapTop;
+            var rect = cv.getBoundingClientRect(), W = Settings.lmMiniMapW(), T = Settings.lmMiniMapTop();
             if (!(rect.width > 0) || !(rect.height > 0) || !(W > 18))
                 return;
             /* the map's corner is drawMiniMap's translate(9.5, top + 9.5); a point is kept on the map */
@@ -1193,7 +1196,7 @@
          * the map: the band is the toolbar's line now (#199), which covered them at y 15 */
         drawSelectedCell(ctx) {
             if (ogario.play && ogario.playerSplitCells > 1 && (defaultmapsettings.splitRange || defaultmapsettings.oppColors || defaultmapsettings.oppRings || defaultmapsettings.showStatsSTE)) {
-                var dotY = defaultSettings.miniMapTop + 4.75;
+                var dotY = Settings.lmMiniMapTop() + 4.75;
                 ctx.fillStyle = '#FFFFFF';
                 ctx.globalAlpha = this.selectBiggestCell ? 0.6 : 0.3;
                 ctx.beginPath();
@@ -1208,7 +1211,7 @@
             }
         },
         dTok(ctx, _size) {
-            ctx.font = defaultSettings.miniMapFontWeight + ' ' + (defaultSettings.miniMapTop - 6) + 'px ' + defaultSettings.miniMapFontFamily;
+            ctx.font = defaultSettings.miniMapFontWeight + ' ' + (Settings.lmMiniMapTop() - 6) + 'px ' + defaultSettings.miniMapFontFamily;
             ctx.textAlign = 'right';
             ctx.textBaseline = 'top';
             //ctx.fillText(minimapText, size, 7);

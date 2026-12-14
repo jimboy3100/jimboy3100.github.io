@@ -209,21 +209,10 @@
                 th.hudApply(LM_THEME_HUD_KEYS[tk], v);
             }
         },
-        /* #253 RC-10/11 (ROOT-A11-03): the theme as it is kept, one place for the save below, the settings
-         * export (app-settings-storage.js) and the Theme Workshop's captures (themeworkshop.js captureBody):
-         * the enlarged minimap (hotkey) is temporary, so while it is on the normal width and its top; else
-         * the theme itself (no copy) */
-        _lmThemeKept<T extends object>(theme: T): T {
-            var orig = this._lmMiniBigOrig;
-            if (!orig) return theme;
-            var kept: T & { miniMapWidth?: number; miniMapTop?: number } = $.extend({}, theme);
-            kept.miniMapWidth = orig;
-            kept.miniMapTop = Math.round(20 * orig / 200);
-            return kept;
-        },
         saveThemeSettings() {
             if (this._lmThemeReadBlocked || this._lmThemeLoadPending) throw new Error('[LM] Theme storage was not read; reload or import before saving.');
-            var _lmTs = this._lmThemeKept(defaultSettings);
+            /* the big minimap (lmToggleBigMinimap) is no theme value: defaultSettings keeps the chosen width (#253 ROOT-A11-03) */
+            var _lmTs = defaultSettings;
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
                 var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);
@@ -243,23 +232,31 @@
             var _histMod = window.LM && window.LM.settings;
             if (_histMod && typeof _histMod.recordHistory === 'function') _histMod.recordHistory('ogarioThemeSettings', _lmTs, true);
         },
-        /* Hotkey (no default key): enlarge the minimap to ~1.8x, press again to restore.
-         * Not saved; moving the width slider ends it. */
+        /* Enlarge the minimap to ~1.8x (at most 600 px and 80% of the smaller window side), call again to
+         * restore. Temporary (#253 ROOT-A11-03): only the effective geometry below changes, the chosen width
+         * (defaultSettings and its ogario mirror) stays, so nothing saves, exports or captures the big one;
+         * moving the width slider or another theme width ends it. */
         lmToggleBigMinimap() {
-            if (this._lmMiniBigOrig) {
-                defaultSettings.miniMapWidth = this._lmMiniBigOrig;
-                this._lmMiniBigOrig = 0;
+            if (this._lmMiniBigW) {
+                this._lmMiniBigW = 0;
             } else {
                 var _lmO = defaultSettings.miniMapWidth;
                 var _lmB = Math.min(Math.round(_lmO * 1.8), 600, Math.floor(Math.min(window.innerWidth, window.innerHeight) * 0.8));
                 if (!(_lmB > _lmO)) return;
                 this._lmMiniBigOrig = _lmO;
                 this._lmMiniBigW = _lmB;
-                defaultSettings.miniMapWidth = _lmB;
             }
-            if (ogario.hasOwnProperty('miniMapWidth')) ogario.miniMapWidth = defaultSettings.miniMapWidth;
-            this._lmMiniBigBusy = true;
-            try { this.setMiniMapWidth(); } finally { this._lmMiniBigBusy = false; }
+            this._lmMiniMapFit();
+        },
+        /* The effective minimap geometry, the one reader of everything that draws, sizes or maps the minimap
+         * (app-minimap.js, app-theme-apply.js _lmMiniMapFit): the enlarged width while the big minimap is on,
+         * else the chosen width; the top band follows the width (setMiniMapWidth's 20 px per 200) */
+        lmMiniMapW(): number {
+            return this._lmMiniBigW || defaultSettings.miniMapWidth;
+        },
+        lmMiniMapTop(): number {
+            var big = this._lmMiniBigW;
+            return big ? Math.round(20 * (big / 200)) : defaultSettings.miniMapTop;
         },
         restoreThemeSettings() {
             /* a Theme Workshop preview ends first */

@@ -38,6 +38,9 @@ const installAdapters = (scope) => { new Function('scope', 'with (scope) {' + pr
  * global for the code cut into new Function(), in the scope of the stubbed ones */
 const HOST = hostHelpers.hostHelpers();
 Object.assign(global, HOST);
+/* the effective minimap geometry (settings-theme.js lmMiniMapW / lmMiniMapTop, #253 ROOT-A11-03) of the minimap code
+ * cut below: no big minimap, so the chosen width and top of the defaultSettings it is given */
+const MM_GEOM = 'var Settings = { lmMiniMapW: function () { return defaultSettings.miniMapWidth; }, lmMiniMapTop: function () { return defaultSettings.miniMapTop; } };\n';
 const root = path.join(__dirname, '..', '..');
 /* ws-client.js and its #80 C1 slices, in load order */
 const wsClientSrc = () => ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard']
@@ -9320,7 +9323,7 @@ pending.push((async () => {
             /* the sector label's place (#199) */
             ...new Function('return ({' + appAst.symbol('_lmMmSectorLabel') + '});')()
         };
-        const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', 'return ({' + appAst.symbol('drawMiniMap') + '});');
+        const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', MM_GEOM + 'return ({' + appAst.symbol('drawMiniMap') + '});');
         const dms2 = { showExtraMiniMapGuides: true, showMiniMapTrail: false };
         const ticks = [];
         let clk = 10000000;
@@ -9693,7 +9696,7 @@ pending.push((async () => {
         let cur = node('A');
         const nA = cur;
         const LMw = { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
-        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
+        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
         S.miniMap = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 200, height: 220 }) };
         S._lmMmSpecPE();
         const n = (m) => Object.keys(m.on).reduce((a, k) => a + m.on[k].length, 0);
@@ -15812,7 +15815,7 @@ pending.push((async () => {
         let K = 1.005, agileUp = true;
         const muted = new Set(['Muted']);
         const mutedIds = new Set();
-        const md = Object.assign(new Function('LM', 'ogario', 'defaultSettings', 'defaultmapsettings', 'window', 'lmSessionType', 'toastr', '_lmG1tag', 'ogarcopythelb', 'Date', 'return ({' + mdSyms.map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')(LMd, og, { miniMapWidth: 158, miniMapTop: 24 }, dms, { ogarioWS: ws }, () => sess, { warning: (m) => warns.push(m), info() { } }, (_t, k) => k, { color: '#12abef' }, { now: () => clock }), {
+        const md = Object.assign(new Function('LM', 'ogario', 'defaultSettings', 'defaultmapsettings', 'window', 'lmSessionType', 'toastr', '_lmG1tag', 'ogarcopythelb', 'Date', MM_GEOM + 'return ({' + mdSyms.map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')(LMd, og, { miniMapWidth: 158, miniMapTop: 24 }, dms, { ogarioWS: ws }, () => sess, { warning: (m) => warns.push(m), info() { } }, (_t, k) => k, { color: '#12abef' }, { now: () => clock }), {
             miniMap: null, _lmMdBind() { },
             lmTeamScale: () => K, lmWaveOffsetX: () => og.mapOffsetX, lmWaveOffsetY: () => og.mapOffsetY,
             isChatUserMuted: (id) => mutedIds.has(id), isChatNickMuted: (_id, nick) => muted.has(nick),
@@ -15987,7 +15990,7 @@ pending.push((async () => {
             };
             const hooks = {};
             let menu = true, finished = 0;
-            const mb = Object.assign(new Function('document', 'window', 'defaultSettings', 'Date', 'return ({' + ['_lmMdState', '_lmMdBind', '_lmMdPointer'].map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')({ getElementById: (id) => (id === 'minimap' ? cv : null) }, { _lmHooks: { on(n, f) { hooks[n] = f; } } }, { miniMapWidth: 158, miniMapTop: 24 }, { now: () => 1000 }), {
+            const mb = Object.assign(new Function('document', 'window', 'defaultSettings', 'Date', MM_GEOM + 'return ({' + ['_lmMdState', '_lmMdBind', '_lmMdPointer'].map((n) => mmAst.symbol('application/' + n)).join(',\n') + '});')({ getElementById: (id) => (id === 'minimap' ? cv : null) }, { _lmHooks: { on(n, f) { hooks[n] = f; } } }, { miniMapWidth: 158, miniMapTop: 24 }, { now: () => 1000 }), {
                 _lmMenuVisibleNow: () => menu, _lmMdFrame: () => [0, 0, 1], _lmMdFinish() { finished++; return true; }
             });
             const down = () => mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 5, clientX: 40, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
@@ -22532,7 +22535,7 @@ pending.push((async () => {
             drawMiniMapSectors() { }, gameMode: ':ffa', pi2: 2 * Math.PI, teamPlayers: [], _lmTeamUnits: [], deathLocations: [], top5: [],
             ...new Function('return ({' + mmA.symbol('_lmMmSectorLabel') + '});')()
         };
-        const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', 'return ({' + mmA.symbol('drawMiniMap') + '});')(W, W, W, app, { miniMapWidth: 218, miniMapTop: 24, miniMapMyCellStrokeSize: 0, miniMapNickStrokeSize: 0 }, Object.assign(dms, { showExtraMiniMapGuides: false, showMiniMapTrail: false }), { getElementById: () => null }, null, undefined, () => true, () => { }, () => true, () => '#fff', 500, { LM: null }, { error() { } }, { now: () => clock });
+        const D = new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint', 'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date', MM_GEOM + 'return ({' + mmA.symbol('drawMiniMap') + '});')(W, W, W, app, { miniMapWidth: 218, miniMapTop: 24, miniMapMyCellStrokeSize: 0, miniMapNickStrokeSize: 0 }, Object.assign(dms, { showExtraMiniMapGuides: false, showMiniMapTrail: false }), { getElementById: () => null }, null, undefined, () => true, () => { }, () => true, () => '#fff', 500, { LM: null }, { error() { } }, { now: () => clock });
         const dots = () => { fills.length = 0; D.drawMiniMap.call(app); return fills.filter((f) => f === 'blue').length; };
         const shown = dots();
         app.top5.push({ nick: 'Fr', x: 900, y: 900 });

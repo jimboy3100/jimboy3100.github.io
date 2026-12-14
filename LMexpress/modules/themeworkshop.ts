@@ -691,10 +691,8 @@
     /** @returns {TwBody} */
     function captureBody(): TwBody {
         var curT = cleanThemeView(/** @type {Record<string, unknown>} */ ((T() || {}) as Record<string, unknown>));
-        /* #253 RC-10/11 (ROOT-A11-03): the theme as it is kept, as the save and the export: the big minimap
-         * (hotkey) is temporary, a preset or a share gets the normal width (settings-theme.js _lmThemeKept) */
-        var St = W.Settings;
-        if (St && typeof St._lmThemeKept === 'function') curT = St._lmThemeKept(curT);
+        /* #253 ROOT-A11-03: the big minimap is no theme value (settings-theme.js lmMiniMapW), the theme keeps
+         * the chosen width, so a preset or a share gets it, as the save and the export */
         var theme = sparseTheme(cleanThemeMap(Object.assign({}, curT)) || {});
         /** @type {TwBody} */
         var body: TwBody = { theme: theme };

@@ -369,17 +369,12 @@
         setMiniMap() {
             this.setMiniMapFont();
             /* the theme applied again (setTheme: a preset, the Theme workshop, a sync pull, an Undo)
-             * with the width the big minimap hotkey set: it stays the temporary enlarged width, so
-             * the save writes the normal one (only another width, e.g. the slider, ends it) */
-            var _lmBigWas = !!this._lmMiniBigBusy;
-            if (this._lmMiniBigOrig && defaultSettings.miniMapWidth === this._lmMiniBigW)
-                this._lmMiniBigBusy = true;
-            try {
+             * with the width the big minimap enlarged: it stays enlarged (only another width, e.g. the
+             * slider, ends it) */
+            if (this._lmMiniBigW && defaultSettings.miniMapWidth === this._lmMiniBigOrig)
+                this._lmMiniMapFit();
+            else
                 this.setMiniMapWidth();
-            }
-            finally {
-                this._lmMiniBigBusy = _lmBigWas;
-            }
             this.setGameFilter();
             this.setMiniMapSectorsOpacity();
         },
@@ -401,21 +396,25 @@
             }
         },
         setMiniMapWidth() {
-            /* a slider change replaces the temporary enlarged width */
-            if (!this._lmMiniBigBusy)
-                this._lmMiniBigOrig = 0;
-            var t = defaultSettings.miniMapWidth / 200;
-            defaultSettings.miniMapTop = Math.round(20 * t);
+            /* a slider change (or another theme width) replaces the temporary enlarged width */
+            this._lmMiniBigW = 0;
+            this._lmMiniMapFit();
+        },
+        /* the minimap box and, before the first frame, its canvases at the effective geometry
+         * (settings-theme.js lmMiniMapW / lmMiniMapTop: the big minimap or the chosen width); the
+         * chosen width's top is derived here (20 px per 200) */
+        _lmMiniMapFit() {
+            defaultSettings.miniMapTop = Math.round(20 * (defaultSettings.miniMapWidth / 200));
+            var _lmMw = Number(this.lmMiniMapW()), _lmMh = _lmMw + this.lmMiniMapTop();
             $('#minimap-hud').css({
-                'width': defaultSettings.miniMapWidth,
-                'height': defaultSettings.miniMapWidth + defaultSettings.miniMapTop
+                'width': _lmMw,
+                'height': _lmMh
             });
             /* Until the first minimap frame (no game connected yet) both canvases kept the browser's
              * 300 x 150 default: wider than a smaller minimap, they reached past the screen edge (not
              * seen, but the HUD editor counts them, so its frame went off screen and a moved minimap
              * was kept 69 px from the edge). Sized as drawMiniMap sizes them; once it draws, it does. */
             if (!application || !application.miniMap) {
-                var _lmMw = Number(defaultSettings.miniMapWidth), _lmMh = _lmMw + defaultSettings.miniMapTop;
                 var _lmMc = (document.getElementById('minimap')), _lmMs = (document.getElementById('minimap-sectors'));
                 if (_lmMw > 18) {
                     if (_lmMc && (_lmMc.width !== _lmMw || _lmMc.height !== _lmMh)) {
