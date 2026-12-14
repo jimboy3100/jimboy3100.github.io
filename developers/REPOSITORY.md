@@ -29,6 +29,7 @@ retirement candidates. See [tools/README.md](tools/README.md) for canonical buil
 | `releases/`, `news/` | Permanent public pages: one release note per released build (`releases/vNNNN.html`, written with `changelog.html`, `rss.xml` and `sitemap.xml` by `node developers/tools/changelog-releases.js`) and the editorial articles (sources in `developers/news/articles.json`, `developers/tools/site/editorial-news.js`). |
 | `ogario/` | Only `ogario/protocols/botsAllowed.txt`, which installed bot installers read (a compatibility entry of `developers/audit/public-urls.json`); the old engine paths under `ogario/` are now in `LMexpress/engine/`. |
 | `.github/` | The Tests workflow (`.github/workflows/tests.yml`, started by hand only), the Discord push notification (`discord-notify.yml`), and the iOS IPA build workflow (`build-ios.yml`, triggered on `apps/ios/**`). |
+| `tools/` | Standalone tool pages that run only in the browser: `delta-legendmod-converter/index.html`, the Delta and Legend Mod settings converter by New Jack (#242), which converts a pasted or loaded settings export locally and makes no network request. |
 | `wasm/`, `monitor/`, `nicks/` | The kept WebAssembly build `quadtree.wasm` (not loaded by the game; `developers/tests/bench-dense.js` reads it; `cell_parser.wasm` was retired on 2026-12-08, and both C sources, `build.sh` and the `engine/wasm_cells.js` glue are in the Git history, records in `developers/audit/manifest.json`), the player monitor pages, nickname tools. |
 
 ## Deletion rules
