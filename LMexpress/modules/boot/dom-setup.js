@@ -23,9 +23,7 @@
     }
     function buildOverlaysAndNotes() {
         $("button[data-itr='page_spectate'], button:contains('Spectate')").html('<span class="glyphicon glyphicon-globe"></span>').attr('data-toggle', 'tooltip').prop('title', xT('pack.spectate'));
-        /* Logout shows its name, as the language pack writes it too; logged in it is the big red button with
-         * the power icon (ogario.v3.css) */
-        $("button[data-itr='page_logout'], button:contains('Logout')").text(xT('pack.logout')).attr('data-toggle', 'tooltip').prop('title', xT('pack.logout'));
+        $("button[data-itr='page_logout'], button:contains('Logout')").html('<span class="glyphicon glyphicon-off"></span>').attr('data-toggle', 'tooltip').prop('title', xT('pack.logout'));
         $("button:contains('Copy')").removeClass('btn-info').addClass('btn-link');
         $('#create-party-btn-2').html('<span class="glyphicon glyphicon-plus"></span>').attr('data-toggle', 'tooltip').prop('title', xT('lmx.ex.createParty'));
         $('#join-party-btn').html('<span class="glyphicon glyphicon-save"></span>').attr('data-toggle', 'tooltip').prop('title', xT('lmx.ex.joinParty')).attr('style', 'width: 49% !important; float: right;');
