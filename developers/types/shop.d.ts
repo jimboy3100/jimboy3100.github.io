@@ -69,6 +69,9 @@ interface LmUi {
     /* #232 ARCH-05: the one idempotent close / dispose route of a modal window (its _lmCloseCallback once, else removed;
      * dispose: off the page in any case); false when there was nothing to close */
     closeModalOverlay?: (el: (HTMLElement & { _lmCloseCallback?: (why: string) => void }) | null | undefined, why?: string, dispose?: boolean) => boolean;
+    /* #232 ARCH-R01: every window of the id through that route (dispose), also one a retired window's close callback
+     * opened again under the id; one window per id. Returns how many were taken off */
+    disposeModalOverlays?: (id: string, why?: string) => number;
     createStoreHeader?: (opts: LmShopStoreHeaderOptions) => HTMLDivElement;
     /* restore() once the soft purchase is no longer pending (or after 30 s) */
     restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;

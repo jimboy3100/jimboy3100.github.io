@@ -1103,15 +1103,24 @@ compressedLimits('');
      * the callback run it once; a throwing callback is logged and its window removed (once); a callback that keeps its
      * window (a confirmation) is asked again by a later close and a dispose removes the window; a window the callback
      * reopens synchronously under the same id is not touched; with the window stack one Esc closes only the window in
-     * front, through its callback, and a backdrop click closes once */
+     * front, through its callback, and a backdrop click closes once.
+     * #232 ARCH-R01: the page keeps every connected window (several of one id, as a real DOM can), getElementById
+     * gives the first: one window per id after a replacement whose old window's callback opens another of the id
+     * (the returned one stays, the reopened one is retired through its callback once), after an ordinary close whose
+     * callback reopens without taking itself off (the reopened one stays), after a callback that keeps reopening
+     * (bounded) and after the account reset's disposal by id with a reentrant open (none left); every owner's
+     * resources (a focus trap, a timer) released once */
     {
         type Win = { id: string; className: string; style: Record<string, string>; isConnected: boolean; removed: number; listeners: Array<(e: { target: unknown }) => void>;
             addEventListener(t: string, fn: (e: { target: unknown }) => void): void; remove(): void; _lmCloseCallback?: (why: string) => void };
-        const page: Record<string, Win> = {};
+        const nodes: Win[] = [];
+        const byId = (id: string): Win | null => nodes.find((w) => w.id === id && w.isConnected) || null;
+        const live = (id: string): number => nodes.filter((w) => w.id === id && w.isConnected).length;
         const mkWin = (): Win => ({ id: '', className: '', style: {}, isConnected: false, removed: 0, listeners: [],
             addEventListener(_t, fn) { this.listeners.push(fn); },
-            remove() { if (this.isConnected) this.removed++; this.isConnected = false; if (page[this.id] === this) delete page[this.id]; } });
-        const put = (w: Win, id: string): Win => { w.id = id; w.isConnected = true; page[id] = w; return w; };
+            remove() { if (this.isConnected) this.removed++; this.isConnected = false; } });
+        const put = (w: Win, id: string): Win => { w.id = id; w.isConnected = true; nodes.push(w); return w; };
+        const warns: string[] = [];
         let order: Win[] = [];
         let escOwner: Win | null = null;
         const keys: Array<(e: { which: number; key: string }) => void> = [];
@@ -1131,7 +1140,8 @@ compressedLimits('');
             return api;
         };
         const mcR = ui('theme/modal-chrome.js', { $: $r, LMWinStack: { escFor: (w: Win) => w === escOwner },
-            document: { getElementById: (id: string) => (id === 'lm-extended-ui-styles' ? {} : page[id] || null), createElement: mkWin } });
+            console: { log() { }, error() { }, warn: (m: unknown) => { warns.push(String(m)); } },
+            document: { getElementById: (id: string) => (id === 'lm-extended-ui-styles' ? {} : byId(id)), createElement: mkWin } });
         const create = mcR.LM.ui['createModalOverlay'] as (id: string) => Win;
         const close = mcR.LM.ui['closeModalOverlay'] as (w: Win | null, why?: string, dispose?: boolean) => boolean;
         /* replacement by id */
@@ -1139,7 +1149,7 @@ compressedLimits('');
         const old = put(create('lm-r'), 'lm-r');
         old._lmCloseCallback = (w) => { whys.push(w); old.remove(); };
         const fresh = put(create('lm-r'), 'lm-r');
-        const replaced = { whys: whys.join(), oldRemoved: old.removed, fresh: page['lm-r'] === fresh && fresh.isConnected };
+        const replaced = { whys: whys.join(), oldRemoved: old.removed, fresh: byId('lm-r') === fresh && fresh.isConnected };
         /* double and re-entrant close */
         let dn = 0;
         const d = put(create('lm-d'), 'lm-d');
@@ -1165,7 +1175,7 @@ compressedLimits('');
         s._lmCloseCallback = () => { reopened = put(create('lm-s'), 'lm-s'); };
         close(s, 'replace', true);
         const re = reopened as Win | null;
-        const reopen = { oldRemoved: s.removed, newOpen: !!re && re.isConnected && re.removed === 0 && page['lm-s'] === re };
+        const reopen = { oldRemoved: s.removed, newOpen: !!re && re.isConnected && re.removed === 0 && byId('lm-s') === re };
         /* one Esc closes the window in front only (the window stack), through its callback; a backdrop click once */
         const escCalls = { lower: 0, top: 0 };
         const lower = put(create('lm-lower'), 'lm-lower'), top = put(create('lm-top'), 'lm-top');
@@ -1190,6 +1200,61 @@ compressedLimits('');
                 reopen: { oldRemoved: 1, newOpen: true },
                 afterFirstEsc: { lower: 0, top: 1, lowerOpen: true },
                 backdrop: [1, 1]
+            }));
+
+        /* #232 ARCH-R01: reentrant replacement. Each owner holds a focus trap and a timer that its close callback
+         * releases (once: a second release is counted as a double disposal) */
+        let traps = 0, timers = 0, doubles = 0;
+        const holding = new Set<Win>();
+        const own = (w: Win, onClose?: () => void): Win => {
+            traps++; timers++; holding.add(w);
+            let held = true;
+            w._lmCloseCallback = () => { if (!held) { doubles++; return; } held = false; traps--; timers--; holding.delete(w); if (onClose) onClose(); };
+            return w;
+        };
+        const callsOf: Record<string, number> = {};
+        const counted = (name: string, w: Win, onClose?: () => void): Win => own(w, () => { callsOf[name] = (callsOf[name] || 0) + 1; if (onClose) onClose(); });
+        /* 1. createModalOverlay replaces a window whose close callback opens (and appends) another of the same id */
+        let inner: Win | null = null;
+        const o1 = counted('o1', put(create('lm-o'), 'lm-o'), () => { inner = counted('inner', put(create('lm-o'), 'lm-o')); });
+        const outer = put(create('lm-o'), 'lm-o');
+        const innerW = inner as Win | null;
+        const nested = { connected: live('lm-o'), returnedOwns: byId('lm-o') === outer, o1: [callsOf['o1'] || 0, o1.removed],
+            inner: innerW ? [callsOf['inner'] || 0, innerW.removed] : null };
+        /* 2. an ordinary close whose callback reopens the window without taking itself off: the reopened one stays */
+        let p2: Win | null = null;
+        const p1 = counted('p1', put(create('lm-p'), 'lm-p'), () => { p2 = counted('p2', put(create('lm-p'), 'lm-p')); });
+        const firstClose = close(p1, 'escape');
+        const p2W = p2 as Win | null;
+        const ordinary = { first: firstClose, connected: live('lm-p'), reopenedOwns: !!p2W && byId('lm-p') === p2W, p1: [callsOf['p1'] || 0, p1.removed], again: close(p1, 'escape') };
+        if (p2W) close(p2W, 'button');
+        /* 3. a close callback that keeps reopening its window: bounded, the returned window is the only one */
+        let reopens = 0;
+        const pingPong = (): Win => counted('pp', put(create('lm-pp'), 'lm-pp'), () => { reopens++; if (reopens < 50) pingPong(); });
+        pingPong();
+        const callsBefore = callsOf['pp'] || 0;
+        const ppLast = put(create('lm-pp'), 'lm-pp');
+        const bounded = { connected: live('lm-pp'), returnedOwns: byId('lm-pp') === ppLast, callbacks: (callsOf['pp'] || 0) - callsBefore, warned: warns.length };
+        /* 4. the account reset (agar-auth.js: disposal by id) with a callback that reopens its window: none is left */
+        const dispose = mcR.LM.ui['disposeModalOverlays'] as ((id: string, why?: string) => number) | undefined;
+        let lRe: Win | null = null;
+        const l1 = counted('l1', put(create('lm-l'), 'lm-l'), () => { lRe = counted('lRe', put(create('lm-l'), 'lm-l')); });
+        if (dispose) dispose('lm-l', 'reset'); else close(l1, 'reset', true);
+        const lReW = lRe as Win | null;
+        const logout = { left: live('lm-l'), l1: [callsOf['l1'] || 0, l1.removed], reopened: lReW ? [callsOf['lRe'] || 0, lReW.removed] : null };
+        const authJs = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8');
+        /* only the window removed past the bound (without its callback, logged) may still hold its trap and timer */
+        const stillHeld = Array.from(holding).map((w) => w.id + ':' + (w.isConnected ? 'open' : 'off'));
+        const r01 = { nested, ordinary, bounded, logout, authByIdReset: authJs.indexOf("ui.disposeModalOverlays(id, 'reset')") >= 0,
+            held: { traps, timers, doubles, stillHeld } };
+        check('#232 ARCH-R01 modal replacement is reentrant-safe: one connected window per id (the returned one after a replacement whose old callback reopens, the reopened one after an ordinary close), each retired owner disposed once (trap and timer released, no double disposal), a reopening loop bounded, the account reset by id leaves none (' + JSON.stringify(r01) + ')',
+            JSON.stringify({ ...r01, bounded: { ...bounded, warned: bounded.warned > 0 } }) === JSON.stringify({
+                nested: { connected: 1, returnedOwns: true, o1: [1, 1], inner: [1, 1] },
+                ordinary: { first: true, connected: 1, reopenedOwns: true, p1: [1, 1], again: false },
+                bounded: { connected: 1, returnedOwns: true, callbacks: 8, warned: true },
+                logout: { left: 0, l1: [1, 1], reopened: [1, 1] },
+                authByIdReset: true,
+                held: { traps: 1, timers: 1, doubles: 0, stillHeld: ['lm-pp:off'] }
             }));
     }
 }

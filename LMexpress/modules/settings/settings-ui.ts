@@ -177,8 +177,11 @@
             try { ws[i]!(); } catch (e) { }
         }
     }
-    /* a Switchery instance */
-    function LegendSettingsImport(switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) {
+    /* a Switchery instance; current (#232 ARCH-R02): the transaction the import came from (a cloud download:
+     * cloud-settings.ts, its login and download generation), asked when the 100 ms timer runs and again before the
+     * main import: false (a logout, another account, a newer download meanwhile) imports nothing and the finally
+     * below rolls the transaction back. Without it (a local import) nothing is asked. */
+    function LegendSettingsImport(switcheryLegendSwitch2: { isChecked?(): boolean } | undefined, current?: () => boolean) {
         if (importPending) return;
         /* a transaction left by a direct saveLegendJSONAPI() call (a userscript or addon) that
          * no main import took: dropped, or this file's part would not be written and the main
@@ -202,8 +205,9 @@
             importPending = true;
             setTimeout(function () {
                 try {
-                    var current =  ((document.getElementById('import-settings')) as HTMLTextAreaElement | null);
-                    if (!current || current.value !== snapshot) {
+                    if (current && !current()) return;
+                    var shown =  ((document.getElementById('import-settings')) as HTMLTextAreaElement | null);
+                    if (!shown || shown.value !== snapshot) {
                         if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
                         return;
                     }
@@ -218,6 +222,7 @@
                         if (window.toastr) toastr.error(xT('lmx.ex.importInvalid'));
                         return;
                     }
+                    if (current && !current()) return;
                     $('#import-settings-btn').click();
                 } finally {
                     importPending = false;

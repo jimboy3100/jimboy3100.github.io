@@ -857,9 +857,13 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             var element = document.getElementById(id);
             if (!element) return;
             /* #232 ARCH-05: through the windows' one close route (modal-chrome.js): a close callback runs once,
-             * the window is taken off the page in any case (dispose); the plain removal only without that owner */
+             * the window is taken off the page in any case (dispose); the plain removal only without that owner.
+             * ARCH-R01: by id, so a window that a close callback opens again under the id goes too (none is left
+             * showing the old account) */
             var ui = window.LM && window.LM.ui;
-            if (ui && typeof ui.closeModalOverlay === 'function') {
+            if (ui && typeof ui.disposeModalOverlays === 'function') {
+                ui.disposeModalOverlays(id, 'reset');
+            } else if (ui && typeof ui.closeModalOverlay === 'function') {
                 ui.closeModalOverlay(element, 'reset', true);
             } else if (element.parentNode) {
                 element.parentNode.removeChild(element);

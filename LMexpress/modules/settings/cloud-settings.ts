@@ -215,14 +215,19 @@
                 return;
             }
             $('#import-settings').val(filtered);
-            if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('import-settings-btn2')) {
-                if (LM.settings && typeof LM.settings.importSettings === 'function') {
-                    LM.settings.importSettings(window.switcheryLegendSwitch2);
-                } else {
-                    window._lmCloudConfirmedScripts = {};
-                    $("#import-settings-btn2").click();
-                }
+            /* #232 ARCH-R02: the import (settings-ui.ts) runs 100 ms later; it is bound to this download: when its
+             * timer runs (and before its main import) the download must still be the latest and its login current,
+             * else it imports nothing and is rolled back (a logout, another account or a newer download meanwhile).
+             * The same import the Import button (#import-settings-btn2) starts, called directly to carry that check;
+             * the button only without settings-ui's import */
+            if (LM.settings && typeof LM.settings.importSettings === 'function') {
+                LM.settings.importSettings(window.switcheryLegendSwitch2, function () {
+                    return !superseded() && cloudLoginStillCurrent(/** @type {LmCloudLogin} */ ((login) as LmCloudLogin));
+                });
             } else {
+                if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function' && !document.getElementById('import-settings-btn2')) {
+                    window._lmCloudConfirmedScripts = {};
+                }
                 $("#import-settings-btn2").click();
             }
         };

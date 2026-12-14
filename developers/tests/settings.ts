@@ -4768,6 +4768,92 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J({ histNoLeak, docKeyListeners, trapsMade, trapsLive, clearedUnchecked, keptMissingUid, deferredBefore, appliedAfterClear }));
     check('#232 ARCH-04 settings-ui afterImport: at once without an import; else told in order after its transaction ended (consent cleared, nothing pending), a waiter taken off is not told',
         afterImportOk, J({ toldA, pendingA, mainImpClicks }));
+
+    /* #232 ARCH-R02: the real cloud-settings.js on the page of the real settings-ui.js. A cloud download's import runs
+     * 100 ms later (settings-ui's timer); it is bound to its download: a logout, another account or a newer download
+     * between the schedule and the timer imports nothing (the transaction ends, consent cleared, a waiting download
+     * told), and the newer download imports with its own consent; an import already committed and a local import
+     * (no download) are not touched by a logout */
+    {
+        type RX = { onload: () => void; onabort: (() => void) | null; status: number; response: string; aborted: boolean };
+        const rXhrs: RX[] = [];
+        const saved: Array<[{ note?: string }, Record<string, unknown>]> = [];
+        const rToasts: string[] = [];
+        const lmS = (uiCtx['LM'] as { settings: { isImportPending(): boolean; importSettings(sw: unknown): void } }).settings;
+        const prev$ = uiCtx['$'] as (sel: string) => unknown;
+        const acctA = { accessToken: 'tokA', context: 'facebook' };
+        Object.assign(uiCtx, {
+            encodeURIComponent, decodeURIComponent, unescape,
+            master: acctA, userid: 'uA', lmUtil: { lsGet: () => '' }, confirm: () => true,
+            toastr: { error(m: string) { rToasts.push('e:' + m); }, warning(m: string) { rToasts.push('w:' + m); }, info() { }, success() { } },
+            switcheryLegendSwitch2: { isChecked: () => true },
+            /* the Legend Mod part of the import (settings-io.js): what it would write, with the consent it reads */
+            saveLegendJSONAPI: () => { saved.push([uiCtx['LegendJSON'] as { note?: string }, { ...(uiCtx['_lmCloudConfirmedScripts'] as Record<string, unknown>) }]); return true; },
+            XMLHttpRequest: class {
+                onload = () => { }; onerror = () => { }; onabort: (() => void) | null = null; ontimeout = null; timeout = 0; status = 0; response = ''; aborted = false;
+                open() { } setRequestHeader() { } send() { rXhrs.push(this as unknown as RX); } abort() { this.aborted = true; if (this.onabort) this.onabort(); }
+            },
+            $: (sel: string) => sel === '#import-settings'
+                ? { val(v?: string) { if (v === undefined) return importTa.value; importTa.value = v; return this; } }
+                : prev$(sel),
+            lmWinGet: (n: string) => uiCtx[n], lmWinSet: (n: string, v: unknown) => { uiCtx[n] = v; }
+        });
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/cloud-settings.js'), 'utf8'), uiCtx, { filename: 'cloud-settings.js' });
+        const dl = uiCtx['SNEZOgarDownload'] as () => void;
+        const answer = (x: RX, note: string, script: string) => {
+            x.status = 200; x.response = encodeURIComponent(J({ note, legendSettings: { Userscript1: script } })); x.onload();
+        };
+        uiTimers.length = 0;
+        const runTimers = () => { uiTimers.splice(0).forEach((f) => f()); };
+        const consent = () => J(uiCtx['_lmCloudConfirmedScripts']);
+        const notes = () => saved.map((s) => s[0].note).join();
+        /* a download committed (its timer ran), then a logout: the committed import stays as it is */
+        const clicks0 = mainImpClicks;
+        dl(); answer(rXhrs[rXhrs.length - 1]!, 'a', 'https://a.example/1.js');
+        const scheduled = lmS.isImportPending() && uiTimers.length === 1;
+        runTimers();
+        uiCtx['master'] = null;
+        runTimers();
+        const committed = { scheduled, notes: notes(), consent: J(saved[0] ? saved[0][1] : null), clicks: mainImpClicks - clicks0 };
+        /* a logout between the schedule and the timer: nothing imported, the transaction ended, consent cleared */
+        uiCtx['master'] = acctA;
+        dl(); answer(rXhrs[rXhrs.length - 1]!, 'b', 'https://a.example/2.js');
+        const consentHeld = consent() === J({ Userscript1: 'https://a.example/2.js' });
+        uiCtx['master'] = null;
+        runTimers();
+        const loggedOut = { consentHeld, notes: notes(), consent: consent(), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0,
+            told: rToasts.indexOf('w:lmx.ex.cloudLoginChanged') >= 0 };
+        /* another account between the schedule and the timer: the same */
+        uiCtx['master'] = acctA;
+        dl(); answer(rXhrs[rXhrs.length - 1]!, 'c', 'https://a.example/3.js');
+        uiCtx['master'] = { accessToken: 'tokB', context: 'facebook' };
+        runTimers();
+        const switched = { notes: notes(), consent: consent(), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
+        /* a newer download between the schedule and the timer: the older one imports nothing, the newer one (it waited
+         * for the older one's transaction) imports with its own consent */
+        uiCtx['master'] = acctA;
+        dl(); answer(rXhrs[rXhrs.length - 1]!, 'd1', 'https://a.example/d1.js');
+        dl(); answer(rXhrs[rXhrs.length - 1]!, 'd2', 'https://a.example/d2.js');
+        runTimers();
+        const afterOld = notes();
+        runTimers();
+        const newer = { afterOld, notes: notes(), consent: J(saved[saved.length - 1]![1]), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
+        /* a local import (no download) after a logout: imported */
+        uiCtx['master'] = null;
+        importTa.value = J({ note: 'local' });
+        lmS.importSettings({ isChecked: () => true });
+        runTimers();
+        const local = { notes: notes(), clicks: mainImpClicks - clicks0 };
+        const r02 = { committed, loggedOut, switched, newer, local };
+        check('#232 ARCH-R02 cloud import bound to its download: a logout, another account or a newer download after the import was scheduled imports nothing (consent cleared, transaction ended); the newer download imports with its own consent; a committed import and a local import are not touched',
+            J(r02) === J({
+                committed: { scheduled: true, notes: 'a', consent: J({ Userscript1: 'https://a.example/1.js' }), clicks: 1 },
+                loggedOut: { consentHeld: true, notes: 'a', consent: '{}', pending: false, clicks: 1, told: true },
+                switched: { notes: 'a', consent: '{}', pending: false, clicks: 1 },
+                newer: { afterOld: 'a', notes: 'a,d2', consent: J({ Userscript1: 'https://a.example/d2.js' }), pending: false, clicks: 2 },
+                local: { notes: 'a,d2,local', clicks: 3 }
+            }), J(r02));
+    }
 }
 
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared

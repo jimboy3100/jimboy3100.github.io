@@ -892,7 +892,8 @@ interface LmSettingsModule {
     /* fn at the end of the import in its transaction (at once when none waits); returns what takes fn off (#232 ARCH-04) */
     afterImport?: (fn: () => void) => () => void;
     firstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
-    importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined) => void;
+    /* current (#232 ARCH-R02): the originating transaction (a cloud download), asked before the import commits */
+    importSettings?: (switcheryLegendSwitch2: { isChecked?(): boolean } | undefined, current?: () => boolean) => void;
 }
 type LmSettingsHistoryBag = 'ogarioSettings' | 'ogarioThemeSettings' | 'ogarioHotkeys';
 interface LmSettingsHistoryEntry {
@@ -1835,7 +1836,7 @@ interface Window {
     LegendJSON?: LmLegendJSON;
     LegendSettingsfirst?: () => void;
     LegendSettingsfirstAPI?: (LegendJSON: unknown, switcheryLegendSwitch: { isChecked?(): boolean } | undefined) => object | undefined;
-    LegendSettingsImport?: (switcheryLegendSwitch2: { isChecked?(): boolean; } | undefined) => void;
+    LegendSettingsImport?: (switcheryLegendSwitch2: { isChecked?(): boolean; } | undefined, current?: () => boolean) => void;
     switcheryLegendSwitch?: { isChecked?(): boolean } | undefined;
     switcheryLegendSwitch2?: { isChecked?(): boolean } | undefined;
     /* modules/skins/animated-skins.js */

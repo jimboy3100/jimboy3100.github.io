@@ -8,6 +8,7 @@
  *   - ensureModalCSS() (window._lmEnsureModalCSS, invokes lmUiKit + #lm-extended-ui-styles)
  *   - createModalOverlay(), createStoreHeader(), formatPrice(), getWalletBalances()
  *   - closeModalOverlay(): the one idempotent close / dispose route of a modal window (#232 ARCH-05)
+ *   - disposeModalOverlays(): every window of an id through that route, one window per id (#232 ARCH-R01)
  *   - restoreWhenPurchaseSettled() (window._lmRestoreWhenPurchaseSettled)
  *   - Global .lm-modal-overlay backdrop click + Escape close routing
  *   - trapFocus(): Tab / Shift+Tab kept inside a modal window (LM.ui.trapFocus)
@@ -203,10 +204,13 @@
      * one asked from inside its callback, does nothing. A callback that throws is logged and its window removed. A
      * window without one is removed (the plain ones release their own state when taken off the page). dispose: the
      * element is taken off the page in any case (a callback that keeps it, a confirmation, does not keep it then).
-     * Only this element is touched: a window its callback opens again (the same id) stays.
+     * Only this element is touched: a window its callback opens again (the same id) stays, and this one is then taken
+     * off the page when its callback returns (one window per id, #232 ARCH-R01: see disposeModalOverlays).
      * Returns false when there was nothing to close (no element, already closed or closing).
      */
-    var closingOverlays = new WeakSet();
+    /* the windows whose close callback runs; true once a newer window of the same id was opened from inside that
+     * callback (disposeModalOverlays met it): it is taken off the page when the callback returns */
+    var closingOverlays = new WeakMap();
     function closeModalOverlay(el, why, dispose) {
         if (!el || closingOverlays.has(el))
             return false;
@@ -217,7 +221,7 @@
             el.remove();
             return true;
         }
-        closingOverlays.add(el);
+        closingOverlays.set(el, false);
         var failed = false;
         try {
             callback.call(el, why || 'close');
@@ -226,8 +230,8 @@
             failed = true;
             console.error('[LM MODAL] Close callback failed:', closeError);
         }
-        if (failed || dispose || !el.isConnected) {
-            /* closed (or disposed): its callback is not run again by a later close */
+        if (failed || dispose || closingOverlays.get(el) === true || !el.isConnected) {
+            /* closed (or disposed, or superseded by a reopen): its callback is not run again by a later close */
             if (el._lmCloseCallback === callback)
                 delete el._lmCloseCallback;
             if (el.isConnected !== false)
@@ -239,6 +243,45 @@
         }
         return true;
     }
+    /*
+     * #232 ARCH-R01: one window per id. Takes every window of this id off the page through the close route (dispose:
+     * each one's close callback once). Replacement (createModalOverlay) and the account reset (agar-auth.js) use it.
+     * A window that a retired window's close callback opens synchronously under the same id is retired too, so after
+     * a replacement the caller's new window (the one createModalOverlay returns) is the only one of the id, and after
+     * a reset none is left for the next account. Called from inside a close callback of a window of this id (the
+     * callback reopens its window): that closing window is superseded (taken off when its callback returns) and the
+     * reopened one stays. Bounded, no recursion: a nested call stops at the window whose close runs; after
+     * MODAL_RETIRE_MAX callbacks a window that keeps reopening is removed without its callback (logged).
+     * Returns how many windows were taken off.
+     */
+    var MODAL_RETIRE_MAX = 8;
+    function disposeModalOverlays(id, why) {
+        var n = 0;
+        var el = document.getElementById(id);
+        while (el) {
+            if (closingOverlays.has(el)) {
+                /* its close callback runs (further up this stack): the window opened now replaces it */
+                if (el.isConnected !== false)
+                    closingOverlays.set(el, true);
+                break;
+            }
+            if (n < MODAL_RETIRE_MAX) {
+                closeModalOverlay(el, why || 'replace', true);
+            }
+            else {
+                if (n === MODAL_RETIRE_MAX)
+                    console.warn('[LM MODAL] ' + id + ': a close callback keeps reopening its window; removed without it');
+                delete el._lmCloseCallback;
+                el.remove();
+            }
+            n++;
+            var next = document.getElementById(id);
+            if (next === el)
+                break; /* it could not be taken off the page */
+            el = next;
+        }
+        return n;
+    }
     /**
      * Create a fresh modal overlay by id, closing any prior instance through its close route and
      * ensuring shared styles are active.
@@ -248,8 +291,9 @@
      */
     function createModalOverlay(id, zIndex) {
         ensureModalCSS();
-        /* #232 ARCH-05: an open one of this id is closed by its owner (its close callback ran zero times when removed here) */
-        closeModalOverlay(document.getElementById(id), 'replace', true);
+        /* #232 ARCH-05: an open one of this id is closed by its owner (its close callback ran zero times when removed here);
+         * ARCH-R01: also one its callback opened again meanwhile, so the window returned here is the only one of the id */
+        disposeModalOverlays(id, 'replace');
         var modal = /** @type {HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void }} */ (document.createElement('div'));
         modal.id = id;
         modal.className = 'lm-modal-overlay';
@@ -276,6 +320,7 @@
     LM.ui.ensureModalCSS = ensureModalCSS;
     LM.ui.createModalOverlay = createModalOverlay;
     LM.ui.closeModalOverlay = closeModalOverlay;
+    LM.ui.disposeModalOverlays = disposeModalOverlays;
     /**
      * Build a standard store modal header element (back button, title, DNA/Coins badges, close button).
      * @param {LmShopStoreHeaderOptions} opts
