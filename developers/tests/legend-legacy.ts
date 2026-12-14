@@ -138,10 +138,11 @@ function careerChecks(): void {
     const r1 = call('GET', '/career/v1/rankings?metric=trophies&period=month&limit=2', B).body;
     const rows = r1['rows'] as Array<{ rank: number; nick: string; value: number; id: string }>;
     const page2 = call('GET', '/career/v1/rankings?metric=trophies&period=month&limit=2&offset=2', null).body['rows'] as Array<{ rank: number; nick: string; value: number }>;
-    check('LL-RANK only published profiles are ranked (none before opt-in; a private account is never listed); A and C tie at 15 with rank 1, B is 3 (competition ranks), B\'s own rank is answered beyond the first page; the values are labelled reported, never verified; an opaque id, never the account',
+    check('LL-RANK only published profiles are ranked (none before opt-in; a private account is never listed); A and C tie at 15 with rank 1, B is 3 (competition ranks), B\'s own rank is answered beyond the first page with its opaque id and name (the tab marks or adds the own row); the values are labelled reported, never verified; an opaque id, never the account',
         J(privateOnly['rows']) === J([]) && noNick === 400 && xss['nick'] === 'img src=xCee' &&
         rows.length === 2 && rows.every(r => r.rank === 1 && r.value === 15) && J(page2.map(r => [r.rank, r.nick, r.value])) === J([[3, 'Bee', 5]]) &&
-        J(r1['own']) === J({ public: true, ranked: true, value: 5, rank: 3 }) && r1['reported'] === true && r1['verified'] === false && r1['total'] === 3 &&
+        J(r1['own']) === J({ public: true, ranked: true, value: 5, id: (r1['own'] as { id: string }).id, nick: 'Bee', rank: 3 }) && /^[A-Za-z0-9_-]{12}$/.test(String((r1['own'] as { id: string }).id)) &&
+        r1['reported'] === true && r1['verified'] === false && r1['total'] === 3 &&
         rows.every(r => /^[A-Za-z0-9_-]{12}$/.test(r.id)) && !J(r1).includes('google') && !J(r1).includes('agario:u'), [privateOnly, rows, page2, r1['own']]);
     const peakRank = call('GET', '/career/v1/rankings?metric=peak&period=month&mode=ffa', null).body['rows'] as Array<{ nick: string; value: number }>;
     const elWrong = call('GET', '/career/v1/rankings?ns=el&metric=trophies', null).status;
@@ -159,6 +160,33 @@ function careerChecks(): void {
     check('LL-PRIVACY withdrawing removes the account from the rankings; delete removes every record of the account (export is empty after it); the export holds no account id',
         J(afterWithdraw) === J(['img src=xCee', 'Bee']) && del['deleted'] === true && J(afterDelete) === J(['img src=xCee']) &&
         bExport['profile'] === null && J(bExport['days']) === J([]) && !J(exp1).includes('google:111'), [afterWithdraw, afterDelete]);
+
+    /* LL-R03: the deletion fence: a stale batch, another device and a profile write are refused until an enrol */
+    const delAt = clock - 61000;                       /* the delete above ran 61 s ago */
+    clock += 1000;
+    const stale = call('POST', '/career/v1/sync', B, batch({ scope: 'agario:u2', lives: [life(delAt - 5000, 700, 1000)], awards: [[2028, '03-01', 4, 1, delAt - 5000]] }));
+    const staleProfile = call('POST', '/career/v1/profile', B, { public: true, nick: 'Bee' }).status;
+    const afterStale = call('GET', '/career/v1/export', B).body;
+    const enrolled = call('POST', '/career/v1/sync', B, batch({ enrol: true, scope: 'agario:u2', lives: [life(delAt - 5000, 700, 1000), life(clock - 10, 800, 1000)], awards: [[2028, '03-01', 4, 1, delAt - 5000], [2028, '03-01', 3, 1, clock - 10]] }));
+    const next = call('POST', '/career/v1/sync', B, batch({ scope: 'agario:u2', lives: [life(clock - 5, 900, 1000)] })).status;
+    const bAfter = (call('GET', '/career/v1/me?ns=agario', B).body['challenges'] as { all: Dc }).all;
+    const badEnrol = call('POST', '/career/v1/sync', B, J(batch({})).replace('{', '{"enrol":1,')).status;
+    check('LL-R03 a deleted career stays deleted: a stale batch or another device is refused (410, nothing stored) and so is a profile write, until a sync with enrol (the switch turned on again); after it, a life or award from before the delete is refused as old (no re-import), new records count; enrol must be true',
+        stale.status === 410 && (stale.body as { deleted: boolean }).deleted === true && staleProfile === 410 && J(afterStale['lives']) === J([]) && afterStale['profile'] === null &&
+        enrolled.status === 200 && J(enrolled.body['lives']) === J({ added: 1, duplicate: 0, old: 1 }) && J(enrolled.body['awards']) === J({ added: 1, duplicate: 0, old: 1 }) &&
+        next === 200 && J(bAfter) === J({ trophies: 3, trials: 1, days: 0 }) && badEnrol === 400, [stale, staleProfile, enrolled.body, next, bAfter, badEnrol]);
+
+    /* LL-R06: the recent lives are a strict count, also when lives tie at the cut */
+    const tieStore = mod.createCareer(new DatabaseSync(':memory:'), { gateKey: 'gate-key', salt: 'salt-t', now: () => clock });
+    const ts = (lives: unknown[]): Answer => tieStore.handle({ method: 'POST', path: '/career/v1/sync', query: new URLSearchParams(), headers: { 'x-lm-career-gate': 'gate-key', 'x-lm-career-account': 'google:tie' }, body: J(batch({ lives })), ip: '1' });
+    const base = clock - 10 * 86400000, tieLives: unknown[][] = [];
+    for (let s = 1; s <= 20; s++) tieLives.push(life(base, 100, 1000, 'ffa', s >= 2 ? 'multibox' : 'manual', s));
+    for (let i = 1; i <= mod.LIVES_KEPT - 10; i++) tieLives.push(life(base + i * 1000, 100, 1000));
+    for (let i = 0; i < tieLives.length; i += 50) ts(tieLives.slice(i, i + 50));
+    const tieExp = tieStore.handle({ method: 'GET', path: '/career/v1/export', query: new URLSearchParams(), headers: { 'x-lm-career-gate': 'gate-key', 'x-lm-career-account': 'google:tie' }, body: '', ip: '1' }).body;
+    const kept = (tieExp['lives'] as unknown[]).length, tieAgain = ts([tieLives[0] as unknown[], tieLives[19] as unknown[]]);
+    check('LL-R06 the newest ' + mod.LIVES_KEPT + ' lives are kept exactly when 20 lives tie at the cut (10 of them pruned); a tied life sent again, pruned or kept, is refused as old, never counted twice',
+        kept === mod.LIVES_KEPT && J(tieAgain.body['lives']) === J({ added: 0, duplicate: 0, old: 2 }), [kept, tieAgain.body]);
 
     /* bounds */
     const big = call('POST', '/career/v1/sync', A, batch({ lives: Array.from({ length: 51 }, (_, i) => life(clock - i * 1000, 1, 1)) }));
@@ -199,8 +227,8 @@ function passportChecks(): void {
     const cols = (old.prepare('PRAGMA table_info(career_profiles)').all() as Array<{ name: string }>).map(c => c.name);
     const oldRow = old.prepare('SELECT ranked, friends, hide FROM career_profiles').get() as { ranked: number; friends: number; hide: number };
     const schema = (old.prepare("SELECT value FROM career_meta WHERE name = 'schema'").get() as { value: number }).value;
-    check('LL-MIGRATE a version 1 career.db gains the passport columns in place (schema 2); a profile published before stays ranked, friends off, nothing hidden',
-        ['ranked', 'friends', 'hide'].every(c => cols.indexOf(c) >= 0) && schema === 2 && J(oldRow) === J({ ranked: 1, friends: 0, hide: 0 }), [cols, oldRow, schema]);
+    check('LL-MIGRATE a version 1 career.db gains the passport columns in place (schema 3, with the deletion fence table); a profile published before stays ranked, friends off, nothing hidden',
+        ['ranked', 'friends', 'hide'].every(c => cols.indexOf(c) >= 0) && schema === 3 && J(oldRow) === J({ ranked: 1, friends: 0, hide: 0 }), [cols, oldRow, schema]);
 
     let clock = Date.UTC(2028, 0, 20, 12);
     const store = mod.createCareer(new DatabaseSync(':memory:'), {
@@ -256,6 +284,25 @@ function passportChecks(): void {
         cb.me.shared['records'] === true && cb.them.records === null && cb.me.challenges.period.trophies === 120 && cb.them.challenges.period.trophies === 210 &&
         call('GET', '/career/v1/compare?id=' + id1 + q, null).status === 401 && call('GET', '/career/v1/compare?id=' + id5 + q, P3).status === 404, [cmp.status, cb]);
 
+    /* the details window's answer: everything of one player, by id (public) or self */
+    type Det = { access: string; hidden: string[]; firstSeen: number | null; lastActive: number | null; rank: number | null; records: Array<{ ns: string; period: string; mode: string; kind: string; lives: number; peak: number }> | null;
+        challenges: { month: Dc; all: Dc; streaks: { complete: { current: number; best: number } }; months: Array<{ month: string; len: number; masks: number[]; total: Dc }> } | null; titles: unknown[] | null; results: unknown[] | null };
+    const start = Date.UTC(2028, 0, 20, 12);
+    const det1 = call('GET', '/career/v1/details?id=' + id1, null), d1 = det1.body as unknown as Det;
+    const self1 = call('GET', '/career/v1/details?self=1', P1).body as unknown as Det;
+    const emptyAcct = 'google:p7';
+    call('POST', '/career/v1/profile', emptyAcct, { public: true, nick: 'Empty' });
+    const d7 = call('GET', '/career/v1/details?id=' + idOf(emptyAcct), null).body as unknown as Det;
+    const m0 = d1.challenges ? d1.challenges.months[0] : null;
+    check('LL-DETAILS details by the opaque id answer everything of a published player without a login: first seen (the first accepted batch) and last active, the month\'s rank, the Daily Challenges periods and streaks, the 31-slot collection of each month with awards with its totals; a hidden category (records) is null for others but the owner sees it (every namespace, period, mode and kind); a player with no record has null, never 0; a private or unknown id is 404; no account id in it',
+        det1.status === 200 && d1.access === 'public' && d1.firstSeen === start && d1.lastActive === start + 6000 && d1.rank === 1 && d1.records === null && J(d1.hidden) === J(['records']) &&
+        !!d1.challenges && J(d1.challenges.month) === J({ trophies: 210, trials: 70, days: 14 }) && d1.challenges.streaks.complete.best === 14 && d1.challenges.months.length === 1 &&
+        !!m0 && m0.month === '2028-01' && m0.len === 31 && m0.masks.length === 31 && m0.masks.slice(0, 14).every(x => x === 31) && m0.masks.slice(14).every(x => x === 0) && m0.total.trophies === 210 &&
+        self1.access === 'self' && !!self1.records && self1.records.some(r => r.ns === 'agario' && r.period === 'all' && r.mode === 'ffa' && r.kind === 'manual' && r.lives === 1 && r.peak === 9000) &&
+        d7.firstSeen === null && d7.lastActive === null && d7.challenges === null && J(d7.records) === J([]) && d7.rank === null &&
+        call('GET', '/career/v1/details?id=' + id5, null).status === 404 && call('GET', '/career/v1/details?id=AAAAAAAAAAAA', null).status === 404 && call('GET', '/career/v1/details?self=1', null).status === 404 &&
+        !/google|agario:|acct/.test(J(d1)), [det1.status, d1, self1.records, d7]);
+
     const names = (r: Answer): string[] => ((r.body['rows'] || []) as Array<{ nick: string }>).map(x => x.nick);
     check('LL-SEARCH search finds published passports by the start of the nickname only (a login is needed; a private profile is never found; % and _ are literal)',
         call('GET', '/career/v1/search?q=al', null).status === 401 && J(names(call('GET', '/career/v1/search?q=al', P2))) === J(['Alpha']) &&
@@ -265,7 +312,7 @@ function passportChecks(): void {
     const rank = call('GET', '/career/v1/rankings?metric=trophies&period=month&key=2028-01', P6).body;
     check('LL-RANKED a published passport that opted out of the rankings (Zeta, 225 trophies) is not ranked and has no own rank, while its passport stays public; ties keep competition ranks',
         J((rank['rows'] as Array<{ rank: number; nick: string }>).map(r => [r.rank, r.nick])) === J([[1, 'Alpha'], [1, 'Beta'], [3, 'Gamma'], [4, 'Del%ta']]) &&
-        J(rank['own']) === J({ public: true, ranked: false, value: 225, rank: null }) && zeta['ranked'] === false &&
+        J(rank['own']) === J({ public: true, ranked: false, value: 225, id: null, nick: null, rank: null }) && zeta['ranked'] === false &&
         call('GET', '/career/v1/passport?id=' + String(zeta['id']) + q, null).status === 200, [rank['rows'], rank['own'], zeta]);
 
     /* LL-05 championships */
@@ -361,12 +408,16 @@ interface Award { id: string; year: number; date: string; slot: number; trophies
 interface Daily { scope(): string; history(before: string | null, limit: number): Promise<{ scope: string; awards: Award[]; next: string | null }> }
 type Reply = { status: number; body: unknown } | null;
 interface Env {
-    service: string; now(): number; login(): Login | null; read(k: string): unknown; write(k: string, v: unknown): boolean;
+    service: string; now(): number; login(): Login | null; enabled(): boolean; disable(): void; nick(): string; save(v: unknown): boolean;
+    read(k: string): unknown; write(k: string, v: unknown): boolean;
     request(method: string, path: string, body: string | null, login: Login | null): Promise<Reply>;
     daily(): Daily | null; timer(fn: () => void, ms: number): unknown; clear(h: unknown): void;
 }
-interface Sync { lives(games: unknown[]): void; sync(): Promise<string>; soon(ms: number): void; status(): { state: string; queued: number; consent: boolean }; setConsent(on: boolean): boolean }
-interface Core { make(env: Env): Sync; SERVICE: string; SYNC_DELAY_MS: number; RETRY_MS: number; QUEUE_MAX: number; LIVES_PER_BATCH: number }
+interface Sync {
+    lives(games: unknown[], who?: Login | null): void; sync(): Promise<string>; soon(ms: number): void; status(): { state: string; queued: number; consent: boolean };
+    setEnabled(on: boolean): boolean; data(kind: string): Promise<string>;
+}
+interface Core { make(env: Env): Sync; summaryOf(d: unknown): Record<string, number | string | null>; SERVICE: string; SYNC_DELAY_MS: number; RETRY_MS: number; QUEUE_MAX: number; LIVES_PER_BATCH: number }
 
 async function clientChecks(): Promise<void> {
     const vm = require('vm') as typeof import('vm');
@@ -388,13 +439,13 @@ async function clientChecks(): Promise<void> {
         return { status: r.status, body: r.body };
     };
     const A: Login = { user: 'a1', auth: 'google:tokA', session: '1:0' }, B: Login = { user: 'b2', auth: 'google:tokB', session: '1:0' };
-    function device(service: string, ledger: Daily | null = null) {
-        const ls = new Map<string, string>(), timers: number[] = [], fns: Array<() => void> = [], sent: Array<{ path: string; body: Record<string, unknown> | null; user: string }> = [];
-        let who: Login | null = A;
+    function device(service: string, ledger: Daily | null = null, first: Login | null = A, shared: Map<string, string> | null = null) {
+        const ls = shared || new Map<string, string>(), timers: number[] = [], fns: Array<() => void> = [], sent: Array<{ path: string; body: Record<string, unknown> | null; user: string }> = [];
+        let who: Login | null = first, on = true, disabled = 0;
         let hold: Array<() => void> | null = null;
         let reply: ((m: string, p: string, b: string | null, w: Login | null) => Reply) | null = null;
         const env: Env = {
-            service, now: () => clock, login: () => who,
+            service, now: () => clock, login: () => who, enabled: () => on, disable: () => { on = false; disabled++; }, nick: () => (who ? 'Nick' + who.user : ''), save: () => true,
             read: (k) => ls.has(k) ? JSON.parse(ls.get(k) as string) : null,
             write: (k, v) => { ls.set(k, JSON.stringify(v)); return true; },
             request: (m, p, b, w) => {
@@ -408,38 +459,48 @@ async function clientChecks(): Promise<void> {
         const s = core.make(env);
         /* the one live timer fires (its sync runs to its end: the fake answers at once) */
         const fire = async (): Promise<void> => { const fn = fns.pop(); fns.length = 0; if (fn) fn(); for (let i = 0; i < 5; i++) await new Promise<void>((r) => { setImmediate(r); }); };
-        return { s, ls, timers, sent, fire, set who(l: Login | null) { who = l; }, set reply(f: typeof reply) { reply = f; }, set hold(h: Array<() => void> | null) { hold = h; } };
+        const syncs = (): Array<{ path: string; body: Record<string, unknown> | null; user: string }> => sent.filter(x => x.path === 'sync');
+        return {
+            s, ls, timers, sent, syncs, fire, get disabled() { return disabled; }, set on(v: boolean) { on = v; },
+            set who(l: Login | null) { who = l; }, set reply(f: typeof reply) { reply = f; }, set hold(h: Array<() => void> | null) { hold = h; }
+        };
     }
     const game = (t: number, o: Record<string, unknown> = {}): Record<string, unknown> => ({ src: 'lm', t, ms: 120000, peak: 4000, mk: 'ffa', ...o });
+    const tick = async (): Promise<void> => { for (let i = 0; i < 5; i++) await new Promise<void>((r) => { setImmediate(r); }); };
 
-    /* consent and the switched-off service */
+    /* participation on by default; the switched-off service or setting sends nothing */
     const off = device('');
     off.s.lives([game(clock)]);
-    const offConsent = off.s.setConsent(true);
+    const offSetting = device('https://career.test/');
+    offSetting.on = false;
+    offSetting.s.lives([game(clock + 1)]);
+    const offRun = await offSetting.s.sync();
     const d1 = device('https://career.test/');
     d1.s.lives([game(clock - 1000)]);
     const queuedBefore = d1.s.status().queued;
-    d1.s.setConsent(true);
     clock += 1000;
     d1.s.lives([game(clock - 5000), game(clock + 10, { mk: 'ffa', slot: 3 }), game(clock + 20, { mk: 'teams', ap: 1 }), game(clock + 30, { mk: 'el' }),
         game(clock + 40, { mk: 'private' }), game(clock + 50, { peak: 2000000 }), game(clock + 60, { mk: 'ffa' })]);
     const q1 = (JSON.parse(d1.ls.get('lmLegacyQueue') || '{}') as { items: Array<{ ns: string; l: unknown[] }> }).items;
-    check('LL-C-CONSENT nothing is queued or sent without this login\'s consent or while the service is switched off (SERVICE empty; the shipped file names the gated route https://api.legendmod.ml/career/v1/, deployed 2026-12-14); only lives after the consent, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual',
-        core.SERVICE === 'https://api.legendmod.ml/career/v1/' && !offConsent && off.ls.size === 0 && off.sent.length === 0 && queuedBefore === 0 &&
+    check('LL-C-DEFAULT a logged-in player is enrolled by default (the setting legendRanking, on): his lives from the enrolment on are queued, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual; nothing is queued or sent while the service (SERVICE empty) or the setting is off; the shipped file names the gated route https://api.legendmod.ml/career/v1/',
+        core.SERVICE === 'https://api.legendmod.ml/career/v1/' && off.ls.size === 0 && off.sent.length === 0 && offSetting.sent.length === 0 && offSetting.ls.size === 0 && offRun === 'off' && queuedBefore === 0 &&
         J(q1.map(x => [x.ns, x.l[4], x.l[5]])) === J([['agario', 'ffa', 'multibox'], ['agario', 'teams', 'assisted'], ['el', 'el', 'manual'], ['agario', 'ffa', 'manual']]) &&
         q1.every(x => /^L\d{13}-\d{1,2}$/.test(String(x.l[0]))) && d1.timers.indexOf(core.SYNC_DELAY_MS) >= 0, q1);
 
-    /* one batch per delay, one namespace per batch, then the rest */
+    /* one batch per delay, one namespace per batch, then the rest; the profile is published under the game nick */
     const r1 = await d1.s.sync();
-    const b1 = d1.sent[d1.sent.length - 1];
+    const b1 = d1.syncs()[d1.syncs().length - 1];
     const r2 = await d1.s.sync();
-    const b2 = d1.sent[d1.sent.length - 1];
+    const b2 = d1.syncs()[d1.syncs().length - 1];
     const me1 = ask('GET', 'me?ns=agario', null, A);
     const allA = ((me1.body as { lives: { all: Array<{ kind: string; lives: number }> } }).lives.all);
-    check('LL-C-BATCH a sync sends one batch of one namespace (the Agar.io lives first, Expanding Land in the next) and empties what was accepted; the server counts each life once',
+    const prof = (me1.body as { profile: { public: boolean; nick: string; ranked: boolean } }).profile;
+    const profPosts = d1.sent.filter(x => x.path === 'profile').length;
+    check('LL-C-BATCH a sync sends one batch of one namespace (the Agar.io lives first, Expanding Land in the next) and empties what was accepted; the server counts each life once; after the first batch the profile is published and ranked under the game nick, once per page',
         r1 === 'done' && r2 === 'done' && !!b1 && !!b2 && (b1.body as { ns: string }).ns === 'agario' && ((b1.body as { lives: unknown[] }).lives.length === 3) &&
-        (b2.body as { ns: string }).ns === 'el' && d1.s.status().queued === 0 && J(allA.map(r => r.kind + r.lives)) === J(['manual1', 'multibox1', 'assisted1']),
-        [b1 && b1.body, b2 && b2.body, allA]);
+        (b2.body as { ns: string }).ns === 'el' && d1.s.status().queued === 0 && J(allA.map(r => r.kind + r.lives)) === J(['manual1', 'multibox1', 'assisted1']) &&
+        prof.public === true && prof.nick === 'Nicka1' && prof.ranked === true && profPosts === 1,
+        [b1 && b1.body, b2 && b2.body, allA, prof, profPosts]);
 
     /* backoff with the same batch id, then exactly once */
     d1.s.lives([game(clock + 100), game(clock + 200)]);
@@ -452,8 +513,8 @@ async function clientChecks(): Promise<void> {
     d1.reply = null;
     await d1.fire();
     const ok3 = d1.s.status(), ok4 = await d1.s.sync();
-    const tries = d1.sent.slice(-3).map(x => (x.body as { batch: string }).batch);
-    const replay = ask('POST', 'sync', J(d1.sent[d1.sent.length - 1]?.body), A);
+    const tries = d1.syncs().slice(-3).map(x => (x.body as { batch: string }).batch);
+    const replay = ask('POST', 'sync', J(d1.syncs()[d1.syncs().length - 1]?.body), A);
     check('LL-C-RETRY a failed send is tried again after 30 s, then 60 s (no burst), with the same batch id; a lost answer sent again is answered as the first and adds nothing',
         f1 === 'retry' && f2 === 'retry' && J(d1.timers) === J([core.RETRY_MS, core.RETRY_MS * 2]) && ok3.state === 'idle' && ok3.queued === 0 && ok4 === 'idle' &&
         new Set(tries).size === 1 && (replay.body as { replayed: boolean }).replayed === true, [f1, f2, ok3, ok4, d1.timers, tries]);
@@ -463,18 +524,27 @@ async function clientChecks(): Promise<void> {
     const held: Array<() => void> = [];
     d1.hold = held;
     const pend = d1.s.sync();
-    while (!held.length) await new Promise<void>((r) => { setImmediate(r); });
+    while (!held.length) await tick();
     d1.who = B;
     d1.hold = null;
     (held[0] as () => void)();
     const moved = await pend;
     const bRun = await d1.s.sync();
-    const bSent = d1.sent.filter(x => x.user === 'b2' && x.path === 'sync').length;
+    const bSent = d1.syncs().filter(x => x.user === 'b2').length;
     d1.who = A;
     const back = await d1.s.sync();
-    const sameBatch = (d1.sent[d1.sent.length - 1]?.body as { batch: string }).batch === (d1.sent[d1.sent.length - 2]?.body as { batch: string }).batch;
-    check('LL-C-FENCE a login change during a request leaves the batch to its login (B, without consent, sends nothing); A sends it again with the same id when back',
-        moved === 'moved' && bRun === 'off' && bSent === 0 && back === 'done' && sameBatch && d1.s.status().queued === 0, [moved, bRun, bSent, back]);
+    const aSyncs = d1.syncs();
+    const sameBatch = (aSyncs[aSyncs.length - 1]?.body as { batch: string }).batch === (aSyncs[aSyncs.length - 2]?.body as { batch: string }).batch;
+    check('LL-C-FENCE a login change during a request leaves the batch to its login (B, with nothing of his own, sends no batch); A sends it again with the same id when back',
+        moved === 'moved' && bRun === 'idle' && bSent === 0 && back === 'done' && sameBatch && d1.s.status().queued === 0, [moved, bRun, bSent, back]);
+
+    /* LL-R04: lives handed over with another login than the current one are dropped */
+    d1.s.lives([game(clock + 350)], B);
+    const r04 = d1.s.status().queued;
+    d1.s.lives([game(clock + 360)], A);
+    check('LL-R04 the lives analytics.js stored go only to the login that was current when they were stored: handed over after a login change, they are dropped (another account never takes them)',
+        r04 === 0 && d1.s.status().queued === 1, [r04, d1.s.status().queued]);
+    await d1.s.sync();
 
     /* a refusal drops that batch only */
     d1.s.lives([game(clock + 400)]);
@@ -494,63 +564,96 @@ async function clientChecks(): Promise<void> {
     /* awards: two devices of one account read the same ledger; the server counts each award once */
     const awards: Award[] = [];
     for (let day = 1; day <= 24; day++) for (let slot = 1; slot <= 5; slot++) {
-        const date = (day <= 31 ? '01-' : '02-') + String(day).padStart(2, '0');
+        const date = '01-' + String(day).padStart(2, '0');
         awards.push({ id: 'agario:u1|2028|' + date + '|' + slot, year: 2028, date, slot, trophies: slot, at: Date.UTC(2028, 0, day, 13), revision: 1 });
     }
-    const ledger = (list: Award[]): Daily => ({
-        scope: () => 'agario:u1',
+    const ledger = (list: Award[], scope = 'agario:u1', gate: Array<() => void> | null = null): Daily => ({
+        scope: () => scope,
         history: (before, limit) => {
             const sorted = list.slice().sort((a, b) => (a.id < b.id ? 1 : -1));
             const from = before === null ? 0 : sorted.findIndex(a => a.id < before);
             const page = from < 0 ? [] : sorted.slice(from, from + limit);
-            return Promise.resolve({ scope: 'agario:u1', awards: page, next: from >= 0 && from + limit < sorted.length && page.length ? (page[page.length - 1] as Award).id : null });
+            const out = { scope, awards: page, next: from >= 0 && from + limit < sorted.length && page.length ? (page[page.length - 1] as Award).id : null };
+            return gate ? new Promise((res) => { gate.push(() => res(out)); }) : Promise.resolve(out);
         }
     });
     const pc = device('https://career.test/', ledger(awards)), phone = device('https://career.test/', ledger(awards));
-    pc.s.setConsent(true); phone.s.setConsent(true);
     const runs: string[] = [];
     for (let i = 0; i < 4; i++) { runs.push(await pc.s.sync()); runs.push(await phone.s.sync()); }
     const meAw = ask('GET', 'me?ns=agario&month=2028-01', null, A);
     const dc = (meAw.body as { challenges: { all: Dc; month: Dc } }).challenges;
-    const pages = pc.sent.filter(x => x.path === 'sync').map(x => ((x.body as { awards: unknown[] }).awards || []).length);
+    const pages = pc.syncs().map(x => ((x.body as { awards: unknown[] }).awards || []).length);
     awards.push({ id: 'agario:u1|2028|03-01|1', year: 2028, date: '03-01', slot: 1, trophies: 1, at: clock, revision: 1 });
     const inc = await pc.s.sync();
-    const incSent = ((pc.sent[pc.sent.length - 1]?.body as { awards: unknown[] }).awards || []).length;
+    const incSent = ((pc.syncs()[pc.syncs().length - 1]?.body as { awards: unknown[] }).awards || []).length;
     const dcAfter = (ask('GET', 'me?ns=agario', null, A).body as { challenges: { all: Dc } }).challenges.all;
-    check('LL-C-AWARDS the committed awards go in pages of at most 50 (the newest pages once per page load, then only newer ones); two devices sending the same 120 awards count once: 24 complete days, 360 trophies; a new award adds 1',
+    check('LL-C-AWARDS the committed awards go in pages of at most 50 (the newest pages once per page load, each page moved on only after its acknowledgement, then only awards not acknowledged yet); two devices sending the same 120 awards count once: 24 complete days, 360 trophies; a new award adds 1',
         J(pages) === J([50, 50, 20]) && J(dc.all) === J({ trophies: 360, trials: 120, days: 24 }) && inc === 'done' && incSent === 1 &&
         J(dcAfter) === J({ trophies: 361, trials: 121, days: 24 }) && runs.filter(r => r === 'done').length >= 6, [pages, dc, inc, incSent, dcAfter, runs]);
 
-    /* LL-04 the comparison rows, LL-07 Legend Wrapped (pure parts of the client) */
-    type Row = { key: string; cat: string; a: number | null; b: number | null; aPrivate: boolean };
-    const cc = core as unknown as Core & {
-        compareRows(me: unknown, them: unknown): Row[]; historyRows(me: unknown, them: unknown, max: number): Array<{ month: string; a: number | null; b: number | null }>;
-        wrappedOf(v: unknown, year: number): Record<string, unknown> | null; PREMIUM_PRESENTATION: boolean;
-    };
-    const dcv = (t: number, n: number, d: number): Dc => ({ trophies: t, trials: n, days: d });
-    const pv = (o: Record<string, unknown>): Record<string, unknown> => ({ id: 'abcdefghijkl', nick: 'X', access: 'public', ns: 'agario', mode: 'ffa', period: 'month', key: '2028-01', hidden: [], challenges: null, records: null, titles: null, history: null, rank: null, ...o });
-    const mine = pv({ access: 'self', shared: { challenges: true, records: false, titles: true, history: true }, challenges: { period: dcv(120, 40, 8), all: dcv(300, 90, 18) },
-        records: { period: { lives: 3, msTotal: 900000, peak: 9000, longest: 600000 }, all: null }, titles: [], history: [{ month: '2027-12', trophies: null, days: null }, { month: '2028-01', trophies: 120, days: 8 }], rank: 3 });
-    const other = pv({ hidden: ['records'], challenges: { period: dcv(210, 70, 14), all: dcv(210, 70, 14) }, titles: [{ season: 'm2027-12', category: 'trophies', title: 'bronze', rank: 7, value: 60 }],
-        history: [{ month: '2027-12', trophies: 50, days: 1 }, { month: '2028-01', trophies: 210, days: 14 }], rank: 1 });
-    const rows = cc.compareRows(mine, other), by = (k: string): Row | undefined => rows.filter(r => r.key === k)[0];
-    const only = cc.compareRows(null, other), elRows = cc.compareRows(pv({ ns: 'el', mode: 'el' }), pv({ ns: 'el', mode: 'el' }));
-    const selfA = ask('GET', 'passport?self=1&period=month&key=2028-01', null, A).body as Record<string, unknown>, realRows = cc.compareRows(selfA, selfA);
-    check('LL-C-COMPARE the comparison rows put the own and the other\'s values side by side: a hidden or missing value is null (n/a, never 0), an own value that is not shared is marked private, the Daily Challenges rows only for Agar.io, without a login the passport alone; the history keeps the months either has; the rows read the server\'s passport fields',
-        J(by('trophies')) === J({ key: 'trophies', cat: 'challenges', kind: 'num', a: 120, b: 210, aPrivate: false }) && J([by('peak')?.a, by('peak')?.b, by('peak')?.aPrivate]) === J([9000, null, true]) &&
-        by('peakAll')?.a === null && J([by('rank')?.a, by('rank')?.b]) === J([3, 1]) && J([by('titles')?.a, by('titles')?.b]) === J([0, 1]) &&
-        only.every(r => r.a === null && !r.aPrivate) && elRows.every(r => r.cat !== 'challenges') && elRows.length === 5 &&
-        J(cc.historyRows(mine, other, 6)) === J([{ month: '2027-12', a: null, b: 50 }, { month: '2028-01', a: 120, b: 210 }]) &&
-        selfA['access'] === 'self' && realRows.filter(r => r.key === 'trophies')[0]?.a === 360 && realRows.filter(r => r.key === 'days')[0]?.a === 24,
-        [rows, only.slice(0, 2), elRows.length, cc.historyRows(mine, other, 6), realRows.slice(0, 3)]);
-    const yearView = pv({ access: 'self', period: 'year', key: '2028', challenges: { period: dcv(400, 120, 20), all: dcv(500, 150, 25) }, records: { period: { lives: 9, msTotal: 1, peak: 12000, longest: 900000 }, all: null },
-        titles: [{ season: 'm2028-03', category: 'trophies', title: 'golden', rank: 1, value: 200 }, { season: 'm2027-12', category: 'trophies', title: 'bronze', rank: 7, value: 60 }],
-        history: [{ month: '2028-01', trophies: 120, days: 8 }, { month: '2028-03', trophies: 200, days: 10 }, { month: '2028-04', trophies: null, days: null }] });
-    check('LL-C-WRAPPED Legend Wrapped sums the own year (best month, that year\'s titles, records) and is shown only behind PREMIUM_PRESENTATION, false in the shipped file (no verified entitlement exists); a month view or nothing gives none',
-        cc.PREMIUM_PRESENTATION === false && J(cc.wrappedOf(yearView, 2028)) === J({ year: 2028, trophies: 400, days: 20, trials: 120, best: { month: '2028-03', trophies: 200 }, titles: 1, peak: 12000, longest: 900000 }) &&
-        cc.wrappedOf(pv({}), 2028) === null && cc.wrappedOf(null, 2028) === null && cc.wrappedOf(yearView, 2027) === null, cc.wrappedOf(yearView, 2028));
-}
+    /* LL-R02: an award committed later for a lower slot of the same day (an id below the ones sent) is still sent */
+    const C: Login = { user: 'c3', auth: 'google:tokC', session: '1:0' };
+    const cAwards: Award[] = [{ id: 'agario:u7|2028|03-01|5', year: 2028, date: '03-01', slot: 5, trophies: 5, at: clock, revision: 1 }];
+    const cDev = device('https://career.test/', ledger(cAwards, 'agario:u7'), C);
+    const c1 = await cDev.s.sync(), cIdle = await cDev.s.sync();
+    cAwards.push({ id: 'agario:u7|2028|03-01|2', year: 2028, date: '03-01', slot: 2, trophies: 2, at: clock + 5, revision: 1 });
+    cAwards.push({ id: 'agario:u7|2028|02-27|4', year: 2028, date: '02-27', slot: 4, trophies: 4, at: clock + 6, revision: 1 });
+    const c2 = await cDev.s.sync();
+    const cSent = cDev.syncs().map(x => ((x.body as { awards: number[][] }).awards || []).map(a => a[1] + '|' + a[2]));
+    const cAll = (ask('GET', 'me?ns=agario', null, C).body as { challenges: { all: Dc } }).challenges.all;
+    check('LL-R02 what was sent is remembered by award id, not by id order: after slot 5 of a day, a later slot 2 of the same day and an older day\'s award merged in are sent in the next batch; nothing is sent twice',
+        c1 === 'done' && cIdle === 'idle' && c2 === 'done' && J(cSent) === J([['03-01|5'], ['03-01|2', '02-27|4']]) && J(cAll) === J({ trophies: 11, trials: 3, days: 0 }), [c1, cIdle, c2, cSent, cAll]);
 
+    /* LL-R01: switching off while the ledger read is pending cancels the continuation: nothing is sent */
+    const gate: Array<() => void> = [];
+    const E: Login = { user: 'e5', auth: 'google:tokE', session: '1:0' };
+    const eDev = device('https://career.test/', ledger([{ id: 'agario:u9|2028|03-01|1', year: 2028, date: '03-01', slot: 1, trophies: 1, at: clock, revision: 1 }], 'agario:u9', gate), E);
+    const ePend = eDev.s.sync();
+    while (!gate.length) await tick();
+    eDev.on = false;
+    const eOff = eDev.s.setEnabled(false);
+    (gate.shift() as () => void)();
+    const eEnd = await ePend;
+    const eQueue = JSON.parse(eDev.ls.get('lmLegacyQueue') || '{}') as { pending: unknown };
+    check('LL-R01 the switch going off while a ledger read is pending ends that sync at once: no batch is stored or sent, the state stays off (a continuation of before never uploads)',
+        eOff === true && eEnd === 'cancelled' && eDev.syncs().length === 0 && !eQueue.pending && eDev.s.status().state === 'off', [eEnd, eDev.syncs().length, eQueue, eDev.s.status()]);
+
+    /* LL-R03: delete from the privacy page link: the fence, the switch off, no resurrection by a reload or another device */
+    const F: Login = { user: 'f6', auth: 'google:tokF', session: '1:0' };
+    const fAwards: Award[] = [{ id: 'agario:u8|2028|03-01|3', year: 2028, date: '03-01', slot: 3, trophies: 3, at: clock - 100, revision: 1 }];
+    const fDev = device('https://career.test/', ledger(fAwards, 'agario:u8'), F);
+    const other = device('https://career.test/', ledger(fAwards, 'agario:u8'), F);
+    other.s.lives([game(clock + 5)]);
+    await fDev.s.sync();
+    const before = (ask('GET', 'me?ns=agario', null, F).body as { challenges: { all: Dc } }).challenges.all;
+    clock += 1000;
+    const del = await fDev.s.data('delete');
+    const reload = device('https://career.test/', ledger(fAwards, 'agario:u8'), F, fDev.ls);
+    const reloadRun = await reload.s.sync(), reloadSyncs = reload.syncs().length;
+    const otherRun = await other.s.sync();
+    const afterDel = ask('GET', 'export', null, F).body as { days: unknown[]; lives: unknown[] };
+    clock += 1000;
+    reload.on = true;
+    reload.s.setEnabled(true);
+    const enrolRun = await reload.s.sync();
+    const enrolBody = reload.syncs()[reload.syncs().length - 1];
+    fAwards.push({ id: 'agario:u8|2028|03-01|4', year: 2028, date: '03-01', slot: 4, trophies: 4, at: clock + 10, revision: 1 });
+    const newRun = await reload.s.sync();
+    const fAll = (ask('GET', 'me?ns=agario', null, F).body as { challenges: { all: Dc } }).challenges.all;
+    check('LL-R03 a delete sets this login\'s fence and the switch off: a reload sends nothing, another device that still has the switch on is refused (410) and fences itself (its waiting lives dropped, its switch off); turning the switch on again is a new enrolment (enrol: true) that sends only awards committed from then on',
+        J(before) === J({ trophies: 3, trials: 1, days: 0 }) && del === 'deleted' && fDev.disabled === 1 && reloadRun === 'off' && reloadSyncs === 0 &&
+        otherRun === 'deleted' && other.disabled === 1 && other.s.status().queued === 0 && J(afterDel.days) === J([]) && J(afterDel.lives) === J([]) &&
+        enrolRun === 'idle' && !enrolBody && newRun === 'done' && (reload.syncs()[0]?.body as { enrol?: boolean }).enrol === true && J(fAll) === J({ trophies: 4, trials: 1, days: 0 }),
+        [before, del, reloadRun, otherRun, other.disabled, afterDel, enrolRun, newRun, reload.syncs().map(x => x.body), fAll]);
+
+    /* the details window's values: a value never recorded or hidden is n/a (null), never 0 */
+    const det = ask('GET', 'details?self=1', null, A).body;
+    const sum = core.summaryOf(det), none = core.summaryOf(null);
+    const hidden = core.summaryOf({ firstSeen: null, lastActive: null, rank: null, challenges: null, records: null, titles: null, results: null });
+    check('LL-C-DETAILS the details window reads the store\'s answer: games, play time, highest mass, main game and mode from the records, the trophy points and streaks from the challenges, first seen; a missing or hidden category gives null (shown n/a), never 0',
+        sum['games'] === 8 && sum['peak'] === 4000 && sum['game'] === 'agario' && sum['mode'] === 'ffa' && typeof sum['since'] === 'number' && sum['trAll'] === 360 + 1 &&
+        Object.keys(none).every(k => none[k] === null) && hidden['games'] === null && hidden['trMonth'] === null && hidden['titles'] === null, [sum, hidden]);
+}
 careerChecks();
 passportChecks();
 clientChecks().catch((e: unknown) => { check('client checks ran', false, String(e && (e as Error).stack || e)); }).then(() => {

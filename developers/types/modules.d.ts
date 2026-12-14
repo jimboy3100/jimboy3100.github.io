@@ -883,6 +883,14 @@ interface LmLegacyEnv {
     service: string;
     now(): number;
     login(): LmLegacyLogin | null;
+    /* the setting legendRanking ("Show me in the Legend ranking", on by default) */
+    enabled(): boolean;
+    /* turns that setting off as the player would (a deleted career) */
+    disable(): void;
+    /* the game nick the profile is published under */
+    nick(): string;
+    /* the export as a file; false when it could not be offered */
+    save(value: unknown): boolean;
     read(key: string): unknown;
     write(key: string, value: unknown): boolean;
     request(method: string, path: string, body: string | null, login: LmLegacyLogin | null): Promise<{ readonly status: number; readonly body: unknown } | null>;
@@ -892,46 +900,45 @@ interface LmLegacyEnv {
 }
 interface LmLegacyDc { readonly trophies: number; readonly trials: number; readonly days: number }
 interface LmLegacyStreak { readonly current: number; readonly best: number }
-/* GET /career/v1/me (server/lm-server/career.ts), as read by the tab */
-interface LmLegacyStat { readonly lives: number; readonly msTotal: number; readonly peak: number; readonly longest: number }
-/* an archived championship place with its cosmetic title (LL-05) */
+/* an archived championship place with its cosmetic title */
 interface LmLegacyTitle { readonly season: string; readonly category: string; readonly title: string; readonly rank: number; readonly value: number }
-/* GET /career/v1/passport, and each side of /compare (LL-04): a hidden or missing value is null */
-interface LmLegacyPassport {
-    readonly id: string | null; readonly nick: string | null; readonly access: string;
-    readonly ns: string; readonly mode: string; readonly period: string; readonly key: string;
-    readonly hidden: readonly string[]; readonly shared?: Readonly<Record<string, boolean>>;
-    readonly challenges: { readonly period: LmLegacyDc; readonly all: LmLegacyDc } | null;
-    readonly records: { readonly period: LmLegacyStat | null; readonly all: LmLegacyStat | null } | null;
-    readonly titles: readonly LmLegacyTitle[] | null;
-    readonly history: ReadonlyArray<{ readonly month: string; readonly trophies: number | null; readonly days: number | null }> | null;
-    readonly rank: number | null;
-}
-interface LmLegacyCompareRow { key: string; cat: string; kind: string; a: number | null; b: number | null; aPrivate: boolean }
-interface LmLegacyMe {
-    readonly profile?: { readonly public: boolean; readonly nick: string; readonly id: string | null; readonly ranked?: boolean; readonly friends?: boolean; readonly hide?: readonly string[] };
-    readonly titles?: readonly LmLegacyTitle[];
-    readonly premium?: { readonly verified: boolean };
-    readonly challenges?: {
+/* GET /career/v1/details (server/lm-server/career.ts): one month's collection (the masks of its 31 slots) */
+interface LmLegacyMonth { readonly month: string; readonly len: number; readonly masks: readonly number[]; readonly total: LmLegacyDc }
+/* a records row: one namespace, period, mode and kind */
+interface LmLegacyRecordRow { readonly ns: string; readonly period: string; readonly mode: string; readonly kind: string; readonly lives: number; readonly msTotal: number; readonly peak: number; readonly longest: number }
+/* GET /career/v1/details: a hidden category or a value never recorded is null */
+interface LmLegacyDetails {
+    readonly id: string | null; readonly nick: string | null; readonly access: string; readonly hidden: readonly string[];
+    readonly firstSeen: number | null; readonly lastActive: number | null; readonly month: string;
+    readonly namespaces: ReadonlyArray<{ readonly ns: string; readonly since: number; readonly lives: number; readonly awards: number }>;
+    readonly challenges: {
         readonly month: LmLegacyDc; readonly year: LmLegacyDc; readonly all: LmLegacyDc;
-        readonly collection: ReadonlyArray<{ readonly day: number; readonly inMonth: boolean; readonly mask: number }>;
         readonly streaks: { readonly complete: LmLegacyStreak; readonly active: LmLegacyStreak };
-    };
+        readonly months: readonly LmLegacyMonth[];
+    } | null;
+    readonly records: readonly LmLegacyRecordRow[] | null;
+    readonly titles: readonly LmLegacyTitle[] | null;
+    readonly results: readonly LmLegacyTitle[] | null;
+    readonly rank: number | null;
 }
 /* GET /career/v1/rankings */
 interface LmLegacyRanking {
     readonly rows: ReadonlyArray<{ readonly rank: number; readonly id: string; readonly nick: string; readonly value: number }>;
-    readonly own: { readonly public: boolean; readonly value: number; readonly rank: number | null } | null;
+    readonly own: { readonly public: boolean; readonly value: number; readonly rank: number | null; readonly id?: string | null; readonly nick?: string | null } | null;
     readonly total: number;
     readonly updated: number;
 }
 interface LmLegendLegacyApi {
-    /* the lives analytics.js just stored; nothing happens without this login's consent */
-    lives(games: readonly LmLegacyGame[]): void;
+    /* the lives analytics.js just stored, with the login that was current then (another login drops them) */
+    lives(games: readonly LmLegacyGame[], who?: LmLegacyLogin | null): void;
     /* the Legend tab into the Leagues window's area; close() drops every late answer */
     open(area: HTMLElement): void;
     close(): void;
     status(): { state: string; queued: number; at: number; consent: boolean; service: boolean };
+    /* the setting legendRanking changed (app-menu.js); false when the record could not be written */
+    setEnabled(on: boolean): boolean;
+    /* the privacy page's data links: 'export' or 'delete' (leagues-modal.js) */
+    dataLink(kind: string): void;
     /* the pure parts and the sync factory, for the tests */
     readonly core: unknown;
 }

@@ -1,62 +1,63 @@
-/* Legend Legacy, the client (#259 LL-01, LL-02, LL-03): the career sync and the Legend tab of the Leagues window.
+/* Legend Legacy, the client (#259; owner decisions 2026-12-15): the career sync and the Legend tab of the Leagues window.
  *
  * Loaded on demand only (window._lmLoader.load 'legendLegacy'): by the Leagues window when its Legend tab opens
- * (leagues-modal.js) and by analytics.js after a stored life when this device has consented to the sync. It
- * never runs in the frame loop and nothing of the game waits for it (LM-R01).
+ * (leagues-modal.js), by analytics.js after a stored life, and by leagues-modal.js for the privacy page's data
+ * links (play.html#legend-export, #legend-delete). It never runs in the frame loop and nothing of the game waits
+ * for it (LM-R01).
  *
- * The one career owner is the career service (server/lm-server/career.ts), deployed on 2026-12-14 behind
- * https://api.legendmod.ml/career/v1/ (#259): the host's account gate (career-gate.php) checks the login with
- * the lm-settings verifier and passes only the verified account on. With SERVICE empty (the switch to turn the
- * cloud career off again) nothing is sent, no consent can be given and the tab shows this device's own Daily
- * Challenges month (LMLiveGame.daily, the award ledger's owner) with a note that the rankings are not available.
+ * The one career owner is the career service (server/lm-server/career.ts) behind https://api.legendmod.ml/career/v1/
+ * (the host's account gate, career-gate.php, passes only the verified account on). With SERVICE empty (the switch to
+ * turn the cloud career off again) nothing is sent and the tab says the ranking is not available.
  *
- * Sync (opt-in per login on this device, consent kept in localStorage lmLegacyConsent with its time):
- * - lives: the records analytics.js committed (never a second recorder), after the consent only, as compact
- *   tuples [id 'L<t>-<slot>', t, ms, peak, mode, kind]; kind multibox for a unit's life, assisted when autoplay
- *   ran during it (analytics.js ap), else manual. Practice and Replay lives are never recorded there. Only the
- *   Agar.io modes (ffa, teams, exp, party, br: namespace agario) and Expanding Land (el) are sent.
- * - awards: the committed awards of the logged-in account's ledger (LMLiveGame.daily.history, read page by
- *   page, never a second award engine): those newer than the last sent one, plus once per page load the newest
- *   AWARD_PASS_PAGES pages (awards another device added meanwhile; the server counts each award once).
- * - one sync at a time, SYNC_DELAY_MS after a stored life or a tab open, never a burst: at most one batch per
- *   delay. A batch keeps its id until it is answered, so a retry or another tab never counts twice (the
- *   server answers a known batch id again). Queue at most QUEUE_MAX lives (the oldest go first); each request
- *   ends after TIMEOUT_MS; a failure is tried again after RETRY_MS, doubling, at most RETRIES times, then at
- *   the next trigger; a refusal (400) drops that batch, 401/403/409 stop until the next trigger.
- * - fences: queue items and the pending batch belong to the login that made them; a login change during a
- *   request leaves them to that login, and the answer changes nothing for the next one.
- * Tab: own collection (31 slots of the month, complete days, streaks), opt-in rankings with metric, period and
- * mode, the own rank, paging; every value is labelled reported. A failure shows here only; closing the window
- * or switching tabs ends its requests (a generation: a late answer is dropped).
- * Passport and comparison (LL-04): a published player's name in the rankings, the championships, the search or
- * the friends list opens a compact comparison window (the league windows' own dialog, _openLeagueDialog): the
- * own values next to the other's for the same namespace, mode and period, an unavailable or hidden value shown
- * as n/a (never 0), an own value that is not shared marked private. The passport choices (published, ranked,
- * friends may compare, hidden categories) are set in My Legend. Championships (LL-05): the archived months and
- * years with their cosmetic titles. Friends (LL-06): mutual friends by passport id, read when the tab opens
- * (never polled, no notifications). Premium (LL-07): Legend Wrapped is built but PREMIUM_PRESENTATION is false:
- * no verified entitlement exists (the licence is a local flag), and the server's premium.verified is needed as
- * well; it never changes a value, a rank or a title. */
+ * Participation (owner 2026-12-15, Decided, reversible: set legendRanking's default to false in map-settings.ts):
+ * on by default. A player logged in to Legend Mod (Google or Facebook) has the records sync and is ranked under the
+ * game nick; the one control is the setting "Show me in the Legend ranking" (legendRanking, Settings). Off: nothing
+ * more is sent from this device, pending work is dropped at once and the profile is unpublished; on again: a new
+ * enrolment (only awards committed from then on). Export and delete are reached from the privacy page.
+ *
+ * Sync (per login on this device; lmLegacyConsent keeps when each login was enrolled, its re-enrolment time and its
+ * deletion fence):
+ * - lives: the records analytics.js committed (never a second recorder), handed over with the login that was
+ *   current when they were stored (a later login never takes them, LL-R04), as compact tuples
+ *   [id 'L<t>-<slot>', t, ms, peak, mode, kind]; kind multibox for a unit's life, assisted when autoplay ran during
+ *   it, else manual. Practice and Replay lives are never recorded. Agar.io modes (namespace agario) and Expanding
+ *   Land (el) only.
+ * - awards: the committed awards of the account's ledger (LMLiveGame.daily.history, page by page, never a second
+ *   award engine). LL-R02: what was sent is remembered by its award id (the acknowledged ids, ACKED_MAX a scope),
+ *   never by an id order: an award committed later for a lower slot or an older day is still sent. Once per page
+ *   load the newest AWARD_PASS_PAGES pages are read (another device's or a cloud merge's awards); the pass moves
+ *   to its next page only after the server acknowledged the batch. The server counts each award once (its day mask).
+ * - one sync at a time, SYNC_DELAY_MS after a stored life or a tab open, never a burst. A batch keeps its id until it
+ *   is answered (a retry or another tab never counts twice). Queue at most QUEUE_MAX lives; each request ends after
+ *   TIMEOUT_MS; a failure is tried again after RETRY_MS, doubling, at most RETRIES times; 400 drops that batch,
+ *   401/403/409 stop until the next trigger, 410 (the career was deleted) sets the fence.
+ * - LL-R01: an epoch; switching off or deleting moves it, and every step after an await checks it (and the login)
+ *   before it writes the queue or sends: a continuation of before never uploads after the switch went off.
+ * - LL-R03: deleting sets this login's fence and the setting off before the request; the server keeps a tombstone
+ *   and refuses every batch without enrol (410) until the player turns the switch on again, which is the only
+ *   thing that sends enrol.
+ * Tab: one ranked list, as the other tabs' rows (rank, avatar, nick, trophy points of this month); the own row is
+ * marked, or added below the page. A row opens the details window: everything the store keeps of that player
+ * (GET details), next to the own values when logged in. A failure shows in the tab or the window only; closing
+ * the window or switching tabs ends its requests (generations: a late answer is dropped). */
 (function () {
     'use strict';
     if (window.LMLegendLegacy) return;
     const W = window;
-    /* the career service, behind the account gate (server/lm-server/career.ts, career-gate.php); '' turns the
-     * cloud career off (nothing is sent, the tab shows this device's month only) (#259) */
+    /* the career service, behind the account gate; '' turns the cloud career off (nothing is sent) */
     const SERVICE = 'https://api.legendmod.ml/career/v1/';
     const KEY_CONSENT = 'lmLegacyConsent', KEY_QUEUE = 'lmLegacyQueue';
     const QUEUE_MAX = 200, LIVES_PER_BATCH = 50, SYNC_DELAY_MS = 5000, TIMEOUT_MS = 15000, RETRY_MS = 30000, RETRIES = 4;
-    const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;
+    const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, ACKED_MAX = 400, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;
     const AGARIO_MODES = ['ffa', 'teams', 'exp', 'party', 'br'];
-    /* LL-07 (Decided, reversible): the Premium presentation (Legend Wrapped) stays off until a server-verified
-     * entitlement exists; then set true and let career.ts premiumOf answer premium.verified */
-    const PREMIUM_PRESENTATION = false;
+    const DAY_MS = 86400000;
 
     type LifeTuple = [string, number, number, number, string, string];
     type AwardTuple = [number, string, number, number, number];
     interface QItem { u: string; ns: string; l: LifeTuple }
-    interface Pending { u: string; ns: string; batch: string; lives: LifeTuple[]; awards: AwardTuple[]; scope: string; top: string }
-    interface Queue { v: 1; items: QItem[]; pending: Pending | null; marks: Record<string, string> }
+    interface Pending { u: string; ns: string; batch: string; lives: LifeTuple[]; awards: AwardTuple[]; ids: string[]; scope: string; enrol: boolean }
+    interface Queue { v: 1; items: QItem[]; pending: Pending | null; acked: Record<string, string[]> }
+    interface Enrol { v: 1; users: Record<string, number>; fresh: Record<string, number>; deleted: Record<string, number>; enrol: Record<string, number> }
     type Answer = { readonly status: number; readonly body: unknown } | null;
 
     /* ---------------------------------------------------------------- pure parts (core: the tests use them) */
@@ -69,7 +70,7 @@
     function nsOf(mk: unknown): string {
         return mk === 'el' ? 'el' : typeof mk === 'string' && AGARIO_MODES.indexOf(mk) >= 0 ? 'agario' : '';
     }
-    /* one committed analytics record as a career life; null when it is not one (range, mode, before consent) */
+    /* one committed analytics record as a career life; null when it is not one (range, mode, before the enrolment) */
     function lifeOf(g: LmLegacyGame, since: number, now: number): { ns: string; l: LifeTuple } | null {
         if (!g || g.src !== 'lm') return null;
         const ns = nsOf(g.mk), t = Math.floor(+g.t), ms = Math.round(+g.ms), peak = Math.round(+g.peak), slot = Math.floor(+(g.slot || 0));
@@ -86,160 +87,207 @@
         try { const b = new Uint8Array(9); crypto.getRandomValues(b); for (let i = 0; i < b.length; i++) r += ((b[i] || 0) % 36).toString(36); } catch (e) { r = Math.floor(Math.random() * 1e12).toString(36); }
         return ('b' + now.toString(36) + r).slice(0, 40);
     }
+    const isRec = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+    function numMap(v: unknown): Record<string, number> {
+        const out: Record<string, number> = {};
+        if (isRec(v)) for (const k of Object.keys(v).slice(0, 16)) { const x = v[k]; if (typeof x === 'number' && x > 0) out[k] = x; }
+        return out;
+    }
     function readQueue(raw: unknown): Queue {
-        const q: Queue = { v: 1, items: [], pending: null, marks: {} };
-        if (!raw || typeof raw !== 'object') return q;
-        const r = raw as { v?: unknown; items?: unknown; pending?: unknown; marks?: unknown };
-        if (r.v !== 1) return q;
-        if (Array.isArray(r.items)) for (const it of r.items as unknown[]) {
+        const q: Queue = { v: 1, items: [], pending: null, acked: {} };
+        if (!isRec(raw) || raw['v'] !== 1) return q;
+        if (Array.isArray(raw['items'])) for (const it of raw['items'] as unknown[]) {
             const x = it as QItem;
             if (x && typeof x.u === 'string' && (x.ns === 'agario' || x.ns === 'el') && Array.isArray(x.l) && x.l.length === 6 && typeof x.l[0] === 'string') q.items.push({ u: x.u, ns: x.ns, l: x.l });
         }
         q.items = q.items.slice(-QUEUE_MAX);
-        const p = r.pending as Pending | null;
-        if (p && typeof p.u === 'string' && typeof p.batch === 'string' && Array.isArray(p.lives) && Array.isArray(p.awards)) q.pending = { u: p.u, ns: p.ns === 'el' ? 'el' : 'agario', batch: p.batch, lives: p.lives, awards: p.awards, scope: typeof p.scope === 'string' ? p.scope : '', top: typeof p.top === 'string' ? p.top : '' };
-        if (r.marks && typeof r.marks === 'object') for (const k of Object.keys(r.marks as object).slice(0, 16)) { const v = (r.marks as Record<string, unknown>)[k]; if (typeof v === 'string') q.marks[k] = v; }
+        const p = raw['pending'] as Pending | null;
+        if (p && typeof p.u === 'string' && typeof p.batch === 'string' && Array.isArray(p.lives) && Array.isArray(p.awards))
+            q.pending = { u: p.u, ns: p.ns === 'el' ? 'el' : 'agario', batch: p.batch, lives: p.lives, awards: p.awards, ids: Array.isArray(p.ids) ? p.ids.filter(i => typeof i === 'string').slice(0, 60) : [], scope: typeof p.scope === 'string' ? p.scope : '', enrol: p.enrol === true };
+        const acked = raw['acked'];
+        if (isRec(acked)) for (const k of Object.keys(acked).slice(0, 16)) { const v = acked[k]; if (Array.isArray(v)) q.acked[k] = v.filter(i => typeof i === 'string').slice(-ACKED_MAX) as string[]; }
         return q;
+    }
+    function readEnrol(raw: unknown): Enrol {
+        const r = isRec(raw) && raw['v'] === 1 ? raw : {};
+        return { v: 1, users: numMap(r['users']), fresh: numMap(r['fresh']), deleted: numMap(r['deleted']), enrol: numMap(r['enrol']) };
     }
     function retryable(r: Answer): boolean { return !r || r.status === 0 || r.status === 408 || r.status === 429 || r.status >= 500; }
 
-    /* LL-04: the comparison rows of two passports (career.ts passportOf); a value missing on either side is null
-     * (shown as n/a), an own value its owner does not share is marked private; the Daily Challenges rows are Agar.io only */
-    function compareRows(me: LmLegacyPassport | null, them: LmLegacyPassport): LmLegacyCompareRow[] {
-        const ch = (v: LmLegacyPassport | null, f: (c: { period: LmLegacyDc; all: LmLegacyDc }) => number): number | null => v && v.challenges ? f(v.challenges) : null;
-        const rec = (v: LmLegacyPassport | null, f: (r: { period: LmLegacyStat | null; all: LmLegacyStat | null }) => number | null): number | null => v && v.records ? f(v.records) : null;
-        const defs: Array<[string, string, string, (v: LmLegacyPassport | null) => number | null]> = [
-            ['trophies', 'challenges', 'num', v => ch(v, c => c.period.trophies)],
-            ['days', 'challenges', 'num', v => ch(v, c => c.period.days)],
-            ['trials', 'challenges', 'num', v => ch(v, c => c.period.trials)],
-            ['trophiesAll', 'challenges', 'num', v => ch(v, c => c.all.trophies)],
-            ['rank', 'challenges', 'rank', v => v && typeof v.rank === 'number' ? v.rank : null],
-            ['peak', 'records', 'num', v => rec(v, r => r.period ? r.period.peak : null)],
-            ['longest', 'records', 'life', v => rec(v, r => r.period ? r.period.longest : null)],
-            ['lives', 'records', 'num', v => rec(v, r => r.period ? r.period.lives : null)],
-            ['peakAll', 'records', 'num', v => rec(v, r => r.all ? r.all.peak : null)],
-            ['titles', 'titles', 'num', v => v && v.titles ? v.titles.length : null]
-        ];
-        const out: LmLegacyCompareRow[] = [];
-        for (const [key, cat, kind, f] of defs) {
-            if (cat === 'challenges' && them.ns !== 'agario') continue;
-            out.push({ key, cat, kind, a: f(me), b: f(them), aPrivate: !!me && !!me.shared && me.shared[cat] === false });
-        }
-        return out;
-    }
-    /* the newest months (at most `max`) in which either has a record */
-    function historyRows(me: LmLegacyPassport | null, them: LmLegacyPassport, max: number): Array<{ month: string; a: number | null; b: number | null }> {
-        const months = new Map<string, { month: string; a: number | null; b: number | null }>();
-        const add = (h: LmLegacyPassport['history'], side: 'a' | 'b'): void => {
-            if (h) for (const m of h) { if (!m || typeof m.month !== 'string') continue; const row = months.get(m.month) || { month: m.month, a: null, b: null }; row[side] = typeof m.trophies === 'number' ? m.trophies : null; months.set(m.month, row); }
+    /* the details window's values of one player (GET details); a value never recorded or hidden is null (n/a) */
+    type Summary = Record<string, number | string | null>;
+    function summaryOf(d: LmLegacyDetails | null): Summary {
+        const s: Summary = {
+            since: null, last: null, game: null, mode: null, rank: null, trMonth: null, trYear: null, trAll: null, dMonth: null, dYear: null, dAll: null,
+            trials: null, streak: null, streakBest: null, active: null, activeBest: null, months: null, fullMonths: null,
+            games: null, gamesMonth: null, play: null, peak: null, peakMonth: null, longest: null, titles: null
         };
-        add(me ? me.history : null, 'a');
-        add(them.history, 'b');
-        return Array.from(months.values()).filter(r => r.a !== null || r.b !== null).sort((x, y) => (x.month < y.month ? -1 : 1)).slice(-max);
-    }
-    /* LL-07 Legend Wrapped of a year, from the owner's own passport of period year (null: nothing recorded) */
-    function wrappedOf(v: LmLegacyPassport | null, year: number): { year: number; trophies: number; days: number; trials: number; best: { month: string; trophies: number } | null; titles: number; peak: number | null; longest: number | null } | null {
-        if (!v || v.period !== 'year' || v.key !== String(year)) return null;
-        const c = v.challenges ? v.challenges.period : null, r = v.records && v.records.period ? v.records.period : null;
-        if (!c && !r) return null;
-        let best: { month: string; trophies: number } | null = null;
-        for (const m of v.history || []) if (m && typeof m.trophies === 'number' && m.trophies > 0 && m.month.slice(0, 4) === String(year) && (!best || m.trophies > best.trophies)) best = { month: m.month, trophies: m.trophies };
-        const titles = (v.titles || []).filter(t => t.season.slice(1, 5) === String(year)).length;
-        return { year, trophies: c ? c.trophies : 0, days: c ? c.days : 0, trials: c ? c.trials : 0, best, titles, peak: r ? r.peak : null, longest: r ? r.longest : null };
+        if (!d) return s;
+        s['since'] = typeof d.firstSeen === 'number' ? d.firstSeen : null;
+        s['last'] = typeof d.lastActive === 'number' ? d.lastActive : null;
+        s['rank'] = typeof d.rank === 'number' ? d.rank : null;
+        const c = d.challenges;
+        if (c) {
+            s['trMonth'] = c.month.trophies; s['trYear'] = c.year.trophies; s['trAll'] = c.all.trophies;
+            s['dMonth'] = c.month.days; s['dYear'] = c.year.days; s['dAll'] = c.all.days; s['trials'] = c.all.trials;
+            s['streak'] = c.streaks.complete.current; s['streakBest'] = c.streaks.complete.best;
+            s['active'] = c.streaks.active.current; s['activeBest'] = c.streaks.active.best;
+            s['months'] = c.months.length;
+            s['fullMonths'] = c.months.filter(m => m.masks.slice(0, m.len).every(x => x === 31)).length;
+        }
+        const recs = d.records;
+        if (recs && recs.length) {
+            const all = recs.filter(r => r.period === 'all'), month = recs.filter(r => r.period === 'month');
+            const sum = (rows: readonly LmLegacyRecordRow[], f: (r: LmLegacyRecordRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
+            const max = (rows: readonly LmLegacyRecordRow[], f: (r: LmLegacyRecordRow) => number): number | null => rows.length ? rows.reduce((n, r) => Math.max(n, f(r)), 0) : null;
+            s['games'] = sum(all, r => r.lives); s['gamesMonth'] = month.length ? sum(month, r => r.lives) : null;
+            s['play'] = sum(all, r => r.msTotal); s['peak'] = max(all, r => r.peak); s['peakMonth'] = max(month, r => r.peak); s['longest'] = max(all, r => r.longest);
+            /* the most played game and mode (all time, every kind) */
+            const by = new Map<string, number>(), byNs = new Map<string, number>();
+            for (const r of all) { by.set(r.mode, (by.get(r.mode) || 0) + r.lives); byNs.set(r.ns, (byNs.get(r.ns) || 0) + r.lives); }
+            const top = (m: Map<string, number>): string | null => { let k: string | null = null, n = 0; m.forEach((v, key) => { if (v > n) { n = v; k = key; } }); return k; };
+            s['mode'] = top(by); s['game'] = top(byNs);
+        }
+        if (d.titles) s['titles'] = d.titles.length;
+        return s;
     }
 
     /* ---------------------------------------------------------------- the sync, made over an environment (the tests give a fake one) */
     function make(env: LmLegacyEnv) {
         let busy = false, again = false, failures = 0, timer: ReturnType<typeof setTimeout> | null = null, due = 0;
-        let state = 'off', lastOk = 0;
-        /* per login on this page: the award pass of the newest pages (once per page load) */
+        let state = 'off', lastOk = 0, epoch = 0;
+        /* per login and scope on this page: the award pass of the newest pages (once per page load) */
         const pass = new Map<string, { before: string | null; pages: number }>();
-        function consentOf(): Record<string, number> {
-            const c = env.read(KEY_CONSENT) as { v?: unknown; users?: unknown } | null;
-            const out: Record<string, number> = {};
-            if (c && c.v === 1 && c.users && typeof c.users === 'object') for (const k of Object.keys(c.users as object).slice(0, 16)) { const v = (c.users as Record<string, unknown>)[k]; if (typeof v === 'number' && v > 0) out[k] = v; }
-            return out;
+        const passAfter = new Map<string, { before: string | null; pages: number }>();
+        /* the nick published per login on this page */
+        const published = new Map<string, string>();
+        const enrolment = (): Enrol => readEnrol(env.read(KEY_CONSENT));
+        /* when this login was enrolled (0: not sending); create enrols it (on by default) */
+        function since(login: LmLegacyLogin | null, create: boolean): number {
+            if (!env.service || !login || !env.enabled()) return 0;
+            const e = enrolment(), u = hash(login.user);
+            if (e.deleted[u]) return 0;
+            if (!e.users[u] && create) { e.users[u] = env.now(); if (!env.write(KEY_CONSENT, e)) return 0; }
+            return e.users[u] || 0;
         }
-        function since(login: LmLegacyLogin | null): number { return login ? consentOf()[hash(login.user)] || 0 : 0; }
-        function setConsent(on: boolean): boolean {
+        function stopTimer(): void { if (timer !== null) env.clear(timer); timer = null; }
+        /* everything waiting of one login (or every login) is dropped */
+        function dropQueued(u: string | null): void {
+            const q = readQueue(env.read(KEY_QUEUE));
+            q.items = u ? q.items.filter(x => x.u !== u) : [];
+            if (q.pending && (!u || q.pending.u === u)) q.pending = null;
+            env.write(KEY_QUEUE, q);
+        }
+        /* the setting changed (Settings > "Show me in the Legend ranking"); false when the record could not be written */
+        function setEnabled(on: boolean): boolean {
+            epoch++;
+            stopTimer();
             const login = env.login();
-            if (!login || !env.service) return false;
-            const users = consentOf(), u = hash(login.user);
-            if (on) { if (!users[u]) users[u] = env.now(); } else delete users[u];
-            const ok = env.write(KEY_CONSENT, { v: 1, users });
             if (!on) {
-                /* the lives this login queued are dropped with the consent; nothing more is sent */
-                const q = readQueue(env.read(KEY_QUEUE));
-                q.items = q.items.filter(x => x.u !== u);
-                if (q.pending && q.pending.u === u) q.pending = null;
-                env.write(KEY_QUEUE, q);
+                dropQueued(null);
                 state = 'off';
-            } else soon(SYNC_DELAY_MS);
+                published.clear();
+                if (login && env.service) void env.request('POST', 'profile', JSON.stringify({ public: false }), login);
+                return true;
+            }
+            if (!login || !env.service) return true;
+            const e = enrolment(), u = hash(login.user), t = env.now();
+            delete e.deleted[u];
+            e.fresh[u] = t;
+            e.enrol[u] = t;
+            if (!e.users[u]) e.users[u] = t;
+            const ok = env.write(KEY_CONSENT, e);
+            if (ok) soon(SYNC_DELAY_MS);
+            return ok;
+        }
+        /* the career of this login was deleted (here or, 410, elsewhere): the fence, nothing waits, the switch goes off */
+        function fence(login: LmLegacyLogin): boolean {
+            epoch++;
+            stopTimer();
+            const e = enrolment(), u = hash(login.user);
+            e.deleted[u] = env.now();
+            delete e.enrol[u];
+            const ok = env.write(KEY_CONSENT, e);
+            dropQueued(u);
+            published.delete(u);
+            state = 'off';
+            env.disable();
             return ok;
         }
         function soon(ms: number): void {
             if (!env.service) return;
             const now = env.now();
             if (timer !== null && due >= now && due <= now + ms) return;
-            if (timer !== null) env.clear(timer);
+            stopTimer();
             due = now + ms;
             timer = env.timer(function () { timer = null; void sync(); }, ms);
         }
-        /* analytics.js: the lives it just stored */
-        function lives(games: readonly LmLegacyGame[]): void {
-            const login = env.login(), from = since(login);
-            if (!env.service || !login || !from || !games || !games.length) return;
+        function same(a: LmLegacyLogin | null, b: LmLegacyLogin | null): boolean {
+            return !!a && !!b && a.user === b.user && a.auth === b.auth && (a.session || '') === (b.session || '');
+        }
+        /* analytics.js: the lives it just stored, with the login that was current then (LL-R04) */
+        function lives(games: readonly LmLegacyGame[], who?: LmLegacyLogin | null): void {
+            const login = env.login();
+            if (who !== undefined && !same(who, login)) return;
+            const from = since(login, true);
+            if (!login || !from || !games || !games.length) return;
             const u = hash(login.user), q = readQueue(env.read(KEY_QUEUE)), now = env.now();
             let n = 0;
             for (const g of games) { const x = lifeOf(g, from, now); if (x) { q.items.push({ u, ns: x.ns, l: x.l }); n++; } }
             if (!n) return;
             q.items = q.items.slice(-QUEUE_MAX);
-            env.write(KEY_QUEUE, q);
-            soon(SYNC_DELAY_MS);
+            if (env.write(KEY_QUEUE, q)) soon(SYNC_DELAY_MS);
         }
-        /* the awards to send: the account's newest pages once per page load, then those newer than the last sent */
-        async function awardsFor(u: string, q: Queue): Promise<{ scope: string; awards: AwardTuple[]; top: string }> {
+        /* the awards to send: not acknowledged yet, committed after a re-enrolment; the pass reads the newest pages */
+        async function awardsFor(u: string, q: Queue): Promise<{ scope: string; awards: AwardTuple[]; ids: string[]; next: { before: string | null; pages: number } | null }> {
             const D = env.daily();
-            const none = { scope: '', awards: [] as AwardTuple[], top: '' };
+            const none = { scope: '', awards: [] as AwardTuple[], ids: [] as string[], next: null };
             if (!D) return none;
             const scope = D.scope();
             if (!/^agario:[A-Za-z0-9_-]{1,64}$/.test(scope)) return none;
-            const mk = u + '|' + scope, mark = q.marks[mk] || '';
-            let p = pass.get(mk);
-            if (!p) { p = { before: null, pages: 0 }; pass.set(mk, p); }
-            let list: readonly LmDailyAward[] = [];
-            if (p.pages < AWARD_PASS_PAGES) {
-                const pg = await D.history(p.before, AWARD_PAGE);
-                if (pg.scope !== scope) return none;
-                list = pg.awards;
-                p.before = pg.next; p.pages = pg.next ? p.pages + 1 : AWARD_PASS_PAGES;
-            } else {
-                const pg = await D.history(null, AWARD_PAGE);
-                if (pg.scope !== scope) return none;
-                list = pg.awards.filter(a => a.id > mark);
+            const mk = u + '|' + scope, acked = new Set(q.acked[mk] || []), fresh = enrolment().fresh[u] || 0;
+            const p = pass.get(mk) || { before: null, pages: 0 };
+            const inPass = p.pages < AWARD_PASS_PAGES;
+            const pg = await D.history(inPass ? p.before : null, AWARD_PAGE);
+            if (pg.scope !== scope) return none;
+            const awards: AwardTuple[] = [], ids: string[] = [];
+            for (const a of pg.awards) {
+                if (acked.has(a.id) || (fresh && !(Number(a.at) >= fresh))) continue;
+                const t = awardOf(a);
+                if (t) { awards.push(t); ids.push(a.id); }
             }
-            let top = mark;
-            const awards: AwardTuple[] = [];
-            for (const a of list) { const t = awardOf(a); if (t) { awards.push(t); if (a.id > top) top = a.id; } }
-            return { scope, awards, top };
+            return { scope, awards, ids, next: inPass ? { before: pg.next, pages: pg.next ? p.pages + 1 : AWARD_PASS_PAGES } : null };
         }
         async function build(login: LmLegacyLogin, q: Queue): Promise<Pending | null> {
             const u = hash(login.user), mine = q.items.filter(x => x.u === u);
             const ns = mine.length ? (mine[0] as QItem).ns : 'agario';
             const lv = mine.filter(x => x.ns === ns).slice(0, LIVES_PER_BATCH).map(x => x.l);
-            const aw = ns === 'agario' ? await awardsFor(u, q) : { scope: '', awards: [] as AwardTuple[], top: '' };
-            if (!lv.length && !aw.awards.length) return null;
-            return { u, ns, batch: batchId(env.now()), lives: lv, awards: aw.awards, scope: aw.awards.length ? aw.scope : '', top: aw.top };
+            const aw = ns === 'agario' ? await awardsFor(u, q) : null;
+            /* a pass page with nothing new moves on at once (nothing to acknowledge) */
+            if (aw && aw.next && !aw.awards.length) pass.set(u + '|' + aw.scope, aw.next);
+            if (!lv.length && !(aw && aw.awards.length)) return null;
+            const enrol = !!enrolment().enrol[u], batch = batchId(env.now());
+            /* the pass's next page, taken only when this batch is acknowledged (bounded: one entry per batch) */
+            if (aw && aw.next && aw.awards.length) { if (passAfter.size > 16) passAfter.clear(); passAfter.set(batch, aw.next); }
+            return { u, ns, batch, lives: lv, awards: aw ? aw.awards : [], ids: aw ? aw.ids : [], scope: aw && aw.awards.length ? aw.scope : '', enrol };
         }
-        function current(login: LmLegacyLogin): boolean {
-            const now = env.login();
-            return !!now && now.user === login.user && now.auth === login.auth && (now.session || '') === (login.session || '');
+        /* the profile is published under the game nick once per page and nick (records first: no empty career) */
+        async function publish(login: LmLegacyLogin, ep: number): Promise<void> {
+            const u = hash(login.user), nick = env.nick().trim().slice(0, 24);
+            if (!nick || published.get(u) === nick) return;
+            const r = await env.request('POST', 'profile', JSON.stringify({ public: true, nick, ranked: true }), login);
+            if (ep !== epoch || !same(login, env.login())) return;
+            if (r && r.status === 200) published.set(u, nick);
+            else if (r && r.status === 410) fence(login);
         }
         async function sync(): Promise<string> {
             if (busy) { again = true; return 'busy'; }
             const login = env.login();
-            if (!env.service || !login || !since(login)) { state = 'off'; return 'off'; }
+            if (!login || !since(login, true)) { state = 'off'; return 'off'; }
             busy = true;
+            const ep = epoch;
+            /* LL-R01: after every await, nothing more unless the same login is still enrolled in the same epoch */
+            const valid = (): boolean => ep === epoch && same(login, env.login()) && !!since(login, false);
             let end = 'idle';
             try {
                 const u = hash(login.user);
@@ -247,35 +295,45 @@
                 let p = q.pending && q.pending.u === u ? q.pending : null;
                 if (!p) {
                     p = await build(login, q);
-                    if (!current(login)) return (end = 'moved');
-                    if (!p) { state = 'idle'; return (end = 'idle'); }
+                    if (!valid()) return (end = ep === epoch ? 'moved' : 'cancelled');
+                    /* nothing to send: the profile is published (not before a re-enrolment's first batch: the
+                     * server still keeps the deleted career's fence until that batch) */
+                    if (!p) { state = 'idle'; if (!enrolment().enrol[u]) await publish(login, ep); return (end = 'idle'); }
                     q = readQueue(env.read(KEY_QUEUE));
                     /* another tab stored its own batch meanwhile: that one goes first */
-                    if (q.pending && q.pending.u === u) p = q.pending; else { q.pending = p; env.write(KEY_QUEUE, q); }
+                    if (q.pending && q.pending.u === u) p = q.pending; else { q.pending = p; if (!env.write(KEY_QUEUE, q)) return (end = 'retry'); }
                 }
                 state = 'syncing';
                 const body: Record<string, unknown> = { v: 1, ns: p.ns, batch: p.batch, lives: p.lives, awards: p.awards };
                 if (p.scope) body['scope'] = p.scope;
-                const r = await env.request('POST', 'sync', JSON.stringify(body), login);
-                /* a login change meanwhile: the batch stays that login's (same id next time); nothing changes here */
-                if (!current(login)) return (end = 'moved');
-                q = readQueue(env.read(KEY_QUEUE));
+                if (p.enrol) body['enrol'] = true;
                 const sent = p;
+                const passNext = passAfter.get(sent.batch) || null;
+                const r = await env.request('POST', 'sync', JSON.stringify(body), login);
+                /* a login change or the switch going off meanwhile: the batch stays that login's (same id next time) or
+                 * was dropped with the switch; the answer changes nothing here */
+                if (!valid()) return (end = ep === epoch ? 'moved' : 'cancelled');
+                q = readQueue(env.read(KEY_QUEUE));
                 const drop = function (): void {
-                    const ids = new Set(sent.lives.map(l => l[0]));
-                    q.items = q.items.filter(x => !(x.u === u && ids.has(x.l[0])));
-                    if (sent.top && sent.awards.length) q.marks[u + '|' + sent.scope] = sent.top > (q.marks[u + '|' + sent.scope] || '') ? sent.top : (q.marks[u + '|' + sent.scope] || '');
+                    const lifeIds = new Set(sent.lives.map(l => l[0]));
+                    q.items = q.items.filter(x => !(x.u === u && lifeIds.has(x.l[0])));
+                    if (sent.ids.length) { const mk = u + '|' + sent.scope; q.acked[mk] = (q.acked[mk] || []).concat(sent.ids).slice(-ACKED_MAX); }
                     if (q.pending && q.pending.batch === sent.batch) q.pending = null;
                     env.write(KEY_QUEUE, q);
                 };
                 if (r && r.status === 200) {
                     drop();
+                    /* the pass moves on only now, after the acknowledgement */
+                    if (passNext) { pass.set(u + '|' + sent.scope, passNext); passAfter.delete(sent.batch); }
+                    if (sent.enrol) { const e = enrolment(); delete e.enrol[u]; env.write(KEY_CONSENT, e); }
                     failures = 0; lastOk = env.now(); state = 'idle';
-                    /* more waiting: the next batch after the delay (never a burst) */
+                    await publish(login, ep);
+                    if (!valid()) return (end = 'done');
                     const pp = pass.get(u + '|' + sent.scope);
-                    if (q.items.some(x => x.u === u) || (pp && pp.pages < AWARD_PASS_PAGES)) soon(SYNC_DELAY_MS);
+                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (pp && pp.pages < AWARD_PASS_PAGES)) soon(SYNC_DELAY_MS);
                     return (end = 'done');
                 }
+                if (r && r.status === 410) { fence(login); return (end = 'deleted'); }
                 if (retryable(r)) {
                     failures++;
                     state = 'retry';
@@ -290,15 +348,29 @@
                 return (end = 'retry');
             } finally {
                 busy = false;
-                if (again) { again = false; if (end !== 'stop' && end !== 'refused') soon(SYNC_DELAY_MS); }
+                if (again) { again = false; if (end !== 'stop' && end !== 'refused' && end !== 'deleted' && end !== 'cancelled') soon(SYNC_DELAY_MS); }
             }
         }
         function status(): { state: string; queued: number; at: number; consent: boolean; service: boolean } {
             const login = env.login(), u = login ? hash(login.user) : '';
             const q = readQueue(env.read(KEY_QUEUE));
-            return { state, queued: u ? q.items.filter(x => x.u === u).length : 0, at: lastOk, consent: !!since(login), service: !!env.service };
+            return { state, queued: u ? q.items.filter(x => x.u === u).length : 0, at: lastOk, consent: !!since(login, false), service: !!env.service };
         }
-        return { lives, sync, soon, status, setConsent, consented: function () { return !!since(env.login()); } };
+        /* the privacy page's links: the own data as a file, or the delete (with its fence first, LL-R03) */
+        async function data(kind: string): Promise<string> {
+            const login = env.login();
+            if (!env.service) return 'unavailable';
+            if (!login) return 'login';
+            if (kind === 'export') {
+                const r = await env.request('GET', 'export', null, login);
+                return r && r.status === 200 ? (env.save(r.body) ? 'exported' : 'failed') : 'failed';
+            }
+            if (kind !== 'delete') return 'failed';
+            fence(login);
+            const r = await env.request('POST', 'delete', '{}', login);
+            return r && r.status === 200 ? 'deleted' : 'failed';
+        }
+        return { lives, sync, soon, status, setEnabled, data, enrolled: function () { return !!since(env.login(), false); } };
     }
 
     /* ---------------------------------------------------------------- the browser environment */
@@ -326,8 +398,23 @@
             }).catch(function () { fin(null); });
         });
     }
+    /* the setting (map-settings.ts legendRanking, on by default) */
+    function enabled(): boolean { return typeof defaultmapsettings !== 'object' || !defaultmapsettings || defaultmapsettings.legendRanking !== false; }
+    function gameNick(): string { const n = document.getElementById('nick') as HTMLInputElement | null; return n ? String(n.value || '') : ''; }
     const env: LmLegacyEnv = {
-        service: SERVICE, now: Date.now, login,
+        service: SERVICE, now: Date.now, login, enabled, nick: gameNick,
+        /* the switch goes off as the player's change would (its effects, its row, the save) */
+        disable: function () { const A = W.application; if (enabled() && A && typeof A.setSettings === 'function') A.setSettings('legendRanking', false); },
+        save: function (v) {
+            try {
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(new Blob([JSON.stringify(v, null, 1)], { type: 'application/json' }));
+                a.download = 'legend-legacy-export.json';
+                a.click();
+                setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+                return true;
+            } catch (e) { return false; }
+        },
         read: function (k) { return U && U.lsGetJson ? U.lsGetJson(k) : null; },
         write: function (k, v) { return !!(U && U.lsSetJson && U.lsSetJson(k, v)); },
         request,
@@ -337,11 +424,11 @@
     };
     const sync = make(env);
 
-    /* ---------------------------------------------------------------- the Legend tab */
+    /* ---------------------------------------------------------------- the Legend tab: one ranked list */
     const T = function (k: string, v?: unknown): string { return typeof lmT === 'function' ? lmT(k, v) : k; };
+    const GUEST_AVATAR = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
+    const PAGE = 50;
     let viewGen = 0, viewArea: HTMLElement | null = null;
-    let month = '', metric = 'trophies', period = 'month', mode = 'ffa', offset = 0;
-    const PAGE = 25;
     function theme(): LmModalTheme | null { const L = W.LM; return L && L.theme && L.theme.getModalTheme ? L.theme.getModalTheme() : null; }
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
         const e = document.createElement(tag);
@@ -354,60 +441,29 @@
         const s = document.createElement('style');
         s.id = 'lm-legend-styles';
         s.textContent = // i18n-ok: stylesheet CSS only, no UI text
-            '.lm-legend-sec{margin:0 0 14px;}' +
-            '.lm-legend-h{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;margin:0 0 8px;color:var(--lm-mc,#01d9cc);}' +
-            '.lm-legend-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px;}' +
-            '.lm-legend-bar select,.lm-legend-bar input[type=text]{min-width:0;max-width:100%;padding:4px 6px;border-radius:var(--lm-radius-s,4px);font-size:12px;}' +
-            '.lm-legend-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:4px;}' +
-            '.lm-legend-day{border-radius:var(--lm-radius-s,4px);padding:3px 2px;text-align:center;font-size:11px;font-weight:700;background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);}' +
-            '.lm-legend-day b{display:block;font-size:12px;}' +
-            '.lm-legend-day.lm-legend-full{border:2px solid #ffd700;background:rgba(255,215,0,0.15);}' +
-            '.lm-legend-day.lm-legend-out{opacity:.35;}' +
-            '.lm-legend-pips{display:flex;justify-content:center;gap:1px;margin-top:2px;}' +
-            '.lm-legend-pips i{width:5px;height:5px;border-radius:50%;background:rgba(255,255,255,0.2);}' +
-            '.lm-legend-pips i.on{background:#ffd700;}' +
-            '.lm-legend-note{font-size:11px;font-weight:600;margin:4px 0;}' +
-            '.lm-legend-link{background:none;border:0;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer;text-align:start;text-decoration:underline dotted;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
-            '.lm-legend-link:focus-visible{outline:2px solid #ffd700;outline-offset:2px;}' +
-            '.lm-legend-cmp{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:4px 10px;font-size:12px;align-items:baseline;margin:0 0 10px;}' +
+            '.lm-legend-list .lm-lg-row{cursor:pointer;}' +
+            '.lm-legend-list .lm-lg-row:focus-visible{outline:2px solid #ffd700;outline-offset:2px;}' +
+            '.lm-legend-gap{text-align:center;opacity:.6;margin:0 0 6px;}' +
+            '.lm-legend-h{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;margin:12px 0 6px;color:var(--lm-mc,#01d9cc);}' +
+            '.lm-legend-cmp{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:3px 10px;font-size:12px;align-items:baseline;}' +
             '.lm-legend-cmp.lm-legend-one{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);}' +
-            '.lm-legend-cmp .lm-legend-ch{font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+            '.lm-legend-cmp > *{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}' +
+            '.lm-legend-cmp .lm-legend-ch{font-weight:800;}' +
             '.lm-legend-badge{display:inline-block;padding:1px 6px;border-radius:8px;border:1px solid #ffd700;font-size:11px;font-weight:700;margin:2px 4px 2px 0;}' +
-            '.lm-legend-item{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px;font-size:12px;}' +
-            '.lm-legend-item > span{min-width:0;overflow:hidden;text-overflow:ellipsis;}' +
-            '@media (prefers-reduced-motion:reduce){.lm-legend-day{transition:none;}}';
+            '.lm-legend-note{font-size:11px;font-weight:600;margin:4px 0;}' +
+            '.lm-legend-mon{font-size:11px;font-weight:700;margin:8px 0 3px;}' +
+            '.lm-legend-grid{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:2px;}' +
+            '.lm-legend-day{height:14px;border-radius:2px;font-size:8px;line-height:14px;text-align:center;background:rgba(255,255,255,0.06);}' +
+            '.lm-legend-day.lm-legend-full{background:rgba(255,215,0,0.75);color:#000;}' +
+            '.lm-legend-day.lm-legend-part{background:rgba(255,215,0,0.3);}' +
+            '.lm-legend-day.lm-legend-out{visibility:hidden;}' +
+            '.lm-legend-scroll{max-height:62vh;overflow:auto;}';
         (document.head || document.documentElement).appendChild(s);
     }
     function live(g: number): boolean { return g === viewGen && !!viewArea && viewArea.isConnected; }
     function fmtNum(n: number): string { return U && U.fmtInt ? U.fmtInt(n) : String(n); }
-    function fmtValue(m: string, v: number): string { return m === 'life' ? (U && U.fmtDuration ? U.fmtDuration(v) : Math.round(v / 1000) + 's') : fmtNum(v); }
-    function curMonth(): string { const d = new Date(); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); }
-    function shiftMonth(m: string, by: number): string {
-        const y = Number(m.slice(0, 4)), mo = Number(m.slice(5)) - 1 + by, d = new Date(Date.UTC(y, mo, 1));
-        return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
-    }
-    function monthLen(m: string): number { const y = Number(m.slice(0, 4)), mo = Number(m.slice(5)); return new Date(Date.UTC(y, mo, 0)).getUTCDate(); }
-
-    /* the 31 slots of a month (one per day; a slot past the month's length is outside it) */
-    function grid(m: string, masks: Record<string, number>): HTMLElement {
-        const box = el('div', 'lm-legend-grid'), len = monthLen(m);
-        box.setAttribute('role', 'list');
-        for (let d = 1; d <= 31; d++) {
-            const mask = d <= len ? masks[String(d).padStart(2, '0')] || 0 : 0;
-            let trials = 0, troph = 0;
-            for (let s = 1; s <= 5; s++) if (mask & (1 << (s - 1))) { trials++; troph += s; }
-            const c = el('div', 'lm-legend-day' + (d > len ? ' lm-legend-out' : mask === 31 ? ' lm-legend-full' : ''));
-            c.setAttribute('role', 'listitem');
-            c.setAttribute('aria-label', d > len ? T('legacy.dayOutside', [d]) : T('legacy.dayLabel', [d, trials, troph]));
-            c.appendChild(el('b', '', String(d)));
-            const pips = el('span', 'lm-legend-pips');
-            pips.setAttribute('aria-hidden', 'true');
-            for (let s = 1; s <= 5; s++) pips.appendChild(el('i', mask & (1 << (s - 1)) ? 'on' : ''));
-            c.appendChild(pips);
-            box.appendChild(c);
-        }
-        return box;
-    }
+    function fmtLife(ms: number): string { return U && U.fmtDuration ? U.fmtDuration(ms) : Math.round(ms / 1000) + 's'; }
+    function note(text: string): HTMLElement { const t = theme(), n = el('div', 'lm-legend-note', text); if (t) n.style.color = t.tc2; return n; }
     function button(text: string, onClick: () => void): HTMLButtonElement {
         const t = theme(), b = el('button', 'btn lm-lg-btn', text);
         b.type = 'button';
@@ -415,235 +471,109 @@
         b.addEventListener('click', onClick);
         return b;
     }
-    function note(text: string): HTMLElement { const t = theme(), n = el('div', 'lm-legend-note', text); if (t) n.style.color = t.tc2; return n; }
-
-    /* the collection: the service's (opted in) or this device's ledger (the current month only) */
-    function renderCollection(g: number, host: HTMLElement): void {
-        host.textContent = '';
-        host.appendChild(el('div', 'lm-legend-h', T('legacy.collection')));
-        const st = sync.status();
-        if (st.service && st.consent) {
-            const bar = el('div', 'lm-legend-bar');
-            bar.appendChild(button('‹', function () { month = shiftMonth(month, -1); renderCollection(viewGen, host); }));
-            const lbl = el('span', '', month);
-            lbl.setAttribute('aria-live', 'polite');
-            bar.appendChild(lbl);
-            bar.appendChild(button('›', function () { month = shiftMonth(month, 1); renderCollection(viewGen, host); }));
-            (bar.firstChild as HTMLElement).setAttribute('aria-label', T('legacy.prevMonth'));
-            (bar.lastChild as HTMLElement).setAttribute('aria-label', T('legacy.nextMonth'));
-            host.appendChild(bar);
-            const wait = note(T('legacy.loading'));
-            host.appendChild(wait);
-            void env.request('GET', 'me?ns=agario&month=' + encodeURIComponent(month), null, login()).then(function (r) {
-                if (!live(g)) return;
-                wait.remove();
-                const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyMe : null;
-                const ch = b && b.challenges;
-                if (!ch) { host.appendChild(note(T('legacy.failed'))); return; }
-                const masks: Record<string, number> = {};
-                for (const s of ch.collection) if (s && s.inMonth) masks[String(s.day).padStart(2, '0')] = s.mask;
-                host.appendChild(grid(month, masks));
-                host.appendChild(note(T('legacy.totals', [fmtNum(ch.month.trophies), ch.month.days, ch.month.trials])));
-                host.appendChild(note(T('legacy.streaks', [ch.streaks.complete.current, ch.streaks.complete.best])));
-                host.appendChild(note(T('legacy.allTime', [fmtNum(ch.all.trophies), ch.all.days])));
-            });
-            return;
-        }
-        const G = W.LMLiveGame, D = G && G.daily;
-        if (!D) { host.appendChild(note(T('legacy.noLedger'))); return; }
-        const wait = note(T('legacy.loading'));
-        host.appendChild(wait);
-        D.summary().then(function (s) {
-            if (!live(g)) return;
-            wait.remove();
-            const masks: Record<string, number> = {};
-            let complete = 0;
-            for (const k of Object.keys(s.monthDays)) {
-                let m = 0;
-                for (const slot of s.monthDays[k] || []) if (slot >= 1 && slot <= 5) m |= 1 << (slot - 1);
-                masks[k] = m;
-                if (m === 31) complete++;
-            }
-            const m = s.year + '-' + s.date.slice(0, 2);
-            host.appendChild(el('div', 'lm-legend-bar', m));
-            host.appendChild(grid(m, masks));
-            host.appendChild(note(T('legacy.totals', [fmtNum(s.month.trophies), complete, s.month.awards])));
-            host.appendChild(note(T('legacy.localOnly')));
-        }, function () { if (live(g)) { wait.remove(); host.appendChild(note(T('legacy.noLedger'))); } });
+    /* the rows in the other tabs' markup (leagues-core.js _leagueRowsHtml: rank badge, avatar, name, trophies) */
+    function rowsHtml(rows: LmLeagueBoardRow[]): string {
+        if (typeof W._leagueRowsHtml === 'function') return W._leagueRowsHtml({ state: 'rows', rows, selfIndex: rows.findIndex(r => r.self), partial: false });
+        return '';
     }
-
-    function select(label: string, value: string, options: Array<[string, string]>, onChange: (v: string) => void): HTMLElement {
-        const wrap = el('label', 'lm-legend-bar');
-        wrap.appendChild(el('span', '', label));
-        const s = el('select', '');
-        for (const [v, text] of options) { const o = el('option', '', text); o.value = v; if (v === value) o.selected = true; s.appendChild(o); }
-        s.addEventListener('change', function () { onChange(s.value); });
-        wrap.appendChild(s);
-        return wrap;
+    function boardRow(rank: number, id: string, nick: string, value: number, self: boolean): LmLeagueBoardRow {
+        return { userId: id, name: nick, rank, level: null, trophies: value, country: '', avatar: GUEST_AVATAR, leagueName: '', self, conflict: false };
     }
-    function renderRankings(g: number, host: HTMLElement): void {
-        host.textContent = '';
-        host.appendChild(el('div', 'lm-legend-h', T('legacy.rankings')));
-        if (!sync.status().service) { host.appendChild(note(T('legacy.unavailable'))); return; }
-        const bar = el('div', 'lm-legend-bar');
-        const again = function (): void { offset = 0; renderRankings(viewGen, host); };
-        bar.appendChild(select(T('legacy.metric'), metric, [['trophies', T('legacy.mTrophies')], ['days', T('legacy.mDays')], ['peak', T('legacy.mPeak')], ['life', T('legacy.mLife')]], function (v) { metric = v; again(); }));
-        bar.appendChild(select(T('legacy.period'), period, [['month', T('legacy.pMonth')], ['year', T('legacy.pYear')], ['all', T('legacy.pAll')]], function (v) { period = v; again(); }));
-        if (metric === 'peak' || metric === 'life') bar.appendChild(select(T('legacy.mode'), mode, [['ffa', T('legacy.modeFfa')], ['teams', T('legacy.modeTeams')], ['exp', T('legacy.modeExp')], ['party', T('legacy.modeParty')], ['br', T('legacy.modeBr')], ['el', T('legacy.modeEl')]], function (v) { mode = v; again(); }));
-        host.appendChild(bar);
-        const list = el('div', '');
-        list.setAttribute('role', 'list');
-        list.appendChild(note(T('legacy.loading')));
-        host.appendChild(list);
-        if (login()) host.appendChild(searchBox(g));
-        const ns = (metric === 'peak' || metric === 'life') && mode === 'el' ? 'el' : 'agario';
-        const q = 'rankings?ns=' + ns + '&metric=' + metric + '&period=' + period + '&mode=' + mode + '&offset=' + offset + '&limit=' + PAGE;
-        void env.request('GET', q, null, login()).then(function (r) {
+    /* each row opens the details window (click, Enter or Space) */
+    function wire(host: HTMLElement, rows: LmLeagueBoardRow[], ownId: string | null): void {
+        const els = host.querySelectorAll('.lm-lg-row');
+        rows.forEach(function (r, i) {
+            const e = els[i] as HTMLElement | undefined;
+            if (!e) return;
+            e.tabIndex = 0;
+            e.setAttribute('aria-label', T('legacy.detailsOpen', [r.name]));
+            const go = function (): void { openDetails(r.self || (!!ownId && r.userId === ownId) ? null : r.userId, r.name); };
+            e.addEventListener('click', go);
+            e.addEventListener('keydown', function (ev: KeyboardEvent) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+        });
+    }
+    function renderList(g: number, status: HTMLElement, list: HTMLElement): void {
+        const t = theme();
+        list.textContent = '';
+        status.textContent = '';
+        if (!SERVICE) { list.appendChild(note(T('legacy.unavailable'))); return; }
+        const wait = el('div', 'lm-lg-note', T('lmx.ui.pleaseWait'));
+        if (t) wait.style.color = t.tc2;
+        list.appendChild(wait);
+        const who = login();
+        void env.request('GET', 'rankings?ns=agario&metric=trophies&period=month&offset=0&limit=' + PAGE, null, who).then(function (r) {
             if (!live(g)) return;
             list.textContent = '';
             const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyRanking : null;
-            if (!b || !Array.isArray(b.rows)) { list.appendChild(note(T('legacy.failed'))); list.appendChild(button(T('retry'), again)); return; }
-            const t = theme();
-            if (!b.rows.length) list.appendChild(note(T('legacy.none')));
-            for (const row of b.rows) {
-                const line = el('div', 'lm-lg-row');
-                line.setAttribute('role', 'listitem');
-                line.appendChild(el('div', 'lm-lg-rank', '#' + row.rank));
-                const name = playerName(row.id, row.nick);
-                if (t) name.style.color = t.tc;
-                line.appendChild(name);
-                line.appendChild(el('div', 'lm-lg-score', fmtValue(metric, Number(row.value) || 0)));
-                list.appendChild(line);
+            if (!b || !Array.isArray(b.rows)) {
+                status.textContent = T('legacy.failed');
+                status.appendChild(document.createTextNode(' '));
+                status.appendChild(button(T('retry'), function () { renderList(viewGen, status, list); }));
+                return;
             }
-            const own = b.own;
-            if (own && own.rank !== null && own.rank !== undefined) {
-                const line = el('div', 'lm-lg-row lm-lg-self');
-                line.setAttribute('role', 'listitem');
-                line.appendChild(el('div', 'lm-lg-rank', '#' + own.rank));
-                line.appendChild(el('bdi', 'lm-lg-name', T('legacy.you')));
-                line.appendChild(el('div', 'lm-lg-score', fmtValue(metric, Number(own.value) || 0)));
-                list.appendChild(line);
-            } else if (own) list.appendChild(note(T('legacy.youPrivate')));
-            const pager = el('div', 'lm-legend-bar');
-            if (offset > 0) pager.appendChild(button(T('legacy.prev'), function () { offset = Math.max(0, offset - PAGE); renderRankings(viewGen, host); }));
-            if (offset + PAGE < Math.min(Number(b.total) || 0, 1000)) pager.appendChild(button(T('legacy.next'), function () { offset += PAGE; renderRankings(viewGen, host); }));
-            list.appendChild(pager);
-            list.appendChild(note(T('legacy.reported') + ' ' + T('legacy.updated', [new Date(Number(b.updated) || 0).toUTCString()])));
+            const own = b.own && b.own.rank !== null && b.own.rank !== undefined ? b.own : null;
+            const ownId = own && own.id ? own.id : null;
+            const rows = b.rows.map(x => boardRow(x.rank, x.id, x.nick, Number(x.value) || 0, !!ownId && x.id === ownId));
+            if (!rows.length) {
+                const empty = el('div', 'lm-lg-note', T('lmx.ui.noPlayersYet'));
+                if (t) empty.style.color = t.tc2;
+                list.appendChild(empty);
+            } else {
+                const box = el('div', '');
+                box.innerHTML = rowsHtml(rows);
+                wire(box, rows, ownId);
+                while (box.firstChild) list.appendChild(box.firstChild);
+            }
+            /* the own place below the page, as the other tabs keep the player in view */
+            if (own && !rows.some(x => x.self)) {
+                const gap = el('div', 'lm-legend-gap', '⋯');
+                gap.setAttribute('aria-hidden', 'true');
+                list.appendChild(gap);
+                const mine = [boardRow(own.rank as number, ownId || '', own.nick || T('legacy.you'), Number(own.value) || 0, true)];
+                const box = el('div', '');
+                box.innerHTML = rowsHtml(mine);
+                wire(box, mine, ownId);
+                while (box.firstChild) list.appendChild(box.firstChild);
+            }
+            /* one short line when the player is not in it */
+            if (!who) status.textContent = T('legacy.loginToJoin');
+            else if (!enabled()) status.textContent = T('legacy.hiddenBySetting');
+            if (t) status.style.color = t.tc2;
         });
     }
-
-    function renderSettings(g: number, host: HTMLElement, meP: Promise<LmLegacyMe | null>): void {
-        host.textContent = '';
-        host.appendChild(el('div', 'lm-legend-h', T('legacy.settings')));
-        const st = sync.status();
-        if (!st.service) { host.appendChild(note(T('legacy.unavailableSync'))); return; }
-        if (!login()) { host.appendChild(note(T('legacy.loginNeeded'))); return; }
-        const row = el('label', 'lm-legend-bar'), box = el('input', '');
-        box.type = 'checkbox';
-        box.checked = st.consent;
-        box.addEventListener('change', function () { sync.setConsent(box.checked); renderAll(); });
-        row.appendChild(box);
-        row.appendChild(el('span', '', T('legacy.syncOpt')));
-        host.appendChild(row);
-        if (st.consent) host.appendChild(note(T('legacy.syncState.' + (st.state === 'syncing' || st.state === 'retry' || st.state === 'refused' ? st.state : 'idle'), [st.queued])));
-        const check = function (text: string): HTMLInputElement {
-            const l = el('label', 'lm-legend-bar'), b = el('input', '');
-            b.type = 'checkbox';
-            l.appendChild(b);
-            l.appendChild(el('span', '', text));
-            host.appendChild(l);
-            return b;
-        };
-        const pub = el('div', 'lm-legend-bar'), pbox = el('input', ''), nick = el('input', '');
-        pbox.type = 'checkbox';
-        nick.type = 'text';
-        nick.maxLength = 24;
-        nick.setAttribute('aria-label', T('legacy.nick'));
-        nick.placeholder = T('legacy.nick');
-        const plabel = el('label', '');
-        plabel.appendChild(pbox);
-        plabel.appendChild(el('span', '', ' ' + T('legacy.publicOpt')));
-        pub.appendChild(plabel);
-        pub.appendChild(nick);
-        host.appendChild(pub);
-        /* LL-04 / LL-06: ranked, friends may compare, hidden categories */
-        const ranked = check(T('legacy.rankedOpt')), friends = check(T('legacy.friendsOpt'));
-        ranked.checked = true;
-        const hideBar = el('div', 'lm-legend-bar'), hide: Record<string, HTMLInputElement> = {};
-        hideBar.appendChild(el('span', '', T('legacy.hideLabel')));
-        for (const c of HIDE_CATEGORIES) {
-            const l = el('label', ''), b = el('input', '');
-            b.type = 'checkbox';
-            hide[c] = b;
-            l.appendChild(b);
-            l.appendChild(el('span', '', ' ' + T('legacy.cat.' + c)));
-            hideBar.appendChild(l);
-        }
-        host.appendChild(hideBar);
-        const idNote = note('');
-        host.appendChild(idNote);
-        const msg = note('');
-        msg.setAttribute('role', 'status');
-        const saveBar = el('div', 'lm-legend-bar');
-        saveBar.appendChild(button(T('legacy.save'), function () {
-            const body = { public: pbox.checked, nick: nick.value, ranked: ranked.checked, friends: friends.checked, hide: HIDE_CATEGORIES.filter(c => !!hide[c] && (hide[c] as HTMLInputElement).checked) };
-            void env.request('POST', 'profile', JSON.stringify(body), login()).then(function (r) {
-                if (!live(g)) return;
-                msg.textContent = r && r.status === 200 ? T('legacy.saved') : T('legacy.failed');
-                if (r && r.status === 200) renderAll();
-            });
-        }));
-        host.appendChild(saveBar);
-        host.appendChild(msg);
-        void meP.then(function (b) {
-            if (!live(g) || !b || !b.profile) return;
-            const p = b.profile;
-            pbox.checked = !!p.public;
-            nick.value = String(p.nick || '');
-            ranked.checked = p.ranked !== false;
-            friends.checked = !!p.friends;
-            for (const c of HIDE_CATEGORIES) if (hide[c]) (hide[c] as HTMLInputElement).checked = !!p.hide && p.hide.indexOf(c) >= 0;
-            idNote.textContent = p.id ? T('legacy.passportId', [p.id]) : '';
-        });
-        const tools = el('div', 'lm-legend-bar');
-        tools.appendChild(button(T('legacy.export'), function () {
-            void env.request('GET', 'export', null, login()).then(function (r) {
-                if (!live(g) || !r || r.status !== 200) { if (live(g)) msg.textContent = T('legacy.failed'); return; }
-                const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([JSON.stringify(r.body, null, 1)], { type: 'application/json' }));
-                a.download = 'legend-legacy-export.json';
-                a.click();
-                setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
-            });
-        }));
-        tools.appendChild(button(T('legacy.delete'), function () {
-            if (!W.confirm(T('legacy.deleteConfirm'))) return;
-            void env.request('POST', 'delete', '{}', login()).then(function (r) { if (live(g)) msg.textContent = r && r.status === 200 ? T('legacy.deleted') : T('legacy.failed'); });
-        }));
-        host.appendChild(tools);
+    /* the Legend tab into the Leagues window's own area (leagues-modal.js); any failure stays in it */
+    function open(area: HTMLElement): void {
+        css();
+        if (typeof W._ensureLeagueCSS === 'function') W._ensureLeagueCSS();
+        viewArea = area;
+        area.textContent = '';
+        const t = theme(), g = ++viewGen;
+        const status = el('div', 'lm-lg-status');
+        status.setAttribute('role', 'status');
+        status.setAttribute('aria-live', 'polite');
+        const cols = el('div', 'lm-lg-cols');
+        cols.setAttribute('aria-hidden', 'true');
+        cols.appendChild(el('div', '', T('lmx.ui.colRank')));
+        cols.appendChild(el('div', '', T('lmx.ui.colName')));
+        const score = el('div', '', T('lmx.ui.trophies'));
+        score.style.textAlign = 'end';
+        cols.appendChild(score);
+        if (t) { cols.style.color = t.tc2; area.style.color = t.tc; }
+        const list = el('div', 'lm-legend-list');
+        list.setAttribute('role', 'list');
+        area.appendChild(status);
+        area.appendChild(cols);
+        area.appendChild(list);
+        renderList(g, status, list);
+        /* an open tab brings this account's career up to date (a timer: nothing waits for it) */
+        if (sync.enrolled() || (login() && enabled())) sync.soon(SYNC_DELAY_MS);
     }
+    /* the window closed or another tab opened: late answers are dropped, the details window closes */
+    function close(): void { viewGen++; viewArea = null; closeDialog(); }
 
-    /* ---------------------------------------------------------------- LL-04 the passport and comparison window */
-    const HIDE_CATEGORIES = ['challenges', 'records', 'titles', 'history'];
+    /* ---------------------------------------------------------------- the details window (one player, all the store has) */
     const DIALOG_ID = 'lm-legend-compare-modal';
     let dialogGen = 0;
-    /* a player's name: a button that opens the comparison when the player is published (an opaque id) */
-    function playerName(id: string | null | undefined, nick: string | null | undefined): HTMLElement {
-        const text = nick ? String(nick) : T('legacy.hiddenPlayer');
-        if (!id) { const b = el('bdi', 'lm-lg-name', text); b.setAttribute('dir', 'auto'); return b; }
-        const b = el('button', 'lm-lg-name lm-legend-link', text);
-        b.type = 'button';
-        b.setAttribute('dir', 'auto');
-        b.setAttribute('aria-label', T('legacy.compareOpen', [text]));
-        b.addEventListener('click', function () { openCompare(String(id), text); });
-        return b;
-    }
-    function titleName(t: LmLegacyTitle): string { return T('legacy.titleEarned', [T('legacy.title.' + t.title), t.season.slice(1)]); }
-    function badges(titles: readonly LmLegacyTitle[] | null | undefined): HTMLElement {
-        const box = el('div', '');
-        for (const t of (titles || []).slice(0, 12)) box.appendChild(el('span', 'lm-legend-badge', titleName(t)));
-        return box;
-    }
     function closeDialog(): void {
         dialogGen++;
         const d = document.getElementById(DIALOG_ID), L = W.LM;
@@ -653,6 +583,7 @@
     /* the league windows' shell (leagues-views.js openWindow): header, body, Close; opened by _openLeagueDialog */
     function dialog(title: string, subtitle: string): HTMLElement {
         closeDialog();
+        css();
         const L = W.LM, t = theme();
         if (L && L.ui && typeof L.ui.ensureModalCSS === 'function') L.ui.ensureModalCSS();
         if (typeof W._ensureLeagueCSS === 'function') W._ensureLeagueCSS();
@@ -660,7 +591,7 @@
         modal.id = DIALOG_ID;
         modal.style.zIndex = '1000001';
         const box = el('div', 'lm-modal-container lm-lg-box');
-        box.style.width = '460px';
+        box.style.width = '520px';
         const head = el('div', 'lm-modal-header');
         head.style.background = 'linear-gradient(135deg, #b8860b 0%, #6d4c41 100%)';
         const row = el('div', 'lm-lg-head-row'), tw = el('div', '');
@@ -669,6 +600,7 @@
         h.id = DIALOG_ID + '-title';
         h.tabIndex = -1;
         h.style.color = '#fff';
+        h.setAttribute('dir', 'auto');
         tw.appendChild(h);
         if (subtitle) { const s = el('div', 'lm-lg-sub', subtitle); s.style.color = 'rgba(255,255,255,0.85)'; tw.appendChild(s); }
         const x = el('button', 'lm-modal-close', '×');
@@ -680,8 +612,8 @@
         row.appendChild(tw);
         row.appendChild(x);
         head.appendChild(row);
-        const body = el('div', 'lm-modal-body');
-        body.style.padding = '16px';
+        const body = el('div', 'lm-modal-body lm-legend-scroll');
+        body.style.padding = '14px 16px';
         if (t) body.style.color = t.tc;
         const foot = el('div', 'lm-modal-footer');
         foot.style.cssText = 'padding:12px 20px;text-align:center;';
@@ -700,282 +632,134 @@
         try { h.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
         return body;
     }
-    function periodLabel(p: string): string { return T(p === 'year' ? 'legacy.pYear' : p === 'all' ? 'legacy.pAll' : 'legacy.pMonth'); }
-    function modeLabel(m: string): string { return T('legacy.mode' + (m === 'el' ? 'El' : m.charAt(0).toUpperCase() + m.slice(1))); }
-    const ROW_LABELS: Record<string, string> = {
-        trophies: 'legacy.mTrophies', days: 'legacy.mDays', trials: 'legacy.rowTrials', trophiesAll: 'legacy.rowTrophiesAll', rank: 'legacy.rowRank',
-        peak: 'legacy.mPeak', longest: 'legacy.mLife', lives: 'legacy.rowLives', peakAll: 'legacy.rowPeakAll', titles: 'legacy.rowTitles'
-    };
-    function cell(kind: string, v: number | null, priv: boolean): HTMLElement {
-        if (v === null) { const n = el('span', '', T('legacy.na')); n.title = T('legacy.naHint'); return n; }
-        const s = el('span', '', (kind === 'rank' ? '#' + v : kind === 'life' ? fmtValue('life', v) : fmtNum(v)) + (priv ? ' ' + T('legacy.privateMark') : ''));
-        if (priv) s.title = T('legacy.privateHint');
-        return s;
+    function dateOf(t: number): string { return new Date(t).toISOString().slice(0, 10); }
+    function ageOf(t: number): string {
+        const days = Math.max(0, Math.floor((Date.now() - t) / DAY_MS));
+        return days < 60 ? T('legacy.ageDays', [days]) : T('legacy.ageMonths', [Math.floor(days / 30.44)]);
     }
-    function renderCompare(body: HTMLElement, me: LmLegacyPassport | null, them: LmLegacyPassport, name: string): void {
-        body.textContent = '';
-        const shownTitles = them.titles || [];
-        if (shownTitles.length) body.appendChild(badges(shownTitles));
-        const grid = el('div', 'lm-legend-cmp' + (me ? '' : ' lm-legend-one'));
-        grid.setAttribute('role', 'table');
-        const head = (text: string): void => { const h = el('div', 'lm-legend-ch', text); h.setAttribute('role', 'columnheader'); h.setAttribute('dir', 'auto'); grid.appendChild(h); };
-        head('');
-        if (me) head(T('legacy.you'));
-        head(name);
-        for (const r of compareRows(me, them)) {
-            const label = el('div', '', T(ROW_LABELS[r.key] || r.key));
-            label.setAttribute('role', 'rowheader');
-            grid.appendChild(label);
-            if (me) grid.appendChild(cell(r.kind, r.a, r.aPrivate));
-            grid.appendChild(cell(r.kind, r.b, false));
+    function modeLabel(m: string): string { return T('legacy.mode' + (m === 'el' ? 'El' : m.charAt(0).toUpperCase() + m.slice(1))); }
+    function titleName(t: LmLegacyTitle): string { return T('legacy.titleEarned', [T('legacy.title.' + t.title), t.season.slice(1)]); }
+    /* section, label key and the kind of each summary value */
+    const ROWS: ReadonlyArray<[string, string, string, string]> = [
+        ['profile', 'since', 'legacy.rowSince', 'age'], ['profile', 'last', 'legacy.rowLast', 'date'], ['profile', 'game', 'legacy.rowGame', 'game'],
+        ['profile', 'mode', 'legacy.rowMode', 'mode'], ['profile', 'rank', 'legacy.rowRank', 'rank'],
+        ['dc', 'trMonth', 'legacy.rowTrMonth', 'num'], ['dc', 'trYear', 'legacy.rowTrYear', 'num'], ['dc', 'trAll', 'legacy.rowTrophiesAll', 'num'],
+        ['dc', 'dMonth', 'legacy.rowDMonth', 'num'], ['dc', 'dYear', 'legacy.rowDYear', 'num'], ['dc', 'dAll', 'legacy.rowDAll', 'num'],
+        ['dc', 'trials', 'legacy.rowTrials', 'num'], ['dc', 'streak', 'legacy.rowStreak', 'num'], ['dc', 'streakBest', 'legacy.rowStreakBest', 'num'],
+        ['dc', 'active', 'legacy.rowActive', 'num'], ['dc', 'activeBest', 'legacy.rowActiveBest', 'num'], ['dc', 'months', 'legacy.rowMonths', 'num'], ['dc', 'fullMonths', 'legacy.rowFullMonths', 'num'],
+        ['rec', 'games', 'legacy.rowGames', 'num'], ['rec', 'gamesMonth', 'legacy.rowGamesMonth', 'num'], ['rec', 'play', 'legacy.rowPlay', 'life'],
+        ['rec', 'peak', 'legacy.rowPeakAll', 'num'], ['rec', 'peakMonth', 'legacy.rowPeakMonth', 'num'], ['rec', 'longest', 'legacy.rowLongest', 'life'], ['rec', 'titles', 'legacy.rowTitles', 'num']
+    ];
+    const SECTIONS: ReadonlyArray<[string, string]> = [['profile', 'legacy.secProfile'], ['dc', 'legacy.secChallenges'], ['rec', 'legacy.secRecords']];
+    function cell(kind: string, v: number | string | null): HTMLElement {
+        if (v === null) { const n = el('span', '', T('legacy.na')); n.title = T('legacy.naHint'); return n; }
+        const text = kind === 'age' ? T('legacy.sinceAge', [dateOf(Number(v)), ageOf(Number(v))]) : kind === 'date' ? dateOf(Number(v)) : kind === 'rank' ? '#' + v
+            : kind === 'life' ? fmtLife(Number(v)) : kind === 'mode' ? modeLabel(String(v)) : kind === 'game' ? T(v === 'el' ? 'legacy.modeEl' : 'legacy.nsAgario') : fmtNum(Number(v));
+        return el('span', '', text);
+    }
+    function grid(m: LmLegacyMonth): HTMLElement {
+        const box = el('div', 'lm-legend-grid');
+        box.setAttribute('role', 'img');
+        const complete = m.masks.slice(0, m.len).filter(x => x === 31).length;
+        box.setAttribute('aria-label', T('legacy.monthLabel', [m.month, complete, m.len]));
+        for (let d = 1; d <= 31; d++) {
+            const mask = Number(m.masks[d - 1]) || 0;
+            const c = el('div', 'lm-legend-day' + (d > m.len ? ' lm-legend-out' : mask === 31 ? ' lm-legend-full' : mask ? ' lm-legend-part' : ''), String(d));
+            c.setAttribute('aria-hidden', 'true');
+            box.appendChild(c);
         }
-        body.appendChild(grid);
-        const hist = historyRows(me, them, 6);
-        if (hist.length) {
-            body.appendChild(el('div', 'lm-legend-h', T('legacy.history')));
-            const hg = el('div', 'lm-legend-cmp' + (me ? '' : ' lm-legend-one'));
-            for (const h of hist) {
-                hg.appendChild(el('div', '', h.month));
-                if (me) hg.appendChild(cell('num', h.a, false));
-                hg.appendChild(cell('num', h.b, false));
+        return box;
+    }
+    function renderDetails(body: HTMLElement, them: LmLegacyDetails, me: LmLegacyDetails | null, name: string): void {
+        body.textContent = '';
+        const a = summaryOf(them), b = me ? summaryOf(me) : null;
+        for (const [sec, key] of SECTIONS) {
+            body.appendChild(el('div', 'lm-legend-h', T(key)));
+            const g = el('div', 'lm-legend-cmp' + (b ? '' : ' lm-legend-one'));
+            g.setAttribute('role', 'table');
+            if (b) {
+                g.appendChild(el('div', '', ''));
+                const n = el('div', 'lm-legend-ch', name); n.setAttribute('dir', 'auto'); g.appendChild(n);
+                g.appendChild(el('div', 'lm-legend-ch', T('legacy.you')));
             }
-            body.appendChild(hg);
+            for (const [s, k, label, kind] of ROWS) {
+                if (s !== sec) continue;
+                const l = el('div', '', T(label));
+                l.setAttribute('role', 'rowheader');
+                g.appendChild(l);
+                g.appendChild(cell(kind, a[k] === undefined ? null : a[k] as number | string | null));
+                if (b) g.appendChild(cell(kind, b[k] === undefined ? null : b[k] as number | string | null));
+            }
+            body.appendChild(g);
+        }
+        /* titles and the archived places (rank history) */
+        body.appendChild(el('div', 'lm-legend-h', T('legacy.secTitles')));
+        if (!them.titles || !them.results) body.appendChild(note(T('legacy.na')));
+        else {
+            const box = el('div', '');
+            for (const t of them.titles.slice(0, 24)) box.appendChild(el('span', 'lm-legend-badge', titleName(t)));
+            if (box.firstChild) body.appendChild(box);
+            if (!them.results.length) body.appendChild(note(T('legacy.noPlaces')));
+            for (const r of them.results) body.appendChild(note(T('legacy.place', [r.season.slice(1), T(r.category === 'days' ? 'legacy.rowDAll' : 'legacy.rowTrophiesAll'), r.rank, fmtNum(r.value)]) + (r.title ? ' · ' + T('legacy.title.' + r.title) : '')));
+        }
+        /* every month with awards: its 31-slot collection, the complete-month badge, the month's totals */
+        body.appendChild(el('div', 'lm-legend-h', T('legacy.secCollections')));
+        const c = them.challenges;
+        if (!c || !c.months.length) body.appendChild(note(T('legacy.na')));
+        else {
+            body.appendChild(note(T('legacy.allTimeLine', [fmtNum(c.all.trophies), c.all.days, c.all.trials])));
+            for (const m of c.months) {
+                const complete = m.masks.slice(0, m.len).filter(x => x === 31).length;
+                const head = el('div', 'lm-legend-mon', T('legacy.monthLine', [m.month, fmtNum(m.total.trophies), complete, m.len]));
+                if (complete === m.len) head.appendChild(el('span', 'lm-legend-badge', T('legacy.fullMonth')));
+                body.appendChild(head);
+                body.appendChild(grid(m));
+            }
         }
         body.appendChild(note(T('legacy.reported')));
     }
-    /* the comparison for the period and mode chosen in the rankings (without a login: the passport alone) */
-    function openCompare(id: string, name: string): void {
-        const ns = (metric === 'peak' || metric === 'life') && mode === 'el' ? 'el' : 'agario';
-        const md = ns === 'el' ? 'el' : mode === 'el' ? 'ffa' : mode;
-        const body = dialog(T('legacy.compareTitle'), T('legacy.compareScope', [periodLabel(period), modeLabel(md)]));
+    function detailsOf(r: Answer): LmLegacyDetails | null {
+        return r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyDetails : null;
+    }
+    /* one player's window: id null is the own career; logged in, the own values stand next to the other's */
+    function openDetails(id: string | null, name: string): void {
+        const body = dialog(name || T('legacy.you'), T('legacy.detailsSub'));
         const g = ++dialogGen, who = login();
-        body.appendChild(note(T('legacy.loading')));
-        const q = 'id=' + encodeURIComponent(id) + '&ns=' + ns + '&mode=' + md + '&period=' + period;
-        void env.request('GET', (who ? 'compare?' : 'passport?') + q, null, who).then(function (r) {
-            if (g !== dialogGen || !body.isConnected) return;
-            const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as { me?: LmLegacyPassport; them?: LmLegacyPassport } & LmLegacyPassport : null;
-            const them = b ? (who ? b.them : b) : null;
-            if (!b || !them) { body.textContent = ''; body.appendChild(note(T('legacy.failed'))); return; }
-            renderCompare(body, who && b.me ? b.me : null, them, name);
+        body.appendChild(note(T('lmx.ui.pleaseWait')));
+        if (!id && !who) { body.textContent = ''; body.appendChild(note(T('legacy.loginToJoin'))); return; }
+        const them = env.request('GET', id ? 'details?id=' + encodeURIComponent(id) : 'details?self=1', null, who);
+        const me: Promise<Answer> = id && who ? env.request('GET', 'details?self=1', null, who) : Promise.resolve(null);
+        void Promise.all([them, me]).then(function (res) {
+            if (g !== dialogGen || !body.isConnected || !same(who, login())) return;
+            const d = detailsOf(res[0]);
+            if (!d) { body.textContent = ''; body.appendChild(note(T('legacy.failed'))); return; }
+            renderDetails(body, d, detailsOf(res[1]), name || T('legacy.you'));
         });
     }
-    /* LL-07 Legend Wrapped (PREMIUM_PRESENTATION and a verified entitlement only): the own year */
-    function openWrapped(year: number): void {
-        const body = dialog(T('legacy.wrapped', [year]), '');
-        const g = ++dialogGen;
-        body.appendChild(note(T('legacy.loading')));
-        void env.request('GET', 'passport?self=1&ns=agario&period=year&key=' + year, null, login()).then(function (r) {
-            if (g !== dialogGen || !body.isConnected) return;
-            body.textContent = '';
-            const v = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyPassport : null;
-            const w = wrappedOf(v, year);
-            if (!w) { body.appendChild(note(T('legacy.failed'))); return; }
-            body.appendChild(el('div', 'lm-legend-h', T('legacy.wrappedLine', [fmtNum(w.trophies), w.days, w.trials])));
-            if (w.best) body.appendChild(note(T('legacy.wrappedBest', [w.best.month, fmtNum(w.best.trophies)])));
-            if (w.peak !== null && w.longest !== null) body.appendChild(note(T('legacy.wrappedRecords', [fmtNum(w.peak), fmtValue('life', w.longest)])));
-            if (v) body.appendChild(badges((v.titles || []).filter(t => t.season.slice(1, 5) === String(year))));
-        });
+    function same(a: LmLegacyLogin | null, b: LmLegacyLogin | null): boolean {
+        return a === b || (!!a && !!b && a.user === b.user && a.auth === b.auth && (a.session || '') === (b.session || ''));
     }
-
-    /* published passports by nickname (a login is needed: the server refuses an anonymous search) */
-    function searchBox(g: number): HTMLElement {
-        const wrap = el('div', 'lm-legend-sec');
-        const bar = el('div', 'lm-legend-bar'), input = el('input', ''), out = el('div', '');
-        input.type = 'text';
-        input.maxLength = 24;
-        input.placeholder = T('legacy.searchHint');
-        input.setAttribute('aria-label', T('legacy.search'));
-        out.setAttribute('aria-live', 'polite');
-        const go = function (): void {
-            const q = input.value.trim();
-            if (q.length < 2) return;
-            out.textContent = '';
-            out.appendChild(note(T('legacy.loading')));
-            void env.request('GET', 'search?q=' + encodeURIComponent(q), null, login()).then(function (r) {
-                if (!live(g)) return;
-                out.textContent = '';
-                const rows = r && r.status === 200 && r.body && typeof r.body === 'object' ? (r.body as { rows?: Array<{ id: string; nick: string; title: string | null }> }).rows : null;
-                if (!rows) { out.appendChild(note(T('legacy.failed'))); return; }
-                if (!rows.length) out.appendChild(note(T('legacy.searchNone')));
-                for (const row of rows) {
-                    const line = el('div', 'lm-legend-item');
-                    line.appendChild(playerName(row.id, row.nick));
-                    if (row.title) line.appendChild(el('span', 'lm-legend-badge', T('legacy.title.' + row.title)));
-                    out.appendChild(line);
-                }
+    /* the privacy page's links (play.html#legend-export, #legend-delete): waits for the login (bounded), asks before a
+     * delete, and says the result in the league dialog */
+    function dataLink(kind: string): void {
+        let tries = 0;
+        const step = function (): void {
+            if (!login() && ++tries < 60) { setTimeout(step, 2000); return; }
+            if (kind === 'delete' && login() && !W.confirm(T('legacy.deleteConfirm'))) return;
+            const body = dialog(T('legacy.dataTitle'), '');
+            const g = ++dialogGen;
+            body.appendChild(note(T('lmx.ui.pleaseWait')));
+            void sync.data(kind).then(function (r) {
+                if (g !== dialogGen || !body.isConnected) return;
+                body.textContent = '';
+                body.appendChild(note(T(r === 'deleted' ? 'legacy.deleted' : r === 'exported' ? 'legacy.exported' : r === 'login' ? 'legacy.loginForData' : r === 'unavailable' ? 'legacy.unavailable' : 'legacy.failed')));
             });
         };
-        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
-        bar.appendChild(el('span', '', T('legacy.search')));
-        bar.appendChild(input);
-        bar.appendChild(button(T('legacy.searchGo'), go));
-        wrap.appendChild(bar);
-        wrap.appendChild(out);
-        return wrap;
+        step();
     }
-
-    /* ---------------------------------------------------------------- LL-05 championships */
-    let seasonSel = '';
-    function renderSeasons(g: number, host: HTMLElement, meP: Promise<LmLegacyMe | null>): void {
-        host.textContent = '';
-        if (!sync.status().service) return;
-        host.appendChild(el('div', 'lm-legend-h', T('legacy.seasons')));
-        const wait = note(T('legacy.loading'));
-        host.appendChild(wait);
-        void env.request('GET', 'seasons', null, login()).then(function (r) {
-            if (!live(g)) return;
-            wait.remove();
-            const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as { seasons?: Array<{ season: string; category: string; entrants: number }>; titles?: { month: Array<{ title: string; min: number }>; year: Array<{ title: string; min: number }> } } : null;
-            if (!b || !Array.isArray(b.seasons)) { host.appendChild(note(T('legacy.failed'))); return; }
-            if (b.titles) {
-                const min = (list: Array<{ title: string; min: number }>, t: string): number => { const x = list.filter(y => y.title === t)[0]; return x ? x.min : 0; };
-                host.appendChild(note(T('legacy.seasonRules', [min(b.titles.month, 'golden'), min(b.titles.month, 'silver'), min(b.titles.month, 'bronze'), min(b.titles.year, 'hall'), min(b.titles.year, 'grandmaster')])));
-            }
-            const list = el('div', '');
-            if (!b.seasons.length) host.appendChild(note(T('legacy.seasonsNone')));
-            else {
-                const opts: Array<[string, string]> = b.seasons.map(s => [s.season + '|' + s.category, T('legacy.seasonOption', [s.season.slice(1), T(s.category === 'days' ? 'legacy.mDays' : 'legacy.mTrophies'), s.entrants])]);
-                if (!opts.some(o => o[0] === seasonSel)) seasonSel = (opts[0] as [string, string])[0];
-                host.appendChild(select(T('legacy.season'), seasonSel, opts, function (v) { seasonSel = v; loadSeason(g, list); }));
-                host.appendChild(list);
-                loadSeason(g, list);
-            }
-            void meP.then(function (me) {
-                if (!live(g) || !me) return;
-                const titles = me.titles || [];
-                if (titles.length) host.appendChild(note(T('legacy.myTitles', [titles.map(titleName).join(', ')])));
-                if (PREMIUM_PRESENTATION && me.premium && me.premium.verified === true) {
-                    const year = new Date().getUTCFullYear();
-                    host.appendChild(button(T('legacy.wrapped', [year]), function () { openWrapped(year); }));
-                }
-            });
-        });
-    }
-    function loadSeason(g: number, list: HTMLElement): void {
-        const [season, category] = seasonSel.split('|') as [string, string];
-        list.textContent = '';
-        list.appendChild(note(T('legacy.loading')));
-        void env.request('GET', 'seasons?season=' + encodeURIComponent(season) + '&category=' + encodeURIComponent(category || 'trophies') + '&limit=25', null, login()).then(function (r) {
-            if (!live(g) || seasonSel !== season + '|' + category) return;
-            list.textContent = '';
-            const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as { rows?: Array<{ rank: number; id: string | null; nick: string | null; value: number; title: string }>; own?: { rank: number; value: number; title: string } | null } : null;
-            if (!b || !Array.isArray(b.rows)) { list.appendChild(note(T('legacy.failed'))); return; }
-            const t = theme();
-            for (const row of b.rows) {
-                const line = el('div', 'lm-lg-row');
-                line.setAttribute('role', 'listitem');
-                line.appendChild(el('div', 'lm-lg-rank', '#' + row.rank));
-                const name = playerName(row.id, row.nick);
-                if (t) name.style.color = t.tc;
-                line.appendChild(name);
-                const score = el('div', 'lm-lg-score', fmtNum(Number(row.value) || 0));
-                if (row.title) score.appendChild(el('span', 'lm-legend-badge', T('legacy.title.' + row.title)));
-                line.appendChild(score);
-                list.appendChild(line);
-            }
-            if (b.own) list.appendChild(note(T('legacy.seasonOwn', [b.own.rank, fmtNum(b.own.value)])));
-        });
-    }
-
-    /* ---------------------------------------------------------------- LL-06 mutual friends (read on open, never polled) */
-    function renderFriends(g: number, host: HTMLElement): void {
-        host.textContent = '';
-        if (!sync.status().service || !login()) return;
-        host.appendChild(el('div', 'lm-legend-h', T('legacy.friends')));
-        const wait = note(T('legacy.loading')), msg = note('');
-        msg.setAttribute('role', 'status');
-        host.appendChild(wait);
-        const change = function (op: string, id: string): void {
-            if (!/^[A-Za-z0-9_-]{12}$/.test(id)) { msg.textContent = T('legacy.failed'); return; }
-            void env.request('POST', 'friends', JSON.stringify({ op, id }), login()).then(function (r) {
-                if (!live(g)) return;
-                if (r && r.status === 200) renderFriends(g, host); else msg.textContent = T('legacy.failed');
-            });
-        };
-        void env.request('GET', 'friends', null, login()).then(function (r) {
-            if (!live(g)) return;
-            wait.remove();
-            type F = { id: string; nick?: string | null; active?: boolean };
-            const b = r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as { enabled?: boolean; friends?: F[]; incoming?: F[]; outgoing?: F[]; blocked?: F[] } : null;
-            if (!b) { host.appendChild(note(T('legacy.failed'))); return; }
-            if (!b.enabled) host.appendChild(note(T('legacy.friendsOff')));
-            else {
-                const bar = el('div', 'lm-legend-bar'), input = el('input', '');
-                input.type = 'text';
-                input.maxLength = 12;
-                input.placeholder = T('legacy.friendAddHint');
-                input.setAttribute('aria-label', T('legacy.friendAddHint'));
-                bar.appendChild(input);
-                bar.appendChild(button(T('legacy.friendAdd'), function () { change('add', input.value.trim()); }));
-                host.appendChild(bar);
-            }
-            const item = function (f: F, status: string, actions: Array<[string, string]>, compare: boolean): void {
-                const line = el('div', 'lm-legend-item');
-                line.appendChild(compare ? playerName(f.id, f.nick || f.id) : el('span', '', String(f.nick || f.id)));
-                if (status) line.appendChild(el('span', '', '· ' + status));
-                for (const [label, op] of actions) line.appendChild(button(T(label), function () { change(op, f.id); }));
-                host.appendChild(line);
-            };
-            const fr = b.friends || [], inc = b.incoming || [], out = b.outgoing || [], bl = b.blocked || [];
-            for (const f of fr) item(f, f.active ? '' : T('legacy.friendInactive'), [['legacy.friendRemove', 'remove'], ['legacy.friendBlock', 'block']], !!f.active);
-            if (b.enabled) for (const f of inc) item(f, T('legacy.friendIncoming'), [['legacy.friendAccept', 'add'], ['legacy.friendBlock', 'block']], false);
-            for (const f of out) item(f, T('legacy.friendPending'), [['legacy.friendCancel', 'remove']], false);
-            for (const f of bl) item(f, T('legacy.friendBlocked'), [['legacy.friendUnblock', 'unblock']], false);
-            if (!fr.length && !inc.length && !out.length && !bl.length && b.enabled) host.appendChild(note(T('legacy.friendsNone')));
-            host.appendChild(msg);
-        });
-    }
-
-    let parts: { col: HTMLElement; rank: HTMLElement; seasons: HTMLElement; friends: HTMLElement; set: HTMLElement } | null = null;
-    function renderAll(): void {
-        if (!viewArea || !parts) return;
-        const g = ++viewGen, who = login();
-        /* the own career once per render (settings and titles read it) */
-        const meP: Promise<LmLegacyMe | null> = sync.status().service && who
-            ? env.request('GET', 'me?ns=agario', null, who).then(function (r) { return r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyMe : null; })
-            : Promise.resolve(null);
-        renderCollection(g, parts.col);
-        renderRankings(g, parts.rank);
-        renderSeasons(g, parts.seasons, meP);
-        renderFriends(g, parts.friends);
-        renderSettings(g, parts.set, meP);
-    }
-    /* the Legend tab into the Leagues window's own area (leagues-modal.js); any failure stays in it */
-    function open(area: HTMLElement): void {
-        css();
-        viewArea = area;
-        if (!month) month = curMonth();
-        area.textContent = '';
-        const t = theme();
-        const banner = el('div', 'lm-lg-banner');
-        banner.style.background = 'linear-gradient(135deg, #b8860b 0%, #6d4c41 100%)';
-        const main = el('div', 'lm-lg-banner-main'), icon = el('div', 'lm-lg-banner-icon', '🏛️'), txt = el('div', '');
-        icon.setAttribute('aria-hidden', 'true');
-        txt.style.minWidth = '0';
-        txt.appendChild(el('div', 'lm-lg-banner-title', T('legacy.title')));
-        const sub = el('div', '', T('legacy.subtitle'));
-        sub.style.cssText = 'font-size:12px;opacity:.9;margin-top:2px;';
-        txt.appendChild(sub);
-        main.appendChild(icon);
-        main.appendChild(txt);
-        banner.appendChild(main);
-        area.appendChild(banner);
-        parts = { col: el('div', 'lm-legend-sec'), rank: el('div', 'lm-legend-sec'), seasons: el('div', 'lm-legend-sec'), friends: el('div', 'lm-legend-sec'), set: el('div', 'lm-legend-sec') };
-        area.appendChild(parts.col);
-        area.appendChild(parts.rank);
-        area.appendChild(parts.seasons);
-        area.appendChild(parts.friends);
-        area.appendChild(parts.set);
-        if (t) area.style.color = t.tc;
-        renderAll();
-        /* an open tab brings this account's career up to date (a timer: nothing waits for it) */
-        if (sync.status().consent) sync.soon(SYNC_DELAY_MS);
-    }
-    /* the window closed or another tab opened: late answers are dropped, the comparison window closes */
-    function close(): void { viewGen++; viewArea = null; parts = null; closeDialog(); }
 
     W.LMLegendLegacy = Object.freeze({
-        lives: sync.lives, open, close, status: sync.status,
-        core: Object.freeze({ make, hash, nsOf, lifeOf, awardOf, readQueue, compareRows, historyRows, wrappedOf, SERVICE, PREMIUM_PRESENTATION, QUEUE_MAX, LIVES_PER_BATCH, SYNC_DELAY_MS, RETRY_MS, RETRIES })
+        lives: sync.lives, open, close, status: sync.status, setEnabled: sync.setEnabled, dataLink,
+        core: Object.freeze({ make, hash, nsOf, lifeOf, awardOf, readQueue, readEnrol, summaryOf, SERVICE, QUEUE_MAX, LIVES_PER_BATCH, SYNC_DELAY_MS, RETRY_MS, RETRIES, ACKED_MAX })
     });
 })();

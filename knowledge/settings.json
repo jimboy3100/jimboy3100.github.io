@@ -1016,6 +1016,11 @@
       "owner": "settings",
       "default": true
     },
+    "legendRanking": {
+      "label": "Show me in the Legend ranking",
+      "owner": "legend-legacy",
+      "default": true
+    },
     "FBTracking": {
       "label": "Facebook bubble tracker",
       "owner": "helpers",

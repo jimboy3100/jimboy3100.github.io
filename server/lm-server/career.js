@@ -36,8 +36,20 @@
  * bounded pages, competition ranks (equal values share a rank; order value, then who reached it first,
  * then the opaque id). Every value is client-reported (label 'reported', verified false): nothing here is
  * independent evidence of skill or of a challenge completion (LL-08).
- * Retention: batch ids 7 days; recent lives LIVES_KEPT; detailed awards AWARDS_KEPT; day rows and
- * aggregates permanent until the owner deletes them (POST /career/v1/delete); export GET /career/v1/export.
+ * Retention: batch ids 7 days; recent lives LIVES_KEPT (a strict count: lives tied at the cut are pruned by
+ * their order too, and the boundary refuses every life at or before the newest pruned one); detailed awards
+ * AWARDS_KEPT; day rows and aggregates permanent until the owner deletes them (POST /career/v1/delete); export
+ * GET /career/v1/export.
+ * Deletion fence (#259 LL-R03): a delete leaves only a tombstone (career_deleted: the account hash and the time).
+ * While it is active every sync and profile write of that account is answered 410 (deleted), so a stale batch
+ * or another device that had sent before never recreates the career; only a sync with enrol: true (the player
+ * turned "Show me in the Legend ranking" on again) ends it, and a life or award from before the delete is
+ * still refused as old after that (no silent re-import of the deleted history).
+ * Details (2026-12-15, the Legend tab's player window): GET /career/v1/details?id=<opaque id> (or self=1)
+ * answers everything the store keeps of one player: first seen (the first accepted batch) and last active,
+ * the namespaces, the Daily Challenges periods, streaks and the 31-slot collection of every month with awards
+ * (DETAIL_MONTHS newest), the records of every namespace, mode, kind and period, the titles and the archived
+ * places; a category the owner hides is null for others, a value never recorded is null (never 0).
  *
  * Passport (LL-04): a published profile (public) is a passport other players can open by its opaque id and
  * find by nickname (published profiles only); its owner hides whole categories (HIDE_BITS: challenges,
@@ -63,7 +75,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.FULL_MASK = exports.TITLE_RULES = exports.ARCHIVE_GRACE_MS = exports.RESULTS_KEPT = exports.CHAMPIONSHIP_CATEGORIES = exports.FRIENDS_MAX = exports.HIDE_BITS = exports.STORE_VERSION = exports.PERIODS = exports.METRICS = exports.KINDS = exports.MODES = exports.NAMESPACES = exports.OFFSET_MAX = exports.PAGE_MAX = exports.LIFE_MAX_AGE_MS = exports.AWARDS_KEPT = exports.LIVES_KEPT = exports.AWARDS_PER_BATCH = exports.LIVES_PER_BATCH = exports.MAX_BODY_BYTES = exports.SCHEMA_VERSION = void 0;
+exports.FULL_MASK = exports.TITLE_RULES = exports.ARCHIVE_GRACE_MS = exports.RESULTS_KEPT = exports.CHAMPIONSHIP_CATEGORIES = exports.FRIENDS_MAX = exports.HIDE_BITS = exports.DETAIL_MONTHS = exports.STORE_VERSION = exports.PERIODS = exports.METRICS = exports.KINDS = exports.MODES = exports.NAMESPACES = exports.OFFSET_MAX = exports.PAGE_MAX = exports.LIFE_MAX_AGE_MS = exports.AWARDS_KEPT = exports.LIVES_KEPT = exports.AWARDS_PER_BATCH = exports.LIVES_PER_BATCH = exports.MAX_BODY_BYTES = exports.SCHEMA_VERSION = void 0;
 exports.titleFor = titleFor;
 exports.seasonEnd = seasonEnd;
 exports.competitionRanks = competitionRanks;
@@ -117,7 +129,10 @@ exports.KINDS = Object.freeze(['manual', 'multibox', 'assisted']);
 exports.METRICS = Object.freeze(['trophies', 'days', 'peak', 'life']);
 exports.PERIODS = Object.freeze(['month', 'year', 'all']);
 /* the version of the database layout (career_meta 'schema'); the batch format stays SCHEMA_VERSION */
-exports.STORE_VERSION = 2;
+exports.STORE_VERSION = 3;
+/* the newest months with Daily Challenges awards whose collections the details answer */
+exports.DETAIL_MONTHS = 60;
+const RESULTS_SHOWN = 48;
 /* LL-04: the passport categories an owner can hide (bits of career_profiles.hide) */
 exports.HIDE_BITS = Object.freeze({ challenges: 1, records: 2, titles: 4, history: 8 });
 const HISTORY_MONTHS = 12;
@@ -247,10 +262,12 @@ function validateBatch(body, now) {
     if (!isRecord(j))
         return 'not an object';
     for (const k of Object.keys(j))
-        if (['v', 'ns', 'batch', 'scope', 'lives', 'awards'].indexOf(k) < 0)
+        if (['v', 'ns', 'batch', 'scope', 'lives', 'awards', 'enrol'].indexOf(k) < 0)
             return 'field ' + k.slice(0, 20);
     if (j['v'] !== exports.SCHEMA_VERSION)
         return 'version';
+    if (j['enrol'] !== undefined && j['enrol'] !== true)
+        return 'enrol';
     const ns = j['ns'], batch = j['batch'], scope = j['scope'] === undefined ? '' : j['scope'];
     if (typeof ns !== 'string' || exports.NAMESPACES.indexOf(ns) < 0)
         return 'ns';
@@ -298,7 +315,7 @@ function validateBatch(body, now) {
             return 'award time';
         ca.push({ year, date, slot, revision, at: Math.floor(at) });
     }
-    return { batch, ns, scope, lives: cl, awards: ca };
+    return { batch, ns, scope, lives: cl, awards: ca, enrol: j['enrol'] === true };
 }
 /** A nickname as published: trimmed, single spaces, no control or markup characters, at most NICK_MAX. */
 function cleanNick(raw) {
@@ -357,6 +374,7 @@ function ensureSchema(db) {
       reached INTEGER NOT NULL, title TEXT NOT NULL DEFAULT '', PRIMARY KEY (season, category, acct)
     );
     CREATE INDEX IF NOT EXISTS career_results_acct_idx ON career_results(acct);
+    CREATE TABLE IF NOT EXISTS career_deleted (acct TEXT PRIMARY KEY, at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
   `);
     /* version 1 -> 2 (LL-04, LL-06): the passport choices of a profile; existing profiles keep being ranked as before */
     const cols = db.prepare('PRAGMA table_info(career_profiles)').all().map(c => String(c.name));
@@ -468,11 +486,12 @@ function createCareer(db, opts) {
     /* recent history bounds: the newest LIVES_KEPT lives (the oldest kept marks the archive boundary) and
      * the newest AWARDS_KEPT detailed awards (the day rows stay) */
     function prune(acct, ns) {
-        const cut = db.prepare('SELECT t FROM career_lives WHERE acct = ? AND ns = ? ORDER BY t DESC, id DESC LIMIT 1 OFFSET ?').get(acct, ns, exports.LIVES_KEPT - 1);
-        if (cut) {
-            const r = db.prepare('DELETE FROM career_lives WHERE acct = ? AND ns = ? AND t < ?').run(acct, ns, cut.t);
-            if (r.changes)
-                db.prepare('UPDATE career_coverage SET pruned_before = MAX(pruned_before, ?) WHERE acct = ? AND ns = ?').run(cut.t, acct, ns);
+        /* LL-R06: a strict count (ties at the cut go by their order too); the boundary is one past the newest pruned
+         * life, so no pruned life, nor one tied with it, is ever counted again */
+        const gone = db.prepare('SELECT MAX(t) AS t FROM career_lives WHERE acct = ? AND ns = ? AND rowid NOT IN (SELECT rowid FROM career_lives WHERE acct = ? AND ns = ? ORDER BY t DESC, id DESC LIMIT ?)').get(acct, ns, acct, ns, exports.LIVES_KEPT);
+        if (gone && gone.t !== null && gone.t !== undefined) {
+            db.prepare('DELETE FROM career_lives WHERE acct = ? AND ns = ? AND rowid NOT IN (SELECT rowid FROM career_lives WHERE acct = ? AND ns = ? ORDER BY t DESC, id DESC LIMIT ?)').run(acct, ns, acct, ns, exports.LIVES_KEPT);
+            db.prepare('UPDATE career_coverage SET pruned_before = MAX(pruned_before, ?) WHERE acct = ? AND ns = ?').run(Number(gone.t) + 1, acct, ns);
         }
         if (ns === 'agario') {
             const over = db.prepare('SELECT COUNT(*) AS n FROM career_awards WHERE acct = ?').get(acct);
@@ -492,6 +511,13 @@ function createCareer(db, opts) {
             }
         }
         return inTransaction(db, () => {
+            /* LL-R03: a deleted career stays deleted until its owner enrols again; what was before the delete stays out */
+            const tomb = db.prepare('SELECT at, active FROM career_deleted WHERE acct = ?').get(acct);
+            if (tomb && Number(tomb.active) && !b.enrol)
+                return { status: 410, body: { error: 'deleted', deleted: true } };
+            if (tomb && Number(tomb.active))
+                db.prepare('UPDATE career_deleted SET active = 0 WHERE acct = ?').run(acct);
+            const fence = tomb ? Number(tomb.at) : 0;
             let cov = coverage(acct, b.ns);
             if (b.scope) {
                 const h = scopeHash(b.scope);
@@ -509,20 +535,29 @@ function createCareer(db, opts) {
             const out = { lives: { added: 0, duplicate: 0, old: 0 }, awards: { added: 0, duplicate: 0 } };
             for (const l of b.lives) {
                 /* older than the archive boundary or the backfill window: never counted (again) */
-                if (l.t < t0 - exports.LIFE_MAX_AGE_MS || (pruned && l.t < pruned)) {
+                if (l.t < t0 - exports.LIFE_MAX_AGE_MS || (pruned && l.t < pruned) || l.t < fence) {
                     out.lives.old++;
                     continue;
                 }
                 out.lives[addLife(acct, b.ns, l, t0)]++;
             }
-            for (const a of b.awards)
+            for (const a of b.awards) {
+                if (a.at < fence) {
+                    out.awards.old = (out.awards.old || 0) + 1;
+                    continue;
+                }
                 out.awards[addAward(acct, a, t0)]++;
+            }
             db.prepare('UPDATE career_coverage SET lives = lives + ?, awards = awards + ?, updated = ? WHERE acct = ? AND ns = ?').run(out.lives.added, out.awards.added, t0, acct, b.ns);
             prune(acct, b.ns);
             const answer = { ok: true, batch: b.batch, ns: b.ns, lives: out.lives, awards: out.awards, at: t0 };
             db.prepare('INSERT INTO career_batches(acct, batch, at, answer) VALUES (?, ?, ?, ?)').run(acct, b.batch, t0, JSON.stringify(answer));
             return { status: 200, body: answer };
         });
+    }
+    function deletedActive(acct) {
+        const r = db.prepare('SELECT active FROM career_deleted WHERE acct = ?').get(acct);
+        return !!r && Number(r.active) === 1;
     }
     function profileOf(acct, create) {
         let p = db.prepare('SELECT ' + PROFILE_COLS + ' FROM career_profiles WHERE acct = ?').get(acct);
@@ -609,6 +644,9 @@ function createCareer(db, opts) {
             return { status: 400, body: { error: 'ranked' } };
         if (j['friends'] !== undefined && typeof j['friends'] !== 'boolean')
             return { status: 400, body: { error: 'friends' } };
+        /* LL-R03: no profile comes back for a deleted career before its owner enrols again (a sync with enrol) */
+        if (deletedActive(acct))
+            return { status: 410, body: { error: 'deleted', deleted: true } };
         let hide = null;
         if (j['hide'] !== undefined) {
             const h = j['hide'];
@@ -815,6 +853,81 @@ function createCareer(db, opts) {
             return { status: 404, body: { error: 'not found' } };
         return { status: 200, body: passportOf(target, access, v) };
     }
+    /* everything the store keeps of one player (the Legend tab's details window): by its opaque id, or self=1 for
+     * the asker (never creates a profile); hidden categories are null for others, a value never recorded is null */
+    function details(req, acct) {
+        const self = req.query.get('self') === '1';
+        const viewer = acct ? profileOf(acct, false) : null;
+        /* the asker without a profile yet (records synced, never published): its own records all the same */
+        const target = self ? (viewer || (acct ? { acct, public_id: '', public: 0, nick: '', ranked: 0, friends: 0, hide: 0 } : null)) : byPublicId(req.query.get('id') || '');
+        const access = target ? (self ? 'self' : accessOf(target, viewer)) : '';
+        if (!target || !access)
+            return { status: 404, body: { error: 'not found' } };
+        const a = target.acct, mine = access === 'self', mask = mine ? 0 : Number(target.hide);
+        const shows = (cat) => !(mask & exports.HIDE_BITS[cat]);
+        const p = utcParts(now());
+        const [mKey, yKey] = periodsOf(p.year, p.month);
+        const cov = db.prepare('SELECT ns, since, lives, awards, updated FROM career_coverage WHERE acct = ? ORDER BY ns').all(a);
+        let firstSeen = null, lastActive = null;
+        for (const c of cov) {
+            if (Number(c.since) > 0 && (firstSeen === null || Number(c.since) < firstSeen))
+                firstSeen = Number(c.since);
+            if (Number(c.updated) > 0 && (lastActive === null || Number(c.updated) > lastActive))
+                lastActive = Number(c.updated);
+        }
+        const has = (sql) => !!db.prepare(sql).get(a);
+        let challenges = null;
+        if (shows('challenges') && has('SELECT 1 AS x FROM career_dc WHERE acct = ? LIMIT 1')) {
+            const rows = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(a, exports.DETAIL_MONTHS * 31);
+            const months = new Map();
+            for (const r of rows) {
+                const key = Number(r.year) + '-' + r.date.slice(0, 2);
+                let m = months.get(key);
+                if (!m) {
+                    if (months.size >= exports.DETAIL_MONTHS)
+                        continue;
+                    m = new Map();
+                    months.set(key, m);
+                }
+                m.set(r.date, Number(r.mask));
+            }
+            const all = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(a, STREAK_DAYS_MAX);
+            const today = dayNumber(p.year, p.date);
+            challenges = {
+                month: dc(a, mKey), year: dc(a, yKey), all: dc(a, 'all'),
+                streaks: {
+                    complete: streaks(all.filter(d => Number(d.mask) === exports.FULL_MASK).map(d => dayNumber(Number(d.year), d.date)), today),
+                    active: streaks(all.map(d => dayNumber(Number(d.year), d.date)), today)
+                },
+                months: Array.from(months.entries()).map(([key, masks]) => {
+                    const y = Number(key.slice(0, 4)), mo = Number(key.slice(5)), slots = monthCollection(y, mo, masks);
+                    return { month: key, len: monthLength(y, mo), masks: slots.map(s => s.mask), total: dc(a, 'm' + key) };
+                })
+            };
+        }
+        const records = shows('records')
+            ? db.prepare('SELECT ns, period, mode, kind, lives, ms_total, peak, longest FROM career_stats WHERE acct = ? AND period IN (?, ?, ?) ORDER BY ns, period, mode, kind').all(a, mKey, yKey, 'all')
+                .map(r => ({ ns: r.ns, period: r.period === 'all' ? 'all' : r.period.charAt(0) === 'y' ? 'year' : 'month', mode: r.mode, kind: r.kind, lives: Number(r.lives), msTotal: Number(r.ms_total), peak: Number(r.peak), longest: Number(r.longest) }))
+            : null;
+        const results = shows('titles')
+            ? db.prepare('SELECT season, category, rank, value, title FROM career_results WHERE acct = ? ORDER BY season DESC, category LIMIT ?').all(a, RESULTS_SHOWN)
+                .map(r => ({ season: r.season, category: r.category, rank: Number(r.rank), value: Number(r.value), title: r.title }))
+            : null;
+        let rank = null;
+        if (target.public && target.ranked && shows('challenges')) {
+            const v = dc(a, mKey).trophies;
+            if (v > 0)
+                rank = 1 + Number(db.prepare('SELECT COUNT(*) AS n FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE p.public = 1 AND p.ranked = 1 AND s.period = ? AND s.trophies > ?').get(mKey, v).n);
+        }
+        return {
+            status: 200, body: {
+                id: (target.public || target.friends || !mine) && target.public_id ? target.public_id : null, nick: target.nick || null, access,
+                hidden: hiddenOf(mask), reported: true, verified: false, month: mKey.slice(1),
+                firstSeen, lastActive, namespaces: cov.map(c => ({ ns: c.ns, since: Number(c.since), lives: Number(c.lives), awards: Number(c.awards) })),
+                challenges, records, titles: shows('titles') ? titlesOf(a) : null, results, rank
+            }
+        };
+    }
     /* the asker's own values next to the other's, same namespace, mode and period */
     function compare(req, acct) {
         const v = viewQuery(req.query);
@@ -981,6 +1094,8 @@ function createCareer(db, opts) {
             const ranked = !!prof && !!prof.public && !!prof.ranked && value > 0;
             own = {
                 public: !!(prof && prof.public), ranked: !!(prof && prof.public && prof.ranked), value,
+                /* the own row's opaque id and name (the tab marks it in the list or adds it below the page) */
+                id: ranked && prof ? prof.public_id : null, nick: ranked && prof ? prof.nick : null,
                 rank: ranked ? 1 + db.prepare('SELECT COUNT(*) AS n FROM ' + rq.from + ' JOIN career_profiles p ON p.acct = s.acct WHERE ' + where + ' AND ' + rq.value + ' > ?').get(...rq.args, value).n : null
             };
         }
@@ -1009,6 +1124,8 @@ function createCareer(db, opts) {
                 db.prepare('DELETE FROM ' + t + ' WHERE acct = ?').run(acct);
             /* friendships both ways and blocks: nothing of the account stays */
             db.prepare('DELETE FROM career_friends WHERE acct = ? OR other = ?').run(acct, acct);
+            /* LL-R03: the fence; only a sync with enrol ends it, and what came before stays out */
+            db.prepare('INSERT INTO career_deleted(acct, at, active) VALUES (?, ?, 1) ON CONFLICT(acct) DO UPDATE SET at = excluded.at, active = 1').run(acct, now());
         });
         cache.clear();
         return { status: 200, body: { deleted: true } };
@@ -1027,11 +1144,12 @@ function createCareer(db, opts) {
         if (!sameKey(header(req, 'x-lm-career-gate'), opts.gateKey))
             return { status: 403, body: { error: 'not through the account gate' } };
         const acct = accountOf(req), route = req.method + ' ' + req.path;
-        /* the public reads (a login only adds the asker's own place): rankings, a published passport, the archived seasons */
-        if (route === 'GET /career/v1/rankings' || route === 'GET /career/v1/passport' || route === 'GET /career/v1/seasons') {
+        /* the public reads (a login only adds the asker's own place): rankings, a published passport and its details,
+         * the archived seasons */
+        if (route === 'GET /career/v1/rankings' || route === 'GET /career/v1/passport' || route === 'GET /career/v1/seasons' || route === 'GET /career/v1/details') {
             if (limited(perAddress, crypto.createHash('sha256').update(rateSalt + req.ip).digest('hex').slice(0, 16), READS_PER_ADDRESS))
                 return { status: 429, body: { error: 'too many requests' } };
-            return route === 'GET /career/v1/rankings' ? rankings(req, acct) : route === 'GET /career/v1/passport' ? passport(req, acct) : seasons(req, acct);
+            return route === 'GET /career/v1/rankings' ? rankings(req, acct) : route === 'GET /career/v1/passport' ? passport(req, acct) : route === 'GET /career/v1/details' ? details(req, acct) : seasons(req, acct);
         }
         if (!acct)
             return { status: 401, body: { error: 'login needed' } };
