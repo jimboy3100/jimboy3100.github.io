@@ -34,14 +34,6 @@
     // a tab that ends without pagehide blocks other tabs' auto-restore for at most this long.
     var MIC_LEASE_TTL_MS = 180000;
     var MIC_LEASE_RENEW_MS = 30000;
-    // Server TURN credentials are renewed this long before they expire while voice is active.
-    var TURN_RENEW_BEFORE_MS = 600000;
-    // A renewal request that is not answered within TURN_RENEW_REPLY_MS (or cannot be sent) is
-    // retried after TURN_RENEW_RETRY_MS, doubled per attempt, at most TURN_RENEW_MAX_ATTEMPTS times
-    // (about 3 minutes in all, well inside the renewal window); then the user is told once.
-    var TURN_RENEW_REPLY_MS = 8000;
-    var TURN_RENEW_RETRY_MS = 20000;
-    var TURN_RENEW_MAX_ATTEMPTS = 4;
     var TURN_CFG_KEY = 'lmVoiceTurnCfg';
     var PRIVACY_CONSENT_KEY = 'lmVoiceDirectConsent';
 
@@ -90,10 +82,14 @@
         var pendingTurnAction: 'mic' | 'listen' | null = null;
         var pendingTurnInteractive = false;
         var pendingTurnTimer: ReturnType<typeof setTimeout> | null = null;
-        var turnRenewTimer: ReturnType<typeof setTimeout> | null = null;
-        var turnRenewReplyTimer: ReturnType<typeof setTimeout> | null = null;
-        var turnRenewAttempts = 0;
-        var turnRenewGaveUp = false;
+        // Server TURN credentials renewed before they expire while voice is active (the core's one renewal owner,
+        // shared with the standalone page): no request while voice is off, a bounded retry, the user told once.
+        var turnRenewal = new C.VoiceTurnRenewal({
+            needed: function () { return mesh.mode !== 'off' && !!serverTurnCfg && typeof serverTurnCfg.expiresAt === 'number'; },
+            expiresAt: function () { return serverTurnCfg ? serverTurnCfg.expiresAt : undefined; },
+            request: function () { return requestServerTurnCfg(); },
+            onGaveUp: function () { warn(tr('lmx.vr.signalFailed')); }
+        });
         var pendingVoiceConnectAction: 'mic' | null = null;
         var pendingVoiceConnectTimer: ReturnType<typeof setTimeout> | null = null;
         var pendingOperation = -1;
@@ -310,7 +306,7 @@
                     listenGaveUp = false;
                 }
                 syncMicLease();
-                syncTurnRenewal();
+                turnRenewal.sync();
                 renderHud();
             },
             onMicEnded: stopMicrophone,
@@ -345,73 +341,6 @@
 
         function warn(msg: string): void {
             if (window.toastr && msg) window.toastr.warning(esc(msg));
-        }
-
-        // Renews server TURN credentials before they expire while voice is active, so peers created
-        // later (a new member, a rebuilt peer) get valid ones. One owner: syncTurnRenewal arms it
-        // when voice becomes active with expiring server credentials and disposes of it when voice
-        // is off (no request while inactive); a reply re-arms it. A request that cannot be sent or
-        // gets no reply is retried a bounded number of times, then the user is told once.
-        function turnRenewalNeeded(): boolean {
-            return mesh.mode !== 'off' && !!serverTurnCfg && typeof serverTurnCfg.expiresAt === 'number';
-        }
-        function clearTurnRenewal(): void {
-            if (turnRenewTimer !== null) { clearTimeout(turnRenewTimer); turnRenewTimer = null; }
-            if (turnRenewReplyTimer !== null) { clearTimeout(turnRenewReplyTimer); turnRenewReplyTimer = null; }
-            turnRenewAttempts = 0;
-            turnRenewGaveUp = false;
-        }
-        function scheduleTurnRenewal(delay: number): void {
-            if (turnRenewTimer !== null) clearTimeout(turnRenewTimer);
-            var rt = setTimeout(function () {
-                if (turnRenewTimer !== rt) return;
-                turnRenewTimer = null;
-                renewTurnNow();
-            }, delay);
-            if (rt && typeof (rt as unknown as { unref?: () => void }).unref === 'function') {
-                (rt as unknown as { unref: () => void }).unref();
-            }
-            turnRenewTimer = rt;
-        }
-        function armTurnRenewal(): void {
-            if (turnRenewTimer !== null) { clearTimeout(turnRenewTimer); turnRenewTimer = null; }
-            var exp = serverTurnCfg ? serverTurnCfg.expiresAt : undefined;
-            if (typeof exp !== 'number') return;
-            var left = exp - Date.now();
-            scheduleTurnRenewal(Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2))));
-        }
-        function renewTurnNow(): void {
-            if (!turnRenewalNeeded()) { clearTurnRenewal(); return; }
-            if (turnRenewAttempts >= TURN_RENEW_MAX_ATTEMPTS) {
-                turnRenewGaveUp = true;
-                warn(tr('lmx.vr.signalFailed'));
-                return;
-            }
-            var attempt = ++turnRenewAttempts;
-            var retry = function () { scheduleTurnRenewal(TURN_RENEW_RETRY_MS * Math.pow(2, attempt - 1)); };
-            if (!requestServerTurnCfg()) { retry(); return; }
-            var wt = setTimeout(function () {
-                if (turnRenewReplyTimer !== wt) return;
-                turnRenewReplyTimer = null;
-                if (turnRenewalNeeded()) retry();
-                else clearTurnRenewal();
-            }, TURN_RENEW_REPLY_MS);
-            if (wt && typeof (wt as unknown as { unref?: () => void }).unref === 'function') {
-                (wt as unknown as { unref: () => void }).unref();
-            }
-            turnRenewReplyTimer = wt;
-        }
-        function syncTurnRenewal(): void {
-            if (!turnRenewalNeeded()) {
-                if (turnRenewTimer !== null || turnRenewReplyTimer !== null || turnRenewAttempts || turnRenewGaveUp) clearTurnRenewal();
-                return;
-            }
-            if (turnRenewTimer === null && turnRenewReplyTimer === null && !turnRenewGaveUp) armTurnRenewal();
-        }
-        // A fresh server reply ends any renewal in flight and starts the next cycle.
-        function onServerTurnReply(): void {
-            clearTurnRenewal();
-            syncTurnRenewal();
         }
 
         // 'turn': relay-only without a usable TURN server (a request may be pending); 'denied': no
@@ -470,7 +399,7 @@
                 return 'turn';
             }
             if (relayOnly && serverTurnCfg && C.isActiveServerTurn(serverTurnCfg) &&
-                typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - TURN_RENEW_BEFORE_MS) {
+                typeof serverTurnCfg.expiresAt === 'number' && Date.now() >= serverTurnCfg.expiresAt - C.TURN_RENEW_BEFORE_MS) {
                 requestServerTurnCfg();
             }
             if (!relayOnly && !directConsent(interactive && !noPrompt)) return 'denied';
@@ -675,14 +604,14 @@
                     var wasSpeaking = mesh.mode === 'speak';
                     mesh.reset();
                     syncMicLease();
-                    syncTurnRenewal();
+                    turnRenewal.sync();
                     if (wasSpeaking || code === 1 || code === 2 || code === 3 || code === 6) inTabMicSession = false;
                     if (wasSpeaking) rememberMic(false);
                 }
                 renderHud();
             } else if (ev.kind === 'turn') {
                 serverTurnCfg = ev.turn;
-                onServerTurnReply();
+                turnRenewal.onReply();
                 var resumeKind = pendingTurnAction;
                 var resumeInteractive = pendingTurnInteractive;
                 clearTurnWait();
@@ -700,7 +629,7 @@
             }
             if (kind === 'transport') {
                 serverTurnCfg = null;
-                clearTurnRenewal();
+                turnRenewal.clear();
             }
             clearVoiceConnectWait();
             clearTurnWait();
@@ -714,7 +643,7 @@
             mesh.stalePreOffEpoch = kind === 'room' && mesh.roster && mesh.roster.epoch ? mesh.roster.epoch : null;
             mesh.reset(kind === 'room');
             syncMicLease();
-            syncTurnRenewal();
+            turnRenewal.sync();
             renderHud();
         }
 

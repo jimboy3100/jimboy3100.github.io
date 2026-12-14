@@ -37,6 +37,9 @@ interface Window {
     var RECONNECT_BASE_MS = 1000;
     var RECONNECT_MAX_MS = 30000;
     var MAX_RECONNECTS = 8;
+    // V246-R04: the reconnect budget starts over only after a connection stayed open this long (a relay that
+    // accepts and drops at once still runs out of attempts).
+    var STABLE_MS = 30000;
     // A relay-only join waits this long for the relay's TURN reply ([48, 6]), then fails with a message.
     var TURN_WAIT_MS = 4000;
     // A password room sends no availability: a listen join refused because no one speaks yet is retried a few times.
@@ -71,6 +74,7 @@ interface Window {
     var connectTimer: ReturnType<typeof setTimeout> | null = null;
     var reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     var reconnects = 0;
+    var stableTimer: ReturnType<typeof setTimeout> | null = null;
     var keepTimer: ReturnType<typeof setInterval> | null = null;
     var pongTimer: ReturnType<typeof setTimeout> | null = null;
     var pingSeq = 0;
@@ -82,8 +86,12 @@ interface Window {
     var listenRetries = 0;
     var statusKey = 'stIdle';
     var lastError = '';
-    var speaking = new Set<string>();
     var tiles = new Map<string, HTMLElement>();
+    // V246-R06: one row per participant (by the relay's participant id), kept while the participant stays; only
+    // what changed is written, so a slider being dragged or a focused button keeps its place
+    interface PersonRow { li: HTMLElement; name: HTMLElement; mode: HTMLElement; btn: HTMLButtonElement | null; vol: HTMLInputElement | null; }
+    var rows = new Map<string, PersonRow>();
+    var rowOrder: string[] = [];
 
     core.setTextPrefix('site.voice.');
 
@@ -140,6 +148,7 @@ interface Window {
         isBlockedNick: function () { return false; },
         onUpdate: function () {
             if (mesh.mode !== 'off' && mesh.membershipConfirmed) listenRetries = 0;
+            turnRenewal.sync();
             render();
         },
         onError: function (msg) { showError(msg); },
@@ -148,13 +157,22 @@ interface Window {
             if (want === 'listen') scheduleListenRetry();
         },
         speakingEnabled: function () { return true; },
-        onSpeaking: function (list) {
-            speaking = new Set(list.map(function (s) { return s.nick; }));
+        // who speaks is read per participant (mesh.peerSpeaking): two people of one nick stay apart
+        onSpeaking: function () {
             renderPeople();
         },
         // #246: the camera in private rooms only (public rooms stay audio only)
         video: function () { return videoSupported && trusted(); },
         onVideo: onVideo
+    });
+
+    // V246-R03: the relay's TURN credentials renewed before they expire while voice is on (the core's renewal, as
+    // in game): peers made later (a new member, a rebuilt connection) get valid ones. Bounded; told once.
+    var turnRenewal = new core.VoiceTurnRenewal({
+        needed: function () { return connected && mesh.mode !== 'off' && !!serverTurn && typeof serverTurn.expiresAt === 'number'; },
+        expiresAt: function () { return serverTurn ? serverTurn.expiresAt : undefined; },
+        request: function () { return send(core.encodeTurnRequestFrame()); },
+        onGaveUp: function () { showError(t('signalFailed')); }
     });
 
     function showError(msg: string): void {
@@ -189,18 +207,29 @@ interface Window {
             if (gen !== wsGen || !room) return;
             if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
             connected = true;
-            reconnects = 0;
-            send(nickFrame(room.nick));
-            send(codec.write9(room.server, room.tag, '', '', room.party).buffer as ArrayBuffer);
-            // The camera is offered only in private rooms (#246: public rooms stay audio only).
-            send(core.encodeCapsFrame(videoSupported && trusted()));
+            // V246-R04: a registration that cannot be sent is no connection (never shown as connected): the socket
+            // is dropped and the bounded reconnect takes over. The camera is offered only in private rooms (#246:
+            // public rooms stay audio only).
+            if (!send(nickFrame(room.nick)) || !send(codec.write9(room.server, room.tag, '', '', room.party).buffer as ArrayBuffer) ||
+                !send(core.encodeCapsFrame(videoSupported && trusted()))) {
+                try { s.close(); } catch (_) { }
+                onSocketGone(gen);
+                return;
+            }
+            // V246-R04: the reconnect budget starts over only once this connection has stayed up
+            clearStable();
+            stableTimer = setTimeout(function () {
+                stableTimer = null;
+                if (gen === wsGen && connected) reconnects = 0;
+            }, STABLE_MS);
             startKeepalive(gen);
             setStatus('stConnected');
             // After a reconnect the voice the user had comes back: listening at once, the microphone with the
-            // permission the browser already gave (it asks again only if the user withdrew it).
+            // permission the browser already gave (it asks again only if the user withdrew it). V246-R01: this is no
+            // press of the microphone, so a mute the user chose stays on.
             var resume = want;
             want = 'off';
-            if (resume === 'speak') startSpeak();
+            if (resume === 'speak') startSpeak(true);
             else if (resume === 'listen') startListen();
         };
         s.onmessage = function (ev) {
@@ -218,10 +247,12 @@ interface Window {
         connected = false;
         ws = null;
         stopKeepalive();
+        clearStable();
         if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
         clearTurnWait();
         clearListenRetry();
         serverTurn = null;
+        turnRenewal.clear();
         availability = null;
         mesh.reset();
         clearTiles();
@@ -244,6 +275,9 @@ interface Window {
 
     function clearReconnect(): void {
         if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    }
+    function clearStable(): void {
+        if (stableTimer !== null) { clearTimeout(stableTimer); stableTimer = null; }
     }
 
     function startKeepalive(gen: number): void {
@@ -291,9 +325,10 @@ interface Window {
             onReject(ev.code);
         } else if (ev.kind === 'turn') {
             serverTurn = ev.turn;
+            turnRenewal.onReply();
             var w = turnWait;
             clearTurnWait();
-            if (w && w.kind === 'speak') startSpeak();
+            if (w && w.kind === 'speak') startSpeak(speakResumed);
             else if (w && w.kind === 'listen') startListen();
         }
     }
@@ -358,13 +393,17 @@ interface Window {
     }
 
     /* ---- voice actions ---- */
-    function startSpeak(): void {
+    // resumed: the automatic return of the microphone after a reconnect (or a TURN reply), not a press: the user's
+    // mute stays as it was. A press of the microphone (resumed false) turns the microphone on unmuted.
+    var speakResumed = false;
+    function startSpeak(resumed?: boolean): void {
         if (!connected) return;
         lastError = '';
         want = 'speak';
+        speakResumed = resumed === true;
         clearListenRetry();
         if (!turnReady('speak')) return;
-        mesh.setMuted(false);
+        if (!speakResumed) mesh.setMuted(false);
         void mesh.enableMicrophone().finally(function () {
             // A refused microphone keeps a listen session (the core keeps it) and ends any other.
             if (want === 'speak' && mesh.mode !== 'speak') want = mesh.mode === 'listen' ? 'listen' : 'off';
@@ -439,8 +478,10 @@ interface Window {
         ws = null;
         connected = false;
         stopKeepalive();
+        clearStable();
         if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
         serverTurn = null;
+        turnRenewal.clear();
         availability = null;
         if (s) { try { s.close(); } catch (_) { } }
         if (!quiet) setStatus('stIdle');
@@ -487,9 +528,11 @@ interface Window {
     }
 
     function toggleCamera(): void {
-        if (mesh.cameraOn) { mesh.disableCamera(); return; }
+        // V246-R02: pressed again while the browser still asks for the permission: cancelled (no second request)
+        if (mesh.cameraOn || mesh.cameraStarting) { mesh.disableCamera(); return; }
         if (!cameraAllowed()) return;
         void mesh.enableCamera().then(function () { render(); });
+        render();
     }
     function cameraAllowed(): boolean {
         return mesh.mode !== 'off' && mesh.cameraAllowed();
@@ -584,8 +627,9 @@ interface Window {
         setPressed('vp-mute', mesh.txState.muted, mesh.txState.muted ? 'unmuteSelf' : 'muteSelf');
         setDisabled('vp-deafen', !voiceOn);
         setPressed('vp-deafen', mesh.deafened, mesh.deafened ? 'undeafen' : 'deafen');
-        setDisabled('vp-cam', !mesh.cameraOn && !cameraAllowed());
-        setPressed('vp-cam', mesh.cameraOn, mesh.cameraOn ? 'camOff' : 'camOn');
+        var camBusy = mesh.cameraOn || mesh.cameraStarting;
+        setDisabled('vp-cam', !camBusy && !cameraAllowed());
+        setPressed('vp-cam', camBusy, camBusy ? 'camOff' : 'camOn');
         setText('vp-cam-note', !videoSupported ? t('camUnsupported') : inRoom && !trusted() ? t('camPrivateOnly') :
             voiceOn && !mesh.cameraAllowed() ? t('camLimit', [core.MAX_CAMERA_PARTICIPANTS]) : '');
         setDisabled('vp-leave-voice', !voiceOn && want === 'off');
@@ -608,43 +652,71 @@ interface Window {
         var r = mesh.roster;
         var peers = r && mesh.mode !== 'off' ? r.peers : [];
         setText('vp-count', String(peers.length));
-        var frag = document.createDocumentFragment();
+        var order: string[] = [];
+        var seen = new Set<string>();
+        var remade = false;
         for (var i = 0; i < peers.length; i++) {
             var info = peers[i]!;
-            var li = document.createElement('li');
-            var self = r && info.id === r.self;
-            var name = document.createElement('span');
-            name.className = 'vp-nick';
-            name.textContent = info.nick || '?';
-            li.append(name);
-            var mode = document.createElement('span');
-            mode.className = 'vp-mode';
-            mode.textContent = (self ? t('you') + ' · ' : '') + t(info.mode === 'speak' ? 'modeSpeak' : 'modeListen') +
+            if (seen.has(info.id)) continue;
+            seen.add(info.id);
+            order.push(info.id);
+            var self = !!r && info.id === r.self;
+            var row = rows.get(info.id);
+            // a participant's row is kept by its id; it is made again only when it becomes or stops being this side
+            if (row && (row.btn === null) !== self) { row.li.remove(); rows.delete(info.id); row = undefined; }
+            if (!row) {
+                remade = true;
+                var li = document.createElement('li');
+                var name = document.createElement('span');
+                name.className = 'vp-nick';
+                var mode = document.createElement('span');
+                mode.className = 'vp-mode';
+                li.append(name, mode);
+                var btn: HTMLButtonElement | null = null, vol: HTMLInputElement | null = null;
+                if (!self) {
+                    btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.setAttribute('data-peer', info.id);
+                    btn.className = 'vp-peer-mute';
+                    vol = document.createElement('input');
+                    vol.type = 'range';
+                    vol.min = '0';
+                    vol.max = '100';
+                    vol.setAttribute('aria-label', t('volume'));
+                    vol.setAttribute('data-peer', info.id);
+                    vol.className = 'vp-peer-volume';
+                    li.append(btn, vol);
+                }
+                row = { li: li, name: name, mode: mode, btn: btn, vol: vol };
+                rows.set(info.id, row);
+            }
+            var nameText = info.nick || '?';
+            if (row.name.textContent !== nameText) row.name.textContent = nameText;
+            var modeText = (self ? t('you') + ' · ' : '') + t(info.mode === 'speak' ? 'modeSpeak' : 'modeListen') +
                 (info.video ? ' · ' + t('modeCamera') : '');
-            li.append(mode);
-            if (speaking.has(info.nick)) li.classList.add('vp-speaking');
-            if (!self) {
+            if (row.mode.textContent !== modeText) row.mode.textContent = modeText;
+            row.li.classList.toggle('vp-speaking', !self && mesh.peerSpeaking(info.id));
+            if (row.btn && row.vol) {
                 var pref = mesh.peerPrefs.get(info.id);
                 var muted = !!(pref && pref.muted);
-                var btn = document.createElement('button');
-                btn.type = 'button';
-                btn.textContent = t(muted ? 'unmutePeer' : 'mutePeer');
-                btn.setAttribute('aria-pressed', String(muted));
-                btn.setAttribute('data-peer', info.id);
-                btn.className = 'vp-peer-mute';
-                var vol = document.createElement('input');
-                vol.type = 'range';
-                vol.min = '0';
-                vol.max = '100';
-                vol.value = String(Math.round((pref ? pref.volume : 1) * 100));
-                vol.setAttribute('aria-label', t('volume'));
-                vol.setAttribute('data-peer', info.id);
-                vol.className = 'vp-peer-volume';
-                li.append(btn, vol);
+                var btnText = t(muted ? 'unmutePeer' : 'mutePeer');
+                if (row.btn.textContent !== btnText) row.btn.textContent = btnText;
+                if (row.btn.getAttribute('aria-pressed') !== String(muted)) row.btn.setAttribute('aria-pressed', String(muted));
+                // the slider being moved is left alone (its own value is the newest)
+                var volText = String(Math.round((pref ? pref.volume : 1) * 100));
+                if (row.vol.value !== volText && document.activeElement !== row.vol) row.vol.value = volText;
             }
-            frag.append(li);
         }
-        list.replaceChildren(frag);
+        rows.forEach(function (gone, id) {
+            if (!seen.has(id)) { gone.li.remove(); rows.delete(id); remade = true; }
+        });
+        // the list is rebuilt only when the participants or their order changed
+        if (remade || order.join('\n') !== rowOrder.join('\n')) {
+            var lis: HTMLElement[] = [];
+            for (var k = 0; k < order.length; k++) lis.push(rows.get(order[k]!)!.li);
+            list.replaceChildren(...lis);
+            rowOrder = order;
+        }
         tiles.forEach(function (fig, id) {
             var cap = fig.querySelector('figcaption');
             var n = nickOf(id);

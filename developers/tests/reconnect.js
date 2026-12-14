@@ -13010,6 +13010,10 @@ pending.push((async () => {
         const stopped = [];
         let gum = 0;
         const mkTrack = (kind) => ({ kind, readyState: 'live', enabled: true, muted: false, onended: null, onmute: null, onunmute: null, stop() { stopped.push(kind); this.readyState = 'ended'; } });
+        /* V246 review checks: a refused or a held (answered later by the test) permission, and every track made */
+        let gumMode = 'ok';
+        const gumHeld = [];
+        const madeTracks = [];
         class FakePc {
             constructor(cfg) {
                 this.tr = [];
@@ -13053,7 +13057,17 @@ pending.push((async () => {
             location: { hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: '/voice/', search: '?relay=ws://127.0.0.1:1/team-ws', hash: '#join=' + invite },
             history: { replaceState: (...a) => { historyCalls.push(a); } },
             localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { store.set(k, v); } },
-            navigator: { mediaDevices: { async getUserMedia(c) { gum++; const t = mkTrack(c.video ? 'video' : 'audio'); return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] }; } } },
+            navigator: { mediaDevices: { async getUserMedia(c) {
+                        gum++;
+                        if (gumMode === 'deny')
+                            throw Object.assign(new Error('denied'), { name: 'NotAllowedError' });
+                        const t = mkTrack(c.video ? 'video' : 'audio');
+                        madeTracks.push(t);
+                        const s = { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] };
+                        if (gumMode === 'defer')
+                            return new Promise((res) => { gumHeld.push(() => res(s)); });
+                        return s;
+                    } } },
             WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
             RTCRtpReceiver: { getCapabilities: () => ({ codecs: [{ mimeType: 'video/VP8' }, { mimeType: 'video/H264' }] }) },
             MediaStream: class {
@@ -13162,6 +13176,188 @@ pending.push((async () => {
             }
         }
         check('#246 voice page: a lost relay reconnects with backoff and gives up after 8 attempts (offline message)', reconnecting && FakeWs.all.length === 3 + 8 && pageApi.status() === 'stOffline' && els.get('vp-error').textContent === 'site.voice.relayUnavailable', JSON.stringify({ reconnecting, sockets: FakeWs.all.length, status: pageApi.status() }));
+        const pm = pageApi.mesh;
+        const lastWs = () => FakeWs.all[FakeWs.all.length - 1];
+        /* the newest pending one-shot timer: after a drop, the reconnect backoff */
+        const nextOneShot = () => { const nx = timers.filter((x) => !x.done && !x.every).pop(); if (!nx)
+            return null; nx.done = true; nx.fn(); return nx; };
+        const joinAs = (tag, direct) => {
+            els.get('vp-server').value = 'tok1';
+            els.get('vp-tag').value = tag;
+            els.get('vp-party').value = '';
+            els.get('vp-pass').value = '';
+            els.get('vp-direct').checked = direct;
+            submit();
+            const w = lastWs();
+            w.open();
+            return w;
+        };
+        const rosterOf = (epoch, rev, peers, trusted = true) => frame48(2, { epoch, revision: rev, self: 'a0', active: true, phase: 'active', trusted, peers });
+        const lastAudio = () => madeTracks.filter((x) => x.kind === 'audio').pop();
+        /* V246-R01: a reconnect resumes the microphone the user had, but never clears the mute the user chose */
+        joinAs('TAG', true);
+        click('vp-mic');
+        await tick3();
+        click('vp-mute');
+        const mutedBefore = pm.txState.muted && lastAudio().enabled === false;
+        lastWs().drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        const resumedMuted = pm.mode === 'speak' && pm.txState.muted && lastAudio().readyState === 'live' && lastAudio().enabled === false &&
+            els.get('vp-mute').getAttribute('aria-pressed') === 'true';
+        click('vp-mic');
+        const gumOff = gum;
+        lastWs().drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        const resumedListen = pm.mode === 'listen' && gum === gumOff;
+        click('vp-mic');
+        await tick3();
+        const pressUnmutes = pm.mode === 'speak' && !pm.txState.muted && lastAudio().enabled === true;
+        gumMode = 'deny';
+        lastWs().drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        gumMode = 'ok';
+        const deniedOff = pm.mode === 'off' && madeTracks.every((x) => x.kind !== 'audio' || x.readyState === 'ended');
+        click('vp-leave-room');
+        check('#246 V246-R01: a reconnect brings the microphone back still muted (a press of the microphone unmutes); after microphone off it listens; a refused permission leaves voice off; leave ends it', mutedBefore && resumedMuted && resumedListen && pressUnmutes && deniedOff && !pageApi.connected() && pageApi.status() === 'stIdle', JSON.stringify({ mutedBefore, resumedMuted, resumedListen, pressUnmutes, deniedOff, status: pageApi.status() }));
+        /* V246-R04: a relay that accepts and drops at once still runs out of attempts; the budget starts over only after
+         * 30 s of a connection; a registration that cannot be sent never shows as connected */
+        joinAs('TAG', true);
+        const wsBefore = FakeWs.all.length;
+        let flaps = 0;
+        for (let i = 0; i < 14; i++) {
+            lastWs().drop();
+            if (pageApi.status() === 'stOffline')
+                break;
+            nextOneShot();
+            flaps++;
+            lastWs().open();
+        }
+        const flapGaveUp = pageApi.status() === 'stOffline' && flaps === 8 && FakeWs.all.length - wsBefore === 8;
+        joinAs('TAG', true);
+        for (let i = 0; i < 5; i++) {
+            lastWs().drop();
+            nextOneShot();
+            lastWs().open();
+        }
+        const stableFired = fire(30000) >= 1;
+        lastWs().drop();
+        const restart = timers.filter((x) => !x.done && !x.every).pop();
+        const budgetBack = stableFired && pageApi.status() === 'stReconnecting' && !!restart && restart.ms === 1000;
+        click('vp-leave-room');
+        els.get('vp-tag').value = 'TAG';
+        submit();
+        const wFull = lastWs();
+        wFull.bufferedAmount = 1e9;
+        wFull.open();
+        const regFailed = !pageApi.connected() && pageApi.status() === 'stReconnecting' && els.get('vp-status').textContent === 'site.voice.stReconnecting';
+        click('vp-leave-room');
+        check('#246 V246-R04: open-then-drop gives up after 8 attempts; 30 s up starts the budget over; a failed registration send is no connection', flapGaveUp && budgetBack && regFailed, JSON.stringify({ flaps, made: FakeWs.all.length - wsBefore, budgetBack, restart: restart && restart.ms, regFailed, status: pageApi.status() }));
+        /* V246-R03: the relay's TURN credentials are renewed while voice is on (the core's renewal, as in game); later
+         * peers get the renewed ones; leaving ends the renewal */
+        const wP = joinAs('', false);
+        const turnAsks = () => wP.sent.filter((b) => is48(b, 6)).length;
+        click('vp-listen');
+        const ask0 = turnAsks();
+        wP.recv(frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '1:lm', credential: 'first', expiresAt: Date.now() + 120000 }));
+        wP.recv(rosterOf('p1', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b9', mode: 'speak', nick: 'Bob' }], false));
+        await tick3();
+        const renewAt = fire(60000) >= 1 && turnAsks() === ask0 + 1;
+        fire(8000);
+        fire(20000);
+        const retried = turnAsks() === ask0 + 2;
+        wP.recv(frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '2:lm', credential: 'renewed', expiresAt: Date.now() + 3600000 }));
+        const pcBeforeCat = FakePc.all.length;
+        wP.recv(rosterOf('p1', 2, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b9', mode: 'speak', nick: 'Bob' }, { id: 'c7', mode: 'speak', nick: 'Cat' }], false));
+        await tick3();
+        const catPc = FakePc.all[pcBeforeCat];
+        const renewedUsed = !!catPc && JSON.stringify(catPc.config['iceServers']).indexOf('renewed') >= 0 && catPc.config['iceTransportPolicy'] === 'relay';
+        click('vp-leave-room');
+        const renewLeft = timers.filter((x) => !x.done && x.ms > 60000).length === 0;
+        check('#246 V246-R03: the page renews its TURN credentials before they expire (bounded retry), a later peer uses the renewed ones, leaving ends the renewal', ask0 === 1 && renewAt && retried && renewedUsed && renewLeft, JSON.stringify({ ask0, renewAt, retried, renewedUsed, renewLeft, asks: turnAsks() }));
+        /* V246-R02: a camera permission still asked is cancelled by a second press, by a room grown past 6 and by leaving
+         * voice; its late capture is stopped at once (no second permission request) */
+        const wC = joinAs('TAG', true);
+        click('vp-listen');
+        const two = [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob', video: true }];
+        wC.recv(rosterOf('c1', 1, two));
+        await tick3();
+        gumMode = 'defer';
+        const g0 = gum;
+        click('vp-cam');
+        await tick3();
+        const asking = pm.cameraStarting && gum === g0 + 1 && els.get('vp-cam').getAttribute('aria-pressed') === 'true';
+        click('vp-cam');
+        await tick3();
+        const cancelPress = !pm.cameraStarting && gum === g0 + 1;
+        let st0 = stopped.length;
+        gumHeld.shift()();
+        await tick3();
+        const lateStopped1 = !pm.cameraOn && stopped.length === st0 + 1 && stopped[st0] === 'video';
+        click('vp-cam');
+        await tick3();
+        wC.recv(rosterOf('c1', 2, [two[0]].concat(['e1', 'e2', 'e3', 'e4', 'e5', 'e6'].map((id) => ({ id, mode: 'speak', nick: id, video: true })))));
+        await tick3();
+        const cancelGrown = !pm.cameraStarting;
+        st0 = stopped.length;
+        gumHeld.shift()();
+        await tick3();
+        const lateStopped2 = !pm.cameraOn && stopped.length === st0 + 1 && stopped[st0] === 'video';
+        wC.recv(rosterOf('c1', 3, two));
+        await tick3();
+        click('vp-cam');
+        await tick3();
+        click('vp-leave-voice');
+        st0 = stopped.length;
+        gumHeld.shift()();
+        await tick3();
+        const lateStopped3 = !pm.cameraOn && stopped.length === st0 + 1 && stopped[st0] === 'video';
+        gumMode = 'ok';
+        click('vp-leave-room');
+        check('#246 V246-R02: a camera permission still asked is cancelled by a second press (no second request), a room grown past 6 or leaving voice; its late capture is stopped at once', asking && cancelPress && lateStopped1 && cancelGrown && lateStopped2 && lateStopped3 && gum === g0 + 3 && gumHeld.length === 0, JSON.stringify({ asking, cancelPress, lateStopped1, cancelGrown, lateStopped2, lateStopped3, gums: gum - g0 }));
+        /* V246-R05: a room back within the camera limit (7 -> 6) gives the audio-only connections this side offers the
+         * camera m-line; an answered one waits for its offerer; the one who left is closed */
+        const wV = joinAs('TAG', true);
+        click('vp-listen');
+        const seven = [{ id: 'a0', mode: 'listen', nick: 'Alice' }].concat(['0z', 'd1', 'd2', 'd3', 'd4', 'd5'].map((id) => ({ id, mode: 'speak', nick: id, video: true })));
+        const pc7 = FakePc.all.length;
+        wV.recv(rosterOf('v1', 1, seven));
+        await tick3();
+        const at7 = FakePc.all.slice(pc7);
+        const audioOnly7 = at7.length === 6 && at7.every((pc) => kinds(pc).indexOf('video') < 0);
+        wV.recv(rosterOf('v1', 2, seven.slice(0, 6)));
+        await tick3();
+        const again = FakePc.all.slice(pc7 + 6);
+        check('#246 V246-R05: 7 -> 6 people: the audio-only connections this side offers are rebuilt with the camera m-line, the answered one is kept, the one who left is closed', audioOnly7 && again.length === 4 && again.every((pc) => kinds(pc) === 'audio,video') && !at7[0].closed && at7.slice(1).every((pc) => pc.closed), JSON.stringify({ audioOnly7, again: again.map(kinds), closed: at7.map((pc) => pc.closed) }));
+        click('vp-leave-room');
+        /* V246-R06: the participant rows stay (by participant id) across updates: speaking shows per person even with one
+         * nick twice, and a slider being dragged keeps its value */
+        const wU = joinAs('TAG', true);
+        click('vp-listen');
+        wU.recv(rosterOf('u1', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }, { id: 'b2', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const people = els.get('vp-people');
+        const lis0 = people.children.slice();
+        pm.peers.get('b1').talk.speaking = true;
+        pm.setDeafened(false);
+        const lis1 = people.children.slice();
+        const keptRows = lis0.length === 3 && lis1.length === 3 && lis0.every((x, i) => x === lis1[i]);
+        const perPerson = lis1[1].classList.contains('vp-speaking') && !lis1[2].classList.contains('vp-speaking') && !lis1[0].classList.contains('vp-speaking');
+        const volOf = (li) => li.children.find((c) => c.className === 'vp-peer-volume');
+        const v1 = volOf(lis1[1]), v2 = volOf(lis1[2]);
+        v1.value = '55';
+        win['document']['activeElement'] = v1;
+        pm.setPeerVolume('b1', 0.3);
+        pm.setPeerVolume('b2', 0.4);
+        win['document']['activeElement'] = null;
+        const dragKept = v1.value === '55' && v2.value === '40' && volOf(people.children[1]) === v1;
+        click('vp-leave-room');
+        check('#246 V246-R06: participant rows are kept across updates; speaking shows per person (one nick twice); a slider being dragged keeps its value', keptRows && perPerson && dragKept, JSON.stringify({ keptRows, perPerson, dragKept, v1: v1.value, v2: v2.value }));
         /* in game: voice-room.js gives no video option, so its mesh never negotiates or answers a camera */
         const C = win['LmVoiceCore'];
         const gm = new C.LegendVoiceMesh({ getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true, isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() { }, onError() { } });

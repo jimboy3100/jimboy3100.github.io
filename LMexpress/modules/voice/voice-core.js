@@ -36,6 +36,14 @@ var LmVoiceCoreLib = (function () {
     var SPEAK_LEVEL = 0.02;
     var SPEAK_ON_MS = 150;
     var SPEAK_OFF_MS = 600;
+    // Server TURN credentials are renewed this long before they expire while voice is active. A renewal request
+    // that is not answered within TURN_RENEW_REPLY_MS (or cannot be sent) is retried after TURN_RENEW_RETRY_MS,
+    // doubled per attempt, at most TURN_RENEW_MAX_ATTEMPTS times (about 3 minutes in all, well inside the renewal
+    // window); then the user is told once (VoiceTurnRenewal, for the game and the standalone page).
+    var TURN_RENEW_BEFORE_MS = 600000;
+    var TURN_RENEW_REPLY_MS = 8000;
+    var TURN_RENEW_RETRY_MS = 20000;
+    var TURN_RENEW_MAX_ATTEMPTS = 4;
     // The text key prefix of the core's messages: the game's lmx.vr.*, the standalone page's own area.
     var textPrefix = 'lmx.vr.';
     // The relay's rejection codes ([48, 5, code]) and the text of each (after textPrefix).
@@ -318,6 +326,102 @@ var LmVoiceCoreLib = (function () {
             }
         }
     }
+    // Renews server TURN credentials before they expire while voice is active, so peers created later (a new
+    // member, a rebuilt peer) get valid ones. One owner per adapter: sync() arms it when voice becomes active with
+    // expiring server credentials and disposes of it when voice is off; a reply (onReply) re-arms it. A request
+    // that cannot be sent or gets no reply is retried a bounded number of times, then the user is told once.
+    class VoiceTurnRenewal {
+        constructor(opts) {
+            this.timer = null;
+            this.replyTimer = null;
+            this.attempts = 0;
+            this.gaveUp = false;
+            this.opts = opts;
+        }
+        clear() {
+            if (this.timer !== null) {
+                clearTimeout(this.timer);
+                this.timer = null;
+            }
+            if (this.replyTimer !== null) {
+                clearTimeout(this.replyTimer);
+                this.replyTimer = null;
+            }
+            this.attempts = 0;
+            this.gaveUp = false;
+        }
+        sync() {
+            if (!this.opts.needed()) {
+                if (this.timer !== null || this.replyTimer !== null || this.attempts || this.gaveUp)
+                    this.clear();
+                return;
+            }
+            if (this.timer === null && this.replyTimer === null && !this.gaveUp)
+                this.arm();
+        }
+        // A fresh server reply ends any renewal in flight and starts the next cycle.
+        onReply() {
+            this.clear();
+            this.sync();
+        }
+        schedule(delay) {
+            if (this.timer !== null)
+                clearTimeout(this.timer);
+            var self = this;
+            var rt = setTimeout(function () {
+                if (self.timer !== rt)
+                    return;
+                self.timer = null;
+                self.renewNow();
+            }, delay);
+            if (rt && typeof rt.unref === 'function') {
+                rt.unref();
+            }
+            this.timer = rt;
+        }
+        arm() {
+            if (this.timer !== null) {
+                clearTimeout(this.timer);
+                this.timer = null;
+            }
+            var exp = this.opts.expiresAt();
+            if (typeof exp !== 'number')
+                return;
+            var left = exp - Date.now();
+            this.schedule(Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2))));
+        }
+        renewNow() {
+            if (!this.opts.needed()) {
+                this.clear();
+                return;
+            }
+            if (this.attempts >= TURN_RENEW_MAX_ATTEMPTS) {
+                this.gaveUp = true;
+                this.opts.onGaveUp();
+                return;
+            }
+            var attempt = ++this.attempts;
+            var self = this;
+            var retry = function () { self.schedule(TURN_RENEW_RETRY_MS * Math.pow(2, attempt - 1)); };
+            if (!this.opts.request()) {
+                retry();
+                return;
+            }
+            var wt = setTimeout(function () {
+                if (self.replyTimer !== wt)
+                    return;
+                self.replyTimer = null;
+                if (self.opts.needed())
+                    retry();
+                else
+                    self.clear();
+            }, TURN_RENEW_REPLY_MS);
+            if (wt && typeof wt.unref === 'function') {
+                wt.unref();
+            }
+            this.replyTimer = wt;
+        }
+    }
     class VoiceWorkQueue {
         constructor(limit = MAX_SIGNAL_QUEUE) {
             this.tail = Promise.resolve();
@@ -403,6 +507,8 @@ var LmVoiceCoreLib = (function () {
             this.mode = 'off';
             this.operation = 0;
             this.cameraOperation = 0;
+            this.cameraPending = null;
+            this.cameraPendingOp = 0;
             this.membershipConfirmed = false;
             this.deafened = false;
             this.passphrase = '';
@@ -720,10 +826,27 @@ var LmVoiceCoreLib = (function () {
         // #246: the camera, only on a side that supports it. Off by default; on only by this explicit call (the
         // browser asks for the permission); a refusal or an ended track turns it off again, and every reset or
         // leave stops it at once. facing (#245): the front or rear camera where the device has both.
+        // V246-R02: one permission request at a time (a second press while the browser asks joins it); leaving, a
+        // reset, disableCamera or a room grown past the camera limit cancel it (cameraOperation), and a capture
+        // that arrives when the room is no longer camera-eligible is stopped at once.
         async enableCamera(facing) {
             if (!this.videoCapable)
                 return false;
+            if (this.cameraPending && this.cameraPendingOp === this.cameraOperation)
+                return this.cameraPending;
             var op = ++this.cameraOperation;
+            var run = this.openCamera(op, facing);
+            this.cameraPending = run;
+            this.cameraPendingOp = op;
+            try {
+                return await run;
+            }
+            finally {
+                if (this.cameraPendingOp === op)
+                    this.cameraPending = null;
+            }
+        }
+        async openCamera(op, facing) {
             var track = null;
             try {
                 track = await this.camera.open(function () {
@@ -740,6 +863,14 @@ var LmVoiceCoreLib = (function () {
             }
             if (!track || op !== this.cameraOperation)
                 return false;
+            // Still allowed now that the browser answered: this side may use the camera, and a joined room is within
+            // the limit (a camera before any room, as #245's camera skins open it, is checked by applyRoster later).
+            if (!this.videoCapable || (this.roster !== null && !this.cameraAllowed())) {
+                ++this.cameraOperation;
+                this.camera.close();
+                this.onUpdateFn();
+                return false;
+            }
             this.updateVideoTracks();
             this.onUpdateFn();
             return true;
@@ -754,6 +885,15 @@ var LmVoiceCoreLib = (function () {
         }
         get cameraOn() {
             return !!this.camera.track;
+        }
+        // A camera permission request still waiting for the browser (pressing the camera again cancels it).
+        get cameraStarting() {
+            return this.cameraPending !== null && this.cameraPendingOp === this.cameraOperation;
+        }
+        // V246-R06: whether this peer is speaking now (by connection, so two people of one nick stay apart).
+        peerSpeaking(id) {
+            var p = this.peers.get(id);
+            return !!p && p.talk.speaking && this.speakingEligible(p);
         }
         // Whether the camera may be offered in a room of this roster (its participants, self included).
         cameraAllowed(roster) {
@@ -1046,13 +1186,22 @@ var LmVoiceCoreLib = (function () {
                     existing.nick = peerInfo.nick;
                     existing.mode = peerInfo.mode;
                     this.syncAudioOutput(existing);
+                    // V246-R05: a connection made audio only (the room was over the camera limit, or the peer had not
+                    // announced the camera) is rebuilt with the camera m-line once both may use it again. Only the
+                    // offerer rebuilds (its new offer rebuilds the answering side through receive's re-offer path),
+                    // only the peers concerned, once; a room that grows keeps its m-lines (the camera stops instead).
+                    if (!existing.videoOk && peerInfo.video === true && next.self < id && this.cameraAllowed(next)) {
+                        this.closePeer(id);
+                        this.createPeer(peerInfo, next);
+                    }
                 }
                 else if (!this.peerRetryTimers.has(id) && !this.peerGaveUp.has(id)) {
                     this.createPeer(peerInfo, next);
                 }
             }.bind(this));
-            // #246: a room grown past the camera limit stops this side's camera (the peers keep their audio).
-            if (this.camera.track && !this.cameraAllowed(next))
+            // #246: a room grown past the camera limit stops this side's camera, or the permission request still
+            // waiting for it (the peers keep their audio).
+            if ((this.camera.track || this.cameraStarting) && !this.cameraAllowed(next))
                 this.disableCamera();
             this.onUpdateFn();
         }
@@ -1691,6 +1840,8 @@ var LmVoiceCoreLib = (function () {
         MAX_VOICE_PARTICIPANTS: MAX_VOICE_PARTICIPANTS,
         MAX_CAMERA_PARTICIPANTS: MAX_CAMERA_PARTICIPANTS,
         MAX_VOICE_PASS_BYTES: MAX_VOICE_PASS_BYTES,
+        TURN_RENEW_BEFORE_MS: TURN_RENEW_BEFORE_MS,
+        VoiceTurnRenewal: VoiceTurnRenewal,
         VoiceCapture: VoiceCapture,
         VoiceWorkQueue: VoiceWorkQueue,
         LegendVoiceMesh: LegendVoiceMesh,
