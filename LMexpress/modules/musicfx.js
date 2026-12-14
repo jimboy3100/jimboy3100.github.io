@@ -13,8 +13,9 @@
  * second createMediaElementSource), then an AnalyserNode, then this feature's own GainNode (its volume and
  * mute; the element's volume and mute stay 1 / off because they come before the analyser). The radio starts
  * only from the player's click (Play, or switching Music FX on); no stored setting, import or profile starts
- * it. A refused autoplay waits for Play, a failed track or request retries a few times with growing gaps
- * (2 s .. 60 s, at most 6) then stops; an analyser that stays silent while the radio plays (the station's
+ * it. A refused autoplay waits for Play, a failed track or request (also one that does not start in 15 s or
+ * stalls for 20 s) retries a few times with growing gaps (2 s .. 60 s, at most 6, counted again only after
+ * 30 s of good playback) then stops; an analyser that stays silent while the radio plays (the station's
  * CORS changed) stops it and says so. A hidden tab stops the sampling and the samples (the music goes on).
  *
  * Shared: 8 bands, 8 samples a second, 2 samples per packet: 4 packets a second of opcode 47 command 17 on
@@ -27,8 +28,11 @@
  * (readAgileCommand: only a sender whose identity the minimap drawings' path verified) check every field,
  * keep at most 8 senders, show a sender's samples one after another, interpolated, and fade to nothing 1 s
  * after its last packet; they open no audio. "Show teammates' Music FX" off drops them all. A sender's
- * effect is drawn on the cells named as its player or its multibox players (application._lmTeamUnits), as
- * Special Effects are matched. Everything of a sender clears on a new relay connection or room.
+ * effect is drawn on the cells named as its masked players (P1's relay nick, its multibox players' records in
+ * application._lmTeamUnits), and only where that nick names them alone: a nick of two senders, of another
+ * teammate or of our own players, or one with more mass in view than the sender reports, gets none (no guess).
+ * Everything of a sender clears on a new relay connection or room, when it leaves the relay list, and in
+ * Practice and replays.
  *
  * Drawing: only pooled ring instances of the helper ring batch (drawRender.drawPixiRingsBatch: the PixiJS
  * ring meshes, else its Canvas2D fallback, the canvas backend included), under the cells (drawHelpers), so
@@ -54,6 +58,10 @@
     var LINK_RE = /^https:\/\/[A-Za-z0-9.-]{1,80}(?:\/[^\s"'<>\\]{0,200})?$/;
     var PAYLOAD_RE = /^1([0-3][0-9a-f])([SPX])([0-9a-f]{6})([0-9a-f])([0-9a-z])([0-9a-f]{18})$/;
     var RETRY_MS = [2000, 5000, 15000, 30000, 60000, 60000];
+    /* a track that does not start within LOAD_MS, or whose playback does not move for STALL_MS, counts as a
+     * failure (one of the retries above); the retry count starts again only after STABLE_MS of playback, so
+     * playback that keeps breaking right after it starts still ends after the retries */
+    var LOAD_MS = 15000, STALL_MS = 20000, STABLE_MS = 30000;
     var COLORS = { pink: 'ff4fd8', cyan: '2ee6ff', gold: 'ffd23f', green: '6dff5a', orange: 'ff8a3d', purple: 'a66bff', white: 'ffffff' };
     var STYLE_CH = { spectrum: 'S', pulse: 'P', particles: 'X' };
     var GPU_BUDGET = 2400, CANVAS_BUDGET = 600;
@@ -140,7 +148,11 @@
         el: null, an: null, gain: null,
         bins: null, edges: [], state: 'off', track: null,
         gen: 0, tries: 0, retryTimer: 0, nextTimer: 0, abort: null,
-        zeroSince: 0, zeroCt: 0, readAt: 0, listening: false
+        zeroSince: 0, zeroCt: 0, readAt: 0, listening: false,
+        /* req: the station request that may still answer (clearTimers ends it); playSeq / waitPlay: the newest
+         * play() and the one still waiting to start; playAt: when the current playback started; stall*: the
+         * playback position seen last and since when */
+        req: 0, playSeq: 0, waitPlay: 0, playAt: 0, stallCt: -1, stallAt: 0
     };
     var own = { style: 'spectrum', color: '#ff4fd8', intensity: 0.7, lv: new Float32Array(BANDS), beat: 0, energy: 0, pt: 0, ptAt: 0, echoAt: -1e9, wasBeat: false, fade: 1 };
     var ownAvgLow = 0;
@@ -150,7 +162,12 @@
     var tickTimer = 0, scopeKey = '';
     var pool = [], poolN = 0;
     var ownPts = { list: [], n: 0, last: 0 };
-    var drawT = new Float32Array(512), drawN = 0, drawErr = 0;
+    /* drawErr: failed frames in a row of ours; after 3 the effect stops drawing until a new start or another
+     * renderer (drawErrKey / drawErrGpu: the renderer it failed on) */
+    var drawT = new Float32Array(512), drawN = 0, drawErr = 0, drawErrKey = null, drawErrGpu = false;
+    /* a nick that names more than the sender's players (another sender, teammate or our own player has it, or
+     * more of its cells are in view than the sender's players have mass): no teammate effect on it */
+    var nickClaim = new Map(), nickMass = new Map();
     var stat = { ownPoints: 0, remotePoints: 0, frames: 0, reads: 0, received: 0, dropped: 0 };
     var api = {};
     function clock() { return root.performance && typeof root.performance.now === 'function' ? root.performance.now() : Date.now(); }
@@ -216,6 +233,8 @@
             root.clearTimeout(A.nextTimer);
             A.nextTimer = 0;
         }
+        /* the request in flight ends here: its late answer or abort changes nothing (A.req) */
+        A.req++;
         if (A.abort) {
             try {
                 A.abort.abort();
@@ -300,6 +319,8 @@
         if (gen !== A.gen)
             return;
         clearTimers();
+        /* only this request's answer, failure or timeout counts: a newer track, retry or stop ends it (A.req) */
+        var rq = A.req;
         var ac = typeof AbortController === 'function' ? new AbortController() : null;
         A.abort = ac;
         var t0 = clock();
@@ -317,7 +338,7 @@
             return r.json();
         }).then(function (j) {
             root.clearTimeout(killer);
-            if (gen !== A.gen)
+            if (gen !== A.gen || rq !== A.req)
                 return;
             A.abort = null;
             var t = trackOf(j);
@@ -334,7 +355,7 @@
             play(gen, t, at);
         }).catch(function () {
             root.clearTimeout(killer);
-            if (gen === A.gen)
+            if (gen === A.gen && rq === A.req)
                 fail(gen);
         });
     }
@@ -348,8 +369,21 @@
         }
         var newTrack = !A.track || A.track.slug !== t.slug;
         A.track = t;
+        /* only the newest play() may change the state: an older one's late answer (its source was replaced) does not */
+        var ps = ++A.playSeq;
+        A.waitPlay = ps;
         A.el.src = t.url + '#t=' + Math.max(0, atMs / 1000).toFixed(2);
         A.zeroSince = 0;
+        A.stallCt = -1;
+        A.stallAt = clock();
+        /* a track that never starts (the media stalls before its first frame) counts as a failure */
+        if (A.nextTimer)
+            root.clearTimeout(A.nextTimer);
+        A.nextTimer = root.setTimeout(function () {
+            A.nextTimer = 0;
+            if (gen === A.gen && A.waitPlay === ps)
+                fail(gen);
+        }, LOAD_MS);
         var pr;
         try {
             pr = A.el.play();
@@ -358,18 +392,28 @@
             pr = Promise.reject(e);
         }
         Promise.resolve(pr).then(function () {
-            if (gen !== A.gen)
+            if (gen !== A.gen || ps !== A.playSeq)
                 return;
-            A.tries = 0;
+            A.waitPlay = 0;
+            if (A.nextTimer) {
+                root.clearTimeout(A.nextTimer);
+                A.nextTimer = 0;
+            }
+            A.playAt = clock();
             status('playing');
             startSampler();
             if (newTrack)
                 credit();
         }, function (e) {
-            if (gen !== A.gen)
+            if (gen !== A.gen || ps !== A.playSeq)
                 return;
+            A.waitPlay = 0;
             if (e && e.name === 'NotAllowedError') {
+                clearTimers();
+                stopSampler();
                 status('blocked');
+                /* nothing plays or samples until Play: no visibility listener either */
+                listen(false);
                 return;
             }
             fail(gen);
@@ -379,6 +423,11 @@
         if (gen !== A.gen)
             return;
         stopSampler();
+        /* a failure after a long stretch of good playback starts the retries over; one right after a start does not */
+        if (A.playAt && clock() - A.playAt >= STABLE_MS)
+            A.tries = 0;
+        A.playAt = 0;
+        A.waitPlay = 0;
         if (A.tries >= RETRY_MS.length) {
             halt('error');
             return;
@@ -389,11 +438,16 @@
         A.retryTimer = root.setTimeout(function () { A.retryTimer = 0; if (gen === A.gen)
             nextTrack(gen, 0); }, wait);
     }
-    /* the radio off: every pending request and timer of the last start ends with it (gen) */
+    /* the radio off: every pending request and timer of the last start ends with it (gen), and the visibility
+     * listener (the one terminal cleanup: stop, an error, no analysis); the shared AudioContext, the element and
+     * its source node stay for the next start */
     function halt(state) {
         A.gen++;
         clearTimers();
         stopSampler();
+        listen(false);
+        A.playAt = 0;
+        A.waitPlay = 0;
         if (A.el) {
             try {
                 A.el.pause();
@@ -430,16 +484,18 @@
         }
         A.gen++;
         A.tries = 0;
+        A.playAt = 0;
+        /* a new start draws again after a drawing failure */
+        drawErr = 0;
         clearTimers();
         status('loading');
         var g = A.gen;
-        nextTrack(g, 0);
         listen(true);
+        nextTrack(g, 0);
         return true;
     }
     function stop() {
         halt('off');
-        listen(false);
     }
     function credit() {
         var t = A.track;
@@ -540,9 +596,23 @@
             return;
         }
         applyVolume();
-        readOwn(clock());
+        var now = clock();
+        readOwn(now);
         if (!playing())
             return;
+        /* playback that stopped moving (the stream stalled) is a failure of the track, not silence */
+        var ae = A.el;
+        if (ae && !ae.paused && !A.waitPlay) {
+            var ct = ae.currentTime;
+            if (ct !== A.stallCt) {
+                A.stallCt = ct;
+                A.stallAt = now;
+            }
+            else if (now - A.stallAt >= STALL_MS) {
+                fail(A.gen);
+                return;
+            }
+        }
         var o = tx.n * (BANDS + 1);
         for (var b = 0; b < BANDS; b++)
             tx.frames[o + b] = quant(own.lv[b]);
@@ -603,12 +673,16 @@
         nickMap.clear();
         setActive();
     }
-    /* the nicks a sender's effect is drawn on: its player's, and its multibox players' in the mask */
+    /* the nicks a sender's effect is drawn on, each only for a player of the mask: P1's is the relay nick (the
+     * sender's opcode 10 nick and its slot 1 record both carry ogarcopythelb.nick, app-ppv7.js), only with bit 0;
+     * the others are its multibox players' records (_lmTeamUnits) of a masked slot. The player the sender
+     * controls, when that is not P1, has no record of its own (its position is the main one, its nick is not
+     * sent): no effect on it rather than a guess. */
     function resolveNicks(st, now) {
         st.nickAt = now;
         var a = app(), out = [];
         var owner = st.owner;
-        if (owner && owner.nick)
+        if (owner && owner.nick && (st.mask & 1))
             out.push(String(owner.nick));
         var units = a && a._lmTeamUnits ? a._lmTeamUnits : null;
         for (var i = 0; units && i < units.length; i++) {
@@ -617,16 +691,91 @@
                 out.push(String(u.nick));
         }
         st.nicks = out;
+    }
+    /* nick -> sender, only where the nick names that sender's players alone: a nick claimed by two senders, held
+     * by another living teammate, another owner's multibox player or one of our own players, or carried by more
+     * cells in view than the sender's players' reported mass (an unrelated player of the same name) is left out */
+    function rebuildNicks() {
         nickMap.clear();
+        nickClaim.clear();
+        if (!rem.size)
+            return;
         rem.forEach(function (r) {
-            for (var k = 0; k < r.nicks.length; k++)
-                if (r.nicks[k] && !nickMap.has(r.nicks[k]))
-                    nickMap.set(r.nicks[k], r);
+            for (var k = 0; k < r.nicks.length; k++) {
+                var n = r.nicks[k];
+                if (!n)
+                    continue;
+                var c = nickClaim.get(n);
+                if (c === undefined)
+                    nickClaim.set(n, r);
+                else if (c !== r)
+                    nickClaim.set(n, null);
+            }
         });
+        var a = app(), i, c;
+        var tp = a && a.teamPlayers ? a.teamPlayers : null;
+        for (i = 0; tp && i < tp.length; i++) {
+            var t = tp[i];
+            if (!t || !t.nick || t.alive === false)
+                continue;
+            c = nickClaim.get(String(t.nick));
+            if (c && c.ownerId !== t.id)
+                nickClaim.set(String(t.nick), null);
+        }
+        var units = a && a._lmTeamUnits ? a._lmTeamUnits : null;
+        for (i = 0; units && i < units.length; i++) {
+            var u = units[i];
+            if (!u.nick)
+                continue;
+            c = nickClaim.get(String(u.nick));
+            if (c && c.ownerId !== u._lmTeamOwner)
+                nickClaim.set(String(u.nick), null);
+        }
+        var me = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? String(ogarcopythelb.nick || '') : '';
+        if (me && nickClaim.has(me))
+            nickClaim.set(me, null);
+        if (typeof lmMbUnits === 'function') {
+            var mine = lmMbUnits(tx.units);
+            for (i = 0; i < mine.length; i++) {
+                var mn = mine[i] && mine[i].nick ? String(mine[i].nick) : '';
+                if (mn && nickClaim.has(mn))
+                    nickClaim.set(mn, null);
+            }
+        }
+        /* the cells in view of each claimed nick against the mass its sender reports (its main record, the one it
+         * controls, and its multibox players of that nick; a second late by up to a second, hence the margin) */
+        var LM = root.legendmod, cells = LM && LM.cells ? LM.cells : null;
+        nickMass.clear();
+        for (i = 0; cells && i < cells.length; i++) {
+            var cl = cells[i];
+            if (!cl || cl.isPlayerCell || cl.isVirus || cl.isFood || !cl.targetNick || !nickClaim.get(cl.targetNick))
+                continue;
+            var r0 = +cl.size;
+            if (r0 > 0)
+                nickMass.set(cl.targetNick, (nickMass.get(cl.targetNick) || 0) + r0 * r0 / 100);
+        }
+        nickMass.forEach(function (seen, n) {
+            var r = nickClaim.get(n);
+            if (!r)
+                return;
+            var told = r.owner && +r.owner.mass > 0 ? +r.owner.mass : 0;
+            for (var j = 0; units && j < units.length; j++) {
+                var uu = units[j];
+                if (uu._lmTeamOwner === r.ownerId && String(uu.nick || '') === n && +uu.mass > 0)
+                    told += +uu.mass;
+            }
+            if (seen > told * 1.3 + 30)
+                nickClaim.set(n, null);
+        });
+        nickClaim.forEach(function (r, n) { if (r)
+            nickMap.set(n, r); });
     }
     function receive(owner, payload, senderPid, gen, roomSeq) {
         stat.received++;
         var s = sess();
+        /* Practice and replays show no teammate: what was shown before goes at once */
+        if ((s === 'practice' || s === 'replay') && rem.size)
+            clearRemote();
         if (!showOthers() || s === 'practice' || s === 'replay' || !owner || !(senderPid > 0)) {
             stat.dropped++;
             return false;
@@ -650,7 +799,7 @@
         if (d.stop) {
             if (st) {
                 rem.delete(senderPid);
-                resolveNicks(st, now);
+                rebuildNicks();
             }
             setActive();
             return true;
@@ -697,8 +846,10 @@
         st.mask = d.mask;
         st.owner = owner;
         st.ownerId = owner.id;
-        if (maskChanged || now - st.nickAt >= NICK_MS)
+        if (maskChanged || now - st.nickAt >= NICK_MS) {
             resolveNicks(st, now);
+            rebuildNicks();
+        }
         setActive();
         return true;
     }
@@ -727,32 +878,36 @@
         st.wasBeat = bt > 0.6;
         st.beat = bt;
     }
-    /* every TICK_MS while something is active: a new relay connection or room clears the teammates, a
-     * faded one goes, the nicks follow the multibox players */
+    /* every TICK_MS while something is active: a new relay connection or room, Practice or a replay clears the
+     * teammates, a faded one or one that left the relay list goes, the nicks follow the multibox players and the
+     * cells in view */
     function tick() {
         var now = clock();
         if (rem.size) {
+            var s = sess();
+            if (s === 'practice' || s === 'replay') {
+                clearRemote();
+                return;
+            }
             var sc = relayScope();
             if (sc !== scopeKey) {
                 scopeKey = sc;
                 clearRemote();
                 return;
             }
+            var a = app();
             var gone = null;
             rem.forEach(function (st, pid) {
-                if (now - st.lastAt > STALE_MS + FADE_MS)
+                var left = !!(a && typeof a.checkPlayerID === 'function' && a.checkPlayerID(st.ownerId) === null);
+                if (left || now - st.lastAt > STALE_MS + FADE_MS)
                     (gone || (gone = [])).push(pid);
                 else if (now - st.nickAt >= NICK_MS)
                     resolveNicks(st, now);
             });
-            if (gone) {
+            if (gone)
                 for (var i = 0; i < gone.length; i++)
                     rem.delete(gone[i]);
-                nickMap.clear();
-                rem.forEach(function (r) { for (var k = 0; k < r.nicks.length; k++)
-                    if (!nickMap.has(r.nicks[k]))
-                        nickMap.set(r.nicks[k], r); });
-            }
+            rebuildNicks();
         }
         setActive();
     }
@@ -868,17 +1023,27 @@
             look.pt = 0;
     }
     function draw(dr) {
-        if (!api.active || drawErr >= 3)
+        if (!api.active)
             return;
+        var P = dr._lmPixi;
+        var gpu = !!(P && P['rings'] && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
+        /* stopped after 3 failed frames: drawn again on another renderer (a backend switch, a restored context) */
+        if (drawErr >= 3) {
+            if (P === drawErrKey && gpu === drawErrGpu)
+                return;
+            drawErr = 0;
+        }
         var t0 = clock();
         try {
-            if (sess() === 'replay')
+            var sNow = sess();
+            if (sNow === 'replay')
                 return;
+            /* Practice shows our own effect only: a teammate's shown before goes at once */
+            if (sNow === 'practice' && rem.size)
+                clearRemote();
             var scale = +dr.scale, W = +dr.canvasWidth, H = +dr.canvasHeight;
             if (!(scale > 0) || !(W > 0) || !(H > 0))
                 return;
-            var P = dr._lmPixi;
-            var gpu = !!(P && P['rings'] && typeof dr._lmPixiActive === 'function' && dr._lmPixiActive());
             var budget = gpu ? GPU_BUDGET : CANVAS_BUDGET;
             var hw = W / scale / 2, hh = H / scale / 2;
             view[0] = dr.camX - hw;
@@ -930,11 +1095,16 @@
                 rem.forEach(flushOne);
                 frameDr = null;
             }
+            drawErr = 0;
         }
         catch (e) {
-            /* a broken frame of ours never breaks the game's: after 3 the effect stops drawing */
-            if (++drawErr === 3)
+            /* a broken frame of ours never breaks the game's: after 3 in a row the effect stops drawing on this
+             * renderer (stats().drawStopped) */
+            if (++drawErr === 3) {
+                drawErrKey = P;
+                drawErrGpu = gpu;
                 console.warn('[LM Music FX] drawing stopped:', e);
+            }
         }
         finally {
             drawT[drawN++ & 511] = clock() - t0;
@@ -1052,7 +1222,7 @@
             state: A.state, track: A.track ? A.track.slug : '', ownPoints: stat.ownPoints, remotePoints: stat.remotePoints, remotes: rem.size,
             frames: stat.frames, reads: stat.reads, received: stat.received, dropped: stat.dropped, sent: tx.sent, last: tx.last,
             drawMs: { n: n, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: n ? +arr[n - 1].toFixed(4) : 0 },
-            level: own.energy, decoders: A.el ? 1 : 0
+            level: own.energy, decoders: A.el ? 1 : 0, drawStopped: drawErr >= 3
         };
     };
     api._pure = { bandEdges: bandEdges, readLevels: readLevels, quant: quant, encode: encode, decode: decode, fadeOf: fadeOf, detailOf: detailOf, pointsOf: pointsOf, trackOf: trackOf };

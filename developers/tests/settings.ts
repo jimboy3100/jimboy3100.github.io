@@ -2957,27 +2957,46 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const mfxKeys = Object.keys(D).filter((k) => /^musicFx/.test(k)).sort();
     check('mfx: its settings, off by default (radio off, teammates shown)', J(mfxKeys) === J(['musicFx', 'musicFxColor', 'musicFxIntensity', 'musicFxMuted', 'musicFxShowOthers', 'musicFxStyle', 'musicFxVolume']) &&
         rd(D, 'musicFx') === false && rd(D, 'musicFxShowOthers') === true && V('musicFxStyle', 'evil') === undefined && V('musicFxIntensity', 9) === 1, J(mfxKeys));
-    /* a promise that settles at once, so the fetch / play chains run inside this synchronous test */
-    type SyncP = { st: 'ok' | 'err'; v: unknown; then(f?: (v: unknown) => unknown, r?: (e: unknown) => unknown): SyncP; catch(r: (e: unknown) => unknown): SyncP };
+    /* a promise that settles at once, so the fetch / play chains run inside this synchronous test; 'pend' (#243
+     * MFX-R11): one the test settles later (sp.settle), its callbacks run then, in order */
+    type SyncP = { st: 'ok' | 'err' | 'pend'; v: unknown; subs: Array<() => void>; then(f?: (v: unknown) => unknown, r?: (e: unknown) => unknown): SyncP; catch(r: (e: unknown) => unknown): SyncP };
+    const isSP = (v: unknown): v is SyncP => !!v && typeof (v as SyncP).then === 'function' && 'st' in (v as object);
     const SP = {
-        resolve(v?: unknown): SyncP { return v && typeof (v as SyncP).then === 'function' && 'st' in (v as object) ? v as SyncP : mk('ok', v); },
-        reject(e: unknown): SyncP { return mk('err', e); }
+        resolve(v?: unknown): SyncP { return isSP(v) ? v : mk('ok', v); },
+        reject(e: unknown): SyncP { return mk('err', e); },
+        pending(): SyncP { return mk('pend', undefined); },
+        settle(p: SyncP, st: 'ok' | 'err', v: unknown): void {
+            if (p.st !== 'pend') return;
+            if (isSP(v)) { v.then((x) => { SP.settle(p, 'ok', x); }, (e) => { SP.settle(p, 'err', e); }); return; }
+            p.st = st;
+            p.v = v;
+            for (const fn of p.subs.splice(0)) fn();
+        }
     };
-    function mk(st: 'ok' | 'err', v: unknown): SyncP {
+    function mk(st: 'ok' | 'err' | 'pend', v: unknown): SyncP {
         const p: SyncP = {
-            st, v,
+            st, v, subs: [],
             then(f, r) {
-                try {
-                    if (p.st === 'ok') return f ? SP.resolve(f(p.v)) : p;
-                    return r ? SP.resolve(r(p.v)) : p;
-                } catch (e) { return SP.reject(e); }
+                const child = mk('pend', undefined);
+                const run = (): void => {
+                    try {
+                        if (p.st === 'ok') SP.settle(child, 'ok', f ? f(p.v) : p.v);
+                        else if (r) SP.settle(child, 'ok', r(p.v));
+                        else SP.settle(child, 'err', p.v);
+                    } catch (e) { SP.settle(child, 'err', e); }
+                };
+                if (p.st === 'pend') p.subs.push(run); else run();
+                return child;
             },
             catch(r) { return p.then(undefined, r); }
         };
         return p;
     }
     let clock = 5000, tid = 0, fetches = 0, sources = 0, audios = 0, infos: string[] = [];
-    let fetchMode: 'ok' | 'fail' | 'hostile' = 'ok', playMode: 'ok' | 'blocked' = 'ok', binLevel = 200, curSess = 'live';
+    let fetchMode: 'ok' | 'fail' | 'hostile' | 'defer' = 'ok', playMode: 'ok' | 'blocked' | 'pend' = 'ok', binLevel = 200, curSess = 'live';
+    /* 'defer': the station requests the test answers later, in its own order */
+    const deferredFetches: SyncP[] = [];
+    let visListeners = 0;
     const timers: Array<{ id: number; at: number; fn: () => void; every: number }> = [];
     const sent: Array<{ at: number; payload: string }> = [];
     const np = (slug: string) => ({
@@ -2986,7 +3005,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             streamUrl: 'https://radio.enzonic.com/audio/' + slug + '.m4a', permission: "Played with the artist's permission",
             sources: [{ type: 'audio/mp4', url: 'https://radio.enzonic.com/audio/' + slug + '.m4a?v=2' }] }
     });
-    type FakeEl = { src: string; paused: boolean; readyState: number; t0: number; readonly currentTime: number; crossOrigin: string; preload: string; plays: number; pause(): void; load(): void; removeAttribute(k: string): void; addEventListener(): void; canPlayType(): string; play(): unknown };
+    type FakeEl = { src: string; paused: boolean; readyState: number; t0: number; frozen: number; readonly currentTime: number; crossOrigin: string; preload: string; plays: number; ls: Record<string, () => void>; pause(): void; load(): void; removeAttribute(k: string): void; addEventListener(k: string, fn: () => void): void; canPlayType(): string; play(): unknown };
     const els: FakeEl[] = [];
     const ctxA: { state: string; destination: object; createAnalyser(): object; createGain(): object; createMediaElementSource(): object } = {
         state: 'running', destination: {},
@@ -3000,8 +3019,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         createMediaElementSource() { sources++; return { connect() { }, disconnect() { } }; }
     };
     const graphMap = new Map<unknown, Record<string, unknown>>();
-    const owner7 = { id: 7, nick: 'Mate' };
+    const owner7 = { id: 7, nick: 'Mate', mass: 100, alive: true };
+    const team: Array<{ id: number; nick: string; mass: number; alive: boolean }> = [owner7, { id: 9, nick: 'Nine', mass: 100, alive: true }];
     const app = {
+        teamPlayers: team,
+        checkPlayerID: (id: number) => { const i = team.findIndex((t) => t.id === id); return i >= 0 ? i : null; },
         _lmCanUseSpecialEffect: (id: string) => id === 'MusicFX',
         _lmEnsureAudioCtx: () => ctxA,
         /* as app-audio.js's: one source node per element, made once */
@@ -3011,9 +3033,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             return e;
         },
         sendAgileCommand(c: number, p: string) { if (c !== 17) return false; sent.push({ at: clock, payload: p }); return true; },
-        _lmTeamUnits: [{ _lmTeamOwner: 7, _lmTeamSlot: 2, nick: 'MateTwo' }, { _lmTeamOwner: 9, _lmTeamSlot: 2, nick: 'Other' }]
+        _lmTeamUnits: [{ _lmTeamOwner: 7, _lmTeamSlot: 2, nick: 'MateTwo', mass: 100 }, { _lmTeamOwner: 9, _lmTeamSlot: 2, nick: 'Other', mass: 100 }] as Array<{ _lmTeamOwner: number; _lmTeamSlot: number; nick: string; mass: number }>
     };
     const relay = { mode: 'agile', roomRev: 1, agileGen: 1 };
+    /* our own multibox players (lmMbUnits): none until the nick checks */
+    const mbUnits: Array<{ nick: string }> = [];
     const ownCell = { x: 0, y: 0, size: 100 };
     const LMf = { play: true, playerCells: [ownCell], _connectSeq: 1, cells: [] as Array<Record<string, unknown>> };
     const settingsCbs: Array<(d: { key: string }) => void> = [];
@@ -3027,36 +3051,51 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         fetch: (url: string) => {
             fetches++;
             if (url !== 'https://radio.enzonic.com/api/now-playing' || fetchMode === 'fail') return SP.reject(new Error('offline'));
+            if (fetchMode === 'defer') { const d = SP.pending(); deferredFetches.push(d); return d; }
             const body = fetchMode === 'hostile' ? { serverTime: clock, now: { slug: 'x', streamUrl: 'https://evil.example/a.m4a', sources: [{ url: 'http://radio.enzonic.com/audio/a.m4a' }] } } : np('track' + fetches);
             return SP.resolve({ ok: true, json: () => SP.resolve(body) });
         },
         Audio: function () {
             audios++;
             const el: FakeEl = {
-                src: '', paused: true, readyState: 0, t0: 0, crossOrigin: '', preload: '', plays: 0,
-                get currentTime() { return el.paused ? 0 : (clock - el.t0) / 1000; },
-                pause() { el.paused = true; }, load() { }, removeAttribute(k: string) { if (k === 'src') el.src = ''; }, addEventListener() { }, canPlayType: () => 'probably',
-                play() { el.plays++; if (playMode === 'blocked') return SP.reject({ name: 'NotAllowedError' }); el.paused = false; el.readyState = 4; el.t0 = clock; return SP.resolve(); }
+                src: '', paused: true, readyState: 0, t0: 0, frozen: -1, crossOrigin: '', preload: '', plays: 0, ls: {},
+                get currentTime() { return el.frozen >= 0 ? el.frozen : el.paused ? 0 : (clock - el.t0) / 1000; },
+                pause() { el.paused = true; }, load() { }, removeAttribute(k: string) { if (k === 'src') el.src = ''; },
+                addEventListener(k: string, fn: () => void) { el.ls[k] = fn; }, canPlayType: () => 'probably',
+                play() {
+                    el.plays++;
+                    if (playMode === 'blocked') return SP.reject({ name: 'NotAllowedError' });
+                    if (playMode === 'pend') return SP.pending();
+                    el.paused = false; el.readyState = 4; el.t0 = clock; return SP.resolve();
+                }
             };
             els.push(el);
             return el;
         },
+        /* the page's visibility listener is counted (MFX-R10); the panel is not mounted */
+        document: {
+            hidden: false, head: { appendChild() { } }, getElementById: () => null,
+            createElement: () => ({ canPlayType: () => 'probably' }),
+            addEventListener: (k: string) => { if (k === 'visibilitychange') visListeners++; },
+            removeEventListener: (k: string) => { if (k === 'visibilitychange') visListeners--; }
+        },
+        ogarcopythelb: { nick: 'Me', color: '#123456' },
         toastr: { info: (m: string) => { infos.push(m); }, warning: () => { } },
         LM: { utils: { escapeHtml: (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') } },
         lmT: (k: string) => k,
         lmSessionType: () => curSess,
         defaultmapsettings: Object.assign({}, S0),
         application: app, legendmod: LMf, ogarioWS: { getRelayState: () => relay },
-        lmMbUnits: (out: unknown[]) => { out.length = 0; return out; },
+        lmMbUnits: (out: unknown[]) => { out.length = 0; for (const u of mbUnits) out.push(u); return out; },
         LMEvents: { on: (n: string, fn: (d: { key: string }) => void) => { if (n === 'settingsChange') settingsCbs.push(fn); } }
     };
     g['window'] = g;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
     type MfxApi = {
         active: boolean; draw(dr: unknown): void; receive(o: unknown, p: string, pid: number, gen: number, seq: number): boolean; start(): boolean; stop(): void; state(): string;
-        stats(): { ownPoints: number; remotePoints: number; remotes: number; decoders: number; drawMs: { n: number } };
+        stats(): { ownPoints: number; remotePoints: number; remotes: number; decoders: number; drawMs: { n: number }; drawStopped?: boolean };
         _pure: { encode(m: number, s: string, c: string, i: number, q: number, f: Uint8Array): string | null; decode(p: unknown): { stop: boolean; mask: number; style: string; color: string; frames: number[] } | null; trackOf(j: unknown): { url: string; channel: string; artist: string } | null; fadeOf(a: number): number; pointsOf(s: string, d: number): number };
-        _test: { remote(pid: number): { lv: number[]; fade: number; nicks: string[]; style: string; color: string } | null; interp(pid: number, now: number): void; tick(): void; pool(): number; timers(): { tick: boolean; sampler: boolean; retry: boolean; next: boolean } };
+        _test: { remote(pid: number): { lv: number[]; fade: number; nicks: string[]; style: string; color: string } | null; interp(pid: number, now: number): void; tick(): void; pool(): number; timers(): { tick: boolean; sampler: boolean; retry: boolean; next: boolean; listening: boolean } };
     };
     const M = g['LMMusicFx'] as MfxApi;
     const S = g['defaultmapsettings'] as Record<string, unknown>;
@@ -3146,6 +3185,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     M.draw(dr);
     curSess = 'live';
     check('mfx: a replay draws none of it', batches.length === 0);
+    /* #243 MFX-R12: 3 failed frames in a row stop the drawing on that renderer only (reported); a restored or switched
+     * renderer draws again, without a retry on every frame of the broken one */
+    const okBatch = dr.drawPixiRingsBatch;
+    let throws = 0;
+    dr.drawPixiRingsBatch = () => { throws++; throw new Error('context lost'); };
+    const warnOrig = console.warn;
+    console.warn = () => { };
+    for (let i = 0; i < 5; i++) { clock += 16; M.draw(dr); }
+    console.warn = warnOrig;
+    const stoppedAt3 = throws === 3 && M.stats().drawStopped === true;
+    dr.drawPixiRingsBatch = okBatch;
+    batches.length = 0;
+    clock += 16;
+    M.draw(dr);
+    const staysStopped = batches.length === 0;
+    dr._lmPixi = { rings: {} };
+    clock += 16;
+    M.draw(dr);
+    check('mfx: 3 failed frames stop its drawing on that renderer (reported); a restored renderer draws it again (MFX-R12)',
+        stoppedAt3 && staysStopped && batches.length === 1 && M.stats().drawStopped === false, J({ throws, staysStopped, b: batches.length }));
 
     /* stop, start again: still one element, one source node; the radio's state all gone */
     M.stop();
@@ -3157,24 +3216,99 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     binLevel = 0;
     run(7000);
     binLevel = 200;
-    check('mfx: 6 s of silence from a playing element in a running context stop the radio and say so', M.state() === 'nocors' && el0!.paused && !M._test.timers().sampler && timers.length === 0, M.state());
+    /* #243 MFX-R10: every terminal end (no analysis, an error, a refused play, stop) also removes the visibility listener */
+    const noListener = (): boolean => !M._test.timers().listening && visListeners === 0;
+    check('mfx: 6 s of silence from a playing element in a running context stop the radio and say so (no visibility listener left)', M.state() === 'nocors' && el0!.paused && !M._test.timers().sampler && timers.length === 0 && noListener(), J({ st: M.state(), visListeners }));
     /* a refused autoplay waits for Play, no retry */
     playMode = 'blocked';
     M.start();
     playMode = 'ok';
-    check('mfx: a refused play waits for Play (no retry timer, no samples)', M.state() === 'blocked' && !M._test.timers().retry && !M._test.timers().sampler);
+    check('mfx: a refused play waits for Play (no retry timer, no samples, no visibility listener)', M.state() === 'blocked' && !M._test.timers().retry && !M._test.timers().sampler && noListener(), J({ visListeners }));
     /* a failing station: retries with growing gaps, then gives up with nothing left running */
     fetchMode = 'fail';
     const f0 = fetches;
     M.start();
     const retrying = M.state() === 'retry' && M._test.timers().retry;
     run(200000);
-    check('mfx: a failing station retries 6 times (2 s .. 60 s apart), then stops with no timer left', retrying && fetches - f0 === 7 && M.state() === 'error' && timers.length === 0, J({ n: fetches - f0, st: M.state() }));
+    check('mfx: a failing station retries 6 times (2 s .. 60 s apart), then stops with no timer or visibility listener left', retrying && fetches - f0 === 7 && M.state() === 'error' && timers.length === 0 && noListener(), J({ n: fetches - f0, st: M.state(), visListeners }));
     fetchMode = 'hostile';
     M.start();
     run(200000);
-    check('mfx: a station answer without a playable address never plays (retries end in error)', M.state() === 'error' && els[0]!.paused && timers.length === 0);
+    check('mfx: a station answer without a playable address never plays (retries end in error)', M.state() === 'error' && els[0]!.paused && timers.length === 0 && noListener());
     fetchMode = 'ok';
+    M.stop();
+    const lsSeen: number[] = [];
+    for (let i = 0; i < 3; i++) { M.start(); lsSeen.push(visListeners); M.stop(); lsSeen.push(visListeners); }
+    check('mfx: repeated start / stop keep one visibility listener while it plays and none after (MFX-R10)', J(lsSeen) === J([1, 0, 1, 0, 1, 0]) && noListener(), J(lsSeen));
+
+    /* #243 MFX-R11: the track's steps with promises the test settles itself, in the order a slow network gives */
+    const elR = els[0]!;
+    M.start();
+    const playsA = elR.plays, fxA = fetches;
+    fetchMode = 'defer';
+    elR.ls['ended']!();
+    const askedNext = fetches === fxA + 1 && deferredFetches.length === 1;
+    elR.ls['error']!();
+    const failedMeanwhile = M.state() === 'retry';
+    SP.settle(deferredFetches.shift()!, 'ok', { ok: true, json: () => SP.resolve(np('late')) });
+    const lateIgnored = M.state() === 'retry' && elR.plays === playsA;
+    fetchMode = 'ok';
+    run(2100);
+    check('mfx: a track request that answers after the playing track failed changes nothing; the retry asks once and plays (MFX-R11)',
+        askedNext && failedMeanwhile && lateIgnored && M.state() === 'playing' && fetches === fxA + 2 && elR.plays === playsA + 1, J({ askedNext, failedMeanwhile, lateIgnored, st: M.state(), n: fetches - fxA }));
+    /* a track whose media never starts counts as a failure; the old play's late refusal (its source replaced) changes nothing */
+    M.stop();
+    const pendPlays: SyncP[] = [];
+    const realPlay = elR.play;
+    elR.play = () => { if (playMode !== 'pend') return realPlay(); elR.plays++; const d = SP.pending(); pendPlays.push(d); return d; };
+    playMode = 'pend';
+    M.start();
+    const loadingNow = M.state() === 'loading';
+    run(14900);
+    const stillLoading = M.state() === 'loading';
+    run(200);
+    const loadFailed = M.state() === 'retry';
+    playMode = 'ok';
+    run(2100);
+    const playingAgain = M.state() === 'playing';
+    SP.settle(pendPlays[0]!, 'err', { name: 'AbortError' });
+    check('mfx: a track that does not start in 15 s is retried; the replaced play\'s late refusal changes nothing (MFX-R11)',
+        loadingNow && stillLoading && loadFailed && playingAgain && M.state() === 'playing' && !M._test.timers().retry, J({ loadingNow, stillLoading, loadFailed, playingAgain, st: M.state() }));
+    elR.play = realPlay;
+    /* playback that stops moving for 20 s is a failure of the track, not silence */
+    elR.frozen = elR.currentTime;
+    run(19000);
+    const notYet = M.state() === 'playing';
+    run(1500);
+    const stallFailed = M.state() === 'retry';
+    elR.frozen = -1;
+    for (let k = 0; k < 700 && M.state() === 'retry'; k++) run(100);
+    check('mfx: playback stalled for 20 s is retried, then plays on (MFX-R11)', notYet && stallFailed && M.state() === 'playing', J({ notYet, stallFailed, st: M.state() }));
+    /* playback that breaks right after every start ends after the 6 retries (the count is not reset by a start alone) */
+    M.stop();
+    M.start();
+    let errorsFired = 0;
+    for (let i = 0; i < 12 && M.state() === 'playing'; i++) {
+        elR.ls['error']!();
+        errorsFired++;
+        /* until the retry plays again (at most 100 ms of playback each time) */
+        for (let k = 0; k < 700 && M.state() !== 'playing' && M.state() !== 'error'; k++) run(100);
+    }
+    check('mfx: playback that fails right after each start stops after 6 retries, nothing left running (MFX-R11)', M.state() === 'error' && errorsFired === 7 && timers.length === 0 && noListener(), J({ st: M.state(), errorsFired, timers: timers.length }));
+    /* stop while the station request is out: its answer plays nothing */
+    fetchMode = 'defer';
+    M.start();
+    const fxB = fetches, playsB = elR.plays;
+    M.stop();
+    SP.settle(deferredFetches.shift()!, 'ok', { ok: true, json: () => SP.resolve(np('afterstop')) });
+    fetchMode = 'ok';
+    check('mfx: a stop during the station request: its late answer plays nothing and starts nothing (MFX-R11)', M.state() === 'off' && elR.plays === playsB && fetches === fxB && timers.length === 0 && noListener());
+    /* a full track rollover: the next track plays on from the station, its credit shown */
+    M.start();
+    const infosC = infos.length, fxC = fetches;
+    elR.ls['ended']!();
+    check('mfx: at the end of a track the next one is asked once and plays, with its credit (MFX-R11 rollover)', M.state() === 'playing' && fetches === fxC + 1 && infos.length === infosC + 1 &&
+        elR.src.indexOf('track' + fetches + '.m4a') >= 0 && M._test.timers().sampler, J({ st: M.state(), src: elR.src }));
     M.stop();
 
     /* teammates: validated, interpolated, faded, capped, cleared */
@@ -3193,12 +3327,116 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('mfx: the two samples of a packet are shown one after the other (interpolated, 125 ms each)', lvA === 1 && lvB === 0, J({ lvA, lvB }));
     check('mfx: invalid, too fast, Practice and Replay packets are dropped', M.receive(owner7, pkt.slice(1), 502, 1, 1) === false && M.receive(owner7, pkt, 501, 1, 1) === false &&
         ((curSess = 'practice'), M.receive(owner7, pkt, 503, 1, 1)) === false && ((curSess = 'replay'), M.receive(owner7, pkt, 503, 1, 1)) === false && ((curSess = 'live'), M._test.remote(503)) === null);
+    /* #243 MFX-R09: entering Practice ends a teammate's effect already shown (the next frame, tick or packet), and
+     * leaving it brings nothing back */
+    LMf.cells = [{ x: 300, y: 0, size: 80, targetNick: 'Mate' }];
+    clock += 50;
+    const backLive = M.receive(owner7, pkt, 501, 1, 1);
+    curSess = 'practice';
+    batches.length = 0;
+    clock += 16;
+    M.draw(dr);
+    const pracFrame = M._test.remote(501) === null && batches.length === 0;
+    curSess = 'live';
+    M.receive(owner7, pkt, 501, 1, 1);
+    curSess = 'practice';
+    run(300);
+    const pracTick = M._test.remote(501) === null;
+    curSess = 'live';
+    batches.length = 0;
+    run(300);
+    clock += 16;
+    M.draw(dr);
+    check('mfx: entering Practice clears a teammate\'s effect shown before at once (frame or tick); leaving shows nothing old (MFX-R09)',
+        backLive && pracFrame && pracTick && M._test.remote(501) === null && batches.length === 0, J({ backLive, pracFrame, pracTick, b: batches.length }));
+    clock += 50;
+    M.receive(owner7, pkt, 501, 1, 1);
     /* drawn on the teammate's visible cell, not on a food, virus or own cell of that nick */
     LMf.cells = [{ x: 300, y: 0, size: 80, targetNick: 'Mate' }, { x: 0, y: 200, size: 80, targetNick: 'Mate', isVirus: true }, { x: 0, y: 0, size: 80, targetNick: 'Mate', isPlayerCell: true }];
     batches.length = 0;
     clock += 16;
     M.draw(dr);
     check('mfx: a teammate\'s effect is drawn on its visible cell only', M.stats().remotePoints > 0 && M.stats().remotePoints <= 2 && batches.length === 1, J(M.stats()));
+
+    /* #243 MFX-R07 / R08: which cells a sender's effect goes on. The points drawn for the teammates (Music FX itself is
+     * off here, so every batch is a teammate's) after a tick has matched the nicks to the cells in view. */
+    const shown = (cells: Array<Record<string, unknown>>): number => {
+        LMf.cells = cells;
+        M._test.tick();
+        batches.length = 0;
+        clock += 16;
+        M.draw(dr);
+        return batches.reduce((a, b) => a + b, 0);
+    };
+    const cellOf = (nick: string, size = 80, x = 300): Record<string, unknown> => ({ x, y: 0, size, targetNick: nick });
+    const owner8 = { id: 8, nick: 'Eight', mass: 100, alive: true };
+    team.push(owner8);
+    const u8two = { _lmTeamOwner: 8, _lmTeamSlot: 2, nick: 'EightTwo', mass: 100 }, u8six = { _lmTeamOwner: 8, _lmTeamSlot: 6, nick: 'EightSix', mass: 100 };
+    app._lmTeamUnits.push(u8two, u8six);
+    clock += 50;
+    M.receive(owner8, P.encode(2, 'spectrum', 'ffffff', 1, 1, f2)!, 701, 1, 1);
+    const onlyP2 = J(M._test.remote(701)!.nicks) === J(['EightTwo']) && shown([cellOf('Eight')]) === 0 && shown([cellOf('EightTwo')]) > 0;
+    clock += 50;
+    M.receive(owner8, P.encode(32, 'spectrum', 'ffffff', 1, 1, f2)!, 701, 1, 1);
+    const onlyP6 = J(M._test.remote(701)!.nicks) === J(['EightSix']) && shown([cellOf('EightTwo')]) === 0 && shown([cellOf('EightSix')]) > 0;
+    check('mfx: the slot mask alone names the players: P2 only or P6 only never shows the sender\'s main nick (MFX-R08)', onlyP2 && onlyP6, J({ onlyP2, onlyP6, nicks: M._test.remote(701) && M._test.remote(701)!.nicks }));
+    app._lmTeamUnits.splice(app._lmTeamUnits.indexOf(u8six), 1);
+    clock += 1001;
+    M.receive(owner8, P.encode(32, 'spectrum', 'ffffff', 1, 1, f2)!, 701, 1, 1);
+    const unitGone = J(M._test.remote(701)!.nicks) === J([]) && shown([cellOf('EightSix')]) === 0;
+    /* P2 controlled while P1 lives: P1 comes as a slot 1 record, P2 has none (its position is the main one) */
+    const u8one = { _lmTeamOwner: 8, _lmTeamSlot: 1, nick: 'Eight', mass: 100 };
+    app._lmTeamUnits.splice(app._lmTeamUnits.indexOf(u8two), 1);
+    app._lmTeamUnits.push(u8one);
+    clock += 50;
+    M.receive(owner8, P.encode(3, 'spectrum', 'ffffff', 1, 1, f2)!, 701, 1, 1);
+    const ctlP2 = J(M._test.remote(701)!.nicks) === J(['Eight']) && shown([cellOf('EightCtl')]) === 0 && shown([cellOf('Eight')]) > 0;
+    check('mfx: a removed multibox player loses the effect; a controlled P2 with no record of its own gets none rather than a guess (MFX-R08)', unitGone && ctlP2, J({ unitGone, ctlP2, nicks: M._test.remote(701)!.nicks }));
+    clock += 50;
+    M.receive(owner8, '100', 701, 1, 1);
+    app._lmTeamUnits.splice(app._lmTeamUnits.indexOf(u8one), 1);
+    team.splice(team.indexOf(owner8), 1);
+    /* the same nick for two senders, or for another living teammate: neither is drawn on it */
+    clock += 50;
+    M.receive(owner7, pkt, 501, 1, 1);
+    const owner10 = { id: 10, nick: 'Mate', mass: 100, alive: true };
+    team.push(owner10);
+    M.receive(owner10, P.encode(1, 'spectrum', 'ffffff', 1, 1, f2)!, 901, 1, 1);
+    const twoSenders = shown([cellOf('Mate')]) === 0;
+    M.receive(owner10, '100', 901, 1, 1);
+    const mateAlive = shown([cellOf('Mate')]) === 0;
+    owner10.alive = false;
+    const mateDead = shown([cellOf('Mate')]) > 0;
+    team.splice(team.indexOf(owner10), 1);
+    check('mfx: a nick of two senders, or of another living teammate, gets no effect; the sender\'s alone again it does (MFX-R07)', twoSenders && mateAlive && mateDead, J({ twoSenders, mateAlive, mateDead }));
+    /* our own players' nicks */
+    const me = g['ogarcopythelb'] as { nick: string };
+    me.nick = 'Mate';
+    const ownP1 = shown([cellOf('Mate')]) === 0;
+    me.nick = 'Me';
+    mbUnits.push({ nick: 'Mate' });
+    const ownUnit = shown([cellOf('Mate')]) === 0;
+    mbUnits.length = 0;
+    /* an unrelated player of the same nick in view: more mass of that nick than the sender reports */
+    const stranger = shown([cellOf('Mate'), cellOf('Mate', 150, 500)]) === 0;
+    const alone = shown([cellOf('Mate')]) > 0;
+    check('mfx: our own players\' nicks and a nick with more mass in view than the sender reports (another player of that name) get no effect (MFX-R07)', ownP1 && ownUnit && stranger && alone, J({ ownP1, ownUnit, stranger, alone }));
+    /* an unnamed player and a nick change */
+    owner7.nick = '';
+    clock += 1001;
+    M.receive(owner7, pkt, 501, 1, 1);
+    const unnamed = J(M._test.remote(501)!.nicks) === J(['MateTwo']) && shown([cellOf('')]) === 0;
+    owner7.nick = 'Mate2';
+    clock += 1001;
+    M.receive(owner7, pkt, 501, 1, 1);
+    const renamed = shown([cellOf('Mate2')]) > 0 && shown([cellOf('Mate')]) === 0;
+    owner7.nick = 'Mate';
+    clock += 1001;
+    M.receive(owner7, pkt, 501, 1, 1);
+    check('mfx: an unnamed player gets no effect; a nick change moves it to the new nick (MFX-R07)', unnamed && renamed && shown([cellOf('Mate')]) > 0, J({ unnamed, renamed }));
+    LMf.cells = [{ x: 300, y: 0, size: 80, targetNick: 'Mate' }];
+    clock += 50;
+    M.receive(owner7, pkt, 501, 1, 1);
     M._test.interp(501, clock + 1300);
     const half = M._test.remote(501)!.fade;
     run(2000);
@@ -3216,6 +3454,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     settingsCbs.forEach((fn) => fn({ key: 'musicFxShowOthers' }));
     check('mfx: "Show teammates\' Music FX" off drops them all and refuses new ones; nothing left running', M.stats().remotes === 0 && M.receive(owner7, pkt, 611, 1, 1) === false && (run(300), idle()));
     S['musicFxShowOthers'] = true;
+    /* #243 MFX-R07: a sender that left the relay list goes at the next tick (not 1.6 s later) */
+    clock += 50;
+    const got612 = M.receive(owner7, pkt, 612, 1, 1);
+    const at7 = team.indexOf(owner7);
+    team.splice(at7, 1);
+    run(300);
+    const left612 = M._test.remote(612) === null;
+    team.splice(at7, 0, owner7);
+    check('mfx: a sender that left the relay list is dropped at the next tick (MFX-R07)', got612 && left612 && (run(300), idle()), J({ got612, left612 }));
 }
 
 // ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
