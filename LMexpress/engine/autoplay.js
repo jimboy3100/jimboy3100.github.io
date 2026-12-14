@@ -16,7 +16,9 @@ window.targetFood = null;
  * the scratch below is shared, filled again at each decision (they never overlap: one thread).
  * #249 (owner): one global switch. On, every playing player is driven, the main player and each
  * unit, whichever one you control (window.multiboxPlayerEnabled: changing it never stops autoplay);
- * off stops all of them and the cursor steers the one you control again. */
+ * off stops all of them and the cursor steers the one you control again. AP249-F01: the unit you control
+ * is driven only where automation is allowed (_apPartyPlace: Practice, Expanding Land); on any other
+ * server you steer it, as before #249. */
 var _apU = null;
 /** @returns {LmApState} */
 function _apNewState() {
@@ -250,14 +252,21 @@ function _apSort(c) { (c.isFood ? _apUFood : _apUCells).push(c); }
  * @param {Spect} u @returns {boolean} */
 function lmApUnitTick(u) {
     /* #249 (owner): one global switch; on, every playing unit is driven whichever one you control (a
-     * change of control alone never stops it); off (J, the phone's AI or Pause button) stops all */
+     * change of control alone never stops it, where allowed: below); off (J, the phone's AI or Pause button) stops all */
     if (!_apOn || !_apUnitOk(u))
+        return false;
+    /* #249 AP249-F01: driving the unit you control is the #249 expansion, allowed only where automation is
+     * (_apPartyPlace: a Practice run, the owner's Expanding Land servers); elsewhere the rule before #249
+     * holds: you steer the one you control, autoplay drives the others */
+    if (window.multiboxPlayerEnabled === u.number && !_apPartyPlace(window.legendmod))
         return false;
     if (typeof lmObsOfSource !== 'function')
         return false;
     var st = u._lmAp || (u._lmAp = _apNewState());
     var w = u._lmWorldAt || 0;
-    if (!w || w === st.worldAt)
+    /* AP249-F02: one decision per world update of this socket, life and Autoplay epoch: a new socket,
+     * life or switch-on with the same timestamp decides at once (and starts its state clean) */
+    if (!w || (w === st.worldAt && st.gen === u.connectionGeneration && st.life === u._lmLife && st.epoch === _apEpoch))
         return true;
     st.worldAt = w;
     _apUFood.length = _apUCells.length = 0;
@@ -280,6 +289,14 @@ function lmApUnitTick(u) {
  * @param {Spect} u @returns {boolean} */
 function _apUnitOk(u) {
     if (u.player !== true || u.active !== true || u.isFreeSpectate === true)
+        return false;
+    /* AP249-F02: the ownership boundary of every unit decision (not only Party's): a current unit of the
+     * Multibox registry, not removed or closed, its socket open, with its own cells */
+    if (u._lmRemoved || u.closedByUser || (typeof u.isSocketOpen === 'function' && !u.isSocketOpen()))
+        return false;
+    if (typeof lmMbUnitValid === 'function' && !lmMbUnitValid(u))
+        return false;
+    if (typeof u.getOwnPlayerCells !== 'function')
         return false;
     if (typeof u.transformReady === 'function' && !u.transformReady())
         return false;
@@ -983,9 +1000,8 @@ function _apPartyTeam(u) {
     if (sps) {
         for (var i = 0; i < sps.length; i++) {
             var s = sps[i];
-            if (s && s.number > 1 && _apUnitOk(s) && _apPartyUnitPlace(LM, s.socket) && !s._lmRemoved && !s.closedByUser &&
-                (typeof s.isSocketOpen !== 'function' || s.isSocketOpen()) &&
-                (typeof lmMbUnitValid !== 'function' || lmMbUnitValid(s)) && typeof s.getOwnPlayerCells === 'function') {
+            /* (_apUnitOk holds the whole ownership test: registry, removal, closed, socket, cells) */
+            if (s && s.number > 1 && _apUnitOk(s) && _apPartyUnitPlace(LM, s.socket)) {
                 _apPartyAdd(s.number, s.number + ':' + s.slotEpoch + ':' + s.connectionGeneration + ':' + s._lmLife, s.getOwnPlayerCells(), typeof s._lmAimHeld !== 'function' || !s._lmAimHeld());
             }
         }

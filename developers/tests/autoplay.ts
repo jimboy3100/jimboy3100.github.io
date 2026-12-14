@@ -656,7 +656,36 @@ function perms<T>(a: T[]): T[][] {
     w = world([own(0, 0, 200)], []);
     u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
     w.ctx['multiboxPlayerEnabled'] = 2;
-    check('#249 the unit you control: one global switch, autoplay drives it too', tick(w, u) === 'true: u2 aim 4200,1030; u2 act 17', w.log.join('; '));
+    /* AP249-F01: on a server without permission (here agar.io) the unit you control is yours, as before #249 */
+    const notHere = tick(w, u);
+    Object.assign(w.LM, { serverType: 'expandingland', isLegendWorld: true });
+    u._lmWorldAt++;
+    const here = tick(w, u);
+    check('AP249-F01 the unit you control is driven only where automation is allowed: not on agar.io (you steer it), on Expanding Land yes (one global switch)',
+        notHere === 'false: ' && here === 'true: u2 aim 4200,1030; u2 act 17', notHere + ' | ' + here);
+    Object.assign(w.LM, { serverType: 'agario', isLegendWorld: false });
+    /* AP249-F02: a new socket (or life) whose first world update has the old timestamp decides at once */
+    u.connectionGeneration++;
+    w.ctx['multiboxPlayerEnabled'] = 0;
+    const sameStamp = tick(w, u);
+    check('AP249-F02 a new socket with the same world timestamp: its decision at once, its state clean (no stale "already decided")',
+        sameStamp === 'true: u2 aim 4200,1030; u2 act 17', sameStamp);
+    const sp = u as unknown as { _lmRemoved?: boolean; closedByUser?: boolean; isSocketOpen?: () => boolean };
+    const gate: string[] = [];
+    for (const k of ['removed', 'closed', 'socket'] as const) {
+        u._lmWorldAt++;
+        if (k === 'removed') sp._lmRemoved = true; else if (k === 'closed') sp.closedByUser = true; else sp.isSocketOpen = () => false;
+        gate.push(tick(w, u));
+        delete sp._lmRemoved; delete sp.closedByUser; delete sp.isSocketOpen;
+    }
+    w.run(ownership);                                   /* the real registry test (mb-players.js lmMbUnitValid) */
+    const spl = w.ctx['spects'] as TSpect[];
+    spl.splice(spl.indexOf(u), 1);
+    u._lmWorldAt++;
+    gate.push(tick(w, u));
+    spl.push(u);
+    check('AP249-F02 the ownership boundary of every unit decision: a removed, closed, socket-closed unit or one no longer in the Multibox registry is not driven',
+        gate.every((g) => g === 'false: '), gate.join(' | '));
     u._lmLife++;
     w.ctx['multiboxPlayerEnabled'] = 0;
     w.run('window.autoPlay = false;');
@@ -693,6 +722,8 @@ function perms<T>(a: T[]): T[][] {
         for (let n = 2; n <= 15; n++) { const x = -6000 + n * 800; units.push(unitOf(wm, n, [own(x, 3000, 200)], [cell(x + 100, 3000, 1, '', { isFood: true })])); }
         const want = (u: TSpect): string => 'true: u' + u.number + ' aim ' + (-6000 + u.number * 800 + 1100) + ',4000';
         const next = (): string[] => units.map((u) => { u._lmWorldAt++; return tick(wm, u); });
+        /* (taking control keeps a unit on autoplay where automation is allowed: Expanding Land, AP249-F01) */
+        Object.assign(wm.LM, { serverType: 'expandingland', isLegendWorld: true });
         const all = units.map((u) => tick(wm, u));
         check('#249 14 units P2-P15 on autoplay: each eats the food of its own view on its own socket', all.every((r, i) => r === want(units[i]!)), all.join(' | '));
         wm.ctx['multiboxPlayerEnabled'] = 9;
