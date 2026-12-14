@@ -932,10 +932,21 @@ function perms<T>(a: T[]): T[][] {
         intended: number; unintended: number; fed: number; feedSplits: number; ejects: number; deaths: number; carriers: Set<number>; maxMs: number; decisions: number; slow: number;
         /* the team's mass ledger: pellets eaten, mass ejected (18 a cell), ejected mass eaten, viruses eaten */
         food: number; ejOut: number; ejIn: number; virusIn: number;
+        /* AP249-F03 provenance (the simulator's own events, recorded at birth, before any eating): the
+         * blobs of a feed send (payload) eaten by its intended carrier, by its donor, by anyone else,
+         * gone otherwise; the pieces of a split-feed created, eaten by the intended carrier (the donor
+         * still alive), by anyone else, gone otherwise; sends that made nothing; refused sends */
+        payload: number; received: number; selfRecovered: number; otherReceived: number; retiredPayload: number;
+        splitCreated: number; splitDelivered: number; splitOther: number; splitRetired: number;
+        ejectAttempts: number; uncreated: number; refused: number; refusedCycles: number[];
+        /* the plans the engine let pass to the carrier's split (feed -> split) and those of them with no
+         * mass the simulator delivered from that plan's supporter to its carrier */
+        accepted: number; falseAccepted: number;
     }
     const PS = require(_lmResolvePath('ogario/modules/' + 'practice-sim.js')) as PsSim;
-    /* where it plays: the owner's Expanding Land (default), a Practice run's stand-in socket, or agar.io */
-    const arena = (mode: string, specs: { x: number; y: number; m: number }[], o?: { food?: number; viruses?: [number, number][]; enemies?: [number, number, number][]; seed?: number; server?: 'el' | 'practice' | 'agario' }) => {
+    /* where it plays: the owner's Expanding Land (default), a Practice run's stand-in socket, or agar.io;
+     * refuse: the transport refuses every feed action (split or eject toward the carrier) */
+    const arena = (mode: string, specs: { x: number; y: number; m: number }[], o?: { food?: number; viruses?: [number, number][]; enemies?: [number, number, number][]; seed?: number; server?: 'el' | 'practice' | 'agario'; refuse?: boolean }) => {
         const opt = o || {};
         const sim = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: opt.seed || 7 }, { bare: true });
         const w = world([], []);
@@ -946,10 +957,20 @@ function perms<T>(a: T[]): T[][] {
         for (let i = 0; i < (opt.food === undefined ? 700 : opt.food); i++) PS.addCell(sim, PS.K_FOOD, null, (sim.rnd() * 2 - 1) * sim.half * 0.97, (sim.rnd() * 2 - 1) * sim.half * 0.97, 1);
         (opt.viruses || []).forEach(([x, y]) => PS.addCell(sim, PS.K_VIRUS, null, x, y, 100));
         (opt.enemies || []).forEach(([x, y, m]) => { const e = PS.newPlayer(sim, { name: 'E' }); PS.addCell(sim, PS.K_PLAYER, e, x, y, m); e.mx = x; e.my = y; });
-        const st: PStats = { intended: 0, unintended: 0, fed: 0, feedSplits: 0, ejects: 0, deaths: 0, carriers: new Set(), maxMs: 0, decisions: 0, slow: 0, food: 0, ejOut: 0, ejIn: 0, virusIn: 0 };
+        const st: PStats = { intended: 0, unintended: 0, fed: 0, feedSplits: 0, ejects: 0, deaths: 0, carriers: new Set(), maxMs: 0, decisions: 0, slow: 0, food: 0, ejOut: 0, ejIn: 0, virusIn: 0,
+            payload: 0, received: 0, selfRecovered: 0, otherReceived: 0, retiredPayload: 0, splitCreated: 0, splitDelivered: 0, splitOther: 0, splitRetired: 0,
+            ejectAttempts: 0, uncreated: 0, refused: 0, refusedCycles: [], accepted: 0, falseAccepted: 0 };
         const units: PUnit[] = [];
         const byIdx = new Map<number, PUnit>();
-        const feedIds = new Set<number>();
+        /* a feed send's intent (donor and intended carrier, by simulator player), kept from the send to the
+         * birth of its piece or blobs; then by the piece's or blob's id until it is eaten or gone */
+        type Intent = { donor: number; receiver: number; plan: string };
+        const splitAsk = new Map<number, Intent>(), ejectAsk = new Map<number, Intent>();
+        const feedIds = new Map<number, Intent>(), blobs = new Map<number, Intent & { mass: number }>();
+        /* each plan (one feed phase: its state, cycle, carrier and supporter) and the mass the simulator delivered in it from its supporter to its carrier */
+        const planKey = (v: { sig: string; cycle: number; carrier: number; supporter: number }): string => v.sig + '#' + v.cycle + '#' + v.carrier + '#' + v.supporter;
+        const delivered = new Map<string, number>();
+        const deliver = (key: string, m: number): void => { delivered.set(key, (delivered.get(key) || 0) + m); };
         const mapCell = (c: PsCell, n: number, ownCell: boolean): TCell => {
             const nick = c.k === PS.K_PLAYER ? 'Q' + c.o : '';
             return { id: c.id, x: c.x, y: c.y, size: c.r, mass: c.m, nick, name: nick, color: '#fff', targetX: c.x, targetY: c.y, targetSize: c.r, targetNick: nick,
@@ -979,6 +1000,12 @@ function perms<T>(a: T[]): T[][] {
                 convertX: (x) => x, convertY: (y) => y,
                 sendPosition(x, y) { this.sent.push('aim'); p.mx = x; p.my = y; return true; },
                 sendAction(a) {
+                    const pr = party(), target = units.find((v) => v.number === pr.carrier);
+                    if (pr.phase === 1 && pr.supporter === n && target && target !== this && (a === 17 || a === 21)) {
+                        if (opt.refuse) { st.refused++; st.refusedCycles.push(pr.cycle); this.sent.push('refused ' + a); return false; }
+                        const intent = { donor: p.idx, receiver: target.p.idx, plan: planKey(pr) };
+                        if (a === 17) { splitAsk.set(p.idx, intent); st.feedSplits++; } else { ejectAsk.set(p.idx, intent); st.ejectAttempts++; }
+                    }
                     this.sent.push('act ' + a);
                     if (a === 17) p.splitQ = Math.min(8, p.splitQ + 1);
                     else if (a === 21) { p.ejectQ = Math.min(4, p.ejectQ + 1); st.ejects++; }
@@ -996,44 +1023,89 @@ function perms<T>(a: T[]): T[][] {
         interface PartyView { phase: number; carrier: number; supporter: number; cycle: number; sig: string; sent: number; roles: Record<number, string>; recharge: Record<number, { floor: number; dropped: boolean }>; }
         const party = (): PartyView => w.run('_apParty') as PartyView;
         const team = (o2: number): boolean => byIdx.has(o2);
+        /* AP249-F03: a split-feed's piece is tagged at its birth (onSplit runs inside the step, before any
+         * eating), so a piece born and eaten in the same tick is still known; eaten by its intended carrier
+         * while its donor keeps a cell: delivered; by anyone else: misdirected */
+        sim.ex['onSplit'] = (_w: PsWorld, p: PsPlayer): void => {
+            const intent = splitAsk.get(p.idx);
+            if (!intent) return;
+            splitAsk.delete(p.idx);
+            p.cells.forEach((c) => { if (!c.dead && c.born === sim.tick && c.bd > 0) { feedIds.set(c.id, intent); st.splitCreated++; } });
+        };
         sim.ex['onKill'] = (_w: PsWorld, A: PsCell, B: PsCell): void => {
-            if (!team(A.o) || !team(B.o)) return;
-            const car = party().carrier, cu = byIdx.get(A.o);
-            if (feedIds.has(B.id) && cu && cu.number === car) st.intended += B.m; else st.unintended++;
+            const intent = feedIds.get(B.id);
+            if (intent) {
+                feedIds.delete(B.id);
+                const donor = byIdx.get(intent.donor);
+                if (A.o === intent.receiver && B.o === intent.donor && donor && donor.p.cells.some((c) => !c.dead && c.id !== B.id)) {
+                    st.intended += B.m; st.splitDelivered++;
+                    deliver(intent.plan, B.m);
+                    return;
+                }
+                st.splitOther++;
+            }
+            if (team(A.o) && team(B.o)) st.unintended++;
         };
         sim.ex['onEjectEaten'] = (_w: PsWorld, A: PsCell, B: PsCell): void => {
+            const intent = blobs.get(B.id);
+            if (intent) {
+                blobs.delete(B.id);
+                if (A.o === intent.receiver) { st.received += B.m; deliver(intent.plan, B.m); }
+                else if (A.o === intent.donor) st.selfRecovered += B.m;
+                else st.otherReceived += B.m;
+            }
             if (!team(A.o)) return;
             st.ejIn += B.m;
             if (B.src !== undefined && team(B.src) && A.o !== B.src) st.fed += B.m;
         };
         sim.ex['onFood'] = (_w: PsWorld, A: PsCell, B: PsCell): void => { if (team(A.o)) st.food += B.m; };
-        sim.ex['onEject'] = (_w: PsWorld, p: PsPlayer, n: number): void => { if (team(p.idx)) st.ejOut += n * 18; };
+        sim.ex['onEject'] = (_w: PsWorld, p: PsPlayer, n: number): void => {
+            if (!team(p.idx)) return;
+            st.ejOut += n * 18;
+            const intent = ejectAsk.get(p.idx);
+            if (!intent) return;
+            ejectAsk.delete(p.idx);
+            sim.cells.forEach((c) => { if (!c.dead && c.k === PS.K_EJECT && c.src === p.idx && c.born === sim.tick) { blobs.set(c.id, { ...intent, mass: c.m }); st.payload += c.m; } });
+        };
         sim.ex['onPop'] = (_w: PsWorld, A: PsCell, V: PsCell): void => { if (team(A.o)) st.virusIn += V.m; };
         const step = (): void => {
             observe();
-            const pr = party(), before = sim.tick, feeders: PUnit[] = [];
+            const pr = party();
             units.forEach((u) => {
                 u._lmWorldAt++;
                 u.sent.length = 0;
+                const was = party().phase;
                 const t0 = process.hrtime.bigint();
                 unitTick(u);
                 const ms = Number(process.hrtime.bigint() - t0) / 1e6;
                 st.decisions++;
                 if (ms > st.maxMs) st.maxMs = ms;
                 if (ms > 5) st.slow++;
-                const now = party();
-                if (u.sent.includes('act 17') && now.phase === 1 && now.carrier !== u.number) { feeders.push(u); st.feedSplits++; }
+                /* feed -> split is the engine's acceptance of a transfer: the simulator must have delivered mass in that plan */
+                const after = party();
+                if (was === 1 && after.phase === 2) { st.accepted++; if (!((delivered.get(planKey(after)) || 0) > 0)) st.falseAccepted++; }
             });
             if (pr.carrier > 0) st.carriers.add(pr.carrier);
             PS.step(sim);
-            feeders.forEach((u) => u.p.cells.forEach((c) => { if (!c.dead && c.born === before && c.bd > 0) feedIds.add(c.id); }));
+            /* an accepted send that made no piece or blob is no transfer; a tracked piece or blob gone
+             * without being eaten (merged, popped, compacted) is retired, never delivered */
+            st.uncreated += splitAsk.size + ejectAsk.size;
+            splitAsk.clear(); ejectAsk.clear();
+            if (feedIds.size || blobs.size) {
+                const live = new Set(sim.cells.filter((c) => !c.dead).map((c) => c.id));
+                feedIds.forEach((_i, id) => { if (!live.has(id)) { feedIds.delete(id); st.splitRetired++; } });
+                blobs.forEach((i, id) => { if (!live.has(id)) { blobs.delete(id); st.retiredPayload += i.mass; } });
+            }
             units.forEach((u) => { if (u.player && !u.p.cells.some((c) => !c.dead)) { u.player = false; st.deaths++; } });
             w.clock.t += PS.TICK_MS;
         };
         const teamMass = (): number => units.reduce((s2, u) => s2 + u.p.cells.filter((c) => !c.dead).reduce((a, c) => a + c.m, 0), 0);
         const run = (ticks: number): void => { for (let i = 0; i < ticks; i++) step(); };
         const until = (f: () => boolean, max: number): boolean => { for (let i = 0; i < max; i++) { if (f()) return true; step(); } return f(); };
-        return { w, sim, units, st, party, step, run, until, teamMass, observe, unitTick };
+        /* every created piece and every tracked blob has one disposition (or is still on its way) */
+        const accounted = (): boolean => st.splitCreated === st.splitDelivered + st.splitOther + st.splitRetired + feedIds.size &&
+            Math.abs(st.payload - (st.received + st.selfRecovered + st.otherReceived + st.retiredPayload + [...blobs.values()].reduce((s2, b) => s2 + b.mass, 0))) < 0.01;
+        return { w, sim, units, st, party, step, run, until, teamMass, observe, unitTick, accounted };
     };
 
     /* two players, then six: cycles, rotating carriers, transfers, no teammate eaten */
@@ -1067,6 +1139,28 @@ function perms<T>(a: T[]): T[][] {
         JSON.stringify({ unintended: six.st.unintended, deaths: six.st.deaths }) + ' ' + ledger(six, m6, e6));
     check('#249 Party: bounded decisions (2 players: ' + two.st.decisions + ', 6 players: ' + six.st.decisions + ' decisions)',
         two.st.maxMs < 50 && six.st.maxMs < 50, 'max ' + two.st.maxMs.toFixed(2) + ' / ' + six.st.maxMs.toFixed(2) + ' ms, over 5 ms: ' + (two.st.slow + six.st.slow));
+
+    /* AP249-F03: the outcome of every feed, from the simulator's own events (never from a send) */
+    const outcome = (a: ReturnType<typeof arena>): string => JSON.stringify({ accepted: a.st.accepted, falseAccepted: a.st.falseAccepted,
+        splitCreated: a.st.splitCreated, splitDelivered: a.st.splitDelivered, splitMass: Math.round(a.st.intended), splitOther: a.st.splitOther, splitRetired: a.st.splitRetired,
+        ejectSends: a.st.ejectAttempts, payload: a.st.payload, received: a.st.received, selfRecovered: a.st.selfRecovered, otherReceived: a.st.otherReceived,
+        retiredPayload: a.st.retiredPayload, uncreated: a.st.uncreated, unintended: a.st.unintended, deaths: a.st.deaths });
+    console.log('#249 F03 outcomes, 2 players 60 s: ' + outcome(two));
+    console.log('#249 F03 outcomes, 6 players 90 s: ' + outcome(six));
+    check('AP249-F03 every feed has an outcome: each split-feed piece and each fed blob was eaten by its intended carrier, by its donor, by someone else, or is gone or on its way (2 and 6 players)',
+        two.accounted() && six.accounted() && two.st.payload + six.st.payload > 0, outcome(two) + ' ' + outcome(six));
+    check('AP249-F03 the carrier splits only after mass the simulator delivered from that plan\'s supporter to it (no acceptance from a send or a gain alone)',
+        two.st.falseAccepted === 0 && six.st.falseAccepted === 0 && two.st.accepted + six.st.accepted > 0, outcome(two) + ' ' + outcome(six));
+    /* a refused feed (the transport says no) ends its plan: no retry in the same plan, nothing counted */
+    {
+        const rf = arena(':party', [{ x: -550, y: 0, m: 700 }, { x: 550, y: 0, m: 500 }], { refuse: true, food: 0 });
+        rf.run(400);
+        const per = new Map<number, number>();
+        rf.st.refusedCycles.forEach((c) => per.set(c, (per.get(c) || 0) + 1));
+        check('AP249-F03 a refused feed ends its plan: one refused send per plan, no send counted, nothing received, no split',
+            rf.st.refused > 1 && [...per.values()].every((v) => v === 1) && rf.st.ejOut === 0 && rf.st.accepted === 0 && rf.st.received === 0 && rf.accounted(),
+            JSON.stringify({ refused: rf.st.refused, perPlan: [...per.entries()].slice(0, 8), ejOut: rf.st.ejOut, accepted: rf.st.accepted }));
+    }
 
     /* mode isolation: in FFA the Party code changes nothing (the same run with it stubbed out), in :party it does */
     const same = (mode: string): boolean => {
@@ -1191,9 +1285,11 @@ function perms<T>(a: T[]): T[][] {
         a.w.clock.t += 8001; sample(7);
         check('#249 coordination: timeout cancels the plan, never starts a split', a.party().phase !== 2 && a.party().sent === 0);
         const b = three();
+        /* (each member's role on its own view: _apOthers is what its decision read) */
         const tick = (): void => {
             b.observe();
-            b.w.run('for (var u of spects) { _apPartyTeam(u); if (_apTeamN >= 2) _apPartyRole(performance.now(), false); _apPartyClear(); }');
+            b.w.run('for (var u of spects) { _apPartyTeam(u); _apOthers.length = 0; u.seen.forEach(function (x) { if (!x.isFood) _apOthers.push(x); });' +
+                ' if (_apTeamN >= 2) _apPartyRole(performance.now(), false); _apPartyClear(); } _apOthers.length = 0;');
         };
         const mass = (u: PUnit, value: number): void => { const c = u.p.cells[0]!; c.m = value; c.r = Math.sqrt(value * 100); };
         tick(); b.w.clock.t += 280; tick();
@@ -1203,10 +1299,22 @@ function perms<T>(a: T[]): T[][] {
         b.w.run('_apPartyTeam(spects.find(u => u.number === _donorSlot)); _apPartySent(false, performance.now()); _apPartyClear()');
         tick();
         check('#249 coordination: same snapshot after successful send does not release donor recharge', !!b.party().recharge[donor]);
+        /* AP249-F03: the carrier gains 50 (pellets) and the supporter loses 54, but nothing reached the
+         * carrier in its own view: no transfer, no split (the observed gain alone let it split before) */
         mass(c, c.p.cells[0]!.m + 50); mass(d, d.p.cells[0]!.m - 54);
         b.w.clock.t += 40; tick();
-        check('#249 coordination: observed gain and donor loss permit split phase; no elapsed-time-only trigger',
-            b.party().phase === 2 && b.party().carrier === carrier && b.party().recharge[donor]?.dropped === true);
+        check('AP249-F03 a gain of the carrier and a loss of the supporter without anything seen reaching the carrier: no transfer, no split',
+            b.party().phase === 1 && (b.w.run('_apParty.recv') as number) === 0, JSON.stringify({ phase: b.party().phase }));
+        /* three blobs (42) touch the carrier in its view, then are gone at its next decision (eaten there) */
+        const cc0 = c.p.cells[0]!;
+        const bl = [0, 1, 2].map((k) => PS.addCell(b.sim, PS.K_EJECT, null, cc0.x + cc0.r * 0.9 * Math.cos(k), cc0.y + cc0.r * 0.9 * Math.sin(k), 14));
+        b.w.clock.t += 40; tick();
+        const watched = b.w.run('_apParty.wId.length') as number;
+        bl.forEach((x) => { x.dead = true; });
+        mass(c, c.p.cells[0]!.m + 42);
+        b.w.clock.t += 40; tick();
+        check('#249 coordination: what reached the carrier, the supporter\'s loss and the carrier\'s gain permit the split phase; no elapsed-time-only trigger',
+            watched === 3 && b.party().phase === 2 && b.party().carrier === carrier && b.party().recharge[donor]?.dropped === true, JSON.stringify({ watched, phase: b.party().phase }));
         b.w.run('_apParty.split = true'); b.w.clock.t += 40; tick();
         const other = b.units.find(u => u.number !== carrier && u.number !== donor)!;
         mass(other, 2000);
@@ -1245,6 +1353,170 @@ function perms<T>(a: T[]): T[][] {
         big.run(25);
         check('#249 Party: 15 players of 16 cells: a decision reads 14 x 16 teammate cells, nothing kept after it, each decision bounded',
             tm === 14 * 16 && (big.w.run('_apTmC.length') as number) === 0 && big.st.maxMs < 50, 'teammate cells ' + tm + ', max ' + big.st.maxMs.toFixed(2) + ' ms over ' + big.st.decisions + ' decisions');
+    }
+
+    /* #249 movement: the supporter's way to its place by the carrier keeps every cell of yours off every
+     * teammate cell and off the viruses that pop you; a fragmented carrier gets no feed */
+    {
+        const a = arena(':party', [{ x: 0, y: 0, m: 600 }, { x: 1200, y: 0, m: 500 }, { x: -1200, y: 0, m: 500 }], { food: 0 });
+        const setup = '_apPartyTeam(spects[1]); _apMine = spects[1].own; _apOthers.length = 0; spects[1].seen.forEach(function (x) { if (!x.isFood) _apOthers.push(x); });';
+        const done = '_apPartyClear(); _apMine = []; _apOthers.length = 0;';
+        a.observe(); a.w.run(setup);
+        const out = a.w.run('_apPartyRouteClear(1800, 0)'), through = a.w.run('_apPartyRouteClear(-1800, 0)');
+        a.w.run(done);
+        PS.addCell(a.sim, PS.K_VIRUS, null, 1700, 0, 100);
+        a.observe(); a.w.run(setup);
+        const virus = a.w.run('_apPartyRouteClear(1800, 0)'), away = a.w.run('_apPartyRouteClear(1200, 700)');
+        a.w.run(done);
+        check('#249 movement: a route past a teammate\'s cell or past a virus that pops you is refused, a clear one goes',
+            out === true && through === false && virus === false && away === true, JSON.stringify({ out, through, virus, away }));
+    }
+    {
+        const a = three();
+        const fed = a.until(() => a.party().phase === 1 && a.party().sent > 0, 800);
+        const car = a.units.find((u) => u.number === a.party().carrier)!, sup = a.units.find((u) => u.number === a.party().supporter)!;
+        const c0 = car.p.cells[0]!, half = c0.m / 2;
+        c0.m = half; c0.r = Math.sqrt(half * 100);
+        PS.addCell(a.sim, PS.K_PLAYER, car.p, c0.x, c0.y + c0.r * 2 + 40, half);
+        /* (feeds of the plan's supporter to this carrier while the carrier is in pieces) */
+        let acts = 0;
+        for (let i = 0; i < 25; i++) {
+            const pr = a.party(), split = pr.carrier === car.number && pr.supporter === sup.number && car.p.cells.filter((c) => !c.dead).length > 1;
+            a.step();
+            if (split && sup.sent.some((s) => s === 'act 21' || s === 'act 17')) acts++;
+        }
+        check('#249 movement: a fragmented carrier gets no feed: its supporter plays on its own (no piece of it to run into)',
+            fed && acts === 0 && a.st.unintended === 0, JSON.stringify({ fed, acts, unintended: a.st.unintended }));
+    }
+    /* the real decision loop in the Practice physics: a fragmented member, a virus, 2 to 10 players */
+    for (const n of [2, 3, 6, 10]) {
+        const a = arena(':party', Array.from({ length: n }, (_, i) => ({ x: i === 0 ? 0 : Math.round(1500 * Math.cos((i - 1) * 2 * Math.PI / Math.max(1, n - 1))),
+            y: i === 0 ? 0 : Math.round(1500 * Math.sin((i - 1) * 2 * Math.PI / Math.max(1, n - 1))), m: 500 })), { food: 0, viruses: [[700, 400]] });
+        const u1 = a.units[1]!, c1 = u1.p.cells[0]!;
+        c1.m = 250; c1.r = Math.sqrt(25000);
+        PS.addCell(a.sim, PS.K_PLAYER, u1.p, c1.x, c1.y + 300, 250);
+        a.run(150);
+        const inside = a.units.every((u) => u.p.cells.every((c) => c.dead || (Number.isFinite(c.x + c.y) && Math.abs(c.x) <= a.sim.half && Math.abs(c.y) <= a.sim.half)));
+        const last = a.units[n - 1]!;
+        last.active = false; last._lmWorldAt++;
+        const retired = !a.unitTick(last);
+        a.w.run('window.autoPlay = false;');
+        const off = a.units.every((u) => { u._lmWorldAt++; return !a.unitTick(u); });
+        check('#249 movement: ' + n + ' players (a fragmented one, a virus), 6 s: all inside the map, nobody died, no teammate eaten; a retired one is not driven; off stops all',
+            inside && a.st.deaths === 0 && a.st.unintended === 0 && retired && off && a.accounted(), JSON.stringify({ inside, deaths: a.st.deaths, unintended: a.st.unintended, retired, off }));
+    }
+
+    /* the 2-player run above found it: a carrier's cyclic split toward the map's middle while it sat there
+     * had no direction (the server threw the half one way, onto its teammate) */
+    {
+        const w = world([own(0, 0, 800)], []);
+        w.run('_apMine = legendmod.playerCells; _apOthers.length = 0;');
+        const none = w.run('_apSplitSafe({ x: 0, y: 0 }, 1)'), dir = w.run('_apSplitSafe({ x: 900, y: 0 }, 1)');
+        w.run('_apMine = [];');
+        check('#249 a split aimed at the cell\'s own centre (no direction: the server picks one) is refused; with a direction it is judged as before',
+            none === false && dir === true, JSON.stringify({ none, dir }));
+    }
+
+    /* AP249-F05 (LM-R01): the units' decisions of one 40 ms window stay within _AP_UNIT_BUDGET_MS, every
+     * unit gets its turn. Deterministic: each decision costs a fixed time on the test clock */
+    {
+        const bud = (n: number, cost: number, rounds: number) => {
+            const a = arena(':party', Array.from({ length: n }, (_, i) => ({ x: -2400 + (i % 9) * 600, y: -2400 + Math.floor(i / 9) * 700, m: 300 })), { food: 100 });
+            const per: number[] = [], when = new Map<number, number[]>();
+            let r = 0;
+            a.w.ctx['_tCost'] = (slot: number): void => { a.w.clock.t += cost; per[r] = (per[r] || 0) + 1; (when.get(slot) || when.set(slot, []).get(slot)!).push(r); };
+            a.w.run('var _apDecide0 = _apDecide; _apDecide = function (u, st, m, g, l, f, c) { _apDecide0(u, st, m, g, l, f, c); _tCost(u ? u.number : 1); };');
+            a.observe();
+            for (r = 0; r < rounds; r++) {
+                a.units.forEach((u) => { u._lmWorldAt++; a.unitTick(u); });
+                a.w.clock.t += 40;
+            }
+            return { a, per, when };
+        };
+        const big = bud(53, 2, 60), K = 4, S = Math.ceil(53 / K);
+        const after = big.per.slice(3), gaps: number[] = [];
+        big.when.forEach((rs) => rs.forEach((x, i) => { if (i && rs[i - 1]! >= 3) gaps.push(x - rs[i - 1]!); }));
+        const each = big.a.units.every((u) => (big.when.get(u.number) || []).filter((x) => x >= 3).length >= 3);
+        check('AP249-F05 53 units of 2 ms each: at most ' + K + ' decisions (8 ms) per 40 ms window, each unit in turn every ' + (S - 1) + ' or ' + S + ' windows (none twice before the others)',
+            Math.max(...after.map((v) => v || 0)) <= K && each && Math.min(...gaps) >= S - 1 && Math.max(...gaps) <= S,
+            JSON.stringify({ perWindow: after.slice(0, 20), gapMin: Math.min(...gaps), gapMax: Math.max(...gaps), each }));
+        const small = bud(6, 1, 12);
+        check('AP249-F05 6 units of 1 ms each fit the budget: every unit decides at every world update, as before',
+            small.per.every((v) => v === 6), JSON.stringify(small.per));
+        /* a switch-on of all 53 (off, then on) is bounded too: they come in turn */
+        const total = (): number => [...big.when.values()].reduce((s2, v) => s2 + v.length, 0);
+        big.a.w.run('window.autoPlay = false; window.autoPlay = true;');
+        big.a.w.clock.t += 40;
+        const n0 = total();
+        big.a.units.forEach((u) => { u._lmWorldAt++; big.a.unitTick(u); });
+        const onWin = total() - n0;
+        check('AP249-F05 autoplay switched on with 53 units: the first window takes at most ' + K + ' decisions (the others keep their aim until their turn)',
+            onWin >= 1 && onWin <= K, String(onWin));
+        big.a.w.clock.t += 40;
+        /* a fresh life decides at once, even in a full window; off still stops every unit at once */
+        const u9 = big.a.units[9]!;
+        u9._lmLife++;
+        for (let i = 0; i < 6; i++) { big.a.units[i]!._lmWorldAt++; big.a.unitTick(big.a.units[i]!); }
+        const before = (big.when.get(u9.number) || []).length;
+        u9._lmWorldAt++; big.a.unitTick(u9);
+        const fresh = (big.when.get(u9.number) || []).length === before + 1;
+        big.a.w.run('window.autoPlay = false;');
+        const off = big.a.units.every((u) => { u._lmWorldAt++; return !big.a.unitTick(u); });
+        check('AP249-F05 a new life decides at once in a full window; autoplay off stops all 53 at once', fresh && off, JSON.stringify({ fresh, off }));
+    }
+    /* AP249-F05: offline aggregate measurement (printed, not a pass mark: wall clock on a shared machine).
+     * P2-P(n+1) units in :party, 4 pieces each, every unit sees the others, 150 pellets; every unit's
+     * entry in slot order as one net tick runs them. Without the bound (the budget off): the time of one
+     * whole round; with it: the decisions' time per 40 ms window and how often each unit decides. In a
+     * vm (its globals are slower than a page's), not a browser frame budget */
+    {
+        const { performance: perf } = require('perf_hooks') as { performance: { now(): number } };
+        const q = (v: number[], p: number): number => { if (!v.length) return 0; const s = v.slice().sort((x, y) => x - y); return +s[Math.min(s.length - 1, Math.floor(p * s.length))]!.toFixed(2); };
+        const rows: string[] = [];
+        for (const n of [2, 3, 6, 10, 15, 30, 53]) {
+            const make = () => {
+                const a = arena(':party', Array.from({ length: n }, (_, i) => ({ x: -2200 + (i % 9) * 500, y: -2200 + Math.floor(i / 9) * 700, m: 200 })), { food: 150 });
+                a.units.forEach((u) => { const c = u.p.cells[0]!; for (let k = 1; k < 4; k++) PS.addCell(a.sim, PS.K_PLAYER, u.p, c.x + (k % 2) * 130, c.y + Math.floor(k / 2) * 130, 100); });
+                a.observe();
+                a.w.ctx['performance'] = { now: () => perf.now() };
+                return a;
+            };
+            const base = make();
+            base.w.run('_AP_UNIT_BUDGET_MS = Infinity;');
+            const round: number[] = [];
+            for (let r = 0; r < 6; r++) {
+                const t = perf.now();
+                base.units.forEach((u) => { u._lmWorldAt++; base.unitTick(u); });
+                if (r) round.push(perf.now() - t);
+            }
+            const heap0 = process.memoryUsage().heapUsed;
+            const b = make(), win = new Map<number, number>(), cnt = new Map<number, number>(), times = new Map<number, number>();
+            b.w.ctx['_tWin'] = (ms: number, slot: number): void => { const k = b.w.run('_apWin') as number; win.set(k, (win.get(k) || 0) + ms); cnt.set(k, (cnt.get(k) || 0) + 1); times.set(slot, (times.get(slot) || 0) + 1); };
+            b.w.run('var _apDecide1 = _apDecide; _apDecide = function (u, st, m, g, l, f, c) { var t = performance.now(); _apDecide1(u, st, m, g, l, f, c); _tWin(performance.now() - t, u ? u.number : 1); };');
+            /* the first decision of each new socket (at once, unbounded: their first aim), then autoplay
+             * off and on (a switch-on of all units: bounded) and 12 windows of 40 ms, one world update
+             * per unit in each (as the server's ticks), the rest of the window idle */
+            b.units.forEach((u) => { u._lmWorldAt++; b.unitTick(u); });
+            const first = [...win.values()].reduce((s2, v) => s2 + v, 0);
+            win.clear(); cnt.clear(); times.clear();
+            b.w.run('window.autoPlay = false; window.autoPlay = true;');
+            const t0 = perf.now();
+            for (let k = 0; k < 12; k++) {
+                const ws0 = perf.now();
+                b.units.forEach((u) => { u._lmWorldAt++; b.unitTick(u); });
+                while (perf.now() - ws0 < 40) { /* the rest of the window */ }
+            }
+            const span = perf.now() - t0, ws = [...win.keys()].sort((x, y) => x - y);
+            const wMs = ws.map((k) => win.get(k)!), wN = ws.map((k) => cnt.get(k)!);
+            const K = b.w.run('_apWinK') as number, cost = b.w.run('_apUnitCost') as number;
+            b.w.run('window.autoPlay = false;');
+            const clean = (b.w.run('_apTmC.length === 0 && _apTeamN === 0') as boolean) && (base.w.run('_apTmC.length === 0') as boolean);
+            const perUnit = b.units.map((u) => (times.get(u.number) || 0) * 1000 / span);
+            rows.push(JSON.stringify({ n, round: { p50: q(round, 0.5), max: q(round, 1) }, firstAimsMs: +first.toFixed(1), bounded: { windowMs: { p50: q(wMs, 0.5), p95: q(wMs, 0.95), max: q(wMs, 1) },
+                perWindow: q(wN, 0.5), K: Number.isFinite(K) ? K : 'all', costMs: +cost.toFixed(2), decisionsPerUnitPerS: { min: q(perUnit, 0), p50: q(perUnit, 0.5) } },
+                heapDeltaKB: Math.round((process.memoryUsage().heapUsed - heap0) / 1024), clean }));
+        }
+        rows.forEach((r) => console.log('#249 F05 aggregate ' + r));
     }
 
     /* the physics the cycle relies on (simulator values, not verified live constants): a split-feed passes

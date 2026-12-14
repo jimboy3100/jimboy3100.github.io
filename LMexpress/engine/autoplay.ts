@@ -30,7 +30,7 @@ function _apNewState(): LmApState {
     return { gen: -1, life: -1, epoch: -1, worldAt: 0,
         coordRev: (LM && LM._lmCoordRev) || 0, coordVnr: (LM && Number.isFinite(LM.vnr) ? (LM.vnr | 0) : 0),
         splitUntil: 0, virusUntil: 0, biggerUntil: 0, smallerUntil: 0, feedUntil: 0,
-        stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0, dblAt: 0, dblId: 0, farmK: -1 };
+        stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0, dblAt: 0, dblId: 0, farmK: -1, turnWin: 0 };
 }
 var _apMainSt: LmApState = _apNewState();
 var _apSt: LmApState = _apMainSt;
@@ -252,10 +252,17 @@ function lmApUnitTick(u: Spect): boolean {
     /* AP249-F02: one decision per world update of this socket, life and Autoplay epoch: a new socket,
      * life or switch-on with the same timestamp decides at once (and starts its state clean) */
     if (!w || (w === st.worldAt && st.gen === u.connectionGeneration && st.life === u._lmLife && st.epoch === _apEpoch)) return true;
+    /* AP249-F05 (LM-R01): the units' decisions of one 40 ms window stay within _AP_UNIT_BUDGET_MS. A
+     * new socket or life decides at once; otherwise a unit whose turn it is not keeps its last aim (the
+     * server holds it, as between two world updates) and decides at its turn on the newest view: no
+     * queue, no catch-up */
+    var fresh = st.gen !== u.connectionGeneration || st.life !== u._lmLife;
+    if (!_apUnitTurn(u.number, st, fresh)) return true;
     st.worldAt = w;
     _apUFood.length = _apUCells.length = 0;
     var obs = lmObsOfSource(u.number);
     if (obs) obs.forEach(_apSort);
+    var t0 = performance.now();
     try {
         _apDecide(u, st, u.getOwnPlayerCells(), u.connectionGeneration, u._lmLife, _apUFood, _apUCells);
     } finally {
@@ -263,8 +270,60 @@ function lmApUnitTick(u: Spect): boolean {
         _apUFood.length = _apUCells.length = 0;
         _apPartyClear();
         _apU = null;
+        _apUnitSpent(performance.now() - t0);
     }
     return true;
+}
+/* AP249-F05 (LM-R01, bounded execution): a unit decision costs about the same for every unit (one pass
+ * over its view and, in :party, over the team), and every unit's cursor entry runs in the same net
+ * tick (net-tick.js). With many units the decisions of one tick took longer than the tick (offline:
+ * about 0.3 s for 53 units in :party, developers/tests/autoplay.ts). Each 40 ms window takes at most K
+ * unit decisions (K = _AP_UNIT_BUDGET_MS / the mean cost of one, a moving average), in turn: the units
+ * that asked in the last window, in slot order, as a ring; each window's turn is the next K of them
+ * (from where the last one stopped), each of them once. So every unit decides every (units / K)
+ * windows, rounded up, none twice before the others, and no window does more than about the budget.
+ * While all units fit (K >= the units), every unit decides at every world update, as before. A unit
+ * whose turn has not come keeps its last aim (the server holds it) and decides at its turn on the
+ * newest view (no queue, no catch-up). Once a window has spent the budget, no other unit decides in it
+ * (a switch-on of many units included: they come in turn); only a new socket or life decides at once
+ * (its first aim). The main player's decision (calcTarget) is not counted. A local policy bound, not a
+ * live constant. _apWin the window's index, _apWinAt its start, _apWinSpent its decisions' time,
+ * _apWinAsk the slots that asked in it, _apWinRing those of the last one, _apWinFrom where its turn
+ * starts, _apWinK its K, _apUnitCost the average (ms). */
+var _AP_UNIT_BUDGET_MS = 8, _AP_UNIT_WIN_MS = 40;
+var _apWin = 0, _apWinAt = -Infinity, _apWinSpent = 0, _apWinAsk: number[] = [], _apWinRing: number[] = [], _apWinFrom = 0, _apWinK = Infinity, _apUnitCost = 0;
+/** @param {number} slot the unit's slot @param {LmApState} st its state @param {boolean} fresh a new
+ * socket or life @returns {boolean} this unit decides now */
+function _apUnitTurn(slot: number, st: LmApState, fresh: boolean): boolean {
+    var now = performance.now();
+    if (now - _apWinAt >= _AP_UNIT_WIN_MS || now < _apWinAt) {
+        _apWin++;
+        _apWinAt = now;
+        _apWinSpent = 0;
+        var ring = _apWinRing;
+        _apWinRing = _apWinAsk;
+        _apWinAsk = ring;
+        _apWinAsk.length = 0;
+        _apWinK = _apUnitCost > 0 ? Math.max(1, Math.floor(_AP_UNIT_BUDGET_MS / _apUnitCost)) : Infinity;
+        _apWinFrom = _apWinRing.length > _apWinK ? (_apWinFrom + _apWinK) % _apWinRing.length : 0;
+    }
+    if (_apWinAsk.indexOf(slot) < 0) _apWinAsk.push(slot);
+    if (!fresh) {
+        if (_apWinSpent >= _AP_UNIT_BUDGET_MS) return false;
+        if (_apWinRing.length > _apWinK) {
+            /* its turn: one of the next K of the ring, once in this window */
+            var n = _apWinRing.length, i = _apWinRing.indexOf(slot);
+            if (i < 0 || (i - _apWinFrom + n) % n >= _apWinK || st.turnWin === _apWin) return false;
+        }
+    }
+    st.turnWin = _apWin;
+    return true;
+}
+/** @param {number} ms the decision's time */
+function _apUnitSpent(ms: number): void {
+    if (!Number.isFinite(ms) || ms < 0) return;
+    _apWinSpent += ms;
+    _apUnitCost = _apUnitCost ? _apUnitCost * 0.8 + ms * 0.2 : ms;
 }
 /* a unit autoplay may drive: playing, open, not a free spectator, its place verified (its transform
  * and centre); the same test makes it a Party teammate (_apPartyTeam)
@@ -444,8 +503,7 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
      * heading's clearance, _apHaz): no flight runs into your own players. Never a danger, prey or
      * pellet (they are not in the view) */
     for (var ti = 0; ti < _apTmC.length; ti++) {
-        var tc = _apTmC[ti]!;
-        if (calcDist(_apX(tc), _apY(tc)) < _apR(tc) + ownSize + 2 * _AP_LOOK) _apHaz.push(tc);
+        if (calcDist(_apTmX[ti]!, _apTmY[ti]!) < _apTmR[ti]! + ownSize + 2 * _AP_LOOK) _apHaz.push(_apTmC[ti]!);
     }
     /* #129 AP-13: evaluated once, on everything the loop collected */
     DefineSandwichCellCase(); //announce Sandwich Case when players are on opposite axes
@@ -720,6 +778,10 @@ function _apSplitSafe(aim: LmApTarget, n?: number, feedKey?: number): boolean {
         var two = n === 2 && om >= 72;
         var ox = _apX(o), oy = _apY(o), orr = _apR(o), hm = om / (two ? 4 : 2), hr = Math.sqrt(hm * 100);
         var dx = ax - ox, dy = ay - oy, d = Math.sqrt(dx * dx + dy * dy);
+        /* #249: an aim on the cell's own centre gives the throw no direction (the server picks one):
+         * nothing can be judged, no split (a Party carrier's cyclic split toward the map's middle while
+         * it sat there threw its half onto a teammate, developers/tests/autoplay.ts) */
+        if (!(d >= 1)) return false;
         for (var k = 1; k <= (two ? 2 : 1); k++) {
             var reach = k === 1 ? _AP_SPLIT : _AP_SPLIT * 1.5;
             var lx = d > 0 ? ox + dx / d * reach : ox, ly = d > 0 ? oy + dy / d * reach : oy;
@@ -792,10 +854,21 @@ function _apPreySafe(prey: LmCell, bigR: number, bigMass: number, canPop: boolea
  * @returns {LmCell | null} */
 var _AP_FARM_R = 1200, _AP_FARM_MAX = 1024;
 var _apFarmW: number[] = [], _apFarmD: number[] = [], _apFarmC: (LmCell | null)[] = [];
+/* #249 AP249-F05: the viruses that pop you, picked out of _apHaz once per call (it also holds the
+ * dangers and, in :party, every teammate cell near you: the pellet loop went over all of them, the
+ * pellets times your teammates' cells per decision); emptied before it returns */
+var _apFarmV: LmCell[] = [];
 function _apFarm(food: LmCell[], bigR: number, bigMass: number, canPop: boolean): LmCell | null {
-    var st = _apSt, n = _AP_DIRS, W = _apFarmW, D = _apFarmD, C = _apFarmC;
+    var st = _apSt, n = _AP_DIRS, W = _apFarmW, D = _apFarmD, C = _apFarmC, V = _apFarmV;
     for (var k = 0; k < n; k++) { W[k] = 0; D[k] = Infinity; C[k] = null; }
     var lim = _AP_FARM_R + bigR, used = 0, any = false;
+    V.length = 0;
+    if (canPop) {
+        for (var h0 = 0; h0 < _apHaz.length; h0++) {
+            var v0 = _apHaz[h0]!;
+            if (v0.isVirus && bigMass > _apMass(v0) * 1.25) V.push(v0);
+        }
+    }
     for (var fi = 0; fi < food.length && used < _AP_FARM_MAX; fi++) {
         var f = food[fi];
         if (!f || !f.isFood || f.removed || !_apSrc(f)) continue;
@@ -807,11 +880,8 @@ function _apFarm(food: LmCell[], bigR: number, bigMass: number, canPop: boolean)
         if (d > lim) continue;
         used++;
         var hit = false;
-        if (canPop) {
-            for (var h = 0; h < _apHaz.length; h++) {
-                var v = _apHaz[h]!;
-                if (v.isVirus && bigMass > _apMass(v) * 1.25 && _apClearance(v, fx, fy) < bigR) { hit = true; break; }
-            }
+        for (var h = 0; h < V.length; h++) {
+            if (_apClearance(V[h]!, fx, fy) < bigR) { hit = true; break; }
         }
         if (hit) continue;
         var kk = Math.round(Math.atan2(dy, dx) * n / (2 * Math.PI));
@@ -820,6 +890,7 @@ function _apFarm(food: LmCell[], bigR: number, bigMass: number, canPop: boolean)
         if (d < D[kk]!) { D[kk] = d; C[kk] = f; }
         any = true;
     }
+    V.length = 0;
     if (!any) return null;
     var best = -1, bestS = 0, keepS = -1;
     for (var k2 = 0; k2 < n; k2++) {
@@ -874,6 +945,9 @@ interface LmApPartyState {
     split: boolean; sf: Record<number, number>; roles: Record<number, LmApPartyRoleName>;
     samples: Record<number, LmApPartySample>; recharge: Record<number, LmApPartyRecharge>;
     carrierMass: number; donorMass: number; sent: number;
+    /* AP249-F03: the mass the carrier's own view saw reach it during this plan (_apPartyReceipt), and
+     * what it watches: id, mass and kind (0 an ejected blob of its view, 1 a piece of the supporter) */
+    recv: number; wId: number[]; wM: number[]; wK: number[];
 }
 var _AP_PT_SPREAD = 0, _AP_PT_FEED = 1, _AP_PT_SPLIT = 2, _AP_PT_RECOVER = 3;
 /* These are local simulation policy bounds, not live physics. Timeouts only cancel or release a
@@ -881,11 +955,14 @@ var _AP_PT_SPREAD = 0, _AP_PT_FEED = 1, _AP_PT_SPLIT = 2, _AP_PT_RECOVER = 3;
 var _AP_PARTY_SETTLE_MS = 250, _AP_PARTY_SAMPLE_MS = 500, _AP_PARTY_FEED_MS = 8000,
     _AP_PARTY_SPLIT_MS = 1000, _AP_PARTY_RECOVER_MS = 1000, _AP_PARTY_RECOVER_MAX = 15000,
     _AP_PARTY_SF_MS = 400, _AP_PARTY_SEND_MAX = 4;
+/* AP249-F03: the mass the carrier must see reach it before its split (as the observed gain was before),
+ * the most blobs and pieces it watches at once */
+var _AP_PARTY_RECV_MIN = 40, _AP_PARTY_WATCH = 32;
 var _AP_PARTY_KEEP = 200, _AP_PARTY_GAP = 200, _AP_PARTY_FAR = 450, _AP_PARTY_GUARD = 60, _AP_PARTY_THROW = 600;
 function _apPartyNew(now: number): LmApPartyState {
     return { epoch: _apEpoch, sig: '', session: null, phase: _AP_PT_SPREAD, at: now, cycle: 0,
         carrier: -1, supporter: -1, split: false, sf: {}, roles: {}, samples: {}, recharge: {},
-        carrierMass: 0, donorMass: 0, sent: 0 };
+        carrierMass: 0, donorMass: 0, sent: 0, recv: 0, wId: [], wM: [], wK: [] };
 }
 var _apParty: LmApPartyState = _apPartyNew(0);
 function _apPartyReset(now: number): void { _apParty = _apPartyNew(now); }
@@ -895,12 +972,16 @@ var _apTeam: LmApPartyMember[] = [];
 var _apTeamN = 0;
 var _apTmC: LmCell[] = [];
 var _apTmK: number[] = [];
+/* AP249-F05: each teammate cell's place and radius (_apX / _apY / _apR), read once per decision for
+ * the guard, the split and route checks (they compared every cell of yours with every one of theirs) */
+var _apTmX: number[] = [], _apTmY: number[] = [], _apTmR: number[] = [];
 var _apSelf = 0;
 var _apNoCells: LmCell[] = [];
 function _apPartyClear(): void {
     _apTeamN = 0;
     _apTmC.length = 0;
     _apTmK.length = 0;
+    _apTmX.length = _apTmY.length = _apTmR.length = 0;
     for (var i = 0; i < _apTeam.length; i++) { _apTeam[i]!.cells = _apNoCells; _apTeam[i]!.big = null; }
 }
 /* the team of the deciding player (u; null: the main player, key 1): nobody outside the :party mode
@@ -935,7 +1016,7 @@ function _apPartyTeam(u: Spect | null): number {
         if (mb.key === _apSelf) continue;
         for (var c = 0; c < mb.cells.length; c++) {
             var tc = mb.cells[c];
-            if (_apPartyCellOk(tc)) { _apTmC.push(tc); _apTmK.push(mb.key); }
+            if (_apPartyCellOk(tc)) { _apTmC.push(tc); _apTmK.push(mb.key); _apTmX.push(_apX(tc)); _apTmY.push(_apY(tc)); _apTmR.push(_apR(tc)); }
         }
     }
     if (n < 2) { if (_apParty.sig) _apPartyReset(performance.now()); }
@@ -1023,6 +1104,61 @@ function _apPartyRecover(now: number, dropCarrier: boolean): void {
     P.split = false;
     P.sf = {};
     P.sent = 0;
+    _apPartyWatchReset(P);
+}
+function _apPartyWatchReset(P: LmApPartyState): void {
+    P.recv = 0;
+    P.wId.length = P.wM.length = P.wK.length = 0;
+}
+/* #249 AP249-F03: what reached the carrier, as the carrier's own decision sees it (self is the carrier,
+ * _apOthers is its view). A blob (isEjected) or a piece of the supporter touching one of the carrier's
+ * cells is watched; one gone at the carrier's next decision (out of its view, or out of the supporter's
+ * cells while the supporter still plays) was taken at the carrier and counts as received, its mass. One
+ * that drifted off is dropped. A send that went out, a pellet the carrier ate or a mass change elsewhere
+ * is no receipt. Owner-free (the protocol names no blob's owner): the offline fixtures check it against
+ * the simulator's own events (developers/tests/autoplay.ts). Bounded: _AP_PARTY_WATCH entries, a pass
+ * over this decision's cells and the supporter's. */
+var _apPartySeenW: boolean[] = [];
+function _apPartyReceipt(c: LmApPartyMember, d: LmApPartyMember): void {
+    var P = _apParty, ids = P.wId, ms = P.wM, ks = P.wK, n = ids.length, seen = _apPartySeenW, i: number, j: number;
+    seen.length = n;
+    for (i = 0; i < n; i++) seen[i] = false;
+    if (n) {
+        for (j = 0; j < _apOthers.length; j++) {
+            var e = _apOthers[j]!;
+            if (!e.isEjected || e.removed) continue;
+            for (i = 0; i < n; i++) if (ks[i] === 0 && ids[i] === e.id) seen[i] = true;
+        }
+        for (j = 0; j < d.cells.length; j++) {
+            var sc = d.cells[j];
+            if (!_apPartyCellOk(sc)) continue;
+            for (i = 0; i < n; i++) if (ks[i] === 1 && ids[i] === sc.id) seen[i] = true;
+        }
+        for (i = 0; i < n; i++) if (!seen[i]) P.recv += ms[i]!;
+    }
+    ids.length = ms.length = ks.length = 0;
+    seen.length = 0;
+    for (j = 0; j < _apOthers.length && ids.length < _AP_PARTY_WATCH; j++) {
+        var b = _apOthers[j]!;
+        if (b.isEjected && !b.removed && _apPartyTouch(c, b)) { ids.push(b.id); ms.push(_apMass(b)); ks.push(0); }
+    }
+    if (d.count < 2) return;
+    for (j = 0; j < d.cells.length && ids.length < _AP_PARTY_WATCH; j++) {
+        var p = d.cells[j];
+        if (_apPartyCellOk(p) && _apPartyTouch(c, p)) { ids.push(p.id); ms.push(_apMass(p)); ks.push(1); }
+    }
+}
+/** @returns {boolean} the cell x touches one of the member's cells */
+function _apPartyTouch(m: LmApPartyMember, x: LmCell): boolean {
+    var px = _apX(x), py = _apY(x), pr = _apR(x);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return false;
+    for (var i = 0; i < m.cells.length; i++) {
+        var o = m.cells[i];
+        if (!_apPartyCellOk(o)) continue;
+        var dx = _apX(o) - px, dy = _apY(o) - py, lim = _apR(o) + pr;
+        if (dx * dx + dy * dy < lim * lim) return true;
+    }
+    return false;
 }
 function _apPartyRole(now: number, unsafe: boolean): number {
     var P = _apParty, n = _apTeamN, LM = window.legendmod;
@@ -1094,10 +1230,14 @@ function _apPartyRole(now: number, unsafe: boolean): number {
         if (!d) { _apPartyRoles(now); return 0; }
         P.supporter = d.key; P.carrierMass = c.mass; P.donorMass = d.mass;
         P.phase = _AP_PT_FEED; P.at = now; P.sent = 0; P.split = false; P.sf = {};
+        _apPartyWatchReset(P);
     }
     if (P.phase === _AP_PT_FEED && c && d) {
+        /* AP249-F03: a transfer is what the carrier saw reach it (_apPartyReceipt), with the supporter's
+         * own loss and the carrier's gain; not a send that went out nor a gain of its own (pellets) */
+        if (self.key === c.key) _apPartyReceipt(c, d);
         var gain = c.mass - P.carrierMass;
-        var transferObserved = P.sent > 0 && gain >= 40 && d.mass < P.donorMass;
+        var transferObserved = P.sent > 0 && P.recv >= _AP_PARTY_RECV_MIN && gain > 0 && d.mass < P.donorMass;
         var inFlight = now < (P.sf[d.key] || 0);
         if (!inFlight && transferObserved && _apPartyCarrierReady(c, now)) {
             P.phase = _AP_PT_SPLIT; P.at = now;
@@ -1161,7 +1301,9 @@ function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: num
         _apCommit(_apAim, 0, 0, c.key);
         return true;
     }
-    if (_apParty.sent >= _AP_PARTY_SEND_MAX || ownN !== 1) return false;
+    /* (movement, #249: a fragmented carrier is no feed target: the feeder is not kept off the carrier's
+     * cells, and a smaller piece of it could be eaten on the way; its own play goes on) */
+    if (_apParty.sent >= _AP_PARTY_SEND_MAX || ownN !== 1 || c.count !== 1) return false;
     var dx = cx - bx, dy = cy - by, d = Math.sqrt(dx * dx + dy * dy);
     if (!(d > 0)) return false;
     var gap = d - bigR - cr, stand = cr + bigR + _AP_PARTY_GAP;
@@ -1175,6 +1317,7 @@ function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: num
             _apAim.y = cy;
             if (_apSplitSafe(_apAim, 1, c.key)) {
                 if (_apCommit(_apAim, 17, 2000, c.key)) _apPartySent(true, now);
+                else _apPartyRefused(now);
                 return true;
             }
         }
@@ -1182,14 +1325,56 @@ function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: num
             _apAim.x = cx;
             _apAim.y = cy;
             if (_apCommit(_apAim, 21, 0, c.key)) _apPartySent(false, now);
+            else _apPartyRefused(now);
             return true;
         }
     }
-    /* to (or back to) _AP_PARTY_GAP of the carrier's edge, on its side, inside the map */
-    var sx = cx - dx / d * stand, sy = cy - dy / d * stand;
-    _apAim.x = Math.round(Math.min(Math.max(sx, LM.mapMinX + bigR), LM.mapMaxX - bigR));
-    _apAim.y = Math.round(Math.min(Math.max(sy, LM.mapMinY + bigR), LM.mapMaxY - bigR));
-    _apCommit(_apAim, 0, 0, c.key);
+    /* to (or back to) _AP_PARTY_GAP of the carrier's edge, on its side, inside the map; #249 movement:
+     * only along a route clear of every teammate cell and of the viruses that pop you (the stand point
+     * turned around the carrier by up to 4 bounded steps); none clear: its own play goes on */
+    var base = Math.atan2(-dy, -dx);
+    for (var k = 0; k < 5; k++) {
+        var turn = base + (k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 8);
+        _apAim.x = Math.round(Math.min(Math.max(cx + Math.cos(turn) * stand, LM.mapMinX + bigR), LM.mapMaxX - bigR));
+        _apAim.y = Math.round(Math.min(Math.max(cy + Math.sin(turn) * stand, LM.mapMinY + bigR), LM.mapMaxY - bigR));
+        if (_apPartyRouteClear(Number(_apAim.x), Number(_apAim.y))) {
+            _apCommit(_apAim, 0, 0, c.key);
+            return true;
+        }
+    }
+    return false;
+}
+/* AP249-F03: a transfer the transport refused (or the guard turned away) ends the plan at once: no
+ * second try of the same plan, no send counted (the next plan starts after the recovery) */
+function _apPartyRefused(now: number): void {
+    _apPartyRecover(now, false);
+    _apPartyRoles(now);
+}
+/* #249 movement: may each of your cells go straight from where it is to (x, y)? Not past a teammate's
+ * cell (within _AP_PARTY_GUARD of its edge; one already that near may only move away from it) nor past
+ * a virus that pops that cell. Static: the places of this decision, no prediction. O(your cells x
+ * (teammate cells + this decision's cells)).
+ * @param {number} x @param {number} y @returns {boolean} */
+function _apPartyRouteClear(x: number, y: number): boolean {
+    for (var i = 0; i < _apMine.length; i++) {
+        var o = _apMine[i];
+        if (!_apPartyCellOk(o)) continue;
+        var ox = _apX(o), oy = _apY(o), r = _apR(o), om = _apMass(o);
+        for (var j = 0; j < _apTmX.length; j++) {
+            var tx = _apTmX[j]!, ty = _apTmY[j]!, lim = r + _apTmR[j]! + _AP_PARTY_GUARD;
+            var dx = tx - ox, dy = ty - oy;
+            if (dx * dx + dy * dy < lim * lim) {
+                var ex = x - tx, ey = y - ty;
+                if ((x - ox) * dx + (y - oy) * dy > 0 || ex * ex + ey * ey < lim * lim) return false;
+            } else if (_apSegD2(tx, ty, ox, oy, x, y) < lim * lim) return false;
+        }
+        for (var v = 0; v < _apOthers.length; v++) {
+            var vc = _apOthers[v]!;
+            if (!vc.isVirus || om <= 1.25 * _apMass(vc)) continue;
+            var vr = r + _apR(vc);
+            if (_apSegD2(_apX(vc), _apY(vc), ox, oy, x, y) < vr * vr) return false;
+        }
+    }
     return true;
 }
 /* the squared distance of (px, py) from the segment (ax, ay) - (bx, by)
@@ -1222,14 +1407,14 @@ function _apPartyLineClear(bx: number, by: number, cx: number, cy: number): bool
  * @param {LmApTarget} aim @param {number} skip a member whose cells are not kept off (-1: none)
  * @returns {boolean} the aim was replaced */
 function _apPartyGuard(aim: LmApTarget, skip: number): boolean {
-    var ax = Number(aim.x), ay = Number(aim.y), own = _apMine, T = _apTmC, rx = 0, ry = 0, hit = false;
+    var ax = Number(aim.x), ay = Number(aim.y), own = _apMine, TX = _apTmX, TY = _apTmY, TR = _apTmR, rx = 0, ry = 0, hit = false;
     for (var i = 0; i < own.length; i++) {
         var o = own[i];
         if (!_apPartyCellOk(o)) continue;
         var ox = _apX(o), oy = _apY(o), orr = _apR(o);
-        for (var j = 0; j < T.length; j++) {
+        for (var j = 0; j < TX.length; j++) {
             if (_apTmK[j] === skip) continue;
-            var t = T[j]!, tr = _apR(t), tx = _apX(t) - ox, ty = _apY(t) - oy, lim = orr + tr + _AP_PARTY_GUARD;
+            var tr = TR[j]!, tx = TX[j]! - ox, ty = TY[j]! - oy, lim = orr + tr + _AP_PARTY_GUARD;
             var d2 = tx * tx + ty * ty;
             if (d2 >= lim * lim) continue;
             var d = Math.sqrt(d2) || 1;
@@ -1252,10 +1437,8 @@ function _apPartyGuard(aim: LmApTarget, skip: number): boolean {
  * @param {number} ox @param {number} oy @param {number} lx @param {number} ly @param {number} hr
  * @param {boolean} kept @param {number | undefined} feedKey @returns {boolean} */
 function _apPartySplitOk(ox: number, oy: number, lx: number, ly: number, hr: number, kept: boolean, feedKey: number | undefined): boolean {
-    var T = _apTmC;
-    for (var j = 0; j < T.length; j++) {
-        var t = T[j]!;
-        var tx = _apX(t), ty = _apY(t), lim = hr + _apR(t) + 95;
+    for (var j = 0; j < _apTmX.length; j++) {
+        var tx = _apTmX[j]!, ty = _apTmY[j]!, lim = hr + _apTmR[j]! + 95;
         if (kept) {
             var kx = tx - ox, ky = ty - oy;
             if (kx * kx + ky * ky < lim * lim) return false;

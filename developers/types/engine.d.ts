@@ -77,6 +77,8 @@ interface LmApState {
     splitUntil: number; virusUntil: number; biggerUntil: number; smallerUntil: number; feedUntil: number;
     stX: number; stY: number; stMass: number; stAt: number; escUntil: number; escX: number; escY: number;
     dblAt: number; dblId: number; farmK: number;
+    /* AP249-F05: the first unit-decision window of its next turn (_apUnitTurn) */
+    turnWin: number;
 }
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */

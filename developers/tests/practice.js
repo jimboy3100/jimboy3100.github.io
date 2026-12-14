@@ -198,6 +198,117 @@ const bare = (extra) => { const w = S.createWorld(Object.assign({ exercise: 'fre
     const hd = S.human(wd);
     check('#146 LM-CONCEPT-PRACTICE-02: a split sent before a drill round does not split its new cell; the aim stays', wd.ex.round === 1 && wd.ex.phase === 'play' && hd.cells.length === 1 && hd.mx === 300, [wd.ex.round, hd.cells.length, hd.mx]);
 }
+/* #249: manual Party-physics evidence, independent of the Autoplay policy.
+ * These are bare offline worlds, not a model of the live Party server. No packets or rewards.
+ * Explicit simulator owner objects distinguish players even when their names are identical. */
+{
+    const advance = (w, ticks) => { for (let i = 0; i < ticks; i++)
+        S.step(w); };
+    const mass = (p) => p.cells.filter(c => !c.dead).reduce((a, c) => a + c.m, 0);
+    const feed = (gap, receiverMass) => {
+        const w = bare({ mergeSecs: 1 }), a = S.human(w), b = S.newPlayer(w, { name: a.name });
+        const original = S.addCell(w, S.K_PLAYER, a, 0, 0, 600);
+        S.addCell(w, S.K_PLAYER, b, gap, 0, receiverMass);
+        a.mx = gap;
+        a.my = 0;
+        b.mx = gap;
+        b.my = 0;
+        S.splitOnce(w, a);
+        const thrown = a.cells[1], mergeAt = thrown.mergeAt;
+        a.mx = 0;
+        a.my = 0;
+        let hit = -1, earlyMerge = false, mergedAt = -1;
+        for (let i = 0; i < 200; i++) {
+            S.step(w);
+            if (hit < 0 && mass(b) > receiverMass)
+                hit = w.tick;
+            if (hit < 0 && a.cells.length === 1 && mergedAt < 0) {
+                mergedAt = w.tick;
+                earlyMerge = w.tick <= mergeAt;
+            }
+            if (hit >= 0)
+                break;
+        }
+        return { hit, earlyMerge, mergedAt, mergeAt, thrownDead: !!thrown.dead,
+            originalAlive: !original.dead, a: mass(a), b: mass(b), count: a.cells.length, hash: S.hash(w) };
+    };
+    const good = feed(600, 1000), miss = feed(900, 1000), small = feed(600, 300);
+    check('#249 split-feed primitive: exactly one thrown fragment is transferred, original owner survives, team mass conserved', good.hit > 0 && good.thrownDead && good.originalAlive && good.count === 1 && near(good.a, 300) && near(good.b, 1300), JSON.stringify(good));
+    check('#249 missed or insufficient-mass receiver: no transfer, no premature merge, donor can reconsolidate', [miss, small].every(r => r.hit < 0 && r.mergedAt > r.mergeAt && !r.earlyMerge && r.count === 1 && near(r.a, 600)) &&
+        near(miss.b, 1000) && near(small.b, 300), JSON.stringify({ miss, small }));
+    /* Fixed manual commands; never ask Autoplay to choose a target. Repeat split/remerge and one
+     * eject per turn around the roster. Reduced merge base is a fixture choice, not a live rule.
+     * Each transfer must reach its intended recipient; per-owner ledger catches misdirected mass. */
+    const rounds = (n) => {
+        const w = bare({ mergeSecs: 1 }), ps = [], points = [];
+        for (let i = 0; i < n; i++) {
+            const p = i === 0 ? S.human(w) : S.newPlayer(w, { name: S.human(w).name });
+            const r = n === 2 ? 350 : 700, angle = i * 2 * Math.PI / n;
+            const x = r * Math.cos(angle), y = r * Math.sin(angle);
+            points.push([x, y]);
+            ps.push(p);
+            S.addCell(w, S.K_PLAYER, p, x, y, 800);
+            p.mx = x;
+            p.my = y;
+        }
+        let splits = 0, merges = 0, transfers = 0, bad = 0, early = 0;
+        for (let round = 0; round < 3; round++)
+            for (let i = 0; i < n; i++) {
+                const p = ps[i], q = ps[(i + 1) % n], point = points[i], before = ps.map(mass);
+                p.mx = point[0] * 2;
+                p.my = point[1] * 2;
+                S.splitOnce(w, p);
+                if (p.cells.length === 2 && near(mass(p), before[i]))
+                    splits++;
+                const ready = Math.max(...p.cells.map(c => c.mergeAt || 0));
+                p.mx = point[0];
+                p.my = point[1];
+                let at = -1;
+                for (let j = 0; j < 200; j++) {
+                    S.step(w);
+                    if (at < 0 && p.cells.length === 1)
+                        at = w.tick;
+                }
+                if (at > ready && near(mass(p), before[i]))
+                    merges++;
+                else if (at >= 0 && at <= ready)
+                    early++;
+                if (!q.cells[0] || !p.cells[0]) {
+                    bad++;
+                    continue;
+                }
+                p.mx = q.cells[0].x;
+                p.my = q.cells[0].y;
+                const count = S.ejectOnce(w, p);
+                p.mx = point[0];
+                p.my = point[1];
+                advance(w, 80);
+                if (count === 1 && ps.every((v, k) => near(mass(v), before[k] + (k === i ? -18 : k === (i + 1) % n ? 14 : 0))))
+                    transfers++;
+                else
+                    bad++;
+                if (ps.some(v => v.cells.length !== 1))
+                    bad++;
+            }
+        return { splits, merges, transfers, bad, early, masses: ps.map(mass), tick: w.tick, hash: S.hash(w),
+            loose: w.cells.filter(c => c.k === S.K_EJECT).length };
+    };
+    for (const n of [2, 6]) {
+        const r = rounds(n), replay = rounds(n);
+        check('#249 scripted ' + n + '-owner rounds: all split/merge/transfer actions accounted, no unintended owner loss, reproducible', r.splits === n * 3 && r.merges === n * 3 && r.transfers === n * 3 && !r.bad && !r.early &&
+            r.masses.every(m => near(m, 788)) && r.loose === 0 && JSON.stringify(r) === JSON.stringify(replay), JSON.stringify(r));
+    }
+    /* The standard merge base must not be silently treated as the short fixture's base. */
+    const normal = bare({ mergeSecs: 30 }), human = S.human(normal);
+    S.addCell(normal, S.K_PLAYER, human, 0, 0, 600);
+    human.mx = 600;
+    human.my = 0;
+    S.splitOnce(normal, human);
+    const ready = human.cells[0].mergeAt;
+    human.mx = 0;
+    advance(normal, 375);
+    check('#249 default merge base: 15 simulated seconds cannot reconsolidate the two 300-mass fragments', ready === S.mergeTicks(normal, 300) && ready > normal.tick && human.cells.length === 2 && near(mass(human), 600), JSON.stringify({ ready, tick: normal.tick }));
+}
 /* ---------- determinism ---------- */
 const script = (w, i) => {
     const h = S.centre(S.human(w));

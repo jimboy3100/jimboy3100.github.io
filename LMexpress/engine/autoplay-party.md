@@ -23,7 +23,7 @@ decision can update the plan; action geometry and transport acceptance remain wi
 | --- | --- |
 | 0 Observe / farm | Wait for a stable roster and current safety observations. Select a ready single-cell carrier (largest eligible cell if there is no viable incumbent), then a nearby ready single-cell supporter with surplus mass. No elapsed-time-only trigger. |
 | 1 Consolidate | Only the chosen supporter may request existing transfer actions. The carrier holds. One successful split-feed or up to four ejects; no further sends at the cap. A timeout, loss of readiness or unsafe participant cancels the plan. |
-| 2 Split-ready | Requires observed carrier mass gain of at least 40 and donor mass below its starting mass after a successful transfer request; these are observations, not proof of attribution. Wait for in-flight split-feed hold and carrier cooldown. The existing split safety/transport checks decide whether one split is permitted. Timeout or failed conditions release the plan. |
+| 2 Split-ready | Requires a successful transfer send, at least 40 mass that the carrier's own view saw reach it (`_apPartyReceipt`, below), a carrier gain and the donor below its starting mass. A send alone, a pellet gain or a mass change elsewhere is not enough. Wait for in-flight split-feed hold and carrier cooldown. The existing split safety/transport checks decide whether one split is permitted. Timeout or failed conditions release the plan. |
 | 3 Recover | No cooperative actions. Allow actual fragmentation to resolve and the donor to replenish. Retain the viable carrier instead of rotating by round number. Recovery timeout releases the plan, not an instruction to feed or split; an otherwise healthy fragmented carrier stays assigned until ready. |
 
 Named responsibilities are available in `_apParty.roles` (current source number keys):
@@ -67,10 +67,110 @@ local planning heuristic, not a confirmed transfer protocol or official reward s
 ## Techniques and integration boundaries
 
 Existing feed/eject, split-feed, teammate guard, virus avoidance, border handling and split safety
-are reused; their detailed geometry is not redesigned here. Advanced manual tricksplit,
-reverse tricksplit, cannonsplit and rescue feeding remain unimplemented/unverified. Agent
-workstreams responsible for transfer geometry, movement/formation and overall safety should
-coordinate on the single state/interface above. Do not treat the roles as separate engines.
+are reused. Advanced manual tricksplit, reverse tricksplit, cannonsplit and rescue feeding remain
+unimplemented/unverified. The mass, movement, scaling and Practice findings of the separate
+workstreams (issue comments 7697097033, 7697275384, 7697334670, 7697336512) are reconciled into this
+one owner as follows.
+
+### Transfer outcomes (AP249-F03)
+
+- **What the engine counts as a transfer.** `_apPartyReceipt` runs in the carrier's own decision on
+  its own view. A blob (`isEjected`) or a piece of the supporter that touches a carrier cell is
+  watched (at most 32). If it is gone at the carrier's next decision, it was taken at the carrier and
+  its mass counts as received. If it drifted off, it is dropped. The protocol names no blob's owner,
+  so this is an observation, not proof of ownership. A blob of someone else eaten at the carrier also
+  counts. The offline fixtures check the rule against the simulator's own events.
+- **Refused sends.** A transfer action that the transport refuses (or that the guard turns away)
+  ends the plan at once (`_apPartyRefused`). There is no second try in the same plan and nothing is
+  counted. The next plan starts after the normal recovery.
+- **Fragmented members.** A fragmented supporter does not feed (as before). A fragmented carrier now
+  gets no feed either: the feeder is not kept off the carrier's cells, so a small piece of the carrier
+  could be eaten on the way. Its own play goes on.
+- **Not adopted from the mass workstream: its Practice-only reserve veto.** That veto allowed no
+  split-feed, no cyclic split and at most one eject a phase. It would remove the cooperation the owner
+  asked for (no capability removal). The costs it measured stay documented (an eject destroys 4 of 18
+  mass, 22 %), and the cap of four ejects per plan and the donor recharge latch still limit them.
+- **Offline ledger** (`developers/tests/autoplay.ts`). The simulator events tag every piece and blob
+  at birth, before any eating, with the intended donor and carrier. The ledger then classifies each
+  one: delivered to the intended carrier, eaten back by the donor, eaten by someone else, retired
+  (merged, popped or compacted), or still in flight. A send that made nothing counts as "uncreated".
+  The checks:
+  - each piece and blob has exactly one of these outcomes;
+  - every feed -> split acceptance of the engine has delivered mass in that same plan (supporter to
+    carrier);
+  - a gain plus a donor loss with nothing seen reaching the carrier is not accepted;
+  - a refused send ends its plan after one try.
+
+### Movement
+
+- **The supporter's route.** The supporter goes to its place by the carrier only along a route that
+  passes no teammate cell (within the 60 guard) and no virus that pops it (`_apPartyRouteClear`; a
+  cell already that near may only move away). If the direct place is blocked, the place is turned
+  around the carrier in up to four bounded steps of 22.5 degrees. If none is clear, the supporter
+  plays on its own and the plan times out as before.
+- **What stays.** The geometry is static (this decision's places, no prediction). It is not a path
+  planner and adds no action. There is still one supporter per plan, so the movement candidate's
+  multi-feeder formation ring is not needed.
+- **Fixtures.** Route refusal past a teammate and past a virus, the fragmented carrier, and 2, 3, 6
+  and 10 players (one fragmented member, a virus) in the Practice physics: all inside the map, no
+  death, no teammate eaten, a retired member not driven, and off stops all.
+
+### Aggregate cost and the unit-decision budget (AP249-F05, LM-R01)
+
+**Why a budget.** Every unit's cursor entry runs in the same 40 ms net tick (`net-tick.js`), and each
+unit decision reads the whole team, so one round of decisions grows with the square of the roster.
+Offline (a vm, P2-P(n+1) units in `:party`, 4 pieces each, 150 pellets), one unbounded round took:
+
+| Units | 2 | 3 | 6 | 10 | 15 | 30 | 53 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Whole round, p50 (ms) | 1.2-2.5 | 3-6 | 8-15 | 10-28 | 31-52 | 119-193 | 316-560 |
+| One decision, moving average (ms) | 0.7-1.1 | 1.1 | 1.6-2.5 | 1.6-2.3 | 2.6-3.2 | 3.4-4.2 | 6.3-8.0 |
+
+The ranges come from several runs on a shared, loaded machine. From about 15 units up, the round no
+longer fits the tick, and at 53 it held the main thread for a third of a second or more every tick.
+
+**Two hot spots found by profiling.** Both are fixed without changing any result:
+
+- `_apFarm` checked every pellet against every hazard. In `:party` the hazards include every nearby
+  teammate cell, so the cost was pellets x teammate cells. The viruses are now picked out once per
+  decision.
+- The guard, split and route checks read each teammate cell's place again for every one of your
+  cells. They now read it once per decision (`_apTmX/Y/R`).
+
+The scaling workstream's shared ownership read was measured without a consistent gain (7697275384,
+7697334670). It is not adopted.
+
+**The bound** (`_apUnitTurn`, `_AP_UNIT_BUDGET_MS` = 8 ms per 40 ms window):
+
+- Each window takes at most K = 8 / (the mean decision cost) unit decisions.
+- The turns go round the units that asked, in slot order, K per window, each unit once. Every unit
+  decides every units / K windows, and none decides twice before the others.
+- Once a window has spent 8 ms, no further unit decides in it. A switch-on of many units is
+  bounded the same way.
+- A unit waiting for its turn keeps its last aim (the server holds it, as between two world
+  updates) and decides at its turn on the newest view. Nothing is queued and nothing catches up.
+- Only a new socket or a new life decides at once (its first aim).
+- Up to K units, nothing changes: every unit decides at every world update.
+- P1's own decision is not counted. 8 ms is a local policy, reversible in one constant.
+
+**Measured with the bound** (same fixture, 12 windows paced at 40 ms):
+
+| Units | 6 | 10 | 15 | 30 | 53 |
+| --- | --- | --- | --- | --- | --- |
+| Decision time per window, max (ms) | 7.9 | 9.4 | 10.3 | 8.7 | 6.7 |
+| K | 4 | 4 | 3 | 2 | 1 |
+
+- **Retained heap.** After teardown it moved by -9 MB to +12 MB between sizes with no forced GC: no
+  growth with the roster.
+- **Party scratch.** It was empty after every decision at every size.
+- **Supported limits.** A unit decides about 25 x K / units times a second: every world update up to
+  about 4-9 units (the K of this vm), 4 a second at 15 units, under 1 a second at 53.
+- **Cooperation at large rosters.** It stops on its own once a member's safety sample is older than
+  500 ms. The units still play on their own, at the reduced rate.
+- **First aims.** The first decision of a new socket is not bounded (53 at once took about 0.3 s
+  here). The Multibox opens sockets one by one.
+- **Limits of these numbers.** They are offline numbers in a vm, where globals are slower than in a
+  page. They are not a browser frame budget and not evidence of live capacity on any server.
 
 ## Physics: documented, approximated, assumed
 
@@ -90,6 +190,48 @@ coordinate on the single state/interface above. Do not treat the roles as separa
 The constants in the existing action implementation remain simulator choices. None is a measured
 live-server constant.
 
+### Manual physics evidence (Practice workstream, `developers/tests/practice.ts`)
+
+The fixtures are bare offline worlds (seed 9, 6000-unit map, no decay, no bots, no food refill) with
+fixed manual commands, not the Autoplay policy. They use explicit simulator owners, even with equal
+nicknames.
+
+| Fixture | Verified simulator outcome |
+| --- | --- |
+| Split-feed, two owners | 600 donor, 1000 receiver: one thrown 300 piece taken; donor 300, receiver 1300, combined 1600 |
+| Missed feed / receiver too small | No capture, both survive, the donor merges back to 600 after its timer, never early |
+| Two owners, three rounds | 6 splits, 6 natural merges, 6 intended eject transfers; 1600 -> 1576 (788 each); reproducible |
+| Six owners, three rounds | 18 splits, 18 merges, 18 intended eject transfers; 4800 -> 4728 (788 each); reproducible |
+| Default merge base | Two 300-mass pieces still apart after 15 s; their timer is 925 ticks (37 s) |
+
+The rounds use a 1 s merge base to exercise recovery quickly. They are scripted primitives in a
+benign world: no proof of tactical cooperation with moving enemies or of live merge timing.
+
+Limits of the evidence:
+
+- **Splitrun, tricksplit, reverse tricksplit, cannonsplit, popsplit, rescue feeding.** The simulator
+  has the primitives (split boost, movement by mass, border clamp, virus pop and shot), but none of
+  these named techniques is validated. The split drill's "trick" and "pop" labels score action counts
+  and timing, not those techniques. One 40 ms step handles each player's split before its queued
+  eject, then movement and eating. Finer live input order is not proven.
+- **Simulator artifacts.** A piece is capped at 22500 mass. A shooting virus resets 198 mass into two
+  100-mass viruses (+2). A whole-world ledger has to include both; the team ledger of the fixtures
+  avoids them.
+
+### Interactive multiplayer Practice (AP249-F04): proposal only
+
+The page's Practice arena still maps `:party` to `:ffa`, plays one human owner and keeps its Multibox
+exercise disabled. Multi-player cooperation is shown only in the Node simulations. The Practice
+workstream's proposal for an interactive offline version stays a proposal until the owner asks for it.
+It would need:
+
+- one world and clock, with each local slot bound to its simulator owner and generation;
+- per-owner input routing, view, camera and ownership set. `encodeFrame` drains the world's events
+  once, so a second view would see none of them: the events have to be snapshotted once and fanned
+  out;
+- an exact restore of the previous mode;
+- no network, login, spawn or reward path.
+
 ## Verification
 
 Run the existing `node developers/tests/autoplay.js` offline fixtures. They exercise two and six
@@ -98,5 +240,15 @@ mode/place isolation, the main player, large rosters, global stop and safety int
 coordination-specific fixtures exercise named roles, no elapsed-time-only feed/split, successful
 send bookkeeping, observed mass changes, sticky carrier, generation resets and local-unit denial.
 The old forced rotation assertions are replaced by condition-based assertions; prior timer-cycle
-metrics are historical baselines, not a target to reproduce. No official server, real network
-traffic or production readiness is claimed.
+metrics are historical baselines, not a target to reproduce.
+
+The same test also covers:
+
+- the transfer provenance ledger and the receipt rule (AP249-F03);
+- the route and fragmented-carrier movement checks;
+- the split with no direction;
+- the unit-decision budget (deterministic, with a fixed cost per decision on the test clock);
+- the printed aggregate measurement.
+
+`node developers/tests/practice.js` holds the manual physics fixtures. No official server, real
+network traffic or production readiness is claimed.
