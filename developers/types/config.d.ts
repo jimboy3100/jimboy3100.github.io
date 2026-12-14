@@ -1234,6 +1234,8 @@ interface Window {
     consumeGiftRequests: (ids: string[]) => boolean | void;
     gameBots: { url: string; protocolVersion: number; clientVersion: number; };
     getAgarXpEntry: (level: string | number) => LmAgarConfigRow | null;
+    /* false only for a Shop catalog of another version or URL than the live one (#253 A1-01) */
+    _lmIsLiveGameConfiguration?: (gc: unknown) => boolean;
     getLatestconfigVersion: string | null;
     getSkinUploadButtonLabel: () => string;
     inspectUserStats: (userId: string) => boolean | void;

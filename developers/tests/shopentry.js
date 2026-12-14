@@ -1965,6 +1965,83 @@ async function runRest() {
             check('#114 AD: _initGameConfigSections keeps the canonical references, FreeSkins / FreskinsMap / SpineSkinMap projections, failures and retries over ' + initRuns + ' configurations', initRuns === 22 && !initBad, initBad);
         }
     }
+    /* ═══ 13b. #253 A1-01 / ROOT-A14-06: a library version the Shop shows is not the live configuration. The real
+     * provenance (shop-config-validation.js), getAgarConfigSection / getAgarXpEntry (agar-actions.js), the whole
+     * config-index.js and _initGameConfigSections (config-economy.js): while an older catalog is browsed, XP, a
+     * live-only section, the index and the derived globals stay live and LMAgarGameConfiguration stays the live
+     * object, the Shop still shows the old one; a late master signal or a direct init of the old one changes
+     * nothing; switching back to the live URL adopts the fresh live load ═══ */
+    {
+        const valSrc = rd('LMexpress/modules/shop/shop-config-validation.js');
+        const actSrc = rd('LMexpress/engine/core/agar-config/agar-actions.js');
+        const idxSrc = rd('LMexpress/engine/core/agar-config/config-index.js');
+        const ecoSrc = rd('LMexpress/engine/core/agar-config/config-economy.js');
+        const aa = actSrc.indexOf('window._lmIsLiveGameConfiguration = function') >= 0
+            ? actSrc.indexOf('window._lmIsLiveGameConfiguration = function') : actSrc.indexOf('window.getAgarConfigSection = function');
+        const xa = aa < 0 ? -1 : actSrc.indexOf('window.getAgarXpEntry = function', aa);
+        const xb = xa < 0 ? -1 : actSrc.indexOf('\n};', xa);
+        const ia = ecoSrc.indexOf('var _gameConfigInitDone = false;');
+        const ib = ia < 0 ? -1 : ecoSrc.indexOf('/* Hook 1: Promise-based', ia);
+        if (aa < 0 || xb < 0 || ia < 0 || ib < 0) {
+            check('#253 A1-01: locate getAgarConfigSection / getAgarXpEntry and _initGameConfigSections', false, { aa, xb, ia, ib });
+        }
+        else {
+            const LIVE = 'https://configs.test/v15/2/GameConfiguration.json', OLD = 'https://configs.test/v15/1/GameConfiguration.json';
+            const mk = (mark, extra) => ({ gameConfig: Object.assign({
+                    'Gameplay - XP to Level': [{ level: 1, xpToNextLevel: mark }, { level: 2, xpToNextLevel: mark }],
+                    'Gameplay - Free Skins': [{ id: mark + '-free' }]
+                }, extra || {}) });
+            const events = [];
+            const c = {
+                LM: { shop: {} }, GameConfiguration: null, LMGameConfiguration: null, MiniclipConfigDestination: LIVE,
+                LM_CONFIG_URL: () => LIVE, _isLoadingGameConfig: false,
+                console: { log() { }, warn() { } },
+                document: { dispatchEvent(e) { events.push(e.detail); } },
+                CustomEvent: function (type, o) { this.type = type; this.detail = o.detail; },
+                _lmBuildVanillaSkinUrlMap() { }, getAgarBoostCatalog: () => []
+            };
+            c.window = c;
+            vm.createContext(c);
+            vm.runInContext(valSrc, c, { filename: 'shop-config-validation.js' });
+            vm.runInContext(actSrc.slice(aa, xb + 3), c, { filename: 'agar-actions.js#getAgarConfigSection' });
+            vm.runInContext(idxSrc, c, { filename: 'config-index.js' });
+            vm.runInContext(ecoSrc.slice(ia, ib) + '\nthis._lmTestInit = _initGameConfigSections;', c, { filename: 'config-economy.js#_initGameConfigSections' });
+            const init = c['_lmTestInit'];
+            const tag = c.LM.shop._lmTagConfigProvenance;
+            const xp = () => { const e = c.getAgarXpEntry(1); return e ? e.xpToNextLevel : null; };
+            const idxFree = () => { const i = c.getAgarConfigIndex(); return i && i.freeSkinRows && i.freeSkinRows[0] ? i.freeSkinRows[0].id : null; };
+            const live = mk('live', { 'Gifting - Fake User': ['live-only'] }), old = mk('old');
+            tag(live, LIVE, true);
+            /* master-config resolves the live load; the Shop shows it */
+            c.LMGameConfiguration = live;
+            init(live);
+            c.GameConfiguration = live;
+            const boot = c.LMAgarGameConfiguration === live && xp() === 'live' && idxFree() === 'live-free';
+            /* the player browses an older library version: the Shop loads and tags it for its own URL */
+            c._lmShopConfigUrlChosen = true;
+            c.MiniclipConfigDestination = OLD;
+            tag(old, OLD, true);
+            c.GameConfiguration = old;
+            const browsing = { xp: xp(), xp2: (c.getAgarXpEntry(2) || { xpToNextLevel: null }).xpToNextLevel, liveOnly: c.getAgarConfigSection('Gifting - Fake User'),
+                index: idxFree(), canonical: c.LMAgarGameConfiguration === live, free: c.FreeSkins && c.FreeSkins[0] && c.FreeSkins[0].id,
+                shopView: c.GameConfiguration === old && old.gameConfig['Gameplay - XP to Level'][0].xpToNextLevel === 'old' };
+            const browseOk = browsing.xp === 'live' && browsing.xp2 === 'live' && JSON.stringify(browsing.liveOnly) === '["live-only"]' &&
+                browsing.index === 'live-free' && browsing.canonical && browsing.free === 'live-free' && browsing.shopView;
+            /* a late master signal for the live one and a direct init of the browsed one */
+            init(live);
+            init(old);
+            const lateOk = c.LMAgarGameConfiguration === live && xp() === 'live' && idxFree() === 'live-free' && c.GameConfiguration === old;
+            /* back to the live URL: the Shop's fresh live load becomes the canonical configuration */
+            const live2 = mk('live2');
+            c._lmShopConfigUrlChosen = false;
+            c.MiniclipConfigDestination = LIVE;
+            tag(live2, LIVE, true);
+            c.GameConfiguration = live2;
+            const back = { xp: xp(), index: idxFree(), canonical: c.LMAgarGameConfiguration === live2, free: c.FreeSkins && c.FreeSkins[0] && c.FreeSkins[0].id };
+            const backOk = back.xp === 'live2' && back.index === 'live2-free' && back.canonical && back.free === 'live2-free';
+            check('#253 A1-01: a browsed library version stays the Shop view only: XP / live-only section / index / derived globals and LMAgarGameConfiguration stay live; switching back adopts the fresh live load', boot && browseOk && lateOk && backOk, { boot, browsing, lateOk, back });
+        }
+    }
     /* ═══ 14. DUP-01: LM.skins.resolveSkinAssetUrl is an adapter onto LM.shop.resolveSkinAssetUrl, and
      * LM.skins.parseCellColor converts through LM.utils.hexToRgb. The real files load in the
      * page's order (css-color, skin-utils, then skin-config-resolver), so the adapter must find

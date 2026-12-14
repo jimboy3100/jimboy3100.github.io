@@ -494,7 +494,11 @@
             SECTION_BUILDERS[s].build(Array.isArray(value) ? value : [], index);
         }
         window._agarConfigIndex = index;
-        window._agarConfigIndexSource = window.GameConfiguration || window.LMAgarGameConfiguration || window.LMGameConfiguration || null;
+        /* the envelope getAgarConfigSection reads first: a Shop catalog of another version is not live */
+        var shown = window.GameConfiguration;
+        window._agarConfigIndexSource =
+            (shown && (typeof window._lmIsLiveGameConfiguration !== 'function' || window._lmIsLiveGameConfiguration(shown)) ? shown : null) ||
+            window.LMAgarGameConfiguration || window.LMGameConfiguration || null;
         return index;
     };
 })();
@@ -506,13 +510,16 @@
 window.getAgarConfigIndex =
     function () {
         /*
-         * The index belongs to one GameConfiguration object. The shop's version
-         * picker replaces window.GameConfiguration directly, and an index built
+         * The index belongs to one live GameConfiguration object, and an index built
          * before any config loaded is empty: rebuild (and re-derive the config
-         * globals) when the object changes, and never cache an empty index.
+         * globals) when the object changes, and never cache an empty index. The
+         * shop's version picker replaces window.GameConfiguration directly: a
+         * browsed library version or custom URL is the Shop's view only and never
+         * becomes the index source (#253 A1-01, _lmIsLiveGameConfiguration).
          */
+        var shownGc = window.GameConfiguration;
         var gc: LmGameConfiguration | null =
-            window.GameConfiguration ||
+            (shownGc && (typeof window._lmIsLiveGameConfiguration !== 'function' || window._lmIsLiveGameConfiguration(shownGc)) ? shownGc : null) ||
             window.LMAgarGameConfiguration ||
             window.LMGameConfiguration ||
             null;

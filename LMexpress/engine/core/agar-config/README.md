@@ -84,8 +84,14 @@ load as classic core scripts, in this order in `play.html` and the
   object (`_lmGameConfigInitFailed`), not by every lookup. `window.GameConfiguration` is not replaced
   while the shop shows another version (`LM.shop._lmCanAdoptExternalGameConfig`,
   `LMexpress/modules/shop/shop-config-validation.ts`).
-- Sections are looked up in `window.GameConfiguration`, then `LMAgarGameConfiguration`, then
-  `LMGameConfiguration` (`getAgarConfigSection`). Only the literal value `"undefined"` means missing;
+- Live configuration and the Shop's view are separate (#253 A1-01). `window.GameConfiguration` is what
+  the Shop shows; a library version or custom URL the player browses (Shop provenance of another URL than
+  `LM_CONFIG_URL()`) is not live (`window._lmIsLiveGameConfiguration`, `agar-actions.js`): it is never the
+  index source, never reaches `_initGameConfigSections` and so never replaces `LMAgarGameConfiguration` or
+  the derived globals. The game, account, XP, Party, VIP and challenge readers keep the live values while
+  the Shop grids read the browsed catalog from `window.GameConfiguration`.
+- Sections are looked up in `window.GameConfiguration` while it is live, then `LMAgarGameConfiguration`,
+  then `LMGameConfiguration` (`getAgarConfigSection`). Only the literal value `"undefined"` means missing;
   `"na"` is a real configured value in several sections.
 - `window.loggedIn` and `window.agarioUID` are written by `agar-identity.js` only (the writes left in
   `agar-auth.js` and other files are old ones; none is added). The account ids (`agarioUID`, `agarioEncodedUID`) are never stored in

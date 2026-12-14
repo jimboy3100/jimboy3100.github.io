@@ -1910,16 +1910,40 @@ if (typeof window.calcTarget !== 'function') window.calcTarget = function calcTa
  * or null if not loaded yet.
  *
  * Sources (checked in order):
- *   1. window.GameConfiguration.gameConfig[name]
+ *   1. window.GameConfiguration.gameConfig[name], only while it is live (_lmIsLiveGameConfiguration)
  *   2. window.LMAgarGameConfiguration.gameConfig[name]
  *   3. window.LMGameConfiguration.gameConfig[name]
+ *
+ * window.GameConfiguration is the Shop's view: a library version or custom URL the player browses
+ * stays there for the Shop grids, but never serves the game, the account, XP, Party or VIP (#253 A1-01).
  */
+
+/*
+ * _lmIsLiveGameConfiguration(gc): false only for a configuration the Shop loaded for another URL than the
+ * live one (a browsed library version or custom URL, by the Shop's provenance); true for the canonical
+ * live envelope, master-config's own load while no canonical one exists, a verified load of LM_CONFIG_URL()
+ * and an untagged object (no Shop provenance: nothing was browsed). Read by getAgarConfigSection,
+ * getAgarConfigIndex and _initGameConfigSections.
+ */
+/** @param {unknown} gc @returns {boolean} */
+window._lmIsLiveGameConfiguration = function (gc: unknown): boolean {
+    if (!gc || typeof gc !== 'object') return false;
+    if (gc === window.LMAgarGameConfiguration) return true;
+    if (gc === window.LMGameConfiguration && !window.LMAgarGameConfiguration) return true;
+    var shop = window.LM && window.LM.shop;
+    var prov = shop && typeof shop._lmGetConfigProvenance === 'function' ? shop._lmGetConfigProvenance(gc) : null;
+    if (!prov) return true;
+    var liveUrl = typeof window.LM_CONFIG_URL === 'function' ? window.LM_CONFIG_URL() : '';
+    return !!(prov.verified && liveUrl && prov.url === liveUrl);
+};
+
 /** @param {string} name @returns {unknown} */
 window.getAgarConfigSection = function (name: string): unknown {
     /* the GameConfiguration envelopes: only a truthy gameConfig is indexed, by section name (a section
      * is server JSON); sources[i] is not narrowed, so the TypeScript source repeats its tests with ! */
+    var shown = window.GameConfiguration;
     var sources = [
-        window.GameConfiguration,
+        shown && (typeof window._lmIsLiveGameConfiguration !== 'function' || window._lmIsLiveGameConfiguration(shown)) ? shown : null,
         window.LMAgarGameConfiguration,
         window.LMGameConfiguration
     ] as ({ gameConfig?: { readonly [section: string]: unknown } | null } | null | undefined)[];

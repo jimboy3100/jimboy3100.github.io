@@ -20,14 +20,18 @@
  */
 var _gameConfigInitDone = false;
 /* Config object the derived globals were last built from. Per object instead of a
- * one-shot flag, so a config replaced later (shop version picker) is applied too,
- * and a failed init (e.g. a missing section) can be retried. */
+ * one-shot flag, so a live config replaced later (a newer live version the Shop
+ * follows) is applied too, and a failed init (e.g. a missing section) can be retried. */
 window._lmGameConfigInitSource = window._lmGameConfigInitSource || null;
 /** @param {LmGameConfiguration | null | undefined} gc */
 function _initGameConfigSections(gc) {
     if (!gc || !gc.gameConfig)
         return;
     if (window._lmGameConfigInitSource === gc)
+        return;
+    /* a Shop catalog of another version or URL is the Shop's view: it never replaces the canonical live
+     * LMAgarGameConfiguration or the globals derived from it (#253 A1-01, agar-actions.js) */
+    if (typeof window._lmIsLiveGameConfiguration === 'function' && !window._lmIsLiveGameConfiguration(gc))
         return;
     window._lmGameConfigInitSource = gc;
     try {
