@@ -738,7 +738,8 @@ interface LmConnection {
     lmQuestObserveGame(u: LmSessionStats | null | undefined): number;
     /* #236 review: the connection, life, account and account reset epoch the main player's current life
      * started with (spawnAcked: _lmQuestLifeNote); a game over counts only when they are unchanged */
-    _lmQuestLife?: { seq: number; life: number; acc: string; epoch: number } | undefined;
+    /* #236 review ECO-R06: est, the quest estimates (instances) listed at that spawn: only they count the life */
+    _lmQuestLife?: { seq: number; life: number; acc: string; epoch: number; est: LmQuestEstimate[] } | undefined;
     _lmQuestLifeNote(): void;
     _lmQuestRepaint(): void;
     _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number, modeBound?: boolean): LmJQuery;

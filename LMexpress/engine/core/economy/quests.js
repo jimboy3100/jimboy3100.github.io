@@ -89,9 +89,12 @@
             if (!lr || lr.seq !== (+(this._connectSeq || 0) || 0) || lr.life !== (+this._lmLife || 0) || lr.acc !== acc ||
                 lr.epoch !== (+(this._lmAccountResponseEpoch || 0) || 0))
                 return 0;
+            /* #236 review ECO-R06: only a quest instance already listed when this life spawned counts the whole
+             * game; one activated or replaced during the life (a new estimate) waits for the next life */
+            var atSpawn = lr.est || [];
             for (var i = 0; i < list.length; i++) {
                 var e = list[i], k = e ? this._lmQuestKind(e.type) : null;
-                if (!e || !k || e.account !== acc || e.expiresAt <= now)
+                if (!e || !k || e.account !== acc || e.expiresAt <= now || atSpawn.indexOf(e) < 0)
                     continue;
                 var v = Number(u[k.field]);
                 if (!Number.isFinite(v) || v < 0)
@@ -116,7 +119,8 @@
         /* #236 review: the main player's spawn (hook spawnAcked, below): the connection, life and account (and its
          * reset epoch) this life is played with, for lmQuestObserveGame */
         _lmQuestLifeNote() {
-            this._lmQuestLife = { seq: +(this._connectSeq || 0) || 0, life: +this._lmLife || 0, acc: this._lmQuestAccount(), epoch: +(this._lmAccountResponseEpoch || 0) || 0 };
+            this._lmQuestLife = { seq: +(this._connectSeq || 0) || 0, life: +this._lmLife || 0, acc: this._lmQuestAccount(), epoch: +(this._lmAccountResponseEpoch || 0) || 0,
+                est: (this._lmQuestEst || []).slice() };
         },
         /* the quest list again from the running quests (their exact expiry): the ticker and a counted game */
         _lmQuestRepaint() {

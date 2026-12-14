@@ -354,6 +354,8 @@
             if (!snap || snap.gen !== gen)
                 return snap;
             s = snap;
+            /* #236 review ECO-R04: what a timed event's answer is judged against (before its items are applied) */
+            var before = msg.type === 111 ? { coins: s.coins, questItems: Object.assign({}, s.questItems), skipTokens: Object.assign({}, s.skipTokens) } : null;
             /* the message's own answer field (activateBoostResponseField, walletUpdatesField, ...) */
             for (var key in msg) {
                 if (!/Field$/.test(key) || !Object.prototype.hasOwnProperty.call(msg, key))
@@ -407,19 +409,35 @@
                     fld = ans['activateTimedEventResponseField'];
                     var evId = fld && fld.userTimedEvent ? String(fld.userTimedEvent.eventId || '') : '';
                     var evOp = evId === 'hourlyBonus' ? 'hourly' : evId === 'dailyQuest' ? 'dailyQuest' : evId === 'potionSkipBrew' ? 'skipEvent' : '';
-                    var outOp = '';
-                    ['hourly', 'dailyQuest', 'skipEvent'].forEach(function (op) { if (!outOp && (s.unanswered[op] || s.pending[op]))
-                        outOp = op; });
+                    var outOp = '', timedOps = ['hourly', 'dailyQuest', 'skipEvent'];
+                    for (i = 0; i < timedOps.length && !outOp; i++)
+                        if (s.unanswered[timedOps[i]] || s.pending[timedOps[i]])
+                            outOp = timedOps[i];
                     if (!outOp || (evId && evOp !== outOp))
                         break;
+                    /* ECO-R04: a reward is confirmed only by the item of that very event growing: the hourly bonus
+                     * the coins above a known balance, the daily quest a quest item (or the quest it starts), the
+                     * skip-brew event a skip token; an unrelated or unchanged wallet item confirms nothing */
                     var gained = false, pus = fld && Array.isArray(fld.productUpdates) ? fld.productUpdates : [];
-                    for (i = 0; i < pus.length; i++) {
+                    for (i = 0; i < pus.length && before; i++) {
                         var wi = pus[i] ? (pus[i].userWalletItem || pus[i].walletItem) : null;
-                        if (wi && typeof wi.productId === 'string' && (outOp !== 'hourly' || (wi.type === 1 && wi.productId === 'coin')))
+                        if (!wi || typeof wi.productId !== 'string')
+                            continue;
+                        var amt = Math.max(0, Number(wi.amount) || 0);
+                        if (outOp === 'hourly' ? wi.type === 1 && wi.productId === 'coin' && before.coins !== null && amt > before.coins :
+                            outOp === 'dailyQuest' ? wi.type === 4 && amt > (before.questItems[wi.productId] || 0) :
+                                wi.type === 9 && amt > (before.skipTokens[wi.productId] || 0))
                             gained = true;
                     }
-                    var evCode = gained ? 1 : fld && fld.userTimedEvent && Number(fld.userTimedEvent.nextAvailableInSeconds) > 0 ? 3 : 0;
+                    if (outOp === 'dailyQuest' && fld && fld.userQuest && Number(fld.userQuest.goal) > 0)
+                        gained = true;
+                    var cooldown = !!(fld && fld.userTimedEvent && Number(fld.userTimedEvent.nextAvailableInSeconds) > 0);
+                    var evCode = gained ? 1 : cooldown ? 3 : 0;
                     settle(s, outOp, evCode === 1, evCode);
+                    /* ECO-R04: an answer without the event's next time leaves the old due time: the kind waits (the
+                     * refusal hold) instead of asking again at the next step; the next login or answer says more */
+                    if (!cooldown)
+                        s.holdUntil[outOp] = Math.max(s.holdUntil[outOp] || 0, now + (outOp === 'hourly' ? 600000 : 120000));
                     break;
                 }
                 case 113:
@@ -536,6 +554,20 @@
             if (this.lmUnitEcoBlock(s, op, now))
                 return false;
             var sent = false, slot = Number(arg.slot) || 0, pid = String(arg.productId || ''), buyId = String(arg.purchaseId || '');
+            /* #236 review ECO-R05: each kind's own conditions, read again from this account's state right before it
+             * goes out (whoever asks: the roster or the timer): a daily quest only with no quest running, not a new
+             * user and its time come; a quest item or a boost only while this account owns one */
+            var questOn = false;
+            for (var qi = 0; qi < s.quests.length; qi++)
+                if (s.quests[qi].until > now)
+                    questOn = true;
+            var dq = s.events['dailyQuest'];
+            if (op === 'dailyQuest' && (questOn || s.newUser || (typeof dq === 'number' && dq > now)))
+                return false;
+            if (op === 'quest' && (questOn || !((s.questItems[pid] || 0) > 0)))
+                return false;
+            if (op === 'boost' && !((s.boosts[pid] || 0) > 0))
+                return false;
             switch (op) {
                 case 'hourly':
                     sent = app.activateTimedEvent('hourlyBonus', unit);

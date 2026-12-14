@@ -79,6 +79,27 @@
             if (this._lmMbEcoSlot === slot || !u || slot < 2) { this._lmMbEcoSlot = 0; return; }
             this._lmMbEcoSlot = slot;
             this._lmMbEcoEpoch = +u.slotEpoch || 0;
+            /* #236 review ECO-R05: the panel belongs to the login it was opened on (that socket and its economy,
+             * a new object at each login): a reconnect or a new login in the same slot closes it */
+            this._lmMbEcoGen = u.connectionGeneration;
+            this._lmMbEcoSnap = u._lmEconomy || null;
+        },
+        /* #236 review ECO-R05: the open panel's own login is still this unit's (same unit, connection and economy) */
+        _lmMbEcoMine(u: LmMbUnit | null): boolean {
+            return !!u && (+u.slotEpoch || 0) === (this._lmMbEcoEpoch || 0) && u.connectionGeneration === this._lmMbEcoGen &&
+                !!u._lmEconomy && u._lmEconomy === this._lmMbEcoSnap;
+        },
+        /* #236 review ECO-R05: the account a paid confirmation names (the saved account this unit signed in with,
+         * lmMbPaccName: its name, only the provider under Streamer Mode; never an e-mail or id); '' not known */
+        _lmMbEcoAccOf(u: LmMbUnit): { id: string; label: string } {
+            var list = typeof lmMbAccList === 'function' ? lmMbAccList() : [];
+            for (var i = 0; i < list.length; i++) {
+                var a = list[i]!;
+                if ((a.unit as unknown) !== u) continue;
+                var nm = typeof window.lmMbPaccName === 'function' ? (window.lmMbPaccName as (x: LmMbAccount | null, p: string) => string)(a, a.provider) : '';
+                return { id: a.id, label: String(nm || '') };
+            }
+            return { id: '', label: '' };
         },
         /* #236 item 2: the open account's panel (empty when none): its coins and DNA, its free coins,
          * potions and quest as its own socket's answers gave them (available / waiting / done / refused /
@@ -91,7 +112,7 @@
             if (!slot) return '';
             var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
             var u = reg ? reg.get(slot) as LmMbUnit | null : null, eco = u ? u._lmEconomy : null;
-            if (!u || (u as unknown) === legendmod || !eco || eco.gen !== u.connectionGeneration || (+u.slotEpoch || 0) !== (this._lmMbEcoEpoch || 0)) {
+            if (!u || (u as unknown) === legendmod || !eco || eco.gen !== u.connectionGeneration || !this._lmMbEcoMine(u)) {
                 this._lmMbEcoSlot = 0;
                 this._lmMbEcoConfirm = null;
                 return '';
@@ -176,9 +197,10 @@
             }
             if (!owned) h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNoBoosts') + '</div>';
             var c = this._lmMbEcoConfirm;
-            if (c && (c.slot !== slot || c.unit !== unit || c.eco !== snap || c.gen !== unit.connectionGeneration || c.epoch !== (+unit.slotEpoch || 0) || now - c.at > 60000)) c = this._lmMbEcoConfirm = null;
+            if (c && (c.slot !== slot || c.unit !== unit || c.eco !== snap || c.gen !== unit.connectionGeneration || c.epoch !== (+unit.slotEpoch || 0) || now - c.at > 60000 ||
+                c.acc !== this._lmMbEcoAccOf(unit).id)) c = this._lmMbEcoConfirm = null;
             if (c) {
-                h += '<div class="lm-mb-eco-confirm">' + L('game1.hud.ecoConfirmBuy', [slot, product(c.offer.productId), money(c.offer.price, c.offer.currency), money(c.offer.balance, c.offer.currency)]) + '<br>' +
+                h += '<div class="lm-mb-eco-confirm">' + L('game1.hud.ecoConfirmBuyAcc', [slot, product(c.offer.productId), money(c.offer.price, c.offer.currency), money(c.offer.balance, c.offer.currency), c.label]) + '<br>' +
                     opBtn('buy', 'confirm', c.offer.productId, L('game1.hud.ecoConfirm')) + btn('cancel', '', L('game1.hud.ecoCancel'), true) + '</div>';
             } else if (!this._lmMbEcoBuy) {
                 h += btn('buyList', '', L('game1.hud.ecoBuyList'), true);
@@ -211,7 +233,7 @@
             if (act === 'close') { this._lmMbEcoToggle(slot); this._lmMbEcoSlot = 0; return; }
             if (act === 'cancel') { this._lmMbEcoConfirm = null; return; }
             if (act === 'buyList') { this._lmMbEcoBuy = true; return; }
-            if (slot !== this._lmMbEcoSlot || !u || !u._lmEconomy || (+u.slotEpoch || 0) !== (this._lmMbEcoEpoch || 0) || typeof lm.lmUnitEcoSend !== 'function') {
+            if (slot !== this._lmMbEcoSlot || !u || !u._lmEconomy || !this._lmMbEcoMine(u) || typeof lm.lmUnitEcoSend !== 'function') {
                 this._lmMbEcoConfirm = null;
                 note('game1.hud.ecoStale');
                 return;
@@ -221,17 +243,21 @@
                 var offer = typeof lm.lmUnitEcoOffer === 'function' ? lm.lmUnitEcoOffer(u, arg) : null;
                 if (!offer) { this._lmMbEcoConfirm = null; note('game1.hud.ecoPriceUnknown'); return; }
                 if (!offer.enough) { this._lmMbEcoConfirm = null; note('game1.hud.ecoNoFunds'); return; }
+                /* ECO-R05: a paid confirmation names the account (a saved account of this device); one the device
+                 * does not list is not offered a purchase */
+                var who = this._lmMbEcoAccOf(u);
+                if (!who.id || !who.label) { this._lmMbEcoConfirm = null; note('game1.hud.ecoAccUnknown'); return; }
                 if (act === 'buy') {
-                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: +u.slotEpoch || 0, gen: u.connectionGeneration, eco: eco, offer: offer, at: now };
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: +u.slotEpoch || 0, gen: u.connectionGeneration, eco: eco, offer: offer, at: now, acc: who.id, label: who.label };
                     return;
                 }
                 var c = this._lmMbEcoConfirm;
                 this._lmMbEcoConfirm = null;
                 if (!c || c.slot !== slot || c.unit !== u || c.eco !== eco || c.gen !== u.connectionGeneration || c.epoch !== (+u.slotEpoch || 0) || now - c.at > 60000 ||
-                    c.offer.productId !== offer.productId) { note('game1.hud.ecoStale'); return; }
+                    c.offer.productId !== offer.productId || c.acc !== who.id) { note('game1.hud.ecoStale'); return; }
                 if (c.offer.purchaseId !== offer.purchaseId || c.offer.price !== offer.price || c.offer.currency !== offer.currency) {
                     /* a changed price is confirmed again, never bought at the new one */
-                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: c.epoch, gen: c.gen, eco: eco, offer: offer, at: now };
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: c.epoch, gen: c.gen, eco: eco, offer: offer, at: now, acc: who.id, label: who.label };
                     note('game1.hud.ecoPriceChanged');
                     return;
                 }

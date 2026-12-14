@@ -6652,6 +6652,20 @@ async function runRest() {
         const afterSwitch = lines();
         check('#236 review item 3: a mode-bound quest is unknown (with the reason) and counts nothing; an estimate never passes to a same-looking quest listed after its instance ran out; a life with a changed account counts for nobody, the next life of the new account counts', modeN === 1 && J(modeLines) === J(['game2.questModeUnknown', 'game2.questEstBest[40,50,1] | bar 80.0%']) &&
             J(nearExpiry) === J(['game2.questEstNone']) && switched === 0 && nextLife === 1 && J(afterSwitch) === J(['game2.questEstBest[12,50,1] | bar 24.0%']), { modeN, modeLines, nearExpiry, switched, nextLife, afterSwitch });
+        /* #236 review ECO-R06: a quest activated during a life (listed after its spawn) counts from the next life on;
+         * one listed at the spawn counts that game; one replaced before the game ends counts nothing that game */
+        Q.displayActiveQuests([]);
+        spawn();
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 3600, productId: 'r' }]);
+        const midLife = Q.lmQuestObserveGame({ foodEaten: 30 });
+        spawn();
+        const atSpawn = Q.lmQuestObserveGame({ foodEaten: 20 });
+        spawn();
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 70, expiresInSeconds: 3600, productId: 'r' }]);
+        const replacedMid = Q.lmQuestObserveGame({ foodEaten: 60 });
+        flush();
+        const r06Lines = lines();
+        check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it', midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J(['game2.questEstNone']), { midLife, atSpawn, replacedMid, r06Lines });
         Q.displayActiveQuests([]);
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

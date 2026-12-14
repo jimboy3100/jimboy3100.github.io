@@ -4930,5 +4930,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game1.hud.ecoConfirmBuyAcc": {
+    "en": "Buy {1} for P{0} ({4})? It costs {2} (this account has {3}).",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "game1.hud.ecoAccUnknown": {
+    "en": "This account is not in this device's account list, so nothing can be bought for it here.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

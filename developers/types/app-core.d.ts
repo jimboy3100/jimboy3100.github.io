@@ -171,7 +171,8 @@ interface LmMbRosterHeld {
 type LmMbRosterKind = 'select' | 'remove' | 'off' | 'add' | 'eco';
 /* #236 item 2: a purchase the roster asked to confirm: the account (slot, unit, slot epoch, connection
  * generation, its economy object) and the offer shown (lmUnitEcoOffer) when it was asked */
-interface LmMbEcoConfirm { slot: number; unit: LmMbUnit; epoch: number; gen: number; eco: LmUnitEconomy; offer: LmUnitEcoOffer; at: number }
+/* acc / label: the saved account (its id) the confirmation names, and its name as shown (#236 review ECO-R05) */
+interface LmMbEcoConfirm { slot: number; unit: LmMbUnit; epoch: number; gen: number; eco: LmUnitEconomy; offer: LmUnitEcoOffer; at: number; acc: string; label: string }
 interface LmMbRosterTap {
     id: number; x: number; y: number;
     kind: LmMbRosterKind;
@@ -312,6 +313,11 @@ interface LmApplication {
     _lmMbEcoHtml(): string;
     _lmMbEcoWhy(snap: LmUnitEconomy, op: LmUnitEcoOp, now: number): string;
     _lmMbEcoToggle(slot: number): void;
+    _lmMbEcoMine(u: LmMbUnit | null): boolean;
+    _lmMbEcoAccOf(u: LmMbUnit): { id: string; label: string };
+    /* #236 review ECO-R05: the login the open account panel belongs to (its connection and economy) */
+    _lmMbEcoGen?: number;
+    _lmMbEcoSnap?: LmUnitEconomy | null;
     _lmMbEcoAct(act: string, arg: string, slot: number): void;
     _lmMbEcoSlot?: number;
     _lmMbEcoEpoch?: number;

@@ -3719,8 +3719,11 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const ecoTimers: number[] = [];
     /* the roster reads Date.now(): the same virtual clock as the economy calls (now, below) */
     class EcoDate extends Date { static override now(): number { return now; } }
+    /* #236 review ECO-R05: the saved accounts of this device a unit signed in with (lmMbAccList, mb-login.js) and their shown names */
+    const accKnown: Record<number, string> = { 2: 'Anna', 3: 'Bob', 6: 'Cleo' };
     const ectx = vm.createContext({
         Object, Array, Math, Number, String, JSON, Date: EcoDate, defaultmapsettings: settings,
+        lmMbAccList: () => units.filter((u) => !!accKnown[u.slotId]).map((u) => ({ id: 'acc-' + accKnown[u.slotId], provider: 'google', unit: u })),
         lmMbUnits: () => units, setTimeout: (_f: unknown, ms: number) => { ecoTimers.push(ms); return ecoTimers.length; }, clearTimeout: () => { },
         lmMbPlayers: { get: (slot: number) => units.find((u) => u.slotId === slot) || null },
         lmT: (k: string, a?: unknown[]) => k + (a ? '[' + a.join('|') + ']' : ''), _lmG1e: (s: string) => s,
@@ -3730,6 +3733,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         application: app, formatAgarProduct: (p: string, n: number) => p + ':' + n, formatAgarDurationSeconds: (s: number) => (s / 60) + 'm',
         formatAgarCurrency: (n: number, c: string) => n + ' ' + c, getAgarBoostInfo: (p: string) => boostInfo[p] || null,
         getAgarBoostCatalog: () => Object.keys(boostInfo).map((k) => boostInfo[k]),
+        lmMbPaccName: (a: { unit: U }) => accKnown[a.unit.slotId] || '',
         _lmSkipBrewTokenForSlot: (slot: number, own: Record<string, number>) => { for (const k in own) if (own[k]! > 0 && parseInt(k.split('_slot_')[1]!, 10) === slot) return k; return ''; }
     });
     /* the #236 review's owners (ECO-R01..R03); an older build without them fails the checks below */
@@ -3857,7 +3861,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * a confirmation naming the account, the boost and its exact price; a changed price asks again; not enough
      * coins, an unknown price, a replaced account or a second click send nothing; an owned boost is used by the
      * account the panel is for, whoever is controlled */
-    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy')).join(',\n') + '})', ectx) as {
+    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy'), optSym(rsAst, '_lmMbEcoMine'), optSym(rsAst, '_lmMbEcoAccOf')).join(',\n') + '})', ectx) as {
         _lmMbEcoToggle(slot: number): void; _lmMbEcoHtml(): string; _lmMbEcoAct(act: string, arg: string, slot: number): void;
         _lmMbEcoConfirm: { offer: { price: number } } | null; _lmMbEcoNote: { text: string }; _lmMbEcoSlot: number };
     p2._lmEconomy!['boosts']['mass_2x_1h'] = 2;
@@ -3868,7 +3872,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const unknownPrice = ui._lmMbEcoConfirm === null && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceUnknown';
     ui._lmMbEcoAct('buy', 'mass_2x_1h', 3);
     const askHtml = String(ui._lmMbEcoHtml());
-    const asked = !!ui._lmMbEcoConfirm && sent.length === 0 && askHtml.indexOf('game1.hud.ecoConfirmBuy[3|mass_2x_1h:1|50 coin|') >= 0;
+    const asked = !!ui._lmMbEcoConfirm && sent.length === 0 && askHtml.indexOf('game1.hud.ecoConfirmBuyAcc[3|mass_2x_1h:1|50 coin|140 coin|Bob]') >= 0;
     boostInfo['mass_2x_1h']!.price = 60;
     ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
     const changed = sent.length === 0 && ui._lmMbEcoConfirm && ui._lmMbEcoConfirm.offer.price === 60 && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceChanged';
@@ -3900,7 +3904,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * no request id (a purchase only its catalog id), so a request that timed out stays out until its late
      * answer or this account's next login, and that late answer settles it, never a younger one */
     type R6 = { ok: boolean; code: number; slot?: number; productId?: string; late?: boolean } | undefined;
-    type E6 = Eco & { unanswered: Record<string, unknown>; holdUntil: Record<string, number>; questItems: Record<string, number>; results: Record<string, R6> };
+    type E6 = Eco & { unanswered: Record<string, unknown>; holdUntil: Record<string, number>; questItems: Record<string, number>; results: Record<string, R6>;
+        quests: { type: string; goal: number; until: number }[]; newUser?: boolean };
     const lmx = lm as unknown as { lmUnitEcoSend(u: U, op: string, arg: Record<string, unknown>, now: number): boolean; lmUnitEcoStep(u: U, now: number): number;
         lmUnitEcoBlock?: (s: Eco, op: string, now: number) => string };
     const uix = ui as unknown as { _lmMbEcoWhy?: (s: Eco, op: string, now: number) => string; _lmMbEcoHtml(): string; _lmMbEcoToggle(slot: number): void;
@@ -3987,6 +3992,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * without a confirmed outcome; an answer naming another event settles nothing; a next time alone is "not
      * available yet", never a success; only wallet items (the hourly bonus: coins) confirm a reward */
     e6().events['hourlyBonus'] = now;
+    e6().quests = []; /* quest_a done: a daily quest may be asked (ECO-R05: never while a quest runs) */
     lmx.lmUnitEcoStep(p6, now);
     const tHourly = p6Only();
     const dqBusy = blk6('dailyQuest');
@@ -3999,6 +4005,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 80000 } } });
     const rDq = e6().results['dailyQuest'];
     now += 121000;
+    e6().events['dailyQuest'] = now; /* its next time come (ECO-R05: never before it) */
     const dqAgain = lmx.lmUnitEcoSend(p6, 'dailyQuest', {}, now);
     feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 86400 }, productUpdates: [{ userWalletItem: { type: 4, productId: 'quest_c', amount: 1 } }] } });
     const rDq2 = e6().results['dailyQuest'];
@@ -4035,6 +4042,104 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         sR && !!rRef && rRef.ok === false && !heldDirect && heldBlk === 'hold' && /^game1\.hud\.ecoBlkHold\[/.test(heldWhy) && heldBtn &&
         skipHeld === 'P6:112 mass_2x_1h' && afterHold && skipAfter === 'P6:112 mass_2x_1h,P6:110 potionSkipBrew' && outBefore === 'unanswered' && newLogin === '',
         JSON.stringify({ sR, rRef, heldDirect, heldBlk, heldWhy, heldBtn, skipHeld, afterHold, skipAfter, outBefore, newLogin }));
+
+    /* #236 review ECO-R05 on a fresh account P7: the panel is the login it was opened on (a reconnect or a new login
+     * in the same slot closes it, nothing is sent for the new one); a purchase names the saved account and is
+     * refused for an account this device does not list or that changed after the confirmation was asked; each
+     * kind's own conditions are read again right before it goes out, also for a direct call */
+    const p7 = mk(7, 13);
+    accKnown[7] = 'Dora';
+    login(p7, {});
+    const e7 = () => p7._lmEconomy as unknown as E6;
+    const p7Only = () => { const r = sent.filter((x) => x.indexOf('P7:') === 0).join(); sent.length = 0; return r; };
+    const note7 = () => uix._lmMbEcoNote ? uix._lmMbEcoNote.text : '';
+    sent.length = 0;
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoToggle(7);
+    const opened7 = String(uix._lmMbEcoHtml()) !== '';
+    p7.connectionGeneration = 14; /* the same slot reconnects and logs in again */
+    login(p7, {});
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoAct('boost', 'mass_2x_1h', 7);
+    const reconSent = p7Only(), reconNote = note7(), reconHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoToggle(7);
+    feed(p7, { type: 11, loginResponseField: { userWallet: [{ type: 1, productId: 'coin', amount: 500 }] } }); /* another login on the same socket */
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoAct('boost', 'mass_2x_1h', 7);
+    const reloginSent = p7Only(), reloginHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoToggle(7);
+    delete accKnown[7];
+    uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+    const unkConfirm = (ui._lmMbEcoConfirm === null), unkNote = note7();
+    accKnown[7] = 'Dora';
+    uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+    const askDora = String(uix._lmMbEcoHtml()).indexOf('game1.hud.ecoConfirmBuyAcc[7|mass_2x_1h:1|60 coin|500 coin|Dora]') >= 0;
+    accKnown[7] = 'Eve'; /* the slot's unit signed in with another saved account meanwhile */
+    const swapHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoAct('confirm', 'mass_2x_1h', 7);
+    const swapSent = p7Only(), swapNote = note7();
+    accKnown[7] = 'Dora';
+    /* direct calls: a daily quest not while a quest runs, not before its time, not for a new user; a quest item
+     * not while a quest runs nor without one; a boost only while owned */
+    e7().quests = [{ type: 'food', goal: 5, until: now + 60000 }];
+    e7().questItems = { quest_x: 1 };
+    const dqQuestOn = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now), qQuestOn = lmx.lmUnitEcoSend(p7, 'quest', { productId: 'quest_x' }, now);
+    e7().quests = [];
+    e7().events['dailyQuest'] = now + 60000;
+    const dqEarly = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    e7().events['dailyQuest'] = now;
+    e7().newUser = true;
+    const dqNew = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    e7().newUser = false;
+    e7().questItems = {};
+    const qNone = lmx.lmUnitEcoSend(p7, 'quest', { productId: 'quest_x' }, now);
+    e7().boosts = {};
+    const bNone = lmx.lmUnitEcoSend(p7, 'boost', { productId: 'mass_2x_1h' }, now);
+    const dqOk = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    const condSent = p7Only();
+    check('#236 review ECO-R05: a panel opened on one login sends nothing for the slot\'s next login (reconnect or another login on the same socket) and closes; a paid confirmation names the saved account, is not offered for an account this device does not list and is refused when the account changed; a daily quest, a quest item and a boost are refused unless their own conditions hold right before sending',
+        opened7 && reconSent === '' && reconNote === 'game1.hud.ecoStale' && reconHtml === '' && reloginSent === '' && reloginHtml === '' &&
+        unkConfirm && unkNote === 'game1.hud.ecoAccUnknown' && askDora && swapHtml.indexOf('ecoConfirmBuyAcc') < 0 && swapSent === '' && swapNote === 'game1.hud.ecoStale' &&
+        !dqQuestOn && !qQuestOn && !dqEarly && !dqNew && !qNone && !bNone && dqOk && condSent === 'P7:110 dailyQuest',
+        JSON.stringify({ opened7, reconSent, reconNote, reconHtml, reloginSent, reloginHtml, unkConfirm, unkNote, askDora, swapSent, swapNote, dqQuestOn, qQuestOn, dqEarly, dqNew, qNone, bNone, dqOk, condSent }));
+
+    /* #236 review ECO-R04 (P7 continued): a timed event's reward is confirmed only by its own item growing (the
+     * daily quest: a quest item; the hourly bonus: coins above a known balance); an answer without the event's
+     * next time holds the kind instead of asking again at the next step */
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 900 } }] } });
+    const rDqCoin = e7().results['dailyQuest'];
+    const dqHeld = (e7().holdUntil['dailyQuest'] || 0) >= now + 120000;
+    e7().events['hourlyBonus'] = now;
+    lmx.lmUnitEcoStep(p7, now);
+    const h1 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 900 } }] } });
+    const rSame = e7().results['hourly'];
+    lmx.lmUnitEcoStep(p7, now + 1000);
+    const noRepeat = p7Only();
+    now += 601000;
+    lmx.lmUnitEcoStep(p7, now);
+    const h2 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 4, productId: 'quest_y', amount: 1 } }] } });
+    const rOther = e7().results['hourly'];
+    now += 601000;
+    lmx.lmUnitEcoStep(p7, now);
+    const h3 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 950 } }] } });
+    const rMore = e7().results['hourly'];
+    const heldAfterOk = (e7().holdUntil['hourly'] || 0) >= now + 600000;
+    lmx.lmUnitEcoStep(p7, now + 1000);
+    const noRepeatOk = p7Only();
+    now += 601000;
+    e7().coins = null; /* the balance not known */
+    lmx.lmUnitEcoStep(p7, now);
+    const h4 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 1000 } }] } });
+    const rUnknown = e7().results['hourly'];
+    check('#236 review ECO-R04: coins do not confirm a daily quest; an unchanged balance, another kind\'s item or an unknown balance do not confirm the hourly bonus, coins above the known balance do; an answer with no next time holds the kind (no repeat at the next step)',
+        !!rDqCoin && rDqCoin.ok === false && rDqCoin.code === 0 && dqHeld && h1 === 'P7:110 hourlyBonus' && !!rSame && rSame.ok === false && rSame.code === 0 && noRepeat === '' &&
+        h2 === 'P7:110 hourlyBonus' && !!rOther && rOther.ok === false && h3 === 'P7:110 hourlyBonus' && !!rMore && rMore.ok === true && rMore.code === 1 && heldAfterOk && noRepeatOk === '' &&
+        h4 === 'P7:110 hourlyBonus' && !!rUnknown && rUnknown.ok === false,
+        JSON.stringify({ rDqCoin, dqHeld, h1, rSame, noRepeat, h2, rOther, h3, rMore, heldAfterOk, noRepeatOk, h4, rUnknown }));
 }
 
 // video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
