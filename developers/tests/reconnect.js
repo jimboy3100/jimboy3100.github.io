@@ -9825,6 +9825,74 @@ pending.push((async () => {
         check('#212 old storage: standby-server.js runs with a damaged stored fingerprint id', false, e instanceof Error ? e.stack : String(e));
     }
 })();
+/* #256 startup: without a stored id, the id (FingerprintJS: canvas, WebGL, audio on the main thread) is computed once
+ * the boot screen is gone (user timing mark lm:boot-screen-hidden), not during the boot; a page whose boot screen
+ * never hides computes it 10 s after its load event; a stored id computes nothing. The real standby-server.js (with
+ * its own FingerprintJS) on a fake window: the computation has started when its hash1 source is registered */
+(function standbyFingerprintAfterBoot() {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+    const make = (fnp2, withObserver) => {
+        const noop = () => 0, observers = [], timers = [], loads = [];
+        const win = {
+            WebSocket: function () { }, URL, localStorage: fnp2 === undefined ? {} : { fnp2 },
+            location: { hostname: 'www.legendmod.ml', href: 'https://www.legendmod.ml/play.html' },
+            document: { readyState: 'interactive', body: { innerText: '', innerHTML: '' } },
+            performance: { getEntriesByName: () => [], now: () => 0 },
+            addEventListener: (type, fn) => { if (type === 'load')
+                loads.push(fn); },
+            console: { log: noop, warn: noop, error: noop },
+            setTimeout: (fn, ms) => { timers.push([fn, ms]); return timers.length; },
+            clearTimeout: noop, setInterval: noop, clearInterval: noop
+        };
+        if (withObserver) {
+            win['PerformanceObserver'] = function (cb) {
+                this.cb = cb;
+                this.observing = '';
+                this.disconnected = false;
+                observers.push(this);
+            };
+            win['PerformanceObserver'].prototype = {
+                observe(o) { this.observing = o.type; },
+                disconnect() { this.disconnected = true; }
+            };
+        }
+        win['window'] = win;
+        win['self'] = win;
+        const ctx = vm.createContext(win);
+        vm.runInContext(rd('LMexpress/standby-server.js'), ctx);
+        const started = () => vm.runInContext('typeof FingerprintJS.sources.hash1', ctx) === 'function';
+        const mark = (name) => { observers.forEach((o) => { if (!o.disconnected)
+            o.cb({ getEntriesByName: (n) => (n === name ? [{ name }] : []) }); }); };
+        return { started, mark, observers, timers, loads };
+    };
+    try {
+        const a = make(undefined, true);
+        const atLoad = a.started(), observing = a.observers.length === 1 && a.observers[0].observing === 'mark';
+        a.mark('lm:boot:application.init');
+        const afterOther = a.started();
+        a.mark('lm:boot-screen-hidden');
+        const afterHidden = a.started(), disconnected = a.observers[0].disconnected;
+        a.loads.forEach((f) => f());
+        const late = a.timers.filter((t) => t[1] === 10000);
+        late.forEach((t) => t[0]());
+        check('#256 startup: no stored id: the id is computed once the boot screen is gone (mark lm:boot-screen-hidden), not at load or at an earlier boot mark; the observer is let go', !atLoad && observing && !afterOther && afterHidden && disconnected && late.length === 1, JSON.stringify({ atLoad, observing, afterOther, afterHidden, disconnected, late: late.length }));
+        const b = make(undefined, true);
+        b.loads.forEach((f) => f());
+        const beforeCap = b.started(), cap = b.timers.filter((t) => t[1] === 10000);
+        cap.forEach((t) => t[0]());
+        check('#256 startup: a boot screen that never hides: the id is computed 10 s after the load event', !beforeCap && cap.length === 1 && b.started(), JSON.stringify({ beforeCap, cap: cap.length, after: b.started() }));
+        const c = make(undefined, false);
+        const d = make('0123456789abcdef0123456789abcdef', true);
+        d.mark('lm:boot-screen-hidden');
+        d.loads.forEach((f) => f());
+        d.timers.forEach((t) => { if (t[1] === 10000)
+            t[0](); });
+        check('#256 startup: no PerformanceObserver: computed at once (as before); a stored id: nothing computed, no observer', c.started() && !d.started() && d.observers.length === 0, JSON.stringify({ c: c.started(), d: d.started(), dObs: d.observers.length }));
+    }
+    catch (e) {
+        check('#256 startup: standby-server.js computes the id after the boot screen', false, e instanceof Error ? e.stack : String(e));
+    }
+})();
 /* Team relay transports (standby-server.js + protocols/ppv7.js on a fake window, no network):
  * standard Delta /ws (byte-identical whether obsolete relayDeltaV7 was false or true), retired /delta7
  * never constructed, and Agile auxiliary / failover (/team-ws). */

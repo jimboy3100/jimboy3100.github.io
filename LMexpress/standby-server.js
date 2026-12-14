@@ -81,30 +81,72 @@ var weirdoitem = undefined;
         weirdoitem = stored;
     }
     else if (typeof FingerprintJS !== 'undefined') {
-        Object.assign(FingerprintJS.sources, {
-            hash1: function () {
-                try {
-                    return webgl();
+        var fpLib = FingerprintJS;
+        lmStandbyAfterBoot(function () {
+            Object.assign(fpLib.sources, {
+                hash1: function () {
+                    try {
+                        return webgl();
+                    }
+                    catch (e) { }
+                    return false;
                 }
-                catch (e) { }
-                return false;
-            }
-        });
-        FingerprintJS.load({})
-            .then(function (fp) {
-            return fp.get();
-        })
-            .then(function (r) {
-            if (r.visitorId) {
-                weirdoitem = r.visitorId;
-                try {
-                    localStorage['fnp2'] = r.visitorId;
+            });
+            fpLib.load({})
+                .then(function (fp) {
+                return fp.get();
+            })
+                .then(function (r) {
+                if (r.visitorId) {
+                    weirdoitem = r.visitorId;
+                    try {
+                        localStorage['fnp2'] = r.visitorId;
+                    }
+                    catch (e) { }
                 }
-                catch (e) { }
-            }
+            });
         });
     }
 })();
+/* #256 startup: the id is computed (a few hundred ms of canvas, WebGL and audio work on the main thread, the
+ * first visit or blocked storage only) once the boot screen is gone (its user timing mark lm:boot-screen-hidden),
+ * not while the engine, renderer and menu are built. It already ended after that on a first visit (offline
+ * measurement: id at about 3.8 s, Play at about 2.4 s), so the team relay opened at boot never waited for it and
+ * its sockets take it when it is there, as before. A page whose boot screen never hides runs it 10 s after its
+ * load event; a browser without PerformanceObserver or load events (and a page already loaded) runs it at once.
+ * run is called once */
+function lmStandbyAfterBoot(run) {
+    var done = false, po = null;
+    var go = function () {
+        if (done)
+            return;
+        done = true;
+        if (po) {
+            try {
+                po.disconnect();
+            }
+            catch (e) { }
+            po = null;
+        }
+        run();
+    };
+    try {
+        if (typeof PerformanceObserver !== 'function' || typeof window.addEventListener !== 'function' ||
+            document.readyState === 'complete' || performance.getEntriesByName('lm:boot-screen-hidden').length) {
+            go();
+            return;
+        }
+        po = new PerformanceObserver(function (list) {
+            if (list.getEntriesByName('lm:boot-screen-hidden').length)
+                go();
+        });
+        po.observe({ type: 'mark' });
+        window.addEventListener('load', function () { setTimeout(go, 10000); }, { once: true });
+    }
+    catch (e) {
+        go();
+    }
+}
 var LM_RELAY_PRIMARY_DEFAULT = 'wss://chat.delt.io/ws';
 var LM_RELAY_ALT_DEFAULT = 'wss://api.legendmod.ml/team-ws';
 var _lmRelayWrapperSeq = 0;
