@@ -292,6 +292,8 @@ type LmThemeValues = {
     cursorTrackingColor: string; /* color */
     splitRangeColor: string; /* color */
     enemyBSTEDColor: string; /* color */
+    enemyBTSTEColor: string; /* color */
+    enemyEqualColor: string; /* color */
     enemyBSTEColor: string; /* color */
     enemyBColor: string; /* color */
     enemySColor: string; /* color */

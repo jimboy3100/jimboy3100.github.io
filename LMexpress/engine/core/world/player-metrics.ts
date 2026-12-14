@@ -353,6 +353,8 @@
                 var _thr8 = _domRate * 8;
                 var _playerOppColor = (typeof ogarcopythelb !== 'undefined' && ogarcopythelb) ? ogarcopythelb.color : null;
                 var _cBSTED = defaultSettings.enemyBSTEDColor, _cBSTE = defaultSettings.enemyBSTEColor;
+                /* #236: x8 and more (it can triple-split you) and equal size, theme colours of their own */
+                var _cBTSTE = defaultSettings.enemyBTSTEColor || _cBSTED, _cEq = defaultSettings.enemyEqualColor || '#FFDC00';
                 var _cB = defaultSettings.enemyBColor, _cS = defaultSettings.enemySColor;
                 var _cSSTE = defaultSettings.enemySSTEColor, _cSSTED = defaultSettings.enemySSTEDColor;
                 /* Viewport culling: skip cells outside visible area + ring offset margin */
@@ -445,11 +447,11 @@
                             if (cell.isPlayerCell) {
                                 cell.oppColor = _playerOppColor;
                             } else {
-                                cell.oppColor = fixMass >= _thr8 ? _cBSTED :
+                                cell.oppColor = fixMass >= _thr8 ? _cBTSTE :
                                     fixMass >= _thr4 ? _cBSTED :
                                         fixMass >= _thr2 ? _cBSTE :
                                             fixMass >= _thr1 ? _cB :
-                                                fixMass >= _thrD ? '#FFDC00' :
+                                                fixMass >= _thrD ? _cEq :
                                                     fixMass >= _thrDh ? _cS :
                                                         fixMass >= _thrDq ? _cSSTE : _cSSTED;
                             }
@@ -529,11 +531,11 @@
             if (isPlayer) {
                 return ogarcopythelb.color
             } else {
-                if (mass >= defaultmapsettings.dominationRate * 8) return defaultSettings.enemyBSTEDColor
+                if (mass >= defaultmapsettings.dominationRate * 8) return defaultSettings.enemyBTSTEColor || defaultSettings.enemyBSTEDColor
                 else if (mass >= defaultmapsettings.dominationRate * 4) return defaultSettings.enemyBSTEDColor
                 else if (mass >= defaultmapsettings.dominationRate * 2) return defaultSettings.enemyBSTEColor
                 else if (mass >= defaultmapsettings.dominationRate) return defaultSettings.enemyBColor
-                else if (mass >= defaultmapsettings.dominatedRate) return '#FFDC00'
+                else if (mass >= defaultmapsettings.dominatedRate) return defaultSettings.enemyEqualColor || '#FFDC00'
                 else if (mass >= defaultmapsettings.dominatedRate / 2) return defaultSettings.enemySColor
                 else if (mass >= defaultmapsettings.dominatedRate / 4) return defaultSettings.enemySSTEColor
                 else return defaultSettings.enemySSTEDColor

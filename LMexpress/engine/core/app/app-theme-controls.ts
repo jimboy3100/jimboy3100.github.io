@@ -201,9 +201,12 @@
             for (var _lmMbC = 1; _lmMbC <= 6; _lmMbC++) this.addColorBox('#theme-main', 'mbRingColorP' + _lmMbC);
             this.addColorBox('#theme-main', 'cursorTrackingColor');
             this.addColorBox('#theme-main', 'splitRangeColor');
+            /* #236: the x8 class (it can triple-split you) before the x4 one, equal size after "bigger" */
+            this.addColorBox('#theme-main', 'enemyBTSTEColor');
             this.addColorBox('#theme-main', 'enemyBSTEDColor'); //Sonia2
             this.addColorBox('#theme-main', 'enemyBSTEColor'); //Sonia2
             this.addColorBox('#theme-main', 'enemyBColor'); //Sonia2
+            this.addColorBox('#theme-main', 'enemyEqualColor');
             this.addColorBox('#theme-main', 'enemySColor'); //Sonia2
             this.addColorBox('#theme-main', 'enemySSTEColor'); //Sonia2
             this.addColorBox('#theme-main', 'enemySSTEDColor'); //Sonia2

@@ -88,6 +88,11 @@
                     }
                 }
             }
+            /* #236: a theme stored before a key existed keeps its look (the x8 opponent colour: its x4 one) */
+            if (storage && typeof lmThemeInherit === 'function') {
+                lmThemeInherit(storage, ds).forEach(function (k) { if (ogario.hasOwnProperty(k))
+                    ogario[k] = ds[k]; });
+            }
             /* #212: the HUD pictures and titles, theme values now: an own key with another usable value wins */
             var _lmHudFolded = this._lmHudFold();
             /* the Tools tab button Rounded / Square HUD (localStorage MAINBTBtn, "true" = rounded) became

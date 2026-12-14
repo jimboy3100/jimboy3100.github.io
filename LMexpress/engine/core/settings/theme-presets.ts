@@ -96,6 +96,8 @@ var themePresets = {
         cursorTrackingColor: '#ffffff',
         splitRangeColor: '#ffffff',
         enemyBSTEDColor: '#8000ff', //Sonia2
+        enemyBTSTEColor: '#8000ff',
+        enemyEqualColor: '#FFDC00',
         enemyBSTEColor: '#BE00FF', //Sonia2
         enemyBColor: '#FF0A00', //Sonia2
         enemySColor: '#00C8FF', //Sonia2
@@ -473,6 +475,8 @@ var themePresets = {
         cursorTrackingColor: '#ffffff',
         splitRangeColor: '#ffffff',
         enemyBSTEDColor: '#cc79a7',
+        enemyBTSTEColor: '#cc79a7',
+        enemyEqualColor: '#FFDC00',
         enemyBSTEColor: '#d55e00',
         enemyBColor: '#e69f00',
         enemySColor: '#56b4e9',
@@ -773,6 +777,11 @@ var defaultSettings: LmThemeValues = {
     cursorTrackingColor: '#ffffff',
     splitRangeColor: '#ffffff',
     enemyBSTEDColor: '#8000ff', //Sonia2
+    /* #236: Opponent colours of an opponent that can triple-split you (8x your mass and more; the x4 class
+     * enemyBSTEDColor had both) and of an equal one (it was a fixed '#FFDC00'): setCellOppColor, player-metrics.js.
+     * A stored theme or import that has enemyBSTEDColor and not the x8 one takes its x4 colour (LM_THEME_INHERIT) */
+    enemyBTSTEColor: '#8000ff',
+    enemyEqualColor: '#FFDC00',
     enemyBSTEColor: '#BE00FF', //Sonia2
     enemyBColor: '#FF0A00', //Sonia2
     enemySColor: '#00C8FF', //Sonia2
@@ -931,6 +940,25 @@ var LM_THEME_DEFAULTS = Object.freeze(Object.assign({}, defaultSettings));
  * the next save drops it. foodGlowSize (Food glow, #211 TH-R02, owner decision 2026-12-12: any glow kept the
  * food on the Canvas2D path, 2-4x slower; food is always drawn without a shadow). */
 var LM_THEME_RETIRED: ReadonlyArray<string> = ['foodGlowSize'];
+/* #236: a theme key that took its look from another before it existed ({ key: the key it comes from }): a stored
+ * theme, import or Theme Workshop theme that names the older key and not the new one keeps its look (lmThemeInherit) */
+var LM_THEME_INHERIT: Readonly<Record<string, string>> = Object.freeze({ enemyBTSTEColor: 'enemyBSTEDColor' });
+/* src: the theme object as stored or imported (which keys it names); dst: where its checked values are (the same
+ * object or the theme being loaded). A key of LM_THEME_INHERIT src does not name takes dst's value of the key it
+ * comes from when src names that one and dst holds a usable value of it. Returns the keys it set. */
+function lmThemeInherit(src: unknown, dst: Record<string, unknown>): string[] {
+    var set: string[] = [];
+    if (!src || typeof src !== 'object' || !dst) return set;
+    for (var k in LM_THEME_INHERIT) {
+        var from = LM_THEME_INHERIT[k];
+        if (Object.prototype.hasOwnProperty.call(src, k) || !Object.prototype.hasOwnProperty.call(src, from)) continue;
+        var v = lmThemeValue(k, dst[from]);
+        if (v === undefined) continue;
+        dst[k] = v;
+        set.push(k);
+    }
+    return set;
+}
 /* #212: the HUD pictures and titles of the theme and the key each had before (and keeps: older versions, the
  * legendSettings export, lmHudBg and the boot fields read it). settings-theme.js owns both: the own key, when
  * it holds another usable value, wins at the load (an older version or an import of the old format wrote

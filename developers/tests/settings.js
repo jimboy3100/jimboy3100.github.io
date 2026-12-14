@@ -6834,6 +6834,55 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#211 TH-R02 Food glow is removed: no control, default or reader; a stored / imported foodGlowSize is left out; food never gets a shadow and the PixiJS food gate has no glow condition', J(inDefs) === J([false, false, false]) && TV('foodGlowSize', 6) === undefined && TV('foodGlowSize', 0) === undefined && glowReaders.length === 0 &&
         shadows.length === 0 && /^_lmFoodGpuOk\(\) \{\s*var s = this\.scale;/.test(gate) && !/foodGlow/i.test(gate), J({ inDefs, glowReaders, shadows, gate: gate.slice(0, 80) }));
 }
+/* #236 item 4: the opponent that can triple-split you (8x your mass and more) and the equal one have theme colours
+ * of their own. Defaults keep the look (x8 = the x4 colour, equal = the old fixed yellow), a theme stored, imported or
+ * kept in the Theme Workshop before the key existed takes its x4 colour (lmThemeInherit), a theme that names both
+ * keeps both; the real setCellOppColor puts each class on its boundary and the inline per-frame copy uses the same
+ * colours; both are Theme tab colour boxes with English labels */
+{
+    const run = (code) => vm.runInContext(code, ctx);
+    const defs = run('LM_THEME_DEFAULTS');
+    const schema = run('LM_THEME_SCHEMA');
+    const presets = run('themePresets');
+    const inherit = ctx.lmThemeInherit;
+    const old = { enemyBSTEDColor: '#123456' };
+    const oldSet = inherit(old, old);
+    const both = { enemyBSTEDColor: '#123456', enemyBTSTEColor: '#abcdef' };
+    const bothSet = inherit(both, both);
+    const none = { mainColor: '#111111' };
+    const noneSet = inherit(none, none);
+    const bad = { enemyBSTEDColor: 'url(x)' };
+    const badSet = inherit(bad, bad);
+    const defsOk = defs['enemyBTSTEColor'] === defs['enemyBSTEDColor'] && defs['enemyEqualColor'] === '#FFDC00' &&
+        !!(schema['enemyBTSTEColor'] && schema['enemyBTSTEColor'].color) && !!(schema['enemyEqualColor'] && schema['enemyEqualColor'].color);
+    const presetsBad = Object.keys(presets).filter((k) => 'enemyBSTEDColor' in presets[k] &&
+        (presets[k]['enemyBTSTEColor'] !== presets[k]['enemyBSTEDColor'] || presets[k]['enemyEqualColor'] !== '#FFDC00'));
+    /* the real classifier (player-metrics.js), dominationRate 1.3, dominatedRate 0.77 */
+    const LMo = {};
+    const pw = { legendmod: LMo, console,
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+        defaultmapsettings: { dominationRate: 1.3, dominatedRate: 0.77 },
+        defaultSettings: { enemyBTSTEColor: 'x8', enemyBSTEDColor: 'x4', enemyBSTEColor: 'x2', enemyBColor: 'x1', enemyEqualColor: 'eq',
+            enemySColor: 's', enemySSTEColor: 's2', enemySSTEDColor: 's4' } };
+    pw['window'] = pw;
+    vm.createContext(pw);
+    const pmSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/player-metrics.js'), 'utf8');
+    vm.runInContext(pmSrc, pw, { filename: 'player-metrics.js' });
+    const col = (m) => LMo['setCellOppColor'](false, m);
+    const got = [10.4, 10.39, 5.2, 5.19, 2.6, 1.3, 1.29, 0.77, 0.76, 0.385, 0.384].map(col);
+    pw['defaultSettings'] = { enemyBSTEDColor: 'x4' };
+    const fallback = [col(10.4), col(1)];
+    const inline = /cell\.oppColor = fixMass >= _thr8 \? _cBTSTE :\s*fixMass >= _thr4 \? _cBSTED :/.test(pmSrc) && /fixMass >= _thrD \? _cEq :/.test(pmSrc) &&
+        /var _cBTSTE = defaultSettings\.enemyBTSTEColor \|\| _cBSTED, _cEq = defaultSettings\.enemyEqualColor \|\| '#FFDC00';/.test(pmSrc);
+    const tc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8');
+    const en = fs.readFileSync(path.join(root, 'languages/lm-en.js'), 'utf8');
+    const ui = /addColorBox\('#theme-main', 'enemyBTSTEColor'\)/.test(tc) && /addColorBox\('#theme-main', 'enemyEqualColor'\)/.test(tc) &&
+        /"settings\.enemyBTSTEColor": "/.test(en) && /"settings\.enemyEqualColor": "/.test(en);
+    check('#236 item 4 x8 and equal-size opponent colours: own theme keys, defaults and presets keep the look, an older theme inherits its x4 colour, the classifier boundaries (x8 >= 8, x4 >= 4, equal from dominatedRate to dominationRate), the inline copy, colour boxes and labels', defsOk && presetsBad.length === 0 && J(oldSet) === J(['enemyBTSTEColor']) && old['enemyBTSTEColor'] === '#123456' &&
+        J(bothSet) === '[]' && both['enemyBTSTEColor'] === '#abcdef' && J(noneSet) === '[]' && !('enemyBTSTEColor' in none) &&
+        J(badSet) === '[]' && !('enemyBTSTEColor' in bad) &&
+        J(got) === J(['x8', 'x4', 'x4', 'x2', 'x2', 'x1', 'eq', 'eq', 's', 's', 's2']) && J(fallback) === J(['x4', '#FFDC00']) && inline && ui, J({ defsOk, presetsBad, oldSet, old, bothSet, noneSet, badSet, got, fallback, inline, ui }));
+}
 /* #217: the Settings search's Modified only filter (#206) is gone: no toggle, per-setting reset, its state,
  * listeners, helpers or texts; the plain search keeps its empty note */
 {

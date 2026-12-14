@@ -127,6 +127,9 @@
                     var _impMb = lmStoredObjectView(importValue['legendSettings']) ? importValue['legendSettings']['MAINBTBtn'] : null;
                     if (!Object.prototype.hasOwnProperty.call(_impT, 'hudRoundedCorners') && (_impMb === 'true' || _impMb === 'false'))
                         _impT['hudRoundedCorners'] = _impMb === 'true';
+                    /* #236: an export older than a theme key keeps its look (the x8 opponent colour: its x4 one) */
+                    if (typeof lmThemeInherit === 'function')
+                        lmThemeInherit(_impT, _impT);
                     for (var _impTK in _impT) {
                         if (!Object.prototype.hasOwnProperty.call(_impT, _impTK))
                             continue;

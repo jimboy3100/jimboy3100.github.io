@@ -203,6 +203,8 @@
             if (v === undefined) info.dropped.push(k);
             else out[k] = v;
         });
+        /* #236: a theme older than a key keeps its look (the x8 opponent colour: its x4 one, lmThemeInherit) */
+        if (typeof W.lmThemeInherit === 'function') W.lmThemeInherit(o, out);
         return out;
     }
     /** @param {unknown} o @param {TwInfo} [info] @returns {Record<string, string> | null} */
@@ -325,6 +327,9 @@
         Object.keys(theme || {}).forEach(function (k) {
             if (own.call(KEEP_KEYS, k) || !own.call(defs, k) || !same(defs[k], theme[k])) out[k] = theme[k];
         });
+        /* #236: a key that takes another's value when missing (LM_THEME_INHERIT) stays beside it, also at its default */
+        var inh: Record<string, string> = isObj(W.LM_THEME_INHERIT) ? W.LM_THEME_INHERIT : {};
+        Object.keys(inh).forEach(function (k) { if (own.call(out, inh[k]) && own.call(theme || {}, k)) out[k] = theme[k]; });
         return out;
     }
     /* every theme value a body sets when applied over `current` */
