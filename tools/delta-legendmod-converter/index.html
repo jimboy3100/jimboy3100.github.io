@@ -29,6 +29,7 @@
   button:disabled { opacity: 0.5; cursor: default; }
   button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   input[type=file] { font: inherit; max-width: 100%; color: var(--muted); }
+  select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--fg); }
   .status { margin-top: 12px; font-weight: 600; min-height: 1.4em; }
   .status.error { color: var(--err); }
   details { margin: 8px 0; }
@@ -57,6 +58,14 @@
         <input type="file" id="file" accept=".json,application/json">
       </div>
       <div class="row">
+        <label for="direction">Direction</label>
+        <select id="direction">
+          <option value="auto">Find out from the file</option>
+          <option value="delta">Delta to LegendMod</option>
+          <option value="legendmod">LegendMod to Delta</option>
+        </select>
+      </div>
+      <div class="row">
         <button type="button" class="primary" id="convert">Convert</button>
         <button type="button" id="sampleDelta">Placeholder Delta sample</button>
         <button type="button" id="sampleLm">Placeholder LegendMod sample</button>
@@ -83,13 +92,13 @@
   <section class="panel" aria-labelledby="notesHeading">
     <h2 id="notesHeading">How the mapping works</h2>
     <ul>
-      <li><b>Hotkeys.</b> Delta's action names are matched to LegendMod's action names, which are the same for almost every action. Delta's <code>k</code> key becomes a LegendMod key, and Delta's <code>m</code> mouse button becomes LegendMod's left, right, middle, mouse 4 or mouse 5 setting. LegendMod's on switch for each mouse button is turned on only when that button has a binding.</li>
+      <li><b>Hotkeys.</b> Delta's action names are matched to LegendMod's by name (they are the same for almost every action; Delta's switch player is LegendMod's multibox swap). Key names are translated where the mods name a key differently (Delta <code>PAGE_UP</code>, <code>NUMPAD1</code>, <code>COMMA</code> are LegendMod <code>PGUP</code>, <code>NUM1</code>, <code>,</code>). Mouse buttons are keys of LegendMod's hotkey list (<code>MOUSE LEFT</code>, <code>MOUSE RIGHT</code>, <code>MOUSE WHEEL</code> for the middle button, <code>MOUSE 4</code>, <code>MOUSE 5</code>) and Delta's <code>m</code> binding (<code>LEFT MOUSE</code> ... <code>KEY5 MOUSE</code>). The old LegendMod mouse settings that are still switched on in an older export are converted as LegendMod itself moves them. Two actions on one key, or a second key or button on one Delta action, are listed under "Not converted".</li>
       <li><b>Commands.</b> Delta's <code>comm0</code> to <code>comm14</code> become LegendMod's commands with the same numbers, with the text carried over and the key bound the same way.</li>
-      <li><b>Replacing hotkeys.</b> LegendMod replaces its whole hotkey list on import, so the converted file lists every bound key. Delta's export keeps a slot for every action, and the converter writes an empty slot for each unbound one.</li>
-      <li><b>Settings and theme.</b> Keys with the same meaning are carried over. Colours keep their transparency: Delta's <code>#rrggbbaa</code> becomes <code>#rrggbb</code> when opaque and <code>rgba()</code> when not. Fonts are split into family and weight in LegendMod and joined back into CSS shorthand for Delta.</li>
-      <li><b>Guesses.</b> Some matches are made by name or by value, not confirmed in either mod. They are marked <span class="tag">guess</span> in the result. Check those in game.</li>
+      <li><b>How each mod imports.</b> LegendMod replaces every part you leave ticked on import: settings, theme values and command texts not in the file go back to its defaults, and the hotkey list is replaced as a whole (its hotkeys that Delta has no action for get their default keys when free). Delta changes only the values in the file and keeps the rest. A part with nothing convertible is left out, so the other mod keeps its own. Export the other mod's settings first as a backup; the result lists what to check under "Before you import".</li>
+      <li><b>Settings and theme.</b> Keys with the same meaning are carried over, checked against the other mod: a number outside its range or between its steps is moved onto it (the result says so), and a value of the wrong kind is not converted. Colours keep their transparency: Delta's <code>#rrggbbaa</code> becomes <code>#rrggbb</code> when opaque and <code>rgba()</code> when not. Fonts: LegendMod offers Ubuntu, Roboto, Oswald, Shojumaru and Allura, regular or bold; other fonts are not converted and other weights become regular or bold.</li>
+      <li><b>Guesses.</b> Some matches are made by name or by look, not confirmed in either mod. They are marked <span class="tag">guess</span> in the result. Check those in game.</li>
       <li><b>Not converted.</b> Anything without an equivalent in the other format is left out of the output and listed under "Not converted", so nothing disappears silently.</li>
-      <li><b>Language.</b> LegendMod's own settings import does not read its language key, so after importing pick the language in its menu.</li>
+      <li><b>Language.</b> Delta's menu language is not converted: LegendMod's <code>lang</code> is its voice chat speech language, a different setting. Pick the menu language in each mod.</li>
     </ul>
     <p class="muted">The Delta side of this page assumes Delta's export format as shown in the samples. Delta actions that LegendMod does not have, and LegendMod actions that Delta does not have, are listed as not converted rather than guessed.</p>
   </section>
@@ -106,11 +115,23 @@ var Converter = (function () {
 
   var PLACEHOLDER_COMMAND = 'HotKey command';
   var DELTA_MAX_COMMAND = 14;   // Delta exports carry commands 0 to 14
-  var LM_MAX_COMMAND = 50;      // LegendMod carries commands 0 to 50
+  var LM_MAX_COMMAND = 50;      // LegendMod keeps the texts of commands 0 to 50
+  var LM_MAX_COMMAND_KEY = 30;  // LegendMod's Hotkeys window has keys for commands 0 to 30
   var FONT_SIZE = '2500px';     // size token Delta uses in its font shorthand
 
-  // Every hotkey action LegendMod defines (from its hotkey list in the repo), plus commands.
-  var LM_ACTIONS = ["hk-Autoplay", "hk-GhostCellsInfo", "hk-autoResp", "hk-bots-ai", "hk-bots-feed", "hk-bots-macrofeed", "hk-bots-split", "hk-cancelTargeting", "hk-changeTarget", "hk-chatMessage", "hk-clearChat", "hk-comm0", "hk-comm1", "hk-comm10", "hk-comm11", "hk-comm12", "hk-comm13", "hk-comm14", "hk-comm15", "hk-comm16", "hk-comm17", "hk-comm18", "hk-comm19", "hk-comm2", "hk-comm20", "hk-comm21", "hk-comm22", "hk-comm23", "hk-comm24", "hk-comm25", "hk-comm26", "hk-comm27", "hk-comm28", "hk-comm29", "hk-comm3", "hk-comm30", "hk-comm31", "hk-comm32", "hk-comm33", "hk-comm34", "hk-comm35", "hk-comm36", "hk-comm37", "hk-comm38", "hk-comm39", "hk-comm4", "hk-comm40", "hk-comm41", "hk-comm42", "hk-comm43", "hk-comm44", "hk-comm45", "hk-comm46", "hk-comm47", "hk-comm48", "hk-comm49", "hk-comm5", "hk-comm50", "hk-comm6", "hk-comm7", "hk-comm8", "hk-comm9", "hk-copyLb", "hk-crazyDoubleSplit", "hk-dance", "hk-doubleBotSplit", "hk-doubleSplit", "hk-feed", "hk-hideBots", "hk-hideChat", "hk-hideTeammatesNames", "hk-limitposition", "hk-lineSplit", "hk-macroFeed", "hk-macroFeedPerm", "hk-multiboxFollowMouse", "hk-multiboxback", "hk-multiboxswap", "hk-pause", "hk-popBotSplit", "hk-popSplit", "hk-privateMiniMap", "hk-quickResp", "hk-quitGame", "hk-resetZoom", "hk-scanTrick", "hk-setTargeting", "hk-showBgSectors", "hk-showFood", "hk-showGrid", "hk-showHUD", "hk-showIngameSpectator", "hk-showLb", "hk-showMass", "hk-showMiniMap", "hk-showMiniMapGuides", "hk-showNames", "hk-showOppColors", "hk-showQuest", "hk-showSkins", "hk-showSpectator", "hk-showSplitInd", "hk-showSplitRange", "hk-showStats", "hk-showTargeting", "hk-showTeammatesInd", "hk-showTime", "hk-showTop5", "hk-split", "hk-split16", "hk-splitBot16", "hk-switchServerMode", "hk-toggleAutoZoom", "hk-toggleCells", "hk-toggleDeath", "hk-toggleSkins", "hk-transparentSkins", "hk-tripleSplit", "hk-voiceChat", "hk-wave", "hk-zoom1", "hk-zoom2", "hk-zoom3", "hk-zoom4", "hk-zoom5"];
+  // Every command of LegendMod's Hotkeys window (LMexpress/engine/hotkeysCommand.ts).
+  var LM_ACTIONS = ['hk-Autoplay', 'hk-autoResp', 'hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-chatMessage',
+    'hk-clearChat', 'hk-closeWindow', 'hk-copyLb', 'hk-crazyDoubleSplit', 'hk-customMapTexture', 'hk-dance', 'hk-doubleBotSplit',
+    'hk-doubleSplit', 'hk-feed', 'hk-GhostCellsInfo', 'hk-hideBots', 'hk-hideChat', 'hk-ingameSpectatorMode', 'hk-limitposition',
+    'hk-lineSplit', 'hk-macroFeed', 'hk-macroFeedPerm', 'hk-middleMultiView', 'hk-minimapDraw', 'hk-multiboxFollowMouse',
+    'hk-multiboxOff', 'hk-multiboxswap', 'hk-pause', 'hk-popBotSplit', 'hk-popSplit', 'hk-quickResp', 'hk-radialEditor',
+    'hk-radialMenu', 'hk-resetZoom', 'hk-scanTrick', 'hk-serverSearch', 'hk-showBgSectors', 'hk-showFood', 'hk-showGrid',
+    'hk-showHUD', 'hk-showLb', 'hk-showMass', 'hk-showMiniMap', 'hk-showMiniMapGuides', 'hk-showNames', 'hk-showOppColors',
+    'hk-showSkins', 'hk-showSpectator', 'hk-showSplitInd', 'hk-showSplitRange', 'hk-showStats', 'hk-showTeammatesInd',
+    'hk-showTime', 'hk-showTop5', 'hk-specNextTop', 'hk-split', 'hk-split16', 'hk-splitBot16', 'hk-toggleAutoZoom',
+    'hk-toggleCells', 'hk-toggleDeath', 'hk-toggleSkins', 'hk-tripleSplit', 'hk-voiceChat', 'hk-wave',
+    'hk-zoom1', 'hk-zoom2', 'hk-zoom3', 'hk-zoom4', 'hk-zoom5'];
+  for (var lc = 0; lc <= LM_MAX_COMMAND_KEY; lc++) LM_ACTIONS.push('hk-comm' + lc);
 
   // Hotkey actions Delta exports, as Delta names them.
   var DELTA_ACTIONS = [
@@ -130,103 +151,126 @@ var Converter = (function () {
   var ACTION_L2D = {};
   Object.keys(ACTION_D2L).forEach(function (d) { ACTION_L2D[ACTION_D2L[d]] = d; });
 
-  // Mouse buttons: Delta name, LegendMod setting that holds the action, and LegendMod's on switch for it.
+  // Mouse buttons. Delta binds them in "m" (LEFT MOUSE ... KEY5 MOUSE); LegendMod binds them as keys of its
+  // hotkey list (MOUSE LEFT ... MOUSE 5; MOUSE WHEEL is the middle button). Older LegendMod exports also have
+  // one setting and one on switch per button, moved into the hotkey list when LegendMod loads them.
   var MOUSE = [
-    { delta: 'LEFT MOUSE', lm: 'leftClick', flag: 'mouseSplit' },
-    { delta: 'RIGHT MOUSE', lm: 'rightClick', flag: 'mouseFeed' },
-    { delta: 'MIDDLE MOUSE', lm: 'middleClick', flag: 'mouseWheelClick' },
-    { delta: 'KEY4 MOUSE', lm: 'mouse4Click', flag: 'mouseCommand4' },
-    { delta: 'KEY5 MOUSE', lm: 'mouse5Click', flag: 'mouseCommand5', guess: true }
+    { d: 'LEFT MOUSE', l: 'MOUSE LEFT', old: 'leftClick', flag: 'mouseSplit', def: 'hk-split' },
+    { d: 'MIDDLE MOUSE', l: 'MOUSE WHEEL', old: 'middleClick', flag: 'mouseWheelClick', def: 'hk-multiboxswap' },
+    { d: 'RIGHT MOUSE', l: 'MOUSE RIGHT', old: 'rightClick', flag: 'mouseFeed', def: 'hk-split' },
+    { d: 'KEY4 MOUSE', l: 'MOUSE 4', old: 'mouse4Click', flag: 'mouseCommand4', def: '' },
+    { d: 'KEY5 MOUSE', l: 'MOUSE 5', old: 'mouse5Click', flag: 'mouseCommand5', def: '' }
   ];
-  var MOUSE_LM_KEYS = [];
-  MOUSE.forEach(function (x) { MOUSE_LM_KEYS.push(x.lm, x.flag); });
+  var MOUSE_BY_D = {}, MOUSE_BY_L = {}, MOUSE_OLD_KEYS = {};
+  MOUSE.forEach(function (x) { MOUSE_BY_D[x.d] = x; MOUSE_BY_L[x.l] = x; MOUSE_OLD_KEYS[x.old] = true; MOUSE_OLD_KEYS[x.flag] = true; });
 
-  // Settings: Delta key, LegendMod key, and options. invert = opposite meaning; top = LegendMod keeps it outside ogarioSettings.
+  // Keyboard key names that differ (Delta name -> LegendMod name). Letters, digits, F1-F24, arrows,
+  // SPACE, ENTER, TAB, SHIFT, ESC, DEL, HOME, END, PAUSE, TILDE and = have the same name in both.
+  var KEY_D2L = {
+    BACK_SPACE: 'BACKSPACE', CAPS_LOCK: 'CAPSLOCK', PAGE_UP: 'PGUP', PAGE_DOWN: 'PGDN', INSERT: 'INS',
+    OS_KEY: 'META', CONTEXT_MENU: 'MENU', NUM_LOCK: 'NUMLOCK', SCROLL_LOCK: 'SCROLLLOCK',
+    MULTIPLY: 'NUM*', ADD: '+', SUBTRACT: '-', DECIMAL: 'NUM.', DIVIDE: 'NUM/',
+    HYPHEN_MINUS: '-', MINUS: '-', SEMICOLON: ';', COMMA: ',', PERIOD: '.', SLASH: '/',
+    OPEN_BRACKET: '[', BACK_SLASH: '\\', CLOSE_BRACKET: ']', QUOTE: "'"
+  };
+  var KEY_L2D = {
+    BACKSPACE: 'BACK_SPACE', CAPSLOCK: 'CAPS_LOCK', PGUP: 'PAGE_UP', PGDN: 'PAGE_DOWN', INS: 'INSERT',
+    META: 'OS_KEY', MENU: 'CONTEXT_MENU', NUMLOCK: 'NUM_LOCK', SCROLLLOCK: 'SCROLL_LOCK',
+    'NUM*': 'MULTIPLY', '+': 'ADD', '-': 'MINUS', 'NUM.': 'DECIMAL', 'NUM/': 'DIVIDE',
+    ';': 'SEMICOLON', ',': 'COMMA', '.': 'PERIOD', '/': 'SLASH', '[': 'OPEN_BRACKET', '\\': 'BACK_SLASH',
+    ']': 'CLOSE_BRACKET', "'": 'QUOTE'
+  };
+  for (var nk = 0; nk <= 9; nk++) { KEY_D2L['NUMPAD' + nk] = 'NUM' + nk; KEY_L2D['NUM' + nk] = 'NUMPAD' + nk; }
+
+  // Settings: Delta key, LegendMod key, value type (b true/false, n number, s text), the LegendMod
+  // range (lr) and the Delta slider range (dr) as [min, max, step], LegendMod's list of values (lchoices),
+  // invert = opposite meaning, d2 = a second Delta key with the same LegendMod setting, guess = not confirmed.
   var SETTINGS = [
-    { d: 'animation', l: 'animation' },
-    { d: 'autoBrewingPotions', l: 'autobrewing' },
-    { d: 'autoHideFood', l: 'autoHideFood' },
-    { d: 'autoHideFoodOnZoom', l: 'autoHideFoodOnZoom' },
-    { d: 'autoHideMass', l: 'autoHideMass' },
-    { d: 'autoHideNames', l: 'autoHideNames' },
-    { d: 'autoResp', l: 'autoResp' },
-    { d: 'autoZoom', l: 'autoZoom' },
-    { d: 'centerWeightCamera', l: 'centerWeightCamera' },
-    { d: 'cellStroke', l: 'cellContours', guess: true },
-    { d: 'cellStrokePlayer', l: 'cellStrokePlayer' },
-    { d: 'chatEmoticons', l: 'chatEmoticons' },
-    { d: 'chatSounds', l: 'chatSounds' },
-    { d: 'customBgSectorsSymbol', l: 'customBgSectorsSymbol' },
-    { d: 'customSkins', l: 'customSkins' },
-    { d: 'cursorTracking', l: 'cursorTracking' },
-    { d: 'disableChat', l: 'disableChat' },
-    { d: 'ghostCellsNames', l: 'ghostCellsNames' },
-    { d: 'hideEnemiesMass', l: 'hideEnemiesMass' },
-    { d: 'hideMyMass', l: 'hideMyMass' },
-    { d: 'hideMyName', l: 'hideMyName' },
-    { d: 'hideTeammatesNames', l: 'hideTeammatesNames' },
-    { d: 'hideUserForms', l: 'hideUserForms' },
-    { d: 'hudBlur', l: 'hudBlur' },
-    { d: 'jellyPhysics', l: 'jellyPhisycs' },
-    { d: 'language', l: 'lang', top: true, lang: true, guess: true },
-    { d: 'lbRightAlign', l: 'lbRightAlign' },
-    { d: 'leaderboardLength', l: 'leaderboardlimit' },
-    { d: 'macroFeeding', l: 'macroFeeding' },
-    { d: 'massStroke', l: 'massStroke' },
-    { d: 'massUpdateInterval', l: 'massUpdateInterval' },
-    { d: 'mbMultiCursorTracking', l: 'mbMultiCursorTracking' },
-    { d: 'mbMultiSplitRange', l: 'mbMultiSplitRange' },
-    { d: 'mbSkipCameraScroll', l: 'mbSkipCameraScroll' },
-    { d: 'mbSwitchPlayerAfterDeath', l: 'mbSwitchAfterDeath' },
-    { d: 'myTransparentSkin', l: 'myTransparentSkin' },
-    { d: 'non16Sound', l: 'non16Sound' },
-    { d: 'oneColoredTeammates', l: 'oneColoredTeammates' },
-    { d: 'oppColors', l: 'oppColors' },
-    { d: 'oppRings', l: 'oppRings' },
-    { d: 'rainbowFood', l: 'rainbowFood' },
-    { d: 'rainbowMapBorders', l: 'rainbowMapBorders' },
-    { d: 'shortMass', l: 'shortMass' },
-    { d: 'showBgSectors', l: 'showBgSectors' },
-    { d: 'showChatBox', l: 'showChatBox' },
-    { d: 'showChatImages', l: 'showChatImages' },
-    { d: 'showChatVideos', l: 'showChatVideos' },
-    { d: 'showExtraMiniMapGuides', l: 'showExtraMiniMapGuides' },
-    { d: 'showGhostCells', l: 'showGhostCells' },
-    { d: 'showGrid', l: 'showGrid' },
-    { d: 'showLbBots', l: 'showLbBots' },
-    { d: 'showLbData', l: 'showLbData' },
-    { d: 'showLbSectors', l: 'showLbSectors' },
-    { d: 'showLbTotal', l: 'showLbTotal' },
-    { d: 'showMapBorders', l: 'showMapBorders' },
-    { d: 'showMass', l: 'showMass' },
-    { d: 'showMessageSenderId', l: 'chatShowId', guess: true },
-    { d: 'showMiniMap', l: 'showMiniMap' },
-    { d: 'showMiniMapGhostCells', l: 'showMiniMapGhostCells' },
-    { d: 'showMiniMapGrid', l: 'showMiniMapGrid' },
-    { d: 'showMiniMapGuides', l: 'showMiniMapGuides' },
-    { d: 'showNames', l: 'noNames', invert: true },
-    { d: 'showStats', l: 'showStats' },
-    { d: 'showStatsFPS', l: 'showStatsFPS' },
-    { d: 'showStatsMass', l: 'showStatsMass' },
-    { d: 'showStatsN16', l: 'showStatsN16' },
-    { d: 'showStatsPING', l: 'showStatsPING' },
-    { d: 'showStatsPPS', l: 'showStatsPPS' },
-    { d: 'showStatsSTE', l: 'showStatsSTE' },
-    { d: 'showStatsScore', l: 'showStatsScore' },
-    { d: 'showTime', l: 'showTime' },
-    { d: 'showTop5', l: 'showTop5' },
-    { d: 'spawnWaveEffect', l: 'spawnWaveEffect' },
-    { d: 'spikedViruses', l: 'virusSpikes' },
-    { d: 'splitRange', l: 'splitRange' },
-    { d: 'teamboardLength', l: 'teamboardlimit' },
-    { d: 'teammatesInd', l: 'teammatesInd' },
-    { d: 'timeHudTemplate', l: 'timeHudTemplate' },
-    { d: 'vanillaSkins', l: 'vanillaSkins' },
-    { d: 'virColors', l: 'virColors' },
-    { d: 'virusEatSound', l: 'virusSound', guess: true },
-    { d: 'virusFeedSound', l: 'virusFeedSound' },
-    { d: 'virusesRange', l: 'virusesRange' },
-    { d: 'x16Sound', l: 'x16Sound' }
+    { d: 'animation', l: 'animation', t: 'n', lr: [5, 200, 1], dr: [26, 300, 1] },
+    { d: 'autoBrewingPotions', l: 'autobrewing', t: 'b' },
+    { d: 'autoHideFood', l: 'autoHideFood', t: 'b' },
+    { d: 'autoHideFoodOnZoom', l: 'autoHideFoodOnZoom', t: 'b' },
+    { d: 'autoHideMass', l: 'autoHideMass', t: 'b' },
+    { d: 'autoHideNames', l: 'autoHideNames', t: 'b' },
+    { d: 'autoResp', l: 'autoResp', t: 'b' },
+    { d: 'autoZoom', l: 'autoZoom', t: 'b' },
+    { d: 'centerWeightCamera', l: 'centerWeightCamera', t: 'b' },
+    { d: 'cellStroke', l: 'cellContours', t: 'b', guess: true },
+    { d: 'cellStrokePlayer', l: 'cellStrokePlayer', t: 'b' },
+    { d: 'chatEmoticons', l: 'chatEmoticons', t: 'b' },
+    { d: 'chatSounds', l: 'chatSounds', t: 'b' },
+    { d: 'customBgSectorsSymbol', l: 'customBgSectorsSymbol', t: 's' },
+    { d: 'customSkins', l: 'customSkins', t: 'b' },
+    { d: 'cursorTracking', l: 'cursorTracking', t: 'b' },
+    { d: 'disableChat', l: 'disableChat', t: 'b' },
+    { d: 'ghostCellsNames', l: 'ghostCellsNames', t: 'b' },
+    { d: 'hideEnemiesMass', l: 'hideEnemiesMass', t: 'b' },
+    { d: 'hideMyMass', l: 'hideMyMass', t: 'b' },
+    { d: 'hideMyName', l: 'hideMyName', t: 'b' },
+    { d: 'hideTeammatesNames', l: 'hideTeammatesNames', t: 'b' },
+    { d: 'hideUserForms', l: 'hideUserForms', t: 'b' },
+    { d: 'hudBlur', l: 'hudBlur', t: 'n', lr: [0, 8, 1], dr: [0, 8, 0.01] },
+    { d: 'jellyPhysics', l: 'jellyPhisycs', t: 'b' },
+    { d: 'lbRightAlign', l: 'lbRightAlign', t: 'b' },
+    { d: 'leaderboardLength', l: 'leaderboardlimit', t: 'n', lr: [10, 30, 5], dr: [5, 30, 1] },
+    { d: 'macroFeeding', l: 'macroFeeding', t: 'n', lr: [1, 160, 1], dr: [10, 160, 10] },
+    { d: 'massStroke', l: 'massStroke', t: 'b' },
+    { d: 'massUpdateInterval', l: 'massUpdateInterval', t: 'n', lr: [0, 700, 25], dr: [5, 700, 5] },
+    { d: 'mbMultiCursorTracking', l: 'mbMultiCursorTracking', t: 'b' },
+    { d: 'mbMultiSplitRange', l: 'mbMultiSplitRange', t: 'b' },
+    { d: 'mbSkipCameraScroll', l: 'mbSkipCameraScroll', t: 'b' },
+    { d: 'mbSwitchPlayerAfterDeath', l: 'mbSwitchAfterDeath', t: 'b' },
+    { d: 'myTransparentSkin', l: 'myTransparentSkin', t: 'b' },
+    { d: 'non16Sound', l: 'non16Sound', t: 'b' },
+    { d: 'oneColoredTeammates', l: 'oneColoredTeammates', t: 'b' },
+    { d: 'oppColors', l: 'oppColors', t: 'b' },
+    { d: 'oppRings', l: 'oppRings', t: 'b' },
+    { d: 'rainbowFood', l: 'rainbowFood', t: 'b' },
+    { d: 'rainbowMapBorders', l: 'rainbowMapBorders', t: 'b' },
+    { d: 'shortMass', l: 'shortMass', t: 'b' },
+    { d: 'showBgSectors', l: 'showBgSectors', t: 'b' },
+    { d: 'showChatBox', l: 'showChatBox', t: 'b' },
+    { d: 'showChatImages', l: 'showChatImages', t: 'b' },
+    { d: 'showChatVideos', l: 'showChatVideos', t: 'b' },
+    { d: 'showExtraMiniMapGuides', l: 'showExtraMiniMapGuides', t: 'b' },
+    { d: 'showGhostCells', l: 'showGhostCells', t: 'b' },
+    { d: 'showGrid', l: 'showGrid', t: 'b' },
+    { d: 'showLbBots', l: 'showLbBots', t: 'b' },
+    { d: 'showLbData', l: 'showLbData', t: 'b' },
+    { d: 'showLbSectors', l: 'showLbSectors', t: 'b' },
+    { d: 'showLbTotal', l: 'showLbTotal', t: 'b' },
+    { d: 'showMapBorders', l: 'showMapBorders', t: 'b' },
+    { d: 'showMass', l: 'showMass', t: 'b' },
+    { d: 'showMessageSenderId', l: 'chatShowId', t: 'b' },
+    { d: 'showMiniMap', l: 'showMiniMap', t: 'b' },
+    { d: 'showMiniMapGhostCells', l: 'showMiniMapGhostCells', t: 'b' },
+    { d: 'showMiniMapGrid', l: 'showMiniMapGrid', t: 'b' },
+    { d: 'showMiniMapGuides', l: 'showMiniMapGuides', t: 'b' },
+    { d: 'showNames', l: 'noNames', t: 'b', invert: true },
+    { d: 'showStats', l: 'showStats', t: 'b' },
+    { d: 'showStatsFPS', l: 'showStatsFPS', t: 'b' },
+    { d: 'showStatsMass', l: 'showStatsMass', t: 'b' },
+    { d: 'showStatsN16', l: 'showStatsN16', t: 'b' },
+    { d: 'showStatsPING', l: 'showStatsPING', t: 'b' },
+    { d: 'showStatsPPS', l: 'showStatsPPS', t: 'b' },
+    { d: 'showStatsSTE', l: 'showStatsSTE', t: 'b' },
+    { d: 'showStatsScore', l: 'showStatsScore', t: 'b' },
+    { d: 'showTime', l: 'showTime', t: 'b' },
+    { d: 'showTop5', l: 'showTop5', t: 'b' },
+    { d: 'spawnWaveEffect', l: 'spawnWaveEffect', t: 'b' },
+    { d: 'spikedViruses', l: 'virusSpikes', t: 'b' },
+    { d: 'splitRange', l: 'splitRange', t: 'b' },
+    { d: 'teamboardLength', l: 'teamboardlimit', t: 'n', lr: [5, 40, 5], dr: [5, 30, 1] },
+    { d: 'teammatesInd', l: 'teammatesInd', t: 'b' },
+    { d: 'timeHudTemplate', l: 'timeHudTemplate', t: 's',
+      lchoices: ['', '%H:%i:%s', '%Y-%m-%d %H:%i:%s', '%d.%m.%Y, %H:%i:%s', '%m/%d/%Y %h:%i:%s %A', '%d/%m/%Y %h:%i:%s %A'] },
+    { d: 'vanillaSkins', l: 'vanillaSkins', t: 'b' },
+    { d: 'virColors', l: 'virColors', t: 'b' },
+    // LegendMod folds its own old virusEatSound and virusPopSound into virusSound: either one on turns it on
+    { d: 'virusEatSound', d2: 'virusPopSound', l: 'virusSound', t: 'b' },
+    { d: 'virusFeedSound', l: 'virusFeedSound', t: 'b' },
+    { d: 'virusesRange', l: 'virusesRange', t: 'b' },
+    { d: 'x16Sound', l: 'x16Sound', t: 'b' }
   ];
 
   // Theme colours with the same name in both mods.
@@ -241,45 +285,74 @@ var Converter = (function () {
     'miniMapTeammatesColor', 'miniMapNickColor', 'miniMapNickStrokeColor', 'miniMapMyCellColor',
     'miniMapMyCellStrokeColor'
   ];
-  // Theme colours with a different name, or a guessed match.
+  // Theme colours with a different name (bColor / sColor: the rings of bigger and smaller opponents in both).
   var COLOR_RENAMED = [
-    { d: 'lbFriendColor', l: 'lbTeammateColor', guess: true },
-    { d: 'btnPrimaryColor', l: 'btn1Color', guess: true },
-    { d: 'bColor', l: 'enemyBColor', guess: true },
-    { d: 'sColor', l: 'enemySColor', guess: true }
+    { d: 'lbFriendColor', l: 'lbTeammateColor2', guess: true },
+    { d: 'btnPrimaryColor', l: 'btn1Color' },
+    { d: 'bColor', l: 'enemyBColor' },
+    { d: 'sColor', l: 'enemySColor' }
   ];
 
-  // Theme values copied as they are (numbers and text), Delta name -> LegendMod name.
-  var THEME_PLAIN = {
-    bordersWidth: 'bordersWidth', sectorsWidth: 'sectorsWidth', sectorsX: 'sectorsX', sectorsY: 'sectorsY',
-    sectorsfontSize: 'sectorsFontSize', foodSize: 'foodSize', namesScale: 'namesScale', massScale: 'massScale',
-    virMassScale: 'virMassScale', strokeScale: 'strokeScale', cellsAlpha: 'cellsAlpha', skinsAlpha: 'skinsAlpha',
-    cellBrightness: 'cellBrightness', cellSaturation: 'cellSaturation', virusStrokeSize: 'virusStrokeSize',
-    cursorTrackingSize: 'cursorTrackingSize', mbRingWidth: 'mbRingWidth', rainbowMapBordersSpeed: 'rainbowMapBordersSpeed',
-    menuOpacity: 'menuOpacity', menuBlur: 'menuBlur', hudTransparency: 'hudTransparency', hudScale: 'hudScale',
-    chatScale: 'chatScale', chatTextScale: 'chatTextScale', miniMapTeammatesSize: 'miniMapTeammatesSize',
-    miniMapNickSize: 'miniMapNickSize', miniMapNickStrokeSize: 'miniMapNickStrokeSize',
-    miniMapMyCellSize: 'miniMapMyCellSize', miniMapMyCellStrokeSize: 'miniMapMyCellStrokeSize',
-    menuBg: 'menuBg', customBackground: 'customBackground', customMapLogo: 'customMapLogo'
-  };
+  // Theme numbers and texts: Delta name, LegendMod name, ranges as in SETTINGS; url = a picture address.
+  var THEME_PLAIN = [
+    { d: 'bordersWidth', l: 'bordersWidth', t: 'n', lr: [2, 200, 2], dr: [2, 200, 2] },
+    { d: 'sectorsWidth', l: 'sectorsWidth', t: 'n', lr: [2, 200, 2], dr: [2, 200, 2] },
+    { d: 'sectorsX', l: 'sectorsX', t: 'n', lr: [2, 10, 1], dr: [1, 9, 2] },
+    { d: 'sectorsY', l: 'sectorsY', t: 'n', lr: [2, 10, 1], dr: [1, 9, 2] },
+    { d: 'sectorsfontSize', l: 'sectorsFontSize', t: 'n', lr: [200, 2000, 10], dr: [20, 2000, 10] },
+    { d: 'foodSize', l: 'foodSize', t: 'n', lr: [1, 50, 1], dr: [1, 10, 1] },
+    { d: 'namesScale', l: 'namesScale', t: 'n', lr: [0.5, 2, 0.1], dr: [0.5, 2, 0.1] },
+    { d: 'massScale', l: 'massScale', t: 'n', lr: [1, 5, 1], dr: [1, 5, 0.2] },
+    { d: 'virMassScale', l: 'virMassScale', t: 'n', lr: [1, 5, 1], dr: [1, 5, 0.2] },
+    { d: 'strokeScale', l: 'strokeScale', t: 'n', lr: [1, 4, 0.1], dr: [0, 2, 0.2] },
+    { d: 'cellsAlpha', l: 'cellsAlpha', t: 'n', lr: [0.01, 1, 0.01], dr: [0.3, 1, 0.01] },
+    { d: 'skinsAlpha', l: 'skinsAlpha', t: 'n', lr: [0.01, 1, 0.01], dr: [0.3, 1, 0.01] },
+    { d: 'cellBrightness', l: 'cellBrightness', t: 'n', lr: [-100, 100, 5], dr: [-100, 100, 2] },
+    { d: 'cellSaturation', l: 'cellSaturation', t: 'n', lr: [-100, 100, 5], dr: [-100, 100, 2] },
+    { d: 'virusStrokeSize', l: 'virusStrokeSize', t: 'n', lr: [2, 40, 1], dr: [2, 40, 1] },
+    { d: 'cursorTrackingSize', l: 'cursorTrackingSize', t: 'n', lr: [2, 20, 1], dr: [4, 20, 1] },
+    { d: 'mbRingWidth', l: 'mbRingWidth', t: 'n', lr: [2, 20, 1], dr: [2, 100, 2] },
+    { d: 'menuOpacity', l: 'menuOpacity', t: 'n', lr: [0.1, 1, 0.01], dr: [0.7, 1, 0.01] },
+    { d: 'menuBlur', l: 'menuBlur', t: 'n', lr: [0, 8, 0.5], dr: [0, 8, 0.01] },
+    { d: 'hudTransparency', l: 'hudTransparency', t: 'n', lr: [0.3, 1, 0.01], dr: [0.3, 1, 0.01] },
+    { d: 'hudScale', l: 'hudScale', t: 'n', lr: [0.3, 1.5, 0], dr: [0.5, 2, 0.01] },
+    { d: 'chatScale', l: 'chatScale', t: 'n', lr: [1, 2, 0.01], dr: [0.6, 2, 0.01] },
+    { d: 'chatTextScale', l: 'chatTextScale', t: 'n', lr: [0.6, 2, 0.01], dr: [0.6, 2, 0.01] },
+    { d: 'miniMapTeammatesSize', l: 'miniMapTeammatesSize', t: 'n', lr: [4, 10, 0.5], dr: [4, 10, 0.5] },
+    { d: 'miniMapNickSize', l: 'miniMapNickSize', t: 'n', lr: [8, 16, 1], dr: [3, 16, 1] },
+    { d: 'miniMapNickStrokeSize', l: 'miniMapNickStrokeSize', t: 'n', lr: [0, 6, 1], dr: [0, 6, 1] },
+    { d: 'miniMapMyCellSize', l: 'miniMapMyCellSize', t: 'n', lr: [4, 10, 0.5], dr: [4, 10, 0.5] },
+    { d: 'miniMapMyCellStrokeSize', l: 'miniMapMyCellStrokeSize', t: 'n', lr: [0, 10, 1], dr: [0, 10, 1] },
+    { d: 'menuBg', l: 'menuBg', t: 's', url: true },
+    { d: 'customBackground', l: 'customBackground', t: 's', url: true },
+    { d: 'customMapLogo', l: 'customMapLogo', t: 's', url: true }
+  ];
 
-  // Fonts: Delta shorthand key, and LegendMod family and weight keys.
+  // Fonts: Delta CSS shorthand key; LegendMod's font choice (preset) and the family and weight it derives
+  // from it whenever the theme loads. LegendMod offers these families only, regular (400) or bold (700).
   var FONTS = [
-    { d: 'nickfont', fam: 'namesFontFamily', wt: 'namesFontWeight', preset: 'namesFont' },
-    { d: 'massfont', fam: 'massFontFamily', wt: 'massFontWeight', preset: 'massFont' },
-    { d: 'sectorsfont', fam: 'sectorsFontFamily', wt: 'sectorsFontWeight', preset: 'sectorsFont' },
-    { d: 'hudFont', fam: 'hudFontFamily', wt: 'hudFontWeight', preset: 'hudFont' },
-    { d: 'miniMapFont', fam: 'miniMapFontFamily', wt: 'miniMapFontWeight', preset: 'miniMapFont' },
-    { d: 'miniMapNickfont', fam: 'miniMapNickFontFamily', wt: 'miniMapNickFontWeight', preset: 'miniMapNickFont' }
+    { d: 'nickfont', preset: 'namesFont', fam: 'namesFontFamily', wt: 'namesFontWeight' },
+    { d: 'massfont', preset: 'massFont', fam: 'massFontFamily', wt: 'massFontWeight' },
+    { d: 'sectorsfont', preset: 'sectorsFont', fam: 'sectorsFontFamily', wt: 'sectorsFontWeight' },
+    { d: 'hudFont', preset: 'hudFont', fam: 'hudFontFamily', wt: 'hudFontWeight' },
+    { d: 'miniMapFont', preset: 'miniMapFont', fam: 'miniMapFontFamily', wt: 'miniMapFontWeight' },
+    { d: 'miniMapNickfont', preset: 'miniMapNickFont', fam: 'miniMapNickFontFamily', wt: 'miniMapNickFontWeight' }
   ];
+  var LM_FAMILIES = ['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura'];
+
+  var PROFILE_FIELDS = ['id', 'nick', 'clanTag', 'skinURL', 'color'];
+
+  var LANG_D = 'Delta\'s menu language. LegendMod\'s "lang" is its voice chat speech language, a different setting: choose the menu language in LegendMod';
+  var LANG_L = 'LegendMod\'s voice chat speech language; Delta has no such setting (its "language" is the menu language)';
 
   // ---------- small helpers ----------
   function hasOwn(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+  function isEmptyObj(v) { return isObj(v) && Object.keys(v).length === 0; }
   function setOwn(o, k, v) { Object.defineProperty(o, k, { value: v, enumerable: true, writable: true, configurable: true }); }
   function text(v) { return typeof v === 'string' ? v.trim() : ''; }
-  function newReport() { return { converted: [], skipped: [] }; }
-  function conv(rep, group, key, guess) { rep.converted.push({ group: group, key: String(key), guess: !!guess }); }
+  function newReport() { return { converted: [], skipped: [], notes: [] }; }
+  function conv(rep, group, key, guess, note) { rep.converted.push({ group: group, key: String(key), guess: !!guess, note: note || '' }); }
   function skip(rep, group, key, reason) { rep.skipped.push({ group: group, key: String(key), reason: reason }); }
   function h2(n) {
     var s = Math.max(0, Math.min(255, Math.round(n))).toString(16);
@@ -296,14 +369,67 @@ var Converter = (function () {
     }
     return round3(a);
   }
+  function decimals(x) {
+    var s = String(x), e = s.indexOf('e-');
+    if (e >= 0) return parseInt(s.slice(e + 2), 10) || 0;
+    var d = s.indexOf('.');
+    return d < 0 ? 0 : s.length - d - 1;
+  }
+  // A number put on a range and step as a slider shows it: clamped, then the nearest step from min.
+  function fit(r, n) {
+    var min = r[0], max = r[1], step = r[2];
+    if (n < min) n = min;
+    if (n > max) n = max;
+    if (!(step > 0)) return n;
+    var dec = Math.max(decimals(step), decimals(min));
+    var last = Math.floor((max - min) / step + 1e-9);
+    var q = Math.min(last, Math.max(0, Math.round((n - min) / step)));
+    return Number((min + q * step).toFixed(dec));
+  }
+  function boolOf(v) {
+    if (typeof v === 'boolean') return v;
+    if (v === 'true') return true;
+    if (v === 'false') return false;
+    return undefined;
+  }
+  function rangeText(r) { return r[0] + ' to ' + r[1] + (r[2] > 0 ? ' in steps of ' + r[2] : ''); }
+  // A picture address the other mod can load: empty, a web address or a data: picture (not a file of the mod).
+  function urlOk(v) { return v === '' || /^(https?:\/\/|data:image\/)/i.test(v.trim()); }
+
+  // One value of SETTINGS or THEME_PLAIN for the target mod (to: 'l' LegendMod, 'd' Delta), or undefined.
+  function convertValue(rep, group, key, v, e, to) {
+    var target = to === 'l' ? 'LegendMod' : 'Delta';
+    if (e.t === 'b') {
+      var b = boolOf(v);
+      if (b === undefined) { skip(rep, group, key, 'expected true or false, found ' + JSON.stringify(v)); return undefined; }
+      conv(rep, group, key, e.guess, typeof v === 'boolean' ? '' : 'the text ' + JSON.stringify(v) + ' read as ' + b);
+      return e.invert ? !b : b;
+    }
+    if (e.t === 'n') {
+      var n = typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN);
+      if (!isFinite(n)) { skip(rep, group, key, 'expected a number, found ' + JSON.stringify(v)); return undefined; }
+      var r = to === 'l' ? e.lr : e.dr;
+      var f = fit(r, n);
+      conv(rep, group, key, e.guess, f !== v ? JSON.stringify(v) + ' changed to ' + f + ' (' + target + ' takes ' + rangeText(r) + ')' : '');
+      return f;
+    }
+    if (typeof v !== 'string') { skip(rep, group, key, 'expected text, found ' + JSON.stringify(v)); return undefined; }
+    if (to === 'l' && e.lchoices && e.lchoices.indexOf(v) === -1) {
+      skip(rep, group, key, 'LegendMod offers only these values: ' + e.lchoices.map(function (c) { return JSON.stringify(c); }).join(', '));
+      return undefined;
+    }
+    if (e.url && !urlOk(v)) { skip(rep, group, key, 'a file of ' + (to === 'l' ? 'Delta' : 'LegendMod') + ', not a web address the other mod can load'); return undefined; }
+    conv(rep, group, key, e.guess);
+    return v;
+  }
 
   // ---------- colours ----------
-  // Returns {r,g,b,a} from #rgb, #rrggbb, #rrggbbaa or rgb()/rgba(), or null.
+  // Returns {r,g,b,a} from #rgb, #rgba, #rrggbb, #rrggbbaa or rgb()/rgba() with 0-255 channels and a 0-1 alpha, or null.
   function parseColor(s) {
     if (typeof s !== 'string') return null;
     var t = s.trim(), m;
-    if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(t))) {
-      return { r: parseInt(m[1] + m[1], 16), g: parseInt(m[2] + m[2], 16), b: parseInt(m[3] + m[3], 16), a: 1 };
+    if ((m = /^#([0-9a-f])([0-9a-f])([0-9a-f])([0-9a-f])?$/i.exec(t))) {
+      return { r: parseInt(m[1] + m[1], 16), g: parseInt(m[2] + m[2], 16), b: parseInt(m[3] + m[3], 16), a: m[4] ? parseInt(m[4] + m[4], 16) / 255 : 1 };
     }
     if ((m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(t))) {
       return {
@@ -311,8 +437,10 @@ var Converter = (function () {
         a: m[2] ? parseInt(m[2], 16) / 255 : 1
       };
     }
-    if ((m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(t))) {
-      return { r: +m[1], g: +m[2], b: +m[3], a: m[4] !== undefined ? Math.min(1, +m[4]) : 1 };
+    if ((m = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*(\d+(?:\.\d+)?|\.\d+)\s*)?\)$/i.exec(t))) {
+      var c = { r: +m[1], g: +m[2], b: +m[3], a: m[4] !== undefined ? +m[4] : 1 };
+      if (c.r > 255 || c.g > 255 || c.b > 255 || !(c.a >= 0 && c.a <= 1)) return null;
+      return c;
     }
     return null;
   }
@@ -326,43 +454,55 @@ var Converter = (function () {
     return 'rgba(' + Math.round(c.r) + ',' + Math.round(c.g) + ',' + Math.round(c.b) + ',' + cssAlpha(c.a) + ')';
   }
   function toHexOpaque(c) { return '#' + h2(c.r) + h2(c.g) + h2(c.b); }
+  var BAD_COLOR = 'not a colour this page can read (#rrggbb, #rrggbbaa, rgb() or rgba() with an alpha from 0 to 1)';
 
   // ---------- fonts ----------
-  // Delta shorthand: "normal normal 500 2500px/normal Ubuntu"
+  // Delta shorthand: "normal normal 500 2500px/normal Ubuntu" (style, variant, weight, size/line height, family)
   function parseFont(s) {
     if (typeof s !== 'string') return null;
-    var m = /^\s*(\S+)\s+(\S+)\s+(\d{3})\s+(\S+)\s+(.+?)\s*$/.exec(s);
+    var m = /^\s*(\S+)\s+(\S+)\s+(\d{3}|normal|bold)\s+(\S+)\s+(.+?)\s*$/.exec(s);
     if (!m) return null;
-    return { family: m[5].replace(/^["']|["']$/g, ''), weight: +m[3] };
+    var weight = m[3] === 'normal' ? 400 : m[3] === 'bold' ? 700 : +m[3];
+    var family = m[5].split(',')[0].trim().replace(/^["']|["']$/g, '');
+    return { family: family, weight: weight };
   }
   function fontToDelta(family, weight) {
     var fam = /\s/.test(family) ? '"' + family + '"' : family;
-    return 'normal normal ' + (typeof weight === 'number' ? weight : 400) + ' ' + FONT_SIZE + '/normal ' + fam;
+    return 'normal normal ' + weight + ' ' + FONT_SIZE + '/normal ' + fam;
+  }
+  function lmFamily(name) {
+    var lower = String(name).toLowerCase();
+    for (var i = 0; i < LM_FAMILIES.length; i++) if (LM_FAMILIES[i].toLowerCase() === lower) return LM_FAMILIES[i];
+    return null;
+  }
+  // LegendMod's font choice ("roboto-bold") -> family and weight, as LegendMod derives them; null when not one of its choices.
+  function presetFont(p) {
+    var m = typeof p === 'string' ? /^([a-z]+)(-bold)?$/.exec(p) : null;
+    var fam = m ? lmFamily(m[1]) : null;
+    return fam && fam.toLowerCase() === m[1] ? { family: fam, weight: m[2] ? 700 : 400 } : null;
   }
 
-  // ---------- language ----------
-  function langToLm(v) { return v === 'en' ? 'en-US' : v; }
-  function langToDelta(v) {
-    if (typeof v !== 'string') return v;
-    if (v === 'en-US') return 'en';
-    return v.indexOf('-') > 0 ? v.split('-')[0] : v;
+  // ---------- keys ----------
+  function splitKey(key) {
+    var m = /^((?:CTRL\+)?(?:ALT\+)?)(.+)$/.exec(key);
+    return m ? { mods: m[1], name: m[2] } : { mods: '', name: key };
   }
+  function keyD2L(key) { var p = splitKey(key); return p.mods + (hasOwn(KEY_D2L, p.name) ? KEY_D2L[p.name] : p.name); }
+  function keyL2D(key) { var p = splitKey(key); return p.mods + (hasOwn(KEY_L2D, p.name) ? KEY_L2D[p.name] : p.name); }
 
   // ---------- lookups ----------
   var D_SETTING = {}, L_SETTING = {};
-  SETTINGS.forEach(function (e) { D_SETTING[e.d] = e; L_SETTING[e.l] = e; });
+  SETTINGS.forEach(function (e) { D_SETTING[e.d] = e; if (e.d2) D_SETTING[e.d2] = e; L_SETTING[e.l] = e; });
 
   var D_COLOR = {}, L_COLOR = {};
   COLOR_SAME.forEach(function (k) { D_COLOR[k] = { l: k }; L_COLOR[k] = { d: k }; });
   COLOR_RENAMED.forEach(function (e) { D_COLOR[e.d] = { l: e.l, guess: e.guess }; L_COLOR[e.l] = { d: e.d, guess: e.guess }; });
 
-  var D_PLAIN = THEME_PLAIN, L_PLAIN = {};
-  Object.keys(THEME_PLAIN).forEach(function (d) { L_PLAIN[THEME_PLAIN[d]] = d; });
+  var D_PLAIN = {}, L_PLAIN = {};
+  THEME_PLAIN.forEach(function (e) { D_PLAIN[e.d] = e; L_PLAIN[e.l] = e; });
 
-  var D_FONT = {}, L_FONT_FAM = {}, L_FONT_WT = {}, L_FONT_PRESET = {};
-  FONTS.forEach(function (f) {
-    D_FONT[f.d] = f; L_FONT_FAM[f.fam] = f; L_FONT_WT[f.wt] = f; L_FONT_PRESET[f.preset] = f;
-  });
+  var D_FONT = {}, L_FONT_KEYS = {};
+  FONTS.forEach(function (f) { D_FONT[f.d] = f; L_FONT_KEYS[f.fam] = L_FONT_KEYS[f.wt] = L_FONT_KEYS[f.preset] = true; });
 
   // ---------- hotkey actions ----------
   // LegendMod action -> Delta action, or a reason it cannot be converted.
@@ -373,9 +513,9 @@ var Converter = (function () {
       if (n > DELTA_MAX_COMMAND) return { name: null, reason: 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only' };
       return { name: 'comm' + n, reason: '' };
     }
-    var name = ACTION_L2D[action] || action;
+    var name = hasOwn(ACTION_L2D, action) ? ACTION_L2D[action] : action;
     if (DELTA_ACTIONS.indexOf(name) === -1) return { name: null, reason: 'no Delta action with this name' };
-    return { name: name, reason: '', renamed: !!ACTION_L2D[action] };
+    return { name: name, reason: '' };
   }
 
   // Delta action -> LegendMod action, or null with a reason.
@@ -383,150 +523,171 @@ var Converter = (function () {
     var cm = /^comm(\d+)$/.exec(action);
     if (cm) {
       var n = Number(cm[1]);
-      if (n > LM_MAX_COMMAND) return { name: null, reason: 'LegendMod has commands 0 to ' + LM_MAX_COMMAND + ' only' };
+      if (n > LM_MAX_COMMAND_KEY) return { name: null, reason: 'LegendMod has keys for commands 0 to ' + LM_MAX_COMMAND_KEY + ' only' };
       return { name: 'hk-comm' + n, reason: '' };
     }
-    var name = ACTION_D2L[action] || action;
-    if (LM_ACTIONS.indexOf(name) === -1) return { name: null, reason: 'no LegendMod action with this name' };
-    return { name: name, reason: '', renamed: !!ACTION_D2L[action] };
+    var name = hasOwn(ACTION_D2L, action) ? ACTION_D2L[action] : action;
+    if (LM_ACTIONS.indexOf(name) === -1) return { name: null, reason: 'no LegendMod hotkey with this name' };
+    return { name: name, reason: '' };
   }
 
   function copyProfiles(list, rep) {
-    var out = [];
+    var out = [], extra = {};
     list.forEach(function (p, i) {
-      if (isObj(p)) out.push(JSON.parse(JSON.stringify(p)));
-      else skip(rep, 'profiles', 'profile ' + (i + 1), 'not an object, left out');
+      if (!isObj(p)) { skip(rep, 'profiles', 'profile ' + (i + 1), 'not an object, left out'); return; }
+      var q = {};
+      PROFILE_FIELDS.forEach(function (f) { if (typeof p[f] === 'string') setOwn(q, f, p[f]); });
+      Object.keys(p).forEach(function (f) { if (PROFILE_FIELDS.indexOf(f) === -1 || typeof p[f] !== 'string') extra[f] = true; });
+      out.push(q);
     });
-    return out;
+    Object.keys(extra).forEach(function (f) { skip(rep, 'profiles', f, 'profile field the other mod does not store as text'); });
+    if (out.length) conv(rep, 'profiles', out.length + ' profile(s)', false, 'they replace every profile of the other mod on import');
+    else skip(rep, 'profiles', 'ogarioPlayerProfiles', 'no profile to convert: left out, so the other mod keeps its profiles');
+    return out.length ? out : null;
   }
 
   // ---------- Delta -> LegendMod ----------
   function deltaToLm(src) {
     var rep = newReport();
-    var handled = {};
-    var hotkeys = {}, commands = {}, settings = {}, theme = {}, top = {};
-    var mouseUsed = {};
-    var hasHotkeys = isObj(src.deltaHotkeys);
-    var profiles = null;
+    var hotkeys = {}, commands = {}, settings = {}, theme = {}, known = [];
+    var profiles = null, bound = 0;
+    var handled = { version: true };
+    var dh = isObj(src.deltaHotkeys) ? src.deltaHotkeys : {};
+    var keys = Object.keys(dh);
+    var hasHotkeys = keys.some(function (a) { return !/^comm\d+$/.test(a); });
+    handled.deltaHotkeys = true;
+    if (!keys.length && hasOwn(src, 'deltaHotkeys')) skip(rep, 'other', 'deltaHotkeys', 'empty: hotkeys and commands are not in this export');
 
     function bind(key, action, label) {
-      if (!key) return;
-      if (hasOwn(hotkeys, key) && hotkeys[key] !== action) {
-        skip(rep, 'hotkeys', label, 'key ' + key + ' is already used by ' + hotkeys[key]);
+      if (hasOwn(hotkeys, key)) {
+        if (hotkeys[key] !== action) skip(rep, 'hotkeys', label, key + ' is already used by ' + hotkeys[key] + ' in this file; LegendMod runs one command per key');
         return;
       }
       setOwn(hotkeys, key, action);
-      conv(rep, 'hotkeys', label);
+      bound++;
+      conv(rep, 'hotkeys', label, false, key !== label.split(' = ').pop() ? 'LegendMod calls it ' + key : '');
     }
 
-    if (hasHotkeys) {
-      handled.deltaHotkeys = true;
-      Object.keys(src.deltaHotkeys).forEach(function (action) {
-        var b = isObj(src.deltaHotkeys[action]) ? src.deltaHotkeys[action] : {};
-        var m = text(b.m), k = text(b.k), data = typeof b.data === 'string' ? b.data : '';
-        var isComm = /^comm\d+$/.test(action);
-        var target;
-        if (isComm) {
-          target = toLmAction(action);
-          if (!target.name) { skip(rep, 'commands', action, target.reason); return; }
-          if (data.trim() !== '') { setOwn(commands, action, data); conv(rep, 'commands', action); }
-        } else {
-          if (!m && !k) return;                    // unbound slot: nothing to carry over
-          if (action === 'hk-undefined') { skip(rep, 'hotkeys', action, 'placeholder slot in Delta'); return; }
-          target = toLmAction(action);
-          if (!target.name) { skip(rep, 'hotkeys', action, target.reason); return; }
-        }
-        if (k) bind(k, target.name, action + ' = ' + k);
-        if (m) {
-          var slot = MOUSE.filter(function (x) { return x.delta === m; })[0];
-          if (slot) {
-            if (mouseUsed[slot.lm]) skip(rep, 'mouse', action + ' on ' + m, m + ' is already used by ' + mouseUsed[slot.lm]);
-            else { mouseUsed[slot.lm] = target.name; conv(rep, 'mouse', action + ' on ' + m, slot.guess); }
-          } else if (m === 'MOUSE WHEEL') {
-            bind('MOUSE WHEEL', target.name, action + ' on MOUSE WHEEL');
-          } else {
-            skip(rep, 'mouse', action, 'unknown mouse button "' + m + '"');
-          }
-        }
-      });
-      MOUSE.forEach(function (x) {
-        settings[x.lm] = mouseUsed[x.lm] || '';
-        settings[x.flag] = !!mouseUsed[x.lm];
-      });
+    keys.forEach(function (action) {
+      var b = dh[action];
+      if (!isObj(b)) { skip(rep, 'hotkeys', action, 'not a Delta binding ({ m, k })'); return; }
+      var m = text(b.m), k = text(b.k);
+      var isComm = /^comm\d+$/.test(action);
+      if (isComm) {
+        var cn = Number(action.slice(4));
+        if (cn > LM_MAX_COMMAND) { skip(rep, 'commands', action, 'LegendMod has commands 0 to ' + LM_MAX_COMMAND + ' only'); return; }
+        if (typeof b.data === 'string' && b.data.trim() !== '') { setOwn(commands, action, b.data); conv(rep, 'commands', action); }
+        else if (hasOwn(b, 'data')) skip(rep, 'commands', action, 'its text is empty in Delta: LegendMod keeps its own text for ' + action);
+        if (!m && !k) { if (hasHotkeys && cn <= LM_MAX_COMMAND_KEY) known.push('hk-' + action); return; }
+        if (!hasHotkeys) { skip(rep, 'hotkeys', action + ' key', 'this export has no hotkeys, and LegendMod replaces its whole hotkey list on import: command keys left out'); return; }
+      } else if (!m && !k) {
+        var unbound = toLmAction(action);
+        if (unbound.name) known.push(unbound.name);
+        return;
+      }
+      if (action === 'hk-undefined') { skip(rep, 'hotkeys', action, 'placeholder slot in Delta'); return; }
+      var target = toLmAction(action);
+      if (!target.name) { skip(rep, 'hotkeys', action, target.reason); return; }
+      known.push(target.name);
+      if (k) bind(keyD2L(k), target.name, action + ' = ' + k);
+      if (m) {
+        var mouse = hasOwn(MOUSE_BY_D, m) ? MOUSE_BY_D[m] : null;
+        if (mouse) bind(mouse.l, target.name, action + ' = ' + m);
+        else skip(rep, 'hotkeys', action + ' = ' + m, 'unknown Delta mouse button');
+      }
+    });
+    if (hasHotkeys && !bound) {
+      skip(rep, 'hotkeys', 'deltaHotkeys', 'no binding could be converted: the hotkeys are left out, so LegendMod keeps its own');
+      hotkeys = null;
+    }
+    if (hotkeys && hasHotkeys) {
       Object.keys(hotkeys).forEach(function (key) {
-        if (hotkeys[key] === 'hk-chatMessage') setOwn(hotkeys, 'spec-messageKey', key);
+        if (hotkeys[key] === 'hk-chatMessage' && !MOUSE_BY_L[key] && !hasOwn(hotkeys, 'spec-messageKey')) setOwn(hotkeys, 'spec-messageKey', key);
       });
     }
 
-    if (isObj(src.settings)) {
-      handled.settings = true;
+    if (isEmptyObj(src.settings)) skip(rep, 'other', 'settings', 'empty: settings are not in this export');
+    else if (isObj(src.settings)) {
       Object.keys(src.settings).forEach(function (key) {
         var e = D_SETTING[key];
-        if (!e) { skip(rep, 'settings', key, 'no LegendMod equivalent'); return; }
-        var v = src.settings[key];
-        if (e.invert) {
-          if (typeof v !== 'boolean') { skip(rep, 'settings', key, 'expected true or false'); return; }
-          v = !v;
-        }
-        if (e.lang) v = langToLm(v);
-        if (e.top) setOwn(top, e.l, v); else setOwn(settings, e.l, v);
-        conv(rep, 'settings', key, e.guess);
+        if (!e) { skip(rep, 'settings', key, key === 'language' ? LANG_D : 'no LegendMod equivalent'); return; }
+        var v = convertValue(rep, 'settings', key, src.settings[key], e, 'l');
+        if (v === undefined) return;
+        if (e.d2 && settings[e.l] === true) return;   // either of the two Delta switches on keeps it on
+        setOwn(settings, e.l, v);
       });
     }
+    handled.settings = true;
 
-    if (isObj(src.ogarioThemeSettings)) {
-      handled.ogarioThemeSettings = true;
+    if (isEmptyObj(src.ogarioThemeSettings)) skip(rep, 'other', 'ogarioThemeSettings', 'empty: the theme is not in this export');
+    else if (isObj(src.ogarioThemeSettings)) {
       Object.keys(src.ogarioThemeSettings).forEach(function (key) {
-        var v = src.ogarioThemeSettings[key];
+        var v = src.ogarioThemeSettings[key], c;
         if (key === 'ghostCellsColor') {
-          var gc = parseColor(v);
-          if (!gc) { skip(rep, 'theme', key, 'not a colour'); return; }
-          setOwn(theme, 'ghostCellsColor', toHexOpaque(gc));
-          setOwn(theme, 'ghostCellsAlpha', cssAlpha(gc.a));
-          conv(rep, 'theme', key);
+          c = parseColor(v);
+          if (!c) { skip(rep, 'theme', key, BAD_COLOR); return; }
+          var ga = fit([0.01, 1, 0.01], c.a);
+          setOwn(theme, 'ghostCellsColor', toHexOpaque(c));
+          setOwn(theme, 'ghostCellsAlpha', ga);
+          conv(rep, 'theme', key, false, 'its transparency goes to ghostCellsAlpha = ' + ga);
           return;
         }
         if (hasOwn(D_COLOR, key)) {
-          var c = parseColor(v);
-          setOwn(theme, D_COLOR[key].l, c ? toLmColor(c) : v);
+          c = parseColor(v);
+          if (!c) { skip(rep, 'theme', key, BAD_COLOR); return; }
+          setOwn(theme, D_COLOR[key].l, toLmColor(c));
           conv(rep, 'theme', key, D_COLOR[key].guess);
           return;
         }
         if (hasOwn(D_FONT, key)) {
-          var f = parseFont(v);
+          var f = parseFont(v), F = D_FONT[key];
           if (!f) { skip(rep, 'theme', key, 'font shorthand not recognised'); return; }
-          setOwn(theme, D_FONT[key].fam, f.family);
-          setOwn(theme, D_FONT[key].wt, f.weight);
-          conv(rep, 'theme', key);
+          var fam = lmFamily(f.family);
+          if (!fam) { skip(rep, 'theme', key, 'LegendMod offers only the fonts ' + LM_FAMILIES.join(', ') + ' (found ' + f.family + ')'); return; }
+          var bold = f.weight >= 600;
+          setOwn(theme, F.preset, fam.toLowerCase() + (bold ? '-bold' : ''));
+          setOwn(theme, F.fam, fam);
+          setOwn(theme, F.wt, bold ? 700 : 400);
+          conv(rep, 'theme', key, false, f.weight !== 400 && f.weight !== 700 ? 'weight ' + f.weight + ' becomes ' + (bold ? 'bold (700)' : 'regular (400)') + ': LegendMod has only these two' : '');
           return;
         }
         if (hasOwn(D_PLAIN, key)) {
-          setOwn(theme, D_PLAIN[key], v);
-          conv(rep, 'theme', key);
+          var pv = convertValue(rep, 'theme', key, v, D_PLAIN[key], 'l');
+          if (pv !== undefined) setOwn(theme, D_PLAIN[key].l, pv);
           return;
         }
         skip(rep, 'theme', key, 'no LegendMod equivalent');
       });
     }
+    handled.ogarioThemeSettings = true;
 
-    if (Array.isArray(src.ogarioPlayerProfiles)) {
-      handled.ogarioPlayerProfiles = true;
-      profiles = copyProfiles(src.ogarioPlayerProfiles, rep);
-      conv(rep, 'profiles', profiles.length + ' profile(s)');
-    }
+    if (Array.isArray(src.ogarioPlayerProfiles)) profiles = copyProfiles(src.ogarioPlayerProfiles, rep);
+    else if (hasOwn(src, 'ogarioPlayerProfiles')) skip(rep, 'other', 'ogarioPlayerProfiles', 'empty: profiles are not in this export');
+    handled.ogarioPlayerProfiles = true;
 
     Object.keys(src).forEach(function (key) {
-      if (key === 'version' || handled[key]) return;
+      if (handled[key]) return;
       skip(rep, 'other', key, 'not a Delta settings section LegendMod uses');
     });
 
     var out = {};
     if (Object.keys(commands).length) out.ogarioCommands = commands;
-    if (hasHotkeys) out.ogarioHotkeys = hotkeys;
+    if (hotkeys && hasHotkeys) {
+      out.ogarioHotkeys = hotkeys;
+      // the LegendMod commands this file decides; the others get their LegendMod default key when it is free
+      out.ogarioHotkeysKnown = known.filter(function (a, i) { return known.indexOf(a) === i; });
+    }
     if (profiles) out.ogarioPlayerProfiles = profiles;
     if (Object.keys(settings).length) out.ogarioSettings = settings;
     if (Object.keys(theme).length) out.ogarioThemeSettings = theme;
-    Object.keys(top).forEach(function (k) { out[k] = top[k]; });
+
+    var names = { ogarioSettings: 'gameplay settings', ogarioThemeSettings: 'theme', ogarioHotkeys: 'hotkeys', ogarioCommands: 'chat commands', ogarioPlayerProfiles: 'profiles' };
+    var parts = Object.keys(names).filter(function (k) { return hasOwn(out, k); }).map(function (k) { return names[k]; });
+    if (parts.length) {
+      rep.notes.push('Back up first: export your LegendMod settings before importing this file.');
+      rep.notes.push('LegendMod replaces each part you leave ticked on import (here: ' + parts.join(', ') + '). Settings, theme values and command texts that are not in this file go back to LegendMod\'s defaults. Untick the parts you want to keep as they are.');
+    }
+    if (out.ogarioHotkeys) rep.notes.push('Hotkeys: the file holds every converted key. LegendMod hotkeys that Delta has no action for get their LegendMod default key when that key is free.');
     return { output: out, report: rep };
   }
 
@@ -534,123 +695,127 @@ var Converter = (function () {
   function lmToDelta(src) {
     var rep = newReport();
     var handled = {};
-    var dh = {};
     var settings = {}, theme = {};
-    var mouseSlotsHandled = {};
-    var hasHotkeys = isObj(src.ogarioHotkeys) || isObj(src.ogarioCommands);
-    MOUSE.forEach(function (x) { mouseSlotsHandled[x.lm] = true; mouseSlotsHandled[x.flag] = true; });
+    var hk = isObj(src.ogarioHotkeys) ? src.ogarioHotkeys : null;
+    var cmds = isObj(src.ogarioCommands) ? src.ogarioCommands : null;
+    var s = isObj(src.ogarioSettings) ? src.ogarioSettings : null;
+    var slots = {}, bound = 0, eff = null, legacyOnly = false, legacyOf = {};
+    handled.ogarioHotkeys = handled.ogarioCommands = handled.ogarioSettings = handled.ogarioHotkeysKnown = true;
 
-    DELTA_ACTIONS.forEach(function (a) { setOwn(dh, a, { m: '', k: '' }); });
-    for (var n = 0; n <= DELTA_MAX_COMMAND; n++) setOwn(dh, 'comm' + n, { m: '', k: '', data: '' });
+    if (hk) { eff = {}; Object.keys(hk).forEach(function (k) { setOwn(eff, k, hk[k]); }); }
+    // the old mouse settings that are switched on, moved onto the hotkey list as LegendMod does when it loads them
+    if (s) MOUSE.forEach(function (x) {
+      if (boolOf(s[x.flag]) !== true) return;
+      var cmd = typeof s[x.old] === 'string' && LM_ACTIONS.indexOf(s[x.old]) !== -1 ? s[x.old] : x.def;
+      if (!cmd) { skip(rep, 'hotkeys', x.old, 'old mouse setting with no command'); return; }
+      if (!eff) { eff = {}; legacyOnly = true; }
+      setOwn(eff, x.l, cmd);
+      legacyOf[x.l] = x.old;
+    });
 
-    if (hasHotkeys) {
-      handled.ogarioHotkeys = true;
-      handled.ogarioCommands = true;
-
-      if (isObj(src.ogarioHotkeys)) {
-        Object.keys(src.ogarioHotkeys).forEach(function (key) {
-          var action = src.ogarioHotkeys[key];
-          if (key.indexOf('spec-') === 0) {
-            if (key !== 'spec-messageKey') skip(rep, 'hotkeys', key, 'LegendMod-only option');
-            return;
-          }
-          var t = toDeltaAction(action);
-          if (!t.name) { skip(rep, 'hotkeys', key + ' = ' + action, t.reason); return; }
-          var entry = dh[t.name];
-          if (key === 'MOUSE WHEEL') {
-            if (entry.m) { skip(rep, 'hotkeys', key, t.name + ' already has ' + entry.m); return; }
-            entry.m = 'MOUSE WHEEL';
-            conv(rep, 'hotkeys', t.name + ' on MOUSE WHEEL', true);
-            return;
-          }
-          if (entry.k) { skip(rep, 'hotkeys', key + ' = ' + action, t.name + ' already has key ' + entry.k + ', Delta takes one key per action'); return; }
-          entry.k = key;
-          conv(rep, 'hotkeys', t.name + ' = ' + key);
-        });
+    if (eff) {
+      if (!legacyOnly) {
+        DELTA_ACTIONS.forEach(function (a) { if (toLmAction(a).name) setOwn(slots, a, { m: '', k: '' }); });
+        for (var n = 0; n <= DELTA_MAX_COMMAND; n++) setOwn(slots, 'comm' + n, { m: '', k: '' });
       }
-
-      if (isObj(src.ogarioCommands)) {
-        for (var c = 0; c <= LM_MAX_COMMAND; c++) {
-          var ck = 'comm' + c;
-          if (!hasOwn(src.ogarioCommands, ck)) continue;
-          var ct = src.ogarioCommands[ck];
-          if (typeof ct !== 'string' || ct === PLACEHOLDER_COMMAND || ct === '') continue;
-          if (c > DELTA_MAX_COMMAND) { skip(rep, 'commands', ck, 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only'); continue; }
-          dh[ck].data = ct;
-          conv(rep, 'commands', ck);
+      Object.keys(eff).forEach(function (key) {
+        if (key === 'spec-messageKey' || key === '') return;
+        if (key.indexOf('spec-') === 0) { skip(rep, 'hotkeys', key, 'LegendMod-only option'); return; }
+        var action = eff[key];
+        var label = key + ' = ' + action + (legacyOf[key] ? ' (old ' + legacyOf[key] + ' setting)' : '');
+        if (typeof action !== 'string') { skip(rep, 'hotkeys', key, 'not a command name'); return; }
+        var t = toDeltaAction(action);
+        if (!t.name) { skip(rep, 'hotkeys', label, t.reason); return; }
+        if (!hasOwn(slots, t.name)) setOwn(slots, t.name, {});
+        var entry = slots[t.name], mouse = hasOwn(MOUSE_BY_L, key) ? MOUSE_BY_L[key] : null;
+        if (mouse) {
+          if (entry.m) { skip(rep, 'hotkeys', label, t.name + ' already has ' + entry.m + ', Delta takes one mouse button per action'); return; }
+          entry.m = mouse.d;
+          conv(rep, 'hotkeys', label, false, 'Delta calls it ' + mouse.d);
+        } else {
+          if (entry.k) { skip(rep, 'hotkeys', label, t.name + ' already has key ' + entry.k + ', Delta takes one key per action'); return; }
+          entry.k = keyL2D(key);
+          conv(rep, 'hotkeys', label, false, entry.k !== key ? 'Delta calls it ' + entry.k : '');
         }
-      }
-
-      if (isObj(src.ogarioSettings)) {
-        MOUSE.forEach(function (x) {
-          var action = src.ogarioSettings[x.lm];
-          if (!action) return;
-          if (src.ogarioSettings[x.flag] !== true) { skip(rep, 'mouse', x.lm, 'switched off in LegendMod, not converted'); return; }
-          var t = toDeltaAction(action);
-          if (!t.name) { skip(rep, 'mouse', x.lm, t.reason); return; }
-          if (dh[t.name].m) { skip(rep, 'mouse', x.lm, t.name + ' already has ' + dh[t.name].m + ', Delta takes one mouse button per action'); return; }
-          dh[t.name].m = x.delta;
-          conv(rep, 'mouse', t.name + ' on ' + x.delta, x.guess);
-        });
-      }
-    }
-
-    if (isObj(src.ogarioSettings)) {
-      handled.ogarioSettings = true;
-      Object.keys(src.ogarioSettings).forEach(function (key) {
-        if (mouseSlotsHandled[key]) return;
-        var e = L_SETTING[key];
-        if (!e || e.top) { skip(rep, 'settings', key, 'no Delta equivalent'); return; }
-        var v = src.ogarioSettings[key];
-        if (e.invert) {
-          if (typeof v !== 'boolean') { skip(rep, 'settings', key, 'expected true or false'); return; }
-          v = !v;
-        }
-        setOwn(settings, e.d, v);
-        conv(rep, 'settings', key, e.guess);
+        bound++;
       });
+      if (!bound) {
+        skip(rep, 'hotkeys', 'ogarioHotkeys', 'no binding could be converted: the hotkeys are left out, so Delta keeps its own');
+        slots = {};
+      } else {
+        if (slots['hk-chatMessage'] && slots['hk-chatMessage'].k && slots['hk-chatMessage'].k !== 'ENTER') rep.notes.push('Delta keeps ENTER as its chat key: the chat key ' + slots['hk-chatMessage'].k + ' is not used there.');
+        if (legacyOnly) rep.notes.push('Only the mouse buttons of the old LegendMod mouse settings are in this file: other Delta actions that use the same buttons keep them.');
+        else rep.notes.push('Hotkeys: each Delta action listed gets exactly the key and mouse button shown; an empty one clears that binding in Delta. Delta actions LegendMod does not have are not in the file and keep their keys.');
+      }
     }
 
-    if (typeof src.lang === 'string') {
-      handled.lang = true;
-      setOwn(settings, 'language', langToDelta(src.lang));
-      conv(rep, 'settings', 'lang', true);
+    if (cmds) {
+      for (var c = 0; c <= LM_MAX_COMMAND; c++) {
+        var ck = 'comm' + c;
+        if (!hasOwn(cmds, ck)) continue;
+        var ct = cmds[ck];
+        if (typeof ct !== 'string' || ct === PLACEHOLDER_COMMAND || ct.trim() === '') continue;
+        if (c > DELTA_MAX_COMMAND) { skip(rep, 'commands', ck, 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only'); continue; }
+        if (!hasOwn(slots, ck)) setOwn(slots, ck, {});
+        slots[ck].data = ct;
+        conv(rep, 'commands', ck);
+      }
+    }
+
+    if (s) {
+      Object.keys(s).forEach(function (key) {
+        if (MOUSE_OLD_KEYS[key]) return;          // the old mouse settings: converted with the hotkeys above
+        var e = L_SETTING[key];
+        if (!e) { skip(rep, 'settings', key, 'no Delta equivalent'); return; }
+        var v = convertValue(rep, 'settings', key, s[key], e, 'd');
+        if (v === undefined) return;
+        setOwn(settings, e.d, v);
+        if (e.d2) setOwn(settings, e.d2, v);
+      });
     }
 
     if (isObj(src.ogarioThemeSettings)) {
       handled.ogarioThemeSettings = true;
       var th = src.ogarioThemeSettings;
       Object.keys(th).forEach(function (key) {
-        var v = th[key];
-        if (key === 'ghostCellsAlpha') return;   // used with ghostCellsColor below
+        var v = th[key], c2;
+        if (key === 'ghostCellsAlpha' || hasOwn(L_FONT_KEYS, key)) return;   // with ghostCellsColor and the fonts below
         if (key === 'ghostCellsColor') {
-          var gc = parseColor(v);
-          if (!gc) { skip(rep, 'theme', key, 'not a colour'); return; }
-          gc.a = typeof th.ghostCellsAlpha === 'number' ? th.ghostCellsAlpha : 1;
-          setOwn(theme, 'ghostCellsColor', toDeltaColor(gc));
-          conv(rep, 'theme', key);
+          c2 = parseColor(v);
+          if (!c2) { skip(rep, 'theme', key, BAD_COLOR); return; }
+          var ga = typeof th.ghostCellsAlpha === 'number' && isFinite(th.ghostCellsAlpha) ? Math.max(0, Math.min(1, th.ghostCellsAlpha)) : c2.a;
+          c2.a = ga;
+          setOwn(theme, 'ghostCellsColor', toDeltaColor(c2));
+          conv(rep, 'theme', key, false, hasOwn(th, 'ghostCellsAlpha') ? 'with ghostCellsAlpha as its transparency' : '');
           return;
         }
-        if (hasOwn(L_FONT_FAM, key) || hasOwn(L_FONT_WT, key) || hasOwn(L_FONT_PRESET, key)) return;
         if (hasOwn(L_COLOR, key)) {
-          var c = parseColor(v);
-          setOwn(theme, L_COLOR[key].d, c ? toDeltaColor(c) : v);
+          c2 = parseColor(v);
+          if (!c2) { skip(rep, 'theme', key, BAD_COLOR); return; }
+          setOwn(theme, L_COLOR[key].d, toDeltaColor(c2));
           conv(rep, 'theme', key, L_COLOR[key].guess);
           return;
         }
         if (hasOwn(L_PLAIN, key)) {
-          setOwn(theme, L_PLAIN[key], v);
-          conv(rep, 'theme', key);
+          var pv = convertValue(rep, 'theme', key, v, L_PLAIN[key], 'd');
+          if (pv !== undefined) setOwn(theme, L_PLAIN[key].d, pv);
           return;
         }
         skip(rep, 'theme', key, 'no Delta equivalent');
       });
+      if (hasOwn(th, 'ghostCellsAlpha') && !hasOwn(th, 'ghostCellsColor')) skip(rep, 'theme', 'ghostCellsAlpha', 'used only with ghostCellsColor, which this export does not have');
       FONTS.forEach(function (f) {
-        if (hasOwn(th, f.fam)) {
-          setOwn(theme, f.d, fontToDelta(th[f.fam], th[f.wt]));
-          conv(rep, 'theme', f.d);
+        var p = hasOwn(th, f.preset) ? presetFont(th[f.preset]) : null;
+        if (hasOwn(th, f.preset) && !p) { skip(rep, 'theme', f.preset, 'not one of LegendMod\'s font choices'); }
+        if (p) {
+          setOwn(theme, f.d, fontToDelta(p.family, p.weight));
+          conv(rep, 'theme', f.preset, false, 'as ' + f.d);
+        } else if (typeof th[f.fam] === 'string' && th[f.fam].trim() !== '') {
+          var w = typeof th[f.wt] === 'number' && isFinite(th[f.wt]) ? fit([100, 900, 100], th[f.wt]) : 400;
+          setOwn(theme, f.d, fontToDelta(th[f.fam].trim(), w));
+          conv(rep, 'theme', f.fam, false, 'as ' + f.d);
         } else if (hasOwn(th, f.wt)) {
-          skip(rep, 'theme', f.wt, 'weight without a family name');
+          skip(rep, 'theme', f.wt, 'weight without a font');
         }
       });
     }
@@ -659,34 +824,47 @@ var Converter = (function () {
     if (Array.isArray(src.ogarioPlayerProfiles)) {
       handled.ogarioPlayerProfiles = true;
       profiles = copyProfiles(src.ogarioPlayerProfiles, rep);
-      conv(rep, 'profiles', profiles.length + ' profile(s)');
     }
 
     Object.keys(src).forEach(function (key) {
       if (handled[key]) return;
-      if (key === 'prefix' || key === 'lmAnalyticsGoals' || key === 'lmMbProfileSlots' || key === 'legendSettings' || key === 'ogarioHotkeysKnown') {
-        skip(rep, 'other', key, 'LegendMod-only section');
-        return;
-      }
-      skip(rep, 'other', key, 'not a LegendMod settings section Delta uses');
+      if (key === 'lang') { skip(rep, 'other', key, LANG_L); return; }
+      skip(rep, 'other', key, 'LegendMod-only section');
     });
 
     var out = { version: 1 };
-    if (hasHotkeys) out.deltaHotkeys = dh;
+    var dh = {};
+    DELTA_ACTIONS.concat(Array.apply(null, Array(DELTA_MAX_COMMAND + 1)).map(function (_, i) { return 'comm' + i; })).forEach(function (a) {
+      if (hasOwn(slots, a)) setOwn(dh, a, slots[a]);
+    });
+    if (Object.keys(dh).length) out.deltaHotkeys = dh;
     if (profiles) out.ogarioPlayerProfiles = profiles;
     if (Object.keys(settings).length) out.settings = settings;
     if (Object.keys(theme).length) out.ogarioThemeSettings = theme;
+    if (Object.keys(out).length > 1) rep.notes.push('Delta\'s import changes only the values in this file and keeps the rest' + (profiles ? '; profiles are replaced as a whole' : '') + '. Export your Delta settings first as a backup.');
     return { output: out, report: rep };
   }
 
   // ---------- entry point ----------
-  function detect(obj) {
-    if (hasOwn(obj, 'deltaHotkeys') || hasOwn(obj, 'settings')) return 'delta';
-    if (hasOwn(obj, 'ogarioHotkeys') || hasOwn(obj, 'ogarioSettings') || hasOwn(obj, 'ogarioCommands') || hasOwn(obj, 'ogarioThemeSettings')) return 'legendmod';
-    return null;
+  var DELTA_MARKERS = ['deltaHotkeys', 'settings'];
+  var LM_MARKERS = ['ogarioHotkeys', 'ogarioSettings', 'ogarioCommands', 'ogarioHotkeysKnown', 'legendSettings'];
+  var SHARED = ['ogarioThemeSettings', 'ogarioPlayerProfiles'];
+
+  // The sections of the chosen format must have their type; a wrong one is a damaged or different file.
+  function checkSections(obj, from) {
+    var objects = from === 'delta' ? ['deltaHotkeys', 'settings', 'ogarioThemeSettings'] : ['ogarioHotkeys', 'ogarioCommands', 'ogarioSettings', 'ogarioThemeSettings'];
+    for (var i = 0; i < objects.length; i++) {
+      if (hasOwn(obj, objects[i]) && !isObj(obj[objects[i]])) return 'The "' + objects[i] + '" section should be an object ({ ... }).';
+    }
+    var p = obj.ogarioPlayerProfiles;
+    if (hasOwn(obj, 'ogarioPlayerProfiles') && !Array.isArray(p) && !(from === 'delta' && isEmptyObj(p))) return 'The "ogarioPlayerProfiles" section should be a list ([ ... ]).';
+    if (from === 'delta' && hasOwn(obj, 'version') && obj.version !== 1) return 'This Delta export has version ' + JSON.stringify(obj.version) + '; the page knows version 1 only.';
+    if (from === 'legendmod' && hasOwn(obj, 'ogarioHotkeysKnown') && !Array.isArray(obj.ogarioHotkeysKnown)) return 'The "ogarioHotkeysKnown" section should be a list ([ ... ]).';
+    return '';
   }
 
-  function run(input) {
+  // direction: 'auto' (default), 'delta' (Delta -> LegendMod) or 'legendmod' (LegendMod -> Delta)
+  function run(input, direction) {
     var obj;
     try {
       obj = JSON.parse(input);
@@ -694,12 +872,27 @@ var Converter = (function () {
       return { ok: false, error: 'That is not valid JSON (' + e.message + ').' };
     }
     if (!isObj(obj)) return { ok: false, error: 'The export should be one JSON object, starting with { and ending with }.' };
-    var from = detect(obj);
-    if (!from) {
-      return { ok: false, error: 'Not recognised. A Delta export has "deltaHotkeys" or "settings". A LegendMod export has "ogarioHotkeys" or "ogarioSettings".' };
+    var own = function (k) { return hasOwn(obj, k); };
+    var dFound = DELTA_MARKERS.filter(own), lFound = LM_MARKERS.filter(own), shared = SHARED.some(own);
+    if (dFound.length && lFound.length) {
+      return { ok: false, error: 'This file mixes Delta sections (' + dFound.join(', ') + ') and LegendMod sections (' + lFound.join(', ') + '). Use an export of one mod.' };
     }
+    var from;
+    if (direction === 'delta' || direction === 'legendmod') {
+      from = direction;
+      if (from === 'delta' && lFound.length) return { ok: false, error: 'This is a LegendMod export (' + lFound.join(', ') + '): choose "LegendMod to Delta".' };
+      if (from === 'legendmod' && dFound.length) return { ok: false, error: 'This is a Delta export (' + dFound.join(', ') + '): choose "Delta to LegendMod".' };
+      if (!dFound.length && !lFound.length && !shared) return { ok: false, error: 'Not recognised: the file has none of the sections of a Delta or LegendMod settings export.' };
+    } else if (dFound.length) from = 'delta';
+    else if (lFound.length) from = 'legendmod';
+    else if (shared) return { ok: false, error: 'This file has only a theme or profiles, which both mods use the same names for. Choose the direction above.' };
+    else return { ok: false, error: 'Not recognised. A Delta export has "deltaHotkeys" or "settings". A LegendMod export has "ogarioHotkeys", "ogarioSettings" or "ogarioCommands".' };
+    var bad = checkSections(obj, from);
+    if (bad) return { ok: false, error: bad };
     var res = from === 'delta' ? deltaToLm(obj) : lmToDelta(obj);
     var to = from === 'delta' ? 'legendmod' : 'delta';
+    var empty = !Object.keys(res.output).some(function (k) { return k !== 'version'; });
+    if (empty) return { ok: false, from: from, to: to, report: res.report, error: 'Nothing in this export could be converted. The list below says why.' };
     var pretty = to === 'delta' ? '\t' : 4;
     return { ok: true, from: from, to: to, output: res.output, report: res.report, text: JSON.stringify(res.output, null, pretty) };
   }
@@ -714,14 +907,15 @@ var Converter = (function () {
   'use strict';
 
   var SAMPLE_DELTA = "{\n\t\"version\": 1,\n\t\"deltaHotkeys\": {\n\t\t\"hk-feed\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"W\"\n\t\t},\n\t\t\"hk-macroFeed\": {\n\t\t\t\"m\": \"LEFT MOUSE\",\n\t\t\t\"k\": \"E\"\n\t\t},\n\t\t\"hk-split\": {\n\t\t\t\"m\": \"RIGHT MOUSE\",\n\t\t\t\"k\": \"SPACE\"\n\t\t},\n\t\t\"hk-doubleSplit\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"\"\n\t\t},\n\t\t\"hk-popSplit\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"D\"\n\t\t},\n\t\t\"hk-split16\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"SHIFT\"\n\t\t},\n\t\t\"hk-switchPlayer\": {\n\t\t\t\"m\": \"KEY4 MOUSE\",\n\t\t\t\"k\": \"TAB\"\n\t\t},\n\t\t\"hk-chatMessage\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"ENTER\"\n\t\t},\n\t\t\"hk-showMiniMap\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"ALT+M\"\n\t\t},\n\t\t\"hk-pause\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"R\"\n\t\t},\n\t\t\"hk-wave\": {\n\t\t\t\"m\": \"MIDDLE MOUSE\",\n\t\t\t\"k\": \"\"\n\t\t},\n\t\t\"hk-customMapTexture\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"ALT+T\"\n\t\t},\n\t\t\"hk-showNames\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"N\"\n\t\t},\n\t\t\"comm0\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"0\",\n\t\t\t\"data\": \"Placeholder command\"\n\t\t},\n\t\t\"comm1\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"1\",\n\t\t\t\"data\": \"Feed me!\"\n\t\t},\n\t\t\"comm11\": {\n\t\t\t\"m\": \"\",\n\t\t\t\"k\": \"LEFT\",\n\t\t\t\"data\": \"Left!\"\n\t\t}\n\t},\n\t\"ogarioPlayerProfiles\": [\n\t\t{\n\t\t\t\"id\": \"00000000-0000-4000-8000-000000000001\",\n\t\t\t\"nick\": \"Player One\",\n\t\t\t\"clanTag\": \"\",\n\t\t\t\"skinURL\": \"\",\n\t\t\t\"color\": \"#3633a5\"\n\t\t},\n\t\t{\n\t\t\t\"id\": \"00000000-0000-4000-8000-000000000002\",\n\t\t\t\"nick\": \"Player Two\",\n\t\t\t\"clanTag\": \"\",\n\t\t\t\"skinURL\": \"\",\n\t\t\t\"color\": \"#651fff\"\n\t\t}\n\t],\n\t\"settings\": {\n\t\t\"language\": \"en\",\n\t\t\"animation\": 100,\n\t\t\"macroFeeding\": 10,\n\t\t\"jellyPhysics\": true,\n\t\t\"showNames\": true,\n\t\t\"showMass\": true,\n\t\t\"autoHideNames\": true,\n\t\t\"mbSwitchPlayerAfterDeath\": true,\n\t\t\"oppRings\": false,\n\t\t\"splitRange\": false,\n\t\t\"showMiniMap\": true,\n\t\t\"showTime\": true,\n\t\t\"timeHudTemplate\": \"%d.%m.%Y, %H:%i:%s\",\n\t\t\"spikedViruses\": true,\n\t\t\"virusEatSound\": false,\n\t\t\"debug\": false\n\t},\n\t\"ogarioThemeSettings\": {\n\t\t\"bgColor\": \"#000000ff\",\n\t\t\"bordersColor\": \"#01d9ccff\",\n\t\t\"bordersWidth\": 20,\n\t\t\"ghostCellsColor\": \"#ffffff7c\",\n\t\t\"virusColor\": \"#002f5288\",\n\t\t\"virusStrokeColor\": \"#00b9e8ff\",\n\t\t\"bColor\": \"#ff0000ff\",\n\t\t\"sColor\": \"#00ffffff\",\n\t\t\"hudColor\": \"#00000066\",\n\t\t\"hudScale\": 1.1,\n\t\t\"namesColor\": \"#ffffffff\",\n\t\t\"namesStrokeColor\": \"#000000ff\",\n\t\t\"nickfont\": \"normal normal 500 2500px/normal Ubuntu\",\n\t\t\"massfont\": \"normal normal 500 2500px/normal Ubuntu\",\n\t\t\"messageColor\": \"#000000e7\",\n\t\t\"menuFont2\": \"normal normal 500 2500px/normal Roboto\",\n\t\t\"customMapLogo\": \"\",\n\t\t\"customBackground\": \"\"\n\t}\n}\n";
-  var SAMPLE_LM = "{\n    \"ogarioCommands\": {\n        \"comm0\": \"Placeholder command\",\n        \"comm1\": \"Feed me!\",\n        \"comm11\": \"Left!\",\n        \"comm19\": \"Canonsplit\",\n        \"comm50\": \"HotKey command\"\n    },\n    \"ogarioHotkeys\": {\n        \"0\": \"hk-comm0\",\n        \"1\": \"hk-comm1\",\n        \"W\": \"hk-feed\",\n        \"E\": \"hk-macroFeed\",\n        \"SPACE\": \"hk-split\",\n        \"D\": \"hk-popSplit\",\n        \"SHIFT\": \"hk-split16\",\n        \"TAB\": \"hk-multiboxswap\",\n        \"ENTER\": \"hk-chatMessage\",\n        \"spec-messageKey\": \"ENTER\",\n        \"spec-freeSpectate\": \"Q\",\n        \"ALT+M\": \"hk-showMiniMap\",\n        \"R\": \"hk-pause\",\n        \"LEFT\": \"hk-comm11\",\n        \"CTRL+5\": \"hk-comm19\",\n        \"MOUSE WHEEL\": \"hk-comm10\"\n    },\n    \"ogarioPlayerProfiles\": [\n        {\n            \"nick\": \"Player One\",\n            \"clanTag\": \"\",\n            \"skinURL\": \"\",\n            \"color\": \"#3633a5\",\n            \"id\": \"00000000-0000-4000-8000-000000000001\"\n        },\n        {\n            \"nick\": \"Player Two\",\n            \"clanTag\": \"\",\n            \"skinURL\": \"\",\n            \"color\": \"#651fff\"\n        }\n    ],\n    \"ogarioSettings\": {\n        \"jellyPhisycs\": true,\n        \"animation\": 120,\n        \"macroFeeding\": 80,\n        \"noNames\": false,\n        \"showMass\": true,\n        \"mbSwitchAfterDeath\": true,\n        \"oppRings\": true,\n        \"splitRange\": true,\n        \"virusSpikes\": true,\n        \"virusSound\": false,\n        \"chatShowId\": false,\n        \"leftClick\": \"hk-macroFeed\",\n        \"rightClick\": \"hk-split\",\n        \"middleClick\": \"hk-multiboxswap\",\n        \"mouse4Click\": \"hk-doubleSplit\",\n        \"mouse5Click\": \"hk-split16\",\n        \"mouseSplit\": true,\n        \"mouseFeed\": true,\n        \"mouseWheelClick\": false,\n        \"mouseCommand4\": false,\n        \"mouseCommand5\": false\n    },\n    \"ogarioThemeSettings\": {\n        \"bgColor\": \"#000000\",\n        \"gridColor\": \"#08151d\",\n        \"sectorsColor\": \"#00243e\",\n        \"bordersColor\": \"#999fbd\",\n        \"bordersWidth\": 30,\n        \"ghostCellsColor\": \"#ffffff\",\n        \"ghostCellsAlpha\": 0.3,\n        \"virusColor\": \"#282a33\",\n        \"virusStrokeColor\": \"#47517a\",\n        \"virusStrokeSize\": 11,\n        \"hudColor\": \"rgba(0,0,0,0.72)\",\n        \"hudScale\": 1.1,\n        \"messageColor\": \"rgba(0,0,0,0.4)\",\n        \"lbMeColor\": \"#3685c5\",\n        \"lbTeammateColor\": \"#018cf6\",\n        \"btn1Color\": \"#505a85\",\n        \"enemyBColor\": \"#FF0A00\",\n        \"enemySColor\": \"#00C8FF\",\n        \"namesFont\": \"ubuntu-bold\",\n        \"namesFontFamily\": \"Ubuntu\",\n        \"namesFontWeight\": 700,\n        \"sectorsFontSize\": 820,\n        \"sectorsX\": 5,\n        \"sectorsY\": 5,\n        \"massScale\": 3,\n        \"customBackground\": \"\"\n    },\n    \"prefix\": \"\",\n    \"lang\": \"en-US\"\n}\n";
+  var SAMPLE_LM = "{\n    \"ogarioCommands\": {\n        \"comm0\": \"Placeholder command\",\n        \"comm1\": \"Feed me!\",\n        \"comm11\": \"Left!\",\n        \"comm19\": \"Canonsplit\",\n        \"comm50\": \"HotKey command\"\n    },\n    \"ogarioHotkeys\": {\n        \"0\": \"hk-comm0\",\n        \"1\": \"hk-comm1\",\n        \"W\": \"hk-feed\",\n        \"E\": \"hk-macroFeed\",\n        \"SPACE\": \"hk-split\",\n        \"D\": \"hk-popSplit\",\n        \"SHIFT\": \"hk-split16\",\n        \"TAB\": \"hk-multiboxswap\",\n        \"ENTER\": \"hk-chatMessage\",\n        \"spec-messageKey\": \"ENTER\",\n        \"spec-freeSpectate\": \"Q\",\n        \"ALT+M\": \"hk-showMiniMap\",\n        \"R\": \"hk-pause\",\n        \"LEFT\": \"hk-comm11\",\n        \"CTRL+5\": \"hk-comm19\",\n        \"NUM1\": \"hk-zoom1\",\n        \"ESC\": \"hk-closeWindow\",\n        \"MOUSE LEFT\": \"hk-macroFeed\",\n        \"MOUSE RIGHT\": \"hk-split\",\n        \"MOUSE WHEEL\": \"hk-comm10\",\n        \"MOUSE 4\": \"hk-doubleSplit\"\n    },\n    \"ogarioPlayerProfiles\": [\n        {\n            \"nick\": \"Player One\",\n            \"clanTag\": \"\",\n            \"skinURL\": \"\",\n            \"color\": \"#3633a5\",\n            \"id\": \"00000000-0000-4000-8000-000000000001\"\n        },\n        {\n            \"nick\": \"Player Two\",\n            \"clanTag\": \"\",\n            \"skinURL\": \"\",\n            \"color\": \"#651fff\"\n        }\n    ],\n    \"ogarioSettings\": {\n        \"jellyPhisycs\": true,\n        \"cellPhysicsMode\": \"jelly\",\n        \"animation\": 120,\n        \"macroFeeding\": 80,\n        \"noNames\": false,\n        \"showMass\": true,\n        \"mbSwitchAfterDeath\": true,\n        \"oppRings\": true,\n        \"splitRange\": true,\n        \"virusSpikes\": true,\n        \"virusSound\": false,\n        \"chatShowId\": false,\n        \"leaderboardlimit\": 20,\n        \"leftClick\": \"hk-split\",\n        \"rightClick\": \"hk-split\",\n        \"middleClick\": \"hk-multiboxswap\",\n        \"mouse4Click\": \"\",\n        \"mouse5Click\": \"\",\n        \"mouseSplit\": false,\n        \"mouseFeed\": false,\n        \"mouseWheelClick\": false,\n        \"mouseCommand4\": false,\n        \"mouseCommand5\": false\n    },\n    \"ogarioThemeSettings\": {\n        \"bgColor\": \"#000000\",\n        \"gridColor\": \"#08151d\",\n        \"sectorsColor\": \"#00243e\",\n        \"bordersColor\": \"#999fbd\",\n        \"bordersWidth\": 30,\n        \"ghostCellsColor\": \"#ffffff\",\n        \"ghostCellsAlpha\": 0.3,\n        \"virusColor\": \"#282a33\",\n        \"virusStrokeColor\": \"#47517a\",\n        \"virusStrokeSize\": 11,\n        \"hudColor\": \"rgba(0,0,0,0.72)\",\n        \"hudScale\": 1.1,\n        \"messageColor\": \"rgba(0,0,0,0.4)\",\n        \"lbMeColor\": \"#3685c5\",\n        \"lbTeammateColor2\": \"#018cf6\",\n        \"btn1Color\": \"#505a85\",\n        \"enemyBColor\": \"#FF0A00\",\n        \"enemySColor\": \"#00C8FF\",\n        \"namesFont\": \"ubuntu-bold\",\n        \"namesFontFamily\": \"Ubuntu\",\n        \"namesFontWeight\": 700,\n        \"hudFont\": \"roboto\",\n        \"hudFontFamily\": \"Roboto\",\n        \"hudFontWeight\": 400,\n        \"sectorsFontSize\": 820,\n        \"sectorsX\": 5,\n        \"sectorsY\": 5,\n        \"massScale\": 3,\n        \"customBackground\": \"\"\n    },\n    \"prefix\": \"\",\n    \"lang\": \"en-US\"\n}\n";
 
   var $ = function (id) { return document.getElementById(id); };
   var input = $('input'), output = $('output'), status = $('status');
-  var fileInput = $('file'), convertBtn = $('convert');
+  var fileInput = $('file'), convertBtn = $('convert'), direction = $('direction');
   var downloadBtn = $('download'), copyBtn = $('copy');
   var reportBox = $('report'), reportBody = $('reportBody');
   var last = null;
+  var readSeq = 0;   // the newest file read; an older one that finishes later is ignored
 
   function el(tag, cls, txt) {
     var n = document.createElement(tag);
@@ -731,7 +925,7 @@ var Converter = (function () {
   }
 
   var GROUP_NAMES = {
-    hotkeys: 'Hotkeys', commands: 'Commands', mouse: 'Mouse buttons', settings: 'Settings',
+    hotkeys: 'Hotkeys', commands: 'Commands', settings: 'Settings',
     theme: 'Theme', profiles: 'Profiles', other: 'Other sections'
   };
 
@@ -741,8 +935,15 @@ var Converter = (function () {
 
   function renderReport(res) {
     reportBody.textContent = '';
-    var conv = res.report.converted, skipped = res.report.skipped;
-    var order = ['hotkeys', 'commands', 'mouse', 'settings', 'theme', 'profiles', 'other'];
+    var conv = res.report.converted, skipped = res.report.skipped, notes = res.report.notes || [];
+    var order = ['hotkeys', 'commands', 'settings', 'theme', 'profiles', 'other'];
+
+    if (notes.length) {
+      reportBody.appendChild(el('p', 'heading-note', 'Before you import'));
+      var nl = el('ul');
+      notes.forEach(function (n) { nl.appendChild(el('li', '', n)); });
+      reportBody.appendChild(nl);
+    }
 
     var summary = el('p', '', 'Converted ' + conv.length + ' item(s). Not converted: ' + skipped.length + ' item(s).');
     reportBody.appendChild(summary);
@@ -753,6 +954,7 @@ var Converter = (function () {
     conv.forEach(function (c) {
       var li = el('li', '', GROUP_NAMES[c.group] + ': ' + c.key);
       if (c.guess) li.appendChild(el('span', 'tag', 'guess'));
+      if (c.note) li.appendChild(el('span', 'reason', ' · ' + c.note));
       ul.appendChild(li);
     });
     if (!conv.length) ul.appendChild(el('li', 'muted', 'Nothing was converted.'));
@@ -785,20 +987,27 @@ var Converter = (function () {
     status.className = 'status' + (isError ? ' error' : '');
   }
 
+  // The result shown belongs to the input as it was converted: any change of the input clears it.
+  function invalidate() {
+    last = null;
+    output.value = '';
+    downloadBtn.disabled = true;
+    copyBtn.disabled = true;
+    reportBox.hidden = true;
+    reportBody.textContent = '';
+  }
+
   function convert() {
+    invalidate();
     var raw = input.value;
     if (!raw.trim()) {
       setStatus('Paste an export or load a .json file first.', true);
       return;
     }
-    var res = Converter.run(raw);
+    var res = Converter.run(raw, direction.value);
     if (!res.ok) {
-      last = null;
-      output.value = '';
-      downloadBtn.disabled = true;
-      copyBtn.disabled = true;
-      reportBox.hidden = true;
       setStatus(res.error, true);
+      if (res.report) renderReport(res);
       return;
     }
     last = res;
@@ -806,7 +1015,7 @@ var Converter = (function () {
     downloadBtn.disabled = false;
     copyBtn.disabled = false;
     var label = res.from === 'delta' ? 'Delta to LegendMod' : 'LegendMod to Delta';
-    setStatus(label + ': converted ' + res.report.converted.length + ', not converted ' + res.report.skipped.length + '.', false);
+    setStatus(label + ': converted ' + res.report.converted.length + ', not converted ' + res.report.skipped.length + '. Read "Before you import" below.', false);
     renderReport(res);
   }
 
@@ -825,40 +1034,60 @@ var Converter = (function () {
 
   function copy() {
     if (!last) return;
-    output.select();
+    var textNow = last.text;
     var done = function () { setStatus('Copied the converted export.', false); };
+    var failed = function () { setStatus('Copying failed: select the result and copy it by hand.', true); };
+    var fallback = function () {
+      if (!last || last.text !== textNow) return;
+      output.select();
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      if (ok) done(); else failed();
+    };
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(last.text).then(done, function () {
-        document.execCommand('copy'); done();
-      });
+      navigator.clipboard.writeText(textNow).then(done, fallback);
     } else {
-      document.execCommand('copy');
-      done();
+      fallback();
     }
   }
 
   function loadFile(file) {
     if (!file) return;
+    var seq = ++readSeq;
+    invalidate();
+    setStatus('Reading ' + file.name + '…', false);
     var reader = new FileReader();
     reader.onload = function () {
+      if (seq !== readSeq) return;
       input.value = String(reader.result || '');
+      invalidate();
       setStatus('Loaded ' + file.name + '. Press Convert.', false);
     };
-    reader.onerror = function () { setStatus('Could not read that file.', true); };
+    reader.onerror = function () {
+      if (seq !== readSeq) return;
+      input.value = '';
+      invalidate();
+      setStatus('Could not read that file.', true);
+    };
     reader.readAsText(file);
   }
 
+  function setInput(value, msg) {
+    readSeq++;
+    input.value = value;
+    invalidate();
+    setStatus(msg, false);
+  }
+
   convertBtn.addEventListener('click', convert);
-  fileInput.addEventListener('change', function () { loadFile(fileInput.files[0]); });
+  fileInput.addEventListener('change', function () { loadFile(fileInput.files[0]); fileInput.value = ''; });
   downloadBtn.addEventListener('click', download);
   copyBtn.addEventListener('click', copy);
-  $('sampleDelta').addEventListener('click', function () { input.value = SAMPLE_DELTA; setStatus('Placeholder Delta sample loaded. Press Convert.', false); });
-  $('sampleLm').addEventListener('click', function () { input.value = SAMPLE_LM; setStatus('Placeholder LegendMod sample loaded. Press Convert.', false); });
-  $('clear').addEventListener('click', function () {
-    input.value = ''; output.value = ''; last = null;
-    downloadBtn.disabled = true; copyBtn.disabled = true; reportBox.hidden = true;
-    setStatus('', false);
-  });
+  input.addEventListener('input', function () { readSeq++; if (last || !reportBox.hidden) { invalidate(); setStatus('The input changed. Press Convert again.', false); } });
+  direction.addEventListener('change', function () { if (last || !reportBox.hidden) { invalidate(); setStatus('The direction changed. Press Convert again.', false); } });
+  $('sampleDelta').addEventListener('click', function () { setInput(SAMPLE_DELTA, 'Placeholder Delta sample loaded. Press Convert.'); });
+  $('sampleLm').addEventListener('click', function () { setInput(SAMPLE_LM, 'Placeholder LegendMod sample loaded. Press Convert.'); });
+  $('clear').addEventListener('click', function () { setInput('', ''); });
 
   input.addEventListener('dragover', function (e) { e.preventDefault(); input.classList.add('drop'); });
   input.addEventListener('dragleave', function () { input.classList.remove('drop'); });
