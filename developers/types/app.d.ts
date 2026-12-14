@@ -518,6 +518,10 @@ interface LmTeamMateExtra {
      * _lmOriAsk); ORI-N02: since when its quadrant is held in this orientation generation (updatevnr) */
     _lmQReqAt?: number;
     _lmOriB?: number;
+    /* #235 ORI-R235-06: breaks in its orientation records (readPpv7: a death, a changed or invalid quadrant) and the
+     * count updatevnr last saw: a break since then starts a new run of samples */
+    _lmQBrk?: number;
+    _lmOriI?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
     /* an Agarbot.ovh player (modules/ovh.js), not a relay teammate */

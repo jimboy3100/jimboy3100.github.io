@@ -3037,6 +3037,76 @@ const msgText = (html) => {
     warned.length = 0;
     const refusedNoPartial = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0 && warned.length === 0;
     check('R02 sendChatMessage & _lmRelayOpen: false transmission prevents cooldown activation and returns false until sendBuffer delivers; #237 R237-05: a partial send counts as sent once, with a warning and no automatic resend', blockedByCanChat && blockedBySendBuf && sentWhenDelivered && partialSent && retrySoon && retryLater && refusedNoPartial, JSON.stringify({ blockedByCanChat, blockedBySendBuf, sentWhenDelivered, partialSent, retrySoon, retryLater, refusedNoPartial, warned }));
+    /* #237 review 7701309747 R237-06: the partial-send warning only presents a committed outcome. With the real
+     * enterChatMessage, lmSendChatLine, sendChatMessage and _lmRelayOpen, a warning that throws (fault injection)
+     * must not keep the typed text or skip the history line of a line that went out; an ordinary refusal keeps
+     * the text with the "not connected" warning and records nothing */
+    const ecm6 = mainAst.members('enterChatMessage');
+    let box6 = 'partial line', boxShown6 = true, throwWarn = false, buf6 = 0, buf6Ret = true, partial6 = true;
+    const warned6 = [];
+    const wrap6 = { readyState: 1, OPEN: 1, isFake: true, canSendChat: () => true, chatSendPartial: () => partial6 };
+    const ctx6 = {
+        console, Date, Math, String, Number, DataView, ArrayBuffer,
+        $: (sel) => sel === '#message-box' ? { is: () => boxShown6, hide() { boxShown6 = false; }, show() { boxShown6 = true; } }
+            : sel === '#message' ? { val: (v) => v !== undefined ? (box6 = v) : box6, blur() { }, focus() { } }
+                : { val: () => 'TAG' },
+        toastr: { warning(t) { warned6.push(t); if (throwWarn)
+                throw new Error('toast failed'); } },
+        _lmG1tag: (_a, t) => t,
+        _lmElTeamChat: () => false,
+        LM: { isLegendWorld: false, integrity: false, serverType: 'agar', teamChat: false },
+        legendmod: { isSocketOpen: () => false, sendMessage: () => false },
+        ogarcopythelb: { nick: 'Sender' },
+        profiles: [],
+        getActiveSpect: () => null,
+        ogarioWS: wrap6,
+        application: {
+            lastMessageSentTime: 0, playerID: 7, socket: wrap6, _lmSentHist: [],
+            createView: (n) => new DataView(new ArrayBuffer(n)),
+            sendBuffer: () => { buf6++; return buf6Ret; },
+            _lmSendTranslated: () => null,
+            lmLegendChatTooSoon: () => false
+        }
+    };
+    ctx6['window'] = ctx6;
+    vm.createContext(ctx6);
+    vm.runInContext(sendLineSrc + 'application._lmRelayOpen = function ' + roSrc.replace(/^_lmRelayOpen/, '') +
+        '; application.sendChatMessage = function ' + scmSrc.replace(/^sendChatMessage/, '') +
+        '; application.enterChatMessage = function ' + ecm6.replace(/^enterChatMessage/, '') + ';', ctx6);
+    const app6 = ctx6['application'];
+    const enter6 = () => { try {
+        app6.enterChatMessage();
+        return '';
+    }
+    catch (e) {
+        return String(e.message);
+    } };
+    /* ordinary refusal (nothing went out): text and box kept, no history, no window, "not connected" */
+    buf6Ret = false;
+    partial6 = false;
+    const refErr = enter6();
+    const refusedKept = refErr === '' && box6 === 'partial line' && boxShown6 && app6._lmSentHist.length === 0 &&
+        app6.lastMessageSentTime === 0 && buf6 === 1 && warned6.join() === 'game1.chat.notConnected';
+    /* partial send whose warning throws: sent once, text cleared, box hidden, one history line, window started */
+    buf6Ret = true;
+    partial6 = true;
+    throwWarn = true;
+    warned6.length = 0;
+    buf6 = 0;
+    const partErr = enter6();
+    const partialCompleted = partErr === '' && box6 === '' && !boxShown6 && app6._lmSentHist.join() === 'partial line' &&
+        app6.lastMessageSentTime > 0 && buf6 === 1 && warned6.join() === 'game1.chat.partialSent';
+    /* the same with a working warning: unchanged normal behaviour */
+    box6 = 'second line';
+    boxShown6 = true;
+    throwWarn = false;
+    warned6.length = 0;
+    buf6 = 0;
+    app6.lastMessageSentTime = 0;
+    const normErr = enter6();
+    const partialNormal = normErr === '' && box6 === '' && !boxShown6 && app6._lmSentHist.join() === 'partial line,second line' &&
+        buf6 === 1 && warned6.join() === 'game1.chat.partialSent';
+    check('#237 review 7701309747 R237-06: a throwing partial-send warning cannot undo a committed send (text cleared, history once, window started); an ordinary refusal keeps the text', refusedKept && partialCompleted && partialNormal, JSON.stringify({ refusedKept, partialCompleted, partialNormal, refErr, partErr, normErr, box6, boxShown6, hist: app6._lmSentHist, buf6, warned6 }));
 }
 /* #184 / #182 LM-SNEZ-TIMEOUT: stalled /lm-ws presence and search/lookup sockets time out cleanly, reconnect reconciles moderation state */
 {

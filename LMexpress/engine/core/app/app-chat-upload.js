@@ -138,11 +138,16 @@
                     this.lastMessageSentTime = Date.now();
                     /* #237 review 7696426429 R237-05: the relay wrapper sent the line to some of the relays its readers
                      * need, then one failed: it went out (no automatic resend, the typed text goes), and the player
-                     * knows some teammates may not have it */
+                     * knows some teammates may not have it. #237 review 7701309747 R237-06: the warning only presents
+                     * the outcome; a failing toast or translation must not turn the committed send into an exception
+                     * (the caller then clears the input and records the history line, as for any sent line) */
                     var _lmRw = window.ogarioWS;
-                    if (_lmRw && this.socket === _lmRw && typeof _lmRw.chatSendPartial === 'function' && _lmRw.chatSendPartial()) {
-                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.partialSent'));
+                    try {
+                        if (_lmRw && this.socket === _lmRw && typeof _lmRw.chatSendPartial === 'function' && _lmRw.chatSendPartial()) {
+                            toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.partialSent'));
+                        }
                     }
+                    catch (eW) { }
                     return true;
                 }
             }

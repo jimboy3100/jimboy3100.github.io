@@ -632,6 +632,9 @@
                             lifePeer.lbgpi = -1;
                             lifePeer.quadrant = -1;
                             lifePeer._lmQAsk = 0;
+                            /* #235 ORI-R235-06: a break in its orientation records (updatevnr: a later quadrant
+                             * starts a new run of samples, even when it comes before the next team tick) */
+                            lifePeer._lmQBrk = (lifePeer._lmQBrk || 0) + 1;
                             var units = this._lmTeamUnits;
                             if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
                                 if (units[ui]._lmTeamOwner === playerID) units.splice(ui, 1);
@@ -686,7 +689,15 @@
                          * position packets). A changed quadrant starts the budget of our refresh to this teammate
                          * again (sendPlayerPosition); its own refresh of an unchanged one does not */
                         orientationPeer._lmQSeq = (orientationPeer._lmQSeq || 0) + 1;
-                        if (orientationPeer.lbgpi !== priorQ) orientationPeer._lmQAsk = 0;
+                        if (orientationPeer.lbgpi !== priorQ) {
+                            orientationPeer._lmQAsk = 0;
+                            /* #235 ORI-R235-06 (review 7701313413): a changed or invalid quadrant breaks its run of
+                             * samples at once (_lmQBrk, updatevnr), not only when a team tick sees it: Q2, then -1
+                             * (or Q1, or a death), then Q2 again before the next tick was one uninterrupted run and
+                             * the sample from before the break corroborated the one after. A repeated identical
+                             * quadrant and a position-only record break nothing */
+                            orientationPeer._lmQBrk = (orientationPeer._lmQBrk || 0) + 1;
+                        }
                         /* #235 ORI-N01: no quadrant in a record that is no death (a pending teammate's 43 255,
                          * _lmOriAsk; the relay's world clear carries the death flag): it asks for ours, which
                          * sendPlayerPosition sends again with or without its life (_lmQNeeds) */
@@ -3151,7 +3162,8 @@
          * changed vnr.
          * #235 the local diagnostic of a pending one (updatevnr, a few
          * assignments a team tick; no identifiers, no payloads): pend why it
-         * waits ('reference': our raw quadrant unknown, 'relay': relay
+         * waits ('reference': our raw quadrant unknown, also for a founder
+         * nobody joined, whose asks wait with their budget kept, 'relay': relay
          * closed, 'baseline': a teammate's quadrant held but no fresh record
          * of it yet, 'sample': one fresh sample, not two, 'candidate': two
          * ticks to the commit, 'conflict': teammates disagree, 'alone' /
@@ -3196,6 +3208,10 @@
             if (!lm || window.manualRotationLocked || lm.isLegendWorld || !this.playerID || !this.isSocketOpen()) return false;
             var ori = this._lmOriState();
             if (!ori.want) return false;
+            /* #235 ORI-R235-07 (review 7701313413): want is the last team tick's; sendPlayerPosition asks before this
+             * tick's updatevnr, so our raw quadrant is checked here too: unknown now (bgpi 4), no ask is sent or counted */
+            var ownNow = Number(lm.bgpi);
+            if (!(Number.isInteger(ownNow) && ownNow >= 0 && ownNow <= 3)) return false;
             var retry = !!lm.setrot;
             if (retry && (!spectating || ori.why !== 'founder' || ori.joined || ori.retries >= 30)) return false;
             var now = Date.now(), at = ori.askAt || 0;
@@ -3276,7 +3292,9 @@
          *   still join its teammate's frame once. #235 review 7696427749:
          *   any spectating founder nobody joined asks on (30 at most, then
          *   pend 'unconfirmed'); two samples count only within 12 s of
-         *   each other.
+         *   each other. #235 review 7701313413: a teammate's death or
+         *   changed / invalid quadrant between two ticks breaks its run of
+         *   samples (_lmQBrk); no ask while our raw quadrant is unknown.
          * - Locked: nothing turns again in this connection: not a bigger
          *   teammate, a mass or leaderboard change, a death, a late relay
          *   packet, a multibox focus or a Full Map tile. Only a founder no
@@ -3377,10 +3395,16 @@
                  * new quadrant came in a packet of its own and counts; the one held when our quadrant
                  * changed, or from an older connection, waits for the next packet. A cached quadrant shown
                  * again after a silent tick (-1, then the same record) is no new record: no sample (ORI-R06) */
-                if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
+                /* #235 ORI-R235-06 (review 7701313413): a death or a changed / invalid quadrant received since the last
+                 * tick (_lmQBrk, readPpv7) is a break as if this tick had seen it: the record after it is a first
+                 * sample, held since now */
+                var qBrk = p._lmQBrk || 0;
+                var broke = (p._lmOriI || 0) !== qBrk;
+                if (broke || p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
                     /* #235 ORI-N02: since when this quadrant is held in this connection (not restarted when only
                      * ours changes) */
-                    if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ) p._lmOriB = now;
+                    if (broke || p._lmOriG !== ori.gen || p._lmOriQ !== seenQ) p._lmOriB = now;
+                    p._lmOriI = qBrk;
                     p._lmOriN = ok && p._lmOriG === ori.gen && p._lmOriS === ori.ownSeq && qSeq !== p._lmOriT ? 1 : 0;
                     p._lmOriG = ori.gen;
                     p._lmOriQ = seenQ;
@@ -3470,8 +3494,12 @@
                  * that founded degraded. Its 30 asks spent unjoined: pend 'unconfirmed' (its frame was never confirmed by
                  * a teammate), not '' as if it had aligned */
                 var unjoinedFounder = relayOpen && peersN > 0 && ori.why === 'founder' && !ori.joined;
-                ori.want = unjoinedFounder && ori.retries < 30;
-                if (unjoinedFounder && !ori.want) ori.pend = 'unconfirmed';
+                /* #235 ORI-R235-07 (review 7701313413): not while our raw quadrant is unknown (bgpi 4: a centre line,
+                 * its settling window): no answer could count then, and a long wait spent all 30 asks before one
+                 * could. It waits (pend 'reference') with its budget kept; the asks go on once it is valid again */
+                ori.want = unjoinedFounder && ownOk && ori.retries < 30;
+                if (unjoinedFounder && !ownOk) ori.pend = 'reference';
+                else if (unjoinedFounder && !ori.want) ori.pend = 'unconfirmed';
                 if (ori.why !== 'founder' || ori.joined) return;
                 if (agree) {
                     ori.joined = true;

@@ -6027,6 +6027,143 @@ pending.push((async () => {
     w['singleAfterExpiryMerge'] = sm1.commitAt.length === 0 && ori(sm1.c).why === 'founder' && ori(sm1.c).flips === 0 ? true : { commitAt: sm1.commitAt, why: ori(sm1.c).why };
     check('#235 review 7696427749: ORI-R235-04 a spectator that founded before its teammate was there (roster late, or the teammate dead then) joins its frame once it shows a quadrant, without spawning, by the bounded ask (10 s cadence reaches the 8-tick merge too); nothing else turns, the exchange stops; a reconnect after aligns once; no answer: 30 asks, then pend unconfirmed; ORI-R235-05 two samples count only within 12 s of each other (5/11 s commit, 12/15 s not, a further record then does; a conflicting single record after expiry holds as one sample; no merge on one record after expiry)',
         Object.keys(w).every((k) => w[k] === true), JSON.stringify(w));
+
+    /* 17. #235 review 7701313413. ORI-R235-06: several relay records between two team ticks, through the real readPpv7.
+     * A pending client (raw quadrant 0) and one living teammate (quadrant 2: a turn), positions every tick, a quadrant
+     * record at ticks 1 (baseline) and 2 (the first sample); then, before tick 3, the records listed. One more Q2 (or
+     * repeated ones, or positions then one) is the second sample: commit at tick 4. A death (world clear) then a new
+     * life and Q2, an invalid quadrant then Q2, or Q1 then Q2 break the run: the Q2 after the break is a first sample
+     * again (no commit on the sample from before the break); a further record at tick 5 commits once at tick 6 */
+    const y: Record<string, unknown> = {};
+    const brk = (between: Array<Record<string, unknown>>, later: number[]) => {
+        const c = mk(600, 0, 1000);
+        const m = mate(601);
+        c.app.teamPlayers = [m];
+        const commitAt: number[] = [];
+        for (let i = 1; i <= 9; i++) {
+            if (i === 3) c.app.readPpv7(between.map((b) => Object.assign({ playerID: 601 }, b)));
+            clock.t += 1000; c.lm.bgpi = 0;
+            const recs: Array<Record<string, unknown>> = [{ playerID: 601, posX: 10, posY: 10, mass: 5000, alive: true }];
+            if (i <= 2 || later.indexOf(i) >= 0) recs.push({ playerID: 601, quadrant: 2 });
+            c.app.readPpv7(recs);
+            const before = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== before) commitAt.push(i);
+        }
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    const q2 = { quadrant: 2 };
+    const posRec = { posX: 20, posY: 20, mass: 5000 };
+    const brkCases: Record<string, [Array<Record<string, unknown>>, number[], string]> = {
+        control: [[q2], [], '4'],
+        repeated: [[q2, q2, q2], [], '4'],
+        positionsThenQ2: [[posRec, posRec, q2], [], '4'],
+        deathRespawn: [[{ alive: false, quadrant: -1 }, { alive: true, posX: 30, posY: 30, mass: 4000 }, q2], [], ''],
+        deathRespawnPair: [[{ alive: false, quadrant: -1 }, { alive: true, posX: 30, posY: 30, mass: 4000 }, q2], [5], '6'],
+        invalidThenQ2: [[{ quadrant: -1 }, q2], [], ''],
+        invalidThenQ2Pair: [[{ quadrant: -1 }, q2], [5], '6'],
+        changedQ1ThenQ2: [[{ quadrant: 1 }, q2], [], ''],
+        changedQ1ThenQ2Pair: [[{ quadrant: 1 }, q2], [5], '6']
+    };
+    for (const k of Object.keys(brkCases)) {
+        const [between, later, want] = brkCases[k]!;
+        const got = brk(between, later);
+        y[k] = got.commitAt === want && got.flips === (want ? 1 : 0) && got.vnr === (want ? 2 : 0) ? true : got;
+    }
+    /* the same in the two-client relay model: a pending spectator S has one sample of its teammate P's frame; P dies and
+     * spawns again (the relay's world clear, then its life and quadrant) before S's next tick: that sample no longer
+     * counts (one sample after the tick, not two); S still aligns exactly once, P never turns, then the exchange stops */
+    y['sameRoomRespawn'] = (() => {
+        const P = net(mk(611, 0, 3000)), S = net(mk(612, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        const room = [P, S];
+        reconnectGame(S); S.c.lm.play = false;
+        join(S, room);
+        const pe = () => S.c.app.teamPlayers.find((p) => p.id === 611) as Mate & { _lmOriN?: number };
+        let one = false;
+        for (let i = 0; i < 6 && !one; i++) { netTick(room, 0); one = pe()._lmOriN === 1 && !S.c.lm.setrot; }
+        life(P, room, false);
+        life(P, room, true);
+        netTick(room, 0);
+        const afterBreak = pe()._lmOriN === 1 && !S.c.lm.setrot && ori(S.c).commits === 0;
+        for (let i = 0; i < 12; i++) netTick(room, 0);
+        const aligned = ori(S.c).why === 'peer' && ori(S.c).commits === 1 && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1 &&
+            frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0;
+        const a1 = S.asks;
+        for (let i = 0; i < 20; i++) netTick(room, 0);
+        return one && afterBreak && aligned && S.asks === a1 && ori(S.c).flips === 1 ? true :
+            { one, afterBreak, n: pe()._lmOriN, aligned, why: ori(S.c).why, commits: ori(S.c).commits, flips: ori(S.c).flips, asks: S.asks - a1 };
+    })();
+    /* ORI-R235-07: a spectating founder nobody joined (founded before its teammate was there, as 16) asks nothing while
+     * its own raw quadrant is unknown (bgpi 4) and keeps its budget (pend 'reference'); once valid again the asks go on,
+     * it merges once and the exchange stops. Before: all 30 asks were spent while no answer could count, then none */
+    const unjoinedSpect = (pid: number, sid: number) => {
+        const P = net(mk(pid, 0, 3000)), S = net(mk(sid, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        reconnectGame(S); S.c.lm.play = false;
+        S.on = true;
+        for (let i = 0; i < 8; i++) netTick([S], 0);
+        S.on = false;
+        const room = [P, S];
+        join(S, room);
+        return { P, S, room };
+    };
+    y['longInvalidReference'] = (() => {
+        const { P, S, room } = unjoinedSpect(621, 622);
+        const founded = ori(S.c).why === 'founder' && !ori(S.c).joined && ori(S.c).flips === 0;
+        const a0 = S.asks;
+        for (let i = 0; i < 320; i++) netTick(room, 0, { 622: 4 });
+        const o = ori(S.c) as Ori & { retries?: number };
+        const waited = S.asks === a0 && (o.retries || 0) === 0 && o.pend === 'reference' && o.flips === 0;
+        let mergedAt = -1;
+        for (let i = 1; i <= 60 && mergedAt < 0; i++) { netTick(room, 0); if (ori(S.c).why === 'merge') mergedAt = i; }
+        const asksM = S.asks - a0;
+        const a1 = S.asks, b1 = P.answers;
+        for (let i = 0; i < 30; i++) netTick(room, 0);
+        const quiet = S.asks === a1 && P.answers === b1;
+        return founded && waited && mergedAt > 0 && asksM >= 1 && asksM <= 4 && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1 &&
+            frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0 && quiet ? true :
+            { founded, waited, asks: S.asks - a0, retries: o.retries, pend: o.pend, mergedAt, asksM, quiet, flips: ori(S.c).flips };
+    })();
+    /* the reference turns invalid right before the send (want is the last tick's): no ask; valid again: the ask goes */
+    y['invalidAtSend'] = (() => {
+        const { S, room } = unjoinedSpect(631, 632);
+        netTick(room, 0);
+        const o = ori(S.c) as Ori & { retries?: number; want?: boolean };
+        const wanted = !!o.want;
+        const r0 = o.retries || 0, a0 = o.asks || 0;
+        const asked = () => S.c.out.filter((v2) => v2.getUint8(0) === 43 && v2.getUint8(1) === 255).length;
+        clock.t += 1000; S.c.lm.bgpi = 4; S.c.out.length = 0;
+        S.c.app.sendPlayerPosition();
+        const noAsk = asked() === 0 && (o.retries || 0) === r0 && (o.asks || 0) === a0;
+        clock.t += 1000; S.c.lm.bgpi = qFlip(0, S.c.mirror); S.c.out.length = 0;
+        S.c.app.sendPlayerPosition();
+        const askOk = asked() === 1 && (o.retries || 0) === r0 + 1;
+        return wanted && noAsk && askOk ? true : { wanted, noAsk, askOk, retries: o.retries };
+    })();
+    /* temporary centre-line crossings (a few ticks of bgpi 4): the budget is spent only on valid ticks, it still merges
+     * once, the teammate never turns, then the exchange stops */
+    y['centreLineCrossings'] = (() => {
+        const { P, S, room } = unjoinedSpect(641, 642);
+        const a0 = S.asks;
+        let mergedAt = -1;
+        for (let i = 1; i <= 100 && mergedAt < 0; i++) {
+            const cross = (i >= 3 && i <= 4) || (i >= 14 && i <= 15) || (i >= 26 && i <= 28);
+            netTick(room, 0, cross ? { 642: 4 } : undefined);
+            if (ori(S.c).why === 'merge') mergedAt = i;
+        }
+        const o = ori(S.c) as Ori & { retries?: number };
+        const a1 = S.asks, b1 = P.answers;
+        for (let i = 0; i < 30; i++) netTick(room, 0);
+        const quiet = S.asks === a1 && P.answers === b1;
+        return mergedAt > 0 && (o.retries || 0) <= 10 && S.asks - a0 === (o.retries || 0) && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1 &&
+            P.c.st.vnrChanges === 0 && frame(S.c) === frame(P.c) && quiet ? true :
+            { mergedAt, retries: o.retries, asks: S.asks - a0, flips: ori(S.c).flips, quiet };
+    })();
+    check('#235 review 7701313413: ORI-R235-06 a teammate\'s death (world clear and respawn), invalid quadrant or changed quadrant between two team ticks breaks its run of samples (no commit on the sample from before the break; a fresh pair after it commits once at the expected tick; repeated identical quadrants and positions break nothing), in the relay model too (one alignment, the teammate never turns); ORI-R235-07 a spectating founder nobody joined asks nothing while its raw quadrant is unknown, also right before the send (pend reference, budget kept), then merges once after it is valid again, also across centre-line crossings, and the exchange stops',
+        Object.keys(y).every((k) => y[k] === true), JSON.stringify(y));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
