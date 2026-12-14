@@ -590,23 +590,34 @@ interface LmTeamMateExtra {
     /* #255 (review 7707671366 R02, R03, R05): the owner's Multibox blocks as received (_lmTeamUnitsIn), apart from
      * the minimap entries, and the combined mass of his team list row from them (_lmTeamUnitsTick) */
     _lmTeamSnap?: LmTeamSnap | null;
+    /* #255 R08 (review 7715915028): when (Date.now()) his death record came (0: none or since lifted). Until his next
+     * position record (at most 3 s) no Multibox block of his is taken (_lmTeamSendOf): one sent before the death that
+     * comes later (another route) revives nothing */
+    _lmTeamDeadAt?: number;
+    /* #255 R09: an AgarTool or Agarbot.ovh player whose name and place match this team list row (team-frames.js twinOf):
+     * perhaps the same player, not proven. Its own row stays, with no minimap dot (the row it matches draws one) */
+    _lmTwinOf?: number | string | null;
 }
-/* #255: one block of a teammate (version 1 or 2): gen its send as far as the receiver can tell (a version 2 block
- * right behind the version 1 block of the same 17 bytes shares its gen; any other block gets a new one), head the
- * mass of the 17-byte record in front (the player his position is of), key that record's x, y and mass, at when it
- * came (Date.now()), nick the owner's nick then, slots its players */
-interface LmTeamSnapBlock { gen: number; head: number; key: string; at: number; nick: string; slots: Array<{ slot: number; nick: string; mass: number }> }
-/* a block observation that a newer one replaced (R03): of version ver, sig the whole block from byte 5 on (record and
- * players), refused for 3 s from at */
-interface LmTeamSnapOld { ver: number; sig: string; at: number }
-/* seq the last gen given; v1 / v2 the newest block of each version (null: none or empty); last*: the block before
- * (a version 2 block pairs only with the version 1 block right before it); sig1 / sig2 the newest observation of each
- * version (empty ones too); old: at most 8; agg / aggAt / aggSlots the
- * last total of one send (-1: none), held 3 s while the two versions are of different sends */
+/* #255: one block of a teammate (version 1 or 2): gen its send, sure whether that send is proven (both bound to the
+ * same plain position record of the route, _lmTeamSendOf) or only inferred (a version 2 block right behind the
+ * version 1 block of the same 17 bytes, extras-only route), head the mass of the 17-byte record in front (the player
+ * his position is of), key that record's x, y and mass, at when it came (Date.now()), nick the owner's nick then,
+ * slots its players */
+interface LmTeamSnapBlock { gen: number; sure: boolean; head: number; key: string; at: number; nick: string; slots: Array<{ slot: number; nick: string; mass: number }> }
+/* #255 R06-R08: what _lmTeamSendOf decides for a position packet: ok false refuses all of it (record and block); gen
+ * the send its block belongs to (0: no block to take), sure as in LmTeamSnapBlock */
+interface LmTeamBind { ok: boolean; gen: number; sure: boolean }
+/* seq the last gen given; v1 / v2 the newest block of each version (null: none or empty); p*: the last plain position
+ * record of the route (its id, 17-byte key, arrival, gen and the versions already bound to it, bits 1 and 2); lost the
+ * versions whose block expired with no newer one (bits 1 and 2: their players not known, no exact total); last*:
+ * the block before (on a route without plain records a version 2 block pairs only with the version 1 block right
+ * before it); agg / aggAt / aggSlots the last total of one send (-1: none), held 3 s while the two versions are of
+ * different sends */
 interface LmTeamSnap {
-    seq: number; v1: LmTeamSnapBlock | null; v2: LmTeamSnapBlock | null; sig1: string | null; sig2: string | null;
-    lastVer: number; lastAt: number; lastGen: number; lastKey: string;
-    old: LmTeamSnapOld[]; agg: number; aggAt: number; aggSlots: Array<{ nick: string; mass: number }> | null;
+    seq: number; v1: LmTeamSnapBlock | null; v2: LmTeamSnapBlock | null;
+    pPid: number; pKey: string; pAt: number; pGen: number; pUsed: number; lost: number;
+    lastVer: number; lastAt: number; lastGen: number; lastKey: string; lastPid: number;
+    agg: number; aggAt: number; aggSlots: Array<{ nick: string; mass: number }> | null;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
@@ -617,8 +628,9 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
  * colour, skin URL, agar.io skin id and map fingerprint). #255: a teammate with Multibox players is one
  * row whose mass is the sum of all of them; _lmSlots then lists each player's nick and own mass (the
- * first one: the player its position is from) for the readers that go by a player's nick */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }> }
+ * first one: the player its position is from) for the readers that go by a player's nick; _lmAggExact (#255 R07)
+ * whether that sum is of one proven send (false: a held total, the newest block alone or an inferred pair) */
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;
@@ -688,9 +700,11 @@ interface LmApplication {
      * from that block, and their 3 s expiry and team list rows. #255 R01 headSlot: the slot of the player the
      * record in front carries (lmTeamWorldOut's slot), the one the block leaves out */
     _lmTeamUnitsOut(main: DataView, headSlot: number): boolean;
-    _lmTeamUnitsIn(view: DataView, owner: LmTeamMate): void;
-    /* #255: forget an owner's block snapshots (his death record, a new registration of his id), keeping what they
-     * superseded so a late copy of them is refused */
+    _lmTeamUnitsIn(view: DataView, owner: LmTeamMate, bind?: LmTeamBind | null): void;
+    /* #255 R06-R08: which send a position packet's block belongs to, decided before anything of it is applied */
+    _lmTeamSendOf(view: DataView, owner: LmTeamMate, now: number, extOnly?: boolean): LmTeamBind;
+    /* #255: his life ended (death record): his blocks, total and minimap entries go, and blocks wait for his next
+     * position record (at most 3 s) */
     _lmTeamSnapDrop(owner: LmTeamMate, now: number): void;
     _lmReadExtTeamUnits(view: DataView, ownerDeltaPid: number): void;
     _lmTeamUnitsTick(now: number): void;
