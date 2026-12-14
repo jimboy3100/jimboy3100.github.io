@@ -103,7 +103,11 @@ const sandbox = {
     console
 };
 const ctx = vm.createContext(sandbox);
-const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+/* #260 WA-01: the one external script is the shared deferred analytics beacon loader; the converter itself
+ * stays inline (core and UI) and runs here without it. */
+const external = [...html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"[^>]*>\s*<\/script>/g)].map(m => m[1]);
+assert.deepEqual(external, ['/lib/lm-web-analytics.js'], 'the only external script is the analytics beacon loader');
+const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)].filter(s => !/\bsrc=/.test(s[1]));
 assert.equal(scripts.length, 2, 'the page has its converter core and its UI script');
 scripts.forEach(s => { assert.equal(s[1].trim(), '', 'inline scripts only'); vm.runInContext(s[2], ctx, { filename: PAGE }); });
 const converter = sandbox['Converter'];
@@ -960,9 +964,12 @@ ui('the report is text only: markup in a key name stays text', () => {
     assert.match(byId['reportBody'].textContent, /<img src=x onerror=alert\(1\)>/);
     assert.doesNotMatch(coreSrc + uiSrc, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
-ui('the page makes no network request and loads nothing from elsewhere', () => {
+ui('the converter makes no network request and loads nothing from elsewhere (only the shared analytics beacon loader, #260 WA-01)', () => {
     assert.doesNotMatch(coreSrc + uiSrc, /\bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon|importScripts|\.src\s*=/);
-    assert.doesNotMatch(html, /<script\b[^>]*\bsrc=|<link\b[^>]*\bhref=|<iframe|@import|url\(\s*['"]?https?:/i);
+    /* #260 WA-01 (owner-approved page list names this page): exactly one deferred same-origin beacon loader tag */
+    const beacon = '<script src="/lib/lm-web-analytics.js" defer></script>';
+    assert.equal(html.split(beacon).length, 2, 'the analytics beacon loader is there once, deferred');
+    assert.doesNotMatch(html.replace(beacon, ''), /<script\b[^>]*\bsrc=|<link\b[^>]*\bhref=|<iframe|@import|url\(\s*['"]?https?:/i);
 });
 async function main() {
     const failed = [];
