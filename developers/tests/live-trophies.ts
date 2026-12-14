@@ -96,6 +96,10 @@ async function until(f: () => boolean, ms = 20000): Promise<boolean> {
     while (!f()) { if (Date.now() > end) return false; await new Promise(r => setTimeout(r, 2)); }
     return true;
 }
+/* #238 DC-R10: a wait whose condition is the prerequisite of what follows: a timeout fails the run (never ignored) */
+async function ready(what: string, f: () => boolean, ms = 20000): Promise<void> {
+    if (!await until(f, ms)) throw new Error(what + ': not ready within ' + ms + ' ms');
+}
 /* waits until the page is quiescent (no short timer pending in two turns in a row) instead of a fixed
  * sleep, so an activation, a ledger write or a delivery has finished however loaded the machine is */
 async function quiet(ms = 20000): Promise<boolean> {
@@ -1093,7 +1097,8 @@ async function partyLocalCandidateTests(): Promise<void> {
     capture(); await settle();
     check('P8-1 Party-local candidate rejects FFA before awards', !(p.idb.data.get('awards') || new Map()).size);
     p.conn.gameMode=':party'; p.conn._lmLife=2; p.game().spawn(p.conn);
-    await until(() => p.loads.includes('trophyDay:01-08/r2'));
+    /* (the candidate fixture's revision 2 on purpose: partyCandidate) */
+    await ready('January 8 r2 candidate', () => p.loads.includes('trophyDay:01-08/r2'));
     await quiet();
     app.teamPlayers[0]!.updateTime=wall-5000; p.packet(); capture(); await settle();
     check('P8-2 expired relay claims cannot earn a trophy', !(p.idb.data.get('awards') || new Map()).size);
@@ -1115,14 +1120,14 @@ function helpersNeutral(): Record<string, unknown> {
     if (!m) throw new Error('live-game.js: the helper list was not found');
     return vm.runInNewContext('(' + m[1] + ')') as Record<string, unknown>;
 }
-/* #238 DC-C01: January 15 r3 (Pure Skill, the published package) through the real collector, adapter, SDK and ledger.
+/* #238 DC-C01: January 15 (Pure Skill, the revision the manifest publishes: REVISION, DC-R10) through the real collector, adapter, SDK and ledger.
  * A life spawned while tracked; 100 updates of 40 ms, one 1.5 s stall, 100 more, then 10,000 mass. A settled stall
  * keeps the unassisted life (slot 4, best mass, awarded; slot 1 survives the stall without crediting it: 8 s, never 9);
  * a fault, a hidden page, a helper turned on, runtime assistance (Full Map) during the stall, an incomplete stretch
  * before it and a joined life each end it */
 async function pureSkillTests(): Promise<void> {
     const wall = Date.UTC(2027, 0, 15, 12);
-    const one = async (variant: 'stall' | 'fault' | 'hidden' | 'helper' | 'runtime' | 'incomplete' | 'joined'): Promise<string> => {
+    const one = async (variant: 'stall' | 'fault' | 'hidden' | 'helper' | 'runtime' | 'incomplete' | 'joined' | 'edge' | 'over'): Promise<string> => {
         const p = page([], 'free', undefined, { wall });
         p.ctx['defaultmapsettings'] = helpersNeutral();
         let onVis: (() => void) | null = null;
@@ -1132,7 +1137,7 @@ async function pureSkillTests(): Promise<void> {
         p.conn.play = true; p.conn._lmLife = 1;
         p.conn.leaderboard = new Array(10).fill({}); p.conn.playerPosition = 2;
         p.game().spawn(p.conn);
-        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:01-15/r3') >= 0);
+        await ready('January 15 r' + REVISION('01-15'), () => !!p.hooks() && p.loads.indexOf('trophyDay:01-15/r' + REVISION('01-15')) >= 0);
         await quiet();
         if (variant !== 'joined') { p.conn._lmLife = 2; p.game().spawn(p.conn); }
         const run = (n: number): void => { for (let i = 0; i < n; i++) { p.packet(); if (i % 10 === 0) p.hooks()!.board(p.conn); } };
@@ -1153,7 +1158,9 @@ async function pureSkillTests(): Promise<void> {
         else { p.tick(1500); p.packet(); }
         run(100);
         a.targetSize = 1000;
-        p.packet();
+        /* #251 DC-251-R04: the update that reaches the mass also eats pellets: 256 staged records (the ceiling, edge) or 257 (over) */
+        const pellets = variant === 'edge' ? 256 : variant === 'over' ? 257 : 0;
+        p.packet(pellets ? h => { for (let i = 0; i < pellets; i++) h.eat(p.conn, 91, a, 20000 + i, { id: 20000 + i, targetSize: 5, size: 5, isFood: true }); } : undefined);
         await quiet();
         await settle();
         await quiet();
@@ -1165,8 +1172,11 @@ async function pureSkillTests(): Promise<void> {
     };
     const out: string[] = [];
     for (const v of ['stall', 'fault', 'hidden', 'helper', 'runtime', 'incomplete', 'joined'] as const) out.push(await one(v));
-    check('DC-C01 (#238) January 15 r3 through the collector, adapter, SDK and ledger: a settled stall keeps the unassisted life (best mass awarded; survival 8 s and the Top 3 hold go on, the stalled 1.5 s never credited); a fault, a hidden page, a helper turned on, Full Map during the stall, an incomplete stretch before it and a joined life end it',
+    const edge = await one('edge'), over = await one('over');
+    check('DC-C01 (#238) January 15 r' + REVISION('01-15') + ' through the collector, adapter, SDK and ledger: a settled stall keeps the unassisted life (best mass awarded; survival 8 s and the Top 3 hold go on, the stalled 1.5 s never credited); a fault, a hidden page, a helper turned on, Full Map during the stall, an incomplete stretch before it and a joined life end it',
         out.join() === 'stall:4:8:7,fault::3:3,hidden::3:3,helper::3:3,runtime::3:3,incomplete::3:3,joined::0:0', out);
+    check('DC-251-R04 (#251) the published January 15 evaluator and the ledger at the staging ceiling: the update that reaches the best mass with 256 staged records (its pellet eats) is complete and awards slot 4 as without them; with 257 it fails closed (overflow): nothing of it counts and the life ends, no award',
+        edge === 'edge:4:8:7' && /^over::/.test(over), [edge, over]);
 }
 /* #238 DC-R03 (MATRIX F4): January 9 r3 (Conquer & Survive, the published package) in Teams through the real collector,
  * adapter, SDK and ledger. A confirmed spawn at 1,024 mass and a 19% team share (the low point of slot 3), then 3,136
@@ -1182,7 +1192,7 @@ async function teamsMultiboxTests(): Promise<void> {
         a._lmServerColor = '#ff0000';
         p.conn.play = true; p.conn._lmLife = 1;
         p.game().spawn(p.conn);
-        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:01-09/r3') >= 0);
+        await ready('January 9 r' + REVISION('01-09'), () => !!p.hooks() && p.loads.indexOf('trophyDay:01-09/r' + REVISION('01-09')) >= 0);
         await quiet();
         if (variant === 'unit-before') { p.ctx['spects'] = [{ player: true }]; p.packet(); p.ctx['spects'] = []; p.tick(60001); }
         p.conn._lmLife = 2; p.game().spawn(p.conn);
@@ -1332,13 +1342,35 @@ async function readinessTests(): Promise<void> {
 async function activationRetryTests(): Promise<void> {
     const caps = ['consumption.own', 'lifecycle', 'world.mass'];
     const awards = (p: Page): string[] => [...(p.idb.data.get('awards') || new Map()).keys()];
-    for (const kind of ['package', 'store'] as const) {
+    /* (#251 DC-251-R04: read, the ledger opens but its initial read of the day is rejected once: the transaction errors) */
+    for (const kind of ['package', 'store', 'read'] as const) {
         const n = page([{ date: '06-15', revision: 1 }], 'none', caps);
         n.ctx['lmTrophyFixtureAll'] = true;
         const base = n.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
         let down = 1, opens = 0;
         if (kind === 'package') n.ctx['_lmLoader'] = { load(id: string, url: string) { if (id === 'trophyDay:06-15/r1' && down > 0) { down--; n.loads.push(id); return Promise.reject(new Error('503')); } return base.load(id, url); } };
-        else {
+        else if (kind === 'read') {
+            type FakeTx = { error: unknown; oncomplete: (() => void) | null; onabort: (() => void) | null; onerror: (() => void) | null; objectStore(s: string): unknown };
+            type FakeDb = { transaction(names: string[], mode: string): FakeTx };
+            const open = n.idb.open;
+            n.idb.open = (name: string) => {
+                opens++;
+                const inner = open(name) as unknown as Record<string, unknown>;
+                let db: FakeDb | null = null;
+                const wrapped = {
+                    transaction(names: string[], mode: string): FakeTx {
+                        const tx = (db as FakeDb).transaction(names, mode);
+                        if (down <= 0 || mode !== 'readonly' || names.indexOf('days') < 0) return tx;
+                        down--;
+                        const bad: FakeTx = { error: new Error('UnknownError'), oncomplete: null, onabort: null, onerror: null, objectStore: (s: string) => tx.objectStore(s) };
+                        timer(() => { if (bad.onerror) bad.onerror(); if (bad.onabort) bad.onabort(); }, 0);
+                        return bad;
+                    }
+                };
+                Object.defineProperty(inner, 'result', { configurable: true, get: () => db ? Object.assign(Object.create(db) as object, wrapped) : undefined, set: (v: FakeDb) => { db = v; } });
+                return inner as unknown as FakeReq;
+            };
+        } else {
             const open = n.idb.open;
             n.idb.open = (name: string) => {
                 opens++;
@@ -1364,7 +1396,7 @@ async function activationRetryTests(): Promise<void> {
         await quiet();
         const early = dayLoads() === firstLoads && (await daily(n).today()).reason === held;
         n.setWall(wall + 301000); n.conn._lmLife = 3; n.game().spawn(n.conn);
-        await until(() => (kind === 'package' ? dayLoads() > firstLoads : opens > 1) && !!n.hooks());
+        await until(() => (kind === 'package' ? dayLoads() > firstLoads : kind === 'read' ? !!daily(n).live() : opens > 1) && !!n.hooks());
         await quiet();
         n.packet(); n.packet();
         n.packet(h => { h.eat(n.conn, 61, a, 1600, { id: 1600, targetSize: 10, size: 10, isFood: true }); });
@@ -1373,7 +1405,7 @@ async function activationRetryTests(): Promise<void> {
         n.packet(h => { h.eat(n.conn, 61, a, 1700, { id: 1700, targetSize: 10, size: 10, isFood: true }); });
         await quiet();
         const after = await daily(n).today();
-        check('DC-P0' + (kind === 'package' ? '1' : '2') + ' (#251) the ' + (kind === 'package' ? 'day package\'s download' : 'ledger\'s open') + ' fails once inside the SDK: Today names it (' + held + '), nothing counts, no retry within 5 min; the first spawn after them attaches again through the same loader and the next food awards all five exactly once; Today\'s reason clears',
+        check((kind === 'read' ? 'DC-251-R04 read' : 'DC-P0' + (kind === 'package' ? '1' : '2')) + ' (#251) the ' + (kind === 'package' ? 'day package\'s download' : kind === 'read' ? 'ledger\'s initial read (rejected)' : 'ledger\'s open') + ' fails once inside the SDK: Today names it (' + held + '), nothing counts, no retry within 5 min; the first spawn after them attaches again through the same loader and the next food awards all five exactly once; Today\'s reason clears',
             held === (kind === 'package' ? 'faulted' : 'storage') && noneWhileHeld && early && awards(n).length === 5 && after.reason === '' && n.game().reason() === '' && (kind === 'package' ? dayLoads() === firstLoads + 1 : true),
             [held, noneWhileHeld, early, awards(n), after.reason, n.game().reason(), n.loads]);
         await n.game().stop();
@@ -1688,6 +1720,77 @@ async function activationRetryTests(): Promise<void> {
         sl.m.most === 1 && sl.m.refused === 0 && awards(sl.p).length === 5 && sl.keptOk() && sl.p.game().reason() === '',
         { slHeld, slOne, slNone, lease: sl.m, awards: awards(sl.p), toasts: sl.p.toasts, reason: sl.p.game().reason() });
     await sl.p.game().stop();
+    /* DC-251-R06: the Daily Challenges window (history-badges.js, built) open on Today before the retirement limit runs out:
+     * no group runs (the initial read pending), Today offers the normal next trial. The limit runs out (stop(), a spawn):
+     * the open Today is read again by itself (every unfinished trial held, the storage note, slot 2 kept), a second spawn
+     * meanwhile runs out again with no second notice; once the old activation released, Today offers next again and the
+     * page tracks (no polling: the window's own slow clock never runs here) */
+    const shorten = (p: Page): (() => void) => {
+        const st = p.ctx['setTimeout'] as typeof timer;
+        p.ctx['setTimeout'] = (fn: (...x: unknown[]) => void, ms?: number, ...x: unknown[]) => st(fn, ms === 10000 ? 30 : ms, ...x);
+        return () => { p.ctx['setTimeout'] = st; };
+    };
+    const tv = await gated('read');
+    const tdom = fakeDom(), tdoc = tv.p.ctx['document'] as Record<string, unknown>;
+    tdoc['getElementById'] = tdom.el;
+    tv.p.ctx['location'] = { hostname: 'x' };
+    tv.p.ctx['addEventListener'] = () => undefined;
+    tv.p.ctx['localStorage'] = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8'), tv.p.ctx, { filename: 'history-badges.js' });
+    tdom.add('lm-daily-modal');
+    const tb = tdom.add('lm-daily-body');
+    vm.runInContext("_lmDailyOpen('today')", tv.p.ctx);
+    const heldN = (): number => (tb.innerHTML.match(/modules\.daily\.held/g) || []).length;
+    const nextShown = (): boolean => /lm-dc-chip lm-dc-next/.test(tb.innerHTML);
+    await until(() => nextShown(), 5000);
+    const tvBefore = nextShown() && heldN() === 0 && /modules\.daily\.completed/.test(tb.innerHTML);
+    const tvRestore = shorten(tv.p);
+    const tvStop = tv.p.game().stop();
+    tv.p.conn._lmLife = 2;
+    tv.p.game().spawn(tv.p.conn);
+    await until(() => tv.p.game().reason() === 'storage', 5000);
+    await until(() => heldN() === 4, 3000);
+    const tvHeld = heldN() === 4 && !nextShown() && /modules\.live\.not\.storage/.test(tb.innerHTML) && (tb.innerHTML.match(/modules\.daily\.completed/g) || []).length === 1;
+    tv.p.conn._lmLife = 3;
+    tv.p.game().spawn(tv.p.conn);
+    await quiet();
+    tvRestore();
+    const storageToasts = tv.p.toasts.filter(t => /modules\.live\.not\.storage/.test(t)).length;
+    const tvStill = heldN() === 4 && tv.p.game().reason() === 'storage' && !tv.p.hooks();
+    tv.open();
+    await tvStop;
+    await until(() => !!tv.p.hooks() && !!daily(tv.p).live());
+    await until(() => nextShown() && heldN() === 0, 3000);
+    await quiet();
+    const tvBack = nextShown() && heldN() === 0 && !/modules\.live\.not\.storage/.test(tb.innerHTML);
+    check('DC-251-R06 (#251) the open Today before the retirement limit runs out offers next; when it runs out (no group, no collector) Today is read again by itself: the four unfinished held, the storage note, slot 2 done; a second run-out raises no second notice; after the release Today offers next again and the page tracks',
+        tv.pending && tvBefore && tvHeld && storageToasts === 1 && tvStill && tvBack && !!daily(tv.p).live() && tv.keptOk() && !tv.otherTab(),
+        { tvBefore, tvHeld, storageToasts, tvStill, tvBack, reason: tv.p.game().reason(), body: tb.innerHTML.slice(0, 300) });
+    await tv.p.game().stop();
+    /* DC-251-R07: an awaited stop() settles only when the retirement did (the old activation released its lease), however
+     * many stops joined: two stops while the initial open is pending, and a third after the retirement limit ran out (a
+     * spawn); none settles before the release, each does after it; no activation follows a stop (generation-checked) */
+    const sv = await gated('open');
+    const svSettled = [false, false, false];
+    const svStops: Promise<void>[] = [sv.p.game().stop(), sv.p.game().stop()];
+    svStops.forEach((s, i) => { void s.then(() => { svSettled[i] = true; }); });
+    await quiet();
+    const svTwoPending = !svSettled[0] && !svSettled[1];
+    const svRestore = shorten(sv.p);
+    sv.p.conn._lmLife = 2;
+    sv.p.game().spawn(sv.p.conn);
+    await until(() => sv.p.game().reason() === 'storage', 5000);
+    svRestore();
+    const svStop3 = sv.p.game().stop();
+    void svStop3.then(() => { svSettled[2] = true; });
+    await quiet();
+    const svAllPending = svSettled.every(x => !x);
+    sv.open();
+    await Promise.all([...svStops, svStop3]);
+    await quiet();
+    check('DC-251-R07 (#251) stop() promises the retirement: two stops while the initial open is pending and a third after the limit ran out stay pending until the old activation released, then all settle; no activation follows the stops (no collector, no live view, one lease holder at most)',
+        sv.pending && svTwoPending && svAllPending && svSettled.every(x => x) && !sv.p.hooks() && !daily(sv.p).live() && sv.m.most <= 1 && !sv.otherTab() && sv.keptOk(),
+        { svTwoPending, svAllPending, svSettled, hooks: !!sv.p.hooks(), lease: sv.m, reason: sv.p.game().reason() });
     /* DC-P04: the update's staging ceiling (256 records with their detail) counts what an eat stages: another player's
      * pellet eat at the full ceiling stages nothing and fails nothing; a capture that needs two records past it fails the
      * update closed (overflow); the next update is valid again */
@@ -1713,6 +1816,33 @@ async function activationRetryTests(): Promise<void> {
     check('DC-P04 (#251) 128 captures (256 staged records) and another player\'s pellet eat: one complete update (128 enemy eats); 126 captures, 2 pellets and a capture (254 + 2): exactly the ceiling, complete (127); 127 captures, a pellet and a capture (255 + 2): that update fails closed (no frame of it); the next update is valid again',
         frames.join() === 'frame:128,frame:127,frame:1' && seq.some(x => /gap|overflow/.test(x)), seq);
     await s.game().stop();
+    /* #251 DC-251-R04: a required remote record at the ceiling: another player's cell eating a virus stages its detail
+     * (virus.remote). 127 captures and an own pellet (255) leave room for it: complete, its detail handed over; 128
+     * captures (256) leave none: that update fails closed (overflow); the next is valid again */
+    const vx: { kind: string; victimRole?: string }[] = [];
+    const v = page([{ date: '06-15', revision: 1 }], 'none', ['combat.eats', 'lifecycle', 'ownership', 'source.agario.live', 'virus.remote', 'world.mass'], undefined, x => { vx.push(x); });
+    const va = own(v, 72, 500);
+    v.conn.play = true; v.conn._lmLife = 1;
+    v.game().spawn(v.conn);
+    await ready('the virus.remote fixture day', () => !!v.hooks() && v.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    v.packet(); v.packet();
+    await quiet();
+    const v0 = v.sink.length;
+    let vid2 = 30000;
+    const vCapture = (h: Hooks): void => { const id = vid2++; h.eat(v.conn, 72, va, id, { id, targetSize: 10, size: 10 }); };
+    const remoteVirus = (h: Hooks): void => { const id = vid2++; h.eat(v.conn, 9100, { id: 9100, targetSize: 80, size: 80 }, id, { id, targetSize: 50, size: 50, isVirus: true }); };
+    const viruses = (): number => vx.filter(x => x.kind === 'x.eat' && x.victimRole === 'virus').length;
+    v.packet(h => { for (let i = 0; i < 127; i++) vCapture(h); h.eat(v.conn, 72, va, 39000, { id: 39000, targetSize: 5, size: 5, isFood: true }); remoteVirus(h); });
+    await quiet();
+    const vIn = viruses();
+    v.packet(h => { for (let i = 0; i < 128; i++) vCapture(h); remoteVirus(h); });
+    v.packet(h => { vCapture(h); });
+    await quiet();
+    const vSeq = (v.sink.slice(v0) as unknown as TrophyDayMessage[]).map(m => m.kind === 'frame' ? 'frame:' + ((m.combat || []).length) : m.reason);
+    check('DC-251-R04 (#251) a required remote virus detail at the ceiling: 255 staged + its detail fits (complete, the detail handed over); 256 + it fails that update closed (overflow); the next update is valid again',
+        vIn === 1 && viruses() === 1 && vSeq.filter(x => x.indexOf('frame:') === 0).join() === 'frame:127,frame:1' && vSeq.some(x => /gap|overflow/.test(x)), [vIn, viruses(), vSeq]);
+    await v.game().stop();
 }
 /* #238 DC-C03: observe.party's relay claims are the roster's current, fresh, living peers only */
 async function relayClaimTests(): Promise<void> {
@@ -2981,6 +3111,26 @@ async function familyTests(): Promise<void> {
         lateFrames === 0 && afterLate === lateKinds && !!firstOwn && !!nextOwn && nextOwn !== firstOwn && !!qs && qs.life !== (qn as TrophyDayFrame).life,
         [qa1, qr1, qa2, qo && qo.observed && [(qo.observed.cells || []).length, qo.observed.incomplete], qn && qn.observed && qn.observed.incomplete, lateFrames, lateKinds, afterLate, firstOwn, nextOwn]);
     await q.game().stop();
+    /* #251 DC-251-R04: each demanded family's own cap, exactly: 256 eats and 512 changed cells (256 eaten, 256 new) are
+     * complete; 257 eats (with 512 changed cells) overflow the eats family only (256 kept, the cells complete, the update
+     * still published); the next update is complete */
+    const { p: c } = await familyPage(OBSERVE_ALL, {});
+    const cFrame = async (f?: (h: Hooks) => void): Promise<TrophyDayFrame | undefined> => {
+        const c0 = c.sink.length;
+        c.packet(f);
+        await until(() => c.sink.slice(c0).some(x => x['kind'] === 'frame'));
+        return c.sink.slice(c0).find(x => x['kind'] === 'frame') as unknown as TrophyDayFrame | undefined;
+    };
+    const cRemote: FakeCell = { id: 700, targetSize: 100, size: 100, _lmRawX: 1000, _lmRawY: 1000 };
+    const cEats = (h: Hooks, n: number, from: number): void => { for (let i = 0; i < n; i++) h.eat(c.conn, 700, cRemote, from + i, { id: from + i, targetSize: 30, size: 30, _lmRawX: i, _lmRawY: i }); };
+    const cNew = (h: Hooks, n: number, from: number): void => { if (h.deltas()) for (let i = 0; i < n; i++) h.rec(c.conn, from + i, { id: from + i, targetSize: 30, size: 30, _lmRawX: i, _lmRawY: i }, true); };
+    const shape = (fr: TrophyDayFrame | undefined): string => !fr || !fr.observed ? '-' : (fr.observed.eats || []).length + ':' + (fr.observed.cells || []).length + ':' + JSON.stringify(fr.observed.incomplete);
+    const cExact = shape(await cFrame(h => { cEats(h, 256, 60000); cNew(h, 256, 61000); }));
+    const cOver = shape(await cFrame(h => { cEats(h, 257, 62000); cNew(h, 255, 63000); }));
+    const cNext = shape(await cFrame(h => { cEats(h, 1, 64000); }));
+    check('DC-251-R04 (#251) family caps exactly: 256 eats and 512 changed cells complete; 257 eats (512 cells) overflow the eats family only (256 kept, the cells complete, the update still published); the next update complete',
+        cExact === '256:512:[]' && /^256:512:\[\{"family":"observe\.[a-z-]+","reason":"overflow"\}\]$/.test(cOver) && !/cell-deltas/.test(cOver) && cNext === '1:1:[]', [cExact, cOver, cNext]);
+    await c.game().stop();
 
     /* every slot of the day already awarded: the plan requests nothing, so the collector stays idle:
      * a world update reads nothing of the connection and nothing reaches the day */
@@ -3479,6 +3629,44 @@ async function cloudReviewTests(): Promise<void> {
         tCalls === 'GET,GET' && again4 === 0 && !T.p.toasts.some(t => /^success:/.test(t)) && ![...tDays.keys()].some(d => /\|06-15\|3$/.test(d)) &&
         uFired === 0 && r4.calls.length === u0 && awardIds(U.p).join() === 'agario:u1|2027|06-01|1',
         [whileTracked, heldTracked, followed, afterIds, tCalls, again4, T.p.toasts, [...tDays.keys()], uFired, r4.calls.length - u0, awardIds(U.p)]);
+
+    /* #251 DC-251-R08 (with #238 DC-R04): the tracker stops while a sync's read is out; its final write is still pending
+     * when the answer comes. The tracked day's award from another device waits for that write and the stop (never inserted
+     * under the retiring tracker), another day's award is added at once (no global freeze); a second stop() meanwhile
+     * neither settles nor releases the held award; once the write committed, one sync adds it, exactly once, no toast */
+    r4.records.set('g1|daily-challenges', JSON.stringify({ v: 1, scope: 'agario:u1', awards: [[2027, '06-15', 3, 3, 1, 5], [2027, '06-01', 1, 1, 1, 4]] }));
+    const V = tracked();
+    V.p.conn.play = true; V.p.conn._lmLife = 1;
+    V.p.game().spawn(V.p.conn);
+    await until(() => !!V.p.hooks());
+    await quiet();
+    r4.holdGets = true;
+    const v0 = r4.calls.length;
+    V.fire(3000);                                                            /* the spawn's sync: its read is held */
+    await quiet();
+    let finish: () => void = () => undefined;
+    V.p.idb.state.hold = (mode, names) => mode === 'readwrite' && names.indexOf('days') >= 0 ? new Promise<void>(r => { finish = () => { V.p.idb.state.hold = undefined; r(); }; }) : null;
+    let vDone1 = false, vDone2 = false;
+    void V.p.game().stop().then(() => { vDone1 = true; });
+    await quiet();
+    r4.holdGets = false;
+    r4.gated.splice(0).forEach(g => g());                                    /* the read answers while the final write is pending */
+    await quiet(); await settle(); await quiet();
+    const duringIds = awardIds(V.p);
+    void V.p.game().stop().then(() => { vDone2 = true; });
+    await quiet();
+    const duringHeld = V.held().indexOf(3000) >= 0, pendingBoth = !vDone1 && !vDone2;
+    finish();
+    await until(() => vDone1 && vDone2, 5000);
+    await quiet();
+    const vFollowed = V.fire(3000);
+    await quiet(); await settle(); await quiet();
+    const vAfter = awardIds(V.p), vAgain = V.fire(3000);
+    check('CS14 DC-251-R08 (#251, #238 DC-R04) a sync answering while the stopping tracker\'s final write is pending: the tracked day\'s award from another device waits (another day\'s is added at once); a second stop() neither settles nor releases it; after the write and the stop, one sync adds it exactly once (no toast, no further sync)',
+        duringIds.join() === 'agario:u1|2027|06-01|1' && !duringHeld && pendingBoth && vFollowed === 1 &&
+        vAfter.join() === 'agario:u1|2027|06-01|1,agario:u1|2027|06-15|3' && vAgain === 0 && !V.p.toasts.some(t => /^success:/.test(t)) && r4.calls.length - v0 === 2,
+        [duringIds, duringHeld, pendingBoth, vDone1, vDone2, vFollowed, vAfter, vAgain, V.p.toasts, r4.calls.slice(v0).map(c => c.method)]);
+    await V.p.game().stop();
 }
 
 async function trophyDbCloseTests(): Promise<void> {
