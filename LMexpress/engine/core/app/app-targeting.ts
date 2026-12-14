@@ -418,10 +418,8 @@
             var pos = this._lmTargetPos;
             var html = '';
             if (pos) {
-                var dist = Number(ogario.targetDistance);
-                var sector = this.calculateMapSector(pos.x, pos.y);
                 html = this.escapeHTML(textLanguage['targetDistance']) + ': <span class="hud-main-color">' +
-                    (Number.isFinite(dist) ? dist : '') + (sector ? ' [' + this.escapeHTML(sector) + ']' : '') + '</span>';
+                    this.escapeHTML(this._lmTargetDistValue()) + '</span>';
                 var mine = this._lmTargetMyMass(), theirs = this._lmTargetMass;
                 /* the combined mass only with both known: none is made up from a missing mass */
                 if (mine > 0 && typeof theirs === 'number') {
@@ -433,6 +431,29 @@
             var st = this._lmTargetStatusText();
             this._lmTgSet('#target-status', 'shown', st ? '1' : '0');
             if (st) this._lmTgSet('#target-status', 'html', st);
+        },
+        /* the target box's distance and sector ("4791 [B2]": ogario.targetDistance and the position's sector), ''
+         * without a position: the one formatter of the box's Distance line and the Team Target arrow's label (#257) */
+        _lmTargetDistValue() {
+            var pos = this._lmTargetPos;
+            if (!pos) return '';
+            var dist = Number(ogario.targetDistance);
+            var sector = this.calculateMapSector(pos.x, pos.y);
+            return (Number.isFinite(dist) ? String(dist) : '') + (sector ? ' [' + sector + ']' : '');
+        },
+        /* #257 the arrow's distance line as the box shows it ("Distance: 4791 [B2]"), '' without a position. Asked each
+         * frame by modules/hudhelpers.js, it is formatted again only when the distance, the position or the word changed
+         * (the distance changes with a teammate's position update, not per frame): otherwise the same string comes back
+         * and nothing is allocated. */
+        _lmTargetDistLabel() {
+            var pos = this._lmTargetPos, d = Number(ogario.targetDistance), word = textLanguage['targetDistance'];
+            if (!pos) return '';
+            if (!Number.isFinite(d)) d = -1; /* NaN never equals itself: it would format each frame */
+            if (pos.x !== this._lmTgDlX || pos.y !== this._lmTgDlY || d !== this._lmTgDlD || word !== this._lmTgDlWord || this._lmTgDl === undefined) {
+                this._lmTgDlX = pos.x; this._lmTgDlY = pos.y; this._lmTgDlD = d; this._lmTgDlWord = word;
+                this._lmTgDl = (typeof word === 'string' ? word : '') + ': ' + this._lmTargetDistValue();
+            }
+            return this._lmTgDl || '';
         },
         /* the status line: why there is no target, [dead], [no position] (a living teammate whose position is
          * unknown or no longer fresh: status 2 too), or the live teammate's mass (none while unknown) */

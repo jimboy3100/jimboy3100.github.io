@@ -21179,7 +21179,7 @@ pending.push((async () => {
      * availability, freshness and cancel code: only while playing, targeting on, available and fresh (checked per
      * call, not at the team tick), in the drawn world frame (less the map offset; Expanding Land's raw coordinates
      * not); another teammate's selection never shows the old one */
-    scen('#257 edge arrow point: Show targeting, targeting on, available, fresh and playing only; drawn frame offsets; a new selection, OFF, death, expiry, spectate / Practice / replay and cancel hide it', () => {
+    scen('#257 edge arrow point: Show targeting, targeting on, available, fresh and playing only; drawn frame offsets; a new selection, OFF, death, expiry, spectate / Practice / replay and cancel hide it; the distance line is the box\'s text, formatted only when it changed', () => {
         const clock = { now: 500000 };
         const s = make(clock);
         let session = 'live';
@@ -21190,6 +21190,22 @@ pending.push((async () => {
         const none0 = pt();
         s.app.setTarget(11);
         const live = pt();
+        /* owner answer 2026-12-14: the arrow's distance line is the target box's text ("Distance: 4791 [B2]") from the
+         * box's one formatter, formatted again only when the distance or the position changed (the sector counted) */
+        const dApp = s.app;
+        const realSector = dApp.calculateMapSector;
+        let sectors = 0;
+        dApp.calculateMapSector = function (x, y, c) { sectors++; return realSector.call(this, x, y, c); };
+        const dl1 = dApp._lmTargetDistLabel(), sec1 = sectors;
+        const dl2 = dApp._lmTargetDistLabel(), sec2 = sectors;
+        const boxDist = (/Distance: <span class="hud-main-color">([^<]*)</.exec(s.node('#target-summary').html) || [])[1];
+        const keepDist = s.world.targetDistance;
+        s.world.targetDistance = keepDist + 59;
+        const dl3 = dApp._lmTargetDistLabel(), sec3 = sectors;
+        s.world.targetDistance = keepDist;
+        dApp.calculateMapSector = realSector;
+        const distOk = /^Distance: \d+ \[[A-E][1-5]\]$/.test(dl1) && dl1 === 'Distance: ' + boxDist && sec1 === 1 && dl2 === dl1 && sec2 === 1 &&
+            dl3 === 'Distance: ' + (keepDist + 59) + dl1.slice(dl1.indexOf(' [')) && sec3 === 2;
         s.world['mapOffsetX'] = 7071;
         s.world['mapOffsetY'] = 7071;
         const offset = pt();
@@ -21228,9 +21244,10 @@ pending.push((async () => {
         const back = pt();
         s.app.cancelTargeting();
         const cancelled = pt();
-        const info = { none0, live, offset, rawNeg, elWorld, elRaw, sessions, prefOff, off, onAgain, fresh, expired, switched, dead, back, cancelled };
+        const distGone = dApp._lmTargetDistLabel() === '';
+        const info = { none0, live, dl1, dl2, dl3, boxDist, sec1, sec2, sec3, distOk, distGone, offset, rawNeg, elWorld, elRaw, sessions, prefOff, off, onAgain, fresh, expired, switched, dead, back, cancelled };
         return {
-            ok: none0 === 'none' && live === '2000,-500' && offset === '-5071,-7571' && rawNeg === '2000,-500' && elWorld === '-4071,-3071' && elRaw === '3000,4000' &&
+            ok: none0 === 'none' && live === '2000,-500' && distOk && distGone && offset === '-5071,-7571' && rawNeg === '2000,-500' && elWorld === '-4071,-3071' && elRaw === '3000,4000' &&
                 Object.keys(sessions).every((k) => sessions[k] === 'none') && prefOff === 'none' && off === 'none' && onAgain === '3000,4000' &&
                 fresh === '3000,4000' && expired === 'none' && switched === '100,150' && dead === 'none' && back === '2000,-500' && cancelled === 'none',
             info
@@ -21243,23 +21260,26 @@ pending.push((async () => {
      * once per nick; the teammate arrows skip the selected teammate; with targeting off the owner is not asked */
     {
         let tgtPt = null, asked = 0;
-        const calls = [], labels = [], rot = [], tr = [];
-        let measures = 0;
+        const calls = [], labels = [], rot = [], tr = [], arcs = [], textY = [];
+        let measures = 0, font = '', perfNow = 1000, uiCalls = 0, distText = '';
         const edgeCtx = new Proxy({
-            fillText: (str) => { labels.push(str); }, translate: (x, y) => { tr.push([x, y]); }, rotate: (a) => { rot.push(a); },
-            arc: () => { calls.push('arc'); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
+            fillText: (str, _x, y) => { labels.push(str); textY.push(y); }, translate: (x, y) => { tr.push([x, y]); }, rotate: (a) => { rot.push(a); },
+            arc: (_x, _y, r) => { calls.push('arc'); arcs.push(r); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
             measureText: (str) => { measures++; return { width: str.length * 7 }; }
-        }, { get: (o, k) => (k in o ? o[k] : () => { }), set: () => true });
+        }, { get: (o, k) => (k === 'font' ? font : k in o ? o[k] : () => { }), set: (_o, k, v) => { if (k === 'font')
+                font = String(v); return true; } });
         const canvasEl = { style: {}, width: 0, height: 0, getContext: () => edgeCtx };
         const app = {
             targetID: 11, targeting: true, targetNick: 'Ωmega\u{1F98A}\u{1F98A}LongNickname', teamPlayers: [],
             _lmTargetArrowPt(o) { asked++; if (!tgtPt)
-                return false; o.x = tgtPt.x; o.y = tgtPt.y; return true; }
+                return false; o.x = tgtPt.x; o.y = tgtPt.y; return true; },
+            /* the box's distance text (app-targeting.js _lmTargetDistLabel; '' first: the nick alone) */
+            _lmTargetDistLabel: () => distText
         };
         const conn = { viewScale: 1, canvasWidth: 800, canvasHeight: 600, multiBoxPlayerExists: false, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false };
         const render = { canvas: { parentNode: { appendChild() { } } }, canvasWidth: 800, canvasHeight: 600, dpr: 2, camX: 1000, camY: 1000, scale: 1 };
         const hc = {
-            console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, performance: { now: () => 1000 }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 2,
+            console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, performance: { now: () => perfNow }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 2,
             legendmod5: {}, application: app, legendmod: conn, drawRender: render, LM_THEME_COLOR: /^#[0-9a-f]{6}$/i, lmThemeEffective: () => ({ hudMainColor: '#ff7800' })
         };
         hc['window'] = hc;
@@ -21270,7 +21290,7 @@ pending.push((async () => {
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };
             const hh = hc['LMHudHelpers'];
-            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; hh.frame(render, null, conn); };
+            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; arcs.length = 0; textY.length = 0; hh.frame(render, null, conn); };
             /* off to the right at zoom 1: one arrow, pointing right, its tip inside the screen near the right edge */
             tgtPt = { x: 2000, y: 1000 };
             frame();
@@ -21322,13 +21342,46 @@ pending.push((async () => {
             asked = 0;
             frame();
             const offOk = asked === 0 && rot.length === 0 && canvasEl.style['display'] === 'none';
-            drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk;
-            drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, zoomedOut, mates, matesOk, offOk };
+            app.targeting = true;
+            /* owner answer 2026-12-14 (2): the distance under the nick, the box's text as it is; measured once per text,
+             * again only when the distance changed */
+            distText = 'Distance: 4791 [B2]';
+            tgtPt = { x: 2000, y: 1000 };
+            const m0 = measures;
+            frame();
+            const distLabels = labels.slice(), m1 = measures;
+            frame();
+            const m2 = measures;
+            distText = 'Distance: 4800 [B2]';
+            frame();
+            const m3 = measures, distLabels2 = labels.slice(), distY = textY.slice();
+            const distOk = distLabels.length === 2 && distLabels[0] === label && distLabels[1] === 'Distance: 4791 [B2]' && distLabels2[1] === 'Distance: 4800 [B2]' &&
+                m1 - m0 === 1 && m2 === m1 && m3 - m2 === 1 && distY.length === 2 && distY[1] > distY[0];
+            /* owner answer 2026-12-14 (3): the HUD scale (window.lmUiScale, 1 at the default): read at most every 500 ms;
+             * the arrow (its reticle radius), the stroke and the label font follow it; clamped to 0.5 - 2 */
+            const font1 = font, r1 = arcs[0];
+            hc['lmUiScale'] = () => { uiCalls++; return 1.5; };
+            frame();
+            const throttled = font === font1 && uiCalls === 0;
+            perfNow = 1500;
+            frame();
+            frame();
+            const font15 = font, r15 = arcs[0], uiAt15 = uiCalls;
+            hc['lmUiScale'] = () => { uiCalls++; return 0.1; };
+            perfNow = 2000;
+            frame();
+            const font05 = font, r05 = arcs[0];
+            const scaleOk = throttled && font1 === '700 13px Ubuntu, Arial, sans-serif' && font15 === '700 19.5px Ubuntu, Arial, sans-serif' && uiAt15 === 1 &&
+                Math.abs(r15 - r1 * 1.5) < 1e-9 && font05 === '700 6.5px Ubuntu, Arial, sans-serif' && Math.abs(r05 - r1 * 0.5) < 1e-9 && rot.length === 1;
+            hc['lmUiScale'] = undefined;
+            distText = '';
+            drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
+            drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, zoomedOut, mates, matesOk, offOk, distLabels, distLabels2, distY, m: [m0, m1, m2, m3], distOk, font1, font15, font05, r1, r15, r05, uiCalls, scaleOk };
         }
         catch (e) {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
-        check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom, none in view or with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped', drawOk, JSON.stringify(drawInfo));
+        check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom, none in view or with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
     }
     /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
      * minimap toolbar's one dismissal (the real modules/ui/panel-toggles.js), with its listeners bound once while open */

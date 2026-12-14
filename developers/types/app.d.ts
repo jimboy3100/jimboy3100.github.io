@@ -268,6 +268,11 @@ interface LmApplication {
     /* the selected teammate's skin URL as the team list shows it (_lmTeamboardSkinUrl on a copy of its row; '' none) */
     _lmTargetSkinUrl(tp: LmTeamMate | null | undefined): string;
     _lmTargetSummary(): void;
+    /* #257: the box's distance and sector ("4791 [B2]", '' without a position), its one formatter */
+    _lmTargetDistValue(): string;
+    /* #257: the Team Target arrow's distance line ("Distance: 4791 [B2]"), formatted again only when it changed */
+    _lmTargetDistLabel(): string;
+    _lmTgDl?: string; _lmTgDlX?: number; _lmTgDlY?: number; _lmTgDlD?: number; _lmTgDlWord?: unknown; // _lmTargetDistLabel's cache
     _lmTargetHudSync(): void;
     _lmTargetMyMass(): number;
     _lmTargetReapply(): void;

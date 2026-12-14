@@ -373,8 +373,8 @@
         threats.push({ id: -1, x: 0, y: 0, mass: 0, seen: 0 });
     var _threatScanAt = 0;
     var FONT_SMALL = '600 10px Ubuntu, Arial, sans-serif', FONT_NORMAL = '600 12px Ubuntu, Arial, sans-serif';
-    /* the Team Target label (#257): one step larger than the other arrows' (FONT_NORMAL on a small screen) */
-    var FONT_TARGET = '700 13px Ubuntu, Arial, sans-serif';
+    /* the Team Target label (#257): one step larger than the other arrows' (FONT_NORMAL on a small screen), times
+     * the HUD scale: targetFont */
     /** @param {HhRender} render */
     function ensureEdgeCanvas(render) {
         var parent = (render && render.canvas && render.canvas.parentNode) || document.body;
@@ -640,9 +640,36 @@
      * a P<n> marker. No arrow for one of our own Multibox players while their P<n> markers are on (one player
      * never gets two), and the teammate arrows (hudEdgeTeammates) skip the selected teammate while it shows.
      * Nothing allocated per frame: the point and the label are reused; the label and its width are made again only
-     * when the nick changes. */
+     * when the nick changes.
+     * Owner answers 2026-12-14: no switch of its own; under the nick the distance as the target box shows it
+     * ("Distance: 4791 [B2]", application._lmTargetDistLabel, the box's one formatter, made again only when the
+     * distance changed, so it is measured again only then); the arrow and its label follow the HUD scale (the
+     * interface scale window.lmUiScale, 1 at the default hudScale, as the HUD boxes; read at most twice a second). */
     var _tgt = { x: 0, y: 0 }, _tgtNickSrc = '', _tgtLabel = '', _tgtLabelW = 0, _tgtLabelFont = '';
+    var _tgtDist = '', _tgtDistW = 0, _tgtDistFont = '';
     var TGT_LABEL_MAX = 12;
+    /* the HUD scale (clamped to 0.5 - 2 so the label stays readable), read every TGT_SCALE_MS; the label font made
+     * again only when the scale or the screen size class changed */
+    var TGT_SCALE_MS = 500, _tgtScale = 1, _tgtScaleAt = -Infinity, _tgtFont = '', _tgtFontK = 0, _tgtFontSmall = false;
+    /** @param {number} now */
+    function targetScale(now) {
+        if (now - _tgtScaleAt >= TGT_SCALE_MS || now < _tgtScaleAt) {
+            _tgtScaleAt = now;
+            var f = window.lmUiScale, k = typeof f === 'function' ? Number(f()) : 1;
+            _tgtScale = Number.isFinite(k) && k > 0 ? Math.min(2, Math.max(0.5, k)) : 1;
+        }
+        return _tgtScale;
+    }
+    /** the label font at the scale: FONT_TARGET (FONT_NORMAL on a small screen) times k
+     * @param {boolean} small @param {number} k */
+    function targetFont(small, k) {
+        if (k !== _tgtFontK || small !== _tgtFontSmall || !_tgtFont) {
+            _tgtFontK = k;
+            _tgtFontSmall = small;
+            _tgtFont = (small ? '600 ' : '700 ') + Math.round((small ? 12 : 13) * k * 10) / 10 + 'px Ubuntu, Arial, sans-serif';
+        }
+        return _tgtFont;
+    }
     /** the selected teammate's arrow this frame: true with its screen point in _tgt
      * @param {HhRender} render @param {LmConnection} LM @param {Partial<LmSettingsValues>} s */
     function targetArrow(render, LM, s) {
@@ -671,8 +698,8 @@
         return _tgtLabel;
     }
     /** @param {CanvasRenderingContext2D} ctx @param {number} cx @param {number} cy @param {number} W @param {number} H
-     *  @param {number} size @param {number} margin @param {string} color @param {string} font */
-    function drawTargetEdge(ctx, cx, cy, W, H, size, margin, color, font) {
+     *  @param {number} size @param {number} margin @param {string} color @param {string} font @param {number} k the HUD scale (size is scaled already) */
+    function drawTargetEdge(ctx, cx, cy, W, H, size, margin, color, font, k) {
         edgePoint(cx, cy, _tgt.x, _tgt.y, W, H, margin, _edge);
         var x = _edge.x, y = _edge.y, a = _edge.a, r = size * 0.5;
         ctx.save();
@@ -687,10 +714,10 @@
         ctx.moveTo(size * 0.1, -size * 0.8);
         ctx.lineTo(size, 0);
         ctx.lineTo(size * 0.1, size * 0.8);
-        ctx.lineWidth = 5;
+        ctx.lineWidth = 5 * k;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
         ctx.stroke();
-        ctx.lineWidth = 2.25;
+        ctx.lineWidth = 2.25 * k;
         ctx.strokeStyle = color;
         ctx.stroke();
         ctx.beginPath();
@@ -699,31 +726,47 @@
         ctx.fill();
         ctx.restore();
         var app = window.application, label = targetLabel(app ? app.targetNick : '');
-        if (!label)
+        /* the distance line: the same string while the distance is unchanged (application._lmTargetDistLabel) */
+        var dist = app && typeof app._lmTargetDistLabel === 'function' ? app._lmTargetDistLabel() : '';
+        if (!label && !dist)
             return;
-        /* its width once per nick and font (measureText makes an object), the label kept on the screen */
+        /* the widths once per text and font (measureText makes an object), the label kept on the screen */
         ctx.font = font;
         if (_tgtLabelFont !== font) {
             _tgtLabelFont = font;
-            _tgtLabelW = ctx.measureText(label).width;
+            _tgtLabelW = label ? ctx.measureText(label).width : 0;
         }
+        if (dist !== _tgtDist || _tgtDistFont !== font) {
+            _tgtDist = dist;
+            _tgtDistFont = font;
+            _tgtDistW = dist ? ctx.measureText(dist).width : 0;
+        }
+        /* the nick over the distance: a line apart, the pair centred where the nick alone was */
+        var lineH = (label && dist) ? 14 * k : 0;
         /* inward past the reticle, by half its width more along the direction: never over the arrow at a side edge */
-        var half = _tgtLabelW / 2 + 4;
-        var lx = x - Math.cos(a) * (size + r * 2.2 + 8 + half), ly = y - Math.sin(a) * (size + r * 2.2 + 12);
+        var half = Math.max(_tgtLabelW, _tgtDistW) / 2 + 4 * k;
+        var lx = x - Math.cos(a) * (size + r * 2.2 + 8 * k + half), ly = y - Math.sin(a) * (size + r * 2.2 + 12 * k + lineH / 2);
+        var edgeY = 10 * k + lineH / 2;
         if (lx < half)
             lx = half;
         else if (lx > W - half)
             lx = W - half;
-        if (ly < 10)
-            ly = 10;
-        else if (ly > H - 10)
-            ly = H - 10;
+        if (ly < edgeY)
+            ly = edgeY;
+        else if (ly > H - edgeY)
+            ly = H - edgeY;
         ctx.globalAlpha = 0.95;
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 3 * k;
         ctx.strokeStyle = 'rgba(0,0,0,0.75)';
-        ctx.strokeText(label, lx, ly);
         ctx.fillStyle = color;
-        ctx.fillText(label, lx, ly);
+        if (label) {
+            ctx.strokeText(label, lx, ly - lineH / 2);
+            ctx.fillText(label, lx, ly - lineH / 2);
+        }
+        if (dist) {
+            ctx.strokeText(dist, lx, ly + lineH / 2);
+            ctx.fillText(dist, lx, ly + lineH / 2);
+        }
     }
     /** the HUD colour as shown (the team list's bar colour, app-hud.js), white without one */
     var _tgtColSrc = null, _tgtCol = '#ffffff';
@@ -854,9 +897,12 @@
             for (i = 0; i < THREAT_SLOTS; i++)
                 threats[i].id = -1;
         }
-        /* the Team Target arrow last (above the others), its tip a little inside their line */
-        if (tgt)
-            drawTargetEdge(ctx, cx, cy, W, H, size + 3, margin + size + 6, targetColor(), small ? FONT_NORMAL : FONT_TARGET);
+        /* the Team Target arrow last (above the others), its tip a little inside their line (that step not scaled:
+         * a smaller HUD scale never brings it onto a P<n> marker); its size, strokes and label at the HUD scale */
+        if (tgt) {
+            var tk = targetScale(now);
+            drawTargetEdge(ctx, cx, cy, W, H, (size + 3) * tk, margin + size + 6, targetColor(), targetFont(small, tk), tk);
+        }
         ctx.globalAlpha = 1;
     }
     /* ───────────────────────── frame ───────────────────────── */
