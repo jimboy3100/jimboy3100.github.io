@@ -1443,8 +1443,9 @@ interface LmWinStackApi {
     front(el: HTMLElement | null): void;
     escFor(el: HTMLElement | null, e?: Event & { _lmEscTaken?: boolean }): boolean;
     /* #233: whether the key press is the Hotkeys window's "Close window" key (hk-closeWindow, Escape by
-     * default); closePress: one such press for the windows, sent by the command for a mouse or pad button */
-    closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined): boolean;
+     * default); plainEsc (DLM-R04): the Escape default only without Ctrl, Alt or Meta, a bound combination as
+     * it is; closePress: one such press for the windows, sent by the command for a mouse or pad button */
+    closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined, plainEsc?: boolean): boolean;
     closePress(): void;
     _core:{ order(bases: number[], keepTop: boolean): number[] };
     _stack(): HTMLElement[];

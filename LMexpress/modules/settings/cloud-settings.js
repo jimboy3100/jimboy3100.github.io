@@ -33,6 +33,15 @@
     function _lmCloudPass(code) {
         return code ? 'LMSettings:' + code : 'LMSettings';
     }
+    /* #232 ARCH-R04: the login session, from the existing account owners (agar-auth.ts): the account reset epoch
+     * (_clearAccountDomainRuntime: a logout or a crossing between account domains) and the logout generation
+     * (_lwLoginRetryGeneration: every intended logout and every unexpected one of a session). A logout ends the
+     * session's work even when the same account and token come back; a token refresh, a status or profile
+     * callback or a login click (master.authGeneration) changes neither */
+    function _lmCloudSession() {
+        var lm = window.legendmod;
+        return ((lm && lm._lmAccountResponseEpoch) || 0) + ':' + (window._lwLoginRetryGeneration || 0);
+    }
     function _lmCloudLogin() {
         var m = window.master;
         if (!m || !m.accessToken || (m.context !== 'google' && m.context !== 'facebook'))
@@ -49,12 +58,12 @@
         }
         if (!user)
             return null;
-        return { user: user, auth: m.context + ':' + m.accessToken };
+        return { user: user, auth: m.context + ':' + m.accessToken, session: _lmCloudSession() };
     }
     /** @param {LmCloudLogin} original */
     function cloudLoginStillCurrent(original) {
         var current = _lmCloudLogin();
-        if (current && current.user === original.user && current.auth === original.auth)
+        if (current && current.user === original.user && current.auth === original.auth && current.session === original.session)
             return true;
         toastr.warning(_lmxT('lmx.ex.cloudLoginChanged'));
         return false;

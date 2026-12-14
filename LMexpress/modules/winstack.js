@@ -267,7 +267,9 @@
          * nor with anything above the windows open (HUD editor, gamepad window), whose Esc is
          * their own (the Hotkeys window is the menu's Hotkeys tab now, #197). */
         W.addEventListener('keydown', function (e) {
-            if (!closeKey(e) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)
+            /* the Escape default without a modifier (as before); a bound combination (#233 DLM-R04) as it is */
+            var m = closeMatch(e);
+            if (!m || (m === 1 && (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)))
                 return;
             /* t: any, the target may be the window or missing (not a Node): checked below */
             var top = stack[stack.length - 1], t = /** @type {EventTarget & {tagName?: string, isContentEditable?: boolean, nodeType?: number}} */ (e.target || {});
@@ -394,32 +396,54 @@
      * - another key: true only outside a text field (a letter typed in a field closed nothing before).
      * - no Hotkeys window on the page, or its keys not loaded yet: Escape, as before.
      * - a press the command sends for a mouse or gamepad button (closePress): true.
-     * - the auto-repeat of a held key: false (one window per press). */
+     * - the auto-repeat of a held key: false (one window per press).
+     * - #233 DLM-R04: plainEsc (the windows whose old Escape test refused Ctrl, Alt and Meta: User Scripts, Mod
+     *   Info, Nick characters, Director, Practice, Theme Workshop, the menu-front Esc here): that rule is the
+     *   Escape default's only; a combination the player bound (ALT+X, CTRL+ESC) is the command's key and closes
+     *   them as it closes every other window. Another modifier combination is not the binding: false.
+     * - Tab, Enter or Space bound to it: not on a focused control (a button, a link, a focusable element), so
+     *   the keyboard still moves and presses inside a window (its focus trap); on the page they close. */
     var CLOSE_CMD = 'hk-closeWindow';
-    /** @param {Event | null | undefined} e a keydown (or a jQuery event: which) @returns {boolean} */
-    function closeKey(e) {
+    /** @param {Event | null | undefined} e a keydown (or a jQuery event: which) @returns {number} 0: not the
+     *  close key; 1: the Escape default (the window's own modifier rule applies); 2: the bound key itself */
+    function closeMatch(e) {
         if (!e)
-            return false;
+            return 0;
         if (e._lmCloseCmd)
-            return true;
+            return 2;
         /* a held key's auto-repeat is the same press: it closed the next window, and the next, while held */
         if (e.repeat)
-            return false;
+            return 0;
         var esc = e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27 || e.which === 27;
         var hk = W.hotkeys, hs = W.hotkeysSetup, cmds = W.hotkeysCommand;
         if (!hk || typeof hk !== 'object' || !hs || typeof hs.getPressedKey !== 'function' || hs._lmHotkeysLoadPending || !cmds || !cmds[CLOSE_CMD])
-            return esc;
+            return esc ? 1 : 0;
+        var name = '', ke = e;
+        var named = function () {
+            try {
+                name = hs.getPressedKey(ke);
+            }
+            catch (eKey) { }
+            return !!name && name !== 'spec-messageKey' && name !== 'spec-freeSpectate' && Object.prototype.hasOwnProperty.call(hk, name) && hk[name] === CLOSE_CMD;
+        };
         if (esc && hk['ESC'] === CLOSE_CMD)
-            return true;
-        var t = /** @type {{ tagName?: string, isContentEditable?: boolean }} */ (e.target || {});
+            return ke.ctrlKey || ke.altKey || ke.metaKey ? (named() && name !== 'ESC' ? 2 : 1) : 1;
+        var t = /** @type {{ tagName?: string, isContentEditable?: boolean, tabIndex?: number }} */ (e.target || {});
         if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-            return false;
-        var name = '';
-        try {
-            name = hs.getPressedKey(e);
-        }
-        catch (eKey) { }
-        return !!name && name !== 'spec-messageKey' && name !== 'spec-freeSpectate' && Object.prototype.hasOwnProperty.call(hk, name) && hk[name] === CLOSE_CMD;
+            return 0;
+        if (!named())
+            return 0;
+        if ((name === 'TAB' || name === 'ENTER' || name === 'SPACE') && t !== D.body && (t.tagName === 'BUTTON' || t.tagName === 'A' || t.tagName === 'SUMMARY' || (typeof t.tabIndex === 'number' && t.tabIndex >= 0)))
+            return 0;
+        return 2;
+    }
+    /** @param {Event | null | undefined} e @param {boolean} [plainEsc] the Escape default only without Ctrl, Alt, Meta */
+    function closeKey(e, plainEsc) {
+        var m = closeMatch(e);
+        if (m !== 1 || !plainEsc)
+            return m > 0;
+        var ke = e;
+        return !(ke.ctrlKey || ke.altKey || ke.metaKey);
     }
     /* the command run by a mouse or gamepad button (no key press for the windows to read): one press of
      * the close key for them, at the focused element (or the page when that is a text field, whose own

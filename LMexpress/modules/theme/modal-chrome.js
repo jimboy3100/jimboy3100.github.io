@@ -253,33 +253,55 @@
      * reopened one stays. Bounded, no recursion: a nested call stops at the window whose close runs; after
      * MODAL_RETIRE_MAX callbacks a window that keeps reopening is removed without its callback (logged).
      * Returns how many windows were taken off.
+     * #232 ARCH-R03: a callback that reopens its window more than once (two createModalOverlay calls, or another open
+     * path that ends in one) leaves only the latest: the earlier reopens of that closing window (reopenedDuring) are
+     * retired through their own callbacks, once each, when the next one is made, also when such a retired one reopens
+     * again. The bound (MODAL_RETIRE_MAX) removes a window without its callback, so the resources its callback owns
+     * stay held: no consumer's close callback opens its own id again (the league dialogs' onClose only closes the
+     * other league windows), so only a faulty callback that reopens without end meets it, and it is logged.
      */
     var MODAL_RETIRE_MAX = 8;
+    /* the windows createModalOverlay made while a window of the same id was closing (its callback reopened it) */
+    var reopenedDuring = new WeakMap();
+    var lastClosingMet = null;
     function disposeModalOverlays(id, why) {
         var n = 0;
+        var met = null;
+        function retire(w) {
+            if (n < MODAL_RETIRE_MAX) {
+                closeModalOverlay(w, why || 'replace', true);
+            }
+            else {
+                if (n === MODAL_RETIRE_MAX)
+                    console.warn('[LM MODAL] ' + id + ': a close callback keeps reopening its window; removed without it');
+                delete w._lmCloseCallback;
+                if (w.isConnected !== false)
+                    w.remove();
+            }
+            n++;
+        }
         var el = document.getElementById(id);
         while (el) {
             if (closingOverlays.has(el)) {
                 /* its close callback runs (further up this stack): the window opened now replaces it */
                 if (el.isConnected !== false)
                     closingOverlays.set(el, true);
+                /* ARCH-R03: and the windows that callback reopened before this one: the latest reopen owns the id
+                 * (one a retired reopen opens again joins the list and is retired too, within the bound) */
+                var earlier = reopenedDuring.get(el);
+                while (earlier && earlier.length)
+                    retire(earlier.shift());
+                met = el;
                 break;
             }
-            if (n < MODAL_RETIRE_MAX) {
-                closeModalOverlay(el, why || 'replace', true);
-            }
-            else {
-                if (n === MODAL_RETIRE_MAX)
-                    console.warn('[LM MODAL] ' + id + ': a close callback keeps reopening its window; removed without it');
-                delete el._lmCloseCallback;
-                el.remove();
-            }
-            n++;
+            retire(el);
             var next = document.getElementById(id);
             if (next === el)
                 break; /* it could not be taken off the page */
             el = next;
         }
+        /* createModalOverlay reads it right after this call (a nested call set its own before) */
+        lastClosingMet = met;
         return n;
     }
     /**
@@ -294,7 +316,17 @@
         /* #232 ARCH-05: an open one of this id is closed by its owner (its close callback ran zero times when removed here);
          * ARCH-R01: also one its callback opened again meanwhile, so the window returned here is the only one of the id */
         disposeModalOverlays(id, 'replace');
+        var reopenOf = lastClosingMet;
+        lastClosingMet = null;
         var modal = /** @type {HTMLDivElement & { _lmEsc?: boolean, _lmEscTop?: boolean, _lmCloseCallback?: (why: string) => void }} */ (document.createElement('div'));
+        /* ARCH-R03: made from inside the close callback of a window of this id: a later reopen from it retires this one */
+        if (reopenOf) {
+            var reopens = reopenedDuring.get(reopenOf);
+            if (reopens)
+                reopens.push(modal);
+            else
+                reopenedDuring.set(reopenOf, [modal]);
+        }
         modal.id = id;
         modal.className = 'lm-modal-overlay';
         if (zIndex !== undefined && zIndex !== null) {

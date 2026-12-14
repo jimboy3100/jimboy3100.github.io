@@ -36,8 +36,9 @@ if (typeof lmPromoChrome === 'function') lmPromoChrome('#legendchars');
  * button remains. */
 function _lmNcEsc(e: KeyboardEvent & { _lmEscTaken?: boolean }) {
     var ws = window.LMWinStack;
-    /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-    if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken) return;
+    /* the Hotkeys window's "Close window" key (#233), Escape without the window stack; no Ctrl, Alt or Meta
+     * with the Escape default, a bound combination closes it (DLM-R04) */
+    if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || e._lmEscTaken) return;
     var win = document.getElementById('legendchars');
     if (!win || win.style.display === 'none') return;
     if (ws && typeof ws.escFor === 'function' && !ws.escFor(win, e)) return;

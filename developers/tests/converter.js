@@ -7,7 +7,9 @@
  * (Legend Mod export -> Delta -> Legend Mod, Delta -> Legend Mod -> Delta, the page's samples), the page's
  * hotkey, mouse and settings tables against Legend Mod's own (hotkeysCommand, hotkeys-setup, map-settings)
  * and the UI: stale results cleared, late file reads ignored, copy failure reported, text-only report,
- * no network. Synthetic inputs only; no Delta import is run (its side is checked from its export format). */
+ * no network. Follow-up review 7696483844 (CV-R06..R10): unusable profiles, invalid keys and their decided
+ * state, command accounting, ghost transparency and late clipboard answers. Synthetic inputs only; no Delta
+ * import is run (its side is checked from its export format and its key table, read-only). */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
@@ -308,10 +310,92 @@ check('Delta fonts become Legend Mod font choices; other fonts, Delta file paths
 });
 check('profiles: text fields copied, other fields and non-objects reported, replacement noted', () => {
     const r = conv({ version: 1, settings: { showMass: true }, ogarioPlayerProfiles: [{ id: 'p1', nick: 'One', clanTag: '', skinURL: '', color: '#123456', extra: 5 }, 'bad'] });
-    assert.deepEqual(okOut(r)['ogarioPlayerProfiles'], [{ id: 'p1', nick: 'One', clanTag: '', skinURL: '', color: '#123456' }]);
-    skipReason(r, 'profiles', 'profile 2', 'not an object');
-    skipReason(r, 'profiles', 'extra', 'does not store as text');
-    assert.match(noteOf(r, 'profiles', '1 profile(s)'), /replace every profile/);
+    /* #242 CV-R06: the damaged entry keeps its place (positions select profiles), as an empty profile */
+    assert.deepEqual(okOut(r)['ogarioPlayerProfiles'], [{ id: 'p1', nick: 'One', clanTag: '', skinURL: '', color: '#123456' }, {}]);
+    skipReason(r, 'profiles', 'profile 2 (not an object)', 'kept as an empty profile so the others keep their places');
+    skipReason(r, 'profiles', 'extra', 'does not store');
+    assert.match(noteOf(r, 'profiles', '2 profile(s)'), /replace every profile.*1 of them empty/);
+});
+// ---------- #242 follow-up review (7696483844): CV-R06 .. CV-R09 ----------
+check('CV-R06: a profile list with no usable profile is left out, not a blank replacement (both directions)', () => {
+    const d = conv({ version: 1, ogarioPlayerProfiles: [{ nick: 42, unknown: 'x' }] }, 'delta');
+    assert.equal(d.ok, false);
+    assert.match(d.error, /Nothing in this export could be converted/);
+    skipReason(d, 'profiles', 'profile 1 nick', 'expected text');
+    skipReason(d, 'profiles', 'ogarioPlayerProfiles', 'no usable profile to convert');
+    const l = conv({ ogarioPlayerProfiles: [{}] }, 'legendmod');
+    assert.equal(l.ok, false);
+    skipReason(l, 'profiles', 'profile 1 (no usable nick, clanTag, skinURL or color)', 'not a usable profile');
+    assert.deepEqual(okOut(conv({ version: 1, settings: { showMass: true }, ogarioPlayerProfiles: [{ nick: 42 }] }))['ogarioPlayerProfiles'], undefined);
+});
+check('CV-R06: mixed, deliberately blank and invalid-colour profiles keep their places; defaults reported', () => {
+    const r = conv({ version: 1, settings: { showMass: true }, ogarioPlayerProfiles: [
+            { nick: 'A', color: '#123456' }, { nick: 5 }, 'x', { nick: '', clanTag: '', skinURL: '', color: '' }, { nick: 'B', clanTag: 'T', skinURL: '', color: 'red' }
+        ] });
+    assert.deepEqual(okOut(r)['ogarioPlayerProfiles'], [{ nick: 'A', color: '#123456' }, {}, {}, { nick: '', clanTag: '', skinURL: '', color: '' }, { nick: 'B', clanTag: 'T', skinURL: '' }]);
+    skipReason(r, 'profiles', 'profile 1 clanTag, skinURL', 'LegendMod fills in its defaults');
+    skipReason(r, 'profiles', 'profile 2 (no usable nick, clanTag, skinURL or color)', 'kept as an empty profile');
+    skipReason(r, 'profiles', 'profile 3 (not an object)', 'kept as an empty profile');
+    skipReason(r, 'profiles', 'profile 5 color', 'is not #rrggbb');
+    assert.ok(!r.report.skipped.some(s => s.key.startsWith('profile 4')), 'the blank profile (empty texts) is a valid one');
+    assert.match(notes(r), /Back up first/);
+});
+check('CV-R07: an invalid Delta key or mouse name is not converted and does not mark its action decided', () => {
+    const r = conv({ version: 1, deltaHotkeys: { 'hk-split': D('NOT A KEY'), 'hk-feed': D('W'), 'hk-popSplit': D('', 'BAD MOUSE'), 'hk-pause': D('ALT+X') } });
+    const out = okOut(r);
+    assert.deepEqual(out['ogarioHotkeys'], { W: 'hk-feed', 'ALT+X': 'hk-pause' });
+    assert.deepEqual([...out['ogarioHotkeysKnown']].sort(), ['hk-feed', 'hk-pause']);
+    skipReason(r, 'hotkeys', 'hk-split = NOT A KEY', 'not a Delta key name');
+    skipReason(r, 'hotkeys', 'hk-popSplit = BAD MOUSE', 'unknown Delta mouse button');
+    skipReason(r, 'hotkeys', 'hk-split', 'LegendMod keeps its default key for it');
+});
+check('CV-R07: keys Legend Mod refuses (browser keys, Esc of Close window) are reported', () => {
+    const r = conv({ version: 1, deltaHotkeys: { 'hk-pause': D('ESC'), 'hk-feed': D('CTRL+W'), 'hk-split': D('CTRL+ALT+SPACE') } });
+    assert.deepEqual(okOut(r)['ogarioHotkeys'], { 'CTRL+ALT+SPACE': 'hk-split' });
+    skipReason(r, 'hotkeys', 'hk-pause = ESC', 'Close window key');
+    skipReason(r, 'hotkeys', 'hk-feed = CTRL+W', 'the browser keeps it');
+});
+check('CV-R07: a Legend Mod key in Delta\'s spelling is refused, no two Delta actions on one key, the action keeps Delta\'s key', () => {
+    const r = conv({ ogarioHotkeys: { PGUP: 'hk-split', PAGE_UP: 'hk-feed', 'NOT A KEY': 'hk-pause', 'ALT+X': 'hk-popSplit' } });
+    const dh = obj(okOut(r)['deltaHotkeys'], 'dh');
+    assert.deepEqual([dh['hk-split'], dh['hk-popSplit']], [D('PAGE_UP'), D('ALT+X')]);
+    assert.equal(Object.keys(dh).filter(a => dh[a]['k'] === 'PAGE_UP').length, 1, 'PAGE_UP once');
+    assert.ok(!('hk-feed' in dh) && !('hk-pause' in dh), 'an action with only an unconvertible key is not written empty (that cleared its Delta key)');
+    skipReason(r, 'hotkeys', 'PAGE_UP = hk-feed', 'it calls this key PGUP');
+    skipReason(r, 'hotkeys', 'NOT A KEY = hk-pause', 'not a key name LegendMod gives');
+    skipReason(r, 'hotkeys', 'hk-feed', 'Delta keeps its own key');
+});
+check('CV-R08: Legend Mod commands: every entry accounted for, placeholders and empty texts explicit', () => {
+    const r = conv({ ogarioCommands: { comm1: 'hello', comm2: 22, comm3: '', comm4: 'HotKey command', comm51: 'outside', comm01: 'x' } });
+    assert.deepEqual(okOut(r), { version: 1, deltaHotkeys: { comm1: { data: 'hello' } } });
+    skipReason(r, 'commands', 'comm2', 'expected text, found 22');
+    skipReason(r, 'commands', 'comm3', 'empty in LegendMod');
+    skipReason(r, 'commands', 'comm4', 'placeholder text');
+    skipReason(r, 'commands', 'comm51', 'not a LegendMod command');
+    skipReason(r, 'commands', 'comm01', 'not a LegendMod command');
+});
+check('CV-R08: Delta commands: only canonical names; an empty text says what Legend Mod then has', () => {
+    const r = conv({ version: 1, deltaHotkeys: { comm01: { m: '', k: '', data: 'hi' }, comm1: { m: '', k: '', data: 'Feed' }, comm2: { m: '', k: '', data: '' } } });
+    assert.deepEqual(okOut(r), { ogarioCommands: { comm1: 'Feed' } });
+    skipReason(r, 'commands', 'comm01', 'not a Delta command name');
+    skipReason(r, 'commands', 'comm2', 'after a reload comm2 has LegendMod\'s default text');
+    const alone = conv({ version: 1, deltaHotkeys: { comm2: { m: '', k: '', data: '' } }, settings: { showMass: true } });
+    skipReason(alone, 'commands', 'comm2', 'LegendMod keeps its own text for comm2');
+});
+check('CV-R09: ghostCellsAlpha checked as Legend Mod\'s theme takes it; the reverse reports its unavoidable loss', () => {
+    const bad = conv({ ogarioThemeSettings: { ghostCellsColor: '#00ffff', ghostCellsAlpha: 'bad' } }, 'legendmod');
+    assert.deepEqual(obj(okOut(bad)['ogarioThemeSettings'], 'th')['ghostCellsColor'], '#00ffffff');
+    skipReason(bad, 'theme', 'ghostCellsAlpha', 'expected a number from 0.01 to 1');
+    assert.doesNotMatch(noteOf(bad, 'theme', 'ghostCellsColor'), /ghostCellsAlpha/);
+    const str = conv({ ogarioThemeSettings: { ghostCellsColor: '#00ffff', ghostCellsAlpha: '0.5' } }, 'legendmod');
+    assert.equal(obj(okOut(str)['ogarioThemeSettings'], 'th')['ghostCellsColor'], '#00ffff80');
+    assert.match(noteOf(str, 'theme', 'ghostCellsColor'), /"0\.5" read as 0\.5/);
+    const big = conv({ ogarioThemeSettings: { ghostCellsColor: '#00ffff', ghostCellsAlpha: 5 } }, 'legendmod');
+    assert.equal(obj(okOut(big)['ogarioThemeSettings'], 'th')['ghostCellsColor'], '#00ffffff');
+    assert.match(noteOf(big, 'theme', 'ghostCellsColor'), /5 read as 1/);
+    const zero = conv({ version: 1, ogarioThemeSettings: { ghostCellsColor: '#ffffff00' } }, 'delta');
+    assert.equal(obj(okOut(zero)['ogarioThemeSettings'], 'th')['ghostCellsAlpha'], 0.01);
+    assert.match(noteOf(zero, 'theme', 'ghostCellsColor'), /lowest is 0\.01/);
 });
 check('an unknown Delta section is reported', () => {
     skipReason(conv({ version: 1, settings: { showMass: true }, extraSection: {} }), 'other', 'extraSection', 'not a Delta settings section');
@@ -484,6 +568,29 @@ check('every Legend Mod action of the page is a command of Legend Mod\'s Hotkeys
     assert.deepEqual([...page].filter(a => !lm.has(a)), [], 'page actions Legend Mod does not have');
     assert.deepEqual([...lm].filter(a => !page.has(a)), [], 'Legend Mod hotkeys the page does not offer');
 });
+check('CV-R07: the page\'s Legend Mod key names are the names getPressedKey gives; its refused keys are setHotkey\'s', () => {
+    const hs = read('LMexpress/engine/core/input/hotkeys-setup.ts');
+    const gp = block(hs, 'getPressedKey(key) {', "if (key.code === 'Backquote'");
+    const names = new Set();
+    for (const m of gp.matchAll(/normalKey = (?:\([^)]*\) \? )?(?:'((?:\\.|[^'\\])*)'|"([^"]*)")(?: : '((?:\\.|[^'\\])*)')?;/g)) {
+        for (const v of [m[1], m[2], m[3]])
+            if (v)
+                names.add(v.replace(/\\(.)/g, '$1')); /* '' : var normalKey = '' (no key) */
+    }
+    for (let n = 0; n <= 9; n++) {
+        names.add('NUM' + n);
+        names.add(String(n));
+    }
+    for (let f = 1; f <= 24; f++)
+        names.add('F' + f);
+    for (let c = 65; c <= 90; c++)
+        names.add(String.fromCharCode(c));
+    const page = converter.lmKeyNames;
+    assert.deepEqual([...page].sort(), [...names].sort());
+    const refused = /\/\^\(([^)]*)\)\$\/\.test\(key\)/.exec(block(hs, 'setHotkey(key, id) {', 'setFreeSpectateKey'));
+    assert.ok(refused, 'setHotkey refusal list');
+    assert.equal(converter.lmRefused, '^(' + refused[1] + ')$');
+});
 check('the page\'s mouse buttons and old mouse settings match hotkeys-setup (mouseKeys, migrateMouseControls)', () => {
     const hs = read('LMexpress/engine/core/input/hotkeys-setup.ts');
     const keysM = /mouseKeys: \{([^}]*)\}/.exec(hs);
@@ -648,6 +755,36 @@ ui('Copy reports success only when the copy happened', async () => {
     execResult = true;
     copyBtn.click();
     assert.match(status.textContent, /^Copied/);
+});
+ui('CV-R10: a late clipboard answer after Clear or a newer conversion of the same text changes no status', async () => {
+    let resolve = () => { }, reject = () => { };
+    nav.clipboard = { writeText: () => new Promise((res, rej) => { resolve = res; reject = rej; }) };
+    convertSample('sampleDelta');
+    copyBtn.click();
+    byId['clear'].click();
+    resolve();
+    await flush();
+    assert.equal(status.textContent, '');
+    assertCleared('late copy after Clear');
+    convertSample('sampleDelta');
+    copyBtn.click();
+    convertSample('sampleDelta');
+    const after = status.textContent;
+    resolve();
+    await flush();
+    assert.equal(status.textContent, after, 'a newer conversion of identical text is not reported as copied');
+    copyBtn.click();
+    byId['clear'].click();
+    execResult = false;
+    reject(new Error('denied'));
+    await flush();
+    assert.equal(status.textContent, '', 'a late failure after Clear reports nothing either');
+    convertSample('sampleDelta');
+    copyBtn.click();
+    resolve();
+    await flush();
+    assert.match(status.textContent, /^Copied/, 'the current copy still reports');
+    delete nav.clipboard;
 });
 ui('the report is text only: markup in a key name stays text', () => {
     byId['clear'].click();

@@ -1241,7 +1241,8 @@
     function onEsc(e) {
         /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
         var ws = window.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen())
+        /* no Ctrl, Alt or Meta with the Escape default; a bound combination closes it (DLM-R04) */
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || !isOpen())
             return;
         if (ws && typeof ws.escFor === 'function' && !ws.escFor(Wn, e))
             return;

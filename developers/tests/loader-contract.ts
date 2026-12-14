@@ -6620,6 +6620,53 @@ function verifyCloseWindowKey(): void {
     ctx['event'] = undefined;
     assert.deepEqual([mouse1, mouse2, log.join()], ['mod info', 'user scripts', ''], 'a mouse button on Close window closes Mod Info, then User Scripts; called during a key press it sends nothing');
 
+    /* #233 DLM-R04: a bound modifier combination (ALT+X, not a reserved key) is the close key of every window, also
+     * of those whose old Escape test refused Ctrl / Alt / Meta (User Scripts, Mod Info, Nick characters): one window
+     * per press, the one in front; another combination (CTRL+X), the plain key, a text field and an auto-repeat
+     * close nothing. The Escape default keeps those windows' modifier rule (Ctrl+Esc closes none of them). Tab bound
+     * to it: Tab on a focused button inside a window moves the focus (closes nothing), on the page it closes */
+    const pressMod = (key: string, keyCode: number, mods: Partial<KEv>, target: unknown = body) => {
+        log.length = 0; const ev = mkEv(key, keyCode); Object.assign(ev, mods); dispatch(ev, target);
+        return log.filter((x) => x !== 'menu').join() + (log.indexOf('menu') >= 0 ? '|menu' : '');
+    };
+    const altX = (target?: unknown) => pressMod('x', 88, { altKey: true }, target);
+    hs.setHotkey('ALT+X', 'hk-closeWindow');
+    const altBound = hk()['ALT+X'] === 'hk-closeWindow';
+    openOverlay(); openMi(); us.style.display = 'block';
+    const modPresses = [pressMod('x', 88, { ctrlKey: true }), keyX(), altX(usText), pressMod('x', 88, { altKey: true, repeat: true }), altX(), altX(), altX(), altX()];
+    nc.style.display = 'block';
+    const ncAlt = altX();
+    assert.ok(altBound, 'ALT+X is accepted for Close window');
+    assert.deepEqual([...modPresses, ncAlt], ['', '', '', '', 'overlay', 'mod info', 'user scripts', '', 'nick characters'],
+        'bound to ALT+X: CTRL+X, X, ALT+X in a text field and a held ALT+X close nothing; ALT+X closes the modal-chrome window, Mod Info, User Scripts, one per press, then nothing; Nick characters too');
+    /* the review's table (7696593738): ALT+X, CTRL+X and CTRL+ALT+X bound, each window alone in front */
+    const combos: Array<[string, Partial<KEv>]> = [['ALT+X', { altKey: true }], ['CTRL+X', { ctrlKey: true }], ['CTRL+ALT+X', { ctrlKey: true, altKey: true }]];
+    const alone = combos.map(([name, mods]) => {
+        hs.setHotkey(name, 'hk-closeWindow');
+        const got: string[] = [hk()[name] === 'hk-closeWindow' ? 'bound' : 'refused'];
+        openMi(); got.push(pressMod('x', 88, mods));
+        us.style.display = 'block'; got.push(pressMod('x', 88, mods));
+        nc.style.display = 'block'; got.push(pressMod('x', 88, mods));
+        return name + ':' + got.join('/');
+    });
+    assert.deepEqual(alone, ['ALT+X:bound/mod info/user scripts/nick characters', 'CTRL+X:bound/mod info/user scripts/nick characters',
+        'CTRL+ALT+X:bound/mod info/user scripts/nick characters'], 'each bound combination closes Mod Info, User Scripts and Nick characters, each alone in front');
+    hs.setHotkey('ESC', 'hk-closeWindow');
+    openMi();
+    const ctrlEsc =pressMod('Escape', 27, { ctrlKey: true });
+    assert.deepEqual([ctrlEsc, esc()], ['', 'mod info'], 'the Escape default: Ctrl+Esc does not close Mod Info (its old rule), Esc does');
+    hs.setHotkey('TAB', 'hk-closeWindow');
+    openMi();
+    const miBtn = mk('mi-button', 0, [], mi, 'BUTTON');
+    const tabs = [press('Tab', 9, miBtn), press('Tab', 9)];
+    assert.deepEqual(tabs, ['', 'mod info'], 'bound to Tab: Tab on a button inside the window closes nothing (the focus moves), Tab on the page closes it');
+    hs.setHotkey('ESC', 'hk-closeWindow');
+    for (const rel of ['LMexpress/modules/director.js', 'LMexpress/modules/practice.js', 'LMexpress/modules/themeworkshop.js', 'LMexpress/modules/userscripts/userscripts.js', 'LMexpress/utils/legendhelper.js', 'nicks/nicknamechars.js']) {
+        const src = rd(rel);
+        assert.ok(/closeKey\(e, true\)/.test(src) && !/closeKey\(e\)[^\n]*e\.ctrlKey \|\| e\.altKey/.test(src) && !/e\._lmEscTaken \|\| e\.ctrlKey/.test(src),
+            rel + ': the close key asked with plainEsc (the modifier rule only for the Escape default), no own modifier refusal of a bound combination');
+    }
+
     /* a hotkey map saved before the command: Escape, also before the known list and over a command that never ran on it */
     vm.runInContext('hotkeys = { W: "hk-feed" }', ctx);
     hs.addMissingDefaultHotkeys(null);
@@ -6630,7 +6677,7 @@ function verifyCloseWindowKey(): void {
     vm.runInContext('hotkeys = { ESC: "hk-feed" }', ctx);
     hs.addMissingDefaultHotkeys(Object.keys(cmds).filter((c) => c !== 'hk-closeWindow'));
     assert.ok(older && keptUnbound && hk()['ESC'] === 'hk-closeWindow', 'an older map gets Escape on Close window; one that left it unbound keeps it unbound');
-    console.log('ok #233 Close window hotkey: one window per press (User Scripts, Mod Info, Nick characters, modal-chrome), rebind, unbind, text fields, mouse button, older maps');
+    console.log('ok #233 Close window hotkey: one window per press (User Scripts, Mod Info, Nick characters, modal-chrome), rebind, unbind, text fields, mouse button, a bound ALT+X in every window (DLM-R04), Tab on a focused control, older maps');
 }
 
 /* #138: the Legend Mod 10th anniversary banner. The celebration entry point (gui-context-chat.js

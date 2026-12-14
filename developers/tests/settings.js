@@ -5551,19 +5551,49 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const afterOld = notes();
         runTimers();
         const newer = { afterOld, notes: notes(), consent: J(saved[saved.length - 1][1]), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
+        /* #232 ARCH-R04: the session, not only the credentials. A logout (agar-auth.ts: the logout generation and the
+         * account reset epoch advance, the login is cleared) and the same account and token back before the timer:
+         * nothing imported. A token refresh or status callback (master.authGeneration only): imported. A crossing
+         * between account domains (the reset epoch only) with the login kept: nothing imported */
+        const lmMain = { _lmAccountResponseEpoch: 0 };
+        uiCtx['legendmod'] = lmMain;
+        uiCtx['master'] = acctA;
+        dl();
+        answer(rXhrs[rXhrs.length - 1], 'e', 'https://a.example/e.js');
+        uiCtx['_lwLoginRetryGeneration'] = (Number(uiCtx['_lwLoginRetryGeneration']) || 0) + 1;
+        lmMain._lmAccountResponseEpoch++;
+        uiCtx['master'] = null;
+        uiCtx['master'] = acctA;
+        runTimers();
+        const relogin = { notes: notes(), consent: consent(), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
+        const acctR = { accessToken: 'tokA', context: 'facebook', authGeneration: 1 };
+        uiCtx['master'] = acctR;
+        dl();
+        answer(rXhrs[rXhrs.length - 1], 'f', 'https://a.example/f.js');
+        acctR.authGeneration++;
+        runTimers();
+        const refreshed = { notes: notes(), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
+        dl();
+        answer(rXhrs[rXhrs.length - 1], 'g', 'https://a.example/g.js');
+        lmMain._lmAccountResponseEpoch++;
+        runTimers();
+        const domainReset = { notes: notes(), consent: consent(), pending: lmS.isImportPending(), clicks: mainImpClicks - clicks0 };
         /* a local import (no download) after a logout: imported */
         uiCtx['master'] = null;
         importTa.value = J({ note: 'local' });
         lmS.importSettings({ isChecked: () => true });
         runTimers();
         const local = { notes: notes(), clicks: mainImpClicks - clicks0 };
-        const r02 = { committed, loggedOut, switched, newer, local };
-        check('#232 ARCH-R02 cloud import bound to its download: a logout, another account or a newer download after the import was scheduled imports nothing (consent cleared, transaction ended); the newer download imports with its own consent; a committed import and a local import are not touched', J(r02) === J({
+        const r02 = { committed, loggedOut, switched, newer, relogin, refreshed, domainReset, local };
+        check('#232 ARCH-R02 cloud import bound to its download: a logout, another account or a newer download after the import was scheduled imports nothing (consent cleared, transaction ended); the newer download imports with its own consent; a committed import and a local import are not touched; ARCH-R04: a logout with the same account back, or an account domain reset, imports nothing, a token refresh imports', J(r02) === J({
             committed: { scheduled: true, notes: 'a', consent: J({ Userscript1: 'https://a.example/1.js' }), clicks: 1 },
             loggedOut: { consentHeld: true, notes: 'a', consent: '{}', pending: false, clicks: 1, told: true },
             switched: { notes: 'a', consent: '{}', pending: false, clicks: 1 },
             newer: { afterOld: 'a', notes: 'a,d2', consent: J({ Userscript1: 'https://a.example/d2.js' }), pending: false, clicks: 2 },
-            local: { notes: 'a,d2,local', clicks: 3 }
+            relogin: { notes: 'a,d2', consent: '{}', pending: false, clicks: 2 },
+            refreshed: { notes: 'a,d2,f', pending: false, clicks: 3 },
+            domainReset: { notes: 'a,d2,f', consent: '{}', pending: false, clicks: 3 },
+            local: { notes: 'a,d2,f,local', clicks: 4 }
         }), J(r02));
     }
 }

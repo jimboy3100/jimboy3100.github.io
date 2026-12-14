@@ -36,9 +36,18 @@
         return code ? 'LMSettings:' + code : 'LMSettings';
     }
 
-    /** @typedef {{ user: string, auth: string }} LmCloudLogin */
+    /** @typedef {{ user: string, auth: string, session: string }} LmCloudLogin */
     /** @returns {LmCloudLogin | null} */
-    type LmCloudLogin = { user: string, auth: string };
+    type LmCloudLogin = { user: string, auth: string, session: string };
+    /* #232 ARCH-R04: the login session, from the existing account owners (agar-auth.ts): the account reset epoch
+     * (_clearAccountDomainRuntime: a logout or a crossing between account domains) and the logout generation
+     * (_lwLoginRetryGeneration: every intended logout and every unexpected one of a session). A logout ends the
+     * session's work even when the same account and token come back; a token refresh, a status or profile
+     * callback or a login click (master.authGeneration) changes neither */
+    function _lmCloudSession(): string {
+        var lm = window.legendmod;
+        return ((lm && lm._lmAccountResponseEpoch) || 0) + ':' + (window._lwLoginRetryGeneration || 0);
+    }
     function _lmCloudLogin(): LmCloudLogin | null {
         var m = window.master;
         if (!m || !m.accessToken || (m.context !== 'google' && m.context !== 'facebook')) return null;
@@ -51,13 +60,13 @@
             } catch (e) { }
         }
         if (!user) return null;
-        return { user: user, auth: m.context + ':' + m.accessToken };
+        return { user: user, auth: m.context + ':' + m.accessToken, session: _lmCloudSession() };
     }
 
     /** @param {LmCloudLogin} original */
     function cloudLoginStillCurrent(original: LmCloudLogin) {
         var current = _lmCloudLogin();
-        if (current && current.user === original.user && current.auth === original.auth) return true;
+        if (current && current.user === original.user && current.auth === original.auth && current.session === original.session) return true;
         toastr.warning(_lmxT('lmx.ex.cloudLoginChanged'));
         return false;
     }

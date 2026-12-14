@@ -1253,16 +1253,47 @@ compressedLimits('');
             close(l1, 'reset', true);
         const lReW = lRe;
         const logout = { left: live('lm-l'), l1: [callsOf['l1'] || 0, l1.removed], reopened: lReW ? [callsOf['lRe'] || 0, lReW.removed] : null };
+        /* 5. #232 ARCH-R03: an ordinary close whose callback reopens twice: the latest stays, the first is retired
+         * through its callback once */
+        let q2 = null, q3 = null;
+        const q1 = counted('q1', put(create('lm-q'), 'lm-q'), () => { q2 = counted('q2', put(create('lm-q'), 'lm-q')); q3 = counted('q3', put(create('lm-q'), 'lm-q')); });
+        const qFirst = close(q1, 'escape');
+        const q2W = q2, q3W = q3;
+        const twoReopens = { first: qFirst, connected: live('lm-q'), latestOwns: !!q3W && byId('lm-q') === q3W, q1: [callsOf['q1'] || 0, q1.removed],
+            q2: q2W ? [callsOf['q2'] || 0, q2W.removed] : null, q3: q3W ? [callsOf['q3'] || 0, q3W.removed] : null };
+        if (q3W)
+            close(q3W, 'button');
+        /* 6. a replacement whose old window's callback reopens twice: the returned window is the only one */
+        let u2 = null, u3 = null;
+        counted('u1', put(create('lm-u'), 'lm-u'), () => { u2 = counted('u2', put(create('lm-u'), 'lm-u')); u3 = counted('u3', put(create('lm-u'), 'lm-u')); });
+        const uOuter = put(create('lm-u'), 'lm-u');
+        const outerTwo = { connected: live('lm-u'), returnedOwns: byId('lm-u') === uOuter, calls: [callsOf['u1'] || 0, callsOf['u2'] || 0, callsOf['u3'] || 0],
+            retired: [u2, u3].map((w) => (w ? w.removed : -1)) };
+        /* 7. nested: the retired first reopen opens the window again from its own callback; the latest reopen stays */
+        let v3 = null, v4 = null;
+        const v1 = counted('v1', put(create('lm-v'), 'lm-v'), () => {
+            counted('v2', put(create('lm-v'), 'lm-v'), () => { v4 = counted('v4', put(create('lm-v'), 'lm-v')); });
+            v3 = counted('v3', put(create('lm-v'), 'lm-v'));
+        });
+        close(v1, 'escape');
+        const v3W = v3, v4W = v4;
+        const nestedReopen = { connected: live('lm-v'), latestOwns: !!v3W && byId('lm-v') === v3W,
+            calls: [callsOf['v1'] || 0, callsOf['v2'] || 0, callsOf['v3'] || 0, callsOf['v4'] || 0], v4Removed: v4W ? v4W.removed : -1 };
+        if (v3W)
+            close(v3W, 'button');
         const authJs = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8');
         /* only the window removed past the bound (without its callback, logged) may still hold its trap and timer */
         const stillHeld = Array.from(holding).map((w) => w.id + ':' + (w.isConnected ? 'open' : 'off'));
-        const r01 = { nested, ordinary, bounded, logout, authByIdReset: authJs.indexOf("ui.disposeModalOverlays(id, 'reset')") >= 0,
+        const r01 = { nested, ordinary, bounded, logout, twoReopens, outerTwo, nestedReopen, authByIdReset: authJs.indexOf("ui.disposeModalOverlays(id, 'reset')") >= 0,
             held: { traps, timers, doubles, stillHeld } };
-        check('#232 ARCH-R01 modal replacement is reentrant-safe: one connected window per id (the returned one after a replacement whose old callback reopens, the reopened one after an ordinary close), each retired owner disposed once (trap and timer released, no double disposal), a reopening loop bounded, the account reset by id leaves none (' + JSON.stringify(r01) + ')', JSON.stringify({ ...r01, bounded: { ...bounded, warned: bounded.warned > 0 } }) === JSON.stringify({
+        check('#232 ARCH-R01 modal replacement is reentrant-safe: one connected window per id (the returned one after a replacement whose old callback reopens, the reopened one after an ordinary close), each retired owner disposed once (trap and timer released, no double disposal), a reopening loop bounded, the account reset by id leaves none; ARCH-R03: a callback that reopens twice (ordinary close, replacement, nested) leaves one, the latest or the returned one (' + JSON.stringify(r01) + ')', JSON.stringify({ ...r01, bounded: { ...bounded, warned: bounded.warned > 0 } }) === JSON.stringify({
             nested: { connected: 1, returnedOwns: true, o1: [1, 1], inner: [1, 1] },
             ordinary: { first: true, connected: 1, reopenedOwns: true, p1: [1, 1], again: false },
             bounded: { connected: 1, returnedOwns: true, callbacks: 8, warned: true },
             logout: { left: 0, l1: [1, 1], reopened: [1, 1] },
+            twoReopens: { first: true, connected: 1, latestOwns: true, q1: [1, 1], q2: [1, 1], q3: [0, 0] },
+            outerTwo: { connected: 1, returnedOwns: true, calls: [1, 1, 1], retired: [1, 1] },
+            nestedReopen: { connected: 1, latestOwns: true, calls: [1, 1, 0, 1], v4Removed: 1 },
             authByIdReset: true,
             held: { traps: 1, timers: 1, doubles: 0, stillHeld: ['lm-pp:off'] }
         }));

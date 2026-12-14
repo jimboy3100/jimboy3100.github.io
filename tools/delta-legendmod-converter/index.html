@@ -184,6 +184,20 @@ var Converter = (function () {
   };
   for (var nk = 0; nk <= 9; nk++) { KEY_D2L['NUMPAD' + nk] = 'NUM' + nk; KEY_L2D['NUM' + nk] = 'NUMPAD' + nk; }
 
+  // The key names each mod gives a key press (after CTRL+, ALT+ or CTRL+ALT+): LegendMod's getPressedKey
+  // (hotkeys-setup.ts) and Delta's key table, as far as the other mod has the key. A name outside these (a
+  // typo, another mod's spelling such as PAGE_UP in a LegendMod export) is never pressed: not converted.
+  var SAME_KEYS = ['LEFT', 'UP', 'RIGHT', 'DOWN', 'SPACE', 'ENTER', 'TAB', 'SHIFT', 'ESC', 'DEL', 'HOME', 'END', 'PAUSE', 'TILDE', '=', 'META'];
+  for (var kc = 0; kc < 26; kc++) SAME_KEYS.push(String.fromCharCode(65 + kc));
+  for (var kd = 0; kd <= 9; kd++) SAME_KEYS.push(String(kd));
+  for (var kf = 1; kf <= 24; kf++) SAME_KEYS.push('F' + kf);
+  var LM_KEYS = {}, DELTA_KEYS = {};
+  SAME_KEYS.forEach(function (k) { LM_KEYS[k] = DELTA_KEYS[k] = true; });
+  Object.keys(KEY_L2D).forEach(function (k) { LM_KEYS[k] = true; });
+  Object.keys(KEY_D2L).forEach(function (k) { DELTA_KEYS[k] = true; });
+  // LegendMod refuses these keys in its Hotkeys window (kept by the browser; Esc is Close window's own)
+  var LM_REFUSED = /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/;
+
   // Settings: Delta key, LegendMod key, value type (b true/false, n number, s text), the LegendMod
   // range (lr) and the Delta slider range (dr) as [min, max, step], LegendMod's list of values (lchoices),
   // invert = opposite meaning, d2 = a second Delta key with the same LegendMod setting, guess = not confirmed.
@@ -491,6 +505,12 @@ var Converter = (function () {
   }
   function keyD2L(key) { var p = splitKey(key); return p.mods + (hasOwn(KEY_D2L, p.name) ? KEY_D2L[p.name] : p.name); }
   function keyL2D(key) { var p = splitKey(key); return p.mods + (hasOwn(KEY_L2D, p.name) ? KEY_L2D[p.name] : p.name); }
+  // A key name the mod gives a press: one of its keys after CTRL+, ALT+ or CTRL+ALT+, or CTRL / ALT / CTRL+ALT alone.
+  function keyOk(key, names) {
+    if (key === 'CTRL' || key === 'ALT' || key === 'CTRL+ALT') return true;
+    var p = splitKey(key);
+    return hasOwn(names, p.name);
+  }
 
   // ---------- lookups ----------
   var D_SETTING = {}, L_SETTING = {};
@@ -533,19 +553,42 @@ var Converter = (function () {
     return { name: name, reason: '' };
   }
 
-  function copyProfiles(list, rep) {
-    var out = [], extra = {};
+  // A profile of both mods: nick, clan tag and skin address as text (an empty text is a value), the colour as
+  // #rrggbb or '' (the server colour; LegendMod's profile list takes no other), the id as text. A profile with
+  // none of these usable is a damaged entry: it keeps its place (positions select profiles), as an empty
+  // profile (LegendMod fills in its defaults), and a list with no usable profile is left out.
+  var PROFILE_NEEDED = ['nick', 'clanTag', 'skinURL', 'color'];
+  function copyProfiles(list, rep, to) {
+    var fills = to === 'l' ? 'LegendMod fills in its defaults' : 'what Delta shows for it is not checked here';
+    var out = [], extra = {}, usable = 0, damaged = [];
     list.forEach(function (p, i) {
-      if (!isObj(p)) { skip(rep, 'profiles', 'profile ' + (i + 1), 'not an object, left out'); return; }
-      var q = {};
-      PROFILE_FIELDS.forEach(function (f) { if (typeof p[f] === 'string') setOwn(q, f, p[f]); });
-      Object.keys(p).forEach(function (f) { if (PROFILE_FIELDS.indexOf(f) === -1 || typeof p[f] !== 'string') extra[f] = true; });
+      var name = 'profile ' + (i + 1);
+      if (!isObj(p)) { out.push({}); damaged.push(name + ' (not an object)'); return; }
+      var q = {}, fields = 0;
+      PROFILE_FIELDS.forEach(function (f) {
+        if (!hasOwn(p, f)) return;
+        var v = p[f];
+        if (typeof v !== 'string') { skip(rep, 'profiles', name + ' ' + f, 'expected text, found ' + JSON.stringify(v)); return; }
+        if (f === 'color' && !/^(#[0-9a-fA-F]{6})?$/.test(v)) { skip(rep, 'profiles', name + ' color', JSON.stringify(v) + ' is not #rrggbb: the other mod uses its default colour'); return; }
+        setOwn(q, f, v);
+        if (f !== 'id') fields++;
+      });
+      Object.keys(p).forEach(function (f) { if (PROFILE_FIELDS.indexOf(f) === -1) extra[f] = true; });
+      if (!fields) { out.push({}); damaged.push(name + ' (no usable nick, clanTag, skinURL or color)'); return; }
+      var missing = PROFILE_NEEDED.filter(function (f) { return !hasOwn(q, f); });
+      if (missing.length) skip(rep, 'profiles', name + ' ' + missing.join(', '), 'not in the file: ' + fills);
+      usable++;
       out.push(q);
     });
-    Object.keys(extra).forEach(function (f) { skip(rep, 'profiles', f, 'profile field the other mod does not store as text'); });
-    if (out.length) conv(rep, 'profiles', out.length + ' profile(s)', false, 'they replace every profile of the other mod on import');
-    else skip(rep, 'profiles', 'ogarioPlayerProfiles', 'no profile to convert: left out, so the other mod keeps its profiles');
-    return out.length ? out : null;
+    Object.keys(extra).forEach(function (f) { skip(rep, 'profiles', f, 'profile field the other mod does not store'); });
+    if (!usable) {
+      damaged.forEach(function (d) { skip(rep, 'profiles', d, 'not a usable profile'); });
+      skip(rep, 'profiles', 'ogarioPlayerProfiles', 'no usable profile to convert: left out, so the other mod keeps its profiles');
+      return null;
+    }
+    damaged.forEach(function (d) { skip(rep, 'profiles', d, 'not a usable profile: kept as an empty profile so the others keep their places; ' + fills); });
+    conv(rep, 'profiles', out.length + ' profile(s)', false, 'they replace every profile of the other mod on import' + (damaged.length ? ' (' + damaged.length + ' of them empty, see "Not converted")' : ''));
+    return out;
   }
 
   // ---------- Delta -> LegendMod ----------
@@ -562,24 +605,29 @@ var Converter = (function () {
 
     function bind(key, action, label) {
       if (hasOwn(hotkeys, key)) {
-        if (hotkeys[key] !== action) skip(rep, 'hotkeys', label, key + ' is already used by ' + hotkeys[key] + ' in this file; LegendMod runs one command per key');
-        return;
+        if (hotkeys[key] !== action) { skip(rep, 'hotkeys', label, key + ' is already used by ' + hotkeys[key] + ' in this file; LegendMod runs one command per key'); return false; }
+        return true;
       }
       setOwn(hotkeys, key, action);
       bound++;
       conv(rep, 'hotkeys', label, false, key !== label.split(' = ').pop() ? 'LegendMod calls it ' + key : '');
+      return true;
     }
 
+    var emptyTexts = [];
     keys.forEach(function (action) {
       var b = dh[action];
       if (!isObj(b)) { skip(rep, 'hotkeys', action, 'not a Delta binding ({ m, k })'); return; }
       var m = text(b.m), k = text(b.k);
       var isComm = /^comm\d+$/.test(action);
       if (isComm) {
+        // only Delta's own command names (comm0, comm1 ... comm14): LegendMod reads no other ("comm01")
+        if (!/^comm(0|[1-9]\d*)$/.test(action)) { skip(rep, 'commands', action, 'not a Delta command name (comm0 to comm' + DELTA_MAX_COMMAND + '): not converted'); return; }
         var cn = Number(action.slice(4));
         if (cn > LM_MAX_COMMAND) { skip(rep, 'commands', action, 'LegendMod has commands 0 to ' + LM_MAX_COMMAND + ' only'); return; }
         if (typeof b.data === 'string' && b.data.trim() !== '') { setOwn(commands, action, b.data); conv(rep, 'commands', action); }
-        else if (hasOwn(b, 'data')) skip(rep, 'commands', action, 'its text is empty in Delta: LegendMod keeps its own text for ' + action);
+        else if (hasOwn(b, 'data') && typeof b.data !== 'string') skip(rep, 'commands', action, 'expected text, found ' + JSON.stringify(b.data));
+        else if (hasOwn(b, 'data')) emptyTexts.push(action);
         if (!m && !k) { if (hasHotkeys && cn <= LM_MAX_COMMAND_KEY) known.push('hk-' + action); return; }
         if (!hasHotkeys) { skip(rep, 'hotkeys', action + ' key', 'this export has no hotkeys, and LegendMod replaces its whole hotkey list on import: command keys left out'); return; }
       } else if (!m && !k) {
@@ -590,13 +638,28 @@ var Converter = (function () {
       if (action === 'hk-undefined') { skip(rep, 'hotkeys', action, 'placeholder slot in Delta'); return; }
       var target = toLmAction(action);
       if (!target.name) { skip(rep, 'hotkeys', action, target.reason); return; }
-      known.push(target.name);
-      if (k) bind(keyD2L(k), target.name, action + ' = ' + k);
+      // known (LegendMod treats it as decided, no default key): only with a key or button it really gets
+      var decided = false;
+      if (k) {
+        var lk = keyD2L(k);
+        if (!keyOk(k, DELTA_KEYS)) skip(rep, 'hotkeys', action + ' = ' + k, 'not a Delta key name this page can match to a LegendMod key: not converted');
+        else if (LM_REFUSED.test(lk) && !(lk === 'ESC' && target.name === 'hk-closeWindow')) skip(rep, 'hotkeys', action + ' = ' + k, 'LegendMod refuses ' + lk + ' in its Hotkeys window (' + (lk === 'ESC' ? 'Esc is its Close window key' : 'the browser keeps it') + ')');
+        else if (bind(lk, target.name, action + ' = ' + k)) decided = true;
+      }
       if (m) {
         var mouse = hasOwn(MOUSE_BY_D, m) ? MOUSE_BY_D[m] : null;
-        if (mouse) bind(mouse.l, target.name, action + ' = ' + m);
-        else skip(rep, 'hotkeys', action + ' = ' + m, 'unknown Delta mouse button');
+        if (!mouse) skip(rep, 'hotkeys', action + ' = ' + m, 'unknown Delta mouse button');
+        else if (bind(mouse.l, target.name, action + ' = ' + m)) decided = true;
       }
+      if (decided) known.push(target.name);
+      else skip(rep, 'hotkeys', target.name, 'nothing of ' + action + ' could be converted: not listed as decided, so LegendMod keeps its default key for it when free');
+    });
+    // an empty Delta text is not written; what LegendMod then has depends on whether other texts are in the file
+    var withTexts = Object.keys(commands).length > 0;
+    emptyTexts.forEach(function (a) {
+      skip(rep, 'commands', a, withTexts
+        ? 'its text is empty in Delta: not in the file. LegendMod\'s import replaces its stored command texts, so after a reload ' + a + ' has LegendMod\'s default text'
+        : 'its text is empty in Delta: no command text is in this file, so LegendMod keeps its own text for ' + a);
     });
     if (hasHotkeys && !bound) {
       skip(rep, 'hotkeys', 'deltaHotkeys', 'no binding could be converted: the hotkeys are left out, so LegendMod keeps its own');
@@ -631,7 +694,9 @@ var Converter = (function () {
           var ga = fit([0.01, 1, 0.01], c.a);
           setOwn(theme, 'ghostCellsColor', toHexOpaque(c));
           setOwn(theme, 'ghostCellsAlpha', ga);
-          conv(rep, 'theme', key, false, 'its transparency goes to ghostCellsAlpha = ' + ga);
+          // LegendMod keeps 0.01 to 1 in steps of 0.01: a fully transparent colour cannot stay fully transparent
+          var gaLoss = Math.round(ga * 255) !== Math.round(c.a * 255) ? ' (from ' + round3(c.a) + (c.a < 0.005 ? ': LegendMod\'s lowest is 0.01, it stays slightly visible' : ', on LegendMod\'s 0.01 step') + ')' : '';
+          conv(rep, 'theme', key, false, 'its transparency goes to ghostCellsAlpha = ' + ga + gaLoss);
           return;
         }
         if (hasOwn(D_COLOR, key)) {
@@ -663,7 +728,7 @@ var Converter = (function () {
     }
     handled.ogarioThemeSettings = true;
 
-    if (Array.isArray(src.ogarioPlayerProfiles)) profiles = copyProfiles(src.ogarioPlayerProfiles, rep);
+    if (Array.isArray(src.ogarioPlayerProfiles)) profiles = copyProfiles(src.ogarioPlayerProfiles, rep, 'l');
     else if (hasOwn(src, 'ogarioPlayerProfiles')) skip(rep, 'other', 'ogarioPlayerProfiles', 'empty: profiles are not in this export');
     handled.ogarioPlayerProfiles = true;
 
@@ -701,7 +766,7 @@ var Converter = (function () {
     var hk = isObj(src.ogarioHotkeys) ? src.ogarioHotkeys : null;
     var cmds = isObj(src.ogarioCommands) ? src.ogarioCommands : null;
     var s = isObj(src.ogarioSettings) ? src.ogarioSettings : null;
-    var slots = {}, bound = 0, eff = null, legacyOnly = false, legacyOf = {};
+    var slots = {}, bound = 0, eff = null, legacyOnly = false, legacyOf = {}, invalidFor = {}, deltaKeyOwner = {};
     handled.ogarioHotkeys = handled.ogarioCommands = handled.ogarioSettings = handled.ogarioHotkeysKnown = true;
 
     if (hk) { eff = {}; Object.keys(hk).forEach(function (k) { setOwn(eff, k, hk[k]); }); }
@@ -735,11 +800,25 @@ var Converter = (function () {
           entry.m = mouse.d;
           conv(rep, 'hotkeys', label, false, 'Delta calls it ' + mouse.d);
         } else {
+          if (!keyOk(key, LM_KEYS)) {
+            var alias = splitKey(key);
+            skip(rep, 'hotkeys', label, 'not a key name LegendMod gives a key press' + (hasOwn(KEY_D2L, alias.name) ? ' (it calls this key ' + alias.mods + KEY_D2L[alias.name] + ')' : '') + ': not converted');
+            invalidFor[t.name] = true;
+            return;
+          }
+          var dk = keyL2D(key);
+          if (hasOwn(deltaKeyOwner, dk) && deltaKeyOwner[dk] !== t.name) { skip(rep, 'hotkeys', label, 'Delta key ' + dk + ' is already used by ' + deltaKeyOwner[dk] + ' in this file; Delta runs one action per key'); invalidFor[t.name] = true; return; }
           if (entry.k) { skip(rep, 'hotkeys', label, t.name + ' already has key ' + entry.k + ', Delta takes one key per action'); return; }
-          entry.k = keyL2D(key);
+          entry.k = dk;
+          deltaKeyOwner[dk] = t.name;
           conv(rep, 'hotkeys', label, false, entry.k !== key ? 'Delta calls it ' + entry.k : '');
         }
         bound++;
+      });
+      // an action whose only LegendMod key was not converted is not written empty: that would clear Delta's key
+      Object.keys(invalidFor).forEach(function (a) {
+        var e = slots[a];
+        if (e && !e.k && !e.m && !hasOwn(e, 'data')) { delete slots[a]; skip(rep, 'hotkeys', a, 'no convertible LegendMod key: left out, so Delta keeps its own key for it'); }
       });
       if (!bound) {
         skip(rep, 'hotkeys', 'ogarioHotkeys', 'no binding could be converted: the hotkeys are left out, so Delta keeps its own');
@@ -752,16 +831,22 @@ var Converter = (function () {
     }
 
     if (cmds) {
-      for (var c = 0; c <= LM_MAX_COMMAND; c++) {
-        var ck = 'comm' + c;
-        if (!hasOwn(cmds, ck)) continue;
-        var ct = cmds[ck];
-        if (typeof ct !== 'string' || ct === PLACEHOLDER_COMMAND || ct.trim() === '') continue;
-        if (c > DELTA_MAX_COMMAND) { skip(rep, 'commands', ck, 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only'); continue; }
+      // every entry is accounted for: LegendMod's own command names only, text only; its placeholder text and an
+      // empty text are no command: no text is written for them
+      var placeholders = [], emptyCmds = [];
+      Object.keys(cmds).forEach(function (ck) {
+        var cm2 = /^comm(0|[1-9]\d*)$/.exec(ck);
+        if (!cm2 || Number(cm2[1]) > LM_MAX_COMMAND) { skip(rep, 'commands', ck, 'not a LegendMod command (comm0 to comm' + LM_MAX_COMMAND + '): not converted'); return; }
+        var c = Number(cm2[1]), ct = cmds[ck];
+        if (typeof ct !== 'string') { skip(rep, 'commands', ck, 'expected text, found ' + JSON.stringify(ct)); return; }
+        if (ct === PLACEHOLDER_COMMAND || ct.trim() === '') { if (c <= DELTA_MAX_COMMAND) (ct === PLACEHOLDER_COMMAND ? placeholders : emptyCmds).push(ck); return; }
+        if (c > DELTA_MAX_COMMAND) { skip(rep, 'commands', ck, 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only'); return; }
         if (!hasOwn(slots, ck)) setOwn(slots, ck, {});
         slots[ck].data = ct;
         conv(rep, 'commands', ck);
-      }
+      });
+      if (placeholders.length) skip(rep, 'commands', placeholders.join(', '), 'LegendMod\'s placeholder text "' + PLACEHOLDER_COMMAND + '" (no command set): no text written for it');
+      if (emptyCmds.length) skip(rep, 'commands', emptyCmds.join(', '), 'empty in LegendMod: no text written for it');
     }
 
     if (s) {
@@ -785,10 +870,22 @@ var Converter = (function () {
         if (key === 'ghostCellsColor') {
           c2 = parseColor(v);
           if (!c2) { skip(rep, 'theme', key, BAD_COLOR); return; }
-          var ga = typeof th.ghostCellsAlpha === 'number' && isFinite(th.ghostCellsAlpha) ? Math.max(0, Math.min(1, th.ghostCellsAlpha)) : c2.a;
-          c2.a = ga;
+          // ghostCellsAlpha read as LegendMod's theme takes it (a number, 0.01 to 1 in steps of 0.01); without a
+          // usable one the colour keeps its own transparency, and the report says so
+          var gaNote = '';
+          if (hasOwn(th, 'ghostCellsAlpha')) {
+            var gaRaw = th.ghostCellsAlpha;
+            var gaNum = typeof gaRaw === 'number' ? gaRaw : (typeof gaRaw === 'string' && gaRaw.trim() !== '' ? Number(gaRaw) : NaN);
+            if (!isFinite(gaNum)) {
+              skip(rep, 'theme', 'ghostCellsAlpha', 'expected a number from 0.01 to 1, found ' + JSON.stringify(gaRaw) + ': the colour keeps its own transparency');
+            } else {
+              var gaFit = fit([0.01, 1, 0.01], gaNum);
+              c2.a = gaFit;
+              gaNote = 'with ghostCellsAlpha ' + gaFit + ' as its transparency' + (gaFit !== gaRaw ? ' (' + JSON.stringify(gaRaw) + ' read as ' + gaFit + ', LegendMod takes 0.01 to 1 in steps of 0.01)' : '');
+            }
+          }
           setOwn(theme, 'ghostCellsColor', toDeltaColor(c2));
-          conv(rep, 'theme', key, false, hasOwn(th, 'ghostCellsAlpha') ? 'with ghostCellsAlpha as its transparency' : '');
+          conv(rep, 'theme', key, false, gaNote);
           return;
         }
         if (hasOwn(L_COLOR, key)) {
@@ -825,7 +922,7 @@ var Converter = (function () {
     var profiles = null;
     if (Array.isArray(src.ogarioPlayerProfiles)) {
       handled.ogarioPlayerProfiles = true;
-      profiles = copyProfiles(src.ogarioPlayerProfiles, rep);
+      profiles = copyProfiles(src.ogarioPlayerProfiles, rep, 'd');
     }
 
     Object.keys(src).forEach(function (key) {
@@ -899,7 +996,7 @@ var Converter = (function () {
     return { ok: true, from: from, to: to, output: res.output, report: res.report, text: JSON.stringify(res.output, null, pretty) };
   }
 
-  return { run: run, parseColor: parseColor, parseFont: parseFont };
+  return { run: run, parseColor: parseColor, parseFont: parseFont, lmKeyNames: Object.keys(LM_KEYS), lmRefused: LM_REFUSED.source };
 })();
 /* CORE-END */
 </script>
@@ -918,6 +1015,7 @@ var Converter = (function () {
   var reportBox = $('report'), reportBody = $('reportBody');
   var last = null;
   var readSeq = 0;   // the newest file read; an older one that finishes later is ignored
+  var copySeq = 0;   // the newest Copy press
 
   function el(tag, cls, txt) {
     var n = document.createElement(tag);
@@ -1036,11 +1134,14 @@ var Converter = (function () {
 
   function copy() {
     if (!last) return;
-    var textNow = last.text;
-    var done = function () { setStatus('Copied the converted export.', false); };
-    var failed = function () { setStatus('Copying failed: select the result and copy it by hand.', true); };
+    // the copy belongs to this result and this press: a late answer after Clear, a new conversion (also of the
+    // same text) or another press changes nothing on the page
+    var mine = last, seq = ++copySeq, textNow = last.text;
+    var current = function () { return last === mine && seq === copySeq; };
+    var done = function () { if (current()) setStatus('Copied the converted export.', false); };
+    var failed = function () { if (current()) setStatus('Copying failed: select the result and copy it by hand.', true); };
     var fallback = function () {
-      if (!last || last.text !== textNow) return;
+      if (!current()) return;
       output.select();
       var ok = false;
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }

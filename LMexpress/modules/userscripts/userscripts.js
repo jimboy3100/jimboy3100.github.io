@@ -206,10 +206,11 @@
      * first) and no other window took the press. Not while typing in a slot's editor or another field: Esc
      * there keeps its meaning (it closed nothing before). Escape without the window stack. */
     function _lmUsCloseKey(e) {
-        if (e._lmEscTaken || e.ctrlKey || e.altKey || e.metaKey)
+        if (e._lmEscTaken)
             return;
         var ws = window.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
+        /* DLM-R04: no Ctrl, Alt or Meta with the Escape default; a bound combination (ALT+X) closes it */
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey))
             return;
         var u = document.getElementById('userscripts');
         if (!u || u.style.display === 'none' || !u.getClientRects().length)
