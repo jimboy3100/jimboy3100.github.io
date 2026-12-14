@@ -396,9 +396,6 @@
                     var wasTimedOut = n.state === 'timedout';
                     n.state = ok ? 'loaded' : 'failed';
                     clearDeadline();
-                    /* #254: a typed diagnostic code (not counted offline; the feature's name is not sent) */
-                    if (!ok && typeof window.lmDiagCode === 'function')
-                        window.lmDiagCode('loader.feature-failed');
                     try {
                         if (n.el)
                             n.el.onload = n.el.onerror = null;
@@ -609,7 +606,20 @@
                         return;
                     }
                     settle(true);
-                    q.forEach(function (a) { run(a[0], a[1]); });
+                    /* #253 RC-09: the feature is there; each queued call is its own press. One that throws
+                     * is reported as that action's error (not as a failed download) and the later ones
+                     * still run, in order, once each (nothing is run again) */
+                    q.forEach(function (a) {
+                        try {
+                            run(a[0], a[1]);
+                        }
+                        catch (e) {
+                            try {
+                                console.error('[LM] ' + failKey + ': queued action "' + a[0] + '" failed:', e);
+                            }
+                            catch (e2) { }
+                        }
+                    });
                 }).catch(failed);
             }
             catch (e) {

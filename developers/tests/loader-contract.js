@@ -585,11 +585,13 @@ function verifyLazy() {
     const fn = /\n {4}function lazy\([\s\S]*?\n {4}\}\n/.exec(src);
     assert(fn, 'lazy() found');
     const errors = [];
+    const actionErrors = [];
     const ran = [];
     const loads = [];
     const ctx = {
         toastr: { error: (m) => errors.push(m) },
-        lmT: (k) => k
+        lmT: (k) => k,
+        console: { error: (m) => actionErrors.push(m), warn() { } }
     };
     ctx.window = ctx;
     const lazy = vm.runInNewContext(fn[0] + 'lazy', ctx);
@@ -634,12 +636,24 @@ function verifyLazy() {
         throws('open');
         assert.equal(attempts, 2, 'synchronous loader failure clears queue');
         assert.deepEqual(errors.slice(-2), ['x.sync', 'x.sync']);
-        const rejects = lazy(() => Promise.resolve(), () => attempts > 2, () => { throw new Error('fixture action'); }, 'x.action');
-        rejects('open');
+        /* #253 RC-09: a queued action that throws after a good load is that action's error, not a failed
+         * download: the later queued actions still run in order, prepare() settled true, no load-failed notice */
+        const actRan = [];
+        const rejects = lazy(() => Promise.resolve(), () => attempts > 2, (a) => { actRan.push(String(a)); if (a === 'first')
+            throw new Error('fixture action'); }, 'x.action');
+        rejects('first');
+        rejects('second');
+        rejects('third');
         attempts++;
-        return tick();
+        const errsBefore = errors.length;
+        const prep = rejects.prepare();
+        return tick().then(() => prep).then((ok) => {
+            assert.deepEqual(actRan, ['first', 'second', 'third'], '#253 RC-09: a throwing queued action does not drop the later ones');
+            assert.equal(ok, true, '#253 RC-09: the load is still reported ready');
+            assert.equal(errors.length, errsBefore, '#253 RC-09: a throwing action is no failed download (no load notice)');
+            assert(actionErrors.some((m) => m.indexOf('x.action') >= 0 && m.indexOf('first') >= 0), '#253 RC-09: the action error is reported as that action\'s');
+        });
     }).then(() => {
-        assert.equal(errors[errors.length - 1], 'x.action', 'throwing deferred action reports error');
         /* #80 AY7.3: a failing notice (toastr.error throws) neither throws into the caller nor runs twice through .catch */
         let toastCalls = 0;
         const tctx = {
