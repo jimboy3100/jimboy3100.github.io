@@ -99,6 +99,7 @@
     "tests/cine.ts",
     "tests/trophy-jan04.ts",
     "tests/lib/trophy-day-kit.ts",
-    "tests/converter.ts"
+    "tests/converter.ts",
+    "tests/bugintel.ts"
   ]
 }

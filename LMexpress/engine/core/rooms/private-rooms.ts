@@ -1089,22 +1089,113 @@ window._lmPurchaseFailToast =  function (what: string, reason: unknown) {
 };
 /* Last 30 uncaught errors, kept in memory only for "Copy debug info" (Settings tab). */
 window._lmRecentErrors = window._lmRecentErrors || [];
+window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped: 0 };
 (function () {
     function keep(msg: unknown) {
         var list = window._lmRecentErrors;
         list.push(new Date().toISOString().slice(11, 19) + ' ' + String(msg).slice(0, 300));
         if (list.length > 30) list.shift();
     }
+    /* the grouping must never throw out of an error handler */
+    function group(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown) {
+        try { lmNoteErrorGroup(kind, msg, file, line, stack, tag, Date.now()); } catch (e) { }
+    }
     window.addEventListener('error', function (e) {
         if (!e) return;
         var where = e.filename ? ' @' + String(e.filename).split('/').slice(3).join('/') + ':' + e.lineno : '';
-        keep((e.message || (e.target &&  ((e.target) as HTMLImageElement).src ? 'failed to load ' +  ((e.target) as HTMLImageElement).src : 'error') /* a resource error's target: the script or image that failed */) + where);
+        /* a resource error's target: the script or image that failed (the event has no message) */
+        var target = e.target && e.target !== window ?  ((e.target) as HTMLImageElement) : null;
+        keep((e.message || (target && target.src ? 'failed to load ' + target.src : 'error')) + where);
+        var err: { stack?: unknown } | null | undefined = e.error;
+        if (!e.message && target && target.tagName) group('resource', '', '', 0, '', target.tagName);
+        else group('error', e.message, e.filename, e.lineno, err && err.stack, '');
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
-        var r: { message?: string } | null | undefined = e && e.reason; /* an Error or any other value (its message: undefined) */
+        var r: { message?: string; stack?: unknown } | null | undefined = e && e.reason; /* an Error or any other value (its message: undefined) */
         keep('unhandled promise: ' + (r && (r.message || r)) );
+        group('rejection', r && typeof r === 'object' ? r.message : r, '', 0, r && typeof r === 'object' ? r.stack : '', '');
     });
 })();
+/* #254 BGI-02/03: the same errors grouped, in memory only (nothing is sent from here). One group per
+ * signature: kind, origin class, source file, the top first-party function and the message with every
+ * volatile or private part taken out (addresses, numbers, quoted values, long ids); a repeat only counts
+ * (10,000 identical errors are one group with n = 10000). At most 50 groups; the others are counted in
+ * `dropped`. Errors of other origins (extensions, user scripts, a cross-origin "Script error.") and failed
+ * resources are kept as their own classes: they are not Legend Mod faults. Line numbers change with every
+ * build: they stay in the first sample (`at`), never in the signature. */
+var LM_ERROR_GROUPS_MAX = 50;
+var LM_FIRST_PARTY_HOSTS = ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io'];
+function lmNormalizeErrorText(msg: unknown): string {
+    return String(msg == null ? '' : msg).slice(0, 300)
+        .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s'"()<>]*/gi, '<url>')
+        .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '<email>')
+        /* only the property of a TypeError ("reading 'x'", "setting 'x'") stays; any other quoted value goes */
+        .replace(/\((reading|setting) '([A-Za-z_$][\w$]{0,40})'\)/g, '($1 `$2`)')
+        .replace(/'[^']*'|"[^"]*"/g, '?')
+        .replace(/[A-Za-z0-9_-]{24,}/g, '#')
+        .replace(/\d+(\.\d+)*/g, '#')
+        .replace(/[^\x20-\x7e]/g, '?')
+        .replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+/* a script address as an origin class and a source: a first-party path (no query, safe characters only) or a fixed word */
+function lmErrorSource(file: unknown, pageHost: string): { cls: string; src: string } {
+    var f = String(file == null ? '' : file);
+    if (!f) return { cls: 'unknown', src: '-' };
+    var m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i.exec(f);
+    if (!m) return { cls: 'ext', src: /^VM\d|userscript/i.test(f) ? 'userscript' : 'other-origin' };
+    var proto = m[1] ? m[1].toLowerCase() : '', host = m[2] ? m[2].toLowerCase() : '', p = m[3] || '';
+    if (/-extension$/.test(proto)) return { cls: 'ext', src: 'extension' };
+    if (/\.user\.js$|userscript/i.test(p)) return { cls: 'ext', src: 'userscript' };
+    if (host !== pageHost.toLowerCase() && LM_FIRST_PARTY_HOSTS.indexOf(host) < 0) return { cls: 'ext', src: 'other-origin' };
+    var clean = p.replace(/^\/+/, '');
+    return /^[A-Za-z0-9._/-]{1,100}$/.test(clean) ? { cls: 'first', src: clean } : { cls: 'first', src: 'page' };
+}
+/* up to 3 first-party frames of a stack ("fn (url:line:col)" of Chrome, "fn@url:line:col" of Firefox/Safari) as "path:line fn" */
+function lmErrorFrames(stack: unknown, pageHost: string): string[] {
+    var out: string[] = [];
+    var lines = String(stack == null ? '' : stack).slice(0, 4000).split('\n');
+    for (var i = 0; i < lines.length && out.length < 3; i++) {
+        var m = /^\s*(?:at\s+)?([A-Za-z_$][\w$.<>]{0,60})?\s*[@(]?\s*([a-z][a-z0-9+.-]*:\/\/[^\s)]+?):(\d+)(?::\d+)?\)?\s*$/i.exec(lines[i] || '');
+        if (!m) continue;
+        var s = lmErrorSource(m[2], pageHost);
+        if (s.cls !== 'first') continue;
+        var fn = m[1] && m[1] !== 'at' ? m[1].replace(/[<>]/g, '') : '';
+        out.push(s.src + ':' + m[3] + (fn ? ' ' + fn : ''));
+    }
+    return out;
+}
+function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown, now: number): LmErrorGroup | null {
+    var store = window._lmErrorGroups;
+    var host = String((window.location && location.host) || '');
+    var cls: string, src: string, text: string, at: string[] = [];
+    if (kind === 'resource') {
+        cls = 'resource';
+        var t = String(tag == null ? '' : tag).toLowerCase();
+        src = /^(img|script|link|audio|video|source|iframe)$/.test(t) ? t : 'other';
+        text = 'failed to load';
+    } else {
+        text = lmNormalizeErrorText(msg) || (kind === 'rejection' ? 'rejected' : 'error');
+        at = lmErrorFrames(stack, host);
+        var s = lmErrorSource(file, host);
+        if (s.cls === 'unknown' && at.length) {
+            var top = (at[0] || '').split(':')[0] || '';
+            s = { cls: 'first', src: top };
+        }
+        /* a cross-origin script error says only "Script error." with no address */
+        if (s.cls === 'unknown' && /^Script error\.?$/.test(text)) s = { cls: 'ext', src: 'cross-origin' };
+        cls = s.cls; src = s.src;
+        if (!at.length && cls === 'first' && typeof line === 'number' && line > 0) at = [src + ':' + line];
+    }
+    var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : '';
+    var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
+    var g = store.byKey[key];
+    if (g) { g.n++; g.last = now; return g; }
+    if (store.list.length >= LM_ERROR_GROUPS_MAX) { store.dropped++; return null; }
+    g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+    store.byKey[key] = g;
+    store.list.push(g);
+    return g;
+}
 /* "Copy debug info" (Settings): the one report for a bug report. */
 function lmDebugReport(): string {
     var lines: string[] = [];
@@ -1134,6 +1225,16 @@ function lmDebugReport(): string {
         var errs = window._lmRecentErrors || [];
         lines.push('Last errors (' + errs.length + '):');
         for (var i = 0; i < errs.length; i++) lines.push('  ' + errs[i]);
+        /* the same errors grouped (#254): the 15 most frequent */
+        var eg = window._lmErrorGroups;
+        if (eg && eg.list.length) {
+            lines.push('Error groups (' + eg.list.length + (eg.dropped ? ', ' + eg.dropped + ' more errors not grouped' : '') + '):');
+            var top = eg.list.slice().sort(function (a, b) { return b.n - a.n; }).slice(0, 15);
+            for (var j = 0; j < top.length; j++) {
+                var g = top[j];
+                if (g) lines.push('  ' + g.n + 'x ' + g.cls + ' ' + g.kind + ' ' + g.src + ': ' + g.text + (g.at.length ? ' [' + g.at.join(' < ') + ']' : '') + ' (build ' + g.build + ')');
+            }
+        }
     } catch (e) { lines.push('debug info error: ' + e); }
     var text = lines.join('\n');
     /* nicks, clan tags, skin URLs, tokens and room paths out (LMexpress/modules/smalltools.js). Safe by
@@ -1178,6 +1279,12 @@ function lmDebugReportMinimal(): string {
             lines.push('Counters: ' + JSON.stringify(safe));
         }
         lines.push('Last errors: ' + num((window._lmRecentErrors || []).length) + ' (texts left out: the privacy filter was not available)');
+        var eg = window._lmErrorGroups;
+        if (eg && eg.list) {
+            var occ = 0;
+            for (var j = 0; j < eg.list.length; j++) { var g = eg.list[j]; if (g) occ += g.n; }
+            lines.push('Error groups: ' + num(eg.list.length) + ', occurrences ' + num(occ) + ', not grouped ' + num(eg.dropped));
+        }
     } catch (e) { lines.push('debug info error'); }
     return lines.join('\n');
 }

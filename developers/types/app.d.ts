@@ -43,6 +43,12 @@ type LmToastType = 'success' | 'info' | 'warning' | 'error';
 type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
 /* the group of one sender's repeated chat line (_lmChatRepeat): how often it came, when last, and the first
  * line's history entry, chat box row and popup that show the count (null: not shown or gone) */
+/* #254: one group of the same errors (rooms/private-rooms.js lmNoteErrorGroup). kind: error | rejection |
+ * resource; cls: first (a Legend Mod file) | ext (extension, user script, other origin) | resource | unknown;
+ * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
+ * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number }
+interface LmErrorGroups { byKey: Record<string, LmErrorGroup>; list: LmErrorGroup[]; dropped: number }
 interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row: Element | null; toast: Element | null }
 /* a chat user id: the relay's numeric player id, a game-server chat id (serverChatUserId), or the
  * text id of another source (modules/agartool.js: 'at:' + its id; a mute button's data-user-id) */
@@ -1519,6 +1525,8 @@ interface Window {
     _lmPurchaseFailToast: (what: string, reason: unknown) => void;
     _lmTrimChatToasts: () => void;
     _lmRecentErrors: string[];
+    /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
+    _lmErrorGroups: LmErrorGroups;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;
     _lmSplitDelay: (n?: number) => number;

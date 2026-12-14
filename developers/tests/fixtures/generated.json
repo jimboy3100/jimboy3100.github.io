@@ -185,7 +185,8 @@
         "--check"
       ],
       "fix": "run: node developers/tools/build-core-bundle.js after node developers/tools/build-typescript.js --write (the play.html core bundle follows the core modules; terser from developers/package.json: cd developers && npm ci)"
-    },    {
+    },
+    {
       "id": "settings-types",
       "outputs": [
         "developers/types/settings.generated.d.ts"
@@ -1630,7 +1631,8 @@
         "developers/tests/lib/run-report.js",
         "developers/tests/trophy-jan04.js",
         "developers/tests/lib/trophy-day-kit.js",
-        "developers/tests/converter.js"
+        "developers/tests/converter.js",
+        "developers/tests/bugintel.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1714,7 +1716,8 @@
         "developers/tests/lib/run-report.ts",
         "developers/tests/trophy-jan04.ts",
         "developers/tests/lib/trophy-day-kit.ts",
-        "developers/tests/converter.ts"
+        "developers/tests/converter.ts",
+        "developers/tests/bugintel.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
