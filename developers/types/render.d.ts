@@ -1346,7 +1346,9 @@ interface LmPixiExtrasState {
  * RGBA8 estimate, not measured GPU memory) */
 interface LmTexMemEstimate {
     labelAtlas: number; labels: number; skins: number; slots: number;
-    fx: number; virusShadows: number; renderTargets: number; total: number;
+    fx: number; virusShadows: number; renderTargets: number;
+    /* #253 A4-R04: the canvas bridges (#canvas, the extra 2D canvases, overlay, its fade, teams pie), each source once */
+    bridges: number; total: number;
 }
 interface LmPixiInitState extends LmPixiState {
     renderer: LmPixiInitRenderer | null;

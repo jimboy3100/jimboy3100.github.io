@@ -8910,6 +8910,23 @@ function gpuPassChecks(check) {
         const abRet = call('_lmAbortCellBatch', abC);
         check('#253 ROOT-RENDER-02: an aborted cell batch drops the jelly count\'s candidates (the reused arrays emptied) as well as the accepted-body list', abRet === -1 && R['_lmJCandC'] === abJc && abJc.length === 0 && R['_lmJCandI'] === abJi && abJi.length === 0 && call('_lmGpuListFor', counted) === null && abC.every((c) => !c._webglRendered), JSON.stringify({ abRet, c: abJc.length, i: abJi.length }));
     }
+    /* #253 A4-R04: the texture estimate counts the canvas bridges the renderer owns (#canvas's, an extra
+     * 2D canvas, the overlay, its fade, the pie), a source two bridges share once, a freed bridge not at
+     * all; it used to leave them out (two 3840 x 2160 bridges: total 0 instead of 63.28 MiB) */
+    {
+        const big = () => ({ pixelWidth: 3840, pixelHeight: 2160, destroyed: false });
+        const main = big(), extra = big(), pie = { pixelWidth: 100, pixelHeight: 50, destroyed: false };
+        const keep = {};
+        for (const k of ['_lmTextAtlas', 'glTextCache', '_lmMassTex', '_lmSkinSrc']) {
+            keep[k] = R[k];
+            R[k] = null;
+        }
+        R['_lmPixi'] = { renderer: {}, bridge: { src: main }, extras: new Map([[{}, { src: extra }]]), overlay: { src: main }, ovFade: { src: null }, pie: { src: pie } };
+        const est = call('_lmPixiTexMemEstimate');
+        Object.assign(R, keep);
+        const want = 2 * 3840 * 2160 * 4 + 100 * 50 * 4;
+        check('#253 A4-R04: the texture estimate counts the owned canvas bridges, a shared source once (' + (est ? est['bridges'] : 'null') + ' of ' + want + ' bytes)', !!est && est['bridges'] === want && est['total'] === want, JSON.stringify(est));
+    }
     Object.assign(R, { _lmPixi: {}, ctx: {} });
     /* the Canvas2D cell pass: the cells left out of the batch and not off screen, in order; the ones the
      * packer found off screen are not asked again */

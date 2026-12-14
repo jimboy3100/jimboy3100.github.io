@@ -987,7 +987,7 @@
             var rt = function (t) {
                 return t && typeof t === 'object' && 'source' in t ? src(t.source) : 0;
             };
-            var est = { labelAtlas: 0, labels: 0, skins: 0, slots: 0, fx: 0, virusShadows: 0, renderTargets: 0, total: 0 };
+            var est = { labelAtlas: 0, labels: 0, skins: 0, slots: 0, fx: 0, virusShadows: 0, renderTargets: 0, bridges: 0, total: 0 };
             /* the label atlas pages (render-pixi-label-atlas.js), its staging texture, and the labels
              * with a texture of their own (no atlas slot) */
             var a = this._lmTextAtlas;
@@ -1034,7 +1034,24 @@
             var gm = P.ghostMask;
             if (gm)
                 est.renderTargets += rt(gm.maskRT) + rt(gm.hRT);
-            est.total = est.labelAtlas + est.labels + est.skins + est.slots + est.fx + est.virusShadows + est.renderTargets;
+            /* #253 A4-R04: the canvas bridges the renderer owns (_lmPixiBridge: #canvas's, the other 2D
+             * canvases shown in the stage, the overlay, its fade and the teams pie), each source once
+             * (a source two of them share is not counted twice); a freed bridge holds none */
+            var seen = [];
+            var bridge = function (B) {
+                var s = B && B.src;
+                if (!s || seen.indexOf(s) !== -1)
+                    return;
+                seen.push(s);
+                est.bridges += src(s);
+            };
+            bridge(P.bridge);
+            if (P.extras)
+                P.extras.forEach(bridge);
+            bridge(P.overlay);
+            bridge(P.ovFade);
+            bridge(P.pie);
+            est.total = est.labelAtlas + est.labels + est.skins + est.slots + est.fx + est.virusShadows + est.renderTargets + est.bridges;
             return est;
         },
         /* PixiJS cannot run on this backend: it is let go and the Canvas2D painters draw on #canvas,

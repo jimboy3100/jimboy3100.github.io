@@ -982,7 +982,7 @@
                 v['cumulative.tileQueued'] = Q ? Q.n : null;
                 var px = dr ? dr._lmPixi : null, est: LmTexMemEstimate | null = null;
                 try { est = dr && typeof dr._lmPixiTexMemEstimate === 'function' ? dr._lmPixiTexMemEstimate() : null; } catch (e) { est = null; }
-                var ek: (keyof LmTexMemEstimate)[] = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'total'];
+                var ek: (keyof LmTexMemEstimate)[] = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'bridges', 'total'];
                 for (var j = 0; j < ek.length; j++) v['tex.' + ek[j] + 'Bytes'] = est ? +est[ek[j]] || 0 : null;
                 v['cache.glText'] = dr && dr.glTextCache ? dr.glTextCache.size : null;
                 v['cache.massTex'] = dr && dr._lmMassTex ? dr._lmMassTex.size : null;

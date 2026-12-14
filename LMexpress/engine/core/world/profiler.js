@@ -1365,7 +1365,7 @@
                 catch (e) {
                     est = null;
                 }
-                var ek = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'total'];
+                var ek = ['labelAtlas', 'labels', 'skins', 'slots', 'fx', 'virusShadows', 'renderTargets', 'bridges', 'total'];
                 for (var j = 0; j < ek.length; j++)
                     v['tex.' + ek[j] + 'Bytes'] = est ? +est[ek[j]] || 0 : null;
                 v['cache.glText'] = dr && dr.glTextCache ? dr.glTextCache.size : null;
