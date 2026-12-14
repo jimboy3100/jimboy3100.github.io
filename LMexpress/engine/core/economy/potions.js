@@ -512,7 +512,11 @@
              * logout and the same login again). No skip token is used while no account is confirmed.
              * #236 review 7707536142 ECO-R12: each account keeps its own tries (A -> B -> A does not try A's
              * unchanged brew again), bounded: the last 8 accounts, and a try is dropped once its brew is over
-             * (a brew that ended a minute ago can no longer match a listed brewing slot). */
+             * (a brew that ended a minute ago can no longer match a listed brewing slot).
+             * #236 review 7711084186 ECO-R13: a record that still holds a try of an unfinished brew is never
+             * dropped to make room: only records with no try left go (above). With 8 accounts that all hold
+             * one, a ninth account uses no skip token until one of those brews is over (opening a full potion
+             * row and the manual controls stay as they are). */
             var who = window.agarioUID ? 'a:' + window.agarioUID : window.expandingLandUID ? 'e:' + window.expandingLandUID : '';
             if (!who)
                 skip = false;
@@ -529,9 +533,10 @@
                     marks.splice(mi, 1);
             }
             if (who) {
-                marks.unshift({ who: who, tried: tried });
-                if (marks.length > 8)
-                    marks.length = 8;
+                if (marks.length < 8 || Object.keys(tried).length)
+                    marks.unshift({ who: who, tried: tried });
+                else
+                    skip = false;
             }
             if (!open && !skip)
                 return;

@@ -82,6 +82,14 @@
             var bound = this._lmPendBound();
             /* a token that still comes for this popup is not sent (MultiTokenReady): it plays as guest */
             this._lmPendGen = -1;
+            /* #240 review PACC-R15: the profile this unit plays was given Guest or an account while the
+             * Automatic popup waited: that choice decides this socket's login (mb-login.js lmMbPaccLogin),
+             * never the old request's guest spawn */
+            if (guest && bound && typeof lmMbPaccBound === 'function' && lmMbPaccBound(this)) {
+                this._lmUnitSync('login end');
+                this.getTheOppositeSocialToken();
+                return true;
+            }
             var hold = !!(guest && bound && timedOut && this._lmGuestHolds());
             if (hold)
                 this._lmHoldGuest = true;

@@ -75,6 +75,10 @@ function MultiTokenReady(spector: Spect | null | undefined, fromLogin?: boolean)
     if (fromLogin && !spector._lmPendBound()) return;
     /* the popup answered for this socket: its 60 s wait has nothing left to release */
     if (fromLogin && spector._multiPendingTimer) { clearTimeout(spector._multiPendingTimer); spector._multiPendingTimer = null; }
+    /* #240 review PACC-R15: the popup was an Automatic request; the profile this unit plays was given Guest or
+     * an account meanwhile: that choice decides this socket's login now (lmMbPaccLogin), not the popup's
+     * account (kept in the bank only) */
+    if (lmMbPaccRedecide(spector)) return;
     /*
      * The multibox player must log in with the OTHER provider's account.
      * Sending the main account's token logs the main connection out
@@ -95,12 +99,16 @@ function MultiTokenReady(spector: Spect | null | undefined, fromLogin?: boolean)
         spector.getTheOppositeSocialToken();
         return;
     }
+    /* #240 review PACC-R14: the account is recorded as this unit's only once its token really went out
+     * (sendAccessToken: accessTokenSent), never before the send */
     if (master.context === "facebook" && master.accessTokenGPlus) {
-        lmMbAccAttach(spector, master.accessTokenGPlus);
-        spector.sendGplusToken(master.accessTokenGPlus)
+        var gTok = master.accessTokenGPlus;
+        spector.sendGplusToken(gTok);
+        if (spector.accessTokenSent) lmMbAccAttach(spector, gTok);
     } else if (master.context === "google" && master.accessTokenFB) {
-        lmMbAccAttach(spector, master.accessTokenFB);
-        spector.sendFbToken(master.accessTokenFB)
+        var fTok = master.accessTokenFB;
+        spector.sendFbToken(fTok);
+        if (spector.accessTokenSent) lmMbAccAttach(spector, fTok);
     }
 }
 
@@ -327,8 +335,16 @@ function lmMbAccRemove(id: string) {
 }
 /** @param {LmMbAccount} a @param {Spect} unit */
 /* a plays on unit now: who used it last and when (shown in the list) */
+/* #240 review PACC-R13: a socket sends one token, so the account it sent is the unit's only one: another
+ * account still reserved by this unit (an older login, a reservation of before) is released here, and the
+ * unit keeps the id of the account sent on this connection (_lmAccId, _lmAccIdGen): the badge and the
+ * Profiles tab name that account, never an older association */
 function lmMbAccUsedBy(a: LmMbAccount, unit: Spect) {
+    var list = lmMbAccList();
+    for (var i = 0; i < list.length; i++) if (list[i] !== a && list[i].unit === unit) list[i].unit = null;
     a.unit = unit;
+    unit._lmAccId = a.id;
+    unit._lmAccIdGen = unit.connectionGeneration;
     a.used = Date.now();
     var n = unit.slotId || unit.number;
     if (n) a.by = 'P' + n;
@@ -355,7 +371,9 @@ function lmMbAccRefused(unit: Spect, token: string) {
 function lmMbTokenUsable(unit: Spect, token: string, at: number | undefined): boolean {
     var a = lmMbAccByToken(token);
     if (!a) return Date.now() - (at || 0) < LM_MB_ACC_OLD_AGE;
-    return lmMbAccValid(a, Date.now()) && !lmMbAccUser(a, unit);
+    /* #240 review PACC-R14: the same eligibility as the bank's own pick (lmMbAccPick): an account given to
+     * another profile is that profile's only, also as a cached token */
+    return lmMbAccValid(a, Date.now()) && !lmMbAccUser(a, unit) && lmMbPaccFreeFor(unit, a);
 }
 
 /** @param {Spect} unit @returns {LmMbAccount | null} the saved account unit logs in with, null: none */
@@ -404,7 +422,14 @@ function lmMbAccLogin(unit: Spect): boolean {
         unit._lmAccGen = -1;
         /* a reconnect, a removal, a login or a spawn of this socket since: nothing to do here */
         if (unit.closedByUser || unit.connectionGeneration !== gen || unit.accessTokenSent || unit._lmSpawnGen === gen || !lmMbAccLive(unit)) return;
-        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit) && lmMbAccSend(unit, acc)) return;
+        /* #240 review PACC-R15: the profile was given Guest or an account while this Automatic refresh ran:
+         * that choice decides now; this account is not sent and its reservation goes */
+        if (lmMbPaccBound(unit)) {
+            if (acc.unit === unit) acc.unit = null;
+            unit.getTheOppositeSocialToken();
+            return;
+        }
+        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit) && lmMbPaccFreeFor(unit, acc) && lmMbAccSend(unit, acc)) return;
         if (acc.unit === unit) {
             acc.unit = null;
             /* said, not silent: the unit goes on without its saved account (the old flow below, often
@@ -578,7 +603,8 @@ function lmMbLoginAsk(unit: Spect): boolean {
         if (window.MultiPending !== unit || unit._lmPendId !== id || !unit._lmPendBound()) return;
         if (lmMbLoginReady(prov)) { lmMbLoginOpen(unit, prov); return; }
         if (--left > 0) { setTimeout(step, LM_MB_LOGIN_READY_STEP); return; }
-        if (unit._lmLoginEnd(true)) lmMbLoginGuestNotice(unit, prov);
+        /* PACC-R15: a profile given Guest or an account meanwhile decides in _lmLoginEnd: no guest notice */
+        if (unit._lmLoginEnd(true) && !lmMbPaccBound(unit)) lmMbLoginGuestNotice(unit, prov);
     };
     setTimeout(step, LM_MB_LOGIN_READY_STEP);
     return true;
@@ -655,13 +681,16 @@ function lmMbAccClick(unit: Spect, id: number, provider?: 'google' | 'facebook')
 function lmMbAccClickDone(unit: Spect) {
     unit._lmAccClick = 0;
     if (unit._multiPendingTimer) { clearTimeout(unit._multiPendingTimer); unit._multiPendingTimer = null; }
+    /* #240 review PACC-R15: a choice made on the profile's badge meanwhile decides (lmMbPaccLogin) */
+    if (lmMbPaccRedecide(unit)) return;
     if (typeof master !== 'undefined' && master && master.context === 'google') {
         lmMbAccToast('warning', lmT('game2.mbAcc.taken', ['P1']));
         unit._lmSpawn('hello');
         return;
     }
     var a = lmMbAccByToken(master.accessTokenGPlus), user = lmMbAccUser(a, unit);
-    if (a && !user && lmMbAccValid(a, Date.now())) {
+    /* PACC-R14: an account given to another profile is that profile's only (lmMbPaccFreeFor, as lmMbAccPick) */
+    if (a && !user && lmMbAccValid(a, Date.now()) && lmMbPaccFreeFor(unit, a)) {
         /* reserved for unit before its token goes out (no other unit picks it meanwhile) */
         var prevUnit = a.unit || null;
         a.unit = unit;
@@ -722,12 +751,20 @@ function lmMbAccNext() {
     lmMbAccRefreshRun(a);
 }
 /** @param {LmMbAccount} a */
+/* Owner report 2026-12-15 ("sign in needed? it should auto sign in"): Google's silent sign-in answers at once
+ * with no token, without asking Google, while it cannot ask yet (its library still loading at page start,
+ * another refresh such as P1's own in progress, the player's own Google click waiting): notAsked. That is no
+ * failed refresh: the run asks again each second within its own 20 s bound (no request is made meanwhile)
+ * and, never having asked, sets no 10 min retry wait (failAt) at its end, so a bound account restored at page
+ * start signs in on its own once Google is ready. A refusal by Google itself (its cool-down, a click needed)
+ * stays a failed refresh: the badge says how to sign in again (one click on it). */
 function lmMbAccRefreshRun(a: LmMbAccount) {
-    var settled = false, timer = 0, rev = a.rev || 0;
+    var settled = false, timer = 0, retry = 0, rev = a.rev || 0, notAsked = false;
     var end = function (token: string | null, userID?: string, expiresIn?: number) {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        clearTimeout(retry);
         /* a newer login of this account saved its token meanwhile (lmMbAccSave: rev): this older
          * answer is not saved over it; the waiters get the account as it is now, and this is no
          * failed refresh (#146 LM-ACC-02) */
@@ -735,7 +772,7 @@ function lmMbAccRefreshRun(a: LmMbAccount) {
         /* only a token of this very account (One Tap or Facebook may answer with another one) */
         var ok = superseded ? lmMbAccById(a.id) === a && lmMbAccValid(a, Date.now())
             : !!token && lmMbAccById(a.id) === a && lmMbAccIdOf(a.provider, token, userID) === a.id && !!lmMbAccSave(a.provider, token, userID, expiresIn);
-        if (!ok && !superseded) a.failAt = Date.now();
+        if (!ok && !superseded && !notAsked) a.failAt = Date.now();
         a.busy = false;
         var w = a.waiters || [];
         a.waiters = [];
@@ -744,9 +781,27 @@ function lmMbAccRefreshRun(a: LmMbAccount) {
         lmMbAccNext();
     };
     timer = setTimeout(function () { end(null); }, 20000);
+    var askGoogle = function () {
+        retry = 0;
+        notAsked = false;
+        if (settled) return;
+        try {
+            if (lmMbAccById(a.id) !== a || typeof window._lmGisRefresh !== 'function') { end(null); return; }
+            window._lmGisRefresh(function (t: string | null, waitMore?: boolean) {
+                if (!t && waitMore === true && !settled) {
+                    notAsked = true;
+                    if (!retry) retry = setTimeout(askGoogle, 1000) as unknown as number;
+                    return;
+                }
+                end(t);
+            }, a.email, true);
+        } catch (e) {
+            end(null);
+        }
+    };
     try {
         if (lmMbAccById(a.id) !== a) end(null);
-        else if (a.provider === 'google' && a.email && typeof window._lmGisRefresh === 'function') window._lmGisRefresh(function (t: string | null) { end(t); }, a.email, true);
+        else if (a.provider === 'google' && a.email && typeof window._lmGisRefresh === 'function') askGoogle();
         else if (a.provider === 'facebook' && window.FB && typeof window.FB.getLoginStatus === 'function') {
             window.FB.getLoginStatus(function (res) {
                 var ar = res && res.status === 'connected' ? res.authResponse : null;
@@ -764,6 +819,19 @@ function lmMbAccDue() {
     for (var i = 0; i < list.length; i++) {
         var a = list[i];
         if (a.unit && lmMbAccLive(a.unit) && !a.busy && a.exp - now < LM_MB_ACC_SOON && lmMbAccCanRefresh(a)) lmMbAccRefresh(a, function () { });
+    }
+    /* owner report 2026-12-15: a player held because its profile's account could not be signed in silently
+     * (lmMbPaccHold 'reauth') tries again on its own once that account may be refreshed again (its 10 min wait
+     * over, Google or Facebook ready): the same check (5 min, a return to the tab, back online), one decision
+     * per held player and account (lmMbPaccResume); a held player whose account is still waiting stays held */
+    if (typeof lmMbPlayers === 'undefined' || !lmMbPlayers) return;
+    var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+    for (var sl = 2; sl <= max; sl++) {
+        var u = lmMbPlayers.get(sl) as Spect | null;
+        var key = u && !u.closedByUser && u.connectionGeneration && u._lmPaccHold === u.connectionGeneration ? String(u._lmPaccHoldWhy || '') : '';
+        if (key.indexOf('reauth:') !== 0) continue;
+        var held = lmMbAccById(key.slice(7));
+        if (held && !held.busy && (lmMbAccValid(held, now) || lmMbAccCanRefresh(held))) lmMbPaccResume(-1, held.id);
     }
 }
 function lmMbAccWatch() {
@@ -1139,6 +1207,24 @@ function lmMbPaccIdxOf(unit: Spect): number {
 function lmMbPaccFreeFor(unit: Spect, a: LmMbAccount): boolean {
     return !lmMbPaccRefs(a.id, lmMbPaccIdxOf(unit));
 }
+/** @param {Spect} unit @returns {boolean} the profile unit plays is given Guest or an account (not Automatic) */
+function lmMbPaccBound(unit: Spect): boolean {
+    var idx = lmMbPaccIdxOf(unit);
+    return idx >= 0 && !!lmMbPaccGet(idx);
+}
+/** @param {Spect} unit @returns {boolean} true: an Automatic login request that completes now (a popup's
+ * answer, a click's sign-in) is obsolete, and the profile's own choice decided this socket's login instead */
+/* #240 review PACC-R15: the profile was given Guest or an account while the request waited. The request's
+ * account is not sent (it stays in the bank); this socket (same connection, not logged in, never spawned)
+ * decides again with that choice (getTheOppositeSocialToken -> lmMbPaccLogin): Guest plays as one, an account
+ * is sent, refreshed or held. A socket that already logged in or spawned keeps its life (the choice is taken
+ * at its next login, as the badge says). */
+function lmMbPaccRedecide(unit: Spect): boolean {
+    if (!lmMbPaccBound(unit)) return false;
+    if (unit.closedByUser || unit.accessTokenSent || unit._lmSpawnGen === unit.connectionGeneration) return true;
+    unit.getTheOppositeSocialToken();
+    return true;
+}
 /** @param {Spect} unit @param {string} reason game2.pacc.why.* @param {LmMbAccount | null} a */
 function lmMbPaccTold(unit: Spect, reason: string, a: LmMbAccount | null) {
     var who = 'P' + (unit.slotId || unit.number);
@@ -1192,6 +1278,16 @@ function lmMbPaccStateText(state: LmMbProfAccView['state']): string {
     }
 }
 window.lmMbPaccStateText = lmMbPaccStateText;
+/** @param {LmMbProfAccView} v @returns {boolean} the account the profile names was not signed in on its own and
+ * waits for the user (owner report 2026-12-15): its silent sign-in was refused by the provider or waits out its
+ * 10 min retry, the player held for it or not playing. One click on the badge starts that account's own sign-in
+ * (lmMbAccAdd with it as the wanted account: another account's answer is said as such); the badge's words say
+ * so. Agar.io only (the saved accounts sign in there; Expanding Land: the main menu's login). */
+function lmMbPaccNeedsClick(v: LmMbProfAccView): boolean {
+    var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
+    if (gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland')) return false;
+    return v.policy === 'acc' && !!v.wantProvider && !!v.wantId && (v.state === 'reauth' || (v.state === 'held' && v.held === 'reauth'));
+}
 /** @param {Spect} unit @returns {boolean} true: the login of this socket is decided here (a guest, or the
  * profile's own account sent or refreshing); false: the profile is Automatic (the steps of before) */
 /* Step 0 of a unit socket's login (spect.js getTheOppositeSocialToken, before lmMbAccLogin). Guest: no
@@ -1209,6 +1305,11 @@ function lmMbPaccLogin(unit: Spect, refused?: boolean): boolean {
     if (!b || !unit.integrity) return false;
     var gen = unit.connectionGeneration;
     if (unit._lmPaccGen === gen || unit._lmPaccHold === gen) return true;
+    /* #240 review PACC-R13: a new connection of this unit: an account it held before that the profile no
+     * longer names (A -> B, account -> Guest) is released here (free for another player; this unit's earlier
+     * connection is over), never another player's */
+    var all = lmMbAccList();
+    for (var ri = 0; ri < all.length; ri++) if (all[ri].unit === unit && (b.k === 'guest' || all[ri].id !== b.id)) all[ri].unit = null;
     if (b.k === 'guest') { unit._lmSpawn('hello'); lmMbPaccRefresh(); return true; }
     var a = lmMbAccById(b.id), now = Date.now();
     var why = !a ? 'missing' : lmMbAccUser(a, unit) ? 'inUse' : refused || (!lmMbAccValid(a, now) && !lmMbAccCanRefresh(a)) ? 'reauth' : '';
@@ -1241,7 +1342,7 @@ function lmMbPaccLogin(unit: Spect, refused?: boolean): boolean {
 /** @param {LmMbAccount | null} a @param {string} provider @returns {string} a's name for the badge and its
  * menu: never the e-mail or an id; under Streamer Mode only the provider */
 function lmMbPaccName(a: LmMbAccount | null, provider: string): string {
-    var label = provider === 'facebook' ? 'Facebook' : 'Google';
+    var label = provider === 'facebook' ? 'Facebook' : provider === 'discord' ? 'Discord' : 'Google';
     var ui = window.LM && window.LM.ui, st = ui && ui.streamer;
     var hide = !!(st && typeof st.isActive === 'function' && st.isActive());
     return a && a.name && !hide ? a.name : lmT('game2.mbAcc.unnamed', [label]);
@@ -1272,19 +1373,28 @@ function lmMbPaccView(idx: number): LmMbProfAccView {
         /* P1: the main login (master), confirmed by the game server on the main socket */
         var ctx = typeof master !== 'undefined' && master ? master.context : '';
         var lm = window.legendmod;
+        var open = !!lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen();
+        /* #240 review PACC-R17: on Expanding Land P1's login is its own (agar-auth.js window._lwAuth: Google,
+         * Discord or Facebook, confirmed by that server: logged_in); shown as it is there, never as agar.io's.
+         * An attempt still running is connecting, none a guest */
+        if (lm && (lm.serverType === 'expandingland' || lm.isLegendWorld === true)) {
+            var la = window._lwAuth, lp = la ? String(la.provider || '') : '';
+            v.provider = lp === 'google' || lp === 'facebook' || lp === 'discord' ? lp : '';
+            var lst = la ? String(la.state || '') : '';
+            v.state = !v.provider ? 'guest' : lst === 'logged_in' && open ? 'signedIn' : lst === 'waiting_oauth' || lst === 'processing_oauth' || lst === 'waiting_server' ? 'connecting' : 'inactive';
+            return v;
+        }
         v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';
-        v.state = !v.provider ? 'guest' : lm && lm.serverType === 'agario' && lm.loginConfirmed === true && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'signedIn' : 'inactive';
+        v.state = !v.provider ? 'guest' : lm && lm.serverType === 'agario' && lm.loginConfirmed === true && open ? 'signedIn' : 'inactive';
         return v;
     }
     if (v.slot >= 2) {
         var unit = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(v.slot) : null;
         var u = unit as Spect | null;
         v.unit = u;
-        var actual: LmMbAccount | null = null;
-        if (u && u.accessTokenSent) {
-            var list = lmMbAccList();
-            for (var i = 0; i < list.length; i++) if (list[i].unit === u) { actual = list[i]; break; }
-        }
+        /* #240 review PACC-R13: the account this connection really sent (lmMbAccUsedBy: _lmAccId on this
+         * connection), never the first bank entry that still names the unit */
+        var actual: LmMbAccount | null = u && u.accessTokenSent && u._lmAccId && u._lmAccIdGen === u.connectionGeneration ? lmMbAccById(u._lmAccId) : null;
         if (actual) { v.acc = actual; v.provider = actual.provider; }
         var ready = !!u && typeof u._lmAccountReady === 'function' && u._lmAccountReady();
         var held = !!u && !!u.connectionGeneration && u._lmPaccHold === u.connectionGeneration;

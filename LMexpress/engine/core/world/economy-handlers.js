@@ -284,12 +284,19 @@
              * answers in order and only one request of a kind (of the three timed events: one of them) is
              * ever out, so an answer belongs to the one that is out: an unanswered one (timed out, ECO-R01)
              * first, with its own slot and product, marked late; with none out it settles nothing (the
-             * account's state above still takes what it says). */
-            var settle = function (s, op, ok, code) {
+             * account's state above still takes what it says).
+             * #236 review 7711084186 ECO-R14: an answer that names its product (pid: a boost's userBoostItem)
+             * settles only the request of that very product (one of a kind is out at a time); an
+             * answer naming another product (a duplicate of an earlier answer) settles and confirms nothing,
+             * while the account's state above still takes it. A product is not a transaction id: an answer
+             * with no product, or of the same product, keeps the order rule above. */
+            var settle = function (s, op, ok, code, pid) {
                 var p = s.unanswered[op] || null, late = !!p;
                 if (!p)
                     p = s.pending[op] || null;
                 if (!p)
+                    return;
+                if (pid && p.productId !== pid)
                     return;
                 if (late)
                     delete s.unanswered[op];
@@ -442,7 +449,7 @@
                 }
                 case 113:
                     fld = ans['activateBoostResponseField'];
-                    settle(s, 'boost', !!(fld && fld.userBoostItem && fld.userBoostItem.productId && Number(fld.userBoostItem.expiresInSeconds) > 0), 0);
+                    settle(s, 'boost', !!(fld && fld.userBoostItem && fld.userBoostItem.productId && Number(fld.userBoostItem.expiresInSeconds) > 0), 0, fld && fld.userBoostItem && fld.userBoostItem.productId ? String(fld.userBoostItem.productId) : '');
                     break;
                 case 115:
                     fld = ans['activateQuestResponseField'];

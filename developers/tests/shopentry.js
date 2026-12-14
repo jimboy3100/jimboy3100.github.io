@@ -3368,15 +3368,51 @@ async function runRest() {
             marks.push({ who: 'a:old', tried: { 2: now - 120000 } });
             run();
             const expired = !marks.some((m) => m.who === 'a:old');
+            let cTried = 0;
             for (let k = 0; k < 10; k++) {
                 actx['agarioUID'] = 'C' + k;
-                run();
+                if (run() === '2')
+                    cTried++;
             }
             const bounded = marks.length;
-            return { first, dup, loggedOut, sameAgain, other, otherDup, backA, backB, newBrew, newDup, aNewBrew, aNewDup, expired, bounded };
+            /* #236 review 7711084186 ECO-R13: capacity exhausted by unfinished brews: no record holding one is
+             * dropped, so every earlier account (A, B, the first Cs) tries its unchanged brew no more; the accounts
+             * past the bound use no token meanwhile (and no record of theirs is added); a full row still opens;
+             * empty-account churn (no try) takes no place; once a held brew is over, its place frees and the
+             * next account tries its brew once */
+            const heldWho = marks.map((m) => m.who).join();
+            let returnsTried = '';
+            for (const u of ['A', 'B', 'C0', 'C5']) {
+                actx['agarioUID'] = u;
+                returnsTried += run();
+            }
+            actx['agarioUID'] = 'C9';
+            const overflowAgain = run();
+            const overflowHeld = marks.some((m) => m.who === 'a:C9');
+            lm['user']['potionsStatus'] = full;
+            const sv = actx['defaultmapsettings'];
+            sv['autoOpenFullPotions'] = true;
+            const fullOpens = run();
+            sv['autoOpenFullPotions'] = false;
+            lm['user']['potionsStatus'] = { potion1: { slot: 1, status: 1, readyAt: now } };
+            for (let k = 0; k < 5; k++) {
+                actx['agarioUID'] = 'E' + k;
+                run();
+            }
+            const churnKept = marks.length === 8 && marks.map((m) => m.who).sort().join() === heldWho.split(',').sort().join();
+            lm['user']['potionsStatus'] = Object.assign({}, two, { potion2: { slot: 2, status: 2, readyAt: now + 1800000 } });
+            const freed = marks.find((m) => m.who === 'a:A');
+            if (freed)
+                for (const s in freed.tried)
+                    freed.tried[s] = now - 120000;
+            actx['agarioUID'] = 'C9';
+            const afterExpiry = run(), afterExpiryDup = run();
+            return { first, dup, loggedOut, sameAgain, other, otherDup, backA, backB, newBrew, newDup, aNewBrew, aNewDup, expired, bounded, cTried, heldWho, returnsTried, overflowAgain, overflowHeld, fullOpens, churnKept, afterExpiry, afterExpiryDup };
         })();
         check('#236 review 7701342500 ECO-R10: P1\'s skip-token tries are the confirmed P1 account\'s: the same account tries a brew once (also after a logout and the same login), none with no confirmed account, another account tries its listed brew once, a new brew the server lists is tried once', r10.first === '2' && r10.dup === '' && r10.loggedOut === '' && r10.sameAgain === '' && r10.other === '2' && r10.otherDup === '' && r10.newBrew === '2' && r10.newDup === '', r10);
         check('#236 review 7707536142 ECO-R12: each account keeps its own skip tries: A -> B -> A with A\'s brew unchanged tries nothing again (nor B again), A\'s new brew is tried once; a try is dropped a minute after its brew ended and at most 8 accounts are kept', r10.backA === '' && r10.backB === '' && r10.aNewBrew === '2' && r10.aNewDup === '' && r10.expired && r10.bounded === 8, r10);
+        check('#236 review 7711084186 ECO-R13: no record of an unfinished brew is dropped for room: at capacity a returning account (A, B, C0, C5) tries its unchanged brew no more, a ninth account uses no token and gets no record, a full row still opens, empty-account churn takes no place, and an expired brew frees its place for one try', r10.cTried > 0 && r10.cTried < 10 && r10.returnsTried === '' && r10.overflowAgain === '' && !r10.overflowHeld && r10.fullOpens === '1' && r10.churnKept &&
+            r10.afterExpiry === '2' && r10.afterExpiryDup === '', r10);
     }
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
      * (claimGifts gives undefined) sends nothing, keeps the gift and shows no success; a sent claim keeps the

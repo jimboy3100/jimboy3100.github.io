@@ -1000,7 +1000,7 @@ interface Window {
     _lmGisReset?: () => void;
     /* hint: the e-mail of the account to refresh (login_hint), '' none */
     /* forUnit: a saved multibox account's refresh (never replaces a waiting one; One Tap closed without an answer) */
-    _lmGisRefresh?: (cb: (token: string | null) => void, hint?: string, forUnit?: boolean) => void;
+    _lmGisRefresh?: (cb: (token: string | null, notAsked?: boolean) => void, hint?: string, forUnit?: boolean) => void;
     /* master-oauth.js: a Google button click starts a sign-in now (handler set up, library loaded, not blocked) */
     _lmGoogleLoginReady?: () => boolean;
     /* master-oauth.js: a JWT's payload (null when it cannot be read); spect/mb-login.js reads Google ID tokens with it */

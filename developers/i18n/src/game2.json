@@ -6298,5 +6298,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "game2.pacc.reauthTip": {
+    "en": "{0} did not sign this account in on its own (it asks for a click now and then): click the badge to sign in",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

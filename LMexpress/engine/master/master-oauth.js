@@ -567,12 +567,14 @@
         /** @param {(token: string | null) => void} cb */
         /* hint: the e-mail of the account to refresh (a saved multibox account's, the main player's):
          * One Tap is set up again with it as login_hint, so it signs that account in and not another.
-         * forUnit: a saved multibox account's refresh (spect/mb-login.js) */
+         * forUnit: a saved multibox account's refresh (spect/mb-login.js)
+         * cb's notAsked (true): no token because Google was not asked (its library still loading, another
+         * refresh waiting, the player's own click waiting): the caller may ask again; no refusal by Google */
         window._lmGisRefresh = function (cb, hint, forUnit) {
             /* a multibox account's refresh never replaces a waiting one: the main player's forced
              * refresh (an expired login, a realm refusal) would end without a token and log it out */
             if (forUnit && pendingRefresh && pendingRefresh !== cb)
-                return cb(null);
+                return cb(null, true);
             /* one refresh at a time: the one it replaces gets no token */
             if (pendingRefresh && pendingRefresh !== cb) {
                 var staleRefresh = pendingRefresh;
@@ -585,10 +587,10 @@
                 catch (e) { }
             }
             if (!gisReady || !self.google || !self.google.accounts)
-                return cb(null);
+                return cb(null, !gisFailed);
             /* the player's own click waits for One Tap: setting it up again now would drop that */
             if (userAsked && (hint || "") !== gisHint)
-                return cb(null);
+                return cb(null, true);
             gisUse(hint || "", true);
             pendingRefresh = cb;
             pendingUnit = !!forUnit;

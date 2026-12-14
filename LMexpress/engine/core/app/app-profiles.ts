@@ -707,7 +707,7 @@
                  * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
                  * player held for its account is never green) */
                 /* PACC-R09: a Guest choice shows Guest also while P1 still plays its main login (said in the tooltip) */
-                var prov = v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
+                var prov = v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : prov === 'discord' ? 'D' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
                 var p1Other = v.slot === 1 && v.policy !== 'auto';
                 var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
@@ -718,6 +718,8 @@
                 if (v.anon) parts.push(L('game2.pacc.st.anon'));
                 parts.push((window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
                 if (v.pending) parts.push(L('game2.pacc.st.pending'));
+                /* owner report 2026-12-15: why "sign-in needed" and what one click does (mb-login.js lmMbPaccNeedsClick) */
+                if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v)) parts.push(L('game2.pacc.reauthTip', [v.wantProvider === 'facebook' ? 'Facebook' : 'Google']));
                 if (v.slot === 1 && v.policy !== 'auto') parts.push(L('game2.pacc.st.p1'));
                 var label = L('game2.pacc.badge', [parts.join(' · ')]);
                 var el = $box.find('.lm-pacc')[0] as HTMLElement | undefined;
@@ -731,7 +733,7 @@
                 el.setAttribute('data-lm-pacc', String(i));
                 el.setAttribute('aria-label', label);
                 el.title = label;
-                var html = (prov ? '<i class="fa fa-' + prov + '" aria-hidden="true"></i>' : '') + '<span>' + _lmG1e(letter) + '</span>' +
+                var html = (prov === 'google' || prov === 'facebook' ? '<i class="fa fa-' + prov + '" aria-hidden="true"></i>' : '') + '<span>' + _lmG1e(letter) + '</span>' +
                     '<span class="lm-pacc-dot" aria-hidden="true"></span>' + (mark ? '<span class="lm-pacc-mark" aria-hidden="true">' + mark + '</span>' : '');
                 if (el.innerHTML !== html) el.innerHTML = html;
             }

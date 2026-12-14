@@ -173,7 +173,7 @@ interface LmMbProfAccView {
     policy: 'auto' | 'guest' | 'acc';
     acc: LmMbAccount | null;
     slot: number;
-    provider: '' | 'google' | 'facebook';
+    provider: '' | 'google' | 'facebook' | 'discord';
     state: 'inactive' | 'connecting' | 'signedIn' | 'guest' | 'reauth' | 'missing' | 'held';
     pending: boolean;
     unit: Spect | null;
@@ -367,6 +367,10 @@ interface Spect {
      * why ('missing:g:..'; said once per reason and account) (spect/mb-login.js lmMbPaccHold) */
     _lmPaccHold?: number;
     _lmPaccHoldWhy?: string;
+    /* #240 review PACC-R13: the saved account whose token this unit sent, and on which connection
+     * (spect/mb-login.js lmMbAccUsedBy; the view names it only on that connection) */
+    _lmAccId?: string;
+    _lmAccIdGen?: number;
     /* the login request (_lmPendId) whose popup only the click on its notice opens (spect/mb-login.js
      * lmMbLoginClickWait: no user activation for a popup, or the saved Google account above) */
     _lmLoginClick?: number;
