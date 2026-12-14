@@ -65,6 +65,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmMiniBigBusy?: boolean;
     /* the enlarged width it set (setMiniMap keeps the big minimap while the width is still this) */
     _lmMiniBigW?: number;
+    /* #253 RC-10/11: the theme as it is kept (saved, exported, captured): the normal minimap width while the big one is on */
+    _lmThemeKept<T extends object>(theme: T): T;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
     /* setThemeMenu: drop / run now the pending auto-save of the Theme tab */

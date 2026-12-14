@@ -209,15 +209,21 @@
                 th.hudApply(LM_THEME_HUD_KEYS[tk], v);
             }
         },
+        /* #253 RC-10/11 (ROOT-A11-03): the theme as it is kept, one place for the save below, the settings
+         * export (app-settings-storage.js) and the Theme Workshop's captures (themeworkshop.js captureBody):
+         * the enlarged minimap (hotkey) is temporary, so while it is on the normal width and its top; else
+         * the theme itself (no copy) */
+        _lmThemeKept<T extends object>(theme: T): T {
+            var orig = this._lmMiniBigOrig;
+            if (!orig) return theme;
+            var kept: T & { miniMapWidth?: number; miniMapTop?: number } = $.extend({}, theme);
+            kept.miniMapWidth = orig;
+            kept.miniMapTop = Math.round(20 * orig / 200);
+            return kept;
+        },
         saveThemeSettings() {
             if (this._lmThemeReadBlocked || this._lmThemeLoadPending) throw new Error('[LM] Theme storage was not read; reload or import before saving.');
-            var _lmTs = defaultSettings;
-            if (this._lmMiniBigOrig) {
-                /* the enlarged minimap (hotkey) is temporary: save the normal width */
-                _lmTs = $.extend({}, defaultSettings);
-                _lmTs.miniMapWidth = this._lmMiniBigOrig;
-                _lmTs.miniMapTop = Math.round(20 * this._lmMiniBigOrig / 200);
-            }
+            var _lmTs = this._lmThemeKept(defaultSettings);
             /* #212: another tab's changes stay (map-settings.js lmBagText); a refused read or write throws and notes nothing */
             if (typeof lmBagText === 'function') {
                 var _lmTsRows = lmBagRows(_lmTs), _lmTsW = lmBagText('ogarioThemeSettings', window.localStorage.getItem('ogarioThemeSettings'), _lmTs, _lmTsRows);

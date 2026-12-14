@@ -284,12 +284,7 @@
                  * Exclude unconfirmed Theme Workshop preview values from exports (#146 LM-ORG-12). */
                 var _expTw = window.LMThemeWorkshop;
                 var _expTheme = _expTw && typeof _expTw.cleanThemeView === 'function' ? _expTw.cleanThemeView(defaultSettings) : defaultSettings;
-                var _expMiniOrig = Settings._lmMiniBigOrig;
-                if (_expMiniOrig) {
-                    _expTheme = $.extend({}, _expTheme);
-                    _expTheme.miniMapWidth = _expMiniOrig;
-                    _expTheme.miniMapTop = Math.round(20 * _expMiniOrig / 200);
-                }
+                _expTheme = Settings._lmThemeKept(_expTheme);
                 var _expSettings = lmSettingsUserView();
                 /** @type {Record<string, unknown> | string | null} the export, then its JSON */
                 let options = {

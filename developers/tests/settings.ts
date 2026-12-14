@@ -4641,7 +4641,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         window: { innerWidth: 1600, innerHeight: 900, localStorage: { setItem(k: string, v: string) { store[k] = v; } } },
         $: Object.assign(() => ({ css() { } }), { extend: Object.assign }), document: { getElementById: () => null }
     });
-    const BT = vm.runInContext('({\n' + mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('_lmHudKeep') + ',\n_lmHudKept: null,\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
+    const BT = vm.runInContext('({\n' + mainAst.symbol('_lmThemeKept') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('_lmHudKeep') + ',\n_lmHudKept: null,\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
         mainAst.symbol('Settings/setMiniMap') + ',\n' + mainAst.symbol('setMiniMapWidth') +
         ',\nsetMiniMapFont() { }, setGameFilter() { }, setMiniMapSectorsOpacity() { }, _lmThemeLoadPending: false })', bctx) as {
         saveThemeSettings(): void; lmToggleBigMinimap(): void; setMiniMap(): void; setMiniMapWidth(): void; _lmMiniBigOrig?: number;
@@ -5138,7 +5138,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         lmEndPerfMode: () => false, lmFoldLegacySettings: () => false, lmHudAdoptOld: () => false,
         lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
         profiles: [{ nick: 'original' }], chatCommand: { a: 'hi' }, hotkeys: {}, hotkeysCommand: {},
-        defaultSettings: {}, Settings: { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0 },
+        defaultSettings: {}, Settings: { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0, _lmThemeKept: (th: unknown) => th },
         $: () => ({ each() { return this; }, val() { return ''; }, prop() { return false; } })
     };
     sCtx['window'] = sCtx;
@@ -5273,6 +5273,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     (twCtx['application'] as Record<string, unknown>)['setCommandSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setvirusSound'] = () => { };
     vm.createContext(twCtx);
+    /* the real settings-theme.js _lmThemeKept (the theme as it is kept: normal minimap width while the big one is on) */
+    Object.assign(twCtx['Settings'] as object, vm.runInContext('({' + mainAst.symbol('_lmThemeKept') + '})', twCtx) as object);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
     const appTw = twCtx['application'] as { saveSettings(o: unknown, k: string): unknown; exportSettings(): void };
@@ -5296,6 +5298,32 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
         started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
         J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+    /* #253 RC-10/11 (ROOT-A11-03): with the big minimap on (hotkey, temporary) the Theme Workshop's capture of the
+     * current theme (its package, a saved preset, a share) and the settings export carry the normal width, as the
+     * save does; the live width stays the big one */
+    {
+        const twS = twCtx['Settings'] as { _lmMiniBigOrig: number };
+        /* the minimap width as a theme value of this fixture's schema (the core's: a number) */
+        const twDefs = twCtx['LM_THEME_DEFAULTS'] as Record<string, unknown>, twRules = twCtx['LM_THEME_SCHEMA'] as Record<string, unknown>;
+        twDefs['miniMapWidth'] = 200; twRules['miniMapWidth'] = { min: 100, max: 600 };
+        const wasW = tLive['miniMapWidth'], wasTop = tLive['miniMapTop'];
+        tLive['miniMapWidth'] = 400; tLive['miniMapTop'] = 40; twS._lmMiniBigOrig = 222;
+        const pkg = (twApi as typeof twApi & { exportPackage(id?: string): unknown }).exportPackage();
+        const pkgText = typeof pkg === 'string' ? pkg : J(pkg);
+        appTw.exportSettings();
+        const expBig = (JSON.parse(jqVals['#export-settings'] || '{}') as { ogarioThemeSettings?: Record<string, unknown> }).ogarioThemeSettings || {};
+        const liveBig = tLive['miniMapWidth'];
+        twS._lmMiniBigOrig = 0;
+        const pkgNormal = (twApi as typeof twApi & { exportPackage(id?: string): unknown }).exportPackage();
+        tLive['miniMapWidth'] = wasW; tLive['miniMapTop'] = wasTop;
+        if (wasW === undefined) delete tLive['miniMapWidth'];
+        if (wasTop === undefined) delete tLive['miniMapTop'];
+        delete twDefs['miniMapWidth']; delete twRules['miniMapWidth'];
+        check('#253 RC-10/11: the Theme Workshop capture and the settings export carry the normal minimap width while the big minimap is on; the live width stays big; without it the live width',
+            /"miniMapWidth":222/.test(pkgText) && !/"miniMapWidth":400/.test(pkgText) && expBig['miniMapWidth'] === 222 && expBig['miniMapTop'] === 22 && liveBig === 400 &&
+            /"miniMapWidth":400/.test(typeof pkgNormal === 'string' ? pkgNormal : J(pkgNormal)),
+            J({ pkgText: pkgText.slice(0, 300), exp: [expBig['miniMapWidth'], expBig['miniMapTop']], liveBig }));
+    }
     /* #211 item 3 (blocked storage, found by the offline browser probe 211s): Keep with a refused theme save names the
      * Theme tab's reason. The stored theme unread at the start (Settings._lmThemeReadBlocked: nothing is saved this
      * visit) said "browser storage full"; a save refused otherwise keeps the storage-full text. */
@@ -7947,7 +7975,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         val(v?: string) { if (v === undefined) return vals[String(sel)] || ''; vals[String(sel)] = v; return undefined; },
         prop: () => sel === '#export-ogarioSettings' || sel === '#import-ogarioSettings'
     });
-    if (!had.includes('Settings')) g['Settings'] = { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0 };
+    if (!had.includes('Settings')) g['Settings'] = { _lmThemeReadBlocked: false, _lmMiniBigOrig: 0, _lmThemeKept: (th: unknown) => th };
     ['chatCommand', 'hotkeys', 'hotkeysCommand'].forEach((n) => { if (!had.includes(n)) g[n] = {}; });
     g['toastr'] = { error(m: string) { errs.push(m); }, warning(m: string) { errs.push(m); }, info() { } };
     g['_lmG1tag'] = (_t: string, k: string) => k; g['_lmG1e'] = (v: unknown) => String(v);
@@ -8366,7 +8394,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const app = vm.runInContext('({\n' + mainAst.span('loadSettings', 'exportSettings') + '\n})', t) as { loadSettings(): void; saveSettings(v: unknown, k: string): unknown };
         /* #212 the HUD pictures and titles in the theme: their fold and write-back run with the real lmUtil */
         if (!t['lmUtil']) t['lmUtil'] = testHelpers.realLmUtil(store);
-        const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
+        const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmThemeKept') + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
         const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
@@ -9242,7 +9270,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         t['lmUtil'] = testHelpers.realLmUtil(store);
         [mainAst.span('readLocalStorageJSON'), mainAst.span('themePresets', 'defaultSettings'), mainAst.span('defaultSettings', 'cimg2'),
             mainAst.span('defaultmapsettings', 'profiles')].forEach((code) => vm.runInContext(code, t));
-        const St = vm.runInContext('({\n' + ['loadThemeSettings', 'saveThemeSettings', '_lmHudFold', '_lmHudKeep', '_lmHudSet', 'setHudPictures'].map((n) => mainAst.symbol(n)).join(',\n') +
+        const St = vm.runInContext('({\n' + ['loadThemeSettings', 'saveThemeSettings', '_lmThemeKept', '_lmHudFold', '_lmHudKeep', '_lmHudSet', 'setHudPictures'].map((n) => mainAst.symbol(n)).join(',\n') +
             ',\n_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null, _lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void; _lmHudSet(k: string, v: string): void; setHudPictures(): void };
         St.loadThemeSettings();
         return { St, ds: t.defaultSettings };
