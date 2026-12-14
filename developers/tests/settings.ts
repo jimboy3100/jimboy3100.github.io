@@ -5859,6 +5859,45 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const navCss = /\.submenu-tabs\[role=tablist\] a:focus-visible\{\s*outline:2px solid var\(--lm-mc,#01d9cc\);\s*outline-offset:-2px/.test(cssV3);
     check('#248 review HK248-R01: the category tabs by the keyboard: Left / Right wrap, Home / End, each focused and opened through the one click handler, Space opens; Enter, Up / Down, modified keys and the hidden menu left alone; a keyboard focus shows the name, a visible focus ring',
         typeof navKd === 'function' && navMoved && navLeft && navTip && navCss, J({ navStart, navMoved, navLeft, navTip, navCss, navFocus, navClicks, navPrevented, navTips }));
+    /* #248 review HK248-R02: the real generated app.._lmTabsMark of both category rows: the selected tab the row's one
+     * Tab stop (the others -1, the arrows still reach them), each tab controlling the one list, the list the tabpanel
+     * named by the selected tab; ids stable across switches; Settings and Hotkeys both mark through it, nothing else */
+    const markSrc = (/\n {8}(_lmTabsMark\(nav, attr, value, panel\) \{[\s\S]*?\n {8}\}),\n/.exec(ubJs) || ['', ''])[1]!;
+    type MkEl = { id: string; at: Record<string, string>; cls: Set<string>; parentElement: { classList: { toggle(c: string, on: boolean): void }; cls: Set<string> } | null;
+        getAttribute(k: string): string | null; setAttribute(k: string, v: string): void; classList: { toggle(c: string, on: boolean): void } };
+    const mkEl = (at: Record<string, string>, withParent: boolean): MkEl => {
+        const cls = new Set<string>(), pcls = new Set<string>();
+        const tog = (s: Set<string>) => ({ toggle(c: string, on: boolean) { if (on) s.add(c); else s.delete(c); } });
+        return { id: '', at, cls, parentElement: withParent ? Object.assign(tog(pcls), { classList: tog(pcls), cls: pcls }) : null,
+            getAttribute(k: string) { return k in this.at ? this.at[k]! : null; }, setAttribute(k: string, v: string) { this.at[k] = v; }, classList: tog(cls) };
+    };
+    const mkTabs = catIds.map((id) => mkEl({ 'data-lm-hk-cat': id, role: 'tab' }, true));
+    const mkNav = { querySelectorAll: (s: string) => s === "a[role='tab']" ? mkTabs : [] };
+    const mkPanel = Object.assign(mkEl({}, false), { id: 'hotkeys-cfg' });
+    type MarkFn = (nav: unknown, attr: string, value: string, panel: unknown) => void;
+    const markFn: MarkFn | null = markSrc ? (vm.runInContext('({' + markSrc + '})', vm.createContext({})) as { _lmTabsMark: MarkFn })._lmTabsMark : null;
+    const markState = (sel: string) => {
+        const stops = mkTabs.filter((t) => t.at['tabindex'] === '0');
+        const selTab = mkTabs.find((t) => t.at['data-lm-hk-cat'] === sel)!;
+        return stops.length === 1 && stops[0] === selTab && mkTabs.every((t) => (t === selTab) === (t.at['aria-selected'] === 'true') && (t === selTab ? true : t.at['tabindex'] === '-1') &&
+            t.cls.has('active') === (t === selTab) && t.parentElement!.cls.has('active') === (t === selTab) && t.at['aria-controls'] === 'hotkeys-cfg' && !!t.id) &&
+            mkPanel.at['role'] === 'tabpanel' && mkPanel.at['aria-labelledby'] === selTab.id;
+    };
+    let markOk = false, idsStable = false;
+    if (markFn) {
+        markFn(mkNav, 'data-lm-hk-cat', 'bots', mkPanel);
+        const first = markState('bots'), ids = mkTabs.map((t) => t.id);
+        markFn(mkNav, 'data-lm-hk-cat', 'tools', mkPanel);
+        markOk = first && markState('tools');
+        idsStable = J(ids) === J(mkTabs.map((t) => t.id)) && new Set(ids).size === ids.length && ids[0] === 'lm-tab-hotkeys-cfg-gameplay';
+        markFn(null, 'data-lm-hk-cat', 'tools', mkPanel);
+    }
+    const hsJs = rd('LMexpress/engine/core/input/hotkeys-setup.js'), mbJs = rd('LMexpress/engine/core/app/app-menu-build.js');
+    const markCalls = /application\._lmTabsMark\(\$\('#hotkeys > \.lm-hk-cats'\)\[0\], 'data-lm-hk-cat', c, document\.getElementById\('hotkeys-cfg'\)\)/.test(hsJs) &&
+        (mbJs.match(/application\._lmTabsMark\(nav\[0\], 'data-lm-cat', (?:c|cat), document\.getElementById\('og-options'\)\)/g) || []).length === 2 &&
+        !/aria-selected', String\(on\)/.test(hsJs) && !/attr\('aria-selected', String\(on\)\)/.test(mbJs);
+    check('#248 review HK248-R02: both category rows (Settings, Hotkeys) through one tablist marker: the selected tab the row\'s one Tab stop (the others -1), each tab controlling the one list, the list the tabpanel named by the selected tab, stable ids, no other marker',
+        !!markFn && markOk && idsStable && markCalls, J({ found: !!markFn, markOk, idsStable, markCalls, tabs: mkTabs.map((t) => [t.id, t.at['tabindex'], t.at['aria-selected']]), panel: mkPanel.at }));
 }
 
 /* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its

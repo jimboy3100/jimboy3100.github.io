@@ -593,10 +593,9 @@
         _lmHkShow(c) {
             this._lmHkCat = c;
             $('#hotkeys-cfg').children('[data-lm-hk-cat]').each(/** @this {HTMLElement} */ function () { $(this).toggleClass('lm-hk-out', this.getAttribute('data-lm-hk-cat') !== c); });
-            $('#hotkeys > .lm-hk-cats a').each(/** @this {HTMLElement} */ function () {
-                var on = this.getAttribute('data-lm-hk-cat') === c;
-                $(this).toggleClass('active', on).attr('aria-selected', String(on)).parent().toggleClass('active', on);
-            });
+            /* (HK248-R02: the one tablist marker, app-ui-bindings.js: the selected tab the row's Tab stop, the list its tabpanel) */
+            if (application && typeof application._lmTabsMark === 'function')
+                application._lmTabsMark($('#hotkeys > .lm-hk-cats')[0], 'data-lm-hk-cat', c, document.getElementById('hotkeys-cfg'));
         },
         /* a category tab: the list's capture ends as on leaving the tab (no key field keeps the focus in a row
          * now hidden, a waiting modifier is dropped, a waiting save written, a heading tip closed; the focus

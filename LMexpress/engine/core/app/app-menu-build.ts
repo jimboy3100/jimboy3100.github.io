@@ -306,6 +306,8 @@
                         .attr({ 'data-lm-cat': c.id, title: t, 'aria-label': t, 'aria-selected': String(on), 'data-i18n-title': c.key, 'data-i18n-aria-label': c.key })).appendTo(nav);
                 });
                 $('#og-settings > .submenu-panel').first().before(nav);
+                /* (HK248-R02: one Tab stop, the list the tabpanel) */
+                application._lmTabsMark(nav[0], 'data-lm-cat', cat, document.getElementById('og-options'));
                 $('#og-options').addClass('lm-cat-' + cat);
                 /** @returns {HTMLElement | undefined} the Settings tab's scroll list */
                 var panelEl = function (): HTMLElement | undefined { return $('#og-settings > .submenu-panel')[0]; };
@@ -313,10 +315,7 @@
                 var setCat = function (c: string, keepQuery?: boolean) {
                     if (!CATS.some(function (x) { return x.id === c; })) c = 'general';
                     cat = c;
-                    nav.find('a').each(/** @this {HTMLElement} */ function (this: HTMLElement) {
-                        var on = this.getAttribute('data-lm-cat') === c;
-                        $(this).toggleClass('active', on).attr('aria-selected', String(on)).parent().toggleClass('active', on);
-                    });
+                    application._lmTabsMark(nav[0], 'data-lm-cat', c, document.getElementById('og-options'));
                     if (!keepQuery && norm(inp.val()).trim()) inp.val('');
                     if (timer !== null) clearTimeout(timer);
                     timer = null;

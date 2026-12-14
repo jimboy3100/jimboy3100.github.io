@@ -885,6 +885,32 @@
                 sw.setAttribute('aria-labelledby', lab.id);
             }
         },
+        /* #248 review HK248-R02: a category row (a role tablist .submenu-tabs: Settings, Hotkeys) marks the tab whose attr
+         * is value: active, aria-selected, and the row's one Tab stop (a roving tabindex: the others -1, still reached by the
+         * arrows of setUI's keydown above). Each tab controls the one filtered list (aria-controls), and that list is the
+         * tabpanel named by the selected tab (aria-labelledby: the tab's translated aria-label). Both rows' only marker. */
+        _lmTabsMark(nav, attr, value, panel) {
+            if (!nav)
+                return;
+            var tabs = nav.querySelectorAll("a[role='tab']");
+            for (var i = 0; i < tabs.length; i++) {
+                var a = tabs[i], on = a.getAttribute(attr) === value;
+                a.classList.toggle('active', on);
+                a.setAttribute('aria-selected', String(on));
+                a.setAttribute('tabindex', on ? '0' : '-1');
+                if (a.parentElement)
+                    a.parentElement.classList.toggle('active', on);
+                if (!panel || !panel.id)
+                    continue;
+                if (!a.id)
+                    a.id = 'lm-tab-' + panel.id + '-' + (a.getAttribute(attr) || String(i));
+                a.setAttribute('aria-controls', panel.id);
+                if (on)
+                    panel.setAttribute('aria-labelledby', a.id);
+            }
+            if (panel && panel.id)
+                panel.setAttribute('role', 'tabpanel');
+        },
         /* Switchery and rangeslider read the layout once for each widget they make (a forced
          * layout each, about 250 while the mod started). A widget inside a settings sub-panel
          * (.submenu-panel: the Settings tab, the Theme tabs) waits, marked data-lm-lazy, until

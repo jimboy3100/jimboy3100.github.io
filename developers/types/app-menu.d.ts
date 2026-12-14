@@ -67,6 +67,9 @@ interface LmApplication {
     _lmPanelWidgets(root: Element | null | undefined): void;
     /* the Switchery switch just made for box el: focusable, role switch, named by its label, aria-checked (app-ui-bindings.js) */
     _lmSwitchA11y(el: Element): void;
+    /* #248 HK248-R02: a category tablist's selected tab (attr = value) marked, the row's one Tab stop, the tabs
+     * controlling panel, the panel the tabpanel named by it (app-ui-bindings.js) */
+    _lmTabsMark(nav: Element | null | undefined, attr: string, value: string, panel: HTMLElement | null): void;
     /* the number behind the label ids _lmSwitchA11y gave to labels of boxes without an id */
     _lmSwitchN?: number;
     /* the makers by kind, and the observer of the sub-panels that have waiting widgets */
