@@ -4297,9 +4297,11 @@ pending.push((async () => {
         get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub),
         set: (t, k, v) => { if (typeof k === 'string') t[k] = v; return true; }
     });
+    /* #253 ROOT-A03-01: when the pending relay join is cancelled (the disconnect events emitted by then) */
+    const joinCancels: number[] = [];
     const base: Record<string, unknown> = {
         window: win, WebSocket: WS, ogario, LM: winRaw.LM,
-        application: new Proxy({}, { get: () => stub }),
+        application: new Proxy({}, { get: (_t, k) => k === '_lmCancelPendingJoin' ? () => { joinCancels.push(disconnectEvents.length); } : stub }),
         setTimeout: () => ++nextTimer,
         clearTimeout: (id: number) => { clearedTimeouts.push(id); },
         setInterval: () => ++nextTimer,
@@ -4362,6 +4364,11 @@ pending.push((async () => {
         JSON.stringify({ clearedIntervals, clearedTimeouts, ping: lm.pingInterval, stab: lm._reconnStabilityTimer, lw: lm.isLegendWorld, reconn: lm._lmReconnWs, ev: disconnectEvents }));
     /* the stats HUD reads ogario.serverHz || LM.serverHz: the closed Expanding Land server's tick rate must not stay on the connection */
     check('onClose clears the server Hz copy of the connection too (no Expanding Land Hz on the HUD of the next server)', lm.serverHz === 0, String(lm.serverHz));
+    /* #253 ROOT-A03-01: a remote close drops the team relay join still pending for the closed game connection
+     * before its hooks run (a relay opening during the retry wait sent death and join for the closed game);
+     * the replacement connect() inside the disconnect hook keeps its own */
+    check('#253 ROOT-A03-01: an accepted remote close cancels the pending relay join before the disconnect hooks',
+        joinCancels.length >= 1 && joinCancels[0] === 0, JSON.stringify(joinCancels));
 })();
 
 /* #146 LM-B01: a synchronous connect() inside an internal hook of onClose (connectionClosed, or worldFlush of
@@ -6622,8 +6629,15 @@ pending.push((async () => {
         sup((m) => { m.app._lmCancelPendingJoin(); }),
         sup((m) => { m.legendmod._connectSeq++; }),
         sup((m) => { m.legendmod._lmConnState = 'practice'; }),
-        sup((m) => { m.app.ws = 'wss://game-b'; })
+        sup((m) => { m.app.ws = 'wss://game-b'; }),
+        /* #253 ROOT-A03-01: the same connection sequence and server, but no longer live */
+        sup((m) => { m.legendmod._lmConnState = 'closing'; }),
+        sup((m) => { m.legendmod._lmConnState = 'reconnect-wait'; }),
+        sup((m) => { m.legendmod._lmConnState = 'gave-up'; }),
+        sup((m) => { m.legendmod._lmConnState = 'outdated'; })
     ];
+    /* ... while a connecting or handshaking game connection still gets it */
+    const liveOk = ['connecting', 'handshaking'].every((st) => { const m = mk(); m.app.onJoin(); m.legendmod._lmConnState = st; m.open(0); return m.states() === 'op2,op3'; });
     /* the relay never opening: nothing sent, one pending join for repeated presses, the game untouched */
     const f = mk();
     for (let i = 0; i < 10; i++) f.app.onJoin();
@@ -6634,6 +6648,8 @@ pending.push((async () => {
         lateOk && fastOk && playOk, JSON.stringify({ lateOk, fastOk, playOk, a: a.wire, b: b.wire, c: c.wire }));
     check('#136 join timer: ... a relay still connecting, a failed first socket and its retry get it once, a second open sends it not again; a newer Play, the game closing, another game connection, Practice or server drop it; a relay that never opens sends nothing and leaves the game alone',
         connectingOk && retryOk && onceOk && supOk.every((s) => s === '') && neverOk && tenOnce, JSON.stringify({ connectingOk, retryOk, onceOk, supOk, neverOk, tenOnce, d: d.wire, e: e.wire }));
+    check('#253 ROOT-A03-01: a closing, retry-waiting, given-up or outdated game connection gets no pending relay join; a connecting or handshaking one still does',
+        supOk.slice(5).every((s) => s === '') && liveOk, JSON.stringify({ sup: supOk.slice(5), liveOk }));
 })();
 
 /* #136 DEP-01: the one reCAPTCHA v3 widget (engine/captcha.js, the real script) runs one request at a time;

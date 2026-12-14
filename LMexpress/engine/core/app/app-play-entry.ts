@@ -20,14 +20,18 @@
          * player's spawn): the join the relay missed while it was down or connecting goes out now, once
          * (#136 join timer, LM-R01). It is the one pending relay join, kept for the intent and the game
          * connection it was made for: a newer Play, Spectate, Join or Create (_lmCancelPendingJoin, a new
-         * onJoin), the game connection closing (ws-close.js) or another server or connection drops it; a
-         * relay that fails and opens again on its retry still gets it. Nothing in the game waits for it. */
+         * onJoin), the game connection closing (ws-close.js, and its remote close in ws-lifecycle.js
+         * onClose) or another server or connection drops it; a relay that fails and opens again on its
+         * retry still gets it. Nothing in the game waits for it. A game connection that is not live
+         * (closing, waiting for its retry, given up, outdated) never gets it either (#253 ROOT-A03-01). */
         _lmRelayJoinReady() {
             var j = this._lmRelayJoin;
             if (!j || !this.isSocketOpen()) return;
             this._lmRelayJoin = null;
             if (this._lmJoinToken !== j.token || (j.ws && this.ws !== j.ws)) return;
-            if (legendmod && ((legendmod._connectSeq || 0) !== j.seq || legendmod._lmConnState === 'idle' || legendmod._lmConnState === 'practice')) return;
+            var cs = legendmod ? legendmod._lmConnState : '';
+            if (legendmod && ((legendmod._connectSeq || 0) !== j.seq || cs === 'idle' || cs === 'practice' ||
+                cs === 'closing' || cs === 'reconnect-wait' || cs === 'gave-up' || cs === 'outdated')) return;
             this.sendPlayerDeath();
             this.sendPlayerJoin();
         },

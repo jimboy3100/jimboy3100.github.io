@@ -168,6 +168,12 @@
             /* the closed life, read before the hooks below (#146 LM-B01 follow-up: a connect() inside
              * them makes a new one) */
             var _lmClosedAlive = !!this.play;
+            /* #253 ROOT-A03-01: the team relay join still pending for this game connection (and a Create
+             * poll waiting for its party token) end with it, as in closeConnection (ws-close.js), before
+             * the hooks below: a connect() inside them makes its own join, and a relay that opens during
+             * the retry wait sends no death and join for the closed game. */
+            if (this === window.legendmod && typeof application !== 'undefined' && application && typeof application._lmCancelPendingJoin === 'function')
+                application._lmCancelPendingJoin();
             this._lmConnCloseStart();
             /* the closed connection is no longer recorded, as after closeConnection (its recording stays
              * in memory as the latest game): no live marker or "still recording" save in Replay Studio.
