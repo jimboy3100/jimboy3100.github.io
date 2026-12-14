@@ -69,12 +69,14 @@ interface LmApTarget { x?: number; y?: number; }
 /* engine/autoplay.js (#137): one player's autoplay state (the main player's, a unit's Spect#_lmAp): the
  * connection and life and the switch-on it belongs to (a change starts it clean), the unit's last world
  * update decided on, the cooldowns (performance.now() times), the stuck watch (where and when it began,
- * the mass then; 0: none) and the new heading it holds until escUntil */
+ * the mass then; 0: none) and the new heading it holds until escUntil; the second split of a double split
+ * (due at dblAt, 0: none, on the prey of id dblId) and the heading the food farming last chose (farmK, -1: none) */
 interface LmApState {
     gen: number | undefined; life: number | undefined; epoch: number; worldAt: number;
     coordRev: number; coordVnr: number;
     splitUntil: number; virusUntil: number; biggerUntil: number; smallerUntil: number; feedUntil: number;
     stX: number; stY: number; stMass: number; stAt: number; escUntil: number; escX: number; escY: number;
+    dblAt: number; dblId: number; farmK: number;
 }
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */

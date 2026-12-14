@@ -462,6 +462,70 @@ function perms(a) {
     w = world([own(0, 0, 300)], [cell(100, -300, 100, 'Mate')], food(), { clanTag: 'T', mates: ['Mate'], team: [] });
     check('AP-16 the nick listed, no relay record of it: not fed', w.calc() === 'aim 50,0', w.log.join('; '));
 }
+// ── owner 2026-12-14: double splits, survival first, food-dense farming
+{
+    /* a 120 mass prey 500 past your 1000 mass cell's edge: past one split's window (320), within a double split's (640) */
+    const far = () => cell(926, 0, 120, 'Far');
+    let w = world([own(0, 0, 1000)], [far()]);
+    const t1 = w.calc();
+    w.clock.t += 20;
+    const t2 = w.calc();
+    w.clock.t += 20;
+    const t3 = w.calc();
+    w.clock.t += 40;
+    const t4 = w.calc();
+    check('double split: the first split, none before the macro gap (40 ms), the second at it, then the 2 s cooldown', [t1, t2, t3, t4].join(' | ') === 'aim 926,0; act 17 | aim 926,0 | aim 926,0; act 17 | aim 926,0', [t1, t2, t3, t4].join(' | '));
+    w = world([own(0, 0, 1000)], [far()]);
+    w.calc();
+    w.clock.t += 400;
+    check('double split: a decision more than 150 ms late sends no second split (no late burst)', w.calc() === 'aim 926,0', w.log.join('; '));
+    w = world([own(0, 0, 1000)], [far()]);
+    w.calc();
+    w.clock.t += 40;
+    w.LM.cells.push(cell(-500, 0, 3000, 'Danger'));
+    const esc = w.calc();
+    w.clock.t += 40;
+    w.LM.cells.pop();
+    check('double split: a danger between the splits: the escape, the second split dropped', /^aim -?\d+,-?\d+$/.test(esc) && esc !== 'aim 926,0' && w.calc() === 'aim 926,0', esc + ' | ' + w.log.join('; '));
+    w = world([own(0, 0, 1000)], [cell(500, 0, 120, 'Near')]);
+    w.calc();
+    w.clock.t += 40;
+    check('double split: a prey within one split\'s window: one split only', w.calc() === 'aim 500,0', w.log.join('; '));
+    w = world([own(0, 0, 1000)], [far(), cell(1300, 0, 400, 'Lurker')]);
+    check('double split: a cell that can eat a quarter where it lands: the chase, no split', w.calc() === 'aim 926,0', w.log.join('; '));
+    w = world([own(0, 0, 1000)], [cell(926, 0, 300, 'Big prey')]);
+    check('double split: a prey a quarter could not eat (300 of 1000): not split on, left alone as before', w.calc() === 'aim 0,0', w.log.join('; '));
+    /* survival first */
+    const food = () => [cell(-50, 0, 1, '', { isFood: true })];
+    w = world([own(0, 0, 200)], [cell(300, 0, 50, 'Prey')], food());
+    check('survival: a prey alone: split on as before', w.calc() === 'aim 300,0; act 17', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(300, 0, 50, 'Prey'), cell(1200, 0, 600, 'Behind')], food());
+    check('survival: a prey before a bigger cell that would reach you there (not yet a danger here): no chase, the food', w.calc() === 'aim -50,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(1350, 0, 1100, 'Giant')], food());
+    check('survival: a cell over 5 times you past its single split\'s reach, within its double split\'s: escape', w.calc() === 'aim -7000,0', w.log.join('; '));
+    w = world([own(0, 0, 30)], [cell(150, 0, 100, '', { isVirus: true })], [cell(-60, 0, 1, '', { isFood: true })]);
+    check('survival: a virus is no danger to a small cell (it eats nothing): the food', w.calc() === 'aim -60,0', w.log.join('; '));
+    /* food-dense farming */
+    const cluster = (cx) => [[30, 0], [0, 20], [0, -20], [-30, 0], [-20, 30], [20, -30]].map(([dx, dy]) => cell(cx + dx, dy, 1, '', { isFood: true }));
+    w = world([own(0, 0, 200)], [], [cell(100, 0, 1, '', { isFood: true })].concat(cluster(-500)));
+    check('farming: the nearest pellet of the heading with the most food, not the nearest pellet', w.calc() === 'aim -470,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [cell(-500, 0, 100, '', { isVirus: true })], [cell(100, 0, 1, '', { isFood: true })].concat(cluster(-500)));
+    check('farming: pellets on a virus that pops you are not counted: the lone pellet', w.calc() === 'aim 100,0', w.log.join('; '));
+    w = world([own(0, 0, 200)], [], cluster(-500).concat(cluster(500), [cell(560, 0, 1, '', { isFood: true })]));
+    const f1 = w.calc();
+    w.LM.food.push(cell(-560, 0, 1, '', { isFood: true }), cell(-560, 10, 1, '', { isFood: true }));
+    w.clock.t += 40;
+    const f2 = w.calc();
+    check('farming: the heading is kept while it scores 0.8 of the best (no swinging between two clusters)', f1 === 'aim 470,0' && f2 === 'aim 470,0', f1 + ' | ' + f2);
+    const many = [];
+    for (let i = 0; i < 5000; i++)
+        many.push(cell(-300 - (i % 50), (i % 7) - 3, 1, '', { isFood: true }));
+    w = world([own(0, 0, 200)], [], [cell(100, 0, 1, '', { isFood: true })].concat(many));
+    const t0 = process.hrtime.bigint();
+    const big = w.calc();
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    check('farming: 5001 pellets (at most 1024 counted): one decision, the cluster heading', big === 'aim -300,-3' || /^aim -3\d\d,-?\d$/.test(big), big + ' ' + ms.toFixed(2) + ' ms');
+}
 // ── #137 gap 3: stuck detection (no progress for 3 s while going for a point: a new heading for 1.5 s)
 {
     /* the cell does not move (pressed into something): the food far to the right stays out of reach */

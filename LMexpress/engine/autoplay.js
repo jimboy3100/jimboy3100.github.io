@@ -23,7 +23,7 @@ function _apNewState() {
     return { gen: -1, life: -1, epoch: -1, worldAt: 0,
         coordRev: (LM && LM._lmCoordRev) || 0, coordVnr: (LM && Number.isFinite(LM.vnr) ? (LM.vnr | 0) : 0),
         splitUntil: 0, virusUntil: 0, biggerUntil: 0, smallerUntil: 0, feedUntil: 0,
-        stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0 };
+        stX: 0, stY: 0, stMass: 0, stAt: 0, escUntil: 0, escX: 0, escY: 0, dblAt: 0, dblId: 0, farmK: -1 };
 }
 var _apMainSt = _apNewState();
 var _apSt = _apMainSt;
@@ -51,9 +51,11 @@ window.bestDist = 10000;
  * then ONE aim goes out with only the action that belongs to it (_apCommit): whatever order the cells
  * come in, an escape never carries the split or eject meant for another point. Priority, safety
  * first (the v7.4 virus shot at a top-5 danger kept): the virus shot (not while a virus touches us)
- * > escape from the closest danger (with its corner split) > away from the virus we touch > feed a
- * teammate > chase or split-eat a smaller cell > the nearest food > toward the map's middle (no food
- * in view, #129 AP-15). The points (world coordinates):
+ * > escape from the closest danger (with its corner split) > away from the virus we touch > the
+ * second split of a double split > feed a teammate > chase or split-eat a smaller cell (once, or
+ * twice past one split's reach; never toward a prey where you would be in danger) > the nearest
+ * pellet toward the most food (owner 2026-12-14) > toward the map's middle (no food in view, #129
+ * AP-15). The points (world coordinates):
  * _apEsc escape, _apAim the one that goes out. */
 /* #129 AP-02 / AP-03 / AP-11: the cells of the main connection's list autoplay reads. Never its own
  * (P1's playerCells, _apOwn: by the cell, not by the nick: an enemy named like you is an enemy, and
@@ -188,6 +190,9 @@ function _apReset(st) {
     st.splitUntil = st.virusUntil = st.biggerUntil = st.smallerUntil = st.feedUntil = 0;
     st.stAt = st.escUntil = 0;
     st.escX = st.escY = 0;
+    /* no second split of the last life's double split, no farming heading of it */
+    st.dblAt = st.dblId = 0;
+    st.farmK = -1;
     /* #129 AP-15: no aim of the last life or connection can go out again */
     _apClear(_apAim);
     _apClear(_apEsc);
@@ -300,7 +305,9 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
     let danger = null;
     let virusTouch = null, virusTouchDist = Infinity;
     let mate = null, mateDist = Infinity, mateFeed = false;
-    let prey = null, preyDist = Infinity, preySplit = false;
+    let prey = null, preyDist = Infinity, preySplit = false, preyDouble = false;
+    /* the prey of a double split whose second split is still to go (st.dblAt), as this update sees it */
+    let dblCell = null;
     _apDgX.length = _apDgY.length = _apDgN.length = _apDgTop.length = _apVrX.length = _apVrY.length = 0;
     _apSandwich = false;
     /* your biggest cell (its server place and mass; with no cell { mass: 0 }: x / y undefined, every
@@ -361,6 +368,8 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
         PlayerCell = seen;
         var cx = _apX(PlayerCell), cy = _apY(PlayerCell), cr = _apR(PlayerCell), cm = _apMass(PlayerCell), nick = _apNick(PlayerCell);
         let distancePlayerCell = calcDist(cx, cy);
+        if (st.dblAt && PlayerCell.id === st.dblId)
+            dblCell = PlayerCell;
         /* #129 AP-03: flagged as someone's own but not confirmed by the ownership read (_apSeen): it
          * may still be a danger, never a prey or a teammate to feed */
         var sure = !(PlayerCell.isPlayerCell || PlayerCell.isPlayerCellMulti || PlayerCell._lmOwnProxy);
@@ -411,13 +420,18 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
                 danger = PlayerCell;
             }
         }
-        else if (distancePlayerCell < cr + ownSize + 320 && cm * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
-            var split = cm > 0 && nick != "" && cm * 3 < biggercell.mass && mine.length == 1 && !(cm * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
-            if (split || (cm * 1.4 < biggercell.mass && !(cm * 10 < biggercell.mass))) { //split-eat or follow cell
+        else if (distancePlayerCell < cr + ownSize + _AP_DOUBLE_REACH && cm * 1.4 < biggercell.mass && biggercell.mass > 130 && !PlayerCell.isVirus && sure) { //acting when you have the upper hand (never a virus: following one popped the bot)
+            /* within 320 of the edges: chased, split on once; farther (up to _AP_DOUBLE_REACH) only a
+             * double split catches it (_apDoubleOk), else it is left alone as before */
+            var near = distancePlayerCell < cr + ownSize + 320;
+            var split = near && cm > 0 && nick != "" && cm * 3 < biggercell.mass && mine.length == 1 && !(cm * 10 < biggercell.mass && biggercell.mass > 260); //split only when you have 1 cell
+            var dbl = !near && _apDoubleOk(cm, nick, biggercell.mass, mine.length);
+            if (dbl || (near && (split || (cm * 1.4 < biggercell.mass && !(cm * 10 < biggercell.mass))))) { //split-eat or follow cell
                 if (distancePlayerCell < preyDist || (distancePlayerCell === preyDist && prey && PlayerCell.id < prey.id)) {
                     prey = PlayerCell;
                     preyDist = distancePlayerCell;
-                    preySplit = split;
+                    preySplit = split || dbl;
+                    preyDouble = dbl;
                 }
             }
         }
@@ -448,6 +462,17 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
     var bigR = Math.sqrt(biggercell.mass * 100), unstuck = false;
     if (shot || danger || mate)
         _apStuckRest();
+    /* survival first: no chase toward a prey where your biggest cell would be in danger itself (a
+     * bigger cell or a virus that pops it near the prey, _apPreySafe); the food then */
+    if (prey && !_apPreySafe(prey, bigR, biggercell.mass, mine.length !== maxCells))
+        prey = null;
+    /* the second split of a double split: at the first decision at least the macro gap
+     * (_apDoubleGap) after the first split, on the same prey, and at most 150 ms late (no late
+     * burst, as the split macros, _lmSplitRun). A shot, an escape or a virus flight drops it; so does
+     * the prey out of view or the time past */
+    var dblNow = !!dblCell && now >= st.dblAt && now - st.dblAt <= 150;
+    if (st.dblAt && (shot || danger || virusTouch || !dblCell || (now >= st.dblAt && !dblNow)))
+        st.dblAt = 0;
     if (shot) {
         /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
          * one eject every 100 ms (it ejected on every world update: 3 in 80 ms); the aim goes on */
@@ -482,6 +507,13 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
         _apStuck(_apAim, now, bigR, ownMass, false);
         _apCommit(_apAim, 0, 0);
     }
+    else if (dblNow && dblCell) {
+        /* its split only where no piece lands where it can be eaten (the pieces are halves now) */
+        st.dblAt = 0;
+        _apAim.x = _apX(dblCell);
+        _apAim.y = _apY(dblCell);
+        _apCommit(_apAim, _apSplitSafe(_apAim, 1) ? 17 : 0, 2000);
+    }
     else if (mate) {
         PlayerCell = mate;
         window.autoteammatenicks[String(PlayerCell.name)] = true;
@@ -499,11 +531,20 @@ function _apDecide(u, st, mine, gen, life, food, cells) {
         _apAim.x = _apX(PlayerCell);
         _apAim.y = _apY(PlayerCell);
         unstuck = _apStuck(_apAim, now, bigR, ownMass, true);
-        _apCommit(_apAim, preySplit && !unstuck && now >= st.splitUntil ? 17 : 0, 2000);
+        /* survival first: the split (once, or twice for a double split) only when no piece lands
+         * where a bigger cell can eat it or a virus pops it (_apSplitSafe, as the corner split) */
+        var splitNow = preySplit && !unstuck && now >= st.splitUntil && _apSplitSafe(_apAim, preyDouble ? 2 : 1);
+        if (_apCommit(_apAim, splitNow ? 17 : 0, 2000) && preyDouble) {
+            st.dblAt = now + _apDoubleGap();
+            st.dblId = PlayerCell.id;
+        }
     }
     else if (target != undefined) {
-        _apAim.x = _apX(target);
-        _apAim.y = _apY(target);
+        /* food-dense farming: the nearest pellet toward the most food around (_apFarm); the
+         * nearest pellet when none is near enough to judge */
+        var farm = _apFarm(food, bigR, biggercell.mass, mine.length !== maxCells) || target;
+        _apAim.x = _apX(farm);
+        _apAim.y = _apY(farm);
         _apStuck(_apAim, now, bigR, ownMass, true);
         _apCommit(_apAim, 0, 0);
     }
@@ -625,7 +666,12 @@ function _apStuckHeading(ax, ay) {
  * @param {LmCell} c @param {number} cx @param {number} cy @param {number} cr @param {number} cm
  * @param {number} dist from your centre @param {number} ownSize @param {number} bigMass
  * @returns {boolean} */
+/* Survival first (owner 2026-12-14): a virus eats nothing (what it pops is the virus checks'), and a
+ * cell over 5 times a piece of yours can double split onto it (each quarter 1.25 times it) within
+ * _AP_DOUBLE_SPLIT of its edge, farther than one split goes. */
 function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
+    if (c.isVirus)
+        return false;
     if ((dist < cr + ownSize + 760 && cm > bigMass * 2.5) || (dist < cr + ownSize + 95 && cm > bigMass * 1.25))
         return true;
     var own = _apMine;
@@ -633,11 +679,20 @@ function _apThreat(c, cx, cy, cr, cm, dist, ownSize, bigMass) {
         var o = own[i];
         if (!o || o.removed || o === c)
             continue;
-        if (_apEats(cx, cy, cr, cm, _apX(o), _apY(o), _apR(o), _apMass(o)))
+        var ox = _apX(o), oy = _apY(o), orr = _apR(o), om = _apMass(o);
+        if (_apEats(cx, cy, cr, cm, ox, oy, orr, om))
             return true;
+        if (cm > om * 5) {
+            var dx = cx - ox, dy = cy - oy, far = cr + orr + _AP_DOUBLE_SPLIT;
+            if (dx * dx + dy * dy < far * far)
+                return true;
+        }
     }
     return false;
 }
+/* how far past its edge a cell's double split reaches: its front quarter goes about a third farther
+ * than one split's half (_AP_SPLIT) */
+var _AP_DOUBLE_SPLIT = 1000;
 /* Can a cell (ex, ey, er, em) eat a piece (px, py, pr, pm)? 1.25 times its mass when it touches
  * (within 95 of its edge), 2.5 times within a split (_AP_SPLIT of its edge), as _apThreat measures.
  * @param {number} ex @param {number} ey @param {number} er @param {number} em
@@ -656,8 +711,11 @@ var _AP_SPLIT = 760;
  * the aim (kept inside the map). Refused when a cell you saw (_apOthers) can eat a thrown half where
  * it lands, can eat a half left behind that it could not eat whole, or a virus pops a half where it
  * lands. Nothing seen there is not proof of safety beyond the view, but it is what the split knows.
- * @param {LmApTarget} aim @returns {boolean} */
-function _apSplitSafe(aim) {
+ * A double split (n 2, owner 2026-12-14) quarters a piece of 72 mass and more (its halves split
+ * again): one quarter stays, the thrown ones land at _AP_SPLIT and at the front quarter's
+ * _AP_SPLIT * 1.5, each judged as a thrown half is.
+ * @param {LmApTarget} aim @param {number} [n] the splits: 1 (default) or 2 @returns {boolean} */
+function _apSplitSafe(aim, n) {
     var LM = window.legendmod, own = _apMine;
     var ax = Number(aim.x), ay = Number(aim.y);
     if (!Number.isFinite(ax) || !Number.isFinite(ay))
@@ -669,26 +727,147 @@ function _apSplitSafe(aim) {
         var om = _apMass(o);
         if (om < 36)
             continue;
-        var ox = _apX(o), oy = _apY(o), orr = _apR(o), hm = om / 2, hr = Math.sqrt(hm * 100);
+        var two = n === 2 && om >= 72;
+        var ox = _apX(o), oy = _apY(o), orr = _apR(o), hm = om / (two ? 4 : 2), hr = Math.sqrt(hm * 100);
         var dx = ax - ox, dy = ay - oy, d = Math.sqrt(dx * dx + dy * dy);
-        var lx = d > 0 ? ox + dx / d * _AP_SPLIT : ox, ly = d > 0 ? oy + dy / d * _AP_SPLIT : oy;
-        lx = Math.min(Math.max(lx, LM.mapMinX + hr), LM.mapMaxX - hr);
-        ly = Math.min(Math.max(ly, LM.mapMinY + hr), LM.mapMaxY - hr);
-        for (var j = 0; j < _apOthers.length; j++) {
-            var e = _apOthers[j], ex = _apX(e), ey = _apY(e), er = _apR(e), em = _apMass(e);
-            if (e.isVirus) {
-                var vx = ex - lx, vy = ey - ly;
-                if (hm > em * 1.25 && vx * vx + vy * vy < (er + hr) * (er + hr))
+        for (var k = 1; k <= (two ? 2 : 1); k++) {
+            var reach = k === 1 ? _AP_SPLIT : _AP_SPLIT * 1.5;
+            var lx = d > 0 ? ox + dx / d * reach : ox, ly = d > 0 ? oy + dy / d * reach : oy;
+            lx = Math.min(Math.max(lx, LM.mapMinX + hr), LM.mapMaxX - hr);
+            ly = Math.min(Math.max(ly, LM.mapMinY + hr), LM.mapMaxY - hr);
+            for (var j = 0; j < _apOthers.length; j++) {
+                var e = _apOthers[j], ex = _apX(e), ey = _apY(e), er = _apR(e), em = _apMass(e);
+                if (e.isVirus) {
+                    var vx = ex - lx, vy = ey - ly;
+                    if (hm > em * 1.25 && vx * vx + vy * vy < (er + hr) * (er + hr))
+                        return false;
+                    continue;
+                }
+                if (_apEats(ex, ey, er, em, lx, ly, hr, hm))
                     return false;
-                continue;
+                if (k === 1 && _apEats(ex, ey, er, em, ox, oy, hr, hm) && !_apEats(ex, ey, er, em, ox, oy, orr, om))
+                    return false;
             }
-            if (_apEats(ex, ey, er, em, lx, ly, hr, hm))
-                return false;
-            if (_apEats(ex, ey, er, em, ox, oy, hr, hm) && !_apEats(ex, ey, er, em, ox, oy, orr, om))
-                return false;
         }
     }
     return true;
+}
+/* Double splits (owner 2026-12-14): a prey past one split's chase window (320 of the edges) but
+ * within _AP_DOUBLE_REACH is caught by a double split: its front quarter goes about half a throw
+ * farther than a half does. Only with one cell (as the single split), a prey with a name and a mass,
+ * each quarter of your cell more than 1.5 times it (6 times its mass, as the single split's half 3
+ * times), and not a crumb (10 times smaller while you have over 260 mass, as the single split).
+ * The split safety (_apSplitSafe n 2) and the prey safety (_apPreySafe) still decide.
+ * @param {number} cm the prey's mass @param {string} nick @param {number} bigMass @param {number} own your cells
+ * @returns {boolean} */
+var _AP_DOUBLE_REACH = 640;
+function _apDoubleOk(cm, nick, bigMass, own) {
+    return cm > 0 && nick != "" && own === 1 && cm * 6 < bigMass && !(cm * 10 < bigMass && bigMass > 260);
+}
+/* the gap of a double split's two splits: the one split-macro gap (Settings, Macro group:
+ * _lmSplitDelay, history-badges.js; 40 ms when it is not loaded) @returns {number} */
+function _apDoubleGap() {
+    return typeof window._lmSplitDelay === 'function' ? window._lmSplitDelay(1) : 40;
+}
+/* Survival first (owner 2026-12-14): is chasing a prey safe? Not where your biggest cell, at the
+ * prey's place, could be eaten by another cell you saw (_apEats, as a danger: 1.25 times touching,
+ * 2.5 times within a split) or popped by a virus it would touch there. A bounded pass over what this
+ * decision read (_apOthers).
+ * @param {LmCell} prey @param {number} bigR @param {number} bigMass @param {boolean} canPop a virus can pop you
+ * @returns {boolean} */
+function _apPreySafe(prey, bigR, bigMass, canPop) {
+    var px = _apX(prey), py = _apY(prey);
+    for (var j = 0; j < _apOthers.length; j++) {
+        var e = _apOthers[j];
+        if (e === prey || e.isEjected)
+            continue;
+        var ex = _apX(e), ey = _apY(e), er = _apR(e), em = _apMass(e);
+        if (e.isVirus) {
+            var vx = ex - px, vy = ey - py;
+            if (canPop && bigMass > em * 1.25 && vx * vx + vy * vy < (er + bigR) * (er + bigR))
+                return false;
+            continue;
+        }
+        if (_apEats(ex, ey, er, em, px, py, bigR, bigMass))
+            return false;
+    }
+    return true;
+}
+/* Food-dense farming (owner 2026-12-14): with nothing to flee, feed or chase, the pellet to go for is
+ * the nearest one in the heading with the most food around you, not the nearest pellet alone. The
+ * pellets within _AP_FARM_R past your biggest cell's edge are counted into _AP_DIRS headings, each
+ * weighted by nearness (1 / (1 + d / 300)), and each heading scores its own and half of its two
+ * neighbours' (a cluster on a border counts once). A pellet a virus that pops you sits on is not
+ * counted (your cell would touch it there). The heading of the last decision is kept while it scores
+ * at least 0.8 of the best (no swinging between two clusters). Bounded: at most _AP_FARM_MAX
+ * pellets in the order of the list, the headings a fixed 16. null: no pellet near enough.
+ * @param {LmCell[]} food @param {number} bigR @param {number} bigMass @param {boolean} canPop
+ * @returns {LmCell | null} */
+var _AP_FARM_R = 1200, _AP_FARM_MAX = 1024;
+var _apFarmW = [], _apFarmD = [], _apFarmC = [];
+function _apFarm(food, bigR, bigMass, canPop) {
+    var st = _apSt, n = _AP_DIRS, W = _apFarmW, D = _apFarmD, C = _apFarmC;
+    for (var k = 0; k < n; k++) {
+        W[k] = 0;
+        D[k] = Infinity;
+        C[k] = null;
+    }
+    var lim = _AP_FARM_R + bigR, used = 0, any = false;
+    for (var fi = 0; fi < food.length && used < _AP_FARM_MAX; fi++) {
+        var f = food[fi];
+        if (!f || !f.isFood || f.removed || !_apSrc(f))
+            continue;
+        var fx = _apX(f), fy = _apY(f);
+        if (!Number.isFinite(fx) || !Number.isFinite(fy))
+            continue;
+        var dx = fx - _apMe.x, dy = fy - _apMe.y;
+        if (dx > lim || dx < -lim || dy > lim || dy < -lim)
+            continue;
+        var d = Math.sqrt(dx * dx + dy * dy);
+        if (d > lim)
+            continue;
+        used++;
+        var hit = false;
+        if (canPop) {
+            for (var h = 0; h < _apHaz.length; h++) {
+                var v = _apHaz[h];
+                if (v.isVirus && bigMass > _apMass(v) * 1.25 && _apClearance(v, fx, fy) < bigR) {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if (hit)
+            continue;
+        var kk = Math.round(Math.atan2(dy, dx) * n / (2 * Math.PI));
+        kk = ((kk % n) + n) % n;
+        W[kk] += 1 / (1 + d / 300);
+        if (d < D[kk]) {
+            D[kk] = d;
+            C[kk] = f;
+        }
+        any = true;
+    }
+    if (!any)
+        return null;
+    var best = -1, bestS = 0, keepS = -1;
+    for (var k2 = 0; k2 < n; k2++) {
+        if (!C[k2])
+            continue;
+        var s = W[k2] + 0.5 * (W[(k2 + n - 1) % n] + W[(k2 + 1) % n]);
+        if (s > bestS) {
+            bestS = s;
+            best = k2;
+        }
+        if (k2 === st.farmK)
+            keepS = s;
+    }
+    if (keepS >= 0 && keepS >= bestS * 0.8)
+        best = st.farmK;
+    if (best < 0)
+        return null;
+    st.farmK = best;
+    return C[best] || null;
 }
 /* #129 AP-16: is a cell with a teammate's nick that teammate? Its nick alone is not enough (anyone
  * can take it): the team relay (application.teamPlayers, the alive record of the last 3 s) must
@@ -724,30 +903,32 @@ function _apMateHere(nick, cx, cy, cr) {
  * the action: 17 split (cooldown splitMs) or 21 eject (the teammate feed cooldown of 100 ms). A
  * refused aim or action consumes no cooldown and nothing is queued or retried; none while your own
  * feed runs.
- * @param {LmApTarget} aim @param {0 | 17 | 21} action @param {number} splitMs */
+ * @param {LmApTarget} aim @param {0 | 17 | 21} action @param {number} splitMs
+ * @returns {boolean} the action went out (false: none asked, or refused) */
 function _apCommit(aim, action, splitMs) {
     var LM = window.legendmod;
     var x = Number(aim.x), y = Number(aim.y);
     if (!Number.isFinite(x) || !Number.isFinite(y))
-        return;
+        return false;
     if (_apU)
         return _apUnitCommit(_apU, x, y, action, splitMs);
     var at = LM._lmLastCursorAt, gen = LM._connectSeq, life = LM._lmLife;
     LM.sendPosition(undefined, aim);
     if (!action || _apMacroBusy())
-        return;
+        return false;
     var v = LM.vector && LM.vector[LM.vnr];
     var cx = v && v[0] ? LM.translateX(x) : x, cy = v && v[1] ? LM.translateY(y) : y;
     if (LM._lmLastCursorAt === at || LM._lmLastCursorX !== cx || LM._lmLastCursorY !== cy ||
         LM._connectSeq !== gen || LM._lmLife !== life || !LM.play)
-        return;
+        return false;
     if (!_apSendAction(LM, action))
-        return;
+        return false;
     var now = performance.now();
     if (action === 17)
         _apSt.splitUntil = now + splitMs;
     else
         _apSt.feedUntil = now + 100;
+    return true;
 }
 /* your own input first (#129): while your held or permanent feed runs (application.macroFeedActive,
  * feedIntervalPerm) or a split macro (double, triple, 16 split: _lmSplitBusyUntil, _lmSplitRun)
@@ -763,21 +944,23 @@ function _apMacroBusy() {
  * whether it went out; only then its split or eject by its sendAction (the merge timer is told of
  * a split there), with its own cooldowns (_apSt). Nothing while the unit's own crazy double split
  * holds its aim (_lmAimHeld); a refused aim or action consumes no cooldown, nothing is queued.
- * @param {Spect} u @param {number} x @param {number} y @param {0 | 17 | 21} action @param {number} splitMs */
+ * @param {Spect} u @param {number} x @param {number} y @param {0 | 17 | 21} action @param {number} splitMs
+ * @returns {boolean} the action went out */
 function _apUnitCommit(u, x, y, action, splitMs) {
     if (typeof u._lmAimHeld === 'function' && u._lmAimHeld())
-        return;
+        return false;
     if (u.sendPosition(u.convertX(x), u.convertY(y)) !== true)
-        return;
+        return false;
     if (!action || _apMacroBusy() || u.active !== true)
-        return;
+        return false;
     if (u.sendAction(action) !== true)
-        return;
+        return false;
     var now = performance.now();
     if (action === 17)
         _apSt.splitUntil = now + splitMs;
     else
         _apSt.feedUntil = now + 100;
+    return true;
 }
 /* #129 AP-10: the split / eject of the server's protocol. Senpa has its own split (22 + unit + count)
  * and eject (23 + unit + macro flag): sendSplit / sendEject (ws-actions.js) build them; their own
