@@ -550,6 +550,8 @@ interface LmTeamMateExtra {
     /* #213 ORI-R06: records received that carried a quadrant (readPpv7; a position packet is none), and how often and
      * when (Date.now()) ours was sent again while this teammate showed none (sendPlayerPosition) */
     _lmQSeq?: number;
+    /* #235 ORI-R235-09: when (Date.now()) the last record with a quadrant arrived (readPpv7): a sample's date */
+    _lmQAt?: number;
     _lmQAsk?: number;
     _lmQAskAt?: number;
     /* #235 ORI-N01: when (Date.now()) it last asked for our quadrant (a record with none that is no death: its

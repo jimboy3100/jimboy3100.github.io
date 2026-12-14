@@ -118,6 +118,9 @@ interface LmOriState {
     askAt: number;
     retries: number;
     degraded: '' | 'stale';
+    /* #235 ORI-R235-08: a founder nobody joined, the team ticks in a row each frame (index: vnr) was kept by teammates
+     * with a higher relay id (updatevnr) */
+    hiRun?: number[];
 }
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;

@@ -6776,6 +6776,81 @@ pending.push((async () => {
     })();
     check('#235 review 7701313413: ORI-R235-06 a teammate\'s death (world clear and respawn), invalid quadrant or changed quadrant between two team ticks breaks its run of samples (no commit on the sample from before the break; a fresh pair after it commits once at the expected tick; repeated identical quadrants and positions break nothing), in the relay model too (one alignment, the teammate never turns); ORI-R235-07 a spectating founder nobody joined asks nothing while its raw quadrant is unknown, also right before the send (pend reference, budget kept), then merges once after it is valid again, also across centre-line crossings, and the exchange stops',
         Object.keys(y).every((k) => y[k] === true), JSON.stringify(y));
+
+    /* 18. #235 review 7715998943. ORI-R235-08: a founder nobody joined (relay id 320) and a lower relay id's frame (vnr 2).
+     * Higher relay ids that keep an established other frame (two of them, or one alone for 8 ticks) hold the merge back;
+     * one higher id alone for fewer ticks does not (the documented tie-break exception: it may be a simultaneous founder,
+     * which gives way to the lowest id itself); higher ids in the same frame corroborate */
+    const z: Record<string, unknown> = {};
+    const fm = (specs: Spec[], wantMerge: boolean) => {
+        const r = handRun(true, specs, 45);
+        const o = ori(r.c);
+        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 :
+            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) ? true :
+            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend };
+    };
+    const all45 = every(1, 45);
+    z['loneHigherException'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }], true);
+    z['twoHigherHold'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], false);
+    z['twoHigherSameFrame'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 2, recs: all45 }, { id: 340, q: 2, recs: all45 }], true);
+    /* a second lower id's samples hold the merge back (as before) until they expire (24 s); by then the lone higher id
+     * kept its other frame for far more than 8 ticks: no merge. Before: a merge into the lower id's frame then */
+    z['loneHigherKept'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }, { id: 330, q: 1, recs: all45 }], false);
+    /* the same without the higher id: the merge comes once the second lower id's samples expire */
+    z['heldLowerOnly'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }], true);
+    /* three players found at once (three raw mirrors): the lowest id never turns, the others merge once each into it */
+    z['threeFounders'] = (() => {
+        const A = mk(5, 0, 100), B = mk(7, 1, 100), C = mk(9, 3, 100);
+        for (let i = 0; i < 7; i++) tick([A, B, C], 1);
+        const founders = [A, B, C].every((c) => ori(c).why === 'founder');
+        for (let i = 0; i < 20; i++) tick([A, B, C], i < 10 ? 1 : 0);
+        return founders && A.st.vnrChanges === 0 && B.st.vnrChanges === 1 && C.st.vnrChanges === 1 && ori(B).why === 'merge' && ori(C).why === 'merge' &&
+            sameFrame([A, B, C]) ? true : { founders, v: [A, B, C].map((c) => c.st.vnrChanges + ':' + ori(c).why) };
+    })();
+    /* ORI-R235-09: a sample is dated when its quadrant record arrived (readPpv7 _lmQAt), not when a team tick reads it.
+     * A pending client (raw quadrant 0) and one living teammate (quadrant 2: a turn) through the real readPpv7; its
+     * position comes with each team tick, its quadrant records at the times listed (ms) */
+    const dly = (recs: number[], ticks: number[], lock?: 'manual' | 'set') => {
+        const c = mk(700, 0, 1000);
+        if (lock === 'manual') c.win['manualRotationLocked'] = true;
+        if (lock === 'set') c.lm.setrot = 1;
+        c.app.teamPlayers = [mate(701)];
+        const t0 = clock.t;
+        const ev = recs.map((t): [number, number] => [t, 0]).concat(ticks.map((t): [number, number] => [t, 1])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const commitAt: number[] = [];
+        for (const [t, kind] of ev) {
+            clock.t = t0 + t;
+            if (kind === 0) { c.app.readPpv7([{ playerID: 701, quadrant: 2 }]); continue; }
+            c.lm.bgpi = 0;
+            c.app.readPpv7([{ playerID: 701, posX: 10, posY: 10, mass: 5000, alive: true }]);
+            const b = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== b) commitAt.push(t);
+        }
+        clock.t = t0 + Math.max(...ticks) + 1000;
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    const secs = (from: number, to: number): number[] => every(from, to).map((s2) => s2 * 1000);
+    const dz = (k: string, got: { commitAt: string; flips: number; vnr: number }, want: string) => {
+        z[k] = got.commitAt === want && got.flips === (want ? 1 : 0) && got.vnr === (want ? 2 : 0) ? true : got;
+    };
+    /* control: a baseline (1 s), records at 2 and 3 s: one commit the tick after */
+    dz('control', dly([1000, 2000, 3000], secs(1, 8)), '4000');
+    /* the review's case: the record of 2.5 s is read by a team tick 14.5 s late (17 s), one record a second later
+     * (18 s): 15.5 s between the two records, no corroboration. Before: a commit at 19 s */
+    dz('delayedTick', dly([1000, 2500, 18000], [1000, 2000].concat(secs(17, 24))), '');
+    /* then two recent records (18 and 19.5 s): one commit */
+    dz('delayedThenTwo', dly([1000, 2500, 18000, 19500], [1000, 2000].concat(secs(17, 24))), '21000');
+    /* the ordinary 10 s cadence of a teammate's answers: two records 10 s apart corroborate */
+    dz('cadence10', dly([1000, 2000, 12000, 22000], secs(1, 24)), '13000');
+    /* the same records with the team tick that reads the second one 3 s late: still 10 s between the records, one
+     * commit (before: 13 s between the ticks, none) */
+    dz('cadenceDelayedTick', dly([1000, 2000, 12000], [1000, 2000, 15000, 16000, 17000]), '16000');
+    /* manual rotation lock and an established frame: nothing turns */
+    dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
+    dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+        Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
