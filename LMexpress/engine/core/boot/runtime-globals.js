@@ -1068,7 +1068,14 @@ function deleteGamemode(temp, restoreLast) {
         else { }
         // Reset gameMode to FFA (default), a delt.io or Garix server (below) to its own: one write
         var _lmGmVal = $('#gamemode').val(), _lmGmPick = parseInt(_lmGmVal);
+        /* #253 RC-01 (as #232 ARCH-R05): lmSetGameMode sends gameModeChange at once; a choice made in it
+         * (another pick of this list, a connect(), an account-domain switch, master's newer attempt) owns
+         * the connection from then on: this pick connects nothing over it */
+        var _lmGmLm = window.legendmod;
+        var _lmGmIntent = _lmGmLm && typeof _lmGmLm._lmConnIntent === 'function' ? _lmGmLm._lmConnIntent() : null;
         lmSetGameMode(_lmPrivateGameMode(_lmGmVal), 'private list');
+        if (_lmGmSeq !== window._lmGamemodeSeq || (_lmGmLm && _lmGmIntent && !_lmGmLm._lmConnOwns(_lmGmIntent)))
+            return;
         // Expanding Land FFA - only active private server
         if ($('#gamemode').val() == 5001) {
             core.connect(_lmPrivateListUrls[5001]);

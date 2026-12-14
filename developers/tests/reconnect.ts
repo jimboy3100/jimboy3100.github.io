@@ -3945,6 +3945,22 @@ pending.push((async () => {
     a2.timers.splice(0).forEach((f) => f());
     check('EN-1: ...a ?sip= link to a delt.io server (not shown in the list) still joins its address only',
         a2.connects.length === 1 && a2.connects[0] === 'wss://party.delt.io', JSON.stringify(a2.connects));
+    /* #253 ROOT-A03-02: a gameModeChange listener of the launch's mode write chooses server B (the menu's
+     * Connect: supersedeRoomRequest -> supersedeLaunchWork, then its connect); the launch's own Join that
+     * was still on the stack joined A over it. A listener that chooses nothing leaves the launch's Join */
+    const a3 = run('https://www.legendmod.ml/play.html?sip=wss://teams.garix.io&r=Private&m=9003');
+    const a3Server = a3.ctx['LM'] as { server: { supersedeLaunchWork(): void } };
+    a3.ctx['LMEvents'] = { _has: () => true, emit: (ev: string) => { if (ev === 'gameModeChange') { a3Server.server.supersedeLaunchWork(); a3.ctx.core.connect('wss://b.test'); } } };
+    a3.ctx.joinSIPonstart!();
+    a3.timers.splice(0).forEach((f) => f());
+    const a4 = run('https://www.legendmod.ml/play.html?sip=wss://teams.garix.io&r=Private&m=9003');
+    let a4Events = 0;
+    a4.ctx['LMEvents'] = { _has: () => true, emit: (ev: string) => { if (ev === 'gameModeChange') a4Events++; } };
+    a4.ctx.joinSIPonstart!();
+    a4.timers.splice(0).forEach((f) => f());
+    check('#253 ROOT-A03-02: an explicit server choice inside the launch\'s gameModeChange wins (the launch joins nothing after it); a listener that chooses nothing keeps the launch\'s Join',
+        JSON.stringify(a3.connects) === '["wss://b.test"]' && a4Events === 1 && JSON.stringify(a4.connects) === '["wss://teams.garix.io"]',
+        JSON.stringify({ a3: a3.connects, a4: a4.connects, a4Events }));
     /* nothing connected within the 100 ms: the timer still selects and connects Expanding Land FFA as before */
     const b = run('https://www.legendmod.ml/play.html');
     b.dom.region = 'Private';
@@ -3952,6 +3968,22 @@ pending.push((async () => {
     b.timers.splice(0).forEach((f) => f());
     check('EN-1: deleteGamemode() with no connect within 100 ms still connects Expanding Land FFA (5001)',
         b.connects.length === 1 && b.connects[0] === 'wss://ffa.legendmod.ml:8080' && b.dom.gm === '5001', JSON.stringify(b.connects) + ' ' + b.dom.gm);
+    /* #253 RC-01 (as #232 ARCH-R05): the Private list pick writes the mode first; a connect() made in that
+     * write's gameModeChange owns the connection, and the pick connects nothing after it (it connected 5001
+     * over it). The real connection-ownership marks of ws-client.js; a listener that connects nothing keeps
+     * the pick's connect */
+    const pickRun = (chooseB: boolean) => {
+        const p = run('https://www.legendmod.ml/play.html');
+        Object.assign(p.LMo, (new Function('window', 'return ({' + srcAst.symbol('_lmConnIntent') + ',\n' + srcAst.symbol('_lmConnOwns') + '});') as (w: unknown) => object)(p.ctx), { _accountDomainSwitchTimer: null });
+        p.ctx['LMEvents'] = { _has: () => true, emit: (ev: string) => { if (ev === 'gameModeChange' && chooseB) p.ctx.core.connect('wss://b.test'); } };
+        p.dom.region = 'Private';
+        p.ctx.deleteGamemode!();
+        p.timers.splice(0).forEach((f) => f());
+        return p.connects;
+    };
+    const pickB = pickRun(true), pickNone = pickRun(false);
+    check('#253 RC-01: a connect() made in the gameModeChange of a Private list pick wins (the pick connects nothing after it); with none the pick connects its server once',
+        JSON.stringify(pickB) === '["wss://b.test"]' && JSON.stringify(pickNone) === '["wss://ffa.legendmod.ml:8080"]', JSON.stringify({ pickB, pickNone }));
     /* #231: the Private list offers no Raga.pw, Sigmally, Senpa.io or Gota.io entry and asks for none (Raga's
      * config was requested and its modes appended when the list was built); its values are unique */
     const hiddenRe = /raga|sigmally|senpa|gota/i;

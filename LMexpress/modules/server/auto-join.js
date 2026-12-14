@@ -39,7 +39,12 @@
      * app-ui-bindings.js) ends the pending launch joins (the ?sip= wait, the player search, the room and
      * replay timers): none of them connects over it later. Unlike cancelLaunchWork nothing is abandoned
      * for good: a later lookup (joinSERVERfindinfo) and launch call work as usual. */
+    /* the launch work's generation: supersedeLaunchWork moves it on, so a launch step that is still on
+     * the stack (joinSIPonstart1 inside the synchronous gameModeChange of its mode write) sees that a
+     * newer explicit choice owns the connection (#253 ROOT-A03-02) */
+    var launchGen = 0;
     function supersedeLaunchWork() {
+        launchGen++;
         if (sipCancel)
             sipCancel();
         if (roomTimer !== null) {
@@ -97,6 +102,7 @@
             window.realmodereturnfromStart();
         var sipValue = window.getParameterByName('sip', launch.url);
         var sipToken = (LM.server && LM.server.sipToken) || String;
+        var gen = launchGen;
         if (window.master)
             window.master.setServerToken(sipValue ? sipToken(sipValue) : '');
         if (window.region != null && window.realmode != null) {
@@ -104,6 +110,10 @@
             /* a Private link's m= is a Private list entry: the mode that entry plays (runtime-globals.js) */
             window.lmSetGameMode(window.region === 'Private' && typeof window._lmPrivateGameMode === 'function' ? window._lmPrivateGameMode(window.realmode) : window.realmode, 'launch');
         }
+        /* #253 ROOT-A03-02: a gameModeChange listener chose another server (its Connect or Join superseded
+         * the launch) or the launch was abandoned: this launch joins nothing over it */
+        if (gen !== launchGen || launchFailed())
+            return;
         /* an automatic start: it keeps a pending private room request (app-menu.js supersedeRoomRequest) */
         $('#server-join').trigger('click', ['lm-launch']);
     }
