@@ -1,0 +1,311 @@
+diff --git a/LMexpress/engine/core/render/render-pixi-land-pack.ts b/LMexpress/engine/core/render/render-pixi-land-pack.ts
+--- a/LMexpress/engine/core/render/render-pixi-land-pack.ts
++++ b/LMexpress/engine/core/render/render-pixi-land-pack.ts
+@@ -8,9 +8,9 @@
+         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
+          * render-2d-pixi-ctx.js). sphere (#222 Legend 3D): the variant of the 3D Graphics setting, the
+          * same source with a pellet lit as a small ball under the bodies' light (_lmGlsl3d; no turn:
+-         * food stands still) once it is more than 2.5 device pixels across its radius; a smaller one
+-         * (far zoom) and Expanding Land's (u_px 0) stay flat. Without it the source is the classic
+-         * one, unchanged */
++         * food stands still). Radii at most 2.5 device pixels stay flat, 2.5..5 ease into full sphere
++         * lighting (no LOD pop). Expanding Land gives the same device-pixel scale with a negative
++         * u_px: its original deformed-food coverage/pad remain unchanged. Classic source unchanged. */
+         _lmGlslFood(sphere?: boolean) {
+             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
+             return {
+@@ -109,7 +109,12 @@
+                         ) {
+                             discard;
+                         }
+-${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rgb, lm3dNormal(v_unitPosition)) : v_color.rgb;
++${add(`                        vec3 lm3dRgb = v_color.rgb;
++                        float lm3dRadiusPx = abs(v_rpx);
++                        if (lm3dRadiusPx > 2.5) {
++                            float detail = smoothstep(2.5, 5.0, lm3dRadiusPx);
++                            lm3dRgb = mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(v_unitPosition)), detail);
++                        }
+ `)}                        fragColor =
+                             vec4(
+                                 ${S ? 'lm3dRgb' : 'v_color.rgb'},
+@@ -267,10 +272,11 @@
+             y1,
+             x2,
+             y2,
+-            lineWidth,
+-            rgba
+-        ) {
+-            var dx =
++            lineWidth,
++            rgba,
++            relief?: 'rim' | 'debris'
++        ) {
++            var dx =
+                 x2 -
+                 x1;
+             var dy =
+@@ -338,11 +344,55 @@
+             var dy2 =
+                 y2 -
+                 ny;
+-            /*
+-             * Triangle 1.
+-             */
+-            this._writeLegendWorldMapVertex(
+-                ax,
++            /* #252: relief stays inside this segment's original envelope. Grid, sector and glow
++             * callers omit it. Tiny segments retain two triangles. No extra geometry per food. */
++            if (relief && width * this.scale >= 3 && length * this.scale >= 1.5) {
++                var shadeRGBA = this._elMapReliefRGBA || (this._elMapReliefRGBA = [0, 0, 0, 0]);
++                shadeRGBA[3] = rgba[3];
++                /* Matte diffuse mirror of the shared overhead light (lm3dShade, Agent 5).
++                 * No terrain specular or white rim. Keep this direction in sync with shared GLSL. */
++                var across = (-0.3815 * nx - 0.5220 * ny) / half;
++                var along = (-0.3815 * dx - 0.5220 * dy) / length;
++                var mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
++                var facets = relief === 'rim' ? 3 : 4;
++                for (var face = 0; face < facets; face++) {
++                    var facing = relief === 'rim' ? (face === 1 ? 1 : 0.6) : Math.SQRT1_2;
++                    var nl = 0.7629 * facing;
++                    if (relief === 'rim') nl += (face === 0 ? -0.8 : face === 2 ? 0.8 : 0) * across;
++                    else nl += 0.5 * ((face === 0 || face === 3 ? -along : along) + (face < 2 ? across : -across));
++                    var light = Math.sqrt(Math.min(1, 0.30 + 0.16 * facing + 0.62 * Math.max(0, Math.min(1, (nl + 0.3) / 1.3))));
++                    shadeRGBA[0] = rgba[0] * light; shadeRGBA[1] = rgba[1] * light; shadeRGBA[2] = rgba[2] * light;
++                    if (relief === 'rim') {
++                        /* Two side bevels and a raised top, same width and endpoints. */
++                        var lo = face === 0 ? -1 : face === 1 ? -0.5 : 0.5;
++                        var hi = face === 0 ? -0.5 : face === 1 ? 0.5 : 1;
++                        var hx = nx * hi, hy = ny * hi, lx = nx * lo, ly = ny * lo;
++                        this._writeLegendWorldMapVertex(x1 + hx, y1 + hy, shadeRGBA);
++                        this._writeLegendWorldMapVertex(x1 + lx, y1 + ly, shadeRGBA);
++                        this._writeLegendWorldMapVertex(x2 + hx, y2 + hy, shadeRGBA);
++                        this._writeLegendWorldMapVertex(x2 + hx, y2 + hy, shadeRGBA);
++                        this._writeLegendWorldMapVertex(x1 + lx, y1 + ly, shadeRGBA);
++                        this._writeLegendWorldMapVertex(x2 + lx, y2 + ly, shadeRGBA);
++                    } else {
++                        /* Four faces of a tapered moving shard, inside the old streak. Centre,
++                         * tail, head, fade and velocity still belong to the deformation simulation. */
++                        var next = (face + 1) & 3;
++                        var fx = face === 0 ? x1 : face === 1 ? mx + nx : face === 2 ? x2 : mx - nx;
++                        var fy = face === 0 ? y1 : face === 1 ? my + ny : face === 2 ? y2 : my - ny;
++                        var tx = next === 0 ? x1 : next === 1 ? mx + nx : next === 2 ? x2 : mx - nx;
++                        var ty = next === 0 ? y1 : next === 1 ? my + ny : next === 2 ? y2 : my - ny;
++                        this._writeLegendWorldMapVertex(mx, my, shadeRGBA);
++                        this._writeLegendWorldMapVertex(tx, ty, shadeRGBA);
++                        this._writeLegendWorldMapVertex(fx, fy, shadeRGBA);
++                    }
++                }
++                return;
++            }
++            /*
++             * Triangle 1.
++             */
++            this._writeLegendWorldMapVertex(
++                ax,
+                 ay,
+                 rgba
+             );
+@@ -678,10 +728,12 @@
+             }
+             this._elMapTriangleWrite =
+                 0;
+-            var self =
+-                this;
+-            /*
+-             * Draw a logically straight world-space line as a CURVED
++            var self =
++                this;
++            /* Use only the admitted shared 3D generation, not merely the requested setting. */
++            var rim3d = !!(this._lmPixi && this._lm3dFoodProg(this._lmPixi as unknown as LmPixiWorldState));
++            /*
++             * Draw a logically straight world-space line as a CURVED
+              * polyline after passing every sample through the deformation
+              * field.
+              */
+@@ -709,8 +761,9 @@
+                 rgba: number[],
+                 lineWidth: number,
+                 sampleCount: number,
+-                materialKind?: string
+-            ) {
++                materialKind?: string,
++                relief?: 'rim'
++            ) {
+                 sampleCount =
+                     Math.max(
+                         1,
+@@ -806,9 +859,10 @@
+                             pointA.y,
+                             pointB.x,
+                             pointB.y,
+-                            lineWidth,
+-                            segmentRGBA
+-                        );
++                            lineWidth,
++                            segmentRGBA,
++                            rim3d ? relief : undefined
++                        );
+                     }
+                     previousRawX =
+                         rawX;
+@@ -1663,11 +1717,12 @@
+                                 _bA1
+                             ) *
+                             _borderR,
+-                        borderRGBA,
+-                        borderWidth,
+-                        2,
+-                        'border'
+-                    );
++                        borderRGBA,
++                        borderWidth,
++                        2,
++                        'border',
++                        'rim'
++                    );
+                 }
+             }
+             return this
+@@ -2579,8 +2634,9 @@
+                     this.scale
+                 ) ||
+                 1;
+-            for (
+-                var particleIndex = 0;
++            var debris3d = !!(this._lmPixi && this._lm3dFoodProg(this._lmPixi as unknown as LmPixiWorldState));
++            for (
++                var particleIndex = 0;
+                 particleIndex <
+                     particles.length;
+                 particleIndex++
+@@ -2693,9 +2749,10 @@
+                     tail.y,
+                     head.x,
+                     head.y,
+-                    streakWidth,
+-                    rgba
+-                );
++                    streakWidth,
++                    rgba,
++                    debris3d ? 'debris' : undefined
++                );
+             }
+             return this
+                 ._flushLegendWorldMapTriangleBatch();
+diff --git a/LMexpress/engine/core/render/render-pixi-world.ts b/LMexpress/engine/core/render/render-pixi-world.ts
+--- a/LMexpress/engine/core/render/render-pixi-world.ts
++++ b/LMexpress/engine/core/render/render-pixi-world.ts
+@@ -322,8 +322,23 @@
+                 E.buf.data.set(this._elMapFoodData.subarray(0, used));
+                 E.buf.update(used * 4);
+             }
+-            E.geom.instanceCount = n;
+-            this._lmPixiViewU(P.elFoodU);
++            E.geom.instanceCount = n;
++            /* #252: same linked food program, buffer and mesh, with the EL edge coverage preserved.
++             * The negative scale carries the radius in device pixels without the normal-food edge branch. */
++            var f3 = this._lm3dFoodProg(P), gen = this._lmGlGen || 0;
++            if (f3 && !E.sh3 && E.sh3FailedGen !== gen) {
++                if (!E.sh0) E.sh0 = E.mesh.shader;
++                try {
++                    E.sh3 = new (window.PIXI as LmPixiApi).Shader({ glProgram: f3, resources: { lmElFood: P.elFoodU } });
++                } catch (e) {
++                    E.sh3FailedGen = gen;
++                }
++            }
++            var use3 = !!(f3 && E.sh3);
++            if (E.sh0) E.mesh.shader = use3 ? E.sh3! : E.sh0;
++            var px = (this.scale || 1) * (P.canvas.width / this.canvasWidth);
++            P.elFoodU.uniforms.u_px = use3 && px > 0 && Number.isFinite(px) ? -px : 0;
++            this._lmPixiViewU(P.elFoodU);
+             E.mesh.visible = true;
+             return true;
+         },
+diff --git a/LMexpress/engine/core/render/render-pixi-init.ts b/LMexpress/engine/core/render/render-pixi-init.ts
+--- a/LMexpress/engine/core/render/render-pixi-init.ts
++++ b/LMexpress/engine/core/render/render-pixi-init.ts
+@@ -533,7 +533,7 @@
+             mesh(P.grid); mesh(P.cells); mesh(P.cellsGlow); mesh(P.bands);
+             if (P.jellyFill) pool(P.jellyFill);
+             if (P.jellyBand) pool(P.jellyBand);
+-            if (P.elFood) pool(P.elFood);
++            if (P.elFood) { pool(P.elFood); add(shaders, P.elFood.sh0); add(shaders, P.elFood.sh3); }
+             if (P.mbRing) pool(P.mbRing);
+             each(P.food, pool);
+             /* (the translucent food runs: _lmPixiFoodRuns; box is one of P.parts) */
+diff --git a/LMexpress/engine/core/render/render-pixi-cell-pack.ts b/LMexpress/engine/core/render/render-pixi-cell-pack.ts
+--- a/LMexpress/engine/core/render/render-pixi-cell-pack.ts
++++ b/LMexpress/engine/core/render/render-pixi-cell-pack.ts
+@@ -2681,7 +2681,15 @@
+                  * ordered mode (PixiJS) */
+                 cell._lmGpuR = r;
+                 cell._lmGpuI = count;
+-                if (_l3) this._lm3dPut4(_l3, count * 4, cell, !cell.isVirus, _l3still);
++                if (_l3) {
++                    /* #252: the untextured ejected pellet already uses the lit sphere body.
++                     * No artwork to roll: keep its existing motion, avoid quaternion state. */
++                    if (cell.isEjected && !cell.isVirus) {
++                        var ejectOri = count * 4;
++                        _l3[ejectOri] = _l3[ejectOri + 1] = _l3[ejectOri + 2] = 0;
++                        _l3[ejectOri + 3] = 1;
++                    } else this._lm3dPut4(_l3, count * 4, cell, !cell.isVirus, _l3still);
++                }
+                 count++;
+                 cell._webglRendered =
+                     true;
+diff --git a/developers/types/render.d.ts b/developers/types/render.d.ts
+--- a/developers/types/render.d.ts
++++ b/developers/types/render.d.ts
+@@ -901,7 +901,8 @@
+     ringSegs: LmPixiWorldRingBatch[]; ringN: number; ringPx: number; rings: boolean;
+     land: boolean; landProg: LmPixiWorldProgram; landU: LmPixiWorldUniformGroup<LmPixiWorldView>;
+     landSegs: LmPixiWorldLandBatch[][]; landN: number[]; landTo: number;
+-    elFood: LmPixiWorldBatch; elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
++    elFood: LmPixiWorldBatch & { sh0?: LmPixiWorldShader; sh3?: LmPixiWorldShader; sh3FailedGen?: number };
++    elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+ }
+ /* Text geometry shares the existing instance arena and world-resource
+  * interfaces. Only the members consumed by the text pass are modeled. */
+@@ -1365,7 +1366,9 @@
+     ghostMask?: LmPixiGhostOwned | null;
+     slots?: LmPixiRasterSlot[] | null;
+     grid?: LmPixiOwnedMesh | null; cells?: LmPixiOwnedMesh | null; cellsGlow?: LmPixiOwnedMesh | null; bands?: LmPixiOwnedMesh | null;
+-    jellyFill?: LmPixiOwnedPool | null; jellyBand?: LmPixiOwnedPool | null; elFood?: LmPixiOwnedPool | null; mbRing?: LmPixiOwnedPool | null;
++    jellyFill?: LmPixiOwnedPool | null; jellyBand?: LmPixiOwnedPool | null;
++    elFood?: (LmPixiOwnedPool & { sh0?: LmPixiDestroyable; sh3?: LmPixiDestroyable }) | null;
++    mbRing?: LmPixiOwnedPool | null;
+     ringSegs?: LmPixiOwnedPool[] | null; landSegs?: LmPixiOwnedPool[][] | null;
+     ordSegs?: { body: LmPixiOwnedRun; glow: LmPixiOwnedRun }[] | null;
+     ordJSegs?: { fill: LmPixiOwnedRun; band: LmPixiOwnedRun }[] | null;
+@@ -1692,7 +1695,7 @@
+     /* _elMapTriangleData with room for additionalFloats more after _elMapTriangleWrite */
+     _ensureLegendWorldMapTriangleCapacity(additionalFloats: number): Float32Array;
+     _writeLegendWorldMapVertex(x: number, y: number, rgba: ArrayLike<number>): void;
+-    _writeLegendWorldMapSegment(x1: number, y1: number, x2: number, y2: number, lineWidth: number, rgba: ArrayLike<number>): void;
++    _writeLegendWorldMapSegment(x1: number, y1: number, x2: number, y2: number, lineWidth: number, rgba: ArrayLike<number>, relief?: 'rim' | 'debris'): void;
+     /* [r, g, b, a] in 0..1 of an rgb()/rgba()/#hex colour (fallback, else white) */
+     _legendWorldMapParseRGBA(value: unknown, fallback: unknown, alphaMultiplier?: number): number[];
+     _flushLegendWorldMapTriangleBatch(): boolean;
+@@ -1724,7 +1727,8 @@
+     /* assigned only */
+     _elMapFoodColorCache: Map<string, number[]>;
+     _elMapFoodData: Float32Array;
+-    _elMapScratchColor: number[];
++    _elMapScratchColor: number[];
++    _elMapReliefRGBA?: number[];
+     _elMapTriangleData: Float32Array;
+     _elMapTriangleWrite: number;
+     _lmFoodRgbMap: Map<unknown, number[] | null>;
+diff --git a/developers/tests/glbatch.ts b/developers/tests/glbatch.ts
+--- a/developers/tests/glbatch.ts
++++ b/developers/tests/glbatch.ts
+@@ -6806,7 +6806,8 @@
+     check('#222 stage 5 GLSL: viruses (w 2) light their body fully and their stroke a third; the jelly fill normal follows the membrane (w - 1 = 1 / s); food is lit above 2.5 device pixels',
+         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+         /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+-        /vec3 lm3dRgb = v_rpx > 2\.5 \? lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\) : v_color\.rgb;/.test(F3.fs));
++        /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
++        /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
+     /* the roll */
+     const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+     const mk = (id: number, size: number): L3Cell => ({ id: id, x: 0, y: 0, size: size });
