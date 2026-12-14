@@ -3638,6 +3638,25 @@ const p1Lobby = (c) => {
         const added = nwin.spects.map((u, i) => u.connects - c0[i]);
         check("NET: 'online' reconnects the waiting unit, the one that gave up and each waiting tile once, with a new budget (units in 1 s, tiles 1 s apart); an open socket, a removed unit and a tile of Full Map off are untouched; a second 'online' connects nothing more", back === 6 && again === 6 && armed.join() === plan && perSecond.join() === '2,1,1,1,1,0' && added.join() === '0,1,0,1,1,1,1,0,1' &&
             healthy.socket === healthySock && healthySock.closed === 0 && gaveUp._reconnectAttempts === 0 && offTile.closedByUser && removed.socket === null, JSON.stringify({ back, again, armed, perSecond, added }));
+        /* #253 ROOT-A03 (timer identity): a retired retry callback (its timer replaced: onclose's retry by a
+         * _lmReconnectSoon, one _lmReconnectSoon by the next) that still runs neither nulls the newer timer's
+         * slot nor connects; the newer timer connects once */
+        nav.onLine = true;
+        const fnOf = (u) => { const t = timers.find((x) => x.id === u.reconnectTimer); return t ? t.fn : null; };
+        const tu = mkN({ number: 6 });
+        drop(tu);
+        const retired1 = fnOf(tu);
+        tu._lmReconnectSoon(5000);
+        const retired2 = fnOf(tu);
+        tu._lmReconnectSoon(5000);
+        const newer = tu.reconnectTimer;
+        if (retired1)
+            retired1();
+        if (retired2)
+            retired2();
+        const keptSlot = tu.reconnectTimer === newer && newer !== null && tu.connects === 0;
+        run(now + 6000);
+        check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once', !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
     }
 }
 // #141 item 14: a unit's own account economy, read only from its socket's 102 answers (world/economy-handlers.js)

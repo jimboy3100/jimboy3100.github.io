@@ -326,7 +326,11 @@
         /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
         onerror(socket: WebSocket, generation: ConnectionGeneration) {
             if (this.socketErrorTimer) clearTimeout(this.socketErrorTimer);
-            this.socketErrorTimer = setTimeout(() => {
+            /* #253 ROOT-A03: each timer callback of a unit first checks that it still owns its slot (a
+             * newer timer replaced it: the slot and the unit are left alone), as the main retry timer
+             * (ws-lifecycle.js); the generation and socket checks stay */
+            const errTimer = setTimeout(() => {
+                if (this.socketErrorTimer !== errTimer) return;
                 this.socketErrorTimer = null;
                 if (this.socket !== socket || this.connectionGeneration !== generation) return;
                 if (socket && (socket.readyState === WebSocket.CONNECTING || socket.readyState === WebSocket.OPEN)) {
@@ -335,6 +339,7 @@
                     this._lmUnitSync('socket close')
                 }
             }, 1000)
+            this.socketErrorTimer = errTimer;
             console.log('error')
         },
 
@@ -432,17 +437,20 @@
                      * closeConnection() clear it: lmFullMapRetry, Full Map off, a server change) */
                     if (!this.player) {
                         this._lmTileTo('failed', 'retries over', 'gave up after 8 reconnects');
-                        this.reconnectTimer = setTimeout(() => {
+                        const failTimer = setTimeout(() => {
+                            if (this.reconnectTimer !== failTimer) return;
                             this.reconnectTimer = null;
                             if (!this._lmPassiveRetryAllowed(generation)) return;
                             this._reconnectAttempts = 0;
                             this._lmRetryPassiveConnect('3m retry', true);
                         }, 180000);
+                        this.reconnectTimer = failTimer;
                     }
                     return;
                 }
                 var reconnectDelay = offline ? Spect.LM_NET_OFFLINE_RETRY_MS : Math.min(30000, 1000 * Math.pow(2, Number(this._reconnectAttempts) - 1));
-                this.reconnectTimer = setTimeout(() => {
+                const retryTimer = setTimeout(() => {
+                    if (this.reconnectTimer !== retryTimer) return;
                     this.reconnectTimer = null;
                     if (this.player) {
                         if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
@@ -451,6 +459,7 @@
                     if (!this._lmPassiveRetryAllowed(generation)) return;
                     this._lmRetryPassiveConnect('retry', true);
                 }, reconnectDelay);
+                this.reconnectTimer = retryTimer;
             }
             /* lifecycle: closed, its reconnect on the way (or none) */
             this._lmUnitSync('socket close');
@@ -498,7 +507,8 @@
         _lmReconnectSoon(delayMs?: number) {
             if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
             const generation = this.connectionGeneration;
-            this.reconnectTimer = setTimeout(() => {
+            const soonTimer = setTimeout(() => {
+                if (this.reconnectTimer !== soonTimer) return;
                 this.reconnectTimer = null;
                 if (!this.player) {
                     if (this._lmPassiveRetryAllowed(generation)) this._lmRetryPassiveConnect('network back', true);
@@ -506,6 +516,7 @@
                 }
                 if (!this.closedByUser && this.connectionGeneration === generation) this.connect();
             }, delayMs === undefined ? 1000 : delayMs);
+            this.reconnectTimer = soonTimer;
             /* lifecycle: its reconnect on the way (a unit that had given up: FAILED -> RECONNECTING) */
             this._lmUnitSync('socket close');
         },
@@ -536,12 +547,14 @@
                 console.error('[SPECT] ' + label + ' of connection ' + this.number + ' failed:', e);
                 if (scheduleSlowOnThrow && !this.reconnectTimer) {
                     var gen = this.connectionGeneration;
-                    this.reconnectTimer = setTimeout(() => {
+                    const slowTimer = setTimeout(() => {
+                        if (this.reconnectTimer !== slowTimer) return;
                         this.reconnectTimer = null;
                         if (!this._lmPassiveRetryAllowed(gen)) return;
                         this._reconnectAttempts = 0;
                         this._lmRetryPassiveConnect('3m retry', true);
                     }, 180000);
+                    this.reconnectTimer = slowTimer;
                 }
                 return false;
             }
