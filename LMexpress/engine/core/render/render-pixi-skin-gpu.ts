@@ -873,10 +873,11 @@
             if (!P || !lm || lm.gameMode === ':teams') return -1;
             if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') && !forJelly) return -1;
 
-            /* #244 shown: its body in the viewport (a cell kept for its margins is no proof the video is seen) */
-            checkVideos(url, cell.targetNick,
-                typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined,
-                typeof this._lmCellOnScreen === 'function' && this._lmCellOnScreen(cell));
+            /* prepares the video only (#244): a layer asked for is no proof it is seen. A cell whose body
+             * is in the viewport becomes a candidate; drawRender._lmVidShownFlush lets it be heard only if
+             * the batch kept it with this layer (aborted, refused or not uploaded: nothing) */
+            checkVideos(url, cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+            if (typeof this._lmVidShownMark === 'function') this._lmVidShownMark(cell, url);
             var v = window.videoSkinPlayer && window.videoSkinPlayer[url];
             if (!v || v.readyState < 2 || v.seeking || !(v.videoWidth > 0 && v.videoHeight > 0)) return -1;
             /* (#74 NV-V1 / #142) a layer holds the video at glSkinTexSize: only decline to the

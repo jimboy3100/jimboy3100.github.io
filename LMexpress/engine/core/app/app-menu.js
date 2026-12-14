@@ -1502,12 +1502,29 @@
         /* #241 the enlarged video of the video skin preview's popover (a: #skin-popover). bind false: its
          * popover video (only this anchor's) is paused and freed and the handlers below are removed; bind
          * true then adds them once (namespace .lmSkinPv): on show a playing thumbnail of the anchor is paused
-         * (not resumed after: the player starts it again), on shown the open popover's video plays muted and
-         * inline (a refused play() is ignored, no retry), on hide it is paused and freed. */
+         * (not resumed after: the player starts it again) and, while the enlarged view is open, a thumbnail
+         * started again (its own controls, a tap on a phone) is paused at once (VP-R03); on inserted (the
+         * tip just put in the page, in the same task as its markup: before any autoplay can start) the
+         * enlarged video is made muted and inline (VP-R01: playsinline is not in the sanitizer's list, so it
+         * is set on the live element; at shown it came after the fade); on shown it plays (a refused play()
+         * is ignored, no retry); on hide it is paused and freed. Hiding the menu or leaving its tab closes
+         * the enlarged view (_lmSkinPopoverClose, VP-R02). */
         _lmSkinPopoverMedia(a, bind) {
+            var app = this;
+            var tipOpen = function () {
+                var pop = a.data('bs.popover');
+                return !!(pop && pop.$tip && pop.$tip.hasClass('in'));
+            };
             var videos = function () {
                 var pop = a.data('bs.popover');
                 return pop && pop.$tip ? pop.$tip.find('.popover-content video').toArray() : [];
+            };
+            var quiet = function (v) {
+                v.defaultMuted = true;
+                v.muted = true;
+                v.loop = true;
+                v.playsInline = true;
+                v.setAttribute('playsinline', '');
             };
             var release = function () {
                 videos().forEach(function (v) {
@@ -1534,26 +1551,41 @@
                     }
                 });
             };
+            var thumbsOff = function () { a.children('video').off('.lmSkinPv'); };
             release();
+            thumbsOff();
             a.off('.lmSkinPv');
             if (!bind)
                 return;
+            /* once per page: the menu hidden (Play, Spectate, Escape, any direct writer: the one detector) */
+            if (!app._lmSkinPvMenuHook && typeof window !== 'undefined' && window._lmHooks) {
+                app._lmSkinPvMenuHook = true;
+                window._lmHooks.on('menuVisibility', function (d) { if (!d.visible)
+                    app._lmSkinPopoverClose(); });
+            }
             a.on('show.bs.popover.lmSkinPv', function (ev) {
-                if (ev.target === a[0])
-                    pauseThumbs();
-            }).on('shown.bs.popover.lmSkinPv', function (ev) {
                 if (ev.target !== a[0])
                     return;
-                var pop = a.data('bs.popover');
-                if (!pop || !pop.$tip || !pop.$tip.hasClass('in'))
+                pauseThumbs();
+                thumbsOff();
+                a.children('video').on('play.lmSkinPv', function () {
+                    var v = this;
+                    if (tipOpen()) {
+                        try {
+                            v.pause();
+                        }
+                        catch (eP) { }
+                    }
+                });
+            }).on('inserted.bs.popover.lmSkinPv', function (ev) {
+                if (ev.target === a[0])
+                    videos().forEach(quiet);
+            }).on('shown.bs.popover.lmSkinPv', function (ev) {
+                if (ev.target !== a[0] || !tipOpen())
                     return;
                 pauseThumbs();
                 videos().forEach(function (v) {
-                    v.defaultMuted = true;
-                    v.muted = true;
-                    v.loop = true;
-                    v.playsInline = true;
-                    v.setAttribute('playsinline', '');
+                    quiet(v);
                     try {
                         var p = v.play();
                         if (p && typeof p.catch === 'function')
@@ -1562,9 +1594,27 @@
                     catch (eP) { }
                 });
             }).on('hide.bs.popover.lmSkinPv', function (ev) {
-                if (ev.target === a[0])
-                    release();
+                if (ev.target !== a[0])
+                    return;
+                release();
+                thumbsOff();
             });
+        },
+        /* #241 VP-R02: closes the open enlarged view of the video skin preview (its hide frees the video,
+         * the anchor keeps its handlers for the next open). Bootstrap's click toggle is told it is closed
+         * (inState.click), or the next click on the thumbnail would only close it again. Nothing open:
+         * nothing. Called on menuVisibility (hidden) and when the menu leaves the Home tab. */
+        _lmSkinPopoverClose() {
+            var a = $('#skin-popover');
+            var pop = a.data('bs.popover');
+            if (!pop || !pop.$tip || !pop.$tip.hasClass('in'))
+                return;
+            if (pop.inState)
+                pop.inState.click = false;
+            try {
+                a.popover('hide');
+            }
+            catch (eH) { }
         },
         setSkinPreview(t, e) {
             /* Loads finish asynchronously: only the latest request per container may append,

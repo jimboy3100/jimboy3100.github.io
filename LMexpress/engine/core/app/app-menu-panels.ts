@@ -34,6 +34,11 @@
                 var a = $(o).parent().attr('id');
                 $('#' + a + ' .submenu-panel').not(o).stop(true, true).css('display', 'none');
             } else {
+                /* #241 VP-R02: the Home tab (#main-panel, the skin preview's) is hidden: its enlarged
+                 * video skin preview closes (no hidden video loops on) */
+                if (o !== '#main-panel' && typeof this._lmSkinPopoverClose === 'function') {
+                    try { this._lmSkinPopoverClose(); } catch (error) { }
+                }
                 try {
                     $('.menu-panel').not(o).stop(true, true).css('display', 'none');
                 } catch (error) { }

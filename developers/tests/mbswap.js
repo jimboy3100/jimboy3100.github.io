@@ -3976,15 +3976,18 @@ const p1Lobby = (c) => {
         const rig = {
             clock, videos, made, freed,
             own: null,
-            /* url, nick, slot and (optional) shown: the cell's body in the viewport */
+            /* url, nick, slot and (optional) shown: the renderer then presents its picture with the cell's body in the viewport (#244: presented after the draw) */
             draws: [],
             maxFrames: () => maxFrames, framesAsked: () => framesAsked,
             reg: null,
             /* ms in 16 ms frames: the renderer draws, then the clock runs (tick, ramp frames); each() after a frame */
             run(ms, each) {
                 for (let t = 0; t < ms; t += 16) {
-                    for (const d of rig.draws)
-                        rig.reg.draw(d[0], d[1], d[2], d[3]);
+                    for (const d of rig.draws) {
+                        rig.reg.draw(d[0], d[1], d[2]);
+                        if (d[3])
+                            rig.reg.presented(d[0], d[1], d[2]);
+                    }
                     advanceClock(clock, 16);
                     if (each)
                         each();
@@ -4016,7 +4019,7 @@ const p1Lobby = (c) => {
             clearTimer: (id) => { live.delete(id); },
             top5: () => opt.top5 || [],
             own: () => rig.own,
-            settings: () => ({ music2: true, proportional: false, level: 0.8 }),
+            settings: () => ({ music2: opt.music2 ? opt.music2() : true, proportional: false, level: 0.8 }),
             mixVol: (v) => v * (opt.master ? opt.master() : 1),
             frame: (fn) => {
                 const id = ++seq;
@@ -4241,6 +4244,148 @@ const p1Lobby = (c) => {
             Math.abs(back - LEVEL) < EPS && backPlaying && Math.abs(dMin - LEVEL) < EPS &&
             culledOff && keptOn && marginOnly && shownIn, JSON.stringify({ aMax, unready, onScreen, at2000, fadeSteps, last: off[off.length - 1], pauses: dl.pauses, volAtPause: dl.volAtPause,
             pausedAfter: dl.pausedAt - stopAt, back, backPlaying, dMin, culledOff, keptOn, marginOnly, shownIn }));
+    }
+    /* #244 independent review 2026-12-14 (comment 7686378510). R244-01: only a picture the renderer really drew
+     * lets another player's video be heard. The built _lmPixiVideoLayer (render-pixi-skin-gpu.js) with the built
+     * _lmCellCullFrame / _lmCellOnScreen / _lmVidShownMark / _lmVidShownFlush (render-frame.js) and the built
+     * registry, frame by frame for 3 s (the batch modelled: a video cell without its layer is not kept): a
+     * seeking element (the layer refused), a ready one whose upload is only queued (no usable layer yet), a
+     * layer whose batch then aborted, a cell scene that failed, an off-screen cell with a layer: silent; the
+     * cell the batch kept with the layer: the level. Canvas2D (cell-model.js): checkVideos only prepares,
+     * checkVideosShown follows the drawImage in its try (a throw skips it). R244-02: the audio viewport has no
+     * cull pad (the deformation's 1000 units), takes a body near a corner as a circle, and gives false for an
+     * unknown camera, a radius 0 or NaN and a position NaN; pan and zoom move it; the cull itself keeps its pad.
+     * R244-03: a show older than FRESH starts nothing: shown outside the top 5, then off screen and newly in it;
+     * shown with the music switch off, then off screen with it on: silent; a slow frame (no draw for 600 ms)
+     * keeps the level (no fade, no rise) and on screen again it stays */
+    {
+        const T5 = [{ nick: 'T', mass: 30000 }];
+        const rfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
+        const gpuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-gpu.js'), 'utf8').replace(/\r\n/g, '\n');
+        const cmJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/world/cell-model.js'), 'utf8').replace(/\r\n/g, '\n');
+        const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url) {', '_lmVidShownFlush(ok) {']
+            .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js')).join(',\n');
+        const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
+        const renderer = (r) => {
+            const ctx = vm.createContext({
+                window: { legendmod: { gameMode: ':ffa' }, videoSkinPlayer: new Proxy({}, { get: (_t, k) => r ? r.videos.get(String(k)) : undefined }) },
+                defaultmapsettings: { videoSkins: true, jellyPhisycs: false, cellPhysicsMode: '', videoDestorted: false, noNames: true, autoHideNames: false },
+                defaultSettings: { namesScale: 1 }, application: { setAutoHideCellInfo: () => false },
+                checkVideos: (u, n, s) => { if (r)
+                    r.reg.draw(u, n, s); },
+                checkVideosShown: (u, n, s) => { if (r)
+                    r.reg.presented(u, n, s); },
+                lmMultiboxRingPlayer: () => 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
+            });
+            return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
+                '_lmDeformCullPad() { return this.pad; }, _lmPixiVideoCan() { return true; }, get _lmPixi() { return this.P; }, P: {}, pad: 0,' +
+                '_lmSkinLayerOwned() { return true; }, _lmSkinLayerUsed() { }, _lmPixiVideoQuality() { return null; }, _lmScheduleSkinUploads() { },' +
+                'glSkinTexSize: 512, dpr: 1, _lmGlGen: 0, glSkinArray: {}, _glSkinFrame: 1, _jellyFrameId: 1, camX: 0, camY: 0, scale: 1, canvasWidth: 1000, canvasHeight: 1000 })', ctx);
+        };
+        /* kind: 'seeking' | 'queued' | 'aborted' | 'failed' | 'offscreen' | 'kept' */
+        const route = (kind) => {
+            const r = vsRig({ top5: T5, syncPlay: true });
+            r.own = ownOf(1, 'u1', 'u2', false);
+            r.reg.draw('dl', 'T', 0);
+            const v = r.videos.get('dl');
+            v.videoWidth = 100;
+            v.videoHeight = 100;
+            v.currentSrc = 'dl';
+            v.currentTime = 1;
+            v.seeking = kind === 'seeking';
+            const R = renderer(r);
+            if (kind !== 'queued' && kind !== 'seeking') {
+                /* a layer uploaded already (valid, owned, this picture): the batch asks for it */
+                const M = new WeakMap();
+                M.set(v, { gen: 0, arr: R.glSkinArray, url: 'dl', layer: 3, valid: true, pending: null, retryAt: 0, failSrc: '', failCover: false,
+                    src: 'dl', w: 100, h: 100, cover: false, clock: null, clockEpoch: 0, frameKind: 'time', stamp: 1, uploadedAt: 0, quality: null, qFrame: -1, qSeen: null });
+                R.P.videoLayers = M;
+            }
+            const cell = { x: kind === 'offscreen' ? 700 : 0, y: 0, size: 100, targetNick: 'T', removed: false };
+            let max = 0;
+            const layers = [];
+            for (let t = 0; t < 3000; t += 16) {
+                R._jellyFrameId++;
+                cell['_webglRendered'] = false;
+                const layer = R._lmPixiVideoLayer('dl', cell, false);
+                if (layers.indexOf(layer) < 0)
+                    layers.push(layer);
+                /* the batch: a video cell without its layer goes to Canvas2D or aborts; 'aborted' resets every flag */
+                cell['_webglRendered'] = layer >= 0 && kind !== 'aborted';
+                R._lmVidShownFlush(kind !== 'failed');
+                advanceClock(r.clock, 16);
+                max = Math.max(max, v.volume);
+            }
+            return { max, last: v.volume, layers };
+        };
+        const routes = {};
+        for (const k of ['seeking', 'queued', 'aborted', 'failed', 'offscreen', 'kept'])
+            routes[k] = route(k);
+        const rt = (k) => routes[k];
+        const r01 = ['seeking', 'queued', 'aborted', 'failed', 'offscreen'].every((k) => rt(k).max === 0) &&
+            rt('seeking').layers.join() === '-1' && rt('queued').layers.join() === '-1' && rt('aborted').layers.join() === '3' &&
+            Math.abs(rt('kept').last - LEVEL) < EPS;
+        /* Canvas2D: prepare first (three arguments), the show after the drawImage inside its try */
+        const c2dAt = cmJs.indexOf('checkVideos(node2, this.targetNick, vidSlot);');
+        const c2d = c2dAt < 0 ? '' : cmJs.slice(c2dAt, cmJs.indexOf("console.error('[OGARIO VIDEO DRAW EXCEPTION]'", c2dAt));
+        const c2dOk = c2d.length > 0 && c2d.indexOf('style.drawImage(vidElement') > 0 &&
+            c2d.indexOf('checkVideosShown(node2, this.targetNick, vidSlot)') > c2d.indexOf('style.drawImage(vidElement') &&
+            c2d.indexOf('catch (eVidDraw)') > c2d.indexOf('checkVideosShown(') && /!this\.removed && typeof checkVideosShown === 'function'/.test(c2d) &&
+            /drawRender\._lmCellOnScreen\(this\)\)\s*\{\s*checkVideosShown/.test(c2d) && !/checkVideos\([^;]*_lmCellOnScreen/.test(cmJs) &&
+            !/checkVideos\([^;]*_lmCellOnScreen/.test(gpuJs);
+        /* R244-02 */
+        const G = renderer(null);
+        const at = (x, y, size) => G._lmCellOnScreen({ x, y, size, removed: false });
+        const geo = {};
+        G.pad = 1000;
+        G._jellyFrameId++;
+        const padSt = G._lmCellCullFrame();
+        geo['padNotHeard'] = !at(1200, 0, 100) && padSt.minX === -1500;
+        G.pad = 0;
+        G._jellyFrameId++;
+        geo['corner'] = !at(590, 590, 100) && at(560, 560, 100) && at(590, 0, 100) && !at(601, 0, 100);
+        geo['badSize'] = !at(0, 0, 0) && !at(0, 0, NaN) && !at(NaN, 0, 100) && !at(0, 0, Infinity);
+        G.camX = 2000;
+        geo['pan'] = at(2400, 0, 100) && !at(400, 0, 100);
+        G.camX = 0;
+        G.scale = 2;
+        geo['zoom'] = !at(400, 0, 100) && at(330, 0, 100);
+        G.scale = 1;
+        G.camX = NaN;
+        geo['unknownCamera'] = !at(0, 0, 100) && !at(9000, 0, 100);
+        const r02 = Object.keys(geo).every((k) => geo[k]);
+        /* R244-03 */
+        const t5 = [];
+        const f1 = vsRig({ top5: t5, syncPlay: true });
+        f1.own = ownOf(1, 'u1', 'u2', false);
+        f1.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        f1.run(600);
+        const f1Before = f1.videos.get('dl').volume;
+        f1.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+        t5.push({ nick: 'T', mass: 30000 });
+        let f1Max = 0;
+        f1.run(3000, () => { f1Max = Math.max(f1Max, f1.videos.get('dl').volume); });
+        let music = false;
+        const f2 = vsRig({ top5: T5, syncPlay: true, music2: () => music });
+        f2.own = ownOf(1, 'u1', 'u2', false);
+        f2.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        f2.run(600);
+        f2.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+        music = true;
+        let f2Max = 0;
+        f2.run(3000, () => { f2Max = Math.max(f2Max, f2.videos.get('dl').volume); });
+        const f3 = vsRig({ top5: T5, syncPlay: true });
+        f3.own = ownOf(1, 'u1', 'u2', false);
+        f3.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        f3.run(1500);
+        const f3v = f3.videos.get('dl'), f3Level = f3v.volume;
+        f3.draws = [['u1', 'A', 1, true]];
+        let f3Min = 1, f3Max = 0;
+        f3.run(600, () => { f3Min = Math.min(f3Min, f3v.volume); f3Max = Math.max(f3Max, f3v.volume); });
+        f3.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        f3.run(1000, () => { f3Min = Math.min(f3Min, f3v.volume); });
+        const r03 = f1Before === 0 && f1Max === 0 && f2Max === 0 && Math.abs(f3Level - LEVEL) < EPS && Math.abs(f3Min - LEVEL) < EPS && f3Max <= LEVEL + EPS;
+        check('video skins (#244 review R244-01..03): heard only after the renderer drew the picture on screen (seeking, queued upload, aborted batch, failed scene, off screen: silent; the kept PixiJS cell and the Canvas2D drawImage: heard), the audio viewport has no cull pad, tests a circle, and is false for an unknown camera or a bad radius / position, and a show older than FRESH starts nothing (top 5 or music switch after leaving) while a slow frame keeps the level', r01 && c2dOk && r02 && r03, JSON.stringify({ routes, c2dOk, geo, f1Before, f1Max, f2Max, f3Level, f3Min, f3Max }));
     }
     /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
      * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival

@@ -633,21 +633,67 @@
                 return false;
             return !cell.lmChatLine();
         },
-        /* #244: whether the cell's body (its radius, no margins) lies in the viewport of this frame
-         * (_lmCellCullFrame's box with the deformation pad), for checkVideos: only a video skin shown
-         * on screen lets another player's video be heard. A cell drawn for its margins only (rings,
-         * labels, effects), a removed one or one with a value that is no finite number: false; a
-         * camera not known yet: true (nothing is culled then either). */
+        /* #244: whether the cell's body, the circle of its radius (no margins), meets the viewport of
+         * this frame: the screen as the camera shows it (_lmCellCullFrame's box less its deformation
+         * pad), for the sound of a video skin (checkVideosShown: only a video skin drawn on screen lets
+         * another player's video be heard). The cull keeps its pad and margins: it decides what is
+         * drawn, this what is seen. A circle near a corner of the screen is tested as a circle (not
+         * its square). False: a cell drawn for its margins only (rings, labels, effects), a removed
+         * one, a position that is no finite number, a radius that is not a finite number above 0, or a
+         * camera not known yet (no geometry, no sound). A jelly or liquid body is taken as its circle;
+         * the Expanding Land map deformation is not counted (its pad grants 1000 units around the
+         * screen): a cell it moves in from outside is drawn but not heard. Rotate Map flips the
+         * world frame the cells and the camera share, so the box stays the screen. */
         _lmCellOnScreen(cell) {
             if (!cell || cell.removed)
                 return false;
             var st = this._lmCellCullFrame();
             if (!st.on)
-                return true;
-            var x = cell.x, y = cell.y, s = cell.size;
-            if (!(Number.isFinite(x) && Number.isFinite(y) && s >= 0 && Number.isFinite(s)))
                 return false;
-            return !(x + s < st.minX || x - s > st.maxX || y + s < st.minY || y - s > st.maxY);
+            var x = cell.x, y = cell.y, s = cell.size, p = st.pad || 0;
+            if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(s) && s > 0))
+                return false;
+            var minX = st.minX + p, maxX = st.maxX - p, minY = st.minY + p, maxY = st.maxY - p;
+            var dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+            var dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
+            return dx * dx + dy * dy < s * s;
+        },
+        /* #244: a cell whose video layer the PixiJS batch asks for (_lmPixiVideoLayer) and whose body is
+         * on screen (_lmCellOnScreen): a candidate of this frame (_jellyFrameId), at most 64; nothing is
+         * heard from it yet. _lmVidShownFlush, after the frame's cells, lets the video be heard only for
+         * a candidate the batch kept (cell._webglRendered: drawn by PixiJS with that layer, since a video
+         * cell without its layer is left to Canvas2D or aborts the batch, which resets the flag). A
+         * Canvas2D draw (Cell paint) confirms its own drawImage. */
+        _lmVidShownMark(cell, url) {
+            if (!cell || !url || !this._lmCellOnScreen(cell))
+                return;
+            var fid = this._jellyFrameId || 0;
+            var c = this._lmVidCand || (this._lmVidCand = { fid: fid, cells: [], urls: [] });
+            if (c.fid !== fid) {
+                c.fid = fid;
+                c.cells.length = 0;
+                c.urls.length = 0;
+            }
+            if (c.cells.length >= 64)
+                return;
+            c.cells.push(cell);
+            c.urls.push(url);
+        },
+        /* ok: PixiJS drew the cells of this frame (unifiedWebGLWorldOK). Candidates of another frame, of a
+         * failed scene or not kept by the batch are dropped; the list is emptied either way */
+        _lmVidShownFlush(ok) {
+            var c = this._lmVidCand;
+            if (!c || !c.cells.length)
+                return;
+            var same = c.fid === (this._jellyFrameId || 0);
+            for (var i = 0; ok && same && i < c.cells.length; i++) {
+                var cell = c.cells[i];
+                if (cell._webglRendered !== true || cell.removed || typeof checkVideosShown !== 'function')
+                    continue;
+                checkVideosShown(c.urls[i], cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+            }
+            c.cells.length = 0;
+            c.urls.length = 0;
         },
         /* Whether nothing of a fading removed cell reaches the screen of st this frame: the one
          * test of its draw (_lmFrameRemoved) and of the PixiJS removed planner (_lmPixiRemovedCtx),
@@ -863,6 +909,8 @@
                 var _lmFgOn = this._lmFrameFgPrep(unifiedWebGLWorldOK, _pxO);
                 var _lmFxCtx = _lmFgOn && this.overlayCtx ? this.overlayCtx : this.ctx;
                 this._lmFrameCells(unifiedWebGLWorldOK, _lmFgOn, _lmFxCtx);
+                /* #244: the video skins the PixiJS batch drew on screen in this frame may be heard */
+                this._lmVidShownFlush(unifiedWebGLWorldOK);
                 this._lmFrameOverCells(_lmFxCtx, _pxO);
                 this._lmFrameDebug(unifiedWebGLWorldOK);
             }

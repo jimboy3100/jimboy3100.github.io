@@ -11,9 +11,12 @@ function lmVideoSkinRegistry(env) {
      * cut one video and started the other at full volume). Shorter than TICK, so each ramp ends
      * before the next decision; the tick also finishes a ramp whose frames did not come. */
     var RAMP = 300;
-    /* another player's cell showed a video on screen within SEEN ms: it is in view (two ticks: a slow
-     * frame or a late tick does not start a fade) */
-    var SEEN = 2 * TICK;
+    /* another player's cell presented a video on screen within FRESH ms (half a tick; frames come every
+     * few ms while it is on screen): in view, its level. Only within SEEN ms (two ticks: a slow frame
+     * or a late tick does not start a fade): it keeps what it has (at most its level) and starts or
+     * raises nothing (#244 R244-03: the same cached show of up to a second before started a video at
+     * the level after its cell had left the screen) */
+    var FRESH = TICK / 2, SEEN = 2 * TICK;
     /** @type {number | null} */
     var frameId = null;
     /* the current frame request: a callback of a cancelled one does nothing */
@@ -61,11 +64,15 @@ function lmVideoSkinRegistry(env) {
         var v = st && st.video;
         return !!v && v.paused && !v.error && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
-    /* this video was shown on screen for nick within SEEN ms (st.seen) */
-    /** @param {LmVideoSkinState} st @param {string} nick @param {number} now @returns {boolean} */
+    /* how this video was presented on screen for nick (st.seen): 2 within FRESH ms, 1 only within SEEN
+     * ms (keeps, starts nothing), 0 not lately */
+    /** @param {LmVideoSkinState} st @param {string} nick @param {number} now @returns {number} */
     function seenNow(st, nick, now) {
         var at = st.seen ? st.seen.get(nick) : undefined;
-        return at !== undefined && now - at <= SEEN;
+        if (at === undefined)
+            return 0;
+        var age = now - at;
+        return age <= FRESH ? 2 : age <= SEEN ? 1 : 0;
     }
     /** @param {number} x @returns {number} */
     function clamp01(x) {
@@ -83,10 +90,10 @@ function lmVideoSkinRegistry(env) {
             vol = 0;
         return vol;
     }
-    /* what one nick wants for the video of this URL: a volume, FADE, or null (no say). seen: the
-     * nick's cell drew it within SEEN ms */
-    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number | null} */
-    function nickVolume(nick, url, ctx, seen) {
+    /* what one nick wants for the video of this URL: a volume, FADE, or null (no say). seen: seenNow;
+     * cur: the element's volume as the last decision left it */
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {number} seen @param {number} cur @returns {number | null} */
+    function nickVolume(nick, url, ctx, seen, cur) {
         if (!nick)
             return null;
         var s = ctx.settings;
@@ -97,36 +104,39 @@ function lmVideoSkinRegistry(env) {
          * two own videos never play together (as an "other" it played or faded for seconds) */
         if (ctx.own.others && ctx.own.others.indexOf(nick) >= 0)
             return 0;
-        return otherVolume(nick, ctx, seen);
+        return otherVolume(nick, ctx, seen, cur);
     }
     /* what another player (a slot 0 draw, never ours) wants: the top 5 / in view rule, except for a
      * URL one of our players not controlled now is assigned (own.otherUrls: muted, also when
      * someone else draws it; the controlled player's own draw of it still decides, see tick) */
-    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number | null} */
-    function extVolume(nick, url, ctx, seen) {
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {number} seen @param {number} cur @returns {number | null} */
+    function extVolume(nick, url, ctx, seen, cur) {
         if (!nick)
             return null;
         if (ctx.own.otherUrls && ctx.own.otherUrls.indexOf(url) >= 0)
             return 0;
-        return otherVolume(nick, ctx, seen);
+        return otherVolume(nick, ctx, seen, cur);
     }
-    /* "Sound from other players' video skins when visible" (#244): in view is this video shown on
-     * screen lately (seen: st.seen, a draw with its cell's body in the viewport and a picture in the
-     * element). A nick in the world counted (owner report 2026-12-14): the whole view of the server,
-     * larger than the screen when zoomed in, and any cell of that name, so a teammate's video was
-     * heard with nothing of it on screen. Out of view: the fade-out step, which only lowers. */
-    /** @param {string} nick @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number} */
-    function otherVolume(nick, ctx, seen) {
+    /* "Sound from other players' video skins when visible" (#244): in view is this video presented on
+     * screen by the renderer (seen: seenNow of st.seen, set by presented() after a successful draw of its
+     * picture for a cell whose body is in the viewport). A nick in the world counted (owner report
+     * 2026-12-14): the whole view of the server, larger than the screen when zoomed in, and any cell of
+     * that name, so a teammate's video was heard with nothing of it on screen. Presented not within
+     * FRESH but within SEEN ms: what it has, at most its level (no start, no rise). Out of view: the fade-out
+     * step, which only lowers. The top 5 is the leaderboard's nicks: the protocol gives no other
+     * identity, so a cell of the same nick shown on screen counts as that player. */
+    /** @param {string} nick @param {LmVideoSkinCtx} ctx @param {number} seen @param {number} cur @returns {number} */
+    function otherVolume(nick, ctx, seen, cur) {
         var s = ctx.settings;
         var mass = ctx.top5.get(normNick(nick));
         if (mass === undefined || !s.music2)
             return 0;
         if (!seen)
             return FADE;
-        if (s.proportional && mass) {
-            return clamp01(ctx.mix(mass >= 24000 ? s.level : s.level * Math.pow(mass / 2.4, 1 / 2) * 0.01));
-        }
-        return clamp01(ctx.mix(s.level));
+        var lv = s.proportional && mass
+            ? clamp01(ctx.mix(mass >= 24000 ? s.level : s.level * Math.pow(mass / 2.4, 1 / 2) * 0.01))
+            : clamp01(ctx.mix(s.level));
+        return seen === 2 ? lv : Math.min(lv, clamp01(cur));
     }
     /* one owner per element: the loudest nick decides; a fading one only while nobody is louder */
     /** @param {number} current @param {Array<number | null>} targets @returns {number} */
@@ -525,6 +535,8 @@ function lmVideoSkinRegistry(env) {
                 }
             }
             var curCtx = ctx;
+            /* cur: the volume the last decision went to (a ramp still running heads there) */
+            var cur = st.ramp ? st.ramp.to : st.video ? +st.video.volume || 0 : 0;
             /** @type {Array<number | null>} */
             var targets = [];
             /* nicks that have not drawn this URL for 3 s (a changed skin, a player gone): no say of
@@ -535,7 +547,7 @@ function lmVideoSkinRegistry(env) {
             /** @type {string[]} */
             var staleExt = [];
             st.nicks.forEach(function (drawn, nick) {
-                var t = nickVolume(nick, url, curCtx, seenNow(st, nick, now));
+                var t = nickVolume(nick, url, curCtx, seenNow(st, nick, now), cur);
                 if (now - drawn > PAUSE_IDLE) {
                     if (t === 0 || t === null)
                         st.nicks.delete(nick);
@@ -550,7 +562,7 @@ function lmVideoSkinRegistry(env) {
                 targets.push(t);
             });
             st.ext.forEach(function (drawn, nick) {
-                var t = extVolume(nick, url, curCtx, seenNow(st, nick, now));
+                var t = extVolume(nick, url, curCtx, seenNow(st, nick, now), cur);
                 if (now - drawn > PAUSE_IDLE) {
                     if (t === 0 || t === null)
                         st.ext.delete(nick);
@@ -565,13 +577,14 @@ function lmVideoSkinRegistry(env) {
             });
             /* the controlled player (own.slot) drew this URL last, lately (a URL it no longer draws,
              * the spawn skin after a profile change, is silent at the next tick) and it is its skin
-             * now (own.skinURL: a slot reopened for another unit does not inherit the old one's) */
+             * now (own.skinURL: a slot reopened for another unit does not inherit the old one's).
+             * #244: the player's own sound (MB-R05), not another player's: no screen rule, as before
+             * (the camera follows the controlled player; an inactive unit of ours stays silent) */
             var cs = curCtx.own.slot;
             if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && curCtx.own.skinURL === url) {
                 targets.push(clamp01(curCtx.mix(curCtx.settings.level)));
             }
-            /* cur: the volume the last decision went to (a ramp still running heads there) */
-            var cur = st.ramp ? st.ramp.to : st.video ? +st.video.volume || 0 : 0, vol = decideVolume(cur, targets);
+            var vol = decideVolume(cur, targets);
             rampTo(st, vol, now);
             if ((staleNicks.length || staleExt.length) && (vol <= 0 || vol > fadeStep(cur))) {
                 for (var i = 0; i < staleNicks.length; i++)
@@ -644,12 +657,11 @@ function lmVideoSkinRegistry(env) {
     }
     /* per drawn video cell, per frame: cheap unless the element must be created or resumed.
      * slot: whose cell (lmMultiboxRingPlayer: 1..MAX_SLOT one of our players, 0 nobody's of ours);
-     * undefined (an old caller): unknown, the nick decides as before. shown: the cell's body is in the
-     * viewport (#244); with a picture in the element that is what lets another player's video be heard
-     * (st.seen). A draw without it (off screen, a margin of the cull, a removed cell) keeps the element
-     * alive but makes nothing audible */
-    /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @param {boolean} [shown] @returns {HTMLVideoElement | null} */
-    function draw(url, nick, slot, shown) {
+     * undefined (an old caller): unknown, the nick decides as before. #244: a draw prepares (makes,
+     * resumes, keeps the element alive) and grants no sound to another player's video; only presented()
+     * after the picture was really drawn on screen does */
+    /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @returns {HTMLVideoElement | null} */
+    function draw(url, nick, slot) {
         if (!url)
             return null;
         var now = env.now(), st = urls.get(url);
@@ -691,13 +703,28 @@ function lmVideoSkinRegistry(env) {
         }
         else if (nick && !(st.quiet && (st.quiet.get(nick) || 0) > now)) {
             (slot === 0 ? st.ext : st.nicks).set(nick, now);
-            var sv = st.video;
-            if (shown === true && sv && sv.readyState >= 2 && sv.videoWidth > 0)
-                (st.seen || (st.seen = new Map())).set(nick, now);
         }
         if (shouldTryPlay(st, now))
             play(st);
         return st.video;
+    }
+    /* #244: the renderer presented this video's picture for another player's cell (nick, slot as in
+     * draw) whose body is in the viewport: called only after the draw of that picture succeeded on the
+     * route that shows it (Canvas2D drawImage, or a PixiJS batch that kept the cell with the video's
+     * layer; never for a candidate, a failed or refused upload, an aborted batch or a draw that threw).
+     * It counts only for a nick that drew it (draw first; a closed unit's quiet nick does not) and an
+     * element with a picture now (not seeking, no error, data for the current frame, a width). Our own
+     * players (slot 1..6) need none (MB-R05). */
+    /** @param {string | null | undefined} url @param {string | null | undefined} nick @param {number} [slot] */
+    function presented(url, nick, slot) {
+        if (!url || !nick || (slot >= 1 && slot <= MAX_SLOT))
+            return;
+        var st = urls.get(url), v = st ? st.video : null;
+        if (!st || !v || !(slot === 0 ? st.ext : st.nicks).has(nick))
+            return;
+        if (v.error || v.seeking || !(v.readyState >= 2) || !(v.videoWidth > 0))
+            return;
+        (st.seen || (st.seen = new Map())).set(nick, env.now());
     }
     /* a click, key or touch may allow a play() the browser refused before */
     function kick() {
@@ -708,6 +735,7 @@ function lmVideoSkinRegistry(env) {
     }
     return {
         draw: draw,
+        presented: presented,
         tick: tick,
         kick: kick,
         frameClock: frameClock,
@@ -889,13 +917,20 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     catch (e) { }
 });
 /* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
- * of our players, 0 another player's); without it (an old caller) the nick decides. shown (optional):
- * the cell's body is in the viewport (drawRender._lmCellOnScreen); without it nothing is heard from
- * another player's video (#244) */
-/** @param {string} a @param {string} b @param {number} [slot] @param {boolean} [shown] @returns {boolean} */
-function checkVideos(a, b, slot, shown) {
-    _lmVideoSkins.draw(a, b, slot, shown);
+ * of our players, 0 another player's); without it (an old caller) the nick decides. It prepares the
+ * video (#244: no sound from another player's video by itself, see checkVideosShown) */
+/** @param {string} a @param {string} b @param {number} [slot] @returns {boolean} */
+function checkVideos(a, b, slot) {
+    _lmVideoSkins.draw(a, b, slot);
     return true;
+}
+/* #244: after checkVideos, the renderer drew the picture of video a for the cell of nick b (slot as
+ * there) and its body is in the viewport (drawRender._lmCellOnScreen): what lets another player's
+ * video be heard (lmVideoSkinRegistry presented). Callers: Cell paint after its drawImage, and
+ * drawRender._lmVidShownFlush for the cells a PixiJS batch drew with the video's layer */
+/** @param {string} a @param {string} b @param {number} [slot] */
+function checkVideosShown(a, b, slot) {
+    _lmVideoSkins.presented(a, b, slot);
 }
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one
  * owner of this normalization: the notification mixer's vol (modules/notifications.js) is this function */

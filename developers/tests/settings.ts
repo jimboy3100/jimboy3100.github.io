@@ -9049,7 +9049,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 {
     const menuJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
     const menuAst = sourceAst.symbols(menuJs, 'app-menu.js');
-    const pm = vm.runInNewContext('({' + menuAst.symbol('_lmSkinPopoverMedia') + '})', {}) as { _lmSkinPopoverMedia(a: unknown, bind: boolean): void };
+    /* the menuVisibility hook (app-menu-visibility.js) and $('#skin-popover') of _lmSkinPopoverClose */
+    const menuHooks: Array<(d: { visible: boolean }) => void> = [];
+    const pmCtx = { window: { _lmHooks: { on(n: string, fn: (d: { visible: boolean }) => void) { if (n === 'menuVisibility') menuHooks.push(fn); } } },
+        $: (sel: string): unknown => (sel === '#skin-popover' ? a : null) };
+    const pm = vm.runInNewContext('({' + menuAst.symbol('_lmSkinPopoverMedia') + ',\n' + menuAst.symbol('_lmSkinPopoverClose') + '})', pmCtx) as
+        { _lmSkinPopoverMedia(a: unknown, bind: boolean): void; _lmSkinPopoverClose(): void };
     type FakeVideo = { paused: boolean; muted: boolean; defaultMuted: boolean; loop: boolean; playsInline: boolean; attrs: Record<string, string>;
         plays: number; mutedAtPlay: boolean | null; inlineAtPlay: boolean | null; loads: number; playMode: string; caught: ((e: unknown) => void) | null;
         pause(): void; play(): unknown; load(): void; removeAttribute(n: string): void; setAttribute(n: string, v: string): void };
@@ -9071,20 +9076,33 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const el = {}, other = {};
     const handlers: Array<{ ev: string; fn: (e: { target: unknown }) => void }> = [];
     const tip = { cls: '', vids: [] as FakeVideo[], hasClass(c: string) { return tip.cls === c; }, find(sel: string) { return { toArray: () => sel === '.popover-content video' ? tip.vids.slice() : [] }; } };
-    let pop: { $tip?: typeof tip } | undefined;
+    let pop: { $tip?: typeof tip; inState?: { click?: boolean } } | undefined;
     const thumbs = [video(false), video(true)];
+    /* the thumbnails' own handlers (VP-R03: play while the enlarged view is open) */
+    const thumbH: Array<{ ev: string; fn: (this: FakeVideo) => void }> = [];
+    let hideCalls = 0;
     const a = {
         0: el,
         data(k: string) { return k === 'bs.popover' ? pop : undefined; },
         off(ns: string) { for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i]!.ev.endsWith(ns)) handlers.splice(i, 1); return a; },
         on(ev: string, fn: (e: { target: unknown }) => void) { handlers.push({ ev, fn }); return a; },
-        children(sel: string) { return { each(fn: (this: FakeVideo) => void) { if (sel === 'video') thumbs.forEach((t) => fn.call(t)); } }; },
+        children(sel: string) {
+            const set = {
+                each(fn: (this: FakeVideo) => void) { if (sel === 'video') thumbs.forEach((t) => fn.call(t)); return set; },
+                off(ns: string) { for (let i = thumbH.length - 1; i >= 0; i--) if (thumbH[i]!.ev.endsWith(ns)) thumbH.splice(i, 1); return set; },
+                on(ev: string, fn: (this: FakeVideo) => void) { if (sel === 'video') thumbH.push({ ev, fn }); return set; }
+            };
+            return set;
+        },
+        /* Bootstrap's hide: its hide event, then the tip is no longer open */
+        popover(cmd: string) { if (cmd === 'hide') { hideCalls++; fire('hide'); tip.cls = ''; } return a; }
     };
     const fire = (ev: string, target: unknown = el) => handlers.filter((h) => h.ev.startsWith(ev + '.bs.popover.')).forEach((h) => h.fn({ target }));
-    /* no popover yet: binding twice leaves one set of handlers */
+    const playThumb = (t: FakeVideo) => { t.paused = false; thumbH.filter((h) => h.ev === 'play.lmSkinPv').forEach((h) => h.fn.call(t)); };
+    /* no popover yet: binding twice leaves one set of handlers (show, inserted, shown, hide) and one menu hook */
     pm._lmSkinPopoverMedia(a, true);
     pm._lmSkinPopoverMedia(a, true);
-    const onceOk = handlers.length === 3 && handlers.every((h) => /\.lmSkinPv$/.test(h.ev));
+    const onceOk = handlers.length === 4 && handlers.every((h) => /\.lmSkinPv$/.test(h.ev)) && menuHooks.length === 1 && thumbH.length === 0;
     /* the open: a playing thumbnail paused, a paused one untouched; the open popover's video plays muted and inline */
     const big = video(true);
     pop = { $tip: tip }; tip.vids = [big];
@@ -9102,6 +9120,32 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         big.inlineAtPlay === true && big.loop === true && typeof big.caught === 'function';
     let rejectOk = true;
     try { big.caught!(new Error('NotAllowedError')); } catch (eR) { rejectOk = false; }
+    /* VP-R03: open, a thumbnail started again (its own controls, a tap that was no anchor click) is paused at once;
+     * the enlarged view closed, a thumbnail plays as the player wants */
+    playThumb(thumbs[0]!);
+    const reThumbOpen = thumbs[0]!.paused === true && thumbH.length === 1;
+    tip.cls = '';
+    playThumb(thumbs[1]!);
+    const reThumbClosed = thumbs[1]!.paused === false;
+    thumbs[1]!.paused = true; tip.cls = 'in';
+    const reThumbOk = reThumbOpen && reThumbClosed;
+    /* VP-R01: at inserted (the tip just put in the page, before Bootstrap's placement and fade and so before
+     * shown) the enlarged video is already muted, inline and looping, with no play() of its own; only this
+     * anchor's event counts. The vendored Bootstrap 3.4.1 show: setContent, then the insert and inserted in the
+     * same call, shown only after it */
+    const ins = video(true);
+    tip.vids = [ins]; tip.cls = '';
+    fire('inserted', other);
+    const insChildOk = ins.muted === false && ins.playsInline === false;
+    fire('inserted');
+    const insertedOk = insChildOk && ins.muted && ins.defaultMuted && ins.playsInline && 'playsinline' in ins.attrs && ins.loop && ins.plays === 0;
+    tip.vids = [big]; tip.cls = 'in';
+    const bs = fs.readFileSync(path.join(root, 'LMexpress/vendor/bootstrap-3.4.1.min.js'), 'utf8');
+    const bsShowAt = bs.indexOf('m.prototype.show=function');
+    const bsShow = bsShowAt < 0 ? '' : bs.slice(bsShowAt, bs.indexOf('m.prototype.applyPlacement', bsShowAt));
+    const bsI = (s: string): number => bsShow.indexOf(s);
+    const bsOrderOk = bsShow.length > 0 && bsI('this.setContent()') > 0 && bsI('this.setContent()') < bsI('o.insertAfter(this.$element)') &&
+        bsI('o.insertAfter(this.$element)') < bsI('trigger("inserted.bs."+this.type)') && bsI('trigger("inserted.bs."+this.type)') < bsI('trigger("shown.bs."+i.type)');
     /* a play() that throws and a popover closed before its shown: nothing escapes, nothing plays */
     const thrower = video(true, 'throw');
     tip.vids = [thrower];
@@ -9115,12 +9159,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* the close: the enlarged video paused and freed; the thumbnail stays paused (no audible resume) */
     tip.vids = [big]; tip.cls = 'in';
     fire('hide');
-    const hideOk = big.paused && !('src' in big.attrs) && big.loads === 1 && thumbs[0]!.paused && thumbs[0]!.plays === 0;
+    const hideOk = big.paused && !('src' in big.attrs) && big.loads === 1 && thumbs[0]!.paused && thumbs[0]!.plays === 0 && thumbH.length === 0;
+    /* VP-R02: the menu hidden (Play, Spectate, Escape, a direct hide: the one menuVisibility detector) while the
+     * enlarged view plays: it is closed through Bootstrap's hide (the video paused and freed), the click toggle
+     * told it is closed (the next click opens it again), the anchor's handlers kept; the menu shown, or hidden
+     * with nothing open: nothing. Leaving the Home tab (switchMenuTabs) closes it too */
+    fire('show');
+    const menuVid = video(true);
+    tip.vids = [menuVid]; tip.cls = 'in'; pop!.inState = { click: true };
+    fire('inserted'); fire('shown');
+    const menuPlaying = menuVid.paused === false && menuVid.muted;
+    menuHooks[0]!({ visible: false });
+    const menuClosed = hideCalls === 1 && pop!.inState!.click === false && menuVid.paused && !('src' in menuVid.attrs) && menuVid.loads === 1 &&
+        tip.cls === '' && handlers.length === 4 && thumbH.length === 0;
+    menuHooks[0]!({ visible: false });
+    menuHooks[0]!({ visible: true });
+    const menuIdle = hideCalls === 1;
+    /* opened again after the menu came back: one fresh muted video, one set of handlers */
+    const reVid = video(true);
+    fire('show'); tip.vids = [reVid]; tip.cls = 'in'; fire('inserted'); fire('shown');
+    const menuReopen = reVid.plays === 1 && reVid.mutedAtPlay === true && handlers.length === 4 && thumbH.length === 1;
+    fire('hide');
+    const panelsJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-panels.js'), 'utf8').replace(/\r\n/g, '\n');
+    const smt = sourceAst.symbols(panelsJs, 'app-menu-panels.js').symbol('switchMenuTabs');
+    const tabOk = /if \(o !== '#main-panel' && typeof this\._lmSkinPopoverClose === 'function'\) \{\s*try \{\s*this\._lmSkinPopoverClose\(\);/.test(smt) &&
+        smt.indexOf('_lmSkinPopoverClose') < smt.indexOf(".not(o).stop(true, true).css('display', 'none')", smt.indexOf("$('.menu-panel')"));
+    const menuOk = menuPlaying && menuClosed && menuIdle && menuReopen && tabOk;
     /* a replacement: the open video freed, every handler removed; no popover at all is no error */
     const again = video(false);
     tip.vids = [again];
+    fire('show');
     pm._lmSkinPopoverMedia(a, false);
-    const releaseOk = handlers.length === 0 && again.paused && !('src' in again.attrs) && again.loads === 1;
+    const releaseOk = handlers.length === 0 && thumbH.length === 0 && again.paused && !('src' in again.attrs) && again.loads === 1;
     pop = undefined;
     let noPopOk = true;
     try { pm._lmSkinPopoverMedia(a, false); } catch (eN) { noPopOk = false; }
@@ -9135,9 +9205,11 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const replaceOk = /if \(e === 'skin-preview'\)\s*this\._lmSkinPopoverMedia\(\$\('#skin-popover'\), false\);[\s\S]*\.empty\(\)/.test(ssp) &&
         ssp.indexOf('_lmSkinPopoverMedia') < ssp.indexOf('.empty()');
     const sanitizerOk = /whiteList\['video'\] = \['src','width','height','autoplay','loop','muted'\];/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/popover-video.ts'), 'utf8'));
-    check('#241 the enlarged video skin popover: autoplay muted loop in its data-content, on shown only that popover\'s video plays muted and inline (a refused or throwing play() is caught, no retry), a playing thumbnail is paused while it is open (at show and at shown) and not resumed, hide and a replacement pause and free it and remove the handlers (bound once), image preview and sanitizer unchanged',
-        onceOk && childEventOk && childShownOk && openOk && rejectOk && throwOk && closedOk && hideOk && releaseOk && noPopOk && markupOk && replaceOk && sanitizerOk,
-        J({ onceOk, childEventOk, childShownOk, openOk, rejectOk, throwOk, closedOk, hideOk, releaseOk, noPopOk, markupOk, replaceOk, sanitizerOk }));
+    check('#241 the enlarged video skin popover: autoplay muted loop in its data-content, muted and inline already at inserted (before Bootstrap\'s fade and shown, VP-R01), on shown only that popover\'s video plays (a refused or throwing play() is caught, no retry), a playing thumbnail is paused while it is open (at show, at shown and when started again, VP-R03) and not resumed, hiding the menu or leaving the Home tab closes it (VP-R02), hide and a replacement pause and free it and remove the handlers (bound once), image preview and sanitizer unchanged',
+        onceOk && childEventOk && childShownOk && openOk && rejectOk && reThumbOk && insertedOk && bsOrderOk && throwOk && closedOk && hideOk && menuOk &&
+            releaseOk && noPopOk && markupOk && replaceOk && sanitizerOk,
+        J({ onceOk, childEventOk, childShownOk, openOk, rejectOk, reThumbOk, insertedOk, bsOrderOk, throwOk, closedOk, hideOk,
+            menuPlaying, menuClosed, menuIdle, menuReopen, tabOk, releaseOk, noPopOk, markupOk, replaceOk, sanitizerOk }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

@@ -109,8 +109,13 @@ interface LmApplication {
     /* e: the loaded picture (a <video> for a video skin); t: the id of the preview it goes in */
     changeSkinPreview(e: LmSkinImage, t: string): void;
     /* #241 the enlarged video of the video skin popover (a: #skin-popover): bind false frees it and
-     * removes its handlers, bind true then adds them (muted inline play on shown, freed on hide) */
+     * removes its handlers, bind true then adds them (muted inline from inserted, play on shown, a
+     * thumbnail started again while open paused, freed on hide) */
     _lmSkinPopoverMedia(a: LmJQuery, bind: boolean): void;
+    /* #241 VP-R02: closes the open enlarged video skin preview (menu hidden, Home tab left) */
+    _lmSkinPopoverClose(): void;
+    /* the menuVisibility listener of _lmSkinPopoverMedia is added (once per page) */
+    _lmSkinPvMenuHook?: boolean;
     /* t: the skin URL; e: the id of the preview element */
     setSkinPreview(t: string, e: string): void;
     /* the latest load of each preview (only it may show its picture) */

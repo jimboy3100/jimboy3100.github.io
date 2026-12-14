@@ -1847,9 +1847,8 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                 if (defaultmapsettings.videoSkins) {
                                     if (node2 && node2IsVideo) {
                                         /* MB-R05: whose cell (a proxy as the unit's own) decides its sound, not its nick */
-                                        checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined, 
-                                        /* #244: its body in the viewport (not a removed cell, not one drawn for its margins) */
-                                        typeof drawRender._lmCellOnScreen === 'function' && drawRender._lmCellOnScreen(this));
+                                        var vidSlot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined;
+                                        checkVideos(node2, this.targetNick, vidSlot);
                                         if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function')
                                             drawRender._lmPixiSuffixBarrier(this);
                                         style.save();
@@ -1870,6 +1869,13 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                                     pxVideo._lmRemovedVideoDraw(this, vidElement, this.x, this.y, y, sx, sy))) {
                                                     style.clip();
                                                     style.drawImage(vidElement, this.x - y * sx, this.y - y * sy, 2 * y * sx, 2 * y * sy);
+                                                    /* #244: drawn (no throw) with its body in the viewport: shown, the
+                                                     * only thing that lets another player's video be heard (not a
+                                                     * removed cell, not one drawn for its margins) */
+                                                    if (!this.removed && typeof checkVideosShown === 'function' &&
+                                                        typeof drawRender._lmCellOnScreen === 'function' && drawRender._lmCellOnScreen(this)) {
+                                                        checkVideosShown(node2, this.targetNick, vidSlot);
+                                                    }
                                                 }
                                             }
                                         }
