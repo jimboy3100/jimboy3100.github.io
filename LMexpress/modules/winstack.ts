@@ -217,7 +217,7 @@
          * nor with anything above the windows open (HUD editor, gamepad window), whose Esc is
          * their own (the Hotkeys window is the menu's Hotkeys tab now, #197). */
         W.addEventListener('keydown', function (e) {
-            if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+            if (!closeKey(e) || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
             /* t: any, the target may be the window or missing (not a Node): checked below */
             var top = stack[stack.length - 1], t = /** @type {EventTarget & {tagName?: string, isContentEditable?: boolean, nodeType?: number}} */ ((e.target || {}) as EventTarget & {tagName?: string, isContentEditable?: boolean, nodeType?: number});
             if (!top || !/** @type {WsState} */ ((top._lmWs) as WsState).menu || !visible(top)) return;
@@ -293,9 +293,56 @@
                 if (closesOnEsc(t) && t.isConnected && visible(t) && baseZ(t) > rz) { mine = false; break; }
             }
         }
+        /* #233: a window this stack does not track that closes on the key (its root has _lmEsc: Mod Info, Nick
+         * characters) is in front of one with a lower z-index: User Scripts in the menu (#overlays, 100) closed
+         * under Mod Info (1040) */
+        if (mine && r) {
+            var rz2 = baseZ(r);
+            for (var u = 0; u < kids.length; u++) {
+                var o2 = kids[u];
+                if (o2 === r || o2._lmWs || !o2._lmEsc || !visible(o2)) continue;
+                if (baseZ(o2) > rz2) { mine = false; break; }
+            }
+        }
         if (mine && e) e._lmEscTaken = true;
         return mine;
     }
 
-    W.LMWinStack = { front: front, escFor: escFor, _core: { order: order }, _stack: function () { return stack.slice(); } };
+    /* #233: the key that closes the window in front is the "Close window" command of the Hotkeys window
+     * (hotkeysCommand 'hk-closeWindow', Escape by default): every window that closed on a hard-coded Escape
+     * asks closeKey instead, so a rebound key closes them all and Escape no longer does (unbound: no key
+     * does). Each window keeps its own close function, escFor still picks the one in front.
+     * - Escape while the command has it: true, as the old test (each window keeps its own modifier and
+     *   field rules), so the default behaves exactly as before.
+     * - another key: true only outside a text field (a letter typed in a field closed nothing before).
+     * - no Hotkeys window on the page, or its keys not loaded yet: Escape, as before.
+     * - a press the command sends for a mouse or gamepad button (closePress): true. */
+    var CLOSE_CMD = 'hk-closeWindow';
+    /** @param {Event | null | undefined} e a keydown (or a jQuery event: which) @returns {boolean} */
+    function closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined): boolean {
+        if (!e) return false;
+        if (e._lmCloseCmd) return true;
+        var esc = e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27 || e.which === 27;
+        var hk = W.hotkeys, hs = W.hotkeysSetup, cmds = W.hotkeysCommand;
+        if (!hk || typeof hk !== 'object' || !hs || typeof hs.getPressedKey !== 'function' || hs._lmHotkeysLoadPending || !cmds || !cmds[CLOSE_CMD]) return esc;
+        if (esc && hk['ESC'] === CLOSE_CMD) return true;
+        var t = /** @type {{ tagName?: string, isContentEditable?: boolean }} */ ((e.target || {}) as { tagName?: string, isContentEditable?: boolean });
+        if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) return false;
+        var name = '';
+        try { name = hs.getPressedKey(e as KeyboardEvent); } catch (eKey) { }
+        return !!name && name !== 'spec-messageKey' && name !== 'spec-freeSpectate' && Object.prototype.hasOwnProperty.call(hk, name) && hk[name] === CLOSE_CMD;
+    }
+    /* the command run by a mouse or gamepad button (no key press for the windows to read): one press of
+     * the close key for them, at the focused element (or the page when that is a text field, whose own
+     * rules would keep it) */
+    function closePress() {
+        var at = /** @type {HTMLElement | null} */ ((D.activeElement) as HTMLElement | null);
+        if (!at || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || at.isContentEditable) at = D.body;
+        if (!at || typeof W.KeyboardEvent !== 'function') return;
+        var ev = new W.KeyboardEvent('keydown', { bubbles: true, cancelable: true }) as KeyboardEvent & { _lmCloseCmd?: boolean };
+        ev._lmCloseCmd = true;
+        at.dispatchEvent(ev);
+    }
+
+    W.LMWinStack = { front: front, escFor: escFor, closeKey: closeKey, closePress: closePress, _core: { order: order }, _stack: function () { return stack.slice(); } };
 })();

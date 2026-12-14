@@ -975,8 +975,10 @@
 
     /** @param {KeyboardEvent} e */
     function onEsc(e: KeyboardEvent) {
-        if (!(e.key === 'Escape' || e.keyCode === 27) || !ui.panel || ui.panel.style.display === 'none') return;
-        if (root.LMWinStack && typeof root.LMWinStack.escFor === 'function' && !root.LMWinStack.escFor(ui.panel, e)) return;
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = root.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || !ui.panel || ui.panel.style.display === 'none') return;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(ui.panel, e)) return;
         e.preventDefault();
         e.stopPropagation();
         ui.close();

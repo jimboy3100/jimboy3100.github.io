@@ -416,7 +416,9 @@
         $(document)
             .off('keydown.lmModal')
             .on('keydown.lmModal', /** @param {{ which: number, key: string, originalEvent?: Event }} e jQuery event */ function (e: { which: number, key: string, originalEvent?: Event }) {
-                if (e.which !== 27 && e.key !== 'Escape') return;
+                /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+                var wsk = window.LMWinStack;
+                if (!(wsk && typeof wsk.closeKey === 'function' ? wsk.closeKey((e.originalEvent || e) as Event) : e.which === 27 || e.key === 'Escape')) return;
                 var overlays: (HTMLElement & { _lmCloseCallback?: (why: string) => void })[] = $('.lm-modal-overlay').toArray().reverse();
                 /* with the window stack (winstack.js): the newest overlay whose Esc it is closes, i.e. the
                  * one in front (an older overlay brought to the front, a store detail over its modal); a

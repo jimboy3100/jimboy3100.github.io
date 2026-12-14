@@ -1077,10 +1077,12 @@
      * that closes on Esc takes it first (winstack.js); hidden during a preview it stays. */
     /** @param {KeyboardEvent} e */
     function onEsc(e: KeyboardEvent) {
-        if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey) return;
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = W.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey) return;
         var f = frame();
         if (!f || f.style.display === 'none') return;
-        if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(f, e)) return;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(f, e)) return;
         e.preventDefault();
         e.stopPropagation();
         close();

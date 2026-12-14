@@ -299,8 +299,9 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
 				};
 				var onEsc = function (e: KeyboardEvent) {
 					if (!shopEl.isConnected) { window.removeEventListener('keydown', onEsc, true); return; }
-					if (e.key !== 'Escape' && e.keyCode !== 27) return;
 					var ws = window.LMWinStack;
+					/* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+					if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
 					if (ws && typeof ws.escFor === 'function' && !ws.escFor(shopEl, e)) return;
 					e.preventDefault();
 					e.stopPropagation();

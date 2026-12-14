@@ -1013,8 +1013,10 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
      * room window closed itself under a newer window, or the older window closed under this one */
     md._lmEsc = true;
     var onKey = function (e: KeyboardEvent) {
-        if (e.key !== 'Escape' && e.keyCode !== 27) return;
-        if (window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(md, e)) return;
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(md, e)) return;
         e.preventDefault(); e.stopPropagation(); close();
     };
     /* closed without joining: the server list shows the server the player is still on */

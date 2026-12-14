@@ -322,10 +322,12 @@
             return;
         /* Esc closes the window only (it does not open the menu as well); typing in the window's
          * fields runs no hotkeys anyway (the key handler skips text fields) */
-        if (!(e.key === 'Escape' || e.keyCode === 27))
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = W.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
             return;
         /* with another window open that closes on Esc, only the one in front closes (winstack.js) */
-        if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(win.root, e))
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(win.root, e))
             return;
         e.preventDefault();
         e.stopPropagation();

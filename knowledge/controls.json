@@ -706,6 +706,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-closeWindow": {
+      "label": "Close window",
+      "key": "ESC",
+      "type": "normal",
+      "release": false
+    },
     "hk-wave": {
       "label": "Send wave to teammates (Delta compatible)",
       "key": "",

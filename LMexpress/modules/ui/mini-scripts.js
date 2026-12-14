@@ -984,9 +984,10 @@
         }
     }
     function onKey(e) {
-        if (!(e.key === 'Escape' || e.keyCode === 27) || !panel || !view)
-            return;
         var ws = window.LMWinStack;
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || !panel || !view)
+            return;
         if (ws && typeof ws.escFor === 'function' && !ws.escFor(panel, e))
             return;
         e.preventDefault();

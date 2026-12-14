@@ -3881,7 +3881,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const onKeySrc = sourceAst.symbols(heSrc, 'hudeditor-ui.js').symbol('onKey');
     const hCtx: Record<string, unknown> = { now: 10000, draftSig: 'A', warns: 0, closes: 0 };
     vm.createContext(hCtx);
-    vm.runInContext('var escAt = 0, escSig = "", selected = "", Date = { now: function () { return now; } };\n' +
+    /* W: the page without the window stack (the close key is Escape, #233) */
+    vm.runInContext('var escAt = 0, escSig = "", selected = "", W = {}, Date = { now: function () { return now; } };\n' +
         'function isOpen() { return true; } function inFront() { return false; } function sig() { return draftSig; }\n' +
         'function dirty() { return draftSig !== "base"; } function t(k) { return k; } function toast() { warns++; }\n' +
         'function close() { closes++; } function done() { } function nudge() { } function scaleBy() { }\n' + onKeySrc, hCtx, { filename: 'hudeditor-ui.js#onKey' });

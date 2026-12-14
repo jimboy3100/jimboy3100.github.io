@@ -558,6 +558,25 @@ hotkeysCommand = {
         keyUp: null,
         type: 'normal'
     },
+    /* #233 (owner 2026-12-14: "the esc-close itself i would like it as hotkey"): the key that closes the
+     * Legend Mod window in front, one per press. Every window asks for it (LMWinStack.closeKey,
+     * winstack.js) on its own key press and closes itself as before, so a key does nothing here; Escape
+     * keeps its menu meaning when no window takes it. A mouse or gamepad button bound to it sends the
+     * windows that press (LMWinStack.closePress). */
+    'hk-closeWindow': {
+        get label() { return lmT('settings.hk-closeWindow'); },
+        get desc() { return lmT('settings.hk-closeWindowDesc'); },
+        defaultKey: 'ESC',
+        keyDown() {
+            var ev = window.event;
+            if (ev && (ev.type === 'keydown' || ev.type === 'keyup'))
+                return;
+            if (window.LMWinStack && typeof window.LMWinStack.closePress === 'function')
+                window.LMWinStack.closePress();
+        },
+        keyUp: null,
+        type: 'normal'
+    },
     'hk-wave': {
         get label() { return lmT('settings.hk-wave'); },
         defaultKey: '',

@@ -273,10 +273,14 @@ function openLegendHelper() {
     if (!_lmMiLangOff && window.LMi18n && typeof window.LMi18n.onChange === 'function') _lmMiLangOff = window.LMi18n.onChange(setDir);
     /* Esc closes it wherever the focus is; a window opened over it that took this Esc, or that is in
      * front of it in the window stack (winstack.js escFor), closes first */
+    /* _lmEsc: it closes on that key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
+    var miRoot = document.getElementById('legendhelper') as (HTMLElement & { _lmEsc?: boolean }) | null;
+    if (miRoot) miRoot._lmEsc = true;
     if (!_lmMiEscOff) {
-        var onEsc = function (e: KeyboardEvent & { _lmEscTaken?: boolean }) {
-            if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken) return;
+        var onEsc =function (e: KeyboardEvent & { _lmEscTaken?: boolean }) {
             var ws = window.LMWinStack;
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken) return;
             if (ws && typeof ws.escFor === 'function' && !ws.escFor(document.getElementById('legendhelper'), e)) return;
             e._lmEscTaken = true;
             e.preventDefault();

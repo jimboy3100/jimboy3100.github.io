@@ -650,7 +650,9 @@
          * clicked minimap icon) the arrows did nothing and Esc opened the menu over the editor. */
         if (inFront(/** @type {Element | null} */ ((e.target) as Element | null))) return;
         e.stopPropagation();
-        if (e.key === 'Escape' || e.key === 'Esc') {
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = W.LMWinStack;
+        if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.key === 'Esc') {
             e.preventDefault();
             /* a held Esc (auto-repeat) is not a second press, and the warning confirms only the draft it
              * was shown for: an edit after it, or a reopened editor, warns again (#146 LM-MED-HUD-ESC) */

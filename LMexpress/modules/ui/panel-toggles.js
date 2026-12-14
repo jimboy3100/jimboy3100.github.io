@@ -267,11 +267,11 @@
         var t = asEl(e.target);
         if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable))
             return;
-        /* the Mini Scripts panel is closed first (its own Escape), then its row */
-        if (name === 'scripting' && LM.ui && LM.ui.miniScripts && LM.ui.miniScripts.current())
+        var ws = window.LMWinStack;
+        /* the Mini Scripts panel is closed first (on Escape while that is the "Close window" key, #233), then its row */
+        if (name === 'scripting' && LM.ui && LM.ui.miniScripts && LM.ui.miniScripts.current() && !(ws && typeof ws.closeKey === 'function' && !ws.closeKey(e)))
             return;
         var row = document.querySelector(PANELS[name].sel);
-        var ws = window.LMWinStack;
         if (ws && typeof ws.escFor === 'function' && !ws.escFor(row, e))
             return;
         /* the menu takes its own Escape */

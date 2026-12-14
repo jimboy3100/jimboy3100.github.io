@@ -1671,8 +1671,12 @@ function _lmDailyOpen(tab, day, slot) {
             v2.page = 0;
             _lmDailyOpen('collection');
         });
+        /* _lmEsc: it closes on the "Close window" key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
+        m._lmEsc = true;
         m.addEventListener('keydown', function (e) {
-            if (e.key !== 'Escape')
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+            var ws = window.LMWinStack;
+            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape'))
                 return;
             e.preventDefault();
             /* Escape leaves a challenge's page first, then the window */

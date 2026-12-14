@@ -382,10 +382,9 @@
         /** @param {KeyboardEvent} event */
         function onKeyDown(event: KeyboardEvent) {
             if (!currentRisk()) { removeModal(); return; }
-            if (
-                event.key ===
-                'Escape'
-            ) {
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(event) : event.key === 'Escape') {
                 disagree(
                     event
                 );

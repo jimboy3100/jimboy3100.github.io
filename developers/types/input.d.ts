@@ -12,6 +12,8 @@
  * type 'command' rows show the chat text field (setHotkeysMenu). */
 interface LmHotkeyCommand {
     readonly label: string;
+    /* what the command does, the tooltip of its row in the Hotkeys window (a few commands) */
+    readonly desc?: string;
     defaultKey: string;
     keyDown(): void;
     keyUp?: (() => void) | null;

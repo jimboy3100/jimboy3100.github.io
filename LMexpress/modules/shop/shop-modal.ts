@@ -512,7 +512,9 @@
         if (!window._lmShopSubEsc) {
             window._lmShopSubEsc = true;
             window.addEventListener('keydown', function (e) {
-                if (e.keyCode !== 27 && e.key !== 'Escape') return;
+                /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+                var ws = window.LMWinStack;
+                if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.keyCode === 27 || e.key === 'Escape')) return;
                 /* the skin's Buy confirmation (shop-buy-skin.js) too: Esc closed the shop under it and
                  * left it open over the game with a working Buy button */
                 var sub = $('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last();
@@ -524,7 +526,9 @@
         }
 
         $(document).off('keydown.shopModal').on('keydown.shopModal', /** @param {KeyboardEvent} e */ function (e: KeyboardEvent) {
-            if (e.which === 27 && $('#specialShopModal').is(':visible')) {
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack (e: a jQuery event) */
+            var ws = window.LMWinStack, oe = (e as KeyboardEvent & { originalEvent?: Event }).originalEvent || e;
+            if ((ws && typeof ws.closeKey === 'function' ? ws.closeKey(oe) : e.which === 27) && $('#specialShopModal').is(':visible')) {
                 closeSpecialShopModal();
             }
         });

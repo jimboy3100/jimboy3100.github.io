@@ -622,9 +622,11 @@
                  * closed under this one: winstack.js, as the other Legend windows) */
                 /** @param {KeyboardEvent} e */
                 function onKey(e) {
-                    if (!e || (e.key !== 'Escape' && e.keyCode !== 27))
+                    /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+                    var ws = W.LMWinStack;
+                    if (!e || !(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
                         return;
-                    if (W.LMWinStack && typeof W.LMWinStack.escFor === 'function' && !W.LMWinStack.escFor(ov, e))
+                    if (ws && typeof ws.escFor === 'function' && !ws.escFor(ov, e))
                         return;
                     if (e.preventDefault)
                         e.preventDefault();

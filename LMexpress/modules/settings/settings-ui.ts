@@ -418,9 +418,10 @@
          * the capture phase: before the game's handler, which opens the menu on Esc) */
         /** @param {KeyboardEvent} ev */
         function onKey(ev: KeyboardEvent) {
-            if (ev.key !== 'Escape' && ev.keyCode !== 27) return;
-            if (!backdrop.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
             var ws = window.LMWinStack;
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(ev) : ev.key === 'Escape' || ev.keyCode === 27)) return;
+            if (!backdrop.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
             if (ws && typeof ws.escFor === 'function' && !ws.escFor(backdrop, ev)) return;
             ev.preventDefault();
             ev.stopPropagation();

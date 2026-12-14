@@ -998,8 +998,10 @@
      * game menu over it); a window in front that closes on Esc takes it first (winstack.js) */
     /** @param {KeyboardEvent} e */
     function onEsc(e: KeyboardEvent) {
-        if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen()) return;
-        if (window.LMWinStack && typeof window.LMWinStack.escFor === 'function' && !window.LMWinStack.escFor(Wn, e)) return;
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || !isOpen()) return;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(Wn, e)) return;
         e.preventDefault();
         e.stopPropagation();
         close();

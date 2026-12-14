@@ -496,6 +496,9 @@
         return !!el && el.style.display !== 'none' && el.getClientRects().length > 0;
     }
     document.onkeydown = function (event) {
+        /* #233: the press "Close window" sends the windows for a mouse or pad button (LMWinStack.closePress) is no key */
+        if (event._lmCloseCmd)
+            return;
         var pressedKey = hotkeysSetup.getPressedKey(event);
         /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
          * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
@@ -550,6 +553,13 @@
             _lmKeyFocus[pressedKey] = _lmFocusNow();
             _lmKeyFeedEpoch[pressedKey] = window._lmFeedInputEpoch || 0;
             if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
+                /* #233: Esc pressed on the "Close window" field binds it (Esc is that command's key only) */
+                if (_hkTarget.className === hotkeysSetup.inputClassName && _hkTarget.id === 'hk-closeWindow') {
+                    event.preventDefault();
+                    _lmHeldCmd[pressedKey] = '';
+                    hotkeysSetup.setHotkey(pressedKey, _hkTarget.id);
+                    return;
+                }
                 /* the menu opened by hand is the player's: no unit's spawn hides it (the death
                  * menu's latch, Spect.beforecalculation) */
                 if (application && application._lmMbMenuByHand)

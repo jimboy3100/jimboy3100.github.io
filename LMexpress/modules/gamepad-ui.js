@@ -431,7 +431,9 @@
     }
     /** @param {KeyboardEvent} e */
     function onKey(e) {
-        if (e.key === 'Escape' || e.keyCode === 27) {
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = window.LMWinStack;
+        if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) {
             e.preventDefault();
             e.stopPropagation();
             close();

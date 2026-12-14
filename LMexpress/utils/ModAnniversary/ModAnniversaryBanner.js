@@ -81,7 +81,9 @@
             tryShow();
     }
     function onKey(ev) {
-        if (ev.key !== 'Escape' && ev.key !== 'Esc')
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(ev) : ev.key === 'Escape' || ev.key === 'Esc'))
             return;
         ev.stopPropagation(); /* the menu's own Escape does not run as well */
         finish();

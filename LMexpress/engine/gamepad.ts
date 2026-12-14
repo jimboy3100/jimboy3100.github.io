@@ -59,7 +59,7 @@
     var ZOOM_STRENGTH = 24;  // wheel deltaY at full tilt per step (120 = one mouse wheel notch)
     /* actions that still work while the menu is open */
     /** @type {Record<string, number>} */
-    var MENU_ACTIONS: Record<string, number> = { menu: 1, 'hk-quickResp': 1 };
+    var MENU_ACTIONS: Record<string, number> = { menu: 1, 'hk-quickResp': 1, 'hk-closeWindow': 1 };
     var STORE_KEY = 'lmGamepad';
     /* the tuning settings: [min, max, default] for numbers, the default for toggles. The
      * defaults give the behaviour from before they existed (stick range 0.45 of the screen,

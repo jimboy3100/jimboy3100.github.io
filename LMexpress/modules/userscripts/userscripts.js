@@ -201,6 +201,31 @@
         else
             $('#main-menu, #skins-panel, #quick-menu, #exp-bar').show();
     }
+    /* #233: the Hotkeys window's "Close window" key (Escape by default) closes User Scripts as it closes Mod
+     * Info, when it is the window in front (winstack.js escFor: a window over it, Mod Info included, closes
+     * first) and no other window took the press. Not while typing in a slot's editor or another field: Esc
+     * there keeps its meaning (it closed nothing before). Escape without the window stack. */
+    function _lmUsCloseKey(e) {
+        if (e._lmEscTaken || e.ctrlKey || e.altKey || e.metaKey)
+            return;
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
+            return;
+        var u = document.getElementById('userscripts');
+        if (!u || u.style.display === 'none' || !u.getClientRects().length)
+            return;
+        var t = e.target;
+        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
+            return;
+        if (ws && typeof ws.escFor === 'function' && !ws.escFor(u, e))
+            return;
+        e._lmEscTaken = true;
+        e.preventDefault();
+        e.stopPropagation();
+        closeuserscripts();
+    }
+    if (typeof window.addEventListener === 'function')
+        window.addEventListener('keydown', _lmUsCloseKey, true);
     function userscriptpages() {
         var selected = Number($('#Userscriptpages3').val()) || 1;
         for (var i = 1; i <= 5; i++) {

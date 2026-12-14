@@ -2875,7 +2875,9 @@
      * picked on the map, Esc ends the picking first (above); a window in front that closes on Esc takes
      * it first (winstack.js). */
     W.addEventListener('keydown', function (e) {
-        if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey)
+        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+        var isClose = W.LMWinStack && typeof W.LMWinStack.closeKey === 'function' ? W.LMWinStack.closeKey(e) : e.key === 'Escape' || e.keyCode === 27;
+        if (!isClose || e.ctrlKey || e.altKey || e.metaKey)
             return;
         if (!ui.open || !ui.root || st.picking)
             return;

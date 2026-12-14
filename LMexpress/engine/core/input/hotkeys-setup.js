@@ -198,9 +198,20 @@
                     return;
                 }
             }
+            /* #233: Esc closed the windows before "Close window" was a command: a map saved without it gets
+             * Esc, also one older than the known list, and also when an old map has Esc on another command
+             * (Esc always opened the menu, that command never ran on it) */
+            var closeCmd = 'hk-closeWindow', closeBound = false;
+            for (var ck in hotkeys)
+                if (Object.prototype.hasOwnProperty.call(hotkeys, ck) && hotkeys[ck] === closeCmd)
+                    closeBound = true;
+            var closeAdded = !!hotkeysCommand[closeCmd] && !closeBound && !(Array.isArray(known) && known.indexOf(closeCmd) !== -1);
+            if (closeAdded)
+                hotkeys['ESC'] = closeCmd;
             if (!Array.isArray(known)) {
                 try {
-                    window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand)));
+                    /* not the command given Esc only here (not saved yet): unbound in the next load's list, it would stay unbound */
+                    window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand).filter(function (c) { return !(closeAdded && c === closeCmd); })));
                 }
                 catch (eKnown) { }
                 return;
@@ -571,7 +582,7 @@
                         $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     }
                     else
-                        $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\">' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                        $('#hotkeys-cfg').append('<div class=\"row\"><div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     /* free spectate has its own row under Double split (Q by default for both): its
                      * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
                      * may share a key with a command; it acts only while spectating (spectateBlind) */
@@ -640,7 +651,7 @@
                     $('#hotkeys-cfg .custom-key-in').each(/** @this {HTMLInputElement} */ function () {
                         var c = hotkeysCommand[this.id];
                         if (c && c.type !== 'command')
-                            $(this).closest('.row').find('.key-label').text(c.label);
+                            $(this).closest('.row').find('.key-label').text(c.label).attr('title', c.desc || null);
                     });
                     showHelp();
                 });
@@ -945,7 +956,8 @@
                 /* A key the browser or Legend Mod keeps (Ctrl+W, Ctrl+T, Alt+F4, Esc...) would never reach
                  * the game: refuse it and keep the old binding. Keys the browser may still act on are
                  * allowed with a warning. (Another command's key moves that command, as before.) */
-                if (key !== 'DEL') {
+                /* Esc is the "Close window" command's own (#233: its default, Esc never reaches another command) */
+                if (key !== 'DEL' && !(key === 'ESC' && id === 'hk-closeWindow')) {
                     var _lmKc = null;
                     try {
                         _lmKc = window.LMSmallTools && typeof window.LMSmallTools.keyCheck === 'function' ? window.LMSmallTools.keyCheck(key) : null;

@@ -6075,6 +6075,220 @@ async function verifyUserscriptBatch3b() {
     assert.match(deltaSrc, /!handled|if \(handled && win\.REMOVE_CHAT_MESSAGE_AFTER_PARSE/, 'O4: message removed only when command succeeds');
     console.log('ok #133 batch 3b: G1-G8/K1-K5/L1-L3/F5-F7/J9/O1-O6 regressions');
 }
+/* #233 (owner 2026-12-14: "the esc-close itself i would like it as hotkey"): one "Close window" command of the
+ * Hotkeys window (hk-closeWindow, default ESC) is the key every window asks for (LMWinStack.closeKey). The real
+ * winstack.js, hotkeysCommand.js, the key code of hotkeys-setup.js and the real close-key handlers of User
+ * Scripts, Mod Info, Nick characters and the modal-chrome overlays on a fake page: the default closes only the
+ * window in front per press; with no window open the press reaches the menu's Esc; a text field keeps it;
+ * rebound to X, Escape closes nothing and X does; unbound nothing; a mouse button bound to it closes one; a map
+ * saved before the command gets Escape */
+function verifyCloseWindowKey() {
+    const winCap = [], winBub = [], docCap = [], docBub = [];
+    const log = [], stored = {}, all = [];
+    const body = { children: [], tagName: 'BODY', dispatchEvent: (e) => { dispatch(e, body); return true; } };
+    const ctx = {};
+    const dispatch = (ev, target) => {
+        ev.target = target;
+        const was = ctx['event'];
+        ctx['event'] = ev;
+        try {
+            for (const list of [winCap, docCap, docBub, winBub]) {
+                for (const fn of list.slice()) {
+                    if (ev._imm)
+                        break;
+                    fn(ev);
+                }
+                if (ev._stop)
+                    break;
+            }
+        }
+        finally {
+            ctx['event'] = was;
+        }
+    };
+    const mkEv = (key, keyCode, type = 'keydown') => {
+        const ev = {
+            type, key, keyCode, which: keyCode, code: '', target: null, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false, repeat: false, isComposing: false,
+            defaultPrevented: false, preventDefault() { ev.defaultPrevented = true; }, stopPropagation() { ev._stop = true; }, stopImmediatePropagation() { ev._stop = ev._imm = true; }
+        };
+        return ev;
+    };
+    const shown = (e) => e.isConnected && e.style.display !== 'none' && (e.parentElement === body || shown(e.parentElement));
+    const mk = (id, z, cls = [], parent = null, tag = 'DIV') => {
+        const props = {};
+        const e = {
+            id, tagName: tag, nodeType: 1, parentElement: parent || body, isConnected: true, z, cls, isContentEditable: false,
+            style: {
+                display: 'none', props,
+                getPropertyValue: (k) => (props[k] ? props[k][0] : ''), getPropertyPriority: (k) => (props[k] ? props[k][1] : ''),
+                setProperty: (k, v, p) => { props[k] = [v, p || '']; }, removeProperty: (k) => { delete props[k]; }
+            },
+            classList: { contains: (c) => e.cls.indexOf(c) >= 0 },
+            querySelector: (s) => (s === '.lm-modal-container' && e.cls.indexOf('lm-modal-overlay') >= 0 ? e : null),
+            getClientRects: () => (shown(e) ? [1] : []),
+            contains: (n) => { for (let x = n; x && x !== body; x = x.parentElement)
+                if (x === e)
+                    return true; return false; },
+            dispatchEvent: (ev) => { dispatch(ev, e); return true; }
+        };
+        if (!parent)
+            body.children.push(e);
+        all.push(e);
+        return e;
+    };
+    let moCb = null;
+    const zOf = (e) => (e.style.props['z-index'] ? parseInt(e.style.props['z-index'][0], 10) : e.z);
+    Object.assign(ctx, {
+        console,
+        document: {
+            body, documentElement: {}, activeElement: null,
+            addEventListener(t, fn, cap) { if (t === 'keydown')
+                (cap ? docCap : docBub).push(fn); },
+            getElementById: (id) => all.find((e) => e.id === id && e.isConnected) || null
+        },
+        getComputedStyle: (e) => ({ zIndex: String(zOf(e)), position: 'fixed', display: e.style.display, visibility: 'visible', pointerEvents: 'auto' }),
+        MutationObserver: function (cb) { moCb = cb; this.observe = () => { }; },
+        addEventListener(t, fn, cap) { if (t === 'keydown')
+            (cap ? winCap : winBub).push(fn); },
+        KeyboardEvent: function (type) { return mkEv('', 0, type); },
+        chatCommand: {}, textLanguage: {}, application: null, lmT: (k) => k, defaultmapsettings: {}, _lmG1e: (s) => String(s),
+        localStorage: { setItem(k, v) { stored[k] = v; } },
+        /* Mod Info removes its listener on close and adds it again when it opens (openMi) */
+        closeLegendHelper() { mi.style.display = 'none'; if (winCap.indexOf(miFn) >= 0)
+            winCap.splice(winCap.indexOf(miFn), 1); log.push('mod info'); },
+        closecustomskinsIframe() { nc.style.display = 'none'; log.push('nick characters'); },
+        closeuserscripts() { us.style.display = 'none'; log.push('user scripts'); },
+        closeModalOverlay(o) {
+            o.isConnected = false;
+            body.children.splice(body.children.indexOf(o), 1);
+            if (moCb)
+                moCb([{ type: 'childList', addedNodes: [], removedNodes: [o] }]);
+            log.push('overlay');
+        },
+        $: (sel) => ({ toArray: () => (sel === '.lm-modal-overlay' ? body.children.filter((e) => e.cls.indexOf('lm-modal-overlay') >= 0) : []) })
+    });
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    /* the page: the menu (#overlays) with User Scripts and its slot editor, Mod Info and Nick characters (Bootstrap
+     * modals the stack does not track, flagged _lmEsc as their open paths do) */
+    const overlays = mk('overlays', 100);
+    overlays.style.display = 'block';
+    const us = mk('userscripts', 0, [], overlays), usText = mk('Userscripta', 0, [], us, 'TEXTAREA');
+    usText.style.display = 'block';
+    const mi = mk('legendhelper', 1040), nc = mk('legendchars', 1040);
+    mi._lmEsc = nc._lmEsc = true;
+    assert.match(rd('LMexpress/utils/legendhelper.js'), /miRoot\._lmEsc = true/, 'Mod Info is flagged _lmEsc when it opens');
+    assert.match(rd('nicks/nicknamechars.js'), /nc\._lmEsc = true/, 'Nick characters is flagged _lmEsc');
+    /* the real command list, the Hotkeys window's key code, the window stack and the windows' close-key handlers */
+    vm.runInContext(rd('LMexpress/engine/hotkeysCommand.js'), ctx, { filename: 'hotkeysCommand.js' });
+    const hsSrc = sourceAst.symbols(rd('LMexpress/engine/core/input/hotkeys-setup.js'), 'hotkeys-setup.js');
+    vm.runInContext('var hotkeysSetup = window.hotkeysSetup = ({\n' + ['getPressedKey', 'loadDefaultHotkeys', 'addMissingDefaultHotkeys', 'setHotkey', 'setDefaultHotkey', 'keysOf', 'isMouseKey', 'mouseKey', 'mouseKeys']
+        .map((m) => hsSrc.members(m)).join(',\n') + ',\n defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: false, _lmHotkeysReadBlocked: false, lastPressedKey: "", lastKeyId: "",' +
+        ' showKeys() { }, keysText() { return ""; }, pad() { return null; }, queueSave() { }, syncMessageKey() { }, setFreeSpectateKey() { } });\nhotkeysSetup.loadDefaultHotkeys();', ctx);
+    const hs = ctx['hotkeysSetup'];
+    const hk = () => ctx['hotkeys'];
+    const cmds = ctx['hotkeysCommand'];
+    const cmd = cmds['hk-closeWindow'];
+    assert.ok(cmd && cmd.defaultKey === 'ESC' && cmd.label === 'settings.hk-closeWindow' && cmd.desc === 'settings.hk-closeWindowDesc' && hk()['ESC'] === 'hk-closeWindow', 'hk-closeWindow: a command of the Hotkeys window, label and description, default ESC');
+    vm.runInContext(rd('LMexpress/modules/winstack.js'), ctx, { filename: 'winstack.js' });
+    const ws = ctx['LMWinStack'];
+    vm.runInContext(sourceAst.symbols(rd('LMexpress/modules/userscripts/userscripts.js'), 'userscripts.js').symbol('_lmUsCloseKey') + '\nwindow.addEventListener("keydown", _lmUsCloseKey, true);', ctx);
+    const miEsc = sourceAst.symbols(rd('LMexpress/utils/legendhelper.js'), 'legendhelper.js').symbol('onEsc');
+    vm.runInContext(/^var /.test(miEsc) ? miEsc : 'var ' + miEsc, ctx);
+    const miFn = ctx['onEsc'];
+    const openMi = () => { mi.style.display = 'block'; if (winCap.indexOf(miFn) < 0)
+        winCap.push(miFn); };
+    vm.runInContext(sourceAst.symbols(rd('nicks/nicknamechars.js'), 'nicknamechars.js').symbol('_lmNcEsc') + '\nwindow.addEventListener("keydown", _lmNcEsc, true);', ctx);
+    /* the game's key handler (input-handlers.js document.onkeydown): Esc outside an INPUT opens the menu, another key runs its command */
+    docBub.push((ev) => {
+        if (ev._lmCloseCmd)
+            return;
+        const t = ev.target, name = hs.getPressedKey(ev);
+        if (name === 'ESC' && t.tagName !== 'INPUT') {
+            log.push('menu');
+            return;
+        }
+        if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')
+            return;
+        const c = hk()[name];
+        if (c && cmds[c])
+            cmds[c].keyDown();
+    });
+    const mc = /\.on\('keydown\.lmModal', [^\n]*?(function \(e\) \{[\s\S]*?\n {8}\})\);/.exec(rd('LMexpress/modules/theme/modal-chrome.js'));
+    assert.ok(mc, 'the modal-chrome close-key handler found');
+    const mcKey = vm.runInContext('(' + mc[1] + ')', ctx);
+    docBub.push((ev) => mcKey({ which: ev.which, key: ev.key, originalEvent: ev }));
+    let ovN = 0;
+    const openOverlay = () => {
+        const o = mk('lm-ov-' + (++ovN), 999990, ['lm-modal-overlay']);
+        o.style.display = 'block';
+        if (moCb)
+            moCb([{ type: 'childList', addedNodes: [o], removedNodes: [] }]);
+        return o;
+    };
+    const press = (key, keyCode, target = body) => { log.length = 0; dispatch(mkEv(key, keyCode), target); return log.filter((x) => x !== 'menu').join() + (log.indexOf('menu') >= 0 ? '|menu' : ''); };
+    const esc = (target) => press('Escape', 27, target), keyX = (target) => press('x', 88, target);
+    /* the default: one window per press, the one in front, then the menu's Esc */
+    openOverlay();
+    openMi();
+    us.style.display = 'block';
+    const def = [esc(), esc(), esc(), esc()];
+    assert.deepEqual(def, ['overlay|menu', 'mod info', 'user scripts', '|menu'], 'Esc closes the modal-chrome window, then Mod Info, then User Scripts, one per press; then it opens the menu as before');
+    nc.style.display = 'block';
+    us.style.display = 'block';
+    assert.deepEqual([esc(), esc()], ['nick characters', 'user scripts'], 'Nick characters in front of User Scripts closes first');
+    us.style.display = 'block';
+    assert.equal(esc(usText), '|menu', 'Esc typed in a User Scripts slot editor closes nothing (its old meaning)');
+    us.style.display = 'none';
+    hs._lmHotkeysLoadPending = true;
+    const pendingEsc = ws.closeKey(mkEv('Escape', 27)) && !ws.closeKey(mkEv('x', 88));
+    hs._lmHotkeysLoadPending = false;
+    assert.ok(pendingEsc, 'before the hotkeys are loaded the close key is Escape');
+    /* rebound to X: Escape closes nothing, X closes the window in front, one per press, not while typing */
+    hs.setHotkey('X', 'hk-closeWindow');
+    assert.ok(hk()['X'] === 'hk-closeWindow' && !('ESC' in hk()), 'X replaces Escape on the row');
+    openOverlay();
+    openMi();
+    us.style.display = 'block';
+    const reb = [esc(), keyX(usText), keyX(), keyX(), keyX(), keyX()];
+    assert.deepEqual(reb, ['|menu', '', 'overlay', 'mod info', 'user scripts', ''], 'rebound to X: Esc opens the menu and closes nothing, X in a text field nothing, X one window per press');
+    hs.setHotkey('ESC', 'hk-feed');
+    const refused = !('ESC' in hk());
+    hs.setHotkey('ESC', 'hk-closeWindow');
+    assert.ok(refused && hk()['ESC'] === 'hk-closeWindow' && !('X' in hk()), 'Escape is refused for another command and taken back by Close window');
+    /* unbound: no key closes a window */
+    hs.setHotkey('DEL', 'hk-closeWindow');
+    us.style.display = 'block';
+    assert.ok(!Object.keys(hk()).some((k) => hk()[k] === 'hk-closeWindow') && esc() === '|menu' && us.style.display === 'block', 'unbound: Esc closes nothing');
+    /* a mouse button bound to it sends one close press (no key event to read); a key runs nothing more */
+    hs.setHotkey('ESC', 'hk-closeWindow');
+    hs.setHotkey('MOUSE 4', 'hk-closeWindow');
+    openMi();
+    log.length = 0;
+    ctx['event'] = mkEv('', 0, 'mousedown');
+    cmd.keyDown();
+    const mouse1 = log.join();
+    log.length = 0;
+    cmd.keyDown();
+    const mouse2 = log.join();
+    log.length = 0;
+    ctx['event'] = mkEv('x', 88);
+    cmd.keyDown();
+    ctx['event'] = undefined;
+    assert.deepEqual([mouse1, mouse2, log.join()], ['mod info', 'user scripts', ''], 'a mouse button on Close window closes Mod Info, then User Scripts; called during a key press it sends nothing');
+    /* a hotkey map saved before the command: Escape, also before the known list and over a command that never ran on it */
+    vm.runInContext('hotkeys = { W: "hk-feed" }', ctx);
+    hs.addMissingDefaultHotkeys(null);
+    const older = hk()['ESC'] === 'hk-closeWindow' && JSON.parse(stored['ogarioHotkeysKnown'] || '[]').indexOf('hk-closeWindow') === -1;
+    vm.runInContext('hotkeys = { W: "hk-feed" }', ctx);
+    hs.addMissingDefaultHotkeys(Object.keys(cmds));
+    const keptUnbound = !('ESC' in hk());
+    vm.runInContext('hotkeys = { ESC: "hk-feed" }', ctx);
+    hs.addMissingDefaultHotkeys(Object.keys(cmds).filter((c) => c !== 'hk-closeWindow'));
+    assert.ok(older && keptUnbound && hk()['ESC'] === 'hk-closeWindow', 'an older map gets Escape on Close window; one that left it unbound keeps it unbound');
+    console.log('ok #233 Close window hotkey: one window per press (User Scripts, Mod Info, Nick characters, modal-chrome), rebind, unbind, text fields, mouse button, older maps');
+}
 /* #138: the Legend Mod 10th anniversary banner. The celebration entry point (gui-context-chat.js
  * PreLcCelebration) loads utils/ModAnniversary/ModAnniversaryBanner.js through L.load only on 19 February
  * 2027, Greek time, one half-open UTC interval (no local date); the banner shows only in a safe menu, once
@@ -6739,6 +6953,7 @@ if (require.main === module) {
     verifyExtensionFreshPage();
     verifyUserscriptBatch3a();
     verifyModAnniversary();
+    verifyCloseWindowKey();
     verifyBlockedStorage();
     verifyLabFollowsPlugin();
     let asyncChecksSettled = false;

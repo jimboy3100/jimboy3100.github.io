@@ -201,7 +201,9 @@
         });
         /** @param {KeyboardEvent} ev */
         function onKey(ev: KeyboardEvent) {
-            if (ev.key === 'Escape' || ev.keyCode === 27) { ev.preventDefault(); ev.stopImmediatePropagation(); close(); }
+            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(ev) : ev.key === 'Escape' || ev.keyCode === 27) { ev.preventDefault(); ev.stopImmediatePropagation(); close(); }
             else if ((ev.key === 'Enter' || ev.keyCode === 13) && document.activeElement === sel[0]) { ev.preventDefault(); ev.stopImmediatePropagation(); box.find('.lm-lang-first-ok').trigger('click'); }
         }
         window.addEventListener('keydown', onKey, true);

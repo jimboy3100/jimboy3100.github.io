@@ -23,6 +23,9 @@ $('body').append('<div class="modal fade in" id="legendchars" role="dialog" aria
     '</div>' +
     '</div>' +
     '</div>');
+/* _lmEsc: it closes on the "Close window" key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
+(function () { var nc = document.getElementById('legendchars'); if (nc)
+    nc._lmEsc = true; })();
 if (window.LMi18n)
     window.LMi18n.apply(document.getElementById('legendchars'));
 if (typeof lmPromoChrome === 'function')
@@ -31,12 +34,13 @@ if (typeof lmPromoChrome === 'function')
  * pressed inside the cross-origin page of characters stays in that page (a browser limit); the close
  * button remains. */
 function _lmNcEsc(e) {
-    if (!(e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken)
+    var ws = window.LMWinStack;
+    /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
+    if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || e.ctrlKey || e.altKey || e.metaKey || e._lmEscTaken)
         return;
     var win = document.getElementById('legendchars');
     if (!win || win.style.display === 'none')
         return;
-    var ws = window.LMWinStack;
     if (ws && typeof ws.escFor === 'function' && !ws.escFor(win, e))
         return;
     e._lmEscTaken = true;
