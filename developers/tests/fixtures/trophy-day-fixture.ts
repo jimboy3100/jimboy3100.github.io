@@ -6,11 +6,14 @@
  * globalThis.lmTrophyFixtureSink when a test provides one (a test-only side effect a real package
  * must never have); globalThis.lmTrophyFixtureCaps, when a test provides it, replaces its required
  * capabilities (the collector's detail is then exercised by the families they name), and
- * globalThis.lmTrophyFixtureDate, when set at load, its date (a second day of the same page). */
+ * globalThis.lmTrophyFixtureDate, when set at load, its date (a second day of the same page).
+ * globalThis.lmTrophyFixtureAll, while true, makes any accepted frame complete all five slots (a fully awarded
+ * day: the demand plan then requests nothing, #238 DC-C02). */
 declare const DailyTrophies: TrophySdkGlobal;
 declare const lmTrophyFixtureSink: TrophyDayMessage[] | undefined;
 declare const lmTrophyFixtureCaps: readonly string[] | undefined;
 declare const lmTrophyFixtureDate: string | undefined;
+declare const lmTrophyFixtureAll: boolean | undefined;
 (function () {
     'use strict';
     interface Progress { food: number; top3: number }
@@ -29,6 +32,7 @@ declare const lmTrophyFixtureDate: string | undefined;
                 acceptMask(f) {
                     for (const c of f.consumption || []) if (c.kind === 'eat' && c.target === 'food') p.food++;
                     if (f.board && f.board.worst >= 1 && f.board.worst <= 3) p.top3 += f.board.intervalMs;
+                    if (typeof lmTrophyFixtureAll !== 'undefined' && lmTrophyFixtureAll === true) return 31;
                     return (p.food >= 3 ? 1 : 0) | (p.top3 >= 1000 ? 2 : 0);
                 },
                 snapshot: () => ({ food: p.food, top3: p.top3 }),

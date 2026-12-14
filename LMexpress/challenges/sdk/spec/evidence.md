@@ -197,8 +197,9 @@ Contract 1.6.0 and 1.7.0 add two fields:
 
 World transactions of a subscription requiring `assistance.none` carry `assistance`: `complete` and
 `unassistedSinceSpawn`; `unassistedSinceSpawn` is true only with `complete`. `complete: false` is unknown
-(no probe, a probe that threw or contradicted itself, a joined life, a gap, a hidden tab), never proof
-either way. Frames of such a day carry the same `assistance`. No other day receives it.
+(no probe, a probe that threw or contradicted itself, a joined life, a gap the adapter could not audit
+through, a hidden tab), never proof either way. A stall (a late update, none lost) is no such gap when the
+adapter audited through it (Legend Mod since #238 DC-C01); the day's settlement still decides the stalled stretch. Frames of such a day carry the same `assistance`. No other day receives it.
 
 ### competition (`observe.mode-competition`, contract 1.5.0)
 

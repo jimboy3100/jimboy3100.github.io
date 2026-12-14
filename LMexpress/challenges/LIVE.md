@@ -152,13 +152,19 @@ secondary multibox units. Experimental needs captured protocol tests first. A da
 
 The day is the actual UTC date (`MM-DD`) for ledger identity. The monthly manifest maps it to the reusable package `01-DD` (31 categories; short months skip nonexistent dates, leap-day uses category 29). Activation happens at a spawn;
 the day ends at the first committed update at or after UTC midnight (`life.end: rollover`,
-tracking stops; that update is not counted). While the player is still in the game the new day's category
+tracking stops; that update is not counted). A day whose five trials are all awarded requests nothing (no world
+transaction): the begin of each update still checks the date (#238 DC-C02, `dayGoes` in `core/live-game.ts`, the
+same owner as the commit; no timer), and on a competition day the readiness checks the date before the demand, so a
+finished day ends at midnight too. While the player is still in the game the new day's category
 then activates at once, without a respawn (#223): its first life is a joined one, so nothing before midnight
-counts for it (February, leap days and 30-day months use the same UTC date; live-trophies.js G4r,
+counts for it (February, leap days and 30-day months use the same UTC date; live-trophies.js G4r, DC-C02,
 trophy-sdk.js B1-8). A wall clock that goes back by more than 2 s
 ends tracking (`gap: clock`). Durations use `performance.now` only: an update interval counts when
 it is at most 6 times the connection's measured update interval (250 ms to 1 s); a longer one is a
-`gap: stall` and counts 0. Nothing is extrapolated, nothing is credited across midnight, nothing
+`gap: stall` and counts 0. A stall is a late update, none lost: it does not end an unassisted
+(`assistance.none`) life by itself (#238 DC-C01); the helper audit runs through it and is checked again at the
+stall, and whether the stalled stretch was delivered whole is the SDK's settlement (`combat.accounting`).
+Nothing is extrapolated, nothing is credited across midnight, nothing
 is awarded from replays. The client clock and storage can be edited: these are local Legend Mod
 trophies, not server-authoritative or cheat-proof, and a client cannot prove opponents are humans.
 
@@ -218,6 +224,22 @@ the leaderboard pay one property check each. While one is, the work per update i
 the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
 slices from a queue of at most 1024 records (an overflow becomes one `gap`), an open Today view is told of a
 change at most every 500 ms (no game-screen HUD since 2026-12-12), and storage is asynchronous. Collector errors never reach the parser.
+
+### Readiness and the first life (#238 DC-V01)
+
+The spawn never waits for any of this (LM-R01): activation runs after the spawn that started it, so the life
+running when tracking begins is a joined one (`life.start` `joined`, no confirmed spawn). That is the first
+life after a reload, after the first spawn of a UTC day, after a transient load failure and after a midnight
+rollover in the game. Its evidence counts from then on, but trials that need a whole life from its spawn
+(Pure Skill's `assistance.none`, `spawnConfirmed` rules) start only at the next spawn; nothing before tracking
+began is ever invented. The next spawn of the main player is a confirmed one (on its first frame). A failed
+activation (`loadFailed`: a script of the SDK, adapter or package did not load) tracks nothing and is tried again
+through the same loader at the first spawn at least 5 minutes later; the spawns in between load nothing and wait
+for nothing (live-trophies.js G13, DC-V01). The engine announces a spawn once per life (`spawnAcked`, one
+`_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
+Checked, not changed: the Today window shows the stored awards and, while this page tracks the day, the
+counters; it does not say that the running life is a joined one (no game-screen indication by the owner's
+decision of 2026-12-12). No prewarming: loading before the spawn would put the activation on the Play path.
 
 ## Testing a package
 

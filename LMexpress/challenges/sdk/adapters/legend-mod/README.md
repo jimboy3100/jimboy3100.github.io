@@ -107,12 +107,37 @@ the rest is read at the commit. Positions are the main connection's raw server c
 | `observe.cell-deltas` | available: every record (add: a new cell object, a pellet from the pool included; update) and removal (without an eat) of the update, and each eaten cell; owner P1 or unknown. A removal does not say whether the cell left the view or ended: Agar.io sends both in one list (the cause is unavailable) | a unit's cells are unknown owners here (P1's view) | not offered | not offered |
 | `observe.consumption` | available: every eat whose victim is not a pellet (pellets: `consumption.own` counts P1's), local and remote, with types, owners (P1 or unknown), pre-eat masses and positions; an eater out of view is 0 | a unit's cell is an unknown owner | not offered | not offered |
 | `observe.input` | available: P1's split and eject requests as sent (hooks) and the last aim target sent (`_lmLastCursorX` / `Y`, at its send time); revision 2 (contract 1.11.0): the device of each, from the last trusted `keydown`, `pointerdown` or `touchstart` at most 250 ms before a split or eject, and the last trusted `pointermove` or `touchmove` at most 250 ms from an aim's send time (`pointerType` `mouse`, `pen` or `touch`); otherwise `unknown` (gamepad, macro, script, synthetic event). Passive capture listeners only while a day requiring `observe.input` is tracked; never the screen size or user agent | available: each playing unit's split and eject requests (`unitSplitSent`, `unitEjectSent` on `unit-socket.ts`) and last aim sent (`_lmPosX` / `Y` at `_lmPosAt`, mapped to P1's raw server frame via `rawToMainX` / `Y` while `transformReady()`) | not offered | not offered |
-| `observe.party` | available: whether a party token is set (`application.partyToken`) and the relay's teammate count as claims | same | not offered | not offered |
+| `observe.party` | available: whether a party token is set (`application.partyToken`) and the relay claims: the current, fresh, living peers of the relay roster (#238 DC-C03, "Party and solo" below); a roster that cannot be read is `incomplete` | same | not offered | not offered |
 
 Privacy: no name, skin, account id, chat, party token value or server address is reported; the
 party family carries only "a token is set" and a count of relay claims. Uncertain or unsupported
 facts are reported as such (`incomplete`, `null`), never guessed. The families are offered for the
 FFA mode only: lives and eligibility stay FFA's (no other earning mode without the owner's approval).
+
+### Party and solo (#238 DC-C03, owner decision: the recommended option)
+
+What a relay claim is: one other player the Legend Mod relay lists now in this page's relay room
+(`application.teamPlayers`, the room's roster: emptied at every relay connect and room change, an entry removed
+by the relay's opcode 12) that is a current, fresh, living peer by the roster owner's own rule (`app-ppv7.ts`
+`updateTeamPlayers`: alive, mass above 0, a position under 3 s old; positions arrive once a second), never the
+own relay id. A dead, zero-mass, stale (3 s without a position), chat-only (never positioned) or removed entry is
+no current claim; the raw roster length is not used (before #238 it was, so a retained dead entry blocked solo
+trials). A peer that dies stops being a claim at once and is one again at its first position after its respawn
+(within about a second), which ends a running solo attempt. No relay roster on the page (no `application`, no
+list): no claims. Unknown (an entry that is not a record, or a fresh living entry while the own relay id is not
+known yet, so the own entry cannot be told apart): the family is `incomplete` for that update, which every strict
+day treats as a break (never solo, never a party credit). Claims are what Legend Mod clients say about
+themselves: context, never server-proven membership or game-cell identity (`party.ownership` stays unavailable).
+No network request, probe or extra tracking: the collector reads the roster at the commit of an update while
+`observe.party` is requested (at most its 250 entries).
+
+| Days | Rule (unchanged by #238) | What the claims mean there |
+| --- | --- | --- |
+| 5 Solo against the world (r2), 13 Multibox mastery (r2), 14 Dying light (r4), 16 Virus warfare (r2), 17 The art of survival (r3), 27 The art of defence (r1) | strict solo: no party token, `relayClaims === 0`, membership not `claimed`, no incomplete family | a current fresh living peer, a party token or an unreadable roster ends the attempt; a retained dead, stale or chat-only entry does not |
+| 12 Two-player multibox (r3) | no party token and no incomplete family (its rule does not read the claims) | only an unreadable roster (incomplete) changes it |
+| 8 Party domination (Party-local) | a party token and `relayClaims > 0` of the token's room (`source.agario.party-local`) | the same rule, counted only with a token and the own relay id (a token without the own relay id claims nothing); a token change ends the observed life |
+| 6 Clan warfare | `observe.clan-ffa` (the clan room's opted-in reports), never `observe.party` | not used |
+| the other days | no party requirement | not requested (not read) |
 
 ## Clan (contract 1.4.0, `observe.clan-ffa`, #221)
 
@@ -243,8 +268,12 @@ Offered on `agario.ffa` (and `agario.experimental` from version 8) since adapter
   helpers, merge timers and rings, the Full Map and minimap details while the minimap is on, ...) with their
   unassisted values, plus spectator modes, locked position, other spectators and feed macros. A life is
   `complete` only from its own spawn (a joined life is not) and is latched broken by any helper turned on,
-  a gap or a hidden tab. The settings are checked at the spawn, on each changed setting and on the 500 ms HUD
-  tick; the per-update probe reads only a few runtime flags (no scan, no storage). Without the probe the capability is not offered.
+  runtime assistance, a gap other than a stall, or a hidden tab. The settings are checked at the spawn, on each
+  changed setting and on the 500 ms HUD tick (with the runtime flags since #238); the per-update probe reads only a
+  few runtime flags (no scan, no storage). A stall (#238 DC-C01) is a late update over the same ordered socket, none
+  lost: the audit ran through it and is checked again at the stall, so a stall alone keeps the latch; whether the
+  stalled stretch was delivered whole is the SDK's `combat.accounting` settlement (an incomplete one still ends a
+  Day 15 run). A fault, overflow, invalid update or clock gap breaks the latch at once. Without the probe the capability is not offered.
 
 ## Experimental (contract 1.9.0, `source.agario.experimental`, #223)
 

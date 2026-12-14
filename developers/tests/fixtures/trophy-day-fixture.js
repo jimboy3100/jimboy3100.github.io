@@ -21,6 +21,8 @@
                             p.food++;
                     if (f.board && f.board.worst >= 1 && f.board.worst <= 3)
                         p.top3 += f.board.intervalMs;
+                    if (typeof lmTrophyFixtureAll !== 'undefined' && lmTrophyFixtureAll === true)
+                        return 31;
                     return (p.food >= 3 ? 1 : 0) | (p.top3 >= 1000 ? 2 : 0);
                 },
                 snapshot: () => ({ food: p.food, top3: p.top3 }),

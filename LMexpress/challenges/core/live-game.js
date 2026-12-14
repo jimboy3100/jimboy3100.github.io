@@ -76,8 +76,10 @@
     }
     function competitionReady(conn) {
         const a = act;
-        if (!competitionDay || !a || !a.wantsCompetition || !a.wantsCompetition())
+        if (!competitionDay || !a)
             return false;
+        /* the UTC date and scope first (#238 DC-C02): a day whose five trials are all awarded requests no
+         * competition, and still ends at midnight here */
         const wall = Date.now();
         if (wall >= a.dayEnd || wall < lastWall - 2000 || scopeOf() !== a.scope) {
             if (wall >= a.dayEnd && wall >= lastWall - 2000 && scopeOf() === a.scope)
@@ -87,6 +89,8 @@
             return false;
         }
         lastWall = Math.max(lastWall, wall);
+        if (!a.wantsCompetition || !a.wantsCompetition())
+            return false;
         if ((W.spects || []).some(x => !!x && x.player === true))
             unitSeen = performance.now();
         return !ineligible(conn) && performance.now() - unitSeen > UNIT_LINGER;
@@ -277,8 +281,9 @@
      * minimap detail, the minimap itself is shown (a setting alone, without its effect, does not).
      * Runtime assistance (Full Map or another spectator view, multibox units, macro or permanent feed,
      * a locked position) is read at every committed update (a few flags, no scan); the settings at the
-     * life's confirmed spawn, at every settingApplied of a listed key and on the 500 ms tick. Any
-     * finding, a gap or a hidden page latches the life as assisted; a joined life is never complete. */
+     * life's confirmed spawn, at every settingApplied of a listed key and on the 500 ms tick (with the runtime
+     * flags). Any finding, a gap other than a stall (#238 DC-C01: gap()) or a hidden page latches the life as
+     * assisted; a joined life is never complete. */
     const HELPERS = Object.freeze({
         splitRange: false, qdsplitRange: false, sdsplitRange: false, tripleSplitRange: false, mbMultiSplitRange: false,
         oppColors: false, oppRings: false, bubbleInd: false, virColors: false, virusesRange: false, virMassShots: false, virMassType: 0,
@@ -356,6 +361,36 @@
                 return { gen: rs && rs.agileGen ? rs.agileGen : 0, seq: rs && rs.agileRoomSeq ? rs.agileRoomSeq : 0 };
             }
         };
+    }
+    /* observe.party relay claims (#238 DC-C03, owner decision: the recommended option): the other players the
+     * relay lists NOW in this page's relay room (application.teamPlayers: the room's roster, emptied at every relay
+     * connect and room change, an entry removed by the relay's opcode 12): an entry counts only while it is a
+     * current, fresh, living peer by the roster owner's own rule (app-ppv7.ts updateTeamPlayers: alive, mass above
+     * 0, a position under 3 s old), never the own relay id. A dead, zero-mass, stale or chat-only entry the roster
+     * keeps is no current claim. No relay roster on this page (no application, no list): no claims. -1: unknown
+     * (an entry that is not a record, or a fresh living entry while the own relay id is not known yet, so the
+     * own entry cannot be told apart): the family is incomplete then, never solo. At most the roster's 250. */
+    function relayClaims(app) {
+        const list = app ? app.teamPlayers : undefined;
+        if (!app || list === undefined || list === null)
+            return 0;
+        if (!Array.isArray(list))
+            return -1;
+        const now = Date.now(), ownId = Number(app.playerID) || 0;
+        let n = 0;
+        for (let i = 0; i < list.length && i < 250; i++) {
+            const p = list[i];
+            if (!p || typeof p !== 'object')
+                return -1;
+            const e = p, id = Number(e.id), age = now - Number(e.updateTime);
+            if (!(id > 0) || e.alive !== true || !(e.mass > 0) || !(age >= 0 && age < 3000))
+                continue;
+            if (!ownId)
+                return -1;
+            if (id !== ownId)
+                n++;
+        }
+        return n;
     }
     /* the ledger scope: the logged-in Agar.io account, else this browser profile ('local') */
     function scopeOf() {
@@ -619,20 +654,15 @@
         }
         if (fam & F_PARTY) {
             const app = W.application, token = !!(app && app.partyToken);
-            let claims = app && app.teamPlayers ? app.teamPlayers.length : 0;
-            if (act?.partyLocal) {
-                // A fresh relay claim is context, not proof of a player's game-cell identity.
-                claims = 0;
-                if (token && app && app.playerID && app.teamPlayers) {
-                    const now = Date.now(), ownId = Number(app.playerID);
-                    for (const p of app.teamPlayers) {
-                        const age = now - Number(p.updateTime);
-                        if (Number(p.id) > 0 && Number(p.id) !== ownId && p.alive && p.mass > 0 && age >= 0 && age < 3000)
-                            claims++;
-                    }
-                }
+            /* A fresh relay claim is context, not proof of a player's game-cell identity (Party-local: the claims of
+             * the token's room only; a token without the own relay id claims nothing) */
+            const claims = act?.partyLocal ? (token && app && app.playerID ? relayClaims(app) : 0) : relayClaims(app);
+            if (claims < 0) {
+                /* #238 DC-C03: the roster cannot be read for this update: the family is incomplete (unknown, never solo) */
+                partyClaims = -1;
+                pushX({ kind: 'x.incomplete', packet, family: 'party', reason: 'unavailable' });
             }
-            if (token !== partyToken || claims !== partyClaims || conn.gameMode !== partyMode) {
+            else if (token !== partyToken || claims !== partyClaims || conn.gameMode !== partyMode) {
                 partyToken = token;
                 partyClaims = claims;
                 partyMode = conn.gameMode;
@@ -792,6 +822,38 @@
         return (conn._connectSeq || 0) !== l.connSeq || (conn._lmLife || 0) !== l.engineLife ||
             (act?.partyLocal === true && l.partyKey !== String(W.application?.partyToken || ''));
     }
+    /* The date and scope owner of a world update of the tracked life: the day ends at UTC midnight (a clock that went
+     * back is no day at all), a logout or another account ends this scope's tracking. Called by the commit and, while
+     * the demand plan requests nothing (every slot done, no transaction), by the update's begin (#238 DC-C02), so
+     * midnight is never missed by a finished day still in the game. True: tracking of the day ended (the update's
+     * staged evidence is dropped, nothing of it counts). */
+    function dayGoes(conn) {
+        const a = act;
+        if (!a)
+            return true;
+        const wall = Date.now();
+        if (wall >= a.dayEnd || wall < lastWall - 2000) {
+            staged.length = 0;
+            stagedX.length = 0;
+            if (wall < lastWall - 2000)
+                gap('clock');
+            endLife(wall >= a.dayEnd ? 'rollover' : 'reset');
+            if (wall < lastWall - 2000)
+                void deactivate('clock');
+            else
+                rollover(conn);
+            return true;
+        }
+        lastWall = wall;
+        if (scopeOf() !== a.scope) {
+            staged.length = 0;
+            stagedX.length = 0;
+            endLife('ineligible');
+            void deactivate('account');
+            return true;
+        }
+        return false;
+    }
     function endLife(cause, mass) {
         const l = life;
         if (competitionDay) {
@@ -815,7 +877,13 @@
     function gap(reasonOf) {
         if (!life)
             return;
-        assistBreak();
+        /* #238 DC-C01: a stall is a late update over the same ordered socket, none lost: the helper audit ran through
+         * it (each changed setting, the page's visibility, the 500 ms tick with the runtime flags) and is checked again
+         * now; only a found helper, runtime assistance or a hidden page ends the unassisted life then. Whether the
+         * stalled stretch was delivered whole is the SDK's settlement (combat.accounting), not this latch. Any other
+         * gap (fault, overflow, invalid, clock) ends it at once. */
+        if (assistClean && (reasonOf !== 'stall' || pageHidden || runtimeAssisted() || helpersActive()))
+            assistBreak();
         if (strategyProbe)
             strategyProbe.reset();
         life.gaps++;
@@ -875,10 +943,13 @@
             const a = act;
             if (a && a.plan) {
                 const p = a.plan();
-                /* the subscription requests nothing: no transaction (the commit and the eats return at once) */
+                /* the subscription requests nothing (every slot of the day done): no transaction (the commit and the
+                 * eats return at once); the day still ends at UTC midnight here (#238 DC-C02: dayGoes, as the commit) */
                 if (p.generation && !p.families) {
                     txConn = null;
                     idled = true;
+                    if (life)
+                        dayGoes(conn);
                     return;
                 }
                 if (p.generation !== planGen) {
@@ -998,27 +1069,8 @@
             }
             const detail = txDetail;
             txDetail = false;
-            /* the day ends at UTC midnight; a clock that went back is no day at all */
-            const wall = Date.now();
-            if (wall >= act.dayEnd || wall < lastWall - 2000) {
-                staged.length = 0;
-                if (wall < lastWall - 2000)
-                    gap('clock');
-                endLife(wall >= act.dayEnd ? 'rollover' : 'reset');
-                if (wall < lastWall - 2000)
-                    void deactivate('clock');
-                else
-                    rollover(conn);
+            if (dayGoes(conn))
                 return;
-            }
-            lastWall = wall;
-            /* a logout or another account: this scope's tracking ends */
-            if (scopeOf() !== act.scope) {
-                staged.length = 0;
-                endLife('ineligible');
-                void deactivate('account');
-                return;
-            }
             if (stale(conn, l)) {
                 staged.length = 0;
                 endLife('reset');
@@ -2002,7 +2054,8 @@
             else
                 strategyProbe.reset();
         }
-        if (assistOn && assistClean && life && helpersActive())
+        /* the helper settings and (#238 DC-C01: also while no update arrives, as in a stall) the runtime flags */
+        if (assistOn && assistClean && life && (pageHidden || runtimeAssisted() || helpersActive()))
             assistBreak();
         if (!viewDirty || !act || document.hidden)
             return;

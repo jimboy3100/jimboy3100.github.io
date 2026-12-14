@@ -1077,6 +1077,213 @@ async function partyLocalCandidateTests(): Promise<void> {
     check('P8-5 actual collector, adapter, SDK and ledger award local Party capture slot after new spawn', (p.idb.data.get('awards') || new Map()).size===1);
     await p.game().stop();
 }
+/* the collector's audited helper list with its unassisted values (read from live-game.js: one list, never a copy) */
+function helpersNeutral(): Record<string, unknown> {
+    const m = /const HELPERS = Object\.freeze\((\{[^}]*\})\);/.exec(fs.readFileSync(path.join(root, 'LMexpress/challenges/core/live-game.js'), 'utf8'));
+    if (!m) throw new Error('live-game.js: the helper list was not found');
+    return vm.runInNewContext('(' + m[1] + ')') as Record<string, unknown>;
+}
+/* #238 DC-C01: January 15 r3 (Pure Skill, the published package) through the real collector, adapter, SDK and ledger.
+ * A life spawned while tracked; 100 updates of 40 ms, one 1.5 s stall, 100 more, then 10,000 mass. A settled stall
+ * keeps the unassisted life (slot 4, best mass, awarded; slot 1 survives the stall without crediting it: 8 s, never 9);
+ * a fault, a hidden page, a helper turned on, runtime assistance (Full Map) during the stall, an incomplete stretch
+ * before it and a joined life each end it */
+async function pureSkillTests(): Promise<void> {
+    const wall = Date.UTC(2027, 0, 15, 12);
+    const one = async (variant: 'stall' | 'fault' | 'hidden' | 'helper' | 'runtime' | 'incomplete' | 'joined'): Promise<string> => {
+        const p = page([], 'free', undefined, { wall });
+        p.ctx['defaultmapsettings'] = helpersNeutral();
+        let onVis: (() => void) | null = null;
+        const doc = p.ctx['document'] as { visibilityState: string; hidden: boolean; addEventListener(n: string, f: () => void): void };
+        doc.addEventListener = (n: string, f: () => void) => { if (n === 'visibilitychange') onVis = f; };
+        const a = own(p, 91, 700), b = own(p, 92, 100);
+        p.conn.play = true; p.conn._lmLife = 1;
+        p.conn.leaderboard = new Array(10).fill({}); p.conn.playerPosition = 2;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:01-15/r3') >= 0);
+        await quiet();
+        if (variant !== 'joined') { p.conn._lmLife = 2; p.game().spawn(p.conn); }
+        const run = (n: number): void => { for (let i = 0; i < n; i++) { p.packet(); if (i % 10 === 0) p.hooks()!.board(p.conn); } };
+        run(100);
+        if (variant === 'incomplete') {
+            /* a virus eats an own cell: the update and its stretch's settlement are incomplete */
+            const spike: FakeCell = { id: 970, targetSize: 100, size: 100, isVirus: true };
+            p.packet(h => { h.eat(p.conn, 970, spike, 92, b); p.conn.playerCells = p.conn.playerCells.filter(c => c !== b); p.conn._playerCellIDSet.delete(92); });
+        }
+        if (variant === 'hidden') { doc.visibilityState = 'hidden'; doc.hidden = true; if (onVis) (onVis as () => void)(); doc.visibilityState = 'visible'; doc.hidden = false; if (onVis) (onVis as () => void)(); }
+        if (variant === 'helper') {
+            const s = p.ctx['defaultmapsettings'] as Record<string, unknown>;
+            s['splitRange'] = true; p.emit('settingApplied', { key: 'splitRange', same: false });
+            s['splitRange'] = false; p.emit('settingApplied', { key: 'splitRange', same: false });
+        }
+        if (variant === 'runtime') { p.ctx['fullSpectator'] = true; p.intervals.forEach(f => f()); p.ctx['fullSpectator'] = false; }
+        if (variant === 'fault') p.packet(undefined, true);
+        else { p.tick(1500); p.packet(); }
+        run(100);
+        a.targetSize = 1000;
+        p.packet();
+        await quiet();
+        await settle();
+        await quiet();
+        p.intervals.forEach(f => f());
+        const t = await daily(p).today(), s1 = t.live ? t.live.find(x => x.slot === 1) : undefined, s5 = t.live ? t.live.find(x => x.slot === 5) : undefined;
+        const awards = [...(p.idb.data.get('awards') || new Map()).keys()].map(k => k.slice(-1)).join('');
+        await p.game().stop();
+        return variant + ':' + awards + ':' + (s1 && s1.progress[0] ? s1.progress[0].current : '-') + ':' + (s5 && s5.progress[0] ? s5.progress[0].current : '-');
+    };
+    const out: string[] = [];
+    for (const v of ['stall', 'fault', 'hidden', 'helper', 'runtime', 'incomplete', 'joined'] as const) out.push(await one(v));
+    check('DC-C01 (#238) January 15 r3 through the collector, adapter, SDK and ledger: a settled stall keeps the unassisted life (best mass awarded; survival 8 s and the Top 3 hold go on, the stalled 1.5 s never credited); a fault, a hidden page, a helper turned on, Full Map during the stall, an incomplete stretch before it and a joined life end it',
+        out.join() === 'stall:4:8:7,fault::3:3,hidden::3:3,helper::3:3,runtime::3:3,incomplete::3:3,joined::0:0', out);
+}
+/* #238 DC-C02: a day whose five trials are all awarded requests nothing (no transaction): UTC midnight still ends it
+ * in a live game, and the next day's category starts without a respawn (its first life a joined one) and earns its
+ * own trial; FFA (the begin of an idle update) and Battle Royale (competition readiness checks the date first) */
+async function rolloverDoneTests(): Promise<void> {
+    const caps = ['consumption.own', 'lifecycle', 'rank.listed', 'source.agario.live', 'world.interval', 'world.mass'];
+    const ro = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'none', caps);
+    ro.setWall(Date.UTC(2027, 5, 15, 23, 59, 50));
+    ro.ctx['lmTrophyFixtureAll'] = true;
+    const a = own(ro, 91, 50);
+    ro.conn.play = true; ro.conn._lmLife = 1;
+    ro.game().spawn(ro.conn);
+    await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    const food = (base: number, n: number) => { for (let i = 0; i < n; i++) ro.packet(h => { h.eat(ro.conn, 91, a, base + i, { id: base + i, targetSize: 10, size: 10, isFood: true }); }); };
+    food(1100, 1);
+    await until(() => (ro.idb.data.get('awards') || new Map()).size === 5);
+    await quiet();
+    food(1150, 2); await quiet();
+    const framesDone = ro.sink.filter(m => m['kind'] === 'frame').length;
+    food(1160, 2); await quiet();
+    const idleBefore = ro.sink.filter(m => m['kind'] === 'frame').length === framesDone;
+    ro.ctx['lmTrophyFixtureAll'] = false;
+    ro.ctx['lmTrophyFixtureDate'] = '06-16';
+    ro.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    ro.packet();
+    await until(() => !!ro.hooks() && ro.loads.indexOf('trophyDay:06-16/r1') >= 0);
+    await quiet();
+    food(1200, 2); await quiet();
+    const after2 = [...(ro.idb.data.get('awards') || new Map()).keys()].filter(k => /06-16/.test(k)).length;
+    food(1300, 1);
+    await until(() => [...(ro.idb.data.get('awards') || new Map()).keys()].some(k => /06-16/.test(k)));
+    const keys = [...(ro.idb.data.get('awards') || new Map()).keys()];
+    check('DC-C02 (#238) a fully awarded day (no transaction while it requests nothing) still ends at UTC midnight in a live game: the next day starts without a respawn, the food before midnight does not count for it (2 after: nothing; the 3rd awards 06-16 slot 1), 06-15 keeps its five',
+        idleBefore && after2 === 0 && keys.filter(k => /06-15/.test(k)).length === 5 && keys.filter(k => /06-16/.test(k)).join() === 'local|2027|06-16|1', [idleBefore, after2, keys, ro.loads, ro.game().reason()]);
+    await ro.game().stop();
+    /* Battle Royale (observe.mode-competition): one round awards all five, the plan releases the competition */
+    const br = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'none', ['lifecycle', 'observe.mode-competition', 'ownership', 'source.agario.live']);
+    br.setWall(Date.UTC(2027, 5, 15, 23, 59, 50));
+    br.ctx['lmTrophyFixtureAll'] = true;
+    own(br, 81, 50);
+    br.conn.gameMode = ':battleroyale'; (br.conn as unknown as { battleRoyale: { started: boolean } }).battleRoyale = { started: true };
+    br.conn.play = true; br.conn._lmLife = 1;
+    br.game().spawn(br.conn);
+    await until(() => !!br.hooks() && br.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    const H = (): Hooks & { competitionBR(c: FakeConn, phase: string, v: number): void } => br.hooks() as Hooks & { competitionBR(c: FakeConn, phase: string, v: number): void };
+    H().competitionBR(br.conn, 'start', 5);
+    H().competitionBR(br.conn, 'state', 50);
+    await until(() => (br.idb.data.get('awards') || new Map()).size === 5);
+    await quiet();
+    br.ctx['lmTrophyFixtureAll'] = false;
+    br.ctx['lmTrophyFixtureDate'] = '06-16';
+    br.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    br.packet();
+    await until(() => br.loads.indexOf('trophyDay:06-16/r1') >= 0);
+    await quiet();
+    const brKeys = [...(br.idb.data.get('awards') || new Map()).keys()];
+    check('DC-C02 (#238) Battle Royale: with all five awarded (no competition requested) midnight still rolls the day over in the game (06-16 loads), 06-15 keeps its five',
+        br.loads.indexOf('trophyDay:06-16/r1') >= 0 && brKeys.length === 5 && brKeys.every(k => /06-15/.test(k)), [br.loads, brKeys, br.game().reason()]);
+    await br.game().stop();
+    /* the next day's package fails to load: the finished day still stops at midnight, nothing is tracked, the activation retries after 5 min */
+    const lf = page([{ date: '06-15', revision: 1 }], 'none', caps);
+    lf.setWall(Date.UTC(2027, 5, 15, 23, 59, 50));
+    lf.ctx['lmTrophyFixtureAll'] = true;
+    const la = own(lf, 71, 50);
+    lf.conn.play = true; lf.conn._lmLife = 1;
+    lf.game().spawn(lf.conn);
+    await until(() => !!lf.hooks() && lf.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    lf.packet(h => { h.eat(lf.conn, 71, la, 1400, { id: 1400, targetSize: 10, size: 10, isFood: true }); });
+    await until(() => (lf.idb.data.get('awards') || new Map()).size === 5);
+    await quiet();
+    lf.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    lf.packet();
+    await until(() => !lf.hooks() && lf.game().reason() !== 'rollover' && lf.game().reason() !== '');
+    await quiet();
+    check('DC-C02 (#238) the next day unpublished (06-16 not in the manifest): the finished day still ends at midnight, the collector is off, nothing more is tracked',
+        !lf.hooks() && lf.game().reason() === 'unpublished' && [...(lf.idb.data.get('awards') || new Map()).keys()].every(k => /06-15/.test(k)), [lf.game().reason(), lf.loads]);
+}
+/* #238 DC-V01: readiness. A transient load failure: the spawns within 5 minutes load nothing and nothing waits for it;
+ * the first spawn after them activates again through the same loader, and the life running then is a joined one (its
+ * spawn came before the collector was installed: never a confirmed spawn); the next spawn is a confirmed one */
+async function readinessTests(): Promise<void> {
+    const n = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'world.mass']);
+    const base = n.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
+    let down = true;
+    n.ctx['_lmLoader'] = { load(id: string, url: string) { if (id === 'trophyAdapter' && down) { n.loads.push(id); return Promise.reject(new Error('503')); } return base.load(id, url); } };
+    own(n, 51, 50);
+    n.conn.play = true; n.conn._lmLife = 1;
+    n.game().spawn(n.conn);
+    await until(() => n.game().reason() === 'loadFailed');
+    down = false;
+    const wall = n.ctx['__wall'] as number;
+    n.setWall(wall + 299000); n.conn._lmLife = 2; n.game().spawn(n.conn);
+    await quiet();
+    const early = !n.hooks() && n.loads.filter(x => x === 'trophyAdapter').length === 1;
+    n.setWall(wall + 301000); n.conn._lmLife = 3; n.game().spawn(n.conn);
+    await until(() => !!n.hooks());
+    await quiet();
+    const s0 = n.sink.length;
+    n.packet(); n.packet();
+    await quiet();
+    n.conn._lmLife = 4; n.game().spawn(n.conn);
+    n.packet(); n.packet();
+    await quiet();
+    const spawns = n.sink.slice(s0).filter(e => e['kind'] === 'frame').map(e => String(e['spawnConfirmed'])).join();
+    check('DC-V01 (#238) a transient load failure: no reload within 5 minutes (nothing waits for it), the first spawn after them activates through the same loader; the life running then is joined (no confirmed spawn), the next spawn a confirmed one (on its first frame only)',
+        early && !!n.hooks() && n.game().reason() === '' && n.loads.filter(x => x === 'trophyAdapter').length === 2 && spawns === 'false,false,true,false', [early, n.loads, n.game().reason(), spawns]);
+    await n.game().stop();
+}
+/* #238 DC-C03: observe.party's relay claims are the roster's current, fresh, living peers only */
+async function relayClaimTests(): Promise<void> {
+    const recs: Record<string, unknown>[] = [];
+    const p = page([{ date: '06-15', revision: 1 }], 'none', ['lifecycle', 'observe.party', 'observe.source', 'ownership', 'world.mass'], undefined, x => { recs.push(x as unknown as Record<string, unknown>); });
+    own(p, 51, 50);
+    const wall = p.ctx['__wall'] as number;
+    const app: { partyToken: string; playerID: number | null; teamPlayers: unknown } = { partyToken: '', playerID: 1, teamPlayers: [] };
+    p.ctx['application'] = app;
+    p.conn.play = true; p.conn._lmLife = 1;
+    p.game().spawn(p.conn);
+    await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    const seen: string[] = [];
+    const step = (name: string, roster: unknown, o?: { token?: string; id?: number | null }): void => {
+        app.teamPlayers = roster; app.partyToken = o && o.token !== undefined ? o.token : ''; app.playerID = o && o.id !== undefined ? o.id : 1;
+        const r0 = recs.length;
+        p.packet();
+        const party = recs.slice(r0).filter(x => x['kind'] === 'x.party' || (x['kind'] === 'x.incomplete' && x['family'] === 'party'));
+        seen.push(name + '=' + (party.length ? party.map(x => x['kind'] === 'x.party' ? String(x['relayClaims']) + (x['token'] ? 't' : '') : '?').join('/') : 'same'));
+    };
+    const mate = (id: number, age: number, alive = true, mass = 500): Record<string, unknown> => ({ id, alive, mass, updateTime: wall - age });
+    step('none', []);
+    step('fresh', [mate(2, 100)]);
+    step('dead', [mate(2, 100, false, 0)]);
+    step('zero', [mate(2, 100, true, 0)]);
+    step('stale', [mate(2, 5000)]);
+    step('chat', [{ id: 3, nick: 'n', alive: false, mass: 0, updateTime: wall - 100 }]);
+    step('self', [mate(1, 100)]);
+    step('removed', []);
+    step('two', [mate(2, 100), mate(3, 2000), mate(4, 9000)]);
+    step('noid', [mate(2, 100)], { id: null });
+    step('bad', [null]);
+    step('token', [], { token: 'abc' });
+    step('back', []);
+    await p.game().stop();
+    check('DC-C03 (#238) observe.party counts only current, fresh, living relay peers of the roster: none 0; a fresh peer 1; dead, zero mass, stale (5 s), chat-only, the own relay entry and a removed entry 0; two of three fresh 2; a fresh peer while the own relay id is unknown and a malformed entry: incomplete (never solo); a party token is reported',
+        seen.join() === 'none=0,fresh=1,dead=0,zero=same,stale=same,chat=same,self=same,removed=same,two=2,noid=?,bad=?,token=0t,back=0', seen);
+}
 async function publishedTests(): Promise<void> {
     const at = (date: string): number => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
     /* FFA days (their own revision, the monthly reuse of a category in another month); the mode-bound
@@ -1971,8 +2178,9 @@ async function familyTests(): Promise<void> {
     /* every family: one update with a remote eat, an own food eat, a new, an updated and a removed cell */
     const kinds: Record<string, number> = {};
     const { p: f, a: fa } = await familyPage(OBSERVE_ALL, kinds);
-    f.ctx['application'] = { partyToken: 'abc', teamPlayers: [{}, {}] };
     const wall = f.ctx['__wall'] as number;
+    /* two current, fresh, living relay peers (#238 DC-C03) */
+    f.ctx['application'] = { partyToken: 'abc', playerID: 1, teamPlayers: [{ id: 2, alive: true, mass: 500, updateTime: wall - 100 }, { id: 3, alive: true, mass: 900, updateTime: wall - 100 }] };
     f.conn._lmLastCursorX = 300; f.conn._lmLastCursorY = 400; f.conn._lmLastCursorAt = wall - 10;
     f.emit('splitSent', { conn: f.conn });
     f.emit('ejectSent', { conn: f.conn });
@@ -2686,6 +2894,10 @@ async function trophyDbCloseTests(): Promise<void> {
     await collectorTests();
     await publishedTests();
     await partyLocalCandidateTests();
+    await pureSkillTests();
+    await rolloverDoneTests();
+    await readinessTests();
+    await relayClaimTests();
     await certificationTests();
     await profileTests();
     await cloudTests();
