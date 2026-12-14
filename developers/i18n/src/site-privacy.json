@@ -737,5 +737,23 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.privacy.legendLegacyPassport": {
+    "en": "If you publish your Legend passport, other signed-in players can find it by its nickname and open it by its passport id; it shows your career values except the categories you hide, and you can stay out of the rankings while it is published. Mutual friends (both of you added each other's passport id and allow it) can compare with a private passport; removing or blocking a friend, or turning this off, ends it at once. The monthly and yearly championships keep the final place, value and title of each ranked published player; your nickname is shown with them only while your passport is published. Titles are cosmetic and give no rewards. Deleting your career data also removes your championship places and friend links.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }
