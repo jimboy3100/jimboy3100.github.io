@@ -3002,6 +3002,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* 'defer': the station requests the test answers later, in its own order */
     const deferredFetches: SyncP[] = [];
     let visListeners = 0;
+    /* the visibility listener the module added last (MFX-R13: a hidden / shown tab while a retry waits) */
+    let visFn: (() => void) | null = null;
     const timers: Array<{ id: number; at: number; fn: () => void; every: number }> = [];
     const sent: Array<{ at: number; payload: string }> = [];
     const np = (slug: string) => ({
@@ -3081,7 +3083,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         document: {
             hidden: false, head: { appendChild() { } }, getElementById: () => null,
             createElement: () => ({ canPlayType: () => 'probably' }),
-            addEventListener: (k: string) => { if (k === 'visibilitychange') visListeners++; },
+            addEventListener: (k: string, fn?: () => void) => { if (k === 'visibilitychange') { visListeners++; if (fn) visFn = fn; } },
             removeEventListener: (k: string) => { if (k === 'visibilitychange') visListeners--; }
         },
         ogarcopythelb: { nick: 'Me', color: '#123456' },
@@ -3300,6 +3302,77 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         for (let k = 0; k < 700 && M.state() !== 'playing' && M.state() !== 'error'; k++) run(100);
     }
     check('mfx: playback that fails right after each start stops after 6 retries, nothing left running (MFX-R11)', M.state() === 'error' && errorsFired === 7 && timers.length === 0 && noListener(), J({ st: M.state(), errorsFired, timers: timers.length }));
+    /* #243 MFX-R13 (review 7701325343): a play() given up (its 15 s deadline, a media error, a stop) that settles
+     * while the retry waits changes nothing: no sampling, no credit, no blocked state, one retry timer; the failed
+     * media is paused and its source let go while it waits (a stalled stream that resumes is not heard); error
+     * events then (the teardown, repeats) start no retry of their own; a hidden / shown tab starts no sampling; a
+     * stop ends it all; the retry then plays once */
+    {
+        const pend13: SyncP[] = [];
+        elR.play = () => { if (playMode !== 'pend') return realPlay(); elR.plays++; const d = SP.pending(); pend13.push(d); return d; };
+        const T13 = () => M._test.timers();
+        const last13 = (): SyncP => pend13[pend13.length - 1]!;
+        const waiting = (): boolean => M.state() === 'retry' && T13().retry && !T13().sampler && timers.length === 1 && T13().listening;
+        const res: Record<string, boolean> = {};
+        /* playing: its sampler and its drawing tick, one of each */
+        const playing13 = (): boolean => M.state() === 'playing' && T13().sampler && T13().tick && !T13().retry && timers.length === 2;
+        /* A: the 15 s deadline, then the old play() resolves before the retry */
+        M.stop(); playMode = 'pend'; M.start(); run(15100);
+        res['aRetry'] = waiting() && elR.src === '';
+        const infosA = infos.length;
+        SP.settle(last13(), 'ok', undefined);
+        res['aKept'] = waiting() && infos.length === infosA;
+        playMode = 'ok'; run(2100);
+
+        res['aPlays'] = playing13() && infos.length === infosA + 1;
+        /* B: the deadline, then the old play() is refused (NotAllowedError) before the retry: no blocked state */
+        M.stop(); playMode = 'pend'; M.start(); run(15100);
+        SP.settle(last13(), 'err', { name: 'NotAllowedError' });
+        res['bKept'] = waiting();
+        playMode = 'ok'; run(2100);
+        res['bPlays'] = playing13();
+        /* C: a media error while the play() waits, then it resolves; D: errors while the retry waits (the
+         * teardown's, repeats) add no retry: the first retry still comes after its first gap and asks once */
+        M.stop(); playMode = 'pend'; M.start();
+        const cWait = M.state() === 'loading';
+        elR.ls['error']!();
+        res['cRetry'] = cWait && waiting() && elR.src === '';
+        SP.settle(last13(), 'ok', undefined);
+        res['cKept'] = waiting();
+        const fxD = fetches;
+        for (let i = 0; i < 3; i++) elR.ls['error']!();
+        res['dKept'] = waiting();
+        playMode = 'ok'; run(2100);
+        res['dPlays'] = playing13() && fetches === fxD + 1;
+        /* E: playback stalled for 20 s: while the retry waits the element is paused with no source (a resumed
+         * stream is not heard), no sampling; then it plays once */
+        elR.frozen = elR.currentTime;
+        run(20500);
+        res['eRetry'] = waiting() && elR.paused && elR.src === '';
+        elR.frozen = -1;
+        for (let k = 0; k < 700 && M.state() === 'retry'; k++) run(100);
+        res['ePlays'] = playing13() && !elR.paused;
+        /* F: a hidden and shown tab while the retry waits starts no sampling; the old play() settles after: nothing */
+        M.stop(); playMode = 'pend'; M.start(); run(15100);
+        const doc = g['document'] as { hidden: boolean };
+        /* (the listener is set from inside the module: read through a cast, not the narrowed local) */
+        const vis = (): (() => void) | null => visFn as (() => void) | null;
+        doc.hidden = true; vis()?.();
+        doc.hidden = false; vis()?.();
+        res['fVis'] = !!vis() && waiting();
+        SP.settle(last13(), 'ok', undefined);
+        res['fKept'] = waiting();
+        /* G: a stop while the retry waits, then the old play() settles: nothing runs, no listener */
+        playMode = 'pend'; run(2100);
+        const gOld = last13();
+        M.stop();
+        SP.settle(gOld, 'ok', undefined);
+        res['gStop'] = M.state() === 'off' && timers.length === 0 && noListener() && !T13().sampler;
+        elR.play = realPlay;
+        playMode = 'ok';
+        check('mfx: a play() given up (15 s deadline, media error) that settles while the retry waits starts no sampling, credit or blocked state; one retry timer, the failed media paused and released, repeated errors and a hidden / shown tab add nothing, a stop ends it, the retry plays once (MFX-R13)',
+            Object.keys(res).length === 14 && Object.values(res).every(Boolean), J(res));
+    }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
     M.start();
@@ -9626,6 +9699,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         on(ev: string, fn: (e: { target: unknown }) => void) { handlers.push({ ev, fn }); return a; },
         children(sel: string) {
             const set = {
+                /* the video preview's own thumbnail (_lmSkinPopoverClose acts on the video anchor only, VP-R05) */
+                length: sel === '#videoskinpreview' ? 1 : 0,
                 each(fn: (this: FakeVideo) => void) { if (sel === 'video') thumbs.forEach((t) => fn.call(t)); return set; },
                 off(ns: string) { for (let i = thumbH.length - 1; i >= 0; i--) if (thumbH[i]!.ev.endsWith(ns)) thumbH.splice(i, 1); return set; },
                 on(ev: string, fn: (this: FakeVideo) => void) { if (sel === 'video') thumbH.push({ ev, fn }); return set; }
@@ -9781,8 +9856,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         return v;
     };
     type Run = { attached: boolean; open: boolean; aria: boolean; click: boolean; playing: number; current: boolean; muted: boolean; plays: number;
-        oldFreed: boolean; detachedPlaying: number; after: { playing: number; freed: boolean; attached: boolean; aria: boolean } };
-    const run = (anim: boolean, mode: 'menu' | 'clicks'): Run | null => {
+        oldFreed: boolean; detachedPlaying: number; after: { playing: number; freed: boolean; attached: boolean; aria: boolean }; img?: ImgRun };
+    type ImgRun = { hooks: number; attached: boolean; open: boolean; aria: boolean; click: boolean; hides: number; clickClose: boolean; clickReopen: boolean };
+    const run = (anim: boolean, mode: 'menu' | 'clicks' | 'image' | 'imageFirst'): Run | null => {
         if (!tipSrc) return null;
         const el = { ownerDocument: { documentElement: {} } };
         const all: BV[] = [];
@@ -9799,6 +9875,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const handlers: Array<{ ev: string; fn: (e: { target: unknown }) => void }> = [];
         const thumb = bv();
         let aria: string | null = null;
+        /* VP-R05: the anchor is the video preview's (its #videoskinpreview thumbnail) or the image preview's */
+        let isVideo = true;
+        let hides = 0;
         type BT = Record<string, unknown> & { inState: { click: boolean }; toggle(e: unknown): void };
         let bt = null as unknown as BT;
         const a = {
@@ -9813,11 +9892,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             },
             off(ns: string) { for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i]!.ev.endsWith(ns)) handlers.splice(i, 1); return a; },
             on(ev: string, fn: (e: { target: unknown }) => void) { handlers.push({ ev, fn }); return a; },
-            children() {
-                const set = { each(fn: (this: BV) => void) { fn.call(thumb); return set; }, off() { return set; }, on() { return set; } };
+            children(sel?: string) {
+                const set = { length: isVideo && sel === '#videoskinpreview' ? 1 : 0,
+                    each(fn: (this: BV) => void) { if (isVideo) fn.call(thumb); return set; }, off() { return set; }, on() { return set; } };
                 return set;
             },
-            popover(cmd: string) { if (cmd === 'hide') (bt['hide'] as () => void).call(bt); return a; }
+            popover(cmd: string) { if (cmd === 'hide') { hides++; (bt['hide'] as () => void).call(bt); } return a; }
         };
         const G = Object.assign((x: unknown): unknown => (x === tw ? tw : x === el ? a : x), {
             fn: {} as Record<string, { Constructor?: { prototype: object } }>, support: { transition: { end: 'transitionend' } },
@@ -9839,16 +9919,46 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             hasContent: () => true, getUID: () => 'popover7', getPosition: () => ({}), getCalculatedOffset: () => ({ top: 0, left: 0 }),
             applyPlacement() { tw.addClass('in'); },
             /* Popover's setContent: the content replaced (a fresh enlarged video), the classes cleared */
-            setContent() { const v = bv(); all.push(v); tw.vids = [v]; tw.removeClass('fade top bottom left right in'); }
+            setContent() {
+                if (isVideo) { const v = bv(); all.push(v); tw.vids = [v]; } else tw.vids = [];
+                tw.removeClass('fade top bottom left right in');
+            }
         }) as unknown as BT;
         const menuHooks: Array<(d: { visible: boolean }) => void> = [];
         const pm = vm.runInNewContext('({' + menuAst.symbol('_lmSkinPopoverMedia') + ',\n' + menuAst.symbol('_lmSkinPopoverClose') + '})', {
             window: { _lmHooks: { on(n: string, fn: (d: { visible: boolean }) => void) { if (n === 'menuVisibility') menuHooks.push(fn); } } },
             $: (sel: string): unknown => (sel === '#skin-popover' ? a : null)
         }) as { _lmSkinPopoverMedia(a: unknown, bind: boolean): void; _lmSkinPopoverClose(): void };
-        pm._lmSkinPopoverMedia(a, true);
         const click = (): void => bt.toggle({ currentTarget: el });
         const settle = (): void => { const q = tw.queue.splice(0); q.forEach((f) => f.call(tw[0])); };
+        let img: ImgRun | undefined;
+        if (mode === 'image' || mode === 'imageFirst') {
+            /* VP-R05: an image preview (its fade on, no video handlers) after a video one (bound, then unbound by the
+             * replacement: the once-per-page menu hook stays) or before any video; opened by a click, then the menu
+             * hidden and shown, the Home tab left and the menu hidden again before its fade ends: it stays open */
+            if (mode === 'image') { pm._lmSkinPopoverMedia(a, true); pm._lmSkinPopoverMedia(a, false); }
+            isVideo = false;
+            click();
+            menuHooks.forEach((h) => h({ visible: false }));
+            menuHooks.forEach((h) => h({ visible: true }));
+            pm._lmSkinPopoverClose();
+            menuHooks.forEach((h) => h({ visible: false }));
+            settle();
+            img = { hooks: menuHooks.length, attached: tw.attached, open: tw.hasClass('in'), aria: aria === 'popover7', click: bt.inState.click === true,
+                hides, clickClose: false, clickReopen: false };
+            /* its own click toggle as before: closed, opened, closed */
+            click(); settle();
+            img.clickClose = !tw.attached && aria === null && !bt.inState.click;
+            click(); settle();
+            img.clickReopen = tw.attached && tw.hasClass('in') && aria === 'popover7' && bt.inState.click;
+            click(); settle();
+            /* a video preview afterwards (no fade): the menu steps of A, closed by the menu below */
+            isVideo = true;
+            (bt['options'] as { animation: boolean }).animation = false;
+            mode = 'menu';
+        }
+        pm._lmSkinPopoverMedia(a, true);
+        const viaMenu = !!img;
         if (mode === 'menu') {
             click();
             menuHooks[0]!({ visible: false });
@@ -9866,11 +9976,18 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             plays: cur ? cur.plays : 0, oldFreed: all.slice(0, -1).every((v) => v.paused && !('src' in v.attrs)),
             detachedPlaying: tw.attached ? 0 : playing.length, after: { playing: 0, freed: false, attached: false, aria: false }
         };
-        if (mode === 'menu') click(); else pm._lmSkinPopoverMedia(a, false);
+        if (img) res.img = img;
+        /* after an image: the video closed by the menu hook (still the video's close) */
+        if (viaMenu) menuHooks.forEach((h) => h({ visible: false })); else if (mode === 'menu') click(); else pm._lmSkinPopoverMedia(a, false);
         settle();
         res.after = { playing: all.filter((v) => !v.paused).length, freed: all.every((v) => !('src' in v.attrs)), attached: tw.attached, aria: aria !== null };
         return res;
     };
+    /* VP-R05: the image preview kept open with its state (no programmatic hide, no stale transition), its own clicks
+     * as before; then a video preview closes and frees as A */
+    const imgGood = (r: Run | null, hooks: number): boolean => !!r && !!r.img && r.img.hooks === hooks && r.img.attached && r.img.open && r.img.aria &&
+        r.img.click && r.img.hides === 0 && r.img.clickClose && r.img.clickReopen && good(r) && !r.after.attached && !r.after.aria;
+    const imageRun = run(true, 'image'), imageFirstRun = run(true, 'imageFirst');
     const good = (r: Run | null): boolean => !!r && r.attached && r.open && r.aria && r.click && r.playing === 1 && r.current && r.muted && r.plays === 1 &&
         r.oldFreed && r.detachedPlaying === 0 && r.after.playing === 0 && r.after.freed;
     const menuRun = run(videoAnim, 'menu'), clickRun = run(videoAnim, 'clicks');
@@ -9880,6 +9997,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#241 VP-R04: the video skin preview\'s anchor has no fade (data-animation false, the image preview keeps it), so with the real Bootstrap 3.4.1 Tooltip a menu hidden while it opened and a reopen before the transition ended, or quick clicks open/close/open, leave one attached open tip with its aria-describedby and click state, exactly one playing muted video (played once), the earlier ones freed and nothing playing detached; closed or replaced: nothing plays (with the fade the same steps detach the playing tip)',
         tipSrc.length > 0 && optsOk && !videoAnim && imageAnimOk && good(menuRun) && good(clickRun) && fadeRepro,
         J({ tipSrc: tipSrc.length, optsOk, videoAnim, imageAnimOk, menuRun, clickRun, fadeRun }));
+    check('#241 VP-R05 (review 7701354500): the menu hook and the Home-tab close act on the video preview only: an open image preview (its fade on), after a video preview or before any, stays attached and open with its aria-describedby and click state through menu hidden/shown and Home left (no hide, no stale transition), its own clicks close and reopen it as before; a video preview afterwards still opens muted once and is closed and freed by the menu',
+        tipSrc.length > 0 && imgGood(imageRun, 1) && imgGood(imageFirstRun, 0),
+        J({ imageRun, imageFirstRun }));
 }
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');

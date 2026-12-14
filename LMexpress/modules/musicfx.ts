@@ -30,7 +30,10 @@
  * effect is drawn on the cells named as its masked players (P1's relay nick, its multibox players' records in
  * application._lmTeamUnits), and only where that nick names them alone: a nick of two senders, of another
  * teammate or of our own players, or one with more mass in view than the sender reports, gets none (no guess).
- * Everything of a sender clears on a new relay connection or room, when it leaves the relay list, and in
+ * This is a cosmetic heuristic, not a verified cell owner: the protocol names a cell only by its nick, so a much
+ * smaller stranger of the same nick next to the sender's cells passes the mass check and shows the effect too
+ * (#243 MFX-R07, a known limit; a controlled non-P1 multibox player, whose nick the relay does not send, gets
+ * none, MFX-R08). Everything of a sender clears on a new relay connection or room, when it leaves the relay list, and in
  * Practice and replays.
  *
  * Drawing: only pooled ring instances of the helper ring batch (drawRender.drawPixiRingsBatch: the PixiJS
@@ -230,7 +233,9 @@
             el.crossOrigin = 'anonymous';
             el.preload = 'auto';
             el.addEventListener('ended', function () { if (A.state === 'playing') nextTrack(A.gen, 0); });
-            el.addEventListener('error', function () { if (A.state === 'playing' || A.state === 'loading') fail(A.gen); });
+            /* an error of the playing track or of the play() still waiting (MFX-R13: not one of a source given up and
+             * released while a retry waits) */
+            el.addEventListener('error', function () { if (A.state === 'playing' || A.waitPlay) fail(A.gen); });
             A.el = el;
         }
         var entry = a && typeof a._lmMediaSource === 'function' ? a._lmMediaSource(A.el) : null;
@@ -338,8 +343,10 @@
         }, LOAD_MS) as unknown as number;
         var pr: Promise<void> | undefined;
         try { pr = A.el.play(); } catch (e) { pr = Promise.reject(e); }
+        /* only the attempt still waiting may settle it: one a failure, a timeout or a stop gave up (fail and halt
+         * move playSeq on and clear waitPlay) starts no sampling and takes no failure or blocked path (MFX-R13) */
         Promise.resolve(pr).then(function () {
-            if (gen !== A.gen || ps !== A.playSeq) return;
+            if (gen !== A.gen || ps !== A.playSeq || A.waitPlay !== ps) return;
             A.waitPlay = 0;
             if (A.nextTimer) { root.clearTimeout(A.nextTimer); A.nextTimer = 0; }
             A.playAt = clock();
@@ -347,7 +354,7 @@
             startSampler();
             if (newTrack) credit();
         }, function (e: unknown) {
-            if (gen !== A.gen || ps !== A.playSeq) return;
+            if (gen !== A.gen || ps !== A.playSeq || A.waitPlay !== ps) return;
             A.waitPlay = 0;
             if (e && (e as { name?: string }).name === 'NotAllowedError') {
                 clearTimers();
@@ -366,11 +373,21 @@
         /* a failure after a long stretch of good playback starts the retries over; one right after a start does not */
         if (A.playAt && clock() - A.playAt >= STABLE_MS) A.tries = 0;
         A.playAt = 0;
+        /* the failed attempt is given up now: its play() settling later (during the wait below) is ignored
+         * (MFX-R13) */
+        A.playSeq++;
         A.waitPlay = 0;
         if (A.tries >= RETRY_MS.length) { halt('error'); return; }
         var wait = RETRY_MS[A.tries++]!;
         status('retry');
         clearTimers();
+        /* nothing plays while it waits: the failed media paused and its source let go (a stalled stream that
+         * resumes is not heard); the element, its source node and the shared context stay for the retry. The
+         * media events this teardown may raise start no retry of their own (the error listener: waitPlay) */
+        if (A.el) {
+            try { A.el.pause(); } catch (e) { }
+            try { A.el.removeAttribute('src'); A.el.load(); } catch (e) { }
+        }
         A.retryTimer = root.setTimeout(function () { A.retryTimer = 0; if (gen === A.gen) nextTrack(gen, 0); }, wait) as unknown as number;
     }
     /* the radio off: every pending request and timer of the last start ends with it (gen), and the visibility
@@ -382,6 +399,7 @@
         stopSampler();
         listen(false);
         A.playAt = 0;
+        A.playSeq++;
         A.waitPlay = 0;
         if (A.el) {
             try { A.el.pause(); } catch (e) { }

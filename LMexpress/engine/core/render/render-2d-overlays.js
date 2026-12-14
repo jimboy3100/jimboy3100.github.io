@@ -634,6 +634,12 @@
                         /* one outcome per drawn frame (D-14): submitted by PixiJS, shown by Canvas
                          * (PixiJS off or lost; no repaint is claimed), or failed (no second frame) */
                         drawRender._lmFrameOutcome = !_lmPrepared ? 'failed' : (_lmP && drawRender._lmPixi === _lmP && (_lmP.frames || 0) !== _lmF0) ? 'submitted' : 'canvas';
+                        /* #244 R244-06: the video skins this frame showed are heard only by this outcome (a
+                         * failed or unsubmitted frame lets none start or rise); a throw never fails the frame */
+                        try {
+                            drawRender._lmVidFrameDone(drawRender._lmFrameOutcome);
+                        }
+                        catch (_lmVdE) { }
                         /* the role timing (a throwing profiler never fails the frame, LM-R01) */
                         if (_lmN) {
                             try {

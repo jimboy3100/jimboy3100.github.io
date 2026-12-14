@@ -2669,10 +2669,14 @@ interface DrawRender {
     _lmCellOnScreen(cell: LmCell): boolean;
     /* #244: a PixiJS video cell given a layer (layer >= 0) on screen as a candidate of this frame (one per
      * URL and nick, returns layer); the flush lets the ones the batch kept (_webglRendered) be heard
-     * (checkVideosShown), empties the list and completes the frame (done not false) for the registry */
+     * (checkVideosShown, PixiJS route) and empties the list; done false: the scene failed (_lmVidFrameBad) */
     _lmVidShownMark(cell: LmCell, url: string, layer: number): number;
     _lmVidShownFlush(ok: boolean, done?: boolean): void;
     _lmVidCand?: { fid: number; cells: LmCell[]; urls: string[] };
+    /* #244 R244-06: once per frame after its outcome, the registry's frame(): the frame's shows count only
+     * as far as it was submitted (PixiJS) or shown by Canvas2D alone */
+    _lmVidFrameDone(outcome: 'submitted' | 'canvas' | 'failed' | undefined): void;
+    _lmVidFrameBad?: boolean;
     /* the reach of the labels of a cell whose nick was never laid out (world units), -1 without the text canvas */
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;

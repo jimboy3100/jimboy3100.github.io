@@ -4231,8 +4231,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void;
     }
     interface VsOwn { nick: string; skinURL: string; unit: null; slot: number; others: string[]; otherUrls: string[]; slots: Array<{ slot: number; nick: string }> }
-    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number): void; frame(ok: boolean): void;
-        eligible(nick: string): boolean; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
+    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number, gpu?: boolean): void; frame(route: number): void;
+        eligible(nick: string): boolean; tick(): void; state(url: string): { closing: boolean; ramp: { from: number; to: number; at: number; vis?: boolean } | null } | undefined;
+        size(): number; RAMP: number }
     const fakeVideo = (url: string, now: () => number): VsVideo => {
         let vol = 0;
         const v: VsVideo = {
@@ -4260,13 +4261,19 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             draws: [] as Array<[string, string, number, boolean?]>,
             maxFrames: () => maxFrames, framesAsked: () => framesAsked,
             reg: null as unknown as VsReg,
-            /* the renderer completes its frames (#244 R244-04: frame(true) after the draws); false: frames stall */
+            /* the renderer completes its frames (#244 R244-04 / R244-06: frame(2), submitted, after the draws); false: frames stall */
             frames: true,
+            /* the outcome of the frames (frame(route), R244-06): 2 submitted, 1 Canvas2D only, 0 failed */
+            route: 2,
+            /* one renderer frame: its draws and shows, then its outcome (none while frames stall) */
+            pass() {
+                for (const d of rig.draws) { rig.reg.draw(d[0], d[1], d[2]); if (d[3]) rig.reg.presented(d[0], d[1], d[2]); }
+                if (rig.frames) rig.reg.frame(rig.route);
+            },
             /* ms in 16 ms frames: the renderer draws, completes the frame, then the clock runs (tick, ramp frames); each() after a frame */
             run(ms: number, each?: () => void) {
                 for (let t = 0; t < ms; t += 16) {
-                    for (const d of rig.draws) { rig.reg.draw(d[0], d[1], d[2]); if (d[3]) rig.reg.presented(d[0], d[1], d[2]); }
-                    if (rig.frames) rig.reg.frame(true);
+                    rig.pass();
                     advanceClock(clock, 16);
                     if (each) each();
                 }
@@ -4547,11 +4554,11 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const rfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
         const gpuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-gpu.js'), 'utf8').replace(/\r\n/g, '\n');
         const cmJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/world/cell-model.js'), 'utf8').replace(/\r\n/g, '\n');
-        const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url, layer) {', '_lmVidShownFlush(ok, done) {']
+        const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url, layer) {', '_lmVidShownFlush(ok, done) {', '_lmVidFrameDone(outcome) {']
             .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js')).join(',\n');
         const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
         type Rnd = { _jellyFrameId: number; camX: number; camY: number; scale: number; pad: number; P: { videoLayers?: WeakMap<object, Record<string, unknown>> };
-            glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean, done?: boolean): void;
+            glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean, done?: boolean): void; _lmVidFrameDone(o: string): void;
             _lmVidShownMark(cell: unknown, url: string, layer: number): number; _lmVidCand?: { cells: unknown[] };
             _lmCellOnScreen(c: unknown): boolean; _lmCellCullFrame(): { on: boolean; minX: number; maxX: number } };
         /* log: the confirmations (checkVideosShown) the flush made; a cell's slot is its lmMultiboxRingPlayer (0: none of ours) */
@@ -4561,8 +4568,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 defaultmapsettings: { videoSkins: true, jellyPhisycs: false, cellPhysicsMode: '', videoDestorted: false, noNames: true, autoHideNames: false },
                 defaultSettings: { namesScale: 1 }, application: { setAutoHideCellInfo: () => false },
                 checkVideos: (u: string, n: string, s: number) => { if (r) r.reg.draw(u, n, s); },
-                checkVideosShown: (u: string, n: string, s: number) => { if (log) log.push([u, n]); if (r) r.reg.presented(u, n, s); },
-                _lmVideoSkins: { frame: (ok: boolean) => { if (r) r.reg.frame(ok); }, eligible: (n: string) => (r ? r.reg.eligible(n) : false) },
+                checkVideosShown: (u: string, n: string, s: number, g?: boolean) => { if (log) log.push([u, n]); if (r) r.reg.presented(u, n, s, g); },
+                _lmVideoSkins: { frame: (route: number) => { if (r) r.reg.frame(route); }, eligible: (n: string) => (r ? r.reg.eligible(n) : false) },
                 lmMultiboxRingPlayer: (c: { slot?: number }) => c.slot || 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
             });
             return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
@@ -4597,6 +4604,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
                 /* the batch: a video cell without its layer goes to Canvas2D or aborts; 'aborted' resets every flag */
                 cell['_webglRendered'] = layer >= 0 && kind !== 'aborted';
                 R._lmVidShownFlush(kind !== 'failed');
+                R._lmVidFrameDone('submitted');
                 advanceClock(r.clock, 16);
                 max = Math.max(max, v.volume);
             }
@@ -4758,6 +4766,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             const cand = ER._lmVidCand ? ER._lmVidCand.cells.length : 0;
             log.length = 0;
             ER._lmVidShownFlush(true);
+            ER._lmVidFrameDone('submitted');
             return { cand, log: log.map((x) => x[0] + '/' + x[1]), ret };
         };
         const T = (): [Record<string, unknown>, string, number] => [cellOf('T'), 'dl', 3];
@@ -4776,6 +4785,189 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             r04 && r05,
             JSON.stringify({ r04Runs, r04Max, stayed, shLevel, shMin, shMax, shLast: shOff[shOff.length - 1], slLevel, slMin, slMax, slLast: slFade[slFade.length - 1], slBack: slv.volume,
                 split: { cand: split.cand, log: split.log }, others: { cand: others.cand, n: others.log.length, t: others.log.indexOf('dl/T') }, ours: ours.log, refused, many: { cand: many.cand, n: many.log.length } }));
+        /* #244 follow-up review 2026-12-14 (comment 7701329496). R244-06: a show counts only once the renderer really
+         * submitted its frame. The built game loop (render-2d-overlays.js: render, its scheduler, the outcome), the built
+         * _lmPixiPresent (render-pixi-init.js) on a fake PixiJS state, the built _lmVidShownMark / _lmVidShownFlush /
+         * _lmVidFrameDone and the screen test (render-frame.js) and the built registry. renderFrame stands in for the scene
+         * as renderFrame's own try / catch run it: T's video prepared (checkVideos), the cell a candidate the batch kept and
+         * the flush (PixiJS), or the Cell paint's drawImage show (Canvas2D). For 3 s, the accepted PixiJS cell followed by
+         * a present that fails (a staged upload), a context loss during the render, an ordered slot upload that fails, or a
+         * scene that throws after the candidate was taken: silent; Canvas2D with PixiJS off, or lost and the frame prepared
+         * for Canvas: the level; PixiJS submitted: the level; a slot failure, then submitted frames: the level; heard, then
+         * every frame lost: no rise, the level kept for SEEN, then the fade (monotonic). A frame shown by Canvas2D alone
+         * counts no PixiJS show (T's batch cell), only its drawImage (U) */
+        const ovJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-2d-overlays.js'), 'utf8').replace(/\r\n/g, '\n');
+        const piJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-init.js'), 'utf8').replace(/\r\n/g, '\n');
+        const loopAt = ovJs.indexOf('        countFps() {\n'), loopEnd = ovJs.indexOf('        _lmResumeCam() {', loopAt);
+        const loopSrc = loopAt < 0 || loopEnd < 0 ? '' : ovJs.slice(loopAt, loopEnd);
+        const presentSrc = testHelpers.needBlock(piJs, '_lmPixiPresent() {', 'render-pixi-init.js');
+        type LoopDr = Record<string, unknown> & { _lmScheduleFrame(): void; _jellyFrameId: number; _lmFrameOutcome?: string;
+            _lmVidShownMark(c: unknown, u: string, l: number): number; _lmVidShownFlush(ok: boolean, done?: boolean): void };
+        const loop = (): { r: ReturnType<typeof vsRig>; v: VsVideo; frames(mode: string, ms: number, each?: () => void): string[]; fails: string[] } => {
+            const r = vsRig({ top5: T5, syncPlay: true });
+            r.own = ownOf(1, 'u1', 'u2', false);
+            r.reg.draw('dl', 'T', 0);
+            const v = r.videos.get('dl') as VsVideo;
+            const q: Array<(ts: number) => void> = [], fails: string[] = [];
+            const cell: Record<string, unknown> = { x: 0, y: 0, size: 100, targetNick: 'T', removed: false, _webglRendered: false };
+            let mode = 'ok';
+            type FakeP = { frames: number; lost: boolean; lostNow: boolean; linkFail: string | null; textBadFrame: number; frameN: number; slots: boolean;
+                bridge: { sprite: { visible: boolean } }; stage: object; canvas: { style: { display: string } }; renderer: { render(): void }; prepareErr?: number };
+            const P: FakeP = { frames: 0, lost: false, lostNow: false, linkFail: null, textBadFrame: -1, frameN: 1, slots: true,
+                bridge: { sprite: { visible: false } }, stage: {}, canvas: { style: { display: '' } },
+                renderer: { render: () => { if (mode === 'loss') P.lostNow = true; } } };
+            const g: Record<string, unknown> = {
+                Math, Date, JSON, Object, Array, String, Number, Error, isFinite, WeakMap, Float64Array,
+                console: { log() { }, warn() { }, error() { } },
+                performance: { now: () => r.clock.now, mark() { } },
+                requestAnimationFrame: (cb: (ts: number) => void) => { q.push(cb); return 0; },
+                setTimeout: () => 0,
+                defaultmapsettings: { videoSkins: true, videoSkinsMusic2: true, noNames: true, autoHideNames: false, fpsLimit: 0, jellyPhisycs: false, cellPhysicsMode: '' },
+                defaultSettings: { namesScale: 1 }, application: { setAutoHideCellInfo: () => false },
+                document: { getElementById: () => null, hidden: false },
+                legendmod: { cells: [cell], gameMode: ':ffa' },
+                checkVideosShown: (u: string, n: string, s: number, gp?: boolean) => r.reg.presented(u, n, s, gp),
+                _lmVideoSkins: { frame: (route: number) => r.reg.frame(route), eligible: (n: string) => r.reg.eligible(n) },
+                lmMultiboxRingPlayer: () => 0
+            };
+            g['window'] = g;
+            vm.createContext(g);
+            const dr = vm.runInContext('({' + loopSrc + frameSrc + ',\n' + presentSrc +
+                ', _lmDeformCullPad() { return 0; }, _lmCullNickReach() { return 0; }, _jellyFrameId: 1, camX: 0, camY: 0, scale: 1, canvasWidth: 1000, canvasHeight: 1000 })', g) as LoopDr;
+            g['drawRender'] = dr;
+            Object.assign(dr, {
+                canvas: { style: { filter: '' } }, _lmFinishRenderTiming() { },
+                _lmPixiPollLost: (p: FakeP) => { if (p.lostNow) p.lost = true; return p.lostNow; },
+                _lmPixiActive: () => true, _lmPixiFxClose() { }, _lmPixiRawReset() { }, _lmPxSettle() { }, _lmPixiGridDraw() { },
+                _lmPixiSlotsSync: (p: FakeP) => { if (mode === 'slot') p.linkFail = 'ordered slot upload failed'; },
+                _lmPixiBackendOf: () => 'webgl', _lmPixiBridgeSync() { }, _lmPixiExtras() { }, _lmPixiAbortCellScene() { },
+                _lmPixiFail: (e: unknown) => { fails.push(String(e)); },
+                /* the scene as renderFrame runs it (its try: the cells, then the flush; its catch: the flush of a failed scene) */
+                renderFrame() {
+                    dr._jellyFrameId++;
+                    const gpu = mode !== 'canvas' && mode !== 'lostCanvas';
+                    dr['_lmFrameGL'] = gpu;
+                    r.reg.draw('dl', 'T', 0);
+                    try {
+                        if (gpu) { cell['_webglRendered'] = false; dr._lmVidShownMark(cell, 'dl', 3); cell['_webglRendered'] = true; }
+                        else (g['checkVideosShown'] as (u: string, n: string, s: number) => void)('dl', 'T', 0);
+                        if (mode === 'throw') throw new Error('scene');
+                        dr._lmVidShownFlush(gpu);
+                    } catch (eScene) {
+                        dr._lmVidShownFlush(false, false);
+                    }
+                }
+            });
+            dr._lmScheduleFrame();
+            const frames = (m: string, ms: number, each?: () => void): string[] => {
+                const out: string[] = [];
+                mode = m;
+                for (let t = 0; t < ms; t += 16) {
+                    P.lostNow = mode === 'lostCanvas'; P.lost = P.lostNow; P.linkFail = null; P.frameN++;
+                    P.textBadFrame = mode === 'present' ? P.frameN : -1;
+                    dr['_lmPixi'] = mode === 'canvas' ? null : P;
+                    const cb = q.shift();
+                    if (cb) cb(r.clock.now);
+                    if (out.indexOf(String(dr._lmFrameOutcome)) < 0) out.push(String(dr._lmFrameOutcome));
+                    advanceClock(r.clock, 16);
+                    if (each) each();
+                }
+                return out;
+            };
+            return { r, v, frames, fails };
+        };
+        const r06: Record<string, { max: number; last: number; outcomes: string[] }> = {};
+        for (const m of ['present', 'loss', 'slot', 'throw', 'canvas', 'lostCanvas', 'ok']) {
+            const L = loop();
+            let max = 0;
+            const outcomes = L.frames(m, 3000, () => { max = Math.max(max, L.v.volume); });
+            r06[m] = { max, last: L.v.volume, outcomes };
+        }
+        const rc = loop();
+        let rcMax = 0;
+        rc.frames('slot', 1500, () => { rcMax = Math.max(rcMax, rc.v.volume); });
+        rc.frames('ok', 1500);
+        const recovered = rcMax === 0 && Math.abs(rc.v.volume - LEVEL) < EPS;
+        const fl = loop();
+        fl.frames('ok', 1500);
+        const flLevel = fl.v.volume, flS: number[] = [];
+        fl.frames('loss', 6000, () => { flS.push(fl.v.volume); });
+        const heldIdx = Math.floor(900 / 16);
+        const fadeOk = Math.abs(flLevel - LEVEL) < EPS && mono(flS, false) && Math.max(...flS) <= LEVEL + EPS && Math.abs((flS[heldIdx] as number) - LEVEL) < EPS &&
+            (flS[flS.length - 1] as number) < LEVEL - 0.1;
+        /* Canvas2D alone: T's PixiJS show of that frame is no show, U's drawImage is */
+        const cv = vsRig({ top5: [{ nick: 'T', mass: 30000 }, { nick: 'U', mass: 30000 }], syncPlay: true });
+        cv.own = ownOf(1, 'u1', 'u2', false);
+        cv.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false], ['du', 'U', 0, true]];
+        cv.route = 1;
+        cv.run(1500, () => { cv.reg.presented('dl', 'T', 0, true); });
+        const cvOk = (cv.videos.get('dl') as VsVideo).volume === 0 && Math.abs((cv.videos.get('du') as VsVideo).volume - LEVEL) < EPS;
+        const rf = (h: string): string => testHelpers.needBlock(rfJs, h, 'render-frame.js');
+        const rfr = rf('renderFrame() {'), flushB = rf('_lmVidShownFlush(ok, done) {'), doneB = rf('_lmVidFrameDone(outcome) {');
+        const renderB = loopSrc.slice(loopSrc.indexOf('        render() {'), loopSrc.indexOf('        _lmScheduleFrame() {'));
+        const outAt = renderB.indexOf("drawRender._lmFrameOutcome = !_lmPrepared ? 'failed'");
+        const srcOk = loopSrc.length > 0 && outAt > 0 && renderB.indexOf('drawRender._lmVidFrameDone(drawRender._lmFrameOutcome)') > outAt &&
+            /this\._lmVidShownFlush\(unifiedWebGLWorldOK\)/.test(rfr) && /this\._lmVidShownFlush\(false, false\)/.test(rfr) &&
+            !/_lmVideoSkins\.frame\(/.test(flushB) && /_lmVideoSkins\.frame\(route\)/.test(doneB) && (rfJs.match(/_lmVideoSkins\.frame\(/g) || []).length === 1;
+        const failRoutes = ['present', 'loss', 'slot', 'throw'];
+        const r06ok = failRoutes.every((m) => (r06[m] as { max: number }).max === 0) &&
+            (r06['present'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['loss'] as { outcomes: string[] }).outcomes.join() === 'failed' &&
+            (r06['slot'] as { outcomes: string[] }).outcomes.join() === 'failed' && (r06['throw'] as { outcomes: string[] }).outcomes.join() === 'submitted' &&
+            ['canvas', 'lostCanvas', 'ok'].every((m) => Math.abs((r06[m] as { last: number }).last - LEVEL) < EPS) &&
+            (r06['canvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' && (r06['lostCanvas'] as { outcomes: string[] }).outcomes.join() === 'canvas' &&
+            (r06['ok'] as { outcomes: string[] }).outcomes.join() === 'submitted' && recovered && fadeOk && cvOk && srcOk;
+        check('video skins (#244 follow-up R244-06): with the built game loop, _lmPixiPresent and frame bookkeeping, an accepted PixiJS video cell is heard only once its frame was submitted: a failed present, a context loss, a failed ordered slot upload or a scene that threw after the candidate was taken: silent for 3 s; Canvas2D (PixiJS off or lost) and submitted frames: the level; after slot failures, submitted frames: the level; heard, then frames lost: kept for SEEN, then a monotonic fade; a Canvas2D-only frame counts its drawImage, no PixiJS show',
+            r06ok,
+            JSON.stringify({ r06, rcMax, rcLast: rc.v.volume, flLevel, flHeld: flS[heldIdx], flLast: flS[flS.length - 1], cv: [(cv.videos.get('dl') as VsVideo).volume, (cv.videos.get('du') as VsVideo).volume], srcOk }));
+        /* R244-07: a rise that only another player's video on screen allowed stops where the element is when that video
+         * is no longer in the last completed frame: T (top 5) shown, the tick starts its rise from silence; T leaves 0 to
+         * 3 frames after the rise started (0: before its first audible step), its nick draws another URL, or the frames
+         * fail: the element's volume, read after every ramp frame, never goes above its volume at the departure; frames
+         * that stall: the rise stops once the last completed frame is FRESH old; U, sharing the URL, still shown: the rise
+         * goes on to the level; T back on screen: the level; on screen all the time: a monotonic rise to the level */
+        type RiseRes = { at: number; max: number; last: number; s: number[] };
+        const rise = (dep: string, k: number): RiseRes => {
+            const r = vsRig({ top5: [{ nick: 'T', mass: 30000 }, { nick: 'U', mass: 30000 }], syncPlay: true });
+            r.own = ownOf(1, 'u1', 'u2', false);
+            const A: [string, string, number, boolean?] = ['u1', 'A', 1, true];
+            r.draws = dep === 'shared' ? [A, ['dl', 'T', 0, true], ['dl', 'U', 0, true]] : [A, ['dl', 'T', 0, true]];
+            let started = false;
+            for (let f = 0; f < 200 && !started; f++) {
+                r.pass();
+                for (let ms = 0; ms < 16 && !started; ms++) {
+                    advanceClock(r.clock, 1);
+                    const s = r.reg.state('dl');
+                    started = !!(s && s.ramp && s.ramp.to > 0);
+                }
+            }
+            const v = r.videos.get('dl') as VsVideo;
+            if (k) r.run(16 * k);
+            const at = started ? v.volume : -1;
+            if (dep === 'leave' || dep === 'back') r.draws = [A, ['dl', 'T', 0, false]];
+            else if (dep === 'url') r.draws = [A, ['d2', 'T', 0, true]];
+            else if (dep === 'shared') r.draws = [A, ['dl', 'T', 0, false], ['dl', 'U', 0, true]];
+            else if (dep === 'fail') r.route = 0;
+            else if (dep === 'stall') r.frames = false;
+            const s: number[] = [];
+            r.pass();
+            r.run(dep === 'back' ? 160 : 640, () => { s.push(v.volume); });
+            if (dep === 'back') { r.draws = [A, ['dl', 'T', 0, true]]; r.run(1500, () => { s.push(v.volume); }); }
+            return { at, max: Math.max(at, ...s), last: v.volume, s };
+        };
+        const r07: Record<string, RiseRes> = {};
+        for (const dep of ['leave', 'url', 'fail']) for (let k = 0; k < 4; k++) r07[dep + k] = rise(dep, k);
+        for (const dep of ['stall', 'shared', 'back', 'stay']) r07[dep] = rise(dep, 1);
+        const R7 = (k: string): RiseRes => r07[k] as RiseRes;
+        const stopIdx = Math.ceil((250 + 48) / 16);
+        const stallS = R7('stall').s;
+        const r07ok = ['leave', 'url', 'fail'].every((d) => [0, 1, 2, 3].every((k) => R7(d + k).at >= 0 && R7(d + k).max <= R7(d + k).at + EPS && R7(d + k).at < LEVEL - 0.1)) &&
+            R7('leave0').at === 0 && R7('leave0').max === 0 &&
+            stallS.slice(stopIdx).every((x) => x <= (stallS[stopIdx] as number) + EPS) && R7('stall').max < LEVEL - EPS &&
+            Math.abs(R7('shared').last - LEVEL) < EPS && mono(R7('shared').s, true) &&
+            Math.abs(R7('back').last - LEVEL) < EPS && Math.abs(R7('stay').last - LEVEL) < EPS && mono(R7('stay').s, true);
+        check('video skins (#244 follow-up R244-07): another player\'s rising volume stops where it is once his video is no longer in the last completed frame (left 0..3 frames after the rise started, also before its first audible step; another URL; failed frames: never above the volume at that moment), stalled frames stop it after FRESH, a still shown player sharing the URL and a return on screen reach the level, and on screen it rises monotonically to the level',
+            r07ok,
+            JSON.stringify(Object.fromEntries(Object.entries(r07).map(([k, x]) => [k, { at: x.at, max: x.max, last: x.last }]))));
     }
     /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
      * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival

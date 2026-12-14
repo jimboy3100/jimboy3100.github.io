@@ -620,22 +620,35 @@
             return layer;
         },
         /* ok: PixiJS drew the cells of this frame (unifiedWebGLWorldOK). Candidates of another frame, of a
-         * failed scene or not kept by the batch are dropped; the list is emptied either way. done (not
-         * false): the frame is complete (_lmVideoSkins.frame: only a show of the last completed frame
-         * starts or raises a sound, #244 R244-04); false: the scene failed */
+         * failed scene or not kept by the batch are dropped; the list is emptied either way. The kept ones
+         * are shows of the PixiJS route (gpu), counted only if the stage is submitted (_lmVidFrameDone).
+         * done false: the scene failed, no show of this frame counts (R244-06) */
         _lmVidShownFlush(ok, done) {
             var c = this._lmVidCand;
             if (c && c.cells.length) {
                 var same = c.fid === (this._jellyFrameId || 0);
-                for (var i = 0; ok && same && i < c.cells.length; i++) {
+                for (var i = 0; ok && same && done !== false && i < c.cells.length; i++) {
                     var cell = c.cells[i] as LmCell;
                     if (cell._webglRendered !== true || cell.removed || typeof checkVideosShown !== 'function') continue;
-                    checkVideosShown(c.urls[i] as string, cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+                    checkVideosShown(c.urls[i] as string, cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined, true);
                 }
                 c.cells.length = 0;
                 c.urls.length = 0;
             }
-            if (typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.frame === 'function') _lmVideoSkins.frame(done !== false);
+            if (done === false) this._lmVidFrameBad = true;
+        },
+        /* #244 R244-06: once per drawn frame, after its outcome (the outer render loop, render-2d-overlays.js:
+         * _lmFrameOutcome, the one owner of whether the frame was submitted; renderFrame itself when called
+         * alone). The video skin registry lets the frame's shows count: submitted by PixiJS, all of them;
+         * shown by Canvas2D alone (PixiJS off or lost), only the drawImage ones; failed, or a scene that
+         * threw (_lmVidShownFlush done false), none, and no frame is completed (only a show of the last
+         * completed frame starts or raises a sound). Candidates left over are dropped */
+        _lmVidFrameDone(outcome) {
+            var bad = !!this._lmVidFrameBad, c = this._lmVidCand;
+            this._lmVidFrameBad = false;
+            if (c) { c.cells.length = 0; c.urls.length = 0; }
+            var route = bad ? 0 : outcome === 'submitted' ? 2 : outcome === 'canvas' ? 1 : 0;
+            if (typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.frame === 'function') _lmVideoSkins.frame(route);
         },
         /* Whether nothing of a fading removed cell reaches the screen of st this frame: the one
          * test of its draw (_lmFrameRemoved) and of the PixiJS removed planner (_lmPixiRemovedCtx),
@@ -845,7 +858,11 @@
             }
             this._lmFrameTopOverlay(this._lmFramePie());
             this._lmFrameOverlayOut();
-            if (!this._lmOuterTiming) this._lmFinishRenderTiming(this.renderStarted);
+            if (!this._lmOuterTiming) {
+                this._lmFinishRenderTiming(this.renderStarted);
+                /* called alone (no present follows): Canvas2D shows only without PixiJS (R244-06) */
+                try { this._lmVidFrameDone(this._lmPixi ? 'failed' : 'canvas'); } catch (eVidDone) { }
+            }
         },
         /* renderFrame's grid phase: the grid (the PixiJS grid layer, its Canvas2D fallback) and the
          * Expanding Land map material. Returns whether the material drew the sectors and the border. */

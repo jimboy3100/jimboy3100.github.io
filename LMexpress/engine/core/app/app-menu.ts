@@ -1247,9 +1247,12 @@
         /* #241 VP-R02: closes the open enlarged view of the video skin preview (its hide frees the video,
          * the anchor keeps its handlers for the next open). Bootstrap's click toggle is told it is closed
          * (inState.click), or the next click on the thumbnail would only close it again. Nothing open:
-         * nothing. Called on menuVisibility (hidden) and when the menu leaves the Home tab. */
+         * nothing. Called on menuVisibility (hidden) and when the menu leaves the Home tab. Only the video
+         * preview's anchor (its own #videoskinpreview thumbnail): the image preview has the same id and keeps
+         * its own open state and fade, never closed from here (VP-R05). */
         _lmSkinPopoverClose() {
             var a = $('#skin-popover');
+            if (!a.children('#videoskinpreview').length) return;
             var pop = a.data<{ $tip?: LmJQuery; inState?: { click?: boolean } } | null | undefined>('bs.popover');
             if (!pop || !pop.$tip || !pop.$tip.hasClass('in')) return;
             if (pop.inState) pop.inState.click = false;

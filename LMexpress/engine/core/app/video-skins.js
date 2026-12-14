@@ -16,11 +16,19 @@ function lmVideoSkinRegistry(env) {
      * but not in that frame (it left the screen, or frames stall: a slow frame or a late tick does not
      * start a fade): it keeps what it has (at most its level) and starts or raises nothing (#244 R244-03:
      * the same cached show of up to a second before started a video at the level after its cell had
-     * left the screen; R244-04: a show of under FRESH ms before, then a frame without it, still did) */
+     * left the screen; R244-04: a show of under FRESH ms before, then a frame without it, still did).
+     * R244-06: a frame counts as completed only once the renderer submitted it (frame()). R244-07: a
+     * rise that started while it was in view stops where it is when it no longer is (riseAllowed) */
     var FRESH = TICK / 2, SEEN = 2 * TICK;
     /* the renderer frame being drawn (presented() tags its shows with it) and the last one completed
      * (frame(true)) and when; no frame completed yet: no show is current */
     var frameNo = 1, doneNo = 0, doneAt = 0;
+    /* a frame failed after the last completed one (frame(0)): until one completes again, no show is
+     * current (nothing starts or rises; what is audible keeps its volume for SEEN) */
+    var failSince = false;
+    /* the states with shows of the frame being drawn (st.pend), settled by frame() (R244-06) */
+    /** @type {LmVideoSkinState[]} */
+    var pendSt = [];
     /* the top 5 and the other-player music switch of the last decision (eligible()) */
     /** @type {Map<string, number> | null} */
     var lastTop5 = null;
@@ -74,13 +82,13 @@ function lmVideoSkinRegistry(env) {
         return !!v && v.paused && !v.error && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
     /* how this video was presented on screen for nick (st.seen): 2 in the last completed frame, at most
-     * FRESH ms ago; 1 only within SEEN ms (keeps, starts nothing); 0 not lately */
+     * FRESH ms ago, and no frame failed since; 1 only within SEEN ms (keeps, starts nothing); 0 not lately */
     /** @param {LmVideoSkinState} st @param {string} nick @param {number} now @returns {number} */
     function seenNow(st, nick, now) {
         var at = st.seen ? st.seen.get(nick) : undefined;
         if (at === undefined || now - at > SEEN)
             return 0;
-        return st.seenF && st.seenF.get(nick) === doneNo && now - doneAt <= FRESH ? 2 : 1;
+        return st.seenF && st.seenF.get(nick) === doneNo && !failSince && now - doneAt <= FRESH ? 2 : 1;
     }
     /** @param {number} x @returns {number} */
     function clamp01(x) {
@@ -208,6 +216,13 @@ function lmVideoSkinRegistry(env) {
             st.ramp = null;
             return false;
         }
+        /* R244-07: a rise only another player's video on screen allowed stops where the element is (no
+         * further rise, no cut) once no such player is in the last completed frame any more; the tick
+         * decides from there (it keeps that volume, or fades it) */
+        if (r.vis && r.to > (+v.volume || 0) && !riseAllowed(st, now)) {
+            st.ramp = null;
+            return false;
+        }
         var k = (now - r.at) / RAMP;
         if (!(k < 1)) {
             st.ramp = null;
@@ -248,10 +263,24 @@ function lmVideoSkinRegistry(env) {
         }
         frameId = null;
     }
+    /* R244-07: a rise of this element is still allowed by another player's video on screen: a nick that
+     * drew it was presented in the last completed frame (seenNow 2) and could be heard (eligible: top 5
+     * of the last decision, music switch on). Only while a rise runs (a few nicks per element) */
+    /** @param {LmVideoSkinState} st @param {number} now @returns {boolean} */
+    function riseAllowed(st, now) {
+        var yes = false;
+        /** @param {number} _drawn @param {string} nick */
+        var chk = function (_drawn, nick) { if (!yes && seenNow(st, nick, now) === 2 && eligible(nick))
+            yes = true; };
+        st.ext.forEach(chk);
+        st.nicks.forEach(chk);
+        return yes;
+    }
     /* the element goes to vol over RAMP ms from where it is now: a new target during a ramp starts
-     * from the ramp's current volume (one ramp per element, never stacked) */
-    /** @param {LmVideoSkinState} st @param {number} vol @param {number} now */
-    function rampTo(st, vol, now) {
+     * from the ramp's current volume (one ramp per element, never stacked). vis: the rise needs another
+     * player's video on screen (riseAllowed), not our controlled player's own sound */
+    /** @param {LmVideoSkinState} st @param {number} vol @param {number} now @param {boolean} [vis] */
+    function rampTo(st, vol, now, vis) {
         var v = st.video;
         if (!v)
             return;
@@ -266,9 +295,12 @@ function lmVideoSkinRegistry(env) {
             setVolume(v, vol);
             return;
         }
-        if (st.ramp ? st.ramp.to === vol : (+v.volume || 0) === vol)
+        if (st.ramp ? st.ramp.to === vol : (+v.volume || 0) === vol) {
+            if (st.ramp)
+                st.ramp.vis = !!vis;
             return;
-        st.ramp = { from: +v.volume || 0, to: vol, at: now };
+        }
+        st.ramp = { from: +v.volume || 0, to: vol, at: now, vis: !!vis };
         requestFrame();
     }
     /* someone still shows this URL: an open slot of ours drew it lately, or a player whose draws
@@ -571,6 +603,9 @@ function lmVideoSkinRegistry(env) {
             var staleNicks = [];
             /** @type {string[]} */
             var staleExt = [];
+            /* the loudest target of our own sound (the own nick, the controlled player): a rise up to it
+             * needs no screen (R244-07) */
+            var ownBest = 0;
             st.nicks.forEach(function (drawn, nick) {
                 var t = nickVolume(nick, url, curCtx, seenNow(st, nick, now), cur);
                 if (now - drawn > PAUSE_IDLE) {
@@ -584,6 +619,8 @@ function lmVideoSkinRegistry(env) {
                 /* a player who left the top 5 has no say any more (own nick stays) */
                 else if (t === 0 && nick != curCtx.own.nick && !curCtx.top5.has(normNick(nick)))
                     st.nicks.delete(nick);
+                if (t !== null && t > ownBest && nick == curCtx.own.nick)
+                    ownBest = t;
                 targets.push(t);
             });
             st.ext.forEach(function (drawn, nick) {
@@ -607,10 +644,13 @@ function lmVideoSkinRegistry(env) {
              * (the camera follows the controlled player; an inactive unit of ours stays silent) */
             var cs = curCtx.own.slot;
             if (cs > 0 && slotUrl[cs] === url && now - slotAt[cs] <= PAUSE_IDLE && curCtx.own.skinURL === url) {
-                targets.push(clamp01(curCtx.mix(curCtx.settings.level)));
+                var ownLv = clamp01(curCtx.mix(curCtx.settings.level));
+                if (ownLv > ownBest)
+                    ownBest = ownLv;
+                targets.push(ownLv);
             }
             var vol = decideVolume(cur, targets);
-            rampTo(st, vol, now);
+            rampTo(st, vol, now, vol > ownBest);
             if ((staleNicks.length || staleExt.length) && (vol <= 0 || vol > fadeStep(cur))) {
                 for (var i = 0; i < staleNicks.length; i++)
                     st.nicks.delete(staleNicks[i]);
@@ -733,15 +773,16 @@ function lmVideoSkinRegistry(env) {
             play(st);
         return st.video;
     }
-    /* #244: the renderer presented this video's picture for another player's cell (nick, slot as in
-     * draw) whose body is in the viewport: called only after the draw of that picture succeeded on the
-     * route that shows it (Canvas2D drawImage, or a PixiJS batch that kept the cell with the video's
-     * layer; never for a candidate, a failed or refused upload, an aborted batch or a draw that threw).
-     * It counts only for a nick that drew it (draw first; a closed unit's quiet nick does not) and an
-     * element with a picture now (not seeking, no error, data for the current frame, a width). Our own
-     * players (slot 1..6) need none (MB-R05). */
-    /** @param {string | null | undefined} url @param {string | null | undefined} nick @param {number} [slot] */
-    function presented(url, nick, slot) {
+    /* #244: the renderer drew this video's picture for another player's cell (nick, slot as in draw)
+     * whose body is in the viewport: called only after the draw of that picture succeeded on the route
+     * that shows it (gpu false: Canvas2D drawImage; true: a PixiJS batch that kept the cell with the
+     * video's layer; never for a candidate, a failed or refused upload, an aborted batch or a draw that
+     * threw). It counts only for a nick that drew it (draw first; a closed unit's quiet nick does not)
+     * and an element with a picture now (not seeking, no error, data for the current frame, a width).
+     * Our own players (slot 1..6) need none (MB-R05). R244-06: it is only a show of the frame being
+     * drawn; frame() lets it count once the renderer really submitted that frame */
+    /** @param {string | null | undefined} url @param {string | null | undefined} nick @param {number} [slot] @param {boolean} [gpu] */
+    function presented(url, nick, slot, gpu) {
         if (!url || !nick || (slot >= 1 && slot <= MAX_SLOT))
             return;
         var st = urls.get(url), v = st ? st.video : null;
@@ -749,17 +790,41 @@ function lmVideoSkinRegistry(env) {
             return;
         if (v.error || v.seeking || !(v.readyState >= 2) || !(v.videoWidth > 0))
             return;
-        (st.seen || (st.seen = new Map())).set(nick, env.now());
-        (st.seenF || (st.seenF = new Map())).set(nick, frameNo);
-    }
-    /* #244 R244-04: the renderer finished a frame (ok: its cells were drawn; false: the scene failed, its
-     * shows count for no frame). Only a show of the last completed frame starts or raises a sound */
-    /** @param {boolean} ok */
-    function frame(ok) {
-        if (ok) {
-            doneNo = frameNo;
-            doneAt = env.now();
+        var p = st.pend;
+        if (!p) {
+            p = st.pend = new Map();
+            pendSt.push(st);
         }
+        p.set(nick, (p.get(nick) || 0) | (gpu ? 2 : 1));
+    }
+    /* #244 R244-04 / R244-06: the renderer frame is over, once per frame, after its outcome (the outer
+     * render loop: drawRender._lmVidFrameDone). route 2: submitted by PixiJS (the stage with its batch and
+     * its Canvas2D layers): all its shows count; 1: shown by Canvas2D alone (PixiJS off, or lost and the
+     * frame prepared for Canvas): only its drawImage shows count, not a PixiJS batch's; 0: failed (not
+     * submitted, a context loss, a slot upload or a scene that threw): none counts and no frame is
+     * completed. Only a show of the last completed frame starts or raises a sound */
+    /** @param {number} route */
+    function frame(route) {
+        var now = env.now(), mask = route >= 2 ? 3 : route === 1 ? 1 : 0;
+        for (var i = 0; i < pendSt.length; i++) {
+            var st = pendSt[i], p = st.pend;
+            st.pend = null;
+            if (!p || !mask)
+                continue;
+            var seen = st.seen || (st.seen = new Map()), seenF = st.seenF || (st.seenF = new Map());
+            p.forEach(function (bits, nick) {
+                if (!(bits & mask))
+                    return;
+                seen.set(nick, now);
+                seenF.set(nick, frameNo);
+            });
+        }
+        pendSt.length = 0;
+        if (mask) {
+            doneNo = frameNo;
+            doneAt = now;
+        }
+        failSince = !mask;
         frameNo++;
     }
     /* whether another player's video for nick could be heard now (its nick in the top 5 of the last
@@ -994,10 +1059,11 @@ function checkVideos(a, b, slot) {
 /* #244: after checkVideos, the renderer drew the picture of video a for the cell of nick b (slot as
  * there) and its body is in the viewport (drawRender._lmCellOnScreen): what lets another player's
  * video be heard (lmVideoSkinRegistry presented). Callers: Cell paint after its drawImage, and
- * drawRender._lmVidShownFlush for the cells a PixiJS batch drew with the video's layer */
-/** @param {string} a @param {string} b @param {number} [slot] */
-function checkVideosShown(a, b, slot) {
-    _lmVideoSkins.presented(a, b, slot);
+ * drawRender._lmVidShownFlush for the cells a PixiJS batch drew with the video's layer (gpu true). It
+ * counts once that frame was submitted (drawRender._lmVidFrameDone, R244-06) */
+/** @param {string} a @param {string} b @param {number} [slot] @param {boolean} [gpu] */
+function checkVideosShown(a, b, slot, gpu) {
+    _lmVideoSkins.presented(a, b, slot, gpu);
 }
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one
  * owner of this normalization: the notification mixer's vol (modules/notifications.js) is this function */
