@@ -4698,6 +4698,24 @@ let fmInflateProbe = () => Promise.resolve();
     };
     fsCtx.lmWorldFrameStep(3000, [snapCell], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } }, 'Me');
     const b24Ok = snapCell.x === 1000 && snapCell.startX === 1000 && snapCell.startSize === 50 && snapCell.updateTime === 2990;
+    /* #256 RC-04 (#253 A4-R01): a throwing profiler (recordPhase after the move) never stops the world step */
+    {
+        const fsLm = fsCtx.window['legendmod'];
+        const ran = [];
+        fsLm['sortCells'] = () => { ran.push('sort'); };
+        fsLm['compareCells'] = () => { ran.push('compare'); };
+        let calls = 0;
+        fsCtx.window['clientProfiler'] = { netOn: true, isEnabled() { return true; }, recordPhase() { calls++; throw new Error('diag boom'); }, recordStep() { calls++; } };
+        let stepErr = '';
+        try {
+            fsCtx.lmWorldFrameStep(3010, [], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { ran.push('camera'); } }, 'Me');
+        }
+        catch (e) {
+            stepErr = e.message;
+        }
+        delete fsCtx.window['clientProfiler'];
+        check('#256 RC-04: a throwing profiler phase never interrupts the world step (camera, sort and compare still run, timing stops)', stepErr === '' && ran.join(',') === 'camera,sort,compare' && calls === 1);
+    }
     const pgCtx = {
         window: { _lmMergeDescriptors: (t, s) => Object.assign(t, s), legendmod: {} },
         Date, RangeError, console: { warn() { } },

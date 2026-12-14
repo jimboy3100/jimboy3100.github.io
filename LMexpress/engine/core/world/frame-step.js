@@ -43,7 +43,15 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
     var LM = window.legendmod, i, cell;
     /* the phases are timed while a role timing capture runs (netOn: also one started by hand with the HUD and the
      * developer mode off, #225 PROF-08) or while the profiler HUD's collection is on */
-    var cp = window.clientProfiler, prof = cp && (cp.netOn || cp.isEnabled()) ? cp : null;
+    var cp = window.clientProfiler, prof = null;
+    /* the profiler is a diagnostic observer: its failure never stops the step (#256 RC-04,
+     * lmWorldStepPhase); a throwing check leaves this frame untimed */
+    try {
+        prof = cp && (cp.netOn || cp.isEnabled()) ? cp : null;
+    }
+    catch (e) {
+        prof = null;
+    }
     var t0 = prof ? performance.now() : 0, t = t0;
     /* Background-tab recovery: if >1s since last rendered frame (separate from packet arrival LM.time),
      * snap live cells cleanly to their finite targets (and sync start state so moveCell does not
@@ -83,31 +91,31 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
             continue;
         cell.moveCell();
     }
-    if (prof)
-        t = prof.recordPhase('move', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'move', t)) < 0)
+        prof = null;
     view.setView(frameAt, stalled);
     var invScale = 1.0 / (view.scale || 1);
     LM.camMinX = view.camX - view.canvasWidth * 0.5 * invScale;
     LM.camMinY = view.camY - view.canvasHeight * 0.5 * invScale;
     LM.camMaxX = view.camX + view.canvasWidth * 0.5 * invScale;
     LM.camMaxY = view.camY + view.canvasHeight * 0.5 * invScale;
-    if (prof)
-        t = prof.recordPhase('camera', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'camera', t)) < 0)
+        prof = null;
     LM.getCursorPosition();
-    if (prof)
-        t = prof.recordPhase('cursor', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'cursor', t)) < 0)
+        prof = null;
     LM.sortCells();
-    if (prof)
-        t = prof.recordPhase('sort', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'sort', t)) < 0)
+        prof = null;
     lmMbFrameHide();
-    if (prof)
-        t = prof.recordPhase('hide', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'hide', t)) < 0)
+        prof = null;
     lmDlSync();
-    if (prof)
-        t = prof.recordPhase('dl', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'dl', t)) < 0)
+        prof = null;
     LM.compareCells();
-    if (prof)
-        t = prof.recordPhase('compare', t);
+    if (prof && (t = lmWorldStepPhase(prof, 'compare', t)) < 0)
+        prof = null;
     var chatMap = view._chatLookup || (view._chatLookup = new Map());
     var chatAnchors = view._chatAnchors || (view._chatAnchors = new Map());
     /* Streamer Mode (#195, ui/mini-scripts.js): no chat line, typing or voice mark over the cells on
@@ -124,8 +132,31 @@ function lmWorldFrameStep(now, cells, view, myNick, frameAt, moveAt, typingAt) {
         lmWorldTypingIndicator(chatMap, chatAnchors, cells, now, typingAt || 0);
         lmWorldRemoteVoiceIndicator(chatMap, chatAnchors, cells, now);
     }
-    if (prof)
-        prof.recordStep(prof.recordPhase('chat', t) - t0);
+    if (prof && (t = lmWorldStepPhase(prof, 'chat', t)) >= 0) {
+        try {
+            prof.recordStep(t - t0);
+        }
+        catch (e) { /* diagnostic only (#256 RC-04) */ }
+    }
+}
+/* One phase of the step timed by the profiler (clientProfiler.recordPhase): its end, the next phase's
+ * start; -1 when the diagnostic call threw. The caller then stops timing this step, and the world step
+ * (moves, camera, sort, hide, compare, chat) runs on as with the profiler off (#256 RC-04, #253 A4-R01:
+ * an optional observer must never interrupt the game's frame). */
+/**
+ * @param {LmClientProfiler} prof
+ * @param {LmFramePhase} name
+ * @param {number} t the phase's start (performance.now())
+ * @returns {number}
+ */
+function lmWorldStepPhase(prof, name, t) {
+    try {
+        var end = prof.recordPhase(name, t);
+        return typeof end === 'number' && end >= 0 ? end : -1;
+    }
+    catch (e) {
+        return -1;
+    }
 }
 /* The chat lookup of the frame at now: nick -> its newest chat or command line of the last 15 s,
  * with the message filters. The bubbles (cell.lmChatLine, canUseWebGLScene) are its only readers
