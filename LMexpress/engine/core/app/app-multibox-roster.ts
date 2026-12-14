@@ -767,11 +767,13 @@
      * world updates (legendmod._lmWuGapStats, proto-arena.js: the mean distance of its last 64 gaps from their
      * average, as a share of it, so a server's own update rate does not matter; one bar after a stall
      * of 2 s or 8 gaps), lowered by its own ping (P1: the main ping; a unit: its own, none on agar.io).
-     * With neither measured yet: 4 alive, 3 otherwise, never another connection's numbers. */
+     * With neither measured yet: 4 alive, 3 otherwise, never another connection's numbers. The stall
+     * counts from the first update on (DLM-R06); its 8-gap limit only once 8 gaps make the average
+     * meaningful, 2 s before that. */
     function _lmMbSignalBars(p: LmConnection | LmMbUnit, st: string): number {
         if (st === 'connecting' || st === 'offline') return 0;
         var g = legendmod._lmWuGapStats ? legendmod._lmWuGapStats(p, performance.now()) : null, bars = 0;
-        if (g && g.age > Math.max(2000, 8 * g.avg)) bars = 1;
+        if (g && g.age > (g.n >= 8 ? Math.max(2000, 8 * g.avg) : 2000)) bars = 1;
         else if (g && g.n >= 8) {
             var cv = g.avg > 0 ? g.jitter / g.avg : 0;
             bars = cv < 0.35 ? 4 : cv < 0.6 ? 3 : cv < 1 ? 2 : 1;

@@ -5153,41 +5153,73 @@
                 P.shPass = null;
                 return null;
             }
-            var data = new Float32Array(14 * 256);
-            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
-            var at = function (offset, format) { return { buffer: buf, format: format, stride: 56, offset: offset, instance: true }; };
-            var geom = new X.Geometry({
-                attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' }, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'),
-                    a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2'), a_z: at(52, 'float32') },
-                topology: 'triangle-strip'
-            });
-            geom.instanceCount = 0;
-            /* its own program (PixiJS keeps one uniform sync function per program source) */
-            var prog = new X.GlProgram({ vertex: vs + '\n/* lm-cell-shadow */\n', fragment: G.fs, name: 'lm-cell-shadow' });
-            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } }) });
-            /* straight colour (the Canvas2D blend), depth tested (LESS) without writes */
-            m.blendMode = 'normal-npm';
-            var st = X.State.for2d();
-            st.depthTest = true;
-            st.depthMask = false;
-            m.state = st;
-            m.label = 'lm-cell-shadow';
-            m.visible = false;
+            /* DLM-R07: built whole before anything joins the stage; a throw part way destroys what was
+             * made and leaves no pass (null: the gate keeps its earlier ordered / Canvas2D rules) */
+            var made = [], S;
+            try {
+                var data = new Float32Array(14 * 256);
+                var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+                made.push(buf);
+                var at = function (offset, format) { return { buffer: buf, format: format, stride: 56, offset: offset, instance: true }; };
+                var geom = new X.Geometry({
+                    attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' }, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'),
+                        a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2'), a_z: at(52, 'float32') },
+                    topology: 'triangle-strip'
+                });
+                made.push(geom);
+                geom.instanceCount = 0;
+                /* its own program (PixiJS keeps one uniform sync function per program source) */
+                var prog = new X.GlProgram({ vertex: vs + '\n/* lm-cell-shadow */\n', fragment: G.fs, name: 'lm-cell-shadow' });
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } }) });
+                made.push(m);
+                /* straight colour (the Canvas2D blend), depth tested (LESS) without writes */
+                m.blendMode = 'normal-npm';
+                var st = X.State.for2d();
+                st.depthTest = true;
+                st.depthMask = false;
+                m.state = st;
+                m.label = 'lm-cell-shadow';
+                m.visible = false;
+                var vir = new X.Container();
+                made.push(vir);
+                vir.label = 'lm-cell-shadow-virus';
+                var V = this._lmGlslVirusQuad();
+                S = {
+                    O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false },
+                    data: data, buf: buf, geom: geom, mesh: m, n: 0, vir: vir, quads: [], qn: 0,
+                    vProg: new X.GlProgram({ vertex: V.vs, fragment: V.fs, name: 'lm-cell-shadow-pic' }),
+                    ring: new Float32Array(9), vl: []
+                };
+            }
+            catch (e) {
+                for (var k = made.length - 1; k >= 0; k--) {
+                    try {
+                        made[k].destroy();
+                    }
+                    catch (e2) { }
+                }
+                P.shPass = null;
+                return null;
+            }
             /* after every body: the circle meshes and the jelly meshes (_lmPixiJellyBuild) */
             P.layers.cells.addChild(m);
             P.parts.push(m);
-            var vir = new X.Container();
-            vir.label = 'lm-cell-shadow-virus';
             P.layers.cells.addChild(vir);
-            var V = this._lmGlslVirusQuad();
-            var S = {
-                O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false },
-                data: data, buf: buf, geom: geom, mesh: m, n: 0, vir: vir, quads: [], qn: 0,
-                vProg: new X.GlProgram({ vertex: V.vs, fragment: V.fs, name: 'lm-cell-shadow-pic' }),
-                ring: new Float32Array(9), vl: []
-            };
             P.shPass = S;
             return S;
+        },
+        /* DLM-R07: a frame needs the pass only for cell shadows that paint (_lmPixiShadowParams' O.sh) or
+         * the "Player 1 & 2" glow (lmMbShadowOn); the gate's _glShadows and _glMbShadow are these */
+        _lmPixiShadowNeed() {
+            return (!!defaultmapsettings.showCellShadows && this._lmShadowSeen()) || (typeof lmMbShadowOn === 'function' && !!lmMbShadowOn());
+        },
+        /* the gate's (_gpuFx): the pass can draw this frame. Built on the first frame that needs it, here
+         * before the frame's rules are chosen, so a failed build keeps this very frame on the earlier
+         * rules with every effect; nothing of it is built while neither effect is on (DLM-R07) */
+        _lmPixiShadowReady(need) {
+            if (!this._lmPixiShadowOk())
+                return false;
+            return !need || !!this._lmPixiShadowMake(this._lmPixi);
         },
         /* GLSL of a virus shadow picture at its virus's depth (_lmPixiShadowPass): the quad u_box (world
          * units) with the picture's premultiplied texels */
@@ -5300,7 +5332,8 @@
             var P = this._lmPixi;
             if (!P || !this._lmPixiShadowOk())
                 return false;
-            var S = this._lmPixiShadowMake(P);
+            /* (DLM-R07: not built while neither effect is on) */
+            var S = P.shPass || (this._lmPixiShadowNeed() ? this._lmPixiShadowMake(P) : null);
             if (!S)
                 return false;
             S.n = S.qn = 0;

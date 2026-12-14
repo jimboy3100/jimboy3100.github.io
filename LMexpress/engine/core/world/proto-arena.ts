@@ -24,16 +24,20 @@
             }
             g.last = at;
         },
-        /* null: no gap measured on this connection's present socket. avg: the mean gap (ms); jitter:
-         * the mean distance of a gap from it (ms); age: since the last update (ms, at now) */
+        /* null: no update yet on this connection's present socket. n: the gaps measured (0 after its first
+         * update: avg and jitter are then 0, unknown, and only age counts); avg: the mean gap (ms); jitter:
+         * the mean distance of a gap from it (ms); age: since the last update (ms, at now), measured from
+         * the first update on, so a connection that stalls after one update is still seen (DLM-R06) */
         _lmWuGapStats(c: LmWuGapOwner, now: number): LmWuGapStats | null {
             var g = c._lmWuGap;
-            if (!g || g.sock !== c.socket || !g.n) return null;
+            if (!g || g.sock !== c.socket || !(g.last > 0)) return null;
+            var age = Math.max(0, now - g.last);
+            if (!g.n) return { n: 0, avg: 0, jitter: 0, age: age };
             var n = g.n, s = 0, d = 0, k;
             for (k = 0; k < n; k++) s += g.gaps[k]!;
             var avg = s / n;
             for (k = 0; k < n; k++) d += Math.abs(g.gaps[k]! - avg);
-            return { n: n, avg: avg, jitter: d / n, age: Math.max(0, now - g.last) };
+            return { n: n, avg: avg, jitter: d / n, age: age };
         },
         /** window.agarioLEVEL of the raw account response (packet-dispatcher.js), through its owner lmIdentitySet (agar-identity.js, STATE-9b). */
         _lmSetAgarioLevel(level: number) {

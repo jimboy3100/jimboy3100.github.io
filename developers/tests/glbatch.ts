@@ -7879,12 +7879,93 @@ function gpuEffectChecks(check: (name: string, ok: boolean, info?: string) => vo
     const none = fn('_lmPixiShadowPass')(cells, false) === false && S.n === 0;
     const gate = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.js'), 'utf8').replace(/\r\n/g, '\n');
     const pack = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.js'), 'utf8').replace(/\r\n/g, '\n');
-    const gateOk = /var _gpuFx = !_ord && this\._lmPixiShadowOk\(\);/.test(gate) && /_glMbShadow && !_gpuFx && lmMbShadowColor\(cell\)/.test(gate) &&
+    const gateOk = /var _gpuFx = !_ord && this\._lmPixiShadowReady\(_glShadows \|\| !!_glMbShadow\);/.test(gate) && /_glMbShadow && !_gpuFx && lmMbShadowColor\(cell\)/.test(gate) &&
         /if \(!_gpuFx && \(\(_glShadows && !cell\.isEjected && !_ord\) \|\| \(_glShadowVir && cell\.isVirus && !_ord\)\)\)/.test(gate);
     const packOk = /this\._lmPixiVirusGlowShift\(_jgShift, this\._lmJellyGlowPx\(\)\)/.test(pack) && /_jgMoved && cellsArray\.length > 1 \? z \+ 0\.445 \/ \(cellsArray\.length - 1\) : z/.test(pack);
     check('#233 GPU effects of a normal PixiJS frame: a cell shadow half a depth step behind its body at the shadow offsets, the "Player 1 & 2" glow of skin (behind), ring and labels (a quarter step in front), the virus picture at its depth with the glow pass off, the ordered runs\' disc values; nothing without the options; the gate keeps such frames normal, the jelly glow band moves',
         shOk && glowOk && virOk && discOk && none && gateOk && packOk,
         JSON.stringify({ shOk, glowOk, virOk, discOk, none, gateOk, packOk, n: inst.length, quads, sv: Array.from(sv) }));
+}
+
+/* DLM-R07: the GPU effect pass (render-pixi-cells.js _lmPixiShadowMake) is built only when a frame needs it
+ * (cell shadows that paint or the "Player 1 & 2" glow), never with both off; built once, whole or not at all:
+ * a failed build destroys what it made, adds nothing to the stage and leaves no pass (the gate's earlier
+ * rules, _lmPixiShadowOk false); a new PixiJS state (backend or context made again) builds its own */
+function gpuEffectBuildChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const ms = { showCellShadows: false, virusGlow: false, cellContours: false, jellyPhisycs: false, cellPhysicsMode: 'classic' };
+    const glowOn = { v: false };
+    const n = { made: 0, destroyed: 0, failAt: '' };
+    const obj = (kind: string): Record<string, unknown> => {
+        if (n.failAt === kind) throw new Error('fake ' + kind + ' failure');
+        n.made++;
+        return { destroy(): void { n.destroyed++; } };
+    };
+    class Buffer { constructor() { Object.assign(this, obj('Buffer')); } }
+    class Geometry { instanceCount = 1; constructor() { Object.assign(this, obj('Geometry')); } }
+    class GlProgram { constructor() { Object.assign(this, obj('GlProgram')); } }
+    class Shader { constructor() { Object.assign(this, obj('Shader')); } }
+    class Mesh { visible = true; constructor() { Object.assign(this, obj('Mesh')); } }
+    class Container { constructor() { Object.assign(this, obj('Container')); } }
+    const PIXI = { Buffer, BufferUsage: { VERTEX: 32, COPY_DST: 8 }, Geometry, GlProgram, Shader, Mesh, Container, State: { for2d: (): object => ({}) } };
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: ms, defaultSettings: {}, PIXI,
+        lmMbShadowOn: (): boolean => glowOn.v, lmMbShadowColor: (): null => null,
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cells.js'), 'utf8'), sb, { filename: 'render-pixi-cells.js' });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
+    type FakeP = { canvas: { width: number }; cells: object; fxDisc: object; fxQuad: object; layers: { cells: { kids: unknown[]; addChild(c: unknown): void } }; parts: unknown[]; cellData: Float32Array; shPass?: unknown };
+    const newP = (): FakeP => {
+        const kids: unknown[] = [];
+        return { canvas: { width: 1600 }, cells: {}, fxDisc: {}, fxQuad: {}, layers: { cells: { kids, addChild(c: unknown): void { kids.push(c); } } }, parts: [], cellData: new Float32Array(0) };
+    };
+    Object.assign(R, {
+        scale: 1, canvasWidth: 1600, glJellyVertexData: new Float32Array(0), glJellyStride: 11,
+        _lmShadowSeen: (): boolean => true, _lmPixiFxView: (): void => { }, _lmPixiVirusShadowSweep: (): void => { },
+        _lmPixiRgba: (): number[] => [0, 0, 0, 0.35],
+        _lmGlslSoftDisc: () => ({ vs: 'in vec2 a_gradA;\n gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);', fs: 'void main() {}' })
+    });
+    const P = newP();
+    R['_lmPixi'] = P;
+    /* fresh, both effects off: the gate (need false) and a frame's pass build nothing */
+    const offReady = call('_lmPixiShadowReady', call('_lmPixiShadowNeed')) === true;
+    const offPass = call('_lmPixiShadowPass', [], false) === false;
+    const freshOff = offReady && offPass && P.shPass === undefined && n.made === 0 && P.layers.cells.kids.length === 0 && P.parts.length === 0;
+    /* the first frame with shadows on: built once at the gate, its mesh and virus container on the stage */
+    ms.showCellShadows = true;
+    const need1 = call('_lmPixiShadowNeed') === true;
+    const onReady = call('_lmPixiShadowReady', true) === true;
+    const made1 = n.made;
+    const firstOn = need1 && onReady && !!P.shPass && made1 > 0 && P.layers.cells.kids.length === 2 && P.parts.length === 1;
+    call('_lmPixiShadowPass', [], false);
+    /* off and on again (shadows, then the glow alone): the same pass, nothing more built */
+    ms.showCellShadows = false;
+    const offAgain = call('_lmPixiShadowNeed') === false && call('_lmPixiShadowPass', [], false) === false;
+    glowOn.v = true;
+    const glowNeed = call('_lmPixiShadowNeed') === true && call('_lmPixiShadowReady', true) === true;
+    const reuse = offAgain && glowNeed && n.made === made1 && n.destroyed === 0 && P.layers.cells.kids.length === 2 && P.parts.length === 1;
+    /* a failed build (the virus container throws, after the buffer, geometry and mesh): all destroyed, nothing
+     * on the stage, no pass (null), the gate's earlier rules from this frame on, never built again */
+    const P2 = newP();
+    R['_lmPixi'] = P2;
+    n.failAt = 'Container'; n.made = 0; n.destroyed = 0;
+    const failReady = call('_lmPixiShadowReady', true) === false;
+    const failMade = n.made, failDestroyed = n.destroyed;
+    const failOk = failReady && P2.shPass === null && P2.layers.cells.kids.length === 0 && P2.parts.length === 0 &&
+        failMade > 0 && failDestroyed >= 3 && call('_lmPixiShadowOk') === false && call('_lmPixiShadowPass', [], false) === false;
+    n.failAt = '';
+    const noRetry = call('_lmPixiShadowReady', true) === false && n.made === failMade;
+    /* a new PixiJS state (backend or context made again): its own pass on its first need */
+    const P3 = newP();
+    R['_lmPixi'] = P3;
+    n.made = 0;
+    const rebuilt = call('_lmPixiShadowReady', true) === true && !!P3.shPass && P3.layers.cells.kids.length === 2 && n.made > 0;
+    check('DLM-R07 GPU effect pass built only when needed: fresh with shadows and glow off nothing is built (gate and pass), the first frame with an effect builds it once, off/on and the glow alone reuse it, a failed build is destroyed whole with nothing on the stage and no pass (earlier rules, no retry), a new PixiJS state builds its own',
+        freshOff && firstOn && reuse && failOk && noRetry && rebuilt,
+        JSON.stringify({ freshOff, firstOn, reuse, failOk, noRetry, rebuilt, made1, failMade, failDestroyed }));
 }
 
 async function selfTest(): Promise<number> {
@@ -7904,6 +7985,7 @@ async function selfTest(): Promise<number> {
     try { shaderWarmChecks(check); } catch (e: unknown) { check('#225 shader warm-up checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { slotAffinityChecks(check); } catch (e: unknown) { check('#225 raster slot checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectChecks(check); } catch (e: unknown) { check('#233 GPU effect checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { gpuEffectBuildChecks(check); } catch (e: unknown) { check('DLM-R07 GPU effect build checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

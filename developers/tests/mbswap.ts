@@ -8283,6 +8283,28 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     check('#233 signal bars: each roster row from its own connection (64-gap ring, allocated once): P1 steady but its own ping 300 = 1, a steady unit = 4 (not P1\'s ping), bunched updates <= 2, a 5 s stall = 1, a new socket drops its old gaps, a unit with no gaps its own ping only, connecting none',
         noAlloc && b1 === 1 && b2 === 4 && b3 <= 2 && b3 >= 1 && b4 === 1 && b2new === 4 && b5 === 3 && b6 === 0,
         JSON.stringify({ noAlloc, b1, b2, b3, b4, b2new, b5, b6, n: ring.n }));
+    /* DLM-R06: a stall after only one update (no gap measured yet) is still seen; recovery, a second
+     * stall, a new socket and no update yet; another unit stays steady (no shared state) */
+    const u6: Conn = { socket: 'u6' }, u7: Conn = { socket: 'u7' }, u8: Conn = { socket: 'u8' };
+    const fresh = bars(u8, 'alive');
+    step(u6, 1000);
+    const one = at(1100, u6, 'alive');
+    const t7 = feed(u7, () => 40, 120);
+    const stall1 = at(6000, u6, 'alive');
+    clock.t = t7 + 20;
+    const steady7 = bars(u7, 'alive');
+    step(u6, 6000);
+    const recovered = at(6020, u6, 'alive');
+    const stall2 = at(8100, u6, 'alive');
+    u6.socket = 'u6b';
+    const newSock = bars(u6, 'alive');
+    step(u6, 9000);
+    const newOne = at(9100, u6, 'alive');
+    const newStall = at(11200, u6, 'alive');
+    const p1Clean = !('_lmWuGap' in (p1 as object)) || p1._lmWuGap !== u6._lmWuGap;
+    check('DLM-R06 signal bars: a stall after the first update = 1 (no gap measured yet), recovery = 4, a second stall 2 s later = 1 (one long gap does not stretch the limit), a new socket starts again (4, then 1 after its own stall), no update yet = 4, another unit steady = 4',
+        fresh === 4 && one === 4 && stall1 === 1 && steady7 === 4 && recovered === 4 && stall2 === 1 && newSock === 4 && newOne === 4 && newStall === 1 && p1Clean,
+        JSON.stringify({ fresh, one, stall1, steady7, recovered, stall2, newSock, newOne, newStall, p1Clean }));
 }
 
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');

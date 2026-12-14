@@ -2134,6 +2134,8 @@ interface DrawRender {
     _lmJellyGlowPx(): number;
     _lmPixiShadowOk(): boolean;
     _lmPixiShadowMake(P: LmPixiCellState): LmPixiShadowPass | null;
+    _lmPixiShadowNeed(): boolean;
+    _lmPixiShadowReady(need: boolean): boolean;
     _lmGlslVirusQuad(): LmGlslPair;
     _lmPixiShadowQuad(P: LmPixiCellState, S: LmPixiShadowPass, e: LmPixiVirusShadowPic, b: Float64Array, z: number): void;
     _lmPixiShadowNext(S: LmPixiShadowPass): number;
