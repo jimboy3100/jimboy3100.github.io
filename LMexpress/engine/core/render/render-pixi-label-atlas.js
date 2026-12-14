@@ -1129,6 +1129,7 @@
             /* the nick raster budget of the frame (_lmNickTexture) and its deferrals */
             this._lmNickSpent = 0;
             this._lmNickDeferred = 0;
+            this._lmNickHeld = 0;
             this._lmTextPassAt = lmClockMs();
             /* how many textures the last frame drew (_lmTextTouched / _lmMassTouched) */
             var textDrawn = this._lmTextTouched || 0, massDrawn = this._lmMassTouched || 0;

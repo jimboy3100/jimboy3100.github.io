@@ -327,6 +327,7 @@
                 if (!(target > 0 && target <= maxScale)) {
                     this.scale = prev;
                     LM.viewScale = prev;
+                    this._lmZoomMoving = false;
                     return;
                 }
             }
@@ -341,6 +342,9 @@
             var next = prev + (target - prev) * k;
             this.scale = next > 0 && next <= maxScale ? next : prev;
             LM.viewScale = this.scale;
+            /* the zoom still glides (over 1 % left to its target): the nick rasters may keep a
+             * neighbouring size until it settles (_lmNickTexture, #256) */
+            this._lmZoomMoving = Math.abs(target - this.scale) > this.scale * 0.01;
             if (typeof window !== 'undefined' && window._lmEvReplayOn) {
                 var rsPrev = this._lmRecScale !== undefined && this._lmRecScale > 0 && this._lmRecScale <= maxScale ? this._lmRecScale : prev;
                 var rsNext = rsPrev + (target - rsPrev) * k;

@@ -8614,6 +8614,89 @@ function gpuListChecks(check) {
     const onBand = call('_lmOppBand', world[1]) === '#ff0000';
     check('#256 RP-01 accepted-body list: bands and labels from the pack list equal the full walk (same ids, same band floats) with 0 instead of ' + full.reads + ' world reads; another frame, an aborted attempt and another array walk the array; opponent colours off: the band pass reads no cell', sameOut && fewer && otherFrame.reads === full.reads && aborted.reads === full.reads && one === '4' && offReads === 0 && offBand && onBand && accepted > 0, JSON.stringify({ full: full.reads, listed: listed.reads, other: otherFrame.reads, aborted: aborted.reads, one, offReads, offBand, onBand, sameOut }));
 }
+/* #256 nick rasters during a zoom glide: the real _lmNickTexture over 121 even zoom steps 0.5 -> 2.0
+ * (radius 200, DPR 1, name scale 1, the nick px bucket of drawPixiCellText), rasters counted at the
+ * stand-in getOrCreateTextTexture. Gliding: a neighbouring bucket's raster is kept (never two steps),
+ * settled: the exact size is made at once; a renamed nick or another colour is never kept. */
+function nickHoldChecks(check) {
+    const sb = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: {}, defaultSettings: {}, application: {},
+        lmLabelFamily: (f) => f, lmClockMs: () => 0,
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-shape-pack.js'), 'utf8'), sb, { filename: 'render-pixi-shape-pack.js' });
+    const R = sb['drawRender'];
+    const cache = new Map();
+    let made = 0;
+    Object.assign(R, {
+        glTextCache: cache,
+        getOrCreateTextTexture(text, font, fill, stroke, sw, memo) {
+            const key = this['_lmTextKey'].call(this, text, font, fill, stroke, sw, 0);
+            memo.text = text;
+            memo.font = font;
+            memo.fill = fill;
+            memo.stroke = stroke;
+            memo.sw = sw;
+            memo.rev = 0;
+            memo.key = key;
+            let e = cache.get(key);
+            if (!e) {
+                made++;
+                e = { tex: {}, slot: null, w: 10, h: 10 };
+                cache.set(key, e);
+            }
+            return e;
+        },
+        _lmTextCached(key) { return cache.get(key); }
+    });
+    const nick = (memo, scale, text, fill) => {
+        const raw = Math.max(200 * 0.3, 26) * scale;
+        const px = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(raw) / Math.log(1.125)))));
+        const font = R['_lmNickFont'].call(R, 'bold', px, 'Ubuntu');
+        R['_lmNickTexture'].call(R, text, font, fill, '#000', ~~(px * 0.1), memo, px, 'bold', 'Ubuntu');
+        return px;
+    };
+    const sweep = (moving) => {
+        cache.clear();
+        made = 0;
+        const memo = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+        let held = 0, maxOff = 1;
+        const sizes = new Set();
+        for (let i = 0; i <= 120; i++) {
+            R['_lmNickSpent'] = 0;
+            R['_lmNickHeld'] = 0;
+            R['_lmZoomMoving'] = moving && i < 120;
+            const px = nick(memo, 0.5 + 1.5 * i / 120, 'Opponent', '#fff');
+            held += R['_lmNickHeld'];
+            sizes.add(memo.px);
+            maxOff = Math.max(maxOff, memo.px / px, px / memo.px);
+            if (i === 120)
+                lastOk = memo.px === px;
+        }
+        return { made, sizes, held, maxOff, lastOk };
+    };
+    let lastOk = false;
+    const still = sweep(false), glide = sweep(true);
+    /* settled: the last frame (not moving) has the exact size */
+    const lastExact = glide.lastOk && still.lastOk;
+    /* a rename or colour change while gliding is made at once (never the old identity) */
+    cache.clear();
+    made = 0;
+    const memo2 = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+    R['_lmZoomMoving'] = true;
+    R['_lmNickSpent'] = 0;
+    nick(memo2, 1, 'Alpha', '#fff');
+    nick(memo2, 1.13, 'Beta', '#fff');
+    const renamed = memo2.text === 'Beta';
+    nick(memo2, 1.27, 'Beta', '#f00');
+    const recoloured = memo2.fill === '#f00';
+    R['_lmZoomMoving'] = false;
+    const px3 = nick(memo2, 1.27, 'Beta', '#f00');
+    const settledExact = memo2.px === px3;
+    check('#256 nick rasters while the zoom glides: 121 steps 0.5 -> 2.0 make ' + glide.made + ' rasters instead of ' + still.made + ' (' + glide.held + ' frames kept a neighbouring size, at most ' + glide.maxOff.toFixed(3) + 'x off); settled the exact size at once; a renamed or recoloured nick is made at once', glide.made < still.made && glide.held > 0 && glide.maxOff < 1.2 && still.held === 0 && still.maxOff === 1 && lastExact && renamed && recoloured && settledExact, JSON.stringify({ still: still.made, glide: glide.made, held: glide.held, maxOff: glide.maxOff, renamed, recoloured, settledExact }));
+}
 async function selfTest() {
     let failed = 0;
     const check = (name, ok, info) => {
@@ -8698,6 +8781,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        nickHoldChecks(check);
+    }
+    catch (e) {
+        check('#256 nick raster hold checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

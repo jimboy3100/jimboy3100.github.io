@@ -1853,6 +1853,10 @@ interface DrawRender {
     /* the nick raster time of this frame (ms) and the nicks drawn from their last raster over it (_lmNickTexture) */
     _lmNickSpent: number;
     _lmNickDeferred: number;
+    /* #256: the nicks of this frame kept at a neighbouring raster size while the zoom glides
+     * (_lmZoomMoving: setScale, over 1 % left to the target) */
+    _lmNickHeld?: number | undefined;
+    _lmZoomMoving?: boolean | undefined;
     _lmMassStyleMemo: { font: string | null; fill: string | null; stroke: string | null; sw: number; fontRev: number; style: string };
     _lmMassTex: Map<LmCell, LmMassEntry> | null;
     _lmMassTouched: number;

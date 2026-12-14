@@ -663,11 +663,18 @@
             var e = cache ? cache.get(key) : undefined;
             var miss = !e || (!e.tex && (!e.slot || e.slot.freed));
             var mpx = memo.px || 0;
+            /* #256: while the zoom glides (_lmZoomMoving, setScale) a raster one size step away
+             * (ratio under 1.2: the neighbouring power-of-1.125 bucket, never two) is kept too, so a
+             * wheel zoom or its reversal rasterises every nick on screen about half as often; the size
+             * it settles at is made as soon as the glide ends (within the same 2 ms budget) */
+            var over = (this._lmNickSpent || 0) >= 2;
+            var hold = over || (!!this._lmZoomMoving && mpx > 0 && px < mpx * 1.2 && mpx < px * 1.2);
             if (miss && cache && memo.key && mpx > 0 && memo.text === text && memo.fill === fillStyle && memo.stroke === strokeStyle &&
-                (this._lmNickSpent || 0) >= 2 && memo.font === this._lmNickFont(weight, mpx, family)) {
+                hold && memo.font === this._lmNickFont(weight, mpx, family)) {
                 var prev = cache.get(memo.key);
                 if (prev && (prev.tex || (prev.slot && !prev.slot.freed))) {
-                    this._lmNickDeferred = (this._lmNickDeferred || 0) + 1;
+                    if (over) this._lmNickDeferred = (this._lmNickDeferred || 0) + 1;
+                    else this._lmNickHeld = (this._lmNickHeld || 0) + 1;
                     /* a hit: its frame and LRU place are kept, as any drawn label's */
                     return this._lmTextCached(memo.key, null, text, memo.font || font, fillStyle, strokeStyle, memo.sw);
                 }

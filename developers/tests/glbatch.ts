@@ -8233,6 +8233,78 @@ function gpuListChecks(check: (name: string, ok: boolean, info?: string) => void
         JSON.stringify({ full: full.reads, listed: listed.reads, other: otherFrame.reads, aborted: aborted.reads, one, offReads, offBand, onBand, sameOut }));
 }
 
+/* #256 nick rasters during a zoom glide: the real _lmNickTexture over 121 even zoom steps 0.5 -> 2.0
+ * (radius 200, DPR 1, name scale 1, the nick px bucket of drawPixiCellText), rasters counted at the
+ * stand-in getOrCreateTextTexture. Gliding: a neighbouring bucket's raster is kept (never two steps),
+ * settled: the exact size is made at once; a renamed nick or another colour is never kept. */
+function nickHoldChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: {}, defaultSettings: {}, application: {},
+        lmLabelFamily: (f: string): string => f, lmClockMs: (): number => 0,
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-shape-pack.js'), 'utf8'), sb, { filename: 'render-pixi-shape-pack.js' });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    type E = { tex: object; slot: null; w: number; h: number };
+    type M = { text: string | null; font: string | null; fill: string | null; stroke: string | null; sw: number; key: string; rev: number; px: number };
+    const cache = new Map<string, E>();
+    let made = 0;
+    Object.assign(R, {
+        glTextCache: cache,
+        getOrCreateTextTexture(this: Record<string, unknown>, text: string, font: string, fill: string, stroke: string | null, sw: number, memo: M): E {
+            const key = (this['_lmTextKey'] as (...a: unknown[]) => string).call(this, text, font, fill, stroke, sw, 0);
+            memo.text = text; memo.font = font; memo.fill = fill; memo.stroke = stroke; memo.sw = sw; memo.rev = 0; memo.key = key;
+            let e = cache.get(key);
+            if (!e) { made++; e = { tex: {}, slot: null, w: 10, h: 10 }; cache.set(key, e); }
+            return e;
+        },
+        _lmTextCached(key: string): E | undefined { return cache.get(key); }
+    });
+    const nick = (memo: M, scale: number, text: string, fill: string): number => {
+        const raw = Math.max(200 * 0.3, 26) * scale;
+        const px = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(raw) / Math.log(1.125)))));
+        const font = (R['_lmNickFont'] as (w: string, p: number, f: string) => string).call(R, 'bold', px, 'Ubuntu');
+        (R['_lmNickTexture'] as (...a: unknown[]) => unknown).call(R, text, font, fill, '#000', ~~(px * 0.1), memo, px, 'bold', 'Ubuntu');
+        return px;
+    };
+    const sweep = (moving: boolean): { made: number; sizes: Set<number>; held: number; maxOff: number; lastOk: boolean } => {
+        cache.clear(); made = 0;
+        const memo: M = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+        let held = 0, maxOff = 1;
+        const sizes = new Set<number>();
+        for (let i = 0; i <= 120; i++) {
+            R['_lmNickSpent'] = 0; R['_lmNickHeld'] = 0; R['_lmZoomMoving'] = moving && i < 120;
+            const px = nick(memo, 0.5 + 1.5 * i / 120, 'Opponent', '#fff');
+            held += R['_lmNickHeld'] as number;
+            sizes.add(memo.px);
+            maxOff = Math.max(maxOff, memo.px / px, px / memo.px);
+            if (i === 120) lastOk = memo.px === px;
+        }
+        return { made, sizes, held, maxOff, lastOk };
+    };
+    let lastOk = false;
+    const still = sweep(false), glide = sweep(true);
+    /* settled: the last frame (not moving) has the exact size */
+    const lastExact = glide.lastOk && still.lastOk;
+    /* a rename or colour change while gliding is made at once (never the old identity) */
+    cache.clear(); made = 0;
+    const memo2: M = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+    R['_lmZoomMoving'] = true; R['_lmNickSpent'] = 0;
+    nick(memo2, 1, 'Alpha', '#fff');
+    nick(memo2, 1.13, 'Beta', '#fff');
+    const renamed = memo2.text === 'Beta';
+    nick(memo2, 1.27, 'Beta', '#f00');
+    const recoloured = memo2.fill === '#f00';
+    R['_lmZoomMoving'] = false;
+    const px3 = nick(memo2, 1.27, 'Beta', '#f00');
+    const settledExact = memo2.px === px3;
+    check('#256 nick rasters while the zoom glides: 121 steps 0.5 -> 2.0 make ' + glide.made + ' rasters instead of ' + still.made + ' (' + glide.held + ' frames kept a neighbouring size, at most ' + glide.maxOff.toFixed(3) + 'x off); settled the exact size at once; a renamed or recoloured nick is made at once',
+        glide.made < still.made && glide.held > 0 && glide.maxOff < 1.2 && still.held === 0 && still.maxOff === 1 && lastExact && renamed && recoloured && settledExact,
+        JSON.stringify({ still: still.made, glide: glide.made, held: glide.held, maxOff: glide.maxOff, renamed, recoloured, settledExact }));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
@@ -8252,6 +8324,7 @@ async function selfTest(): Promise<number> {
     try { gpuEffectChecks(check); } catch (e: unknown) { check('#233 GPU effect checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectBuildChecks(check); } catch (e: unknown) { check('DLM-R07 GPU effect build checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuListChecks(check); } catch (e: unknown) { check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { nickHoldChecks(check); } catch (e: unknown) { check('#256 nick raster hold checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());
