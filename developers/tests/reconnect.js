@@ -5085,6 +5085,112 @@ pending.push((async () => {
     const live = run('live'), practice = run('practice'), replay = run('replay');
     check('team relay orientation: a teammate\'s lbgpi turns the live arena, not Practice or a replay', live === 1 && practice === 0 && replay === 0, JSON.stringify({ live, practice, replay }));
 })();
+/* #235 owner report 2026-12-14 (Rotate Map on: the leaderboard gave our sector as E4 while our minimap dot was at A4,
+ * and the menu / spectate view looked off-centre). One frame for every sector and the camera, the real code: the
+ * ghost list (packet-dispatcher.js _lmOp69) and the server camera (_lmOp17) in the drawn frame, the flip
+ * (app-ppv7.js _applyAbsoluteVnr, _retranslateAllOnFlip), the camera (render-frame.js setView), the leaderboard data
+ * column (leaderboard.js _lmBuildLbGhostData, mb-ghosts.js lmGhostObsAtRow), the minimap sector label
+ * (app-minimap.js calculateMapSector of the player point) and the Team list sector (app-hud.js _lmTop5SectorHtml:
+ * the teammate's ghost, else its relay position). An agar.io border off the origin, vnr 0-3, the flip before and
+ * after the packets: our leaderboard sector is our minimap sector, a teammate's Team list sector is the sector its
+ * minimap dot is in, and the camera stays on the server's view centre (the map centre stays the centre). The A4 / E4
+ * of the screenshot were our own player given back in the mirrored frame (cfdfb70b2), not these owners. */
+(() => {
+    const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const S = (rel) => sourceAst.symbols(rd(rel), path.basename(rel));
+    const wcu = S('LMexpress/engine/core/world/world-cell-updates.js'), pd = S('LMexpress/engine/core/world/packet-dispatcher.js');
+    const pp = S('LMexpress/engine/core/app/app-ppv7.js'), mmS = S('LMexpress/engine/core/app/app-minimap.js');
+    const hud = S('LMexpress/engine/core/app/app-hud.js'), lbS = S('LMexpress/engine/core/world/leaderboard.js');
+    const rf = S('LMexpress/engine/core/render/render-frame.js'), mg = S('LMexpress/engine/core/multibox/mb-ghosts.js');
+    const border = [-5000, -9000, 9142, 5142], [L, T, R, B] = border;
+    /* (raw places: us top-left, a teammate right of the middle, the map centre) */
+    const me = [-4000, -8000], mate = [6500, 900], mid = [(L + R) / 2, (T + B) / 2];
+    const run = (vnr, flipFirst, raw) => {
+        const clock = { t: 1e12 };
+        const ctx = {
+            console, Math, Number, Object, Array, String, JSON, isFinite, Date: { now: () => clock.t }, performance: { now: () => clock.t },
+            defaultSettings: { sectorsX: 5, sectorsY: 5 }, defaultmapsettings: { showLbSectors: true, leaderboardlimit: 10, cameraSmoothness: 1 },
+            spects: [], predictedGhostCells: [], lmGhostRowsList() { }, lmGhostListExpired: () => false,
+            lmGhostAtRow: (_l, k) => k, _lmGhostNearRow: () => -1, _lmGhostTrk: { near: () => -1 },
+            lmMbLiving: () => 0, getActiveSpect: () => null, lmIsReplayConn: () => false,
+            lmOpcodeReaders: { camera17: (d) => d.cam, ghosts69: (d) => ({ count: d.ghosts.length, ghosts: d.ghosts }) }
+        };
+        ctx['window'] = ctx;
+        const lm = {
+            vnr: 0, bgpi: 4, lbgpi: 4, delstate: -1, vector: [[0, 0], [1, 0], [1, 1], [0, 1]], mapOffsetFixed: true, isLegendWorld: false, integrity: true,
+            gameMode: ':ffa', mapSize: 14142, mapOffset: 7071, mapOffsetX: -(L + R) / 2, mapOffsetY: -(T + B) / 2,
+            mapMinX: L, mapMinY: T, mapMaxX: R, mapMaxY: B, mapMidX: (L + R) / 2, mapMidY: (T + B) / 2,
+            ghostCells: [], leaderboard: [{ nick: 'me', id: 'isPlayer' }, { nick: 'mate', id: 9 }], playerCells: [], play: false, _connectSeq: 1,
+            isInView: () => false, calculatebgpi: () => 0, _lmRefreshLbGhostData() { }, calculatePlayerMassAndPosition() { }, updateMultiboxUnitPositions() { }
+        };
+        ctx['legendmod'] = ctx['LM'] = ctx['ogario'] = lm;
+        const app = { top5: [], shortMassFormat: (m) => String(m) };
+        ctx['application'] = app;
+        const dr = { getMultiboxFrame: () => null, setScale() { } };
+        ctx['drawRender'] = dr;
+        vm.createContext(ctx);
+        vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
+            'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
+            .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
+            'Object.assign(drawRender, {' + rf.symbol('setView') + '});\n' +
+            'var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;\n' + mg.symbol('lmGhostObsAtRow'), ctx);
+        const L2 = lm, A = app;
+        const packets = () => {
+            L2._lmOp17({ cam: { x: raw[0], y: raw[1], scale: 0.3 } });
+            L2._lmOp69({ ghosts: [{ x: me[0], y: me[1], mass: 900, size: 300 }, { x: mate[0], y: mate[1], mass: 700, size: 260 }], byteLength: 29 });
+            /* the Team list's copies of the list (_lmRefreshPredictedGhosts), named as the board rows name them */
+            ctx['predictedGhostCells'] = L2.ghostCells.map((g, i) => Object.assign({}, g, { nick: i ? 'mate' : 'me' }));
+        };
+        const frames = () => { for (let i = 0; i < 400; i++) {
+            clock.t += 16.667;
+            dr['setView'](clock.t);
+        } };
+        if (flipFirst)
+            A._applyAbsoluteVnr(vnr);
+        packets();
+        /* turned after: the camera had settled on the unturned view; right after the flip, before a frame, it is
+         * on the same map spot in the turned frame (no glide across the map) */
+        if (!flipFirst) {
+            frames();
+            A._applyAbsoluteVnr(vnr);
+        }
+        const camNow = [Math.round(dr['camX']), Math.round(dr['camY'])];
+        frames();
+        const at = (p) => [lm.vector[vnr][0] ? R - (p[0] - L) : p[0], lm.vector[vnr][1] ? B - (p[1] - T) : p[1]];
+        const lbHtml = L2._lmBuildLbGhostData(null, null), lbSecs = (lbHtml.match(/hud-main-color[^>]*>\[([A-Z]\d)\]/g) || []).map((s) => s.slice(-3, -1));
+        /* the teammate as the relay places it (team frame = our drawn frame once aligned, centred: + mapOffsetX) */
+        const mAt = at(mate), mateRow = { nick: 'mate', x: mAt[0] + L2.mapOffsetX, y: mAt[1] + L2.mapOffsetY, lbgpi: 0 };
+        A.top5 = [mateRow];
+        const secOf = (html) => { const m = /\[([A-Z]\d)\]/.exec(html); return m ? m[1] : ''; };
+        const mateGhostSec = secOf(A._lmTop5SectorHtml(mateRow, false)), mateRelaySec = secOf(A._lmTop5SectorHtml(mateRow, true));
+        const meAt = at(me), want = at(raw);
+        return {
+            lbMe: lbSecs[0], lbMate: lbSecs[1], mmMe: A.calculateMapSector(L2.playerX, L2.playerY, true),
+            wantMe: A.calculateMapSector(meAt[0], meAt[1], true), mateDot: A.calculateMapSector(mateRow.x, mateRow.y), mateGhostSec, mateRelaySec,
+            cam: [Math.round(dr['camX']), Math.round(dr['camY'])], camNow, want: [Math.round(want[0]), Math.round(want[1])]
+        };
+    };
+    const bad = {};
+    const seen = new Set();
+    for (let vnr = 0; vnr < 4; vnr++) {
+        for (const flipFirst of [true, false]) {
+            const r = run(vnr, flipFirst, me);
+            seen.add(r.mmMe);
+            /* our row of the leaderboard, our minimap label and where we are drawn agree; the teammate's leaderboard
+             * sector, its Team list sector (ghost or relay) and its minimap dot agree; the camera is on our place */
+            const ok = r.lbMe === r.mmMe && r.mmMe === r.wantMe && r.lbMate === r.mateDot && r.mateGhostSec === r.mateDot && r.mateRelaySec === r.mateDot &&
+                r.cam[0] === r.want[0] && r.cam[1] === r.want[1] && (flipFirst || (r.camNow[0] === r.want[0] && r.camNow[1] === r.want[1]));
+            if (!ok)
+                bad['vnr' + vnr + (flipFirst ? 'first' : 'after')] = r;
+            /* the menu / spectate view on the server's map centre: the centre, whatever the orientation */
+            const c = run(vnr, flipFirst, mid);
+            if (!(c.cam[0] === Math.round(mid[0]) && c.cam[1] === Math.round(mid[1])))
+                bad['centre' + vnr + (flipFirst ? 'first' : 'after')] = c.cam;
+        }
+    }
+    /* each orientation puts us in another corner (A1, A5, E5, E1): the check sees the turn */
+    check('#235 owner report 2026-12-14: Rotate Map vnr 0-3 (turned before or after the packets): our leaderboard sector is our minimap sector, a teammate\'s leaderboard and Team list sectors (ghost or relay position) are the sector of its minimap dot, the camera stays on the server\'s view centre and the map centre stays the centre', Object.keys(bad).length === 0 && seen.size === 4, JSON.stringify({ bad, seen: Array.from(seen) }));
+})();
 /* #213 one team orientation (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmVnrFor, _lmOriState,
  * _lmOriCommit, _lmShownBgpi, sendTeamPing and readWavePing, the real code). Every client sees the same top player
  * (true quadrant tq) through its own raw mirror m (raw bgpi = tq mirrored by m). A pending client sends no quadrant;
