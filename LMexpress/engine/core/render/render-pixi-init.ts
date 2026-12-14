@@ -533,7 +533,7 @@
             mesh(P.grid); mesh(P.cells); mesh(P.cellsGlow); mesh(P.bands);
             if (P.jellyFill) pool(P.jellyFill);
             if (P.jellyBand) pool(P.jellyBand);
-            if (P.elFood) pool(P.elFood);
+            if (P.elFood) { pool(P.elFood); add(shaders, P.elFood.sh0); add(shaders, P.elFood.sh3); }
             if (P.mbRing) pool(P.mbRing);
             each(P.food, pool);
             /* (the translucent food runs: _lmPixiFoodRuns; box is one of P.parts) */

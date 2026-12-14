@@ -6728,7 +6728,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
-        _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
+        _lmPxOrdOn?: boolean; _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
     }
     const LM = { _lmMoveT: 1000, _lmCoordRev: 0, play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 1 };
     const ms: Record<string, unknown> = { graphics3d: false, cellContours: false, cellPhysicsMode: 'classic', jellyPhisycs: false, gifSkins: true };
@@ -6813,9 +6813,14 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     check('#222 stage 5 GLSL: viruses (w 2) light their body fully and their stroke a third; the jelly fill normal follows the membrane (w - 1 = 1 / s); food is lit above 2.5 device pixels',
         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
         /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
-        /vec3 lm3dRgb = v_rpx > 2\.5 \? lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\) : v_color\.rgb;/.test(F3.fs));
-    /* the roll */
-    const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+        /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
+        /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
+    /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
+    check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged',
+        /v_membraneRho = a_orient.w > 0.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
+        J3.fillFs.includes('lm3dToMaterial(v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
+        !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
+    /* the roll */    const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
     const mk = (id: number, size: number): L3Cell => ({ id: id, x: 0, y: 0, size: size });
     const ang = (c: L3Cell): number => 2 * Math.acos(Math.min(1, Math.abs(c._lm3d!.qw)));
     const q = (c: L3Cell): string => [c._lm3d!.qx, c._lm3d!.qy, c._lm3d!.qz, c._lm3d!.qw].join();
@@ -7239,6 +7244,25 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         j1 && Math.abs(dj[14]! - jr) < 1e-3 && Math.abs(dj[2]! - 75 * kj) < 1e-3 && Math.abs(dj[3]! - 15 * kj) < 1e-3 && nj._lm3d!.jf === nj._lm3d!.f - 1 &&
         !j2 && j3 && dj3[14] === 100 && pp1 && dp[14]! > 107 && dp[14]! <= 108 + 1e-6 &&
         !h1 && h2 && h3 && !h4 && !h5, JSON.stringify({ j1, r: dj[14], hw: dj[2], j2, j3, r3: dj3[14], pp1, rp: dp[14], h: [h1, h2, h3, h4, h5] }));
+    /* #252 (Agent 7): a name cannot disappear on the material's back, turn upside down, or be emitted late above
+     * another translucent cell: it falls through to the existing upright atlas route */
+    {
+        const rd = mk(252, 100);
+        R._lm3dRoll(rd);
+        const st = rd._lm3d!;
+        const setQ = (x: number, y: number, z: number, w: number): void => { st.qx = x; st.qy = y; st.qz = z; st.qw = w; st.s = false; st.np = false; };
+        const testNick = (): boolean => R._lm3dNick(ent(100, 20, true), rd, 2, 30, 0.4);
+        R._lm3dNickN = 0;
+        setQ(0, 0, 0, 1); const readable = testNick();
+        setQ(0, 1, 0, 0); const back = testNick();
+        setQ(0, 0, 1, 0); const upsideDown = testNick();
+        setQ(0, Math.SQRT1_2, 0, Math.SQRT1_2); const edge = testNick();
+        setQ(0, 0, 0, 1); R._lmPxOrdOn = true; const ordered = testNick(); R._lmPxOrdOn = false;
+        const displaced = R._lm3dNick(ent(100, 20, true), rd, 200, 30, 0.4);
+        check('#252 readable nickname admission: facing upright fits; back, upside down, grazing angle, ordered transparency and extreme offset keep the upright label',
+            readable && !back && !upsideDown && !edge && !ordered && !displaced && R._lm3dNickN === 1,
+            JSON.stringify({ readable, back, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN }));
+    }
     ms['graphics3d'] = false;
 }
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {

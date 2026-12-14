@@ -182,6 +182,80 @@
                     e && (t.strokeStyle = n, t.lineWidth = r, t.beginPath(), t.moveTo(i, s), t.lineTo(o, s), t.lineTo(o, a), t.lineTo(i, a), t.closePath(), t.stroke());
                 },
                 */
+        /* #252: use the existing linked 3D variants and context generation. This
+         * preflight does not create resources or change the saved setting. */
+        _lmArena3dReady(this: DrawRender2D): boolean {
+            if (!defaultmapsettings.graphics3d) return false;
+            const P = this._lmPixi as unknown as LmPixiCellState | null | undefined;
+            const S = P && P.lm3d, gen = this._lmGlGen || 0;
+            return !!(P && P.gl && !P.lost && P.state === 'ready' && S && !S.links && !S.fail &&
+                S.gen === gen && P.lm3dBad !== gen && this._lmPixiActive() && !this._lmRawGlLost(P.gl));
+        },
+        /* World-space width with a screen-space ceiling and a distant LOD.
+         * Never expand the gameplay boundary or allocate geometry per cell. */
+        _lmArena3dDepth(this: DrawRender2D, width: number, span: number): number {
+            const scale = this.scale;
+            if (!(Number.isFinite(scale) && scale > 0 && Number.isFinite(width) && width > 0 &&
+                Number.isFinite(span) && span > 0)) return 0;
+            const depth = Math.min(140, Math.max(12, width * 1.8), 18 / scale, span * 0.06);
+            return depth * scale >= 1.25 ? depth : 0;
+        },
+        /* The two bands form a bevel and a darker side face. The four mitered
+         * quads of each band are disjoint, including their corners. They occupy
+         * ONLY the exterior of the authoritative rectangle/circle. The original
+         * border is still drawn afterwards at its original coordinates. */
+        _lmArena3dBorder(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void {
+            if (!ctx || !this._lmArena3dReady() || !(Number.isFinite(l) && Number.isFinite(t) &&
+                Number.isFinite(r) && Number.isFinite(b) && r > l && b > t)) return;
+            const span = Math.min(r - l, b - t);
+            const depth = this._lmArena3dDepth(width, span);
+            const lip = width / 2 + Math.max(width, 3 / this.scale) / 2;
+            if (!depth || !Number.isFinite(lip) || lip > span * 0.1 || typeof color !== 'string' || !color) return;
+            if (round && Math.abs((r - l) - (b - t)) > 1e-6 * Math.max(r - l, b - t)) return;
+            if (this._lmPixiFeature?.(ctx, c => this._lmArena3dBorder(c, l, t, r, b, color, width, round))) return;
+            ctx.save();
+            try {
+                const alpha = ctx.globalAlpha;
+                ctx.shadowBlur = 0;
+                ctx.fillStyle = color;
+                ctx.strokeStyle = color;
+                for (let band = 0; band < 2; band++) {
+                    const inner = lip + (band ? depth * 0.55 : 0);
+                    const outer = lip + (band ? depth : depth * 0.55);
+                    if (round) {
+                        const cx = l + (r - l) / 2, cy = t + (b - t) / 2;
+                        const rr = (r - l) / 2 + (inner + outer) / 2;
+                        ctx.lineWidth = outer - inner;
+                        // Full annulus: no radial caps or fake edges in the arena.
+                        ctx.globalAlpha = alpha * (band ? 0.18 : 0.36);
+                        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
+                        continue;
+                    }
+                    for (let side = 0; side < 4; side++) {
+                        // CPU face cue uses Agent 5's light (-.3815,-.5220,-.7629),
+                        // and the nominal bevel/side normal (30/70 degrees from upward).
+                        const sideLight = side === 0 ? 0.5220 : side === 1 ? -0.3815 : side === 2 ? -0.5220 : 0.3815;
+                        const diffuse = Math.max(0, 0.7629 * (band ? 0.342 : 0.866) + sideLight * (band ? 0.940 : 0.500));
+                        ctx.globalAlpha = alpha * (band ? 0.10 + 0.18 * diffuse : 0.24 + 0.26 * diffuse);
+                        ctx.beginPath();
+                        if (side === 0) {
+                            ctx.moveTo(l - inner, t - inner); ctx.lineTo(r + inner, t - inner);
+                            ctx.lineTo(r + outer, t - outer); ctx.lineTo(l - outer, t - outer);
+                        } else if (side === 1) {
+                            ctx.moveTo(r + inner, t - inner); ctx.lineTo(r + inner, b + inner);
+                            ctx.lineTo(r + outer, b + outer); ctx.lineTo(r + outer, t - outer);
+                        } else if (side === 2) {
+                            ctx.moveTo(r + inner, b + inner); ctx.lineTo(l - inner, b + inner);
+                            ctx.lineTo(l - outer, b + outer); ctx.lineTo(r + outer, b + outer);
+                        } else {
+                            ctx.moveTo(l - inner, b + inner); ctx.lineTo(l - inner, t - inner);
+                            ctx.lineTo(l - outer, t - outer); ctx.lineTo(l - outer, b + outer);
+                        }
+                        ctx.closePath(); ctx.fill();
+                    }
+                }
+            } finally { ctx.restore(); }
+        },
         /* TH-R01: the Theme slider (0..40) turns the border glow off with 0 (the plain border is
          * drawn); only a missing or invalid value takes the old fallback 15 (Canvas2D, its PixiJS
          * preflight). */

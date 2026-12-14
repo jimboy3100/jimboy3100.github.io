@@ -901,7 +901,8 @@ interface LmPixiWorldState extends LmPixiState {
     ringSegs: LmPixiWorldRingBatch[]; ringN: number; ringPx: number; rings: boolean;
     land: boolean; landProg: LmPixiWorldProgram; landU: LmPixiWorldUniformGroup<LmPixiWorldView>;
     landSegs: LmPixiWorldLandBatch[][]; landN: number[]; landTo: number;
-    elFood: LmPixiWorldBatch; elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
+    elFood: LmPixiWorldBatch & { sh0?: LmPixiWorldShader; sh3?: LmPixiWorldShader; sh3FailedGen?: number };
+    elFoodU: LmPixiWorldUniformGroup<LmPixiWorldFoodUniforms>;
 }
 /* Text geometry shares the existing instance arena and world-resource
  * interfaces. Only the members consumed by the text pass are modeled. */
@@ -1383,7 +1384,9 @@ interface LmPixiInitState extends LmPixiState {
     ghostMask?: LmPixiGhostOwned | null;
     slots?: LmPixiRasterSlot[] | null;
     grid?: LmPixiOwnedMesh | null; cells?: LmPixiOwnedMesh | null; cellsGlow?: LmPixiOwnedMesh | null; bands?: LmPixiOwnedMesh | null;
-    jellyFill?: LmPixiOwnedPool | null; jellyBand?: LmPixiOwnedPool | null; elFood?: LmPixiOwnedPool | null; mbRing?: LmPixiOwnedPool | null;
+    jellyFill?: LmPixiOwnedPool | null; jellyBand?: LmPixiOwnedPool | null;
+    elFood?: (LmPixiOwnedPool & { sh0?: LmPixiDestroyable; sh3?: LmPixiDestroyable }) | null;
+    mbRing?: LmPixiOwnedPool | null;
     ringSegs?: LmPixiOwnedPool[] | null; landSegs?: LmPixiOwnedPool[][] | null;
     ordSegs?: { body: LmPixiOwnedRun; glow: LmPixiOwnedRun }[] | null;
     ordJSegs?: { fill: LmPixiOwnedRun; band: LmPixiOwnedRun }[] | null;
@@ -1710,7 +1713,7 @@ interface DrawRender {
     /* _elMapTriangleData with room for additionalFloats more after _elMapTriangleWrite */
     _ensureLegendWorldMapTriangleCapacity(additionalFloats: number): Float32Array;
     _writeLegendWorldMapVertex(x: number, y: number, rgba: ArrayLike<number>): void;
-    _writeLegendWorldMapSegment(x1: number, y1: number, x2: number, y2: number, lineWidth: number, rgba: ArrayLike<number>): void;
+    _writeLegendWorldMapSegment(x1: number, y1: number, x2: number, y2: number, lineWidth: number, rgba: ArrayLike<number>, relief?: 'rim' | 'debris'): void;
     /* [r, g, b, a] in 0..1 of an rgb()/rgba()/#hex colour (fallback, else white) */
     _legendWorldMapParseRGBA(value: unknown, fallback: unknown, alphaMultiplier?: number): number[];
     _flushLegendWorldMapTriangleBatch(): boolean;
@@ -1743,6 +1746,7 @@ interface DrawRender {
     _elMapFoodColorCache: Map<string, number[]>;
     _elMapFoodData: Float32Array;
     _elMapScratchColor: number[];
+    _elMapReliefRGBA?: number[];
     _elMapTriangleData: Float32Array;
     _elMapTriangleWrite: number;
     _lmFoodRgbMap: Map<unknown, number[] | null>;
@@ -2800,6 +2804,10 @@ interface DrawRender {
     resetCommander(): void;
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
     _lmBorderGlowBlur(): number;
+    _lmArena3dReady(): boolean;
+    _lmArena3dDepth(width: number, span: number): number;
+    _lmArena3dBorder(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void;
+    _lmArena3dDanger(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void;
     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
     calMinMax(): void;

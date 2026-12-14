@@ -402,7 +402,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
-    graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer'] },
+    graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food'] },
     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },

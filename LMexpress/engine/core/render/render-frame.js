@@ -1126,6 +1126,16 @@
                 var _bMaxY = LM.mapMaxY +
                     tempborderwidthradius;
                 var _bBorderColor = _lmBorderColorNow();
+                /* #252: exterior slab, on the same under-cell map pass, before the
+                 * authoritative border. Deformed EL geometry belongs to its material pass. */
+                if (this._lmArena3dReady() && LM.mapOffsetFixed &&
+                    !(LM.isLegendWorld && this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible())) {
+                    var _bDepthDraw = (bc) => this._lmArena3dBorder(bc, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, _bBorderColor, defaultSettings.bordersWidth || 20, !!LM.isLegendWorld);
+                    if (_pxU)
+                        _bDepthDraw(_pxU);
+                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDepthDraw)))
+                        _bDepthDraw(this.ctx);
+                }
                 var _bBorderCtx = defaultmapsettings.borderGlow
                     ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
                     : (this._lmPixi && this._lmPixiCtxFor(1));

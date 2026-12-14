@@ -366,12 +366,31 @@
             r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
             if (!(r > 0))
                 return false;
+            // #252: the ordered pass must composite this label with its own body, before later
+            // translucent bodies. Its late 3D nickname batch cannot preserve that ordering.
+            if (this._lmPxOrdOn) {
+                st.np = false;
+                return false;
+            }
             var sl = e.slot, a = sl ? e.atlas : null;
             var code = sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
             if (!sl || typeof code !== 'number')
                 return false;
-            var hh = worldH * 0.5, hw = hh * e.w / e.h, k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh);
-            if (!(k >= (st.np ? 0.5 : 0.56))) {
+            var hh = worldH * 0.5, hw = hh * e.w / e.h;
+            var extentY = hh + Math.abs(offY), extent = Math.sqrt(hw * hw + extentY * extentY);
+            var k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh, 0.94 * r / extent);
+            // The shader samples only the material's front hemisphere. Require the whole rectangle
+            // to face the viewer with margin, and its horizontal/vertical axes to remain legible.
+            // Use the packed quaternion convention (w >= 0), exactly as the shader reconstructs it.
+            var qx = st.s ? 0 : st.qx, qy = st.s ? 0 : st.qy, qz = st.s ? 0 : st.qz;
+            var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
+            var xx = 1 - 2 * (qy * qy + qz * qz), yy = 1 - 2 * (qx * qx + qz * qz);
+            var zz = 1 - 2 * (qx * qx + qy * qy);
+            var ax = 2 * (qx * qz - qw * qy), ay = 2 * (qy * qz + qw * qx);
+            var u = hw * k / r, v = extentY * k / r;
+            var front = zz * Math.sqrt(Math.max(0, 1 - u * u - v * v)) - Math.abs(ax) * u - Math.abs(ay) * v;
+            var axis = st.np ? 0.65 : 0.75;
+            if (!(k >= (st.np ? 0.5 : 0.56) && xx >= axis && yy >= axis && front >= (st.np ? 0.15 : 0.25))) {
                 st.np = false;
                 return false;
             }
@@ -396,9 +415,9 @@
             d[o + 8] = e.w;
             d[o + 9] = e.h;
             d[o + 10] = e.premul ? -1 - code : code;
-            d[o + 11] = st.s ? 0 : st.qx;
-            d[o + 12] = st.s ? 0 : st.qy;
-            d[o + 13] = st.s ? 0 : st.qz;
+            d[o + 11] = qx;
+            d[o + 12] = qy;
+            d[o + 13] = qz;
             d[o + 14] = r;
             this._lm3dNickN = n + 1;
             return true;
@@ -478,8 +497,8 @@
                     this._lmTextPassCells(cellsArray);
                     this._lmTextFlush();
                 }
-                /* #222: the nicks printed on their balls, after the pass's labels and bodies (in the
-                 * ordered mode too: depth tested against the bodies in front of them) */
+                /* #252: only opaque/batched frames admit printed nicks. Ordered names stay upright
+                 * in the existing per-cell text runs so later translucent bodies composite over them. */
                 if (this._lm3dNickN)
                     this._lm3dNickFlush(P);
             }

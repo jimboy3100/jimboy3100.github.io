@@ -122,7 +122,7 @@
         /* sphere (#222 Legend 3D): the fill variant of the 3D Graphics setting, composed from the same
          * source as _lmGlslCell(true): an orientation per vertex (a_orient, the same for every vertex
          * of a body: x, y, z of the turn, w 1 for a lit ball, 0 for a virus, ejected mass without a
-         * ball, a contour ring), the skin sampled from the turned ball within the body's texture
+         * ball, a contour ring), the skin sampled from the turned fan's membrane within the body's texture
          * radius and the composed fill lit (_lmGlsl3d). The bands keep their programs. Without it
          * the sources are the classic ones, unchanged. */
         _lmGlslJelly(sphere?: boolean) {
@@ -138,7 +138,8 @@
                 in float a_z;${add(`
                 in vec4 a_orient;
                 flat out vec4 v_orient;
-                out float v_shape;`)}
+                out float v_shape;
+                out float v_membraneRho;`)}
                 uniform vec2 u_viewCenter;
                 uniform vec2 u_viewScale;
                 out vec2 v_uv;
@@ -165,7 +166,11 @@
                     v_skinAlpha =
                         a_skinAlpha;${add(`
                     v_orient = a_orient;
-                    v_shape = a_orient.w;`)}
+                    v_shape = a_orient.w;
+                    // #252: the existing fan has one centre UV and a perimeter. Its interpolated radial
+                    // fraction reaches 1 on every outline edge, not merely on the outline vertices.
+                    vec2 local = a_uv * 2.0 - 1.0;
+                    v_membraneRho = a_orient.w > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0;`)}
                 }`,
                 fillFs: `#version 300 es
                 precision highp float;
@@ -178,7 +183,8 @@
                 uniform sampler2DArray u_skinArray2;
                 out vec4 fragColor;${add(`
                 flat in vec4 v_orient;
-                in float v_shape;` + this._lmGlsl3d())}
+                in float v_shape;
+                in float v_membraneRho;` + this._lmGlsl3d())}
                 void main() {
                     /* the skin's texture coordinate gradients, taken in uniform control flow
                      * (before the branches and the discard): the skin layers have mip levels
@@ -189,10 +195,27 @@
                      * The normal follows the membrane: w - 1 is 1 / (a vertex's distance from the centre
                      * in skin radii), so every outline vertex lies on the ball's rim (_lm3dJellyPut) */
                     vec3 lm3dN = lm3dNormal((v_uv * 2.0 - 1.0) * max(v_shape - 1.0, 0.0));
+                    bool lm3dOn = v_orient.w > 0.5;
+                    vec2 lm3dLocal = v_uv * 2.0 - 1.0;
+                    float lm3dLocalLen = length(lm3dLocal);
+                    float lm3dRho = clamp(v_membraneRho, 0.0, 1.0);
+                    // The fan's radial fraction is monotonic even across a deep dent. Keep the
+                    // material angle anchored to its UVs (including Liquid's interior displacement).
+                    // The old radial estimate is the degenerate-centre fallback.
+                    if (lm3dOn && lm3dLocalLen > 0.000001)
+                        lm3dN = lm3dNormal(lm3dLocal * (lm3dRho / lm3dLocalLen));
+                    // Smooth radial slope approximation: a compressed section is steeper and a
+                    // stretched section flatter. The radius ratio is continuous across fan edges,
+                    // unlike a per-triangle derivative, which produces visible radial facets.
+                    // Keep the material normal untouched; bound the slope at extreme dents.
+                    vec3 lm3dLightN = lm3dN;
+                    if (lm3dOn && lm3dLocalLen > 0.000001) {
+                        float slope = clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5);
+                        lm3dLightN = normalize(vec3(lm3dN.xy * slope, lm3dN.z));
+                    }
                     vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
                     vec2 lm3dGx = dFdx(lm3dUv);
-                    vec2 lm3dGy = dFdy(lm3dUv);
-                    bool lm3dOn = v_orient.w > 0.5;`)}
+                    vec2 lm3dGy = dFdy(lm3dUv);`)}
                     float bodyA =
                         clamp(
                             v_color.a,
@@ -275,7 +298,7 @@
                                 outA;
                         }
                     }
-${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
+${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dLightN);
 `)}                    /*
                      * Do not allow completely transparent geometry to poison
                      * the depth buffer.

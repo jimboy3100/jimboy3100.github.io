@@ -2397,7 +2397,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const run = (src: string, set: Partial<SettingsMap>): Array<[string, string?]> => {
         Object.assign(dmsDep, D, set);
         const calls: Array<[string, string?]> = [];
-        const r = { ctx: {}, scale: 1, drawMapBorders(...args: unknown[]) { calls.push(['border', args[6] as string]); }, drawOppRings() { calls.push(['rings']); }, drawBOppRings() { calls.push(['bubbles']); } };
+        /* (#252: the 3D arena bevel before the border; 3D Graphics off here) */
+        const r = { ctx: {}, scale: 1, _lmArena3dReady() { return false; }, drawMapBorders(...args: unknown[]) { calls.push(['border', args[6] as string]); }, drawOppRings() { calls.push(['rings']); }, drawBOppRings() { calls.push(['bubbles']); } };
         (vm.runInContext('(function (LM, _elMapMaterialHandled) {' + src + '})', ctx) as (lm: unknown, el: boolean) => void).call(r, { mapMinX: 0, mapMinY: 0, mapMaxX: 100, mapMaxY: 100 }, false);
         return calls;
     };

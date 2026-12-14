@@ -57,11 +57,46 @@
             cv._lmDrawn = (cv._lmDrawn || 0) + 1;
             cv._failed = false;
         },
+        /* Low-profile danger-zone relief, not a raised collision wall. Both
+         * annuli are wholly in the existing danger area. A partially clipped
+         * circle keeps the existing exact danger fill rather than adding an
+         * expensive clipping/raster pass or drawing outside the map. */
+        _lmArena3dDanger(ctx, x, y, radius, l, t, r, b, color) {
+            if (!ctx || !this._lmArena3dReady() || !(Number.isFinite(x) && Number.isFinite(y) &&
+                Number.isFinite(radius) && radius > 0 && Number.isFinite(l) && Number.isFinite(t) &&
+                Number.isFinite(r) && Number.isFinite(b) && r > l && b > t) || typeof color !== 'string' || !color)
+                return;
+            const depth = this._lmArena3dDepth(20, radius * 2);
+            if (!depth || x - radius - depth < l || y - radius - depth < t ||
+                x + radius + depth > r || y + radius + depth > b)
+                return;
+            ctx.save();
+            try {
+                const alpha = ctx.globalAlpha;
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = depth / 2;
+                ctx.globalAlpha = alpha * 0.32;
+                ctx.beginPath();
+                ctx.arc(x, y, radius + depth / 4, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.globalAlpha = alpha * 0.14;
+                ctx.beginPath();
+                ctx.arc(x, y, radius + depth * 0.75, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            finally {
+                ctx.restore();
+            }
+        },
         drawBattleArea(ctx) {
             if (LM.battleRoyale.state) {
                 if (this._lmPixiFeature?.(ctx, (c) => this.drawBattleArea(c)))
                     return;
                 this.drawDangerArea(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius, LM.mapMinX, LM.mapMinY, LM.mapMaxX - LM.mapMinX, LM.mapMaxY - LM.mapMinY, defaultSettings.dangerAreaColor, 0.25);
+                if (LM.battleRoyale.radius !== LM.battleRoyale.maxRadius && LM.mapOffsetFixed) {
+                    this._lmArena3dDanger(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.dangerAreaColor);
+                }
                 this.drawSafeArea(ctx, LM.battleRoyale.targetX, LM.battleRoyale.targetY, LM.battleRoyale.targetRadius, 40, defaultSettings.safeAreaColor);
             }
         },

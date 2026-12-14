@@ -355,6 +355,24 @@
                 E.buf.update(used * 4);
             }
             E.geom.instanceCount = n;
+            /* #252: same linked food program, buffer and mesh, with the EL edge coverage preserved.
+             * The negative scale carries the radius in device pixels without the normal-food edge branch. */
+            var f3 = this._lm3dFoodProg(P), gen = this._lmGlGen || 0;
+            if (f3 && !E.sh3 && E.sh3FailedGen !== gen) {
+                if (!E.sh0)
+                    E.sh0 = E.mesh.shader;
+                try {
+                    E.sh3 = new window.PIXI.Shader({ glProgram: f3, resources: { lmElFood: P.elFoodU } });
+                }
+                catch (e) {
+                    E.sh3FailedGen = gen;
+                }
+            }
+            var use3 = !!(f3 && E.sh3);
+            if (E.sh0)
+                E.mesh.shader = use3 ? E.sh3 : E.sh0;
+            var px = (this.scale || 1) * (P.canvas.width / this.canvasWidth);
+            P.elFoodU.uniforms.u_px = use3 && px > 0 && Number.isFinite(px) ? -px : 0;
             this._lmPixiViewU(P.elFoodU);
             E.mesh.visible = true;
             return true;

@@ -8,9 +8,9 @@
         /* GLSL of the instanced food program: the PixiJS food meshes (render-pixi-world.js,
          * render-2d-pixi-ctx.js). sphere (#222 Legend 3D): the variant of the 3D Graphics setting, the
          * same source with a pellet lit as a small ball under the bodies' light (_lmGlsl3d; no turn:
-         * food stands still) once it is more than 2.5 device pixels across its radius; a smaller one
-         * (far zoom) and Expanding Land's (u_px 0) stay flat. Without it the source is the classic
-         * one, unchanged */
+         * food stands still). Radii at most 2.5 device pixels stay flat, 2.5..5 ease into full sphere
+         * lighting (no LOD pop). Expanding Land gives the same device-pixel scale with a negative
+         * u_px: its original deformed-food coverage/pad remain unchanged. Classic source unchanged. */
         _lmGlslFood(sphere?: boolean) {
             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
             return {
@@ -109,7 +109,12 @@
                         ) {
                             discard;
                         }
-${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rgb, lm3dNormal(v_unitPosition)) : v_color.rgb;
+${add(`                        vec3 lm3dRgb = v_color.rgb;
+                        float lm3dRadiusPx = abs(v_rpx);
+                        if (lm3dRadiusPx > 2.5) {
+                            float detail = smoothstep(2.5, 5.0, lm3dRadiusPx);
+                            lm3dRgb = mix(v_color.rgb, lm3dShade(v_color.rgb, lm3dNormal(v_unitPosition)), detail);
+                        }
 `)}                        fragColor =
                             vec4(
                                 ${S ? 'lm3dRgb' : 'v_color.rgb'},
@@ -268,7 +273,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
             x2,
             y2,
             lineWidth,
-            rgba
+            rgba,
+            relief?: 'rim' | 'debris'
         ) {
             var dx =
                 x2 -
@@ -338,6 +344,50 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
             var dy2 =
                 y2 -
                 ny;
+            /* #252: relief stays inside this segment's original envelope. Grid, sector and glow
+             * callers omit it. Tiny segments retain two triangles. No extra geometry per food. */
+            if (relief && width * this.scale >= 3 && length * this.scale >= 1.5) {
+                var shadeRGBA = this._elMapReliefRGBA || (this._elMapReliefRGBA = [0, 0, 0, 0]);
+                shadeRGBA[3] = rgba[3];
+                /* Matte diffuse mirror of the shared overhead light (lm3dShade, Agent 5).
+                 * No terrain specular or white rim. Keep this direction in sync with shared GLSL. */
+                var across = (-0.3815 * nx - 0.5220 * ny) / half;
+                var along = (-0.3815 * dx - 0.5220 * dy) / length;
+                var mx = (x1 + x2) * 0.5, my = (y1 + y2) * 0.5;
+                var facets = relief === 'rim' ? 3 : 4;
+                for (var face = 0; face < facets; face++) {
+                    var facing = relief === 'rim' ? (face === 1 ? 1 : 0.6) : Math.SQRT1_2;
+                    var nl = 0.7629 * facing;
+                    if (relief === 'rim') nl += (face === 0 ? -0.8 : face === 2 ? 0.8 : 0) * across;
+                    else nl += 0.5 * ((face === 0 || face === 3 ? -along : along) + (face < 2 ? across : -across));
+                    var light = Math.sqrt(Math.min(1, 0.30 + 0.16 * facing + 0.62 * Math.max(0, Math.min(1, (nl + 0.3) / 1.3))));
+                    shadeRGBA[0] = rgba[0] * light; shadeRGBA[1] = rgba[1] * light; shadeRGBA[2] = rgba[2] * light;
+                    if (relief === 'rim') {
+                        /* Two side bevels and a raised top, same width and endpoints. */
+                        var lo = face === 0 ? -1 : face === 1 ? -0.5 : 0.5;
+                        var hi = face === 0 ? -0.5 : face === 1 ? 0.5 : 1;
+                        var hx = nx * hi, hy = ny * hi, lx = nx * lo, ly = ny * lo;
+                        this._writeLegendWorldMapVertex(x1 + hx, y1 + hy, shadeRGBA);
+                        this._writeLegendWorldMapVertex(x1 + lx, y1 + ly, shadeRGBA);
+                        this._writeLegendWorldMapVertex(x2 + hx, y2 + hy, shadeRGBA);
+                        this._writeLegendWorldMapVertex(x2 + hx, y2 + hy, shadeRGBA);
+                        this._writeLegendWorldMapVertex(x1 + lx, y1 + ly, shadeRGBA);
+                        this._writeLegendWorldMapVertex(x2 + lx, y2 + ly, shadeRGBA);
+                    } else {
+                        /* Four faces of a tapered moving shard, inside the old streak. Centre,
+                         * tail, head, fade and velocity still belong to the deformation simulation. */
+                        var next = (face + 1) & 3;
+                        var fx = face === 0 ? x1 : face === 1 ? mx + nx : face === 2 ? x2 : mx - nx;
+                        var fy = face === 0 ? y1 : face === 1 ? my + ny : face === 2 ? y2 : my - ny;
+                        var tx = next === 0 ? x1 : next === 1 ? mx + nx : next === 2 ? x2 : mx - nx;
+                        var ty = next === 0 ? y1 : next === 1 ? my + ny : next === 2 ? y2 : my - ny;
+                        this._writeLegendWorldMapVertex(mx, my, shadeRGBA);
+                        this._writeLegendWorldMapVertex(tx, ty, shadeRGBA);
+                        this._writeLegendWorldMapVertex(fx, fy, shadeRGBA);
+                    }
+                }
+                return;
+            }
             /*
              * Triangle 1.
              */
@@ -680,6 +730,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                 0;
             var self =
                 this;
+            /* Use only the admitted shared 3D generation, not merely the requested setting. */
+            var rim3d = !!(this._lmPixi && this._lm3dFoodProg(this._lmPixi as unknown as LmPixiWorldState));
             /*
              * Draw a logically straight world-space line as a CURVED
              * polyline after passing every sample through the deformation
@@ -709,7 +761,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                 rgba: number[],
                 lineWidth: number,
                 sampleCount: number,
-                materialKind?: string
+                materialKind?: string,
+                relief?: 'rim'
             ) {
                 sampleCount =
                     Math.max(
@@ -807,7 +860,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                             pointB.x,
                             pointB.y,
                             lineWidth,
-                            segmentRGBA
+                            segmentRGBA,
+                            rim3d ? relief : undefined
                         );
                     }
                     previousRawX =
@@ -1666,7 +1720,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                         borderRGBA,
                         borderWidth,
                         2,
-                        'border'
+                        'border',
+                        'rim'
                     );
                 }
             }
@@ -2579,6 +2634,7 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                     this.scale
                 ) ||
                 1;
+            var debris3d = !!(this._lmPixi && this._lm3dFoodProg(this._lmPixi as unknown as LmPixiWorldState));
             for (
                 var particleIndex = 0;
                 particleIndex <
@@ -2694,7 +2750,8 @@ ${add(`                        vec3 lm3dRgb = v_rpx > 2.5 ? lm3dShade(v_color.rg
                     head.x,
                     head.y,
                     streakWidth,
-                    rgba
+                    rgba,
+                    debris3d ? 'debris' : undefined
                 );
             }
             return this
