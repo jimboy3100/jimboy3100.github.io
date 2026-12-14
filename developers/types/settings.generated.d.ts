@@ -225,6 +225,7 @@ interface LmSettingsValues {
     notificationCentre: boolean; /* owner notifications (modules/notifications) */
     x16Sound: boolean; /* owner sounds */
     non16Sound: boolean; /* owner sounds */
+    ovhTeam: boolean; /* owner ovh (modules/ovh) */
     volMaster: number; /* owner sounds, range [0,1,0.01] */
     volChat: number; /* owner sounds, range [0,1,0.01] */
     volCommands: number; /* owner sounds, range [0,1,0.01] */

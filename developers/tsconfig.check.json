@@ -236,6 +236,8 @@
     "../LMexpress/modules/admin/admin.ts",
     "../LMexpress/modules/admin/ban-system.ts",
     "../LMexpress/modules/agartool.ts",
+    "../LMexpress/modules/ovh.ts",
+    "../LMexpress/modules/team-frames.ts",
     "../LMexpress/modules/analytics.ts",
     "../LMexpress/modules/auth/auth.ts",
     "../LMexpress/modules/boot/boot-state.ts",

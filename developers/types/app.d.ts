@@ -514,6 +514,8 @@ interface LmTeamMateExtra {
     _lmOriB?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
+    /* an Agarbot.ovh player (modules/ovh.js), not a relay teammate */
+    _lmOvh?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
     _lmColorSent?: boolean;
     /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the

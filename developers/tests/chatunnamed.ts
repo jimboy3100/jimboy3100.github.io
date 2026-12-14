@@ -6059,6 +6059,163 @@ function miniScriptsChecks(): void {
         JSON.stringify(got) === JSON.stringify(['', '', '', '', ']', 'A']), JSON.stringify(got));
 }
 
+
+/* Team frames (LMexpress/modules/team-frames.js, the real file): an AgarTool or Agarbot.ovh player's
+ * connection can be mirrored against ours; its frame is found from the cells with its name in view, from
+ * its leaderboard ghost and (Agarbot.ovh) from its own ghost list, and it is then shown where it is. */
+type TfVoter = { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number };
+type TfApi = {
+    calibrate(list: Iterable<TfVoter>, now: number): boolean; alignByReference(p: TfVoter, ref: unknown): boolean;
+    updateFrame(net: string, list: Iterable<TfVoter>, now: number): void; toLocal(p: TfVoter, x: number, y: number, out: number[]): number[];
+    fromLocal(net: string, x: number, y: number, out: number[]): number[]; verified(p: TfVoter): boolean;
+    reference(x: number, y: number, last: number): { x: number; y: number; stamp?: number; reference?: number[][] } | null; reset(net?: string): void;
+};
+function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unknown>; tf: TfApi } {
+    const ctx: Record<string, unknown> = {
+        Object, Math, JSON, Date, Number, String, Array, Map, Set, console,
+        legendmod: lm, ogario: lm, application: { lmTeamScale: () => 1 },
+        lmMyPosition: () => ({ x: -5000, y: -5000, mass: 300 })
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'team-frames.js'), 'utf8'), ctx);
+    return { ctx, tf: ctx['LMTeamFrames'] as TfApi };
+}
+{
+    const cell = (nick: string, x: number, y: number, size: number) => ({ nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false });
+    const lm: Record<string, unknown> = { vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: [] };
+    const { tf } = teamFramesCtx(lm);
+    const out = [0, 0];
+    /* Bob is at (3000, 2000) of our raw frame; his connection is mirrored on x, so he sends (-3000, 2000) */
+    lm['cells'] = [cell('Bob', 3000, 2000, 200)];
+    const bob: TfVoter = { nick: 'Bob', x: -3000, y: 2000, mass: 400, alive: true, hasPos: true };
+    const before = tf.toLocal(bob, bob.x, bob.y, out).join();
+    tf.calibrate([bob], 1000); tf.calibrate([bob], 1100); /* within 300 ms: not counted */
+    const once = tf.verified(bob);
+    tf.calibrate([bob], 1400);
+    const after = tf.toLocal(bob, bob.x, bob.y, out).join();
+    check('team frames: a player mirrored on x is shown as sent until 2 votes, then where its cells are (name and mass in view)',
+        before === '-3000,2000' && !once && tf.verified(bob) && bob.vx === -2 && bob.vy === 2 && after === '3000,2000', JSON.stringify({ before, once, after, bob }));
+    /* our own world mirrored on x by the team orientation (vnr 1): the cell is at -3000 here, and so is Bob */
+    lm['vnr'] = 1;
+    check('team frames: with our map mirrored (Rotate Map / team orientation) the player stays on its cell', tf.toLocal(bob, bob.x, bob.y, out).join() === '-3000,2000', out.join());
+    lm['vnr'] = 0;
+    /* Ann is out of view; her leaderboard ghost (raw 2000, -3000, mass 1000) shows her y mirrored */
+    lm['cells'] = [];
+    lm['ghostCells'] = [{ x: 2000, y: -3000, rawX: 2000, rawY: -3000, mass: 1000 }, { x: 0, y: 0, rawX: 0, rawY: 0, mass: 3000 }];
+    lm['ghostCellsTime'] = Date.now();
+    const ann: TfVoter = { nick: 'Ann', x: 2000, y: 3000, mass: 1000, alive: true, hasPos: true };
+    tf.calibrate([ann], 5000); tf.calibrate([ann], 5400);
+    check('team frames: the one leaderboard ghost of the player\'s mass votes too (y mirrored)', tf.verified(ann) && ann.vx === 2 && ann.vy === -2 && tf.toLocal(ann, ann.x, ann.y, out).join() === '2000,-3000', JSON.stringify(ann));
+    /* AgarTool gets our place in the frame of its biggest lined-up player (Ann: y mirrored); with none, as before */
+    const unknownOnly: TfVoter = { nick: 'X', x: 1, y: 1, mass: 50, alive: true, hasPos: true };
+    tf.updateFrame('at', [unknownOnly], 6000);
+    const plain = tf.fromLocal('at', 100, 200, out).join();
+    tf.updateFrame('at', [unknownOnly, ann], 6000);
+    const turned = tf.fromLocal('at', 100, 200, out).join();
+    bob.mass = 5000; bob.alive = true;
+    tf.updateFrame('at', [ann, bob], 7000);
+    const waits = tf.fromLocal('at', 100, 200, out).join();
+    tf.updateFrame('at', [ann, bob], 12000);
+    const moved = tf.fromLocal('at', 100, 200, out).join();
+    check('team frames: AgarTool gets our place as before with no lined-up player, else in its biggest one\'s frame (a change waits 1-4 s)',
+        plain === '100,200' && turned === '100,-200' && waits === '100,-200' && moved === '-100,200', [plain, turned, waits, moved].join(' | '));
+    /* Agarbot.ovh: the sender's own ghost list mirrored on both axes decides at once */
+    const ghosts: Array<Record<string, number>> = [];
+    const spots = [[1000, 2000, 500], [-3000, 1500, 800], [2500, -2500, 1200], [-1000, -4000, 2000]];
+    for (const [x, y, m] of spots) ghosts.push({ x: x!, y: y!, rawX: x!, rawY: y!, mass: m! });
+    lm['ghostCells'] = ghosts; lm['ghostCellsTime'] = Date.now();
+    const ref = spots.map(([x, y, m]) => [-x! / 14142, -y! / 14142, m!]);
+    const ovh: TfVoter = { nick: 'O', x: 0, y: 0, mass: 100, alive: true, hasPos: true };
+    const decided = tf.alignByReference(ovh, ref);
+    const noise = tf.alignByReference({ nick: 'N', x: 0, y: 0, mass: 1, alive: true, hasPos: true }, [[0.9, 0.9, 7], [0.8, -0.8, 9]]);
+    const mine = tf.reference(707.1, -1414.2, -1);
+    check('team frames: an Agarbot.ovh ghost list mirrored on both axes lines the player up at once; too little evidence changes nothing; our own list goes out over the border size',
+        decided && ovh.vx === -5 && ovh.vy === -5 && !noise && !!mine && mine.x === 0.05 && mine.y === -0.1 && !!mine.reference && mine.reference.length === 4 && mine.reference[0]![2] === 2000 && tf.reference(0, 0, mine.stamp || 0)!.reference === undefined,
+        JSON.stringify({ ovh, mine }));
+}
+
+/* Agarbot.ovh team (LMexpress/modules/ovh.js, the real file with team-frames.js on a fake socket and timers):
+ * the room is the game server's address, our place goes out, its players become teammates (not one a relay
+ * teammate already shows), chat both ways without our own echo, another server is a new session, off closes */
+{
+    const sent: string[] = [];
+    const socks: Array<{ readyState: number; closed: number; onopen: (() => void) | null; onmessage: ((e: { data: unknown }) => void) | null; onclose: (() => void) | null; send(t: string): void }> = [];
+    class FakeWs {
+        readyState = 0; closed = 0; onopen: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null; onclose: (() => void) | null = null; onerror: (() => void) | null = null;
+        constructor() { socks.push(this); }
+        send(t: string) { sent.push(t); }
+        close() { this.closed++; this.readyState = 3; }
+    }
+    const ticks: Array<() => void> = [];
+    const shown: Array<[unknown, string]> = [];
+    type Mate = { id: string | number; nick: string; alive: boolean; x: number; y: number; mass: number; _lmOvh?: boolean; color?: string };
+    const lm: Record<string, unknown> = {
+        integrity: true, ws: 'wss://live-arena-abc.agar.io:443', play: true, playerColor: '#ff0000',
+        vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: []
+    };
+    const app = {
+        teamPlayers: [] as Mate[], playerID: 77, lmTeamScale: () => 1,
+        checkPlayerID(id: string): number | null { const i = this.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; },
+        displayChatMessage(_t: string, _c: number, id: unknown, msg: string) { shown.push([id, msg]); },
+        isChatUserMuted: () => false, isChatNickMuted: () => false
+    };
+    const settings = { ovhTeam: true };
+    const ctx: Record<string, unknown> = {
+        Object, Math, JSON, Date, Number, String, Array, Map, Set, console,
+        setTimeout: () => 1, clearTimeout() { }, setInterval: (f: () => void) => { ticks.push(f); return 1; }, clearInterval() { },
+        WebSocket: FakeWs, defaultmapsettings: settings, legendmod: lm, ogario: lm, application: app,
+        lmMyPosition: () => ({ x: 100, y: -200, mass: 400 }),
+        minimapCell: function (this: Mate, id: string, nick: string) { this.id = id; this.nick = nick; this.alive = false; this.x = 0; this.y = 0; this.mass = 0; },
+        document: { getElementById: (id: string) => ({ value: id === 'nick' ? 'Me' : '' }), documentElement: { dataset: {} } }
+    };
+    (ctx['minimapCell'] as { prototype: object }).prototype = { setColor(this: Mate, c: string) { this.color = c; }, setPosition(this: Mate, x: number, y: number) { this.x = x; this.y = y; } };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'team-frames.js'), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ovh.js'), 'utf8'), ctx);
+    const O = ctx['LMOvh'] as { status(): { ready: boolean; room: string; members: number }; sendChat(t: string, e?: boolean): boolean; _test: { onMessage(s: string): void; tick(): void } };
+    const ws = (): (typeof socks)[number] => socks[socks.length - 1]!;
+    const srv = (t: string) => ws().onmessage!({ data: t });
+    ws().readyState = 1; ws().onopen!();
+    srv('0{"sid":"me1","upgrades":[],"pingInterval":25000,"pingTimeout":5000}');
+    srv('40');
+    const room = 'wss://live-arena-abc.agar.io';
+    const joinOk = sent[0] === '42["room",{"room":"' + room + '","minimapVisible":true}]' && sent[1] === '42["minimapVisibility",true]' && O.status().room === room;
+    O._test.tick();
+    const pos = sent.filter((t) => t.indexOf('42["Pos"') === 0).map((t) => JSON.parse(t.slice(2))[1] as Record<string, unknown>);
+    const p0 = pos[0] || {};
+    check('Agarbot.ovh: joins the game server\'s room (no :443) and sends our place (raw frame), size and nick',
+        joinOk && p0['isalive'] === true && p0['x'] === 100 && p0['y'] === -200 && p0['size'] === 200 && p0['name'] === 'Me' && !!p0['ffa'], JSON.stringify({ sent: sent.slice(0, 3), p0 }));
+    srv('42' + JSON.stringify(['updatePos', { me1: { name: 'Me', isalive: true, x: 100, y: -200, size: 200, lasttime: 1, room },
+        p1: { name: 'Pal', isalive: true, x: 500, y: 600, size: 100, lasttime: 1, room }, p2: { name: 'Twin', isalive: true, x: 1, y: 1, size: 100, lasttime: 1, room },
+        p3: { name: 'Elsewhere', isalive: true, x: 1, y: 1, size: 100, lasttime: 1, room: 'wss://other' } }]));
+    app.teamPlayers.push({ id: 5, nick: 'Twin', alive: true, x: 0, y: 0, mass: 10 });
+    O._test.tick();
+    const pal = app.teamPlayers.find((p) => p.id === 'ovh:p1');
+    const ids = app.teamPlayers.map((p) => String(p.id)).sort().join();
+    check('Agarbot.ovh: its players become teammates (ours, another room and a nick a relay teammate has left out)',
+        !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1', JSON.stringify({ ids, pal }));
+    srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', color: '#00ff00', text: 'hi team', srv: room }]));
+    const chatIn = shown.length === 1 && shown[0]![0] === 'ovh:p1' && shown[0]![1] === 'Pal: hi team';
+    const echoedSent = O.sendChat('from relay too', true), ownSent = O.sendChat('only here', false), media = O.sendChat('[img]https://x/y.png[/img]', false);
+    srv('42' + JSON.stringify(['chatmsg', { name: 'Me', color: '#ff0000', text: 'from relay too', srv: room }]));
+    srv('42' + JSON.stringify(['chatmsg', { name: 'Me', color: '#ff0000', text: 'only here', srv: room }]));
+    O._test.tick(); /* the next tick gives the teammate its chat colour */
+    const chatOut = sent.filter((t) => t.indexOf('42["chatmsg"') === 0).map((t) => JSON.parse(t.slice(2))[1] as Record<string, unknown>);
+    check('Agarbot.ovh chat: shown under the player\'s id; ours goes out (not Legend Mod codes), its echo dropped when the relay showed it, else shown as ours',
+        chatIn && echoedSent && ownSent && !media && chatOut.length === 2 && chatOut[0]!['srv'] === room && chatOut[0]!['color'] === '#ff0000' &&
+        shown.length === 2 && shown[1]![0] === 77 && shown[1]![1] === 'Me: only here' && pal!.color === '#00ff00', JSON.stringify({ shown, chatOut }));
+    const before = socks.length;
+    lm['ws'] = 'wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-west-2/5-6-7-8';
+    O._test.tick();
+    const newSession = socks.length === before + 1 && socks[before - 1]!.closed === 1 && !app.teamPlayers.some((p) => String(p.id).indexOf('ovh:') === 0);
+    settings.ovhTeam = false;
+    O._test.tick();
+    check('Agarbot.ovh: another game server is a new session (the old players go); off closes the socket',
+        newSession && ws().closed === 1 && !O.status().ready, JSON.stringify({ socks: socks.length, status: O.status() }));
+}
+
 testHelpers.finishPromise(
     outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks),
     () => {

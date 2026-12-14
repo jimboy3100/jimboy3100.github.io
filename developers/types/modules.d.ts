@@ -1353,6 +1353,41 @@ interface LmAgarToolApi {
     /* the inner parts, for the tests */
     _test?: object;
 }
+/* modules/team-frames.js: a player of AgarTool or Agarbot.ovh whose frame is looked for. x, y: its
+ * place in world units of its own frame (centred); vx, vy: the votes on its frame against our raw one
+ * (-5..5, verified from 2 or -2); calT: when (Date.now()) it was last checked */
+interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number }
+/* the ffa block of an Agarbot.ovh position: our place over the border's size and our ghosts ([x, y, mass]) the same way */
+interface LmTeamFrameRef { x: number; y: number; stamp?: number; reference?: number[][]; referenceAge?: number }
+/* window.LMTeamFrames (modules/team-frames.js): lines up the AgarTool and Agarbot.ovh players' frames with ours */
+interface LmTeamFramesApi {
+    /* the votes of the alive players of a list from the cells and ghosts we see; true when one changed */
+    calibrate(list: Iterable<LmTeamFrameVoter>, now: number): boolean;
+    /* the votes from the player's own ghost list (Agarbot.ovh ffa.reference); true when they changed */
+    alignByReference(p: LmTeamFrameVoter, ref: unknown): boolean;
+    /* the frame a network gets our place in: the one of its biggest verified player */
+    updateFrame(net: string, list: Iterable<LmTeamFrameVoter>, now: number): void;
+    /* a player's place (world units, its frame) in our current frame, centred: into out */
+    toLocal(p: LmTeamFrameVoter, x: number, y: number, out: number[]): number[];
+    /* our place (centred, our current frame) in world units of a network's frame ('raw': our raw frame): into out */
+    fromLocal(net: string, x: number, y: number, out: number[]): number[];
+    /* Agarbot.ovh's ffa block for our place; the ghosts only when their list is newer than lastStamp */
+    reference(x: number, y: number, lastStamp: number): LmTeamFrameRef | null;
+    verified(p: LmTeamFrameVoter): boolean;
+    reset(net?: string): void;
+    _test?: object;
+}
+/* an Agarbot.ovh player in our room (modules/ovh.js): t when its place last changed, seen when it was last listed */
+interface LmOvhMember extends LmTeamFrameVoter { id: string; color: string; t: number; seen: number; lastTime: number | string | null }
+/* window.LMOvh (modules/ovh.js): the Agarbot.ovh team */
+interface LmOvhApi {
+    sync(): void;
+    /* true when the line went to Agarbot.ovh (echoed: the relay or the game chat shows it already) */
+    sendChat(text: string | null | undefined, echoed?: boolean): boolean;
+    status(): { on: boolean; open: boolean; ready: boolean; id: string; room: string; members: number };
+    /* the inner parts, for the tests */
+    _test?: object;
+}
 /* window.LMWinStack (modules/winstack.js): the stacking order of the mod's windows. front: raise one;
  * escFor: whether Escape is the given window's to handle (it is the top one; the event marks it
  * taken); _core / _stack: the pure order and the tracked windows, for the tests */
@@ -1475,6 +1510,10 @@ interface Window {
     BannedUIDS?: () => void;
     /* modules/agartool.js */
     LMAgarTool?: LmAgarToolApi;
+    /* modules/ovh.js */
+    LMOvh?: LmOvhApi;
+    /* modules/team-frames.js */
+    LMTeamFrames?: LmTeamFramesApi;
     /* modules/analytics.js */
     _lmAnalyticsLoaded?: boolean;
     LMAnalytics?: LmAnalyticsApi;
