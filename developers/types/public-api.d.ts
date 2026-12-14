@@ -242,7 +242,7 @@ interface LmOgarioWs {
     sendAgileOnly?(data: ArrayBuffer): void;
     hasLegacyDeltaPeers?(): boolean;
     /* the relay wrapper's readiness (standby-server.js LmRelayReadiness): its route and room revision */
-    getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number; transportOpen?: boolean; protoReady?: boolean; roomRegistered?: boolean; agileGen?: number; agileRoomSeq?: number };
+    getRelayState?(): { mode: 'primary' | 'alt' | 'none'; roomRev: number; transportOpen?: boolean; protoReady?: boolean; roomRegistered?: boolean; agileGen?: number; agileRoomSeq?: number; deltaID?: number; agileID?: number };
 }
 
 interface Window {

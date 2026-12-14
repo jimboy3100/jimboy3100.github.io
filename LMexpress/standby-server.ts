@@ -1581,7 +1581,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 playerID: active && active.playerID ? (active.playerID >>> 0) : 0,
                 roomRev: roomRev,
                 agileGen: agileReady && altSock ? ((altSock._lmConnGen || relayGen) >>> 0) : 0,
-                agileRoomSeq: agileReady ? roomSeq : 0
+                agileRoomSeq: agileReady ? roomSeq : 0,
+                deltaID: head && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0,
+                agileID: altSock && altSock._lmProtoReady && altSock.playerID ? (altSock.playerID >>> 0) : 0
             };
         }.bind(this);
 
@@ -2210,6 +2212,10 @@ interface LmRelayReadiness {
      * the next message (the Clan Warfare source, #221) */
     agileGen: number;
     agileRoomSeq: number;
+    /* our id on each relay (0: none yet): Delta's socket and Agile's, whichever route the team list uses. AgarTool
+     * sends both in its ogIds, so a teammate keyed by either one finds our AgarTool copy (owner report 2026-12-14) */
+    deltaID: number;
+    agileID: number;
 }
 /* #230 DR-01: what closed a relay socket. Legend Mod itself: 'local' (by: the check that closed it) or 'planned' (by:
  * teardown, the wrapper's close; agile-retire, Agile retired after the primary's recovery; no retry or recovery). Or

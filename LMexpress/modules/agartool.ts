@@ -35,7 +35,8 @@
     var READY_TIMEOUT_MS = 10000;
     var RELAY_KEY = 'wss://chat.delt.io/ws';
     var KEY = 'at:';          /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
-    var OVH_KEY = 'ovh:';     /* those of Agarbot.ovh players (ovh.js KEY): no row an AgarTool player is the same as */
+    var AGILE_KEY = 'agile';  /* our Agile relay id in the ogIds (ownRelayIds) */
+    var OVH_KEY = 'ovh:';    /* those of Agarbot.ovh players (ovh.js KEY): no row an AgarTool player is the same as */
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
     var xy: number[] = [0, 0];
@@ -229,6 +230,18 @@
     }
 
     /* our state (0xa1): only the fields that changed since the last one */
+    /* Owner report 2026-12-14 ("Socket down, alternative socket open"; a Legend Mod teammate twice, its second row
+     * without a sector): our ogIds named only application.playerID, the id of the route our team list uses. A
+     * teammate whose list is keyed by the other relay (Delta's socket while ours failed over to Agile, or Agile
+     * while theirs did) found no relay row with that id, so our AgarTool copy got a row of its own beside our relay
+     * row. Both ids go out now (Delta's under RELAY_KEY as before, Agile's under AGILE_KEY); a receiver reads every
+     * value (parseOg), older ones too. application.playerID when the relay wrapper tells neither */
+    function ownRelayIds(): { delta: number, agile: number } {
+        var ws = root.ogarioWS, st = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null;
+        var d = st && st.deltaID ? st.deltaID >>> 0 : 0, g = st && st.agileID ? st.agileID >>> 0 : 0;
+        if (!d && !g) { var a = app(); d = a && a.playerID ? (a.playerID >>> 0) : 0; }
+        return { delta: d, agile: g };
+    }
     function sendState() {
         if (!roomMatches()) return;
         var g = root.ogario, a = app();
@@ -250,7 +263,13 @@
             next.y = Math.round(xy[1]!);
             next.mass = Math.max(0, Math.round(Number(me && typeof me.mass === 'number' ? me.mass : g.playerMass) || 0));
         }
-        if (a && a.playerID) { var o = /** @type {Record<string, number>} */ (({}) as Record<string, number>); o[RELAY_KEY] = a.playerID >>> 0; next.og = JSON.stringify(o); }
+        var ids = ownRelayIds();
+        if (ids.delta || ids.agile) {
+            var o = /** @type {Record<string, number>} */ (({}) as Record<string, number>);
+            if (ids.delta) o[RELAY_KEY] = ids.delta;
+            if (ids.agile) o[AGILE_KEY] = ids.agile;
+            next.og = JSON.stringify(o);
+        }
         /* the place AgarTool may give back as another player (dropOwnEcho): also unchanged, so a standing player stays known */
         if (next.x !== undefined && next.y !== undefined) { var tfo = frames(); if (tfo) tfo.noteOwn('at', next.nick, next.x, next.y, Date.now()); }
         var L = S.last, f = 0;

@@ -1902,7 +1902,9 @@ if (!window.recovery) {
                 playerID: active && active.playerID ? (active.playerID >>> 0) : 0,
                 roomRev: roomRev,
                 agileGen: agileReady && altSock ? ((altSock._lmConnGen || relayGen) >>> 0) : 0,
-                agileRoomSeq: agileReady ? roomSeq : 0
+                agileRoomSeq: agileReady ? roomSeq : 0,
+                deltaID: head && head._lmProtoReady && head.playerID ? (head.playerID >>> 0) : 0,
+                agileID: altSock && altSock._lmProtoReady && altSock.playerID ? (altSock.playerID >>> 0) : 0
             };
         }.bind(this);
         /* #230 DR-01: copies of the page's last relay socket closes (oldest first), for a developer in the console */
