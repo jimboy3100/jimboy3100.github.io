@@ -893,8 +893,25 @@ interface LmLegacyEnv {
 interface LmLegacyDc { readonly trophies: number; readonly trials: number; readonly days: number }
 interface LmLegacyStreak { readonly current: number; readonly best: number }
 /* GET /career/v1/me (server/lm-server/career.ts), as read by the tab */
+interface LmLegacyStat { readonly lives: number; readonly msTotal: number; readonly peak: number; readonly longest: number }
+/* an archived championship place with its cosmetic title (LL-05) */
+interface LmLegacyTitle { readonly season: string; readonly category: string; readonly title: string; readonly rank: number; readonly value: number }
+/* GET /career/v1/passport, and each side of /compare (LL-04): a hidden or missing value is null */
+interface LmLegacyPassport {
+    readonly id: string | null; readonly nick: string | null; readonly access: string;
+    readonly ns: string; readonly mode: string; readonly period: string; readonly key: string;
+    readonly hidden: readonly string[]; readonly shared?: Readonly<Record<string, boolean>>;
+    readonly challenges: { readonly period: LmLegacyDc; readonly all: LmLegacyDc } | null;
+    readonly records: { readonly period: LmLegacyStat | null; readonly all: LmLegacyStat | null } | null;
+    readonly titles: readonly LmLegacyTitle[] | null;
+    readonly history: ReadonlyArray<{ readonly month: string; readonly trophies: number | null; readonly days: number | null }> | null;
+    readonly rank: number | null;
+}
+interface LmLegacyCompareRow { key: string; cat: string; kind: string; a: number | null; b: number | null; aPrivate: boolean }
 interface LmLegacyMe {
-    readonly profile?: { readonly public: boolean; readonly nick: string; readonly id: string | null };
+    readonly profile?: { readonly public: boolean; readonly nick: string; readonly id: string | null; readonly ranked?: boolean; readonly friends?: boolean; readonly hide?: readonly string[] };
+    readonly titles?: readonly LmLegacyTitle[];
+    readonly premium?: { readonly verified: boolean };
     readonly challenges?: {
         readonly month: LmLegacyDc; readonly year: LmLegacyDc; readonly all: LmLegacyDc;
         readonly collection: ReadonlyArray<{ readonly day: number; readonly inMonth: boolean; readonly mask: number }>;

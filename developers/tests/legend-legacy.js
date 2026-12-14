@@ -305,6 +305,7 @@ function passportChecks() {
     const prem = (a) => call('GET', '/career/v1/me', a).body['premium'].verified;
     const rk = call('GET', '/career/v1/rankings?metric=trophies&period=month&key=2028-01', P1).body;
     check('LL-PREMIUM the verified entitlement hook marks only /me (premium.verified; a failing check is false); Alpha (Premium) and Beta (free) tie with the same rank and the same Golden Legend title; no ranking or season answer carries Premium', prem(P1) === true && prem(P2) === false && prem('google:boom') === false && !J(rk).includes('premium') && !J(res('trophies').body).includes('premium') &&
+        call('GET', '/career/v1/passport?self=1&period=year&key=2028', P2).body['access'] === 'self' && call('GET', '/career/v1/passport?self=1', null).status === 404 &&
         J(rk['rows'].slice(0, 2).map(r => r.rank)) === J([1, 1]), [prem(P1), prem(P2), rk['rows']]);
 }
 async function clientChecks() {
@@ -459,6 +460,26 @@ async function clientChecks() {
     const dcAfter = ask('GET', 'me?ns=agario', null, A).body.challenges.all;
     check('LL-C-AWARDS the committed awards go in pages of at most 50 (the newest pages once per page load, then only newer ones); two devices sending the same 120 awards count once: 24 complete days, 360 trophies; a new award adds 1', J(pages) === J([50, 50, 20]) && J(dc.all) === J({ trophies: 360, trials: 120, days: 24 }) && inc === 'done' && incSent === 1 &&
         J(dcAfter) === J({ trophies: 361, trials: 121, days: 24 }) && runs.filter(r => r === 'done').length >= 6, [pages, dc, inc, incSent, dcAfter, runs]);
+    const cc = core;
+    const dcv = (t, n, d) => ({ trophies: t, trials: n, days: d });
+    const pv = (o) => ({ id: 'abcdefghijkl', nick: 'X', access: 'public', ns: 'agario', mode: 'ffa', period: 'month', key: '2028-01', hidden: [], challenges: null, records: null, titles: null, history: null, rank: null, ...o });
+    const mine = pv({ access: 'self', shared: { challenges: true, records: false, titles: true, history: true }, challenges: { period: dcv(120, 40, 8), all: dcv(300, 90, 18) },
+        records: { period: { lives: 3, msTotal: 900000, peak: 9000, longest: 600000 }, all: null }, titles: [], history: [{ month: '2027-12', trophies: null, days: null }, { month: '2028-01', trophies: 120, days: 8 }], rank: 3 });
+    const other = pv({ hidden: ['records'], challenges: { period: dcv(210, 70, 14), all: dcv(210, 70, 14) }, titles: [{ season: 'm2027-12', category: 'trophies', title: 'bronze', rank: 7, value: 60 }],
+        history: [{ month: '2027-12', trophies: 50, days: 1 }, { month: '2028-01', trophies: 210, days: 14 }], rank: 1 });
+    const rows = cc.compareRows(mine, other), by = (k) => rows.filter(r => r.key === k)[0];
+    const only = cc.compareRows(null, other), elRows = cc.compareRows(pv({ ns: 'el', mode: 'el' }), pv({ ns: 'el', mode: 'el' }));
+    const selfA = ask('GET', 'passport?self=1&period=month&key=2028-01', null, A).body, realRows = cc.compareRows(selfA, selfA);
+    check('LL-C-COMPARE the comparison rows put the own and the other\'s values side by side: a hidden or missing value is null (n/a, never 0), an own value that is not shared is marked private, the Daily Challenges rows only for Agar.io, without a login the passport alone; the history keeps the months either has; the rows read the server\'s passport fields', J(by('trophies')) === J({ key: 'trophies', cat: 'challenges', kind: 'num', a: 120, b: 210, aPrivate: false }) && J([by('peak')?.a, by('peak')?.b, by('peak')?.aPrivate]) === J([9000, null, true]) &&
+        by('peakAll')?.a === null && J([by('rank')?.a, by('rank')?.b]) === J([3, 1]) && J([by('titles')?.a, by('titles')?.b]) === J([0, 1]) &&
+        only.every(r => r.a === null && !r.aPrivate) && elRows.every(r => r.cat !== 'challenges') && elRows.length === 5 &&
+        J(cc.historyRows(mine, other, 6)) === J([{ month: '2027-12', a: null, b: 50 }, { month: '2028-01', a: 120, b: 210 }]) &&
+        selfA['access'] === 'self' && realRows.filter(r => r.key === 'trophies')[0]?.a === 360 && realRows.filter(r => r.key === 'days')[0]?.a === 24, [rows, only.slice(0, 2), elRows.length, cc.historyRows(mine, other, 6), realRows.slice(0, 3)]);
+    const yearView = pv({ access: 'self', period: 'year', key: '2028', challenges: { period: dcv(400, 120, 20), all: dcv(500, 150, 25) }, records: { period: { lives: 9, msTotal: 1, peak: 12000, longest: 900000 }, all: null },
+        titles: [{ season: 'm2028-03', category: 'trophies', title: 'golden', rank: 1, value: 200 }, { season: 'm2027-12', category: 'trophies', title: 'bronze', rank: 7, value: 60 }],
+        history: [{ month: '2028-01', trophies: 120, days: 8 }, { month: '2028-03', trophies: 200, days: 10 }, { month: '2028-04', trophies: null, days: null }] });
+    check('LL-C-WRAPPED Legend Wrapped sums the own year (best month, that year\'s titles, records) and is shown only behind PREMIUM_PRESENTATION, false in the shipped file (no verified entitlement exists); a month view or nothing gives none', cc.PREMIUM_PRESENTATION === false && J(cc.wrappedOf(yearView, 2028)) === J({ year: 2028, trophies: 400, days: 20, trials: 120, best: { month: '2028-03', trophies: 200 }, titles: 1, peak: 12000, longest: 900000 }) &&
+        cc.wrappedOf(pv({}), 2028) === null && cc.wrappedOf(null, 2028) === null && cc.wrappedOf(yearView, 2027) === null, cc.wrappedOf(yearView, 2028));
 }
 careerChecks();
 passportChecks();

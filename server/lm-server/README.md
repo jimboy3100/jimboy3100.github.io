@@ -64,7 +64,7 @@ rankings, private by default), `GET /career/v1/rankings` (published profiles onl
 places, the own rank beyond them; every value is labelled reported), `GET /career/v1/export`, `POST /career/v1/delete`.
 Passport, championships and friends (LL-04..LL-06, schema 2, migrated in place): `POST /career/v1/profile` also takes
 `ranked`, `friends` and `hide` (challenges, records, titles, history); `GET /career/v1/passport?id=` (a published passport
-by its opaque id, or a mutual friend's; anything else 404; a hidden or missing value is null), `GET /career/v1/compare?id=`
+by its opaque id, or a mutual friend's, self=1 the asker's own; anything else 404; a hidden or missing value is null), `GET /career/v1/compare?id=`
 (own and other values, same namespace, mode and period), `GET /career/v1/search?q=` (published nicknames, 20, login
 needed), `GET|POST /career/v1/friends` (mutual add, remove, block; both owners' consent; read on open, never polled),
 `GET /career/v1/seasons[?season=&category=]` (archived months and years). `archive()` runs hourly in the service: every

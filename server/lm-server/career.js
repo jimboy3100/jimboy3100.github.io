@@ -807,7 +807,9 @@ function createCareer(db, opts) {
         const v = viewQuery(req.query);
         if (typeof v === 'string')
             return { status: 400, body: { error: v } };
-        const target = byPublicId(req.query.get('id') || ''), viewer = acct ? profileOf(acct, false) : null;
+        /* self=1: the asker's own passport (Legend Wrapped, a private profile has no id to ask by) */
+        const viewer = acct ? profileOf(acct, req.query.get('self') === '1') : null;
+        const target = req.query.get('self') === '1' ? viewer : byPublicId(req.query.get('id') || '');
         const access = target ? accessOf(target, viewer) : '';
         if (!target || !access)
             return { status: 404, body: { error: 'not found' } };
