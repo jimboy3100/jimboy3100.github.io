@@ -5,10 +5,11 @@
  * (leagues-modal.js) and by analytics.js after a stored life when this device has consented to the sync. It
  * never runs in the frame loop and nothing of the game waits for it (LM-R01).
  *
- * The one career owner is the career service (server/lm-server/career.ts). SERVICE is empty until the owner
- * approves its deployment (#259): while it is empty nothing is sent, no consent can be given and the tab shows
- * this device's own Daily Challenges month (LMLiveGame.daily, the award ledger's owner) with a note that the
- * rankings are not available yet.
+ * The one career owner is the career service (server/lm-server/career.ts), deployed on 2026-12-14 behind
+ * https://api.legendmod.ml/career/v1/ (#259): the host's account gate (career-gate.php) checks the login with
+ * the lm-settings verifier and passes only the verified account on. With SERVICE empty (the switch to turn the
+ * cloud career off again) nothing is sent, no consent can be given and the tab shows this device's own Daily
+ * Challenges month (LMLiveGame.daily, the award ledger's owner) with a note that the rankings are not available.
  *
  * Sync (opt-in per login on this device, consent kept in localStorage lmLegacyConsent with its time):
  * - lives: the records analytics.js committed (never a second recorder), after the consent only, as compact
@@ -42,8 +43,9 @@
     if (window.LMLegendLegacy)
         return;
     const W = window;
-    /* the career service, behind the account gate (server/lm-server/career.ts); empty: not deployed (#259) */
-    const SERVICE = '';
+    /* the career service, behind the account gate (server/lm-server/career.ts, career-gate.php); '' turns the
+     * cloud career off (nothing is sent, the tab shows this device's month only) (#259) */
+    const SERVICE = 'https://api.legendmod.ml/career/v1/';
     const KEY_CONSENT = 'lmLegacyConsent', KEY_QUEUE = 'lmLegacyQueue';
     const QUEUE_MAX = 200, LIVES_PER_BATCH = 50, SYNC_DELAY_MS = 5000, TIMEOUT_MS = 15000, RETRY_MS = 30000, RETRIES = 4;
     const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;

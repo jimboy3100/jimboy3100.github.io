@@ -391,6 +391,25 @@
         "publicCompatibility": { "status": "n/a", "why": "not loaded by any browser page" }
       }
     },
+    "php-host-source": {
+      "class": "first-party-source",
+      "gates": {
+        "sourceLanguage": { "status": "n/a", "why": "PHP run by PHP-FPM on the host behind nginx, not browser code" },
+        "strictTypes": { "status": "n/a", "why": "PHP; not part of the TypeScript tsconfig graphs" },
+        "moduleBoundaries": { "status": "n/a", "why": "one small script that requires the host's login verifier (/opt/lm-auth/verified-account.php)" },
+        "lintFormat": { "status": "outstanding", "phase": 2, "why": "php -l on the host at deploy; no lint gate wired here" },
+        "documentation": { "status": "derived", "evidence": ["file-header"], "phase": 2, "why": "its header and server/lm-server/README.md" },
+        "publicApi": { "status": "n/a", "why": "an nginx auth_request subrequest (internal), never loaded by pages" },
+        "dynamicLoading": { "status": "n/a", "why": "run by PHP-FPM per request" },
+        "lifecycle": { "status": "n/a", "why": "stateless per request; bounded by its PHP-FPM pool (3 workers, 20 s)" },
+        "runtimeValidation": { "status": "outstanding", "phase": 5, "why": "the login is checked by the shared verifier; the account must equal the username" },
+        "duplicationReachability": { "status": "n/a", "why": "reuses the one host login verifier; no second implementation" },
+        "performance": { "status": "n/a", "why": "one login check per career request, outside gameplay" },
+        "verification": { "status": "outstanding", "phase": 9, "why": "checked live on the host at deploy (#259 evidence); no node test runs PHP" },
+        "reproducibility": { "status": "n/a", "why": "hand-written" },
+        "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "deployed by copy to /opt/lm-career/gate on the host" }
+      }
+    },
     "public-text": {
       "class": "first-party-source",
       "gates": {
@@ -960,6 +979,9 @@
       "owner": { "cite": "lm-server/", "doc": "server/README.md" },
       "why": "the files the host runs (npm start), written by developers/tools/build-node-typescript.js (generated.json native-typescript-lm-server)",
       "gates": { "publicCompatibility": { "status": "outstanding", "phase": 9, "why": "deployed by the host from its own copy; deployment parity and the relay message formats have no contract check" } } },
+    { "glob": "server/lm-server/*.php", "profiles": { "php": "php-host-source" },
+      "owner": { "cite": "lm-server/", "doc": "server/README.md" },
+      "why": "the Legend Legacy account gate (career-gate.php, #259): nginx auth_request in front of career-service, deployed to /opt/lm-career/gate on the host" },
     { "glob": "server/lm-team-relay/**", "profiles": { "rs": "rust-source", "toml": "toml-config", "lock": "toml-config", "md": "markdown-doc" },
       "owner": { "cite": "lm-team-relay/", "doc": "server/README.md" },
       "why": "Rust team chat and v7-extras relay server deployed to ExpandingLand VPS (/opt/lm-team-relay)" },

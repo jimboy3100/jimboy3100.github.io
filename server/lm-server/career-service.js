@@ -5,8 +5,8 @@
  * relays and the official league views go on. Started with `node career-service.js`; LM_CAREER_PORT (default
  * 63061), LM_CAREER_DB (default ./career.db), LM_CAREER_GATE_KEY and LM_CAREER_SALT come from the environment
  * (either unset: every request answers 503). It is reached only through the host's proxy, which checks the
- * login at the existing account boundary and passes the verified account (see career.ts). Nothing is
- * deployed or exposed until the owner approves the endpoint, the gate, the budgets and the publishing policy.
+ * login at the existing account boundary (career-gate.php) and passes the verified account (see career.ts).
+ * Deployed 2026-12-14 as lm-career.service behind https://api.legendmod.ml/career/v1/ (README.md).
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });

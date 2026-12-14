@@ -424,8 +424,8 @@ async function clientChecks(): Promise<void> {
     d1.s.lives([game(clock - 5000), game(clock + 10, { mk: 'ffa', slot: 3 }), game(clock + 20, { mk: 'teams', ap: 1 }), game(clock + 30, { mk: 'el' }),
         game(clock + 40, { mk: 'private' }), game(clock + 50, { peak: 2000000 }), game(clock + 60, { mk: 'ffa' })]);
     const q1 = (JSON.parse(d1.ls.get('lmLegacyQueue') || '{}') as { items: Array<{ ns: string; l: unknown[] }> }).items;
-    check('LL-C-CONSENT nothing is queued or sent without this login\'s consent or while the service is not deployed (SERVICE is empty in the shipped file); only lives after the consent, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual',
-        core.SERVICE === '' && !offConsent && off.ls.size === 0 && off.sent.length === 0 && queuedBefore === 0 &&
+    check('LL-C-CONSENT nothing is queued or sent without this login\'s consent or while the service is switched off (SERVICE empty; the shipped file names the gated route https://api.legendmod.ml/career/v1/, deployed 2026-12-14); only lives after the consent, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual',
+        core.SERVICE === 'https://api.legendmod.ml/career/v1/' && !offConsent && off.ls.size === 0 && off.sent.length === 0 && queuedBefore === 0 &&
         J(q1.map(x => [x.ns, x.l[4], x.l[5]])) === J([['agario', 'ffa', 'multibox'], ['agario', 'teams', 'assisted'], ['el', 'el', 'manual'], ['agario', 'ffa', 'manual']]) &&
         q1.every(x => /^L\d{13}-\d{1,2}$/.test(String(x.l[0]))) && d1.timers.indexOf(core.SYNC_DELAY_MS) >= 0, q1);
 

@@ -71,8 +71,31 @@ needed), `GET|POST /career/v1/friends` (mutual add, remove, block; both owners' 
 ended month and year, a day after its UTC end, once (ranked published profiles, competition ranks, the first 100,
 cosmetic titles of `TITLE_RULES`: Golden Legend, Silver, Bronze per month, Hall of Fame and Grandmaster per year).
 `premiumOf` (a verified entitlement) only marks `/me`; none exists, so it is unset.
-Nothing is deployed and no route is exposed until the owner approves the endpoint, the gate, the budgets and the publishing
-policy. Tests: `node developers/tests/legend-legacy.js`.
+Tests: `node developers/tests/legend-legacy.js`.
+
+Deployed 2026-12-14 (owner order "do everything") at `https://api.legendmod.ml/career/v1/`, phases 1-3 only (schema 1, the
+`career.ts` / `career-service.ts` of 9152a93e2; the LL-04..LL-06 routes above are not deployed yet):
+- `lm-career.service`: `/opt/lm-career/career-service.js` + `career.js` (and their own copy of `better-sqlite3`), user
+  `lm-career`, database `/var/lib/lm-career/career.db` (mode 700), `EnvironmentFile=/etc/lm-secrets/career.env`
+  (`LM_CAREER_GATE_KEY`, `LM_CAREER_SALT`, generated on the host, mode 600 root), `MemoryMax=192M`, `CPUQuota=50%`.
+- The account gate `career-gate.php` (`/opt/lm-career/gate/`) in its own PHP-FPM, `lm-career-gate.service`
+  (127.0.0.1:63062, at most 3 workers, 20 s per request), so a slow login check never takes a worker of lm-settings. It
+  requires the one login verifier of the account records, `/opt/lm-auth/verified-account.php` (`lm_verified_account`,
+  moved unchanged out of `/opt/lm-settings/index.php`, which now requires it), and answers the verified
+  `X-Career-Account` only when the account is the `username`, as lm-settings does.
+- nginx (`api.legendmod.ml`, `location /career/v1/`): `auth_request /_career_auth`, then `proxy_pass` to 63061 with
+  `x-lm-career-account` (the gate's answer, empty: not passed) and `x-lm-career-gate` (from
+  `/etc/lm-secrets/career-gate.nginx`, mode 600 root); `lm-auth`, `username`, `password` and `Cookie` are not passed, a
+  client copy of either gate header is replaced. 30 requests a minute per address (burst 20, zone `career`,
+  `/etc/nginx/conf.d/lm-career-zone.conf`), 16 KiB bodies.
+- Backups: `lm-career-backup.timer` daily at 04:20 UTC, SQLite `.backup` to `/var/backups/lm-career/career-<weekday>.db`
+  (7 files, each overwritten after a week, so a deleted career leaves the backups within 7 days). Restore: stop
+  `lm-career`, copy a backup over `career.db`, remove `career.db-wal` and `-shm`, start it.
+- Rollback: set `SERVICE` in `LMexpress/modules/leagues/legend-legacy.ts` to `''` (the client sends nothing), or remove the
+  two nginx locations (backup `/root/nginx-api.legendmod.ml.bak-2026-12-14-career`) and `systemctl disable --now
+  lm-career lm-career-gate lm-career-backup.timer`. `/opt/lm-settings.index.php.bak-2026-12-14-career` is
+  `index.php` before the verifier moved.
+
 
 Website analytics (#260, `web-analytics.ts`): `GET /history/website` (behind the same `x-monitor-key` check
 as `/history/*`) answers the Monitor's Website tab with Cloudflare Web Analytics aggregates of
