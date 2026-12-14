@@ -64,6 +64,8 @@
             /* the server answered this socket's login (102 type 11): a later disconnect (20) is no
              * refused token (_lm102) */
             this._lmLoginAnswered = false
+            /* #240: a player's new socket has no confirmed login yet: its profile's account badge says so */
+            if (this.player === true && typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh()
             /* the server's hello (242) on this socket (_lmSpawnReady) */
             this._lmHello = false
             this._lmServerType = null

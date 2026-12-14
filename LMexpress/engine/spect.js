@@ -603,7 +603,11 @@ class Spect {
          *      (declined, cancelled or timed out).
          * A token goes only to agar.io's game socket (sendAccessToken) and stays in this browser; a refused
          * one is dropped (_lm102 -> lmMbAccRefused) and a removal frees its account (lmMbAccLive). A token
-         * that expires during a life does not end it: the next socket's hello decides again. */
+         * that expires during a life does not end it: the next socket's hello decides again.
+         * #240: first of all, a profile given Guest or an account on its badge (spect/mb-login.js
+         * lmMbPaccLogin) decides alone: no other account in its place, no prompt. */
+        if (typeof lmMbPaccLogin === 'function' && lmMbPaccLogin(this))
+            return;
         if (lmMbAccLogin(this))
             return;
         /* Google id_tokens live 1 h and FB tokens 1-2 h: drop a cached multibox token near its

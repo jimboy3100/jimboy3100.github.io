@@ -287,6 +287,120 @@
                         app.updateProfileSlotTags();
                 });
             }
+            /* #240: a profile's account badge (application._lmProfileAccBadges): its own small menu, in the slot
+             * menu's look (.lm-mb-slot-menu), for that profile only: Automatic (as before), Guest, a saved account
+             * of the bank (spect/mb-login.js; Settings > Multibox lists the same ones), add an account (its
+             * provider's own sign-in), sign in again, and show the account in the Profiles tab (read only).
+             * A choice is saved on this device only and opens nothing; a profile that plays now as P2-P6 asks
+             * first and takes it at its next login (never in the middle of a life). The badge's pointer and
+             * touch events stop at it: no profile selection, slot menu or drag. */
+            var closeAccMenu = function () {
+                $('.lm-pacc-menu').remove();
+                $(document).off('mousedown.lmPaccMenu keydown.lmPaccMenu');
+            };
+            $(document).on('mousedown touchstart contextmenu', '#skins .lm-pacc', function (ev) {
+                ev.stopPropagation();
+                if (ev.type === 'contextmenu')
+                    ev.preventDefault();
+            });
+            $(document).on('click', '#skins .lm-pacc', /** @this {HTMLElement} */ function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeMbSlotMenu();
+                closeAccMenu();
+                var badge = this, idx = parseInt(badge.getAttribute('data-lm-pacc') || '', 10);
+                if (!(idx >= 0) || typeof profiles === 'undefined' || !profiles || !profiles[idx] || typeof window.lmMbPaccView !== 'function')
+                    return;
+                var L = function (k, a) { return String(lmT(k, a)); };
+                var nameOf = window.lmMbPaccName;
+                var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
+                var $menu = $('<div class="lm-mb-slot-menu lm-pacc-menu" role="menu"></div>');
+                $menu.css({ flexDirection: 'column', alignItems: 'stretch', maxWidth: '260px', maxHeight: '70vh', overflowY: 'auto', color: '#e8edf3' });
+                var line = function (text, bold) {
+                    $('<div></div>').css({ fontSize: '11px', fontWeight: bold ? 700 : 400, opacity: bold ? 1 : 0.8, padding: '1px 2px', overflowWrap: 'anywhere' }).text(text).appendTo($menu);
+                };
+                var button = function (text, active, act) {
+                    $('<button type="button" class="lm-mb-slot-btn" role="menuitem"></button>').css({ textAlign: 'left', color: '#e8edf3', fontWeight: active ? 700 : 400 })
+                        .toggleClass('active', active).attr('aria-checked', active ? 'true' : 'false').text((active ? '✓ ' : '') + text)
+                        .on('click', function (e2) { e2.preventDefault(); e2.stopPropagation(); act(); }).appendTo($menu);
+                };
+                var fill = function () {
+                    $menu.empty();
+                    var v = window.lmMbPaccView(idx);
+                    line(L('game2.pacc.menu', [pName]), true);
+                    line(badge.getAttribute('aria-label') || '');
+                    if (v.slot === 1)
+                        line(L('game2.pacc.st.p1'));
+                    var choose = function (val, what) {
+                        /* a player that plays this profile now (P2-P6): asked first, taken at its next login */
+                        if (v.slot >= 2) {
+                            $menu.empty();
+                            line(L('game2.pacc.confirm', ['P' + v.slot, what]), true);
+                            button(L('game2.pacc.confirmYes'), false, function () { done(val); });
+                            button(L('game2.pacc.cancel'), false, function () { fill(); });
+                            $menu.find('button')[0]?.focus();
+                            return;
+                        }
+                        done(val);
+                    };
+                    var done = function (val) {
+                        closeAccMenu();
+                        var ok = typeof window.lmMbPaccSet === 'function' && window.lmMbPaccSet(idx, val);
+                        if (!ok && typeof toastr !== 'undefined' && toastr)
+                            toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.notSaved'));
+                        badge.focus();
+                    };
+                    button(L('game2.pacc.auto'), v.policy === 'auto', function () { choose(null, L('game2.pacc.auto')); });
+                    button(L('game2.pacc.guest'), v.policy === 'guest', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
+                    var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.policy === 'acc' && v.acc ? v.acc.id : '';
+                    var bound = window.lmMbPaccGet;
+                    var mine = bound(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
+                    accs.forEach(function (a) {
+                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
+                        var st = user ? L('game2.mbAcc.inUse', [user]) : typeof lmMbAccValid === 'function' && lmMbAccValid(a, Date.now()) ? L('game2.mbAcc.free') : L('game2.mbAcc.expired');
+                        var text = (a.provider === 'google' ? 'G ' : 'F ') + nameOf(a, a.provider) + ' · ' + st;
+                        button(text, a.id === (given || mineId), function () { choose({ k: 'acc', id: a.id }, nameOf(a, a.provider)); });
+                    });
+                    /* an account given that the bank no longer has: shown as removed until another choice */
+                    if (mineId && !accs.some(function (a) { return a.id === mineId; }))
+                        line(L('game2.pacc.st.missing'));
+                    if (typeof lmMbAccAdd === 'function') {
+                        var add = function (prov) { closeAccMenu(); lmMbAccAdd(prov); };
+                        if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing') && v.provider) {
+                            var rp = v.provider;
+                            button(L('game2.pacc.reauth'), false, function () { add(rp); });
+                        }
+                        button(L('game2.mbAcc.addGoogle'), false, function () { add('google'); });
+                        button(L('game2.mbAcc.addFacebook'), false, function () { add('facebook'); });
+                    }
+                    var prof = window.LM && window.LM.profile;
+                    if (prof && typeof prof.inspect === 'function') {
+                        var inspect = prof.inspect;
+                        button(L('game2.pacc.view'), false, function () {
+                            closeAccMenu();
+                            inspect(idx);
+                            $('a[href="#profile"]').trigger('click');
+                        });
+                    }
+                };
+                fill();
+                $('body').append($menu);
+                var r = badge.getBoundingClientRect();
+                var mw = $menu.outerWidth() || 160, mh = $menu.outerHeight() || 120;
+                var vw = window.innerWidth || document.documentElement.clientWidth || 800;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 600;
+                $menu.css({ left: Math.max(6, Math.min(r.left, vw - mw - 6)) + 'px', top: Math.max(6, Math.min(r.bottom + 4, vh - mh - 6)) + 'px' });
+                $menu.find('button')[0]?.focus();
+                $(document).on('mousedown.lmPaccMenu', function (e3) {
+                    if (!$(e3.target).closest('.lm-pacc-menu').length)
+                        closeAccMenu();
+                }).on('keydown.lmPaccMenu', function (e3) {
+                    if (e3.key === 'Escape' || e3.keyCode === 27) {
+                        closeAccMenu();
+                        badge.focus();
+                    }
+                });
+            });
             $(document).on("click", "#prev-profile", function () {
                 app.prevProfile();
             });
@@ -299,6 +413,9 @@
                 var s = window.LM && window.LM.ui && window.LM.ui.streamer;
                 if (s)
                     s.toggle();
+                /* #240: the account badges name the accounts or only their provider */
+                if (typeof window.lmMbPaccRefresh === 'function')
+                    window.lmMbPaccRefresh();
             });
             $(document).on("click", "#hide-url", function () {
                 lmSettingSet('hideSkinUrl', !defaultmapsettings.hideSkinUrl, 'button');

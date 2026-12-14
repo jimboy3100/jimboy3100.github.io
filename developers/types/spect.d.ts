@@ -139,6 +139,22 @@ interface LmMbAccount {
     /* queued for a unit's login (lmMbAccRefresh unitWaits): before the background refreshes */
     unitWaits?: boolean;
 }
+/* #240: how a profile's Multibox player logs in (spect/mb-login.js, localStorage lmMbProfileAcc; none
+ * stored: Automatic): Guest, or one saved account by its id (never a token) */
+type LmMbProfAcc = { k: 'guest' } | { k: 'acc'; id: string };
+/* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
+ * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
+ * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
+ * server confirmed it on that socket), a choice that waits for the next login, and the unit */
+interface LmMbProfAccView {
+    policy: 'auto' | 'guest' | 'acc';
+    acc: LmMbAccount | null;
+    slot: number;
+    provider: '' | 'google' | 'facebook';
+    state: 'inactive' | 'connecting' | 'signedIn' | 'guest' | 'reauth' | 'missing';
+    pending: boolean;
+    unit: Spect | null;
+}
 /* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html)
  * without a test: the button is assumed there (master-oauth.js tests it) */
 interface Document { getElementById(elementId: 'gplusLogin'): HTMLElement; }
@@ -313,6 +329,8 @@ interface Spect {
     /* the login request (_lmPendId) that waits for the click signing its saved Google account in again
      * (spect/mb-login.js lmMbAccAskClick: agar.io's gapi.auth2 page has no silent refresh) */
     _lmAccClick?: number;
+    /* #240: the socket whose login refreshes the account its profile names (spect/mb-login.js lmMbPaccLogin) */
+    _lmPaccGen?: number;
     /* the login request (_lmPendId) whose popup only the click on its notice opens (spect/mb-login.js
      * lmMbLoginClickWait: no user activation for a popup, or the saved Google account above) */
     _lmLoginClick?: number;

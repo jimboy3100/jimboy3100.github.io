@@ -874,8 +874,12 @@
         /** @param {boolean} [adoptSlots] @param {boolean} [strict] */
         _lmImportProfilesLive(adoptSlots, strict) {
             var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
+            /* #240: the profiles before, for the accounts given to them on this device (spect/mb-login.js lmMbPaccRemap) */
+            var before = Array.isArray(profiles) ? profiles.map(function (p) { return Object.assign({}, p); }) : [];
             if (this.loadProfiles(strict ? { adoptSlots: !!adoptSlots } : undefined) === false)
                 return false;
+            if (typeof window.lmMbPaccRemap === 'function')
+                window.lmMbPaccRemap(before, profiles);
             if (strict)
                 this._lmHiddenSel = null;
             var list = $('#skins');

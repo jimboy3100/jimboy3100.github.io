@@ -272,7 +272,8 @@ function lmMbAccSave(provider: string, token: string, userID?: string, expiresIn
         /* full: the account used longest ago that no player plays with makes room */
         if (list.length >= LM_MB_ACC_MAX) {
             var drop = -1;
-            for (var i = 0; i < list.length; i++) if (!lmMbAccUser(list[i]) && !list[i].busy && (drop < 0 || list[i].used < list[drop].used)) drop = i;
+            /* #240: an account given to a profile is kept (lmMbPaccRefs) */
+            for (var i = 0; i < list.length; i++) if (!lmMbAccUser(list[i]) && !list[i].busy && !lmMbPaccRefs(list[i].id) && (drop < 0 || list[i].used < list[drop].used)) drop = i;
             if (drop < 0) return null;
             list.splice(drop, 1);
         }
@@ -366,7 +367,8 @@ function lmMbAccPick(unit: Spect): LmMbAccount | null {
     var now = Date.now(), best: LmMbAccount | null = null, bestRank = 0;
     for (var i = 0; i < list.length; i++) {
         var a = list[i];
-        if (lmMbAccUser(a, unit)) continue;
+        /* #240: an account given to another profile is that profile's only */
+        if (lmMbAccUser(a, unit) || !lmMbPaccFreeFor(unit, a)) continue;
         var rank = lmMbAccValid(a, now) ? 4 : lmMbAccCanRefresh(a) ? 1 : 0;
         if (!rank) continue;
         if (a.unit === unit) rank += 2;
@@ -447,7 +449,7 @@ function lmMbAccClickPick(unit: Spect): LmMbAccount | null {
     var list = lmMbAccList(), now = Date.now(), best: LmMbAccount | null = null;
     for (var i = 0; i < list.length; i++) {
         var a = list[i], failAge = now - (a.failAt || 0);
-        if (a.provider !== 'google' || a.busy || lmMbAccValid(a, now) || lmMbAccUser(a, unit)) continue;
+        if (a.provider !== 'google' || a.busy || lmMbAccValid(a, now) || lmMbAccUser(a, unit) || !lmMbPaccFreeFor(unit, a)) continue;
         if (a.failAt && failAge >= 0 && failAge < LM_MB_ACC_RETRY) continue;
         if (a.unit === unit) return a;
         if (!best || a.used > best.used) best = a;
@@ -813,11 +815,258 @@ function lmMbAccAddOpen(req: LmMbLoginReq | null | undefined): boolean {
 }
 window.lmMbAccAddOpen = lmMbAccAddOpen;
 
+/* ---- #240: the account of a profile (the account badge of the profile circles) -------------------
+ * A profile may name how its Multibox player logs in: Automatic (nothing stored: the four steps of
+ * spect.js getTheOppositeSocialToken, as before), Guest (no login) or one saved account of this bank,
+ * by its id only (never a token or a copy of the account). Kept on this device only, in localStorage
+ * 'lmMbProfileAcc' (no settings export or import, cloud sync, Workshop or debug info lists it, as
+ * lmMbAccounts). The key of a profile is its place in the whole list, the visible profiles then the
+ * hidden ones of a lower profile count (application._lmFitProfiles keeps that order: a resize moves no
+ * binding). A list that another one replaces (an import, a cloud or two-tab sync:
+ * application._lmImportProfilesLive) keeps a binding only where the same profile (nick, tag, skin)
+ * stays at its place (lmMbPaccRemap); the others are left unassigned (Automatic). P1 keeps its own main
+ * login: a binding acts only while its profile plays as P2-P6, read at the login of each socket of that
+ * player (lmMbPaccLogin), never in the middle of a life. An account given to a profile is not taken
+ * by an Automatic player (lmMbAccPick) and is not dropped when the bank is full (lmMbAccSave). */
+var LM_MB_PACC_KEY = 'lmMbProfileAcc';
+/* the places of the whole profile list a binding may name (54 visible + 54 hidden at most) */
+var LM_MB_PACC_MAX = 108;
+/** @type {Record<string, LmMbProfAcc> | null} */
+var _lmMbPacc: Record<string, LmMbProfAcc> | null = null;
+/** @returns {Record<string, LmMbProfAcc>} the bindings, read once from localStorage (checked entry by entry) */
+function lmMbPaccAll(): Record<string, LmMbProfAcc> {
+    if (_lmMbPacc) return _lmMbPacc;
+    var out: Record<string, LmMbProfAcc> = {};
+    _lmMbPacc = out;
+    var raw: unknown = null;
+    try { raw = JSON.parse(localStorage.getItem(LM_MB_PACC_KEY) || 'null'); } catch (e) { raw = null; }
+    var b = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>)['b'] : null;
+    if (b && typeof b === 'object' && !Array.isArray(b)) {
+        var rec = b as Record<string, unknown>;
+        Object.keys(rec).forEach(function (k) {
+            var v = lmMbPaccClean(rec[k]);
+            if (v && /^\d{1,3}$/.test(k) && +k < LM_MB_PACC_MAX) out[String(+k)] = v;
+        });
+    }
+    return out;
+}
+/** @param {unknown} v @returns {LmMbProfAcc | null} a stored binding checked (JSON boundary) */
+function lmMbPaccClean(v: unknown): LmMbProfAcc | null {
+    if (!v || typeof v !== 'object') return null;
+    var o = v as Record<string, unknown>;
+    if (o['k'] === 'guest') return { k: 'guest' };
+    var id = o['id'];
+    if (o['k'] === 'acc' && typeof id === 'string' && id.length <= 200 && /^[gf]:/.test(id)) return { k: 'acc', id: id };
+    return null;
+}
+/** @returns {boolean} written (false: the storage refused it; the bindings in use stay as they are) */
+function lmMbPaccStore(): boolean {
+    var all = lmMbPaccAll(), keys = Object.keys(all);
+    try {
+        if (keys.length) localStorage.setItem(LM_MB_PACC_KEY, JSON.stringify({ v: 1, b: all }));
+        else localStorage.removeItem(LM_MB_PACC_KEY);
+    } catch (e) { return false; }
+    return true;
+}
+/** @param {number} idx a place of the whole profile list @returns {LmMbProfAcc | null} null: Automatic */
+function lmMbPaccGet(idx: number): LmMbProfAcc | null {
+    if (!(idx >= 0 && idx < LM_MB_PACC_MAX && idx % 1 === 0)) return null;
+    return lmMbPaccAll()[String(idx)] || null;
+}
+window.lmMbPaccGet = lmMbPaccGet;
+/** @param {number} idx @param {LmMbProfAcc | null} v null: Automatic @returns {boolean} kept */
+/* the badge's choice for profile idx: saved, nothing opened or sent (a player that plays now takes it
+ * at its next login) */
+function lmMbPaccSet(idx: number, v: LmMbProfAcc | null): boolean {
+    if (!(idx >= 0 && idx < LM_MB_PACC_MAX && idx % 1 === 0)) return false;
+    var all = lmMbPaccAll(), k = String(idx), old = all[k] || null, val = v ? lmMbPaccClean(v) : null;
+    if (v && !val) return false;
+    if (val) all[k] = val; else delete all[k];
+    if (!lmMbPaccStore()) {
+        if (old) all[k] = old; else delete all[k];
+        return false;
+    }
+    lmMbPaccRefresh();
+    return true;
+}
+window.lmMbPaccSet = lmMbPaccSet;
+/** @param {string} id @param {number} [except] a place not counted @returns {boolean} a profile (other than except) is given account id */
+function lmMbPaccRefs(id: string, except?: number): boolean {
+    var all = lmMbPaccAll();
+    for (var k in all) {
+        var b = all[k];
+        if (b && b.k === 'acc' && b.id === id && +k !== except) return true;
+    }
+    return false;
+}
+/** @param {readonly LmPlayerProfile[]} before @param {readonly LmPlayerProfile[]} after @returns {number} bindings left unassigned */
+/* a profile list replaced by another one (an import, a sync): a binding stays where the same profile
+ * (nick, tag, skin) stays at its place, every other one goes (a foreign profile never takes a local
+ * account). Places past the visible list before (hidden profiles) are not compared: they go. */
+function lmMbPaccRemap(before: readonly LmPlayerProfile[], after: readonly LmPlayerProfile[]): number {
+    var all = lmMbPaccAll(), gone = 0;
+    var same = function (a: LmPlayerProfile | undefined, b: LmPlayerProfile | undefined): boolean {
+        return !!a && !!b && a.nick === b.nick && a.clanTag === b.clanTag && a.skinURL === b.skinURL;
+    };
+    Object.keys(all).forEach(function (k) {
+        var i = +k;
+        if (i < before.length && i < after.length && same(before[i], after[i])) return;
+        delete all[k];
+        gone++;
+    });
+    if (gone) { lmMbPaccStore(); lmMbPaccRefresh(); }
+    return gone;
+}
+window.lmMbPaccRemap = lmMbPaccRemap;
+/** @param {Spect} unit @returns {number} the profile place unit plays (-1: none, or P1 / not a Multibox player) */
+function lmMbPaccIdxOf(unit: Spect): number {
+    if (!unit || unit.player !== true || !unit.slotId || unit.slotId < 2 || typeof lmMbProfileIdx !== 'function') return -1;
+    return lmMbProfileIdx(unit);
+}
+/** @param {Spect} unit @param {LmMbAccount} a @returns {boolean} an Automatic login of unit may take a:
+ * it is given to no profile, or to the profile unit plays */
+function lmMbPaccFreeFor(unit: Spect, a: LmMbAccount): boolean {
+    return !lmMbPaccRefs(a.id, lmMbPaccIdxOf(unit));
+}
+/** @param {Spect} unit @param {string} reason game2.pacc.why.* @param {LmMbAccount | null} a */
+function lmMbPaccTold(unit: Spect, reason: string, a: LmMbAccount | null) {
+    var who = 'P' + (unit.slotId || unit.number);
+    var name = lmMbPaccName(a, a ? a.provider : 'google');
+    var why = reason === 'inUse' ? lmT('game2.pacc.why.inUse') : reason === 'reauth' ? lmT('game2.pacc.why.reauth') : lmT('game2.pacc.why.missing');
+    lmMbAccToast('warning', lmT('game2.pacc.notUsed', [who, name, why]));
+}
+/** @param {LmMbProfAccView['state']} state @returns {string} the words of a login state (badge, menu, Profiles tab) */
+function lmMbPaccStateText(state: LmMbProfAccView['state']): string {
+    switch (state) {
+        case 'signedIn': return lmT('game2.pacc.st.signedIn');
+        case 'connecting': return lmT('game2.pacc.st.connecting');
+        case 'guest': return lmT('game2.pacc.st.guest');
+        case 'reauth': return lmT('game2.pacc.st.reauth');
+        case 'missing': return lmT('game2.pacc.st.missing');
+        default: return lmT('game2.pacc.st.inactive');
+    }
+}
+window.lmMbPaccStateText = lmMbPaccStateText;
+/** @param {Spect} unit @returns {boolean} true: the login of this socket is decided here (a guest, or the
+ * profile's own account sent or refreshing); false: the profile is Automatic (the steps of before) */
+/* Step 0 of a unit socket's login (spect.js getTheOppositeSocialToken, before lmMbAccLogin). Guest: no
+ * login, no prompt. An account: only that one, never another account in its place: free and valid it
+ * is reserved (acc.unit) and sent; expired it is refreshed silently (one at a time, bounded:
+ * lmMbAccRefresh); missing, in use by another player (P1's own included), or refused by its refresh,
+ * the player plays as a guest and says why (its badge chooses another one). Nothing waits longer than
+ * the refresh's own bound (LM-R01). Only on agar.io (a token goes nowhere else). */
+function lmMbPaccLogin(unit: Spect): boolean {
+    var idx = lmMbPaccIdxOf(unit);
+    var b = idx >= 0 ? lmMbPaccGet(idx) : null;
+    if (!b || !unit.integrity) return false;
+    var gen = unit.connectionGeneration;
+    if (unit._lmPaccGen === gen) return true;
+    if (b.k === 'guest') { unit._lmSpawn('hello'); lmMbPaccRefresh(); return true; }
+    var a = lmMbAccById(b.id), now = Date.now();
+    var why = !a ? 'missing' : lmMbAccUser(a, unit) ? 'inUse' : !lmMbAccValid(a, now) && !lmMbAccCanRefresh(a) ? 'reauth' : '';
+    if (why || !a) { lmMbPaccTold(unit, why || 'missing', a); unit._lmSpawn('hello'); lmMbPaccRefresh(); return true; }
+    var acc = a, prevUnit = acc.unit || null;
+    acc.unit = unit;
+    if (lmMbAccValid(acc, now)) {
+        if (lmMbAccSend(unit, acc)) { lmMbPaccRefresh(); return true; }
+        if (acc.unit === unit) acc.unit = prevUnit;
+        unit._lmSpawn('hello');
+        return true;
+    }
+    unit._lmPaccGen = gen;
+    lmMbPaccRefresh();
+    lmMbAccRefresh(acc, function (ok: boolean) {
+        if (unit._lmPaccGen !== gen) return;
+        unit._lmPaccGen = -1;
+        if (unit.closedByUser || unit.connectionGeneration !== gen || unit.accessTokenSent || unit._lmSpawnGen === gen || !lmMbAccLive(unit)) return;
+        if (ok && acc.unit === unit && lmMbAccValid(acc, Date.now()) && !lmMbAccUser(acc, unit) && lmMbAccSend(unit, acc)) { lmMbPaccRefresh(); return; }
+        if (acc.unit === unit) acc.unit = null;
+        lmMbPaccTold(unit, 'reauth', acc);
+        unit._lmSpawn('hello');
+        lmMbPaccRefresh();
+    }, true);
+    return true;
+}
+/** @param {LmMbAccount | null} a @param {string} provider @returns {string} a's name for the badge and its
+ * menu: never the e-mail or an id; under Streamer Mode only the provider */
+function lmMbPaccName(a: LmMbAccount | null, provider: string): string {
+    var label = provider === 'facebook' ? 'Facebook' : 'Google';
+    var ui = window.LM && window.LM.ui, st = ui && ui.streamer;
+    var hide = !!(st && typeof st.isActive === 'function' && st.isActive());
+    return a && a.name && !hide ? a.name : lmT('game2.mbAcc.unnamed', [label]);
+}
+window.lmMbPaccName = lmMbPaccName;
+/** @param {number} idx a place of the visible profile list @returns {LmMbProfAccView} what the badge, its menu
+ * and the Profiles tab show for profile idx: its binding, the slot that plays it now and that slot's login
+ * as the server confirmed it (green only then: never a saved token alone). Reads only. */
+function lmMbPaccView(idx: number): LmMbProfAccView {
+    var b = lmMbPaccGet(idx);
+    var v: LmMbProfAccView = { policy: b ? b.k : 'auto', acc: null, slot: 0, provider: '', state: 'inactive', pending: false, unit: null };
+    var assigned = b && b.k === 'acc' ? lmMbAccById(b.id) : null;
+    if (b && b.k === 'acc') { v.acc = assigned; v.provider = b.id.charAt(0) === 'f' ? 'facebook' : 'google'; }
+    var app = window.application, max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+    for (var sl = 1; sl <= max && typeof lmMbProfileIdx === 'function'; sl++) {
+        var pi = lmMbProfileIdx(sl === 1 ? window.legendmod : /** @type {LmMbUnit} a stand-in: only its slotId is read */ ({ slotId: sl } as LmMbUnit));
+        if (pi !== idx) continue;
+        if (sl === 1 || (app && typeof app._lmMbSlotState === 'function' && app._lmMbSlotState(sl))) v.slot = sl;
+        break;
+    }
+    var now = Date.now();
+    if (v.slot === 1) {
+        /* P1: the main login (master), confirmed by the game server on the main socket */
+        var ctx = typeof master !== 'undefined' && master ? master.context : '';
+        var lm = window.legendmod;
+        v.provider = ctx === 'google' || ctx === 'facebook' ? ctx : '';
+        v.acc = null;
+        v.state = !v.provider ? 'guest' : lm && lm.serverType === 'agario' && lm.loginConfirmed === true && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'signedIn' : 'inactive';
+        return v;
+    }
+    if (v.slot >= 2) {
+        var unit = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(v.slot) : null;
+        var u = unit as Spect | null;
+        v.unit = u;
+        var actual: LmMbAccount | null = null;
+        if (u && u.accessTokenSent) {
+            var list = lmMbAccList();
+            for (var i = 0; i < list.length; i++) if (list[i].unit === u) { actual = list[i]; break; }
+        }
+        if (actual) { v.acc = actual; v.provider = actual.provider; }
+        var ready = !!u && typeof u._lmAccountReady === 'function' && u._lmAccountReady();
+        if (ready) v.state = 'signedIn';
+        else if (u && (u.accessTokenSent || u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u)) v.state = 'connecting';
+        else v.state = u ? 'guest' : 'inactive';
+        /* the badge's choice made while it plays: shown as waiting for the next login */
+        v.pending = !!b && (b.k === 'guest' ? !!actual || ready : !actual || actual.id !== b.id);
+        if (v.pending && b && b.k === 'acc') { v.acc = assigned; v.provider = b.id.charAt(0) === 'f' ? 'facebook' : 'google'; }
+        return v;
+    }
+    if (b && b.k === 'guest') v.state = 'guest';
+    else if (b && b.k === 'acc') v.state = !assigned ? 'missing' : lmMbAccValid(assigned, now) || lmMbAccCanRefresh(assigned) ? 'inactive' : 'reauth';
+    return v;
+}
+window.lmMbPaccView = lmMbPaccView;
+/* the badges and the Profiles tab's account line shown again, once for a burst of changes (a login, a
+ * refresh, a choice); only while the menu shows them (nothing per frame, no request) */
+var _lmMbPaccT = 0;
+function lmMbPaccRefresh() {
+    if (_lmMbPaccT || typeof setTimeout !== 'function') return;
+    _lmMbPaccT = setTimeout(function () {
+        _lmMbPaccT = 0;
+        var app = window.application;
+        try { if (app && typeof app._lmProfileAccBadges === 'function') app._lmProfileAccBadges(); } catch (e) { console.error('[LM] Profile account badges:', e); }
+        var prof = window.LM && window.LM.profile;
+        try { if (prof && typeof prof.viewApply === 'function') prof.viewApply(); } catch (e) { console.error('[LM] Profiles account view:', e); }
+    }, 50) as unknown as number;
+}
+window.lmMbPaccRefresh = lmMbPaccRefresh;
+
 /* The account list in Settings > MultiBox (app-menu-build.js adds the box #lm-mb-accounts): one row
  * per saved account (provider, name, who plays with it or used it last, expired, remove) and the two
  * add buttons. Every multibox login saves its account here by itself (lmMbAccSave); the add buttons
  * only add one before a unit needs it. P1's own login is not listed: it keeps its own session. */
 function lmMbAccRender() {
+    /* #240: the profile badges show the accounts too */
+    lmMbPaccRefresh();
     var box = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('lm-mb-accounts') : null;
     if (!box) return;
     if (!box.getAttribute('data-lm-acc')) {

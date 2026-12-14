@@ -7203,5 +7203,113 @@ const p1Lobby = (c) => {
     const fv = { before, a1, a2, b, shown, cc, d0, d1 };
     check('FM-VIEW: the hide step reads the main server view of now (the main socket\'s pellets, lmMainSrvView): A, a cell the main view left in a jump is drawn by its tile in the first frame after; B, a camera applied before its world update hides no tile-only cell between them; C, a tile copy well inside the main view that the main socket lacks stays hidden; D, a seam cell one tile drops is drawn by the other at once; the drawn viewport box keeps the camera point', before === '0' && a1 === '3' && a2 === '3' && b === '3' && shown < -4000 && cc === 'none' && (d0 === '3' || d0 === '4') && d1 === (d0 === '3' ? '4' : '3'), JSON.stringify(fv));
 }
+/* #240: the account of a profile (spect/mb-login.js, the real file): a binding is a reference only (no token
+ * stored), checked on load; a replaced list keeps it only where the same profile stays; Guest and an account
+ * given decide a unit's login alone (never another account in its place, said when not usable); an Automatic
+ * player never takes an account given to another profile; a full bank keeps the given ones; the view is green
+ * only for a login the server confirmed (P1: loginConfirmed on its open socket; a unit: _lmAccountReady). */
+{
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+    const far = Date.now() + 3600 * 1000;
+    const scene = (accounts, bindings, master) => {
+        const store = { lmMbAccounts: JSON.stringify(accounts) };
+        if (bindings)
+            store['lmMbProfileAcc'] = JSON.stringify(bindings);
+        const toasts = [];
+        const units = {};
+        const lm = { serverType: 'agario', loginConfirmed: false, isSocketOpen: () => true };
+        const ctx = {
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
+            setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
+            localStorage: { getItem: (k) => (k in store ? store[k] : null), setItem(k, v) { store[k] = v; }, removeItem(k) { delete store[k]; } },
+            document: { getElementById: () => null, addEventListener() { } },
+            _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: Math.floor(far / 1000), name: 'N ' + t.slice(4) } : null),
+            lmT: (k, a) => k + (a ? '(' + a.join('|') + ')' : ''), _lmG1e: (s) => s,
+            toastr: { warning(m) { toasts.push(m); }, info(m) { toasts.push(m); } },
+            LM_MB_MAX_PLAYERS: 6, legendmod: lm,
+            lmMbProfileIdx: (u) => (!u || u === lm ? 0 : units[u.slotId || 0] ? units[u.slotId || 0].prof : -1),
+            lmMbPlayers: { get: (sl) => units[sl] || null, isCurrent: () => true },
+            application: { _lmMbSlotState: (sl) => (units[sl] ? 1 : 0) }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(src, ctx);
+        const unit = (slot, prof) => {
+            const u = {
+                slotId: slot, number: slot, player: true, integrity: true, connectionGeneration: 1, prof, accessTokenSent: false, sent: [], spawned: [], ready: false,
+                sendGplusToken(t) { this.sent.push(t); this.accessTokenSent = true; }, sendFbToken(t) { this.sent.push(t); this.accessTokenSent = true; },
+                _lmSpawn(k) { this.spawned.push(k); return true; }, _lmAccountReady() { return this.ready; }
+            };
+            units[slot] = u;
+            return u;
+        };
+        const fn = (n) => ctx[n];
+        return { store, toasts, units, lm, ctx, unit, fn };
+    };
+    const acc = (sub, used, exp) => ({ id: 'g:' + sub, provider: 'google', name: 'N ' + sub, email: sub + '@example.com', token: exp === 0 ? '' : 'jwt.' + sub, exp: exp === 0 ? 0 : exp || far, used });
+    const p1 = { context: 'google', accessToken: 'jwt.main' };
+    /* 1: stored as a reference only, damaged entries dropped on load */
+    const s1 = scene([acc('a', 1), acc('b', 2)], { v: 1, b: { '1': { k: 'acc', id: 'g:a' }, '2': { k: 'guest' }, 'x': { k: 'guest' }, '200': { k: 'guest' }, '3': { k: 'acc', id: 'zz' }, '4': { k: 'acc', id: 'g:b', token: 'jwt.b' } } }, p1);
+    const get1 = s1.fn('lmMbPaccGet');
+    const okLoad = JSON.stringify(get1(1)) === '{"k":"acc","id":"g:a"}' && JSON.stringify(get1(2)) === '{"k":"guest"}' && get1(3) === null && JSON.stringify(get1(4)) === '{"k":"acc","id":"g:b"}';
+    s1.fn('lmMbPaccSet')(5, { k: 'acc', id: 'g:b' });
+    const storedText = s1.store['lmMbProfileAcc'] || '';
+    const okStore = storedText.indexOf('jwt.') === -1 && storedText.indexOf('example.com') === -1 && /"5":\{"k":"acc","id":"g:b"\}/.test(storedText) && storedText.indexOf('"x"') === -1;
+    /* 2: a replaced list keeps a binding only where the same profile stays at its place */
+    const prof = (n) => ({ nick: n, clanTag: '', skinURL: '', color: '' });
+    const gone = s1.fn('lmMbPaccRemap')([prof('A'), prof('B'), prof('C'), prof('D'), prof('E'), prof('F')], [prof('A'), prof('X'), prof('C'), prof('D')]);
+    const okRemap = get1(1) === null && JSON.stringify(get1(2)) === '{"k":"guest"}' && get1(4) === null && get1(5) === null && gone === 3;
+    check('#240 profile accounts: stored on this device as a reference only (no token, no e-mail), damaged entries dropped on load; a replaced profile list keeps a binding only where the same profile stays at its place', okLoad && okStore && okRemap, JSON.stringify({ okLoad, okStore, okRemap, gone, storedText }));
+    /* 3: the login of a unit by its profile's binding */
+    const s3 = scene([acc('a', 1), acc('b', 2), acc('main', 3), acc('old', 4, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' }, '3': { k: 'guest' }, '4': { k: 'acc', id: 'g:main' }, '5': { k: 'acc', id: 'g:gone' }, '6': { k: 'acc', id: 'g:old' } } }, p1);
+    const login = s3.fn('lmMbPaccLogin');
+    const pick = s3.fn('lmMbAccPick');
+    const auto = s3.unit(2, 1);
+    const autoPick = pick(auto), autoDecides = login(auto);
+    const given = s3.unit(3, 2), gDec = login(given);
+    const guest = s3.unit(4, 3), guestDec = login(guest);
+    const mainU = s3.unit(5, 4), mainDec = login(mainU);
+    const missU = s3.unit(6, 5), missDec = login(missU);
+    const oldU = s3.unit(6, 6);
+    const oldDec = login(oldU);
+    const okLogin = autoDecides === false && !!autoPick && autoPick.id === 'g:a' &&
+        gDec && given.sent.join() === 'jwt.b' && given.spawned.length === 0 &&
+        guestDec && guest.sent.length === 0 && guest.spawned.join() === 'hello' &&
+        mainDec && mainU.sent.length === 0 && mainU.spawned.join() === 'hello' &&
+        missDec && missU.sent.length === 0 && missU.spawned.join() === 'hello' &&
+        oldDec && oldU.sent.length === 0 && oldU.spawned.join() === 'hello' && s3.toasts.length === 3 &&
+        /inUse/.test(s3.toasts[0] || '') && /missing/.test(s3.toasts[1] || '') && /reauth/.test(s3.toasts[2] || '');
+    /* an Automatic player never takes an account given to another profile: with only g:b free it plays without */
+    const s3b = scene([acc('b', 2)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' } } }, p1);
+    const autoB = s3b.unit(2, 1), autoNone = s3b.fn('lmMbAccPick')(autoB) === null;
+    const ownB = s3b.unit(3, 2), ownPick = s3b.fn('lmMbAccPick')(ownB);
+    check('#240 profile accounts: a unit\'s login follows its profile: Automatic as before (step 0 decides nothing), an account given is the only one sent, Guest sends none, an account in use (P1\'s), removed or signed out is never replaced by another one: a guest with a notice saying why; an Automatic player does not take an account given to another profile', okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, toasts: s3.toasts, autoNone, ownPick }));
+    /* 4: a full bank (24) keeps the accounts given to a profile when a new one is saved */
+    const full = Array.from({ length: 24 }, (_x, i) => acc('k' + i, i + 1));
+    const s4 = scene(full, { v: 1, b: { '7': { k: 'acc', id: 'g:k0' } } }, { context: '' });
+    s4.fn('lmMbAccSave')('google', 'jwt.new');
+    const ids4 = JSON.parse(s4.store['lmMbAccounts'] || '[]').map((a) => a.id);
+    const okFull = ids4.length === 24 && ids4.indexOf('g:k0') !== -1 && ids4.indexOf('g:k1') === -1 && ids4.indexOf('g:new') !== -1;
+    check('#240 profile accounts: a full account list (24) drops the account used longest ago that no profile is given, never a given one', okFull, JSON.stringify(ids4));
+    /* 5: the view: green only for a login the server confirmed */
+    const s5 = scene([acc('a', 1), acc('b', 2), acc('old', 3, 0)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' }, '3': { k: 'acc', id: 'g:old' }, '4': { k: 'guest' } } }, p1);
+    const view = s5.fn('lmMbPaccView');
+    const v1a = view(0).state;
+    s5.lm['loginConfirmed'] = true;
+    const v1b = view(0);
+    const vIdle = view(2), vOld = view(3), vGuest = view(4);
+    const u2 = s5.unit(2, 2);
+    s5.fn('lmMbPaccLogin')(u2);
+    const vConn = view(2).state;
+    u2.ready = true;
+    const vOk = view(2);
+    const okView = v1a === 'inactive' && v1b.state === 'signedIn' && v1b.slot === 1 && v1b.provider === 'google' &&
+        vIdle.state === 'inactive' && vIdle.slot === 0 && vOld.state === 'reauth' && vGuest.state === 'guest' &&
+        vConn === 'connecting' && vOk.state === 'signedIn' && vOk.slot === 2 && vOk.pending === false;
+    /* Streamer Mode: only the provider is named */
+    s5.ctx['LM'] = { ui: { streamer: { isActive: () => true } } };
+    const masked = s5.fn('lmMbPaccName')({ name: 'Real Name' }, 'google');
+    check('#240 profile accounts: the badge\'s view is signed in only for a login the game server confirmed (P1 loginConfirmed on its open socket, a unit _lmAccountReady); a saved token alone is not playing; an expired account without a refresh needs a sign-in; Streamer Mode names only the provider', okView && masked.indexOf('Real Name') === -1, JSON.stringify({ v1a, v1b, vIdle, vOld, vGuest, vConn, vOk, masked }));
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

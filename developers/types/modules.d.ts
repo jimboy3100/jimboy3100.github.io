@@ -728,6 +728,9 @@ interface LmProfile {
     /* profile/profile-sync.js: the profile tab and menu buttons */
     initMenuButtons?: () => boolean | undefined;
     syncProfileTabUI?: (skipEconomy?: boolean) => void;
+    /* #240: the account the Profiles tab shows (idx a profile place; null: P1's, as before) and its account line */
+    inspect?: (idx: number | null) => void;
+    viewApply?: () => void;
     /* profile/promo-banner.js */
     parseRewardToken?: (href: string) => string;
     renderPromoRewardBanner?: () => void;

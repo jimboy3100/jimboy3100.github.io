@@ -775,6 +775,70 @@
                     $t.addClass('lm-mb-slot-ctl');
                 $t.appendTo($box);
             });
+            this._lmProfileAccBadges();
+        },
+        /* #240: the account badge, bottom left on every profile circle (the slot badge stays top right): how
+         * the profile's Multibox player logs in (spect/mb-login.js lmMbPaccView): G Google, F Facebook, Auto,
+         * Guest, and a mark of its state beside the colour (not the colour alone): a check signed in (only
+         * when the game server confirmed the login on that player's socket), dots connecting, ! sign-in
+         * needed or removed, an arrow a choice that waits for the next login. Its words in the tooltip and
+         * the accessible name: the account's name (never the e-mail or an id; under Streamer Mode only the
+         * provider) and the player that plays it. A button of its own: its click opens the profile's account
+         * menu (app-ui-bindings.js), never a selection of the profile. Updated in place (the keyboard focus
+         * stays); nothing when the bank's file is not loaded (LMexpress.html). */
+        _lmProfileAccBadges() {
+            if (typeof document === 'undefined' || typeof $ !== 'function' || typeof profiles === 'undefined' || !profiles)
+                return;
+            var view = typeof window.lmMbPaccView === 'function' ? window.lmMbPaccView : null;
+            var list = $('#skins');
+            if (!view || !list || !list.length)
+                return;
+            if (!document.getElementById('lm-pacc-css')) {
+                var css = document.createElement('style');
+                css.id = 'lm-pacc-css';
+                css.textContent = '.lm-pacc{position:absolute;left:2px;bottom:2px;z-index:3;display:inline-flex;align-items:center;gap:2px;max-width:calc(100% - 4px);padding:1px 4px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);border:1px solid rgba(255,255,255,.3);color:#e8edf3;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}' +
+                    '.lm-pacc:hover,.lm-pacc:focus-visible{border-color:currentColor;outline:none;box-shadow:0 0 0 2px rgba(255,255,255,.35)}' +
+                    '.lm-pacc .fa{font-size:10px}.lm-pacc-dot{width:6px;height:6px;border-radius:50%;background:#7a828c;flex:0 0 auto}' +
+                    '.lm-pacc-ok .lm-pacc-dot{background:#3ad16b}.lm-pacc-wait .lm-pacc-dot{background:#f0b429}.lm-pacc-bad .lm-pacc-dot{background:#ef4b4b}' +
+                    '.lm-pacc-off{opacity:.8}.lm-pacc-mark{font-size:9px}';
+                (document.head || document.documentElement).appendChild(css);
+            }
+            var L = function (k, a) { return String(lmT(k, a)); };
+            for (var i = 0; i < profiles.length; i++) {
+                var $a = $('#profile-' + i), $box = $a.length ? $a.closest('.skin-box') : $a;
+                if (!$box.length)
+                    continue;
+                var v = view(i);
+                var prov = v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
+                var tone = v.state === 'signedIn' ? 'ok' : v.state === 'connecting' || v.pending ? 'wait' : v.state === 'reauth' || v.state === 'missing' ? 'bad' : 'off';
+                var mark = v.pending ? '↻' : v.state === 'signedIn' ? '✓' : v.state === 'connecting' ? '…' : tone === 'bad' ? '!' : '';
+                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') :
+                    window.lmMbPaccName(v.acc, prov || 'google');
+                var parts = [who];
+                if (v.policy === 'auto' && v.acc)
+                    parts.push(window.lmMbPaccName(v.acc, prov || 'google'));
+                parts.push(window.lmMbPaccStateText(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
+                if (v.pending)
+                    parts.push(L('game2.pacc.st.pending'));
+                if (v.slot === 1 && v.policy !== 'auto')
+                    parts.push(L('game2.pacc.st.p1'));
+                var label = L('game2.pacc.badge', [parts.join(' · ')]);
+                var el = $box.find('.lm-pacc')[0];
+                if (!el) {
+                    el = document.createElement('button');
+                    el.setAttribute('type', 'button');
+                    el.setAttribute('aria-haspopup', 'menu');
+                    $box[0].appendChild(el);
+                }
+                el.className = 'lm-pacc lm-pacc-' + tone;
+                el.setAttribute('data-lm-pacc', String(i));
+                el.setAttribute('aria-label', label);
+                el.title = label;
+                var html = (prov ? '<i class="fa fa-' + prov + '" aria-hidden="true"></i>' : '') + '<span>' + _lmG1e(letter) + '</span>' +
+                    '<span class="lm-pacc-dot" aria-hidden="true"></span>' + (mark ? '<span class="lm-pacc-mark" aria-hidden="true">' + mark + '</span>' : '');
+                if (el.innerHTML !== html)
+                    el.innerHTML = html;
+            }
         },
         /* Assigns a profile directly to Multibox slot (P1..P6) without cascading other slots;
          * swaps cleanly if another slot already holds that profile. */

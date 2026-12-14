@@ -129,6 +129,8 @@ interface LmApplication {
     syncFromMbSlots(): void;
     eraseProfileboxShadow(): void;
     updateProfileSlotTags(): void;
+    /* #240: the account badge of each profile circle (spect/mb-login.js lmMbPaccView) */
+    _lmProfileAccBadges(): void;
     /* a player slot (1..6) in the session now: 2 controlled, 1 plays, 0 does not */
     _lmMbSlotState(sl: number): 0 | 1 | 2;
     /* Add Player waits for the user to choose the profile of slot (2..6): the notice, the menu */

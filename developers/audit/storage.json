@@ -814,6 +814,14 @@
       "note": "Multibox logins: never exported or synced"
     },
     {
+      "key": "lmMbProfileAcc",
+      "owner": "LMexpress/engine/spect/mb-login.ts",
+      "domain": "sensitive",
+      "export": "no",
+      "sensitive": true,
+      "note": "#240: the account reference (provider account id, never a token) each profile's Multibox player logs in with; device only: never exported or synced"
+    },
+    {
       "key": "lmMbProfileSlots",
       "owner": "LMexpress/engine/core/settings/map-settings.ts",
       "domain": "profiles",

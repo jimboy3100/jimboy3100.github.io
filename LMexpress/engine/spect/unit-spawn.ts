@@ -535,6 +535,8 @@
                 if (!owns()) return false;
             }
             if (type === 11) this._lmLoginAnswered = true;
+            /* #240: the profile's account badge shows the login the server answered (or refused) */
+            if ((type === 11 || type === 20) && typeof lmMbPaccRefresh === 'function') lmMbPaccRefresh();
             /* disconnect (20) after this socket's token and before its login answer: the server refused
              * that token (invalid, expired). The cached one (the other provider's, never the main
              * player's) was sent again on every reconnect for 45 min and the unit ended offline: it is

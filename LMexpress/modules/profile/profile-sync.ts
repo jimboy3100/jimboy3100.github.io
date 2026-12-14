@@ -213,7 +213,103 @@
         if (typeof window.initBoostDropdown === 'function') window.initBoostDropdown(false);
         if (skipEconomy !== true && typeof window.renderAgarEconomyPanel === 'function') window.renderAgarEconomyPanel(level);
         if (typeof window.renderPromoRewardBanner === 'function') window.renderPromoRewardBanner();
+        viewApply();
     }
+
+    /* #240: the account the Profiles tab shows. P1's, as always, unless a profile's account badge chose "Show
+     * in Profiles tab" (LM.profile.inspect) for another profile: then an account line at the top of the tab
+     * shows that profile's account as spect/mb-login.js lmMbPaccView reads it (the player that plays it,
+     * provider, name, login state; coins and DNA only from the economy that player's own socket confirmed,
+     * else "?"), and the panels below stay P1's: dimmed, inert (no click, no key) and labelled as P1's,
+     * because every action in them (shop, boosts, potions, Claim All, Leagues, Friends, offers) is P1's
+     * account, and so are the official XP, Legend XP and the Premium line (#240 J05: inspection calls no score,
+     * premium, skin lookup or identity refresh, J01/J02/J06). Nothing of the other account is written into P1's fields (#coins is read by the shop as
+     * P1's balance), the identity (lmIdentitySet) or a modal; no request is sent, no login opened. The
+     * view goes back to P1 by its button, when P1's profile changes (a profile selected) or the profile
+     * shown is P1's or gone. */
+    var P1_PANELS = '#profile > *:not(#lm-pview):not(style):not(script)';
+    var view: { idx: number; p1: number } | null = null;
+    /** @param {number | null} idx a profile place; null: P1's account */
+    function inspect(idx: number | null) {
+        var app = window.application;
+        view = idx === null || !app || !(idx >= 0) ? null : { idx: idx, p1: app.selectedProfile };
+        viewApply();
+    }
+    /** @returns {number | null} the profile whose account the tab shows instead of P1's (null: P1's) */
+    function viewIdx(): number | null {
+        var app = window.application;
+        if (!view || !app || typeof window.lmMbPaccView !== 'function') return null;
+        if (app.selectedProfile !== view.p1 || view.idx === app.selectedProfile || typeof profiles === 'undefined' || !profiles || !profiles[view.idx]) { view = null; return null; }
+        return view.idx;
+    }
+    function viewApply() {
+        if (typeof document === 'undefined' || !document.getElementById('profile')) return;
+        var idx = viewIdx(), head = document.getElementById('lm-pview');
+        var panels = $(P1_PANELS);
+        if (idx === null) {
+            if (head && head.parentNode) head.parentNode.removeChild(head);
+            panels.each(function (this: HTMLElement) {
+                if (!this.classList.contains('lm-pview-p1')) return;
+                this.classList.remove('lm-pview-p1');
+                this.removeAttribute('inert');
+                this.removeAttribute('aria-disabled');
+                if (this.getAttribute('data-lm-pview-title') !== null) {
+                    var t = this.getAttribute('data-lm-pview-title') || '';
+                    if (t) this.setAttribute('title', t); else this.removeAttribute('title');
+                    this.removeAttribute('data-lm-pview-title');
+                }
+            });
+            return;
+        }
+        if (!document.getElementById('lm-pview-css')) {
+            var css = document.createElement('style');
+            css.id = 'lm-pview-css';
+            css.textContent = '#lm-pview{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.25));border-radius:var(--lm-radius,6px);background:rgba(12,16,24,.6);font-size:12px;line-height:1.4}' +
+                '#lm-pview b{font-weight:700}#lm-pview .lm-pview-p1note{opacity:.75;font-size:11px}#lm-pview button{margin-top:4px;padding:1px 8px;color:inherit;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.4);border-radius:var(--lm-radius-s,4px)}' +
+                '.lm-pview-p1{opacity:.45;filter:grayscale(40%)}';
+            (document.head || document.documentElement).appendChild(css);
+        }
+        var L = function (k: string, a?: unknown[]): string { return String(lmT(k, a)); };
+        var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
+        var nameOf = window.lmMbPaccName as (a: LmMbAccount | null, p: string) => string;
+        var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
+        var who = v.policy === 'guest' ? L('game2.pacc.guest') : v.acc ? nameOf(v.acc, v.provider || 'google') : v.policy === 'auto' ? L('game2.pacc.auto') : L('game2.pacc.st.missing');
+        var prov = v.provider === 'google' ? 'Google' : v.provider === 'facebook' ? 'Facebook' : '';
+        var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state)].filter(Boolean).join(' · ');
+        var eco = v.state === 'signedIn' && v.unit ? v.unit._lmEconomy : null;
+        var num = function (n: number | null | undefined): string { return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : '?'; };
+        var second = v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.viewGuest') :
+            '💰 ' + num(eco ? eco.coins : null) + ' · 🧬 ' + num(eco ? eco.dna : null) + (eco ? '' : ' · ' + L('game2.pacc.viewUnknown'));
+        if (v.pending) second += ' · ' + L('game2.pacc.st.pending');
+        if (!head) {
+            head = document.createElement('div');
+            head.id = 'lm-pview';
+            head.setAttribute('role', 'status');
+            head.setAttribute('aria-live', 'polite');
+            var prof = document.getElementById('profile');
+            if (prof) prof.insertBefore(head, prof.firstChild);
+            head.addEventListener('click', function (ev: MouseEvent) {
+                var t = ev.target instanceof Element ? ev.target.closest('[data-lm-pview-back]') : null;
+                if (t) { ev.preventDefault(); inspect(null); }
+            });
+        }
+        var html = '<div><b>' + esc(first) + '</b></div><div>' + esc(second) + '</div>' +
+            '<div class="lm-pview-p1note">' + esc(L('game2.pacc.viewP1Below')) + '</div>' +
+            '<button type="button" data-lm-pview-back="1">' + esc(L('game2.pacc.viewBack')) + '</button>';
+        if (head.innerHTML !== html) head.innerHTML = html;
+        var note = L('game2.pacc.viewP1Below');
+        panels.each(function (this: HTMLElement) {
+            if (!this.classList.contains('lm-pview-p1')) {
+                this.classList.add('lm-pview-p1');
+                this.setAttribute('data-lm-pview-title', this.getAttribute('title') || '');
+            }
+            this.setAttribute('inert', '');
+            this.setAttribute('aria-disabled', 'true');
+            if (this.getAttribute('title') !== note) this.setAttribute('title', note);
+        });
+    }
+    LM.profile.inspect = inspect;
+    LM.profile.viewApply = viewApply;
 
     /* Rebuild storefront/profile when GameConfiguration arrives after initial load */
     document.addEventListener('lm-agar-config-index-ready', function () {
@@ -371,4 +467,10 @@
      * the profile tab syncs (DEP-D3b); window.syncProfileTabUI stays for the public API. _lmHooks:
      * engine/core/boot/lib-guard.js, loaded before every module */
     if (window._lmHooks) window._lmHooks.on('profileDataChanged', function () { syncProfileTabUI(); });
+    /* #240: the account badges follow P1's confirmed login and are current when the menu shows (spect/mb-login.js) */
+    if (window._lmHooks) {
+        var paccRefresh = function () { if (typeof window.lmMbPaccRefresh === 'function') window.lmMbPaccRefresh(); };
+        window._lmHooks.on('profileDataChanged', paccRefresh);
+        window._lmHooks.on('menuVisibility', function (d) { if (d.visible) paccRefresh(); });
+    }
 })();
