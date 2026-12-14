@@ -8,25 +8,45 @@
  *   intake: POST /diag/v1/report, one batch of at most 16 KiB with a strict versioned allowlist schema
  *     (any other field, type or range is a 400 and nothing is kept). Every value is untrusted: the text is
  *     normalized again here (addresses, quoted values, mails, numbers and long ids out), only first-party
- *     source paths are accepted, other origins and failed resources keep counts only (no text). A batch id
- *     is counted once (a retried batch adds nothing); counts are deltas, so the order of batches does not
- *     matter. No address is stored: the rate limit keys on a salted hash in memory only.
+ *     source paths are accepted, other origins, failed resources and faults of no known source keep counts
+ *     only (no text). A batch id is counted once (a retried batch adds nothing); counts are deltas, so the
+ *     order of batches does not matter. No address is stored: the rate limit keys on a salted hash in memory only.
  *   incidents: one row per signature (normalization version, kind, origin class, source, top function,
  *     normalized text), never per event: first/last seen, occurrences, reports, affected builds and coarse
- *     environments (bounded maps), reporting sessions of the last 24 h (random short-lived ids; they are
- *     not people). Status new | triage | reported | regression | ignored | resolved, merge into another
- *     incident (its later reports count there; the evidence stays), suppression with reason, expiry and
- *     build scope (a report of a newer build lifts it), an audit row for every admin action.
+ *     environments (bounded maps), the build of the first sample, reporting sessions of the last 24 h (random
+ *     short-lived ids; they are not people). Status new | triage | reported | regression | failed-fix |
+ *     ignored | resolved, suppression with reason, expiry and build scope (a report of a newer build lifts
+ *     it), an audit row for every admin action.
+ *   merge (#254 BGI-R03): a family is one canonical incident and its members, one level only (merging an
+ *     incident that has members moves them to the new canonical; a canonical cannot be merged into a member,
+ *     so no cycle). Every report counts on its own signature's row; the canonical shows the family totals
+ *     (its own evidence and every member's, before and after the merge), and the decisions (status, fix,
+ *     suppression, private review, issue) are the canonical's. Unmerge only clears the member's link: no count
+ *     moves, so merge and unmerge never lose or double evidence. A private member makes the canonical private.
+ *   fixed builds (#254 BGI-R02): after a fix, a report of an older build only counts (old clients); a report
+ *     of the fixed build itself is a possible failed fix (status failed-fix, for review); a report of a newer
+ *     build is a possible regression. Nothing is closed or reopened on GitHub.
  *   candidates: deterministic rules. A first-party error or rejection with at least 5 reporting sessions in
  *     24 h, not suppressed, not linked, not private, is a candidate; everything else stays on the dashboard
  *     with the reason. Default mode is review: a candidate is published only after an admin approves it.
  *   publisher: on an injected GitHub client (none is wired on the host until the owner approves one).
  *     One issue per incident, found again by its machine marker before any create (a lost answer never
  *     makes a second issue), fixed repository, trusted title and body template (untrusted text only in
- *     code blocks, no mentions or HTML), fixed labels, at most 10 new issues a day, one bot comment per
- *     issue updated at most daily and only on a material change, a pause switch. Never closes or reopens.
- *   retention: batch ids 7 days, sessions 48 h, incidents 90 days after the last report (an incident linked
- *     to an issue keeps its mapping), at most 5000 incidents (more is counted, not stored).
+ *     code blocks, no mentions or HTML), fixed labels, at most 10 new issues and 30 GitHub writes (issues and
+ *     summary comments together) a day, one bot comment per issue updated at most daily and only on a
+ *     material change, a pause switch. Never closes or reopens.
+ *   publication lifecycle (#254 BGI-R01): an approval is a queue row (approved). Before every GitHub write
+ *     the current incident and queue row are read again (an await may have let an admin act): a later ignore,
+ *     resolve, merge, link or private flag cancels a queued approval (approved -> cancelled) and turns a create
+ *     whose answer is unknown into reconcile-only (uncertain -> reconcile: the marker is searched, nothing is
+ *     created). An issue found or created after a newer admin decision is recorded without overwriting it.
+ *     A create of unknown outcome is never sent again by itself: its marker is searched for an hour (delayed
+ *     search visibility), then it waits for an admin (stuck: link it, or approve it again). One publisher at
+ *     a time across processes (a lease in diag_meta).
+ *   retention: batch ids 7 days, sessions 48 h, a family 90 days after its last report (a family with an
+ *     issue, or a GitHub write not yet reconciled, keeps its rows), at most 5000 incidents (more is counted,
+ *     not stored); the queue rows, sessions and audit rows of an expired incident go with it, and the audit
+ *     log keeps at most its newest 20000 rows.
  */
 
 'use strict';
@@ -53,6 +73,11 @@ const REPORTS_PER_ADDRESS = 30;             // batches per address per window (a
 const REPORTS_PER_MINUTE = 600;             // all addresses together, then 503 (backpressure)
 const WRONG_KEY_MAX = 20;
 const RATE_MAP_MAX = 50000;
+const WRITES_PER_DAY = 30;                  // every GitHub write (new issues and summary comments) of a day
+const RECONCILE_MS = 3600 * 1000;           // an unknown create waits this long for its marker, then waits for an admin
+const LEASE_MS = 10 * 60 * 1000;            // one publisher run at a time, also across processes
+const AUDIT_MAX = 20000;
+const LIST_SCAN_MAX = 1000;                 // rows an admin list evaluates at most
 
 export const KINDS = Object.freeze(['error', 'rejection', 'resource']);
 export const CLASSES = Object.freeze(['first', 'ext', 'resource', 'unknown']);
@@ -70,7 +95,9 @@ const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'n'])
 const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify']);
 const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
-export const STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'ignored', 'resolved']);
+export const STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
+/* a fixed incident: a report of the fixed build or a newer one is for review */
+const FIXED_STATUSES = Object.freeze(['resolved', 'reported', 'failed-fix']);
 
 export interface DiagRequest {
   method: string;
@@ -106,8 +133,9 @@ interface IncidentRow {
   builds: string; envs: string; status: string; component: string; severity: string; private_review: number;
   issue_number: number | null; fixed_build: string; regression_build: string;
   suppress_until: number | null; suppress_reason: string; suppress_build: string; merged_into: string;
-  summary_at: number | null; summary_digest: string;
+  summary_at: number | null; summary_digest: string; sample_build: string;
 }
+interface PublishRow { incident: string; state: string; issue_number: number | null; at: number; attempts: number }
 
 /** The text of a message without anything volatile or private (the same rules as the client, applied again:
  *  the client is not trusted). */
@@ -136,6 +164,11 @@ export function compareBuilds(a: string, b: string): number {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+/* a first-party script path: a known folder, safe characters, no empty or parent segment. Syntax only: the
+ * path is not checked against a build manifest, so its provenance stays "as reported" (see issueBody) */
+function firstPartyPath(p: string): boolean {
+  return FIRST_PARTY_PREFIX.test(p) && p.split('/').every(s => s !== '' && s !== '.' && s !== '..');
 }
 function onlyFields(o: Record<string, unknown>, allowed: readonly string[]): boolean {
   return Object.keys(o).every(k => allowed.indexOf(k) >= 0);
@@ -173,20 +206,21 @@ export function validateBatch(body: string): CleanBatch | string {
     if (typeof src !== 'string' || typeof text !== 'string' || text.length > 160 || !Array.isArray(at) || at.length > 3) return 'incident value';
     /* the source must fit its class: a first-party path, or a fixed word */
     if ((kind === 'resource') !== (cls === 'resource')) return 'kind/cls';
-    if (cls === 'first' && !FIRST_PARTY_PREFIX.test(src)) return 'src';
+    if (cls === 'first' && !firstPartyPath(src)) return 'src';
     if (cls === 'ext' && EXT_SOURCES.indexOf(src) < 0) return 'src';
     if (cls === 'resource' && RESOURCE_SOURCES.indexOf(src) < 0) return 'src';
     if (cls === 'unknown' && src !== '-') return 'src';
     const frames: string[] = [];
     for (const f of at) {
       const m = typeof f === 'string' ? /^([A-Za-z0-9._/-]{1,100}):(\d{1,7})(?: ([A-Za-z_$][\w$.]{0,60}))?$/.exec(f) : null;
-      if (!m || !FIRST_PARTY_PREFIX.test(m[1] || '')) return 'at';
+      if (!m || !firstPartyPath(m[1] || '')) return 'at';
       frames.push(m[1] + ':' + m[2] + (m[3] ? ' ' + m[3] : ''));
     }
-    /* only a first-party fault keeps its text and frames: other origins and resources are counts only */
-    const keep = cls === 'first' || cls === 'unknown';
+    /* only a first-party fault keeps its text and frames: other origins, resources and faults of no known
+     * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
+    const keep = cls === 'first';
     const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : '';
-    incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep && cls === 'first' ? frames : [], n });
+    incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], n });
   }
   return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
 }
@@ -250,6 +284,10 @@ export function ensureSchema(db: SqlDb): void {
     CREATE TABLE IF NOT EXISTS diag_publish (incident TEXT PRIMARY KEY, state TEXT NOT NULL, issue_number INTEGER, at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS diag_meta (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
   `);
+  /* columns added after the first schema: an older file gets them here */
+  const cols = (db.prepare('PRAGMA table_info(diag_incidents)').all() as Array<{ name: string }>).map(c => c.name);
+  if (cols.indexOf('sample_build') < 0) db.exec("ALTER TABLE diag_incidents ADD COLUMN sample_build TEXT NOT NULL DEFAULT ''");
+  db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 
 function inTransaction<T>(db: SqlDb, fn: () => T): T {
@@ -293,6 +331,33 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     db.prepare('INSERT INTO diag_audit(at, incident, action, detail) VALUES (?, ?, ?, ?)').run(now(), incident, action, detail.slice(0, 300));
   };
   const row = (id: string): IncidentRow | undefined => db.prepare('SELECT * FROM diag_incidents WHERE id = ?').get(id) as IncidentRow | undefined;
+  /* the canonical incident of a family (a member's link is one level; a lost canonical: the row itself) */
+  const canonicalOf = (r: IncidentRow): IncidentRow => {
+    let c = r;
+    for (let hop = 0; c.merged_into && hop < 5; hop++) { const n = row(c.merged_into); if (!n) break; c = n; }
+    return c;
+  };
+  const members = (id: string): IncidentRow[] => db.prepare('SELECT * FROM diag_incidents WHERE merged_into = ?').all(id) as IncidentRow[];
+  const pubRow = (id: string): PublishRow | undefined => db.prepare('SELECT * FROM diag_publish WHERE incident = ?').get(id) as PublishRow | undefined;
+  /* a decision that changes what may be published: a queued approval is cancelled, a create of unknown
+   * outcome becomes reconcile-only (its marker is searched, nothing is created) (#254 BGI-R01) */
+  const retireQueued = (id: string, why: string): void => {
+    const p = pubRow(id);
+    if (!p || (p.state !== 'approved' && p.state !== 'uncertain')) return;
+    const next = p.state === 'approved' ? 'cancelled' : 'reconcile';
+    db.prepare('UPDATE diag_publish SET state = ?, at = ? WHERE incident = ?').run(next, now(), id);
+    audit(id, 'publish-' + next, why);
+  };
+  /* may this incident get a new issue now: the current row, not a snapshot from before an await */
+  const publishable = (r: IncidentRow | undefined): r is IncidentRow =>
+    !!r && r.cls === 'first' && r.kind !== 'resource' && !r.merged_into && r.issue_number === null && !r.private_review &&
+    (r.status === 'new' || r.status === 'triage');
+  /* the shared daily budget of GitHub writes (issues and summary comments) */
+  const writeBudget = (): boolean => {
+    const day = Math.floor(now() / DAY);
+    if (meta('writesDay') !== day) { setMeta('writesDay', day); setMeta('writesToday', 0); }
+    return meta('writesToday') < WRITES_PER_DAY;
+  };
   const limited = (map: Map<string, { start: number; n: number }>, key: string, max: number): boolean => {
     const t = now();
     let e = map.get(key);
@@ -326,31 +391,40 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       let stored = 0, overflow = 0;
       for (const inc of b.incidents) {
         addMeta('events', inc.n);
-        let id = incidentId(inc);
+        const id = incidentId(inc);
         let r = row(id);
-        /* a merged incident: its later reports count in the incident it was merged into */
-        for (let hop = 0; r && r.merged_into && hop < 5; hop++) { id = r.merged_into; r = row(id); }
         if (!r) {
           const count = (db.prepare('SELECT COUNT(*) AS n FROM diag_incidents').get() as { n: number }).n;
           if (Number(count) >= MAX_INCIDENTS) { overflow++; addMeta('overflowIncidents', 1); continue; }
           const first = inc.cls === 'first';
           db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
-            component, private_review) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text,
-            JSON.stringify(inc.at), NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : 'other', first && looksPrivate(inc.text) ? 1 : 0);
+            component, private_review, sample_build) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text,
+            JSON.stringify(inc.at), NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build);
           r = row(id);
           if (!r) continue;
         }
-        let status = r.status, regressionBuild = r.regression_build;
-        if (r.status === 'ignored' && !suppressed(r, b.build, t)) { status = 'triage'; audit(id, 'suppression-lifted', 'report of build ' + b.build); }
-        /* a fixed incident: only a report of a newer build than the fix is a regression (old clients are not) */
-        if ((r.status === 'resolved' || r.status === 'reported') && r.fixed_build) {
-          if (compareBuilds(b.build, r.fixed_build) > 0) {
+        /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
+        db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ? WHERE id = ?')
+          .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), id);
+        /* ... the decisions are the canonical incident's (#254 BGI-R03) */
+        const c = canonicalOf(r);
+        let status = c.status, regressionBuild = c.regression_build;
+        if (c.status === 'ignored' && !suppressed(c, b.build, t)) { status = 'triage'; audit(c.id, 'suppression-lifted', 'report of build ' + b.build); }
+        /* a fixed incident (#254 BGI-R02): an older build is an old client (counted only), the fixed build itself
+         * a possible failed fix, a newer build a possible regression; a regression stays one whatever arrives later */
+        if (FIXED_STATUSES.indexOf(c.status) >= 0 && c.fixed_build) {
+          const d = compareBuilds(b.build, c.fixed_build);
+          if (d > 0) {
             status = 'regression'; regressionBuild = b.build;
-            audit(id, 'regression', 'build ' + b.build + ' after fix ' + r.fixed_build);
+            audit(c.id, 'regression', 'build ' + b.build + ' after fix ' + c.fixed_build);
+          } else if (d === 0) {
+            addMeta('fixedBuildAfterFix', inc.n);
+            if (c.status !== 'failed-fix') { status = 'failed-fix'; audit(c.id, 'failed-fix', 'report of the fixed build ' + b.build); }
           } else addMeta('oldBuildAfterFix', inc.n);
         }
-        db.prepare(`UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?,
-          status = ?, regression_build = ? WHERE id = ?`).run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), status, regressionBuild, id);
+        if (status !== c.status || regressionBuild !== c.regression_build) {
+          db.prepare('UPDATE diag_incidents SET status = ?, regression_build = ? WHERE id = ?').run(status, regressionBuild, c.id);
+        }
         const seen = (db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id) as { n: number }).n;
         if (Number(seen) < SESSIONS_PER_INCIDENT) {
           db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at').run(id, b.session, t);
@@ -363,13 +437,16 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
 
   /** Why an incident is (or is not) a publishing candidate: deterministic rules, every reason shown. */
   function evaluate(r: IncidentRow, t = now()): { candidate: boolean; sessions24h: number; reasons: string[] } {
-    const sessions24h = Number((db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ? AND last_at >= ?').get(r.id, t - DAY) as { n: number }).n);
+    /* a canonical counts the distinct sessions of its whole family */
+    const sessions24h = Number((db.prepare(`SELECT COUNT(DISTINCT session) AS n FROM diag_sessions WHERE last_at >= ? AND
+      incident IN (SELECT id FROM diag_incidents WHERE id = ? OR merged_into = ?)`).get(t - DAY, r.id, r.merged_into ? '\u0000' : r.id) as { n: number }).n);
     const reasons: string[] = [];
     if (r.cls !== 'first') reasons.push(r.cls === 'resource' ? 'failed resource (not a fault of the code)' : r.cls === 'ext' ? 'other origin (extension, user script or other site)' : 'no first-party source');
     if (r.kind === 'resource') reasons.push('resource');
     if (r.merged_into) reasons.push('merged into ' + r.merged_into);
     if (r.issue_number !== null) reasons.push('linked to #' + r.issue_number);
     if (r.status === 'ignored') reasons.push('suppressed: ' + (r.suppress_reason || '-'));
+    if (r.status !== 'new' && r.status !== 'triage' && r.status !== 'ignored') reasons.push('status ' + r.status);
     if (r.private_review) reasons.push('possible security or privacy fault: private review only');
     if (sessions24h < sessionsNeeded) reasons.push(sessions24h + ' of ' + sessionsNeeded + ' reporting sessions in 24 h');
     return { candidate: reasons.length === 0, sessions24h, reasons };
@@ -377,11 +454,24 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
 
   function view(r: IncidentRow, t = now()) {
     const ev = evaluate(r, t);
-    const pub = db.prepare('SELECT state, issue_number AS issue FROM diag_publish WHERE incident = ?').get(r.id) as { state: string; issue: number | null } | undefined;
+    const pub = pubRow(r.id);
+    /* a canonical shows its family's totals: its own evidence and every member's (#254 BGI-R03) */
+    const fam = r.merged_into ? [] : members(r.id);
+    let occurrences = r.occurrences, reports = r.reports, firstSeen = r.first_seen, lastSeen = r.last_seen;
+    const builds = parseMap(r.builds), envs = parseMap(r.envs);
+    for (const m of fam) {
+      occurrences += m.occurrences; reports += m.reports;
+      firstSeen = Math.min(firstSeen, m.first_seen); lastSeen = Math.max(lastSeen, m.last_seen);
+      const mb = parseMap(m.builds), me = parseMap(m.envs);
+      for (const k of Object.keys(mb)) builds[k] = (builds[k] || 0) + (mb[k] || 0);
+      for (const k of Object.keys(me)) envs[k] = (envs[k] || 0) + (me[k] || 0);
+    }
     return {
       id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at) as string[],
-      normalization: r.norm_version, firstSeen: r.first_seen, lastSeen: r.last_seen, occurrences: r.occurrences, reports: r.reports,
-      reportingSessions24h: ev.sessions24h, builds: parseMap(r.builds), environments: parseMap(r.envs), status: r.status,
+      sampleBuild: r.sample_build, sourceMapping: 'unverified',
+      normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
+      ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
+      reportingSessions24h: ev.sessions24h, builds, environments: envs, status: r.status,
       component: r.component, severity: r.severity, privateReview: !!r.private_review, issue: r.issue_number, fixedBuild: r.fixed_build,
       regressionBuild: r.regression_build, suppressUntil: r.suppress_until, suppressReason: r.suppress_reason, suppressBuild: r.suppress_build,
       mergedInto: r.merged_into, candidate: ev.candidate, reasons: ev.reasons, publish: pub ? pub.state : ''
@@ -393,9 +483,14 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     return {
       events: meta('events'), batches: meta('batches'), duplicateBatches: meta('duplicateBatches'), rejected: meta('rejected'),
       rateLimited: meta('rateLimited'), clientDropped: meta('clientDropped'), overflowIncidents: meta('overflowIncidents'),
-      oldBuildAfterFix: meta('oldBuildAfterFix'), incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'),
+      oldBuildAfterFix: meta('oldBuildAfterFix'), fixedBuildAfterFix: meta('fixedBuildAfterFix'), incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'),
       published: n("SELECT COUNT(*) AS n FROM diag_publish WHERE state = 'done'"), suppressed: n("SELECT COUNT(*) AS n FROM diag_incidents WHERE status = 'ignored'"),
-      publisherPaused: !!meta('publisherPaused'), mode: opts.autoPublish ? 'auto' : 'review'
+      publisherPaused: !!meta('publisherPaused'), mode: opts.autoPublish ? 'auto' : 'review', writesToday: meta('writesToday'),
+      /* the stored rows of every table: the retention bounds made visible */
+      rows: {
+        incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'), sessions: n('SELECT COUNT(*) AS n FROM diag_sessions'),
+        batches: n('SELECT COUNT(*) AS n FROM diag_batches'), audit: n('SELECT COUNT(*) AS n FROM diag_audit'), publish: n('SELECT COUNT(*) AS n FROM diag_publish')
+      }
     };
   }
 
@@ -415,39 +510,61 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
           if (r.private_review) return { status: 409, body: { error: 'private review only: never published automatically' } };
           if (r.issue_number !== null) return { status: 409, body: { error: 'already linked' } };
           if (r.cls !== 'first' || r.merged_into) return { status: 409, body: { error: 'not a first-party incident' } };
-          db.prepare("INSERT INTO diag_publish(incident, state, at) VALUES (?, 'approved', ?) ON CONFLICT(incident) DO NOTHING").run(id, t);
+          if (r.status !== 'new' && r.status !== 'triage') return { status: 409, body: { error: 'status ' + r.status + ': reopen it first' } };
+          const p = pubRow(id);
+          /* stuck may be approved again (an admin looked): the publisher still searches the marker first */
+          if (p && (p.state === 'uncertain' || p.state === 'reconcile')) return { status: 409, body: { error: 'an earlier create is not reconciled yet' } };
+          db.prepare("INSERT INTO diag_publish(incident, state, at) VALUES (?, 'approved', ?) ON CONFLICT(incident) DO UPDATE SET state = 'approved', at = excluded.at, attempts = 0").run(id, t);
           db.prepare("UPDATE diag_incidents SET status = 'triage' WHERE id = ? AND status = 'new'").run(id);
           break;
         }
         case 'link':
           if (!Number.isInteger(issue) || issue < 1) return { status: 400, body: { error: 'issue' } };
+          retireQueued(id, 'linked to #' + issue);
           db.prepare("UPDATE diag_incidents SET issue_number = ?, status = 'reported' WHERE id = ?").run(issue, id);
-          db.prepare("INSERT INTO diag_publish(incident, state, issue_number, at) VALUES (?, 'linked', ?, ?) ON CONFLICT(incident) DO UPDATE SET state = 'linked', issue_number = excluded.issue_number").run(id, issue, t);
+          /* a create of unknown outcome stays reconcile-only (its own row); otherwise the link is the row */
+          db.prepare("INSERT INTO diag_publish(incident, state, issue_number, at) VALUES (?, 'linked', ?, ?) ON CONFLICT(incident) DO UPDATE SET state = 'linked', issue_number = excluded.issue_number WHERE state <> 'reconcile'").run(id, issue, t);
           break;
         case 'unlink':
           db.prepare("UPDATE diag_incidents SET issue_number = NULL, status = 'triage' WHERE id = ?").run(id);
-          db.prepare('DELETE FROM diag_publish WHERE incident = ?').run(id);
+          db.prepare("DELETE FROM diag_publish WHERE incident = ? AND state NOT IN ('uncertain', 'reconcile')").run(id);
           break;
         case 'ignore': {
           const days = Number(body['days']);
           const until = Number.isFinite(days) && days > 0 && days <= 365 ? t + days * DAY : t + 30 * DAY;
           if (!reason) return { status: 400, body: { error: 'a suppression needs a reason' } };
+          retireQueued(id, 'ignored');
           db.prepare("UPDATE diag_incidents SET status = 'ignored', suppress_until = ?, suppress_reason = ?, suppress_build = ? WHERE id = ?").run(until, reason, build, id);
           break;
         }
         case 'unignore':
         case 'reopen':
+          /* an earlier approval is not restored: publishing needs a new approval */
           db.prepare("UPDATE diag_incidents SET status = 'triage', suppress_until = NULL, suppress_reason = '', suppress_build = '' WHERE id = ?").run(id);
           break;
         case 'resolve':
           if (!build) return { status: 400, body: { error: 'the fixed build is needed' } };
+          retireQueued(id, 'resolved in ' + build);
           db.prepare("UPDATE diag_incidents SET status = 'resolved', fixed_build = ?, regression_build = '' WHERE id = ?").run(build, id);
           break;
         case 'merge': {
           const into = typeof body['into'] === 'string' ? body['into'] as string : '';
           const target = into && into !== id ? row(into) : undefined;
+          /* one level, no cycle: the target is a canonical incident (#254 BGI-R03) */
           if (!target || target.merged_into) return { status: 400, body: { error: 'into' } };
+          retireQueued(id, 'merged into ' + into);
           db.prepare('UPDATE diag_incidents SET merged_into = ? WHERE id = ?').run(into, id);
+          /* its own members follow it to the new canonical (the family stays one level) */
+          for (const m of members(id)) {
+            db.prepare('UPDATE diag_incidents SET merged_into = ? WHERE id = ?').run(into, m.id);
+            audit(m.id, 'merge', 'moved with ' + id + ' into ' + into);
+          }
+          /* a private review survives the merge: the family is private (fail closed) */
+          if (r.private_review && !target.private_review) {
+            db.prepare('UPDATE diag_incidents SET private_review = 1 WHERE id = ?').run(into);
+            retireQueued(into, 'a private incident merged in');
+            audit(into, 'private-review', 'merged from ' + id);
+          }
           break;
         }
         case 'unmerge':
@@ -481,89 +598,171 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       '| Kind | ' + r.kind + ' |', '| Component | ' + r.component + ' |', '| Severity | ' + r.severity + ' |',
       '| Affected builds | ' + builds.map(codeSafe).join(', ') + ' |',
       '| First seen / last seen | ' + new Date(r.first_seen).toISOString() + ' / ' + new Date(r.last_seen).toISOString() + ' |',
-      '| Occurrences / reports / reporting sessions in 24 h | ' + r.occurrences + ' / ' + r.reports + ' / ' + v.reportingSessions24h + ' (sessions are random short-lived ids, not people) |',
-      '', 'Normalized message and first-party frames of the first report (normalization v' + r.norm_version + '; line numbers belong to the build of that report):',
+      '| Occurrences / reports / reporting sessions in 24 h | ' + v.occurrences + ' / ' + v.reports + ' / ' + v.reportingSessions24h + ' (opt-in reports only, not a count of affected players; sessions are random short-lived ids, not people) |',
+      '| Build of the first sample | ' + codeSafe(r.sample_build || 'not recorded') + ' |',
+      '| Source mapping | unverified: paths and lines as the client reported them, not resolved against a released artifact |',
+      '', 'Normalized message and first-party frames of the first report (normalization v' + r.norm_version + '; the line numbers belong to build ' + codeSafe(r.sample_build || 'not recorded') + '):',
       '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
-      '', 'No reproduction is known from the reports. Acceptance: the error no longer appears in reports of the build with the fix; a test of the named function covers the failing case.'
+      '', 'Cause and reproduction: not known from the reports.',
+      'Acceptance: a targeted reproduction or regression test of the failing case passes on the build with the fix. Fewer or no new reports after the fix is only an observation (the reports come from opt-in players), never proof that the fault is fixed.'
     ].join('\n');
   }
 
-  /** Publish the approved incidents (or, with autoPublish, the candidates): idempotent by marker, budgeted, pausable. */
+  /** Publish the approved incidents (or, with autoPublish, the candidates): idempotent by marker, budgeted,
+   *  pausable, one run at a time (in this process a flag, across processes a lease in diag_meta). */
   let publishing = false;
+  const takeLease = (): boolean => inTransaction(db, () => {
+    if (meta('publisherLease') > now()) return false;
+    setMeta('publisherLease', now() + LEASE_MS);
+    return true;
+  });
+  async function exclusive<T>(busy: T, fn: () => Promise<T>): Promise<T> {
+    /* two runs could both miss the marker and create two issues */
+    if (publishing || !takeLease()) return busy;
+    publishing = true;
+    try { return await fn(); } finally { publishing = false; setMeta('publisherLease', 0); }
+  }
   async function publish(github: GithubClient): Promise<{ created: number; linked: number; skipped: string[] }> {
     const out = { created: 0, linked: 0, skipped: [] as string[] };
     if (meta('publisherPaused')) { out.skipped.push('paused'); return out; }
-    /* one run at a time: two runs could both miss the marker and create two issues */
-    if (publishing) { out.skipped.push('running'); return out; }
-    publishing = true;
-    try { await publishQueue(github, out); } finally { publishing = false; }
-    return out;
+    return exclusive({ created: 0, linked: 0, skipped: ['running'] }, async () => { await publishQueue(github, out); return out; });
+  }
+  const digestOf = (r: IncidentRow): string => Object.keys(view(r).builds).sort().join(',') +
+    (r.status === 'regression' ? '|regression ' + r.regression_build : r.status === 'failed-fix' ? '|failed-fix ' + r.fixed_build : '');
+  /* an issue that exists on GitHub (created now, or found by its marker): the mapping is recorded, and a newer
+   * admin decision (another issue linked, ignored, resolved, merged) is never overwritten (#254 BGI-R01) */
+  function recordIssue(id: string, number: number, action: string, created: boolean): void {
+    inTransaction(db, () => {
+      db.prepare("UPDATE diag_publish SET state = 'done', issue_number = ?, at = ? WHERE incident = ?").run(number, now(), id);
+      const r = row(id);
+      if (!r) return;
+      if (r.issue_number !== null && r.issue_number !== number) {
+        audit(id, action + '-conflict', '#' + number + ' exists; #' + r.issue_number + ' linked by an admin stays');
+        return;
+      }
+      if (r.issue_number === null) {
+        db.prepare('UPDATE diag_incidents SET issue_number = ? WHERE id = ?').run(number, id);
+        if (created) db.prepare('UPDATE diag_incidents SET summary_at = ?, summary_digest = ? WHERE id = ?').run(now(), digestOf(r), id);
+      }
+      if (r.status === 'new' || r.status === 'triage') db.prepare("UPDATE diag_incidents SET status = 'reported' WHERE id = ?").run(id);
+      else audit(id, action + '-after-decision', 'status ' + r.status + ' kept');
+      audit(id, action, '#' + number);
+    });
   }
   async function publishQueue(github: GithubClient, out: { created: number; linked: number; skipped: string[] }): Promise<void> {
     if (opts.autoPublish) {
-      const rows = db.prepare("SELECT * FROM diag_incidents WHERE status IN ('new', 'triage') AND issue_number IS NULL AND merged_into = ''").all() as IncidentRow[];
+      const rows = db.prepare("SELECT * FROM diag_incidents WHERE status IN ('new', 'triage') AND issue_number IS NULL AND merged_into = '' LIMIT ?").all(LIST_SCAN_MAX) as IncidentRow[];
       for (const r of rows) if (evaluate(r).candidate) db.prepare("INSERT INTO diag_publish(incident, state, at) VALUES (?, 'approved', ?) ON CONFLICT(incident) DO NOTHING").run(r.id, now());
     }
-    const queue = db.prepare("SELECT incident FROM diag_publish WHERE state IN ('approved', 'uncertain') ORDER BY at LIMIT 50").all() as Array<{ incident: string }>;
+    const queue = db.prepare("SELECT incident FROM diag_publish WHERE state IN ('approved', 'uncertain', 'reconcile') ORDER BY at LIMIT 50").all() as Array<{ incident: string }>;
     const day = Math.floor(now() / DAY);
     for (const q of queue) {
       if (meta('publisherPaused')) { out.skipped.push('paused'); break; }
-      const r = row(q.incident);
-      if (!r || r.issue_number !== null || r.private_review) { out.skipped.push(q.incident + ': not publishable'); continue; }
-      const marker = 'lm-bugintel:' + r.id;
-      /* a create whose answer was lost: find it by its marker before trying again */
+      setMeta('publisherLease', now() + LEASE_MS);
+      const id = q.incident, marker = 'lm-bugintel:' + id;
+      let p = pubRow(id), r = row(id);
+      /* the queue was read before earlier awaits: a row an admin changed meanwhile is skipped */
+      if (!p || (p.state !== 'approved' && p.state !== 'uncertain' && p.state !== 'reconcile')) continue;
+      /* an approval that a later decision made void: cancelled without any GitHub call */
+      if (p.state === 'approved' && !publishable(r)) { retireQueued(id, 'no longer publishable'); out.skipped.push(id + ': not publishable'); continue; }
+      /* a create whose answer was lost: find it by its marker before anything else */
       const found = await github.findIssueByMarker(marker);
-      if (found) {
-        db.prepare("UPDATE diag_incidents SET issue_number = ?, status = 'reported' WHERE id = ?").run(found.number, r.id);
-        db.prepare("UPDATE diag_publish SET state = 'done', issue_number = ? WHERE incident = ?").run(found.number, r.id);
-        audit(r.id, 'published-found', '#' + found.number);
-        out.linked++;
+      /* the await may have let an admin act: read the current state again */
+      p = pubRow(id); r = row(id);
+      if (found) { recordIssue(id, found.number, 'published-found', false); out.linked++; continue; }
+      if (!p) continue;
+      if (p.state === 'uncertain' || p.state === 'reconcile') {
+        /* a lost answer and a search that does not see the issue yet: wait, never create again at once */
+        if (now() - p.at < RECONCILE_MS) { out.skipped.push(id + ': reconciling'); continue; }
+        if (p.state === 'reconcile') {
+          db.prepare("UPDATE diag_publish SET state = 'cancelled', at = ? WHERE incident = ?").run(now(), id);
+          audit(id, 'publish-reconciled', 'no issue found by the marker');
+          out.skipped.push(id + ': reconciled, none found');
+          continue;
+        }
+        /* never created again without a definite answer: an admin looks, then links it or approves it again */
+        db.prepare("UPDATE diag_publish SET state = 'stuck', at = ? WHERE incident = ?").run(now(), id);
+        audit(id, 'publish-stuck', 'create of unknown outcome, no issue found by the marker in an hour');
+        out.skipped.push(id + ': stuck');
         continue;
       }
+      if (p.state !== 'approved' && p.state !== 'uncertain') { out.skipped.push(id + ': ' + p.state); continue; }
+      if (!publishable(r)) { retireQueued(id, 'no longer publishable'); out.skipped.push(id + ': not publishable'); continue; }
+      if (meta('publisherPaused')) { out.skipped.push('paused'); break; }
       if (meta('issuesDay') !== day) { setMeta('issuesDay', day); setMeta('issuesToday', 0); }
-      if (meta('issuesToday') >= newIssuesPerDay) { out.skipped.push(r.id + ': daily budget'); continue; }
-      db.prepare("UPDATE diag_publish SET state = 'uncertain', attempts = attempts + 1 WHERE incident = ?").run(r.id);
+      if (meta('issuesToday') >= newIssuesPerDay) { out.skipped.push(id + ': daily budget'); continue; }
+      if (!writeBudget()) { out.skipped.push(id + ': write budget'); continue; }
+      db.prepare("UPDATE diag_publish SET state = 'uncertain', attempts = attempts + 1, at = ? WHERE incident = ?").run(now(), id);
       addMeta('issuesToday', 1);
+      addMeta('writesToday', 1);
       let created: { number: number };
       try {
         created = await github.createIssue(issueTitle(r), issueBody(r, marker), ['auto-reported', 'component:' + r.component, 'severity:' + r.severity]);
       } catch (e) {
-        log('diagnostics: create failed for ' + r.id + ' (left uncertain; the marker is searched first next time)');
-        out.skipped.push(r.id + ': uncertain');
+        log('diagnostics: create failed for ' + id + ' (left uncertain; the marker is searched first next time)');
+        out.skipped.push(id + ': uncertain');
         continue;
       }
-      db.prepare("UPDATE diag_incidents SET issue_number = ?, status = 'reported', summary_at = ?, summary_digest = ? WHERE id = ?").run(created.number, now(), Object.keys(parseMap(r.builds)).sort().join(','), r.id);
-      db.prepare("UPDATE diag_publish SET state = 'done', issue_number = ? WHERE incident = ?").run(created.number, r.id);
-      audit(r.id, 'published', '#' + created.number);
+      /* recorded even when an admin acted or paused meanwhile: the issue exists */
+      recordIssue(id, created.number, 'published', true);
       out.created++;
     }
   }
 
-  /** The one bot comment of each linked issue: only on a material change (a new affected build or a
-   *  regression) and at most once a day. Human text, labels and comments are never touched. */
+  /** The one bot comment of each linked issue: only on a material change (a new affected build, a regression
+   *  or a failed fix) and at most once a day, within the shared daily write budget; never for a private
+   *  incident or family. Human text, labels and comments are never touched. */
   async function updateSummaries(github: GithubClient): Promise<number> {
     if (meta('publisherPaused')) return 0;
+    return exclusive(0, () => summaryQueue(github));
+  }
+  async function summaryQueue(github: GithubClient): Promise<number> {
     let updated = 0;
-    const rows = db.prepare('SELECT * FROM diag_incidents WHERE issue_number IS NOT NULL').all() as IncidentRow[];
-    for (const r of rows) {
-      const digest = Object.keys(parseMap(r.builds)).sort().join(',') + (r.status === 'regression' ? '|regression ' + r.regression_build : '');
-      if (digest === r.summary_digest || (r.summary_at !== null && now() - r.summary_at < DAY) || r.issue_number === null) continue;
+    const rows = db.prepare('SELECT id FROM diag_incidents WHERE issue_number IS NOT NULL ORDER BY COALESCE(summary_at, 0) LIMIT 200').all() as Array<{ id: string }>;
+    for (const q of rows) {
+      if (meta('publisherPaused')) break;
+      const r = row(q.id);
+      if (!r || r.issue_number === null) continue;
+      if (r.private_review || canonicalOf(r).private_review) continue;
+      const digest = digestOf(r);
+      if (digest === r.summary_digest || (r.summary_at !== null && now() - r.summary_at < DAY)) continue;
+      if (!writeBudget()) break;
+      addMeta('writesToday', 1);
       const marker = 'lm-bugintel-summary:' + r.id;
-      await github.upsertComment(r.issue_number, marker, issueBody(r, marker) + (r.status === 'regression' ? '\n\nPossible regression: reports of build ' + codeSafe(r.regression_build) + ' after the fix in ' + codeSafe(r.fixed_build) + ' (for review; nothing is reopened).' : ''));
+      const note = r.status === 'regression' ? '\n\nPossible regression: reports of build ' + codeSafe(r.regression_build) + ' after the fix in ' + codeSafe(r.fixed_build) + ' (for review; nothing is reopened).'
+        : r.status === 'failed-fix' ? '\n\nPossible failed fix: reports of the fixed build ' + codeSafe(r.fixed_build) + ' itself (for review; nothing is reopened).' : '';
+      try {
+        await github.upsertComment(r.issue_number, marker, issueBody(r, marker) + note);
+      } catch (e) {
+        log('diagnostics: summary failed for ' + r.id + ' (tried again on the next run; the comment is found by its marker)');
+        continue;
+      }
       db.prepare('UPDATE diag_incidents SET summary_at = ?, summary_digest = ? WHERE id = ?').run(now(), digest, r.id);
       updated++;
     }
     return updated;
   }
 
-  /** Retention: batch ids 7 days, sessions 48 h, unlinked incidents 90 days after their last report. */
+  /** Retention: batch ids 7 days, sessions 48 h, a family 90 days after its last report unless it has an
+   *  issue or an unreconciled GitHub write; the queue, session and audit rows of an expired incident with it. */
   function expire(): { batches: number; sessions: number; incidents: number } {
-    const t = now();
+    const t = now(), cutoff = t - INCIDENT_KEEP_MS;
     return inTransaction(db, () => {
       const batches = Number(db.prepare('DELETE FROM diag_batches WHERE at < ?').run(t - BATCH_KEEP_MS).changes);
       const sessions = Number(db.prepare('DELETE FROM diag_sessions WHERE last_at < ?').run(t - SESSION_KEEP_MS).changes);
-      const incidents = Number(db.prepare('DELETE FROM diag_incidents WHERE last_seen < ? AND issue_number IS NULL').run(t - INCIDENT_KEEP_MS).changes);
-      db.prepare('DELETE FROM diag_audit WHERE at < ? AND incident NOT IN (SELECT id FROM diag_incidents)').run(t - INCIDENT_KEEP_MS);
+      /* a member whose canonical is gone is its own canonical again */
+      db.prepare("UPDATE diag_incidents SET merged_into = '' WHERE merged_into <> '' AND merged_into NOT IN (SELECT id FROM diag_incidents)").run();
+      const dead = db.prepare(`SELECT c.id AS id FROM diag_incidents c WHERE c.merged_into = '' AND c.issue_number IS NULL AND c.last_seen < ?
+        AND NOT EXISTS (SELECT 1 FROM diag_incidents m WHERE m.merged_into = c.id AND (m.last_seen >= ? OR m.issue_number IS NOT NULL))
+        AND NOT EXISTS (SELECT 1 FROM diag_publish p WHERE p.state IN ('uncertain', 'reconcile', 'stuck')
+          AND (p.incident = c.id OR p.incident IN (SELECT id FROM diag_incidents WHERE merged_into = c.id)))`).all(cutoff, cutoff) as Array<{ id: string }>;
+      let incidents = 0;
+      for (const d of dead) incidents += Number(db.prepare('DELETE FROM diag_incidents WHERE id = ? OR merged_into = ?').run(d.id, d.id).changes);
+      db.prepare('DELETE FROM diag_sessions WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
+      db.prepare('DELETE FROM diag_publish WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
+      db.prepare("DELETE FROM diag_publish WHERE state = 'cancelled' AND at < ?").run(cutoff);
+      db.prepare('DELETE FROM diag_audit WHERE at < ? AND incident NOT IN (SELECT id FROM diag_incidents)').run(cutoff);
+      db.prepare('DELETE FROM diag_audit WHERE seq <= (SELECT MAX(seq) FROM diag_audit) - ?').run(AUDIT_MAX);
       return { batches, sessions, incidents };
     });
   }
@@ -592,10 +791,12 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     if (req.method === 'GET' && req.path === '/diag/v1/admin/incidents') {
       const status = req.query.get('status') || '', component = req.query.get('component') || '';
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit')) || 100));
-      const rows = (db.prepare('SELECT * FROM diag_incidents').all() as IncidentRow[])
-        .filter(r => (!status || r.status === status) && (!component || r.component === component)).map(r => view(r));
-      /* actionable first: regressions, candidates, then the most reporting sessions (never the raw count first) */
-      rows.sort((a, b) => Number(b.status === 'regression') - Number(a.status === 'regression') || Number(b.candidate) - Number(a.candidate) ||
+      /* bounded work: the filter in SQL and at most LIST_SCAN_MAX rows evaluated (regressions and failed fixes, then the latest) */
+      const rows = (db.prepare(`SELECT * FROM diag_incidents WHERE (? = '' OR status = ?) AND (? = '' OR component = ?)
+        ORDER BY (status IN ('regression', 'failed-fix')) DESC, last_seen DESC LIMIT ?`).all(status, status, component, component, LIST_SCAN_MAX) as IncidentRow[]).map(r => view(r));
+      /* actionable first: regressions and failed fixes, candidates, then the most reporting sessions (never the raw count first) */
+      const flagged = (s: string): number => Number(s === 'regression' || s === 'failed-fix');
+      rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
         b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
       return { status: 200, body: { summary: summary(), incidents: rows.slice(0, limit) } };
     }

@@ -1515,6 +1515,10 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
  * build: they stay in the first sample (`at`), never in the signature. */
 var LM_ERROR_GROUPS_MAX = 50;
 var LM_FIRST_PARTY_HOSTS = ['www.legendmod.ml', 'legendmod.ml', 'jimboy3100.github.io'];
+/* #254 BGI-R06: one normalization for client and server. This version and every rule of lmNormalizeErrorText
+ * equal NORMALIZATION_VERSION and normalizeText of server/lm-server/diagnostics.ts (bugintel.js compares them);
+ * a change of either rule changes both and this number */
+var LM_ERROR_NORMALIZATION_VERSION = 1;
 function lmNormalizeErrorText(msg) {
     return String(msg == null ? '' : msg).slice(0, 300)
         .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s'"()<>]*/gi, '<url>')
@@ -1525,6 +1529,7 @@ function lmNormalizeErrorText(msg) {
         .replace(/[A-Za-z0-9_-]{24,}/g, '#')
         .replace(/\d+(\.\d+)*/g, '#')
         .replace(/[^\x20-\x7e]/g, '?')
+        .replace(/@/g, '?')
         .replace(/\s+/g, ' ').trim().slice(0, 160);
 }
 /* a script address as an origin class and a source: a first-party path (no query, safe characters only) or a fixed word */
@@ -1561,9 +1566,24 @@ function lmErrorFrames(stack, pageHost) {
     }
     return out;
 }
+/* the last error's raw parts and its group key (see lmNoteErrorGroup) */
+var lmErrorGroupMemo = { last: null };
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
     var store = window._lmErrorGroups;
     var host = String((window.location && location.host) || '');
+    /* #254 BGI-R06: an error repeated in a loop (the usual burst) has the same message, address and stack:
+     * the last parse is reused, so a burst costs a string compare per error, not a stack parse */
+    var raw = kind + '\u0000' + String(msg == null ? '' : msg).slice(0, 300) + '\u0000' + String(file == null ? '' : file).slice(0, 300) + '\u0000' + line +
+        '\u0000' + String(stack == null ? '' : stack).slice(0, 4000) + '\u0000' + String(tag == null ? '' : tag) + '\u0000' + host;
+    var last = lmErrorGroupMemo.last;
+    if (last && last.raw === raw) {
+        var lg = store.byKey[last.key];
+        if (lg) {
+            lg.n++;
+            lg.last = now;
+            return lg;
+        }
+    }
     var cls, src, text, at = [];
     if (kind === 'resource') {
         cls = 'resource';
@@ -1589,6 +1609,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
     }
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : '';
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
+    lmErrorGroupMemo.last = { raw: raw, key: key };
     var g = store.byKey[key];
     if (g) {
         g.n++;
@@ -1603,6 +1624,48 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
     store.byKey[key] = g;
     store.list.push(g);
     return g;
+}
+/* #254 BGI-R06: the error groups as the incidents of the server's report schema (validateBatch of
+ * server/lm-server/diagnostics.ts, schema v1). Nothing sends them (there is no uploader until the owner
+ * approves the notice and the consent); this is the one client side of the wire contract, tested against the
+ * server. Only a first-party script path keeps its text and frames; a first-party fault outside a script path
+ * (an inline page script) and a fault of no known source go as counts without source or text, so one such
+ * group never makes the server refuse the whole batch. Equal incidents are sent once with their counts added. */
+var LM_ERROR_WIRE_PATH = /^(LMexpress|lib|js|ExampleScripts)\/[A-Za-z0-9._/-]{1,90}\.js$/;
+function lmErrorWirePath(p) {
+    return LM_ERROR_WIRE_PATH.test(p) && p.split('/').every(function (s) { return s !== '' && s !== '.' && s !== '..'; });
+}
+function lmErrorWireIncidents() {
+    var out = [];
+    var seen = {};
+    var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
+    for (var i = 0; i < list.length && out.length < 50; i++) {
+        var g = list[i];
+        if (!g)
+            continue;
+        var first = g.cls === 'first' && lmErrorWirePath(g.src);
+        var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
+        var src = cls === 'unknown' ? '-' : g.src;
+        var frames = first ? g.at.filter(function (f) {
+            var m = /^([^:]+):\d{1,7}(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
+            return !!m && lmErrorWirePath(m[1] || '');
+        }).slice(0, 3) : [];
+        var text = first ? g.text : '';
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '');
+        var known = seen[key];
+        if (known) {
+            known.n = Math.min(1000000, known.n + g.n);
+            continue;
+        }
+        var inc = { kind: g.kind, cls: cls, src: src, n: Math.min(1000000, g.n) };
+        if (first) {
+            inc.text = text;
+            inc.at = frames;
+        }
+        seen[key] = inc;
+        out.push(inc);
+    }
+    return out;
 }
 /* "Copy debug info" (Settings): the one report for a bug report. */
 function lmDebugReport() {

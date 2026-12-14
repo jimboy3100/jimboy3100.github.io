@@ -23,6 +23,8 @@ function check(name, ok, detail) {
     }
 }
 const J = (v) => JSON.stringify(v);
+/* the client side, kept for the wire contract checks of part 2 (#254 BGI-R06) */
+const client = { note: () => null, reset: () => undefined, normalize: (s) => s, wire: () => undefined, version: () => undefined };
 {
     const pr = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
     const ctx = {
@@ -36,6 +38,11 @@ const J = (v) => JSON.stringify(v);
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
+    /* the memo of the last error (#254 BGI-R06); absent in older sources */
+    try {
+        vm.runInContext(pr.symbol('lmErrorGroupMemo'), ctx);
+    }
+    catch (e) { /* older source */ }
     const note = (kind, msg, file, line, stack, tag = '') => vm.runInContext('lmNoteErrorGroup', ctx)(kind, msg, file, line, stack, tag, 1000);
     const groups = () => ctx['_lmErrorGroups'];
     const reset = () => { ctx['_lmErrorGroups'] = { byKey: {}, list: [], dropped: 0 }; };
@@ -82,17 +89,46 @@ const J = (v) => JSON.stringify(v);
     ctx['LMSmallTools'] = { redactReport: (t) => t };
     const full = String(vm.runInContext('lmDebugReport()', ctx));
     check('Copy debug info: the full report lists the groups (most frequent first), the fixed-field report counts them only', /Error groups: 50, occurrences 55, not grouped 10/.test(minimal) && /Error groups \(50, 10 more errors not grouped\):\n {2}6x first error LMexpress\/engine\/core\/render\/render-frame\.js: fault kind AA/.test(full), [minimal, full.slice(0, 600)]);
+    /* the wire contract owners (absent before #254 BGI-R06: the checks of part 2 then fail) */
+    for (const s of ['LM_ERROR_NORMALIZATION_VERSION', 'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireIncidents']) {
+        try {
+            vm.runInContext(pr.symbol(s), ctx);
+        }
+        catch (e) { /* missing: reported by the checks that use it */ }
+    }
+    client.note = note;
+    client.reset = reset;
+    client.normalize = (s) => String(vm.runInContext('lmNormalizeErrorText', ctx)(s));
+    client.wire = () => (typeof ctx['lmErrorWireIncidents'] === 'function' ? ctx['lmErrorWireIncidents']() : undefined);
+    client.version = () => ctx['LM_ERROR_NORMALIZATION_VERSION'];
+    /* bounded work in an error burst: a 1 MB message and a 100 KB stack, 10,000 times */
+    reset();
+    const huge = 'x'.repeat(1 << 20), hugeStack = ('    at f (' + lmFile + ':1:1)\n').repeat(2000);
+    const t0 = Date.now();
+    for (let i = 0; i < 10000; i++)
+        note('error', huge, lmFile, 1, hugeStack);
+    const burstMs = Date.now() - t0;
+    console.log('     (10,000 errors with a 1 MB message and a 100 KB stack grouped in ' + burstMs + ' ms)');
+    check('BGI-R06 an error burst costs bounded work: 10,000 huge errors are one group, grouped in under 1 s', groups().list.length === 1 && (groups().list[0] || { n: 0 }).n === 10000 && burstMs < 1000, [groups().list.length, burstMs]);
 }
 function fakeGithub() {
     const g = {
-        issues: [], comments: [], loseNextAnswer: false,
+        issues: [], comments: [], loseNextAnswer: false, hideFinds: 0, onFind: null, onCreate: null,
         async findIssueByMarker(marker) {
             await Promise.resolve();
+            if (g.onFind)
+                g.onFind();
+            if (g.hideFinds > 0) {
+                g.hideFinds--;
+                return null;
+            } /* delayed search visibility */
             const i = g.issues.find((x) => x.body.indexOf('<!-- ' + marker + ' -->') === 0);
             return i ? { number: i.number, state: 'open' } : null;
         },
         async createIssue(title, body, labels) {
             await Promise.resolve();
+            if (g.onCreate)
+                g.onCreate();
             const n = 1000 + g.issues.length;
             g.issues.push({ number: n, title, body, labels });
             if (g.loseNextAnswer) {
@@ -187,6 +223,9 @@ async function serverChecks() {
     check('BGI-06 issue text from the trusted template: marker first, untrusted text only in a code block, no mention, no HTML', !!issue && /^\[auto\] render: error in LMexpress\/engine\/core\/render\/render-frame\.js \(drawCells\)$/.test(issue.title) &&
         issue.body.indexOf('<!-- lm-bugintel:' + faultId + ' -->') === 0 && !/@\w/.test(issue.body) && !/<script/i.test(issue.body) &&
         /```\nCannot read properties of undefined \(reading 'mass'\)/.test(issue.body), issue && issue.body);
+    check('BGI-R04 the issue evidence: acceptance by a targeted reproduction or regression test, no new reports only an observation (never "no longer appears"), the build of the first sample named, source mapping unverified, counts are opt-in reports and not affected players', !!issue && /targeted reproduction or regression test/.test(issue.body) && /only an observation/.test(issue.body) && !/no longer appears/.test(issue.body) &&
+        /\| Build of the first sample \| 3\.500 \|/.test(issue.body) && /\| Source mapping \| unverified/.test(issue.body) && /not a count of affected players/.test(issue.body) &&
+        /Cause and reproduction: not known/.test(issue.body), issue && issue.body);
     /* budget and pause */
     const many = [];
     for (let i = 0; i < 12; i++) {
@@ -225,13 +264,266 @@ async function serverChecks() {
     admin('POST', '/diag/v1/admin/incidents/' + idOf(third), { action: 'merge', into: idOf(other) });
     post(batch([{ ...third, n: 7 }], { session: 'sessionmrg02' }));
     const audit = admin('GET', '/diag/v1/admin/incidents/' + idOf(other)).body['audit'];
-    check('BGI-05 suppression needs a reason and is lifted by a newer build; a merged incident\'s later reports count in the target, its own evidence stays; every action is audited', noReason === 400 && !!still && still.status === 'ignored' && !!lifted && lifted.status === 'triage' &&
-        (store.view(idOf(other)) || { occurrences: 0 }).occurrences === 10 && (store.view(idOf(third)) || { occurrences: 0 }).occurrences === 1 &&
+    /* #254 BGI-R03: every report counts on its own signature; the canonical shows the family (3 own + 1 + 7 of the member) */
+    check('BGI-05 suppression needs a reason and is lifted by a newer build; a merged incident\'s reports (before and after the merge) count in the target\'s family total, its own evidence stays its own; every action is audited', noReason === 400 && !!still && still.status === 'ignored' && !!lifted && lifted.status === 'triage' &&
+        (store.view(idOf(other)) || { occurrences: 0 }).occurrences === 11 && (store.view(idOf(other)) || { ownOccurrences: 0 }).ownOccurrences === 3 &&
+        (store.view(idOf(third)) || { occurrences: 0 }).occurrences === 8 &&
         J(audit.map((x) => x.action)) === J(['suppression-lifted', 'ignore']), [still && still.status, lifted && lifted.status, store.view(idOf(other)), audit]);
     /* retention */
     clock += 91 * 24 * 3600 * 1000;
     const ex = store.expire();
     check('BGI-04 retention: after 90 days the unlinked incidents, batch ids and sessions expire; an incident linked to an issue keeps its mapping', ex.batches > 0 && ex.sessions > 0 && ex.incidents > 0 && !!store.view(faultId) && store.view(idOf(other)) === null, ex);
+    await reviewChecks(mod, DatabaseSync, idOf);
+}
+let harnessSeq = 0;
+async function reviewChecks(mod, DatabaseSync, idOf) {
+    const env = { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' };
+    const mk = (threshold = {}, db = new DatabaseSync(':memory:')) => {
+        let n = 0;
+        const make = () => mod.createDiagnostics(db, { adminKey: 'k', now: () => h.clock, threshold: { sessions24h: 1, ...threshold } });
+        const h = {
+            clock: Date.UTC(2026, 11, 20, 12), db, store: undefined,
+            post(incidents, o = {}) {
+                n++;
+                const body = { v: 1, batchId: 'h' + String(++harnessSeq).padStart(15, '0'), session: 'hsession' + String(harnessSeq).padStart(6, '0'), build: '3.500', env, incidents, ...o };
+                return h.store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: JSON.stringify(body), ip: 'h' + n });
+            },
+            act(id, body) {
+                return h.store.handle({ method: 'POST', path: '/diag/v1/admin/incidents/' + id, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: JSON.stringify(body), ip: 'admin' });
+            },
+            auditOf(id) {
+                const a = h.store.handle({ method: 'GET', path: '/diag/v1/admin/incidents/' + id, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
+                return (a.body['audit'] || []).map((x) => x.action);
+            },
+            restart() { h.store = make(); }
+        };
+        h.store = make();
+        return h;
+    };
+    /* a first-party fault of its own signature (letters only: digits would be normalized away) */
+    const F = (name, extra = {}) => ({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/app/' + name + '.js', text: 'fault ' + name, at: [], n: 1, ...extra });
+    const view = (h, f) => h.store.view(idOf(f));
+    const pubOf = (h, f) => (view(h, f) || { publish: '-' }).publish;
+    /* R01: later decisions void a queued approval */
+    {
+        const h = mk();
+        const [a, b, c, d] = [F('alpha'), F('beta'), F('gamma'), F('delta')];
+        h.post([a, b, c, d]);
+        for (const f of [a, b, c, d])
+            h.act(idOf(f), { action: 'approve' });
+        h.act(idOf(a), { action: 'ignore', reason: 'benign', days: 1 });
+        h.act(idOf(b), { action: 'resolve', build: '3.500' });
+        h.act(idOf(c), { action: 'merge', into: idOf(d) });
+        const gh = fakeGithub();
+        const r = await h.store.publish(gh);
+        check('BGI-R01 an approval followed by ignore, resolve or merge publishes nothing for those (their queue rows are cancelled); the untouched approval publishes', r.created === 1 && gh.issues.length === 1 && (gh.issues[0] || { body: '' }).body.indexOf(idOf(d)) > 0 &&
+            [a, b, c].every((f) => pubOf(h, f) === 'cancelled') && pubOf(h, d) === 'done', [r, gh.issues.length, [a, b, c, d].map((f) => pubOf(h, f))]);
+    }
+    /* R01: an admin acts while a GitHub call is outstanding */
+    {
+        const h = mk();
+        const [a, b] = [F('epsilon'), F('zeta')];
+        h.post([a, b]);
+        h.act(idOf(a), { action: 'approve' });
+        h.act(idOf(b), { action: 'approve' });
+        const gh = fakeGithub();
+        let finds = 0;
+        gh.onFind = () => { if (finds++ === 0)
+            h.act(idOf(a), { action: 'ignore', reason: 'decided meanwhile', days: 1 }); };
+        gh.onCreate = () => { h.act(idOf(b), { action: 'link', issue: 77 }); };
+        const r = await h.store.publish(gh);
+        const vb = view(h, b);
+        check('BGI-R01 the state is read again after every await: an ignore during the marker search stops the create; an issue created while an admin linked another is recorded (queue done) without overwriting the admin\'s link', r.created === 1 && gh.issues.length === 1 && (gh.issues[0] || { body: '' }).body.indexOf(idOf(b)) > 0 && pubOf(h, a) === 'cancelled' &&
+            !!vb && vb.issue === 77 && vb.publish === 'done' && h.auditOf(idOf(b)).indexOf('published-conflict') >= 0, [r, gh.issues.length, vb, h.auditOf(idOf(b))]);
+    }
+    /* R01: pause while a create is outstanding */
+    {
+        const h = mk();
+        const [a, b] = [F('eta'), F('theta')];
+        h.post([a, b]);
+        h.act(idOf(a), { action: 'approve' });
+        h.act(idOf(b), { action: 'approve' });
+        const gh = fakeGithub();
+        gh.onCreate = () => { h.store.handle({ method: 'POST', path: '/diag/v1/admin/publisher', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '{"paused":true}', ip: 'admin' }); };
+        const r = await h.store.publish(gh);
+        const created = [a, b].filter((f) => (view(h, f) || { issue: null }).issue !== null).length;
+        check('BGI-R01 a pause during an outstanding create: that issue is recorded, no further GitHub call', r.created === 1 && gh.issues.length === 1 && created === 1 && r.skipped.indexOf('paused') >= 0, [r, created]);
+    }
+    /* R01: a lost answer, a search that does not see the issue yet, a restart, a second worker */
+    {
+        const h = mk();
+        const [a, b] = [F('iota'), F('kappa')];
+        h.post([a, b]);
+        h.act(idOf(a), { action: 'approve' });
+        const gh = fakeGithub();
+        gh.loseNextAnswer = true;
+        await h.store.publish(gh);
+        const reApprove = h.act(idOf(a), { action: 'approve' }).status;
+        gh.hideFinds = 1;
+        h.restart();
+        const soon = await h.store.publish(gh);
+        h.clock += 61 * 60 * 1000;
+        const later = await h.store.publish(gh);
+        /* never visible: after the hour it waits for an admin, nothing is created again */
+        h.act(idOf(b), { action: 'approve' });
+        gh.loseNextAnswer = true;
+        await h.store.publish(gh);
+        gh.hideFinds = 99;
+        h.clock += 61 * 60 * 1000;
+        const stuck = await h.store.publish(gh);
+        const stuckState = pubOf(h, b);
+        gh.hideFinds = 0;
+        const again = h.act(idOf(b), { action: 'approve' }).status;
+        const relinked = await h.store.publish(gh);
+        check('BGI-R01 a create whose answer was lost: approve again is refused (409); within the hour a search that does not see it yet creates nothing (reconciling); later it is found; a create never seen goes stuck (no second create), and an admin\'s new approval finds the first issue', reApprove === 409 && soon.created === 0 && soon.skipped.some((s) => /reconciling/.test(s)) && later.linked === 1 &&
+            stuck.created === 0 && stuckState === 'stuck' && again === 200 && relinked.linked === 1 && relinked.created === 0 && gh.issues.length === 2 &&
+            (view(h, a) || { issue: 0 }).issue === (gh.issues[0] || { number: -1 }).number && (view(h, b) || { issue: 0 }).issue === (gh.issues[1] || { number: -1 }).number, [reApprove, soon, later, stuck, stuckState, again, relinked, gh.issues.length]);
+    }
+    {
+        const h1 = mk();
+        const h2 = mk({}, h1.db);
+        const a = F('lambda');
+        h1.post([a]);
+        h1.act(idOf(a), { action: 'approve' });
+        const gh = fakeGithub();
+        const [x, y] = await Promise.all([h1.store.publish(gh), h2.store.publish(gh)]);
+        check('BGI-R01 two publisher processes on one database: one runs (a lease in the database), the other skips; one issue', gh.issues.length === 1 && x.created + y.created === 1 && (x.skipped.indexOf('running') >= 0 || y.skipped.indexOf('running') >= 0), [x, y, gh.issues.length]);
+    }
+    /* R02 (first review): the fixed build itself, older and newer builds, out of order */
+    {
+        const h = mk();
+        const a = F('mu');
+        h.post([a]);
+        h.act(idOf(a), { action: 'resolve', build: '3.600' });
+        const st = () => (view(h, a) || { status: '-' }).status;
+        h.post([a], { build: '3.600' });
+        const same = st();
+        h.post([a], { build: '3.550' });
+        const olderLate = st();
+        h.post([a], { build: '3.601' });
+        const newer = st();
+        h.post([a], { build: '3.600' });
+        const after = st();
+        const b = F('nu');
+        h.post([b]);
+        h.act(idOf(b), { action: 'resolve', build: '3.600' });
+        h.post([b], { build: '3.599' });
+        const s = h.store.summary();
+        check('BGI-R02 after a fix: a report of the fixed build is a possible failed fix (not an old client), an older build that arrives later does not hide it, a newer build is a regression that stays; an older build alone changes nothing', same === 'failed-fix' && olderLate === 'failed-fix' && newer === 'regression' && after === 'regression' && st() === 'regression' &&
+            (view(h, b) || { status: '-' }).status === 'resolved' && s['fixedBuildAfterFix'] === 1 && s['oldBuildAfterFix'] === 2 &&
+            h.auditOf(idOf(a)).indexOf('failed-fix') >= 0, [same, olderLate, newer, after, s]);
+    }
+    /* R02 (second review): privacy fails closed */
+    {
+        const h = mk();
+        const unk = { kind: 'error', cls: 'unknown', src: '-', text: 'SyntheticNick42 left the room', n: 2 };
+        const trav = [F('xi', { src: 'LMexpress/../secret.js' }), F('xi', { src: 'LMexpress//x.js' }), F('xi', { at: ['LMexpress/./x.js:3 f'] })].map((f) => h.post([f]).status);
+        h.post([unk]);
+        const uv = view(h, { ...unk, text: '', at: [] });
+        const p = F('omicron', { text: 'token refresh failed' }), q = F('pi');
+        h.post([p, q]);
+        h.act(idOf(q), { action: 'link', issue: 55 });
+        h.act(idOf(p), { action: 'merge', into: idOf(q) });
+        h.post([q], { build: '3.501' });
+        const gh = fakeGithub();
+        const summaries = await h.store.updateSummaries(gh);
+        const dump = JSON.stringify(h.db.prepare('SELECT * FROM diag_incidents').all());
+        check('BGI-R02 privacy fails closed: a fault of no known source keeps its count but no text; a parent or empty path segment is refused; a private incident merged in makes the family private, and a private family gets no issue summary', trav.every((s) => s === 400) && !!uv && uv.text === '' && uv.occurrences === 2 && dump.indexOf('SyntheticNick42') < 0 &&
+            (view(h, q) || { privateReview: false }).privateReview && summaries === 0 && gh.comments.length === 0, [trav, uv, view(h, q), summaries]);
+    }
+    /* R03: one family model for merge, unmerge and retention */
+    {
+        const h = mk();
+        const [A, B, C, D, E] = [F('rho'), F('sigma'), F('tau'), F('upsilon'), F('phi')];
+        h.post([{ ...A, n: 2 }]);
+        h.post([{ ...B, n: 3 }]);
+        h.post([{ ...C, n: 5 }]);
+        h.act(idOf(A), { action: 'merge', into: idOf(B) });
+        const b1 = (view(h, B) || { occurrences: 0 }).occurrences;
+        h.post([A]);
+        const b2 = (view(h, B) || { occurrences: 0 }).occurrences, aOwn = (view(h, A) || { ownOccurrences: 0 }).ownOccurrences;
+        h.act(idOf(B), { action: 'merge', into: idOf(C) });
+        const flat = (view(h, A) || { mergedInto: '' }).mergedInto === idOf(C);
+        const c1 = view(h, C);
+        const cycles = [h.act(idOf(C), { action: 'merge', into: idOf(A) }).status, h.act(idOf(C), { action: 'merge', into: idOf(B) }).status];
+        h.act(idOf(A), { action: 'unmerge' });
+        const c2 = (view(h, C) || { occurrences: 0 }).occurrences, a2 = (view(h, A) || { occurrences: 0 }).occurrences;
+        for (let i = 0; i < 2; i++) {
+            h.act(idOf(A), { action: 'merge', into: idOf(C) });
+            h.act(idOf(A), { action: 'unmerge' });
+        }
+        const c3 = (view(h, C) || { occurrences: 0 }).occurrences;
+        const own = h.db.prepare('SELECT SUM(occurrences) AS n FROM diag_incidents').get().n;
+        /* retention: C's family is recent (a new C report), A (alone again) and B are old; D (old) is a member of E (recent) */
+        h.post([{ ...D, n: 1 }, E]);
+        h.act(idOf(D), { action: 'merge', into: idOf(E) });
+        h.clock += 60 * 24 * 3600 * 1000;
+        h.post([C]);
+        h.post([E]);
+        h.clock += 31 * 24 * 3600 * 1000;
+        const ex = h.store.expire();
+        h.restart();
+        const kept = [A, B, C, D, E].map((f) => view(h, f) !== null);
+        check('BGI-R03 merge: the target\'s total includes the member\'s earlier evidence; later reports count on the member\'s own row; merging a canonical with members keeps the family one level; no cycle; unmerge and repeated merge/unmerge keep every total exact', b1 === 5 && b2 === 6 && aOwn === 3 && flat && !!c1 && c1.occurrences === 11 && c1.members === 2 && J(cycles) === J([400, 400]) &&
+            c2 === 8 && a2 === 3 && c3 === 8 && Number(own) === 11, [b1, b2, aOwn, flat, c1 && c1.occurrences, cycles, c2, a2, c3, own]);
+        check('BGI-R03 retention by family, also after a restart: an old member of a recent family stays, an old family without an issue goes', J(kept) === J([false, true, true, true, true]) && ex.incidents === 1 && (view(h, C) || { occurrences: 0 }).occurrences === 9, [kept, ex, view(h, C)]);
+    }
+    /* R05: the shared write budget, bounded retention of every table, bounded admin list */
+    {
+        const h = mk({ newIssuesPerDay: 100 });
+        const letters = (k) => String.fromCharCode(97 + (k % 26)) + String.fromCharCode(97 + Math.floor(k / 26) % 26) + String.fromCharCode(97 + Math.floor(k / 676) % 26);
+        const forty = Array.from({ length: 40 }, (_, i) => F('budget' + letters(i)));
+        h.post(forty);
+        for (const f of forty)
+            h.act(idOf(f), { action: 'approve' });
+        const gh = fakeGithub();
+        const r = await h.store.publish(gh);
+        check('BGI-R05 one daily budget for every GitHub write: with 100 new issues allowed, at most 30 writes a day happen; the rest waits', r.created === 30 && gh.issues.length === 30 && r.skipped.filter((s) => /write budget/.test(s)).length === 10, [r.created, gh.issues.length]);
+        const big = mk();
+        for (let i = 0; i < 40; i++)
+            big.post(Array.from({ length: 50 }, (_, j) => F('hist' + letters(i * 50 + j))));
+        for (let i = 0; i < 100; i++)
+            big.act(idOf(F('hist' + letters(i))), { action: 'approve' });
+        const t0 = Date.now();
+        const listed = big.store.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams('limit=5'), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' });
+        const listMs = Date.now() - t0;
+        big.clock += 91 * 24 * 3600 * 1000;
+        const t1 = Date.now();
+        const ex = big.store.expire();
+        const expireMs = Date.now() - t1;
+        const rows = big.store.summary()['rows'];
+        console.log('     (2000 synthetic incidents: admin list ' + listMs + ' ms, expiry ' + expireMs + ' ms)');
+        check('BGI-R05 a large synthetic history (2000 incidents, 100 queued approvals) expires completely: incidents, sessions, batch ids and their queue rows; the admin list stays bounded', ex.incidents === 2000 && !!rows && rows['incidents'] === 0 && rows['sessions'] === 0 && rows['batches'] === 0 && rows['publish'] === 0 &&
+            (listed.body['incidents'] || []).length === 5 && listMs < 3000 && expireMs < 3000, [ex, rows, listMs, expireMs]);
+    }
+    /* R06: one wire contract, built from the client's own groups */
+    {
+        const corpus = ["Cannot read properties of undefined (reading 'mass')", 'drawCells@https://www.legendmod.ml/x.js:1:2 failed', 'user@host said hi',
+            'value 12.5 of "abc"', 'café ✓ @ end', 'id abcdefghijklmnopqrstuvwxyz0123'];
+        const diffs = corpus.filter((s) => client.normalize(s) !== mod.normalizeText(s) || mod.normalizeText(client.normalize(s)) !== client.normalize(s));
+        check('BGI-R06 one normalization: client and server give the same text for every sample (an @ too), the server keeps the client\'s text unchanged, both name the same version', diffs.length === 0 && client.version() === mod.NORMALIZATION_VERSION, [diffs.map((s) => [client.normalize(s), mod.normalizeText(s)]), client.version()]);
+        const h = mk();
+        const lmF = 'https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999';
+        const skinMsg = "Cannot read properties of undefined (reading 'skin')";
+        client.reset();
+        for (let i = 0; i < 4; i++)
+            client.note('error', skinMsg, lmF, 10, 'TypeError: x\n    at drawSkin (' + lmF + ':10:3)');
+        client.note('error', 'inline failed', 'https://www.legendmod.ml/play.html', 5, '');
+        client.note('error', 'other inline', 'https://www.legendmod.ml/index.html', 5, '');
+        client.note('error', 'boom', 'chrome-extension://abc/x.js', 1, '');
+        client.note('error', 'Script error.', '', 0, '');
+        client.note('resource', '', '', 0, '', 'IMG');
+        client.note('rejection', 'SyntheticNick42 gone', '', 0, '');
+        const wire = client.wire();
+        const res = wire ? h.post(wire, { build: '3.999' }) : { status: 0, body: {} };
+        const sv = view(h, { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: client.normalize(skinMsg), at: ['LMexpress/engine/core/render/render-frame.js:10 drawSkin'] });
+        const unkErr = view(h, { kind: 'error', cls: 'unknown', src: '-', text: '', at: [] });
+        const unkRej = view(h, { kind: 'rejection', cls: 'unknown', src: '-', text: '', at: [] });
+        const dump = JSON.stringify(h.db.prepare('SELECT * FROM diag_incidents').all());
+        check('BGI-R06 a batch built from the client\'s own groups is accepted (202): the first-party fault is the same incident with the same text and frame; inline page faults and faults of no source are counts without text; other origins and resources keep their class', res.status === 202 && !!sv && sv.occurrences === 4 && sv.text === 'Cannot read properties of undefined (reading `skin`)' && J(sv.at) === J(['LMexpress/engine/core/render/render-frame.js:10 drawSkin']) &&
+            !!unkErr && unkErr.occurrences === 2 && unkErr.text === '' && !!unkRej && unkRej.occurrences === 1 && dump.indexOf('SyntheticNick42') < 0 &&
+            h.store.summary()['incidents'] === 6, [res, wire, sv, unkErr, unkRej, h.store.summary()['incidents']]);
+    }
 }
 serverChecks().catch((e) => { check('server checks ran', false, String(e && e.stack || e)); }).then(() => {
     console.log('\n' + passed + ' passed, ' + failed + ' failed');
