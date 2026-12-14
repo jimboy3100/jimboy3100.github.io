@@ -6569,8 +6569,9 @@ async function runRest() {
         const fed = /this\._lmGameStatsSeen = \{ seq: _lmStSeq, life: _lmStLife \};[\s\S]{0,300}this\.lmQuestObserveGame\(u\)/.test(mr);
         /* the Profiles tab only: #quest-active (play.html, in the profile panel the menu moves into #profile); nothing
          * sends a request, claims or completes */
-        const block = qSrc.slice(qSrc.indexOf('LM_QUEST_STAT'), qSrc.indexOf('displayActiveQuests(items)'));
-        const noClaim = !/claim|Request|sendBuffer|\.send\(|activate|productUpdates/i.test(block.replace(/\/\*[\s\S]*?\*\//g, ''));
+        const bStart = qSrc.indexOf('_lmQuestKind(type)'), bEnd = qSrc.indexOf('displayActiveQuests(items)');
+        const block = bStart > 0 && bEnd > bStart ? qSrc.slice(bStart, bEnd) : '';
+        const noClaim = block.length > 2000 && !/claim|Request|sendBuffer|\.send\(|activate|productUpdates/i.test(block.replace(/\/\*[\s\S]*?\*\//g, ''));
         const inProfiles = /\$\("\.agario-profile-panel[^"]*"\)\.appendTo\(\$\("#profile"\)\)/.test(rd('LMexpress/engine/core/app/app-menu-build.js')) &&
             (qSrc.match(/\$\('#[a-z-]+'\)/g) || []).every((s) => s === "$('#quest-active')");
         check('#236 item 3 quest progress in Profiles: estimate (best finished game) or unknown per quest, kept per quest instance and account, never a claim, fed once per life', J(start) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) && n1 === 2 && n2 === 2 &&

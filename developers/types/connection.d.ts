@@ -719,6 +719,8 @@ interface LmConnection {
     lmQuestDescribe(type: string, goal: unknown): LmQuestDescription;
     /* #236 item 3: the quest progress estimates of the Profiles tab (quests.ts) */
     _lmQuestEst?: LmQuestEstimate[] | undefined;
+    _lmQuestKind(type: string): { field: keyof LmSessionStats; lower: boolean } | null;
+    _lmQuestShown(raw: number, divisor: number): number;
     _lmQuestAccount(): string;
     _lmQuestEstimateSync(list: LmActiveQuest[], fresh: boolean): void;
     lmQuestObserveGame(u: LmSessionStats | null | undefined): number;

@@ -5,26 +5,29 @@
  */
 (function () {
     var LM = /** @type {LmConnection} */ (window.legendmod);
-    /* #236 item 3: the quest kinds the end-of-game stats measure (gameSessionStats, one per life): the field and
-     * whether a lower value is better (a leaderboard position). Any other kind has no estimate: unknown. */
-    var LM_QUEST_STAT = Object.freeze({
-        food_eaten: { field: 'foodEaten', lower: false },
-        viruses_eaten: { field: 'virusesEaten', lower: false },
-        normal_cells_eaten: { field: 'normalCellsEaten', lower: false },
-        highest_mass: { field: 'highestMass', lower: false },
-        time_total: { field: 'timeTotal', lower: false },
-        top_position: { field: 'topPosition', lower: true }
-    });
-    /* a value as the goal is shown (lmQuestDescribe): divided by the quest's divisor, whole or 2 decimals */
-    var lmQuestShown = function (raw, divisor) {
-        var v = raw / (divisor > 0 ? divisor : 1), r = Math.round(v);
-        return Math.abs(v - r) < 0.000001 ? r : Math.round(v * 100) / 100;
-    };
     window._lmMergeDescriptors(LM, {
+        /* #236 item 3: the quest kinds the end-of-game stats measure (gameSessionStats, one per life): the field and
+         * whether a lower value is better (a leaderboard position); null for any other kind (no estimate: unknown) */
+        _lmQuestKind(type) {
+            switch (type) {
+                case 'food_eaten': return { field: 'foodEaten', lower: false };
+                case 'viruses_eaten': return { field: 'virusesEaten', lower: false };
+                case 'normal_cells_eaten': return { field: 'normalCellsEaten', lower: false };
+                case 'highest_mass': return { field: 'highestMass', lower: false };
+                case 'time_total': return { field: 'timeTotal', lower: false };
+                case 'top_position': return { field: 'topPosition', lower: true };
+                default: return null;
+            }
+        },
+        /* a value as the goal is shown (lmQuestDescribe): divided by the quest's divisor, whole or 2 decimals */
+        _lmQuestShown(raw, divisor) {
+            var v = raw / (divisor > 0 ? divisor : 1), r = Math.round(v);
+            return Math.abs(v - r) < 0.000001 ? r : Math.round(v * 100) / 100;
+        },
         /* #236 item 3: live quest progress, shown in the Profiles tab only (#quest-active, under each quest's text
          * and time left; no in-game box, HUD, minimap, stats line, leaderboard or overlay). The server sends no
          * quest progress (userActiveQuests and userQuest carry type, goal and expiry only), so a kind the
-         * end-of-game stats measure (LM_QUEST_STAT) gets an estimate, labelled so: the best value of one finished
+         * end-of-game stats measure (_lmQuestKind) gets an estimate, labelled so: the best value of one finished
          * game (the server's gameSessionStats, once per life: _lmEmitGameStats) since this tab saw the quest, for
          * the account that played it; any other kind shows unknown. An estimate never completes a quest or claims a
          * reward: only the server's quest list and its rewards do.
@@ -39,7 +42,7 @@
             var acc = this._lmQuestAccount(), old = this._lmQuestEst || [], next = [];
             for (var i = 0; acc && i < list.length; i++) {
                 var q = list[i], type = String(q['type'] || '');
-                if (!Object.prototype.hasOwnProperty.call(LM_QUEST_STAT, type))
+                if (!this._lmQuestKind(type))
                     continue;
                 var goal = Number(q['rawGoal']) || 0, pid = String((q['raw'] && q['raw'].productId) || '');
                 var m = null;
@@ -68,7 +71,7 @@
             if (!acc)
                 return 0;
             for (var i = 0; i < list.length; i++) {
-                var e = list[i], k = e ? LM_QUEST_STAT[e.type] : undefined;
+                var e = list[i], k = e ? this._lmQuestKind(e.type) : null;
                 if (!e || !k || e.account !== acc || e.expiresAt <= now)
                     continue;
                 var v = Number(u[k.field]);
@@ -110,13 +113,13 @@
         /* the progress line under a quest (Profiles tab): an estimate with its bar, or unknown */
         _lmQuestProgressNode(type, est, divisor, displayGoal) {
             var box = $('<div class="lm-quest-progress">').css({ fontSize: '11px', opacity: 0.85, margin: '1px 0 4px' });
-            var kind = Object.prototype.hasOwnProperty.call(LM_QUEST_STAT, type) ? LM_QUEST_STAT[type] : null;
+            var kind = this._lmQuestKind(type);
             if (!kind || !est)
                 return box.text(lmT('game2.questUnknown'));
             box.attr('title', lmT('game2.questEstNote'));
             if (est.best === null)
                 return box.text(lmT('game2.questEstNone'));
-            var shown = lmQuestShown(est.best, divisor);
+            var shown = this._lmQuestShown(est.best, divisor);
             box.append($('<div>').text(lmT(kind.lower ? 'game2.questEstTop' : 'game2.questEstBest', [shown, displayGoal, est.games])));
             if (!kind.lower) {
                 var pct = est.goal > 0 ? Math.max(0, Math.min(100, est.best / est.goal * 100)) : 0;
