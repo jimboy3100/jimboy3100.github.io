@@ -18335,6 +18335,33 @@ pending.push((async () => {
             info
         };
     });
+    scen('owner 2026-12-14: the HUD shows the skin the team list shows (an AgarTool player with no skin URL: its game skin); no skin while it is off the list (dead), back on respawn; removed from the list: cleared', () => {
+        const { app, node, mate } = make();
+        const gameSkin = 'https://skins.example.org/game.png';
+        const rows: unknown[] = [];
+        /* the team list's own lookup and picture (app-hud.js), as stubs: the row it gets, the picture it shows */
+        Object.assign(app, {
+            _lmTeamboardSkinUrl: (p: { nick: string; skin?: string }) => { rows.push(p); return p.skin || (p.nick === '彩虹' ? gameSkin : ''); },
+            _lmTeamboardSkinSrc: (u: string) => (u ? 'ready:' + u : '')
+        });
+        const at = mate('at:7', '彩虹', true, 2000, 0, 500);
+        app.teamPlayers = [at, mate(11, 'A', true, 0, 0, 100)];
+        app.setTarget('at:7');
+        const src = node('#target-skin img').attrs['src'], shown = node('#target-skin').shown, entryKept = at.skinURL === '';
+        at.alive = false; app._lmTargetFeed(at);
+        const dead = { skin: node('#target-skin').shown, nick: node('#target-nick').shown, status: node('#target-status').html };
+        at.alive = true; app._lmTargetFeed(at);
+        const back = node('#target-skin').shown;
+        app.teamPlayers.splice(0, 1); /* gone from the list: the team tick clears the selection */
+        app.updateTeamPlayers();
+        const gone = { id: app.targetID, skin: node('#target-skin').shown, nick: node('#target-nick').shown };
+        const info = { src, shown, entryKept, dead, back, gone, rows: rows.length };
+        return {
+            ok: src === 'ready:' + gameSkin && shown && entryKept && !dead.skin && dead.nick && dead.status === '[Dead]' && back &&
+                gone.id === 0 && !gone.skin && !gone.nick && rows.length > 0,
+            info
+        };
+    });
     scen('TT-R04: the disabled Next teammate is inert by mouse, tap and keyboard (OFF stays off, never itself); no selection, wrap and another teammate are intentional', () => {
         const s = make();
         const h = actionHandlers(s.ctx, s.app);

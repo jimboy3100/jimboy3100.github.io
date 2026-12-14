@@ -253,6 +253,8 @@ interface LmApplication {
     _lmTgResizeBound?: boolean;
     _lmTargetFeed(tp: LmTeamMate | null | undefined): void;
     _lmTargetIdentity(nick: string | null | undefined, skinUrl: string | null | undefined, color: string | null | undefined): void;
+    /* the selected teammate's skin URL as the team list shows it (_lmTeamboardSkinUrl on a copy of its row; '' none) */
+    _lmTargetSkinUrl(tp: LmTeamMate | null | undefined): string;
     _lmTargetSummary(): void;
     _lmTargetHudSync(): void;
     _lmTargetMyMass(): number;

@@ -782,6 +782,11 @@ const msgText = (html) => {
         shownAt.push(tp ? tp.skinURL : '?');
     }
     check('bhskinurl AgarTool: a skin that is no loadable skin URL (data:, a word, a malformed host) keeps the player\'s last good skin and its nick entry', shownAt.every((s) => s === goodAt) && cachedAt.length === 1 && cachedAt[0] === 'Original=' + goodAt, JSON.stringify({ shownAt, cachedAt }));
+    /* owner 2026-12-14: the selected AgarTool player leaving the team list (here the room change below) clears the
+     * Team Target at once (setTargetStatus(0), as readPlayerRemove), not at the next team tick */
+    const tgCleared = [];
+    appT['targetID'] = 'at:p';
+    appT['setTargetStatus'] = (n) => { tgCleared.push([n, appT.teamPlayers.some((p) => p.id === 'at:p')]); appT['targetID'] = 0; };
     /* #146 RA-13-01: desired vs committed room ownership quarantines obsolete roster and blocks state/chat/updates */
     throwOn = 0xa3;
     const beforeSwitchSent = sent.length;
@@ -798,6 +803,7 @@ const msgText = (html) => {
     const afterRejoin = AT.status();
     const rejoinedSentState = sent.slice(beforeSwitchSent).some((p) => p[0] === 0x9d) && sent.slice(beforeSwitchSent).some((p) => p[0] === 0xa1);
     check('#146 RA-13-01 AgarTool: room mismatch quarantines obsolete roster, drops stale updates/state/chat until leave+join succeeds', quarantinedMembers === 0 && lateBlocked && staleStateBlocked && staleChatBlocked && afterRejoin.room === 'team @ xyz' && rejoinedSentState, JSON.stringify({ quarantinedMembers, lateBlocked, staleStateBlocked, staleChatBlocked, afterRejoin, rejoinedSentState }));
+    check('AgarTool: the selected player gone from the team list clears the Team Target at once (the entry already removed)', JSON.stringify(tgCleared) === '[[0,false]]' && appT['targetID'] === 0 && !appT.teamPlayers.some((p) => p.id === 'at:p'), JSON.stringify(tgCleared));
     /* #146 / #184 LM-MED-AT-READY AgarTool: wedged CONNECTING or open-without-0x9b sockets time out cleanly and schedule retry */
     {
         const timeouts = [];

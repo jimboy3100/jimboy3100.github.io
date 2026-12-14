@@ -3378,9 +3378,12 @@
                 return conf.mass - row.mass;
             });
             this.displayTop5();
-            /* #228: the open Team Target actions follow who can be selected now (only changed values are written);
-             * the live target's distance and combined mass follow the player you control now (app-targeting.js) */
+            /* #228: the open Team Target actions follow who can be selected now, and the selected teammate's skin
+             * whether it is still on the list (owner 2026-12-14; only changed values are written); the live
+             * target's distance and combined mass follow the player you control now (app-targeting.js) */
             if (this._lmTargetMenuOpen)
+                this._lmTargetHudSync();
+            else if (this.targetID && typeof this._lmTargetHudSync === 'function')
                 this._lmTargetHudSync();
             if (typeof this._lmTargetReapply === 'function')
                 this._lmTargetReapply();

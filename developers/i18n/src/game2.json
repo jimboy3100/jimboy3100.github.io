@@ -2807,24 +2807,6 @@
     "ja": "サーバーを切り替えられませんでした：{0}",
     "it": "Impossibile cambiare server: {0}"
   },
-  "game2.sbJoining": {
-    "en": "Joining {0}…",
-    "el": "Σύνδεση στο {0}…",
-    "es": "Uniéndote a {0}…",
-    "bg": "Влизане в {0}…",
-    "fr": "Connexion à {0}…",
-    "ar": "جارٍ الانضمام إلى {0}…",
-    "zh": "正在加入 {0}…",
-    "ru": "Подключение к {0}…",
-    "de": "Trete {0} bei…",
-    "tr": "{0} sunucusuna katılınıyor…",
-    "pl": "Dołączanie do {0}…",
-    "nl": "Verbinden met {0}…",
-    "pt": "Entrando em {0}…",
-    "id": "Masuk ke {0}…",
-    "ja": "{0} に参加中…",
-    "it": "Ingresso in {0}…"
-  },
   "game2.sbJoinFailed": {
     "en": "Could not join {0}. Pick it again to retry.",
     "el": "Η σύνδεση στο {0} απέτυχε. Επιλέξτε το ξανά για νέα προσπάθεια.",

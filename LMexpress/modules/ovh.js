@@ -474,8 +474,13 @@
         });
         for (i = list.length - 1; i >= 0; i--) {
             var id = list[i].id;
-            if (typeof id === 'string' && id.indexOf(KEY) === 0 && !want[id])
+            if (typeof id === 'string' && id.indexOf(KEY) === 0 && !want[id]) {
                 list.splice(i, 1);
+                /* the selected player left the team list: the target clears at once, as readPlayerRemove does
+                 * (owner 2026-12-14: no skin of a player who is not on the list) */
+                if (a.targetID && String(a.targetID) === id && typeof a.setTargetStatus === 'function')
+                    a.setTargetStatus(0);
+            }
         }
     }
     /* ---------- lifecycle ---------- */

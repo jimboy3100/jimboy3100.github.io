@@ -80,6 +80,15 @@
             var age = Date.now() - (at || 0);
             return !!at && age >= 0 && age < 3000;
         },
+        /* owner 2026-12-14: the selected teammate's skin is the one the team list shows for it (_lmTeamboardSkinUrl,
+         * app-hud.js, on a copy of the row updateTeamPlayers builds; the entry itself is not changed): its Legend Mod
+         * skin, else its nick's, else the skin the game shows on its cells. An AgarTool or Agarbot.ovh player often
+         * sends no skin URL (Agarbot.ovh never does): the HUD showed a plain disc while the team list had its skin */
+        _lmTargetSkinUrl(tp) {
+            if (!tp) return '';
+            if (typeof this._lmTeamboardSkinUrl !== 'function') return tp.skinURL || '';
+            return this._lmTeamboardSkinUrl({ nick: tp.nick || '', x: 0, y: 0, mass: 0, color: tp.color || '', skin: tp.skinURL || '', gameSkin: tp._lmGameSkin || '' });
+        },
         /* the Team Target entry (#lm-target-btn): opens or closes its actions */
         toggleTargetMenu() {
             this._lmTargetMenuOpen = !this._lmTargetMenuOpen;
@@ -228,19 +237,19 @@
                     this._lmTargetPos = null;
                     this._lmTargetMass = null;
                 }
-                this.updateTarget(tp.nick, tp.skinURL, seen ? tp.x : null, seen ? tp.y : null, seen ? tp.mass : null, tp.color, tp.lbgpi,
+                this.updateTarget(tp.nick, this._lmTargetSkinUrl(tp), seen ? tp.x : null, seen ? tp.y : null, seen ? tp.mass : null, tp.color, tp.lbgpi,
                     typeof tp._lmPosAt === 'number' ? tp._lmPosAt : undefined);
                 if (this._lmTargetPos) {
                     if (this.targetStatus !== 1) this.setTargetStatus(1);
                     return;
                 }
             } else {
-                this._lmTargetIdentity(tp.nick, tp.skinURL, tp.color);
+                this._lmTargetIdentity(tp.nick, this._lmTargetSkinUrl(tp), tp.color);
             }
             if (this.targetStatus !== 2) this.setTargetStatus(2);
-            /* still unavailable, perhaps for another reason ([dead] or [no position]): the status line again
-             * (written only when its text changed) */
-            else this._lmTargetSummary();
+            /* still unavailable, perhaps for another reason ([dead] or [no position]): the status line and whether the
+             * skin shows (only while on the team list) again, each written only when it changed */
+            else this._lmTargetHudSync();
         },
         setTargetStatus(type) {
             switch (type) {
@@ -367,7 +376,12 @@
                 var ui = window.LM && window.LM.ui;
                 if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();
             }
-            this._lmTgSet('#target-skin', 'shown', has ? '1' : '0');
+            var ti = has ? this.checkPlayerID(this.targetID) : null, tm = ti !== null ? list[ti] : null;
+            /* owner 2026-12-14: the skin shows only while the teammate is on the team list (a living entry: the list
+             * shows no dead one); dead or no longer fresh, the nick and [Dead] / [No position] stay (the selection
+             * lasts to the respawn, #228), gone from the list the whole selection clears (updateTeamPlayers and the
+             * sources that remove an entry: readPlayerRemove, the relay flush, AgarTool and Agarbot.ovh) */
+            this._lmTgSet('#target-skin', 'shown', has && !!(tm && tm.alive) ? '1' : '0');
             this._lmTgSet('#target-nick', 'shown', has ? '1' : '0');
             this._lmTgSet('#target-summary', 'shown', live ? '1' : '0');
             this._lmTgSet('#lm-target-actions', 'shown', open ? '1' : '0');
@@ -378,8 +392,7 @@
                 var nickNode = $('#target-nick')[0] as (HTMLElement & { _lmTg?: Record<string, string> }) | undefined;
                 var skinNode: Node | undefined = this._lmTargetSkinEl ? this._lmTargetSkinEl[0] : undefined;
                 if ((nickNode && !(nickNode._lmTg && typeof nickNode._lmTg['html'] === 'string')) || !skinNode || skinNode.isConnected === false) {
-                    var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? list[ti] : null;
-                    if (tm) this._lmTargetIdentity(tm.nick, tm.skinURL, tm.color);
+                    if (tm) this._lmTargetIdentity(tm.nick, this._lmTargetSkinUrl(tm), tm.color);
                     else this._lmTargetIdentity(this.targetNick, this.targetSkinURL, this._lmTargetBg);
                 }
             }
@@ -459,8 +472,16 @@
             }
             var blankSkinUrl = 'https://www.legendmod.ml/LMexpress/assets/icons/static/img/blank.png';
             var reqKey = /** @type {string} */ ((skinKeyUrl || skinUrl || '') as string);
+            /* the picture the team list shows (_lmTeamboardSkinSrc, app-hud.js: ready, or a skin that failed for CORS
+             * only, which a plain <img> still shows); its download is loadSkin's, as below */
+            var listSrc = skinUrl && typeof this._lmTeamboardSkinSrc === 'function' ? this._lmTeamboardSkinSrc(skinUrl) : '';
 
-            if (skinUrl && cachedSkin && !cachedSkin._failed) {
+            if (listSrc) {
+                if (imgEl.attr('src') !== listSrc) imgEl.attr('src', listSrc);
+                if (typeof this._lmTouchSkin === 'function') this._lmTouchSkin(/** @type {string} */ ((skinKeyUrl || skinUrl) as string));
+                this.targetSkinURL = /** @type {string} */ ((skinUrl) as string);
+                this._targetRequestedSkin = '';
+            } else if (skinUrl && cachedSkin && !cachedSkin._failed) {
                 var readySrc = /** @type {string} */ ((skinKeyUrl) as string);
                 if (imgEl.attr('src') !== readySrc) {
                     imgEl.attr('src', readySrc);
