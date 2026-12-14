@@ -9478,6 +9478,97 @@ pending.push((async () => {
             JSON.stringify({ senderOk, delta, agile, onceMeta, gatedOk, afterId, bOk, cOk, dShown, dLeaves, clashOk, oldSenderHidden, bLeaves, roomOk, deltaUnchanged, got: p.got }));
     }
     {
+        /* #237: chat and the Agile-native messages between authorized teammates do not depend on either player's Delta
+         * connection. Sender on both relays: its line goes to Delta (the same frame as before) and, once this Agile
+         * connection carries its Delta alias, to Agile with its Agile id; a line to one player is not mirrored. Receiver
+         * on both relays: an Agile line is shown only from a sender heard over Agile only (Agile-only teammate, or a 16
+         * without alias, no clash); a sender with an alias (Delta's copy is shown), an unknown sender (REL-11), our own
+         * echo and a sender of another room are not. Waves, effects and commands of an Agile-only teammate carry its team
+         * id (its Agile id), so its colour, nick and mutes apply. Delta down (full mode): Agile carries chat both ways */
+        type ChatRelay = Relay & { sendChatNow(d: ArrayBuffer): boolean; canSendChat(): boolean; _lmAltFullMode?: boolean };
+        type Ev = { data: ArrayBuffer; lmAltColorPid?: number; lmAltExtrasOnly?: boolean };
+        const le16 = (n: number): string => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
+        const pos30 = (pid: number, x: number): string => {
+            const v = new DataView(lmPos()); v.setUint32(1, pid, true); v.setInt32(5, x, true); return Buffer.from(v.buffer).toString('hex');
+        };
+        const rec16 = (pids: number[]): string => '10' + pids.map((id) => le16(id) + '0802').join('') + '0000';
+        const chatFrom = (pid: number, line: string, target = 0): string => {
+            const v = new DataView(lmChat(101, target, line)); v.setUint32(2, pid, true); return Buffer.from(v.buffer).toString('hex');
+        };
+        const p = page(false), s0 = p.made[0]!;
+        const relay = p.relay as ChatRelay;
+        const meta20 = (pid: number, nick: string): string => Buffer.from(p.C.write20(pid, nick, '', '#00ff00', '').buffer as ArrayBuffer).toString('hex');
+        p.open(s0);
+        p.recv(s0, '0092100000'); /* Delta id 4242 */
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1]!;
+        p.open(s1);
+        p.recv(s1, '00f5010000'); /* Agile id 501; its alias 4242 goes out on Agile */
+        /* sender */
+        const d0 = s0.sent.length, a0 = s1.sent.length;
+        const sentBoth = relay.sendChatNow(lmChat(101, 0, 'Me: hello'));
+        const deltaLine = s0.sent.slice(d0).map(hex), agileLine = s1.sent.slice(a0).map(hex);
+        const senderOk = sentBoth && deltaLine.join() === chatFrom(4242, 'Me: hello') && agileLine.join() === chatFrom(501, 'Me: hello');
+        const d1 = s0.sent.length, a1 = s1.sent.length;
+        relay.sendChatNow(lmChat(101, 4343, 'Me: just you'));
+        const targetedDeltaOnly = s0.sent.slice(d1).map(hex).join() === chatFrom(4242, 'Me: just you', 4343) && s1.sent.length === a1;
+        /* no alias on Agile yet (Delta has no id): Delta only, as before */
+        const q = page(false), q0 = q.made[0]!;
+        q.open(q0);
+        q.relay.send(new Uint8Array([43, 1]).buffer);
+        const q1 = q.made[1]!;
+        q.open(q1); q.recv(q1, '00f5010000');
+        const qa = q1.sent.length;
+        (q.relay as ChatRelay).sendChatNow(lmChat(101, 0, 'Me: early'));
+        const noMirrorBeforeAlias = q1.sent.slice(qa).every((f) => new Uint8Array(f as ArrayBuffer)[0] !== 100);
+        /* Delta's socket backed up: the line still reaches Agile (and canSendChat says so) */
+        const s0b = s0 as unknown as { bufferedAmount: number };
+        s0b.bufferedAmount = 300000;
+        const a2 = s1.sent.length, d2 = s0.sent.length;
+        const canWhileDeltaStuck = relay.canSendChat() && relay.sendChatNow(lmChat(101, 0, 'Me: still here')) &&
+            s1.sent.slice(a2).map(hex).join() === chatFrom(501, 'Me: still here') && s0.sent.length === d2;
+        s0b.bufferedAmount = 0;
+        /* receiver */
+        const evs: Ev[] = [];
+        p.relay.onmessage = (e) => { evs.push(e as Ev); p.got.push(hex(e.data)); };
+        p.recv(s1, meta20(777, 'AgileOnly')); p.recv(s1, rec16([777])); p.recv(s1, pos30(777, 5));
+        p.recv(s0, meta20(4343, 'Combo')); p.recv(s1, meta20(601, 'Combo')); p.recv(s1, pos30(601, 7)); p.recv(s1, rec16([601, 4343]));
+        p.recv(s1, rec16([790])); /* no alias, no metadata yet */
+        p.recv(s1, rec16([4343 + 1])); p.recv(s0, meta20(4344, 'DeltaClash')); /* 4344: an Agile id a Delta teammate also has */
+        p.got.length = 0; evs.length = 0;
+        p.recv(s1, chatFrom(777, 'AgileOnly: hi'));
+        p.recv(s1, chatFrom(601, 'Combo: hi')); p.recv(s0, chatFrom(4343, 'Combo: hi'));
+        p.recv(s1, chatFrom(790, 'Quiet: hi'));
+        p.recv(s1, chatFrom(999, 'Unknown: hi'));
+        p.recv(s1, chatFrom(501, 'Me: hello'));
+        p.recv(s1, chatFrom(4344, 'Clash: hi'));
+        const chatOk = p.got.join() === [chatFrom(777, 'AgileOnly: hi'), chatFrom(4343, 'Combo: hi'), chatFrom(790, 'Quiet: hi')].join();
+        /* an Agile-only teammate's wave, effect and command carry its Agile id; a combined teammate's its Delta alias */
+        evs.length = 0;
+        const wave = (pid: number): string => { const v = new DataView(lmWave()); v.setUint16(1, pid, true); v.setUint16(3, pid, true); return Buffer.from(v.buffer).toString('hex'); };
+        const op32 = (op: number, pid: number, len: number): string => { const v = new DataView(new ArrayBuffer(len)); v.setUint8(0, op); v.setUint32(1, pid, true); return Buffer.from(v.buffer).toString('hex'); };
+        p.recv(s1, wave(777)); p.recv(s1, op32(46, 777, 11)); p.recv(s1, op32(47, 777, 12));
+        p.recv(s1, wave(601)); p.recv(s1, op32(47, 999, 12));
+        const ids = evs.map((e) => e.lmAltColorPid);
+        const extrasOk = ids.join() === '777,777,777,4343,0' && evs.every((e) => e.lmAltExtrasOnly === true);
+        /* a real room change: the Agile-only sender's lines stop with it (no cross-room line) */
+        p.relay.send(str(11, 'XY'));
+        p.got.length = 0;
+        p.recv(s1, chatFrom(777, 'AgileOnly: old room'));
+        const roomOk = p.got.length === 0;
+        /* Delta down (full mode): Agile carries the lines both ways; Delta gets nothing */
+        s0.readyState = 3; s0.onclose!();
+        const fullMode = relay._lmAltFullMode === true;
+        p.got.length = 0;
+        p.recv(s1, chatFrom(601, 'Combo: mirrored'));
+        const fullRecv = p.got.join() === chatFrom(601, 'Combo: mirrored');
+        const a3 = s1.sent.length;
+        const fullSend = relay.sendChatNow(lmChat(101, 0, 'Me: via Agile')) && s1.sent.slice(a3).map(hex).join() === chatFrom(501, 'Me: via Agile');
+        check('#237: chat between teammates on both relays and on Agile only, one line each; Delta frames unchanged; alias-gated mirror, targeted lines not mirrored; Agile-only senders\' waves, effects and commands carry their team id; unknown, own, aliased and other-room senders stay isolated; Delta down: Agile both ways',
+            senderOk && targetedDeltaOnly && noMirrorBeforeAlias && canWhileDeltaStuck && chatOk && extrasOk && roomOk && fullMode && fullRecv && fullSend,
+            JSON.stringify({ senderOk, deltaLine, agileLine, targetedDeltaOnly, noMirrorBeforeAlias, canWhileDeltaStuck, chatOk, extrasOk, ids, roomOk, fullMode, fullRecv, fullSend, got: p.got }));
+    }
+    {
         /* #228 TT-R09: the Agile peers (Agile-only teammates shown, their metadata, the Delta aliases, the roster count)
          * belong to the team room. relay.rs keys it by the server token and the clan tag and sends no new roster for the
          * same room (switch_room), so a Play, Spectate or re-registration of the same room (also its party token, region
@@ -12679,9 +12770,15 @@ pending.push((async () => {
             hasLegacyDeltaPeers(): boolean;
         };
         const chatLiveOk = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === true;
+        /* #237: a backed-up Delta socket is skipped while the Agile connection (carrying our alias) still takes the
+         * line; with both backed up nothing is sent */
         (s0 as unknown as { bufferedAmount: number }).bufferedAmount = 300000;
-        const chatBackpressureRejected = rw.canSendChat() === false && rw.sendChatNow(chatBuf) === false;
+        const s0BeforeStuck = s0.sent.length;
+        const agileStillTakes = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === true && s0.sent.length === s0BeforeStuck;
+        (s1 as unknown as { bufferedAmount: number }).bufferedAmount = 300000;
+        const chatBackpressureRejected = agileStillTakes && rw.canSendChat() === false && rw.sendChatNow(chatBuf) === false;
         (s0 as unknown as { bufferedAmount: number }).bufferedAmount = 0;
+        (s1 as unknown as { bufferedAmount: number }).bufferedAmount = 0;
 
         /* Primary-only relay (no altUrl) refuses op 47 without touching Delta socket */
         const pOnly = page(false, ''), sOnly = pOnly.made[0]!;
@@ -12715,7 +12812,7 @@ pending.push((async () => {
 
         check('#182 op 47 routing & domain isolation + R01/R02 readiness: Agile-only transmission for 1..12, canSendChat/sendChatNow backpressure gate, hasLegacyDeltaPeers, primary-only rejection, and Practice/domain gating',
             lazyAltOpened && agileSentOk && chatLiveOk && chatBackpressureRejected && deltaPeersDetected && primaryRefused && recvLiveOk && aliasPidOk,
-            JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, aliasPidOk, received }));
+            JSON.stringify({ lazyAltOpened, agileSentOk, chatLiveOk, agileStillTakes, chatBackpressureRejected, deltaPeersDetected, primaryRefused, recvLiveOk, aliasPidOk, received }));
 
         /* minimap drawings (command 15, app-minimap.js lmMdSend): Agile only, up to 255 bytes; never on the
          * Delta socket (isLegacyPrimaryPacket stays closed to op 47), not on a primary-only relay; received

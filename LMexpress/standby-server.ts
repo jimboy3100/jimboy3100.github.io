@@ -424,6 +424,10 @@ if (!(window as LmStandbyWindow).recovery) {
             var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             return cmdType >= 1 && cmdType <= 16 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
+        /* #237: the extras mode (Delta carries the team) also sends our chat line to Agile once this Agile connection
+         * carries our Delta alias (altMirrorPid, as our 20 and 30 of #228 Option 2), so teammates on Agile only (their
+         * Delta down, or none) read it; a teammate on both relays knows the alias and shows Delta's copy only.
+         * Delta's socket gets the same frames as before */
         function chatRouteSockets(): LmInnerSocket[] {
             if (_lmClosed || self._lmClosed) return [];
             var head = self.sockets[0];
@@ -434,7 +438,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (typeof entry === 'string' || !entry) return;
                 var isAltSock = altIdx >= 0 && idx === altIdx;
                 if (!isAltSock && self._lmAltFullMode && !masterCanRoute) return;
-                if (isAltSock && (!altFull || !entry._lmProtoReady)) return;
+                if (isAltSock && (altFull ? !entry._lmProtoReady : !altMirrorPid(entry))) return;
                 if (entry.readyState !== 1 || !entry.isOpened()) return;
                 if (entry.queue.length >= 512 || (entry.bufferedAmount || 0) > 262144) return;
                 out.push(entry);
@@ -471,6 +475,26 @@ if (!(window as LmStandbyWindow).recovery) {
             if (!e || !e.agileOnly) return;
             e.agileOnly = false;
             emitSynthetic(buildPidFrame(12, pid, 5));
+        }
+        /* #237: the sender of an Agile 45/46/47 while Delta carries the team, in the team list's id space: its verified
+         * Delta alias (heard over Delta), else its Agile id when it is shown as an Agile-only teammate (promoteAgileOnly:
+         * no clash with a Delta teammate or us), as in the full mode; else 0 (unverified) */
+        function agileSenderTeamPid(pid: number): number {
+            var e = pid ? altBufferedPeers[pid] : undefined;
+            if (!e) return 0;
+            if (e.deltaAlias) return masterPeers[e.deltaAlias] ? (e.deltaAlias >>> 0) : 0;
+            return e.agileOnly ? pid : 0;
+        }
+        /* #237: an Agile chat line (100) while Delta carries the team is shown only from a sender heard over Agile only:
+         * shown as an Agile-only teammate, or its 16 has no Delta alias and its id is neither ours nor a Delta
+         * teammate's. A sender with an alias (or not known yet) is heard over Delta, whose copy is shown: one line */
+        function agileOnlyChatSender(pid: number, ownAgilePid: number): boolean {
+            var e = pid ? altBufferedPeers[pid] : undefined;
+            if (!e || e.deltaAlias || pid === ownAgilePid) return false;
+            if (e.agileOnly) return true;
+            var head = self.sockets[0];
+            var ownPid = typeof head === 'object' && head !== null && head.playerID ? (head.playerID >>> 0) : 0;
+            return !!e.noAlias && !masterPeers[pid] && pid !== ownPid;
         }
         function retireAllAgileOnly(): void {
             for (var k in altBufferedPeers) {
@@ -1136,13 +1160,20 @@ if (!(window as LmStandbyWindow).recovery) {
                         break;
                     //todo: hello server toast
                     case 100:
-                        if (isAltSock && masterOpen && message.byteLength >= p + 2 && message.getInt16(p) == t)
+                        if (isAltSock && masterOpen && message.byteLength >= p + 2 && message.getInt16(p) == t) {
                             try {
                                 display(p + 6, message);
                             } catch (e) {
                                 //console.error(typeof toastr/*,Failed display toast*/)
                             }
-                        if (isAltSock && masterOpen) return;
+                            return;
+                        }
+                        if (isAltSock && masterOpen) {
+                            /* #237: a line of a teammate heard over Agile only (Delta does not carry it) */
+                            if (message.byteLength >= 10 && agileOnlyChatSender(message.getUint32(2, true), this.playerID >>> 0) &&
+                                typeof self.settedOnmsg === 'function') self.settedOnmsg(event);
+                            return;
+                        }
                         if (!isAltSock && !this._lmProtoReady && self._lmAltFullMode) return;
                         break;
                     case 12:
@@ -1345,11 +1376,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (isAltSock) {
                             if (message.byteLength !== 14) return;
                             var dispPid = 0;
-                            if (masterOpen) {
-                                var wPid = message.getUint16(1, true);
-                                var aliasEntry = altBufferedPeers[wPid];
-                                dispPid = aliasEntry && aliasEntry.deltaAlias && masterPeers[aliasEntry.deltaAlias] ? (aliasEntry.deltaAlias >>> 0) : 0;
-                            }
+                            if (masterOpen) dispPid = agileSenderTeamPid(message.getUint16(1, true));
                             if (typeof self.settedOnmsg === 'function') {
                                 self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: dispPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                             }
@@ -1366,13 +1393,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (message.byteLength < 11) return;
                         var spfxPid = message.getUint32(1, true);
-                        var spfxVerifiedPid = 0;
-                        if (masterOpen) {
-                            var spfxAliasEntry = altBufferedPeers[spfxPid];
-                            if (spfxAliasEntry && spfxAliasEntry.deltaAlias && masterPeers[spfxAliasEntry.deltaAlias]) {
-                                spfxVerifiedPid = spfxAliasEntry.deltaAlias >>> 0;
-                            }
-                        }
+                        var spfxVerifiedPid = masterOpen ? agileSenderTeamPid(spfxPid) : 0;
                         if (typeof self.settedOnmsg === 'function') {
                             self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: spfxVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
@@ -1382,13 +1403,7 @@ if (!(window as LmStandbyWindow).recovery) {
                         if (!this._lmProtoReady && self._lmAltFullMode) return;
                         if (message.byteLength < 12) return;
                         var cmdPid = message.getUint32(1, true);
-                        var cmdVerifiedPid = 0;
-                        if (masterOpen) {
-                            var cmdAliasEntry = altBufferedPeers[cmdPid];
-                            if (cmdAliasEntry && cmdAliasEntry.deltaAlias && masterPeers[cmdAliasEntry.deltaAlias]) {
-                                cmdVerifiedPid = cmdAliasEntry.deltaAlias >>> 0;
-                            }
-                        }
+                        var cmdVerifiedPid = masterOpen ? agileSenderTeamPid(cmdPid) : 0;
                         if (typeof self.settedOnmsg === 'function') {
                             self.settedOnmsg({ data: event.data, lmRoute: 'agile', lmAltColorPid: cmdVerifiedPid, lmAltExtrasOnly: !!masterOpen, lmWaveRoomSeq: roomSeq, lmWaveRelayGen: this._lmConnGen || relayGen } as LmWaveMessageEvent);
                         }
@@ -1526,6 +1541,11 @@ if (!(window as LmStandbyWindow).recovery) {
             var view = new DataView(data);
             if (view.byteLength < 10 || view.getUint8(0) !== 100) return false;
             var targets = chatRouteSockets();
+            /* #237: a line to one player (target id at 6) names an id of one relay; it is not mirrored to the other */
+            var chatHead = self.sockets[0];
+            if (view.getUint32(6, true) !== 0 && !self._lmAltFullMode && typeof chatHead === 'object' && chatHead !== null && chatHead.isOpened()) {
+                targets = targets.filter(function (s) { return !(altIdx >= 0 && s === self.sockets[altIdx]); });
+            }
             if (!targets.length) return false;
             for (var qi = 0; qi < targets.length; qi++) {
                 if (targets[qi]!.queue.length > 0) {

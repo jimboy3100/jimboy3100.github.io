@@ -19,7 +19,13 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
   Agile teammate whose record has no Delta alias (its opcode 16 carries none,
   or a second position arrives without one) by its Agile ID, and keeps one with
   an alias hidden because Delta already delivers it. The relay itself is
-  unchanged: it forwards these records like any other.
+  unchanged: it forwards these records like any other. Since #237
+  (2026-12-14) the same client also sends its own room chat line (opcode 100,
+  target 0) to Agile under the same alias gate; a line to one player is not
+  copied. It shows an Agile line only from a sender heard over Agile alone (an
+  Agile-only teammate, or a record 16 without an alias), so a teammate on both
+  relays sees each line once. Room membership, the sender ID stamp, same-room
+  targeting and the rate limit stay the relay's.
 - **Agile full mode:** Agile carries legacy team traffic as well as extras.
   When the existing auxiliary socket is promoted, the client replays its
   registration/state and requests a room snapshot using opcode 4. A reconnect
