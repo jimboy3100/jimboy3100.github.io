@@ -457,14 +457,25 @@ if (!window.recovery) {
         /* #237: the extras mode (Delta carries the team) also sends our chat line to Agile once this Agile connection
          * carries our Delta alias (altMirrorPid, as our 20 and 30 of #228 Option 2), so teammates on Agile only (their
          * Delta down, or none) read it; a teammate on both relays knows the alias and shows Delta's copy only.
-         * Delta's socket gets the same frames as before */
-        function chatRouteSockets() {
+         * Delta's socket gets the same frames as before.
+         * #237 review 7686345660 R237-01: a line counts as sent only when every relay its readers need takes it: in
+         * the extras mode Delta's socket (its teammates, the combined ones, which drop the Agile copy of an aliased
+         * sender, and our own echo read Delta's copy) and, while a teammate heard over Agile only is shown
+         * (agileOnlyAudience), the Agile connection carrying our alias; in the full mode the Agile connection. One of
+         * those backed up: deliverable gives none, so no relay gets the line (sendChatNow false: the text stays and
+         * the player is told), never a line some teammates read and others never get. Before, a backed-up Delta was
+         * skipped and the line reported sent while combined teammates and we ourselves never saw it. Without
+         * deliverable (canSendChat, which the application's relay-open check _lmRelayOpen also asks for waves and
+         * its player info): the relays that can take a frame now, so a backed-up Delta does not hold back what
+         * goes to Agile (LM-R01) */
+        function chatRouteSockets(deliverable) {
             if (_lmClosed || self._lmClosed)
                 return [];
             var head = self.sockets[0];
             var masterCanRoute = typeof head === 'object' && head !== null && head.isOpened() && !self._lmAltFullMode;
             var altFull = self._lmAltFullMode || !(typeof head === 'object' && head !== null && head.isOpened());
             var out = [];
+            var blocked = false;
             socketsEach(function (entry, idx) {
                 if (typeof entry === 'string' || !entry)
                     return;
@@ -475,11 +486,24 @@ if (!window.recovery) {
                     return;
                 if (entry.readyState !== 1 || !entry.isOpened())
                     return;
-                if (entry.queue.length >= 512 || (entry.bufferedAmount || 0) > 262144)
+                if (entry.queue.length >= 512 || (entry.bufferedAmount || 0) > 262144) {
+                    if (deliverable && (!isAltSock || altFull || agileOnlyAudience(entry)))
+                        blocked = true;
                     return;
+                }
                 out.push(entry);
             });
-            return out;
+            return blocked ? [] : out;
+        }
+        /* #237 review 7686345660: a teammate shown now whose chat lines come over Agile only (agileOnlyChatSender), so
+         * it reads ours only there. O(room) on a chat send, not per packet */
+        function agileOnlyAudience(alt) {
+            var own = alt.playerID ? (alt.playerID >>> 0) : 0;
+            for (var k in altBufferedPeers) {
+                if (Object.prototype.hasOwnProperty.call(altBufferedPeers, k) && agileOnlyChatSender(Number(k), own))
+                    return true;
+            }
+            return false;
         }
         function hasRoomRegBuf() {
             return !!(altRoomBufs[16] || altRoomBufs[9] || (self.cached && self.cached[16]));
@@ -1816,7 +1840,7 @@ if (!window.recovery) {
             return !!(alt && (alt.readyState === 0 || alt.readyState === 1));
         }.bind(this);
         this.canSendChat = function () {
-            return chatRouteSockets().length > 0;
+            return chatRouteSockets(false).length > 0;
         }.bind(this);
         this.getRelayState = function () {
             var head = typeof self.sockets[0] === 'object' ? self.sockets[0] : null;
@@ -1857,7 +1881,7 @@ if (!window.recovery) {
             var view = new DataView(data);
             if (view.byteLength < 10 || view.getUint8(0) !== 100)
                 return false;
-            var targets = chatRouteSockets();
+            var targets = chatRouteSockets(true);
             /* #237: a line to one player (target id at 6) names an id of one relay; it is not mirrored to the other */
             var chatHead = self.sockets[0];
             if (view.getUint32(6, true) !== 0 && !self._lmAltFullMode && typeof chatHead === 'object' && chatHead !== null && chatHead.isOpened()) {
@@ -1871,12 +1895,24 @@ if (!window.recovery) {
                     break;
                 }
             }
+            /* #237 review 7686345660 R237-01: all or nothing. Each relay a reader needs (chatRouteSockets) must still take
+             * the line after the queue flush, else none gets it; a needed send that throws stops the rest (Delta's
+             * socket goes first) and the line counts as not sent. The Agile copy with no Agile-only reader is optional */
+            var chatHeadC = self.sockets[0];
+            var chatFullC = self._lmAltFullMode || !(typeof chatHeadC === 'object' && chatHeadC !== null && chatHeadC.isOpened());
+            var pkts = [], needed = [];
+            for (var pi = 0; pi < targets.length; pi++) {
+                var ps = targets[pi];
+                var need = !(altIdx >= 0 && ps === self.sockets[altIdx] && !chatFullC && !agileOnlyAudience(ps));
+                var pp = ps.readyState === 1 && ps.isOpened() && ps.queue.length === 0 && (ps.bufferedAmount || 0) <= 262144 ? packetForSocket(data, ps) : null;
+                if (!pp && need)
+                    return false;
+                pkts.push(pp);
+                needed.push(need);
+            }
             var sentCount = 0;
             for (var ti = 0; ti < targets.length; ti++) {
-                var s = targets[ti];
-                if (s.readyState !== 1 || !s.isOpened() || s.queue.length > 0 || (s.bufferedAmount || 0) > 262144)
-                    continue;
-                var pkt = packetForSocket(data, s);
+                var s = targets[ti], pkt = pkts[ti];
                 if (!pkt)
                     continue;
                 try {
@@ -1887,6 +1923,8 @@ if (!window.recovery) {
                     /* Delta's socket: never closed by Legend Mod (#230) */
                     if (self.sockets.indexOf(s) !== masterid)
                         closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
+                    if (needed[ti])
+                        return false;
                 }
             }
             return sentCount > 0;

@@ -548,8 +548,14 @@
                     if (pColor || customColor) {
                         this.teamPlayers[existingIdx].setColor(pColor || customColor, customColor);
                     }
-                    /* updateTeamPlayers() kills entries older than 2 s; mark this one fresh. */
-                    this.teamPlayers[existingIdx].updateTime = Date.now();
+                    /* updateTeamPlayers() kills entries older than 2 s; mark this one fresh. #235 ORI-R235-03: not
+                     * for a record with a quadrant and no life or position (a teammate's 43: its answer or its
+                     * request, the relay's rich 16 of it): orientation, not life. Its requests came every second
+                     * for 8 s and kept a teammate whose positions had stopped (no death record) alive with its old
+                     * place and mass on the teamboard, minimap and Team Target; its entry (chat) stays */
+                    if (!(quadrant !== undefined && isAlive === undefined && posX === undefined)) {
+                        this.teamPlayers[existingIdx].updateTime = Date.now();
+                    }
                     /* Same target tracking as opcode 30: without it a target that only
                      * arrives through PPv7 kept its first position and status. #228 TT-R06: with targeting
                      * off too, and an alive-only record (a respawn with no position yet) as well as a death */
@@ -1378,10 +1384,11 @@
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if ((window.LMPractice && window.LMPractice.on) || _lmSess === 'practice' || _lmSess === 'replay')
                 return;
-            /* #235 ORI-N01: a pending client asks for the team frame, spectating too (no life needed) */
-            if (typeof this._lmOriAsk === 'function')
-                this._lmOriAsk();
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
+            /* #235 ORI-N01: a pending client asks for the team frame, spectating too (no life needed); ORI-R235-01: a
+             * spectating founder that founded degraded asks on (it sends no position or quadrant below) */
+            if (typeof this._lmOriAsk === 'function')
+                this._lmOriAsk(!(ogario.play || otherAlive));
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && this.socket._lmAltFullMode === true);
                 if ((_isAltActive || !ogario.play) && (ogario.play ? !!ogario.playerColor : otherAlive) &&
@@ -2937,8 +2944,9 @@
          * peers / samples / stale the living teammates with a quadrant, those
          * with a fresh sample and those whose quadrant got none for 12 s;
          * want: ask for samples (_lmOriAsk), asks / askAt how often and
-         * when; degraded 'stale': founded while a teammate's quadrant could
-         * not be confirmed (the merge rules still join its frame once).
+         * when (retries: those of a degraded spectating founder); degraded
+         * 'stale': founded while a teammate's quadrant could not be
+         * confirmed (the merge rules still join its frame once).
          */
         _lmOriState() {
             var lm = window.legendmod;
@@ -2947,7 +2955,7 @@
             if (!o || o.gen !== gen) {
                 o = lm._lmOri = {
                     gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, ownSeq: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0,
-                    pend: '', peers: 0, samples: 0, stale: 0, want: false, asks: 0, askAt: 0, degraded: ''
+                    pend: '', peers: 0, samples: 0, stale: 0, want: false, asks: 0, askAt: 0, retries: 0, degraded: ''
                 };
             }
             return o;
@@ -2957,16 +2965,24 @@
          * socket). A teammate in a frame answers with its quadrant (sendPlayerPosition, _lmQNeeds), to a dead or
          * spectating asker too: a spectator gets fresh samples without a life and without made-up evidence. Only
          * while updatevnr waits for samples of a living teammate with a quadrant (ori.want); bounded per
-         * connection: once a second for 8 times, then once in 10 s. true: sent */
-        _lmOriAsk() {
+         * connection: once a second for 8 times, then once in 10 s. true: sent.
+         * #235 ORI-R235-01 (review 7686333143): spectating: no life of ours to send (sendPlayerPosition). Locked, only a
+         * spectating founder nobody joined that founded degraded (a teammate's quadrant had no fresh record) asks on,
+         * once in 10 s, at most 30 times (ori.retries): a teammate in a frame answers a spectator only on a request, so
+         * without one its late-founder merge never got the records it needs (it waited for a spawn). A playing founder
+         * sends its quadrant, which teammates in another frame answer (_lmQNeeds) */
+        _lmOriAsk(spectating) {
             var lm = window.legendmod;
-            if (!lm || lm.setrot || window.manualRotationLocked || lm.isLegendWorld || !this.playerID || !this.isSocketOpen())
+            if (!lm || window.manualRotationLocked || lm.isLegendWorld || !this.playerID || !this.isSocketOpen())
                 return false;
             var ori = this._lmOriState();
             if (!ori.want)
                 return false;
+            var retry = !!lm.setrot;
+            if (retry && (!spectating || ori.why !== 'founder' || ori.joined || ori.degraded !== 'stale' || ori.retries >= 30))
+                return false;
             var now = Date.now(), at = ori.askAt || 0;
-            if (!(now < at || now - at >= (ori.asks < 8 ? 900 : 10000)))
+            if (!(now < at || now - at >= (ori.asks < 8 && !retry ? 900 : 10000)))
                 return false;
             var v = this.createView(2);
             v.setUint8(0, 43);
@@ -2974,6 +2990,8 @@
             if (!this.sendBuffer(v))
                 return false;
             ori.asks++;
+            if (retry)
+                ori.retries++;
             ori.askAt = now;
             /* sent: sendPlayerPosition's own 43 255 (a change) is not sent behind it */
             this._lmSentBgpi = 255;
@@ -3040,6 +3058,10 @@
          *   changed) holds founding back for 12 s, a sample for 12 s after
          *   it; a baseline that never gets a fresh record no longer keeps
          *   us pending forever (diagnostic: ori.pend, ori.degraded).
+         *   #235 review 7686333143: a frame is chosen only on samples under
+         *   12 s old; older ones hold another frame back up to 24 s; a
+         *   spectator that founded degraded asks on (bounded) so it can
+         *   still join its teammate's frame once.
          * - Locked: nothing turns again in this connection: not a bigger
          *   teammate, a mass or leaderboard change, a death, a late relay
          *   packet, a multibox focus or a Full Map tile. Only a founder no
@@ -3111,6 +3133,9 @@
             /* ORI-R07, pending: the frames of teammates with one fresh sample (not yet enough to choose one, but
              * enough to hold a choice back) */
             var weak = -1, weakMixed = false;
+            /* #235 ORI-R235-02: the frames (bit per vnr) of teammates whose two samples are older than ORI_VETO_MS but
+             * under twice that: they choose no frame, they hold another one back */
+            var heldMask = 0;
             /* locked: the one other frame of teammates with a higher relay id, and how many keep it */
             var hiCand = -1, hiQ = -1, hiN = 0, hiConflict = false;
             /* #235 the diagnostic counts: living teammates with a quadrant, with a fresh sample, with none for 12 s */
@@ -3189,6 +3214,17 @@
                     }
                     continue;
                 }
+                /* #235 ORI-R235-02 (review 7686333143): a frame is chosen (a pending commit, a founder's merge) only on a
+                 * sample under ORI_VETO_MS old, as the single-sample veto and the baseline above: before, two samples
+                 * of any age did, so a teammate whose positions went on but whose last quadrant record was old still
+                 * turned us. Older samples hold a fresh candidate of another frame back until twice that (a teammate in
+                 * a frame repeats its quadrant at least every 10 s to one that asks or shows another frame); a
+                 * teammate in our frame (agree above) only marks a founder joined, which never turns, at any age */
+                if (!sampled) {
+                    if (now - (p._lmOriAt || 0) < 2 * ORI_VETO_MS)
+                        heldMask |= 1 << t;
+                    continue;
+                }
                 if (locked) {
                     if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) {
                         if (hiCand < 0) {
@@ -3218,10 +3254,15 @@
             ori.stale = staleN;
             if (locked) {
                 ori.pend = '';
+                /* #235 ORI-R235-01: a founder nobody joined that founded degraded asks on for samples while a living
+                 * teammate shows a quadrant (_lmOriAsk: spectating only, bounded) */
+                ori.want = relayOpen && peersN > 0 && ori.why === 'founder' && !ori.joined && ori.degraded === 'stale';
                 if (ori.why !== 'founder' || ori.joined)
                     return;
-                if (agree)
+                if (agree) {
                     ori.joined = true;
+                    ori.want = false;
+                }
                 /* no lower relay id in another frame: the higher ids' one frame (a late founder) */
                 var need = 2;
                 if (!agree && !conflict && cand < 0 && hiCand >= 0 && !hiConflict) {
@@ -3230,6 +3271,8 @@
                     /* one alone: 8 ticks (team ticks: a second each), well past the ~3 of the tie-break */
                     need = hiN >= 2 ? 2 : 8;
                 }
+                if (cand >= 0 && (heldMask & ~(1 << cand)) !== 0)
+                    conflict = true;
                 if (agree || conflict || cand < 0) {
                     ori.cand = -1;
                     ori.candN = 0;
@@ -3253,7 +3296,7 @@
             ori.want = relayOpen && peersN > 0;
             if (anyValid)
                 ori.aloneN = 0;
-            if (cand >= 0 && (weakMixed || (weak >= 0 && weak !== cand)))
+            if (cand >= 0 && (weakMixed || (weak >= 0 && weak !== cand) || (heldMask & ~(1 << cand)) !== 0))
                 conflict = true;
             if (conflict || cand < 0) {
                 ori.cand = -1;

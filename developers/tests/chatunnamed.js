@@ -653,6 +653,20 @@ const msgText = (html) => {
     check('nick mute: your own relay line with the same nick is shown', b.box.length === 1 && msgText(b.box[0]) === 'my own line', b.box.join(' | '));
 }
 {
+    /* #237 review 7686345660 R237-03: the line of a teammate heard over Agile only reaches the chat reader with its
+     * Agile id (the relay wrapper passes the frame unchanged, reconnect.js #237), so an id mute and a nick mute drop it
+     * as any relay line; another teammate's line is shown */
+    const b = boot();
+    b.app.isChatUserMuted = (id) => Number(id) === 777;
+    b.relay('AgileOnly: muted by id', 777);
+    const byId = b.box.length === 0;
+    b.app._lmMutedNicks = new Set(['Quiet']);
+    b.relay('Quiet: muted by nick', 778);
+    const byNick = b.box.length === 0;
+    b.relay('Other: hello', 779);
+    check('#237: an Agile-only teammate\'s line is dropped by an id mute (its Agile id) and a nick mute; others are shown', byId && byNick && b.box.length === 1 && msgText(b.box[0]) === 'hello', b.box.join(' | '));
+}
+{
     /* AgarTool chat (LMexpress/modules/agartool.js) uses the same nick mute: a muted AgarTool player who
      * reconnected (a new AgarTool id, so a chat id the mute list does not have) stays muted */
     const b = boot();

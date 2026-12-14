@@ -5217,7 +5217,7 @@ pending.push((async () => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
     const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
-        'readPpv7', 'updateTeamPlayerPosition', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
+        'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
     interface Ori { gen: number; why: string; joined: boolean; commits: number; flips: number; pend?: string; peers?: number; samples?: number; stale?: number; asks?: number; degraded?: string }
@@ -5651,7 +5651,8 @@ pending.push((async () => {
     };
     /* the next game connection (_lmConnResetOrientation): vnr 0, pending, the next orientation generation */
     const reconnectGame = (n: Net) => { n.c.lm.vnr = 0; n.c.lm.setrot = false; n.c.lm._lmOriGen = (n.c.lm._lmOriGen || 0) + 1; };
-    const netTick = (room: Net[], tq: number, bgpi?: Record<number, number>) => {
+    /* lost: a frame the relay does not deliver (the sender still sent it) */
+    const netTick = (room: Net[], tq: number, bgpi?: Record<number, number>, lost?: (src: Net, op: number, q: number) => boolean) => {
         clock.t += 1000;
         for (const n of room) n.c.lm.bgpi = bgpi && bgpi[n.c.app.playerID] !== undefined ? bgpi[n.c.app.playerID]! : qFlip(tq, n.c.mirror);
         for (const src of room) {
@@ -5664,6 +5665,7 @@ pending.push((async () => {
                     src.q = v.getUint8(1) <= 3 ? v.getUint8(1) : -1;
                     if (src.q < 0) src.asks++; else src.answers++;
                 } else if (op !== 30 || v.byteLength < 17) continue;
+                if (lost && lost(src, op, src.q)) continue;
                 for (const dst of room) {
                     if (dst === src || !dst.on || !dst.c.st.relay) continue;
                     if (op === 30) dst.c.app.updateTeamPlayerPosition(v);
@@ -5810,6 +5812,133 @@ pending.push((async () => {
     })();
     check('#235 Rotate Map after a reconnect while spectating: a pending spectator asks for the team frame (43 255, bounded) and a teammate in a frame answers a dead asker too, so it aligns once without spawning and the exchange stops; its spawn, masses and a moving top player turn nothing; a reconnect counts nothing of the old generation and a lost relay holds it (reason relay); a server switch joins the new room\'s frame; ORI-N02: a cached quadrant without a fresh record holds the founder back 12 s (reason baseline), then founds without a turn (degraded stale) and later joins once; unknown own reference, conflicting, dead or Delta teammates and a manual lock: no ask and no false alignment; the relay\'s world clear is no request',
         Object.keys(s).every((k) => s[k] === true), JSON.stringify(s));
+
+    /* 15. #235 review 7686333143. ORI-R235-01: a spectator that founded degraded (its teammate's answers were lost) joins
+     * the teammate's frame once the answers come through again, without spawning: it keeps asking (bounded, once in
+     * 10 s) while it is a founder nobody joined and a living teammate shows a quadrant; then the exchange stops */
+    const v: Record<string, unknown> = {};
+    v['degradedRecovers'] = (() => {
+        const P = net(mk(211, 0, 3000)), S = net(mk(212, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        const room = [P, S];
+        reconnectGame(S); S.c.lm.play = false;
+        join(S, room);
+        /* P's answers are lost (its positions still arrive) until S founds without a turn */
+        const lost = (src: Net, op: number, q: number) => src === P && op === 43 && q >= 0;
+        let foundAt = -1;
+        for (let i = 1; i <= 30 && foundAt < 0; i++) { netTick(room, 0, undefined, lost); if (S.c.lm.setrot) foundAt = i; }
+        const degraded = foundAt > 0 && ori(S.c).why === 'founder' && ori(S.c).degraded === 'stale' && ori(S.c).flips === 0 && frame(S.c) !== frame(P.c);
+        const asks0 = S.asks;
+        let mergedAt = -1;
+        for (let i = 1; i <= 40 && mergedAt < 0; i++) { netTick(room, 0); if (ori(S.c).why === 'merge') mergedAt = i; }
+        const recovered = mergedAt > 0 && !S.c.lm.play && frame(S.c) === frame(P.c) && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1 &&
+            P.c.st.vnrChanges === 0 && ori(S.c).degraded === '';
+        const asksR = S.asks - asks0;
+        const a1 = S.asks, b1 = P.answers;
+        for (let i = 0; i < 30; i++) netTick(room, 0);
+        const quiet = S.asks === a1 && P.answers === b1 && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1;
+        return degraded && recovered && asksR >= 1 && asksR <= 5 && quiet ? true :
+            { foundAt, degraded, mergedAt, recovered, asksR, quiet, why: ori(S.c).why, deg: ori(S.c).degraded, flips: ori(S.c).flips };
+    })();
+    /* the same while the teammate never answers (an older build): the spectator stays its own founder (degraded
+     * 'stale', no turn) and its asks stay bounded (once in 10 s, at most 30 after founding) */
+    v['degradedBounded'] = (() => {
+        const P = net(mk(221, 0, 3000)), S = net(mk(222, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        const room = [P, S];
+        reconnectGame(S); S.c.lm.play = false;
+        join(S, room);
+        const lost = (src: Net, op: number, q: number) => src === P && op === 43 && q >= 0;
+        for (let i = 0; i < 30; i++) netTick(room, 0, undefined, lost);
+        const a0 = S.asks;
+        for (let i = 0; i < 400; i++) netTick(room, 0, undefined, lost);
+        const later = S.asks - a0;
+        return ori(S.c).why === 'founder' && ori(S.c).degraded === 'stale' && ori(S.c).flips === 0 && later >= 20 && later <= 30 ? true :
+            { why: ori(S.c).why, deg: ori(S.c).degraded, later };
+    })();
+    /* ORI-R235-02: a sample older than 12 s chooses no frame (it is no fresh evidence); a teammate's two samples of
+     * another frame hold a fresh candidate back until 24 s after its last one. Hand-made teammates heard every tick
+     * (fresh life), with a quadrant record only on the ticks listed */
+    interface Spec { id: number; q: number; recs: number[]; deadFrom?: number }
+    const handRun = (locked: boolean, specs: Spec[], ticks: number) => {
+        const c = mk(320, 0, 1000);
+        if (locked) for (let i = 0; i < 8; i++) { clock.t += 1000; c.lm.bgpi = 0; c.app.updatevnr(); }
+        const ms = specs.map((sp): Mate => ({ id: sp.id, alive: true, mass: 5000, lbgpi: sp.q, color: '#123456', _lmQSeq: 1 }));
+        c.app.teamPlayers = ms;
+        const commitAt: number[] = [];
+        for (let i = 1; i <= ticks; i++) {
+            clock.t += 1000; c.lm.bgpi = 0;
+            specs.forEach((sp, k) => {
+                const m = ms[k]!;
+                if (sp.deadFrom && i >= sp.deadFrom) { m.alive = false; m.mass = 0; return; }
+                m.updateTime = clock.t;
+                if (sp.recs.indexOf(i) >= 0) m._lmQSeq = (m._lmQSeq || 0) + 1;
+            });
+            const before = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== before) commitAt.push(i);
+        }
+        return { c, commitAt };
+    };
+    const every = (from: number, to: number, step = 1): number[] => { const o: number[] = []; for (let i = from; i <= to; i += step) o.push(i); return o; };
+    /* the review's case: two teammates in different frames, one stops sending its quadrant (its positions go on): the
+     * conflict holds 24 s after its last sample, then the fresh one's frame commits once */
+    const sc = handRun(false, [{ id: 301, q: 2, recs: every(2, 60) }, { id: 302, q: 1, recs: [2, 3] }], 40);
+    v['staleConflict'] = sc.commitAt.length === 1 && sc.commitAt[0]! >= 27 && sc.commitAt[0]! <= 30 && sc.c.lm.vnr === 2 && ori(sc.c).flips === 1 ? true :
+        { commitAt: sc.commitAt, vnr: sc.c.lm.vnr, pend: ori(sc.c).pend };
+    /* a teammate that keeps answering (once in 10 s) keeps its conflict: nothing turns */
+    const ac = handRun(false, [{ id: 301, q: 2, recs: every(2, 60) }, { id: 302, q: 1, recs: [2, 3].concat(every(13, 60, 10)) }], 60);
+    v['answeringConflict'] = ac.commitAt.length === 0 && ori(ac.c).pend === 'conflict' && ac.c.st.vnrChanges === 0 ? true : { commitAt: ac.commitAt, pend: ori(ac.c).pend };
+    /* a candidate whose two samples are over 12 s old when another frame's single sample stops holding it back: no
+     * turn on that old evidence (the founder fallback then sets our own frame without a turn) */
+    const st = handRun(false, [{ id: 301, q: 2, recs: [2, 3] }, { id: 302, q: 1, recs: [3] }], 40);
+    v['staleCandidate'] = st.c.st.vnrChanges === 0 && ori(st.c).flips === 0 && st.c.lm.vnr === 0 && ori(st.c).why === 'founder' ? true :
+        { commitAt: st.commitAt, vnr: st.c.lm.vnr, why: ori(st.c).why, flips: ori(st.c).flips };
+    /* a late founder's merge needs fresh samples too: a higher relay id alone in another frame (8 ticks), its samples
+     * over 12 s old once the conflicting one dies: no merge until its next record, then one */
+    const sm = handRun(true, [{ id: 340, q: 2, recs: [2, 3, 30] }, { id: 350, q: 1, recs: every(2, 13), deadFrom: 14 }], 50);
+    const smMerge = sm.commitAt.filter((i) => i > 0);
+    v['staleMerge'] = smMerge.length === 1 && smMerge[0]! >= 36 && smMerge[0]! <= 41 && ori(sm.c).why === 'merge' && ori(sm.c).flips === 1 && sm.c.lm.vnr === 2 ? true :
+        { commitAt: sm.commitAt, why: ori(sm.c).why, flips: ori(sm.c).flips };
+    /* a stale agreement still marks the founder joined (it never turns): a lower relay id in another frame later
+     * turns nothing */
+    const sa = handRun(true, [{ id: 330, q: 0, recs: [3] }, { id: 310, q: 2, recs: every(30, 50) }], 50);
+    v['staleAgree'] = ori(sa.c).joined && ori(sa.c).why === 'founder' && ori(sa.c).flips === 0 && sa.c.st.vnrChanges === 0 ? true :
+        { joined: ori(sa.c).joined, why: ori(sa.c).why, flips: ori(sa.c).flips };
+    /* ORI-R235-03: orientation records keep no life fresh. A living teammate's positions stop (no death record arrives)
+     * while it asks for our quadrant (43 255, a record with no quadrant) every tick: it is no longer alive 3 s after
+     * its last position (teamboard, minimap and Team Target: dead), its request is still answered, it stays in the
+     * team list (chat) */
+    v['lifeFreshness'] = (() => {
+        const c = mk(400, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        const m: Mate & { nick?: string } = Object.assign(mate(401), { nick: 'X' });
+        c.app.teamPlayers = [m];
+        const statuses: number[] = [], chat: number[] = [];
+        const app = Object.assign(c.app, {
+            targetID: 401, targetStatus: 1, chatUsers: {}, top5: [] as { id: number }[],
+            isChatUserMuted: () => false, addChatUser: (id: number) => { chat.push(id); }, _lmTeamUnitsTick() { }, displayTop5() { },
+            cancelTargeting() { }, setTargetStatus(st2: number) { statuses.push(st2); (this as { targetStatus: number }).targetStatus = st2; }, _lmTargetFeed() { }
+        }) as unknown as RotApp & { updateTeamPlayers(): void; top5: { id: number }[] };
+        const pos30 = () => { const pv = new DataView(new ArrayBuffer(17)); pv.setUint8(0, 30); pv.setUint32(1, 401, true); pv.setInt32(5, 100, true); pv.setInt32(9, 200, true); pv.setUint32(13, 5000, true); return pv; };
+        let answers = 0;
+        const aliveAt: boolean[] = [];
+        for (let i = 1; i <= 12; i++) {
+            clock.t += 1000; c.out.length = 0;
+            if (i <= 3) app.updateTeamPlayerPosition(pos30());
+            else app.readPpv7([{ playerID: 401, quadrant: -1 }]);
+            app.updateTeamPlayers();
+            if (i > 3) answers += c.out.filter((o) => o.getUint8(0) === 43 && o.getUint8(1) <= 3).length;
+            aliveAt.push(!!m.alive && app.top5.some((t) => t.id === 401));
+        }
+        /* alive through tick 5 (3 s after the last position at tick 3), dead from tick 6 on */
+        const lifeOk = aliveAt.slice(0, 5).every((x) => x) && aliveAt.slice(5).every((x) => !x) && statuses.indexOf(2) >= 0;
+        return lifeOk && answers >= 1 && c.app.teamPlayers.length === 1 && chat.indexOf(401) >= 0 ? true : { aliveAt, statuses, answers, chat: chat.length };
+    })();
+    check('#235 review 7686333143: ORI-R235-01 a spectator that founded degraded (answers lost) joins its teammate\'s frame once answers come through, without spawning, then the exchange stops; with no answer its asks stay bounded; ORI-R235-02 a sample over 12 s old chooses no frame (conflict held 24 s after the last sample, a teammate that keeps answering keeps it; no turn or merge on old samples; a stale agreement still never turns); ORI-R235-03 a teammate\'s orientation records keep no life fresh (dead 3 s after its last position, its request still answered, still in the team list)',
+        Object.keys(v).every((k) => v[k] === true), JSON.stringify(v));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
@@ -9709,12 +9838,14 @@ pending.push((async () => {
         const qa = q1.sent.length;
         (q.relay as ChatRelay).sendChatNow(lmChat(101, 0, 'Me: early'));
         const noMirrorBeforeAlias = q1.sent.slice(qa).every((f) => new Uint8Array(f as ArrayBuffer)[0] !== 100);
-        /* Delta's socket backed up: the line still reaches Agile (and canSendChat says so) */
+        /* Delta's socket backed up (review 7686345660 R237-01): Delta's readers (and our own echo) would miss the line, so
+         * no relay gets it and sendChatNow says so (no Agile-only copy reported as sent); canSendChat (the relay-open
+         * check of waves and player info too) stays true: Agile still takes those */
         const s0b = s0 as unknown as { bufferedAmount: number };
         s0b.bufferedAmount = 300000;
         const a2 = s1.sent.length, d2 = s0.sent.length;
-        const canWhileDeltaStuck = relay.canSendChat() && relay.sendChatNow(lmChat(101, 0, 'Me: still here')) &&
-            s1.sent.slice(a2).map(hex).join() === chatFrom(501, 'Me: still here') && s0.sent.length === d2;
+        const canWhileDeltaStuck = relay.canSendChat() && !relay.sendChatNow(lmChat(101, 0, 'Me: still here')) &&
+            s1.sent.length === a2 && s0.sent.length === d2;
         s0b.bufferedAmount = 0;
         /* receiver */
         const evs: Ev[] = [];
@@ -9755,6 +9886,73 @@ pending.push((async () => {
         check('#237: chat between teammates on both relays and on Agile only, one line each; Delta frames unchanged; alias-gated mirror, targeted lines not mirrored; Agile-only senders\' waves, effects and commands carry their team id; unknown, own, aliased and other-room senders stay isolated; Delta down: Agile both ways',
             senderOk && targetedDeltaOnly && noMirrorBeforeAlias && canWhileDeltaStuck && chatOk && extrasOk && roomOk && fullMode && fullRecv && fullSend,
             JSON.stringify({ senderOk, deltaLine, agileLine, targetedDeltaOnly, noMirrorBeforeAlias, canWhileDeltaStuck, chatOk, extrasOk, ids, roomOk, fullMode, fullRecv, fullSend, got: p.got }));
+    }
+    {
+        /* #237 review 7686345660 R237-01: end-to-end delivery. Three real wrappers: S and R on both relays (Delta ids 4242
+         * and 4343, Agile 501 and 601), A on Agile only (Agile 777, its Delta down: full mode). The relays as relay.rs and
+         * Delta's server: a room line goes to every member, the sender too (its echo). Delivered: sendChatNow true and
+         * each of S (its own echo), R and A shows the line once. Not deliverable to all (a backed-up relay some of
+         * them need): sendChatNow and canSendChat false, no relay gets it, nobody shows it. Never true with a reader
+         * missing it */
+        type ChatRelay = Relay & { sendChatNow(d: ArrayBuffer): boolean; canSendChat(): boolean; _lmAltFullMode?: boolean };
+        const le16 = (n: number): string => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
+        const rec16 = (pids: number[]): string => '10' + pids.map((id) => le16(id) + '0802').join('') + '0000';
+        const leave12 = (pid: number): string => Buffer.from(Uint8Array.from([12, pid & 255, pid >>> 8, 0, 0])).toString('hex');
+        const idFrame = (pid: number): string => { const v = new DataView(new ArrayBuffer(5)); v.setUint32(1, pid, true); return Buffer.from(v.buffer).toString('hex'); };
+        const both = (deltaId: number, agileId: number) => {
+            const pg = page(false), d = pg.made[0]!;
+            pg.open(d); pg.recv(d, idFrame(deltaId));
+            pg.relay.send(new Uint8Array([43, 1]).buffer);
+            const a = pg.made[1]!;
+            pg.open(a); pg.recv(a, idFrame(agileId));
+            return { pg, d, a };
+        };
+        const S = both(4242, 501), R = both(4343, 601), A = both(4545, 777);
+        A.d.readyState = 3; A.d.onclose!();
+        const aFull = (A.pg.relay as ChatRelay)._lmAltFullMode === true;
+        const meta20 = (pid: number, nick: string): string => Buffer.from(S.pg.C.write20(pid, nick, '', '#00ff00', '').buffer as ArrayBuffer).toString('hex');
+        /* the rosters: Delta's 20 of the combined ones, Agile's 20 and 16 (with the alias) of everyone */
+        S.pg.recv(S.d, meta20(4343, 'R')); R.pg.recv(R.d, meta20(4242, 'S'));
+        for (const [x, ids] of [[S, [[601, 4343, 'R'], [777, 0, 'A']]], [R, [[501, 4242, 'S'], [777, 0, 'A']]], [A, [[501, 4242, 'S'], [601, 4343, 'R']]]] as [typeof S, [number, number, string][]][]) {
+            for (const [aid, did, nick] of ids) { x.pg.recv(x.a, meta20(aid, nick)); x.pg.recv(x.a, rec16(did ? [aid, did] : [aid])); }
+        }
+        const relayS = S.pg.relay as ChatRelay;
+        const is100 = (f: Frame): boolean => typeof f !== 'number' && new Uint8Array(f)[0] === 100;
+        const deltaRoom = [S.d, R.d], agileRoom = [S.a, R.a, A.a];
+        const say = (line: string) => {
+            const d0 = S.d.sent.length, a0 = S.a.sent.length;
+            for (const x of [S, R, A]) x.pg.got.length = 0;
+            const can = relayS.canSendChat();
+            const ok = relayS.sendChatNow(lmChat(101, 0, 'S: ' + line));
+            const dNew = S.d.sent.slice(d0).filter(is100), aNew = S.a.sent.slice(a0).filter(is100);
+            for (const f of dNew) for (const so of deltaRoom) S.pg.recv(so, hex(f));
+            for (const f of aNew) for (const so of agileRoom) S.pg.recv(so, hex(f));
+            const shown = [S, R, A].map((x) => x.pg.got.filter((h) => h.startsWith('64')).length).join();
+            return { can, ok, d: dNew.length, a: aNew.length, shown };
+        };
+        const delivered = (r: ReturnType<typeof say>, shown = '1,1,1') => r.can && r.ok && r.shown === shown;
+        const refused = (r: ReturnType<typeof say>) => !r.ok && r.d === 0 && r.a === 0 && r.shown === '0,0,0';
+        const buf = (so: FakeWs, n: number) => { (so as unknown as { bufferedAmount: number }).bufferedAmount = n; };
+        const healthy = say('healthy');
+        buf(S.d, 300000);
+        const deltaStuck = say('delta stuck');
+        buf(S.d, 0); buf(S.a, 300000);
+        const agileStuck = say('agile stuck');
+        buf(S.d, 300000);
+        const bothStuck = say('both stuck');
+        buf(S.d, 0); buf(S.a, 0);
+        const recovered = say('recovered');
+        /* A leaves: nobody reads S's line over Agile only, so a backed-up Agile connection no longer holds it back */
+        for (const x of [S, R]) x.pg.recv(x.a, leave12(777));
+        buf(S.a, 300000);
+        const noAgileReader = say('no agile reader');
+        buf(S.a, 0);
+        const r: Record<string, unknown> = {
+            aFull, healthy: delivered(healthy) && healthy.d === 1 && healthy.a === 1, deltaStuck: refused(deltaStuck) && deltaStuck.can, agileStuck: refused(agileStuck) && agileStuck.can,
+            bothStuck: refused(bothStuck) && !bothStuck.can, recovered: delivered(recovered), noAgileReader: delivered(noAgileReader, '1,1,0') && noAgileReader.a === 0
+        };
+        check('#237 review 7686345660 R237-01: end to end, a room line is either shown once by every teammate (combined and Agile-only, and the sender\'s own echo) and reported sent, or refused (sendChatNow false) and sent to no relay while a relay some readers need is backed up (Delta, or Agile while an Agile-only teammate is shown); canSendChat (relay open, waves and player info too) stays true while one relay can take frames; without an Agile-only reader a backed-up Agile connection does not hold Delta\'s line back',
+            Object.keys(r).every((k) => r[k] === true), JSON.stringify({ r, healthy, deltaStuck, agileStuck, bothStuck, recovered, noAgileReader }));
     }
     {
         /* #228 TT-R09: the Agile peers (Agile-only teammates shown, their metadata, the Delta aliases, the roster count)
@@ -12958,11 +13156,12 @@ pending.push((async () => {
             hasLegacyDeltaPeers(): boolean;
         };
         const chatLiveOk = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === true;
-        /* #237: a backed-up Delta socket is skipped while the Agile connection (carrying our alias) still takes the
-         * line; with both backed up nothing is sent */
+        /* #237 review 7686345660 R237-01: a backed-up Delta socket refuses the line (Delta's readers would miss it): no
+         * relay gets it, not even the Agile connection carrying our alias, while canSendChat (relay open for waves and
+         * player info) stays true; with both backed up nothing is sent and canSendChat is false */
         (s0 as unknown as { bufferedAmount: number }).bufferedAmount = 300000;
-        const s0BeforeStuck = s0.sent.length;
-        const agileStillTakes = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === true && s0.sent.length === s0BeforeStuck;
+        const s0BeforeStuck = s0.sent.length, s1BeforeStuck = s1.sent.length;
+        const agileStillTakes = rw.canSendChat() === true && rw.sendChatNow(chatBuf) === false && s0.sent.length === s0BeforeStuck && s1.sent.length === s1BeforeStuck;
         (s1 as unknown as { bufferedAmount: number }).bufferedAmount = 300000;
         const chatBackpressureRejected = agileStillTakes && rw.canSendChat() === false && rw.sendChatNow(chatBuf) === false;
         (s0 as unknown as { bufferedAmount: number }).bufferedAmount = 0;
@@ -18525,9 +18724,10 @@ pending.push((async () => {
         s.app.teamPlayers = [s.cell(31, 'A')];
         s.app.readMessage(s.rec16(31, { pos: [2000, 3000, 500], alive: true }));
         s.app.setTarget(31);
-        /* quadrant-only records keep the teammate fresh (updateTime), not its position */
-        clock.now += 1500; s.app.readMessage(s.rec16(31, { quad: 2 }));
-        clock.now += 1500; s.app.readMessage(s.rec16(31, { quad: 2 }));
+        /* life records without a position keep the teammate fresh (updateTime), not its position (#235 review
+         * 7686333143, ORI-R235-03: a quadrant-only record no longer keeps it fresh at all; see the #235 review check) */
+        clock.now += 1500; s.app.readMessage(s.rec16(31, { alive: true }));
+        clock.now += 1500; s.app.readMessage(s.rec16(31, { alive: true }));
         clock.now += 500; s.app.updateTeamPlayers();
         const tick = { alive: s.app.teamPlayers[0]!.alive, status: s.app.targetStatus, pos: s.app._lmTargetPos, mass: s.app._lmTargetMass, tx: s.world.targetX, st: s.node('#target-status').html, sum: s.node('#target-summary').shown };
         const tickOk = tick.alive === true && tick.status === 2 && !tick.pos && tick.mass === null && tick.tx === -1000 && tick.st === '[No position]' && !tick.sum;

@@ -88,7 +88,8 @@ type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 's
  * to and its ticks in a row; aloneN ticks with nobody in a frame; commits / flips: alignment commits and
  * those that changed vnr; #235 the pending diagnostic (pend why it waits, peers / samples / stale the living
  * teammates with a quadrant, with a fresh sample, with none for 12 s), want / asks / askAt its requests for
- * samples (_lmOriAsk), degraded 'stale': founded while a teammate's quadrant could not be confirmed */
+ * samples (_lmOriAsk; retries: those of a spectating founder that founded degraded, review 7686333143), degraded
+ * 'stale': founded while a teammate's quadrant could not be confirmed */
 interface LmOriState {
     gen: number;
     why: '' | 'founder' | 'peer' | 'merge' | 'manual';
@@ -108,6 +109,7 @@ interface LmOriState {
     want: boolean;
     asks: number;
     askAt: number;
+    retries: number;
     degraded: '' | 'stale';
 }
 interface LmProtocolAdapter {

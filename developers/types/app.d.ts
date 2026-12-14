@@ -698,8 +698,9 @@ interface LmApplication {
     /* #213 ORI-R06: a teammate heard alive in the last 3 s (#235: or one that asked for ours in the last 3 s, alive or not) with
      * no quadrant or one in another frame (gets ours sent again, bounded) */
     _lmQNeeds(p: LmTeamMate | undefined, now: number): boolean;
-    /* #235 ORI-N01: a pending client asks its teammates for the team frame (43 255, bounded); true: sent */
-    _lmOriAsk(): boolean;
+    /* #235 ORI-N01: a pending client asks its teammates for the team frame (43 255, bounded); ORI-R235-01: spectating,
+     * a founder that founded degraded asks on (bounded); true: sent */
+    _lmOriAsk(spectating?: boolean): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;
