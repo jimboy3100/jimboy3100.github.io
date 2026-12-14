@@ -717,6 +717,13 @@ interface LmConnection {
     /* LMexpress/engine/core/economy/quests.ts */
     displayActiveQuests(items: ({ type?: string; goal?: string | number; progress?: string | number; expiresInSeconds?: string | number; _lmExpiresAt?: string | number; } | null | undefined)[] | null | undefined): void;
     lmQuestDescribe(type: string, goal: unknown): LmQuestDescription;
+    /* #236 item 3: the quest progress estimates of the Profiles tab (quests.ts) */
+    _lmQuestEst?: LmQuestEstimate[] | undefined;
+    _lmQuestAccount(): string;
+    _lmQuestEstimateSync(list: LmActiveQuest[], fresh: boolean): void;
+    lmQuestObserveGame(u: LmSessionStats | null | undefined): number;
+    _lmQuestRepaint(): void;
+    _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number): LmJQuery;
     /* LMexpress/engine/core/input/input-handlers.ts */
     innerH?: number | undefined;
     innerW?: number | undefined;

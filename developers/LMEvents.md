@@ -164,7 +164,9 @@ to them (their types are `developers/types/dom-events.d.ts`):
   first time), each with `known`, `active`, `source` and `subscription`.
 - `lm-active-boosts-updated`: the active boosts changed; `detail` is the active boosts by product id.
 - `lm-active-quests-updated`: the active quests changed or their time left was refreshed (every 30 s
-  while one runs); `detail` is the list of running quests, each with `expiresAt` (ms).
+  while one runs); `detail` is the list of running quests, each with `expiresAt` (ms) and, for a kind the
+  end-of-game stats measure, `estimate` (best value of one finished game and games counted; an estimate, not
+  the server's progress, which it does not send).
 - `leaguesPassUpdate`, `partyMembershipUpdate`, `userRewardsActivated`: the decoded agar.io account
   messages (someone passed you on a leaderboard, a party change or invite, rewards activated);
   `detail` is the message as the server sent it.

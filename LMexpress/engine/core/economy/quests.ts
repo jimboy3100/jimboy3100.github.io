@@ -5,7 +5,112 @@
 (function () {
     var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
 
+    /* #236 item 3: the quest kinds the end-of-game stats measure (gameSessionStats, one per life): the field and
+     * whether a lower value is better (a leaderboard position). Any other kind has no estimate: unknown. */
+    var LM_QUEST_STAT: Readonly<Record<string, { field: keyof LmSessionStats; lower: boolean }>> = Object.freeze({
+        food_eaten: { field: 'foodEaten', lower: false },
+        viruses_eaten: { field: 'virusesEaten', lower: false },
+        normal_cells_eaten: { field: 'normalCellsEaten', lower: false },
+        highest_mass: { field: 'highestMass', lower: false },
+        time_total: { field: 'timeTotal', lower: false },
+        top_position: { field: 'topPosition', lower: true }
+    });
+    /* a value as the goal is shown (lmQuestDescribe): divided by the quest's divisor, whole or 2 decimals */
+    var lmQuestShown = function (raw: number, divisor: number): number {
+        var v = raw / (divisor > 0 ? divisor : 1), r = Math.round(v);
+        return Math.abs(v - r) < 0.000001 ? r : Math.round(v * 100) / 100;
+    };
+
     window._lmMergeDescriptors(LM, {
+
+        /* #236 item 3: live quest progress, shown in the Profiles tab only (#quest-active, under each quest's text
+         * and time left; no in-game box, HUD, minimap, stats line, leaderboard or overlay). The server sends no
+         * quest progress (userActiveQuests and userQuest carry type, goal and expiry only), so a kind the
+         * end-of-game stats measure (LM_QUEST_STAT) gets an estimate, labelled so: the best value of one finished
+         * game (the server's gameSessionStats, once per life: _lmEmitGameStats) since this tab saw the quest, for
+         * the account that played it; any other kind shows unknown. An estimate never completes a quest or claims a
+         * reward: only the server's quest list and its rewards do.
+         * One estimate per quest instance of one account (agarioUID, type, goal, productId, expiry within 90 s): a
+         * quest list without it (replaced, expired, completed), another account or no account drops it; a reconnect
+         * or login that lists the same quest again keeps it. fresh: a list from the server (not a repaint): it notes
+         * that the server still lists a quest whose estimate reached the goal. */
+        _lmQuestAccount(): string {
+            return window.loggedIn && typeof window.agarioUID === 'string' ? window.agarioUID : '';
+        },
+        _lmQuestEstimateSync(list: LmActiveQuest[], fresh: boolean) {
+            var acc = this._lmQuestAccount(), old = this._lmQuestEst || [], next: LmQuestEstimate[] = [];
+            for (var i = 0; acc && i < list.length; i++) {
+                var q = list[i], type = String(q['type'] || '');
+                if (!Object.prototype.hasOwnProperty.call(LM_QUEST_STAT, type)) continue;
+                var goal = Number(q['rawGoal']) || 0, pid = String((q['raw'] && (q['raw'] as { productId?: unknown }).productId) || '');
+                var m: LmQuestEstimate | null = null;
+                for (var j = 0; j < old.length && !m; j++) {
+                    var e = old[j];
+                    if (e && e.account === acc && e.type === type && e.goal === goal && e.productId === pid && Math.abs(e.expiresAt - q.expiresAt) < 90000 && next.indexOf(e) < 0) m = e;
+                }
+                if (!m) m = { account: acc, type: type, goal: goal, productId: pid, expiresAt: q.expiresAt, best: null, games: 0, reachedAt: 0, listedAfterReach: false };
+                m.expiresAt = q.expiresAt;
+                if (fresh && m.reachedAt) m.listedAfterReach = true;
+                next.push(m);
+                q['estimate'] = m;
+            }
+            this._lmQuestEst = next;
+        },
+        /* a finished game of the main connection's player (_lmEmitGameStats: once per life, no replay, the main
+         * connection only; multibox units and other servers have no account quests here). Returns the quests counted;
+         * the Profiles list is repainted after the packet (a timeout, nothing waits for it). */
+        lmQuestObserveGame(u: LmSessionStats | null | undefined): number {
+            if (!u || this.serverType !== 'agario' || this.isLegendWorld) return 0;
+            var acc = this._lmQuestAccount(), list = this._lmQuestEst || [], now = Date.now(), n = 0;
+            if (!acc) return 0;
+            for (var i = 0; i < list.length; i++) {
+                var e = list[i], k = e ? LM_QUEST_STAT[e.type] : undefined;
+                if (!e || !k || e.account !== acc || e.expiresAt <= now) continue;
+                var v = Number(u[k.field]);
+                if (!Number.isFinite(v) || v < 0) continue;
+                e.games++;
+                n++;
+                /* a position of 0: not on the leaderboard in that game */
+                if (k.lower ? v > 0 && (e.best === null || v < e.best) : e.best === null || v > e.best) e.best = v;
+                if (!e.reachedAt && e.best !== null && e.goal > 0 && (k.lower ? e.best <= e.goal : e.best >= e.goal)) e.reachedAt = now;
+            }
+            if (n) {
+                var self = this;
+                setTimeout(function () { try { self._lmQuestRepaint(); } catch (e) { } }, 0);
+            }
+            return n;
+        },
+        /* the quest list again from the running quests (their exact expiry): the ticker and a counted game */
+        _lmQuestRepaint() {
+            var list = window._lmActiveQuests || [];
+            var now = Date.now(), raws = [];
+            for (var qi = 0; qi < list.length; qi++) {
+                var q = list[qi];
+                if (!q || !q['raw']) continue;
+                var qExpiresAt = Number(q.expiresAt) || 0;
+                var left = Math.ceil((qExpiresAt - now) / 1000);
+                if (left <= 0) continue;
+                raws.push(Object.assign({}, q['raw'], { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
+            }
+            this.displayActiveQuests(raws);
+        },
+        /* the progress line under a quest (Profiles tab): an estimate with its bar, or unknown */
+        _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number): LmJQuery {
+            var box = $('<div class="lm-quest-progress">').css({ fontSize: '11px', opacity: 0.85, margin: '1px 0 4px' });
+            var kind = Object.prototype.hasOwnProperty.call(LM_QUEST_STAT, type) ? LM_QUEST_STAT[type] : null;
+            if (!kind || !est) return box.text(lmT('game2.questUnknown'));
+            box.attr('title', lmT('game2.questEstNote'));
+            if (est.best === null) return box.text(lmT('game2.questEstNone'));
+            var shown = lmQuestShown(est.best, divisor);
+            box.append($('<div>').text(lmT(kind.lower ? 'game2.questEstTop' : 'game2.questEstBest', [shown, displayGoal, est.games])));
+            if (!kind.lower) {
+                var pct = est.goal > 0 ? Math.max(0, Math.min(100, est.best / est.goal * 100)) : 0;
+                $('<div>').css({ height: '4px', background: 'rgba(255,255,255,0.15)', borderRadius: '2px', overflow: 'hidden', margin: '2px 0' })
+                    .append($('<div>').css({ height: '100%', width: pct.toFixed(1) + '%', background: 'currentColor' })).appendTo(box);
+            }
+            if (est.reachedAt) box.append($('<div>').text(lmT(est.listedAfterReach ? 'game2.questEstNotConfirmed' : 'game2.questEstReached')));
+            return box;
+        },
 
         /* A quest's configured text: its 'Visual - Quests' row, the goal converted by its
          * serverConversionDivisor and the description with that goal (the generic text without a row).
@@ -218,6 +323,8 @@
                 items.length ===
                 0
             ) {
+                /* #236: no quest runs: no estimate is kept */
+                this._lmQuestEstimateSync([], true);
                 try {
                     document.dispatchEvent(
                         new CustomEvent(
@@ -241,6 +348,10 @@
 
             var receivedAt =
                 Date.now();
+            /* #236: each quest's text row, its progress line goes under it once the estimates are matched */
+            var questRows: LmJQuery[] = [];
+            /* a list from the server, not a repaint of the running quests (which carries _lmExpiresAt) */
+            var questFresh = items.every(function (it) { return !it || !(Number(it._lmExpiresAt) > 0); });
 
 
             for (
@@ -324,13 +435,13 @@
                  * A separate <div> also means multiple active quests do
                  * not overwrite each other.
                  */
-                $('<div>')
+                questRows.push($('<div>')
                     .text(
                         fullText
                     )
                     .appendTo(
                         questContainer
-                    );
+                    ));
 
 
                 window
@@ -368,6 +479,15 @@
                     });
             }
 
+            /* #236: each quest's estimate (or unknown) under its text, in the Profiles tab only */
+            this._lmQuestEstimateSync(window._lmActiveQuests, questFresh);
+            for (var qr = 0; qr < questRows.length; qr++) {
+                var aq = window._lmActiveQuests[qr];
+                if (!aq) continue;
+                questRows[qr].after(this._lmQuestProgressNode(String(aq['type'] || ''), (aq['estimate'] as LmQuestEstimate | undefined) || null,
+                    Number(aq['serverConversionDivisor']) || 1, Number(aq['displayGoal']) || 0));
+            }
+
 
             /* The "... remaining" text was built once and never counted down (boosts redraw every
              * 30 s). Redraw the quests the same way from expiresAt; expired ones drop out.
@@ -382,17 +502,7 @@
                 }
                 window._lmQuestTicker = setInterval(function () {
                     if (document.hidden) return;
-                    var list = window._lmActiveQuests || [];
-                    var now = Date.now(), raws = [];
-                    for (var qi = 0; qi < list.length; qi++) {
-                        var q = list[qi];
-                        if (!q || !q['raw']) continue;
-                        var qExpiresAt = Number(q.expiresAt) || 0;
-                        var left = Math.ceil((qExpiresAt - now) / 1000);
-                        if (left <= 0) continue;
-                        raws.push(Object.assign({}, q['raw'], { expiresInSeconds: left, _lmExpiresAt: qExpiresAt }));
-                    }
-                    _lmQuestApp.displayActiveQuests(raws);
+                    _lmQuestApp._lmQuestRepaint();
                 }, Math.min(30000, Math.max(1000, questNextExpiry - Date.now() + 250)));
             }
 

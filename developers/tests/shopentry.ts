@@ -6979,6 +6979,103 @@ async function runRest(): Promise<void> {
             { noArray, loading });
     }
 
+    /* #236 item 3: quest progress in the Profiles tab only (economy/quests.js, the real code): a kind the end-of-game
+     * stats measure gets a labelled estimate (best finished game, its bar), any other kind unknown; the estimate
+     * belongs to one quest instance of one account (a reconnect listing the same quest keeps it; a replaced quest,
+     * another account, logged out, another server, an expired quest do not count or carry it); reaching the goal
+     * never completes or claims anything, and a later server list that still has the quest is told; the one game
+     * stats owner (_lmEmitGameStats, once per life) feeds it */
+    {
+        type QNode = { tag: string; cls: string; txt: string; css: Record<string, unknown>; attrs: Record<string, unknown>; kids: QNode[]; parent: QNode | null };
+        const mk = (cls: string): QNode => ({ tag: 'div', cls, txt: '', css: {}, attrs: {}, kids: [], parent: null });
+        const box = mk('quest-active');
+        type QJ = { n: QNode; empty(): QJ; text(s: string): QJ; appendTo(p: QJ): QJ; append(c: QJ): QJ; after(c: QJ): QJ; css(o: Record<string, unknown>): QJ; attr(k: string, v: unknown): QJ };
+        const wrap = (n: QNode): QJ => {
+            const j: QJ = {
+                n,
+                empty() { n.kids = []; return j; },
+                text(s: string) { n.txt = String(s); return j; },
+                appendTo(p: QJ) { n.parent = p.n; p.n.kids.push(n); return j; },
+                append(c: QJ) { c.n.parent = n; n.kids.push(c.n); return j; },
+                after(c: QJ) { const p = n.parent!; c.n.parent = p; p.kids.splice(p.kids.indexOf(n) + 1, 0, c.n); return j; },
+                css(o: Record<string, unknown>) { Object.assign(n.css, o); return j; },
+                attr(k: string, v: unknown) { n.attrs[k] = v; return j; }
+            };
+            return j;
+        };
+        const $q = (sel: string): QJ => sel === '#quest-active' ? wrap(box) : wrap(mk((/class="([^"]*)"/.exec(sel) || ['', ''])[1]!));
+        const timeouts: (() => void)[] = [];
+        const LMq: Record<string, unknown> = { serverType: 'agario', isLegendWorld: false };
+        const qw: Record<string, unknown> = {
+            legendmod: LMq, $: $q, console, loggedIn: true, agarioUID: 'acc1', Date, Math, Number, Object, String, Array, JSON,
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            lmT: (k: string, v?: unknown) => k + (v === undefined ? '' : JSON.stringify(v)),
+            document: { hidden: false, dispatchEvent() { return true; } },
+            CustomEvent: function () { },
+            setTimeout: (f: () => void) => { timeouts.push(f); return 1; }, setInterval: () => 2, clearInterval() { }
+        };
+        qw['window'] = qw;
+        vm.createContext(qw);
+        const qSrc = rd('LMexpress/engine/core/economy/quests.js');
+        vm.runInContext(qSrc, qw, { filename: 'quests.js' });
+        type QApi = { displayActiveQuests(items: unknown[]): void; lmQuestObserveGame(u: Record<string, number>): number; _lmQuestEst: { best: number | null; games: number }[] };
+        const Q = LMq as unknown as QApi;
+        const flush = () => { while (timeouts.length) timeouts.shift()!(); };
+        const lines = () => box.kids.filter((k) => k.cls === 'lm-quest-progress').map((k) => k.kids.length ? k.kids.map((c) => c.kids.length ? 'bar ' + String(c.kids[0]!.css['width']) : c.txt).join(' | ') : k.txt);
+        const list = (goal: number) => [{ type: 'food_eaten', goal, expiresInSeconds: 3600, productId: 'q' }, { type: 'final_level', goal: 5, expiresInSeconds: 3600 },
+            { type: 'top_position', goal: 3, expiresInSeconds: 3600 }];
+        Q.displayActiveQuests(list(50));
+        const start = lines();
+        const n1 = Q.lmQuestObserveGame({ foodEaten: 37, topPosition: 0 });
+        const n2 = Q.lmQuestObserveGame({ foodEaten: 20, topPosition: 5 });
+        flush();
+        const after2 = lines();
+        Q.displayActiveQuests(list(50)); /* a reconnect: the server lists the same quests again */
+        const kept = lines();
+        Q.lmQuestObserveGame({ foodEaten: 55, topPosition: 2 });
+        flush();
+        const reached = lines();
+        Q.displayActiveQuests(list(50)); /* a later server list still has them */
+        const stillListed = lines();
+        Q.displayActiveQuests(list(80)); /* replaced: another goal */
+        const replaced = lines();
+        qw['agarioUID'] = 'acc2';
+        Q.displayActiveQuests(list(80));
+        const otherAcc = lines();
+        qw['loggedIn'] = false;
+        const loggedOut = Q.lmQuestObserveGame({ foodEaten: 99, topPosition: 1 });
+        qw['loggedIn'] = true; LMq['serverType'] = 'private';
+        const otherServer = Q.lmQuestObserveGame({ foodEaten: 99, topPosition: 1 });
+        LMq['serverType'] = 'agario';
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 80, expiresInSeconds: 1, productId: 'q' }]);
+        const realNow = Date.now;
+        qw['Date'] = { now: () => realNow() + 5000 };
+        const expired = Q.lmQuestObserveGame({ foodEaten: 99 });
+        qw['Date'] = Date;
+        Q.displayActiveQuests([]);
+        const cleared = (Q._lmQuestEst || []).length;
+        const J = JSON.stringify;
+        const mr = rd('LMexpress/engine/core/ui/match-results.js');
+        const fed = /this\._lmGameStatsSeen = \{ seq: _lmStSeq, life: _lmStLife \};[\s\S]{0,300}this\.lmQuestObserveGame\(u\)/.test(mr);
+        /* the Profiles tab only: #quest-active (play.html, in the profile panel the menu moves into #profile); nothing
+         * sends a request, claims or completes */
+        const block = qSrc.slice(qSrc.indexOf('LM_QUEST_STAT'), qSrc.indexOf('displayActiveQuests(items)'));
+        const noClaim = !/claim|Request|sendBuffer|\.send\(|activate|productUpdates/i.test(block.replace(/\/\*[\s\S]*?\*\//g, ''));
+        const inProfiles = /\$\("\.agario-profile-panel[^"]*"\)\.appendTo\(\$\("#profile"\)\)/.test(rd('LMexpress/engine/core/app/app-menu-build.js')) &&
+            (qSrc.match(/\$\('#[a-z-]+'\)/g) || []).every((s) => s === "$('#quest-active')");
+        check('#236 item 3 quest progress in Profiles: estimate (best finished game) or unknown per quest, kept per quest instance and account, never a claim, fed once per life',
+            J(start) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) && n1 === 2 && n2 === 2 &&
+            J(after2) === J(['game2.questEstBest[37,50,2] | bar 74.0%', 'game2.questUnknown', 'game2.questEstTop[5,3,2]']) &&
+            J(kept) === J(after2) &&
+            J(reached) === J(['game2.questEstBest[55,50,3] | bar 100.0% | game2.questEstReached', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstReached']) &&
+            J(stillListed) === J(['game2.questEstBest[55,50,3] | bar 100.0% | game2.questEstNotConfirmed', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstNotConfirmed']) &&
+            /* the food quest was replaced (new goal): a new estimate; the position quest is the same one and keeps its own */
+            J(replaced) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstNotConfirmed']) &&
+            J(otherAcc) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) &&
+            loggedOut === 0 && otherServer === 0 && expired === 0 && cleared === 0 && fed && noClaim && inProfiles,
+            { start, n1, n2, after2, kept, reached, stillListed, replaced, otherAcc, loggedOut, otherServer, expired, cleared, fed, noClaim, inProfiles });
+    }
+
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);
 }

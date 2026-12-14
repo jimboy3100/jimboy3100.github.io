@@ -16,6 +16,14 @@
             if (_lmStSeen)
                 return false;
             this._lmGameStatsSeen = { seq: _lmStSeq, life: _lmStLife };
+            /* #236 item 3: the finished game counts towards the running quests' estimates (Profiles tab; bounded,
+             * its repaint runs after this packet) */
+            if (typeof this.lmQuestObserveGame === 'function') {
+                try {
+                    this.lmQuestObserveGame(u);
+                }
+                catch (eQuest) { }
+            }
             if (typeof window !== 'undefined' && window.LMEvents && window.LMEvents._has('gameStats')) {
                 window.LMEvents.emit('gameStats', {
                     time: Date.now(),

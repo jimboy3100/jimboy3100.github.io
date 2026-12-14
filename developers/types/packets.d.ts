@@ -234,6 +234,14 @@ interface LmUnitEconomy {
 /* economy/quests.js lmQuestDescribe: a quest's 'Visual - Quests' row, its goal as the server sent it and
  * converted by the row's divisor, and the description with that goal */
 interface LmQuestDescription { visual: LmAgarConfigRow | null; divisor: number; rawGoal: number; displayGoal: number; description: string }
+/* #236 item 3 (economy/quests.js): one running quest's progress estimate, for one account and quest instance. best: the
+ * best value of one finished game (raw, as the goal; a position: the lowest above 0), null before a counted game;
+ * games: the finished games counted; reachedAt: when the estimate reached the goal (0: not); listedAfterReach: a
+ * later server quest list still had the quest */
+interface LmQuestEstimate {
+    account: string; type: string; goal: number; productId: string; expiresAt: number;
+    best: number | null; games: number; reachedAt: number; listedAfterReach: boolean;
+}
 /* claimGiftsResponseField and facebookInvitationRewardUpdatesField: one product update, not a list */
 type LmProtoSingleUpdate = Omit<LmProtoFields, 'productUpdates'> & {
     productUpdates?: LmProtoFields | null;
