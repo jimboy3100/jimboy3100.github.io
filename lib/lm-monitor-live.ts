@@ -169,7 +169,6 @@
     function esc(s: unknown): string {return LMMonitorCommon.escape(s);}
     function ccOf(v: unknown): string {return LMMonitorCommon.countryCode(v);}
     function parseServer(raw: string): LmMonitorServerParts {return LMMonitorCommon.parseServer(raw);}
-    function timeAgo(unix: number): string {return LMMonitorCommon.timeAgo(unix,'live');}
     function renderPagination(containerId: string,totalItems: number,current: number,
         onPageClick: (page:number)=>void): void {
         LMMonitorCommon.renderPagination(containerId,totalItems,current,onPageClick,'live');
@@ -1459,7 +1458,7 @@ function updateUI() {
     const tbody = required('players-body');
     if (sorted.length === 0) {
         lastPlayerRowsMarkup = null;
-        const emptyMarkup = '<tr><td colspan="13" class="no-players">' +
+        const emptyMarkup = '<tr><td colspan="12" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
         if (tbody.innerHTML !== emptyMarkup) {
             releaseSkinVideos(tbody);
@@ -1483,7 +1482,6 @@ function updateUI() {
             const level = parseInt(String(p.agario_level)) || 0;
             const name = p.name || '';
             const uid = p.aid || '';
-            const ago = p.updated ? timeAgo(p.updated) : '';
             const flagSpan = cc !== 'un'
                 ? `<span class="flag-icon flag-icon-${cc}"></span>`
                 : '🌐';
@@ -1514,7 +1512,6 @@ function updateUI() {
                 <td>${level > 0 ? '<span class="level-badge">⭐ ' + level + '</span>' : ''}</td>
                 <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-uid="${esc(p.agario_uid || '')}" data-aid="${esc(p.aid || '')}" data-build="${esc(p.game_build || '')}" data-loader="${esc(p.loader_version || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
                 <td>${buildText ? '<span class="lm-mon-build" title="' + esc(buildTitle) + '">' + esc(buildText) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
-                <td class="time-ago">${ago}</td>
             </tr>`;
         }).join(''));
 

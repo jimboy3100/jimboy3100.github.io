@@ -176,10 +176,6 @@
             font-size: 11px;
             text-transform: uppercase;
         }
-        .time-ago {
-            color: #b2bec3;
-            font-size: 12px;
-        }
         .skin-thumb {
             width: 24px; height: 24px;
             border-radius: 50%;
@@ -544,11 +540,10 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                         <th data-i18n="site.monitor.level" data-col="agario_level">Level</th>
                         <th data-i18n="site.monitor.country" data-col="country">Country</th>
                         <th data-i18n="site.monitor.build" data-col="build">Build</th>
-                        <th data-i18n="site.monitor.lastSeen" data-col="updated">Last Seen</th>
                     </tr>
                 </thead>
                 <tbody id="players-body">
-                <tr><td colspan="13" class="no-players"><div class="emoji">🌐</div><span data-i18n="site.monitor.connecting">Connecting...</span></td></tr>
+                <tr><td colspan="12" class="no-players"><div class="emoji">🌐</div><span data-i18n="site.monitor.connecting">Connecting...</span></td></tr>
                 </tbody>
             </table>
         </div>
@@ -1272,7 +1267,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function esc(s) { return LMMonitorCommon.escape(s); }
     function ccOf(v) { return LMMonitorCommon.countryCode(v); }
     function parseServer(raw) { return LMMonitorCommon.parseServer(raw); }
-    function timeAgo(unix) { return LMMonitorCommon.timeAgo(unix, 'live'); }
     function renderPagination(containerId, totalItems, current, onPageClick) {
         LMMonitorCommon.renderPagination(containerId, totalItems, current, onPageClick, 'live');
     }
@@ -2564,7 +2558,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         const tbody = required('players-body');
         if (sorted.length === 0) {
             lastPlayerRowsMarkup = null;
-            const emptyMarkup = '<tr><td colspan="13" class="no-players">' +
+            const emptyMarkup = '<tr><td colspan="12" class="no-players">' +
                 esc(enriched.length ? _lmMonT('site.monitor.noMatchingPlayers', 'No players match the current filters.') : _lmMonT('site.monitor.noPlayersOnline', 'No players online')) + '</td></tr>';
             if (tbody.innerHTML !== emptyMarkup) {
                 releaseSkinVideos(tbody);
@@ -2587,7 +2581,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 const level = parseInt(String(p.agario_level)) || 0;
                 const name = p.name || '';
                 const uid = p.aid || '';
-                const ago = p.updated ? timeAgo(p.updated) : '';
                 const flagSpan = cc !== 'un'
                     ? `<span class="flag-icon flag-icon-${cc}"></span>`
                     : '🌐';
@@ -2615,7 +2608,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 <td>${level > 0 ? '<span class="level-badge">⭐ ' + level + '</span>' : ''}</td>
                 <td><button type="button" class="country-cell flag-btn" data-ip="${esc(p.ip || '')}" data-pid="${esc(p.playerId || '')}" data-uid="${esc(p.agario_uid || '')}" data-aid="${esc(p.aid || '')}" data-build="${esc(p.game_build || '')}" data-loader="${esc(p.loader_version || '')}" data-cc="${cc}" data-hidden="${p.hidecountry ? '1' : ''}" title="${esc(_lmMonT('site.monitor.ipPop.show', 'Show IP and connection details'))}">${flagSpan} <span class="country-code">${cc !== 'un' ? cc : ''}</span></button></td>
                 <td>${buildText ? '<span class="lm-mon-build" title="' + esc(buildTitle) + '">' + esc(buildText) + '</span>' : '<span style="color:#dfe6e9">—</span>'}</td>
-                <td class="time-ago">${ago}</td>
             </tr>`;
             }).join(''));
             renderPagination('pagination', sorted.length, currentPage, page => {
