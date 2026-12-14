@@ -2383,5 +2383,14 @@
   },
   "site.skins.skinchecker.styleConflict": {
     "en": "Styles changed in another tab while confirming. Review the updated list and try again."
+  },
+  "site.skins.skinchecker.hexFields": {
+    "en": "HEX colour fields"
+  },
+  "site.skins.skinchecker.hexCode": {
+    "en": "HEX colour code"
+  },
+  "site.skins.skinchecker.hexInvalid": {
+    "en": "Enter #RGB or #RRGGBB (the # is optional)."
   }
 }

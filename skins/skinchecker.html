@@ -145,6 +145,7 @@
         .studio-source { width:100%; box-sizing:border-box; } .studio-precise { display:grid; grid-template-columns:minmax(0,1fr) minmax(76px,110px); align-items:center; gap:8px; } .studio-precise input { min-width:0; width:100%; box-sizing:border-box; } #style-name,#style-select { min-width:0; max-width:100%; flex:1; } @media(max-width:760px){.studio-source input[type=url]{flex-basis:100%;width:100%;} .studio-source .btn{flex-grow:1;} .studio-precise input{min-height:44px;} }
         .studio-heading { font-size: clamp(20px, 3vw, 29px); text-align: center; }
         .studio-hint { font-size: 12px; line-height: 1.5; opacity: .8; }
+        input.studio-hex { flex: 0 1 104px; min-width: 84px; width: 104px; font-family: ui-monospace, Consolas, monospace; } html .row input.studio-hex[aria-invalid="true"] { border-color: #ff5c5c; box-shadow: 0 0 0 1px #ff5c5c; } @media(max-width:760px){ input.studio-hex { min-height: 44px; } }
         .studio-toolbar { justify-content: center; width: 100%; }
         .studio-preview-options label { display: flex; align-items: center; gap: 5px; }
         .studio-diagnostics { white-space: pre-line; font-size: 13px; line-height: 1.6; margin: 8px 0; overflow-wrap: anywhere; }
@@ -185,7 +186,7 @@
 <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-public-utilities.js?v=df92582f4b3d" defer></script>
         <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-skins-skinchecker site-index" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-index:51283b25f876 site-skins-skinchecker:df762decf0ef"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-skins-skinchecker site-index" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-index:51283b25f876 site-skins-skinchecker:46414a460ab7"></script>
     <link rel="stylesheet" href="/css/website/knowledge-assistant.css?v=669407672c74">
 <script src="/lib/lm-web-analytics.js" defer></script>
 </head>
@@ -315,6 +316,7 @@
                     <div class="row"><label for="key-softness" data-i18n="site.skins.skinchecker.keySoftness">Edge softness</label><input type="range" id="key-softness" min="0" max="100" value="8" step="1"><output id="key-softness-value" for="key-softness">8</output></div></details>
                     <div class="row"><label><input type="checkbox" id="skin-background-enabled"> <span data-i18n="site.skins.skinchecker.background">Background</span></label><input type="color" id="skin-background-color" value="#111b24" aria-label="Background" data-i18n-aria-label="site.skins.skinchecker.background"></div>
                     <div class="row"><label><input type="checkbox" id="background-gradient"> <span data-i18n="site.skins.skinchecker.gradientBackground">Gradient background</span></label><input type="color" id="background-second" value="#000000" aria-label="Second colour" data-i18n-aria-label="site.skins.skinchecker.secondColor"></div>
+                    <div class="row"><label><input type="checkbox" id="hex-fields"> <span data-i18n="site.skins.skinchecker.hexFields">HEX colour fields</span></label></div>
                     <div class="row"><label for="skin-border-width" data-i18n="site.skins.skinchecker.border">Border width</label><input type="range" id="skin-border-width" min="0" max="12" value="0" step="0.5"><input type="color" id="skin-border-color" value="#ffffff" aria-label="Border color" data-i18n-aria-label="site.skins.skinchecker.borderColor"></div>
                     <div class="row"><label><input type="checkbox" id="border-gradient"> <span data-i18n="site.skins.skinchecker.gradientBorder">Gradient border</span></label><input type="color" id="border-second" value="#01d9cc" aria-label="Second colour" data-i18n-aria-label="site.skins.skinchecker.secondColor"></div>
                     <div class="row"><label for="gradient-angle" data-i18n="site.skins.skinchecker.gradientAngle">Gradient angle</label><input type="range" id="gradient-angle" min="-180" max="180" value="0" step="1"><output id="gradient-angle-value" for="gradient-angle">0</output></div>
@@ -411,6 +413,16 @@
     }
     function hexColor(value, fallback) {
         return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+    }
+    /* A HEX colour typed into a HEX colour field: #RGB or #RRGGBB, the # optional (a colour input has no
+     * alpha); the lower-case #rrggbb, or '' when it is not one */
+    function parseHexInput(raw) {
+        var s = typeof raw === 'string' ? raw.trim().replace(/^#/, '') : '';
+        if (/^[0-9a-f]{3}$/i.test(s))
+            s = s.replace(/./g, function (c) { return c + c; });
+        else if (!/^[0-9a-f]{6}$/i.test(s))
+            return '';
+        return '#' + s.toLowerCase();
     }
     function cleanState(raw) {
         var s = record(raw);
@@ -665,6 +677,94 @@
     var favoriteOnly = requiredElement('favorites-only', HTMLInputElement), collectionSort = requiredElement('collection-sort', HTMLSelectElement), backupBtn = requiredElement('collection-backup', HTMLButtonElement), restoreBtn = requiredElement('collection-restore', HTMLButtonElement), collectionFile = requiredElement('collection-file', HTMLInputElement);
     var keyCanvas = null, keyBase = null, keySignature = '', collectionBusy = false;
     var MAX_SNAPSHOT_SIDE = 2048;
+    /* ═══ HEX colour fields (owner order 2026-12-14, off by default) ═══
+     * A text field next to each border colour picker, for an exact colour. The switch is a preference of this
+     * page (HEX_KEY); while it is off no field exists. Typing a valid HEX value sets the picker and runs its own
+     * input / change handlers (the border colour edit, undo and draft as before); an invalid value is marked
+     * invalid and not applied, the picker keeps its last valid colour. The picker writes back into its field. */
+    var HEX_KEY = 'lmSkinStudioHexFields';
+    var hexToggle = requiredElement('hex-fields', HTMLInputElement);
+    var hexTargets = [borderColorIn, borderSecond];
+    var hexByColor = new Map();
+    function markHex(field, bad) {
+        if (bad) {
+            field.setAttribute('aria-invalid', 'true');
+            field.title = studioText('hexInvalid');
+        }
+        else {
+            field.removeAttribute('aria-invalid');
+            field.title = '';
+        }
+    }
+    function showHex(color) {
+        var field = hexByColor.get(color);
+        if (field && document.activeElement !== field) {
+            field.value = color.value;
+            markHex(field, false);
+        }
+    }
+    function syncHexFields() { hexByColor.forEach(function (_field, color) { showHex(color); }); }
+    function makeHexField(color) {
+        var field = document.createElement('input');
+        field.type = 'text';
+        field.className = 'studio-hex';
+        field.id = color.id + '-hex';
+        field.setAttribute('maxlength', '9');
+        field.setAttribute('autocomplete', 'off');
+        field.setAttribute('spellcheck', 'false');
+        field.setAttribute('autocapitalize', 'off');
+        field.setAttribute('placeholder', '#RRGGBB'); /* i18n-ok: the HEX format */
+        field.setAttribute('aria-label', studioText('hexCode') + ': ' + (color.getAttribute('aria-label') || color.id));
+        field.value = color.value;
+        field.addEventListener('input', function () {
+            var hex = parseHexInput(field.value);
+            markHex(field, !hex);
+            if (!hex || hex === color.value.toLowerCase())
+                return;
+            color.value = hex;
+            color.dispatchEvent(new Event('input', { bubbles: true }));
+            color.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        /* Enter or leaving the field: a valid value is shown as the picker holds it */
+        field.addEventListener('change', function () { if (parseHexInput(field.value)) {
+            field.value = color.value;
+            markHex(field, false);
+        } });
+        field.addEventListener('keydown', function (e) { if (e.key === 'Escape') {
+            field.value = color.value;
+            markHex(field, false);
+        } });
+        return field;
+    }
+    function setHexFields(on) {
+        hexToggle.checked = on;
+        hexTargets.forEach(function (color) {
+            var field = hexByColor.get(color);
+            if (on && !field) {
+                field = makeHexField(color);
+                color.after(field);
+                hexByColor.set(color, field);
+            }
+            else if (!on && field) {
+                field.remove();
+                hexByColor.delete(color);
+            }
+        });
+    }
+    hexTargets.forEach(function (color) {
+        color.addEventListener('input', function () { showHex(color); });
+        color.addEventListener('change', function () { showHex(color); });
+    });
+    hexToggle.addEventListener('change', function () {
+        try {
+            if (hexToggle.checked)
+                localStorage.setItem(HEX_KEY, '1');
+            else
+                localStorage.removeItem(HEX_KEY);
+        }
+        catch (_) { }
+        setHexFields(hexToggle.checked);
+    });
     function dimensions(source) {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
     }
@@ -1408,6 +1508,7 @@
         draftRestore.disabled = loading || draftBusy || !draftExists;
         draftClear.disabled = draftBusy || !draftExists;
         copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
+        syncHexFields();
     }
     function remember(previous) {
         if (JSON.stringify(previous) === JSON.stringify(state))
@@ -4350,7 +4451,8 @@
         renderList(); if (e.key === STYLE_KEY || e.key === null) {
         styles = readStyles();
         renderStyles();
-    } });
+    } if (e.key === HEX_KEY || e.key === null)
+        setHexFields(e.newValue === '1'); });
     window.addEventListener('pagehide', function (e) { stopSheetMotion(); if (!e.persisted) {
         batchJob?.abort();
         clearTimeout(draftTimer);
@@ -4395,6 +4497,12 @@
     renderStyles();
     void refreshDraft();
     renderList();
+    var hexSaved = false;
+    try {
+        hexSaved = localStorage.getItem(HEX_KEY) === '1';
+    }
+    catch (_) { }
+    setHexFields(hexSaved);
     syncControls();
     if (!canvasAvailable)
         setStatus('canvasUnavailable', true);

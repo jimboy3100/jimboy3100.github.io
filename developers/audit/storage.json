@@ -1182,6 +1182,18 @@
       "note": "importOnly: folded into the profiles (lmMergeSkinCollections), then removed"
     },
     {
+      "key": "lmSkinStudioHexFields",
+      "owner": "skins/skinchecker-page.ts",
+      "domain": "device",
+      "export": "no",
+      "contract": [
+        "HEX_KEY",
+        "setHexFields"
+      ],
+      "recovery": "scalar",
+      "note": "Skin Studio page: the HEX colour fields switch ('1' on; absent off, the default)"
+    },
+    {
       "key": "lmSkinStudioStylesV1",
       "owner": "skins/skinchecker-page.ts",
       "domain": "content",

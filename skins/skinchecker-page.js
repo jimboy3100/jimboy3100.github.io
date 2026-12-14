@@ -33,6 +33,16 @@
     function hexColor(value, fallback) {
         return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
     }
+    /* A HEX colour typed into a HEX colour field: #RGB or #RRGGBB, the # optional (a colour input has no
+     * alpha); the lower-case #rrggbb, or '' when it is not one */
+    function parseHexInput(raw) {
+        var s = typeof raw === 'string' ? raw.trim().replace(/^#/, '') : '';
+        if (/^[0-9a-f]{3}$/i.test(s))
+            s = s.replace(/./g, function (c) { return c + c; });
+        else if (!/^[0-9a-f]{6}$/i.test(s))
+            return '';
+        return '#' + s.toLowerCase();
+    }
     function cleanState(raw) {
         var s = record(raw);
         return { x: clamp(s['x'], -2, 2, 0), y: clamp(s['y'], -2, 2, 0), zoom: clamp(s['zoom'], ZOOM_MIN, ZOOM_MAX, 1), rot: normRot(s['rot'] || 0), flipX: s['flipX'] === true, flipY: s['flipY'] === true, brightness: clamp(s['brightness'], 0, 200, 100), contrast: clamp(s['contrast'], 0, 200, 100), saturation: clamp(s['saturation'], 0, 200, 100), hue: clamp(s['hue'], -180, 180, 0), grayscale: clamp(s['grayscale'], 0, 100, 0), sepia: clamp(s['sepia'], 0, 100, 0), invert: clamp(s['invert'], 0, 100, 0), vignette: clamp(s['vignette'], 0, 100, 0), background: hexColor(s['background'], ''), borderColor: hexColor(s['borderColor'], '#ffffff'), borderWidth: clamp(s['borderWidth'], 0, 12, 0), overlayText: cleanName(s['overlayText']), overlayColor: hexColor(s['overlayColor'], '#ffffff'), overlaySize: clamp(s['overlaySize'], 5, 40, 16), overlayY: clamp(s['overlayY'], -35, 35, 20), keyEnabled: s['keyEnabled'] === true, keyColor: hexColor(s['keyColor'], '#ffffff'), keyTolerance: clamp(s['keyTolerance'], 0, 100, 12), keySoftness: clamp(s['keySoftness'], 0, 100, 8), keyScope: s['keyScope'] === 'edges' ? 'edges' : 'all', backgroundGradient: s['backgroundGradient'] === true, backgroundSecond: hexColor(s['backgroundSecond'], '#000000'), borderGradient: s['borderGradient'] === true, borderSecond: hexColor(s['borderSecond'], '#01d9cc'), gradientAngle: normRot(s['gradientAngle']), overlayFont: s['overlayFont'] === 'serif' || s['overlayFont'] === 'mono' ? s['overlayFont'] : 'sans', overlayItalic: s['overlayItalic'] === true, overlayShadow: s['overlayShadow'] === true, overlayOutline: clamp(s['overlayOutline'], 0, 25, 12), overlayOutlineColor: hexColor(s['overlayOutlineColor'], '#000000') };
@@ -286,6 +296,94 @@
     var favoriteOnly = requiredElement('favorites-only', HTMLInputElement), collectionSort = requiredElement('collection-sort', HTMLSelectElement), backupBtn = requiredElement('collection-backup', HTMLButtonElement), restoreBtn = requiredElement('collection-restore', HTMLButtonElement), collectionFile = requiredElement('collection-file', HTMLInputElement);
     var keyCanvas = null, keyBase = null, keySignature = '', collectionBusy = false;
     var MAX_SNAPSHOT_SIDE = 2048;
+    /* ═══ HEX colour fields (owner order 2026-12-14, off by default) ═══
+     * A text field next to each border colour picker, for an exact colour. The switch is a preference of this
+     * page (HEX_KEY); while it is off no field exists. Typing a valid HEX value sets the picker and runs its own
+     * input / change handlers (the border colour edit, undo and draft as before); an invalid value is marked
+     * invalid and not applied, the picker keeps its last valid colour. The picker writes back into its field. */
+    var HEX_KEY = 'lmSkinStudioHexFields';
+    var hexToggle = requiredElement('hex-fields', HTMLInputElement);
+    var hexTargets = [borderColorIn, borderSecond];
+    var hexByColor = new Map();
+    function markHex(field, bad) {
+        if (bad) {
+            field.setAttribute('aria-invalid', 'true');
+            field.title = studioText('hexInvalid');
+        }
+        else {
+            field.removeAttribute('aria-invalid');
+            field.title = '';
+        }
+    }
+    function showHex(color) {
+        var field = hexByColor.get(color);
+        if (field && document.activeElement !== field) {
+            field.value = color.value;
+            markHex(field, false);
+        }
+    }
+    function syncHexFields() { hexByColor.forEach(function (_field, color) { showHex(color); }); }
+    function makeHexField(color) {
+        var field = document.createElement('input');
+        field.type = 'text';
+        field.className = 'studio-hex';
+        field.id = color.id + '-hex';
+        field.setAttribute('maxlength', '9');
+        field.setAttribute('autocomplete', 'off');
+        field.setAttribute('spellcheck', 'false');
+        field.setAttribute('autocapitalize', 'off');
+        field.setAttribute('placeholder', '#RRGGBB'); /* i18n-ok: the HEX format */
+        field.setAttribute('aria-label', studioText('hexCode') + ': ' + (color.getAttribute('aria-label') || color.id));
+        field.value = color.value;
+        field.addEventListener('input', function () {
+            var hex = parseHexInput(field.value);
+            markHex(field, !hex);
+            if (!hex || hex === color.value.toLowerCase())
+                return;
+            color.value = hex;
+            color.dispatchEvent(new Event('input', { bubbles: true }));
+            color.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        /* Enter or leaving the field: a valid value is shown as the picker holds it */
+        field.addEventListener('change', function () { if (parseHexInput(field.value)) {
+            field.value = color.value;
+            markHex(field, false);
+        } });
+        field.addEventListener('keydown', function (e) { if (e.key === 'Escape') {
+            field.value = color.value;
+            markHex(field, false);
+        } });
+        return field;
+    }
+    function setHexFields(on) {
+        hexToggle.checked = on;
+        hexTargets.forEach(function (color) {
+            var field = hexByColor.get(color);
+            if (on && !field) {
+                field = makeHexField(color);
+                color.after(field);
+                hexByColor.set(color, field);
+            }
+            else if (!on && field) {
+                field.remove();
+                hexByColor.delete(color);
+            }
+        });
+    }
+    hexTargets.forEach(function (color) {
+        color.addEventListener('input', function () { showHex(color); });
+        color.addEventListener('change', function () { showHex(color); });
+    });
+    hexToggle.addEventListener('change', function () {
+        try {
+            if (hexToggle.checked)
+                localStorage.setItem(HEX_KEY, '1');
+            else
+                localStorage.removeItem(HEX_KEY);
+        }
+        catch (_) { }
+        setHexFields(hexToggle.checked);
+    });
     function dimensions(source) {
         return source instanceof HTMLVideoElement ? { x: source.videoWidth, y: source.videoHeight } : { x: source.naturalWidth, y: source.naturalHeight };
     }
@@ -1029,6 +1127,7 @@
         draftRestore.disabled = loading || draftBusy || !draftExists;
         draftClear.disabled = draftBusy || !draftExists;
         copyLinkBtn.disabled = loading || !/^https:\/\//i.test(currentSource);
+        syncHexFields();
     }
     function remember(previous) {
         if (JSON.stringify(previous) === JSON.stringify(state))
@@ -3971,7 +4070,8 @@
         renderList(); if (e.key === STYLE_KEY || e.key === null) {
         styles = readStyles();
         renderStyles();
-    } });
+    } if (e.key === HEX_KEY || e.key === null)
+        setHexFields(e.newValue === '1'); });
     window.addEventListener('pagehide', function (e) { stopSheetMotion(); if (!e.persisted) {
         batchJob?.abort();
         clearTimeout(draftTimer);
@@ -4016,6 +4116,12 @@
     renderStyles();
     void refreshDraft();
     renderList();
+    var hexSaved = false;
+    try {
+        hexSaved = localStorage.getItem(HEX_KEY) === '1';
+    }
+    catch (_) { }
+    setHexFields(hexSaved);
     syncControls();
     if (!canvasAvailable)
         setStatus('canvasUnavailable', true);

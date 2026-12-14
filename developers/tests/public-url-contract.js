@@ -4185,6 +4185,15 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
             toDataURL() { return 'data:image/png;base64,AA=='; }
             getBoundingClientRect() { return { left: 0, top: 0, width: 320, height: 320 }; }
             blur() { }
+            /* ChildNode.after: an element of the page gets a row as its parent on first use */
+            after(n) {
+                if (!this.parent)
+                    new CkEl('div').appendChild(this);
+                const p = this.parent;
+                n.remove();
+                n.parent = p;
+                p.children.splice(p.children.indexOf(this) + 1, 0, n);
+            }
         }
         for (const [id, tag] of tagById) {
             const el = new CkEl(tag, { id });
@@ -4248,6 +4257,7 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
                 removeAttribute() { }
             },
             AbortController, URL, Blob, File, Uint8Array, Uint32Array, DataView, TextEncoder, TextDecoder, atob, btoa, navigator: {},
+            Event: MiniDomEvent,
             window: {}
         };
         ctx['window'] = ctx;
@@ -4358,6 +4368,54 @@ checkAsync('#132 batch 2b: Skin Checker hardening (WEB-022..029, WEB-040..041, W
     await new Promise(r => setImmediate(r));
     await new Promise(r => setImmediate(r));
     assert.equal(dbEnv.elems.get('status')?.textContent, 'site.skins.skinchecker.backupInvalid', 'WEB-053: structurally invalid 33-byte PNG rejected by collection restore');
+    // HEX colour fields of the skin border pickers (owner order 2026-12-14): off by default, a page switch, parse, validate, two-way sync
+    {
+        const hexOf = (env, id) => env.elems.get(id)?.parent?.children.find(c => c.id === id + '-hex') ?? null;
+        const ev = (el, type, key = '') => el.dispatch(new MiniEvent(type, el, { key }));
+        const typeHex = (field, v) => { field.value = v; ev(field, 'input'); };
+        const hx = runCheckerEnv({});
+        const toggle = hx.elems.get('hex-fields'), border = hx.elems.get('skin-border-color'), second = hx.elems.get('border-second');
+        assert.equal(toggle.checked, false, 'HEX: the switch is off by default');
+        assert.equal(hexOf(hx, 'skin-border-color'), null, 'HEX: no field exists while the switch is off');
+        assert.equal(hexOf(hx, 'border-second'), null, 'HEX: no gradient border field while off');
+        toggle.checked = true;
+        ev(toggle, 'change');
+        assert.equal(hx.store.get('lmSkinStudioHexFields'), '1', 'HEX: turning it on is saved');
+        const f1 = hexOf(hx, 'skin-border-color'), f2 = hexOf(hx, 'border-second');
+        assert(f1 && f2, 'HEX: on without a reload: a field next to each border colour picker');
+        assert.equal(f1.value, border.value, 'HEX: the field starts with the picker colour');
+        assert.equal(f1.getAttribute('aria-label'), 'site.skins.skinchecker.hexCode: skin-border-color', 'HEX: labelled for screen readers (the harness inputs carry no aria-label)');
+        typeHex(f1, 'ABC');
+        assert.equal(border.value, '#aabbcc', 'HEX: #RGB without # expands and sets the picker');
+        assert.equal(f1.getAttribute('aria-invalid'), null, 'HEX: a valid value is not marked');
+        typeHex(f1, '#12345');
+        assert.equal(f1.getAttribute('aria-invalid'), 'true', 'HEX: five digits are marked invalid');
+        assert.equal(border.value, '#aabbcc', 'HEX: an invalid value is not applied; the last valid colour stays');
+        typeHex(f1, '#11223344');
+        assert.equal(border.value, '#aabbcc', 'HEX: no alpha on a colour picker (#RRGGBBAA is invalid)');
+        typeHex(f1, 'zz00ff');
+        assert.equal(f1.getAttribute('aria-invalid'), 'true', 'HEX: non-hex digits are invalid');
+        ev(f1, 'keydown', 'Escape');
+        assert.equal(f1.value, '#aabbcc', 'HEX: Escape shows the last valid colour again');
+        assert.equal(f1.getAttribute('aria-invalid'), null, 'HEX: Escape clears the invalid mark');
+        typeHex(f1, ' #00FF7f ');
+        assert.equal(border.value, '#00ff7f', 'HEX: #RRGGBB, trimmed, any case');
+        ev(f1, 'change');
+        assert.equal(f1.value, '#00ff7f', 'HEX: Enter / leaving shows the normalised value');
+        typeHex(f2, '#0F0');
+        assert.equal(second.value, '#00ff00', 'HEX: the gradient border colour has its own field');
+        second.value = '#123456';
+        ev(second, 'input');
+        assert.equal(f2.value, '#123456', 'HEX: the picker writes back into its field');
+        toggle.checked = false;
+        ev(toggle, 'change');
+        assert.equal(hexOf(hx, 'skin-border-color'), null, 'HEX: turning it off removes the fields');
+        assert.equal(hexOf(hx, 'border-second'), null, 'HEX: both fields removed');
+        assert.equal(hx.store.has('lmSkinStudioHexFields'), false, 'HEX: off is the default again (key removed)');
+        const hxOn = runCheckerEnv({ storage: { lmSkinStudioHexFields: '1' } });
+        assert.equal(hxOn.elems.get('hex-fields').checked, true, 'HEX: a saved switch is restored');
+        assert(hexOf(hxOn, 'skin-border-color'), 'HEX: fields made at load when the switch was on');
+    }
 });
 /* #146: the translation runtime of the game (languages/lm-i18n.js) and the pages (lib/lm-i18n.js), the real
  * built files in a vm: a fake document whose script tags are loaded or fail by hand, an in-memory storage,
