@@ -905,9 +905,10 @@ const msgText = (html: string): string | null => {
 }
 
 {
-    /* AgarTool team is always on, with no setting (owner 2026-12-14): on agar.io with a clan tag it joins; without
-     * a tag or off agar.io there is no socket and no timer. The page's signals (connectionReady, spawn, a change
-     * of the tag box) look again, deferred (the game's own work never waits for it); an old saved switch is ignored. */
+    /* AgarTool team is always on, with no setting (owner 2026-12-14): on agar.io it joins, with or without a clan
+     * tag (no tag: the server's untagged room, as AgarTool does); off agar.io there is no socket and no timer. The
+     * page's signals (connectionReady, spawn, a change of the tag box) look again, deferred (the game's own work
+     * never waits for it); an old saved switch is ignored. */
     const eSocks: Array<{ url: string; closed: number }> = [];
     class EWs { readyState = 0; binaryType = ''; closed = 0; url = ''; onopen = null; onmessage = null; onclose = null; onerror = null; constructor(url: string) { this.url = url; eSocks.push(this); } send() { } close() { this.closed++; } }
     const later: Array<() => void> = [];
@@ -920,7 +921,7 @@ const msgText = (html: string): string | null => {
         /* only the deferred looks (0 ms) are kept: the 10 s ready watchdog and the retries are not this check's */
         setTimeout: (fn: () => void, ms?: number) => { if (!ms) later.push(fn); return 1; }, clearTimeout() { },
         setInterval: () => { intervals++; return 7; }, clearInterval: () => { cleared++; },
-        WebSocket: EWs, defaultmapsettings: { agarToolTeam: false }, legendmod: { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' },
+        WebSocket: EWs, defaultmapsettings: { agarToolTeam: false }, legendmod: { integrity: false, ws: 'wss://eu.expanding.land:443' },
         ogario: { play: false }, application: { teamPlayers: [] },
         LMEvents: { on: (n: string, f: (d?: unknown) => void) => { (listeners[n] = listeners[n] || []).push(f); } },
         document: { getElementById: (id: string) => (id === 'clantag' ? box : null), addEventListener: (n: string, f: (e: { target: { id: string } }) => void) => { if (n === 'change') docListeners.push(f); } }
@@ -930,15 +931,21 @@ const msgText = (html: string): string | null => {
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), eCtx);
     const eAT = eCtx['LMAgarTool'] as { status(): { on: boolean } };
     const flush = () => { while (later.length) later.shift()!(); };
-    const noTag = eSocks.length === 0 && intervals === 0 && !eAT.status().on;
+    const offAtLoad = eSocks.length === 0 && intervals === 0 && !eAT.status().on;
     const hooked = !!(listeners['connectionReady'] && listeners['spawn'] && docListeners.length === 1);
-    box.value = 'CLAN';
     docListeners[0]!({ target: { id: 'nick' } });
     const otherBoxIgnored = later.length === 0;
-    docListeners[0]!({ target: { id: 'clantag' } });
+    /* agar.io with no tag: joins (the untagged room), deferred */
+    Object.assign(eCtx['legendmod'] as object, { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' });
+    for (const f of listeners['connectionReady'] || []) f({});
     const deferred = eSocks.length === 0 && later.length === 1;
     flush();
-    const tagged = eSocks.length === 1 && eSocks[0]!.url === 'wss://minimap.agartool.io:443' && intervals === 1 && eAT.status().on;
+    const agarNoTag = eSocks.length === 1 && eSocks[0]!.url === 'wss://minimap.agartool.io:443' && intervals === 1 && eAT.status().on;
+    /* a tag typed later keeps the same socket */
+    box.value = 'CLAN';
+    docListeners[0]!({ target: { id: 'clantag' } });
+    flush();
+    const tagged = eSocks.length === 1 && eSocks[0]!.closed === 0 && intervals === 1 && eAT.status().on;
     Object.assign(eCtx['legendmod'] as object, { integrity: false, ws: 'wss://eu.expanding.land:443' });
     for (const f of listeners['connectionReady'] || []) f({});
     flush();
@@ -946,14 +953,9 @@ const msgText = (html: string): string | null => {
     for (const f of listeners['spawn'] || []) f({});
     flush();
     const staysOff = eSocks.length === 1 && intervals === 1;
-    Object.assign(eCtx['legendmod'] as object, { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' });
-    box.value = '';
-    for (const f of listeners['connectionReady'] || []) f({});
-    flush();
-    const agarNoTag = eSocks.length === 1 && intervals === 1;
-    check('AgarTool always on: no tag -> no socket or timer; a tag on agar.io -> joins (deferred); off agar.io -> socket and timer end; an old saved agarToolTeam changes nothing',
-        noTag && hooked && otherBoxIgnored && deferred && tagged && offAgar && staysOff && agarNoTag,
-        JSON.stringify({ noTag, hooked, otherBoxIgnored, deferred, tagged, offAgar, staysOff, agarNoTag, socks: eSocks.length, intervals, cleared }));
+    check('AgarTool always on: off agar.io -> no socket or timer; agar.io with no tag -> joins (deferred); a tag later keeps the socket; leaving agar.io -> socket and timer end; an old saved agarToolTeam changes nothing',
+        offAtLoad && hooked && otherBoxIgnored && deferred && agarNoTag && tagged && offAgar && staysOff,
+        JSON.stringify({ offAtLoad, hooked, otherBoxIgnored, deferred, agarNoTag, tagged, offAgar, staysOff, socks: eSocks.length, intervals, cleared }));
 }
 
 {

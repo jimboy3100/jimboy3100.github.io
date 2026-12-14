@@ -1,9 +1,9 @@
 // @ts-check
-/* AgarTool team (always on, no setting: owner 2026-12-14): on agar.io with a clan tag, Legend Mod
- * also joins AgarTool's team server (wss://minimap.agartool.io), so players of the AgarTool extension
- * with the same clan tag on the same agar.io server are Legend Mod teammates: in the team list, on the
- * minimap, and in the chat both ways. The Legend Mod / Delta team relay is not touched. Without a tag
- * there is no room (AgarTool's untagged room would make every untagged player a teammate).
+/* AgarTool team (always on, no setting: owner 2026-12-14): on agar.io, Legend Mod also joins
+ * AgarTool's team server (wss://minimap.agartool.io), so players of the AgarTool extension with the
+ * same clan tag on the same agar.io server are Legend Mod teammates: in the team list, on the minimap,
+ * and in the chat both ways. Without a tag it joins the server's untagged room, as AgarTool itself
+ * does (owner 2026-12-14). The Legend Mod / Delta team relay is not touched.
  *
  * Protocol (AgarTool's, little-endian, strings are UTF-8 ending in a 0 byte):
  *   out 0x9b u8 version            hello            in 0x9b str id         our id
@@ -19,8 +19,8 @@
  * Mod's own team positions, lmTeamWorldOut). ogIds = JSON {relay: our relay player ID}: a player
  * who is on both servers is shown once (from the Legend Mod relay).
  *
- * No socket or timer while the game is not on agar.io or the clan tag is empty; then only the
- * page's own signals (a new game connection, a spawn, a change of the clan tag box) look again.
+ * No socket or timer while the game is not on agar.io; then only the page's own signals (a new
+ * game connection, a spawn, a change of the clan tag box) look again.
  * Nothing of the game (input, spawn, world) waits for this module. */
 (/** @param {Window} root */ function (root: Window) {
     'use strict';
@@ -87,8 +87,8 @@
     /* ---------- game state ---------- */
     function app() { return root.application || null; }
     function game() { return root.legendmod || null; }
-    /* on (no setting): on agar.io with a clan tag */
-    function enabled() { return !!(arena() && tag()); }
+    /* on (no setting): on agar.io, with or without a clan tag (owner 2026-12-14) */
+    function enabled() { return !!arena(); }
     /* AgarTool players are on agar.io only (LM.integrity: an agar.io / Miniclip game address) */
     function arena() {
         var lm = game();
@@ -450,7 +450,7 @@
     }
 
     /* ---------- lifecycle ---------- */
-    /* off agar.io or without a tag: no socket and no timer (sync starts it again) */
+    /* off agar.io: no socket and no timer (sync starts it again) */
     function tick() {
         if (!enabled()) { stop(); return; }
         if (!S.ws && !S.retry) { connect(); return; }

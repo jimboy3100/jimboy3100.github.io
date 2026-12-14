@@ -432,7 +432,7 @@
     /* Spectator director (auto camera, watchlist, camera bookmarks, broadcast HUD, leaderboard history):
      * does nothing until its panel is opened or one of its hotkeys (no default keys) is used */
     L.load('director', 'https://www.legendmod.ml/LMexpress/modules/director.js?v=' + v());
-    /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (always on; no socket or timer off agar.io or without a clan tag) */
+    /* AgarTool team: AgarTool players with my tag on the same agar.io server as teammates (always on, also without a tag; no socket or timer off agar.io) */
     L.load('agarTool', 'https://www.legendmod.ml/LMexpress/modules/agartool.js?v=' + v());
     /* Death recap (no listeners or timers while its option is off) */
     L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + v());

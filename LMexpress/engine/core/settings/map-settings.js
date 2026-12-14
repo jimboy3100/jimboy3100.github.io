@@ -783,7 +783,7 @@ function lmFoldLegacySettings(s, undo) {
         delete s['relayDeltaV7'];
         changed = true;
     }
-    /* AgarTool team is always on (on agar.io with a clan tag, modules/agartool.js): the old switch
+    /* AgarTool team is always on (on agar.io, with or without a clan tag, modules/agartool.js): the old switch
      * "AgarTool team" (agarToolTeam) is dropped quietly from a stored, imported or profile set */
     if (has('agarToolTeam')) {
         delete s['agarToolTeam'];
