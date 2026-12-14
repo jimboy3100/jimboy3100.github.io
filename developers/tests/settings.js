@@ -2709,6 +2709,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const walk = (d, out) => {
         for (const f of fs.readdirSync(path.join(root, d))) {
             const p = d + '/' + f;
+            if (sourcePaths.isGeneratedCopy(p + '/'))
+                continue;
             if (fs.statSync(path.join(root, p)).isDirectory()) {
                 if (!/^(vendor|extension|node_modules)$/.test(f))
                     walk(p, out);
@@ -9417,7 +9419,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     /* first-party sources: TypeScript (not its generated .js), hand-written scripts and pages; not vendor
      * or vanilla Agar.io code, the native-app copies of the extension, mirrors, tools or tests */
     const EXCLUDE = /^(developers\/|LMexpress\/vendor\/|lib\/|agario\/|apps\/|ExampleScripts\/|graphify-out\/|quarantine\/|knowledge\/)|\.min\.js$/;
-    const sources = tracked.filter((f) => !EXCLUDE.test(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)));
+    const sources = tracked.filter((f) => !EXCLUDE.test(f) && !sourcePaths.isGeneratedCopy(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)));
     const CALL = /\b(getItem|setItem|removeItem|lsGet|lsSet|lsGetJson|lsSetJson|lsRead|lsWritable|readText)\s*\(\s*([^,)]+)/g;
     const CONST = /(?:\b(?:var|let|const)\s+|,\s*)([A-Za-z_$][\w$]*)\s*(?::\s*string\s*)?=\s*(['"])([^'"\n]{1,80})\2/g;
     const unlisted = [], dynUnlisted = [], used = new Set(), dynSeen = new Set();
@@ -9845,7 +9847,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
      * is an owner or reader of a backends entry (or a reviewed third-party bundle of backendExternal), and each owner still names its key */
     const API = /document\.cookie|chrome\.storage\.|\bGM_(?:get|set|delete)Value\s*\(|\bGM\.(?:get|set|delete)Value\s*\(/;
     const EXCLUDE = /^(developers\/(?!loader\/)|LMexpress\/vendor\/|lib\/jquery|agario\/|apps\/|ExampleScripts\/|graphify-out\/|quarantine\/|knowledge\/)|\.min\.js$/;
-    const users = tracked.filter((f) => !EXCLUDE.test(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)))
+    const users = tracked.filter((f) => !EXCLUDE.test(f) && !sourcePaths.isGeneratedCopy(f) && ((/\.ts$/.test(f) && !/\.d\.ts$/.test(f)) || (/\.js$/.test(f) && !trackedSet.has(f.replace(/\.js$/, '.ts'))) || /\.html?$/.test(f)))
         .filter((f) => API.test(read(f).replace(/\/\/\s*@grant[^\n]*/g, '')));
     const named = new Set(cat.backends.reduce((a, b) => a.concat([b.owner], b.readers), []));
     const uncovered = users.filter((f) => !named.has(f) && !(cat.backendOutputs[f] && named.has(cat.backendOutputs[f])) && !Object.prototype.hasOwnProperty.call(cat.backendExternal, f));

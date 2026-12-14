@@ -522,7 +522,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         for (const e of fs.readdirSync(d, { withFileTypes: true })) {
             const p = path.join(d, e.name);
             if (e.isDirectory()) {
-                if (!/^(vendor|extension)$/.test(e.name))
+                if (!/^(vendor|extension)$/.test(e.name) && !sourcePaths.isGeneratedCopy(path.relative(root, p) + '/'))
                     walk(p);
                 continue;
             }

@@ -531,7 +531,7 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     (function walk(d: string): void {
         for (const e of fs.readdirSync(d, { withFileTypes: true })) {
             const p = path.join(d, e.name);
-            if (e.isDirectory()) { if (!/^(vendor|extension)$/.test(e.name)) walk(p); continue; }
+            if (e.isDirectory()) { if (!/^(vendor|extension)$/.test(e.name) && !sourcePaths.isGeneratedCopy(path.relative(root, p) + '/')) walk(p); continue; }
             if (!/\.js$/.test(e.name) || /\.min\.js$|ogario\.v4\.js$/.test(e.name)) continue;
             const s = fs.readFileSync(p, 'utf8');
             for (const m of s.matchAll(/_lmConnTo\('([^']+)', '([^']+)'/g)) calls.push({ to: m[1], why: m[2], at: path.relative(root, p).replace(/\\/g, '/') });

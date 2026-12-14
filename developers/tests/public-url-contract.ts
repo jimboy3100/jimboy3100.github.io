@@ -4427,7 +4427,8 @@ checkAsync('#132 batch 3a: i18n, Theme Bridge, Knowledge Assistant & Nicknames (
         assert.equal(await api.fetchLiveMetadata('issues',ctrl.signal),null);
         assert.equal(requested.length,2,'failed public API calls are throttled');
         const schema=JSON.parse(readRepo('knowledge/settings.json')) as Record<string,unknown>;
-        const audit=api.reviewSettings({ogarioSettings:{renderBackend:'webgl',multiboxAmount:9,highDPI:false,cellPhysicsMode:'unapproved-secret-text',unapprovedField:'private'},legendSettings:{note1:'private-note'}},schema);
+        /* multiboxAmount 55: one above the schema's range (2-54 since #240), so it stays the invalid value */
+        const audit=api.reviewSettings({ogarioSettings:{renderBackend:'webgl',multiboxAmount:55,highDPI:false,cellPhysicsMode:'unapproved-secret-text',unapprovedField:'private'},legendSettings:{note1:'private-note'}},schema);
         assert(audit&&audit.checked===4&&audit.invalid===2&&audit.different===2);
         assert(!JSON.stringify(audit).includes('private')&&!JSON.stringify(audit).includes('unapproved-secret-text'));
         assert.equal(api.reviewSettings({legendSettings:{note1:'private'}},schema),null);

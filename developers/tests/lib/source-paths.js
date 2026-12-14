@@ -108,6 +108,12 @@ function need(at, rel, what) {
 const RENDER_2D_FAMILY = ['render-2d-pixi-ctx', 'render-2d-pixi-draw', 'render-2d-pixi-path', 'render-2d-pixi-removed',
     'render-2d-guides', 'render-2d-map', 'render-2d-borders-food', 'render-2d-rings', 'render-2d-areas'];
 const RENDER_2D_MERGE = 'window._lmMergeDescriptors(drawRender, {\n';
+/* Generated copies of first-party sources that are already scanned: the core bundle files of play.html
+ * (developers/tools/build-core-bundle.js, generated.json core-bundle) join the built core/*.js modules.
+ * A test that walks first-party sources skips them, so a module is never counted twice or as a bundle
+ * file (a repository-relative path with forward slashes). */
+const GENERATED_COPY = /^LMexpress\/engine\/bundle\//;
+const isGeneratedCopy = (rel) => GENERATED_COPY.test(rel.replace(/\\/g, '/'));
 /* render-2d-overlays.js (its text given, \n line ends) with the members of the family files */
 function joinRender2dFamily(root, owner) {
     const dir = path.join(root, 'LMexpress', 'engine', 'core', 'render');
@@ -645,6 +651,7 @@ const api = {
     resolvePath,
     readSource,
     parseBootModules,
-    RENDER_2D_FAMILY
+    RENDER_2D_FAMILY,
+    isGeneratedCopy
 };
 module.exports = api;
