@@ -142,7 +142,11 @@
                         if (_senpaOurs()) self.onError(a);
                     }
                 );
-                self._lmConnAdopt(senpaSock, seq);
+                /* #232 ARCH-R08: a newer connect() made in its socketOpened owns the connection and its watchdog */
+                if (!self._lmConnAdopt(senpaSock, seq)) {
+                    if (self.socket !== senpaSock) { try { senpaSock.close(); } catch (e) { } }
+                    return;
+                }
                 /* a socket that never opens is closed after 10 s, as on the other servers (_lmConnWatch:
                  * the state decides when the WASM socket has no readyState); not when create() already
                  * reported a close (onClose ran) */
@@ -169,7 +173,8 @@
                 }
             }
 
-            self._lmConnAfterSocket(true);
+            /* #232 ARCH-R08: a newer connect() made in this socket's socketOpened set its own up */
+            if (_senpaLive()) self._lmConnAfterSocket(true);
         },
         onMessage(conn, message) {
             var rawData: unknown = message ? message.data : null;

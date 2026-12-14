@@ -438,7 +438,8 @@ window._lmRoomErr = _lmRoomErr;
 /* * the broker's reply (server JSON) or the create form's values. true: this join owns the connection;
  * false: #232 ARCH-R05 (#253 RC-01) a newer choice made in the synchronous gameModeChange of the mode
  * write (another room, a server, a region or mode pick) owns it: this one shows, remembers and connects
- * nothing, and its caller paints no joined room */
+ * nothing, and its caller paints no joined room; a newer choice made during its connect (ARCH-R06b) owns
+ * it too: no pending timer, button or success for this one */
 var _lmRoomGoSeq = 0;
 function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unknown, name?: unknown } | null | undefined): boolean {
     var goSeq = ++_lmRoomGoSeq;
@@ -458,7 +459,13 @@ function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unkno
     _lmRoomState.name = data && typeof data.name === 'string' ? data.name.slice(0, 24) : '';
     _lmRoomState.lost = false;
     try { localStorage.setItem('lmLastRoom', code); } catch (e) { }
+    /* #232 ARCH-R06b (#253 RC-01): the connect() request this join makes; a newer choice made during it
+     * (another room: _lmRoomGoSeq; a server, a region or mode pick, an account-domain wait: the connection's
+     * intent) owns the connection: this join arms, paints and reports nothing, and leaves the newer one's state */
+    var req = lm ? (lm._lmConnReq || 0) + 1 : 0;
     if (window.core && typeof window.core.connect === 'function') window.core.connect(url);
+    if (goSeq !== _lmRoomGoSeq) return false;
+    if (lm && typeof lm._lmConnCommitted === 'function' && !lm._lmConnCommitted(req)) return false;
     /* set only while this connect waits for its delayed start */
     _lmRoomState.pendingTimer = window.legendmod && window.legendmod._accountDomainSwitchTimer || null;
     _lmRoomButton();
