@@ -316,13 +316,16 @@
      *   field rules), so the default behaves exactly as before.
      * - another key: true only outside a text field (a letter typed in a field closed nothing before).
      * - no Hotkeys window on the page, or its keys not loaded yet: Escape, as before.
-     * - a press the command sends for a mouse or gamepad button (closePress): true. */
+     * - a press the command sends for a mouse or gamepad button (closePress): true.
+     * - the auto-repeat of a held key: false (one window per press). */
     var CLOSE_CMD = 'hk-closeWindow';
     /** @param {Event | null | undefined} e a keydown (or a jQuery event: which) @returns {boolean} */
     function closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined): boolean {
         if (!e) return false;
         if (e._lmCloseCmd) return true;
-        var esc = e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27 || e.which === 27;
+        /* a held key's auto-repeat is the same press: it closed the next window, and the next, while held */
+        if ((e as KeyboardEvent).repeat) return false;
+        var esc =e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27 || e.which === 27;
         var hk = W.hotkeys, hs = W.hotkeysSetup, cmds = W.hotkeysCommand;
         if (!hk || typeof hk !== 'object' || !hs || typeof hs.getPressedKey !== 'function' || hs._lmHotkeysLoadPending || !cmds || !cmds[CLOSE_CMD]) return esc;
         if (esc && hk['ESC'] === CLOSE_CMD) return true;

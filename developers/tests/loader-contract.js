@@ -6237,7 +6237,13 @@ function verifyCloseWindowKey() {
     assert.deepEqual(def, ['overlay|menu', 'mod info', 'user scripts', '|menu'], 'Esc closes the modal-chrome window, then Mod Info, then User Scripts, one per press; then it opens the menu as before');
     nc.style.display = 'block';
     us.style.display = 'block';
-    assert.deepEqual([esc(), esc()], ['nick characters', 'user scripts'], 'Nick characters in front of User Scripts closes first');
+    /* a held Esc: its auto-repeat closes no further window */
+    log.length = 0;
+    const held = mkEv('Escape', 27);
+    held.repeat = true;
+    dispatch(held, body);
+    const repeatClosed = log.filter((x) => x !== 'menu').length;
+    assert.deepEqual([repeatClosed, esc(), esc()], [0, 'nick characters', 'user scripts'], 'an auto-repeat closes nothing; Nick characters in front of User Scripts closes first');
     us.style.display = 'block';
     assert.equal(esc(usText), '|menu', 'Esc typed in a User Scripts slot editor closes nothing (its old meaning)');
     us.style.display = 'none';
