@@ -122,8 +122,13 @@ by the relay's opcode 12) that is a current, fresh, living peer by the roster ow
 `updateTeamPlayers`: alive, mass above 0, a position under 3 s old; positions arrive once a second), never the
 own relay id. A dead, zero-mass, stale (3 s without a position), chat-only (never positioned) or removed entry is
 no current claim; the raw roster length is not used (before #238 it was, so a retained dead entry blocked solo
-trials). A peer that dies stops being a claim at once and is one again at its first position after its respawn
-(within about a second), which ends a running solo attempt. No relay roster on the page (no `application`, no
+trials). Grace (owner 2026-12-14: 5 seconds, `PARTY_CLAIM_GRACE_MS` in `core/live-game.ts`): a peer
+the collector last saw as a fresh living claim still counts for 5 s after it dies, reaches 0 mass or stops sending,
+while its entry stays in the same roster, so a teammate who just died is still a teammate (no solo credit, the
+Party-local claim kept) and is one again at its first position after its respawn. The grace belongs to one roster
+generation: a removed entry (opcode 12), a new roster (relay connect, room change), another own relay id, another
+party token, a new demand plan or a clock going back ends it at once, and it is checked only at the commit of an
+update (no timer): the first update 5 s or more after the last fresh sighting no longer counts it. No relay roster on the page (no `application`, no
 list): no claims. Unknown (an entry that is not a record, or a fresh living entry while the own relay id is not
 known yet, so the own entry cannot be told apart): the family is `incomplete` for that update, which every strict
 day treats as a break (never solo, never a party credit). Claims are what Legend Mod clients say about
@@ -143,7 +148,7 @@ boundary is the Legend Mod relay (`live-trophies.js` DC-C03 "agartool", "mixed")
 
 | Days | Rule (unchanged by #238) | What the claims mean there |
 | --- | --- | --- |
-| 5 Solo against the world (r2), 13 Multibox mastery (r2), 14 Dying light (r4), 16 Virus warfare (r2), 17 The art of survival (r3), 27 The art of defence (r1) | strict solo: no party token, `relayClaims === 0`, membership not `claimed`, no incomplete family | a current fresh living peer, a party token or an unreadable roster ends the attempt; a retained dead, stale or chat-only entry does not |
+| 5 Solo against the world (r2), 13 Multibox mastery (r2), 14 Dying light (r4), 16 Virus warfare (r2), 17 The art of survival (r3), 27 The art of defence (r1) | strict solo: no party token, `relayClaims === 0`, membership not `claimed`, no incomplete family | a current fresh living peer, a party token or an unreadable roster ends the attempt; a retained dead or stale entry does not once its 5 s grace has passed, a chat-only entry never |
 | 12 Two-player multibox (r3) | no party token and no incomplete family (its rule does not read the claims) | only an unreadable roster (incomplete) changes it |
 | 8 Party domination (Party-local) | a party token and `relayClaims > 0` of the token's room (`source.agario.party-local`) | the same rule, counted only with a token and the own relay id (a token without the own relay id claims nothing); a token change ends the observed life |
 | 6 Clan warfare | `observe.clan-ffa` (the clan room's opted-in reports), never `observe.party` | not used |

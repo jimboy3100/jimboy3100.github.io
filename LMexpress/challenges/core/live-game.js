@@ -386,27 +386,68 @@
      * 0, a position under 3 s old), never the own relay id. A dead, zero-mass, stale or chat-only entry the roster
      * keeps is no current claim. No relay roster on this page (no application, no list): no claims. -1: unknown
      * (an entry that is not a record, or a fresh living entry while the own relay id is not known yet, so the
-     * own entry cannot be told apart): the family is incomplete then, never solo. At most the roster's 250. */
+     * own entry cannot be told apart): the family is incomplete then, never solo. At most the roster's 250.
+     * Grace (#238 DC-C03, owner 2026-12-14: 5 seconds): a peer this function last saw as a current, fresh, living
+     * claim less than PARTY_CLAIM_GRACE_MS ago still counts while its entry stays in the same roster, so a teammate
+     * who dies or briefly stops sending is still a teammate for 5 s (no solo credit, the party claim kept). The grace
+     * belongs to one roster generation: the roster array (a relay connect or room change replaces it), the own relay
+     * id and the party token; any change of them, a removed entry (opcode 12) or a clock going back ends it at once. */
+    const PARTY_CLAIM_GRACE_MS = 5000;
+    let graceList = null, graceOwn = 0, graceToken = '';
+    /* relay id -> the time it was last counted as a fresh living claim (at most the roster's 250) */
+    const graceSeen = new Map();
     function relayClaims(app) {
         const list = app ? app.teamPlayers : undefined;
-        if (!app || list === undefined || list === null)
+        if (!app || list === undefined || list === null) {
+            graceSeen.clear();
+            graceList = null;
             return 0;
-        if (!Array.isArray(list))
+        }
+        if (!Array.isArray(list)) {
+            graceSeen.clear();
+            graceList = null;
             return -1;
-        const now = Date.now(), ownId = Number(app.playerID) || 0;
-        let n = 0;
+        }
+        const now = Date.now(), ownId = Number(app.playerID) || 0, token = String(app.partyToken || '');
+        if (list !== graceList || ownId !== graceOwn || token !== graceToken) {
+            graceSeen.clear();
+            graceList = list;
+            graceOwn = ownId;
+            graceToken = token;
+        }
+        let n = 0, fresh = null, graced = null;
         for (let i = 0; i < list.length && i < 250; i++) {
             const p = list[i];
             if (!p || typeof p !== 'object')
                 return -1;
             const e = p, id = Number(e.id), age = now - Number(e.updateTime);
-            if (!(id > 0) || e.alive !== true || !(e.mass > 0) || !(age >= 0 && age < 3000))
+            if (!(id > 0))
                 continue;
+            if (e.alive !== true || !(e.mass > 0) || !(age >= 0 && age < 3000)) {
+                /* not a fresh living peer now: its grace, once per id, only from a sighting of this generation */
+                const at = graceSeen.get(id);
+                if (at !== undefined && id !== ownId && now - at >= 0 && now - at < PARTY_CLAIM_GRACE_MS)
+                    (graced || (graced = new Set())).add(id);
+                continue;
+            }
             if (!ownId)
                 return -1;
-            if (id !== ownId)
+            if (id !== ownId) {
                 n++;
+                graceSeen.set(id, now);
+                (fresh || (fresh = new Set())).add(id);
+            }
         }
+        if (graced)
+            for (const id of graced)
+                if (!fresh || !fresh.has(id))
+                    n++;
+        /* a sighting ends with its grace or with its entry (removed, or past the 250 read) */
+        if (graceSeen.size)
+            for (const [id, at] of graceSeen) {
+                if (!(now - at >= 0 && now - at < PARTY_CLAIM_GRACE_MS) || !((fresh && fresh.has(id)) || (graced && graced.has(id))))
+                    graceSeen.delete(id);
+            }
         return n;
     }
     /* the ledger scope: the logged-in Agar.io account, else this browser profile ('local') */
@@ -673,7 +714,11 @@
             const app = W.application, token = !!(app && app.partyToken);
             /* A fresh relay claim is context, not proof of a player's game-cell identity (Party-local: the claims of
              * the token's room only; a token without the own relay id claims nothing) */
-            const claims = act?.partyLocal ? (token && app && app.playerID ? relayClaims(app) : 0) : relayClaims(app);
+            const noClaim = !!act?.partyLocal && !(token && app && app.playerID);
+            /* a token without the own relay id claims nothing, and keeps no grace for later (DC-C03) */
+            if (noClaim)
+                graceSeen.clear();
+            const claims = noClaim ? 0 : relayClaims(app);
             if (claims < 0) {
                 /* #238 DC-C03: the roster cannot be read for this update: the family is incomplete (unknown, never solo) */
                 partyClaims = -1;
@@ -977,6 +1022,7 @@
                     srcMode = '';
                     srcBorder = null;
                     partyClaims = -1;
+                    graceSeen.clear();
                 }
                 txFam = p.families;
             }

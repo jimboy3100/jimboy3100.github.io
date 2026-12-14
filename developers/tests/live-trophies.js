@@ -1480,8 +1480,67 @@ async function relayClaimTests() {
      * are no Legend Mod relay claim: a fresh living AgarTool entry counts 0, next to a fresh relay peer 1 */
     step('agartool', [{ id: 'at:7', nick: 'a', alive: true, mass: 500, updateTime: wall - 100 }]);
     step('mixed', [{ id: 'at:7', nick: 'a', alive: true, mass: 500, updateTime: wall - 100 }, mate(2, 100)]);
-    await p.game().stop();
     check('DC-C03 (#238) observe.party counts only current, fresh, living relay peers of the roster: none 0; a fresh peer 1; dead, zero mass, stale (5 s), chat-only, the own relay entry and a removed entry 0; two of three fresh 2; a fresh peer while the own relay id is unknown and a malformed entry: incomplete (never solo); a party token is reported; an AgarTool entry (an at: id) is no relay claim (0; with a fresh relay peer 1)', seen.join() === 'none=0,fresh=1,dead=0,zero=same,stale=same,chat=same,self=same,removed=same,two=2,noid=?,bad=?,token=0t,back=0,agartool=same,mixed=1', seen);
+    /* the 5 s grace (owner 2026-12-14): one roster array mutated in place, as the relay does; a peer last seen fresh and
+     * living keeps its claim for 5 s after it dies or stops sending, then loses it at the first update after that; a
+     * removed entry, a new roster (relay connect, room change), another own relay id or party token end it at once */
+    seen.length = 0;
+    const roster = [];
+    let now = wall + 60000;
+    /* world updates arrive every 500 ms at most (as in a game): a longer step is walked in 500 ms updates, each of which must change nothing */
+    const at = (name, dt, o) => {
+        const list = o && o.list !== undefined ? o.list : roster;
+        for (; dt > 500; dt -= 500) {
+            now += 500;
+            p.setWall(now);
+            step('~', list, o);
+        }
+        now += dt;
+        p.setWall(now);
+        step(name, list, o);
+    };
+    const live = (id, age = 0) => ({ id, alive: true, mass: 500, updateTime: now - age });
+    const die = (e) => { e['alive'] = false; e['mass'] = 0; e['updateTime'] = now; };
+    at('start', 0, { list: roster });
+    roster.push(live(2));
+    at('fresh', 0);
+    die(roster[0]);
+    at('died', 1000);
+    at('4.9s', 3900);
+    at('5s', 100);
+    roster[0] = live(2);
+    at('respawn', 0);
+    at('2.9s', 2900);
+    at('stale', 600);
+    at('stale+4.9s', 4300);
+    at('stale+5s', 100);
+    roster[0] = live(2);
+    at('fresh2', 0);
+    roster.length = 0;
+    at('removed', 500);
+    roster.push(live(2));
+    at('fresh3', 0);
+    die(roster[0]);
+    at('flushed', 500, { list: [roster[0]] });
+    roster[0] = live(2);
+    at('fresh4', 0);
+    die(roster[0]);
+    at('token', 500, { token: 'abc' });
+    roster[0] = live(2);
+    at('fresh5', 0);
+    die(roster[0]);
+    at('ownid', 500, { id: 7 });
+    roster[0] = live(2);
+    at('fresh6', 0);
+    roster.push(live(3));
+    die(roster[0]);
+    at('one+grace', 500);
+    roster[1] = { id: 3, alive: false, mass: 0, updateTime: now };
+    at('both dead', 4000);
+    at('first gone', 500);
+    at('second gone', 500);
+    await p.game().stop();
+    check('DC-C03 grace (#238, owner 2026-12-14: 5 seconds) a teammate last seen fresh and living still counts for 5 s after it dies or stops sending (dead 1 s and 4.9 s: still 1; 5 s: 0; stale: kept until 5 s after its last fresh sighting); a removed entry, a new roster array, a party token change and another own relay id end it at once (a stale grace never counts); two peers each keep their own 5 s', seen.filter(s => s !== '~=same').join() === 'start=0,fresh=1,died=same,4.9s=same,5s=0,respawn=1,2.9s=same,stale=same,stale+4.9s=same,stale+5s=0,fresh2=1,removed=0,fresh3=1,flushed=0,fresh4=1,token=0t,fresh5=1,ownid=0,fresh6=1,one+grace=2,both dead=same,first gone=1,second gone=0', seen);
 }
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
