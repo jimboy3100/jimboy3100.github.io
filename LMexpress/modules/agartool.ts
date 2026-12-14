@@ -35,6 +35,7 @@
     var READY_TIMEOUT_MS = 10000;
     var RELAY_KEY = 'wss://chat.delt.io/ws';
     var KEY = 'at:';          /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
+    var OVH_KEY = 'ovh:';     /* those of Agarbot.ovh players (ovh.js KEY): no row an AgarTool player is the same as */
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
     var xy: number[] = [0, 0];
@@ -443,6 +444,9 @@
         var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
         S.members.forEach(function (m) {
             if (m.og && m.og.some(function (id) { return relay[id]; })) return; /* on the relay too: shown from there */
+            /* the same player as a row of another network (its name and place in either frame, team-frames.js twinOf;
+             * owner report 2026-12-14): shown from there, once */
+            if (f && f.twinOf(m, list, [KEY, OVH_KEY], now)) return;
             var key = KEY + m.id;
             want[key] = true;
             var idx = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(key) : null;
@@ -467,6 +471,9 @@
             if (m.alive && m.hasPos) {
                 /* the player's frame turned into ours (team-frames.js); as sent while not found */
                 if (f) f.toLocal(m, m.x, m.y, xy); else { xy[0] = m.x / kx; xy[1] = m.y / ky; }
+                /* owner report 2026-12-14: while its frame is not known the place may be mirrored, so the minimap
+                 * draws no dot there; the team list row stays */
+                p._lmNoDot = !(f && f.verified(m));
                 p.setPosition(xy[0]!, xy[1]!);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;

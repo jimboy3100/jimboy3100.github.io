@@ -318,6 +318,50 @@
         return false;
     }
 
+    /* ---------- one row per player ---------- */
+    /* Owner report 2026-12-14 (Rotate Map on): relay teammates were on the team list two and three times, the
+     * copies at the mirrored sector or with a slightly other mass. A Legend Mod teammate heard over AgarTool or
+     * Agarbot.ovh too comes there under another id, in the frame it was sent in, and its ogIds miss the relay id
+     * the list has while the list is fed by the alternative socket (Agile). The row of the list that is the same
+     * player (a row of another network, not one of the skip prefixes): its name, and, when both places are
+     * known, a place within TWIN_TOL in one of the four orientations (direct or mirrored on either axis: the
+     * player's frame is not known yet). A name with no place to compare is taken as the same player while that
+     * row is on the list (the simple rule); two players of one name far apart stay two. Once matched, the match
+     * holds TWIN_FAR_MS while the places part (a respawn, the two networks' delays). Pure arithmetic, bounded
+     * by the list's length */
+    var TWIN_TOL = 1500, TWIN_FAR_MS = 3000;
+    /** @param {LmTeamMate} r @returns {boolean} alive with an observed, finite place */
+    function placedRow(r: LmTeamMate): boolean {
+        return !!r.alive && r.positionInitialized !== false && Number.isFinite(r.x) && Number.isFinite(r.y);
+    }
+    /** @param {Voter} p @param {ArrayLike<LmTeamMate>} list the team list @param {string[]} skip id prefixes of rows that are no other network's
+     *  @param {number} now Date.now() @returns {LmTeamMate | null} the row that already shows this player */
+    function twinOf(p: Voter, list: ArrayLike<LmTeamMate>, skip: string[], now: number): LmTeamMate | null {
+        var key = nameKey(p.nick);
+        if (!key || !list) { p.twinId = null; p.twinFar = 0; return null; }
+        var X = p.x / scale(0), Y = p.y / scale(1);
+        var placed = !!p.alive && !!p.hasPos && Number.isFinite(X) && Number.isFinite(Y);
+        var unplaced: LmTeamMate | null = null, prev: LmTeamMate | null = null;
+        for (var i = 0; i < list.length && i < 300; i++) {
+            var r = list[i], rid: unknown = r ? r.id : null;
+            if (!r || rid == null) continue;
+            if (typeof rid === 'string' && skip.some(function (s) { return (rid as string).indexOf(s) === 0; })) continue;
+            if (!sameName(nameKey(r.nick), key)) continue;
+            if (!placed || !placedRow(r)) { if (!unplaced) unplaced = r; continue; }
+            for (var sx = 1; sx >= -1; sx -= 2) for (var sy = 1; sy >= -1; sy -= 2) {
+                if (Math.hypot(r.x - sx * X, r.y - sy * Y) <= TWIN_TOL) { p.twinId = rid as string | number; p.twinFar = 0; return r; }
+            }
+            if (rid === p.twinId) prev = r;
+        }
+        if (unplaced) { p.twinId = unplaced.id as string | number; p.twinFar = 0; return unplaced; }
+        if (prev) {
+            if (!p.twinFar) p.twinFar = now;
+            if (now - p.twinFar < TWIN_FAR_MS) return prev;
+        }
+        p.twinId = null; p.twinFar = 0;
+        return null;
+    }
+
     /* ---------- in and out ---------- */
     /* A teammate's position (world units, its frame) in our current frame, centred, our units: what
      * minimapCell.setPosition takes */
@@ -382,6 +426,7 @@
         verified: verified,
         noteOwn: noteOwn,
         isOwn: isOwn,
+        twinOf: twinOf,
         /* a new room of a network (or every network): the frame we send it in starts again */
         reset: function (net?: string) {
             if (net) { delete frames[net]; delete ownSent[net]; } else { frames = Object.create(null); ownSent = Object.create(null); }

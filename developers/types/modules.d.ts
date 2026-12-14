@@ -1402,7 +1402,9 @@ interface LmAgarToolApi {
  * (-5..5, verified from 2 or -2); calT: when (Date.now()) it was last checked */
 /* vx, vy: the votes, calT: the last calibration, calGen: the game connection (_lmOriGen) the votes belong to,
  * calK / calG: the evidence (sample and cells, sample and ghost list) of the last vote (team-frames.js) */
-interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: string; calG?: string }
+interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: string; calG?: string;
+    /* twinId: the id of the team list row that already shows this player (twinOf), twinFar: since when their places part */
+    twinId?: string | number | null; twinFar?: number }
 /* the ffa block of an Agarbot.ovh position: our place over the border's size and our ghosts ([x, y, mass]) the same way */
 interface LmTeamFrameRef { x: number; y: number; stamp?: number; reference?: number[][]; referenceAge?: number }
 /* window.LMTeamFrames (modules/team-frames.js): lines up the AgarTool and Agarbot.ovh players' frames with ours */
@@ -1424,6 +1426,9 @@ interface LmTeamFramesApi {
     noteOwn(net: string, nick: string, x: number, y: number, now: number): void;
     /* a player the network gave back is our own echo: our nick at a place we sent it lately */
     isOwn(net: string, nick: string, x: number, y: number, now: number): boolean;
+    /* the team list row of another network (id not starting with a skip prefix) that is the same player: its name
+     * and, when both places are known, a place near in one of the four orientations */
+    twinOf(p: LmTeamFrameVoter, list: ArrayLike<LmTeamMate>, skip: string[], now: number): LmTeamMate | null;
     reset(net?: string): void;
     /* a player's votes start again (AgarTool: it joined the room again) */
     forget(p: LmTeamFrameVoter): void;

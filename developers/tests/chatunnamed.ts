@@ -858,6 +858,38 @@ const msgText = (html: string): string | null => {
         check('AgarTool: our own echo under another id (our relay id in its ogIds, or our nick at the place we sent) is no member, also after it moves; a real player stays',
             echoOk, JSON.stringify(Array.from(mem.keys())));
     }
+    /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies at the mirrored sector): a
+     * relay teammate's AgarTool copy under another id and without the relay id in its ogIds (the list fed by the
+     * alternative socket), direct and mirrored, is one row, the relay's; an AgarTool-only player is one row (no dot
+     * while its frame is not known); two players of one nick far apart are two rows (the real team-frames.js) */
+    {
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'team-frames.js'), 'utf8'), ctx);
+        type Row = { id: string | number; nick: string; alive: boolean; x: number; y: number; mass: number; positionInitialized?: boolean; _lmNoDot?: boolean };
+        const app = ctx['application'] as { teamPlayers: Row[]; checkPlayerID?: (id: string) => number | null };
+        app.checkPlayerID = (id: string) => { const i = app.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
+        ctx['minimapCell'] = function (this: Row, id: string, nick: string) { this.id = id; this.nick = nick; this.alive = false; this.x = 0; this.y = 0; this.mass = 0; this.positionInitialized = false; };
+        (ctx['minimapCell'] as { prototype: object }).prototype = { setColor() { }, setPosition(this: Row, x: number, y: number) { this.x = x; this.y = y; this.positionInitialized = true; } };
+        app.teamPlayers.length = 0;
+        app.teamPlayers.push({ id: 141, nick: 'D3', alive: true, x: -4000, y: 3000, mass: 1700, positionInitialized: true });
+        const rows = (nick: string): string => app.teamPlayers.filter((p) => p.nick === nick).map((p) => String(p.id)).sort().join();
+        msg([0xc9].concat(str('d1'), str('D3'), str(''), str(''), [1], le(-4000, 4), le(3000, 4), le(1700, 4), str('{}')));
+        ticks[0]!();
+        const direct = rows('D3');
+        msg([0xc9].concat(str('d2'), str('D3'), str(''), str(''), [1], le(4020, 4), le(-3000, 4), le(1690, 4), str('{}')));
+        ticks[0]!();
+        const mirrored = rows('D3');
+        msg([0xc9].concat(str('o1'), str('Solo'), str(''), str(''), [1], le(2000, 4), le(-1000, 4), le(500, 4), str('{}')));
+        ticks[0]!(); ticks[0]!();
+        const solo = rows('Solo'), soloRow = app.teamPlayers.find((p) => p.id === 'at:o1');
+        msg([0xc9].concat(str('d3'), str('D3'), str(''), str(''), [1], le(300, 4), le(200, 4), le(1700, 4), str('{}')));
+        ticks[0]!();
+        const far = rows('D3');
+        delete ctx['LMTeamFrames'];
+        app.teamPlayers.length = 0;
+        check('AgarTool: a relay teammate\'s copy under another id (direct and mirrored) is one row, the relay\'s; an AgarTool-only player is one row with no minimap dot while its frame is not known; two players of one nick far apart are two rows',
+            direct === '141' && mirrored === '141' && solo === 'at:o1' && !!soloRow && soloRow._lmNoDot === true && soloRow.alive && far === '141,at:d3',
+            JSON.stringify({ direct, mirrored, solo, soloRow, far }));
+    }
     /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
      * written under its nick, in place of the good one; now they keep the last good skin */
@@ -6512,6 +6544,28 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const twinHidden = !app.teamPlayers.some((p) => p.id === 'ovh:p2') && app.teamPlayers.some((p) => p.id === 5);
     check('Agarbot.ovh: a player whose nick a relay teammate has is shown once that teammate leaves the list, and hidden again when it is back',
         twinShown && twinHidden, JSON.stringify(app.teamPlayers.map((p) => p.id)));
+    /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies mirrored): a relay teammate's
+     * Agarbot.ovh copy at the mirrored place (Rotate Map off and on) is one row, the relay's; another player of that nick
+     * far away in every orientation is its own row; a frame not known yet draws no minimap dot, the row stays */
+    {
+        const sch: Mate = { id: 6, nick: 'schAman', alive: true, x: -3000, y: 2500, mass: 345 };
+        app.teamPlayers.push(sch);
+        const rows = (): string => app.teamPlayers.filter((p) => p.nick === 'schAman').map((p) => String(p.id)).sort().join();
+        srv('42' + JSON.stringify(['updatePos', { s1: { name: 'schAman', isalive: true, x: 3000, y: 2500, size: 185, lasttime: 6, room } }]));
+        O._test.tick();
+        const mirrored = rows();
+        lm['vnr'] = 3;
+        srv('42' + JSON.stringify(['updatePos', { s1: { name: 'schAman', isalive: true, x: -3010, y: -2500, size: 185, lasttime: 7, room } }]));
+        O._test.tick();
+        const rotated = rows();
+        lm['vnr'] = 0;
+        srv('42' + JSON.stringify(['updatePos', { s2: { name: 'schAman', isalive: true, x: 200, y: 100, size: 185, lasttime: 8, room } }]));
+        O._test.tick();
+        const far = rows(), s2 = app.teamPlayers.find((p) => p.id === 'ovh:s2') as (Mate & { _lmNoDot?: boolean }) | undefined;
+        app.teamPlayers.splice(app.teamPlayers.indexOf(sch), 1);
+        check('Agarbot.ovh: a relay teammate\'s copy (mirrored, Rotate Map off and on) is one row, the relay\'s; another player of that nick far away is its own row, with no minimap dot while its frame is not known',
+            mirrored === '6' && rotated === '6' && far === '6,ovh:s2' && !!s2 && s2._lmNoDot === true, JSON.stringify({ mirrored, rotated, far, s2 }));
+    }
     srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', color: '#00ff00', text: 'hi team', srv: room }]));
     const chatIn = shown.length === 1 && shown[0]![0] === 'ovh:p1' && shown[0]![1] === 'Pal: hi team';
     const echoedSent = O.sendChat('from relay too', true), ownSent = O.sendChat('only here', false), media = O.sendChat('[img]https://x/y.png[/img]', false);
