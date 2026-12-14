@@ -528,8 +528,9 @@ interface LmTeamMateExtra {
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
- * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-6) */
-type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number };
+ * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-54), _lmTeamVer the
+ * block version that carried it last (#240: 1 the first five of slots 1-6, 2 the rest; undefined: 1) */
+type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number; _lmTeamVer?: number };
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
  * colour, skin URL, agar.io skin id and map fingerprint) */
 interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number }
@@ -608,6 +609,8 @@ interface LmApplication {
     _lmTeamUnitList?: LmMbUnit[];
     /* the last block sent had players (one empty block follows the last) */
     _lmTeamUnitsSent?: boolean;
+    /* #240: the same for the version 2 block (the players beyond what older builds read) */
+    _lmTeamUnitsSent2?: boolean;
     _lmTeamUnits?: LmTeamUnit[];
     lmWaveSeen(userID: number, playerID: number, type: number, x: number, y: number, now: number, route?: LmWaveRouteName, waveRoomSeq?: number, waveRelayGen?: number): boolean;
     lmWaveSenderIndex(playerID: number, id32: number): number | null;
@@ -707,8 +710,9 @@ interface LmApplication {
 }
 /* engine/core/multibox/mb-camera-hud.js (checked, its JSDoc types lmPlayerPoint, lmMyPosition and
  * _lmMbTrails): a unit's minimap trail of one slot (pts: drawn coordinates; p / epoch: the unit and
- * its slotEpoch, map: the map size, t: the time of the last point) */
-interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number; map: number; t: number }
+ * its slotEpoch, map: the map size, t: the time of the last point, walk: the minimap walk that last
+ * visited it, #240: a stamp in place of a bit per slot) */
+interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number; map: number; t: number; walk?: number }
 /* lmFoodReplaceAll (engine/core/multibox/mb-food-store.js): checked, typed by its JSDoc */
 
 /* engine/core/app/app-skins.js */

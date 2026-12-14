@@ -363,13 +363,17 @@ if (!window.recovery) {
         function isPlainPos30(view) {
             return view.byteLength === 17 && view.getUint8(0) === 30;
         }
+        /* Legend Mod's multibox players block behind a position (app-ppv7.js _lmTeamUnitsOut): version 1
+         * (at most 5 players, what every build reads) or #240 version 2 (the further players, at most
+         * 53, in a packet of its own that older builds drop here whole) */
         function isValidExtendedPos30(view) {
             if (view.byteLength < 20 || view.getUint8(0) !== 30)
                 return false;
-            if (view.getUint8(17) !== 0x4C || view.getUint8(18) !== 1)
+            var ver = view.getUint8(18);
+            if (view.getUint8(17) !== 0x4C || (ver !== 1 && ver !== 2))
                 return false;
             var count = view.getUint8(19);
-            if (count > 5)
+            if (count > (ver === 1 ? 5 : 53))
                 return false;
             var off = 20;
             for (var k = 0; k < count; k++) {
@@ -531,6 +535,8 @@ if (!window.recovery) {
                 emitSynthetic(e.quad);
             if (e.pos)
                 emitSynthetic(e.pos);
+            if (e.pos2)
+                emitSynthetic(e.pos2);
             return true;
         }
         /* it leaves the team list: it left Agile, got a Delta alias, its id came to a Delta teammate, the room changed */
@@ -1095,6 +1101,8 @@ if (!window.recovery) {
                     emitSynthetic(entry.quad);
                 if (entry.pos)
                     emitSynthetic(entry.pos);
+                if (entry.pos2)
+                    emitSynthetic(entry.pos2);
             }
             altBufferedCount = 0;
         }
@@ -1507,13 +1515,18 @@ if (!window.recovery) {
                                             if (opcode === 20)
                                                 buffered.meta = event.data.slice(0);
                                             else {
-                                                if (validExtPos30)
+                                                /* #240: a version 2 block (the players beyond the first five) is kept beside the position */
+                                                if (validExtPos30 && message.getUint8(18) === 2)
+                                                    buffered.pos2 = event.data.slice(0);
+                                                else if (validExtPos30)
                                                     buffered.pos = event.data.slice(0);
                                                 else if (buffered.pos && buffered.pos.byteLength > 17) {
                                                     new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                                 }
                                                 else
                                                     buffered.pos = event.data.slice(0, 17);
+                                                if (buffered.pos2 && !(validExtPos30 && message.getUint8(18) === 2))
+                                                    new Uint8Array(buffered.pos2, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                             }
                                         }
                                     }
@@ -1627,6 +1640,7 @@ if (!window.recovery) {
                                     entry.quad = canon.single;
                                     if (canon.rec.alive === false) {
                                         delete entry.pos;
+                                        delete entry.pos2;
                                     }
                                     var nextAlias = walked.length === 2 ? walked[1].rec.playerID : 0;
                                     var oldAlias = entry.deltaAlias || 0;
@@ -1970,6 +1984,8 @@ if (!window.recovery) {
                     emitSynthetic(e.quad);
                 if (e.pos)
                     emitSynthetic(e.pos);
+                if (e.pos2)
+                    emitSynthetic(e.pos2);
                 shown++;
             }
             return shown;

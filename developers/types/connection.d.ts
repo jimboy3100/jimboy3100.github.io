@@ -842,6 +842,8 @@ interface LmConnection {
     _lmFollowConn?: number | undefined;
     _lmFollowHave?: Set<string> | undefined;
     _lmFollowBuf?: number[] | undefined;
+    /* #240: _lmFollowSync's scratch, the first open unit of each slot (emptied after each round) */
+    _lmFollowBySlot?: (LmMbUnit | undefined)[] | undefined;
     _lmFollowRetryAt?: number | undefined;
     _lmFollowFailures?: number | undefined;
     _lmFollowWhere(): boolean;

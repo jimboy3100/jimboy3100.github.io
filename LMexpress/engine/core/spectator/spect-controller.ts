@@ -314,14 +314,24 @@
                 /* P1's own centre (viewXTrue / viewYTrue, as lmPlayerPoint's main player): playerX / playerY is
                  * the camera, which follows the player you control or the middle of the players */
                 if (this.play) left -= _lmFollowNote(want, seen, 'p1:' + (+this._lmLife || 0), !!(this.playerCells && this.playerCells.length > 0), this.viewXTrue, this.viewYTrue, per, left, now);
-                for (var slot = 2; slot <= 6; slot++) {
-                    for (i = 0; i < list.length; i++) {
-                        var u = list[i];
-                        if (!u || u.player !== true || u.slotId !== slot || u._lmRemoved || !u.isSocketOpen() || u.active !== true) continue;
-                        left -= _lmFollowNote(want, seen, 'u' + slot + ':' + u.slotEpoch + ':' + (+u._lmLife || 0), u._lmCentreOk(), u.playerX, u.playerY, per, left, now);
-                        break;
-                    }
+                /* the units in slot order, the first open one of each slot (#240: every slot there can be,
+                 * LM_MB_MAX_PLAYERS; one pass over spects, then the slots; the views stay within LM_FOLLOW_MAX) */
+                var bySlot = this._lmFollowBySlot || (this._lmFollowBySlot = [] as (LmMbUnit | undefined)[]), top = 0;
+                bySlot.length = 0;
+                var maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+                for (i = 0; i < list.length; i++) {
+                    var u = list[i];
+                    var us = u ? u.slotId : 0;
+                    if (!u || u.player !== true || !(us >= 2 && us <= maxSlot) || bySlot[us] || u._lmRemoved || !u.isSocketOpen() || u.active !== true) continue;
+                    bySlot[us] = u;
+                    if (us > top) top = us;
                 }
+                for (var slot = 2; slot <= top; slot++) {
+                    var su = bySlot[slot];
+                    if (!su) continue;
+                    left -= _lmFollowNote(want, seen, 'u' + slot + ':' + su.slotEpoch + ':' + (+su._lmLife || 0), su._lmCentreOk(), su.playerX, su.playerY, per, left, now);
+                }
+                bySlot.length = 0;
             }
             seen.forEach(function (_e, k) { if (!want.has(k)) seen.delete(k); });
             var view = lmServerViewSize(LM_SPECT_FREE_SCALE), buf = this._lmFollowBuf || (this._lmFollowBuf = [] as number[]);

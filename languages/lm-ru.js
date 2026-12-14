@@ -2986,7 +2986,7 @@
 "settings.mbInactiveStay": "Стоят на месте",
 "settings.middleMultiView": "Камера между всеми игроками (всегда, даже когда далеко)",
 "settings.middleMultiViewWhenClose": "Камера между игроками (когда рядом)",
-"settings.multiboxAmount": "Максимум игроков мультибокса (2-6; это предел, + добавляет их)",
+"settings.multiboxAmount": "Максимум игроков мультибокса (2-54; это предел, + добавляет их)",
 "settings.mbSwitchAfterDeath": "Автопереключение фокуса после смерти",
 "settings.mbAutoRespawn": "Фоновый автореспавн",
 "settings.cameraSmoothLerp": "Плавная камера мультибокса",

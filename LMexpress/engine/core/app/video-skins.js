@@ -36,7 +36,8 @@ function lmVideoSkinRegistry(env) {
     var urls = new Map();
     /** @type {number | null} */
     var timer = null;
-    var MAX_SLOT = 6; /* LM_MB_MAX_PLAYERS */
+    /* #240: every slot there can be (LM_MB_MAX_PLAYERS, 54; the arrays below grow only for a slot that drew) */
+    var MAX_SLOT = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 54;
     /** @type {string[]} */
     var slotUrl = [];
     /** @type {number[]} */
@@ -295,7 +296,7 @@ function lmVideoSkinRegistry(env) {
             open[e.slot] = true;
             slotNick[e.slot] = e.nick || '';
         }
-        for (var s = 2; s <= MAX_SLOT; s++) {
+        for (var s = 2; s < slotUrl.length && s <= MAX_SLOT; s++) {
             var url = slotUrl[s];
             if (open[s] || !url)
                 continue;

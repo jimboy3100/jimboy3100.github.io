@@ -231,23 +231,30 @@
                 if (!Number.isFinite(profIdx) || typeof profiles === 'undefined' || !profiles || !profiles[profIdx])
                     return;
                 app.ensureMbSlots();
-                /* MB-R07: always show 6 profile buttons, independently of the
+                /* MB-R07: always show every slot's button, independently of the
                  * active playing capacity. Profile assignment is a configuration
                  * action — it should not be limited by how many players are open.
+                 * #240 (owner 2026-12-14): as many slots as profiles (lmMbSlotCount:
+                 * 15 profiles = P1..P15), and a slot above them that still plays.
                  * Each in its slot's state (_lmMbSlotState, as the badges): the one
                  * controlled outlined, a slot that does not play dimmed and dashed,
-                 * still assignable. */
-                var maxSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
-                var slotCol = typeof lmMbSlotColor === 'function' ? lmMbSlotColor : null;
+                 * still assignable. The buttons wrap (several rows) and have the
+                 * badges' one theme colour (updateProfileSlotTags). */
+                var hardSlot = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+                var maxSlot = typeof lmMbSlotCount === 'function' ? lmMbSlotCount() : hardSlot;
+                for (var hs = hardSlot; hs > maxSlot; hs--)
+                    if (app._lmMbSlotState(hs)) {
+                        maxSlot = hs;
+                        break;
+                    }
                 var $menu = $('<div class="lm-mb-slot-menu"></div>');
                 for (var sl = 1; sl <= maxSlot; sl++) {
                     var curIdx = sl === 1 ? app.selectedProfile : (app.mbSlots && app.mbSlots[sl - 1] != null ? app.mbSlots[sl - 1] : null);
-                    var col = (slotCol && slotCol(sl)) || '#fff', st = app._lmMbSlotState(sl);
+                    var st = app._lmMbSlotState(sl);
                     var $btn = $('<button type="button" class="lm-mb-slot-btn"></button>')
                         .toggleClass('active', curIdx === profIdx)
                         .toggleClass('lm-mb-slot-off', !st)
                         .toggleClass('lm-mb-slot-ctl', st === 2)
-                        .css('color', col)
                         .text('P' + sl)
                         .on('click', (function (targetSlot) {
                         return /** @param {LmJqEvent} ev */ function (ev) {

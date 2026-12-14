@@ -55,8 +55,20 @@ function lmSpectNextGen(sp: Spect | null | undefined): ConnectionGeneration {
 /* scratch of Spect._lmServerViewWorld / _lmServerViewDisplay (used at once, never kept) */
 var _lmSvSize = [0, 0], _lmSvWorld = [0, 0, 0, 0];
 /* LM-R01: a unit's compressed 102s in the shared inflate queue at once (Spect#_lmOnProto102): five units
- * hold at most 40 of its 64 waiting places, so the main connection's next one is never refused for them */
+ * hold at most 40 of its 64 waiting places, so the main connection's next one is never refused for them.
+ * #240 (as many players as profiles): and all units together at most LM_SPECT_INFLATE_ALL (40) whatever
+ * their number, so from the sixth unit on the main connection keeps its 24 places too. Each unit's own
+ * share is LM_SPECT_INFLATE_ALL split over the players (_lmSpectInflateShare: 8 up to five units, 4 with
+ * ten, 2 with fifteen), so a unit is sealed for its own burst, not for another unit's (LM-R01); the total
+ * is the last guard (more than 40 units). A sealed unit takes its whole-source recovery as before, never
+ * a skipped message. */
 var LM_SPECT_INFLATE_MAX = 8;
+var LM_SPECT_INFLATE_ALL = 40;
+var _lmSpectInflating = 0;
+function _lmSpectInflateShare(): number {
+    var n = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && lmMbPlayers.ordered ? lmMbPlayers.ordered.length : 0;
+    return n > 1 ? Math.max(1, Math.min(LM_SPECT_INFLATE_MAX, Math.floor(LM_SPECT_INFLATE_ALL / n))) : LM_SPECT_INFLATE_MAX;
+}
 var LM_SPECT_AUDIT_MAX = 4;
 var LM_SPECT_QUEUE_MAX = 64;
 
@@ -1397,7 +1409,7 @@ class Spect {
                 if (_lm102Z) window.lmCounters && window.lmCounters.inc('protoQueueOverflow');
                 return;
             }
-            if (_lm102Z && (owner.inflates | 0) >= LM_SPECT_INFLATE_MAX) {
+            if (_lm102Z && ((owner.inflates | 0) >= _lmSpectInflateShare() || _lmSpectInflating >= LM_SPECT_INFLATE_ALL)) {
                 /* LM-R01 / INT-GAME-01: at most LM_SPECT_INFLATE_MAX of this unit's compressed 102s wait in or run
                  * through the shared inflate queue. Seal the owner so later packets cannot apply over the gap. */
                 owner.sealed = true;
@@ -1420,6 +1432,7 @@ class Spect {
                 };
                 owner.queue.push(entry);
                 owner.inflates = (owner.inflates | 0) + 1;
+                _lmSpectInflating++;
                 var _lm102P: Promise<LmProtoMessage>;
                 try {
                     _lm102P = _lmDecodeZ(/** @type {LmProtoEnvelope & { compressedData: Uint8Array }} decoded, with compressedData (_lm102Z tested it) */ ((_lm102) as LmProtoEnvelope & { compressedData: Uint8Array }).compressedData, _lm102Ok);
@@ -1428,6 +1441,7 @@ class Spect {
                 }
                 _lm102P.then(/** @param {LmProtoMessage | null | undefined} u */ (u: LmProtoMessage | null | undefined) => {
                     owner.inflates--;
+                    if (_lmSpectInflating > 0) _lmSpectInflating--;
                     /* AP-01: counted as the main connection's stale inflate (no replay here: these
                      * sockets never open for a replay, so no protocol epoch to compare) */
                     if (!_lm102Ok()) {
@@ -1443,6 +1457,7 @@ class Spect {
                     this._lm102Drain(owner);
                 }, () => {
                     owner.inflates--;
+                    if (_lmSpectInflating > 0) _lmSpectInflating--;
                     if (!_lm102Ok()) {
                         var idxR = owner.queue.indexOf(entry);
                         if (idxR >= 0) owner.queue.splice(idxR, 1);

@@ -112,7 +112,7 @@
         var ctx: LmEventContext = r.context === 'practice' ? 'practice' : r.context === 'replay' ? 'replay' : 'live';
         var st: ObsState = r.state === 'playing' ? 'playing' : r.state === 'spectating' ? 'spectating' : r.state === 'disconnected' ? 'disconnected' : 'menu';
         var play = st === 'playing';
-        var slot = stat(r.slot, 6), ms = stat(r.aliveMs, 7 * 24 * 3600 * 1000);
+        var slot = stat(r.slot, 54), ms = stat(r.aliveMs, 7 * 24 * 3600 * 1000);
         return Object.freeze({
             context: ctx,
             state: st,
@@ -122,7 +122,7 @@
             /* a replay's own clock is not the game's: no time alive there */
             aliveSeconds: play && ctx !== 'replay' && ms !== null ? Math.floor(ms / 1000) : null,
             activeSlot: play && slot !== null && slot >= 1 ? slot : null,
-            livingPlayers: play ? stat(r.living, 6) : null
+            livingPlayers: play ? stat(r.living, 54) : null
         });
     }
     /** @param {number} sec @returns {string} */
@@ -165,7 +165,7 @@
         var E = window.LMEvents, api = E && E.api, LM = window.legendmod || null;
         var ctx: LmEventContext = api ? api.getContext() : 'live';
         var living = typeof lmMbLiving === 'function' ? lmMbLiving() : (api && api.isPlaying() ? 1 : 0);
-        /* the player you control (lmMbPlayers.activeSlot: 1 the main player, 2-6 a unit) */
+        /* the player you control (lmMbPlayers.activeSlot: 1 the main player, 2-54 a unit, #240) */
         var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
         var slot = reg && +reg.activeSlot >= 1 ? +reg.activeSlot : 1;
         var p = slot > 1 && reg ? reg.get(slot) : LM;

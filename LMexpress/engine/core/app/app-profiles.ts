@@ -470,7 +470,10 @@
              * without a profile changes: no other player's moves. No profile left: the slot stays
              * without one (lmMbProfileIdx -1, the default look), it never shares another slot's
              * (MB-R10). */
-            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+            /* #240: as many slots as profiles (lmMbSlotCount); a player still playing in a slot above
+             * them (the profile count lowered while it plays) keeps its slot and gets a profile as before */
+            var hard = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+            var max = typeof lmMbSlotCount === 'function' ? lmMbSlotCount() : hard;
             var n = typeof profiles !== 'undefined' && profiles ? profiles.length : 0;
             var prev = Array.isArray(this.mbSlots) ? this.mbSlots : [], /** @type {(number | null)[]} */ out: (number | null)[] = [this.selectedProfile], i, p, last;
             /** @param {unknown} k */
@@ -482,6 +485,8 @@
             /* MB-01: the profile each open unit plays before this allocation (its look follows a
              * change); setProfileCount's, taken before it emptied the cut slots (_lmMbWas) */
             var was = stageOnly ? null : this._lmMbWas || (reg && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
+            for (i = hard; i > max && !open(i); i--);
+            max = i > max ? i : max;
             for (i = max; i > 2 && !open(i); i--);
             var top = i;
             // slot 0 has selectedProfile; a new P1: P2 is the second selected profile again
@@ -586,10 +591,11 @@
                 $("#profile-" + idx).css('box-shadow', slot <= 2 ? '0px 0px 20px' + col : '0px 0px 20px ' + col);
             }
         },
-        /* The corner badges P1..P6 of the profile circles (#skins): one on the circle of each slot
-         * that has a profile (lmMbProfileIdx, -1 none: an unassigned slot has no badge on any
-         * circle), in its slot's colour (lmMbSlotColor, as the roster, the ring and the
-         * minimap), in the slot's state (_lmMbSlotState): controlled lm-mb-slot-ctl (a stronger
+        /* The corner badges P1..Pn of the profile circles (#skins; #240: as many slots as profiles): one
+         * on the circle of each slot that has a profile (lmMbProfileIdx, -1 none: an unassigned slot has
+         * no badge on any circle), all in the theme's menu main colour (#240, owner 2026-12-14: one
+         * colour, not one per slot; the roster, the ring and the minimap keep lmMbSlotColor), in the
+         * slot's state (_lmMbSlotState): controlled lm-mb-slot-ctl (a stronger
          * outline), plays (as it is), does not play lm-mb-slot-off (dimmed, dashed). Owner (MB-UI):
          * the separate P1..P6 panel above the circles (GP-13) is gone; the circles and their
          * right-click P1..P6 menu are where a slot is given a profile. */
@@ -603,9 +609,13 @@
                 /* #200: the slot menu has the main menu panel's look (ui-kit.js --lm-w-bg) and the Rounded / Square
                  * HUD corners; the slot badges keep their dark backing (a coloured label over a skin picture) */
                 if (typeof window.lmUiKit === 'function') window.lmUiKit();
-                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;padding:1px 4px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:.2px;user-select:none}' +
-                    '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;gap:4px;padding:4px 5px;border-radius:var(--lm-radius,6px);background:var(--lm-w-bg,rgba(16,20,28,.96));border:1px solid var(--lm-pc2,rgba(255,255,255,.18));box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
-                    '.lm-mb-slot-btn{appearance:none;background:transparent;border:1px solid rgba(255,255,255,.22);border-radius:var(--lm-radius-s,4px);padding:2px 6px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;cursor:pointer}' +
+                /* #240 (owner 2026-12-14): one colour for every P badge and slot button, the theme's menu main
+                 * colour (Theme > Menu, menuMainColor: --lm-mc), instead of a colour per slot; compact for two
+                 * digits (P10..P54), the menu's buttons wrap in rows. The rings, minimap, roster and cells keep
+                 * their slot colours (lmMbSlotColor). */
+                css.textContent = '.lm-mb-slot-tag{position:absolute;top:3px;right:3px;z-index:3;pointer-events:none;max-width:calc(100% - 6px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 3px;border-radius:var(--lm-radius-s,4px);background:rgba(12,16,24,.84);color:var(--lm-mc,#01d9cc);border:1px solid currentColor;font-family:Ubuntu,Arial,sans-serif;font-size:10px;font-weight:700;line-height:1.15;letter-spacing:0;font-variant-numeric:tabular-nums;user-select:none}' +
+                    '.lm-mb-slot-menu{position:fixed;z-index:1200;display:flex;flex-wrap:wrap;gap:4px;max-width:min(352px,calc(100vw - 12px));padding:4px 5px;border-radius:var(--lm-radius,6px);background:var(--lm-w-bg,rgba(16,20,28,.96));border:1px solid var(--lm-pc2,rgba(255,255,255,.18));box-shadow:0 4px 12px rgba(0,0,0,.45)}' +
+                    '.lm-mb-slot-btn{appearance:none;background:transparent;color:var(--lm-mc,#01d9cc);border:1px solid rgba(255,255,255,.22);border-radius:var(--lm-radius-s,4px);min-width:32px;padding:2px 5px;font-family:Ubuntu,Arial,sans-serif;font-size:11px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;cursor:pointer}' +
                     '.lm-mb-slot-btn:hover,.lm-mb-slot-btn.active{background:rgba(255,255,255,.14);border-color:currentColor}' +
                     /* the three states of a slot (_lmMbSlotState), badges and menu buttons alike */
                     '.lm-mb-slot-off{opacity:.55;border-style:dashed}.lm-mb-slot-ctl{border:2px solid currentColor;box-shadow:0 0 5px currentColor}' +
@@ -613,9 +623,9 @@
                 (document.head || document.documentElement).appendChild(css);
             }
             list.find('.lm-mb-slot-tag').remove();
+            /* every slot that may have a profile (#240: P1..P54; a slot without one is skipped below) */
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             var s = Array.isArray(this.mbSlots) ? this.mbSlots : [], app = this;
-            var slotCol = typeof lmMbSlotColor === 'function' ? lmMbSlotColor : null;
             /** @type {Record<string, number[]>} */
             var byProf: Record<string, number[]> = {}, slot, idx;
             /* each slot's profile is the one its player plays (lmMbProfileIdx, -1 none): P2 without
@@ -628,15 +638,14 @@
                 byProf[idx].push(slot);
             }
             Object.keys(byProf).forEach(function (k) {
-                var slots = byProf[k], primary = slots[0], st = 0, i;
+                var slots = byProf[k], st = 0, i;
                 for (i = 0; i < slots.length; i++) st = Math.max(st, app._lmMbSlotState(slots[i]));
-                var col = (slotCol && slotCol(primary)) || '#fff';
                 var label = slots.map(function (n) { return 'P' + n; }).join('/');
                 var $a = $('#profile-' + k);
                 if (!$a.length) return;
                 var $box = $a.closest('.skin-box');
                 if (!$box.length) return;
-                var $t = $('<span class="lm-mb-slot-tag"></span>').css('color', col).text(label);
+                var $t = $('<span class="lm-mb-slot-tag"></span>').text(label);
                 if (!st) $t.addClass('lm-mb-slot-off');
                 else if (st === 2) $t.addClass('lm-mb-slot-ctl');
                 $t.appendTo($box);

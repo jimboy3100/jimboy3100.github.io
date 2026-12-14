@@ -2986,7 +2986,7 @@
 "settings.mbInactiveStay": "Yerinde dursun",
 "settings.middleMultiView": "Tüm oyuncuların ortasından görünüm (her zaman, uzaktayken de)",
 "settings.middleMultiViewWhenClose": "Oyuncuların ortasından görünüm (yakınken)",
-"settings.multiboxAmount": "En fazla Multibox oyuncusu (2-6; bir sınır, + ile eklenir)",
+"settings.multiboxAmount": "En fazla Multibox oyuncusu (2-54; bir sınır, + ile eklenir)",
 "settings.mbSwitchAfterDeath": "Ölümden sonra odağı otomatik değiştir",
 "settings.mbAutoRespawn": "Arka planda otomatik yeniden doğma",
 "settings.cameraSmoothLerp": "Yumuşak multibox kamerası",

@@ -108,10 +108,13 @@ const SCENARIOS = {
     single: [0, 0], '2p': [1, 0], '6p': [5, 0], 'single-fm': [0, 15], '2p-fm': [1, 15], '6p-fm': [5, 15],
     'single-sp': [0, 0, 1], spect: [0, 0, 1, false], 'fm-spect': [0, 15, 0, false]
 };
+/* #240 (as many players as profiles): 10 and 15 players, alone and with the Full Map; only by name
+ * (--scenarios), not in the default list or --check */
+const SCENARIOS_240 = { '10p': [9, 0], '15p': [14, 0], '10p-fm': [9, 15], '15p-fm': [14, 15] };
 /* the connections of a scenario in socket order: main, units, in-game spectators, tiles (the
  * scenarios without spectators get the centres and seeds they always had) */
 function plan(name) {
-    const [units, tiles, specs = 0, mainPlays = true] = SCENARIOS[name], out = [];
+    const [units, tiles, specs = 0, mainPlays = true] = SCENARIOS[name] || SCENARIOS_240[name], out = [];
     for (let k = 0; k < 1 + units + specs + tiles; k++) {
         const player = k === 0 ? mainPlays : k <= units, spec = k > units && k <= units + specs, tile = k > units + specs ? k - 1 - units - specs : null;
         /* the in-game spectator follows the cursor: its view overlaps the main one */
@@ -3521,7 +3524,7 @@ function main() {
     }
     const list = o.scenarios.split(',').filter(Boolean);
     for (const s of list)
-        if (!SCENARIOS[s])
+        if (!SCENARIOS[s] && !SCENARIOS_240[s])
             throw new Error('unknown scenario ' + s);
     if (o.check) {
         selfCheck(o, list);

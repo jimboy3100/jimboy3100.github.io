@@ -440,8 +440,9 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     middleMultiView: { owner: 'multibox', consumers: ['render-frame', 'hotkeysCommand'] },
     middleMultiViewWhenClose: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
     /* how many players Add Player may open, the main one included (lmMbCapacity); it opens no
-     * connection itself, so a saved or imported value never does either */
-    multiboxAmount: { owner: 'multibox', range: [2, 6, 1], consumers: ['app-menu', 'mb-players'] },
+     * connection itself, so a saved or imported value never does either. #240 (owner 2026-12-14): up
+     * to the slot count (the profile count, lmMbSlotCount, 54 at most); the default stays 2 */
+    multiboxAmount: { owner: 'multibox', range: [2, 54, 1], consumers: ['app-menu', 'mb-players'] },
     mbSwitchAfterDeath: { owner: 'multibox', consumers: ['app-menu-build', 'app-life-events', 'mb-players', 'private-world-updates'] },
     mbAutoRespawn: { owner: 'multibox', consumers: ['app-respawn', 'app-menu', 'app-menu-build', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn'] },
     cameraSmoothLerp: { owner: 'multibox', consumers: ['app-menu-build', 'render-frame'] },
@@ -610,7 +611,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     /* no menu control: the size ratio that makes a cell edible (4/3) and its inverse */
     dominationRate: { owner: 'helpers', range: [1, 4, 0], consumers: ['player-metrics', 'runtime-globals'] },
     dominatedRate: { owner: 'helpers', range: [0.25, 1, 0], consumers: ['player-metrics', 'runtime-globals'] },
-    profileNumber: { owner: 'profiles', range: [10, 54, 1], consumers: ['app-menu', 'app-profiles'] },
+    profileNumber: { owner: 'profiles', range: [10, 54, 1], consumers: ['app-menu', 'app-profiles', 'mb-players'] },
     suckAnimation: { owner: 'graphics', consumers: ['app-menu-build', 'map-settings', 'cell-motion'] },
     virusSpikes: { owner: 'mass', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-cells', 'cell-model'] },
     virusGlow: { owner: 'cells', consumers: ['map-settings', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-cells', 'render-scene-gate', 'cell-model', 'auto-join'] },

@@ -376,9 +376,10 @@ check('the old toast position (positionClass, no menu row) is no setting: the HU
 check('settings without a slider have a range too (domination rate)', V('dominationRate', 4 / 3) === 4 / 3 && V('dominationRate', 0) === 1 && V('dominationRate', 9) === 4 && V('dominatedRate', 0.6) === 0.6);
 check('booleans: "true"/"false" converted, other values refused', V('showMass', 'false') === false && V('showMass', 1) === undefined && V('showMass', true) === true);
 check('free text kept, unknown keys refused', V('messageSound', 'a,b') === 'a,b' && V('messageSound', 5) === undefined && V('noSuchSetting', 1) === undefined && V('__proto__', 1) === undefined);
-check('maximum Multibox players 2-6 (the players Add Player may open): an old 3 or 4 stays as it was, 6 is valid, 9 is 6, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 6 && V('multiboxAmount', 1) === 2);
-check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-6 step 1', D.multiboxAmount === 2 && J(SCH['multiboxAmount'].range) === J([2, 6, 1]) &&
-    main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);'));
+/* #240 (owner 2026-12-14): as many slots as profiles, so the limit reaches 54 (used up to the profile count, lmMbCapacity) */
+check('maximum Multibox players 2-54 (the players Add Player may open): an old 3, 4 or 6 stays as it was, 9 and 54 are valid, 60 is 54, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 9 && V('multiboxAmount', 54) === 54 && V('multiboxAmount', 60) === 54 && V('multiboxAmount', 1) === 2);
+check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-54 step 1', D.multiboxAmount === 2 && J(SCH['multiboxAmount'].range) === J([2, 54, 1]) &&
+    main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);'));
 // ── S1 the import path
 const impLoop = mainAst.block('_impS');
 const impFn = vm.runInContext('(function (importValue) {\n' + impLoop + '\n})', ctx);
@@ -2890,7 +2891,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('obs: loaded with hostile saved settings: no window, listener, timer or page handler (zero idle work)', !!O && opens === 0 && nListeners() === 0 && timers.length === 0 && Object.keys(pageListeners).every((k) => pageListeners[k].length === 0));
     const P = O._pure;
     check('obs: the field list keeps only known fields, each once, in order; no text: the default', J(P.parseFields('nick,mass,server,rank,mass')) === J(['mass', 'rank']) && J(P.parseFields(null)) === J(['mass', 'rank', 'cells', 'time']) && J(P.parseFields('')) === J([]));
-    const hostile = P.buildSnapshot({ context: 'live', state: 'playing', mass: 1e12, rank: 0, cells: -1, aliveMs: NaN, slot: 9, living: 2, nick: 'SECRET_NICK', ip: '10.0.0.1' });
+    const hostile = P.buildSnapshot({ context: 'live', state: 'playing', mass: 1e12, rank: 0, cells: -1, aliveMs: NaN, slot: 60, living: 2, nick: 'SECRET_NICK', ip: '10.0.0.1' });
     check('obs: the snapshot is built by allowlist (exactly its 8 fields, frozen), bad numbers are null, rank 0 is unlisted', J(Object.keys(hostile)) === J(['context', 'state', 'mass', 'rank', 'cells', 'aliveSeconds', 'activeSlot', 'livingPlayers']) && Object.isFrozen(hostile) &&
         hostile['mass'] === null && hostile['rank'] === null && hostile['cells'] === null && hostile['aliveSeconds'] === null && hostile['activeSlot'] === null && hostile['livingPlayers'] === 2, J(hostile));
     const menuSnap = P.buildSnapshot({ context: 'live', state: 'menu', mass: 50, rank: 2, cells: 1, aliveMs: 1000, slot: 1, living: 0 });

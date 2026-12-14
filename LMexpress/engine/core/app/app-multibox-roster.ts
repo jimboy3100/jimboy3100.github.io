@@ -64,7 +64,7 @@
             if (ecoT && !box.contains(ecoT)) ecoT = null;
             var kind: LmMbRosterKind = ecoT ? 'eco' : off ? 'off' : rm ? 'remove' : chip.hasAttribute('data-lm-mb-add') ? 'add' : 'select';
             var slot = kind === 'add' ? 0 : Number((ecoT || rm || chip).getAttribute(ecoT ? 'data-lm-mb-eco' : rm ? 'data-lm-mb-rm' : 'data-lm-mb-slot'));
-            if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > 6)) return null;
+            if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > LM_MB_MAX_PLAYERS)) return null;
             if ((kind === 'remove' && slot < 3) || (kind === 'eco' && slot < 2)) return null;
             if (kind === 'off' && (slot < 2 || lmMbUnits(_lmMbList).length !== 1)) return null;
             return { kind: kind, slot: slot, node: /** @type {Element} */ ((ecoT || off || rm || chip) as Element) };

@@ -13,13 +13,14 @@ window.targetFood = null;
  * lmSetAutoPlay (lib-guard.js) clears when it stops: never saved (STATE-10). */
 /* #137 gap 3: one autoplay for every player. A decision (_apDecide) is made for one player at a
  * time: the main player (calcTarget, at each world update of the main connection) or a multibox
- * unit P2-P6 (lmApUnitTick, from the unit's own cursor loop, spect/unit-send.js sendCursor, at most
- * once per world update of that unit's socket). While it runs, _apU is the unit (null: the main
+ * unit P2-Pn (lmApUnitTick, from the unit's own cursor loop, spect/unit-send.js sendCursor, at most
+ * once per world update of that unit's socket; every playing unit of the Multibox registry, no
+ * limit of its own, #240 / #249). While it runs, _apU is the unit (null: the main
  * player), _apSt its state (LmApState: cooldowns, life, stuck watch) and _apMine its own cells;
  * the scratch below is shared, filled again at each decision (they never overlap: one thread).
- * A unit is driven only while autoplay is on and it is not the player you control
- * (window.multiboxPlayerEnabled): you steer one, the others play by themselves; the main player
- * keeps its own rule (on autoplay also while you steer a unit). */
+ * #249 (owner): one global switch. On, every playing player is driven, the main player and each
+ * unit, whichever one you control (window.multiboxPlayerEnabled: changing it never stops autoplay);
+ * off stops all of them and the cursor steers the one you control again. */
 var _apU: Spect | null = null;
 /** @returns {LmApState} */
 function _apNewState(): LmApState {
@@ -88,7 +89,7 @@ function _apSrc(c: LmCell): boolean {
  * _apFrXYR, filled once per unit decision, _apFriends): P1's cells and the live own cells of the
  * other units. A cell the unit's socket saw at the same place with the same size is that cell (its
  * id differs where the server scrambles ids per connection, so the place decides). At most the
- * cells of six players: a bounded scan per cell read. */
+ * cells of the players you started (the Multibox capacity, #240): a bounded scan per cell read. */
 var _apFrXYR: number[] = [];
 function _apFriends(): void {
     var LM = window.legendmod, u = _apU, out = _apFrXYR;
@@ -226,16 +227,17 @@ var _apUFood: LmCell[] = [], _apUCells: LmCell[] = [];
 function _apSort(c: LmCell): void { (c.isFood ? _apUFood : _apUCells).push(c); }
 
 /* #137 gap 3: autoplay for a multibox unit, called by its cursor loop (spect/unit-send.js
- * sendCursor, every 40 ms) for a unit you do not control. true: autoplay drives this unit now (the
- * loop sends nothing else for it); false: the loop goes on as without autoplay (off, the unit you
- * control, not alive, its place not verified yet: a decision through a guessed transform would
+ * sendCursor, every 40 ms) for every playing unit, the one you control too (#249). true: autoplay
+ * drives this unit now (the loop sends nothing else for it); false: the loop goes on as without
+ * autoplay (off, not alive, its place not verified yet: a decision through a guessed transform would
  * steer it the wrong way). One decision per world update of its socket (_lmWorldAt): in between the
  * server keeps the last aim, so nothing piles up and a late tick takes only the newest view. The
  * cost is one pass over what its own socket sees (bounded by its view), as the main player's.
  * @param {Spect} u @returns {boolean} */
 function lmApUnitTick(u: Spect): boolean {
+    /* #249 (owner): one global switch; on, every playing unit is driven whichever one you control (a
+     * change of control alone never stops it); off (J, the phone's AI or Pause button) stops all */
     if (!_apOn || u.player !== true || u.active !== true || u.isFreeSpectate === true) return false;
-    if (window.multiboxPlayerEnabled === u.number) return false;
     if (typeof u.transformReady === 'function' && !u.transformReady()) return false;
     if (typeof u._lmCentreOk === 'function' && !u._lmCentreOk()) return false;
     if (typeof lmObsOfSource !== 'function') return false;

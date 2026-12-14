@@ -8932,8 +8932,8 @@ pending.push((async () => {
         const ownTicks = ticks.join();
         const cam = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js');
         const uTicks = [];
-        const step = new Function('_lmMbTrails', 'LM_MINIMAP_TRAIL_MS', 'lmMiniMapTrail', 'lmMbSlotColor', cam.symbol('lmMbMiniMapTrailStep') + '\nreturn lmMbMiniMapTrailStep;')([null, null, null, null, null, null, null], 500, (_c, _tr, _x, _y, tick) => { uTicks.push(tick); }, () => '#0f0');
-        const unitP = { active: true, slotEpoch: 1 }, walk = { seen: 0, map: 10000, now: 10000000, ctx: null, r: 0, l: 0, n: 0.02, th: {} };
+        const step = new Function('_lmMbTrails', 'LM_MINIMAP_TRAIL_MS', 'lmMiniMapTrail', 'lmMbSlotColor', 'LM_MB_MAX_PLAYERS', cam.symbol('lmMbMiniMapTrailStep') + '\nreturn lmMbMiniMapTrailStep;')([null, null], 500, (_c, _tr, _x, _y, tick) => { uTicks.push(tick); }, () => '#0f0', 54);
+        const unitP = { active: true, slotEpoch: 1 }, walk = { seen: 1, map: 10000, now: 10000000, ctx: null, r: 0, l: 0, n: 0.02, th: {} };
         const box1 = { x: 0, y: 0 };
         step(unitP, 2, box1, walk);
         walk.now += 100;
@@ -14978,8 +14978,9 @@ pending.push((async () => {
     const before = JSON.stringify(units2().map((c) => [c.id, c.x, c.mass]));
     const full = pkts[1];
     const cut = full.slice(0, full.byteLength - 1);
+    /* #240: version 2 is the block of the players beyond the first five; version 3 is another one */
     const v2b = full.slice(0);
-    new DataView(v2b).setUint8(18, 2);
+    new DataView(v2b).setUint8(18, 3);
     const many = full.slice(0);
     new DataView(many).setUint8(19, 6);
     let threw = false;
@@ -15054,6 +15055,86 @@ pending.push((async () => {
         wrapInfo = e instanceof Error ? e.message : String(e);
     }
     check('#141 item 12 old clients: the opcode 30 handler shipped before, the compatibility userscript\'s (real) and the relay wrapper (real) read the second packet as the same position again, with no extra teammate and no error; the wrapper keeps the block', oldOk && libOk && wrapOk, JSON.stringify({ oldOk, both, plain, libOk, libInfo, wrapOk, wrapInfo }));
+    /* #240: as many players as profiles (P1-P15 here). The first five of P1-P6 stay in the version 1 block
+     * exactly as before; the others go in a third opcode 30 (the same 17 bytes) with a version 2 block. A
+     * build before #240 takes version 1 only: its receiver and its relay wrapper's check (isValidExtendedPos30,
+     * the frozen copy below) drop the third packet, the shipped opcode 30 handler reads it as the same
+     * position again. This build shows all 14; each block drops only the players it carried; an empty
+     * version 2 block follows its last player, then nothing. */
+    {
+        const blockV = (b, ver) => {
+            const v = new DataView(b);
+            if (v.byteLength < 20 || v.getUint8(17) !== 0x4C || v.getUint8(18) !== ver)
+                return null;
+            const out = [];
+            let off = 20;
+            for (let k = 0; k < v.getUint8(19); k++) {
+                const len = v.getUint8(off + 13);
+                let nick = '';
+                for (let i = 0; i < len; i++)
+                    nick += String.fromCharCode(v.getUint16(off + 14 + i * 2, true));
+                out.push({ slot: v.getUint8(off), x: v.getInt32(off + 1, true), y: v.getInt32(off + 5, true), mass: v.getUint32(off + 9, true), nick });
+                off += 14 + len * 2;
+            }
+            return off === v.byteLength ? out : null;
+        };
+        /* the check of a relay wrapper before #240 (version 1, at most 5 records) */
+        const oldValid = (v) => {
+            if (v.byteLength < 20 || v.getUint8(0) !== 30 || v.getUint8(17) !== 0x4C || v.getUint8(18) !== 1 || v.getUint8(19) > 5)
+                return false;
+            let off = 20;
+            for (let k = 0; k < v.getUint8(19); k++) {
+                if (off + 14 > v.byteLength)
+                    return false;
+                const len = v.getUint8(off + 13);
+                if (len > 15 || off + 14 + len * 2 > v.byteLength)
+                    return false;
+                off += 14 + len * 2;
+            }
+            return off === v.byteLength;
+        };
+        let newValid = null;
+        try {
+            const fn = testHelpers.needBlock(rd('LMexpress/standby-server.js'), 'function isValidExtendedPos30(', 'standby-server.js');
+            newValid = new Function(fn + '\nreturn isValidExtendedPos30;')();
+        }
+        catch (e) {
+            check('#240 the relay wrapper\'s isValidExtendedPos30 loads', false, e instanceof Error ? e.message : String(e));
+        }
+        const seq = (from, to) => { const a = []; for (let s = from; s <= to; s++)
+            a.push(s); return a.join(); };
+        units.length = 0;
+        for (let s = 2; s <= 15; s++)
+            units.push({ player: true, active: true, slotId: s, playerCellIDs: [1], playerX: s * 100, playerY: -s * 50, playerMass: 100 + s, nick: 'S' + s, transformReady: () => true });
+        ctl.focus = 1;
+        app._lmTeamUnitsSent = false;
+        const q = tick();
+        const q1 = q.length === 3 ? blockV(q[1], 1) : null, q2 = q.length === 3 ? blockV(q[2], 2) : null;
+        const head = q.length === 3 && [q[1], q[2]].every((b) => JSON.stringify(u8(b).slice(0, 17)) === JSON.stringify(u8(q[0])));
+        const splitOk = head && !!q1 && q1.map((r) => r.slot).join() === seq(2, 6) && !!q2 && q2.map((r) => r.slot).join() === seq(7, 15) && q2.every((r) => r.nick === 'S' + r.slot && r.mass === 100 + r.slot);
+        const oldDrop = q.length === 3 && block(q[2]) === null && oldValid(new DataView(q[1])) && !oldValid(new DataView(q[2]));
+        const newAccept = !!newValid && q.length === 3 && newValid(new DataView(q[1])) && newValid(new DataView(q[2]));
+        const oldMates = [{ id: 42, x: 0, y: 0, mass: 0, alive: false, n: 0 }];
+        for (const b of q)
+            oldRecv(oldMates, new DataView(b));
+        const oldSame = oldMates[0].n === 3 && oldMates[0].x === new DataView(q[0]).getInt32(5, true);
+        R._lmTeamUnits = [];
+        feed(q);
+        const allShown = units2().map((c) => c.id).sort().join() === seq(2, 15).split(',').map((s) => '42:' + s).sort().join();
+        units.splice(units.findIndex((u) => u.slotId === 9), 1);
+        units.splice(units.findIndex((u) => u.slotId === 4), 1);
+        feed(tick());
+        const ids = units2().map((c) => c.id);
+        const dropOk = ids.length === 12 && ids.indexOf('42:4') < 0 && ids.indexOf('42:9') < 0 && ids.indexOf('42:15') >= 0 && ids.indexOf('42:2') >= 0;
+        units.length = 2;
+        const qe = tick();
+        feed(qe);
+        const emptyOk = qe.length === 3 && !!blockV(qe[2], 2) && blockV(qe[2], 2).length === 0 && units2().map((c) => c.id).sort().join() === '42:2,42:3';
+        const qn = tick();
+        const quietOk = qn.length === 2 && !!blockV(qn[1], 1);
+        check('#240 more than six players: the first five of P1-P6 in the version 1 block as before, the others in a third opcode 30 (version 2); builds before #240 drop it (receiver, relay wrapper check) or read it as the same position; this build shows all 14, a block drops only its own missing players, one empty version 2 block follows its last', splitOk && oldDrop && newAccept && oldSame && allShown && dropOk && emptyOk && quietOk, JSON.stringify({ splitOk, n: q.length, q1: q1 && q1.map((r) => r.slot), q2: q2 && q2.map((r) => r.slot), oldDrop, newAccept, oldSame, allShown, dropOk, ids, emptyOk, quietOk, qn: qn.length }));
+        units.length = 0;
+    }
 })();
 /* #146 LM-TEAM-01..03, the teamboard: the real displayTop5 (both list styles) of app-hud.js, updateTeamPlayers of
  * app-ppv7.js and lmTeamSkinMap / lmTeamSkinFor / lmTop5TempTeammates of ui/team-panels.js.

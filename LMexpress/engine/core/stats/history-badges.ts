@@ -504,7 +504,7 @@ function _lmMatchHistoryPaint(host: HTMLElement | null) {
             var row = el('tr');
             row.className = 'lm-mh-row';
             /* a multibox unit's life: its player slot after the mode (P2 ... P6) */
-            var sl = Math.floor(+r.slot) >= 2 && Math.floor(+r.slot) <= 6 ? ' · P' + Math.floor(+r.slot) : '';
+            var sl = Math.floor(+r.slot) >= 2 && Math.floor(+r.slot) <= 54 ? ' · P' + Math.floor(+r.slot) : '';
             [d && !isNaN(d.getTime()) ? d.toLocaleString() : '—', Math.round(+r.mass || 0).toLocaleString(), fmtTime(r.ms), kt, String(r.server || '') || '—', (String(r.mode || '') || '—') + sl].forEach(function (v, i) {
                 row.appendChild(el('td', 'padding:3px 6px;border-bottom:1px solid rgba(255,255,255,0.05);' + (i === 1 ? 'color:' + mc + ';font-weight:700;' : '') + (i === 3 || i === 4 ? 'max-width:150px;overflow:hidden;text-overflow:ellipsis;' : ''), v));
             });

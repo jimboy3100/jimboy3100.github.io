@@ -192,7 +192,7 @@ if (!(window as LmStandbyWindow).recovery) {
         /* an Agile teammate seen while Delta carries the team. #228 Option 2 (owner 2026-12-13): one with no Delta
          * alias (noAlias: its 16 has none; posSeen: its positions, a room snapshot holds one before its 16) is on
          * Agile only and is shown by its Agile id (agileOnly); one with an alias is heard over Delta and stays hidden */
-        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number; noAlias?: boolean; posSeen?: number; agileOnly?: boolean }> = {};
+        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; pos2?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number; noAlias?: boolean; posSeen?: number; agileOnly?: boolean }> = {};
         var altBufferedCount = 0;
         /* the version of self.cached[20]; the extras mode mirrors each version once to Agile (mirrorAltMeta) */
         var metaSeq = 0;
@@ -348,11 +348,15 @@ if (!(window as LmStandbyWindow).recovery) {
         function isPlainPos30(view: DataView): boolean {
             return view.byteLength === 17 && view.getUint8(0) === 30;
         }
+        /* Legend Mod's multibox players block behind a position (app-ppv7.js _lmTeamUnitsOut): version 1
+         * (at most 5 players, what every build reads) or #240 version 2 (the further players, at most
+         * 53, in a packet of its own that older builds drop here whole) */
         function isValidExtendedPos30(view: DataView): boolean {
             if (view.byteLength < 20 || view.getUint8(0) !== 30) return false;
-            if (view.getUint8(17) !== 0x4C || view.getUint8(18) !== 1) return false;
+            var ver = view.getUint8(18);
+            if (view.getUint8(17) !== 0x4C || (ver !== 1 && ver !== 2)) return false;
             var count = view.getUint8(19);
-            if (count > 5) return false;
+            if (count > (ver === 1 ? 5 : 53)) return false;
             var off = 20;
             for (var k = 0; k < count; k++) {
                 if (off + 14 > view.byteLength) return false;
@@ -491,6 +495,7 @@ if (!(window as LmStandbyWindow).recovery) {
             emitSynthetic(e.meta);
             if (e.quad) emitSynthetic(e.quad);
             if (e.pos) emitSynthetic(e.pos);
+            if (e.pos2) emitSynthetic(e.pos2);
             return true;
         }
         /* it leaves the team list: it left Agile, got a Delta alias, its id came to a Delta teammate, the room changed */
@@ -934,6 +939,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 // Preserve rich extras before a newer position restores life.
                 if (entry.quad) emitSynthetic(entry.quad);
                 if (entry.pos) emitSynthetic(entry.pos);
+                if (entry.pos2) emitSynthetic(entry.pos2);
             }
             altBufferedCount = 0;
         }
@@ -1251,10 +1257,13 @@ if (!(window as LmStandbyWindow).recovery) {
                                             var buffered = altBufferedPeers[pid32]!;
                                             if (opcode === 20) buffered.meta = event.data.slice(0);
                                             else {
-                                                if (validExtPos30) buffered.pos = event.data.slice(0);
+                                                /* #240: a version 2 block (the players beyond the first five) is kept beside the position */
+                                                if (validExtPos30 && message.getUint8(18) === 2) buffered.pos2 = event.data.slice(0);
+                                                else if (validExtPos30) buffered.pos = event.data.slice(0);
                                                 else if (buffered.pos && buffered.pos.byteLength > 17) {
                                                     new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                                 } else buffered.pos = event.data.slice(0, 17);
+                                                if (buffered.pos2 && !(validExtPos30 && message.getUint8(18) === 2)) new Uint8Array(buffered.pos2, 0, 17).set(new Uint8Array(event.data, 0, 17));
                                             }
                                         }
                                     } else {
@@ -1347,6 +1356,7 @@ if (!(window as LmStandbyWindow).recovery) {
                                     entry.quad = canon.single;
                                     if (canon.rec.alive === false) {
                                         delete entry.pos;
+                                        delete entry.pos2;
                                     }
                                     var nextAlias = walked.length === 2 ? walked[1]!.rec.playerID : 0;
                                     var oldAlias = entry.deltaAlias || 0;
@@ -1641,6 +1651,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 emitSynthetic(e.meta);
                 if (e.quad) emitSynthetic(e.quad);
                 if (e.pos) emitSynthetic(e.pos);
+                if (e.pos2) emitSynthetic(e.pos2);
                 shown++;
             }
             return shown;

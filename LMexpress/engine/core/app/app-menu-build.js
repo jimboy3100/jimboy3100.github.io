@@ -1103,8 +1103,9 @@
                 app._lmDepRefresh = refresh;
                 refresh();
             })(this);
-            /* how many players Add Player may open (it opens nothing itself) */
-            this.addSliderBox(".multiBox", "multiboxAmount", 2, 6, 1);
+            /* how many players Add Player may open (it opens nothing itself); #240: up to 54, used up to
+             * the profile count (lmMbCapacity) */
+            this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);
             /* the saved multibox accounts: list, add, remove (spect/mb-login.js lmMbAccRender fills it) */
             if (!document.getElementById('lm-mb-accounts'))
                 $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');

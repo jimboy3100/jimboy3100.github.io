@@ -107,8 +107,9 @@ window._lmProfilerNet = (function () {
     /* #225 3D, Multibox and Full Map scale: per local slot (SLOTS: P1 the main connection, P2..P6 the units by their
      * slotId) the accepted-world age at each of its periodic aim runs (WAGE + slot); per net tick rank (TKR: the main
      * connection, the units by slot, the other spectators, the tiles) the wait from the run's start to its entry's
-     * start (TKW + rank) */
-    var SLOTS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'], NSL = SLOTS.length, TKR = ['main', 'P2', 'P3', 'P4', 'P5', 'P6', 'spect', 'tile'];
+     * start (TKW + rank). #240: the units of P7 and on (as many slots as profiles) share one bucket 'P7+' (its own
+     * rows, never counted as P1 or a spectator) */
+    var SLOTS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7+'], NSL = SLOTS.length, TKR = ['main', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7+', 'spect', 'tile'];
     var WAGE = AD + 5, TKW = WAGE + NSL;
     /* #225 3E, network and transport: the verified round trips (RTK: the main connection's native ping / pong, the Agile
      * relay's 246 / 247 keepalive) and their variation (the change from the one before), the send backlog episodes per
@@ -610,12 +611,13 @@ window._lmProfilerNet = (function () {
             exclusive: { frames: exN, callbackMs: r3(exCb), unattributedMs: r3(exSum[16] + exSum[18]), clamped: exClamp, scopes: scopes }
         };
     }
-    /* #225 3D: the local slot of c (0 P1: the main connection; 1..5: a unit's slotId 2..6), -1: none (a spectator, a tile) */
+    /* #225 3D: the local slot of c (0 P1: the main connection; 1..5: a unit's slotId 2..6; 6: P7 and on, #240), -1: none
+     * (a spectator, a tile) */
     function slotOf(c) {
         if (c === window.legendmod)
             return 0;
         var s = c.player === true ? c.slotId : 0;
-        return typeof s === 'number' && s >= 2 && s <= NSL ? s - 1 : -1;
+        return typeof s === 'number' && s >= 2 && s % 1 === 0 ? Math.min(s, NSL) - 1 : -1;
     }
     /* c is the player in control now (window.multiboxPlayerEnabled: a unit's number, none: the main connection) */
     function ctlOf(c) { var m = window.multiboxPlayerEnabled; return m ? c.player === true && c.number === m : c === window.legendmod; }
@@ -1796,7 +1798,7 @@ window._lmProfilerNet = (function () {
                 for (var i = 0; i < sp.length; i++) {
                     var u = sp[i];
                     if (u && u.player === true && u.number === m) {
-                        s = typeof u.slotId === 'number' && u.slotId >= 2 && u.slotId <= NSL ? u.slotId - 1 : 0;
+                        s = typeof u.slotId === 'number' && u.slotId >= 2 ? Math.min(u.slotId, NSL) - 1 : 0;
                         break;
                     }
                 }
@@ -1842,13 +1844,13 @@ window._lmProfilerNet = (function () {
                 ev(11, tn - ms, ms, 0);
             }
         },
-        /* #225 3D: rank (net-tick.js: 0 the main connection, 2..6 a unit's slot, 100 the spectators, 200 the tiles) and wait
-         * (the run's start to this entry's start) give the tick entry wait per rank */
+        /* #225 3D: rank (net-tick.js: 0 the main connection, 2..54 a unit's slot, 100 the spectators, 200 the tiles) and
+         * wait (the run's start to this entry's start) give the tick entry wait per rank (#240: slots 7 and on in 'P7+') */
         tickEntry: function (ms, rank, wait) {
             put(TRUN + 1, ms);
             if (rank === undefined || wait === undefined)
                 return;
-            put(TKW + (rank === 0 ? 0 : rank >= 2 && rank <= 6 ? rank - 1 : rank >= 200 ? 7 : 6), wait);
+            put(TKW + (rank === 0 ? 0 : rank >= 2 && rank <= 6 ? rank - 1 : rank >= 7 && rank < 100 ? 6 : rank >= 200 ? 8 : 7), wait);
         },
         /* the one reCAPTCHA v3 widget (engine/captcha.js, #136 DEP-01): a check's wait from its request to
          * its execute() now (t0: the request; cls: its queue class, 0 the player you control), and an

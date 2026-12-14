@@ -2986,7 +2986,7 @@
 "settings.mbInactiveStay": "Restano fermi",
 "settings.middleMultiView": "Visuale al centro di tutti i giocatori (sempre, anche quando sono lontani)",
 "settings.middleMultiViewWhenClose": "Visuale al centro dei giocatori (da vicino)",
-"settings.multiboxAmount": "Numero massimo di giocatori Multibox (2-6; un limite, + li aggiunge)",
+"settings.multiboxAmount": "Numero massimo di giocatori Multibox (2-54; un limite, + li aggiunge)",
 "settings.mbSwitchAfterDeath": "Cambia focus automaticamente dopo la morte",
 "settings.mbAutoRespawn": "Respawn automatico in background",
 "settings.cameraSmoothLerp": "Telecamera multibox fluida",

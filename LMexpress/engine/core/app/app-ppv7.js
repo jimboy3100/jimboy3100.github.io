@@ -1142,7 +1142,7 @@
             this._lmSentBgpi = -1;
             this._lmMetaSentKey = null;
             if (state !== 1)
-                this._lmTeamUnitsSent = false;
+                this._lmTeamUnitsSent = this._lmTeamUnitsSent2 = false;
             if (this.isSocketOpen()) {
                 var view = this.createView(1);
                 view.setUint8(0, state);
@@ -1476,10 +1476,19 @@
          * nick (u8 length, at most 15, then UTF-16 units). At most 240 bytes, at the position cadence
          * only (updateTeamPlayers, once a second): no input, aim or frame waits for it. A player with
          * no place, no mass or no life is left out; after the last one an empty block tells teammates
-         * at once (else theirs expire after 3 s). Practice and replays send none. true: sent. */
+         * at once (else theirs expire after 3 s). Practice and replays send none. true: sent.
+         * #240 (as many players as profiles): the version 1 block keeps what every deployed build reads
+         * (at most 5 players, slots 1-6; a longer block or a higher slot makes them drop it whole), the
+         * rest (the sixth on, P7 and on) go in a third opcode 30 right behind, the same 17 bytes and a
+         * version 2 block of the same layout (a count of at most LM_MB_MAX_PLAYERS - 1, slots 1-54).
+         * Older builds drop that packet whole (standby-server.js isValidExtendedPos30 and
+         * _lmTeamUnitsIn take version 1 only), so they still see the first five as before. Sent only
+         * while there are players for it, plus one empty version 2 after the last of them. Agile only,
+         * as the version 1 block: Delta's socket gets nothing new. */
         _lmTeamUnitsOut(main) {
             var LM = window.legendmod, app = this;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 54;
             /** @type {{ slot: number, x: number, y: number, mass: number, nick: string }[]} */
             var recs = [];
             if (LM && st !== 'practice' && st !== 'replay' && main.byteLength >= 17) {
@@ -1487,7 +1496,7 @@
                 var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]);
                 var add = function (slot, x, y, mass, nick) {
                     var m = Math.round(+mass || 0);
-                    if (recs.length >= 5 || !Number.isFinite(x) || !Number.isFinite(y) || !(m >= 1))
+                    if (recs.length >= max - 1 || !(slot >= 1 && slot <= max) || !Number.isFinite(x) || !Number.isFinite(y) || !(m >= 1))
                         return;
                     app.lmTeamWorldXY(x, y, xy);
                     /* the player the record in front already carries */
@@ -1505,42 +1514,58 @@
                     add(lmMbSlotOf(u), u.playerX, u.playerY, u.playerMass, u.nick);
                 }
             }
-            if (!recs.length && !this._lmTeamUnitsSent)
-                return false;
-            var size = 20, k, c;
+            /* #240: version 1 (what every build reads): the first five of slots 1-6; version 2: the rest */
+            var v1 = [], v2 = [], k;
             for (k = 0; k < recs.length; k++)
-                size += 14 + recs[k].nick.length * 2;
-            var view = this.createView(size);
-            new Uint8Array(view.buffer).set(new Uint8Array(main.buffer, main.byteOffset, 17));
-            view.setUint8(17, 0x4C);
-            view.setUint8(18, 1);
-            view.setUint8(19, recs.length);
-            var off = 20;
-            for (k = 0; k < recs.length; k++) {
-                var r = recs[k];
-                view.setUint8(off, r.slot);
-                view.setInt32(off + 1, r.x, true);
-                view.setInt32(off + 5, r.y, true);
-                view.setUint32(off + 9, r.mass, true);
-                view.setUint8(off + 13, r.nick.length);
-                off += 14;
-                for (c = 0; c < r.nick.length; c++, off += 2)
-                    view.setUint16(off, r.nick.charCodeAt(c), true);
-            }
+                (recs[k].slot <= 6 && v1.length < 5 ? v1 : v2).push(recs[k]);
+            if (!v1.length && !v2.length && !this._lmTeamUnitsSent && !this._lmTeamUnitsSent2)
+                return false;
             var rw = window.ogarioWS;
             var sock = this.socket;
             if (!sock || sock.readyState !== 1)
                 return false;
+            var self = this;
+            var send = function (ver, list) {
+                var size = 20, j, c;
+                for (j = 0; j < list.length; j++)
+                    size += 14 + list[j].nick.length * 2;
+                var view = self.createView(size);
+                new Uint8Array(view.buffer).set(new Uint8Array(main.buffer, main.byteOffset, 17));
+                view.setUint8(17, 0x4C);
+                view.setUint8(18, ver);
+                view.setUint8(19, list.length);
+                var off = 20;
+                for (j = 0; j < list.length; j++) {
+                    var r = list[j];
+                    view.setUint8(off, r.slot);
+                    view.setInt32(off + 1, r.x, true);
+                    view.setInt32(off + 5, r.y, true);
+                    view.setUint32(off + 9, r.mass, true);
+                    view.setUint8(off + 13, r.nick.length);
+                    off += 14;
+                    for (c = 0; c < r.nick.length; c++, off += 2)
+                        view.setUint16(off, r.nick.charCodeAt(c), true);
+                }
+                if (rw && sock === rw && typeof rw.sendExtPos30Now === 'function')
+                    return rw.sendExtPos30Now(view.buffer);
+                if (!((rw && sock !== rw) || (!sock.isFake && typeof sock.url === 'string'))) {
+                    self.sendBuffer(view);
+                    return true;
+                }
+                return false;
+            };
             var ok = false;
-            if (rw && sock === rw && typeof rw.sendExtPos30Now === 'function') {
-                ok = rw.sendExtPos30Now(view.buffer);
+            if (v1.length || this._lmTeamUnitsSent) {
+                ok = send(1, v1);
+                if (ok)
+                    this._lmTeamUnitsSent = v1.length > 0;
             }
-            else if (!((rw && sock !== rw) || (!sock.isFake && typeof sock.url === 'string'))) {
-                this.sendBuffer(view);
-                ok = true;
+            if (v2.length || this._lmTeamUnitsSent2) {
+                var ok2 = send(2, v2);
+                if (ok2)
+                    this._lmTeamUnitsSent2 = v2.length > 0;
+                ok = ok || ok2;
             }
-            if (ok)
-                this._lmTeamUnitsSent = recs.length > 0;
             return ok;
         },
         _lmIsSpfxFormatValid(id) {
@@ -2102,13 +2127,17 @@
          * with no block for 3 s by _lmTeamUnitsTick. Another version, a cut block or our own Practice
          * or replay changes nothing. */
         _lmTeamUnitsIn(view, owner) {
-            if (!owner || view.byteLength < 20 || view.getUint8(17) !== 0x4C || view.getUint8(18) !== 1)
+            /* #240: version 1 (at most 5, slots 1-6) and version 2 (the owner's further players, slots
+             * 1-54; _lmTeamUnitsOut): each block drops only the owner's players it carried before */
+            var ver = view.byteLength >= 20 ? view.getUint8(18) : 0;
+            if (!owner || view.byteLength < 20 || view.getUint8(17) !== 0x4C || (ver !== 1 && ver !== 2))
                 return;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (st === 'practice' || st === 'replay')
                 return;
+            var maxSlot = ver === 1 ? 6 : (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 54);
             var n = view.getUint8(19), off = 20, k, i;
-            if (n > 5)
+            if (n > (ver === 1 ? 5 : maxSlot - 1))
                 return;
             /** @type {{ slot: number, x: number, y: number, mass: number, nick: string }[]} */
             var got = [];
@@ -2124,12 +2153,14 @@
                 got.push({ slot: view.getUint8(off), x: view.getInt32(off + 1, true), y: view.getInt32(off + 5, true), mass: view.getUint32(off + 9, true), nick: nick });
                 off += 14 + len * 2;
             }
-            var list = this._lmTeamUnits || (this._lmTeamUnits = []), now = Date.now(), seen = 0;
+            var list = this._lmTeamUnits || (this._lmTeamUnits = []), now = Date.now();
+            /* the slots this block carries (#240: a list, not a bit per slot: up to 54) */
+            var seen = [];
             for (k = 0; k < got.length; k++) {
                 var r = got[k];
-                if (!(r.slot >= 1 && r.slot <= 6) || (seen & (1 << r.slot)) || r.mass < 1 || r.mass > 249999)
+                if (!(r.slot >= 1 && r.slot <= maxSlot) || seen.indexOf(r.slot) !== -1 || r.mass < 1 || r.mass > 249999)
                     continue;
-                seen |= 1 << r.slot;
+                seen.push(r.slot);
                 var key = owner.id + ':' + r.slot, at = -1;
                 for (i = 0; i < list.length; i++)
                     if (list[i].id === key) {
@@ -2137,7 +2168,8 @@
                         break;
                     }
                 if (at < 0) {
-                    if (list.length >= 60) {
+                    /* at most 120 (#240: teammates with more than six players) */
+                    if (list.length >= 120) {
                         var old = 0;
                         for (i = 1; i < list.length; i++)
                             if ((list[i].updateTime || 0) < (list[old].updateTime || 0))
@@ -2157,10 +2189,13 @@
                 u.alive = true;
                 u.updateTime = now;
                 u.lbgpi = owner.lbgpi;
+                u._lmTeamVer = ver;
             }
-            /* the owner's players not in this block died or closed */
+            /* the owner's players this kind of block carried before and not now died or closed (a player
+             * that moved to the other block is that block's now) */
             for (i = list.length - 1; i >= 0; i--) {
-                if (list[i]._lmTeamOwner === owner.id && !(seen & (1 << list[i]._lmTeamSlot)))
+                var li = list[i];
+                if (li._lmTeamOwner === owner.id && (li._lmTeamVer || 1) === ver && seen.indexOf(li._lmTeamSlot) === -1)
                     list.splice(i, 1);
             }
         },

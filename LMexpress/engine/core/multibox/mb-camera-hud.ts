@@ -6,8 +6,8 @@ var LM_MB_RING_MIN_SCREEN_PX = 2; /* never thinner than this on screen */
 /* the default colour of each player slot (P1 = the main client, P2..P6 = the units in their slots,
  * see lmMbEachPlayer), the defaults of the theme's mbRingColorP1..P6 (theme-presets.js); read
  * through lmMbSlotColor (another number: none) */
-/** @type {Record<PlayerSlotId, string> & { readonly [slot: number]: string | undefined }} */
-var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string> & { readonly [slot: number]: string | undefined } = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981', 5: '#FFB020', 6: '#FF5A36' };
+/** @type {Record<1 | 2 | 3 | 4 | 5 | 6, string> & { readonly [slot: number]: string | undefined }} */
+var LM_MB_RING_DEFAULT_COLORS: Record<1 | 2 | 3 | 4 | 5 | 6, string> & { readonly [slot: number]: string | undefined } = { 1: '#FF2FD6', 2: '#00E5FF', 3: '#A855F7', 4: '#10B981', 5: '#FFB020', 6: '#FF5A36' };
 /* The one reader of a player slot's colour (ring, minimap marker and trail, roster chip, camera and
  * viewport boxes, profile badges, phone and off-screen indicators): the theme's colour of that slot
  * (Theme > Basic theming, defaultSettings.mbRingColorP1..P6) when it is a #rgb / #rrggbb value, as
@@ -19,6 +19,9 @@ var LM_MB_RING_DEFAULT_COLORS: Record<PlayerSlotId, string> & { readonly [slot: 
 var _lmMbSlotCol: { keys: readonly string[], raw: unknown[], out: string[] } = { keys: ['', 'mbRingColorP1', 'mbRingColorP2', 'mbRingColorP3', 'mbRingColorP4', 'mbRingColorP5', 'mbRingColorP6'], raw: [], out: [] };
 /** @param {number} slot @returns {string} */
 function lmMbSlotColor(slot: number): string {
+    /* #240: P7 and on (as many slots as profiles) take the colours of P2..P6 in turn (P7 P2's, P8
+     * P3's ...): P1's stays the main player's alone, and no theme colour is added per slot */
+    if (slot > 6 && slot <= LM_MB_MAX_PLAYERS && slot % 1 === 0) slot = 2 + (slot - 2) % 5;
     var def = LM_MB_RING_DEFAULT_COLORS[slot];
     if (!def) return '';
     var c = _lmMbSlotCol, t: LmThemeByName | null = typeof defaultSettings !== 'undefined' && defaultSettings ? defaultSettings : null;
@@ -632,18 +635,21 @@ function lmMiniMapTrail(ctx: CanvasRenderingContext2D, tr: { x: number, y: numbe
     ctx.stroke();
     ctx.restore();
 }
-/* The units' minimap trails by slot (2..6, made once per slot): pts (drawn coordinates, flipped by
- * _retranslateAllOnFlip), p / epoch: the unit they belong to (another unit or slotEpoch in the slot
- * starts them again), map: the map size, t: the time of the last point. */
+/* The units' minimap trails by slot (2..LM_MB_MAX_PLAYERS, made once per slot that played): pts
+ * (drawn coordinates, flipped by _retranslateAllOnFlip), p / epoch: the unit they belong to (another
+ * unit or slotEpoch in the slot starts them again), map: the map size, t: the time of the last point,
+ * walk: the minimap walk (_lmMbTrailWalk) that last visited it. */
 /** @type {(LmMbTrail | null)[]} */
-var _lmMbTrails: (LmMbTrail | null)[] = [null, null, null, null, null, null, null];
-/* empties the unit trails of every slot not in the bit mask keep (0: all of them) */
+var _lmMbTrails: (LmMbTrail | null)[] = [null, null];
+var _lmMbTrailWalk = 0;
+/* empties the unit trails of every slot the walk keep did not visit (0: all of them); #240: a walk
+ * stamp per trail instead of a bit per slot (slots above 30 do not fit in a number's bits) */
 /** @param {number} keep
  * @returns {void} */
 function lmMbTrailsClear(keep: number): void {
     for (var i = 2; i < _lmMbTrails.length; i++) {
         var e = _lmMbTrails[i];
-        if (e && !(keep & (1 << i))) { e.pts.length = 0; e.p = null; }
+        if (e && (!keep || e.walk !== keep)) { e.pts.length = 0; e.p = null; }
     }
 }
 /** one unit's trail, sampled at its dot (b: its camera box, null while not placed). Cleared as
@@ -654,10 +660,11 @@ function lmMbTrailsClear(keep: number): void {
  * @param {LmMbMiniMapWalk} m
  * @returns {void} */
 function lmMbMiniMapTrailStep(p: LmConnection | LmMbUnit, slot: number, b: LmMbBox | null, m: LmMbMiniMapWalk): void {
-    if (slot < 2 || slot >= _lmMbTrails.length) return;
-    var e = _lmMbTrails[slot] || (_lmMbTrails[slot] = { pts: [], p: null, epoch: 0, map: 0, t: 0 });
+    if (!(slot >= 2 && slot <= LM_MB_MAX_PLAYERS && slot % 1 === 0)) return;
+    while (_lmMbTrails.length <= slot) _lmMbTrails.push(null);
+    var e = _lmMbTrails[slot] || (_lmMbTrails[slot] = { pts: [], p: null, epoch: 0, map: 0, t: 0, walk: 0 });
     var live = !!b && p.active === true, epoch = Number(p.slotEpoch) || 0;
-    m.seen |= 1 << slot;
+    e.walk = m.seen;
     if (!live || e.p !== p || e.epoch !== epoch || e.map !== m.map) {
         e.pts.length = 0; e.p = p; e.epoch = epoch; e.map = m.map;
         if (!live) return;
@@ -715,7 +722,9 @@ function lmMbMiniMapMarkers(ctx: CanvasRenderingContext2D | null | undefined, r:
     }
     var m = _lmMbMm, focus = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : null;
     m.ctx = ctx; m.r = r; m.l = l; m.n = n; m.th = th; m.active = focus || LM; m.drawn = 0; m.aIdx = -1;
-    m.trail = !!trail; m.seen = 0; m.map = LM.mapSize; m.now = m.trail ? Date.now() : 0;
+    /* this walk's stamp (never 0: lmMbTrailsClear(0) empties every trail) */
+    _lmMbTrailWalk = _lmMbTrailWalk >= 0x3fffffff ? 1 : _lmMbTrailWalk + 1;
+    m.trail = !!trail; m.seen = _lmMbTrailWalk; m.map = LM.mapSize; m.now = m.trail ? Date.now() : 0;
     /* (LmMbMiniMapWalk: ctx and th set just above, cleared after the walk) */
     lmMbEachPlayer(lmMbMiniMapStep, /** @type {LmMbMiniMapWalk} */ ((m) as LmMbMiniMapWalk));
     /* the trail of a slot not visited (its unit removed, multibox ended) or with the setting off */

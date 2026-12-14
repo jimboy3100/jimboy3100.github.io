@@ -71,7 +71,7 @@
                 ecoT = null;
             var kind = ecoT ? 'eco' : off ? 'off' : rm ? 'remove' : chip.hasAttribute('data-lm-mb-add') ? 'add' : 'select';
             var slot = kind === 'add' ? 0 : Number((ecoT || rm || chip).getAttribute(ecoT ? 'data-lm-mb-eco' : rm ? 'data-lm-mb-rm' : 'data-lm-mb-slot'));
-            if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > 6))
+            if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > LM_MB_MAX_PLAYERS))
                 return null;
             if ((kind === 'remove' && slot < 3) || (kind === 'eco' && slot < 2))
                 return null;

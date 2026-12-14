@@ -653,7 +653,8 @@ function perms<T>(a: T[]): T[][] {
     w = world([own(0, 0, 200)], []);
     u = unitOf(w, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
     w.ctx['multiboxPlayerEnabled'] = 2;
-    check('#137 the unit you control: autoplay leaves it to you (the cursor loop steers it)', tick(w, u) === 'false: ', w.log.join('; '));
+    check('#249 the unit you control: one global switch, autoplay drives it too', tick(w, u) === 'true: u2 aim 4200,1030; u2 act 17', w.log.join('; '));
+    u._lmLife++;
     w.ctx['multiboxPlayerEnabled'] = 0;
     w.run('window.autoPlay = false;');
     check('#137 autoplay off: no unit is driven', tick(w, u) === 'false: ', w.log.join('; '));
@@ -677,6 +678,42 @@ function perms<T>(a: T[]): T[][] {
     u._lmWorldAt++;
     const r3 = tick(w, u3), r2 = tick(w, u);
     check('#137 P3 and P2 decide each on their own view', r3 === 'true: u3 aim 8000,1000' && r2 === 'true: u2 aim 4200,1030', r3 + ' | ' + r2);
+
+    /* #249: autoplay has no player limit of its own; it follows the Multibox registry (#240: as many
+     * players as profiles). 14 units P2-P15 on autoplay decide each on its own view; one global
+     * switch (owner): taking control of P9, then P14, stops none of them; a unit that is not playing
+     * (dead, closed) is not driven; off stops every one; another player's copy in a unit's view (P9 in
+     * P2's) is no danger, also above P6 */
+    {
+        const wm = world([own(0, 0, 200)], []);
+        const units: TSpect[] = [];
+        for (let n = 2; n <= 15; n++) { const x = -6000 + n * 800; units.push(unitOf(wm, n, [own(x, 3000, 200)], [cell(x + 100, 3000, 1, '', { isFood: true })])); }
+        const want = (u: TSpect): string => 'true: u' + u.number + ' aim ' + (-6000 + u.number * 800 + 1100) + ',4000';
+        const next = (): string[] => units.map((u) => { u._lmWorldAt++; return tick(wm, u); });
+        const all = units.map((u) => tick(wm, u));
+        check('#249 14 units P2-P15 on autoplay: each eats the food of its own view on its own socket', all.every((r, i) => r === want(units[i]!)), all.join(' | '));
+        wm.ctx['multiboxPlayerEnabled'] = 9;
+        const sel = next();
+        check('#249 you take control of P9: all 14 stay on autoplay (one global switch)', sel.every((r, i) => r === want(units[i]!)), sel.join(' | '));
+        wm.ctx['multiboxPlayerEnabled'] = 14;
+        const sel2 = next();
+        check('#249 you take P14 instead: still all 14 on autoplay', sel2.every((r, i) => r === want(units[i]!)), sel2.join(' | '));
+        wm.ctx['multiboxPlayerEnabled'] = 0;
+        units[4]!.player = false;
+        units[5]!.active = false;
+        const gone = next();
+        check('#249 a dead unit (P6) and a closed one (P7) are not driven, the others are', gone.every((r, i) => i === 4 || i === 5 ? r === 'false: ' : r === want(units[i]!)), gone.join(' | '));
+        units[4]!.player = true;
+        units[5]!.active = true;
+        wm.run('window.autoPlay = false;');
+        const off = next();
+        check('#249 autoplay off: none of the 14 is driven', off.every((r) => r === 'false: '), off.join(' | '));
+        const wf = world([own(0, -6000, 200)], []);
+        const p9 = unitOf(wf, 9, [own(300, -3000, 600)], []);
+        const p2 = unitOf(wf, 2, [own(0, -3000, 200)], [cell(305, -2997, 600, 'P9copy'), cell(100, -2950, 1, '', { isFood: true })]);
+        const fr = tick(wf, p2);
+        check('#249 your P9 as P2\'s socket sees it: no danger, P2 eats its food', fr === 'true: u2 aim 1100,-1950' && !!p9, fr);
+    }
 
     /* #146 LM-COMB-AP-HAZARD-01: the other-own-player match (_apFriend: place and size) is for player cells only:
      * a virus (or ejected mass) where P1 is, of P1's size, stays in the unit's view; P1's copy is still dropped */

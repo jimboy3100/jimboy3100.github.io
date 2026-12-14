@@ -47,7 +47,7 @@ interface LmSettingsValues {
     spectFollowViews: 0 | 1 | 4; /* owner multibox */
     middleMultiView: boolean; /* owner multibox */
     middleMultiViewWhenClose: boolean; /* owner multibox */
-    multiboxAmount: number; /* owner multibox, range [2,6,1] */
+    multiboxAmount: number; /* owner multibox, range [2,54,1] */
     mbSwitchAfterDeath: boolean; /* owner multibox */
     mbAutoRespawn: boolean; /* owner multibox */
     cameraSmoothLerp: boolean; /* owner multibox */

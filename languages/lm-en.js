@@ -3660,7 +3660,7 @@
 "settings.mbInactiveStay": "Stay still",
 "settings.middleMultiView": "View on middle of all players (always, also when far apart)",
 "settings.middleMultiViewWhenClose": "View on middle of the players (when close)",
-"settings.multiboxAmount": "Maximum Multibox players (2-6; a limit, + adds them)",
+"settings.multiboxAmount": "Maximum Multibox players (2-54; a limit, + adds them)",
 "settings.mbSwitchAfterDeath": "Auto-switch focus after death",
 "settings.mbAutoRespawn": "Background auto-respawn",
 "settings.cameraSmoothLerp": "Smooth multibox camera lerp",

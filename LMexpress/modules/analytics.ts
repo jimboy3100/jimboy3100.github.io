@@ -172,7 +172,7 @@
      *   n      position samples          loss20  mass lost in the final 20 s as a share of the peak (0-1)
      * Track record (schema 1), the last MAX_TRACKS lives: { v, t, map, shape 's'|'c', p, s, d } with
      * p = position samples, s = spawn cell, d = death cell, each 2 characters of ALPH per cell.
-     * slot (2-6, absent for the main player): a multibox unit's life. It has only its time alive and
+     * slot (2-54, absent for the main player): a multibox unit's life. It has only its time alive and
      * best mass (no positions, splits, leaderboard or final mass are measured for a unit), so its
      * other numbers are 0 and it is no traced life (traced()). */
     /* a stored record (untrusted JSON, checked field by field) */
@@ -209,7 +209,8 @@
             g.loss20 = num(rec['loss20'], 0, 1, 0);
         }
         var sl = Math.floor(num(rec['slot'], 0, 99, 0));
-        if (sl >= 2 && sl <= 6) g.slot = sl;
+        /* #240: as many slots as profiles (2-54) */
+        if (sl >= 2 && sl <= 54) g.slot = sl;
         /* mk: the game mode kind (MODE_KEYS), recorded since the Coach keeps baselines per mode;
          * older records have none and are read from st and mode (modeKind) */
         if (typeof rec['mk'] === 'string' && MODE_KEYS.indexOf(rec['mk']) !== -1) g.mk = rec['mk'];

@@ -2986,7 +2986,7 @@
 "settings.mbInactiveStay": "Diam di tempat",
 "settings.middleMultiView": "Tampilan di tengah semua pemain (selalu, juga saat berjauhan)",
 "settings.middleMultiViewWhenClose": "Tampilan di tengah para pemain (saat dekat)",
-"settings.multiboxAmount": "Maksimum pemain Multibox (2-6; batas, + menambahkannya)",
+"settings.multiboxAmount": "Maksimum pemain Multibox (2-54; batas, + menambahkannya)",
 "settings.mbSwitchAfterDeath": "Pindah fokus otomatis setelah mati",
 "settings.mbAutoRespawn": "Respawn otomatis di latar belakang",
 "settings.cameraSmoothLerp": "Kamera multibox halus",

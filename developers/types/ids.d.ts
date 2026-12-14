@@ -32,6 +32,9 @@ type ProfileId = LmBrand<number, 'ProfileId'>;
  * cell._lmGen on the cells each one made. Compare it, never order it across connections. */
 type ConnectionGeneration = LmBrand<number, 'ConnectionGeneration'>;
 
-/* A multibox player slot (mb-players.js, LM_MB_MAX_PLAYERS 6): 1 is the main client, 2..6 the
- * spect.js units (spect.slotId); lmMbPlayers.activeSlot, lmMbSlotOf. */
-type PlayerSlotId = 1 | 2 | 3 | 4 | 5 | 6;
+/* A multibox player slot (mb-players.js, LM_MB_MAX_PLAYERS 54; #240: as many as there are profiles,
+ * lmMbSlotCount): 1 is the main client, 2..54 the spect.js units (spect.slotId); lmMbPlayers.activeSlot,
+ * lmMbSlotOf. */
+type PlayerSlotId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 |
+    19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 |
+    37 | 38 | 39 | 40 | 41 | 42 | 43 | 44 | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54;

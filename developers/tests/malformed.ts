@@ -2734,6 +2734,31 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         const cap = vm.runInContext('typeof LM_SPECT_INFLATE_MAX === "number" ? LM_SPECT_INFLATE_MAX : 0', ctx) as number;
         check('bhmb 5 (LM-R01): a burst of 80 compressed 102s of one unit leaves the main connection\'s next inflate and another unit\'s their place in the shared queue (main ' + mainRes + (mainErr ? ': ' + mainErr : '') + ', unit P' + p5.slotId + ' ' + seen5.length + ', bursting unit ' + seen4.length + ' inflated, ' + (ctx.lmCounters.n['protoQueueOverflow'] || 0) + ' counted, queue held ' + held + ')',
             mainRes === 'ok' && seen5.length === 1 && seen4.length === cap && (ctx.lmCounters.n['protoQueueOverflow'] || 0) === 80 - cap && started.indexOf(3) >= 0 && inQueue() === '0/0');
+        /* bhmb 6 (#240, LM-R01): as many players as profiles. Each unit's own 8 let 9 bursting units fill the
+         * shared 64 waiting places again (the main connection refused, lmOverload); all units together now
+         * hold at most LM_SPECT_INFLATE_ALL, so with 10 units bursting 20 each the main connection's next
+         * compressed 102 is still queued and inflated */
+        started.length = 0;
+        const many = Array.from({ length: 10 }, () => unit());
+        const seenMany: number[] = [], perUnit = new Map<MbUnit, number>();
+        for (const u of many) { const o = u._lm102; u._lm102 = function (this: MbUnit, t: number, at?: unknown) { seenMany.push(t); perUnit.set(u, (perUnit.get(u) || 0) + 1); return o.call(this, t, at); }; }
+        const share = vm.runInContext('typeof _lmSpectInflateShare === "function" ? _lmSpectInflateShare() : 0', ctx) as number;
+        const over0 = ctx.lmCounters.n['protoQueueOverflow'] || 0;
+        for (const u of many) for (let i = 0; i < 20; i++) u._lmOnProto102(p102(6));
+        await tick();
+        let mainErr6 = '';
+        const main6 = ctx.decodeCompressedMobileData(new Uint8Array([3]), () => true).then(() => 'ok', (e: { message?: string; lmOverload?: boolean }) => { mainErr6 = (e && e.message) + (e && e.lmOverload ? ' (lmOverload)' : ''); return 'refused'; });
+        await tick();
+        const held6 = inQueue();
+        while (gates.length) { gates.shift()!(); await tick(); await tick(); }
+        const main6Res = await main6;
+        await tick(); await tick();
+        const all = vm.runInContext('typeof LM_SPECT_INFLATE_ALL === "number" ? LM_SPECT_INFLATE_ALL : 0', ctx) as number;
+        const over6 = (ctx.lmCounters.n['protoQueueOverflow'] || 0) - over0;
+        const fair = many.every((u) => (perUnit.get(u) || 0) === share);
+        check('bhmb 6 (#240, LM-R01): 10 units bursting 20 compressed 102s each hold at most ' + all + ' places of the shared queue together, each its own share (' + share + ', of ' + all + ' over the players), so none is sealed for another\'s burst; the main connection\'s next inflate is queued and inflated (main ' + main6Res + (mainErr6 ? ': ' + mainErr6 : '') + ', units ' + seenMany.length + ' inflated, ' + over6 + ' counted, queue held ' + held6 + ')',
+            all > 0 && all < 64 && share >= 1 && share < 8 && fair && main6Res === 'ok' && seenMany.length === 10 * share && seenMany.length <= all && over6 === 200 - 10 * share && started.indexOf(3) >= 0 && inQueue() === '0/0');
+        for (const u of many) ctx.lmMbRemoveUnit(u, 'removed');
 
         /* Actual passive spectator caller and actual shared scheduler. Diagnostic jobs
          * stay optional, while P1 and P2-P6 use the existing mandatory decoder path. */

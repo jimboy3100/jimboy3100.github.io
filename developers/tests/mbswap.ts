@@ -252,6 +252,39 @@ function env(o?: { focus?: number | null; mainAlive?: boolean; units?: number; s
     e.unit(2).terminate();
     check('focused unit dies, main alive: one event back to the main player', e.got.join() === '0<2' && !e.ctx.multiboxPlayerEnabled, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
 }
+
+/* #240 (owner 2026-12-14): the slots follow the profile count (15 profiles = P1-P15) up to 54; the live
+ * players stay limited by "Maximum Multibox players" (lmMbCapacity, clamped to the slot count); the registry
+ * holds 14 units in slots 2-15 and a slot is only a place (a profile alone reserves or opens nothing) */
+{
+    const e = env({ units: 0 });
+    const c = e.ctx as unknown as { profiles: unknown[]; defaultmapsettings?: Record<string, unknown>; lmMbSlotCount(): number; lmMbCapacity(): number; LM_MB_MAX_PLAYERS: number };
+    const run = (s: string): unknown => vm.runInContext(s, e.ctx);
+    run('for (var i = 0; i < 15; i++) profiles.push({}); var defaultmapsettings = window.defaultmapsettings = { multiboxAmount: 10, profileNumber: 15 };');
+    const slots15 = c.lmMbSlotCount(), cap10 = c.lmMbCapacity();
+    run('defaultmapsettings.multiboxAmount = 54;');
+    const cap15 = c.lmMbCapacity();
+    run('profiles.length = 3;');
+    const slots3 = c.lmMbSlotCount(), cap3 = c.lmMbCapacity();
+    run('profiles.length = 0; for (var i = 0; i < 60; i++) profiles.push({});');
+    const slotsMax = c.lmMbSlotCount();
+    run('profiles.length = 15;');
+    const before = run('lmMbPlayers.ordered.length') as number;
+    const got: number[] = [];
+    for (let n = 1; n <= 14; n++) {
+        const u = new e.ctx.Unit(n + 1);
+        const r = e.ctx.lmMbPlayers.reserve();
+        if (!r) break;
+        u.slotId = r.slotId; u.slotEpoch = r.slotEpoch;
+        e.ctx.lmMbPlayers.attach(u);
+        if (run('lmMbPlayers.slots[' + u.slotId + ']') === u) { got.push(u.slotId as number); e.ctx.spects.push(u); }
+    }
+    const inv = run('typeof lmMbPlayers.checkInvariants === "function" ? lmMbPlayers.checkInvariants() : null');
+    check('#240 slots follow the profile count (15 profiles: 15, 3: 3, 60: 54), live players limited by Maximum Multibox players (10 of 15, 54 > 15 profiles: 15, 3 profiles: 3); nothing reserved by profiles alone; 14 units in slots 2-15',
+        slots15 === 15 && cap10 === 10 && cap15 === 15 && slots3 === 3 && cap3 === 3 && slotsMax === c.LM_MB_MAX_PLAYERS && c.LM_MB_MAX_PLAYERS === 54 && before === 0 &&
+        got.join() === '2,3,4,5,6,7,8,9,10,11,12,13,14,15' && (inv === null || inv === 0),
+        JSON.stringify({ slots15, cap10, cap15, slots3, cap3, slotsMax, before, got, inv }));
+}
 /* main player dead: the focus goes to the next living unit, in one event */
 {
     const e = env({ focus: 1, mainAlive: false });
@@ -2881,7 +2914,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             ref.fill(0); savedP1.length = 0;
             rec.step(why, () => { fn(); s.step(1); });
             return {
-                slots: JSON.stringify(app.mbSlots), look: JSON.stringify(idxs()), ref: JSON.stringify(ref),
+                /* #240: the six live players' slots; with 8 profiles there are 8 slots, the 7th keeps the evicted P6 profile (no player) */
+                slots: JSON.stringify(app.mbSlots.slice(0, 6)), all: JSON.stringify(app.mbSlots), look: JSON.stringify(idxs()), ref: JSON.stringify(ref),
                 saved: JSON.stringify(savedP1), sel: app.selectedProfile, oldSel: app.selectedOldProfile, focus: R.activeSlot
             };
         };
@@ -2904,7 +2938,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('promotion table' + tag + ': P6, P1 no-op, 7th eviction, existing P3 (unchanged slots not refreshed), active P3 unchanged focus & right-click swap',
             rP6.slots === '[5,0,1,2,3,4]' && rP6.look === rP6.slots && rP6.ref === '[1,1,1,1,1,1]' && rP6.saved === '[0]' && rP6.sel === 5 && rP6.oldSel === 0 && rP6.focus === startFocus &&
             rNoop.slots === '[5,0,1,2,3,4]' && rNoop.ref === '[0,0,0,0,0,0]' && rNoop.saved === '[]' && rNoop.focus === startFocus &&
-            r7th.slots === '[6,5,0,1,2,3]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
+            r7th.slots === '[6,5,0,1,2,3]' && r7th.all === '[6,5,0,1,2,3,4]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
             rP3.slots === '[0,6,5,1,2,3]' && rP3.look === rP3.slots && rP3.ref === '[1,1,1,0,0,0]' && rP3.saved === '[6]' && rP3.focus === startFocus &&
             rActiveP3.slots === '[2,0,6,5,1,3]' && rActiveP3.look === rActiveP3.slots && rActiveP3.ref === '[1,1,1,1,1,0]' && rActiveP3.focus === 3 &&
             rNext.slots === '[3,2,0,6,5,1]' && rNext.ref === '[1,1,1,1,1,1]' && rNext.focus === 3 &&

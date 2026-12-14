@@ -1822,7 +1822,7 @@
             var slot = Number(sp.slotId) || (typeof lmMbSlotOf === 'function' ? lmMbSlotOf(sp) : 0);
             var source = Number(sp.number) || 0;
             var life = Number(sp._lmLife) || 0;
-            if (!Number.isInteger(slot) || slot < 2 || slot > 6 || !(source > 0) || !(life > 0))
+            if (!Number.isInteger(slot) || slot < 2 || slot > (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6) || !(source > 0) || !(life > 0))
                 return false;
             var slotEpoch = Number(sp.slotEpoch) || 0;
             var sockGen = Number(sp.connectionGeneration) || 0;
@@ -1865,7 +1865,7 @@
             if (!this._spawnEffects || !sp || sp.player !== true)
                 return;
             var slot = Number(sp.slotId) || (typeof lmMbSlotOf === 'function' ? lmMbSlotOf(sp) : 0);
-            if (Number.isInteger(slot) && slot >= 2 && slot <= 6) {
+            if (Number.isInteger(slot) && slot >= 2 && slot <= (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6)) {
                 this._spawnEffects.clearPending(slot, { source: Number(sp.number) || 0 });
             }
         },
@@ -2117,7 +2117,7 @@
             return [p.slot, p.source, p.slotEpoch, p.socketGeneration, p.life].join(':');
         }
         spawn(p, enabled, now = Date.now(), opts) {
-            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > 6)
+            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6))
                 return false;
             if (!Number.isFinite(p.source) || p.source < 0)
                 return false;
@@ -2181,7 +2181,7 @@
             return fx;
         }
         setPending(p, now = Date.now()) {
-            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > 6)
+            if (!p || !Number.isInteger(p.slot) || p.slot < 1 || p.slot > (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6))
                 return false;
             if (!Number.isFinite(p.source) || p.source < 0)
                 return false;

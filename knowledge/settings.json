@@ -591,12 +591,12 @@
       "default": true
     },
     "multiboxAmount": {
-      "label": "Maximum Multibox players (2-6; a limit, + adds them)",
+      "label": "Maximum Multibox players (2-54; a limit, + adds them)",
       "owner": "multibox",
       "default": 2,
       "range": [
         2,
-        6,
+        54,
         1
       ]
     },

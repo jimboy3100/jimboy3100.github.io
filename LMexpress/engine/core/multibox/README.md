@@ -49,7 +49,7 @@ spectator connections they share code with. Layer and state overview: [ARCHITECT
 
 ## Responsibilities
 
-- Slots: P1 is the main client (`window.legendmod`); P2-P6 are `Spect` units with `player === true`.
+- Slots: P1 is the main client (`window.legendmod`); P2-Pn (n: the profile count, #240) are `Spect` units with `player === true`.
 - The selected player and the routing of input to it.
 - One profile (skin, nickname) per player.
 - Full Map / in-game spectators (`Spect` with `player` false) as world sources, never as players.
@@ -135,7 +135,7 @@ centred on it. Design:
   `application.ensureMbSlots` is the one place that gives a slot a profile automatically; no slot plays
   another slot's profile. A fresh setup has P1 and P2 only; ordinary profile selection (`selectProfile`,
   `prevProfile`, `nextProfile` -> `application._lmPromoteProfile`) promotes the chosen profile to P1
-  and shifts previously held profiles P2-P6 in most-recent-selection order up to 6 regardless of active
+  and shifts previously held profiles P2-Pn in most-recent-selection order (one slot per profile, #240) regardless of active
   focus. P3-P6 get explicit assignments by the user's choice (`assignMbSlot`: the right-click P1-P6 menu)
   or when a player opens in them, never because the maximum changed. Add Player (`application.mbAddPlayer`,
   `_lmMbStart`) opens the lowest free slot
@@ -145,8 +145,17 @@ centred on it. Design:
 - One participation test, `application._lmMbSlotState(slot)` (P1 always; P2-P6 while
   `lmMbPlayers.get(slot)` passes `lmMbUnitValid`, a dead unit too): the profile badges, the glow and the
   right-click choices show controlled / playing / not playing (dimmed, dashed) from it.
-- At most `LM_MB_MAX_PLAYERS` (6) players; the setting `multiboxAmount` (default 2, range 2-6, read by
-  `lmMbCapacity`) limits Add Player and assigns nothing. A unit keeps its slot for its whole life, reconnects included;
+- #240 (owner 2026-12-14): as many slots as profiles (`lmMbSlotCount`: 15 profiles = P1-P15, at most
+  `LM_MB_MAX_PLAYERS`, 54); a slot is only a place, nothing opens, logs in or is allocated for it until a
+  player is started in it. The setting `multiboxAmount` (default 2, range 2-54, read by `lmMbCapacity`,
+  clamped to the slot count) limits Add Player and assigns nothing; a lower profile count or maximum closes
+  no live player (`ensureMbSlots` keeps a slot that still plays). P7 and on reuse the P2-P6 ring colours;
+  the P-number badges use the theme's menu main colour (`--lm-mc`). Team relay: the first five of P1-P6 in
+  the version 1 block every build reads, the rest in a version 2 block of their own packet (older builds
+  drop it whole). The units' compressed messages hold at most `LM_SPECT_INFLATE_ALL` places of the shared
+  inflate queue together, so the main connection keeps its own. Wire limits left as they are: Music FX's
+  slot mask (Agile command 17) carries P1-P6 only; Daily Challenges day 13 counts exactly six players.
+  A unit keeps its slot for its whole life, reconnects included;
   no slot is renumbered. `lmMbPlayers.attach` refuses a unit that is not `player === true`.
 - Each connection has its own coordinate transform (`spect/coords.js` "Coordinates" comment); a Full Map source
   contributes only from its first world update and not while stalled or dead (`lmSrcContributes`).

@@ -1790,7 +1790,7 @@
         }
         function mbPlayerNo() {
             var reg = window.lmMbPlayers;
-            if (reg && typeof reg.activeSlot === 'number' && reg.activeSlot >= 1 && reg.activeSlot <= 6)
+            if (reg && typeof reg.activeSlot === 'number' && reg.activeSlot >= 1 && reg.activeSlot <= (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6))
                 return reg.activeSlot;
             var n = window.multiboxPlayerEnabled, list = window.spects, k = 1;
             if (!n)
@@ -1809,7 +1809,8 @@
         }
         function mbPlayer(slot) {
             var r = mbRegistry();
-            if (!r || slot < 1 || slot > 6 || slot % 1)
+            /* #240: every slot there can be (LM_MB_MAX_PLAYERS; as many as profiles) */
+            if (!r || slot < 1 || slot > (typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6) || slot % 1)
                 return null;
             var p = r.get(slot);
             if (!p)

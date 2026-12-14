@@ -16,6 +16,8 @@
 
     function install(host: LmMobileMbHost): LmMobileMbApi {
         var T = host.T, mk = host.mk, tById = host.tById;
+        /* #240: every slot there can be (as many as profiles, at most LM_MB_MAX_PLAYERS); the selector's chips are made as needed */
+        var MB_MAX = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
         var mbRegistry = host.registry, mbPlayerNo = host.playerNo, mbPlayer = host.player;
         var mbSession = host.session, mbSameSession = host.sameSession;
         var mbSnapshot = host.snapshot, mbSnapshotValid = host.snapshotValid, mbEditorOpen = host.editorOpen;
@@ -25,7 +27,7 @@
         var bMbManage: HTMLButtonElement | null = null;
         var mbFace: HTMLSpanElement | null = null;
         var mbPanel: HTMLDivElement | null = null;
-        var mbChips: (HTMLButtonElement & { _mbSig?: string })[] = []; /* mbPanel's six chips, in order */
+        var mbChips: (HTMLButtonElement & { _mbSig?: string })[] = []; /* mbPanel's chips, in order (six, more for more players: mbAddChips) */
         var mbGesture: LmMbGesture | null = null;
         var mbChipTap: LmMbChipTap | null = null;
         var mbPanelSession: LmMbSession | null = null;
@@ -50,7 +52,7 @@
             var r = mbRegistry();
             if (r) {
                 var n = 0;
-                for (var s = 1; s <= 6; s++) if (mbPlayer(s)) n++;
+                for (var s = 1; s <= MB_MAX; s++) if (mbPlayer(s)) n++;
                 return n;
             }
             var lm = window.legendmod;
@@ -65,7 +67,7 @@
             return p && p.slotId >= 2 && mbPlayer(p.slotId) === p ? p.slotId : 0;
         }
         function mbConnectingSlot(): number {
-            for (let slot = 2; slot <= 6; slot++) {
+            for (let slot = 2; slot <= MB_MAX; slot++) {
                 const player = mbPlayer(slot);
                 if (player && mbStatus(player) === 'connecting') return slot;
             }
@@ -115,7 +117,7 @@
         /** @returns {LmMbSlotSnap[]} */
         function mbCaptureRoster(): LmMbSlotSnap[] {
             var out: LmMbSlotSnap[] = [];
-            for (var s = 1; s <= 6; s++) {
+            for (var s = 1; s <= MB_MAX; s++) {
                 var k = mbSnapshot(s);
                 if (k) out.push(k);
             }
@@ -191,7 +193,7 @@
         }
         /** @param {LmMbSlotSnap | null} k @param {LmMbSession | null} session */
         function mbSelect(k: LmMbSlotSnap | null, session: LmMbSession | null) {
-            if (!k || !(k.slot >= 1 && k.slot <= 6) || !mbCanInteract() || !mbSameSession(session) ||
+            if (!k || !(k.slot >= 1 && k.slot <= MB_MAX) || !mbCanInteract() || !mbSameSession(session) ||
                 !mbSnapshotValid(k) || mbStatus(k.p) === 'offline') return;
             var app = window.application;
             if (app && typeof app.mbSelectPlayer === 'function') app.mbSelectPlayer(k.slot);
@@ -415,7 +417,21 @@
             p.setAttribute('data-i18n-aria-label', 'misc.mobile.mbSelectTitle');
             document.body.appendChild(p);
             mbPanel = p;
-            for (var i = 0; i < 6; i++) {
+            p.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && mbOpen) {
+                    mbConsume(e);
+                    mbCancel();
+                    if (bMb && typeof bMb.focus === 'function') bMb.focus();
+                }
+            });
+            mbAddChips(6);
+        }
+        /* the panel's chips up to want (six at first; #240: one more per player beyond them, kept once made) */
+        /** @param {number} want */
+        function mbAddChips(want: number) {
+            var p = mbPanel;
+            if (!p) return;
+            for (var i = mbChips.length; i < want && i < MB_MAX; i++) {
                 var el: HTMLButtonElement & { _mbSig?: string } = mk('button');
                 el.type = 'button';
                 el.className = 'lm-mb-mobile-chip';
@@ -465,19 +481,13 @@
                 });
                 p.appendChild(el);
             }
-            p.addEventListener('keydown', function (e) {
-                if (e.key === 'Escape' && mbOpen) {
-                    mbConsume(e);
-                    mbCancel();
-                    if (bMb && typeof bMb.focus === 'function') bMb.focus();
-                }
-            });
         }
         function mbPaintChips() {
             if (!mbOpen || !mbPanel) return;
             var active = mbPlayerNo(), pending = mbPendingSlot();
-            for (var i = 0; i < 6; i++) {
-                var el = mbChips[i];
+            mbAddChips(mbChoices.length);
+            for (var i = 0; i < mbChips.length; i++) {
+                var el = mbChips[i]!;
                 var k = mbChoices[i];
                 if (!k) {
                     if (!el.hidden) { el.hidden = true; el._mbSig = ''; }
@@ -586,7 +596,8 @@
             var a = bMb.getBoundingClientRect();
             var v = mbViewport({ x: (a.left + a.right) / 2, y: (a.top + a.bottom) / 2 });
             if (!a || !(a.right > a.left) || !(a.bottom > a.top)) return false;
-            var n = mbChoices.length, maxCols = Math.min(3, n);
+            /* #240: more than six players get more columns (at most 6), so the rows stay few */
+            var n = mbChoices.length, maxCols = Math.min(n <= 6 ? 3 : n <= 16 ? 4 : 6, n);
             var H = window._lmMobileHost, c = H ? H.controls() : null;
             var obstacles = mbCollectObstacles(c, true);
             var chosen = null, chosenCols = maxCols;
@@ -608,7 +619,7 @@
             mbMakePanel();
             if (!mbPanel) return false;
             mbChoices.length = 0;
-            for (var s = 1; s <= 6; s++) {
+            for (var s = 1; s <= MB_MAX; s++) {
                 var k = mbSnapshot(s);
                 if (k) mbChoices.push(k);
             }
@@ -802,7 +813,7 @@
             }
             if (mbOpen) {
                 var liveN = 0;
-                for (var s = 1; s <= 6; s++) if (mbPlayer(s)) liveN++;
+                for (var s = 1; s <= MB_MAX; s++) if (mbPlayer(s)) liveN++;
                 if (!mbSameSession(mbPanelSession) || mbChoices.some(function (k) { return !mbSnapshotValid(k); }) || liveN !== mbChoices.length) {
                     mbCancel();
                 }

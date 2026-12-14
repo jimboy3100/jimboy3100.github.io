@@ -263,6 +263,11 @@ const SCENES: Record<string, SceneConfig> = {
     '3P+FM': { units: 2, fm: 15 },
     '4P+FM': { units: 3, fm: 15 },
     '5P+FM': { units: 4, fm: 15 },
+    /* #240 (as many players as profiles): 10 and 15 players, alone and with the Full Map (--scenes only) */
+    '10P': { units: 9, fm: 0 },
+    '15P': { units: 14, fm: 0 },
+    '10P+FM': { units: 9, fm: 15 },
+    '15P+FM': { units: 14, fm: 15 },
     /* the spectate cases of the handoff's matrix (section 15): B P1 playing + the in-game spectator,
      * H the main connection spectating (no own cell) + the in-game spectator, I spectating + the
      * 15 tiles (Full Map spectate, no playing unit) */
@@ -476,11 +481,12 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     const LM = { cells: [], removedCells: [], food: [], viruses: [], playerCells: [], playerCellsMulti: [], indexedCells: {}, time: 0, gameMode: ':ffa', integrity: true,
         serverType: 'agario', ws: 'wss://bench.invalid', ghostCells: [], leaderboard: [], play: !sc.spectating, _lmLastWorldUpdate: 0, camMinX: NaN, camMinY: NaN, camMaxX: NaN, camMaxY: NaN } as unknown as MbWorldWindow['legendmod'];
     const W = { legendmod: LM, spects: [], profiles: [], multiboxPlayerEnabled: null, LMEvents: { _has: () => false, emit() { } },
-        application: { mbSlots: [0, 1, 2, 3, 4, 5, 6], teamPlayers: [], customSkinsCache: {} },
+        /* #240: a slot and a profile per player (at least the seven of before) */
+        application: { mbSlots: Array.from({ length: Math.max(7, sc.units + 1) }, (_, i) => i), teamPlayers: [], customSkinsCache: {} },
         defaultmapsettings: { animation: 120, suckAnimation: true, showGhostCells: true, middleMultiViewWhenClose: true },
         defaultSettings: {} } as unknown as MbWorldWindow;
     W.window = W;
-    for (let k = 0; k <= 6; k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
+    for (let k = 0; k <= Math.max(6, sc.units); k++) W.profiles.push({ nick: k ? 'Unit' + k : 'Main', color: '#ffffff', skinURL: '' });
     const api = factory(W, SimDate, { now: () => clock.t - T0 }, quiet, phMark, phWrap);
     /* views: main, units round it, Full Map tiles (5 x 3, 10 % overlap) */
     const c0 = { x: 600, y: -400 }, views = [[c0.x - VIEW_W / 2, c0.y - VIEW_H / 2, c0.x + VIEW_W / 2, c0.y + VIEW_H / 2]];

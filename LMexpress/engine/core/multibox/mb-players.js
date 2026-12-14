@@ -14,19 +14,23 @@ var spects = window.spects;
  * unit is told apart from the next unit in the same slot. The source is the connection number
  * (spect.number: cell.spectator, composite cell ids, food and look keys), which the Full Map
  * tiles and the in-game spectator share; only players get slots.
- * reserve() holds the lowest free slot while its unit is made (addBox; at most six players,
- * reservations included, and none while another one is being made), attach() registers the
- * unit (never a second unit in a slot or under a source), release() frees the slot (a stale
+ * reserve() holds the lowest free slot while its unit is made (addBox; at most lmMbCapacity()
+ * players, reservations included, and none while another one is being made), attach() registers
+ * the unit (never a second unit in a slot or under a source), release() frees the slot (a stale
  * epoch frees nothing). ordered (the units in slot order) changes only there. tokenSlot: the
- * one slot whose unit logs in with the other provider's account (spect.js case 242). */
-var LM_MB_MAX_PLAYERS = 6;
+ * one slot whose unit logs in with the other provider's account (spect.js case 242).
+ * #240 (owner 2026-12-14): the slots follow the profile count (lmMbSlotCount: 15 profiles =
+ * P1..P15). LM_MB_MAX_PLAYERS is the most there can be, the most profiles (54); a slot is only a
+ * place: nothing opens, logs in or is allocated for it until a player is started in it. */
+var LM_MB_MAX_PLAYERS = 54;
 /* how long after the last player's death its menu may still be hidden by a unit spawning (spect.js) */
 var LM_MB_DEATH_MENU_MS = 30000;
 /** @type {LmMbPlayers} */
 var lmMbPlayers = window.lmMbPlayers && window.lmMbPlayers._lm === 1 ? window.lmMbPlayers : (window.lmMbPlayers = /** @type {LmMbPlayers} the lifecycle and selection members are added below (the function at the end of this file) */ /** @type {LmMbPlayersCore} */ (({
     _lm: 1,
-    slots: [null, null, null, null, null, null, null],
-    reserved: [0, 0, 0, 0, 0, 0, 0],
+    /* index = slot (0 and 1 unused), filled to LM_MB_MAX_PLAYERS: no hole, one shape */
+    slots: new Array(LM_MB_MAX_PLAYERS + 1).fill(null),
+    reserved: new Array(LM_MB_MAX_PLAYERS + 1).fill(0),
     bySource: new Map(),
     ordered: [],
     /* the slot of the player you control (1: P1), read-only: lmSetMbUnit is the one writer (of
@@ -512,12 +516,24 @@ function lmMbDeathMenuDue() {
     return true;
 }
 window.lmMbDeathMenuDue = lmMbDeathMenuDue;
-/** how many players Add Player may open (the main one included): Settings "Maximum Multibox players",
- * 2 to 6. It opens nothing by itself.
+/** #240 (owner 2026-12-14): how many player slots there are, P1 included: the profile count (the
+ * profiles list, else Settings "Profiles", 10 to 54), at most LM_MB_MAX_PLAYERS. The one reader of
+ * that number: the right-click P1..Pn menu, the slot badges, the allocation of profiles to slots and
+ * Add Player's limit. A slot is a place only: nothing opens for it.
+ * @returns {number} */
+function lmMbSlotCount() {
+    var n = typeof profiles !== 'undefined' && profiles && profiles.length ? profiles.length :
+        typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? Math.floor(+defaultmapsettings.profileNumber) || 0 : 0;
+    return n >= 2 ? Math.min(LM_MB_MAX_PLAYERS, n) : 2;
+}
+window.lmMbSlotCount = lmMbSlotCount;
+/** how many players Add Player may open (the main one included): Settings "Maximum Multibox players"
+ * (2 up to the slot count, lmMbSlotCount). It opens nothing by itself, and a lower value (or fewer
+ * profiles) closes no player already playing: Add Player only waits until fewer play.
  * @returns {number} */
 function lmMbCapacity() {
     var d = typeof defaultmapsettings !== 'undefined' && defaultmapsettings ? Math.floor(+defaultmapsettings.multiboxAmount) : 0;
-    return d >= 2 ? Math.min(LM_MB_MAX_PLAYERS, d) : 2;
+    return d >= 2 ? Math.min(lmMbSlotCount(), d) : 2;
 }
 window.lmMbCapacity = lmMbCapacity;
 /** The profile a player plays: application.mbSlots[slot - 1] (P1 index 0, P2 index 1 ...), else

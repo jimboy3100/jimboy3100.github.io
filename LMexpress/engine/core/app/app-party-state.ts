@@ -127,6 +127,7 @@
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;
+            this._lmTeamUnitsSent2 = false;
             this.parties = [];
             this._lmResetSentPartyData();
         },
