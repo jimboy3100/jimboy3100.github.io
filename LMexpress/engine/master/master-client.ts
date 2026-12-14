@@ -1079,9 +1079,17 @@
                 this.updatePartyToken();
             }
         },
-        onDisconnect() {
+        /* #253 ROOT-A03-03: returns its decision for the closed connection (LmMasterRecovery), which the
+         * main connection's onClose maps to its state (ws-lifecycle.js _lmConnCloseEnd) instead of
+         * comparing master's counters and timers before and after: 'reconnect' (a reconnect ran or is
+         * scheduled), 'gave-up' (it gave up in this call), 'ignored' (no reconnect). A later give-up
+         * (findServer's 3, the realm watchdog) still steps the state itself (_lmConnTo, from reconnect-wait). */
+        onDisconnect(): LmMasterRecovery {
             var wasIntentional = this.intentionalDisconnect;
             var pending = this.pendingConnection;
+            /* a give-up in this call (a synchronous findServer or party failure included), not an older one */
+            var gaveUpBefore = !!this._lmFindGaveUp;
+            var recovery = function (m: LmMaster): LmMasterRecovery { return m._lmFindGaveUp && !gaveUpBefore ? 'gave-up' : 'reconnect'; };
             this.connectionActive = false;
             this.intentionalDisconnect = false;
             this.pendingConnection = null;
@@ -1098,15 +1106,16 @@
                 } catch (connectError) {
                     this.connectionActive = false;
                     console.error("[Master] Failed to open replacement connection:", connectError);
+                    return 'ignored';
                 }
-                return;
+                return 'reconnect';
             }
             if (wasIntentional) {
                 console.log(
                     "[Master] Intended disconnect ignored:",
                     this.reconnectReason || "connection replacement"
                 );
-                return;
+                return 'ignored';
             }
             /*
              * Reason sent by the server (protobuf type 20) just before closing.
@@ -1148,14 +1157,14 @@
             }
             if (serverReason === 3 || serverReason === 5 || serverReason === 10) {
                 console.log("[Master] Not reconnecting: server disconnect reason " + serverReason);
-                return;
+                return 'ignored';
             }
             /* AP-18: the closed connection got opcode 128 (client version rejected): another
              * server would reject it the same way, so no automatic reconnect or server hop and
              * no "connection keeps dropping" message. Play / a server pick connects again. */
             if (dcCtx && dcCtx.clientOutdated === true) {
                 console.log("[Master] Not reconnecting: client version rejected by the server");
-                return;
+                return 'ignored';
             }
             /* AUTH-01 / AUTH-REALM11: reason 11 (not authorized by realm). With a token (refused, so
              * never sent again): refresh and one reconnect, refused again a quiet logout and one guest
@@ -1165,14 +1174,15 @@
                 window._lwReconnecting = false;
                 this._unexpectedFails = 0;
                 if (this._lmRealmTimer) { clearTimeout(this._lmRealmTimer); this._lmRealmTimer = null; }
-                if (this._lmRealmAuthStep === 1) return this._lmRealmGuest();
-                if (this.accessToken && !this._lmRealmAuthStep) return this._lmRealmRefresh();
+                if (this._lmRealmAuthStep === 1) { this._lmRealmGuest(); return recovery(this); }
+                /* the token refresh's wait (_lmRealmTimer) is the pending recovery */
+                if (this.accessToken && !this._lmRealmAuthStep) { this._lmRealmRefresh(); return 'reconnect'; }
                 if (window.legendmod) window.legendmod.accessTokenSent = false;
                 console.warn("[Master] Realm rejected the connection (reason 11), " + (this._lmRealmTries ? "stopping recovery" : "trying one recovery server"));
-                if (this._lmRealmTries) return this._lmRealmStop();
+                if (this._lmRealmTries) { this._lmRealmStop(); return 'gave-up'; }
                 this._lmRealmTries = 1;
                 this._lmRealmRecover();
-                return;
+                return recovery(this);
             }
             /* Reason 12 (bad request) for a logged-in player (owner report 2026-12-07: the toast "User
              * disconnected. Bad request" came while the menu stayed logged in, and the reconnect sent the same
@@ -1247,13 +1257,14 @@
                 if (typeof toastr !== "undefined") {
                     toastr.error('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("connDrops", "The connection keeps dropping. Press Play or change the server to try again.")));
                 }
-                return;
+                return 'gave-up';
             }
             var master = this;
             var reconnectGeneration = this.connectionGeneration;
-            var doReconnect = function () {
+            /* whether a reconnect started (master.reconnect: false on the website build or in Private) */
+            var doReconnect = function (): boolean {
                 /* The user changed region/server meanwhile: their connect wins. */
-                if (master.connectionGeneration !== reconnectGeneration) return;
+                if (master.connectionGeneration !== reconnectGeneration) return false;
                 /* The first two retries reopen the same arena (or the arena joined by token/link),
                  * so a network blip does not drop the player into a random arena of the region;
                  * if that arena is gone, later retries search for a new one. */
@@ -1261,22 +1272,22 @@
                 var onAgario = !lmNow || !lmNow.serverType || lmNow.serverType === "agario";
                 var sameServer = onAgario && Number(master._unexpectedFails) <= 2 &&
                     (!!master.serverIP || master._lmDirectGen === master.connectionGeneration);
-                master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect");
+                return master.reconnect(sameServer, sameServer ? "unexpected-disconnect-same-server" : "unexpected-disconnect") !== false;
             };
             var fails = Number(this._unexpectedFails) || 0;
             var reconnectDelay = offline ? NET_OFFLINE_RETRY_MS : fails <= 1 ? 0 : Math.min(30000, 1000 * Math.pow(2, fails - 2));
             if (reconnectDelay > 0) {
                 console.log("[Master] Reconnect attempt " + fails + (offline ? " (offline, not counted)" : "") + " in " + reconnectDelay + " ms");
-                /* the pending retry: 'online' (_lmNetworkBack) replaces it, onClose's state reads it
-                 * (LM._lmConnCloseEnd: reconnect-wait) */
+                /* the pending retry: 'online' (_lmNetworkBack) replaces it; onClose's state is
+                 * reconnect-wait (this call returns 'reconnect') */
                 if (this._lmDropTimer) clearTimeout(this._lmDropTimer);
                 var dropTimer = this._lmDropTimer = setTimeout(function () {
                     if (master._lmDropTimer === dropTimer) master._lmDropTimer = null;
                     doReconnect();
                 }, reconnectDelay);
-            } else {
-                doReconnect();
             }
+            /* a reconnect at once (a connect() inside it already moved the main state on) */
+            var started = reconnectDelay > 0 || doReconnect();
             /* Only the newest reconnect may clear the flag: an older timer used to clear
              * it while a later, longer-delayed reconnect was still pending. */
             if (this._lwReconnectingTimer) clearTimeout(this._lwReconnectingTimer);
@@ -1284,6 +1295,7 @@
                 master._lwReconnectingTimer = null;
                 window._lwReconnecting = false;
             }, 3000 + reconnectDelay);
+            return started ? recovery(this) : (this._lmFindGaveUp && !gaveUpBefore ? 'gave-up' : 'ignored');
         },
         recaptchaRequested() {
             window.agarCaptcha.requestCaptcha(true);

@@ -580,13 +580,17 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
         _lmRealmTimer: unknown;
         _lmFindGaveUp: boolean;
         mode: string;
-        onDisconnect(): void;
+        onDisconnect(): string | undefined;
     } = {
         connectionGeneration: 1, _unexpectedFails: 0, _lmRealmTimer: null, _lmFindGaveUp: false, mode: 'recovery',
+        /* #253 ROOT-A03-03: master's decision is its return; its counters are its own business */
         onDisconnect() {
-            if (this.mode === 'recovery') this._unexpectedFails++;
-            else if (this.mode === 'give-up') this._lmFindGaveUp = true;
-            else if (this.mode === 'reconnect') L.connect(AG);
+            if (this.mode === 'recovery') return 'reconnect';
+            if (this.mode === 'give-up') return 'gave-up';
+            if (this.mode === 'reconnect') { L.connect(AG); return 'reconnect'; }
+            /* master's own bookkeeping without a reconnect: no recovery for the main state */
+            if (this.mode === 'counters') { this._unexpectedFails++; this.connectionGeneration++; this._lmFindGaveUp = true; return 'ignored'; }
+            return undefined;
         }
     };
     w.win.master = m;
@@ -602,7 +606,16 @@ const EL = 'wss://ffa.legendmod.ml:8080', AG = 'wss://live-arena-abcde.agar.io:4
     m.mode = 'reconnect'; m._lmFindGaveUp = false;
     const a3 = open(AG); seq.length = 0; drop(a3);
     check('state: a connect master makes inside onClose wins (closing > connecting, onClose ends without a step)', seq.join() === 'closing,connecting' && L._lmConnState === 'connecting', seq.join());
-    m.mode = 'none'; w.win.master = undefined;
+    /* #253 ROOT-A03-03: the state follows master's returned decision, not its private fields: changed
+     * counters with 'ignored' are idle (was reconnect-wait), a wrapped onDisconnect returning nothing is idle */
+    m.mode = 'counters'; m._lmFindGaveUp = false;
+    const a4 = open(AG); seq.length = 0; drop(a4);
+    const byCounters = L._lmConnState;
+    m.mode = 'none';
+    const a5 = open(AG); seq.length = 0; drop(a5);
+    check('#253 ROOT-A03-03: master\'s counters changing with an \'ignored\' decision is closing > idle; no decision is idle (' + byCounters + ' / ' + L._lmConnState + ')',
+        byCounters === 'idle' && L._lmConnState === 'idle' && seq.join() === 'closing,idle', seq.join());
+    w.win.master = undefined;
     seq.length = 0; L.connect('wss://imsolo.pro.replay:2000'); practiceStart(); practiceEnd(); L.connect('wss://imsolo.pro.replay:2000'); disconnect();
     check('state: a replay, Practice over it, a disconnect over it', seq.join() === 'connecting,replay,practice,idle,connecting,replay,idle', seq.join());
     check('state: no illegal transition in any of these flows', !counts['illegalConnTransitions'], JSON.stringify(counts));
@@ -750,7 +763,8 @@ pending.push((async () => {
         serverIP: string;
         _lastConnectAt: number;
         _lmFindGaveUp?: boolean;
-        onDisconnect(): void;
+        intentionalDisconnect?: boolean;
+        onDisconnect(): unknown;
         onConnect(): void;
         setNick(): void;
     }
@@ -760,7 +774,19 @@ pending.push((async () => {
         { error() { }, warning() { } }, () => '', (_k: string, d: string) => d, (s: unknown) => String(s == null ? '' : s), () => ({ val: () => 'me' }), (s: string) => s.length
     );
     master.reconnect = () => { reconnects++; master._lastConnectAt = now; }; master.login = () => { }; master.connectionGeneration = 1; master.serverIP = 'x'; master._lastConnectAt = now;
-    for (let i = 0; i < 9; i++) { master.onDisconnect(); timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } }
+    const decided: unknown[] = [];
+    for (let i = 0; i < 9; i++) { decided.push(master.onDisconnect()); timers.sort((a, b) => a.at - b.at); while (timers.length) { const t = timers.shift()!; now = t.at; t.f(); } }
+    /* #253 ROOT-A03-03: master returns its decision (onClose maps it to the state; it compared master's
+     * counters and timers before and after): the retry at once and the 7 delayed ones are 'reconnect',
+     * the 9th drop gives up; an intended close and a fatal server reason (5) reconnect nothing */
+    check('#253 ROOT-A03-03: master.onDisconnect returns its decision: 8 x reconnect, then gave-up (' + decided.join() + ')',
+        decided.slice(0, 8).every((d) => d === 'reconnect') && decided[8] === 'gave-up');
+    master.intentionalDisconnect = true;
+    const intended = master.onDisconnect();
+    (win as Record<string, unknown>)['_lmLastDisconnect'] = { reason: 5, time: now };
+    const banned = master.onDisconnect();
+    (win as Record<string, unknown>)['_lmLastDisconnect'] = null;
+    check('#253 ROOT-A03-03: an intended close and server reason 5 are ignored (' + intended + ' / ' + banned + ')', intended === 'ignored' && banned === 'ignored');
     const lmPlayBlockReason = (new Function('window', pbr + '\nreturn lmPlayBlockReason;') as (w2: unknown) => (l: unknown, a: number, m: unknown) => string)(win);
     const LM = { socket: { readyState: 3 }, ws: 'wss://live-arena-x.agar.io', serverType: 'agario' };
     check('after the give-up the play buttons are enabled', lmPlayBlockReason(LM, 0, master) === '', lmPlayBlockReason(LM, 0, master));
@@ -1008,7 +1034,7 @@ pending.push((async () => {
         _lmDirectGen?: number;
         _lmDirectWs?: string;
         makeMasterRequest: (key: string, msg: string, okCb: HarnessXhr['okCb'], errCb: HarnessXhr['errCb']) => void;
-        onDisconnect(info?: Record<string, unknown>): void;
+        onDisconnect(info?: Record<string, unknown>): unknown;
         onConnect(): void;
         spectate(): void;
         setRegion(r: string, b?: boolean): void;
@@ -1557,10 +1583,16 @@ pending.push((async () => {
      * reconnect-wait at the end of onClose, so 'online' finds it (it was idle: nothing to reconnect) */
     {
         const w = world({ loggedIn: false });
-        const fake = { connectionGeneration: 1, _unexpectedFails: 0, _lmRealmTimer: null, _lmFindGaveUp: false, _lmDropTimer: null as number | null, onDisconnect(this: { _lmDropTimer: number | null }) { this._lmDropTimer = 99; } };
+        /* the real decision of master's offline drop (the harness of 6b: no failure counted, a delayed retry) */
+        const hm = createMasterHarness();
+        hm.m.region = 'EU-London'; hm.m.gameMode = ':ffa'; hm.m.serverIP = 'arena-1.agar.io:443'; hm.m._lastConnectAt = hm.now();
+        hm.s['navigator'] = { onLine: false };
+        const offlineDecision = hm.m.onDisconnect();
+        const fake = { onDisconnect() { return offlineDecision; } };
         w.win.master = fake;
         w.LM.connect(AG); w.LM.integrity = true; const s = w.LM.socket!; s.readyState = 1; s.readyState = 3; s.onclose!({ code: 1006 });
-        check('network: master\'s offline retry (no failure counted) leaves the main connection in reconnect-wait', w.LM._lmConnState === 'reconnect-wait', w.LM._lmConnState);
+        check('network: master\'s offline retry (no failure counted) returns \'reconnect\' and leaves the main connection in reconnect-wait (' + offlineDecision + ')',
+            offlineDecision === 'reconnect' && w.LM._lmConnState === 'reconnect-wait', w.LM._lmConnState);
     }
 
     /* 6d. AUTH-REALM11 through the page's real logout: agar-auth.js wraps window.logout (account reset,

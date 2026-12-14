@@ -447,6 +447,11 @@ type LmRegionCopy = 'launch' | 'app' | 'list' | 'master';
 interface LmRegionHolder { region: string; }
 /* window.region as its one writer (setRegionCopies, 'launch') sees it: on Window it is readonly */
 interface LmRegionLaunch { region: string | null | undefined; }
+/* #253 ROOT-A03-03: what master.onDisconnect (master-client.js) decided for the closed main connection,
+ * read by ws-lifecycle.js onClose's _lmConnCloseEnd: 'reconnect' (a retry runs now or is scheduled: reconnect-wait while
+ * still closing), 'gave-up' (it gave up in this call), 'ignored' (no reconnect: intended, reason 3/5/10,
+ * client outdated, nothing to reconnect) */
+type LmMasterRecovery = 'ignored' | 'reconnect' | 'gave-up';
 interface LmMaster {
     ws: string | null;
     serverIP: string | null;
@@ -559,7 +564,8 @@ interface LmMaster {
     _lmRealmGuest(): void;
     _lmRefusedLogout(): void;
     onConnect(): void;
-    onDisconnect(info?: LmMasterDisconnectContext | null): void;
+    /* #253 ROOT-A03-03: its decision for the closed connection (ws-lifecycle.js onClose maps it to the state) */
+    onDisconnect(info?: LmMasterDisconnectContext | null): LmMasterRecovery;
     recaptchaRequested(): void;
     sendRecaptchaResponse(token: string): void;
     notifyToken(token: string): void;

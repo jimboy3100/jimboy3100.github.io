@@ -258,7 +258,8 @@ interface LmConnection {
     /* its writer (lmStateTable of lib-guard.js), made at the first step */
     _lmConnStep?: LmStateTable<LmConnState, LmConnection, LmConnWhy>;
     _lmConnCloseStart(): void;
-    _lmConnCloseEnd(): void;
+    /* the end of onClose: master's decision (master.onDisconnect's result) when it was told */
+    _lmConnCloseEnd(master?: LmMasterRecovery | null): void;
     /* reopens the private server whose retries wait or gave up ('online', Play after the give-up); whether it connected */
     _lmReopenLost(): boolean;
     _lmConnRx(): void;
@@ -273,7 +274,6 @@ interface LmConnection {
     _lmConnLog?: LmConnState[];
     /* illegal steps warned once ('from > to') */
     _lmConnWarned?: Record<string, boolean>;
-    _lmConnMs?: LmConnMasterSnap | null;
     /* a server joined: the replay left, a new recording slot */
     replayfunctions(): void;
     closeConnection(): void;

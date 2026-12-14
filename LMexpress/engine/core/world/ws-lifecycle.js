@@ -301,9 +301,11 @@
                 }
                 catch (e) { }
             }
-            /* Master reconnect — only for official agar.io, NOT private servers */
+            /* Master reconnect — only for official agar.io, NOT private servers. Its decision (#253
+             * ROOT-A03-03) sets the state at the end of onClose (_lmConnCloseEnd) */
+            var _lmMasterRecovery = null;
             if (this.integrity && window.master && window.master.onDisconnect && !_isPrivateServer && !_lmRoomWs && !_lmSuperseded) {
-                window.master.onDisconnect({
+                _lmMasterRecovery = window.master.onDisconnect({
                     ws: lastWs,
                     connectSeq: closeSeq,
                     socket: (t && (t.currentTarget || t.target)) || this.socket || null,
@@ -385,7 +387,7 @@
                     this._lmConnTo('gave-up', 'retries over');
                 }
             }
-            this._lmConnCloseEnd();
+            this._lmConnCloseEnd(_lmMasterRecovery);
             if (window._lmHooks)
                 window._lmHooks.emit('connectionCloseEnd', { conn: this });
         },
@@ -404,12 +406,12 @@
          * open            open after 10 s, delt.io 8 s; no data 15 s)
          * closing         retry timer (onClose, private-server backoff)   reconnect-wait
          * closing         master recovery (end of onClose: onDisconnect   reconnect-wait
-         *                 bumped connectionGeneration / _unexpectedFails or armed _lmRealmTimer
-         *                 or a retry _lmDropTimer)
+         *                 returned 'reconnect': a retry runs or is scheduled)
          * closing         retries over (onClose, 2-minute cap or          gave-up
          *                 attempts used up)
-         * closing /       master gave up (master._lmFindGaveUp set:       gave-up
-         * reconnect-wait  8 drops, realm 11 twice, findServer 3x, 45 s realm watchdog, party rejoin)
+         * closing /       master gave up (onDisconnect returned 'gave-up' gave-up
+         * reconnect-wait  in onClose: 8 drops, realm 11 twice; later from reconnect-wait:
+         *                 findServer 3x, 45 s realm watchdog, party rejoin)
          * closing         client outdated (end of onClose: opcode 128     outdated
          *                 on this connection, _lmClientOutdated === _connectSeq)
          * closing         no reconnect (end of onClose: replay, private   idle
@@ -492,22 +494,20 @@
             }));
             return step.to(this, next, why, onlyFrom);
         },
-        /* onClose begins: master's recovery counters before master.onDisconnect runs */
+        /* onClose begins */
         _lmConnCloseStart() {
-            var m = window.master;
-            this._lmConnMs = m ? { g: m.connectionGeneration, f: m._unexpectedFails, rt: m._lmRealmTimer, gu: !!m._lmFindGaveUp, dt: m._lmDropTimer } : null;
             this._lmConnTo('closing', 'socket close');
         },
-        /* onClose ends: still closing when no private retry, give-up or new connect() decided */
-        _lmConnCloseEnd() {
+        /* onClose ends: still closing when no private retry, give-up or new connect() decided. master:
+         * master.onDisconnect's own decision when it was told (#253 ROOT-A03-03: master's counters and
+         * timers are its own; a wrapped onDisconnect that returns nothing is no reconnect) */
+        _lmConnCloseEnd(master) {
             if (this._lmConnState !== 'closing')
                 return;
-            var m = window.master, s = this._lmConnMs;
-            if (m && s && m._lmFindGaveUp && !s.gu)
+            if (master === 'gave-up')
                 this._lmConnTo('gave-up', 'master gave up');
-            /* a new delayed retry (_lmDropTimer): also the offline one, which counts no failure */
-            else if (m && s && (m.connectionGeneration !== s.g || m._unexpectedFails !== s.f || (m._lmRealmTimer && m._lmRealmTimer !== s.rt) ||
-                (m._lmDropTimer && m._lmDropTimer !== s.dt)))
+            /* a reconnect at once still finding its server, or a delayed retry (also the offline one) */
+            else if (master === 'reconnect')
                 this._lmConnTo('reconnect-wait', 'master recovery');
             else if (this._lmClientOutdated !== undefined && this._lmClientOutdated === (this._connectSeq || 0))
                 this._lmConnTo('outdated', 'client outdated');
