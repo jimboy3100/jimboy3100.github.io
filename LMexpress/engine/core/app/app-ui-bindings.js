@@ -429,27 +429,40 @@
                     };
                     button(L('game2.pacc.auto'), v.policy === 'auto', function () { choose(null, L('game2.pacc.auto')); });
                     button(L('game2.pacc.guest'), v.policy === 'guest', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
-                    var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId;
                     var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
-                    accs.forEach(function (a) {
-                        var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
-                        var st = user ? L('game2.mbAcc.inUse', [user]) : typeof lmMbAccValid === 'function' && lmMbAccValid(a, Date.now()) ? L('game2.mbAcc.free') : L('game2.mbAcc.expired');
-                        var text = (a.provider === 'google' ? 'G ' : 'F ') + nameOf(a, a.provider) + ' · ' + st;
-                        button(text, a.id === (given || mineId), function () { choose({ k: 'acc', id: a.id }, nameOf(a, a.provider)); });
-                    });
-                    /* an account given that the bank no longer has: shown as removed until another choice */
-                    if (mineId && !accs.some(function (a) { return a.id === mineId; }))
-                        line(L('game2.pacc.st.missing'));
-                    if (typeof lmMbAccAdd === 'function') {
-                        var add = function (prov, want) { closeAccMenu(); lmMbAccAdd(prov, want); };
-                        /* signs in again the account the profile names (#240 review PACC-R05: another account's
-                         * answer is said as such and the profile keeps its own) */
-                        if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing' || (v.state === 'held' && v.held !== 'inUse')) && v.wantProvider) {
-                            var rp = v.wantProvider, rid = v.wantId;
-                            button(L('game2.pacc.reauth'), false, function () { add(rp, rid); });
+                    /* #240 owner 7686664473, review 7707592464: the menu offers the game's own login options. The saved
+                     * accounts (Google / Facebook) sign in on Agar.io only (lmMbPaccLogin); on Expanding Land P1 signs in
+                     * with Google or Discord in the main menu: there the menu offers Automatic and Guest, says so, and a
+                     * profile given an Agar.io account keeps it (no binding changed or read across games) until the user
+                     * chooses. The account list and its add buttons stay on Agar.io and in Settings > MultiBox. */
+                    var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;
+                    if (gameLm && (gameLm.isLegendWorld === true || gameLm.serverType === 'expandingland')) {
+                        line(L('game2.pacc.elGame'));
+                        if (mineId)
+                            line(L('game2.pacc.elChoose'), true);
+                    }
+                    else {
+                        var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId;
+                        accs.forEach(function (a) {
+                            var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
+                            var st = user ? L('game2.mbAcc.inUse', [user]) : typeof lmMbAccValid === 'function' && lmMbAccValid(a, Date.now()) ? L('game2.mbAcc.free') : L('game2.mbAcc.expired');
+                            var text = (a.provider === 'google' ? 'G ' : 'F ') + nameOf(a, a.provider) + ' · ' + st;
+                            button(text, a.id === (given || mineId), function () { choose({ k: 'acc', id: a.id }, nameOf(a, a.provider)); });
+                        });
+                        /* an account given that the bank no longer has: shown as removed until another choice */
+                        if (mineId && !accs.some(function (a) { return a.id === mineId; }))
+                            line(L('game2.pacc.st.missing'));
+                        if (typeof lmMbAccAdd === 'function') {
+                            var add = function (prov, want) { closeAccMenu(); lmMbAccAdd(prov, want); };
+                            /* signs in again the account the profile names (#240 review PACC-R05: another account's
+                             * answer is said as such and the profile keeps its own) */
+                            if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing' || (v.state === 'held' && v.held !== 'inUse')) && v.wantProvider) {
+                                var rp = v.wantProvider, rid = v.wantId;
+                                button(L('game2.pacc.reauth'), false, function () { add(rp, rid); });
+                            }
+                            button(L('game2.mbAcc.addGoogle'), false, function () { add('google'); });
+                            button(L('game2.mbAcc.addFacebook'), false, function () { add('facebook'); });
                         }
-                        button(L('game2.mbAcc.addGoogle'), false, function () { add('google'); });
-                        button(L('game2.mbAcc.addFacebook'), false, function () { add('facebook'); });
                     }
                     var prof = window.LM && window.LM.profile;
                     if (prof && typeof prof.inspect === 'function') {

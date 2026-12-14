@@ -95,6 +95,9 @@ interface LmApplication {
     /* ---- the player profiles ---- */
     profiling(): void;
     _lmSkinCollectionsToProfiles(): void;
+    /* #240 review PACC-R08 / R12: the last load left the old skin collections for the next one (the profiles'
+     * Multibox bindings could not be read) */
+    _lmSkinColWait?: boolean;
     _lmReadProfileList(key: string): { raw: string | null; list: LmPlayerProfile[] };
     _lmProfileStorageFailed(): void;
     _lmProfileWriteBlocked?: boolean;

@@ -833,7 +833,8 @@ window.lmMbAccAddOpen = lmMbAccAddOpen;
  * 'lmMbProfileAcc' (no settings export or import, cloud sync, Workshop or debug info lists it, as
  * lmMbAccounts). The key of a profile is its place in the whole list, the visible profiles then the
  * hidden ones of a lower profile count (application._lmFitProfiles keeps that order: a resize moves no
- * binding). A list that another one replaces (application._lmImportProfilesLive) keeps no binding of an
+ * binding; this device's own rewrite of the list leaves the bound profiles: lmMbPaccLocalStep). A list that
+ * another one replaces (application._lmImportProfilesLive) keeps no binding of an
  * import or a cloud pull (lmMbPaccRemap: a same-looking profile is no proof); the others are left
  * unassigned (Automatic). An account given that cannot be used holds its player unspawned until the
  * user chooses (lmMbPaccHold), never a guest in its place. P1 keeps its own main
@@ -857,8 +858,10 @@ var _lmMbPaccRO = false;
  * none too (all Automatic) until a write replaces it. Nothing unreadable or newer is erased: the first write
  * is the user's own next choice. The replacements of a whole list (an import, a cloud pull) drop the stored
  * bindings in their own storage transaction before the list is stored (lmMbPaccForeignText), so a new tab or
- * a browser restart never finds the old bindings with the new list; this mark is the rest: this device's own
- * rewrite (skin collections) the storage half refused. */
+ * a browser restart never finds the old bindings with the new list; this mark is the rest: a remap whose own
+ * write the storage refused. This device's own rewrite (the skin collections) no longer remaps: it keeps each
+ * binding with its profile in its own transaction (lmMbPaccLocalStep, #240 review 7707592464), and empties a
+ * record this tab detached from there. */
 var _lmMbPaccDetached = false;
 /** @type {string | null} the stored text this tab detached from (null: none known) */
 var _lmMbPaccDetachedText: string | null = null;
@@ -1079,6 +1082,53 @@ function lmMbPaccForeignText(beforeLen: number, afterLen: number, hiddenSame: bo
     return next === text ? {} : { key: LM_MB_PACC_KEY, prev: text, next: next };
 }
 window.lmMbPaccForeignText = lmMbPaccForeignText;
+/** @param {number} total the places of the whole profile list now (the visible profiles, then the hidden ones)
+ * @returns {LmMbPaccLocal | null} null: the stored bindings cannot be read (refused) or are a newer version: the
+ * rewrite waits (the old profiles stay; it is tried again at the next load) */
+/* #240 review 7707592464 PACC-R08 residual and PACC-R12: this device's own rewrite of its profile list (the old
+ * skin collections moved into unused profiles: application._lmSkinCollectionsToProfiles, at every load and at
+ * the import of an older export) keeps every binding with its profile, in the rewrite's own storage transaction
+ * (_lmCommitProfilePartition), so no later read, reload or new tab finds a binding on another profile:
+ *   bound: the places that name an account or Guest; the rewrite leaves those profiles as they are (the hidden
+ *     profiles keep their places too: new ones come after them);
+ *   step(added): the write of the stored bindings the rewrite commits with the profile lists (null: none), when
+ *     it adds hidden profiles at places a binding names past the list (that binding goes: it named no profile),
+ *     or when the record is one this tab detached from (it names an older list: emptied);
+ *   done(): after the commit, the bindings are read again (badges, an open account menu). */
+function lmMbPaccLocalStep(total: number): LmMbPaccLocal | null {
+    var text: string | null;
+    try { text = localStorage.getItem(LM_MB_PACC_KEY); } catch (e) { return null; }
+    var o = lmMbPaccParse(text);
+    if (o && o['v'] !== 1) return null;
+    var stale = text !== null && (_lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text));
+    var b = o && !stale ? o['b'] : null, kept: Record<string, LmMbProfAcc> = {}, bound: number[] = [];
+    if (b && typeof b === 'object' && !Array.isArray(b)) {
+        var rec = b as Record<string, unknown>;
+        Object.keys(rec).forEach(function (k) {
+            var v = lmMbPaccClean(rec[k]);
+            if (v && /^\d{1,3}$/.test(k) && +k < LM_MB_PACC_MAX) { kept[String(+k)] = v; bound.push(+k); }
+        });
+    }
+    bound.sort(function (x, y) { return x - y; });
+    var prev = text;
+    return {
+        bound: bound,
+        step: function (added: number): LmProfileWrite | null {
+            if (prev === null) return null;
+            var cut = false, out: Record<string, LmMbProfAcc> = {};
+            Object.keys(kept).forEach(function (k) {
+                if (added > 0 && +k >= total && +k < total + added) cut = true;
+                else out[k] = kept[k]!;
+            });
+            return stale || cut ? { key: LM_MB_PACC_KEY, raw: prev, text: JSON.stringify({ v: 1, b: out }) } : null;
+        },
+        done: function () {
+            lmMbPaccAll(true);
+            lmMbPaccRefresh(true);
+        }
+    };
+}
+window.lmMbPaccLocalStep = lmMbPaccLocalStep;
 /** @param {Spect} unit @returns {number} the profile place unit plays (-1: none, or P1 / not a Multibox player) */
 function lmMbPaccIdxOf(unit: Spect): number {
     if (!unit || unit.player !== true || !unit.slotId || unit.slotId < 2 || typeof lmMbProfileIdx !== 'function') return -1;

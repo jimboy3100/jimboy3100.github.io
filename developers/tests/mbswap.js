@@ -8580,6 +8580,34 @@ const p1Lobby = (c) => {
         const d6r = scene([acc('a', 1)], null, Object.assign({}, p1), d6.sess, d6.store);
         const d6None = d6r.fn('lmMbPaccGet')(0) === null && d6r.fn('lmMbPaccGet')(12) === null;
         check('#240 review 7701312596 PACC-R11: a detached tab and a detached reload never write over a newer record (also with an earlier page\'s mark); a record another tab changed is read and kept under this tab\'s choice (in the tab and after a reload); the unchanged stale record still reads as none', okDetachedNewer && okReloadNewer && okLegacyNewer && okOtherTab && okOtherReload && d6None, JSON.stringify({ okDetachedNewer, d1Set, okReloadNewer, d2Set, okLegacyNewer, d3Set, okOtherTab, d4Read, d4Store: d4.store['lmMbProfileAcc'], okOtherReload, d6None }));
+        const localOf = (sc) => { const f = sc.fn('lmMbPaccLocalStep'); return typeof f === 'function' ? f : () => null; };
+        const l1 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        const st1 = localOf(l1)(10);
+        const w0 = st1 ? st1.step(0) : 'x', w2 = st1 ? st1.step(2) : null, w3 = st1 ? st1.step(3) : null;
+        const okBound = !!st1 && JSON.stringify(st1.bound) === '[0,1,12]' && w0 === null && w2 === null && !!w3 && w3.key === 'lmMbProfileAcc' && w3.raw === JSON.stringify(b8) &&
+            w3.text === JSON.stringify({ v: 1, b: { '0': { k: 'acc', id: 'g:a' }, '1': { k: 'guest' } } }) && l1.store['lmMbProfileAcc'] === JSON.stringify(b8);
+        if (w3) {
+            l1.store['lmMbProfileAcc'] = w3.text;
+            st1.done();
+        }
+        const gl1 = l1.fn('lmMbPaccGet');
+        const re = scene([acc('a', 1)], null, Object.assign({}, p1), {}, l1.store);
+        const okAfter = JSON.stringify(gl1(1)) === '{"k":"guest"}' && gl1(12) === null && JSON.stringify(re.fn('lmMbPaccGet')(0)) === '{"k":"acc","id":"g:a"}' && re.fn('lmMbPaccGet')(12) === null;
+        const l2 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        l2.flags.get = true;
+        const refusedL = localOf(l2)(10);
+        const newerL = localOf(scene([acc('a', 1)], { v: 2, b: {} }, Object.assign({}, p1)))(10);
+        const noneL = localOf(scene([acc('a', 1)], null, Object.assign({}, p1)))(10);
+        /* detached by a refused remap before: the record is emptied in the rewrite's own write, a new tab reads none */
+        const l3 = detach();
+        const st3 = localOf(l3)(10), w30 = st3 ? st3.step(0) : null;
+        if (w30) {
+            l3.store['lmMbProfileAcc'] = w30.text;
+            st3.done();
+        }
+        const tab3 = scene([acc('a', 1)], null, Object.assign({}, p1), {}, l3.store);
+        const okDetached = !!st3 && st3.bound.length === 0 && !!w30 && w30.text === JSON.stringify({ v: 1, b: {} }) && tab3.fn('lmMbPaccGet')(0) === null && tab3.fn('lmMbPaccGet')(12) === null;
+        check('#240 review 7707592464 PACC-R08 residual / PACC-R12: this device\'s own rewrite gets the bound places and the one write it commits with the profile lists (a binding a new hidden place takes goes, a detached record is emptied), nothing written by itself; refused or newer: the rewrite waits; after the commit a fresh read and a new tab find each binding on its own place', okBound && okAfter && refusedL === null && newerL === null && !!noneL && noneL.bound.length === 0 && noneL.step(3) === null && okDetached, JSON.stringify({ okBound, st1: st1 && st1.bound, w0, w2, w3, okAfter, refusedL, newerL, okDetached, w30 }));
     }
     /* #240 review PACC-R09: a confirmed login whose account was removed from this device's list is a connection,
      * not a verified account (anon, never green); a P1 Guest choice shows Guest while P1 keeps its main login */
@@ -8599,6 +8627,12 @@ const p1Lobby = (c) => {
         check('#240 review PACC-R09: a unit signed in with an account then removed from the list: signed in but anon (no account named, never green); a P1 Guest choice letters Guest, not the main login\'s provider', okAnon && okTone, JSON.stringify({ known: { state: known.state, anon: known.anon }, gone10: { state: gone10.state, anon: gone10.anon, acc: gone10.acc }, okTone }));
         /* PACC-R10: the account menu's confirmation checks the unit and its connection, not only the slot number */
         check('#240 review PACC-R10: the account menu saves a choice only for the same unit on the same connection it was opened for (a replaced unit or a reconnect in that slot: stale)', /now\.unit !== v\.unit \|\| \(!!v\.unit && v\.unit\.connectionGeneration !== vGen\)/.test(uiSrc) && /var vGen = v\.unit \? v\.unit\.connectionGeneration : -1;/.test(uiSrc));
+        /* #240 owner 7686664473 (review 7707592464 outstanding): the account menu offers the game's own options: on
+         * Expanding Land Automatic and Guest, said, and a profile given an Agar.io account is asked to choose (its
+         * binding untouched); the saved Agar.io accounts and their add / sign-in-again buttons only off Expanding Land */
+        const elM = /if \(gameLm && \(gameLm\.isLegendWorld === true \|\| gameLm\.serverType === 'expandingland'\)\) \{\s*line\(L\('game2\.pacc\.elGame'\)\);\s*if \(mineId\)\s*line\(L\('game2\.pacc\.elChoose'\), true\);\s*\}\s*else \{([\s\S]*?)\n {20}\}\n/.exec(uiSrc);
+        const autoGuest = uiSrc.indexOf("button(L('game2.pacc.auto')") >= 0 && uiSrc.indexOf("button(L('game2.pacc.auto')") < (elM ? elM.index : -1);
+        check('#240 owner 7686664473: the profile account menu shows the game\'s own login options (Expanding Land: Automatic and Guest, said; an Agar.io account given asks for a choice, unchanged; the saved Agar.io accounts and their add buttons only on Agar.io)', !!elM && autoGuest && /lmMbAccList\(\)/.test(elM[1] || '') && /game2\.mbAcc\.addGoogle/.test(elM[1] || '') && /game2\.pacc\.reauth/.test(elM[1] || ''));
     }
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
