@@ -19576,6 +19576,62 @@ pending.push((async () => {
         check('#186 R09: gameStats emits even when secondary spawn cancels EL stats timer or packet 62 beats last cell removal', timerQueued && timerCancelledCleanly && earlyPacketEmitted, JSON.stringify({ timerQueued, timerCancelledCleanly, earlyPacketEmitted, emittedCount: emitted09.length, modalShows09 }));
     }
 })();
+/* #228 Team Target actions (owner report 2026-12-14: grey text on a see-through panel with the menu's tab icons behind
+ * it): the real ui-kit.js derives an opaque panel colour and the text, dimmed (disabled) text, icon and hover colours
+ * from the theme with a minimum contrast (text 4.5:1, dimmed text and icons 3:1; the theme's own colours when they
+ * reach it), and ogario.v3.css draws #lm-target-actions with them: no menu picture, no see-through, no opacity */
+{
+    const rdS = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const rgbS = (s) => { const m = /^rgb\((\d+), (\d+), (\d+)\)$/.exec((s || '').trim()); return m ? [+m[1], +m[2], +m[3]] : null; };
+    const lumS = (v) => { const c = v.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+    const ratS = (a, b) => { const x = lumS(a), y = lumS(b); return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; };
+    const themes = {
+        'default dark (theme colours kept)': { pc: '#00243e', tc: '#ffffff', mc: '#01d9cc', text: 'rgb(255, 255, 255)', icon: 'rgb(1, 217, 204)', bg: 'rgb(0, 36, 62)' },
+        'light (theme colours kept)': { pc: '#f2f2f2', tc: '#222222', mc: '#0057a8', text: 'rgb(34, 34, 34)', icon: 'rgb(0, 87, 168)' },
+        'light panel with white text': { pc: '#ffffff', tc: '#f0f0f0', mc: '#ffff00' },
+        'grey text on a grey panel': { pc: '#777777', tc: '#8a8a8a', mc: '#7a7a7a' },
+        'see-through panel (rgba)': { pc: 'rgba(0, 0, 0, 0.35)', tc: 'rgba(255,255,255,0.5)', mc: '#01d9cc' },
+        'see-through panel (#rrggbbaa)': { pc: '#10203080', tc: '#ccc', mc: '#f0f' }
+    };
+    const res = {};
+    let all = true;
+    try {
+        const kit = rdS('LMexpress/modules/theme/ui-kit.js');
+        for (const [name, t] of Object.entries(themes)) {
+            const props = { '--lm-pc': t.pc, '--lm-pc2': t.pc, '--lm-tc': t.tc, '--lm-mc': t.mc };
+            const style = { getPropertyValue: (k) => props[k] || '', setProperty: (k, v) => { props[k] = String(v); }, removeProperty: (k) => { const o = props[k] || ''; delete props[k]; return o; } };
+            const g = { console: { log() { }, warn() { }, error() { } }, document: { documentElement: { style } } };
+            g['window'] = g;
+            vm.runInNewContext(kit, g, { filename: 'ui-kit.js' });
+            (g['LM'].theme).uiAccent();
+            const bg = rgbS(props['--lm-w-solid']), tx = rgbS(props['--lm-w-text']), dim = rgbS(props['--lm-w-text-dim']), ic = rgbS(props['--lm-w-icon']), hv = rgbS(props['--lm-w-hover']);
+            const r = bg && tx && dim && ic && hv ? { text: ratS(tx, bg), dim: ratS(dim, bg), icon: ratS(ic, bg), hoverText: ratS(tx, hv), hoverShift: ratS(hv, bg) } : null;
+            const ok = !!r && r.text >= 4.5 && r.dim >= 3 && r.dim < r.text && r.icon >= 3 && r.hoverText >= 3 && r.hoverShift > 1.05 &&
+                (!t.text || props['--lm-w-text'] === t.text) && (!t.icon || props['--lm-w-icon'] === t.icon) && (!t.bg || props['--lm-w-solid'] === t.bg);
+            res[name] = { ok, r, solid: props['--lm-w-solid'], text: props['--lm-w-text'], dim: props['--lm-w-text-dim'], icon: props['--lm-w-icon'] };
+            if (!ok)
+                all = false;
+        }
+    }
+    catch (e) {
+        all = false;
+        res['error'] = e instanceof Error ? e.message : String(e);
+    }
+    check('#228 Team Target actions: ui-kit gives an opaque panel colour and readable text, dimmed text, icon and hover colours from the theme in every theme (dark, light, failing, see-through)', all, JSON.stringify(res));
+    const cssT = rdS('LMexpress/css/ogario.v3.css');
+    const ruleT = (sel) => { const i = cssT.indexOf('\n' + sel + '{'); if (i < 0)
+        return ''; return cssT.slice(i, cssT.indexOf('}', i)); };
+    const panel = ruleT('#lm-target-actions'), icon = ruleT('#lm-target-actions a>span[aria-hidden="true"]'), hover = ruleT('#lm-target-actions a:hover,#lm-target-actions a:focus-visible'), active = ruleT('#lm-target-actions a.active'), dis = ruleT('#lm-target-actions a[aria-disabled="true"],#lm-target-actions a[aria-disabled="true"]>span[aria-hidden="true"]');
+    const look = {
+        opaque: /background:var\(--lm-w-solid,var\(--lm-pc,#00243e\)\)/.test(panel) && !/--lm-w-bg/.test(panel),
+        text: /color:var\(--lm-w-text,var\(--lm-tc,#fff\)\)/.test(panel),
+        icons: /color:var\(--lm-w-icon,/.test(icon) && !/opacity/.test(icon),
+        hover: /background:var\(--lm-w-hover,/.test(hover),
+        active: /color:var\(--lm-w-icon,/.test(active),
+        disabled: /color:var\(--lm-w-text-dim,/.test(dis) && !/opacity/.test(dis)
+    };
+    check('#228 Team Target actions: an opaque panel (not the menu picture), theme text, accent icons, dimmed but readable disabled items (no opacity)', Object.values(look).every(Boolean), JSON.stringify(look));
+}
 /* #228 Team Target: the real app-targeting.js with the real relay readers of app-ppv7.js (readMessage, opcode 30
  * updateTeamPlayerPosition, updateTeamPlayers, checkPlayerID), the target point (world-init.js
  * setTargetPosition / resetTargetPosition), lmPlayerPoint (mb-camera-hud.js), the sector (app-minimap.js

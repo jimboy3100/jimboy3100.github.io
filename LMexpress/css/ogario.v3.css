@@ -1331,14 +1331,17 @@ input.hide-url::selection,input.stream-mode::selection{
     text-shadow:none;
     text-transform:none;
     text-align:left;
-    background:var(--lm-w-bg,var(--lm-pc,#00243e));
-    color:var(--lm-tc,#fff);
+    background:var(--lm-w-solid,var(--lm-pc,#00243e));
+    color:var(--lm-w-text,var(--lm-tc,#fff));
     border:1px solid var(--lm-pc2,#002f52);
     border-top:2px solid var(--lm-mc,#01d9cc);
     border-radius:var(--lm-radius,6px);
     box-shadow:0 8px 32px rgba(0,0,0,.5);
     pointer-events:auto
 }
+/* owner 2026-12-14 (grey text on a see-through panel, the menu's tab icons behind it): an opaque panel in the theme's
+ * panel colour, no menu picture; the theme's text, accent icons and a dimmed text for a disabled item, each with a
+ * minimum contrast on that panel (ui-kit.js uiSolid: --lm-w-solid, --lm-w-text, --lm-w-icon, --lm-w-text-dim) */
 #lm-target-actions a{
     display:block;
     color:inherit;
@@ -1352,16 +1355,16 @@ input.hide-url::selection,input.stream-mode::selection{
     margin-right:7px; /* with the space after it: the context menus' 10px */
     text-align:center;
     font-size:14px;
-    color:var(--lm-w-acc,var(--lm-mc,#01d9cc))
+    color:var(--lm-w-icon,var(--lm-w-acc,var(--lm-mc,#01d9cc)))
 }
 #lm-target-actions a:hover,#lm-target-actions a:focus-visible{
-    background:var(--lm-w-btn-h,rgba(255,255,255,.14))
+    background:var(--lm-w-hover,var(--lm-w-btn-h,rgba(255,255,255,.14)))
 }
 #lm-target-actions a.active{
-    color:var(--lm-w-acc,var(--lm-mc,#01d9cc))
+    color:var(--lm-w-icon,var(--lm-w-acc,var(--lm-mc,#01d9cc)))
 }
-#lm-target-actions a[aria-disabled="true"]{
-    opacity:.45;
+#lm-target-actions a[aria-disabled="true"],#lm-target-actions a[aria-disabled="true"]>span[aria-hidden="true"]{
+    color:var(--lm-w-text-dim,var(--lm-tc2,#8096a7));
     cursor:default
 }
 #lm-target-actions a[aria-disabled="true"]:hover{
