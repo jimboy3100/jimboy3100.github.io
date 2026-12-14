@@ -574,6 +574,9 @@ class Spect {
          * plays as guest once; the next one logs in again (the popup, the cache being empty) */
         if (this._lmGuestNext) {
             this._lmGuestNext = false;
+            /* #240 review PACC-R02: a profile given an account is held instead (lmMbPaccLogin refused),
+             * a profile given Guest plays as one; Automatic as before */
+            if (typeof lmMbPaccLogin === 'function' && lmMbPaccLogin(this, true)) return;
             this._lmSpawn('hello');
             return;
         }

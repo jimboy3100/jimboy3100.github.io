@@ -321,6 +321,11 @@
                 var L = function (k, a) { return String(lmT(k, a)); };
                 var nameOf = window.lmMbPaccName;
                 var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
+                /* #240 review PACC-R04: the state the menu was opened on (this profile object, its choice as
+                 * localStorage holds it); a choice is saved only while both are still so, and while the
+                 * player that plays the profile is the one the menu asked about */
+                var getB = window.lmMbPaccGet;
+                var openBind = JSON.stringify(getB(idx, true) || null);
                 var $menu = $('<div class="lm-mb-slot-menu lm-pacc-menu" role="menu"></div>');
                 $menu.css({ flexDirection: 'column', alignItems: 'stretch', maxWidth: '260px', maxHeight: '70vh', overflowY: 'auto', color: '#e8edf3' });
                 var line = function (text, bold) {
@@ -352,6 +357,14 @@
                     };
                     var done = function (val) {
                         closeAccMenu();
+                        var now = window.lmMbPaccView(idx);
+                        if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now.slot !== v.slot) {
+                            if (typeof toastr !== 'undefined' && toastr)
+                                toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.stale'));
+                            if (badge.isConnected)
+                                badge.focus();
+                            return;
+                        }
                         var ok = typeof window.lmMbPaccSet === 'function' && window.lmMbPaccSet(idx, val);
                         if (!ok && typeof toastr !== 'undefined' && toastr)
                             toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.notSaved'));
@@ -359,9 +372,8 @@
                     };
                     button(L('game2.pacc.auto'), v.policy === 'auto', function () { choose(null, L('game2.pacc.auto')); });
                     button(L('game2.pacc.guest'), v.policy === 'guest', function () { choose({ k: 'guest' }, L('game2.pacc.guest')); });
-                    var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.policy === 'acc' && v.acc ? v.acc.id : '';
-                    var bound = window.lmMbPaccGet;
-                    var mine = bound(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
+                    var accs = typeof lmMbAccList === 'function' ? lmMbAccList() : [], given = v.wantId;
+                    var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
                     accs.forEach(function (a) {
                         var user = typeof lmMbAccUser === 'function' ? lmMbAccUser(a) : '';
                         var st = user ? L('game2.mbAcc.inUse', [user]) : typeof lmMbAccValid === 'function' && lmMbAccValid(a, Date.now()) ? L('game2.mbAcc.free') : L('game2.mbAcc.expired');
@@ -372,10 +384,12 @@
                     if (mineId && !accs.some(function (a) { return a.id === mineId; }))
                         line(L('game2.pacc.st.missing'));
                     if (typeof lmMbAccAdd === 'function') {
-                        var add = function (prov) { closeAccMenu(); lmMbAccAdd(prov); };
-                        if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing') && v.provider) {
-                            var rp = v.provider;
-                            button(L('game2.pacc.reauth'), false, function () { add(rp); });
+                        var add = function (prov, want) { closeAccMenu(); lmMbAccAdd(prov, want); };
+                        /* signs in again the account the profile names (#240 review PACC-R05: another account's
+                         * answer is said as such and the profile keeps its own) */
+                        if (v.policy === 'acc' && (v.state === 'reauth' || v.state === 'missing' || (v.state === 'held' && v.held !== 'inUse')) && v.wantProvider) {
+                            var rp = v.wantProvider, rid = v.wantId;
+                            button(L('game2.pacc.reauth'), false, function () { add(rp, rid); });
                         }
                         button(L('game2.mbAcc.addGoogle'), false, function () { add('google'); });
                         button(L('game2.mbAcc.addFacebook'), false, function () { add('facebook'); });

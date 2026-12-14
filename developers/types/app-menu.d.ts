@@ -29,7 +29,7 @@ interface LmApplication {
      * applied now. Returns the parts that take effect at the next load. */
     _lmImportLive(v: LmStoredSettings, sel: (key: string) => boolean, backup: Record<string, string | null>, touched: string[], failed?: string[]): string[];
     _lmImportCommandsLive(): void;
-    _lmImportProfilesLive(adoptSlots?: boolean, strict?: boolean): boolean;
+    _lmImportProfilesLive(adoptSlots?: boolean, strict?: boolean, foreign?: boolean): boolean;
     _lmImportProfilesPending?: boolean | undefined;
     _lmImportSlotsPending?: boolean | undefined;
     _lmReadProfileValue(key: string, fallback: unknown): unknown;

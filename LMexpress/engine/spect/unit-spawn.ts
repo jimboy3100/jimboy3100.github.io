@@ -167,15 +167,19 @@
          * played as a guest with its profile name. */
         _lmSpawnOk(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
             if (!this._lmSpawnReady()) return false;
+            /* #240 review PACC-R02: held for its profile's account (spect/mb-login.js lmMbPaccHold): no
+             * spawn of any kind on this socket, a guest least of all, until the user chooses */
+            if (this.connectionGeneration && this._lmPaccHold === this.connectionGeneration) return false;
             return !((kind === 'auto' || kind === 'manual') && this._lmLoginWaits());
         },
 
         /** @returns {boolean} */
-        /* this socket waits for its login: its popup is open (window.MultiPending, _lmPendBound) or
-         * its saved account's silent refresh runs (_lmAccGen) */
+        /* this socket waits for its login: its popup is open (window.MultiPending, _lmPendBound), its
+         * saved account's silent refresh runs (_lmAccGen) or it is held for its profile's account until
+         * the user chooses (_lmPaccHold, #240 review PACC-R02: a respawn asked for sends no guest spawn) */
         _lmLoginWaits(): boolean {
             return (window.MultiPending === this && this._lmPendBound()) ||
-                (!this.closedByUser && !!this.connectionGeneration && this._lmAccGen === this.connectionGeneration);
+                (!this.closedByUser && !!this.connectionGeneration && (this._lmAccGen === this.connectionGeneration || this._lmPaccHold === this.connectionGeneration));
         },
 
         /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */

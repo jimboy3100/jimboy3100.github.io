@@ -7493,18 +7493,26 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     interface PaccUnit {
         slotId: number; number: number; player: boolean; integrity: boolean; connectionGeneration: number; prof: number;
         accessTokenSent: boolean; sent: string[]; spawned: string[]; ready: boolean; closedByUser?: boolean; _lmSpawnGen?: number;
-        sendGplusToken(t: string): void; sendFbToken(t: string): void; _lmSpawn(k: string): boolean; _lmAccountReady(): boolean;
+        _lmPaccHold?: number; _lmPaccGen?: number; resumed: number;
+        sendGplusToken(t: string): void; sendFbToken(t: string): void; _lmSpawn(k: string): boolean; _lmAccountReady(): boolean; getTheOppositeSocialToken(): void;
     }
     const scene = (accounts: Array<Record<string, unknown>>, bindings: Record<string, unknown> | null, master: Record<string, unknown>) => {
         const store: Record<string, string> = { lmMbAccounts: JSON.stringify(accounts) };
         if (bindings) store['lmMbProfileAcc'] = JSON.stringify(bindings);
         const toasts: string[] = [];
         const units: Record<number, PaccUnit> = {};
+        /* the storage refusing the bindings' key (#240 review PACC-R03), the page's listeners (storage) */
+        const flags = { get: false, set: false, remove: false };
+        const listeners: Record<string, (ev: unknown) => void> = {};
         const lm: Record<string, unknown> = { serverType: 'agario', loginConfirmed: false, isSocketOpen: () => true };
         const ctx: Record<string, unknown> = {
-            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite,
-            setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
-            localStorage: { getItem: (k: string) => (k in store ? store[k] : null), setItem(k: string, v: string) { store[k] = v; }, removeItem(k: string) { delete store[k]; } },
+            master, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite, String,
+            setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener(t: string, f: (ev: unknown) => void) { listeners[t] = f; },
+            localStorage: {
+                getItem: (k: string) => { if (flags.get && k === 'lmMbProfileAcc') throw new Error('refused'); return k in store ? store[k] : null; },
+                setItem(k: string, v: string) { if (flags.set && k === 'lmMbProfileAcc') throw new Error('quota'); store[k] = v; },
+                removeItem(k: string) { if (flags.remove && k === 'lmMbProfileAcc') throw new Error('refused'); delete store[k]; }
+            },
             document: { getElementById: () => null, addEventListener() { } },
             _lmDecodeJwtPayload: (t: unknown) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: Math.floor(far / 1000), name: 'N ' + t.slice(4) } : null),
             lmT: (k: string, a?: unknown[]) => k + (a ? '(' + a.join('|') + ')' : ''), _lmG1e: (s: string) => s,
@@ -7519,15 +7527,17 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         vm.runInContext(src, ctx);
         const unit = (slot: number, prof: number): PaccUnit => {
             const u: PaccUnit = {
-                slotId: slot, number: slot, player: true, integrity: true, connectionGeneration: 1, prof, accessTokenSent: false, sent: [], spawned: [], ready: false,
+                slotId: slot, number: slot, player: true, integrity: true, connectionGeneration: 1, prof, accessTokenSent: false, sent: [], spawned: [], ready: false, resumed: 0,
                 sendGplusToken(t: string) { this.sent.push(t); this.accessTokenSent = true; }, sendFbToken(t: string) { this.sent.push(t); this.accessTokenSent = true; },
-                _lmSpawn(k: string) { this.spawned.push(k); return true; }, _lmAccountReady() { return this.ready; }
+                _lmSpawn(k: string) { this.spawned.push(k); return true; }, _lmAccountReady() { return this.ready; },
+                /* the unit's login decision again (spect.js): only counted here */
+                getTheOppositeSocialToken() { this.resumed++; }
             };
             units[slot] = u;
             return u;
         };
         const fn = <T>(n: string): T => ctx[n] as T;
-        return { store, toasts, units, lm, ctx, unit, fn };
+        return { store, toasts, units, lm, ctx, unit, fn, flags, listeners };
     };
     const acc = (sub: string, used: number, exp?: number): Record<string, unknown> => ({ id: 'g:' + sub, provider: 'google', name: 'N ' + sub, email: sub + '@example.com', token: exp === 0 ? '' : 'jwt.' + sub, exp: exp === 0 ? 0 : exp || far, used });
     const p1 = { context: 'google', accessToken: 'jwt.main' };
@@ -7559,15 +7569,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const okLogin = autoDecides === false && !!autoPick && autoPick.id === 'g:a' &&
         gDec && given.sent.join() === 'jwt.b' && given.spawned.length === 0 &&
         guestDec && guest.sent.length === 0 && guest.spawned.join() === 'hello' &&
-        mainDec && mainU.sent.length === 0 && mainU.spawned.join() === 'hello' &&
-        missDec && missU.sent.length === 0 && missU.spawned.join() === 'hello' &&
-        oldDec && oldU.sent.length === 0 && oldU.spawned.join() === 'hello' && s3.toasts.length === 3 &&
+        mainDec && mainU.sent.length === 0 && mainU.spawned.length === 0 && mainU._lmPaccHold === 1 &&
+        missDec && missU.sent.length === 0 && missU.spawned.length === 0 && missU._lmPaccHold === 1 &&
+        oldDec && oldU.sent.length === 0 && oldU.spawned.length === 0 && oldU._lmPaccHold === 1 && s3.toasts.length === 3 &&
+        s3.toasts.every((t) => /game2\.pacc\.held/.test(t)) &&
         /inUse/.test(s3.toasts[0] || '') && /missing/.test(s3.toasts[1] || '') && /reauth/.test(s3.toasts[2] || '');
     /* an Automatic player never takes an account given to another profile: with only g:b free it plays without */
     const s3b = scene([acc('b', 2)], { v: 1, b: { '2': { k: 'acc', id: 'g:b' } } }, p1);
     const autoB = s3b.unit(2, 1), autoNone = s3b.fn<(u: PaccUnit) => unknown>('lmMbAccPick')(autoB) === null;
     const ownB = s3b.unit(3, 2), ownPick = s3b.fn<(u: PaccUnit) => { id: string } | null>('lmMbAccPick')(ownB);
-    check('#240 profile accounts: a unit\'s login follows its profile: Automatic as before (step 0 decides nothing), an account given is the only one sent, Guest sends none, an account in use (P1\'s), removed or signed out is never replaced by another one: a guest with a notice saying why; an Automatic player does not take an account given to another profile',
+    check('#240 profile accounts: a unit\'s login follows its profile: Automatic as before (step 0 decides nothing), an account given is the only one sent, Guest sends none, an account in use (P1\'s), removed or signed out is never replaced by another one nor by a guest (#240 review PACC-R02): held unspawned with a notice saying why; an Automatic player does not take an account given to another profile',
         okLogin && autoNone && !!ownPick && ownPick.id === 'g:b', JSON.stringify({ okLogin, autoPick, given: given.sent, guest: guest.spawned, main: mainU.sent, toasts: s3.toasts, autoNone, ownPick }));
     /* 4: a full bank (24) keeps the accounts given to a profile when a new one is saved */
     const full = Array.from({ length: 24 }, (_x, i) => acc('k' + i, i + 1));
@@ -7596,6 +7607,148 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const masked = s5.fn<(a: unknown, p: string) => string>('lmMbPaccName')({ name: 'Real Name' }, 'google');
     check('#240 profile accounts: the badge\'s view is signed in only for a login the game server confirmed (P1 loginConfirmed on its open socket, a unit _lmAccountReady); a saved token alone is not playing; an expired account without a refresh needs a sign-in; Streamer Mode names only the provider',
         okView && masked.indexOf('Real Name') === -1, JSON.stringify({ v1a, v1b, vIdle, vOld, vGuest, vConn, vOk, masked }));
+
+    /* #240 review 7686358374 (PACC-R01..R05): synthetic accounts and tokens only, no provider, no request */
+    type PaccView = { state: string; slot: number; provider: string; pending: boolean; policy: string; acc: { id: string } | null; want: { id: string } | null; wantId: string; wantProvider: string; held: string };
+    type Fn<A extends unknown[], R> = (...a: A) => R;
+    /* R01: the account chosen and the account that plays are apart */
+    const s6 = scene([acc('a', 1), acc('b', 2), acc('c', 3)], { v: 1, b: { '0': { k: 'acc', id: 'g:b' }, '2': { k: 'acc', id: 'g:b' }, '3': { k: 'guest' } } }, Object.assign({}, p1));
+    const view6 = s6.fn<Fn<[number], PaccView>>('lmMbPaccView');
+    const byId6 = s6.fn<Fn<[string], unknown>>('lmMbAccById');
+    const send6 = s6.fn<Fn<[PaccUnit, unknown], boolean>>('lmMbAccSend');
+    /* P2 (profile 2) signed in with g:a before g:b was chosen for its profile; P3 (profile 3, Guest chosen) with g:c */
+    const u6 = s6.unit(2, 2), g6 = s6.unit(3, 3);
+    send6(u6, byId6('g:a')); u6.ready = true;
+    send6(g6, byId6('g:c')); g6.ready = true;
+    s6.lm['loginConfirmed'] = true;
+    const vMis = view6(2), vGp = view6(3), vP1 = view6(0);
+    s6.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(2, { k: 'acc', id: 'g:a' });
+    const vMatch = view6(2);
+    const okR01 = vMis.state === 'signedIn' && vMis.pending && !!vMis.acc && vMis.acc.id === 'g:a' && !!vMis.want && vMis.want.id === 'g:b' && vMis.wantId === 'g:b' && vMis.wantProvider === 'google' &&
+        vGp.pending && vGp.policy === 'guest' && !!vGp.acc && vGp.acc.id === 'g:c' &&
+        vP1.slot === 1 && vP1.acc === null && !!vP1.want && vP1.want.id === 'g:b' && vP1.provider === 'google' &&
+        vMatch.pending === false && !!vMatch.acc && vMatch.acc.id === 'g:a' &&
+        /* nothing sent or asked by the view or the choice; P1's login untouched */
+        u6.sent.length === 1 && g6.sent.length === 1 && u6.resumed === 0 && (s6.ctx['master'] as Record<string, unknown>)['accessToken'] === 'jwt.main' && s6.toasts.length === 0;
+    check('#240 review PACC-R01: the view keeps the account chosen (want) apart from the account that plays (acc): a choice made during a confirmed life is pending and never named as the playing account (wallet beside its own account only); a Guest choice over a signed-in player is pending; P1 keeps its main login (acc none, its provider); a matching choice is not pending; no request, no identity write',
+        okR01, JSON.stringify({ vMis, vGp, vP1, vMatch, sent: [u6.sent, g6.sent], toasts: s6.toasts }));
+
+    /* R02: an account chosen that cannot be used holds its player (no guest, no spawn, no token) until the user chooses */
+    const s7 = scene([acc('a', 1), acc('main', 2), acc('old', 3, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:gone' }, '3': { k: 'acc', id: 'g:old' }, '4': { k: 'acc', id: 'g:a' }, '5': { k: 'guest' } } }, Object.assign({}, p1));
+    const login7 = s7.fn<Fn<[PaccUnit, boolean?], boolean>>('lmMbPaccLogin');
+    const h1 = s7.unit(2, 2), h2 = s7.unit(3, 3), h3 = s7.unit(4, 4), gs = s7.unit(5, 5);
+    const d1 = login7(h1), d1b = login7(h1);
+    h1.connectionGeneration = 2;
+    const d1c = login7(h1);
+    login7(h2);
+    login7(h3, true);
+    login7(gs, true);
+    const v7 = s7.fn<Fn<[number], PaccView>>('lmMbPaccView')(2);
+    const toasts7 = s7.toasts.slice();
+    const okHold = d1 && d1b && d1c && h1.sent.length === 0 && h1.spawned.length === 0 && h1._lmPaccHold === 2 &&
+        h2.sent.length === 0 && h2.spawned.length === 0 && h2._lmPaccHold === 1 &&
+        h3.sent.length === 0 && h3.spawned.length === 0 && h3._lmPaccHold === 1 &&
+        gs.spawned.join() === 'hello' && gs.sent.length === 0 &&
+        toasts7.length === 3 && toasts7.every((t) => /game2\.pacc\.held/.test(t)) && /missing/.test(toasts7[0] || '') && /reauth/.test(toasts7[1] || '') && /reauth/.test(toasts7[2] || '') &&
+        v7.state === 'held' && v7.held === 'missing' && v7.pending === false;
+    /* the user's choice for profile 2 (Automatic) resumes P2 only; the others stay held */
+    s7.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(2, null);
+    const okResume = h1.resumed === 1 && h1._lmPaccHold === -1 && h2.resumed === 0 && h3.resumed === 0 && h2._lmPaccHold === 1;
+    /* R05: "Sign in again" for profile 3 (g:old) answered by the provider with g:a: said, profile 3 keeps g:old; P4 (given g:a) decides again */
+    const req = { unit: null, id: 99, provider: 'google', purpose: 'save', want: 'g:old' };
+    s7.ctx['_lmMbAccReq'] = req;
+    (s7.ctx['master'] as Record<string, unknown>)['accessTokenGPlus'] = 'jwt.a';
+    const answered = s7.fn<Fn<[unknown], boolean>>('lmMbAccAddDone')(req);
+    const kept = JSON.stringify(s7.fn<Fn<[number], unknown>>('lmMbPaccGet')(3));
+    const okReauth = answered && /game2\.pacc\.reauthOther/.test(s7.toasts[3] || '') && !/game2\.mbAcc\.saved/.test(s7.toasts[3] || '') && kept === '{"k":"acc","id":"g:old"}' &&
+        h2.resumed === 0 && h2._lmPaccHold === 1 && h3.resumed === 1;
+    check('#240 review PACC-R02/R05: an account given that is missing, signed out or refused by the server holds its player connected and unspawned (no guest, no token; a repeated hello or a reconnect says it once), Guest plays as one; only the user\'s choice for that profile resumes it; a sign-in again answered with another account is said as such, the profile keeps its own account, and only the player given the account signed in decides again',
+        okHold && okResume && okReauth, JSON.stringify({ okHold, okResume, okReauth, toasts: s7.toasts, h1: [h1._lmPaccHold, h1.resumed], h2: [h2._lmPaccHold, h2.resumed], h3: [h3._lmPaccHold, h3.resumed], v7, kept }));
+
+    /* R02: the unit's own spawn gate (spect/unit-spawn.js, the real methods): no spawn of any kind and no respawn while held on this socket */
+    const gateSrc = ['_lmSpawnOk(kind) {', '_lmLoginWaits() {'].map((m) => block(sp, '    ' + m));
+    let okGate = false, gateInfo = '';
+    if (gateSrc.some((m) => !m)) gateInfo = 'methods not found';
+    else {
+        const gc: Record<string, unknown> = { window: { MultiPending: null } };
+        vm.createContext(gc);
+        const G = vm.runInContext('(class { ' + gateSrc.join('\n') + ' _lmSpawnReady() { return true; } _lmPendBound() { return false; } })', gc) as new () => Record<string, unknown>;
+        const g = Object.assign(new G(), { connectionGeneration: 3, closedByUser: false, _lmPaccHold: 3 }) as unknown as Record<string, unknown> & { _lmSpawnOk(k: string): boolean; _lmLoginWaits(): boolean };
+        const heldNow = ['hello', 'login', 'auto', 'manual'].map((k) => g._lmSpawnOk(k)).join() + '/' + g._lmLoginWaits();
+        g['_lmPaccHold'] = 2;
+        const oldSock = ['hello', 'manual'].map((k) => g._lmSpawnOk(k)).join() + '/' + g._lmLoginWaits();
+        okGate = heldNow === 'false,false,false,false/true' && oldSock === 'true,true/false';
+        gateInfo = heldNow + ' ' + oldSock;
+    }
+    check('#240 review PACC-R02: a unit held for its profile\'s account sends no spawn (hello, login answer, auto or manual) and its respawn waits (_lmLoginWaits) on that socket only; a hold of an older socket blocks nothing', okGate, gateInfo);
+
+    /* R03: identity and persistence of the bindings */
+    const list10 = Array.from({ length: 10 }, (_x, i) => prof('P' + i));
+    const copy10 = (): Array<Record<string, string>> => list10.map((p) => Object.assign({}, p));
+    const b8 = { v: 1, b: { '0': { k: 'acc', id: 'g:a' }, '1': { k: 'guest' }, '12': { k: 'acc', id: 'g:a' } } };
+    type Remap = Fn<[unknown[], unknown[], boolean?, boolean?], number>;
+    /* an identical-looking import or pull: no visible binding kept; the hidden one only while the hidden list is the same */
+    const s8a = scene([acc('a', 1)], b8, Object.assign({}, p1));
+    const goneA = s8a.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, true);
+    const getA = s8a.fn<Fn<[number], unknown>>('lmMbPaccGet');
+    const okForeign = goneA === 2 && getA(0) === null && getA(1) === null && JSON.stringify(getA(12)) === '{"k":"acc","id":"g:a"}';
+    /* this device's own rewrite keeps the same-looking places; a changed hidden list drops the hidden one */
+    const s8b = scene([acc('a', 1)], b8, Object.assign({}, p1));
+    const goneB = s8b.fn<Remap>('lmMbPaccRemap')(list10, copy10(), false, false);
+    const getB8 = s8b.fn<Fn<[number], unknown>>('lmMbPaccGet');
+    const okOwn = goneB === 1 && getB8(0) !== null && getB8(1) !== null && getB8(12) === null;
+    /* a refused write leaves no stale binding on disk (removed, said); a reload reattaches nothing */
+    const s8c = scene([acc('a', 1)], b8, Object.assign({}, p1));
+    s8c.flags.set = true;
+    /* the hidden binding stays, so the rest must be written: refused */
+    s8c.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, true);
+    const okReset = !('lmMbProfileAcc' in s8c.store) && /game2\.pacc\.remapReset/.test(s8c.toasts.join()) && s8c.fn<Fn<[number], unknown>>('lmMbPaccGet')(12) === null;
+    const s8d = scene([acc('a', 1)], b8, Object.assign({}, p1));
+    s8d.flags.set = true; s8d.flags.remove = true;
+    s8d.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, true);
+    const okFailTold = /game2\.pacc\.remapFailed/.test(s8d.toasts.join());
+    const s8r = scene([acc('a', 1)], JSON.parse(s8a.store['lmMbProfileAcc'] || 'null') as Record<string, unknown>, Object.assign({}, p1));
+    const okReload = s8r.fn<Fn<[number], unknown>>('lmMbPaccGet')(0) === null && s8r.fn<Fn<[number], unknown>>('lmMbPaccGet')(12) !== null;
+    /* an unreadable store and a newer version: read as none, never written over */
+    const s8e = scene([acc('a', 1)], b8, Object.assign({}, p1));
+    s8e.flags.get = true;
+    const eSet = s8e.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+    const eGone = s8e.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, false);
+    s8e.flags.get = false;
+    const okUnreadable = eSet === false && eGone === 0 && s8e.store['lmMbProfileAcc'] === JSON.stringify(b8) && /game2\.pacc\.readOnly/.test(s8e.toasts.join());
+    const newer = { v: 2, b: { '0': { k: 'acc', id: 'g:a' } }, x: 1 };
+    const s8f = scene([acc('a', 1)], newer, Object.assign({}, p1));
+    const fGet = s8f.fn<Fn<[number], unknown>>('lmMbPaccGet')(0);
+    const fSet = s8f.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+    const okNewer = fGet === null && fSet === false && s8f.store['lmMbProfileAcc'] === JSON.stringify(newer);
+    check('#240 review PACC-R03: an identical-looking import or cloud pull keeps no visible binding (the hidden one only while the hidden profiles are unchanged), this device\'s own rewrite keeps same-looking places; a refused write removes the key (said) or says to check after a reload, and a reload reattaches nothing; an unreadable store or a newer version is read as none and never written over',
+        okForeign && okOwn && okReset && okFailTold && okReload && okUnreadable && okNewer,
+        JSON.stringify({ okForeign, goneA, okOwn, goneB, okReset, okFailTold, okReload, okUnreadable, eSet, eGone, okNewer, fSet }));
+
+    /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
+    const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
+    const get9 = s9.fn<Fn<[number], { k: string; id?: string } | null>>('lmMbPaccGet');
+    get9(2);
+    s9.store['lmMbProfileAcc'] = JSON.stringify({ v: 1, b: { '2': { k: 'acc', id: 'g:old' }, '4': { k: 'guest' } } });
+    s9.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(5, { k: 'acc', id: 'g:a' });
+    const both = JSON.parse(s9.store['lmMbProfileAcc'] || '{}') as { b?: Record<string, unknown> };
+    const okRmw = !!both.b && !!both.b['4'] && !!both.b['5'] && !!both.b['2'];
+    s9.store['lmMbProfileAcc'] = JSON.stringify({ v: 1, b: { '2': { k: 'acc', id: 'g:old' }, '6': { k: 'guest' } } });
+    const onStorage = s9.listeners['storage'];
+    if (onStorage) onStorage({ key: 'lmMbProfileAcc' });
+    const okEvent = !!onStorage && get9(6) !== null && get9(5) === null;
+    /* P2 (profile 2) refreshes g:old silently; the user chooses Guest for profile 2 meanwhile: the late token is not sent, P2 decides again */
+    let gis: ((t: string | null) => void) | null = null;
+    s9.ctx['_lmGisRefresh'] = (cb: (t: string | null) => void) => { gis = cb; };
+    const r9 = s9.unit(2, 2);
+    const dec9 = s9.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(r9);
+    const waiting = r9._lmPaccGen === 1 && typeof gis === 'function';
+    s9.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(2, { k: 'guest' });
+    const cb9 = gis as ((t: string | null) => void) | null;
+    if (cb9) cb9('jwt.old');
+    const okStale = dec9 && waiting && r9.sent.length === 0 && r9.spawned.length === 0 && r9.resumed === 1;
+    check('#240 review PACC-R04: a choice is written over what localStorage holds now (another tab\'s choices for other profiles kept), another tab\'s write is read again on its storage event, and a silent refresh answered after the profile\'s choice changed sends nothing (the player decides again)',
+        okRmw && okEvent && okStale, JSON.stringify({ okRmw, both, okEvent, okStale, dec9, waiting, sent: r9.sent, spawned: r9.spawned, resumed: r9.resumed }));
 }
 
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');

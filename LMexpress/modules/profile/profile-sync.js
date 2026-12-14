@@ -209,11 +209,12 @@
      * view goes back to P1 by its button, when P1's profile changes (a profile selected) or the profile
      * shown is P1's or gone. */
     var P1_PANELS = '#profile > *:not(#lm-pview):not(style):not(script)';
+    /* ref: the profile shown (#240 review PACC-R06: a list replaced since, an import or a pull, ends the view) */
     var view = null;
     /** @param {number | null} idx a profile place; null: P1's account */
     function inspect(idx) {
         var app = window.application;
-        view = idx === null || !app || !(idx >= 0) ? null : { idx: idx, p1: app.selectedProfile };
+        view = idx === null || !app || !(idx >= 0) || typeof profiles === 'undefined' || !profiles ? null : { idx: idx, p1: app.selectedProfile, ref: profiles[idx] };
         viewApply();
     }
     /** @returns {number | null} the profile whose account the tab shows instead of P1's (null: P1's) */
@@ -221,7 +222,7 @@
         var app = window.application;
         if (!view || !app || typeof window.lmMbPaccView !== 'function')
             return null;
-        if (app.selectedProfile !== view.p1 || view.idx === app.selectedProfile || typeof profiles === 'undefined' || !profiles || !profiles[view.idx]) {
+        if (app.selectedProfile !== view.p1 || view.idx === app.selectedProfile || typeof profiles === 'undefined' || !profiles || !profiles[view.idx] || profiles[view.idx] !== view.ref) {
             view = null;
             return null;
         }
@@ -264,15 +265,20 @@
         var v = window.lmMbPaccView(idx);
         var nameOf = window.lmMbPaccName;
         var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
-        var who = v.policy === 'guest' ? L('game2.pacc.guest') : v.acc ? nameOf(v.acc, v.provider || 'google') : v.policy === 'auto' ? L('game2.pacc.auto') : L('game2.pacc.st.missing');
-        var prov = v.provider === 'google' ? 'Google' : v.provider === 'facebook' ? 'Facebook' : '';
+        /* #240 review PACC-R01: the account named is the one the player really signed in with (v.acc), else
+         * the profile's choice; coins and DNA only beside the account they belong to (a confirmed login of
+         * that very account on this player's socket); a choice that waits is named apart */
+        var wantWho = v.policy === 'guest' ? L('game2.pacc.guest') : v.policy === 'auto' ? L('game2.pacc.auto') : v.want ? nameOf(v.want, v.wantProvider || 'google') : L('game2.pacc.st.missing');
+        var who = v.acc ? nameOf(v.acc, v.provider || 'google') : wantWho;
+        var pk = v.acc ? v.provider : v.policy === 'acc' ? v.wantProvider : v.provider;
+        var prov = pk === 'google' ? 'Google' : pk === 'facebook' ? 'Facebook' : '';
         var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, window.lmMbPaccStateText(v.state)].filter(Boolean).join(' · ');
-        var eco = v.state === 'signedIn' && v.unit ? v.unit._lmEconomy : null;
+        var eco = v.state === 'signedIn' && v.unit && v.acc ? v.unit._lmEconomy : null;
         var num = function (n) { return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : '?'; };
-        var second = v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.viewGuest') :
+        var second = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? L('game2.pacc.viewGuest') :
             '💰 ' + num(eco ? eco.coins : null) + ' · 🧬 ' + num(eco ? eco.dna : null) + (eco ? '' : ' · ' + L('game2.pacc.viewUnknown'));
         if (v.pending)
-            second += ' · ' + L('game2.pacc.st.pending');
+            second += ' · ' + L('game2.pacc.st.pending') + ' (' + wantWho + ')';
         if (!head) {
             head = document.createElement('div');
             head.id = 'lm-pview';

@@ -117,7 +117,7 @@ interface LmSpect102At { life: number; active: boolean; }
 /* lmMbLoginReq: the owner of a multibox login popup (ogario.v4.master.js keeps it) */
 /* purpose 'multi': a unit waits for it (unit); 'save': Settings > MultiBox "Add account" (unit null,
  * the answer only saved to the account list, spect/mb-login.js lmMbAccAdd) */
-interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; }
+interface LmMbLoginReq { unit: Spect | null; id: number | undefined; provider: string; purpose: 'multi' | 'save'; want?: string; }
 /* spect/mb-login.js: a saved multibox account (localStorage 'lmMbAccounts': id, provider, name, email,
  * token, exp, used, by); unit / busy / waiters / failAt live in memory only */
 interface LmMbAccount {
@@ -145,15 +145,23 @@ type LmMbProfAcc = { k: 'guest' } | { k: 'acc'; id: string };
 /* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
  * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game
- * server confirmed it on that socket), a choice that waits for the next login, and the unit */
+ * server confirmed it on that socket), a choice that waits for the next login, and the unit.
+ * #240 review PACC-R01: acc / provider are the account a P2-P6 socket really sent (P1: its main login's
+ * provider, acc null), never the one chosen; want / wantId / wantProvider are the account chosen (null /
+ * '' for Automatic and Guest); held the reason a player waits for the user's choice (lmMbPaccHold:
+ * missing, inUse, reauth, send; '' none) */
 interface LmMbProfAccView {
     policy: 'auto' | 'guest' | 'acc';
     acc: LmMbAccount | null;
     slot: number;
     provider: '' | 'google' | 'facebook';
-    state: 'inactive' | 'connecting' | 'signedIn' | 'guest' | 'reauth' | 'missing';
+    state: 'inactive' | 'connecting' | 'signedIn' | 'guest' | 'reauth' | 'missing' | 'held';
     pending: boolean;
     unit: Spect | null;
+    want: LmMbAccount | null;
+    wantId: string;
+    wantProvider: '' | 'google' | 'facebook';
+    held: string;
 }
 /* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html)
  * without a test: the button is assumed there (master-oauth.js tests it) */
@@ -331,6 +339,10 @@ interface Spect {
     _lmAccClick?: number;
     /* #240: the socket whose login refreshes the account its profile names (spect/mb-login.js lmMbPaccLogin) */
     _lmPaccGen?: number;
+    /* #240 review PACC-R02: the socket held unspawned because its profile's account cannot be used, and
+     * why ('missing:g:..'; said once per reason and account) (spect/mb-login.js lmMbPaccHold) */
+    _lmPaccHold?: number;
+    _lmPaccHoldWhy?: string;
     /* the login request (_lmPendId) whose popup only the click on its notice opens (spect/mb-login.js
      * lmMbLoginClickWait: no user activation for a popup, or the saved Google account above) */
     _lmLoginClick?: number;

@@ -1690,8 +1690,9 @@
                     profilesHeldBy = null;
                 }
                 if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
+                    /* a pulled list (foreign: #240 review PACC-R03, the accounts given to profiles on this device are detached) */
                     try {
-                        app._lmImportProfilesLive(false, false);
+                        app._lmImportProfilesLive(false, false, true);
                     }
                     catch (eProf) { }
                 }

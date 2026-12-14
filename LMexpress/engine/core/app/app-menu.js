@@ -482,7 +482,7 @@
             }
             function applyImportedProfiles() {
                 try {
-                    var applied = app._lmImportProfilesLive(adoptImportedSlots, true) !== false;
+                    var applied = app._lmImportProfilesLive(adoptImportedSlots, true, true) !== false;
                     verifyImportedSelection();
                     if (applied)
                         return;
@@ -871,15 +871,28 @@
         },
         /* Import: the player profiles that were just written, loaded again with their skins list,
          * the selected profile's nick, tag, skin and colour, and the multibox slots */
-        /** @param {boolean} [adoptSlots] @param {boolean} [strict] */
-        _lmImportProfilesLive(adoptSlots, strict) {
+        /** @param {boolean} [adoptSlots] @param {boolean} [strict] @param {boolean} [foreign] the list came
+         * from outside this device's own one (an import, a cloud pull) */
+        _lmImportProfilesLive(adoptSlots, strict, foreign) {
             var mbWas = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
-            /* #240: the profiles before, for the accounts given to them on this device (spect/mb-login.js lmMbPaccRemap) */
+            /* #240: the profiles before, for the accounts given to them on this device (spect/mb-login.js
+             * lmMbPaccRemap; review PACC-R03: a foreign list keeps none, the hidden places keep theirs only
+             * while the hidden profiles are unchanged; undefined: not readable, so not the same) */
             var before = Array.isArray(profiles) ? profiles.map(function (p) { return Object.assign({}, p); }) : [];
+            var hiddenRaw = function () {
+                try {
+                    return window.localStorage.getItem('ogarioPlayerProfilesExtra');
+                }
+                catch (e) {
+                    return undefined;
+                }
+            };
+            var hiddenBefore = hiddenRaw();
             if (this.loadProfiles(strict ? { adoptSlots: !!adoptSlots } : undefined) === false)
                 return false;
+            var hiddenAfter = hiddenRaw();
             if (typeof window.lmMbPaccRemap === 'function')
-                window.lmMbPaccRemap(before, profiles);
+                window.lmMbPaccRemap(before, profiles, !!foreign, hiddenBefore !== undefined && hiddenBefore === hiddenAfter);
             if (strict)
                 this._lmHiddenSel = null;
             var list = $('#skins');

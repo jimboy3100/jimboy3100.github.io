@@ -809,14 +809,18 @@
                 if (!$box.length)
                     continue;
                 var v = view(i);
-                var prov = v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
-                var tone = v.state === 'signedIn' ? 'ok' : v.state === 'connecting' || v.pending ? 'wait' : v.state === 'reauth' || v.state === 'missing' ? 'bad' : 'off';
-                var mark = v.pending ? '↻' : v.state === 'signedIn' ? '✓' : v.state === 'connecting' ? '…' : tone === 'bad' ? '!' : '';
-                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') :
-                    window.lmMbPaccName(v.acc, prov || 'google');
+                var nameOf = window.lmMbPaccName;
+                /* #240 review PACC-R01: the letter is the profile's choice; green only for the account that plays
+                 * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
+                 * player held for its account is never green) */
+                var prov = v.policy === 'acc' ? v.wantProvider : v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
+                var p1Other = v.slot === 1 && v.policy !== 'auto';
+                var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other ? 'ok' : 'off';
+                var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
+                var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, prov || 'google');
                 var parts = [who];
-                if (v.policy === 'auto' && v.acc)
-                    parts.push(window.lmMbPaccName(v.acc, prov || 'google'));
+                if (v.acc && (v.policy === 'auto' || v.pending))
+                    parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
                 parts.push(window.lmMbPaccStateText(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
                 if (v.pending)
                     parts.push(L('game2.pacc.st.pending'));
