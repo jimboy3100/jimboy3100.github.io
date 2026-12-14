@@ -1160,6 +1160,13 @@ ${add(`                    if (lm3dVir) {
              * stroke band: two per point) */
             var needFillIdx = 0;
             var needStrokeIdx = 0;
+            /* #256 RP-02 (#253 ROOT-A07): the cells PASS 1 accepts, in the cell order, with their
+             * index in cellsArray (the depth below). PASS 2 writes only these instead of walking
+             * the whole array again and repeating the same type, duplicate, hide-small, widened
+             * view and screen tests (nothing between the two passes changes their inputs). Its own
+             * later tests (an own cell's glow on the overlay, the perimeter, skins, failures) stay.
+             * Two reused arrays: no allocation per frame. */
+            var _jcC = this._lmJCandC || (this._lmJCandC = []), _jcI = this._lmJCandI || (this._lmJCandI = []), _jcN = 0;
             /*
              * ========================================================
              * PASS 1
@@ -1193,7 +1200,7 @@ ${add(`                    if (lm3dVir) {
                     'function') {
                     try {
                         if (!this._lmJellyInView(jellyCountCell, _jellyCullPad) ||
-                            (_jellyScreen.on && this._lmCellOffScreen(jellyCountCell, _jellyScreen))) {
+                            (_jellyScreen.on && this._lmCellCulled(jellyCountCell, _jellyScreen))) {
                             continue;
                         }
                     }
@@ -1235,6 +1242,14 @@ ${add(`                    if (lm3dVir) {
                         (jellyCountCell.targetNick || jellyCountCell.skin) ? 1 : 0);
                 needStroke += n * 2 * bandsNeeded;
                 needStrokeIdx += n * 6 * bandsNeeded;
+                /* #256 RP-02: a cell this count accepts (and its index in cellsArray) */
+                _jcC[_jcN] = jellyCountCell;
+                _jcI[_jcN++] = jellyCountIndex;
+            }
+            /* (no reference kept past the cells of this frame) */
+            if (_jcC.length > _jcN) {
+                _jcC.length = _jcN;
+                _jcI.length = _jcN;
             }
             if (!this
                 .ensureWebGLJellyCapacity(needFill, needStroke, needDraws, needFillIdx, needStrokeIdx, true)) {
@@ -1287,39 +1302,16 @@ ${add(`                    if (lm3dVir) {
              * ========================================================
              */
             var videoIncomplete = false;
-            for (var jellyIndex = 0; jellyIndex <
-                cellsArray.length; jellyIndex++) {
-                var cell = cellsArray[jellyIndex];
+            /* #256 RP-02: the cells PASS 1 accepted (_jcC, _jcI), in the cell order */
+            for (var _jcK = 0; _jcK <
+                _jcN; _jcK++) {
+                var jellyIndex = _jcI[_jcK];
+                var cell = _jcC[_jcK];
                 this._glJellyOffX = 0;
                 this._glJellyOffY = 0;
-                if (!cell ||
-                    cell.invisible ||
-                    cell.removed ||
-                    cell.isFood ||
-                    this
-                        ._isDuplicateWebGLSpectatorCell(cell)) {
-                    continue;
-                }
-                if (LM.hideSmallBots &&
-                    cell.size <=
-                        36) {
-                    continue;
-                }
                 /* a glowing own cell: cell.draw draws it on the overlay (_lmCellGlow) */
                 if (cell._lmGlowFg > 0 && cell._lmGlowFg === this._glSkinFrame) {
                     continue;
-                }
-                if (typeof cell
-                    .isInView ===
-                    'function') {
-                    try {
-                        if (!this._lmJellyInView(cell, _jellyCullPad) ||
-                            (_jellyScreen.on && this._lmCellOffScreen(cell, _jellyScreen))) {
-                            continue;
-                        }
-                    }
-                    catch (jellyGpuCellViewError) {
-                    }
                 }
                 if (!cell.points ||
                     cell.points.length <
@@ -1704,6 +1696,12 @@ ${add(`                    if (lm3dVir) {
                 cell._webglZ =
                     z;
             }
+            /* (the deformation offset the walk over every cell ended with: 0 unless its last
+             * cell was written, #256 RP-02) */
+            if (_jcN === 0 || _jcI[_jcN - 1] !== cellsArray.length - 1) {
+                this._glJellyOffX = 0;
+                this._glJellyOffY = 0;
+            }
             if (videoIncomplete) {
                 if (_pxJPack)
                     _pxJPack['packSlot'] = true;
@@ -1874,7 +1872,7 @@ ${add(`                    if (lm3dVir) {
                         minY ||
                     y - _cullRadius >
                         maxY) {
-                    if (!_pxCull || this._lmCellOffScreen(cell, _pxCull))
+                    if (!_pxCull || this._lmCellCulled(cell, _pxCull))
                         continue;
                 }
                 /* Resolve video only through the canonical skin lookup below. */

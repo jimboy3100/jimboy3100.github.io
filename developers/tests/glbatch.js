@@ -8614,6 +8614,123 @@ function gpuListChecks(check) {
     const onBand = call('_lmOppBand', world[1]) === '#ff0000';
     check('#256 RP-01 accepted-body list: bands and labels from the pack list equal the full walk (same ids, same band floats) with 0 instead of ' + full.reads + ' world reads; another frame, an aborted attempt and another array walk the array; opponent colours off: the band pass reads no cell', sameOut && fewer && otherFrame.reads === full.reads && aborted.reads === full.reads && one === '4' && offReads === 0 && offBand && onBand && accepted > 0, JSON.stringify({ full: full.reads, listed: listed.reads, other: otherFrame.reads, aborted: aborted.reads, one, offReads, offBand, onBand, sameOut }));
 }
+/* #256 RP-02, RP-05, RP-06 (#253 ROOT-A07) on the real render scripts (every render-*.js in one context):
+ * the jelly writer writes the cells its count accepted (one walk of the world, not two), with the depth of
+ * their place in the array, the same cells a full walk accepts; the deformation offset ends as the full
+ * walk ended it; a cell a packer found off screen is not asked again by the Canvas2D cell pass of that
+ * frame (same cells painted, same redrawed counts) but is asked again for a new box (camera moved); the
+ * compaction resets only flags a frame set. Plain cells, a 1500-cell world, PixiJS stand-ins. */
+function gpuPassChecks(check) {
+    const dir = path.join(root, 'LMexpress', 'engine', 'core', 'render');
+    const ms = { cellContours: false, virusGlow: true, noNames: false, autoHideNames: false, oppColors: false };
+    const ds = { virusStrokeSize: 14, virusGlowSize: 20, virusGlowColor: '#00ff00', virusStrokeColor: '#33ff33', namesScale: 1 };
+    const LMs = { hideSmallBots: false, camMinX: -3000, camMinY: -3000, camMaxX: 3000, camMaxY: 3000, play: false, playerCellsMulti: [], cells: [], cursorX: 0, cursorY: 0 };
+    const none = () => null;
+    const sb = {
+        drawRender: {}, legendmod: LMs, defaultmapsettings: ms, defaultSettings: ds, application: { gameMode: ':ffa', setAutoHideCellInfo: () => false },
+        ogario: {}, PIXI: {}, SpecialEffectPlayers: {}, _lmDlVirus: null, lmSkinsShown: () => false, lmOwnColorPlaying: () => false,
+        lmColorInt: (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(String(c || '')); return m ? parseInt(m[1], 16) : -1; },
+        lmBodyColorOverride: none, lmJellyFanIndices: none, lmJellyBandIndices: none,
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    for (const f of fs.readdirSync(dir).filter((n) => /^render-.*\.js$/.test(n)))
+        vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sb, { filename: f });
+    const R = sb['drawRender'];
+    const call = (k, ...a) => R[k].apply(R, a);
+    const world = (seed) => {
+        let s = seed;
+        const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+        const out = [];
+        for (let i = 0; i < 1500; i++) {
+            const size = 20 + Math.floor(rnd() * 300), x = (rnd() - 0.5) * 14000, y = (rnd() - 0.5) * 14000, n = 12 + Math.floor(rnd() * 20), k = rnd();
+            const pts = [];
+            for (let j = 0; j < n; j++) {
+                const a = j / n * Math.PI * 2;
+                pts.push({ x: x + Math.cos(a) * size, y: y + Math.sin(a) * size, rl: size });
+            }
+            const c = {
+                id: i + 1, x, y, size, points: pts, color: '#' + (0x100000 + Math.floor(rnd() * 0xefffff)).toString(16), isFood: k < 0.15, isVirus: k > 0.95,
+                invisible: k > 0.15 && k < 0.17, removed: k > 0.17 && k < 0.19, _lmMbPosDup: k > 0.19 && k < 0.21, isEjected: k > 0.21 && k < 0.24,
+                targetNick: k > 0.5 ? 'n' + i : '', nick: '', skin: null, redrawed: 0, _webglRendered: k > 0.4 && k < 0.6, _lmGlowFg: k > 0.24 && k < 0.26 ? 3 : 0, _lmOffAt: 0, _cellsIdx: i,
+                _lmNickR: size, _lmNickS: 1, _lmNickQ: 1,
+                isInView() { return this.x + this.size > -3000 && this.x - this.size < 3000 && this.y + this.size > -3000 && this.y - this.size < 3000; },
+                lmChatLine() { return k > 0.98 ? 'hi' : null; }
+            };
+            if (k > 0.8) {
+                c._lmNickW = 400;
+                c._lmNickT = c.targetNick;
+            }
+            out.push(c);
+        }
+        out.sort((a, b) => a.size - b.size || a.id - b.id);
+        out.forEach((c, i) => { c._cellsIdx = i; });
+        return out;
+    };
+    const setFrame = (fid, camX) => {
+        Object.assign(R, { scale: 0.5, camX, camY: -50, canvasWidth: 1600, canvasHeight: 900, _glSkinFrame: fid, _jellyFrameId: fid, glSkinArray: null, _lmPixi: {}, _lmPxOrd: false,
+            glJellyStride: 11, glJellyStrokeStride: 7, ctx: {}, _lmPxSlots: false });
+    };
+    const offOrig = R['_lmCellOffScreen'];
+    let asks = 0;
+    R['_lmCellOffScreen'] = function (...a) { asks++; return offOrig.apply(this, a); };
+    const drawn = [];
+    R['drawLegendWorldDeformedCanvasCell'] = (c) => { drawn.push(c.id); };
+    R['_lmLabelsOnFg'] = () => false;
+    /* jelly: what a full walk accepts, by the module's own tests (count only; the writer's own glow test after) */
+    setFrame(3, 100);
+    const W = world(1);
+    LMs['cells'] = W;
+    const flagsSet = W.filter((c) => c._webglRendered && !c.removed).length;
+    let flagWrites = 0;
+    for (const c of W) {
+        let v = c._webglRendered;
+        Object.defineProperty(c, '_webglRendered', { configurable: true, enumerable: true, get: () => v, set: (n) => { flagWrites++; v = n; } });
+    }
+    call('_lmFrameCompact');
+    const compactOk = flagWrites === flagsSet && W.every((c) => !c._webglRendered);
+    for (const c of W) {
+        const v = c._webglRendered;
+        delete c._webglRendered;
+        c._webglRendered = v;
+    }
+    const cells = LMs['cells'];
+    const st = call('_lmCellCullFrame');
+    const want = [];
+    cells.forEach((c, i) => {
+        if (c.invisible || c.removed || c.isFood || c._lmMbPosDup || c._lmGlowFg === 3)
+            return;
+        if (!call('_lmJellyInView', c, 0) || offOrig.call(R, c, st))
+            return;
+        want.push(c.id + '@' + (0.9 - i / (cells.length - 1) * 0.89).toFixed(9));
+    });
+    let reads = 0;
+    const counted = new Proxy(cells, { get(t, k, r) { if (typeof k === 'string' && /^\d+$/.test(k))
+            reads++; return Reflect.get(t, k, r); } });
+    asks = 0;
+    const jn = call('_lmJellyPack', counted);
+    const packAsks = asks;
+    const got = cells.filter((c) => c._webglRendered).map((c) => c.id + '@' + c._webglZ.toFixed(9));
+    const jellyOk = jn === 1 && want.length > 20 && got.join() === want.join() && reads === cells.length;
+    /* the Canvas2D cell pass: the cells left out of the batch and not off screen, in order; the ones the
+     * packer found off screen are not asked again */
+    const wantDrawn = cells.filter((c) => !c.removed && (c._webglRendered || !offOrig.call(R, c, st))).map((c) => c.id);
+    const culledByPack = cells.filter((c) => c._lmOffAt === st['gen']).length;
+    const notGpu = cells.filter((c) => !c.removed && !c._webglRendered).length;
+    asks = 0;
+    drawn.length = 0;
+    call('_lmFrameCells', true, false, R['ctx']);
+    const passOk = drawn.join() === wantDrawn.join() && culledByPack > 20 && asks === notGpu - culledByPack;
+    const passAsks = asks;
+    /* the camera moved (a new box): every cell is asked again */
+    R['camX'] = 140;
+    asks = 0;
+    drawn.length = 0;
+    call('_lmFrameCells', true, false, R['ctx']);
+    const regenOk = asks === notGpu;
+    check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + reads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set', jellyOk && passOk && regenOk && compactOk, JSON.stringify({ jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));
+}
 /* #256 nick rasters during a zoom glide: the real _lmNickTexture over 121 even zoom steps 0.5 -> 2.0
  * (radius 200, DPR 1, name scale 1, the nick px bucket of drawPixiCellText), rasters counted at the
  * stand-in getOrCreateTextTexture. Gliding: a neighbouring bucket's raster is kept (never two steps),
@@ -8781,6 +8898,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        gpuPassChecks(check);
+    }
+    catch (e) {
+        check('#256 RP-02/05/06 render pass checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         nickHoldChecks(check);

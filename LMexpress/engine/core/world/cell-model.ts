@@ -273,6 +273,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _specialEffectRaw: unknown;
     splitTime: number | undefined;
     _lmGlowFg: number;
+    /* the screen-cull box (_lmCellCullFrame's gen) this cell was found off screen in (_lmCellCulled, #256) */
+    _lmOffAt: number;
     reset(id: CellId, e: number, s: number, size: number, color: string, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     _lmRenew(id: CellId, e: number, s: number, size: number, color: string | null, isFood: boolean | number, isVirus: boolean | number, isPlayer: boolean, shortMass: boolean, virusMassShots: boolean): LmCell;
     /* Written later by physics, label drawing, the profile owner and packet readers; the constructor

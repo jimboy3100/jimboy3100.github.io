@@ -1560,6 +1560,8 @@ interface LmCellCull {
     minX: number; maxX: number; minY: number; maxY: number;
     /* the frame (_jellyFrameId), camera, zoom and canvas size the box and pad were made for (made once per frame) */
     fid: number; cx: number; cy: number; cs: number; cw: number; ch: number;
+    /* counts the boxes made: a cell's kept "off screen" answer (_lmOffAt) holds only for its gen (#256 RP-05) */
+    gen: number;
 }
 /* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
@@ -2615,6 +2617,10 @@ interface DrawRender {
     _lmGpuLN?: number | undefined;
     _lmGpuLSrc?: ArrayLike<LmCell | null | undefined> | null | undefined;
     _lmGpuLAt?: number | undefined;
+    /* #256 RP-02: the cells the jelly pack's count accepted and their indices in its cell array (the
+     * writer walks these; reused arrays) */
+    _lmJCandC?: LmCell[] | undefined;
+    _lmJCandI?: number[] | undefined;
     _lmGpuListOpen(): LmCell[];
     _lmGpuListClose(src: ArrayLike<LmCell | null | undefined>, n: number): void;
     _lmGpuListDrop(): void;
@@ -2698,6 +2704,8 @@ interface DrawRender {
     _lmCellCullFrame(): LmCellCull;
     _lmCellOffScreen(cell: LmCell, st: LmCellCull, rs?: number, mv?: number): boolean;
     _lmRemovedOffScreen(cell: LmCell, st: LmCellCull): boolean;
+    /* #256 RP-05: _lmCellOffScreen(cell, st), an "off screen" answer kept for st's box (cell._lmOffAt) */
+    _lmCellCulled(cell: LmCell, st: LmCellCull): boolean;
     /* #244: the cell's body (its circle) meets the viewport of this frame, no cull pad or margins
      * (checkVideosShown: a video skin drawn on screen) */
     _lmCellOnScreen(cell: LmCell): boolean;

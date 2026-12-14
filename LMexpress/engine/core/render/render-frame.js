@@ -548,7 +548,7 @@
             var st = this._lmCcSt || (this._lmCcSt = {
                 on: false, names: false, auto: false, ns: 1, scale: 1, noNick: 0, pad: 0,
                 minX: 0, maxX: 0, minY: 0, maxY: 0,
-                fid: -1, cx: NaN, cy: NaN, cs: NaN, cw: NaN, ch: NaN
+                fid: -1, cx: NaN, cy: NaN, cs: NaN, cw: NaN, ch: NaN, gen: 0
             });
             /* the nick the text pass draws is targetNick (cell.nick is only set where a nick is
              * laid out: a cell never drawn yet has none), unless names are hidden for it */
@@ -571,6 +571,8 @@
             st.cs = this.scale;
             st.cw = this.canvasWidth;
             st.ch = this.canvasHeight;
+            /* a new box: no cell's kept "off screen" answer holds for it (_lmCellCulled) */
+            st.gen++;
             var scale = st.scale = this.scale || 1;
             st.noNick = 600 / scale;
             var pad = st.pad = this._lmDeformCullPad();
@@ -642,6 +644,20 @@
             if (!(cell.x + r < st.minX || cell.x - r > st.maxX || cell.y + r < st.minY || cell.y - r > st.maxY))
                 return false;
             return !cell.lmChatLine();
+        },
+        /* #256 RP-05 (#253 ROOT-A07): _lmCellOffScreen(cell, st) asked by the PixiJS packers and then
+         * again by the Canvas2D cell pass of the same frame for every cell the packers left out. A cell
+         * found off screen keeps that answer for the box it was found with (st.gen: a new frame, camera,
+         * zoom or canvas size makes a new box). Nothing between the packers and its own paint changes
+         * what the test reads (position, size, nick layout, effect, chat line), so the second ask
+         * gives the same answer without the work. Only "off screen" is kept; "on screen" is asked again. */
+        _lmCellCulled(cell, st) {
+            if (cell._lmOffAt === st.gen)
+                return true;
+            if (!this._lmCellOffScreen(cell, st))
+                return false;
+            cell._lmOffAt = st.gen;
+            return true;
         },
         /* #244: whether the cell's body, the circle of its radius (no margins), meets the viewport of
          * this frame: the screen as the camera shows it (_lmCellCullFrame's box less its deformation
@@ -1334,7 +1350,9 @@
                 /* every frame begins undecided (RESET PREVIOUS FRAME OWNERSHIP below): the
                  * last frame's GL ownership is reset in this pass over the kept cells, not in
                  * a second pass over the whole list (nothing before the GL scene reads it) */
-                cell._webglRendered = false;
+                /* (#256 RP-06: written only where a frame set it; every reader takes it as a truth value) */
+                if (cell._webglRendered)
+                    cell._webglRendered = false;
                 if (cell._webglCellIdx !== undefined)
                     cell._webglCellIdx = undefined;
                 if (cell._webglZ !== undefined)
@@ -1723,7 +1741,7 @@
                         drawCell.removed) {
                         continue;
                     }
-                    if (_dcCull && !drawCell._webglRendered && this._lmCellOffScreen(drawCell, _dcSt)) {
+                    if (_dcCull && !drawCell._webglRendered && this._lmCellCulled(drawCell, _dcSt)) {
                         /* counted as drawn when draw() would have counted it (its removal still fades) */
                         if (drawCell.invisible !== true && !(LM.hideSmallBots && drawCell.size <= 36))
                             drawCell.redrawed++;

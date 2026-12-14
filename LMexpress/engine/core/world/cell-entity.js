@@ -195,6 +195,8 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     this.splitTime = (undefined);
     /* the frame canUseWebGLScene put its "Player 1 & 2" glow on the overlay (_lmCellGlow) */
     this._lmGlowFg = 0;
+    /* the screen-cull box (its st.gen) the cell was found off screen in (render-frame.js _lmCellCulled, #256) */
+    this._lmOffAt = 0;
     /* The fields other files add later, there from the start in one order (PERF-JELLY-SHAPE):
      * added one by one in the order each path reached a cell, a 1000-cell world had some 20
      * hidden classes and movePoints' maxPointRad store went megamorphic (heap numbers every
