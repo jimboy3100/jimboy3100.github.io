@@ -506,6 +506,10 @@ interface LmTeamMateExtra {
     _lmQSeq?: number;
     _lmQAsk?: number;
     _lmQAskAt?: number;
+    /* #235 ORI-N01: when (Date.now()) it last asked for our quadrant (a record with none that is no death: its
+     * _lmOriAsk); ORI-N02: since when its quadrant is held in this orientation generation (updatevnr) */
+    _lmQReqAt?: number;
+    _lmOriB?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
@@ -683,8 +687,11 @@ interface LmApplication {
     _lmOriState(): LmOriState;
     /* #213 the one alignment commit: q a teammate's quadrant, why its reason; false: not usable */
     _lmOriCommit(q: number, why: LmOriState['why']): boolean;
-    /* #213 ORI-R06: a teammate heard alive in the last 3 s with no quadrant or one in another frame (gets ours sent again, bounded) */
+    /* #213 ORI-R06: a teammate heard alive in the last 3 s (#235: or one that asked for ours in the last 3 s, alive or not) with
+     * no quadrant or one in another frame (gets ours sent again, bounded) */
     _lmQNeeds(p: LmTeamMate | undefined, now: number): boolean;
+    /* #235 ORI-N01: a pending client asks its teammates for the team frame (43 255, bounded); true: sent */
+    _lmOriAsk(): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;

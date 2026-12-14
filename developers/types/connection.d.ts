@@ -86,7 +86,9 @@ type LmProtocolFamily = 'agario' | 'legacy' | 'raga' | 'garix' | 'sigmally' | 's
  * generation; why how the frame was set ('': pending); joined: a teammate shares it (a founder no longer
  * gives way); ownQ / ownN our raw quadrant and its ticks in a row, ownSeq counts its changes; cand / candN the vnr the evidence leads
  * to and its ticks in a row; aloneN ticks with nobody in a frame; commits / flips: alignment commits and
- * those that changed vnr */
+ * those that changed vnr; #235 the pending diagnostic (pend why it waits, peers / samples / stale the living
+ * teammates with a quadrant, with a fresh sample, with none for 12 s), want / asks / askAt its requests for
+ * samples (_lmOriAsk), degraded 'stale': founded while a teammate's quadrant could not be confirmed */
 interface LmOriState {
     gen: number;
     why: '' | 'founder' | 'peer' | 'merge' | 'manual';
@@ -99,6 +101,14 @@ interface LmOriState {
     aloneN: number;
     commits: number;
     flips: number;
+    pend: '' | 'reference' | 'relay' | 'baseline' | 'sample' | 'candidate' | 'conflict' | 'alone' | 'stale';
+    peers: number;
+    samples: number;
+    stale: number;
+    want: boolean;
+    asks: number;
+    askAt: number;
+    degraded: '' | 'stale';
 }
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;

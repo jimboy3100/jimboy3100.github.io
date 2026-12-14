@@ -5216,18 +5216,18 @@ pending.push((async () => {
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriCommit', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'readPpv7', 'updateTeamPlayerPosition', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
-    interface Ori { gen: number; why: string; joined: boolean; commits: number; flips: number }
+    interface Ori { gen: number; why: string; joined: boolean; commits: number; flips: number; pend?: string; peers?: number; samples?: number; stale?: number; asks?: number; degraded?: string }
     interface RotLm {
         ws: string; bgpi: number; vnr: number; play: boolean; playerMass: number; setrot: boolean | number; rotcnt: number; vector: unknown[];
         mapOffsetX: number; mapOffsetY: number; mapOffsetFixed: boolean; isLegendWorld: boolean; playerCellsMulti: unknown[];
         Waves: { x: number; y: number }[]; _lmPings: { x: number; y: number; type: number }[]; _lmOri?: Ori; _lmOriGen?: number;
         sendWaves(x: number, y: number): void;
     }
-    interface Mate { id: number; alive: boolean; mass: number; lbgpi: number; color: string; updateTime?: number; _lmQSeq?: number; _lmQAsk?: number; x?: number; y?: number; setPosition?(x: number, y: number): void }
+    interface Mate { id: number; alive: boolean; mass: number; lbgpi: number; color: string; updateTime?: number; _lmQSeq?: number; _lmQAsk?: number; _lmQReqAt?: number; x?: number; y?: number; setPosition?(x: number, y: number): void }
     interface RotApp {
         playerID: number; teamPlayers: Mate[]; isSocketOpen(): boolean;
         sendPlayerPosition(): void; updatevnr(): void; _applyAbsoluteVnr(n: number): boolean; _lmShownBgpi(raw: unknown, vnr: unknown): number;
@@ -5296,6 +5296,8 @@ pending.push((async () => {
                     const q = q43.getUint8(1), prior = tm.lbgpi;
                     tm.lbgpi = q <= 3 ? q : -1; tm._lmQSeq = (tm._lmQSeq || 0) + 1;
                     if (tm.lbgpi !== prior) tm._lmQAsk = 0;
+                    /* #235 a record with no quadrant that is no death asks for ours (readPpv7 _lmQReqAt) */
+                    if (tm.lbgpi < 0) tm._lmQReqAt = clock.t;
                 }
             }
         }
@@ -5622,6 +5624,192 @@ pending.push((async () => {
     })();
     check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample (nor a cached quadrant heard again after a silent tick), a locked player sends its quadrant again (bounded) to a teammate without one or in another frame; ORI-R07: while pending, one fresh sample of another frame holds a commit back (until it is 12 s old, the teammate dies or agrees), uneven arrival in agreement commits, nothing turns after the lock',
         Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
+
+    /* 14. #235 a reconnect while spectating (ORI-N01, ORI-N02). A relay model after relay.rs that hands every record to
+     * the real consumers: opcode 30 to updateTeamPlayerPosition, opcode 43 as one PPv7 record with the quadrant (255:
+     * none) to readPpv7, a life change as the relay's world clear (dead, no quadrant). The relay keeps each client's
+     * last quadrant for the snapshot a (re)joining client gets (its baseline). asks / answers: the 43 255 and the
+     * 43 with a quadrant each client sent */
+    interface Net { c: Client; q: number; on: boolean; asks: number; answers: number }
+    const net = (c: Client): Net => ({ c, q: -1, on: false, asks: 0, answers: 0 });
+    const mate = (id: number): Mate => ({ id, alive: false, mass: 0, lbgpi: -1, color: '#123456', setPosition(x: number, y: number) { this.x = x; this.y = y; } });
+    /* opcode 20 (the meta) makes each other's entries; the room snapshot then carries each one's held quadrant */
+    const join = (n: Net, room: Net[]) => {
+        n.on = true;
+        for (const o of room) {
+            if (o === n || !o.on) continue;
+            if (!n.c.app.teamPlayers.some((p) => p.id === o.c.app.playerID)) n.c.app.teamPlayers.push(mate(o.c.app.playerID));
+            if (!o.c.app.teamPlayers.some((p) => p.id === n.c.app.playerID)) o.c.app.teamPlayers.push(mate(n.c.app.playerID));
+            if (o.q >= 0) n.c.app.readPpv7([{ playerID: o.c.app.playerID, quadrant: o.q }]);
+        }
+    };
+    /* a spawn, death or join (sendPlayerState, _lmSentBgpi -1): the relay drops the quadrant and sends its world clear */
+    const life = (n: Net, room: Net[], play: boolean) => {
+        n.c.lm.play = play; n.q = -1;
+        (n.c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = -1;
+        for (const o of room) if (o !== n && o.on) o.c.app.readPpv7([{ playerID: n.c.app.playerID, alive: false, quadrant: -1 }]);
+    };
+    /* the next game connection (_lmConnResetOrientation): vnr 0, pending, the next orientation generation */
+    const reconnectGame = (n: Net) => { n.c.lm.vnr = 0; n.c.lm.setrot = false; n.c.lm._lmOriGen = (n.c.lm._lmOriGen || 0) + 1; };
+    const netTick = (room: Net[], tq: number, bgpi?: Record<number, number>) => {
+        clock.t += 1000;
+        for (const n of room) n.c.lm.bgpi = bgpi && bgpi[n.c.app.playerID] !== undefined ? bgpi[n.c.app.playerID]! : qFlip(tq, n.c.mirror);
+        for (const src of room) {
+            src.c.out.length = 0;
+            if (!src.on || !src.c.st.relay) continue;
+            src.c.app.sendPlayerPosition();
+            for (const v of src.c.out) {
+                const op = v.getUint8(0);
+                if (op === 43) {
+                    src.q = v.getUint8(1) <= 3 ? v.getUint8(1) : -1;
+                    if (src.q < 0) src.asks++; else src.answers++;
+                } else if (op !== 30 || v.byteLength < 17) continue;
+                for (const dst of room) {
+                    if (dst === src || !dst.on || !dst.c.st.relay) continue;
+                    if (op === 30) dst.c.app.updateTeamPlayerPosition(v);
+                    else dst.c.app.readPpv7([{ playerID: src.c.app.playerID, quadrant: src.q }]);
+                }
+            }
+        }
+        for (const n of room) if (n.on) n.c.app.updatevnr();
+    };
+    const s: Record<string, unknown> = {};
+    /* 14a. ORI-N01, the owner's case: an established living teammate P (founder), and S, aligned before, reconnects
+     * to the same server and spectates. S holds P's quadrant from the snapshot only (a baseline); P sends it again
+     * only to a teammate it hears alive, so before, S never got a sample: pending forever. Now S asks (43 255,
+     * bounded) and P answers a dead asker too: S aligns once without spawning, nothing more is sent, its spawn
+     * turns nothing */
+    const nP = net(mk(201, 0, 3000)), nS = net(mk(202, 2, 1000));
+    join(nP, [nP]);
+    for (let i = 0; i < 8; i++) netTick([nP], 0);
+    const room1 = [nP, nS];
+    reconnectGame(nS); nS.c.lm.play = false;
+    join(nS, room1);
+    let alignedAt = -1;
+    const pendSeen: string[] = [];
+    for (let i = 1; i <= 12; i++) {
+        netTick(room1, 0);
+        if (pendSeen.indexOf(ori(nS.c).pend || '') < 0) pendSeen.push(ori(nS.c).pend || '');
+        if (alignedAt < 0 && nS.c.lm.setrot) alignedAt = i;
+    }
+    s['spectatorAligns'] = alignedAt > 0 && alignedAt <= 6 && !nS.c.lm.play && ori(nS.c).why === 'peer' && frame(nS.c) === frame(nP.c) &&
+        nS.c.st.vnrChanges === 1 && ori(nS.c).flips === 1 && nP.c.st.vnrChanges === 0 && nS.asks >= 1 && nS.asks <= 4 && ori(nS.c).pend === '' &&
+        pendSeen.indexOf('baseline') >= 0 ? true : { alignedAt, why: ori(nS.c).why, asks: nS.asks, pendSeen, flips: ori(nS.c).flips };
+    /* quiet once aligned: no more asks, no more answers (a dead asker gets one answer per request) */
+    const sentBefore = [nS.asks, nP.answers];
+    for (let i = 0; i < 26; i++) netTick(room1, 0);
+    s['quietAfter'] = nS.asks === sentBefore[0] && nP.answers === sentBefore[1] ? true : { asks: nS.asks - sentBefore[0]!, answers: nP.answers - sentBefore[1]! };
+    /* S spawns and plays on, masses change, the top player moves: nothing turns again */
+    life(nS, room1, true);
+    for (let i = 0; i < 12; i++) { nP.c.lm.playerMass = 1000 + i * 977; nS.c.lm.playerMass = 20000 - i * 1301; netTick(room1, i < 6 ? 0 : 1); }
+    s['spawnStable'] = nS.c.st.vnrChanges === 1 && nP.c.st.vnrChanges === 0 && ori(nS.c).commits === 1 && ori(nP.c).joined && sameFrame([nP.c, nS.c]);
+    /* 14b. acceptance 3: a reconnect to the same server: the old generation's quadrant counts nothing on the first tick,
+     * then one alignment from fresh records (asks start again for the new connection); a lost relay while pending:
+     * no ask, no frame, reason 'relay'; it aligns once the relay is back */
+    reconnectGame(nS); life(nS, room1, false);
+    netTick(room1, 1);
+    const noOldGen = !nS.c.lm.setrot && ori(nS.c).commits === 0 && ori(nS.c).gen === nS.c.lm._lmOriGen;
+    nS.c.st.relay = false;
+    const asksDown = nS.asks;
+    for (let i = 0; i < 8; i++) netTick(room1, 1);
+    const relayWait = !nS.c.lm.setrot && nS.asks === asksDown && ori(nS.c).pend === 'relay';
+    nS.c.st.relay = true;
+    for (let i = 0; i < 6; i++) netTick(room1, 1);
+    s['reconnectSame'] = noOldGen && relayWait && ori(nS.c).why === 'peer' && ori(nS.c).commits === 1 && frame(nS.c) === frame(nP.c) && ori(nS.c).asks! <= 8 ? true :
+        { noOldGen, relayWait, why: ori(nS.c).why, pend: ori(nS.c).pend, commits: ori(nS.c).commits };
+    /* a server switch: another room (the old room's entries leave), another raw mirror; R founded the new room's frame.
+     * P's old quadrant must not qualify: S joins R's frame, not P's */
+    const nR = net(mk(203, 3, 2000));
+    join(nR, [nR]);
+    for (let i = 0; i < 8; i++) netTick([nR], 2);
+    nS.c.app.teamPlayers = []; nP.c.app.teamPlayers = nP.c.app.teamPlayers.filter((p) => p.id !== 202);
+    reconnectGame(nS); nS.c.mirror = 1; life(nS, [nS], false);
+    const room2 = [nR, nS];
+    join(nS, room2);
+    for (let i = 0; i < 6; i++) netTick(room2, 2);
+    s['switchServer'] = ori(nS.c).why === 'peer' && ori(nS.c).commits === 1 && frame(nS.c) === frame(nR.c) && frame(nS.c) !== frame(nP.c) && nR.c.st.vnrChanges === 0;
+    /* 14c. ORI-N02 (the issue's reproduction): pending while playing, one living teammate with one cached quadrant
+     * (2: a turn) and position packets only, no further quadrant record (an older build that does not answer). No
+     * sample: nothing turns, the reason is 'baseline' while it holds (12 s), then the founder fallback sets our own frame
+     * without a turn (degraded 'stale'); asks stay bounded (8 at once a second, then one in 10 s). Before: pending
+     * forever. Its later fresh records join its frame once (the late founder's merge: a higher relay id alone, 8 ticks) */
+    s['cachedBaseline'] = (() => {
+        const c = mk(120, 0, 1000);
+        const m: Mate = { id: 121, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+        c.app.teamPlayers = [m];
+        let asks = 0, foundAt = -1, pendAt11 = '';
+        const step = (i: number, rec: boolean) => {
+            clock.t += 1000; c.lm.bgpi = 0; m.updateTime = clock.t; c.out.length = 0;
+            if (rec) m._lmQSeq = (m._lmQSeq || 0) + 1;
+            c.app.sendPlayerPosition();
+            asks += c.out.filter((v) => v.getUint8(0) === 43 && v.getUint8(1) === 255).length;
+            c.app.updatevnr();
+            if (i === 11) pendAt11 = ori(c).pend || '';
+            if (foundAt < 0 && c.lm.setrot) foundAt = i;
+        };
+        for (let i = 1; i <= 24; i++) step(i, false);
+        const degradedOk = foundAt >= 13 && foundAt <= 20 && pendAt11 === 'baseline' && ori(c).why === 'founder' && ori(c).degraded === 'stale' &&
+            c.lm.vnr === 0 && c.st.vnrChanges === 0 && ori(c).flips === 0 && asks >= 8 && asks <= 9;
+        for (let i = 0; i < 12; i++) step(25 + i, true);
+        const merged = ori(c).why === 'merge' && ori(c).flips === 1 && c.lm.vnr === 2 && ori(c).degraded === '';
+        for (let i = 0; i < 10; i++) step(40 + i, true);
+        return degradedOk && merged && ori(c).flips === 1 && c.st.vnrChanges === 1 ? true : { foundAt, pendAt11, why: ori(c).why, degraded: ori(c).degraded, asks, flips: ori(c).flips };
+    })();
+    /* 14d. acceptance 4: no false alignment and a clear reason. Our raw quadrant unknown (bgpi 4): no ask, no frame,
+     * 'reference'; two answering teammates in different frames: 'conflict', nothing turns or founds; a dead teammate
+     * with a cached quadrant or a Delta one without any: no ask, 'alone', then the founder without a turn; a manual
+     * rotation lock: no ask, nothing turns */
+    const pendRun = (mates: Partial<Mate>[], ticks: number, own: number, recs: boolean, lock?: boolean) => {
+        const c = mk(130, 0, 1000);
+        c.win['manualRotationLocked'] = !!lock;
+        const ms = mates.map((x, k): Mate => Object.assign({ id: 131 + k, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 }, x));
+        c.app.teamPlayers = ms;
+        let asks = 0;
+        for (let i = 0; i < ticks; i++) {
+            clock.t += 1000; c.lm.bgpi = own; c.out.length = 0;
+            for (const m of ms) { if (m.alive) m.updateTime = clock.t; if (recs && m.alive) m._lmQSeq = (m._lmQSeq || 0) + 1; }
+            c.app.sendPlayerPosition();
+            asks += c.out.filter((v) => v.getUint8(0) === 43 && v.getUint8(1) === 255).length;
+            c.app.updatevnr();
+        }
+        return { c, asks };
+    };
+    const refRun = pendRun([{}], 10, 4, true);
+    s['noReference'] = refRun.asks === 0 && unturned(refRun.c) && ori(refRun.c).pend === 'reference';
+    const conflictRun = pendRun([{ lbgpi: 2 }, { lbgpi: 1 }], 25, 0, true);
+    s['conflict'] = unturned(conflictRun.c) && ori(conflictRun.c).pend === 'conflict' && ori(conflictRun.c).why === '' && conflictRun.asks <= 9;
+    const deadRun = pendRun([{ alive: false, mass: 0, updateTime: clock.t - 500 }, { lbgpi: -1 }], 4, 0, false);
+    s['deadOrDelta'] = deadRun.asks === 0 && unturned(deadRun.c) && ori(deadRun.c).pend === 'alone' && ori(deadRun.c).peers === 0;
+    const lockRun = pendRun([{}], 10, 0, true, true);
+    s['manualLock'] = lockRun.asks === 0 && lockRun.c.lm.vnr === 0 && lockRun.c.st.vnrChanges === 0 && ori(lockRun.c).commits === 0;
+    /* 14e. the answer side: a locked client answers a dead or spectating teammate's request (43 255 in a record without
+     * the death flag) once, and nothing more without a new request; the relay's world clear (death flag) is no request */
+    s['answerSide'] = (() => {
+        const c = mk(150, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        const m: Mate = mate(151);
+        c.app.teamPlayers = [m];
+        const sent: number[] = [];
+        const t = (n: number) => {
+            for (let i = 0; i < n; i++) {
+                clock.t += 1000; c.out.length = 0;
+                c.app.sendPlayerPosition();
+                sent.push(c.out.filter((v) => v.getUint8(0) === 43 && v.getUint8(1) <= 3).length);
+            }
+        };
+        t(2);
+        sent.length = 0;
+        c.app.readPpv7([{ playerID: 151, alive: false, quadrant: -1 }]);
+        t(4);
+        const clearNoReq = sent.every((x) => x === 0) && m._lmQReqAt === undefined;
+        sent.length = 0;
+        c.app.readPpv7([{ playerID: 151, quadrant: -1 }]);
+        t(6);
+        const answered = sent[0] === 1 && sent.slice(1).every((x) => x === 0) && !m.alive;
+        return clearNoReq && answered ? true : { clearNoReq, sent };
+    })();
+    check('#235 Rotate Map after a reconnect while spectating: a pending spectator asks for the team frame (43 255, bounded) and a teammate in a frame answers a dead asker too, so it aligns once without spawning and the exchange stops; its spawn, masses and a moving top player turn nothing; a reconnect counts nothing of the old generation and a lost relay holds it (reason relay); a server switch joins the new room\'s frame; ORI-N02: a cached quadrant without a fresh record holds the founder back 12 s (reason baseline), then founds without a turn (degraded stale) and later joins once; unknown own reference, conflicting, dead or Delta teammates and a manual lock: no ask and no false alignment; the relay\'s world clear is no request',
+        Object.keys(s).every((k) => s[k] === true), JSON.stringify(s));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)

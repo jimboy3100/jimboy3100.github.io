@@ -577,6 +577,11 @@
                         orientationPeer._lmQSeq = (orientationPeer._lmQSeq || 0) + 1;
                         if (orientationPeer.lbgpi !== priorQ)
                             orientationPeer._lmQAsk = 0;
+                        /* #235 ORI-N01: no quadrant in a record that is no death (a pending teammate's 43 255,
+                         * _lmOriAsk; the relay's world clear carries the death flag): it asks for ours, which
+                         * sendPlayerPosition sends again with or without its life (_lmQNeeds) */
+                        if (orientationPeer.lbgpi < 0 && isAlive !== false)
+                            orientationPeer._lmQReqAt = Date.now();
                         var orientationUnits = this._lmTeamUnits;
                         if (orientationUnits)
                             for (var oi = 0; oi < orientationUnits.length; oi++) {
@@ -620,6 +625,9 @@
                             quadrant;
                         map.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
                         map._lmQSeq = 1;
+                        /* #235 ORI-N01: a request for our quadrant, as above */
+                        if (map.lbgpi < 0 && isAlive !== false)
+                            map._lmQReqAt = map.updateTime;
                     }
                     this.teamPlayers.push(map);
                 }
@@ -1370,6 +1378,9 @@
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if ((window.LMPractice && window.LMPractice.on) || _lmSess === 'practice' || _lmSess === 'replay')
                 return;
+            /* #235 ORI-N01: a pending client asks for the team frame, spectating too (no life needed) */
+            if (typeof this._lmOriAsk === 'function')
+                this._lmOriAsk();
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
                 var _isAltActive = !!(this.socket && this.socket._lmAltFullMode === true);
@@ -1417,14 +1428,18 @@
                         /* #213 ORI-R06: updatevnr counts a quadrant once per record that carries one, and 43 goes
                          * out on a change only. A teammate that may still turn into our frame (_lmQNeeds: no quadrant,
                          * or one in another frame) gets ours again: at most once a second for 8 times, then once in
-                         * 10 s. The same 2 bytes, to the Agile relay only (never the Delta socket) */
+                         * 10 s; #235 a request of its own (_lmQReqAt, its _lmOriAsk) not older than our last answer is
+                         * answered once, at most once a second (the asker's budget paces it; a teammate not heard
+                         * alive gets nothing else). The same 2 bytes, to the Agile relay only (never the Delta socket) */
                         var nowQ = Date.now(), dueQ = false;
                         for (var qi = 0; qi < this.teamPlayers.length; qi++) {
                             var tq = this.teamPlayers[qi];
                             if (!this._lmQNeeds(tq, nowQ))
                                 continue;
                             var askN = tq._lmQAsk || 0, askAt = tq._lmQAskAt || 0;
-                            if (nowQ < askAt || nowQ - askAt >= (askN < 8 ? 900 : 10000))
+                            var heardQ = !!tq.alive && tq.mass > 0 && typeof tq.updateTime === 'number' && nowQ - tq.updateTime < 3000;
+                            if ((heardQ && (nowQ < askAt || nowQ - askAt >= (askN < 8 ? 900 : 10000))) ||
+                                ((tq._lmQReqAt || 0) >= askAt && nowQ - askAt >= 900))
                                 dueQ = true;
                         }
                         if (dueQ) {
@@ -2893,22 +2908,68 @@
          * teammate), 'merge' (a founder that gave way once), 'manual'.
          * commits: alignment commits (a no-op included); flips: those that
          * changed vnr.
+         * #235 the local diagnostic of a pending one (updatevnr, a few
+         * assignments a team tick; no identifiers, no payloads): pend why it
+         * waits ('reference': our raw quadrant unknown, 'relay': relay
+         * closed, 'baseline': a teammate's quadrant held but no fresh record
+         * of it yet, 'sample': one fresh sample, not two, 'candidate': two
+         * ticks to the commit, 'conflict': teammates disagree, 'alone' /
+         * 'stale': nobody with fresh evidence, founding counts down; '': set),
+         * peers / samples / stale the living teammates with a quadrant, those
+         * with a fresh sample and those whose quadrant got none for 12 s;
+         * want: ask for samples (_lmOriAsk), asks / askAt how often and
+         * when; degraded 'stale': founded while a teammate's quadrant could
+         * not be confirmed (the merge rules still join its frame once).
          */
         _lmOriState() {
             var lm = window.legendmod;
             var gen = Number(lm._lmOriGen) || 0;
             var o = lm._lmOri;
             if (!o || o.gen !== gen) {
-                o = lm._lmOri = { gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, ownSeq: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0 };
+                o = lm._lmOri = {
+                    gen: gen, why: '', joined: false, ownQ: -1, ownN: 0, ownSeq: 0, cand: -1, candN: 0, aloneN: 0, commits: 0, flips: 0,
+                    pend: '', peers: 0, samples: 0, stale: 0, want: false, asks: 0, askAt: 0, degraded: ''
+                };
             }
             return o;
+        },
+        /* #235 ORI-N01: a pending client asks its teammates for the team frame: 43 255 (no quadrant of its own yet),
+         * the 2 bytes a pending client sent before, routed as every 43 to the Agile relay only (never Delta's
+         * socket). A teammate in a frame answers with its quadrant (sendPlayerPosition, _lmQNeeds), to a dead or
+         * spectating asker too: a spectator gets fresh samples without a life and without made-up evidence. Only
+         * while updatevnr waits for samples of a living teammate with a quadrant (ori.want); bounded per
+         * connection: once a second for 8 times, then once in 10 s. true: sent */
+        _lmOriAsk() {
+            var lm = window.legendmod;
+            if (!lm || lm.setrot || window.manualRotationLocked || lm.isLegendWorld || !this.playerID || !this.isSocketOpen())
+                return false;
+            var ori = this._lmOriState();
+            if (!ori.want)
+                return false;
+            var now = Date.now(), at = ori.askAt || 0;
+            if (!(now < at || now - at >= (ori.asks < 8 ? 900 : 10000)))
+                return false;
+            var v = this.createView(2);
+            v.setUint8(0, 43);
+            v.setUint8(1, 255);
+            if (!this.sendBuffer(v))
+                return false;
+            ori.asks++;
+            ori.askAt = now;
+            /* sent: sendPlayerPosition's own 43 255 (a change) is not sent behind it */
+            this._lmSentBgpi = 255;
+            return true;
         },
         /* #213 ORI-R06: a teammate heard alive in the last 3 s (the evidence window of updatevnr) that may
          * still turn into our frame: one with no quadrant (a newcomer still pending, or a Delta or older one
          * that sends none), or one whose quadrant is in another frame than ours (a founder nobody joined,
-         * which gives way once) */
+         * which gives way once). #235 ORI-N01: or one that asked for ours in the last 3 s (_lmQReqAt: its
+         * _lmOriAsk), alive or not: a spectator sends no position */
         _lmQNeeds(p, now) {
-            if (!p || !p.alive || !(p.mass > 0) || typeof p.updateTime !== 'number' || !(now - p.updateTime < 3000))
+            if (!p)
+                return false;
+            var asked = typeof p._lmQReqAt === 'number' && now >= p._lmQReqAt && now - p._lmQReqAt < 3000;
+            if (!asked && (!p.alive || !(p.mass > 0) || typeof p.updateTime !== 'number' || !(now - p.updateTime < 3000)))
                 return false;
             var q = Number(p.lbgpi);
             if (!(Number.isInteger(q) && q >= 0 && q <= 3))
@@ -2926,6 +2987,9 @@
             ori.joined = true;
             ori.cand = -1;
             ori.candN = 0;
+            ori.pend = '';
+            ori.want = false;
+            ori.degraded = '';
             ori.commits++;
             if (lm.vnr !== before)
                 ori.flips++;
@@ -2947,11 +3011,16 @@
          *   a position packet is no orientation sample, ORI-R06) received
          *   after our own quadrant last changed (a cached value read again
          *   is no second sample). Locked teammates send theirs again while
-         *   a teammate shows none (sendPlayerPosition, bounded).
-         *   Teammates that disagree: we wait. Nobody with a quadrant for six
-         *   ticks in a row with the relay open and our own fingerprint known
-         *   on each: our frame is the team's (founder), locked as it is,
-         *   nothing turns.
+         *   a teammate shows none (sendPlayerPosition, bounded), and to a
+         *   pending one that asks (#235 _lmOriAsk: a spectator too).
+         *   Teammates that disagree: we wait. Nobody with fresh evidence for
+         *   six ticks in a row with the relay open and our own fingerprint
+         *   known on each: our frame is the team's (founder), locked as it
+         *   is, nothing turns. #235 ORI-N02: a quadrant only held (a
+         *   baseline: the relay's snapshot, or one from before our quadrant
+         *   changed) holds founding back for 12 s, a sample for 12 s after
+         *   it; a baseline that never gets a fresh record no longer keeps
+         *   us pending forever (diagnostic: ori.pend, ori.degraded).
          * - Locked: nothing turns again in this connection: not a bigger
          *   teammate, a mass or leaderboard change, a death, a late relay
          *   packet, a multibox focus or a Full Map tile. Only a founder no
@@ -2991,6 +3060,7 @@
             }
             var lm = window.legendmod;
             var ori = this._lmOriState();
+            ori.want = false;
             /* calculatebgpi() returns 4 while the top player crosses a centre line and during its
              * settling window: no evidence then */
             var own = Number(lm.bgpi);
@@ -3024,6 +3094,8 @@
             var weak = -1, weakMixed = false;
             /* locked: the one other frame of teammates with a higher relay id, and how many keep it */
             var hiCand = -1, hiQ = -1, hiN = 0, hiConflict = false;
+            /* #235 the diagnostic counts: living teammates with a quadrant, with a fresh sample, with none for 12 s */
+            var peersN = 0, samplesN = 0, staleN = 0;
             for (var i = 0; i < this.teamPlayers.length; i++) {
                 var p = this.teamPlayers[i];
                 if (!p)
@@ -3041,6 +3113,10 @@
                  * changed, or from an older connection, waits for the next packet. A cached quadrant shown
                  * again after a silent tick (-1, then the same record) is no new record: no sample (ORI-R06) */
                 if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
+                    /* #235 ORI-N02: since when this quadrant is held in this connection (not restarted when only
+                     * ours changes) */
+                    if (p._lmOriG !== ori.gen || p._lmOriQ !== seenQ)
+                        p._lmOriB = now;
                     p._lmOriN = ok && p._lmOriG === ori.gen && p._lmOriS === ori.ownSeq && qSeq !== p._lmOriT ? 1 : 0;
                     p._lmOriG = ori.gen;
                     p._lmOriQ = seenQ;
@@ -3056,7 +3132,20 @@
                 }
                 if (!ok)
                     continue;
-                anyValid = true;
+                /* #235 ORI-N02: what holds the founder back is fresh evidence: a sample under ORI_VETO_MS old, or a
+                 * quadrant held for under ORI_VETO_MS that waits for its first sample (a baseline). A baseline
+                 * that gets no fresh record in that time is no evidence: before, it held founding forever while
+                 * nothing could turn us (no second sample) */
+                peersN++;
+                if (now < (p._lmOriB || 0))
+                    p._lmOriB = now;
+                var sampled = (p._lmOriN || 0) >= 1 && now - (p._lmOriAt || 0) < ORI_VETO_MS;
+                if (sampled)
+                    samplesN++;
+                if (sampled || now - (p._lmOriB || 0) < ORI_VETO_MS)
+                    anyValid = true;
+                else
+                    staleN++;
                 if ((p._lmOriN || 0) < 1 || ori.ownN < 2)
                     continue;
                 var t = this._lmVnrFor(q, own);
@@ -3105,7 +3194,11 @@
                     conflict = true;
                 }
             }
+            ori.peers = peersN;
+            ori.samples = samplesN;
+            ori.stale = staleN;
             if (locked) {
+                ori.pend = '';
                 if (ori.why !== 'founder' || ori.joined)
                     return;
                 if (agree)
@@ -3133,8 +3226,12 @@
                     this._lmOriCommit(candQ, 'merge');
                 return;
             }
-            if (!ownOk)
+            if (!ownOk) {
+                ori.pend = 'reference';
                 return;
+            }
+            /* #235 ORI-N01: a living teammate shows a quadrant: ask for its samples (_lmOriAsk, bounded) */
+            ori.want = relayOpen && peersN > 0;
             if (anyValid)
                 ori.aloneN = 0;
             if (cand >= 0 && (weakMixed || (weak >= 0 && weak !== cand)))
@@ -3143,8 +3240,10 @@
                 ori.cand = -1;
                 ori.candN = 0;
             }
-            if (conflict)
+            if (conflict) {
+                ori.pend = 'conflict';
                 return;
+            }
             if (cand >= 0) {
                 if (ori.cand === cand)
                     ori.candN++;
@@ -3152,22 +3251,32 @@
                     ori.cand = cand;
                     ori.candN = 1;
                 }
+                ori.pend = 'candidate';
                 if (ori.candN >= 2)
                     this._lmOriCommit(candQ, 'peer');
                 return;
             }
-            if (anyValid)
+            if (anyValid) {
+                ori.pend = samplesN > 0 ? 'sample' : 'baseline';
                 return;
+            }
             if (!relayOpen) {
+                ori.pend = 'relay';
                 ori.aloneN = 0;
                 return;
             }
+            ori.pend = staleN > 0 ? 'stale' : 'alone';
             if (++ori.aloneN < 6)
                 return;
             lm.setrot = 1;
             lm.rotcnt = 0;
             ori.why = 'founder';
             ori.joined = false;
+            /* founded although a living teammate showed a quadrant no fresh record confirmed: no turn now; its later
+             * records join its frame once through the merge rules above */
+            ori.degraded = staleN > 0 ? 'stale' : '';
+            ori.pend = '';
+            ori.want = false;
             ori.commits++;
         },
         updateTeamPlayers() {
