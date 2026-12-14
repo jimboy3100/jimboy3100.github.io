@@ -8939,7 +8939,7 @@ pending.push((async () => {
                 css.indexOf('#minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,') !== -1 && css.indexOf('+ var(--lm-tb-w,26px) + 1px)}') !== -1 &&
                 css.indexOf('#minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)))') !== -1 &&
                 css.indexOf('@media (pointer:coarse){#minimap-hud{--lm-tb:max(calc(44px / var(--lm-mm-s,1)),var(--lm-mm-band,22px))}}') !== -1 && !/lm-shortcut-row\{[^}]*top:-(32|36|64|72)px/.test(css) && !/\.lm-shortcut-row\{top:-/.test(css);
-            const pipOk = hh.indexOf("#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,") !== -1 &&
+            const pipOk = hh.indexOf("#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px) + min(5px, var(--lm-tb,22px) * .2));right:var(--lm-mm-lbl,") !== -1 &&
                 hh.indexOf('top:4px;right:4px') === -1 && hh.indexOf("mm.classList.add('lm-mm-pip')") !== -1;
             check('#199 minimap toolbar: the sector label is whole and to the right of the picture-in-picture button and the bar at every minimap width and grid, square and circle (centred); drawMiniMap draws it there and writes --lm-mm-band / --lm-mm-lbl once; the CSS and the button use them',
                 !bad.length && square && circleOk && cssOk && pipOk && !errs.length,

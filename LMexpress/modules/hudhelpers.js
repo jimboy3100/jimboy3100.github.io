@@ -1262,7 +1262,7 @@
                      * #minimap-hud: --lm-mm-band, --lm-mm-lbl from app-minimap.js, --lm-tb from ogario.v3.css);
                      * it sat over the label in the top right corner before */
                     // i18n-ok: CSS
-                    '#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));' +
+                    '#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px) + min(5px, var(--lm-tb,22px) * .2));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));' +
                     // i18n-ok: CSS
                     'z-index:3;pointer-events:auto;width:var(--lm-tb-w,26px);height:var(--lm-tb,22px);padding:0;border:0;border-radius:var(--lm-radius-s,4px);' +
                     // i18n-ok: CSS
