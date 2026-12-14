@@ -15268,7 +15268,7 @@
     "it": ""
   },
   "lmx.cam.consent": {
-    "en": "Live camera skin: your camera picture (no sound) becomes the skin of your cells for the teammates on this server who turned on camera skins: with a clan tag, those with the same tag; with no tag set, the players on this server who have no tag either. Anyone in that room, an opponent too, can see it, and anyone who sees it can record it: Legend Mod cannot prevent that. Your picture may show who you are and where you are. It goes through the Legend Mod relay server; only with a clan tag and if you allowed direct voice connections, it goes directly (showing your IP address to them). Start the camera?",
+    "en": "Live camera skin: your camera picture (no sound) becomes the skin of your cells, seen by the Legend Mod players on this server who turned on camera skins. Opponents can see it too, and anyone who sees it can record it: Legend Mod cannot prevent that. Your picture may show who you are and where you are. It goes through the Legend Mod relay server. Start the camera?",
     "el": "",
     "es": "",
     "bg": "",
@@ -15358,7 +15358,7 @@
     "it": ""
   },
   "lmx.cam.stoppedRoom": {
-    "en": "The live camera skin stopped because the server, clan tag, party or nick changed.",
+    "en": "The live camera skin stopped because the server, party or nick changed.",
     "el": "",
     "es": "",
     "bg": "",

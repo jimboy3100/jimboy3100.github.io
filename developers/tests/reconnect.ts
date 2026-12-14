@@ -14076,18 +14076,23 @@ pending.push((async () => {
             untaggedRoom && turnAsked0 && !!join0 && join0[2] === 2 && join0[3] === 1 && gumCalls.length === 0 && relayVoice === 0,
             JSON.stringify({ untaggedRoom, turnAsked0, join0: join0 && Array.from(join0.slice(0, 5)) }));
 
-        direct = false;
+        /* owner 2026-12-14 "there is no need for tag": a clan tag changes nothing (the same camera room of the server,
+         * no new connection, no tag sent) and the camera stays relay-only although direct voice is allowed (pc1 below);
+         * the consent names no clan tag or direct connection and keeps its privacy points */
         me.clanTag = 'TAG';
         fire(1000);
-        const w1 = FakeWs.all[1];
-        w1!.open();
+        const w1 = w0;
         const ops1 = w1!.sent.map((b) => b[0]);
         const nickText = String.fromCharCode(...Array.from(new Uint16Array(w1!.sent[0]!.slice(1).buffer)));
-        check('#245 camera skins: a clan tag moves the receiver to the tag room; its own relay connection sends only nick, room and camera capability, asks the relay for TURN (relay-only without direct voice) and opens no camera',
-            !!w0 && w0.readyState === 3 && !!w1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1) === '[10,9,48,48]' && nickText === 'Me' &&
-            bytesOf(w1.sent[1]!) === bytesOf(writeRoom('tok1', 'TAG', 'EU', ':ffa', '')) &&
-            JSON.stringify(Array.from(w1.sent[2]!)) === '[48,7,1]' && is48(w1.sent[3]!, 6) && !w1.sent.some((b) => is48(b, 1)) && gumCalls.length === 0 && relayVoice === 0,
-            JSON.stringify({ ops1, nickText }));
+        const consentEn = (rdc('languages/lm-en.js').match(/"lmx\.cam\.consent": "([^"]*)"/) || [])[1] || '';
+        const consentOk = /no sound/.test(consentEn) && /Legend Mod players on this server who turned on camera skins/.test(consentEn) && /Opponents can see it/.test(consentEn) &&
+            /record it/.test(consentEn) && /who you are and where you are/.test(consentEn) && /through the Legend Mod relay server/.test(consentEn) &&
+            !/\btag\b|direct/i.test(consentEn) && !/\btag\b/i.test((rdc('languages/lm-en.js').match(/"lmx\.cam\.stoppedRoom": "([^"]*)"/) || [])[1] || 'tag');
+        check('#245 camera skins (owner 2026-12-14, no tag): a clan tag keeps the same camera room of the server (no new connection, no tag sent); its one relay connection sent only nick, room, camera capability and the TURN request before the join; the consent text names no tag or direct connection and keeps its privacy points',
+            FakeWs.all.length === 1 && !!w1 && w1.readyState === 1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1.slice(0, 4)) === '[10,9,48,48]' && nickText === 'Me' &&
+            bytesOf(w1.sent[1]!) === bytesOf(writeRoom('tok1', '', 'EU', ':ffa', '')) && !w1.sent.some((b) => b[0] === 9 && bytesOf(b) === bytesOf(writeRoom('tok1', 'TAG', 'EU', ':ffa', ''))) &&
+            JSON.stringify(Array.from(w1.sent[2]!)) === '[48,7,1]' && is48(w1.sent[3]!, 6) && gumCalls.length === 0 && relayVoice === 0 && consentOk,
+            JSON.stringify({ sockets: FakeWs.all.length, ops1, nickText, consentOk, consentEn }));
 
         w1!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
         const join = w1!.sent.find((b) => is48(b, 1));
@@ -14191,12 +14196,12 @@ pending.push((async () => {
         const offSent = w1!.sent.slice(sentBefore).some((b) => is48(b, 1) && b[2] === 0);
         check('#245 camera skins: at most 6 camera connections (the oldest joined); a later member of a full room leaves at once, stops its camera and does not come back to that room',
             peersKept === 5 && offSent && w1!.readyState === 3 && !cam!.state().sending && stopped.indexOf('video') >= 0 && !!cam!.state().gaveUp && cam!.keyFor(mine) === null &&
-            toasts.some((t) => t.indexOf('lmx.cam.full') >= 0) && (fire(1000), FakeWs.all.length === 2),
+            toasts.some((t) => t.indexOf('lmx.cam.full') >= 0) && (fire(1000), FakeWs.all.length === 1),
             JSON.stringify({ peersKept, offSent, sockets: FakeWs.all.length, st: cam!.state() }));
 
         app.partyToken = 'P2';
         fire(1000);
-        const w2 = FakeWs.all[2];
+        const w2 = FakeWs.all[FakeWs.all.length - 1];
         w2!.open();
         w2!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
         w2!.recv(roster(1, 'p1_10', [['p1_10', 'Me']]));
@@ -14206,8 +14211,8 @@ pending.push((async () => {
         const stops0 = stopped.filter((k) => k === 'video').length;
         me.nick = 'Me2';
         fire(1000);
-        const w3 = FakeWs.all[3];
-        check('#245 camera skins: another room (party, nick, tag or server) clears the refusal; a change while sending ends the publication and stops the camera (no restart), and the receiver joins the new room',
+        const w3 = FakeWs.all[FakeWs.all.length - 1];
+        check('#245 camera skins: another room (party, nick or server) clears the refusal; a change while sending ends the publication and stops the camera (no restart), and the receiver joins the new room',
             !!w2 && sending2 && w2.readyState === 3 && w2.sent.some((b) => is48(b, 1) && b[2] === 0) && stopped.filter((k) => k === 'video').length === stops0 + 1 &&
             !cam!.state().sending && toasts.indexOf('lmx.cam.stoppedRoom') >= 0 && !!w3 && gumCalls.length === 2,
             JSON.stringify({ sending2, w2: w2 && w2.readyState, w3: !!w3, gum: gumCalls.length }));
@@ -14217,7 +14222,7 @@ pending.push((async () => {
         const offClosed = w3!.readyState === 3 && live(1000) === 0 && cam!.keyFor(bob) === null && !cam!.live;
         setting('cameraSkinsReceive', true);
         fire(1000);
-        const w4 = FakeWs.all[4];
+        const w4 = FakeWs.all[FakeWs.all.length - 1];
         w4!.open();
         for (const fn of winLs.get('pagehide') || []) fn({});
         check('#245 camera skins: turning the setting off and the page going away close the connection and every timer; no voice relay frame was ever sent',

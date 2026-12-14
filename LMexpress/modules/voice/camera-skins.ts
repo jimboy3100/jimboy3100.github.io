@@ -1,9 +1,9 @@
 // @ts-check
-/* camera-skins.js — Live camera skins (#245): a player's camera picture as his cell skin, seen by the teammates (same
- * server, same clan tag, same party) who turned on Settings > Skins "Show teammates' live camera skins". Without a clan
- * tag (owner 2026-12-14: "make it no need tag to work") the room is the server's untagged room (same server and party,
- * empty tag, as the team list's no-tag room): always relay-only through the relay's TURN (no direct route, no IP
- * address shown), the same cap, consent and opt-in.
+/* camera-skins.js — Live camera skins (#245): a player's camera picture as his cell skin, seen by the Legend Mod
+ * players on the same server (and party) who turned on Settings > Skins "Show teammates' live camera skins". No clan
+ * tag is needed or used (owner 2026-12-14: "make it no need tag to work", "there is no need for tag"): one camera room
+ * per game server, always relay-only through the relay's TURN (no direct route, no IP address shown), the same cap,
+ * consent and opt-in.
  *
  * One engine: the shared Legend Voice core (modules/voice/voice-core.js, #246): its mesh (LegendVoiceMesh), the camera
  * capture (VoiceCapture('video'), never a microphone), the bounded signal queue and the opcode 48 codecs of the Agile
@@ -23,12 +23,12 @@
  * live ends it (a camera granted late is stopped by the core before any connection gets it). Stop also cancels a
  * pending camera request.
  * Receiving needs no camera or microphone permission; it needs the setting (off by default) and Video skins on. Stop,
- * a lost relay connection, a server, tag, party, nick or game connection change, the page going away (pagehide
+ * a lost relay connection, a server, party, nick or game connection change, the page going away (pagehide
  * suspends the reconciler until pageshow; only receiving comes back) and a revoked or ended camera end the capture and
  * the publication at once. A hidden tab keeps them (the game connection stays too).
  * Drawing: the one world skin lookup (lmWorldSkinKey) asks keyFor(cell): the player's own cells (P1, slot 1) show his
- * own camera while it is live; another player's cells (slot 0) show the camera of the teammate with that nick when
- * the nick is the only one of it in the camera room and in the team list, the teammate is not hidden or chat-muted and
+ * own camera while it is live; another player's cells (slot 0) show the camera of the player with that nick when
+ * the nick is the only one of it in the camera room and not repeated in the team list, he is not hidden or chat-muted and
  * frames arrive (STALE_MS: a paused element counts too, it is woken and shown again only after a new frame); else (and
  * for Multibox units, Practice and Replay) the ordinary skin. The key ('lmcam:<n>.webm', never sent,
  * never stored) names a muted <video> of the stream in window.videoSkinPlayer, so every video skin path (Canvas2D,
@@ -44,7 +44,7 @@
     var voice: LmVoice = LM.voice = LM.voice || {};
 
     // The relay room scope of camera skins (a voice passphrase no voice room uses): its rosters and signals reach
-    // only the camera connections of the same server, clan tag and party.
+    // only the camera connections of the same server and party (no clan tag).
     var CAMERA_SCOPE = 'lm-camera-skins/1';
     var MAX_PEERS = C.MAX_CAMERA_PARTICIPANTS;
     var MAX_KBPS = 250;
@@ -136,18 +136,18 @@
         return st === undefined || st === 'open' || st === 'handshaking';
     }
 
-    // The relay room of the game connection (app-ppv7.js sendDeltaRoom builds the same) and the nick it sends; null
-    // without a server or a nick. No clan tag: the server's untagged room (relay-only, see relayOnly).
+    // The camera room of the game connection: its server (and party, as the relay's rooms) with no clan tag (owner
+    // 2026-12-14: "there is no need for tag"): one camera room per game server whatever tag a player has; null without
+    // a server or a nick. The nick is the one the game connection sends.
     function currentRoom(): Room | null {
         var app = window.application;
         var me = window.ogarcopythelb;
         if (!app || !me) return null;
         var server = String(app.serverToken || '').substring(0, 255);
-        var tag = String(me.clanTag || '').substring(0, 255);
         var nick = String(me.nick || '');
         if (!server || !nick) return null;
         var r: Room = {
-            server: server, tag: tag, nick: nick,
+            server: server, tag: '', nick: nick,
             region: String(app.region || '').substring(0, 255),
             mode: String(app.gameMode || '').substring(0, 255),
             party: String(app.partyToken || '').substring(0, 255),
@@ -164,13 +164,10 @@
         return room.id + '|' + String(conn && conn._connectSeq || 0);
     }
 
-    // The voice privacy choice (voice-room.js): a direct route only in a clan tag room where the player allowed direct
-    // voice connections; otherwise (the untagged server room always, and without in-game voice) every camera
-    // connection goes through the relay's TURN server.
+    // Every camera connection goes through the Legend Mod relay's TURN server (owner 2026-12-14: no tag, so no direct
+    // route: no IP address shown to anyone); the voice privacy choice of voice-room.js is for voice only.
     function relayOnly(): boolean {
-        var room = joinedRoom || currentRoom();
-        if (!room || !room.tag.trim()) return true;
-        try { return !(voice.directAllowed && voice.directAllowed()); } catch (_) { return true; }
+        return true;
     }
     function relayUrl(): string {
         try { if (typeof lmRelayAltUrl === 'function') return lmRelayAltUrl(); } catch (_) { }
@@ -324,8 +321,9 @@
         try { return !!(app && typeof app.isChatNickMuted === 'function' && app.isChatNickMuted(-1, nick)); } catch (_) { return true; }
     }
 
-    // Which received cameras are shown, by nick: the receive setting on, the nick once in the camera room and once in
-    // the team list (a repeated nick names no one: none of them is shown), not our own nick, not hidden or chat-muted.
+    // Which received cameras are shown, by nick: the receive setting on, the nick once in the camera room and at most
+    // once in the team list (a repeated nick names no one: none of them is shown; the team list follows the clan tag,
+    // the camera room does not, owner 2026-12-14), not our own nick, not hidden or chat-muted.
     function refresh(): void {
         var now = Date.now();
         var room = mesh.roster ? mesh.roster.peers : null;
@@ -339,7 +337,7 @@
         var showAny = receiveWanted();
         remoteTracks.forEach(function (track, peer) {
             var nick = peerNick(peer);
-            var show = showAny && !!nick && nick !== me && inRoom.get(nick) === 1 && mates.get(nick) === 1 &&
+            var show = showAny && !!nick && nick !== me && inRoom.get(nick) === 1 && (mates.get(nick) || 0) <= 1 &&
                 !hidden.has(nick) && !chatMuted(nick) && track.readyState === 'live';
             var cam = cams.get(peer);
             if (show && (!cam || cam.track !== track)) {
@@ -634,7 +632,7 @@
             hiddenRoom = room.id;
         }
         if (joinedRoom && (!room || room.id !== joinedRoom.id)) {
-            // another server, tag, party or nick: the publication of the old room ends, and the camera with it
+            // another server, party or nick: the publication of the old room ends, and the camera with it
             var wasSending = wantSend || !!own || starting;
             stopCamera();
             closeSocket();
