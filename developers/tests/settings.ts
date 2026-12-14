@@ -3573,6 +3573,110 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         check('mfx: a refused autoplay releases the media (no source while it waits for Play), a late media error starts nothing, Play plays on the same element and source node with its credit (MFX-R16)',
             Object.keys(r16).length === 3 && Object.values(r16).every(Boolean), J({ r16, src: elR.src }));
     }
+    /* #243 review 7711092665 / 7710308678: MFX-R17 the stall check runs in a hidden tab too (the maintenance tick, no
+     * analyser read, no packet); MFX-R18 the retry count starts again only after 30 s of media that really played,
+     * not after the time since the start that a stall or a pause fills */
+    {
+        const T17 = () => M._test.timers();
+        const doc = g['document'] as { hidden: boolean };
+        const vis = (): (() => void) | null => visFn as (() => void) | null;
+        const st17 = (): { reads: number; sent: number } => M.stats() as unknown as { reads: number; sent: number };
+        const untilPlaying = (): void => { for (let k = 0; k < 900 && M.state() !== 'playing' && M.state() !== 'error'; k++) run(100); };
+        const freeze = (): void => { elR.frozen = elR.currentTime; };
+        /* the media goes on from where it stopped (a real element does not jump on) */
+        const thaw = (): void => { if (elR.frozen >= 0) { elR.t0 = clock - elR.frozen * 1000; elR.frozen = -1; } };
+        const r17: Record<string, boolean> = {};
+        /* A: hidden, the media moving for 45 s: no retry, no sampler, no analyser read, no packet */
+        M.start();
+        run(1000);
+        doc.hidden = true; vis()?.();
+        const s0 = st17();
+        run(45000);
+        const s1 = st17();
+        r17['hiddenMoving'] = M.state() === 'playing' && !T17().sampler && T17().tick && s1.reads === s0.reads && s1.sent === s0.sent;
+        /* B: hidden, the media stuck for 20 s: the bounded retry, the media let go, still no sampler */
+        freeze();
+        run(19000);
+        r17['hiddenNotYet'] = M.state() === 'playing';
+        run(1500);
+        r17['hiddenStall'] = M.state() === 'retry' && elR.src === '' && elR.paused && !T17().sampler && T17().retry;
+        /* C: the retry plays on in the background (no sampler), then the tab shows: sampling again */
+        elR.frozen = -1;
+        untilPlaying();
+        r17['hiddenRecovers'] = M.state() === 'playing' && !T17().sampler && T17().tick && st17().reads === s0.reads;
+        doc.hidden = false; vis()?.();
+        run(500);
+        r17['shown'] = M.state() === 'playing' && T17().sampler && st17().reads > s0.reads;
+        /* D: hidden, a track rollover whose play() waits (the media stuck meanwhile): no stall failure, only its own
+         * 15 s deadline; a stop during the retry then ends everything */
+        doc.hidden = true; vis()?.();
+        const pend17: SyncP[] = [];
+        elR.play = () => { if (playMode !== 'pend') return realPlay(); elR.plays++; const d = SP.pending(); pend17.push(d); return d; };
+        playMode = 'pend';
+        freeze();
+        elR.ls['ended']!();
+        run(14500);
+        r17['pendNoStall'] = M.state() === 'playing' && pend17.length === 1;
+        run(1000);
+        r17['pendDeadline'] = M.state() === 'retry';
+        M.stop();
+        r17['stopInRetry'] = M.state() === 'off' && timers.length === 0 && noListener();
+        elR.frozen = -1;
+        playMode = 'ok';
+        elR.play = realPlay;
+        doc.hidden = false;
+        check('mfx: a hidden tab still checks the radio\'s progress with no sampling: moving media plays on, a 20 s stall retries and lets the media go, the retry recovers in the background, the shown tab samples again; a waiting play() keeps its own deadline, a stop during the retry ends all (MFX-R17)',
+            Object.keys(r17).length === 8 && Object.values(r17).every(Boolean), J(r17));
+        /* MFX-R18: 15 s of playback then a 20 s stall, again and again: each is a failure of the 6 retries
+         * (35 s since the start is not 30 s of playback), then the radio stops with nothing left running */
+        const r18: Record<string, boolean> = {};
+        M.start();
+        let stalls = 0;
+        for (let i = 0; i < 10 && M.state() === 'playing'; i++) {
+            run(15000);
+            freeze();
+            run(20250);
+            stalls++;
+            elR.frozen = -1;
+            untilPlaying();
+        }
+        r18['bounded'] = stalls === 7 && M.state() === 'error' && timers.length === 0 && noListener();
+        /* a pause of 40 s (hidden) between short playback counts no playback either */
+        M.start();
+        elR.ls['error']!(); untilPlaying();
+        elR.ls['error']!(); untilPlaying();
+        doc.hidden = true; vis()?.();
+        run(5000);
+        freeze(); elR.paused = true;
+        run(40000);
+        elR.paused = false; thaw();
+        run(5000);
+        freeze();
+        run(20250);
+        /* the third failure: its gap is 15 s (not the 2 s of a fresh count) */
+        run(2100);
+        r18['pauseNoCredit'] = M.state() === 'retry';
+        thaw();
+        untilPlaying();
+        doc.hidden = false; vis()?.();
+        /* a positive control: 31 s that really played (here across a hidden and shown tab) starts the count again */
+        elR.ls['error']!(); untilPlaying();
+        run(10000);
+        doc.hidden = true; vis()?.();
+        run(11000);
+        doc.hidden = false; vis()?.();
+        run(10000);
+        freeze();
+        run(20250);
+        r18['stableStall'] = M.state() === 'retry';
+        elR.frozen = -1;
+        run(2100);
+        r18['stableResets'] = M.state() === 'playing';
+        M.stop();
+        r18['stopped'] = timers.length === 0 && noListener();
+        check('mfx: the retry count starts again only after 30 s of media that really played: 15 s playing + a 20 s stall, repeated, ends after 6 retries; a 40 s pause is no playback; 31 s of playback (hidden part included) is (MFX-R18)',
+            Object.keys(r18).length === 5 && Object.values(r18).every(Boolean), J({ r18, stalls, st: M.state() }));
+    }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
     M.start();

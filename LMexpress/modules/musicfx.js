@@ -15,8 +15,9 @@
  * only from the player's click (Play, or switching Music FX on); no stored setting, import or profile starts
  * it. A refused autoplay waits for Play, a failed track or request (also one that does not start in 15 s or
  * stalls for 20 s) retries a few times with growing gaps (2 s .. 60 s, at most 6, counted again only after
- * 30 s of good playback) then stops; an analyser that stays silent while the radio plays (the station's
- * CORS changed) stops it and says so. A hidden tab stops the sampling and the samples (the music goes on).
+ * 30 s of media that really played) then stops; an analyser that stays silent while the radio plays (the
+ * station's CORS changed) stops it and says so. A hidden tab stops the sampling and the samples (the music
+ * goes on, and the stall check moves to the maintenance tick).
  *
  * Shared: 8 bands, 8 samples a second, 2 samples per packet: 4 packets a second of opcode 47 command 17 on
  * the Agile relay only (application.sendAgileCommand; never on Delta's socket). Payload, 30 ASCII characters:
@@ -62,8 +63,9 @@
     var PAYLOAD_RE = /^1([0-3][0-9a-f])([SPX])([0-9a-f]{6})([0-9a-f])([0-9a-z])([0-9a-f]{18})$/;
     var RETRY_MS = [2000, 5000, 15000, 30000, 60000, 60000];
     /* a track that does not start within LOAD_MS, or whose playback does not move for STALL_MS, counts as a
-     * failure (one of the retries above); the retry count starts again only after STABLE_MS of playback, so
-     * playback that keeps breaking right after it starts still ends after the retries */
+     * failure (one of the retries above); the retry count starts again only after STABLE_MS of media that
+     * really played (MFX-R18: not the time since the start, which a stall, a pause or a hidden tab fills too),
+     * so playback that keeps breaking soon after it starts still ends after the retries */
     var LOAD_MS = 15000, STALL_MS = 20000, STABLE_MS = 30000;
     var COLORS = { pink: 'ff4fd8', cyan: '2ee6ff', gold: 'ffd23f', green: '6dff5a', orange: 'ff8a3d', purple: 'a66bff', white: 'ffffff' };
     var STYLE_CH = { spectrum: 'S', pulse: 'P', particles: 'X' };
@@ -153,9 +155,10 @@
         gen: 0, tries: 0, retryTimer: 0, nextTimer: 0, abort: null,
         zeroSince: 0, zeroCt: 0, readAt: 0, listening: false,
         /* req: the station request that may still answer (clearTimers ends it); playSeq / waitPlay: the newest
-         * play() and the one still waiting to start; playAt: when the current playback started; stall*: the
-         * playback position seen last and since when */
-        req: 0, playSeq: 0, waitPlay: 0, playAt: 0, stallCt: -1, stallAt: 0,
+         * play() and the one still waiting to start; playedMs: the media time that played since the last
+         * failure or start (MFX-R18); stall*: the playback position seen last and since when; chkAt: when the
+         * watchdog looked last */
+        req: 0, playSeq: 0, waitPlay: 0, playedMs: 0, stallCt: -1, stallAt: 0, chkAt: 0,
         /* the slug whose credit was shown last: set only once its play() started (MFX-R15: a retry of a track that
          * never started still shows it), cleared by a start and a stop */
         announced: ''
@@ -408,7 +411,6 @@
                 root.clearTimeout(A.nextTimer);
                 A.nextTimer = 0;
             }
-            A.playAt = clock();
             status('playing');
             startSampler();
             /* the credit once per track that started (MFX-R15): not again for a retry of the track already shown */
@@ -452,10 +454,11 @@
         if (gen !== A.gen)
             return;
         stopSampler();
-        /* a failure after a long stretch of good playback starts the retries over; one right after a start does not */
-        if (A.playAt && clock() - A.playAt >= STABLE_MS)
+        /* a failure after STABLE_MS of media that really played starts the retries over; one soon after a start,
+         * or after a long stall, pause or hidden tab with little playback, does not (MFX-R18) */
+        if (A.playedMs >= STABLE_MS)
             A.tries = 0;
-        A.playAt = 0;
+        A.playedMs = 0;
         /* the failed attempt is given up now: its play() settling later (during the wait below) is ignored
          * (MFX-R13) */
         A.playSeq++;
@@ -482,7 +485,7 @@
         clearTimers();
         stopSampler();
         listen(false);
-        A.playAt = 0;
+        A.playedMs = 0;
         A.playSeq++;
         A.waitPlay = 0;
         release();
@@ -512,7 +515,7 @@
         }
         A.gen++;
         A.tries = 0;
-        A.playAt = 0;
+        A.playedMs = 0;
         /* a start (Play after a refused autoplay too) shows its first track's credit */
         A.announced = '';
         /* a new start draws again after a drawing failure */
@@ -619,6 +622,36 @@
         }
         tx.n = 0;
     }
+    /* the one playback watchdog: the sampler runs it while the tab shows, the maintenance tick while the sampler
+     * is off (a hidden tab, MFX-R17), with no analyser read and no packet. Only the attempt that started playing
+     * is watched; a paused element or a play() still waiting is no stall. Playback that stopped moving for
+     * STALL_MS (the stream stalled) is a failure of the track, not silence. Media time that moved forward no
+     * faster than the clock between two looks counts as played (MFX-R18); a jump (a reposition) or a stall
+     * does not. True: it failed the track */
+    function watch(now) {
+        var ae = A.el;
+        if (!playing() || !ae || A.waitPlay)
+            return false;
+        /* a pause is no stall: the stall time starts again from the end of the pause */
+        if (ae.paused) {
+            A.stallAt = A.chkAt = now;
+            return false;
+        }
+        var ct = ae.currentTime;
+        if (ct !== A.stallCt) {
+            var d = (ct - A.stallCt) * 1000;
+            if (A.stallCt >= 0 && d > 0 && d <= now - A.chkAt + 1000)
+                A.playedMs += d;
+            A.stallCt = ct;
+            A.stallAt = now;
+        }
+        else if (now - A.stallAt >= STALL_MS) {
+            fail(A.gen);
+            return true;
+        }
+        A.chkAt = now;
+        return false;
+    }
     /* every SAMPLE_MS while the radio plays and the tab shows: a sample, every FRAMES samples a packet */
     function sample() {
         if (!playing() || !enabled()) {
@@ -628,21 +661,8 @@
         applyVolume();
         var now = clock();
         readOwn(now);
-        if (!playing())
+        if (!playing() || watch(now))
             return;
-        /* playback that stopped moving (the stream stalled) is a failure of the track, not silence */
-        var ae = A.el;
-        if (ae && !ae.paused && !A.waitPlay) {
-            var ct = ae.currentTime;
-            if (ct !== A.stallCt) {
-                A.stallCt = ct;
-                A.stallAt = now;
-            }
-            else if (now - A.stallAt >= STALL_MS) {
-                fail(A.gen);
-                return;
-            }
-        }
         var o = tx.n * (BANDS + 1);
         for (var b = 0; b < BANDS; b++)
             tx.frames[o + b] = quant(own.lv[b]);
@@ -913,6 +933,10 @@
      * cells in view */
     function tick() {
         var now = clock();
+        /* the radio's stall check while the sampler is off (a hidden tab): the music plays on, so a stall there
+         * still ends in the bounded retries (MFX-R17) */
+        if (!tx.timer)
+            watch(now);
         if (rem.size) {
             var s = sess();
             if (s === 'practice' || s === 'replay') {
