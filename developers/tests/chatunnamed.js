@@ -656,8 +656,8 @@ const msgText = (html) => {
     /* AgarTool chat (LMexpress/modules/agartool.js) uses the same nick mute: a muted AgarTool player who
      * reconnected (a new AgarTool id, so a chat id the mute list does not have) stays muted */
     const b = boot();
-    b.ctx._tag = 'team';
-    Object.assign(b.ctx.defaultmapsettings, { agarToolTeam: true });
+    b.ctx._tag = 'team'; /* always on (no setting): on agar.io with a clan tag */
+    Object.assign(b.ctx.document, { getElementById: (id) => (id === 'clantag' ? { value: 'team' } : null) });
     Object.assign(b.ctx.legendmod, { integrity: true, ws: 'wss://live-arena-abc.agar.io:443' });
     const atSocks = [];
     Object.assign(b.ctx, {
@@ -721,7 +721,7 @@ const msgText = (html) => {
     const ctx = {
         TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, Object, Math, JSON, Date, Number, String, Array, Map, console,
         setTimeout: () => 0, clearTimeout() { }, setInterval: (f) => { ticks.push(f); return 1; }, clearInterval() { },
-        WebSocket: FakeWs, defaultmapsettings: { agarToolTeam: true }, legendmod: { integrity: true, ws: 'wss://live-arena-abc.agar.io:443' },
+        WebSocket: FakeWs, legendmod: { integrity: true, ws: 'wss://live-arena-abc.agar.io:443' },
         ogario: game, application: { teamPlayers: [], getPlayerX: () => 10, getPlayerY: () => 20 },
         document: { getElementById: (id) => ({ value: id === 'clantag' ? 'team' : id === 'nick' ? 'Me' : '' }) }
     };
@@ -821,7 +821,7 @@ const msgText = (html) => {
             TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, Object, Math, JSON, Date, Number, String, Array, Map, console,
             setTimeout: (fn, ms) => { timeouts.push({ fn, ms }); return nextT++; },
             clearTimeout() { }, setInterval: () => 1, clearInterval() { },
-            WebSocket: WedgedWs, defaultmapsettings: { agarToolTeam: true }, legendmod: { integrity: true, ws: 'wss://live-arena-rdy.agar.io:443' },
+            WebSocket: WedgedWs, legendmod: { integrity: true, ws: 'wss://live-arena-rdy.agar.io:443' },
             ogario: { play: false, mapOffsetX: 0, mapOffsetY: 0, playerMass: 0 },
             application: { teamPlayers: [], getPlayerX: () => 0, getPlayerY: () => 0 },
             document: { getElementById: () => ({ value: 't' }) }
@@ -852,6 +852,76 @@ const msgText = (html) => {
         const recovered = rAT.status().open === true && rAT.status().ready === true;
         check('#146 LM-MED-AT-READY AgarTool: stalled CONNECTING and open-without-0x9b sockets abort after 10s watchdog and recover via retry', connectingTimedOut && openBeforeWatchdog && handshakeTimedOut && recovered, JSON.stringify({ connectingTimedOut, openBeforeWatchdog, handshakeTimedOut, recovered, socks: rSocks.length }));
     }
+}
+{
+    /* AgarTool team is always on, with no setting (owner 2026-12-14): on agar.io with a clan tag it joins; without
+     * a tag or off agar.io there is no socket and no timer. The page's signals (connectionReady, spawn, a change
+     * of the tag box) look again, deferred (the game's own work never waits for it); an old saved switch is ignored. */
+    const eSocks = [];
+    class EWs {
+        constructor(url) {
+            this.readyState = 0;
+            this.binaryType = '';
+            this.closed = 0;
+            this.url = '';
+            this.onopen = null;
+            this.onmessage = null;
+            this.onclose = null;
+            this.onerror = null;
+            this.url = url;
+            eSocks.push(this);
+        }
+        send() { }
+        close() { this.closed++; }
+    }
+    const later = [];
+    const listeners = {};
+    const docListeners = [];
+    let intervals = 0, cleared = 0;
+    const box = { value: '' };
+    const eCtx = {
+        TextEncoder, TextDecoder, ArrayBuffer, Uint8Array, DataView, RangeError, Object, Math, JSON, Date, Number, String, Array, Map, console,
+        /* only the deferred looks (0 ms) are kept: the 10 s ready watchdog and the retries are not this check's */
+        setTimeout: (fn, ms) => { if (!ms)
+            later.push(fn); return 1; }, clearTimeout() { },
+        setInterval: () => { intervals++; return 7; }, clearInterval: () => { cleared++; },
+        WebSocket: EWs, defaultmapsettings: { agarToolTeam: false }, legendmod: { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' },
+        ogario: { play: false }, application: { teamPlayers: [] },
+        LMEvents: { on: (n, f) => { (listeners[n] = listeners[n] || []).push(f); } },
+        document: { getElementById: (id) => (id === 'clantag' ? box : null), addEventListener: (n, f) => { if (n === 'change')
+                docListeners.push(f); } }
+    };
+    eCtx['window'] = eCtx;
+    vm.createContext(eCtx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'agartool.js'), 'utf8'), eCtx);
+    const eAT = eCtx['LMAgarTool'];
+    const flush = () => { while (later.length)
+        later.shift()(); };
+    const noTag = eSocks.length === 0 && intervals === 0 && !eAT.status().on;
+    const hooked = !!(listeners['connectionReady'] && listeners['spawn'] && docListeners.length === 1);
+    box.value = 'CLAN';
+    docListeners[0]({ target: { id: 'nick' } });
+    const otherBoxIgnored = later.length === 0;
+    docListeners[0]({ target: { id: 'clantag' } });
+    const deferred = eSocks.length === 0 && later.length === 1;
+    flush();
+    const tagged = eSocks.length === 1 && eSocks[0].url === 'wss://minimap.agartool.io:443' && intervals === 1 && eAT.status().on;
+    Object.assign(eCtx['legendmod'], { integrity: false, ws: 'wss://eu.expanding.land:443' });
+    for (const f of listeners['connectionReady'] || [])
+        f({});
+    flush();
+    const offAgar = eSocks[0].closed === 1 && cleared === 1 && !eAT.status().on;
+    for (const f of listeners['spawn'] || [])
+        f({});
+    flush();
+    const staysOff = eSocks.length === 1 && intervals === 1;
+    Object.assign(eCtx['legendmod'], { integrity: true, ws: 'wss://live-arena-elg.agar.io:443' });
+    box.value = '';
+    for (const f of listeners['connectionReady'] || [])
+        f({});
+    flush();
+    const agarNoTag = eSocks.length === 1 && intervals === 1;
+    check('AgarTool always on: no tag -> no socket or timer; a tag on agar.io -> joins (deferred); off agar.io -> socket and timer end; an old saved agarToolTeam changes nothing', noTag && hooked && otherBoxIgnored && deferred && tagged && offAgar && staysOff && agarNoTag, JSON.stringify({ noTag, hooked, otherBoxIgnored, deferred, tagged, offAgar, staysOff, agarNoTag, socks: eSocks.length, intervals, cleared }));
 }
 {
     /* Expanding Land team chat (opcode 202): the server does not send your line back, so the local copy
@@ -5192,7 +5262,6 @@ async function subsystemBugAuditChecks() {
             ArrayBuffer, Uint8Array, DataView, TextEncoder, TextDecoder, Date, Map, Set, Math, Object, String, Number, console,
             setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, clearTimeout() { },
             LM: { utils: { cleanNick: (s) => s } },
-            defaultmapsettings: { agarToolTeam: true },
             legendmod: { ws: 'wss://live-arena-at.agar.io:443', serverName: 'EU', gameMode: ':ffa', integrity: true, playerCells: [] },
             ogario: { play: true, mapOffsetX: 0, mapOffsetY: 0, playerMass: 100 },
             ogarcopythelb: { nick: 'SameNick' },

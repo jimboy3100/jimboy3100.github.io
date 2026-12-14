@@ -1,8 +1,9 @@
 // @ts-check
-/* AgarTool team (Settings > Chat > "AgarTool team", off by default): Legend Mod also joins
- * AgarTool's team server (wss://minimap.agartool.io), so players of the AgarTool extension with
- * the same clan tag on the same agar.io server are Legend Mod teammates: in the team list, on the
- * minimap, and in the chat both ways. The Legend Mod / Delta team relay is not touched.
+/* AgarTool team (always on, no setting: owner 2026-12-14): on agar.io with a clan tag, Legend Mod
+ * also joins AgarTool's team server (wss://minimap.agartool.io), so players of the AgarTool extension
+ * with the same clan tag on the same agar.io server are Legend Mod teammates: in the team list, on the
+ * minimap, and in the chat both ways. The Legend Mod / Delta team relay is not touched. Without a tag
+ * there is no room (AgarTool's untagged room would make every untagged player a teammate).
  *
  * Protocol (AgarTool's, little-endian, strings are UTF-8 ending in a 0 byte):
  *   out 0x9b u8 version            hello            in 0x9b str id         our id
@@ -18,7 +19,9 @@
  * Mod's own team positions, lmTeamWorldOut). ogIds = JSON {relay: our relay player ID}: a player
  * who is on both servers is shown once (from the Legend Mod relay).
  *
- * No socket, listener or timer while the option is off or the game is not on agar.io. */
+ * No socket or timer while the game is not on agar.io or the clan tag is empty; then only the
+ * page's own signals (a new game connection, a spawn, a change of the clan tag box) look again.
+ * Nothing of the game (input, spawn, world) waits for this module. */
 (/** @param {Window} root */ function (root: Window) {
     'use strict';
     if (root.LMAgarTool) return;
@@ -84,7 +87,8 @@
     /* ---------- game state ---------- */
     function app() { return root.application || null; }
     function game() { return root.legendmod || null; }
-    function enabled() { return !!(root.defaultmapsettings && root.defaultmapsettings.agarToolTeam); }
+    /* on (no setting): on agar.io with a clan tag */
+    function enabled() { return !!(arena() && tag()); }
     /* AgarTool players are on agar.io only (LM.integrity: an agar.io / Miniclip game address) */
     function arena() {
         var lm = game();
@@ -446,9 +450,9 @@
     }
 
     /* ---------- lifecycle ---------- */
+    /* off agar.io or without a tag: no socket and no timer (sync starts it again) */
     function tick() {
         if (!enabled()) { stop(); return; }
-        if (!arena()) { if (S.ws || S.retry) close(); return; }
         if (!S.ws && !S.retry) { connect(); return; }
         syncRoom();
         sendState();
@@ -490,8 +494,19 @@
         _test: { Writer: Writer, Reader: Reader, arena: arena, state: S, onMessage: onMessage, syncTeam: syncTeam, readChat: readChat }
     };
 
+    /* Looks again when the server or the tag may have changed: a new game connection (connectionReady: also a
+     * reconnect to the same server), a spawn (a profile switch writes the tag box without an event) and a change
+     * of the tag box. Deferred: the game's own work never waits for this; while on, the tick follows them anyway. */
+    var later = function () { setTimeout(sync, 0); };
     if (root.LMEvents && typeof root.LMEvents.on === 'function') {
-        root.LMEvents.on('settingsChange', function (d) { if (d && d.key === 'agarToolTeam') setTimeout(sync, 0); });
+        root.LMEvents.on('connectionReady', later);
+        root.LMEvents.on('spawn', later);
+    }
+    if (root.document && typeof root.document.addEventListener === 'function') {
+        root.document.addEventListener('change', function (e) {
+            var t = e.target as { id?: unknown } | null; /* any event target: only its id is read */
+            if (t && t.id === 'clantag') later();
+        });
     }
     sync();
 })(typeof window !== 'undefined' ? window : /** @type {Window} */ ((/** @type {unknown} */ (((this)) as unknown)) as Window)); /* this: the global object outside a page (tests), standing in for window */

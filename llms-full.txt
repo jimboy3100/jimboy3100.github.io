@@ -206,7 +206,7 @@ In-game text chat with rich features:
 - **Video sharing**: Embed videos in chat messages
 - **Emoticons**: Built-in emoticon support
 - **Chat translation**: Auto-translate incoming messages
-- **AgarTool team**: optional and off by default; players of the AgarTool extension with your clan tag on the same agar.io server join your team list, minimap and team chat while AgarTool's own team server is available (it is a third-party service outside Legend Mod)
+- **AgarTool team**: always on (no setting) while you play on agar.io with a clan tag; players of the AgarTool extension with your clan tag on the same agar.io server join your team list, minimap and team chat while AgarTool's own team server is available (it is a third-party service outside Legend Mod)
 - **Mention notifications**: Desktop notifications when mentioned while tab is hidden (off by default)
 - **Chat sounds**: Configurable notification sounds for messages and commands
 - **Chat history**: Up/Down arrow recalls last 20 sent messages
@@ -368,7 +368,7 @@ Legend Mod organises its 300+ settings into the following categories accessible 
 - **Food**: Rainbow food, auto-hide food, food opacity
 - **Minimap**: Show/rotate, grid, guides, ghost cells, trail, one-coloured teammates
 - **HUD**: Names, mass, contours, split ranges, merge rings, relative mass, edge arrows, stats display, indicators, online status, sticky cell
-- **Chat**: Enable/disable, images, videos, emoticons, translation, mentions, sounds, popups, coloured nicks, hide country, AgarTool team, player ID
+- **Chat**: Enable/disable, images, videos, emoticons, translation, mentions, sounds, popups, coloured nicks, hide country, player ID
 - **Sounds**: Volume per sound and master volume, sound switches and files
 - **Leaderboard**: Limit, top 5 skins, centred, hide bots, pass toast
 - **Multibox**: Maximum Multibox players (2-6, default 2), inactive players (keep moving or stay still), background auto-respawn, switch after death, middle view, players glow, smooth camera, simplified cell colors
