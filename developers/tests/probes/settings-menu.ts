@@ -584,9 +584,19 @@
       if (css2() !== 6) fail.push('#233 font stylesheets after first use: ' + css2());
       if (fontSel.tabIndex < 0 || fontSel.disabled) fail.push('#233 font select not keyboard reachable');
       const t0 = Date.now();
-      while (Date.now() - t0 < 6000 && !(document.fonts.check("700 16px 'Exo 2'") && document.fonts.check('16px VT323'))) await w8f(200);
-      const fam = ['Titillium Web', "'Exo 2'", 'Play', "'Press Start 2P'", 'Pacifico', 'VT323'];
-      info['fontsLoaded'] = fam.map((f) => f + ':' + document.fonts.check('16px ' + f)).join(', ');
+      // the faces of the six families as the page has them (declared by the stylesheets, loaded when asked for):
+      // information only, the Google Fonts hosts may be unreachable where the probe runs
+      const fam = ['Titillium Web', 'Exo 2', 'Play', 'Press Start 2P', 'Pacifico', 'VT323'];
+      const faces = () => {
+        const n: Record<string, string[]> = {};
+        document.fonts.forEach((f) => { const k = f.family.replace(/^["']|["']$/g, ''); if (fam.indexOf(k) >= 0 && f.status === 'loaded') (n[k] = n[k] || []).push(f.weight); });
+        return n;
+      };
+      while (Date.now() - t0 < 8000 && Object.keys(faces()).length < fam.length) await w8f(200);
+      info['fontsLoaded'] = JSON.stringify(faces());
+      const st: Record<string, number> = {};
+      document.fonts.forEach((f) => { const k = f.family.replace(/^["']|["']$/g, ''); if (fam.indexOf(k) >= 0) st[k + ' ' + f.weight + ' ' + f.status] = (st[k + ' ' + f.weight + ' ' + f.status] || 0) + 1; });
+      info['fontFaceStates'] = JSON.stringify(st);
       info['fontsLoadMs'] = Date.now() - t0;
       const was = fontSel.value;
       $(fontSel).val('pacifico').trigger('change');
