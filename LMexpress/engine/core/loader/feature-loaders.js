@@ -396,6 +396,9 @@
                     var wasTimedOut = n.state === 'timedout';
                     n.state = ok ? 'loaded' : 'failed';
                     clearDeadline();
+                    /* #254: a typed diagnostic code (not counted offline; the feature's name is not sent) */
+                    if (!ok && typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode('loader.feature-failed');
                     try {
                         if (n.el)
                             n.el.onload = n.el.onerror = null;

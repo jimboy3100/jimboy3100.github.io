@@ -833,6 +833,8 @@
             if (this._lmPixiWait !== P) this._lmPixiDrop();
             else this._lmPixiWaitEnd(P);
             P.state = 'failed';
+            /* #254: a backend handed over to the next one (its message is not sent) */
+            if (step !== 'rebuild' && typeof window.lmDiagCode === 'function') window.lmDiagCode('render.fallback');
             if (step !== 'rebuild') this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
         },
         /* the failure chain after P failed: 'rebuild' (its backend once more), 'next' (_lmPixiStep
@@ -924,6 +926,8 @@
         _lmPixiMarkLost(P: LmPixiInitState) {
             if (this._lmPixi !== P) return false;
             if (!P.lost) {
+                /* #254: a typed diagnostic code (counted only; sent only with the player's consent) */
+                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('render.context-lost');
                 P.lost = true;
                 P.lostAt = 0;
                 P.textOwnPreparing = false;

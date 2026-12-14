@@ -474,6 +474,9 @@
                         }
                         catch (eP) { }
                     }
+                    /* #254: the main connection's reconnects gave up (a typed diagnostic code; not counted offline) */
+                    if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode('world.reconnect-gave-up');
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });
                     }

@@ -2058,6 +2058,12 @@ if (!(window as LmStandbyWindow).recovery) {
                     if (!isAlt && !wasReady) primaryRefusedRun++;
                     var capped = !isAlt && primaryRefusedRun >= 5;
                     if (capped) _lmDelay = Math.max(_lmDelay, 300000);
+                    /* #254: typed diagnostic codes (counted only; no packet, address or room is sent): the primary
+                     * relay refused 5 times in a row, an Agile socket closed before it was ready */
+                    if (typeof window.lmDiagCode === 'function') {
+                        if (!isAlt && primaryRefusedRun === 5) window.lmDiagCode('relay.primary-refused');
+                        else if (isAlt && !wasReady) window.lmDiagCode('relay.agile-unready');
+                    }
                     noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped);
                     if (so._lmRetryTimer !== null) clearTimeout(so._lmRetryTimer);
                     so._lmRetryTimer = setTimeout(function () {

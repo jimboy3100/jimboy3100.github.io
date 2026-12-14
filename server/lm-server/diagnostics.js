@@ -12,6 +12,10 @@
  *     source paths are accepted, other origins, failed resources and faults of no known source keep counts
  *     only (no text). A batch id is counted once (a retried batch adds nothing); counts are deltas, so the
  *     order of batches does not matter. No address is stored: the rate limit keys on a salted hash in memory only.
+ *   typed codes (#254 BGI-02): kind and class 'code', the source one of DIAG_CODES, no text and no frame;
+ *     counts on the dashboard only, never a publishing candidate.
+ *   admin: the service's own key (x-lm-diag-admin) or the Player Monitor's key (x-monitor-key, compared with
+ *     its SHA-256 given in monitorKeySha256): the Monitor's Bugs view (monitor/bugs.html) signs in with it.
  *   incidents: one row per signature (normalization version, kind, origin class, source, top function,
  *     normalized text), never per event: first/last seen, occurrences, reports, affected builds and coarse
  *     environments (bounded maps), the build of the first sample, reporting sessions of the last 24 h (random
@@ -51,7 +55,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ENV_VALUES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ENV_VALUES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
 exports.validateBatch = validateBatch;
@@ -84,8 +88,30 @@ const RECONCILE_MS = 3600 * 1000; // an unknown create waits this long for its m
 const LEASE_MS = 10 * 60 * 1000; // one publisher run at a time, also across processes
 const AUDIT_MAX = 20000;
 const LIST_SCAN_MAX = 1000; // rows an admin list evaluates at most
-exports.KINDS = Object.freeze(['error', 'rejection', 'resource']);
-exports.CLASSES = Object.freeze(['first', 'ext', 'resource', 'unknown']);
+exports.KINDS = Object.freeze(['error', 'rejection', 'resource', 'code']);
+exports.CLASSES = Object.freeze(['first', 'ext', 'resource', 'unknown', 'code']);
+/* #254 BGI-02: the typed diagnostic codes of the client's subsystem boundaries (lmDiagCode in
+ * LMexpress/engine/core/rooms/private-rooms.ts names the same codes; bugintel.js compares the lists). A code
+ * is a fixed word with no text, frame or value: its component and its consent category are trusted mappings
+ * here, never the client's. Codes are counts on the dashboard only: never a publishing candidate. */
+exports.DIAG_CODES = Object.freeze({
+    'render.context-lost': { component: 'render', category: 'errors' },
+    'render.fallback': { component: 'render', category: 'errors' },
+    'loader.feature-failed': { component: 'loader', category: 'errors' },
+    'settings.save-failed': { component: 'settings', category: 'errors' },
+    'challenges.ledger-failed': { component: 'challenges', category: 'errors' },
+    'challenges.ledger-corrupt': { component: 'challenges', category: 'errors' },
+    'replay.library-failed': { component: 'replay', category: 'errors' },
+    'replay.storage-full': { component: 'replay', category: 'errors' },
+    'voice.media-denied': { component: 'voice', category: 'errors' },
+    'voice.media-failed': { component: 'voice', category: 'errors' },
+    'world.reconnect-gave-up': { component: 'world', category: 'connection' },
+    'multibox.reconnect-gave-up': { component: 'multibox', category: 'connection' },
+    'fullmap.reconnect-gave-up': { component: 'multibox', category: 'connection' },
+    'relay.primary-refused': { component: 'relay', category: 'connection' },
+    'relay.agile-unready': { component: 'relay', category: 'connection' },
+    'perf.long-task': { component: 'perf', category: 'performance' }
+});
 const EXT_SOURCES = Object.freeze(['extension', 'userscript', 'other-origin', 'cross-origin']);
 const RESOURCE_SOURCES = Object.freeze(['img', 'script', 'link', 'audio', 'video', 'source', 'iframe', 'other']);
 const FIRST_PARTY_PREFIX = /^(LMexpress|lib|js|ExampleScripts)\/[A-Za-z0-9._/-]{1,90}\.js$/;
@@ -98,7 +124,7 @@ exports.ENV_VALUES = Object.freeze({
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'n']);
 const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify']);
-const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'other']);
+const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'relay', 'perf', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
 exports.STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
 /* a fixed incident: a report of the fixed build or a newer one is for review */
@@ -191,6 +217,11 @@ function validateBatch(body) {
         /* the source must fit its class: a first-party path, or a fixed word */
         if ((kind === 'resource') !== (cls === 'resource'))
             return 'kind/cls';
+        /* a typed code: a known code, no text and no frame (#254 BGI-02) */
+        if ((kind === 'code') !== (cls === 'code'))
+            return 'kind/cls';
+        if (cls === 'code' && (!Object.prototype.hasOwnProperty.call(exports.DIAG_CODES, src) || text !== '' || at.length))
+            return 'code';
         if (cls === 'first' && !firstPartyPath(src))
             return 'src';
         if (cls === 'ext' && EXT_SOURCES.indexOf(src) < 0)
@@ -423,7 +454,7 @@ function createDiagnostics(db, opts) {
                     }
                     const first = inc.cls === 'first';
                     db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
-            component, private_review, sample_build) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build);
+            component, private_review, sample_build) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build);
                     r = row(id);
                     if (!r)
                         continue;
@@ -478,7 +509,8 @@ function createDiagnostics(db, opts) {
       incident IN (SELECT id FROM diag_incidents WHERE id = ? OR merged_into = ?)`).get(t - DAY, r.id, r.merged_into ? '\u0000' : r.id).n);
         const reasons = [];
         if (r.cls !== 'first')
-            reasons.push(r.cls === 'resource' ? 'failed resource (not a fault of the code)' : r.cls === 'ext' ? 'other origin (extension, user script or other site)' : 'no first-party source');
+            reasons.push(r.cls === 'resource' ? 'failed resource (not a fault of the code)' : r.cls === 'ext' ? 'other origin (extension, user script or other site)' :
+                r.cls === 'code' ? 'typed diagnostic code (' + (exports.DIAG_CODES[r.src] || { category: '?' }).category + '): counts on the dashboard only' : 'no first-party source');
         if (r.kind === 'resource')
             reasons.push('resource');
         if (r.merged_into)
@@ -909,25 +941,35 @@ function createDiagnostics(db, opts) {
             return { status: 200, body: { ok: true } };
         if (req.path.indexOf('/diag/v1/admin/') !== 0)
             return { status: 404, body: { error: 'not found' } };
-        if (!opts.adminKey)
+        const monitorHash = /^[0-9a-f]{64}$/.test(opts.monitorKeySha256 || '') ? String(opts.monitorKeySha256) : '';
+        if (!opts.adminKey && !monitorHash)
             return { status: 503, body: { error: 'admin access is not configured' } };
         const ak = addressKey(req.ip);
         const wk = wrongKeys.get(ak);
         if (wk && now() - wk.start <= RATE_WINDOW_MS && wk.n >= WRONG_KEY_MAX)
             return { status: 429, body: { error: 'too many attempts' } };
-        const given = header(req, 'x-lm-diag-admin');
-        if (!given)
+        /* the service's own admin key (x-lm-diag-admin) or the Player Monitor's key (x-monitor-key, checked against its
+         * hash); a wrong key is 403, not 401, so a Monitor page is never signed out by this service */
+        const given = header(req, 'x-lm-diag-admin'), givenMonitor = header(req, 'x-monitor-key');
+        if (!given && !givenMonitor)
             return { status: 401, body: { error: 'key needed' } };
-        if (!sameKey(given, opts.adminKey)) {
+        const okAdmin = !!given && !!opts.adminKey && sameKey(given, opts.adminKey);
+        const okMonitor = !okAdmin && !!givenMonitor && !!monitorHash &&
+            crypto.timingSafeEqual(crypto.createHash('sha256').update(givenMonitor).digest(), Buffer.from(monitorHash, 'hex'));
+        if (!okAdmin && !okMonitor) {
             limited(wrongKeys, ak, WRONG_KEY_MAX);
             return { status: 403, body: { error: 'wrong key' } };
         }
         if (req.method === 'GET' && req.path === '/diag/v1/admin/incidents') {
-            const status = req.query.get('status') || '', component = req.query.get('component') || '';
+            const status = req.query.get('status') || '', component = req.query.get('component') || '', severity = req.query.get('severity') || '';
+            const kind = req.query.get('kind') || '';
+            const days = Number(req.query.get('days'));
+            const since = Number.isFinite(days) && days > 0 && days <= 365 ? now() - days * DAY : 0;
             const limit = Math.min(200, Math.max(1, Number(req.query.get('limit')) || 100));
             /* bounded work: the filter in SQL and at most LIST_SCAN_MAX rows evaluated (regressions and failed fixes, then the latest) */
-            const rows = db.prepare(`SELECT * FROM diag_incidents WHERE (? = '' OR status = ?) AND (? = '' OR component = ?)
-        ORDER BY (status IN ('regression', 'failed-fix')) DESC, last_seen DESC LIMIT ?`).all(status, status, component, component, LIST_SCAN_MAX).map(r => view(r));
+            const rows = db.prepare(`SELECT * FROM diag_incidents WHERE (? = '' OR status = ?) AND (? = '' OR component = ?) AND (? = '' OR severity = ?)
+        AND (? = '' OR kind = ?) AND last_seen >= ?
+        ORDER BY (status IN ('regression', 'failed-fix')) DESC, last_seen DESC LIMIT ?`).all(status, status, component, component, severity, severity, kind, kind, since, LIST_SCAN_MAX).map(r => view(r));
             /* actionable first: regressions and failed fixes, candidates, then the most reporting sessions (never the raw count first) */
             const flagged = (s) => Number(s === 'regression' || s === 'failed-fix');
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
@@ -967,6 +1009,23 @@ function createDiagnostics(db, opts) {
             setMeta('publisherPaused', body['paused'] ? 1 : 0);
             audit('-', body['paused'] ? 'publisher-paused' : 'publisher-resumed', '');
             return { status: 200, body: summary() };
+        }
+        /* a deletion request (privacy notice): a player gives the reporting session id that the client's preview
+         * showed; its session rows go (the incident counts are aggregates without any session in them) */
+        if (req.method === 'POST' && req.path === '/diag/v1/admin/forget') {
+            let body;
+            try {
+                body = JSON.parse(req.body || '{}');
+            }
+            catch (e) {
+                return { status: 400, body: { error: 'not JSON' } };
+            }
+            const session = isRecord(body) ? body['session'] : undefined;
+            if (typeof session !== 'string' || !/^[a-z0-9]{12,32}$/.test(session))
+                return { status: 400, body: { error: 'session' } };
+            const removed = Number(db.prepare('DELETE FROM diag_sessions WHERE session = ?').run(session).changes);
+            audit('-', 'forget-session', removed + ' rows');
+            return { status: 200, body: { removed } };
         }
         return { status: 404, body: { error: 'not found' } };
     }

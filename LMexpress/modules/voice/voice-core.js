@@ -302,6 +302,9 @@ var LmVoiceCoreLib = (function () {
                 // V246-R07: a request superseded meanwhile (closed or opened again) reports nothing, its refusal either
                 if (gen !== this.generation)
                     return null;
+                /* #254: a typed diagnostic code; a refused permission is its own (expected) code */
+                if (typeof window.lmDiagCode === 'function')
+                    window.lmDiagCode(err && err.name === 'NotAllowedError' ? 'voice.media-denied' : 'voice.media-failed');
                 throw err;
             }
             if (gen !== this.generation) {

@@ -815,6 +815,13 @@
       "export": "no"
     },
     {
+      "key": "lmDiagConsent",
+      "owner": "LMexpress/engine/core/rooms/private-rooms.ts",
+      "domain": "device",
+      "export": "no",
+      "note": "#254 opt-in diagnostics consent {v:1, errors, connection, performance}; never exported, imported, synced or set by a preset"
+    },
+    {
       "key": "lmLastSeenOgVer",
       "owner": "LMexpress/modules/boot/dom-setup.ts",
       "domain": "device",

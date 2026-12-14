@@ -100,7 +100,7 @@ const client: {
         [minimal, full.slice(0, 600)]);
 
     /* the wire contract owners (absent before #254 BGI-R06: the checks of part 2 then fail) */
-    for (const s of ['LM_ERROR_NORMALIZATION_VERSION', 'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireIncidents']) {
+    for (const s of ['LM_ERROR_NORMALIZATION_VERSION', 'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'lmErrorWireIncidents']) {
         try { vm.runInContext(pr.symbol(s), ctx); } catch (e) { /* missing: reported by the checks that use it */ }
     }
     client.note = note;
@@ -139,7 +139,8 @@ interface DiagStore {
     expire(): { batches: number; sessions: number; incidents: number };
 }
 interface DiagModule {
-    createDiagnostics(db: unknown, o: { adminKey: string; now?: () => number; threshold?: { sessions24h?: number; newIssuesPerDay?: number }; autoPublish?: boolean }): DiagStore;
+    createDiagnostics(db: unknown, o: { adminKey: string; monitorKeySha256?: string; now?: () => number; threshold?: { sessions24h?: number; newIssuesPerDay?: number }; autoPublish?: boolean }): DiagStore;
+    DIAG_CODES?: Record<string, { component: string; category: string }>;
     incidentId(i: { kind: string; cls: string; src: string; fn: string; text: string }): string;
     validateBatch(body: string): unknown;
     normalizeText(s: string): string;
@@ -333,6 +334,201 @@ async function serverChecks(): Promise<void> {
         ex.batches > 0 && ex.sessions > 0 && ex.incidents > 0 && !!store.view(faultId) && store.view(idOf(other)) === null, ex);
 
     await reviewChecks(mod, DatabaseSync, idOf);
+    await senderChecks(mod, DatabaseSync);
+}
+
+/* #254 stage 2 (2026-12-14): the opt-in sender, the typed codes and the Monitor's access, on fake timers, a fake
+ * fetch and an in-memory store (no network) */
+interface SenderCtx {
+    clock: number; fetches: Array<{ url: string; body: string; resolve: (status: number) => void; aborted: boolean }>;
+    advance(ms: number): void; run(code: string): unknown; storage: Record<string, string>
+}
+function senderContext(): SenderCtx {
+    const pr = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
+    const timers: Array<{ id: number; at: number; fn: () => void }> = [];
+    let tid = 0;
+    const storage: Record<string, string> = {};
+    const s: SenderCtx = {
+        clock: Date.UTC(2026, 11, 14, 12), fetches: [], storage,
+        advance(ms: number): void {
+            const end = s.clock + ms;
+            for (; ;) {
+                timers.sort((a, b) => a.at - b.at);
+                const t = timers[0];
+                if (!t || t.at > end) break;
+                timers.shift();
+                s.clock = Math.max(s.clock, t.at);
+                t.fn();
+            }
+            s.clock = end;
+        },
+        run: (code: string): unknown => vm.runInContext(code, ctx)
+    };
+    const ctx: Record<string, unknown> = {
+        Math, Number, String, JSON, Object, Array, Uint8Array, Promise, Date: { now: () => s.clock },
+        navigator: { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 SyntheticNick42', onLine: true },
+        location: { host: 'www.legendmod.ml', hostname: 'www.legendmod.ml' }, OgVer: '3.999',
+        localStorage: { getItem: (k: string) => (k in storage ? storage[k] : null), setItem: (k: string, v: string) => { storage[k] = String(v); }, removeItem: (k: string) => { delete storage[k]; } },
+        setTimeout: (fn: () => void, ms: number) => { timers.push({ id: ++tid, at: s.clock + Math.max(0, ms || 0), fn }); return tid; },
+        clearTimeout: (id: number) => { const i = timers.findIndex((t) => t.id === id); if (i >= 0) timers.splice(i, 1); },
+        AbortController: class { signal = { aborted: false }; abort(): void { this.signal.aborted = true; } },
+        fetch: (url: string, init: { body: string; signal?: { aborted: boolean } }) => new Promise((resolve, reject) => {
+            const f = { url, body: init.body, aborted: false, resolve: (status: number) => { if (init.signal && init.signal.aborted) reject(new Error('aborted')); else resolve({ status }); } };
+            s.fetches.push(f);
+            Object.defineProperty(f, 'aborted', { get: () => !!(init.signal && init.signal.aborted) });
+        }),
+        _lmErrorGroups: { byKey: {}, list: [], dropped: 0 }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup',
+        'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
+        'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagReadConsent', 'lmDiagEnv',
+        'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetConsent', 'lmDiagStop'];
+    const src: string[] = [];
+    for (const n of names) { try { src.push(pr.symbol(n)); } catch (e) { /* missing before stage 2: the checks that use it fail */ } }
+    vm.runInContext(src.join('\n'), ctx);
+    return s;
+}
+async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:sqlite').DatabaseSync): Promise<void> {
+    const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
+    const lmF = 'https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999';
+    const stackOf = (fn: string): string => 'TypeError: x\n    at ' + fn + ' (' + lmF + ':10:3)';
+    let s: SenderCtx;
+    try { s = senderContext(); s.run('lmDiagReadConsent'); } catch (e) {
+        check('stage 2: the opt-in sender exists (lmDiagSetConsent, lmDiagFlush, lmDiagCode in private-rooms.js)', false, String(e));
+        return;
+    }
+    const note = (msg: string, fn = 'drawCells'): unknown => s.run('lmNoteErrorGroup("error", ' + JSON.stringify(msg) + ', ' + JSON.stringify(lmF) + ', 10, ' + JSON.stringify(stackOf(fn)) + ', "", Date.now())');
+
+    /* consent off by default: no request, no timer; a damaged or foreign consent value is off too */
+    for (let i = 0; i < 100; i++) note('off fault');
+    s.run('lmDiagCode("render.context-lost")');
+    s.advance(10 * 60000);
+    s.storage['lmDiagConsent'] = JSON.stringify({ v: 1, errors: 'true', connection: true });
+    const damaged = s.run('JSON.stringify(lmDiagReadConsent())');
+    s.storage['lmDiagConsent'] = JSON.stringify({ errors: true });
+    const noVersion = s.run('JSON.stringify(lmDiagReadConsent())');
+    delete s.storage['lmDiagConsent'];
+    const repo = ['LMexpress', 'developers/types', 'lib'].map((d) => path.join(root, d));
+    const mentions: string[] = [];
+    const walk = (d: string): void => {
+        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) { if (!/bundle|vendor|node_modules/.test(e.name)) walk(p); }
+            else if (/\.ts$/.test(e.name) && fs.readFileSync(p, 'utf8').indexOf('lmDiagConsent') >= 0) mentions.push(path.relative(root, p).replace(/\\/g, '/'));
+        }
+    };
+    repo.forEach(walk);
+    check('BGI-03 consent is off by default: errors and codes are only counted, no request in 10 minutes; a damaged or unversioned consent is off; the consent key is only the sender\'s (no setting, import, preset or profile names it)',
+        s.fetches.length === 0 && damaged === J({ errors: false, connection: false, performance: false }) && noVersion === damaged &&
+        J(mentions) === J(['LMexpress/engine/core/rooms/private-rooms.ts']), [s.fetches.length, damaged, noVersion, mentions]);
+
+    /* opt in: only what happens from now on, one batch a minute, deltas, no user agent */
+    s.run('lmDiagSetConsent({ errors: true })');
+    const session = String(s.run('lmDiagState.session'));
+    for (let i = 0; i < 10000; i++) note('Cannot read properties of undefined (reading \'mass\')');
+    s.run('lmDiagCode("render.context-lost"); lmDiagCode("world.reconnect-gave-up"); lmDiagCode("not.a-code")');
+    s.advance(4999);
+    const before5s = s.fetches.length;
+    s.advance(1);
+    const first = s.fetches[0];
+    const b1 = first ? JSON.parse(first.body) as { batchId: string; session: string; build: string; env: Record<string, string>; incidents: WireIncident[] } : null;
+    check('BGI-03 after the opt-in a new first-party error asks for a batch in 5 s: one request, the 10,000 errors as one incident with their count, the earlier errors not sent, a code of a category without consent (connection) left out, an unknown code ignored, no user agent or nick',
+        before5s === 0 && s.fetches.length === 1 && !!b1 && b1.incidents.length === 2 && (b1.incidents[0] || { n: 0 }).n === 10000 &&
+        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1 }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
+        /^[a-z0-9]{16}$/.test(session) && J(b1.env) === J({ browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }) &&
+        !!first && first.url === 'https://api.legendmod.ml/diag/v1/report' && first.body.indexOf('SyntheticNick42') < 0 && first.body.indexOf('Mozilla') < 0 && first.body.length <= 16000,
+        [before5s, s.fetches.length, b1]);
+    if (first) first.resolve(202);
+    await tick();
+    for (let i = 0; i < 5; i++) note('Cannot read properties of undefined (reading \'mass\')');
+    note('another fault', 'drawFood');
+    s.advance(30000);
+    const within = s.fetches.length;
+    s.advance(40000);
+    const second = s.fetches[1];
+    const b2 = second ? JSON.parse(second.body) as { incidents: WireIncident[] } : null;
+    if (second) second.resolve(202);
+    await tick();
+    s.advance(5 * 60000);
+    check('BGI-03 one batch a minute (a new error does not send sooner), the next batch holds only the counts added since (5 and 1), an empty minute sends nothing',
+        within === 1 && s.fetches.length === 2 && !!b2 && J(b2.incidents.map((x) => x.n)) === J([5, 1]), [within, s.fetches.length, b2]);
+
+    /* retries: the same batch id, at most 3 retries with backoff, then dropped and never sent again; the server counts each batch once */
+    const db = new DatabaseSync(':memory:');
+    const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => s.clock });
+    const intake = (body: string): number => store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.5' }).status;
+    for (let i = 0; i < 7; i++) note('retried fault', 'drawRetry');
+    s.advance(60000);
+    const tries: string[] = [];
+    const handled = new Set<unknown>();
+    for (let k = 0; k < 8; k++) {
+        const f = s.fetches[s.fetches.length - 1];
+        if (f && !handled.has(f)) { handled.add(f); tries.push(f.body); intake(f.body); f.resolve(503); }
+        await tick();
+        s.advance(70000);
+    }
+    const ids = tries.map((b) => (JSON.parse(b) as { batchId: string }).batchId);
+    const retriedId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawRetry', text: 'retried fault' });
+    const rv = store.view(retriedId);
+    const st = JSON.parse(String(s.run('JSON.stringify(lmDiagState.stats)'))) as Record<string, number>;
+    check('BGI-03 a failing batch is sent again with the same batch id at most 3 times (4 requests), then dropped and counted; the server, which got every copy, counts it once (7, not 28)',
+        tries.length === 4 && new Set(ids).size === 1 && !!rv && rv.occurrences === 7 && st['lost'] === 1 && st['retried'] === 3 &&
+        s.run('lmDiagState.pending') === null, [tries.length, ids, rv && rv.occurrences, st]);
+
+    /* opt-out while a request is in flight: it is aborted, nothing pending stays, nothing is sent later */
+    note('pending fault', 'drawPending');
+    s.advance(120000);
+    const inflight = s.fetches[s.fetches.length - 1];
+    const nBefore = s.fetches.length;
+    s.run('lmDiagSetConsent({ errors: false })');
+    const aborted = !!inflight && inflight.aborted;
+    if (inflight) inflight.resolve(202);
+    await tick();
+    for (let i = 0; i < 50; i++) note('after opt-out', 'drawAfter');
+    s.advance(10 * 60000);
+    check('BGI-03 withdrawing the consent aborts the request in flight, clears the timer and the pending batch, removes the stored consent; nothing is sent afterwards',
+        aborted && s.fetches.length === nBefore && s.run('lmDiagState.pending') === null && s.run('lmDiagState.timer') === null &&
+        !('lmDiagConsent' in s.storage) && s.run('lmDiagState.session') === '', [aborted, s.fetches.length, nBefore]);
+
+    /* codes: one list on both sides, offline-aware, accepted by the server, never a candidate */
+    const clientCodes = JSON.parse(String(s.run('JSON.stringify(LM_DIAG_CODES)'))) as Record<string, string>;
+    const serverCodes = mod.DIAG_CODES || {};
+    const same = Object.keys(clientCodes).length === Object.keys(serverCodes).length &&
+        Object.keys(serverCodes).every((k) => clientCodes[k] === (serverCodes[k] || { category: '' }).category);
+    s.run('lmDiagSetConsent({ errors: true, connection: true })');
+    (s.run('navigator') as { onLine: boolean }).onLine = false;
+    s.run('lmDiagCode("world.reconnect-gave-up"); lmDiagCode("loader.feature-failed")');
+    (s.run('navigator') as { onLine: boolean }).onLine = true;
+    s.run('lmDiagCode("world.reconnect-gave-up"); lmDiagCode("render.fallback")');
+    s.advance(60000);
+    const cb = s.fetches[s.fetches.length - 1];
+    const cBody = cb && cb.body.indexOf('reconnect') >= 0 ? cb.body : '';
+    const accepted = cBody ? intake(cBody) : 0;
+    const codeId = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' });
+    const cv = store.view(codeId) as (DiagView & { component?: string }) | null;
+    const badCodes = [
+        { kind: 'code', cls: 'code', src: 'render.unknown', n: 1 }, { kind: 'code', cls: 'code', src: 'render.fallback', text: 'SyntheticNick42', n: 1 },
+        { kind: 'code', cls: 'first', src: 'LMexpress/a.js', n: 1 }, { kind: 'error', cls: 'code', src: 'render.fallback', n: 1 },
+        { kind: 'code', cls: 'code', src: 'render.fallback', at: ['LMexpress/a.js:1'], n: 1 }
+    ].map((inc) => intake(JSON.stringify({ v: 1, batchId: 'c' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessioncodes1', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [inc] })));
+    check('BGI-02 typed codes: one list and category per code on client and server; a connection or download code is not counted offline; the server accepts a code batch from the client (component from its own map, dashboard only, never a candidate) and refuses an unknown code, a code with text or a frame, and a mixed kind/class',
+        same && Object.keys(clientCodes).length >= 12 && accepted === 202 && !!cv && cv.occurrences === 1 && cv.component === 'world' && !cv.candidate &&
+        cv.reasons.some((r) => /typed diagnostic code \(connection\)/.test(r)) && cBody.indexOf('loader.feature-failed') < 0 && badCodes.every((c) => c === 400),
+        [same, Object.keys(clientCodes).length, accepted, cv, badCodes, cBody.slice(0, 300)]);
+
+    /* the Monitor's Bugs view signs in with the monitor key (its hash only); a wrong key never signs the Monitor out */
+    const crypto = require('crypto') as typeof import('crypto');
+    const mon = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: '', monitorKeySha256: crypto.createHash('sha256').update('monitor-key-x').digest('hex'), now: () => s.clock });
+    const get = (h: Record<string, string>): number => mon.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams('days=7&severity=normal&kind=code'), headers: h, body: '', ip: '198.51.100.20' }).status;
+    const monAuth = [get({}), get({ 'x-monitor-key': 'wrong' }), get({ 'x-monitor-key': 'monitor-key-x' }), get({ 'x-lm-diag-admin': 'monitor-key-x' })];
+    const none = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: '' }).handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams(), headers: { 'x-monitor-key': 'monitor-key-x' }, body: '', ip: 'x' }).status;
+    intake(JSON.stringify({ v: 1, batchId: 'forgetbatch0000001', session: 'sessionforget1', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'code', cls: 'code', src: 'render.fallback', n: 1 }] }));
+    const forget = store.handle({ method: 'POST', path: '/diag/v1/admin/forget', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: JSON.stringify({ session: 'sessionforget1' }), ip: 'a' });
+    const left = Number((db.prepare("SELECT COUNT(*) AS n FROM diag_sessions WHERE session = 'sessionforget1'").get() as { n: number }).n);
+    check('BGI-07 the Monitor key (x-monitor-key, checked against its SHA-256 only) opens the admin API: none 401, a wrong one 403 (the Monitor is not signed out), the right one 200, not as the service key; unconfigured 503; a deletion request removes a reporting session',
+        J(monAuth) === J([401, 403, 200, 403]) && none === 503 && forget.status === 200 && left === 0 && (forget.body['removed'] as number) >= 1, [monAuth, none, forget, left]);
 }
 
 /* #254 review findings BGI-R01..R06 (2026-12-14, comments 7707613132 and 7707633634): each on its own store */

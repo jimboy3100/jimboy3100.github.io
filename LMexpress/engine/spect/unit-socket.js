@@ -492,6 +492,9 @@
                     this._reconnectAttempts = (this._reconnectAttempts || 0) + 1;
                 if (!offline && Number(this._reconnectAttempts) > 8) {
                     console.warn('[SPECT] Unit ' + this.number + ' gave up reconnecting after 8 attempts');
+                    /* #254: a typed diagnostic code (a Multibox player or a Full Map tile; nothing of the server is sent) */
+                    if (typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode(this.player ? 'multibox.reconnect-gave-up' : 'fullmap.reconnect-gave-up');
                     /* lifecycle: closed, no retry (a spectator's slow retry below is no player's) */
                     this._lmUnitSync('socket close');
                     /* its login popup still open: no socket of it will take the answer, and the wait kept

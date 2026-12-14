@@ -3,9 +3,11 @@
  * The Bug Intelligence service (#254): its own process and its own SQLite file (diagnostics.db), listening on
  * 127.0.0.1 only (nginx in front gives HTTPS). Not the relay: when it is slow, full or stopped, gameplay and
  * the presence relay go on. Started with `node diagnostics-service.js`; LM_DIAG_PORT (default 63060),
- * LM_DIAG_DB (default ./diagnostics.db) and LM_DIAG_ADMIN_KEY (the admin API; unset: 503) come from the
- * environment. No GitHub client is wired here: publishing stays off until the owner approves the credential
- * and the publishing policy (see diagnostics.ts).
+ * LM_DIAG_DB (default ./diagnostics.db), LM_DIAG_ADMIN_KEY (the admin API's own key) and
+ * LM_DIAG_MONITOR_KEY_SHA256 (the hash of the Player Monitor's key, for the Monitor's Bugs view; both unset:
+ * 503) come from the environment (/etc/lm-secrets/diagnostics.env on the host, lm-diagnostics.service). No
+ * GitHub client is wired here: publishing stays off until the owner approves the credential and the
+ * publishing policy (see diagnostics.ts).
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -23,18 +25,21 @@ db.pragma('journal_mode = WAL');
 db.pragma('busy_timeout = 2000');
 const store = diagnostics.createDiagnostics(db, {
     adminKey: process.env['LM_DIAG_ADMIN_KEY'] || '',
+    monitorKeySha256: String(process.env['LM_DIAG_MONITOR_KEY_SHA256'] || '').toLowerCase(),
     log: (line) => { console.log(line); }
 });
+/* the Player Monitor's pages (the Bugs view): the only origin that may send the monitor key */
+const MONITOR_ORIGINS = Object.freeze(['https://www.legendmod.ml', 'https://legendmod.ml', 'https://jimboy3100.github.io']);
 const server = http.createServer((req, res) => {
     const origin = String(req.headers['origin'] || '');
-    const headers = { 'content-type': 'application/json', 'cache-control': 'no-store' };
+    const headers = { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
     if (ORIGINS.indexOf(origin) >= 0) {
         headers['access-control-allow-origin'] = origin;
         headers['vary'] = 'Origin';
     }
     if (req.method === 'OPTIONS') {
-        headers['access-control-allow-methods'] = 'POST';
-        headers['access-control-allow-headers'] = 'content-type';
+        headers['access-control-allow-methods'] = 'GET, POST';
+        headers['access-control-allow-headers'] = MONITOR_ORIGINS.indexOf(origin) >= 0 ? 'content-type, x-monitor-key' : 'content-type';
         headers['access-control-max-age'] = '86400';
         res.writeHead(204, headers);
         res.end();

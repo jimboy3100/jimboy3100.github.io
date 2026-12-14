@@ -205,6 +205,9 @@
                         }
                         catch (eW) { }
                     }
+                    /* #254: a typed diagnostic code, once per run of failed saves */
+                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode('settings.save-failed');
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }

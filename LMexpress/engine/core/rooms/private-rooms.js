@@ -1623,11 +1623,14 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     store.byKey[key] = g;
     store.list.push(g);
+    /* a new first-party fault may ask the opt-in sender for an earlier batch (it does nothing without consent) */
+    if (cls === 'first' && typeof lmDiagSoon === 'function')
+        lmDiagSoon();
     return g;
 }
 /* #254 BGI-R06: the error groups as the incidents of the server's report schema (validateBatch of
- * server/lm-server/diagnostics.ts, schema v1). Nothing sends them (there is no uploader until the owner
- * approves the notice and the consent); this is the one client side of the wire contract, tested against the
+ * server/lm-server/diagnostics.ts, schema v1). Only the opt-in sender below sends them (default off, with
+ * consent); this is the one client side of the wire contract, tested against the
  * server. Only a first-party script path keeps its text and frames; a first-party fault outside a script path
  * (an inline page script) and a fault of no known source go as counts without source or text, so one such
  * group never makes the server refuse the whole batch. Equal incidents are sent once with their counts added. */
@@ -1636,12 +1639,17 @@ function lmErrorWirePath(p) {
     return LM_ERROR_WIRE_PATH.test(p) && p.split('/').every(function (s) { return s !== '' && s !== '.' && s !== '..'; });
 }
 function lmErrorWireIncidents() {
+    var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
+    return lmErrorWireOf(list.map(function (g) { return { g: g, n: g.n }; }));
+}
+/* the wire incidents of the given groups with the given counts (the sender gives the counts not yet sent) */
+function lmErrorWireOf(entries) {
     var out = [];
     var seen = {};
-    var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
-    for (var i = 0; i < list.length && out.length < 50; i++) {
-        var g = list[i];
-        if (!g)
+    for (var i = 0; i < entries.length && out.length < 50; i++) {
+        var e = entries[i];
+        var g = e && e.g;
+        if (!e || !g || !(e.n > 0))
             continue;
         var first = g.cls === 'first' && lmErrorWirePath(g.src);
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
@@ -1654,10 +1662,10 @@ function lmErrorWireIncidents() {
         var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '');
         var known = seen[key];
         if (known) {
-            known.n = Math.min(1000000, known.n + g.n);
+            known.n = Math.min(1000000, known.n + e.n);
             continue;
         }
-        var inc = { kind: g.kind, cls: cls, src: src, n: Math.min(1000000, g.n) };
+        var inc = { kind: g.kind, cls: cls, src: src, n: Math.min(1000000, e.n) };
         if (first) {
             inc.text = text;
             inc.at = frames;
@@ -1667,6 +1675,398 @@ function lmErrorWireIncidents() {
     }
     return out;
 }
+/* #254 BGI-02: typed diagnostic codes of the subsystem boundaries (render context loss and fallback, a failed
+ * feature download, a settings save the storage refused, the Daily Challenges ledger, the Replay library,
+ * microphone or camera refused or failed, the game, Multibox, Full Map and relay reconnects that gave up, long
+ * main-thread tasks). A code is a fixed word counted in the same groups as the errors (in memory only); no
+ * text, value or address goes with it. Each names its consent category. The list equals DIAG_CODES of
+ * server/lm-server/diagnostics.ts (bugintel.js compares them). Expected outcomes keep their own code
+ * (voice.media-denied is a refused permission, not a fault); a connection or download code is not counted
+ * while the device is offline. */
+var LM_DIAG_CODES = {
+    'render.context-lost': 'errors', 'render.fallback': 'errors', 'loader.feature-failed': 'errors', 'settings.save-failed': 'errors',
+    'challenges.ledger-failed': 'errors', 'challenges.ledger-corrupt': 'errors', 'replay.library-failed': 'errors', 'replay.storage-full': 'errors',
+    'voice.media-denied': 'errors', 'voice.media-failed': 'errors',
+    'world.reconnect-gave-up': 'connection', 'multibox.reconnect-gave-up': 'connection', 'fullmap.reconnect-gave-up': 'connection',
+    'relay.primary-refused': 'connection', 'relay.agile-unready': 'connection',
+    'perf.long-task': 'performance'
+};
+function lmDiagCode(code) {
+    try {
+        if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
+            return;
+        var cat = LM_DIAG_CODES[code];
+        if ((cat === 'connection' || code === 'loader.feature-failed') && typeof navigator !== 'undefined' && navigator.onLine === false)
+            return;
+        var store = window._lmErrorGroups;
+        if (!store)
+            return;
+        var key = 'code|code|' + code, now = Date.now();
+        var g = store.byKey[key];
+        if (g) {
+            g.n++;
+            g.last = now;
+            return;
+        }
+        if (store.list.length >= LM_ERROR_GROUPS_MAX) {
+            store.dropped++;
+            return;
+        }
+        g = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
+        store.byKey[key] = g;
+        store.list.push(g);
+    }
+    catch (e) { }
+}
+window.lmDiagCode = lmDiagCode;
+/* #254 BGI-03: the opt-in sender of the error groups and codes. Off by default; the consent is its own local
+ * key (lmDiagConsent), never a setting: an import, a preset, a profile, a cloud settings pull or an update
+ * cannot switch it on. With consent: at most one batch a minute, only the counts added since the last batch
+ * (deltas), empty batches are skipped, one request at a time with a 15 s timeout, at most 3 retries of the
+ * same batch id (bounded backoff with jitter; the server counts a batch id once), then the batch is dropped
+ * and counted; nothing is kept on disk. A new first-party error group may ask for an earlier batch (5 s), within
+ * the same one-a-minute limit. Withdrawing the consent cancels the request in flight, the timers and the
+ * pending batch, and clears the counts not yet sent. Nothing runs in the frame loop: a timer serializes at
+ * most 16 KB a minute. A random reporting session id is made for each page and each opt-in (no account, no
+ * device id). A delivery at a page close or a crash is not guaranteed. */
+var LM_DIAG_ENDPOINT = 'https://api.legendmod.ml/diag/v1/report';
+var LM_DIAG_CONSENT_KEY = 'lmDiagConsent';
+var LM_DIAG_INTERVAL_MS = 60000;
+var LM_DIAG_SOON_MS = 5000;
+var LM_DIAG_MAX_BYTES = 16000;
+var LM_DIAG_RETRIES = 3;
+var LM_DIAG_TIMEOUT_MS = 15000;
+var lmDiagState = {
+    consent: { errors: false, connection: false, performance: false }, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
+    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
+};
+function lmDiagRandom(n) {
+    var abc = 'abcdefghijklmnopqrstuvwxyz0123456789', out = '';
+    var c = typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function' ? crypto : null;
+    var buf = new Uint8Array(n);
+    if (c)
+        c.getRandomValues(buf);
+    else
+        for (var i = 0; i < n; i++)
+            buf[i] = Math.floor(Math.random() * 256);
+    for (var j = 0; j < n; j++)
+        out += abc.charAt((buf[j] || 0) % 36);
+    return out;
+}
+/* the stored consent: only exactly true counts; anything else (missing, damaged, another shape) is off */
+function lmDiagReadConsent() {
+    var c = { errors: false, connection: false, performance: false };
+    try {
+        var raw = JSON.parse(String(window.localStorage.getItem(LM_DIAG_CONSENT_KEY) || 'null'));
+        if (raw && typeof raw === 'object' && raw['v'] === 1) {
+            var r = raw;
+            c.errors = r['errors'] === true;
+            /* connection and performance reports need the error reports on */
+            c.connection = c.errors && r['connection'] === true;
+            c.performance = c.errors && r['performance'] === true;
+        }
+    }
+    catch (e) { }
+    return c;
+}
+/* the coarse environment of the schema (fixed words only; the user agent itself never leaves) */
+function lmDiagEnv() {
+    var ua = String((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+    var browser = /SamsungBrowser/.test(ua) ? 'samsung' : /Edg\//.test(ua) ? 'edge' : /OPR\/|Opera/.test(ua) ? 'opera' : /Firefox\//.test(ua) ? 'firefox' :
+        /Chrome\/|CriOS/.test(ua) ? 'chrome' : /Safari\//.test(ua) ? 'safari' : 'other';
+    var os = /Android/.test(ua) ? 'android' : /iPhone|iPad|iPod/.test(ua) ? 'ios' : /CrOS/.test(ua) ? 'chromeos' : /Windows/.test(ua) ? 'windows' :
+        /Mac OS X|Macintosh/.test(ua) ? 'mac' : /Linux/.test(ua) ? 'linux' : 'other';
+    var device = /iPad|Tablet/.test(ua) || (/Android/.test(ua) && !/Mobile/.test(ua)) ? 'tablet' : /Mobi|iPhone|Android/.test(ua) ? 'phone' : 'desktop';
+    var renderer = 'other';
+    try {
+        // drawRender's PixiJS state is read through a narrow shape: only the backend's fixed name is used.
+        var dr = window.drawRender;
+        if (dr && dr._lmPixi && typeof dr._lmPixiBackendOf === 'function') {
+            var k = dr._lmPixiBackendOf(dr._lmPixi);
+            renderer = k === 'webgpu' ? 'webgpu' : k === 'canvas' ? 'canvas' : 'webgl2';
+        }
+        else if (dr && dr._lmPixiOff)
+            renderer = 'canvas';
+    }
+    catch (e) { }
+    return { browser: browser, os: os, device: device, renderer: renderer };
+}
+function lmDiagCategory(g) {
+    return g.kind === 'code' ? (LM_DIAG_CODES[g.src] || '') : 'errors';
+}
+/* the next batch: the counts not yet sent of the groups the consent allows, first-party faults first, cut to
+ * 16 KB (what does not fit waits for the next batch); null when there is nothing to send */
+function lmDiagBuild() {
+    var st = lmDiagState, store = window._lmErrorGroups;
+    var build = String(window.OgVer || '');
+    if (!store || !/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build))
+        return null;
+    var rank = function (g) { return g.cls === 'first' ? 0 : g.cls === 'code' ? 1 : 2; };
+    var parts = [];
+    for (var i = 0; i < store.list.length; i++) {
+        var g = store.list[i];
+        if (!g)
+            continue;
+        var cat = lmDiagCategory(g);
+        if (!cat || !st.consent[cat])
+            continue;
+        var d = g.n - (g.sent || 0);
+        if (d > 0)
+            parts.push({ g: g, n: d });
+    }
+    parts.sort(function (a, b) { return rank(a.g) - rank(b.g); });
+    parts = parts.slice(0, 50);
+    var dropped = Math.max(0, Math.min(1000000, store.dropped - st.droppedSent));
+    if (!parts.length)
+        return null;
+    if (!st.session)
+        st.session = lmDiagRandom(16);
+    var id = lmDiagRandom(24), env = lmDiagEnv();
+    for (;;) {
+        var incidents = lmErrorWireOf(parts);
+        var body = JSON.stringify({ v: 1, batchId: id, session: st.session, build: build, env: env, incidents: incidents, dropped: dropped });
+        if (body.length <= LM_DIAG_MAX_BYTES || parts.length <= 1) {
+            if (body.length > LM_DIAG_MAX_BYTES)
+                return null;
+            return { id: id, body: body, parts: parts, dropped: dropped };
+        }
+        parts.pop();
+    }
+}
+/* the counts of a batch are done (delivered, refused or given up): they are never sent again */
+function lmDiagSettle(b) {
+    for (var i = 0; i < b.parts.length; i++) {
+        var p = b.parts[i];
+        if (p)
+            p.g.sent = (p.g.sent || 0) + p.n;
+    }
+    lmDiagState.droppedSent += b.dropped;
+    lmDiagState.pending = null;
+    lmDiagState.tries = 0;
+}
+function lmDiagSchedule(ms) {
+    var st = lmDiagState;
+    if (!st.consent.errors)
+        return;
+    var at = Date.now() + Math.max(0, ms);
+    if (st.timer !== null && st.timerAt <= at)
+        return;
+    if (st.timer !== null)
+        clearTimeout(st.timer);
+    var gen = st.gen;
+    st.timerAt = at;
+    st.timer = setTimeout(function () {
+        st.timer = null;
+        st.timerAt = 0;
+        if (gen !== st.gen)
+            return;
+        lmDiagFlush();
+        if (st.consent.errors && gen === st.gen)
+            lmDiagSchedule(LM_DIAG_INTERVAL_MS);
+    }, Math.max(0, ms));
+}
+/* a new first-party error: the next batch in 5 s, never sooner than a minute after the last one */
+function lmDiagSoon() {
+    var st = lmDiagState;
+    if (!st.consent.errors)
+        return;
+    lmDiagSchedule(Math.max(LM_DIAG_SOON_MS, st.lastAt + LM_DIAG_INTERVAL_MS - Date.now()));
+}
+function lmDiagFlush() {
+    var st = lmDiagState;
+    if (!st.consent.errors || st.ctrl)
+        return;
+    /* one batch a minute: a retry keeps its own (backoff) time */
+    if (st.tries ? Date.now() < st.retryAt : st.lastAt && Date.now() - st.lastAt < LM_DIAG_INTERVAL_MS)
+        return;
+    if (!st.pending)
+        st.pending = lmDiagBuild();
+    var b = st.pending;
+    if (!b || typeof fetch !== 'function')
+        return;
+    var gen = st.gen, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    st.ctrl = ctrl || { abort: function () { } };
+    st.lastAt = Date.now();
+    var timeout = setTimeout(function () { if (ctrl)
+        ctrl.abort(); }, LM_DIAG_TIMEOUT_MS);
+    var done = function (status) {
+        clearTimeout(timeout);
+        if (gen !== st.gen)
+            return; /* withdrawn meanwhile: everything was cleared */
+        st.ctrl = null;
+        if (!b)
+            return;
+        if (status === 202) {
+            st.stats.sent++;
+            lmDiagSettle(b);
+            return;
+        }
+        /* refused by the schema: sending it again cannot help */
+        if (status === 400 || status === 413) {
+            st.stats.refused++;
+            lmDiagSettle(b);
+            return;
+        }
+        if (++st.tries > LM_DIAG_RETRIES) {
+            st.stats.lost++;
+            lmDiagSettle(b);
+            return;
+        }
+        st.stats.retried++;
+        /* the same batch id again (the server counts it once): 10, 20, 40 s plus up to half of it at random */
+        var wait = 5000 * Math.pow(2, st.tries);
+        wait += Math.floor(Math.random() * wait / 2);
+        st.retryAt = Date.now() + wait;
+        lmDiagSchedule(wait);
+    };
+    var init = {
+        method: 'POST', body: b.body, credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', mode: 'cors',
+        /* text/plain: a simple request, no preflight; the server reads the body as JSON */
+        headers: { 'content-type': 'text/plain' }
+    };
+    if (ctrl)
+        init.signal = ctrl.signal;
+    try {
+        fetch(LM_DIAG_ENDPOINT, init).then(function (r) { done(r.status); }, function () { done(0); });
+    }
+    catch (e) {
+        done(0);
+    }
+}
+/* long main-thread tasks (1 s or more, the page visible): only with the performance consent; the browser
+ * reports them (PerformanceObserver, where it has longtask entries), nothing is measured per frame */
+function lmDiagLongTasks(on) {
+    var st = lmDiagState;
+    if (!on) {
+        if (st.longTasks) {
+            try {
+                st.longTasks.disconnect();
+            }
+            catch (e) { }
+            st.longTasks = null;
+        }
+        return;
+    }
+    if (st.longTasks || typeof PerformanceObserver !== 'function')
+        return;
+    try {
+        var types = PerformanceObserver.supportedEntryTypes || [];
+        if (types.indexOf('longtask') < 0)
+            return;
+        var obs = new PerformanceObserver(function (list) {
+            if (typeof document !== 'undefined' && document.visibilityState !== 'visible')
+                return;
+            var es = list.getEntries();
+            for (var i = 0; i < es.length; i++) {
+                var en = es[i];
+                if (en && en.duration >= 1000)
+                    lmDiagCode('perf.long-task');
+            }
+        });
+        obs.observe({ type: 'longtask', buffered: false });
+        st.longTasks = obs;
+    }
+    catch (e) {
+        st.longTasks = null;
+    }
+}
+/* consent given or withdrawn (Settings > Diagnostics); withdrawing clears everything pending at once */
+function lmDiagSetConsent(c) {
+    var st = lmDiagState, before = st.consent, was = before.errors;
+    var next = { errors: c.errors === true, connection: false, performance: false };
+    next.connection = next.errors && c.connection === true;
+    next.performance = next.errors && c.performance === true;
+    try {
+        if (next.errors)
+            window.localStorage.setItem(LM_DIAG_CONSENT_KEY, JSON.stringify({ v: 1, errors: true, connection: next.connection, performance: next.performance }));
+        else
+            window.localStorage.removeItem(LM_DIAG_CONSENT_KEY);
+    }
+    catch (e) { }
+    if (!next.errors)
+        lmDiagStop();
+    st.consent = next;
+    lmDiagLongTasks(next.performance);
+    /* only what happens after a category is switched on is sent: its earlier counts are marked done */
+    var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
+    for (var i = 0; i < list.length; i++) {
+        var g = list[i], cat = g ? lmDiagCategory(g) : null;
+        if (g && cat && next[cat] && !(was && before[cat]))
+            g.sent = g.n;
+    }
+    /* a new opt-in: a new reporting session */
+    if (next.errors && !was) {
+        st.session = lmDiagRandom(16);
+        st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
+        lmDiagSchedule(LM_DIAG_INTERVAL_MS);
+    }
+    return { errors: next.errors, connection: next.connection, performance: next.performance };
+}
+function lmDiagStop() {
+    var st = lmDiagState;
+    st.gen++;
+    if (st.timer !== null)
+        clearTimeout(st.timer);
+    st.timer = null;
+    st.timerAt = 0;
+    if (st.ctrl) {
+        try {
+            st.ctrl.abort();
+        }
+        catch (e) { }
+    }
+    st.ctrl = null;
+    st.pending = null;
+    st.tries = 0;
+    st.session = '';
+    st.consent = { errors: false, connection: false, performance: false };
+    lmDiagLongTasks(false);
+    /* the counts not yet sent are cleared: nothing collected while it was on goes later */
+    var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
+    for (var i = 0; i < list.length; i++) {
+        var g = list[i];
+        if (g)
+            g.sent = g.n;
+    }
+    st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
+}
+window.lmDiag = {
+    consent: function () { var c = lmDiagState.consent; return { errors: c.errors, connection: c.connection, performance: c.performance }; },
+    setConsent: lmDiagSetConsent,
+    /* exactly what the next batch would send (the request in flight or waiting for a retry, else a new one), or '' */
+    preview: function () {
+        var st = lmDiagState;
+        if (!st.consent.errors)
+            return '';
+        var b = st.pending || lmDiagBuild();
+        if (!b)
+            return '';
+        try {
+            return JSON.stringify(JSON.parse(b.body), null, 2);
+        }
+        catch (e) {
+            return b.body;
+        }
+    },
+    /* the next batch as soon as the one-a-minute limit allows */
+    sendNow: function () {
+        var st = lmDiagState;
+        if (!st.consent.errors)
+            return false;
+        lmDiagSchedule(Math.max(0, st.lastAt + LM_DIAG_INTERVAL_MS - Date.now()));
+        return true;
+    },
+    status: function () { var s = lmDiagState.stats; return { sent: s.sent, refused: s.refused, lost: s.lost, retried: s.retried, pending: !!lmDiagState.pending, session: lmDiagState.session }; }
+};
+/* a consent given on an earlier visit */
+(function () {
+    try {
+        var c = lmDiagReadConsent();
+        if (c.errors)
+            lmDiagSetConsent(c);
+    }
+    catch (e) { }
+})();
 /* "Copy debug info" (Settings): the one report for a bug report. */
 function lmDebugReport() {
     var lines = [];

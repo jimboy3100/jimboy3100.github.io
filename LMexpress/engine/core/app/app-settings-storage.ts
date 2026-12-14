@@ -155,6 +155,8 @@
                     /* in effect but not kept: the player is told once until a save works again;
                      * the caller still gets the error and the next save writes every setting */
                     if (!saved && !_lmSettingsUnsaved) { try { if (window.toastr) toastr.warning(lmT(this._lmSettingsReadBlocked ? 'game1.storage.settingsPaused' : 'modules.smalltools.storageFull')); } catch (eW) { } }
+                    /* #254: a typed diagnostic code, once per run of failed saves */
+                    if (!saved && !_lmSettingsUnsaved && typeof window.lmDiagCode === 'function') window.lmDiagCode('settings.save-failed');
                     _lmSettingsUnsaved = !saved;
                     lmSettingsCommit(view);
                 }
