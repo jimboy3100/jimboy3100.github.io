@@ -1086,6 +1086,11 @@
       "owner": "chat translation (modules/i18n/chat-translation)",
       "default": false
     },
+    "translateChatBubbles": {
+      "label": "Translate chat bubbles on cells",
+      "owner": "chat translation (modules/i18n/chat-translation)",
+      "default": false
+    },
     "hidecountry": {
       "label": "Hide my country",
       "owner": "chat",

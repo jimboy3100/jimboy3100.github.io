@@ -3376,6 +3376,73 @@ async function incomingTranslation() {
         await Promise.resolve();
     check('incoming translation: a line with a link or an emoticon is translated whole', detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent), JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
 }
+/* Translate chat bubbles on cells (translateChatBubbles, off by default; chat-translation.js translateBubble
+ * from displayChatMessage): off, the bubble is the original and nothing is translated; on, the bubble shows
+ * the original at once and the translation once it is there, the chat box's translation of the same text
+ * is the same request; own lines, LM code lines and Streamer Mode ask none; a translation that lands after
+ * a newer line of the same nick replaced the bubble is dropped */
+async function bubbleTranslation() {
+    const b = boot();
+    const ctx = b.ctx;
+    const asked = [];
+    const slow = [];
+    ctx['userLanguage'] = 'en';
+    ctx['self'] = ctx;
+    ctx['document'] = Object.assign({}, ctx['document'], { createElement: () => ({ style: {}, textContent: '' }) });
+    ctx['LanguageDetector'] = { create: () => Promise.resolve({ detect: () => Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]) }) };
+    ctx['Translator'] = {
+        create: () => Promise.resolve({
+            translate: (t) => {
+                asked.push(t);
+                return t.indexOf('slow') === 0 ? new Promise((r) => { slow.push(() => r('EN(' + t + ')')); }) : Promise.resolve('EN(' + t + ')');
+            }
+        })
+    };
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress/modules/i18n/chat-translation.js'), 'utf8'), b.ctx);
+    const flush = async () => { for (let i = 0; i < 50; i++)
+        await Promise.resolve(); };
+    const bubble = (nick) => b.bubbles().get(nick);
+    /* off: the original, no request */
+    b.app.displayChatMessage('12:00', 101, 9, 'Ana: hola amigos');
+    await flush();
+    const off = bubble('Ana');
+    check('bubble translation off: the bubble shows the original and no translation is requested', !!off && off.cellText === 'hola amigos' && asked.length === 0, JSON.stringify({ off, asked }));
+    /* on: the original at once, then the translation; the chat box's translation of the text is the same request */
+    ctx.defaultmapsettings['translateChatBubbles'] = true;
+    b.app.displayChatMessage('12:00', 101, 9, 'Ana: buenos dias');
+    const first = bubble('Ana');
+    const firstText = first && first.cellText;
+    await flush();
+    const appended = [];
+    const host = { textContent: 'buenos dias', appendChild(n) { appended.push(n.textContent); } };
+    const row = { isConnected: true, querySelector: () => host, lastChild: host, contains: (n) => n === host };
+    const box = { nodeType: 0, isConnected: true, lastChild: row, lastElementChild: row, contains: (n) => n === row };
+    ctx.LM['i18n'].translateMessage(box, 'buenos dias', row);
+    await flush();
+    const on = bubble('Ana');
+    check('bubble translation on: the original at once, then the translation; one request shared with the chat box', firstText === 'buenos dias' && !!on && on.cellText === 'EN(buenos dias)' && on.message === 'buenos dias' &&
+        appended.join() === ' [EN(buenos dias)]' && asked.join('|') === 'buenos dias', JSON.stringify({ firstText, on, appended, asked }));
+    /* own lines (sender id, nick) and LM code lines ask nothing */
+    b.app.displayChatMessage('12:00', 101, 1, 'Me: hola soy yo');
+    b.app.displayChatMessage('12:00', 101, 5, 'Me: hola otra vez');
+    b.app.displayChatMessage('12:00', 101, 9, 'Bo: mira [yt]abcdefghijk[/yt]');
+    ctx.LM['ui'] = { streamer: { isActive: () => true } };
+    b.app.displayChatMessage('12:00', 101, 9, 'Cy: hola desde el stream');
+    delete ctx.LM['ui'];
+    await flush();
+    check('bubble translation: own lines, LM code lines and Streamer Mode request nothing', asked.join('|') === 'buenos dias' && bubble('Bo')?.cellText === 'mira [yt]abcdefghijk[/yt]', JSON.stringify({ asked, bo: bubble('Bo') }));
+    /* a translation that lands after a newer line of the nick replaced the bubble is dropped */
+    b.app.displayChatMessage('12:00', 101, 9, 'Dee: slow primera');
+    await flush();
+    const older = b.app.chatHistory[b.app.chatHistory.length - 1];
+    b.app.displayChatMessage('12:00', 101, 9, 'Dee: segunda linea');
+    await flush();
+    slow.forEach((r) => r());
+    await flush();
+    const dee = bubble('Dee');
+    check('bubble translation: a stale translation for a replaced bubble is dropped, the new bubble gets its own', older.message === 'slow primera' && older.cellText === 'slow primera' && slow.length === 1 &&
+        !!dee && dee.cellText === 'EN(segunda linea)', JSON.stringify({ older, dee, asked }));
+}
 /* enterChatMessage "/fr text": every copy of the line (chat 99 to the game server, the relay, AgarTool) is
  * the translation once it settles, not the typed "/fr text"; a translation that settles inside the 500 ms
  * window of a line sent meanwhile waits for that window instead of being dropped */
@@ -6402,7 +6469,7 @@ function teamFramesCtx(lm) {
     const staysOff = oSocks.length === 1 && intervals === 1;
     check('Agarbot.ovh always on: off agar.io -> no socket or timer; agar.io -> joins (deferred); leaving agar.io -> socket and timer end; an old saved ovhTeam changes nothing', offAtLoad && hooked && deferred && joined && offAgar && staysOff, JSON.stringify({ offAtLoad, hooked, deferred, joined, offAgar, staysOff, socks: oSocks.length, intervals, cleared }));
 }
-testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
+testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(bubbleTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');
     process.exit(failed ? 1 : 0);
 }, 'chatunnamed translation');

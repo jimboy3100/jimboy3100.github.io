@@ -65,6 +65,46 @@
     function msgTextOf(msgNode: Element): ChildNode | Element | null {
         return (typeof msgNode.querySelector === 'function' && msgNode.querySelector('.message-text')) || msgNode.lastChild;
     }
+    /* One translation per incoming text and target language, shared by the chat box line
+     * (doMainTranslation) and the chat bubble of the same message (translateBubble): its translation, or
+     * null (no translator or model, an unsure or same-language detection, a failure, the same text). The
+     * newest TEXT_MAX texts are kept, so a burst of lines cannot grow it. */
+    var TEXT_MAX = 200;
+    var _lmTextTr = new Map<string, Promise<string | null>>();
+    function translateText(text: string): Promise<string | null> {
+        var dst = String(window.userLanguage || '').split('-')[0];
+        if (!dst || !text || typeof self === 'undefined' || !self.Translator || !self.LanguageDetector) return Promise.resolve(null);
+        var key = dst + '\n' + text;
+        var hit = _lmTextTr.get(key);
+        if (hit) return hit;
+        if (!_lmDetector) {
+            _lmDetector = Promise.resolve().then(function () {
+                return (self.LanguageDetector as ChatDetectionFactory).create();
+            }).catch(function () {
+                _lmDetector = null;
+                return null;
+            });
+        }
+        var p = _lmDetector.then(function (det) {
+            if (!det) return null;
+            return det.detect(text).then(function (res: ChatDetectionResult[] | null) {
+                var best = res && res[0];
+                var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
+                if (!src || src === 'und' || src === dst) return null;
+                return _lmTrGet(src, dst);
+            });
+        }).then(function (tr) {
+            return tr ? tr.translate(text) : null;
+        }).then(function (out) {
+            return typeof out === 'string' && out && out !== text ? out : null;
+        }).catch(function () { return null; });
+        _lmTextTr.set(key, p);
+        if (_lmTextTr.size > TEXT_MAX) {
+            var oldest = _lmTextTr.keys().next();
+            if (!oldest.done) _lmTextTr.delete(oldest.value);
+        }
+        return p;
+    }
     /* Translate one incoming chat text node and append it inline.
  * * * */
     function doMainTranslation(targetNode: Element, bb: string, msgNode?: Element) {
@@ -84,25 +124,7 @@
                 (msgNode ? msgTextOf(row!) : row!.lastChild) === trHost &&
                 trHost!.textContent === originalText;
         }
-        if (!_lmDetector) {
-            _lmDetector = Promise.resolve().then(function () {
-                return (self.LanguageDetector as ChatDetectionFactory).create();
-            }).catch(function () {
-                _lmDetector = null;
-                return null;
-            });
-        }
-         ((_lmDetector) as Promise<ChatDetectionInstance | null>).then(function ( det) { /* made just above */
-            if (!det) return null;
-            return det.detect(bb).then(function (res: ChatDetectionResult[] | null) {
-                var best = res && res[0];
-                var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
-                if (!src || src === 'und' || src === dst) return null;
-                return _lmTrGet(src, dst);
-            });
-        }).then(function ( tr) {
-            return tr ? tr.translate(bb) : null;
-        }).then(function ( text) {
+        translateText(bb).then(function (text) {
             if (!text || text === bb || !trHost || !stillCurrent()) return;
             var box = targetNode && targetNode.nodeType === 1 ? targetNode : null;
             var $box: LmJQuery | null = box && window.jQuery ? window.jQuery(box) : null;
@@ -156,6 +178,56 @@
             });
         });
         observerMut.observe(targetNode, { childList: true, attributes: false, subtree: false });
+    }
+    /* an LM code line ([url], [tag], [img], [yt], [discord], [srv], [Dos*] ... or a Legend.Mod invite):
+     * never translated on a cell */
+    var CODE_TAG = /\[\/?[A-Za-z][A-Za-z0-9]{0,15}\]/;
+    function isCodeLine(text: string): boolean {
+        if (CODE_TAG.test(text)) return true;
+        var chat = window.LM && window.LM.chat;
+        return !!(chat && typeof chat.isLegacyProtocolMessage === 'function' && chat.isLegacyProtocolMessage(text));
+    }
+    function streamerOn(): boolean {
+        var streamer = window.LM && window.LM.ui && window.LM.ui.streamer;
+        return !!(streamer && streamer.isActive());
+    }
+    /* Chat bubbles on cells (Settings > Chat "Translate chat bubbles on cells", translateChatBubbles, off
+     * by default). line: an incoming chat line of application.chatHistory (displayChatMessage, which
+     * leaves out own lines, cell reactions and lines without a bubble); text: its raw text; wrap: the
+     * bubble's bounding of a text (displayChatMessage's cellText rule). The bubble shows the original at
+     * once and the translation (the chat box's own, translateText: one per text) once it is there; nothing
+     * waits for it. A translation is dropped when the setting went off, the language changed, Streamer
+     * Mode hides the bubbles, the bubble is over (15 s) or replaced by a newer line of the same nick, or
+     * its text changed meanwhile. */
+    function translateBubble(line: LmChatLine, text: string, wrap: (s: string) => string): void {
+        var ms = window.defaultmapsettings;
+        if (!ms || !ms.translateChatBubbles || !line || typeof text !== 'string' || !text.trim() ||
+            isCodeLine(text) || streamerOn()) return;
+        var dst = String(window.userLanguage || '').split('-')[0];
+        var original = line.cellText;
+        translateText(text).then(function (out) {
+            if (!out || !bubbleCurrent(line, original, dst)) return;
+            line.cellText = wrap(out);
+        }).catch(function () { });
+    }
+    function bubbleCurrent(line: LmChatLine, original: string | undefined, dst: string): boolean {
+        var ms = window.defaultmapsettings;
+        if (!ms || !ms.translateChatBubbles || streamerOn() || line.cellText !== original ||
+            String(window.userLanguage || '').split('-')[0] !== dst || !(Date.now() - line.time < 15000)) return false;
+        var app = window.application;
+        var hist = app && app.chatHistory;
+        if (!hist || hist.indexOf(line) === -1) return false;
+        /* a newer line of the same nick (chat or command) is the bubble now */
+        var lists = [hist, app.commandHistory || []];
+        for (var li = 0; li < lists.length; li++) {
+            var list = lists[li]!;
+            for (var i = list.length - 1; i >= 0; i--) {
+                var other = list[i]!;
+                if (other === line) break;
+                if (other.nick === line.nick && !other.noBubble && other.time >= line.time) return false;
+            }
+        }
+        return true;
     }
     function _lmTrTokenStep(a: number, b: string): number {
         for (var c = 0; c < b.length - 2; c += 3) {
@@ -300,6 +372,8 @@
     LM.i18n.findUserLang     = findUserLang;
     LM.i18n.startTranslating = startTranslating;
     LM.i18n.translateMessage = doMainTranslation;
+    LM.i18n.translateText = translateText;
+    LM.i18n.translateBubble = translateBubble;
     LM.i18n.translateOutgoing = translateOutgoing;
     LM.i18n.parseOutgoing = parseOutgoing;
     if (typeof window.findUserLang !== 'function')      window.findUserLang      = findUserLang;

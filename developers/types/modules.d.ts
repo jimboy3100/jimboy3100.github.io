@@ -831,6 +831,10 @@ interface LmI18nModule {
     startTranslating?: (_lmTry?: number) => void;
     translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
     translateOutgoing?: (targetLang: string, text: string) => Promise<string>;
+    /* one translation per incoming text, shared by the chat box and the chat bubbles (null: none) */
+    translateText?: (text: string) => Promise<string | null>;
+    /* a chat bubble's translation (translateChatBubbles): line's cellText becomes wrap(translation) once it is there */
+    translateBubble?: (line: LmChatLine, text: string, wrap: (s: string) => string) => void;
     parseOutgoing?: (text: unknown) => { lang: string, body: string } | null; /* a typed "/fr text" line, else null */
 }
 /* LM.settings.importTx (settings/settings-io.js) takes the main import's transaction: the backup of

@@ -851,26 +851,31 @@
                     if ((101 === caseof || 102 === caseof) && window.LMEvents._has('chat')) {
                         window.LMEvents.emit('chat', { nick: String(rawNick).slice(0, 60), text: String(rawText).slice(0, 500), type: 102 === caseof ? 'command' : 'chat', own: plId == this.playerID });
                     }
-                    /* The on-cell text is bounded and wrapped once at receipt. The original
+                    /* The on-cell text is bounded and wrapped once at receipt (and a bubble's
+                     * translation the same way: translateBubble). The original
                      * message and HTML remain unchanged in the chat history. */
-                    var cellText = (cellReaction || rawText).replace(/\s+/g, ' ').trim();
-                    if (cellText.length > 32) {
-                        var chars = Array.from(cellText.slice(0, 256));
-                        if (chars.length > 32) {
-                            var cut = 32;
-                            for (var j = 31; j >= 20; j--) {
-                                if (/\s/.test(chars[j])) {
-                                    cut = j;
-                                    break;
+                    var _lmCellWrap = /** @param {string} s */ function (s) {
+                        var cellText = s.replace(/\s+/g, ' ').trim();
+                        if (cellText.length > 32) {
+                            var chars = Array.from(cellText.slice(0, 256));
+                            if (chars.length > 32) {
+                                var cut = 32;
+                                for (var j = 31; j >= 20; j--) {
+                                    if (/\s/.test(chars[j])) {
+                                        cut = j;
+                                        break;
+                                    }
                                 }
+                                var second = chars.slice(cut).join('').trim();
+                                var tail = Array.from(second);
+                                if (tail.length > 32)
+                                    second = tail.slice(0, 31).join('') + '\u2026';
+                                cellText = chars.slice(0, cut).join('').trim() + '\n' + second;
                             }
-                            var second = chars.slice(cut).join('').trim();
-                            var tail = Array.from(second);
-                            if (tail.length > 32)
-                                second = tail.slice(0, 31).join('') + '\u2026';
-                            cellText = chars.slice(0, cut).join('').trim() + '\n' + second;
                         }
-                    }
+                        return cellText;
+                    };
+                    var cellText = _lmCellWrap(cellReaction || rawText);
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
@@ -915,6 +920,17 @@
                         });
                         if (_lmRep)
                             _lmRep.line = this.chatHistory[this.chatHistory.length - 1] || null;
+                        /* Translate chat bubbles on cells (translateChatBubbles, off by default): the bubble of
+                         * another player's line shows its translation once it is there (chat-translation.js
+                         * translateBubble, the chat box's one translation per text); never an own line (by
+                         * sender id or nick, as the bubble lookup), a cell reaction or a line without a bubble */
+                        var _lmTrLine = this.chatHistory[this.chatHistory.length - 1];
+                        if (defaultmapsettings.translateChatBubbles && _lmTrLine && !_lmTrLine.noBubble && !cellReaction &&
+                            _lmTrLine.ownCellChat !== true && localOwn !== true && plId !== null && plId != this.playerID &&
+                            rawNick !== this.lastSentNick && rawNick !== String($('#nick').val() || '') &&
+                            window.LM && window.LM.i18n && typeof window.LM.i18n.translateBubble === 'function') {
+                            window.LM.i18n.translateBubble(_lmTrLine, rawText, _lmCellWrap);
+                        }
                         this.chatHistory.length > window.chatLimit && this.chatHistory.shift();
                         /* highlight a line that mentions my nick (only a fixed class is added; the
                          * text stays escaped as before) */

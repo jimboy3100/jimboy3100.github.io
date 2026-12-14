@@ -152,6 +152,7 @@ interface LmSettingsValues {
     chatEmoticons: boolean; /* owner chat */
     showChatBox: boolean; /* owner chat */
     showChatTranslation: boolean; /* owner chat translation (modules/i18n/chat-translation) */
+    translateChatBubbles: boolean; /* owner chat translation (modules/i18n/chat-translation) */
     hidecountry: boolean; /* owner chat */
     showChatImages: boolean; /* owner chat */
     showChatVideos: boolean; /* owner chat */
