@@ -38,7 +38,9 @@ means the day evaluates nothing; none of them affects the game.
 
 Each step is asynchronous and generation-checked: a step that finishes after a detach, a scope
 change or another activation releases what it took and does nothing else. Nothing in the game
-waits for any step.
+waits for any step. One activation runs at a time (#251 DC-251-R05): after a scope change the next
+activation starts only once the invalidated one has released what it took, so an attachment never
+asks for a lease it may still hold itself.
 
 ## Lives, streams and continuity
 
@@ -76,7 +78,10 @@ same account keeps the scope.
 `detach()` delivers what is queued, saves, closes the subscription, releases the lease and sets
 `detached`. Calling it again returns the same promise. Messages published after it are counted as
 late and dropped. It returns at once: the queued messages are delivered in the usual `budgetMs`
-slices, in order, then the one final save runs, then the lease is released. Ending a group at
+slices, in order, then the one final save runs, then the lease is released. An activation still
+running (its lease request, ledger open or read pending) publishes nothing after `detach()`, and the
+promise settles only after it has released the lease (#251 DC-251-R05): a host that waits for it
+never asks for that lease while this attachment may still hold it. Ending a group at
 midnight, on a clock set back or on a scope change works the same way. Contract 1.13.0 (#238 DC-R07): a
 final write that throws is tried again under the same lease, key, checkpoint, award ids and seq check,
 at most 3 more times 0.5, 1 and 2 s apart (the next date's or scope's activation follows it); a conflict still ends it at once. Still unsaved, the group

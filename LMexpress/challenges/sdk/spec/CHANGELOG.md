@@ -20,6 +20,11 @@ version 10, `supportedMinor` 11: negotiation requests min(13, 11)).
   `detached` with reason `conflict` after `detach()`. Before, that close reported its clean outcome (`detached` with no
   reason, `idle` `rollover` or `scope`). Nothing is retried, merged or overwritten, nothing unsaved is announced, the
   lease is released once (`trophy-sdk.js` R09).
+- #251 DC-251-R05 (correction of 1.13.0, same day): `detach()` settles only after an activation still running (its
+  lease request, ledger open or read pending) has released the lease; before, it settled at once and a host that
+  attached again for the same scope was refused by this attachment's own lease (`otherTab`). After a scope change the
+  next activation waits until the invalidated one released what it took. No message, state or reason changed
+  (`trophy-sdk.js` DC-251-R05).
 ## 1.12.0 (2026-12-14, #238)
 
 An addition to the authoring library only; no capability, family bit, message, schema or adapter changed (the Legend Mod

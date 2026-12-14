@@ -1612,8 +1612,9 @@
         });
         const at = await DailyTrophies.create(platform).attach(handle.adapter);
         attachment = at;
+        /* #251 DC-251-R05: a stale attachment's activation may already hold the scope's lease: its detach is a retirement too */
         if (g !== gen || scopeOf() !== scope) {
-            void at.detach();
+            void retire(() => at.detach());
             return;
         }
         if (clanSrc) {
@@ -1653,12 +1654,30 @@
          * generation and cleared checking) */
         const old = retiring;
         if (old) {
-            let wait = null;
-            await Promise.race([old, new Promise(function (resolve) { wait = setTimeout(resolve, RETIRE_MS); })]);
+            let wait = null, released = false;
+            await Promise.race([old.then(function () { released = true; }), new Promise(function (resolve) { wait = setTimeout(resolve, RETIRE_MS); })]);
             if (wait !== null)
                 clearTimeout(wait);
             if (g !== gen)
                 return;
+            /* #251 DC-251-R05: still not released after RETIRE_MS (its ledger open, read or lease request has not settled):
+             * this page's own lease is no other tab. Fail closed (storage: nothing counts, the game goes on) and activate
+             * again once it is released, only while nothing else happened meanwhile (generation-checked, a joined life) */
+            if (!released) {
+                checking = false;
+                reason = 'storage';
+                tell('storage');
+                void old.then(function () {
+                    if (g !== gen || act || checking || conn !== W.legendmod || !conn.play)
+                        return;
+                    const at = Date.now();
+                    if (closedDay === utcDate(at) || at < retryAt)
+                        return;
+                    checking = true;
+                    void activate(conn, ++gen, at, scopeOf());
+                });
+                return;
+            }
         }
         competitionDay = false;
         experimentalDay = false;
@@ -1772,9 +1791,21 @@
             return deactivate('otherTab'); return undefined; });
     }
     /* #251 DC-251-R02: the old attachment's stop (its final save and its lease release) while it runs: an activation waits
-     * for it, bounded by RETIRE_MS (then the lease is still held and the new attachment says otherTab, as for another tab) */
+     * for it, bounded by RETIRE_MS (DC-251-R05: then this page still holds the lease itself: storage, and the activation
+     * follows its release) */
     let retiring = null;
     const RETIRE_MS = 10000;
+    /* #251 DC-251-R05: an attachment's stop joins the retirement: an activation waits for every stop still running (an
+     * earlier one that outlived RETIRE_MS included), and retiring clears once all of them settled. Returns this stop alone */
+    function retire(stop) {
+        const prev = retiring;
+        const stopped = Promise.resolve().then(stop).then(() => undefined, () => undefined);
+        const all = prev ? Promise.all([prev, stopped]).then(() => undefined) : stopped;
+        retiring = all;
+        void all.then(function () { if (retiring === all)
+            retiring = null; });
+        return stopped;
+    }
     async function deactivate(why) {
         const a = act;
         gen++;
@@ -1820,11 +1851,7 @@
             tickTimer = 0;
         }
         reason = why;
-        const stopped = Promise.resolve().then(() => a.stop()).then(() => undefined, () => undefined);
-        retiring = stopped;
-        await stopped;
-        if (retiring === stopped)
-            retiring = null;
+        await retire(() => a.stop());
         /* detached, its lease released: the awards of its day from another device (a timer only) */
         cloudReleased();
     }

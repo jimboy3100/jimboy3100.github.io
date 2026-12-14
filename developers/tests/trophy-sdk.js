@@ -1003,6 +1003,130 @@ async function finalWriteTests() {
             await detachAll(r.att, r.e);
     }
 }
+/* #251 DC-251-R05: an attachment's initial activation still holds (or may still take) the scope's lease while its lease
+ * request, ledger open or read is pending. detach() settles only after that activation released it, and an attachment
+ * never asks for a lease its own invalidated activation still holds. One page: the exclusive Web Locks model (a second
+ * request for a held scope gets none) shared by its attachments; other: the scope another tab holds */
+async function activationLeaseTests() {
+    const C = core(), log = [], day = probeDay(C, PROBE_REQ, log);
+    const page = (other = '') => {
+        const e = env(date => date === day.date ? day : null);
+        const locks = new Map(), m = { calls: 0, refused: 0, releases: 0 };
+        const gates = [];
+        let defer = '';
+        /* the next call of that step waits until the test opens it (deny: a lease request then gets none) */
+        const gate = (step) => {
+            if (defer !== step)
+                return Promise.resolve(false);
+            defer = '';
+            return new Promise(r => { gates.push((deny = false) => r(deny)); });
+        };
+        const take = (scope, deny) => {
+            m.calls++;
+            if (deny || other === scope || locks.get(scope)) {
+                m.refused++;
+                return null;
+            }
+            locks.set(scope, true);
+            let once = false;
+            return () => { if (once)
+                return; once = true; m.releases++; locks.set(scope, false); };
+        };
+        const read = e.store.read;
+        e.store.read = async (k) => { await gate('read'); return read(k); };
+        const P = { ...e.P, lease: async (scope) => take(scope, await gate('lease')), openStore: async () => { await gate('open'); return e.store; } };
+        let packet = 0;
+        const attach = async (scope = 'u') => {
+            const states = [], f = fakeAdapter({ adapterId: 'reference-fake', adapterVersion: '1', contractMajor: 1, supportedMinor: 0, capabilities: DEFAULT_OFFERS, unavailable: [] }, { scope, mode: 'm', eligible: true, reason: '' }, { at: 1000 });
+            const box = { att: null };
+            const att = await C.create({ ...P, onChange() { if (box.att) {
+                    const d = box.att.diagnostics();
+                    states.push(d.state + ':' + d.reason);
+                } } }).attach(f.adapter);
+            box.att = att;
+            return {
+                f, att, states,
+                status(s) { f.status = Object.assign({}, f.status, { scope: s }); f.publish(Object.assign({ kind: 'status', session: 's' }, f.status, f.header(f.gens[f.gens.length - 1]))); },
+                async eat(n) {
+                    for (let i = 0; i < n; i++)
+                        f.publish(Object.assign({ kind: 'transaction', source: 'world', session: 's', scope: f.status.scope, server: 'srv', connection: 1, epoch: 1, packet: ++packet, stream: 'st1', life: 'l1',
+                            owners: { local: 'l1', units: [], complete: false }, complete: true, spawnConfirmed: false, time: null, world: { mass: 100, count: 1 }, consumption: [{ kind: 'eat', target: 'food', mass: 1 }] }, f.header(f.gens[f.gens.length - 1])));
+                    await e.flush();
+                }
+            };
+        };
+        return { e, m, gates, locks, attach, deferNext(s) { defer = s; } };
+    };
+    /* the initial lease request, ledger open or read pending: detach (twice), then the host's replacement attachment of
+     * the same scope as soon as detach settles. The step stays pending through every timer (a stall), then completes */
+    for (const step of ['lease', 'open', 'read']) {
+        const pg = page();
+        pg.e.store.awardMap.set(KEY + '|2', award(2));
+        const kept = JSON.stringify(pg.e.store.awardMap.get(KEY + '|2'));
+        pg.deferNext(step);
+        const a1 = await pg.attach();
+        await pg.e.flush();
+        const pending = pg.gates.length === 1 && (step === 'lease' ? !pg.locks.get('u') : pg.locks.get('u') === true);
+        let settled = false;
+        let a2 = null;
+        const d1 = a1.att.detach(), d1b = a1.att.detach();
+        void d1.then(async () => { settled = true; a2 = await pg.attach(); });
+        await pg.e.flush(true);
+        const early = settled;
+        pg.gates[0]();
+        await pg.e.flush(true);
+        await d1;
+        await pg.e.flush(true);
+        const r2 = a2;
+        if (r2) {
+            await r2.att.ready;
+            await r2.eat(3);
+        }
+        const d1g = a1.att.diagnostics(), d2 = r2 ? r2.att.diagnostics() : null;
+        check('DC-251-R05 (#251) ' + step + ' pending at detach: detach (one promise, repeated) settles only after the initial activation released the lease, never during the stall; ' +
+            'the old activation publishes nothing; the replacement attaching at detach\'s settlement gets the lease (no refusal, no otherTab), slot 1 is awarded and announced once, the committed slot 2 kept', pending && !early && d1 === d1b && d1g.state === 'detached' && d1g.reason === '' && !d1g.view && a1.states.every(s => !/^(tracking|otherTab|storage)/.test(s)) &&
+            pg.m.calls === 2 && pg.m.refused === 0 && pg.m.releases === 1 && !!d2 && d2.state === 'tracking' && r2 !== null && r2.states.indexOf('otherTab:lease') < 0 &&
+            pg.e.store.awardMap.has(KEY + '|1') && JSON.stringify(pg.e.store.awardMap.get(KEY + '|2')) === kept && pg.e.announced.map(a => a.slot).join() === '1', { pending, early, a1: a1.states, d1: d1g.state + ':' + d1g.reason, lease: pg.m, d2: d2 && d2.state + ':' + d2.reason, announced: pg.e.announced.map(a => a.id) });
+        if (r2)
+            await detachAll(r2.att, pg.e);
+    }
+    /* a scope switch u -> v -> u while u's initial ledger open is pending: v and then u activate only after that activation
+     * released u's lease (one activation at a time); u is never refused by its own lease (no otherTab), its food awards once */
+    const sw = page();
+    sw.deferNext('open');
+    const s1 = await sw.attach();
+    await sw.e.flush();
+    s1.status('v');
+    await sw.e.flush(true);
+    s1.status('u');
+    await sw.e.flush(true);
+    const waited = sw.m.calls === 1 && !s1.att.diagnostics().view;
+    sw.gates[0]();
+    await sw.e.flush(true);
+    await s1.eat(3);
+    const sg = s1.att.diagnostics();
+    check('DC-251-R05 (#251) a scope switch and back while the initial open is pending: nothing else activates until that activation released its lease, then the current scope tracks (never refused by its own lease, no otherTab) and its food awards once', waited && sg.state === 'tracking' && s1.states.every(s => !/^otherTab/.test(s)) && sw.m.refused === 0 && sw.e.store.awardMap.has(KEY + '|1') && sw.e.announced.length === 1 && !sw.locks.get('v'), { waited, states: s1.states, lease: sw.m, state: sg.state + ':' + sg.reason, awards: [...sw.e.store.awardMap.keys()] });
+    await detachAll(s1.att, sw.e);
+    /* another tab genuinely holds the scope: otherTab as before, detach settles at once; a lease request denied late (another
+     * tab took it while it was pending) after detach is no notice of this page */
+    const ot = page('u');
+    const o1 = await ot.attach();
+    await ot.e.flush();
+    let otDone = false;
+    void o1.att.detach().then(() => { otDone = true; });
+    await ot.e.flush();
+    const dl = page();
+    dl.deferNext('lease');
+    const l1 = await dl.attach();
+    await dl.e.flush();
+    let dlDone = false;
+    void l1.att.detach().then(() => { dlDone = true; });
+    await dl.e.flush(true);
+    const dlEarly = dlDone;
+    dl.gates[0](true);
+    await dl.e.flush(true);
+    check('DC-251-R05 (#251) another tab holding the scope is still otherTab and detach then settles at once; a lease denied late, after detach, settles detach and raises no otherTab', o1.states.indexOf('otherTab:lease') >= 0 && otDone && !dlEarly && dlDone && l1.states.every(s => !/^otherTab/.test(s)) && l1.att.diagnostics().state === 'detached' && dl.m.refused === 1 && dl.m.releases === 0, { o1: o1.states, otDone, dlEarly, dlDone, l1: l1.states, lease: dl.m });
+}
 async function ledgerTests() {
     /* API 2 record and award of the same date */
     const s1 = memStore();
@@ -1140,6 +1264,7 @@ async function ledgerTests() {
     check('L9 detach is idempotent (same promise), saves, and every later message is late', d1 === d2 && r9.att.diagnostics().state === 'detached' && r9.att.diagnostics().counters.late === 1 &&
         !!(r9.e.store.days.get(KEY) || { group: null }).group, [r9.att.diagnostics().state, r9.att.diagnostics().counters]);
     await finalWriteTests();
+    await activationLeaseTests();
     /* a stored checkpoint the day refuses: faulted, record untouched */
     const s10 = memStore();
     s10.days.set(KEY, v2Record(2, null, { group: { api: 3, revision: 1, schema: 2, checkpoint: { version: 1, date: '06-15', revision: 1, schema: 2, data: { food: 1, cells: 0 } } } }));
