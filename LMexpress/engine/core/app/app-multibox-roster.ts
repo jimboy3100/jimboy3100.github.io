@@ -276,7 +276,9 @@
             var css = document.createElement('style');
             css.id = 'lm-mb-roster-css';
             css.textContent = '.lm-mb-roster{margin-top:2px;white-space:nowrap}' +
-                '.lm-mb-chip{display:inline-block;white-space:nowrap;pointer-events:auto;cursor:pointer;border:1px solid;border-radius:8px;padding:0 6px;margin:0 4px 0 0;line-height:1.6;font-size:90%;touch-action:manipulation;user-select:none}' +
+                '.lm-mb-chip{display:inline-block;white-space:nowrap;pointer-events:auto;cursor:pointer;border:1px solid;border-radius:8px;padding:0 6px;margin:0 4px 0 0;line-height:1.6;font-size:90%;touch-action:pan-y;user-select:none;max-height:max(120px,calc(100vh - 170px));overflow-y:auto;overscroll-behavior:contain}' +
+                /* a phone: the panel scrolls above the bottom button row instead of under it */
+                '@media (pointer:coarse){#lm-mb-roster .lm-mb-eco-panel{max-height:max(120px,calc(100vh - 240px))}}' +
                 '.lm-mb-chip.lm-mb-sel{box-shadow:0 0 0 2px currentColor inset;font-weight:bold}' +
                 '.lm-mb-chip.lm-mb-pend{outline:2px dashed;outline-offset:-2px}' +
                 '.lm-mb-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;vertical-align:middle;background:#4f4}' +
@@ -296,7 +298,9 @@
                 '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}' +
                 /* #236 item 2: a logged-in account's actions toggle and its panel (one at a time), in the HUD's font */
                 '.lm-mb-eco{margin-left:5px;padding:0 3px;border-radius:4px;opacity:.75;font-weight:bold}.lm-mb-eco:hover,.lm-mb-eco.lm-mb-eco-on{opacity:1;background:rgba(255,255,255,.18)}' +
-                '#lm-mb-roster .lm-mb-eco-panel{display:block;white-space:normal;pointer-events:auto;margin-top:4px;padding:4px 6px;max-width:min(340px,94vw);border:1px solid rgba(255,255,255,.25);border-radius:8px;background:rgba(0,0,0,.55);line-height:1.5;font-size:90%;touch-action:manipulation;user-select:none}' +
+                '#lm-mb-roster .lm-mb-eco-panel{display:block;white-space:normal;pointer-events:auto;margin-top:4px;padding:4px 6px;max-width:min(340px,94vw);border:1px solid rgba(255,255,255,.25);border-radius:8px;background:rgba(0,0,0,.55);line-height:1.5;font-size:90%;touch-action:pan-y;user-select:none;max-height:max(120px,calc(100vh - 170px));overflow-y:auto;overscroll-behavior:contain}' +
+                /* a phone: the panel scrolls above the bottom button row instead of under it */
+                '@media (pointer:coarse){#lm-mb-roster .lm-mb-eco-panel{max-height:max(120px,calc(100vh - 240px))}}' +
                 '.lm-mb-eco-head{display:flex;justify-content:space-between;align-items:center}.lm-mb-eco-sub{margin-top:3px;font-weight:bold}.lm-mb-eco-note{opacity:.8;font-style:italic}' +
                 '.lm-mb-eco-confirm{margin-top:3px;padding:3px;border:1px dashed currentColor;border-radius:6px}' +
                 '.lm-mb-eco-btn{display:inline-block;margin:2px 4px 2px 0;padding:1px 7px;min-height:22px;border:1px solid rgba(255,255,255,.35);border-radius:6px;background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer}' +
@@ -482,7 +486,10 @@
             }
             if (this._lmMbRosterLast !== h) {
                 /* the box's handle and chips (_lmMbRosterBox) */
+                /* #236: an account panel scrolled on a short screen keeps its place when it is written again */
+                var ecoP = el.querySelector('.lm-mb-eco-panel'), ecoTop = ecoP ? ecoP.scrollTop : 0;
                 /** @type {HTMLElement} */ ((el.lastChild) as HTMLElement).innerHTML = h;
+                if (ecoTop) { ecoP = el.querySelector('.lm-mb-eco-panel'); if (ecoP) ecoP.scrollTop = ecoTop; }
                 /** @type {HTMLElement} */ ((el.firstChild) as HTMLElement).title = lmT('game1.hud.mbMove');
                 this._lmMbRosterLast = h;
             }
