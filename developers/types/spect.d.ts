@@ -478,7 +478,7 @@ interface Spect {
     closeConnection(): void;
     _lmClearSourceObservations(predicate?: (cell: LmCell) => boolean): unknown;
     flushCellsData(): void;
-    _lmDropLooks(): void;
+    _lmDropLooks(generation?: ConnectionGeneration): void;
     _lmDropOtherGenerations(generation: ConnectionGeneration): void;
     createView(value: number): DataView;
     sendBuffer(data: DataView): boolean;

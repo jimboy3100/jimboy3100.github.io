@@ -84,6 +84,17 @@
             this._lmConnTo('connecting', 'connect');
             this._lmConnResetLink(_connectSeq, _lmMbCarry);
             if (this._connectSeq !== _connectSeq) return;
+            /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
+             * menu (server search, a URL): back to the selected mode, and the beacon sets it again.
+             * #232 ARCH-R05 (#253 RC-01): lmSetGameMode sends gameModeChange at once; a choice made in
+             * it (a connect(), an account-domain switch, a master attempt) owns the connection from
+             * then on: this connect resets and opens nothing, nor arms its timer (_lmConnOwns) */
+            if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
+                var _lmIntent = this._lmConnIntent();
+                var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
+                lmSetGameMode(typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa', 'connect');
+                if (!this._lmConnOwns(_lmIntent)) return;
+            }
             var _fxSeq = this._connectSeq;
             var fxTimer = setTimeout(function () {
                 if (app._lmConnFxTimer !== fxTimer) return;
@@ -96,12 +107,6 @@
                 }
             }, 100);
             this._lmConnFxTimer = fxTimer;
-            /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
-             * menu (server search, a URL): back to the selected mode, and the beacon sets it again */
-            if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
-                var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
-                lmSetGameMode(typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa', 'connect');
-            }
             this._lmConnResetServer(t, r, _preserveWorldSpectatePending);
 
             /* Garix, Sigmally and Senpa open their own socket (the adapter's connect step, ../protocols/);
@@ -556,6 +561,26 @@
             window._lmBotsStop(true)
             window.userBots.isAlive = false
             window.userBots.macroFeedInterval = null
+        },
+        /* #232 ARCH-R05 (#253 RC-01): the join intent as of now, taken before a step that notifies
+         * synchronously (lmSetGameMode's gameModeChange): the connection sequence, the pending account-domain
+         * resume (_lmConnAccountSwitch) and master's connection attempt */
+        _lmConnIntent() {
+            var m = window.master;
+            return {
+                seq: this._connectSeq,
+                switchTimer: this._accountDomainSwitchTimer || null,
+                masterGen: m && typeof m.connectionGeneration === 'number' ? m.connectionGeneration : null
+            };
+        },
+        /* whether the caller that took mark (_lmConnIntent) still owns the connection: no newer connect()
+         * advanced the sequence, and no newer choice waits to run (an account-domain switch armed its
+         * 500 ms resume, or master began a newer attempt, whose server it connects later) */
+        _lmConnOwns(mark) {
+            if (this._connectSeq !== mark.seq) return false;
+            if ((this._accountDomainSwitchTimer || null) !== mark.switchTimer) return false;
+            var m = window.master;
+            return mark.masterGen === null || !m || m.connectionGeneration === mark.masterGen;
         },
         /* A new game socket of connection seq becomes the connection's socket: its one place (the
          * Garix, Sigmally and agar.io sockets through _lmConnBind, Senpa's WASM socket directly) */

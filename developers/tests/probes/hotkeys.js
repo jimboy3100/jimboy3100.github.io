@@ -285,6 +285,76 @@
     catch (e) {
         fail.push('#248 probe: ' + e);
     }
+    // #248 review HK248-R03: each shown row's default key text (its Range rectangle) stays inside the Default column, left of
+    // Assigned, at the text scales 1, 1.3 and 1.6 (accessibility.js); BACKSPACE, CTRL+Q and CTRL+M among the rows measured;
+    // the text is whole, shown (no clipping or hiding) and its full name the cell's title
+    try {
+        const a11y = window.LMAccessibility;
+        const st = (window.legendmod5 || window.defaultmapsettings || {});
+        const scaleWas = st['a11yTextScale'];
+        const ovR3 = document.getElementById('overlays'), ovR3Was = ovR3 ? ovR3.style.display : '';
+        if (ovR3)
+            ovR3.style.display = 'block';
+        $('.hotkeys-link').first().trigger('click');
+        await new Promise((r) => setTimeout(r, 300));
+        const links = Array.from(document.querySelectorAll('#hotkeys > .submenu-tabs.lm-hk-cats a[data-lm-hk-cat]'));
+        const worst = {}, seen = {};
+        const must = ['hk-serverSearch', 'hk-comm26', 'hk-comm27'];
+        try {
+            for (const k of [1, 1.3, 1.6]) {
+                st['a11yTextScale'] = k;
+                if (a11y && typeof a11y.sync === 'function')
+                    a11y.sync(true);
+                await new Promise((r) => setTimeout(r, 50));
+                for (const a of links) {
+                    a.click();
+                    const rows = Array.from(document.querySelectorAll('#hotkeys-cfg > .row'));
+                    for (const row of rows) {
+                        if (!row.getClientRects().length)
+                            continue;
+                        const cell = row.querySelector('.default-key'), assigned = row.querySelector('.custom-key');
+                        const field = row.querySelector('.custom-key-in');
+                        if (!cell || !assigned || !field)
+                            continue;
+                        const name = (cell.textContent || '');
+                        if (!name)
+                            continue;
+                        const id = field.id;
+                        const range = document.createRange();
+                        range.selectNodeContents(cell);
+                        const tr = range.getBoundingClientRect(), cr = cell.getBoundingClientRect(), ar = assigned.getBoundingClientRect();
+                        const into = Math.round((tr.right - Math.min(cr.right, ar.left)) * 100) / 100;
+                        const cs = getComputedStyle(cell);
+                        if (into > 0.5)
+                            fail.push('#248 R03 ' + id + ' default ' + name + ' at ' + k + ': ' + into + 'px into Assigned');
+                        if (tr.width <= 0 || tr.height <= 0 || cs.visibility === 'hidden' || cs.display === 'none' || cs.textOverflow === 'ellipsis' || cs.overflow === 'hidden' || cs.whiteSpace === 'nowrap')
+                            fail.push('#248 R03 ' + id + ' default ' + name + ' at ' + k + ' is cut or hidden ' + JSON.stringify({ w: tr.width, h: tr.height, v: cs.visibility, o: cs.overflow, ws: cs.whiteSpace }));
+                        if (cell.getAttribute('title') !== name)
+                            fail.push('#248 R03 ' + id + ' default title ' + JSON.stringify(cell.getAttribute('title')) + ' for ' + name);
+                        worst[k] = Math.max(worst[k] || 0, into);
+                        if (must.indexOf(id) >= 0)
+                            seen[id + '@' + k] = true;
+                    }
+                }
+            }
+        }
+        finally {
+            st['a11yTextScale'] = scaleWas;
+            if (a11y && typeof a11y.sync === 'function')
+                a11y.sync(true);
+            if (links[0])
+                links[0].click();
+            $('a[href="#main-panel"]').first().trigger('click');
+            if (ovR3)
+                ovR3.style.display = ovR3Was;
+        }
+        info['hkR03'] = { worst, seen: Object.keys(seen).length };
+        if (Object.keys(seen).length !== 9)
+            fail.push('#248 R03 not every long default measured at the 3 scales: ' + Object.keys(seen).join());
+    }
+    catch (e) {
+        fail.push('#248 R03 probe: ' + e);
+    }
     if (fail.length > 20)
         fail = fail.slice(0, 20).concat(['...']);
     return { fail, info };

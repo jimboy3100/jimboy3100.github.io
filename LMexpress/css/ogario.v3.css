@@ -1616,7 +1616,16 @@ input.hide-url::selection,input.stream-mode::selection{
     padding:0 1% 
 }
 #hotkeys-cfg .custom-key{
-    width:32% 
+    width:32%
+}
+/* #248 HK248-R03: a long factory default (BACKSPACE; CTRL+Q / CTRL+M at a larger text scale) wraps inside its
+   own column (a compound key after its +: hotkeysSetup.setHotkeysMenu), never over Assigned; nothing is cut
+   or hidden, the full name is also the cell's title */
+#hotkeys-cfg .default-key{
+    white-space:normal;
+    word-break:break-word;
+    overflow-wrap:anywhere;
+    min-width:0
 }
 #hotkeys-cfg div.row input{
     height:24px;

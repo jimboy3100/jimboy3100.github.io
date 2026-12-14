@@ -499,6 +499,13 @@
             /* once: a second call made no second list or listeners */
             if (!panel.length || document.getElementById('hotkeys-cfg')) return;
             panel.append('<div class=\"submenu-panel\"><div id=\"hotkeys-cfg\"></div></div><div class=\"restore-settings\"><a href=\"#\" id=\"reset-hotkeys\" data-i18n=\"pkg.hksave.restore\">' + _lmTH('pkg.hksave.restore', '') + '</a></div>');
+            /* #248 HK248-R03: the Default column's cell of a factory key: the whole name, also its title, and
+             * a compound key may break after each + (ogario.v3.css wraps a long name, BACKSPACE, inside the
+             * column, never over Assigned; nothing of it is cut or hidden) */
+            var defaultCell = function (key: string): string {
+                var k = _lmG1e(String(key || ''));
+                return '<div class=\"default-key\"' + (k ? ' title=\"' + k + '\"' : '') + '>' + k.replace(/\+/g, '+<wbr>') + '</div>';
+            };
             for (var command in hotkeysCommand)
                 if (hotkeysCommand.hasOwnProperty(command)) {
                     var currentCommand = hotkeysCommand[command],
@@ -512,12 +519,12 @@
                         var replaceHk = command.replace('hk-', '');
                         /* chat command texts are user/imported text: escape them for the value attribute (a quote cut the text off) */
                         var commandText = _lmG1e(chatCommand[replaceHk]);
-                        $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
-                    } else $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div><div class=\"default-key\">' + currentCommand.defaultKey + '</div><div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                        $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div>' + defaultCell(currentCommand.defaultKey) + '<div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
+                    } else $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div>' + defaultCell(currentCommand.defaultKey) + '<div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     /* free spectate has its own row under Double split (Q by default for both): its
                      * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
                      * may share a key with a command; it acts only while spectating (spectateBlind) */
-                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\" data-lm-hk-cat=\"' + setup._lmHkCatOf('spec-freeSpectate') + '\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div><div class=\"default-key\">' + setup.defaultFreeSpectateKey + '</div><div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
+                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\" data-lm-hk-cat=\"' + setup._lmHkCatOf('spec-freeSpectate') + '\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div>' + defaultCell(setup.defaultFreeSpectateKey) + '<div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
                 }
             /* the instructions that were the footer, as tooltips of the two headings (built just below) */
             var showHelp = function () {

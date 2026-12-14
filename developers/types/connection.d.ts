@@ -203,6 +203,12 @@ interface LmGameOverCardControl {
     onSpawn(): void;
     retire(): void;
 }
+/* #232 ARCH-R05 (#253 RC-01): connect()'s join intent before a synchronous notification (_lmConnIntent) */
+interface LmConnIntent {
+    readonly seq: ConnectionGeneration | undefined;
+    readonly switchTimer: number | null;
+    readonly masterGen: number | null;
+}
 interface LmConnection {
     /* opens the game server socket of URL t (closes the old one, resets the per-server state) */
     connect(t: string): void;
@@ -217,6 +223,10 @@ interface LmConnection {
     _lmConnResetOrientation(carry?: LmMbCarry): void;
     _lmConnResetLink(seq: ConnectionGeneration, carry?: LmMbCarry): void;
     _lmConnResetServer(t: string, r: LmConnTarget, keepWorldSpec: boolean): void;
+    /* #232 ARCH-R05: the join intent before a synchronous notification, and whether its caller still owns
+     * the connection after it (no newer connect(), account-domain resume or master attempt) */
+    _lmConnIntent(): LmConnIntent;
+    _lmConnOwns(mark: LmConnIntent): boolean;
     /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
      * _lmConnBind opens it from its URL and its handlers check it is still the socket of that connect(); then the one
      * post-connect step (masterNow: master.onConnect now, not when the socket opens). _lmConnBind gives null when
