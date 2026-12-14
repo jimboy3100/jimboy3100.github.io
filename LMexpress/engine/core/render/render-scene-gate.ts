@@ -1288,9 +1288,16 @@
          * not in Teams, for another player's cell while playing. Read by Cell.draw and the PixiJS band
          * mesh (render-pixi-cells.js). */
         _lmOppBand(cell) {
+            return this._lmOppBandOn() && !cell.isPlayerCell && !cell.isPlayerCellMulti && !cell._lmOwnProxy &&
+                !cell.isFood && cell.oppColor ? cell.oppColor : null;
+        },
+        /* the frame-wide half of _lmOppBand: false when no cell can have a band this frame (opponent
+         * colours off or shown as rings, contours, Teams, not playing); the PixiJS band pass then
+         * walks no cell (#256, #253 ROOT-A07) */
+        _lmOppBandOn() {
             var ms = defaultmapsettings;
-            return (LM.play || LM.playerCellsMulti.length) && !cell.isPlayerCell && !cell.isPlayerCellMulti && !cell._lmOwnProxy &&
-                (LM.play || LM._lmUnitPlaying) && ms.oppColors && !ms.oppRings && !cell.isFood && !ms.cellContours && LM.gameMode != ":teams" && cell.oppColor ? cell.oppColor : null;
+            return !!((LM.play || LM.playerCellsMulti.length) && (LM.play || LM._lmUnitPlaying) && ms.oppColors && !ms.oppRings &&
+                !ms.cellContours && LM.gameMode != ":teams");
         },
         _lmLabelsOnFg(cell) {
             /* (never true for a cell no frame marked, nor before the first frame) */

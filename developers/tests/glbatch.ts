@@ -8153,6 +8153,86 @@ function gpuEffectBuildChecks(check: (name: string, ok: boolean, info?: string) 
         JSON.stringify({ freshOff, firstOn, reuse, failOk, noRetry, rebuilt, made1, failMade, failDestroyed }));
 }
 
+/* #256 RP-01: the opponent bands and the label pass walk the bodies the pack accepted (_lmGpuListFor)
+ * instead of the whole world: the same cells in the same order, the same band floats; a list of another
+ * array, another frame or an aborted attempt is not used (the full walk); no band can exist this frame
+ * (_lmOppBandOn false): the band pass reads no cell. Visits are counted with a Proxy over the world array. */
+function gpuListChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const ms: Record<string, unknown> = { oppColors: true, oppRings: false, cellContours: false };
+    const LMs: Record<string, unknown> = { play: true, playerCellsMulti: [], gameMode: ':ffa' };
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: LMs, defaultmapsettings: ms, defaultSettings: {}, application: {}, ogario: {},
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    for (const f of ['render-pixi-cell-pack.js', 'render-pixi-cells.js', 'render-pixi-label-atlas.js', 'render-scene-gate.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), sb, { filename: f });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
+    type C = { id: number; x: number; y: number; size: number; _lmGpuR: number; oppColor: string | null; _webglRendered: boolean; isFood?: boolean };
+    const world: C[] = [];
+    for (let i = 0; i < 400; i++) world.push({ id: i, x: i * 7, y: -i * 3, size: 30 + i, _lmGpuR: 31 + i, oppColor: i % 3 ? '#ff0000' : null, _webglRendered: i % 9 === 4 || i % 13 === 0 });
+    let reads = 0;
+    const counted = new Proxy(world, { get(t, k, r): unknown { if (typeof k === 'string' && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, r); } });
+    const P = {
+        bandData: new Float32Array(8), bandBuf: { data: null as unknown, update(): void { } }, bandGeom: { instanceCount: 0 },
+        bandU: { uniforms: { u_viewCenter: new Float32Array(2), u_viewScale: new Float32Array(2) }, update(): void { } }, bands: { visible: false }
+    };
+    const labels: number[] = [];
+    Object.assign(R, {
+        _lmPixi: P, scale: 1, camX: 0, camY: 0, canvasWidth: 800, canvasHeight: 600, _glSkinFrame: 5,
+        _lmGlColorInt: (): number => 0xff0000, _lmLabelsOnFg: (): boolean => false, _lmGlMarks: (): void => { }, _lmGlMerge: (): void => { },
+        drawPixiCellText: (c: C): void => { labels.push(c.id); }
+    });
+    /* the pack's accepted bodies (as _lmCellPack writes them) */
+    const pack = (): void => {
+        const L = call('_lmGpuListOpen') as C[];
+        let n = 0;
+        for (const c of world) if (c._webglRendered) L[n++] = c;
+        call('_lmGpuListClose', counted, n);
+    };
+    const run = (): { reads: number; ids: string; floats: string } => {
+        reads = 0; labels.length = 0;
+        call('_lmPixiBands', counted, false);
+        call('_lmTextPassCells', counted);
+        const nB = P.bandGeom.instanceCount;
+        return { reads, ids: labels.join(','), floats: Array.from(P.bandData.subarray(0, nB * 8)).join(',') };
+    };
+    const full = run();
+    pack();
+    const listed = run();
+    const accepted = world.filter((c) => c._webglRendered).length;
+    const sameOut = full.ids === listed.ids && full.floats === listed.floats && full.ids.length > 0 && full.floats.length > 0;
+    const fewer = full.reads === 2 * world.length && listed.reads === 0;
+    /* another frame: the full walk again */
+    R['_glSkinFrame'] = 6;
+    const otherFrame = run();
+    /* this frame's list, then an aborted attempt drops it */
+    pack();
+    call('_lmAbortCellBatch', counted);
+    const aborted = run();
+    /* (the abort reset every flag: as the pack sets them) */
+    world.forEach((c, i) => { c._webglRendered = i % 9 === 4 || i % 13 === 0; });
+    /* another array (an ordered run's one cell): its own walk */
+    pack();
+    reads = 0; labels.length = 0;
+    call('_lmTextPassCells', [world[4]]);
+    const one = labels.join(',');
+    /* no band can exist (opponent colours off): the band pass reads no cell and draws none */
+    ms['oppColors'] = false;
+    R['_glSkinFrame'] = 7;
+    reads = 0;
+    call('_lmPixiBands', counted, false);
+    const offReads = reads;
+    const offBand = call('_lmOppBand', world[1]) === null;
+    ms['oppColors'] = true;
+    const onBand = call('_lmOppBand', world[1]) === '#ff0000';
+    check('#256 RP-01 accepted-body list: bands and labels from the pack list equal the full walk (same ids, same band floats) with 0 instead of ' + full.reads + ' world reads; another frame, an aborted attempt and another array walk the array; opponent colours off: the band pass reads no cell',
+        sameOut && fewer && otherFrame.reads === full.reads && aborted.reads === full.reads && one === '4' && offReads === 0 && offBand && onBand && accepted > 0,
+        JSON.stringify({ full: full.reads, listed: listed.reads, other: otherFrame.reads, aborted: aborted.reads, one, offReads, offBand, onBand, sameOut }));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
@@ -8171,6 +8251,7 @@ async function selfTest(): Promise<number> {
     try { slotAffinityChecks(check); } catch (e: unknown) { check('#225 raster slot checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectChecks(check); } catch (e: unknown) { check('#233 GPU effect checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectBuildChecks(check); } catch (e: unknown) { check('DLM-R07 GPU effect build checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { gpuListChecks(check); } catch (e: unknown) { check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

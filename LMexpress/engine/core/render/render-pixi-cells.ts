@@ -174,8 +174,12 @@
         /* the bands of this frame's GPU cells (jelly: their size, the fixed batch: its drawn radius) */
         _lmPixiBands(cellsArray, jelly) {
             var P = this._lmPixi as LmPixiCellState, d = P.bandData, n = 0, frame = this._glSkinFrame;
-            for (var i = 0; i < cellsArray.length; i++) {
-                var c = cellsArray[i];
+            /* #256 RP-01: the bodies the pack accepted (no walk over the rejected cells), and no walk
+             * at all in a frame no cell can have a band in (_lmOppBandOn) */
+            var on = this._lmOppBandOn(), gpu = on ? this._lmGpuListFor(cellsArray) : null;
+            var src: ArrayLike<LmCell | null | undefined> = gpu || cellsArray, len = !on ? 0 : gpu ? this._lmGpuLN || 0 : cellsArray.length;
+            for (var i = 0; i < len; i++) {
+                var c = src[i];
                 if (!c || !c._webglRendered) continue;
                 var col = this._lmOppBand(c);
                 if (!col) continue;

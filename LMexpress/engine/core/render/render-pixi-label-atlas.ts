@@ -629,8 +629,12 @@
         /* the labels and marks of the GPU-drawn cells in cell order (the PixiJS label pass,
          * drawPixiTextPass) */
         _lmTextPassCells(cells) {
-                for (var i = 0; i < cells.length; i++) {
-                    var cell = cells[i];
+                /* #256 RP-01: the bodies the pack accepted, in the same order (no walk over the rejected
+                 * cells); another array (an ordered run's one cell) or no list: cells */
+                var gpu = this._lmGpuListFor(cells), src: ArrayLike<LmCell | null | undefined> = gpu || cells;
+                var len = gpu ? this._lmGpuLN || 0 : cells.length;
+                for (var i = 0; i < len; i++) {
+                    var cell = src[i];
                     if (!cell || !cell._webglRendered) continue;
                     /* its labels are on the overlay this frame (FB badge / special effect) */
                     if (this._lmLabelsOnFg(cell)) continue;

@@ -2115,6 +2115,8 @@ interface DrawRender {
     /* render-pixi-text.js */
     /* the opponent colour band of a GPU cell (Cell.draw, the PixiJS band mesh), null: none */
     _lmOppBand(cell: LmCell): string | null;
+    /* its frame-wide half: false when no cell can have a band this frame (#256) */
+    _lmOppBandOn(): boolean;
     /* the frame PixiJS drew the bands in (Cell.draw leaves them out then) */
     _lmOppBandsAt: number | undefined;
     _lmPixiCellsBuild(P: LmPixiCellState): void;
@@ -2603,6 +2605,17 @@ interface DrawRender {
     /* the index ranges of the jelly draws from .. to - 1 */
     _lmJellyBuildIndices(from: number, to: number, reuse?: LmJellyIndexRange): LmJellyIndexRange;
     _lmAbortCellBatch(cellsArray: ArrayLike<LmCell | null | undefined>, prefix?: number): number;
+    /* #256 RP-01: the GPU bodies the last successful pack accepted, in the order of its cell array
+     * (_lmGpuLSrc) and frame (_lmGpuLAt: _glSkinFrame); _lmGpuLN of them are valid */
+    _lmGpuL?: LmCell[] | undefined;
+    _lmGpuLN?: number | undefined;
+    _lmGpuLSrc?: ArrayLike<LmCell | null | undefined> | null | undefined;
+    _lmGpuLAt?: number | undefined;
+    _lmGpuListOpen(): LmCell[];
+    _lmGpuListClose(src: ArrayLike<LmCell | null | undefined>, n: number): void;
+    _lmGpuListDrop(): void;
+    /* the accepted bodies of cells in this frame, or null (walk cells) */
+    _lmGpuListFor(cells: ArrayLike<LmCell | null | undefined>): LmCell[] | null;
     /* the GLSL of the jelly fill and band programs (shared with the PixiJS jelly meshes) */
     _lmGlslJelly(sphere?: boolean): { fillVs: string, fillFs: string, strokeVs: string, strokeFs: string };
     /* the vertex / index writer of the jelly batch: 1, 0 (no body), -1 (Canvas2D) */

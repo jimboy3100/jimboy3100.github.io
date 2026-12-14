@@ -1196,10 +1196,40 @@ ${add(`                    if (lm3dVir) {
             }
             return out;
         },
+        /* #256 RP-01: the GPU bodies a successful pack accepted (_webglRendered set), in the order of
+         * its cellsArray. The later passes of the same frame over the same array (the opponent bands,
+         * the label pass) walk these instead of the whole world and its rejected cells. Valid only for
+         * that array in that frame (_glSkinFrame); an aborted or newer attempt drops it, and the passes
+         * keep their own per-cell checks, so a reader sees exactly the cells the full walk would.
+         * One reused array: no allocation per frame, no reference kept past the next pack. */
+        _lmGpuListOpen() {
+            this._lmGpuLSrc = null;
+            this._lmGpuLN = 0;
+            return this._lmGpuL || (this._lmGpuL = []);
+        },
+        _lmGpuListClose(src, n) {
+            var L = this._lmGpuL;
+            if (L && L.length > n) L.length = n;
+            this._lmGpuLN = n;
+            this._lmGpuLSrc = src;
+            this._lmGpuLAt = this._glSkinFrame;
+        },
+        _lmGpuListDrop() {
+            this._lmGpuLSrc = null;
+            this._lmGpuLN = 0;
+            if (this._lmGpuL) this._lmGpuL.length = 0;
+        },
+        /* the accepted bodies of cells in this frame (their count: _lmGpuLN), or null: walk cells (a
+         * different array, another frame, or no successful pack) */
+        _lmGpuListFor(cells) {
+            return this._lmGpuLSrc === cells && this._lmGpuLAt === this._glSkinFrame && this._lmGpuL ? this._lmGpuL : null;
+        },
         /* Both cell batch writers must fall back atomically. Keep this on
          * the cold failure path rather than allocating closures every frame. */
         _lmAbortCellBatch(cellsArray, prefix) {
             if (prefix !== undefined) this._glJellyIdxCells = prefix;
+            /* no accepted body of this attempt is reused (#256 RP-01) */
+            this._lmGpuListDrop();
             for (var i = 0; i < cellsArray.length; i++) {
                 var cell = cellsArray[i];
                 if (!cell) continue;
@@ -1405,6 +1435,8 @@ ${add(`                    if (lm3dVir) {
                     0;
                 var jellyDrawCount =
                     0;
+                /* the bodies this pack accepts, in the cell order (#256 RP-01, _lmGpuListOpen) */
+                var _gpuL = this._lmGpuListOpen(), _gpuN = 0;
                 /*
                  * Index lists of the frame (all bodies in one drawElements, all
                  * bands in another). They depend only on the sequence of point
@@ -2032,6 +2064,7 @@ ${add(`                    if (lm3dVir) {
                     cell
                         ._webglRendered =
                         true;
+                    _gpuL[_gpuN++] = cell;
                     cell._webglZ =
                         z;
                 }
@@ -2048,6 +2081,7 @@ ${add(`                    if (lm3dVir) {
                 ) {
                     this._glJellyIdxCells =
                         0;
+                    this._lmGpuListClose(cellsArray, _gpuN);
                     return 0;
                 }
                 /*
@@ -2067,6 +2101,7 @@ ${add(`                    if (lm3dVir) {
                 JU.idx = idxRange;
                 JU.viewScale = jellyViewScale;
                 JU.draws = jellyDrawCount;
+                this._lmGpuListClose(cellsArray, _gpuN);
                 return 1;
         },
         /* The fixed-circle instance writer of the PixiJS body mesh (jelly off): the 10 floats of
@@ -2091,6 +2126,8 @@ ${add(`                    if (lm3dVir) {
             var _l3 = this._lm3dOnF && this._lm3dOnF === this._glSkinFrame ? this._lm3dCells(max) : null, _l3still = false;
             var count =
                 0;
+            /* the bodies this pack accepts, in the cell order (#256 RP-01, _lmGpuListOpen) */
+            var _gpuL = this._lmGpuListOpen(), _gpuN = 0;
             var viewScale =
                 this.scale ||
                 1;
@@ -2729,6 +2766,7 @@ ${add(`                    if (lm3dVir) {
                 count++;
                 cell._webglRendered =
                     true;
+                _gpuL[_gpuN++] = cell;
             }
             if (videoIncomplete) {
                 if (_pxPack) _pxPack['packSlot'] = true;
@@ -2750,6 +2788,7 @@ ${add(`                    if (lm3dVir) {
              * bodies too: their edge is centred on the radius, as Canvas2D's). */
             U.contour[0] = _contourHW;
             U.contour[1] = _contourHW + 1.5 / viewScale;
+            this._lmGpuListClose(cellsArray, _gpuN);
             return count;
         }
     });
