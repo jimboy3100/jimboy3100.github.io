@@ -8,6 +8,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
 const childProcess = require("node:child_process");
+const fakedom = require("./lib/fakedom");
 function legendAiQuality() {
     const { performance } = require('node:perf_hooks');
     const { gzipSync } = require('node:zlib');
@@ -3418,7 +3419,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.9\.5\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.0\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
     // the address bar keeps a private server's full address (no "live-arena-wss://….agar.io")
@@ -3493,15 +3494,22 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     // One re-inject helper, guarded on the live DOM, wired into the EXISTING observer + poll (no new loop).
     assert.match(js, /function reinjectHudIfMissing\(\)\s*\{\s*if \(typeof win\.injectHUD === 'function' && !document\.getElementById\('lm-over-root'\)\)\s*win\.injectHUD\(\);/, 'reinjectHudIfMissing rebuilds only when the window is gone');
     assert.equal((js.match(/reinjectHudIfMissing\(\)/g) || []).length, 3, 'one definition plus exactly the two existing mechanisms (body observer + settings poll)');
+    // #258: the same helper keeps the Companion entry (no loop of its own), only after boot exposed the window builder
+    assert.match(js, /function reinjectHudIfMissing\(\)\s*\{[^}]*if \(typeof win\.injectHUD === 'function' && win\.LM_Companion\)\s*win\.LM_Companion\.ensure\(\);\s*\}/, 'reinjectHudIfMissing also keeps the Companion entry');
     assert.match(js, /settingsObserver = new MutationObserver[\s\S]{0,200}?reinjectHudIfMissing\(\);\s*injectSettingsButtons\(\);/, 'the cloud-button body observer re-injects the window');
     assert.match(js, /settingsPoll = setInterval\(\(\) => \{\s*reinjectHudIfMissing\(\);/, 'the cloud-button poll re-injects the window');
-    // The Backspace handler rebuilds the window when missing and null-guards every lookup (no crash on null).
+    // The Backspace handler opens the window through openSearch (shared with the Companion's Team tab, #258), which
+    // rebuilds the window when missing and null-guards every lookup (no crash on null).
     const back = js.slice(js.indexOf('e.keyCode === 8'));
     assert(back.length > 0, 'the Backspace handler exists');
-    const handler = back.slice(0, back.indexOf('});'));
+    assert.match(back.slice(0, back.indexOf('});')), /e\.preventDefault\(\);\s*openSearch\(\);/, 'Backspace opens the search window');
+    const opener = js.slice(js.indexOf('function openSearch()'));
+    const handler = opener.slice(0, opener.indexOf('function hideUI()'));
+    assert(handler.length > 0, 'openSearch exists');
     assert.match(handler, /if \(!document\.getElementById\('lm-shade'\) \|\| !document\.getElementById\('lm-main-win'\) \|\| !document\.getElementById\('lm-search-in'\)\)\s*injectHUD\(\);/, 'Backspace rebuilds the window before opening when any node is missing');
     assert.match(handler, /const shade = document\.getElementById\('lm-shade'\);[\s\S]*?if \(shade\)\s*shade\.style\.display = 'block';/, 'Backspace guards the shade node');
     assert.match(handler, /const input = document\.getElementById\('lm-search-in'\);[\s\S]*?if \(input\)\s*input\.focus\(\);/, 'Backspace guards the input node');
+    assert.equal((js.match(/win\.LM_OpenSearch = openSearch;/g) || []).length, 1, 'the search window opener is exposed once, in boot');
     // Search still talks to lm-server unchanged: the SEARCH path sends { type: "search" } over LM_MASTER's socket.
     assert.match(js, /win\.LM_MASTER\.socket\.send\(JSON\.stringify\(\{ type: "search", data: "" \}\)\)/, 'the search request to lm-server is unchanged');
     // The webhook guide is an overlay the "?" button opens and "Got it!" closes: its element carries the
@@ -3510,6 +3518,325 @@ check('Legend Mod for Delta rebuilds its search window after a Preact re-render'
     assert(panelClass, 'the webhook guide element is found');
     const panelRule = js.split('\n').find(line => line.trim().startsWith('.' + panelClass[1] + ' {'));
     assert(panelRule && panelRule.includes('display: none;'), 'the webhook guide starts hidden');
+});
+checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs and a fake document (#258 LDA-01..06)', async () => {
+    const js = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
+    const start = js.indexOf('// lm-delta-companion:start'), end = js.indexOf('// lm-delta-companion:end');
+    assert(start > 0 && end > start, 'the Companion is marked');
+    const region = js.slice(start, end);
+    // one self-contained userscript: no @require, no new grant or connect; the Companion opens no socket, sends
+    // nothing (Delta's chat socket gets nothing new), asks for no microphone and never writes Delta's settings
+    const header = js.slice(0, js.indexOf('// ==/UserScript=='));
+    assert(!/@require/.test(header), 'no @require');
+    assert.deepEqual(header.match(/@(connect|grant)\s+\S+/g), ['@grant        GM_xmlhttpRequest', '@grant        unsafeWindow',
+        '@connect      api.legendmod.ml', '@connect      discord.com', '@connect      discordapp.com', '@connect      ipapi.co']);
+    assert(!/WebSocket|\.send\(|getUserMedia|mediaDevices|RTCPeerConnection/.test(region), 'no socket, no send, no media in the Companion');
+    assert(!/getUserMedia|RTCPeerConnection/.test(js), 'no media capture anywhere in the add-on');
+    assert(!/animatedSkins\s*=|\.value\s*=\s*true/.test(region), 'the animated skins preference is only read');
+    const sampleFn = region.slice(region.indexOf('function sample()'), region.indexOf('function begin('));
+    assert(sampleFn.length > 0 && !/doc\.|render\(|refresh\(/.test(sampleFn), 'the sampler writes no DOM');
+    assert.match(js, /\(function \(\) \{\s*'use strict';\s*if \(win\.LM_Companion\)\s*return;/, 'a second copy of the add-on keeps the first Companion');
+    const emitter = () => {
+        const ls = new Map();
+        return {
+            on(ev, fn) { ls.set(ev, (ls.get(ev) || []).concat(fn)); },
+            removeListener(ev, fn) { ls.set(ev, (ls.get(ev) || []).filter(f => f !== fn)); },
+            emit(ev, ...a) { for (const f of (ls.get(ev) || []).slice())
+                f(...a); },
+            count() { let n = 0; ls.forEach(v => { n += v.length; }); return n; }
+        };
+    };
+    const ctx = vm.createContext({ URL, btoa: (s) => Buffer.from(s, 'binary').toString('base64') });
+    vm.runInContext(region, ctx);
+    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey })', ctx);
+    const plain = (v) => JSON.parse(JSON.stringify(v));
+    /* ---- LDA-05 history: old entries load unchanged, bounded with favourites, no tag or nick exported ---- */
+    const old = Array.from({ length: 12 }, (_, i) => ({ nick: 'N' + i, tag: 'SECRET', server: 'tok' + i, region: 'EU-London', mode: ':ffa', time: '12/1/2026, 10:0' + (i % 10) + ':00 PM' }));
+    const favs = [{ nick: 'F', tag: 'SECRET', server: 'fav1', region: 'US-Atlanta', mode: ':teams', fav: true, note: 'clan night' }];
+    const loaded = L.ldaHistoryLoad(JSON.stringify([old[0], 7, null, { server: '' }, ...favs, ...old.slice(1)]));
+    assert.equal(loaded.length, 11, 'ten sessions plus the favourite; malformed rows dropped');
+    assert.deepEqual(plain(loaded[0]), old[0], 'an old entry loads unchanged (history[0] is still the last played server)');
+    assert.equal(loaded[1]['note'], 'clan night');
+    assert.equal(L.ldaHistoryLoad('{corrupt').length, 0);
+    const reopened = L.ldaHistoryEntry({ server: 'x', confirmedAt: 10, lastConfirmedAt: 50, openAt: 20 });
+    assert.equal(reopened['endedAt'], 50, 'a connection open at a reload ends at its last confirmation');
+    assert.equal(reopened['openAt'], undefined, 'an open span is not restored');
+    const exported = L.ldaHistoryExport({ current: { nick: 'Me', tag: 'SECRET', server: 'cur', region: 'EU', mode: ':ffa' }, history: loaded });
+    assert(!exported.includes('SECRET') && !exported.includes('"nick"') && exported.includes('clan night'), 'the export leaves out the tag and the nick');
+    /* ---- the fake page: Delta's server buttons, its app, storage, timers ---- */
+    const doc = fakedom.makeDoc();
+    const col = doc.body.appendChild(doc.createElement('div'));
+    const rejoin = col.appendChild(doc.createElement('button'));
+    rejoin.id = 'lm-rejoin-btn';
+    rejoin.className = 'btn-delta';
+    const priv = col.appendChild(doc.createElement('button'));
+    priv.id = 'lm-private-btn';
+    priv.className = 'btn-delta';
+    const server = Object.assign(emitter(), { ws: 'wss://live-arena-3qvqyb5.agar.io:443', connected: false });
+    const unit = { mass: 0, cells: [] };
+    const app = Object.assign(emitter(), { server, unitManager: { activeUnit: unit } });
+    const stored = new Map();
+    let failStore = false, now = Date.UTC(2026, 11, 17, 12, 0, 0), rank = 0, saves = 0, confirmAnswer = true, fetchFail = false, animated = false;
+    const timers = new Map();
+    let tid = 0;
+    const opened = [], joins = [], shares = [], clouds = [], fetches = [], downloads = [];
+    let searches = 0;
+    const session = { current: { nick: '', tag: '', server: '', region: '', mode: '' }, history: [] };
+    /* Delta's skin field: marks a host it does not accept input-wrong (here: anything but i.imgur.com) */
+    const skinInput = () => {
+        const cls = new Set();
+        return { value: 'https://i.imgur.com/oldskin1.png', cls, classList: { contains: (c) => cls.has(c) } };
+    };
+    const skins = { skinA: skinInput(), skinB: null };
+    let sdk = null;
+    const env = {
+        doc, now: () => now, app: () => app,
+        store: () => ({ getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => { if (failStore)
+                throw new Error('QuotaExceededError'); stored.set(k, String(v)); }, removeItem: (k) => { stored.delete(k); } }),
+        rank: () => rank, mode: () => '', modeOf: (v) => (v === 1 ? ':ffa' : v === 5 ? ':teams' : ''), token: () => '3qvqyb5',
+        setTimeout: (fn) => { timers.set(++tid, { fn, interval: false }); return tid; },
+        clearTimeout: (id) => { timers.delete(id); },
+        setInterval: (fn) => { timers.set(++tid, { fn, interval: true }); return tid; },
+        clearInterval: (id) => { timers.delete(id); },
+        fetchJson: (url) => {
+            fetches.push(url);
+            if (fetchFail)
+                return Promise.reject(new Error('offline'));
+            return Promise.resolve(JSON.parse(readRepo(url.replace('https://www.legendmod.ml/', ''))));
+        },
+        open: (u) => { opened.push(u); }, join: (r, m, s) => { joins.push([r, m, s]); },
+        share: (s, r, m) => { shares.push([s, r, m]); }, search: () => { searches++; }, cloud: (k) => { clouds.push(k); },
+        session: () => session, saveSession: () => { saves++; }, animatedSkins: () => animated,
+        skinInput: (w) => skins[w] || null,
+        setInput: (el, v) => { el.value = v; if (!v || /^https:\/\/i\.imgur\.com\//.test(v))
+            el.cls.delete('input-wrong');
+        else
+            el.cls.add('input-wrong'); },
+        negotiate: () => sdk, download: (n, t) => { downloads.push([n, t]); }, confirm: () => confirmAnswer
+    };
+    const intervals = () => Array.from(timers.values()).filter(t => t.interval).length;
+    const tick = () => { for (const t of Array.from(timers.values()))
+        if (t.interval)
+            t.fn(); };
+    const flush = () => { for (const [id, t] of Array.from(timers))
+        if (!t.interval) {
+            timers.delete(id);
+            t.fn();
+        } };
+    const walk = (n, out = []) => { out.push(n); for (const c of n.children)
+        if ('tagName' in c)
+            walk(c, out); return out; };
+    const all = () => walk(doc.documentElement);
+    const text = (dd = doc) => walk(dd.documentElement).map(e => e.textContent).join('\n');
+    const click = (e) => { assert(e, 'element to click'); for (const f of (e._ls['click'] || []).slice())
+        f({ preventDefault() { }, stopPropagation() { }, target: e }); };
+    const button = (t) => all().find(e => e.tagName === 'BUTTON' && e.textContent === t);
+    const fire = (type, ev) => { for (const f of (doc._ls[type] || []).slice())
+        f(Object.assign({ stopPropagation() { }, preventDefault() { } }, ev)); };
+    const settle = async () => { for (let i = 0; i < 6; i++)
+        await new Promise(r => setImmediate(r)); };
+    const lastLife = () => JSON.parse(stored.get('LM_Delta_Stats') || '{"lives":[]}').lives[0] || {};
+    /* ---- LDA-01: one entry, lazy panel, close / reopen / outside / Escape / rebuild without duplicates ---- */
+    const c = L.ldaCreateCompanion(env);
+    assert.equal(doc.getElementById('lm-cmp-btn'), null, 'nothing before ensure');
+    c.ensure();
+    c.ensure();
+    const entry = doc.getElementById('lm-cmp-btn');
+    assert(entry && col.children.filter(x => x.id === 'lm-cmp-btn').length === 1 && col.children[2] === entry, 'one entry, after the history buttons');
+    assert.equal(entry.className, 'btn-delta', 'styled as Delta\'s button next to it');
+    assert.equal(app.count(), 2, 'spawn and death');
+    assert.equal(server.count(), 3, 'connected, ws and gameMode');
+    assert.equal(intervals(), 0, 'no timer while no life is observed');
+    assert.equal(doc.getElementById('lm-cmp-win'), null, 'the panel is built on first use only');
+    click(entry);
+    assert(c.isOpen() && doc.getElementById('lm-cmp-win').style['display'] === 'block', 'the entry opens the panel');
+    assert(text().includes('Open player search') && doc.listenerCount('keydown') === 1 && doc.listenerCount('pointerdown') === 1);
+    fire('keydown', { key: 'Escape' });
+    assert(!c.isOpen() && doc.listenerCount() === 0, 'Escape closes and removes the page listeners');
+    for (let i = 0; i < 3; i++) {
+        click(entry);
+        click(entry);
+    }
+    assert(!c.isOpen() && doc.listenerCount() === 0, 'repeated open and close leaves no listener');
+    c.open('team');
+    fire('pointerdown', { target: doc.getElementById('lm-cmp-tab-history') });
+    assert(c.isOpen(), 'a press inside the panel keeps it open');
+    fire('pointerdown', { target: doc.body });
+    assert(!c.isOpen() && doc.listenerCount() === 0, 'a press outside closes it');
+    click(entry);
+    click(button('Open player search'));
+    assert(searches === 1 && !c.isOpen(), 'Team opens the existing player search');
+    c.open();
+    doc.body.removeChild(doc.getElementById('lm-cmp-root'));
+    c.ensure();
+    assert(!c.isOpen() && doc.listenerCount() === 0, 'a panel removed by a re-render is reset');
+    c.open('cloud');
+    assert.equal(all().filter(e => e.id === 'lm-cmp-root').length, 1, 'rebuilt once');
+    assert.equal(all().filter(e => e.id === 'lm-cmp-style').length, 1, 'one stylesheet');
+    click(button('Upload'));
+    click(button('Download'));
+    assert.deepEqual(clouds, ['upload', 'download'], 'Cloud uses the existing cloud save');
+    c.close();
+    /* ---- the observation adapter: confirmed sessions, lives, deaths only when confirmed ---- */
+    server.connected = true;
+    server.emit('connected', true, false);
+    assert.equal(c.observer.connection(), '3qvqyb5');
+    assert.equal(session.current['confirmedAt'], undefined, 'no session without a Play click');
+    session.current = { nick: 'Me', tag: 'SECRET', server: '3qvqyb5', region: 'EU-London', mode: ':ffa', at: now };
+    c.play();
+    c.play();
+    assert(session.current['confirmedAt'] === now && session.current['visits'] === 1 && session.current['openAt'] === now, 'the Play click is confirmed by the live connection, once');
+    server.emit('gameMode', 1, 3);
+    unit.cells = [{}];
+    unit.mass = 100;
+    app.emit('spawn');
+    app.emit('spawn');
+    assert.equal(intervals(), 1, 'one sampler for the life');
+    now += 1000;
+    rank = 3;
+    unit.mass = 250;
+    tick();
+    now += 10000;
+    tick();
+    app.emit('death');
+    assert.equal(intervals(), 0, 'the sampler stops at the death');
+    flush();
+    const l1 = lastLife();
+    assert.deepEqual([l1['how'], l1['peak'], l1['avg'], l1['rank'], l1['lbMs'], l1['gaps'], l1['ms'], l1['mode']], ['death', 250, 200, 3, 1000, 1, 11000, ':ffa'], 'a confirmed death; the background gap is not credited to the leaderboard time');
+    assert.deepEqual(plain(session.current['stats']), { lives: 1, deaths: 1, peak: 250 });
+    app.emit('spawn');
+    now += 5000;
+    app.emit('death');
+    server.connected = false;
+    server.emit('connected', false, true);
+    assert.equal(lastLife()['how'], 'connection', 'a death with a lost connection is not a death');
+    assert(session.current['endedAt'] === now && Number(session.current['durationMs']) > 0, 'the connection time ends with the connection');
+    server.connected = true;
+    server.emit('connected', true, false);
+    assert.equal(session.current['visits'], 2, 'a new connection to the same server is another visit');
+    app.emit('spawn');
+    server.ws = 'wss://live-arena-zzz9.agar.io:443';
+    server.emit('ws', server.ws);
+    assert.equal(lastLife()['how'], 'server', 'a server change ends the life without a death');
+    app.emit('spawn');
+    app.emit('death');
+    app.emit('spawn');
+    assert.equal(lastLife()['how'], 'death', 'a respawn inside the settle window confirms the death first');
+    const st = JSON.parse(stored.get('LM_Delta_Stats'));
+    assert.deepEqual(st.records[':ffa'], { peak: 250, ms: 11000, rank: 3 }, 'records by mode');
+    assert.equal(Object.values(st.weeks)[0].deaths, 2, 'only confirmed deaths count');
+    failStore = true;
+    app.emit('death');
+    flush();
+    failStore = false;
+    c.open('stats');
+    assert(text().includes('Stats could not be saved on this device'), 'a storage failure is shown, not thrown');
+    assert(text().includes('Records by mode') && text().includes(':ffa'));
+    c.close();
+    /* ---- LDA-05 history panel: rejoin, share, favourite, note, filter ---- */
+    session.history = [{ nick: 'A', tag: '', server: 'aaa', region: 'EU-London', mode: ':teams', at: now - 3 * 86400000 }, { nick: 'B', tag: '', server: 'bbb', region: 'US-Atlanta', mode: ':ffa' }];
+    c.open('history');
+    assert.equal(all().filter(e => e.className === 'lm-cmp-item').length, 3, 'current plus two');
+    assert(text().includes('Tag saved (hidden)') && !text().includes('SECRET'), 'the tag is never shown');
+    const savesBefore = saves;
+    click(all().find(e => e.className === 'lm-cmp-star'));
+    assert(session.current['fav'] === true && saves > savesBefore, 'favourite');
+    click(button('Share to Discord'));
+    assert.deepEqual(shares[0], ['3qvqyb5', 'EU-London', ':ffa'], 'the existing Discord share');
+    const mode = all().find(e => e.tagName === 'SELECT');
+    mode.value = ':teams';
+    for (const f of mode._ls['change'] || [])
+        f({});
+    assert.equal(all().filter(e => e.className === 'lm-cmp-item').length, 1, 'filtered by mode');
+    click(button('Rejoin'));
+    assert(joins.length === 1 && joins[0].join('|') === 'EU-London|:teams|aaa' && !c.isOpen(), 'an explicit rejoin through the existing join');
+    /* ---- LDA-02 challenges: today's published day, unavailable on Delta, local practice figures ---- */
+    const manifest = JSON.parse(readRepo('LMexpress/challenges/manifest.json'));
+    const today = L.ldaReadManifest(manifest, now);
+    assert.equal(today.date, '01-17', 'monthly: day 17 is category 01-17 (UTC)');
+    c.open('challenges');
+    await settle();
+    const day = L.ldaReadDay(JSON.parse(readRepo('LMexpress/challenges/days/01-17/r' + today.revision + '/description.json')), '01-17', today.revision, '');
+    assert(text().includes(day.title) && text().includes('Not available on Delta') && text().includes('Needs: '), 'the day, marked unavailable');
+    assert(text().includes('Local practice (not trophies)'));
+    assert.equal(fetches.length, 2, 'manifest and description, once');
+    c.open('stats');
+    c.open('challenges');
+    await settle();
+    assert.equal(fetches.length, 2, 'cached for the day');
+    c.close();
+    fetchFail = true;
+    const doc2 = fakedom.makeDoc();
+    const c2 = L.ldaCreateCompanion(Object.assign({}, env, { app: () => undefined, doc: doc2 }));
+    c2.open('challenges');
+    await settle();
+    assert(text(doc2).includes('could not be loaded') && text(doc2).includes('Delta\'s spawn and death events are not available'), 'load failure and a Delta without events');
+    c2.stop();
+    fetchFail = false;
+    // the descriptor in the SDK's shape; the SDK's own negotiate agrees for every published day: nothing awardable
+    const caps = JSON.parse(readRepo('LMexpress/challenges/sdk/spec/capabilities.json')).capabilities.map(x => x.id);
+    const d = L.ldaTrophyDescriptor();
+    assert(d.contractMajor === 1 && d.capabilities.length === 0 && d.unavailable.every(u => caps.includes(u.id) && u.reason.length <= 400), 'the descriptor names registry capabilities');
+    const sdkCtx = vm.createContext({});
+    vm.runInContext(readRepo('LMexpress/challenges/sdk/src/core/trophy-core.js'), sdkCtx);
+    const negotiate = vm.runInContext('DailyTrophies', sdkCtx).negotiate;
+    for (const m of manifest.days) {
+        const pkg = L.ldaReadDay(JSON.parse(readRepo('LMexpress/challenges/days/' + m.date + '/r' + m.revision + '/description.json')), m.date, m.revision, '');
+        const local = L.ldaNegotiate(pkg.capabilities, d, null, ':ffa');
+        const real = negotiate(pkg.capabilities.map(id => ({ id, minimumRevision: 1 })), d, ':ffa');
+        assert(!real.ok && real.missing.length > 0, m.date + ': unavailable on Delta');
+        assert.deepEqual(plain(local).map(g => g.id + ':' + g.reason), plain(real.missing).map(g => g.id + ':' + g.reason), m.date + ': the same gaps as the SDK');
+    }
+    sdk = negotiate;
+    assert.deepEqual(plain(L.ldaNegotiate(['lifecycle'], d, negotiate, ':ffa')).map(g => g.reason), ['declared'], 'the SDK is used when the page has it');
+    /* ---- LDA-06 video skins: checks, Delta's own field decides, previews only on request and released ---- */
+    assert.deepEqual(['', 'http://i.imgur.com/abcdefg.mp4', 'https://i.imgur.com/abcdefg.gif', 'https://i.imgur.com/abcdefg.mp4?x=1', 'nope',
+        'https://i.imgur.com/' + 'a'.repeat(60) + '.webm', 'https://i.imgur.com/abcdefg.webm'].map(u => L.ldaVideoCheck(u)), ['empty', 'https', 'format', 'format', 'invalid', 'length', '']);
+    assert.equal(L.ldaApplySkin(env, 'skinA', 'https://www.legendmod.ml/v/a.mp4'), 'rejected');
+    assert.equal(skins['skinA'].value, 'https://i.imgur.com/oldskin1.png', 'a URL Delta does not accept: the previous skin is back');
+    assert.equal(L.ldaApplySkin(env, 'skinA', 'https://i.imgur.com/abcdefg.mp4'), 'applied');
+    assert.equal(L.ldaApplySkin(env, 'skinB', 'https://i.imgur.com/abcdefg.mp4'), 'missing');
+    c.open('skins');
+    assert(text().includes('Animated skins setting is off'), 'the animation preference is reported, not changed');
+    assert.equal(all().filter(e => e.tagName === 'VIDEO').length, 0, 'no preview until asked');
+    const urlIn = all().find(e => e.tagName === 'INPUT' && e.type === 'url');
+    urlIn.value = 'https://i.imgur.com/abcdefg.gif';
+    click(button('Add'));
+    assert(text().includes('must end in .mp4 or .webm') && !stored.has('LM_Delta_VideoSkins'));
+    all().find(e => e.tagName === 'INPUT' && e.type === 'url').value = 'https://i.imgur.com/vidskin1.webm';
+    click(button('Add'));
+    assert.deepEqual(JSON.parse(stored.get('LM_Delta_VideoSkins')).recent, ['https://i.imgur.com/vidskin1.webm']);
+    click(button('Preview'));
+    const vids = all().filter(e => e.tagName === 'VIDEO');
+    assert(vids.length === 1 && vids[0]['muted'] === true && vids[0]['preload'] === 'metadata', 'one muted preview');
+    c.open('voice');
+    assert.equal(all().filter(e => e.tagName === 'VIDEO').length, 0, 'leaving the tab releases the preview');
+    c.open('skins');
+    click(button('Preview'));
+    const v = all().find(e => e.tagName === 'VIDEO');
+    for (const f of v._ls['error'] || [])
+        f({});
+    assert(all().filter(e => e.tagName === 'VIDEO').length === 0 && text().includes('could not be loaded') && !button('Preview'), 'a failed video is not requested again');
+    click(button('Use'));
+    assert(text().includes('Video skin set.'));
+    assert.equal(String(skins['skinA'].value), 'https://i.imgur.com/vidskin1.webm', 'set through Delta\'s skin field');
+    c.close();
+    /* ---- LDA-03 voice: the standalone page, room = server token, never the tag ---- */
+    const link = L.ldaVoiceLink('3qvqyb5');
+    const m = /#join=([\w-]{1,700})$/.exec(link);
+    assert(link.startsWith('https://www.legendmod.ml/voice/#join=') && m, 'the voice page reads the invitation');
+    assert.deepEqual(JSON.parse(Buffer.from(m[1], 'base64url').toString('utf8')), { s: '3qvqyb5' }, 'the server only, no tag or password');
+    assert.equal(L.ldaVoiceLink(''), 'https://www.legendmod.ml/voice/');
+    c.open('voice');
+    click(button('Open Legend Voice'));
+    assert.equal(opened[opened.length - 1], L.ldaVoiceLink(c.observer.connection()), 'opened only on a press, for the connected server');
+    c.close();
+    /* ---- teardown: no listener, timer or open life left ---- */
+    app.emit('spawn');
+    c.stop();
+    assert(app.count() === 0 && server.count() === 0 && timers.size === 0 && doc.listenerCount() === 0, 'stop removes every listener and timer');
+    assert.equal(lastLife()['how'], 'stopped');
+    assert.equal(L.ldaServerKey('wss://ffa.legendmod.ml:8080/'), 'ffa.legendmod.ml:8080', 'a private server keys by host');
 });
 check('LMTiny\'s ad loader runs without googletag (an ad blocker) after its tries', () => {
     // its ad loader and the counters it shares, run alone: no googletag ever appears on the page

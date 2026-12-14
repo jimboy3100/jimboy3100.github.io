@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.9.5
-// @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
+// @version      1.10.0
+// @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
 // @match        https://agar.io/*
@@ -92,21 +92,1471 @@
         };
     }
     // lm-delta-presence:end
+    // lm-delta-companion:start (developers/tests/public-url-contract.js runs this part on synthetic Delta APIs and a fake document, #258)
+    /* Legend Companion (#258): one compact entry in Delta's menu and its panel (Team, Voice, History, Challenges,
+     * Skins, Cloud, Stats). It reads Delta only through Delta's public userscript API: the app's spawn and death
+     * events, app.server's ws / connected / gameMode events and getters, and the active unit's mass and cells. It
+     * also reads the player's own visible leaderboard row. It changes nothing of Delta's files, protocol, renderer
+     * or input, and sends nothing new on Delta's chat socket. One local observation adapter (ldaObserver) feeds
+     * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
+     * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
+     * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
+    const LDA_VERSION = "1.10.0";
+    const LDA_HISTORY_MAX = 10;
+    const LDA_FAV_MAX = 20;
+    const LDA_NOTE_MAX = 120;
+    const LDA_SAMPLE_MS = 1000;
+    const LDA_STALE_MS = 5000;
+    const LDA_DEATH_SETTLE_MS = 1500;
+    const LDA_SERIES_MAX = 120;
+    const LDA_LIVES_MAX = 50;
+    const LDA_SERIES_LIVES = 5;
+    const LDA_WEEKS_MAX = 12;
+    const LDA_VIDEO_FAV_MAX = 20;
+    const LDA_VIDEO_RECENT_MAX = 10;
+    const LDA_SKIN_FIELD_MAX = 70;
+    const LDA_JSON_MAX = 65536;
+    const LDA_STATS_KEY = "LM_Delta_Stats";
+    const LDA_STATS_OFF_KEY = "LM_Delta_Stats_Off";
+    const LDA_VIDEO_KEY = "LM_Delta_VideoSkins";
+    const LDA_CHALLENGE_BASE = "https://www.legendmod.ml/LMexpress/challenges/";
+    const LDA_VOICE_URL = "https://www.legendmod.ml/voice/";
+    const LDA_THEMES_URL = "https://www.legendmod.ml/themes/";
+    const LDA_SKINS_URL = "https://www.legendmod.ml/skins";
+    const LDA_VIDEO_GUIDE_URL = "https://www.legendmod.ml/developers/videoskins.html";
+    const LDA_T = {
+        launcher: "Legend Companion",
+        close: "Close",
+        tabs: { team: "Team", voice: "Voice", history: "History", challenges: "Challenges", skins: "Skins", cloud: "Cloud", stats: "Stats" },
+        teamIntro: "Find Legend Mod and Delta players on the Legend network and share servers through your Discord webhooks.",
+        teamSearch: "Open player search",
+        teamHint: "Shortcut: Backspace in the menu.",
+        voiceIntro: "Legend Voice for Delta players runs on its own page, in the same rooms as Legend Mod's voice. Nothing joins and your microphone stays off until you press the buttons there.",
+        voiceOpen: "Open Legend Voice",
+        voiceRoom: "The room is this server's token. Enter your clan tag on the voice page if your team uses one.",
+        voiceNoRoom: "Not connected to a server: choose the room on the voice page.",
+        voiceWhy: "Voice is not built into Delta's page: the microphone permission would belong to agar.io, and Delta controls the page's connections.",
+        historyEmpty: "No sessions yet.",
+        current: "Current",
+        allModes: "All modes",
+        allRegions: "All regions",
+        anyDate: "Any date",
+        day: "Last 24 hours",
+        week: "Last 7 days",
+        month: "Last 30 days",
+        favsOnly: "Favourites",
+        rejoin: "Rejoin",
+        share: "Share to Discord",
+        remove: "Remove",
+        favourite: "Favourite",
+        notePlaceholder: "Personal note",
+        confirmed: "Last connected",
+        notConfirmed: "Connection not confirmed",
+        duration: "Time",
+        visits: "Visits",
+        tagSet: "Tag saved (hidden)",
+        lives: "Lives",
+        deaths: "Deaths",
+        peak: "Peak mass",
+        exportFile: "Export",
+        clearHistory: "Clear history (keeps favourites)",
+        clearAll: "Clear all",
+        clearAllConfirm: "Remove every history entry, favourites included?",
+        challengesLoading: "Loading today's challenge...",
+        challengesError: "Today's challenge could not be loaded.",
+        challengesNone: "No challenge is published for today.",
+        retry: "Retry",
+        challengesUnavailable: "Not available on Delta",
+        challengesWhy: "Trophies need evidence that Delta's public interface does not give: every committed world update, eats, cell ownership and a fresh rank. No trophies are awarded here.",
+        needs: "Needs: ",
+        practice: "Local practice (not trophies)",
+        practiceHint: "Your own figures in this life and session, observed on this device only.",
+        survival: "Survival",
+        mass: "Mass",
+        rank: "Best rank",
+        noLife: "Not playing.",
+        skinsThemes: "Themes website",
+        skinsLegend: "Legend skins",
+        videoTitle: "Video skins",
+        videoIntro: "MP4 or WebM over https, at most 70 characters (Delta's skin field) and 5 MiB (Delta's limit). Delta decides which hosts its skin field accepts.",
+        videoAdd: "Add",
+        videoUse: "Use",
+        videoPreview: "Preview",
+        videoStop: "Stop",
+        videoPlaceholder: "https://... .mp4 or .webm",
+        profileA: "Profile A",
+        profileB: "Profile B",
+        videoAnimatedOff: "Delta's Animated skins setting is off: video skins show as a still image until you turn it on in Delta's settings.",
+        videoCatalogue: "Legend's skin catalogue has no video skins on a host Delta accepts. Legend video skins hosted on GitHub Pages keep their image skin here.",
+        videoGuide: "How to make a video skin",
+        videoEmpty: "No video skins saved yet.",
+        videoErr: {
+            empty: "Enter a video URL.",
+            invalid: "This is not a valid URL.",
+            https: "Use an https URL.",
+            format: "The URL must end in .mp4 or .webm.",
+            length: "Longer than the 70 characters Delta's skin field takes."
+        },
+        videoApplied: "Video skin set.",
+        videoRejected: "Delta did not accept this URL; your previous skin is back.",
+        videoNoField: "Open Delta's menu to change the skin.",
+        videoFailed: "The video could not be loaded.",
+        cloudIntro: "Save or load your Delta settings, profiles, hotkeys and theme in the Legend cloud (login required).",
+        cloudSaveHint: "[LM] Open Delta's settings and press Save to keep the loaded settings.",
+        upload: "Upload",
+        download: "Download",
+        statsRecord: "Record my stats on this device",
+        statsSession: "This session",
+        statsRecords: "Records by mode",
+        statsWeeks: "Weekly",
+        statsRecent: "Recent lives",
+        statsEmpty: "No lives recorded yet.",
+        avg: "Average mass",
+        lb: "Time on leaderboard",
+        longest: "Longest life",
+        chart: "Chart",
+        statsActive: "Delta reports only the active tab; a life lasts while any of your tabs plays.",
+        statsGaps: "gaps",
+        statsPartial: "joined mid-life",
+        statsStorage: "Stats could not be saved on this device (storage full or blocked).",
+        statsBad: "Saved stats were unreadable and were reset.",
+        statsUnavailable: "Delta's spawn and death events are not available: stats are off.",
+        end: { death: "death", connection: "connection ended", server: "server changed", stopped: "page closed" },
+        clearStats: "Clear stats",
+        clearStatsConfirm: "Remove all recorded stats?",
+        unknownMode: "unknown mode"
+    };
+    const LDA_CSS = `
+#lm-cmp-root { font-family: 'Ubuntu', sans-serif; font-size: 13px; }
+.lm-cmp-win { position: fixed; z-index: 10021; top: 10%; left: 50%; transform: translateX(-50%); width: min(560px, 96vw); background: rgba(0, 10, 18, 0.98); border: 1px solid #01d9cc; border-radius: 8px; color: #fff; box-shadow: 0 0 40px #000; overflow: hidden; pointer-events: auto; text-align: left; }
+.lm-cmp-bar { background: rgba(1, 217, 204, 0.1); padding: 8px 40px 8px 10px; font-weight: bold; position: relative; border-bottom: 1px solid #222; }
+.lm-cmp-x { position: absolute; right: 6px; top: 2px; background: none; border: 0; color: #ff3e3e; font-size: 22px; cursor: pointer; min-width: 32px; }
+.lm-cmp-tabs { display: flex; flex-wrap: wrap; gap: 3px; padding: 6px; border-bottom: 1px solid #222; }
+.lm-cmp-tab { background: #000; color: #ccc; border: 1px solid #333; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-size: 12px; }
+.lm-cmp-tab[aria-selected="true"] { background: #01d9cc; color: #000; border-color: #01d9cc; font-weight: bold; }
+.lm-cmp-tab:focus-visible, .lm-cmp-b:focus-visible, .lm-cmp-x:focus-visible, .lm-cmp-star:focus-visible { outline: 2px solid #f1c40f; }
+.lm-cmp-body { padding: 10px 12px; max-height: calc(80vh - 96px); overflow-y: auto; }
+.lm-cmp-b { background: #01d9cc; color: #000; border: 0; border-radius: 4px; padding: 5px 10px; font-weight: bold; cursor: pointer; margin: 2px 4px 2px 0; font-size: 12px; }
+.lm-cmp-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 4px 0; }
+.lm-cmp-item { border-bottom: 1px solid #222; padding: 6px 0; }
+.lm-cmp-in { background: #000; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 4px 6px; font-size: 12px; }
+.lm-cmp-note { width: 100%; box-sizing: border-box; margin-top: 4px; }
+.lm-cmp-p { margin: 4px 0; }
+.lm-cmp-hint { color: #9aa0a6; font-size: 11px; margin: 4px 0; }
+.lm-cmp-warn { color: #f1c40f; font-size: 12px; margin: 4px 0; }
+.lm-cmp-h { color: #01d9cc; margin: 10px 0 4px; font-size: 13px; }
+.lm-cmp-star { background: none; border: 0; color: #f1c40f; font-size: 16px; cursor: pointer; padding: 0 4px; }
+.lm-cmp-srv { font-family: monospace; color: #f1c40f; word-break: break-all; }
+.lm-cmp-url { font-family: monospace; font-size: 11px; word-break: break-all; flex: 1 1 200px; }
+.lm-cmp-video { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 50%; margin-top: 4px; }
+.lm-cmp-chart { width: 100%; height: 40px; display: block; }
+.lm-cmp-trials { padding-left: 18px; margin: 4px 0; }
+.lm-cmp-check { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer; }
+@media (max-width: 480px) { .lm-cmp-win { top: 3%; } .lm-cmp-tab { padding: 7px 9px; } }
+`;
+    function ldaStr(v, max) { return typeof v === "string" ? v.slice(0, max) : ""; }
+    function ldaNum(v) { return typeof v === "number" && isFinite(v) && v >= 0 ? v : undefined; }
+    function ldaPad(n) { return (n < 10 ? "0" : "") + n; }
+    function ldaDur(ms) {
+        const s = Math.max(0, Math.round(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+        return h ? h + "h " + ldaPad(m) + "m" : m + "m " + ldaPad(s % 60) + "s";
+    }
+    function ldaMass(v) { return v >= 1000 ? Math.round(v / 100) / 10 + "k" : String(Math.round(v)); }
+    /* one server key for a game socket address, a server field value or a token: the agar.io token, or the host
+       of a private server's address */
+    function ldaServerKey(v) {
+        const s = String(v == null ? "" : v).trim().toLowerCase();
+        if (!s)
+            return "";
+        const m = /live-arena-([\w.]+?)\.agar\.io/.exec(s);
+        if (m && m[1])
+            return m[1];
+        if (/^wss?:\/\//.test(s)) {
+            try {
+                return new URL(s).host;
+            }
+            catch (_) {
+                return s;
+            }
+        }
+        return s;
+    }
+    /* ---- LDA-05 history: LM_Server_History entries keep their old fields; the new ones are optional ---- */
+    function ldaBlankEntry() { return { nick: "", tag: "", server: "", region: "", mode: "" }; }
+    function ldaHistoryEntry(raw) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw))
+            return null;
+        const r = raw;
+        const server = ldaStr(r["server"], 200).trim();
+        if (!server)
+            return null;
+        const e = { nick: ldaStr(r["nick"], 64), tag: ldaStr(r["tag"], 64), server, region: ldaStr(r["region"], 64), mode: ldaStr(r["mode"], 64) };
+        const time = ldaStr(r["time"], 64);
+        if (time)
+            e.time = time;
+        if (r["fav"] === true)
+            e.fav = true;
+        const note = ldaStr(r["note"], LDA_NOTE_MAX).trim();
+        if (note)
+            e.note = note;
+        const at = ldaNum(r["at"]), c = ldaNum(r["confirmedAt"]), lc = ldaNum(r["lastConfirmedAt"]), en = ldaNum(r["endedAt"]);
+        const d = ldaNum(r["durationMs"]), vi = ldaNum(r["visits"]);
+        if (at !== undefined)
+            e.at = at;
+        if (c !== undefined)
+            e.confirmedAt = c;
+        if (lc !== undefined)
+            e.lastConfirmedAt = lc;
+        /* a connection still open when the page went away ends at its last confirmation (openAt is not restored) */
+        if (en !== undefined)
+            e.endedAt = en;
+        else if (c !== undefined)
+            e.endedAt = lc !== undefined ? lc : c;
+        if (d !== undefined)
+            e.durationMs = d;
+        if (vi !== undefined)
+            e.visits = Math.floor(vi);
+        const st = r["stats"];
+        if (st && typeof st === "object") {
+            const s = st;
+            e.stats = { lives: Math.floor(ldaNum(s["lives"]) || 0), deaths: Math.floor(ldaNum(s["deaths"]) || 0), peak: Math.round(ldaNum(s["peak"]) || 0) };
+        }
+        return e;
+    }
+    /* at most 10 entries plus at most 20 favourites, newest first (history[0] stays the last played server) */
+    function ldaHistoryCap(list) {
+        let favs = 0, others = 0;
+        const out = [];
+        for (const e of list) {
+            if (e.fav) {
+                if (favs < LDA_FAV_MAX) {
+                    favs++;
+                    out.push(e);
+                }
+            }
+            else if (others < LDA_HISTORY_MAX) {
+                others++;
+                out.push(e);
+            }
+        }
+        return out;
+    }
+    function ldaHistoryLoad(raw) {
+        if (!raw)
+            return [];
+        try {
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed))
+                return [];
+            const out = [];
+            for (const x of parsed.slice(0, 200)) {
+                const e = ldaHistoryEntry(x);
+                if (e)
+                    out.push(e);
+            }
+            return ldaHistoryCap(out);
+        }
+        catch (_) {
+            return [];
+        }
+    }
+    function ldaHistoryClose(e, now) {
+        if (e.openAt === undefined)
+            return;
+        e.durationMs = (e.durationMs || 0) + Math.max(0, now - e.openAt);
+        e.endedAt = now;
+        e.lastConfirmedAt = now;
+        delete e.openAt;
+    }
+    /* the current session moves into the history (a new server, or a rejoin of another one) */
+    function ldaHistoryRetire(s, now) {
+        const c = s.current;
+        if (!c.server)
+            return;
+        ldaHistoryClose(c, now);
+        s.history.unshift({ ...c });
+        s.history = ldaHistoryCap(s.history);
+    }
+    /* an observed successful connection to the current session's server. A repeated report of the same connection
+       changes nothing; a new connection after the last one ended is another visit. */
+    function ldaHistoryConfirm(s, key, now) {
+        const c = s.current;
+        if (!key || !c.server || ldaServerKey(c.server) !== key || c.openAt !== undefined)
+            return false;
+        if (c.confirmedAt === undefined) {
+            c.confirmedAt = now;
+            c.visits = 1;
+        }
+        else if (c.endedAt !== undefined)
+            c.visits = (c.visits || 1) + 1;
+        delete c.endedAt;
+        c.openAt = now;
+        c.lastConfirmedAt = now;
+        return true;
+    }
+    function ldaHistoryEnd(s, key, now) {
+        const c = s.current;
+        if (!c.server || c.openAt === undefined || ldaServerKey(c.server) !== key)
+            return false;
+        ldaHistoryClose(c, now);
+        return true;
+    }
+    function ldaHistoryLife(s, key, how, peak) {
+        const c = s.current;
+        if (!key || !c.server || c.openAt === undefined || ldaServerKey(c.server) !== key)
+            return false;
+        const st = c.stats || (c.stats = { lives: 0, deaths: 0, peak: 0 });
+        st.lives++;
+        if (how === "death")
+            st.deaths++;
+        st.peak = Math.max(st.peak, Math.round(peak));
+        return true;
+    }
+    function ldaHistoryFilter(list, f, now) {
+        return list.filter(e => (!f.fav || !!e.fav) && (!f.mode || e.mode === f.mode) && (!f.region || e.region === f.region) &&
+            (!f.days || (e.at !== undefined && now - e.at <= f.days * 86400000)));
+    }
+    /* the export leaves out the nick and the clan tag (the team password) */
+    function ldaHistoryExport(s) {
+        const keys = ["time", "at", "fav", "note", "confirmedAt", "lastConfirmedAt", "durationMs", "visits", "stats"];
+        const rows = (s.current.server ? [s.current] : []).concat(s.history).map(e => {
+            const o = { server: e.server, region: e.region, mode: e.mode };
+            for (const k of keys)
+                if (e[k] !== undefined)
+                    o[k] = e[k];
+            return o;
+        });
+        return JSON.stringify({ kind: "legend-delta-history", v: 1, sessions: rows }, null, 2);
+    }
+    /* ---- LDA-04 stats: local, bounded (50 lives, mass series for the last 5, 12 weeks), no server, nick or tag ---- */
+    function ldaStatsEmpty() { return { v: 1, lives: [], records: {}, weeks: {} }; }
+    function ldaWeekKey(t) {
+        const d = new Date(t);
+        const day = (d.getUTCDay() + 6) % 7;
+        const thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day + 3));
+        const year = thursday.getUTCFullYear();
+        const week = 1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / 604800000);
+        return year + "-W" + ldaPad(week);
+    }
+    const LDA_HOWS = ["death", "connection", "server", "stopped"];
+    function ldaLifeRow(raw) {
+        if (!raw || typeof raw !== "object")
+            return null;
+        const r = raw;
+        const at = ldaNum(r["at"]), ms = ldaNum(r["ms"]), how = r["how"];
+        if (at === undefined || ms === undefined || typeof how !== "string" || LDA_HOWS.indexOf(how) < 0)
+            return null;
+        const l = {
+            at, ms, mode: ldaStr(r["mode"], 32), peak: ldaNum(r["peak"]) || 0, avg: ldaNum(r["avg"]) || 0, rank: Math.floor(ldaNum(r["rank"]) || 0),
+            lbMs: ldaNum(r["lbMs"]) || 0, how: how, gaps: Math.floor(ldaNum(r["gaps"]) || 0)
+        };
+        if (r["partial"] === true)
+            l.partial = true;
+        const series = r["series"];
+        if (Array.isArray(series))
+            l.series = series.slice(0, LDA_SERIES_MAX).filter((v) => ldaNum(v) !== undefined);
+        return l;
+    }
+    function ldaStatsLoad(raw) {
+        if (!raw)
+            return { stats: ldaStatsEmpty(), bad: false };
+        try {
+            const p = JSON.parse(raw);
+            if (!p || typeof p !== "object" || p["v"] !== 1 || !Array.isArray(p["lives"]))
+                throw new Error("stats");
+            const st = ldaStatsEmpty();
+            for (const x of p["lives"].slice(0, LDA_LIVES_MAX)) {
+                const l = ldaLifeRow(x);
+                if (l)
+                    st.lives.push(l);
+            }
+            const recs = p["records"] && typeof p["records"] === "object" ? p["records"] : {};
+            for (const k of Object.keys(recs).slice(0, 32)) {
+                const v = recs[k];
+                if (v && typeof v === "object")
+                    st.records[k.slice(0, 32)] = { peak: ldaNum(v["peak"]) || 0, ms: ldaNum(v["ms"]) || 0, rank: Math.floor(ldaNum(v["rank"]) || 0) };
+            }
+            const weeks = p["weeks"] && typeof p["weeks"] === "object" ? p["weeks"] : {};
+            for (const k of Object.keys(weeks).filter(k => /^\d{4}-W\d{2}$/.test(k)).sort().reverse().slice(0, LDA_WEEKS_MAX)) {
+                const v = weeks[k];
+                if (v && typeof v === "object")
+                    st.weeks[k] = { lives: Math.floor(ldaNum(v["lives"]) || 0), deaths: Math.floor(ldaNum(v["deaths"]) || 0), ms: ldaNum(v["ms"]) || 0, peak: ldaNum(v["peak"]) || 0 };
+            }
+            return { stats: st, bad: false };
+        }
+        catch (_) {
+            return { stats: ldaStatsEmpty(), bad: true };
+        }
+    }
+    /* one finished life into the stats; only a confirmed death counts as a death */
+    function ldaStatsRecord(st, l) {
+        const how = l.how || "stopped";
+        const ms = Math.max(0, (l.end || l.start) - l.start);
+        const sum = { at: l.start, ms, mode: l.mode, peak: Math.round(l.peak), avg: l.n ? Math.round(l.sum / l.n) : 0, rank: l.rank, lbMs: l.lbMs, how, gaps: l.gaps };
+        if (l.partial)
+            sum.partial = true;
+        if (l.series.length > 1)
+            sum.series = l.series.slice();
+        st.lives.unshift(sum);
+        if (st.lives.length > LDA_LIVES_MAX)
+            st.lives.length = LDA_LIVES_MAX;
+        for (let i = LDA_SERIES_LIVES; i < st.lives.length; i++) {
+            const x = st.lives[i];
+            if (x)
+                delete x.series;
+        }
+        const key = l.mode || "?";
+        const rec = st.records[key] || (st.records[key] = { peak: 0, ms: 0, rank: 0 });
+        rec.peak = Math.max(rec.peak, sum.peak);
+        if (!l.partial)
+            rec.ms = Math.max(rec.ms, ms);
+        if (l.rank > 0)
+            rec.rank = rec.rank ? Math.min(rec.rank, l.rank) : l.rank;
+        const wk = ldaWeekKey(l.start);
+        const w = st.weeks[wk] || (st.weeks[wk] = { lives: 0, deaths: 0, ms: 0, peak: 0 });
+        w.lives++;
+        if (how === "death")
+            w.deaths++;
+        w.ms += ms;
+        w.peak = Math.max(w.peak, sum.peak);
+        const keep = Object.keys(st.weeks).sort().reverse().slice(0, LDA_WEEKS_MAX);
+        for (const k of Object.keys(st.weeks))
+            if (keep.indexOf(k) < 0)
+                delete st.weeks[k];
+        return sum;
+    }
+    function ldaStatsSummary(lives) {
+        if (!lives.length)
+            return "";
+        let deaths = 0, peak = 0, longest = 0, rank = 0, lb = 0, avgSum = 0, avgN = 0;
+        for (const l of lives) {
+            if (l.how === "death")
+                deaths++;
+            peak = Math.max(peak, l.peak);
+            if (!l.partial)
+                longest = Math.max(longest, l.ms);
+            if (l.rank > 0)
+                rank = rank ? Math.min(rank, l.rank) : l.rank;
+            lb += l.lbMs;
+            if (l.avg > 0) {
+                avgSum += l.avg;
+                avgN++;
+            }
+        }
+        return [LDA_T.lives + " " + lives.length, LDA_T.deaths + " " + deaths, LDA_T.peak + " " + ldaMass(peak),
+            LDA_T.avg + " " + (avgN ? ldaMass(avgSum / avgN) : "-"), LDA_T.longest + " " + ldaDur(longest),
+            LDA_T.rank + " " + (rank || "-"), LDA_T.lb + " " + ldaDur(lb)].join(" · ");
+    }
+    /* ---- the shared local observation adapter (LDA-01/04/05, LDA-02 practice) ---- */
+    function ldaObserver(env, hooks, sampling) {
+        let app;
+        let ok = false;
+        let life = null;
+        let sampler = null, settle = null;
+        let pendingKey = null;
+        let key = "", mode = "";
+        const subs = [];
+        function sub(src, ev, fn) {
+            if (typeof src.on !== "function")
+                throw new Error("no events");
+            src.on(ev, fn);
+            subs.push([src, ev, fn]);
+        }
+        function detach() {
+            for (const [src, ev, fn] of subs.splice(0)) {
+                try {
+                    if (typeof src.removeListener === "function")
+                        src.removeListener(ev, fn);
+                }
+                catch (_) { }
+            }
+            app = undefined;
+            ok = false;
+        }
+        function stopSampler() {
+            if (sampler !== null) {
+                env.clearInterval(sampler);
+                sampler = null;
+            }
+        }
+        function liveUnit() {
+            const u = app && app.unitManager ? app.unitManager.activeUnit : undefined;
+            return u && u.cells && u.cells.length > 0 ? u : undefined;
+        }
+        function currentKey() {
+            const s = app ? app.server : undefined;
+            return s && s.connected === true ? ldaServerKey(s.ws) : "";
+        }
+        function finish(how) {
+            const l = life;
+            if (!l)
+                return;
+            if (settle !== null) {
+                env.clearTimeout(settle);
+                settle = null;
+            }
+            pendingKey = null;
+            stopSampler();
+            if (!l.end)
+                l.end = env.now();
+            l.how = how;
+            life = null;
+            hooks.life(l);
+        }
+        /* a death is confirmed only when the same server is still connected after the settle window: Delta's
+           death event also fires when a lost connection clears the world */
+        function resolveDeath() {
+            if (!life || pendingKey === null)
+                return;
+            const s = app ? app.server : undefined;
+            finish(pendingKey && pendingKey === key && !!s && s.connected === true ? "death" : "connection");
+        }
+        function sample() {
+            const l = life;
+            if (!l || l.end) {
+                stopSampler();
+                return;
+            }
+            const u = liveUnit();
+            const mass = u && typeof u.mass === "number" && isFinite(u.mass) && u.mass > 0 ? u.mass : 0;
+            if (!mass)
+                return;
+            const now = env.now();
+            const dt = l.last ? now - l.last : 0;
+            /* a throttled background tab: the time between is not credited */
+            const gap = dt > LDA_STALE_MS;
+            if (gap)
+                l.gaps++;
+            l.last = now;
+            l.peak = Math.max(l.peak, mass);
+            l.sum += mass;
+            l.n++;
+            const r = env.rank();
+            if (r > 0) {
+                l.rank = l.rank ? Math.min(l.rank, r) : r;
+                if (dt && !gap)
+                    l.lbMs += dt;
+            }
+            if ((l.n - 1) % l.stride === 0) {
+                l.series.push(Math.round(mass));
+                if (l.series.length > LDA_SERIES_MAX) {
+                    l.series = l.series.filter((_v, i) => i % 2 === 0);
+                    l.stride *= 2;
+                }
+            }
+        }
+        function begin(partial) {
+            if (life && !life.end)
+                return;
+            if (life)
+                resolveDeath();
+            if (life)
+                finish("connection");
+            life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial };
+            if (sampling()) {
+                sampler = env.setInterval(sample, LDA_SAMPLE_MS);
+                sample();
+            }
+        }
+        function onSpawn() { begin(false); }
+        function onDeath() {
+            if (!life || life.end)
+                return;
+            stopSampler();
+            life.end = env.now();
+            pendingKey = key;
+            settle = env.setTimeout(() => { settle = null; resolveDeath(); }, LDA_DEATH_SETTLE_MS);
+        }
+        function onConnection() {
+            const k = currentKey();
+            if (k === key)
+                return;
+            const old = key;
+            key = k;
+            if (life)
+                finish(life.end || !k ? "connection" : "server");
+            if (old)
+                hooks.ended(old);
+            if (k)
+                hooks.connected(k);
+        }
+        function onMode(v) {
+            const m = env.modeOf(v);
+            if (m)
+                mode = m;
+        }
+        function attach() {
+            const a = env.app();
+            if (a && a === app)
+                return ok;
+            detach();
+            if (!a || typeof a.on !== "function" || !a.server || typeof a.server.on !== "function")
+                return false;
+            app = a;
+            try {
+                sub(a, "spawn", onSpawn);
+                sub(a, "death", onDeath);
+                sub(a.server, "connected", onConnection);
+                sub(a.server, "ws", onConnection);
+                sub(a.server, "gameMode", onMode);
+            }
+            catch (_) {
+                detach();
+                return false;
+            }
+            ok = true;
+            onConnection();
+            if (liveUnit())
+                begin(true);
+            return true;
+        }
+        return {
+            attach,
+            available: () => ok,
+            life: () => life,
+            connection: () => key,
+            stop() {
+                if (life)
+                    finish("stopped");
+                const old = key;
+                key = "";
+                if (old)
+                    hooks.ended(old);
+                detach();
+            }
+        };
+    }
+    /* ---- LDA-02 challenges: an adapter descriptor in the trophy SDK's shape (sdk/spec/adapter.md). Delta's public
+       interface proves none of the evidence the days need, so it offers nothing and names why: every day
+       negotiates as unavailable and nothing can be awarded. ---- */
+    const LDA_TROPHY_GAPS = [
+        ["lifecycle", "Delta's death event also fires when the connection drops: spawns and deaths with their cause are not proven"],
+        ["world.mass", "Delta's public API gives the active tab's mass at a moment, not the mass of every committed world update"],
+        ["world.cells", "Delta's public API gives own cell positions only, not the committed world"],
+        ["world.interval", "no committed world update interval is exported"],
+        ["ownership", "cell ownership is not exported"],
+        ["consumption.own", "eats are not exported"],
+        ["combat.eats", "eats are not exported"],
+        ["combat.accounting", "eats are not exported"],
+        ["rank.fresh", "the own rank is read from the visible leaderboard only, without its update time"],
+        ["rank.listed", "the own rank is read from the visible leaderboard only, without its update time"],
+        ["source.agario.live", "the add-on cannot prove the source of the world updates Delta applies"],
+        ["observe.source", "the add-on cannot prove the source of the world updates Delta applies"],
+        ["observe.units", "Delta exports only the active tab"],
+        ["observe.own-cells", "own cells are not exported per committed update"],
+        ["observe.cell-deltas", "cell updates are not exported"],
+        ["observe.party", "party membership is not exported"]
+    ];
+    function ldaTrophyDescriptor() {
+        return {
+            adapterId: "legend-delta-addon", adapterVersion: LDA_VERSION, contractMajor: 1, supportedMinor: 13,
+            capabilities: [], unavailable: LDA_TROPHY_GAPS.map(([id, reason]) => ({ id, reason }))
+        };
+    }
+    /* without the SDK on the page: exact for a descriptor that offers nothing (the SDK's negotiate gives the same,
+       developers/tests/public-url-contract.js compares them for every published day) */
+    function ldaNegotiate(required, d, sdk, mode) {
+        if (sdk) {
+            try {
+                const r = sdk(required.map(id => ({ id, minimumRevision: 1 })), d, mode);
+                return r.missing.map(g => ({ id: g.id, reason: g.reason, detail: g.detail }));
+            }
+            catch (_) { }
+        }
+        const declared = new Map();
+        for (const u of d.unavailable)
+            declared.set(u.id, u.reason);
+        const offered = new Set(d.capabilities.map(c => c.id));
+        return required.filter(id => !offered.has(id)).map(id => {
+            const why = declared.get(id);
+            return why !== undefined ? { id, reason: "declared", detail: why } : { id, reason: "missing", detail: "not offered" };
+        });
+    }
+    function ldaChallengeText(v, max) { return typeof v === "string" && v.trim() && v.length <= max ? v : ""; }
+    /* today's entry of manifest.json (monthly: day N of every month is category 01-N, UTC); null: none today */
+    function ldaReadManifest(m, now) {
+        const r = m && typeof m === "object" && !Array.isArray(m) ? m : null;
+        if (!r || r["schemaVersion"] !== 1 || (r["cadence"] !== undefined && r["cadence"] !== "monthly") || !Array.isArray(r["days"]))
+            throw new Error("Invalid challenge calendar");
+        const t = new Date(now);
+        const date = r["cadence"] === "monthly" ? "01-" + ldaPad(t.getUTCDate()) : ldaPad(t.getUTCMonth() + 1) + "-" + ldaPad(t.getUTCDate());
+        for (const raw of r["days"]) {
+            const d = raw && typeof raw === "object" ? raw : null;
+            if (!d || d["date"] !== date)
+                continue;
+            const rev = d["revision"];
+            if (typeof rev !== "number" || !Number.isInteger(rev) || rev < 1 || rev > 999999)
+                throw new Error("Invalid challenge revision");
+            const s = ldaChallengeText(d["summary"], 600);
+            return { date, revision: rev, summary: /[\u0000-\u001f\u007f]/.test(s) ? "" : s };
+        }
+        return null;
+    }
+    function ldaReadDay(raw, date, revision, summary) {
+        const d = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : null;
+        const trials = d ? d["trials"] : null, caps = d ? d["capabilities"] : null;
+        if (!d || d["date"] !== date || d["revision"] !== revision || !Array.isArray(trials) || trials.length !== 5 || !Array.isArray(caps) || caps.length > 32)
+            throw new Error("Invalid daily package");
+        const title = ldaChallengeText(d["title"], 100), introduction = ldaChallengeText(d["introduction"], 4000);
+        const capabilities = caps.map(v => ldaChallengeText(v, 64));
+        if (!title || !introduction || capabilities.some(c => !/^[a-z][a-z0-9.-]*$/.test(c)))
+            throw new Error("Invalid daily package");
+        const list = trials.map((t, i) => {
+            const x = t && typeof t === "object" ? t : {};
+            const tt = ldaChallengeText(x["title"], 100), ins = ldaChallengeText(x["instructions"], 2000);
+            if (x["slot"] !== i + 1 || x["trophies"] !== i + 1 || !tt || !ins)
+                throw new Error("Invalid trial");
+            return { slot: i + 1, title: tt, instructions: ins, trophies: i + 1 };
+        });
+        return { date, revision, title, introduction, summary, capabilities, trials: list };
+    }
+    /* ---- LDA-06 video skins: applied only through Delta's own skin field; Delta keeps deciding ---- */
+    function ldaVideoCheck(url) {
+        const u = String(url || "").trim();
+        if (!u)
+            return "empty";
+        let p;
+        try {
+            p = new URL(u);
+        }
+        catch (_) {
+            return "invalid";
+        }
+        if (p.protocol !== "https:")
+            return "https";
+        if (p.username || p.password)
+            return "invalid";
+        /* Delta plays a video skin only when the address itself ends in .mp4 or .webm (Texture.ts) */
+        if (!/\.(mp4|webm)$/i.test(u))
+            return "format";
+        if (u.length > LDA_SKIN_FIELD_MAX)
+            return "length";
+        return "";
+    }
+    function ldaVideoLoad(raw) {
+        const lib = { v: 1, fav: [], recent: [] };
+        try {
+            const p = raw ? JSON.parse(raw) : null;
+            if (p && typeof p === "object") {
+                for (const k of ["fav", "recent"]) {
+                    const a = p[k];
+                    if (Array.isArray(a))
+                        for (const u of a)
+                            if (typeof u === "string" && !ldaVideoCheck(u) && lib[k].indexOf(u) < 0)
+                                lib[k].push(u);
+                }
+            }
+        }
+        catch (_) { }
+        lib.fav = lib.fav.slice(0, LDA_VIDEO_FAV_MAX);
+        lib.recent = lib.recent.slice(0, LDA_VIDEO_RECENT_MAX);
+        return lib;
+    }
+    function ldaVideoRemember(lib, url) {
+        lib.recent = [url].concat(lib.recent.filter(u => u !== url)).slice(0, LDA_VIDEO_RECENT_MAX);
+    }
+    /* as if typed into Delta's skin field; Delta marks a URL it does not accept input-wrong, then the old one is put back */
+    function ldaApplySkin(env, which, url) {
+        const el = env.skinInput(which);
+        if (!el)
+            return "missing";
+        const prev = el.value;
+        env.setInput(el, url);
+        if (el.classList && el.classList.contains("input-wrong")) {
+            env.setInput(el, prev);
+            return "rejected";
+        }
+        return "applied";
+    }
+    /* ---- LDA-03 voice: the standalone page (the #246 core's own Delta adapter), room = server token, no tag ---- */
+    function ldaVoiceLink(key) {
+        const k = String(key || "").trim().slice(0, 120);
+        if (!k)
+            return LDA_VOICE_URL;
+        const b64 = btoa(unescape(encodeURIComponent(JSON.stringify({ s: k })))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+        return LDA_VOICE_URL + "#join=" + b64;
+    }
+    /* ---- LDA-01 the toolbar entry and its panel ---- */
+    function ldaCreateCompanion(env) {
+        const doc = env.doc;
+        const ID = { root: "lm-cmp-root", win: "lm-cmp-win", body: "lm-cmp-body", tabs: "lm-cmp-tabs", btn: "lm-cmp-btn", style: "lm-cmp-style" };
+        const TABS = ["team", "voice", "history", "challenges", "skins", "cloud", "stats"];
+        const store = env.store();
+        const read = (k) => { try {
+            return store ? store.getItem(k) : null;
+        }
+        catch (_) {
+            return null;
+        } };
+        const write = (k, v) => { try {
+            if (!store)
+                return false;
+            store.setItem(k, v);
+            return true;
+        }
+        catch (_) {
+            return false;
+        } };
+        const drop = (k) => { try {
+            if (store)
+                store.removeItem(k);
+        }
+        catch (_) { } };
+        let tab = "team";
+        let isOpen = false;
+        const loaded = ldaStatsLoad(read(LDA_STATS_KEY));
+        let stats = loaded.stats;
+        let statsBad = loaded.bad, statsSaveFailed = false;
+        let statsOff = read(LDA_STATS_OFF_KEY) === "1";
+        const sessionLives = [];
+        const video = ldaVideoLoad(read(LDA_VIDEO_KEY));
+        const videoFailed = new Set();
+        let preview = null, previewUrl = "", videoNote = "";
+        let target = "skinA";
+        const filter = { mode: "", region: "", days: 0, fav: false };
+        const chal = { state: "idle", day: null, utcDay: -1, gen: 0 };
+        const openChart = new Set();
+        const observer = ldaObserver(env, {
+            life(l) {
+                if (!statsOff) {
+                    sessionLives.unshift(ldaStatsRecord(stats, l));
+                    if (sessionLives.length > LDA_LIVES_MAX)
+                        sessionLives.length = LDA_LIVES_MAX;
+                    statsSaveFailed = !write(LDA_STATS_KEY, JSON.stringify(stats));
+                }
+                if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.peak))
+                    env.saveSession();
+                refresh(["stats", "challenges", "history"]);
+            },
+            connected(key) {
+                sessionLives.length = 0;
+                if (ldaHistoryConfirm(env.session(), key, env.now()))
+                    env.saveSession();
+                refresh(["history", "voice", "stats"]);
+            },
+            ended(key) {
+                if (ldaHistoryEnd(env.session(), key, env.now()))
+                    env.saveSession();
+                refresh(["history", "voice"]);
+            }
+        }, () => !statsOff);
+        function byId(id) { return doc.getElementById(id); }
+        function el(tag, cls, text) {
+            const e = doc.createElement(tag);
+            if (cls)
+                e.className = cls;
+            if (text !== undefined)
+                e.textContent = text;
+            return e;
+        }
+        function add(parent, child) { parent.appendChild(child); return child; }
+        function btn(parent, text, onClick, cls = "lm-cmp-b") {
+            const b = add(parent, el("button", cls, text));
+            b.type = "button";
+            b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
+            return b;
+        }
+        function clear(node) { while (node.firstChild)
+            node.removeChild(node.firstChild); }
+        function refresh(tabs) { if (isOpen && tabs.indexOf(tab) >= 0)
+            render(); }
+        function saveVideo() { write(LDA_VIDEO_KEY, JSON.stringify(video)); }
+        function ensureLauncher() {
+            if (byId(ID.btn))
+                return true;
+            const anchor = byId("lm-private-btn") || byId("lm-rejoin-btn");
+            const parent = anchor ? anchor.parentNode : null;
+            if (!anchor || !parent)
+                return false;
+            const b = el("button", anchor.className || "btn", "LM");
+            b.id = ID.btn;
+            b.type = "button";
+            b.title = LDA_T.launcher;
+            b.setAttribute("aria-label", LDA_T.launcher);
+            b.setAttribute("aria-haspopup", "dialog");
+            b.style.cssText = "flex:0 0 36px;min-width:35px;padding:0;box-sizing:border-box;cursor:pointer;pointer-events:auto;color:#01d9cc;font-weight:bold;";
+            b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (isOpen)
+                close();
+            else
+                open(); });
+            parent.insertBefore(b, anchor.nextSibling);
+            return true;
+        }
+        function ensureWindow() {
+            const have = byId(ID.win);
+            if (have)
+                return have;
+            if (!doc.body)
+                return null;
+            if (!byId(ID.style) && doc.head) {
+                const s = el("style");
+                s.id = ID.style;
+                s.textContent = LDA_CSS;
+                doc.head.appendChild(s);
+            }
+            const root = el("div");
+            root.id = ID.root;
+            const w = add(root, el("div", "lm-cmp-win"));
+            w.id = ID.win;
+            w.setAttribute("role", "dialog");
+            w.setAttribute("aria-label", LDA_T.launcher);
+            w.style.display = "none";
+            const bar = add(w, el("div", "lm-cmp-bar"));
+            add(bar, el("span", "", LDA_T.launcher + " " + LDA_VERSION));
+            const x = btn(bar, "×", close, "lm-cmp-x");
+            x.title = LDA_T.close;
+            x.setAttribute("aria-label", LDA_T.close);
+            const tabs = add(w, el("div", "lm-cmp-tabs"));
+            tabs.id = ID.tabs;
+            tabs.setAttribute("role", "tablist");
+            for (const t of TABS) {
+                const b = btn(tabs, LDA_T.tabs[t], () => show(t), "lm-cmp-tab");
+                b.id = "lm-cmp-tab-" + t;
+                b.setAttribute("role", "tab");
+                b.setAttribute("aria-selected", "false");
+            }
+            tabs.addEventListener("keydown", (e) => {
+                const k = e.key;
+                if (k !== "ArrowLeft" && k !== "ArrowRight")
+                    return;
+                e.preventDefault();
+                const next = TABS[(TABS.indexOf(tab) + (k === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+                if (!next)
+                    return;
+                show(next);
+                const b = byId("lm-cmp-tab-" + next);
+                if (b)
+                    b.focus();
+            });
+            const body = add(w, el("div", "lm-cmp-body"));
+            body.id = ID.body;
+            body.setAttribute("role", "tabpanel");
+            doc.body.appendChild(root);
+            return w;
+        }
+        function onKey(e) {
+            if (e.key !== "Escape")
+                return;
+            e.stopPropagation();
+            close();
+        }
+        function onDown(e) {
+            const t = e.target;
+            const w = byId(ID.win), b = byId(ID.btn);
+            if (t && ((w && w.contains(t)) || (b && b.contains(t))))
+                return;
+            close();
+        }
+        function reset() {
+            doc.removeEventListener("keydown", onKey, true);
+            doc.removeEventListener("pointerdown", onDown, true);
+            isOpen = false;
+            releasePreview();
+        }
+        function open(t) {
+            if (isOpen && !byId(ID.win))
+                reset();
+            const w = ensureWindow();
+            if (!w)
+                return;
+            w.style.display = "block";
+            if (!isOpen) {
+                isOpen = true;
+                doc.addEventListener("keydown", onKey, true);
+                doc.addEventListener("pointerdown", onDown, true);
+            }
+            show(t || tab);
+            const b = byId("lm-cmp-tab-" + tab);
+            if (b)
+                b.focus();
+        }
+        function close() {
+            if (!isOpen)
+                return;
+            reset();
+            const w = byId(ID.win);
+            if (w)
+                w.style.display = "none";
+            const b = byId(ID.btn);
+            if (b)
+                b.focus();
+        }
+        function show(t) {
+            tab = t;
+            for (const x of TABS) {
+                const b = byId("lm-cmp-tab-" + x);
+                if (b)
+                    b.setAttribute("aria-selected", x === t ? "true" : "false");
+            }
+            render();
+        }
+        function render() {
+            const body = byId(ID.body);
+            if (!body)
+                return;
+            if (tab !== "skins")
+                releasePreview();
+            clear(body);
+            if (tab === "team")
+                renderTeam(body);
+            else if (tab === "voice")
+                renderVoice(body);
+            else if (tab === "history")
+                renderHistory(body);
+            else if (tab === "challenges")
+                renderChallenges(body);
+            else if (tab === "skins")
+                renderSkins(body);
+            else if (tab === "cloud")
+                renderCloud(body);
+            else
+                renderStats(body);
+        }
+        function renderTeam(body) {
+            add(body, el("p", "lm-cmp-p", LDA_T.teamIntro));
+            btn(body, LDA_T.teamSearch, () => { close(); env.search(); });
+            add(body, el("p", "lm-cmp-hint", LDA_T.teamHint));
+        }
+        function renderVoice(body) {
+            add(body, el("p", "lm-cmp-p", LDA_T.voiceIntro));
+            const key = observer.connection() || ldaServerKey(env.token());
+            add(body, el("p", "lm-cmp-hint", key ? LDA_T.voiceRoom : LDA_T.voiceNoRoom));
+            btn(body, LDA_T.voiceOpen, () => env.open(ldaVoiceLink(key)));
+            add(body, el("p", "lm-cmp-hint", LDA_T.voiceWhy));
+        }
+        function renderHistory(body) {
+            const s = env.session();
+            const all = (s.current.server ? [s.current] : []).concat(s.history);
+            const bar = add(body, el("div", "lm-cmp-row"));
+            const select = (label, opts, val, set) => {
+                const se = add(bar, el("select", "lm-cmp-in"));
+                se.setAttribute("aria-label", label);
+                for (const [v, t] of opts) {
+                    const o = add(se, el("option", "", t));
+                    o.value = v;
+                    if (v === val)
+                        o.selected = true;
+                }
+                se.addEventListener("change", () => { set(se.value); render(); });
+            };
+            const uniq = (k) => Array.from(new Set(all.map(e => e[k]).filter(Boolean))).sort().map(v => [v, v]);
+            select(LDA_T.allModes, [["", LDA_T.allModes]].concat(uniq("mode")), filter.mode, v => { filter.mode = v; });
+            select(LDA_T.allRegions, [["", LDA_T.allRegions]].concat(uniq("region")), filter.region, v => { filter.region = v; });
+            select(LDA_T.anyDate, [["0", LDA_T.anyDate], ["1", LDA_T.day], ["7", LDA_T.week], ["30", LDA_T.month]], String(filter.days), v => { filter.days = Number(v) || 0; });
+            const favLabel = add(bar, el("label", "lm-cmp-check"));
+            const fav = add(favLabel, el("input"));
+            fav.type = "checkbox";
+            fav.checked = filter.fav;
+            add(favLabel, doc.createTextNode(" " + LDA_T.favsOnly));
+            fav.addEventListener("change", () => { filter.fav = fav.checked; render(); });
+            const list = ldaHistoryFilter(all, filter, env.now());
+            if (!list.length)
+                add(body, el("p", "lm-cmp-hint", LDA_T.historyEmpty));
+            for (const e of list)
+                historyRow(body, e, e === s.current);
+            const tools = add(body, el("div", "lm-cmp-row"));
+            btn(tools, LDA_T.exportFile, () => env.download("legend-delta-history.json", ldaHistoryExport(env.session())));
+            btn(tools, LDA_T.clearHistory, () => { const ss = env.session(); ss.history = ss.history.filter(e => e.fav); env.saveSession(); render(); });
+            btn(tools, LDA_T.clearAll, () => {
+                if (!env.confirm(LDA_T.clearAllConfirm))
+                    return;
+                const ss = env.session();
+                ss.history = [];
+                delete ss.current.fav;
+                delete ss.current.note;
+                env.saveSession();
+                render();
+            });
+        }
+        function historyRow(body, e, isCurrent) {
+            const row = add(body, el("div", "lm-cmp-item"));
+            const top = add(row, el("div", "lm-cmp-row"));
+            const star = btn(top, e.fav ? "★" : "☆", () => {
+                const s = env.session();
+                if (e.fav)
+                    delete e.fav;
+                else if (s.history.filter(x => x.fav).length < LDA_FAV_MAX)
+                    e.fav = true;
+                s.history = ldaHistoryCap(s.history);
+                env.saveSession();
+                render();
+            }, "lm-cmp-star");
+            star.title = LDA_T.favourite;
+            star.setAttribute("aria-label", LDA_T.favourite);
+            star.setAttribute("aria-pressed", e.fav ? "true" : "false");
+            add(top, el("b", "lm-cmp-srv", (isCurrent ? LDA_T.current + ": " : "") + e.server));
+            add(top, el("span", "lm-cmp-hint", [e.region, e.mode].filter(Boolean).join(" · ")));
+            btn(top, LDA_T.rejoin, () => { close(); env.join(e.region, e.mode, e.server); });
+            btn(top, LDA_T.share, () => env.share(e.server, e.region, e.mode));
+            if (!isCurrent)
+                btn(top, LDA_T.remove, () => { const s = env.session(); s.history = s.history.filter(x => x !== e); env.saveSession(); render(); });
+            const facts = [];
+            if (e.at !== undefined)
+                facts.push(new Date(e.at).toLocaleString());
+            else if (e.time)
+                facts.push(e.time);
+            facts.push(e.lastConfirmedAt !== undefined ? LDA_T.confirmed + " " + new Date(e.lastConfirmedAt).toLocaleString() : LDA_T.notConfirmed);
+            const dur = (e.durationMs || 0) + (e.openAt !== undefined ? Math.max(0, env.now() - e.openAt) : 0);
+            if (dur)
+                facts.push(LDA_T.duration + " " + ldaDur(dur));
+            if (e.visits && e.visits > 1)
+                facts.push(LDA_T.visits + " " + e.visits);
+            if (e.stats)
+                facts.push(LDA_T.lives + " " + e.stats.lives + ", " + LDA_T.deaths + " " + e.stats.deaths + ", " + LDA_T.peak + " " + ldaMass(e.stats.peak));
+            if (e.tag)
+                facts.push(LDA_T.tagSet);
+            add(row, el("div", "lm-cmp-hint", facts.join(" · ")));
+            const note = add(row, el("input", "lm-cmp-in lm-cmp-note"));
+            note.maxLength = LDA_NOTE_MAX;
+            note.placeholder = LDA_T.notePlaceholder;
+            note.setAttribute("aria-label", LDA_T.notePlaceholder);
+            note.value = e.note || "";
+            note.addEventListener("change", () => {
+                const v = String(note.value || "").trim().slice(0, LDA_NOTE_MAX);
+                if (v)
+                    e.note = v;
+                else
+                    delete e.note;
+                env.saveSession();
+            });
+        }
+        function loadChallenge() {
+            const gen = ++chal.gen;
+            chal.state = "loading";
+            chal.day = null;
+            const now = env.now();
+            env.fetchJson(LDA_CHALLENGE_BASE + "manifest.json").then(m => {
+                if (gen !== chal.gen)
+                    return undefined;
+                const entry = ldaReadManifest(m, now);
+                if (!entry) {
+                    chal.state = "none";
+                    return undefined;
+                }
+                return env.fetchJson(LDA_CHALLENGE_BASE + "days/" + entry.date + "/r" + entry.revision + "/description.json").then(d => {
+                    if (gen !== chal.gen)
+                        return;
+                    chal.day = ldaReadDay(d, entry.date, entry.revision, entry.summary);
+                    chal.state = "ready";
+                });
+            }).catch(() => { if (gen === chal.gen)
+                chal.state = "error"; })
+                .then(() => { if (gen === chal.gen)
+                refresh(["challenges"]); });
+        }
+        function renderChallenges(body) {
+            const today = Math.floor(env.now() / 86400000);
+            if (chal.state === "idle" || (chal.utcDay !== today && chal.state !== "loading")) {
+                chal.utcDay = today;
+                loadChallenge();
+            }
+            if (chal.state === "loading")
+                add(body, el("p", "lm-cmp-hint", LDA_T.challengesLoading));
+            else if (chal.state === "error") {
+                add(body, el("p", "lm-cmp-warn", LDA_T.challengesError));
+                btn(body, LDA_T.retry, () => { loadChallenge(); render(); });
+            }
+            else if (chal.state === "none")
+                add(body, el("p", "lm-cmp-hint", LDA_T.challengesNone));
+            else if (chal.day) {
+                const d = chal.day;
+                add(body, el("h4", "lm-cmp-h", d.title));
+                if (d.summary)
+                    add(body, el("p", "lm-cmp-p", d.summary));
+                const gaps = ldaNegotiate(d.capabilities, ldaTrophyDescriptor(), env.negotiate(), env.mode());
+                add(body, el("p", "lm-cmp-warn", LDA_T.challengesUnavailable));
+                add(body, el("p", "lm-cmp-hint", LDA_T.challengesWhy));
+                if (gaps.length)
+                    add(body, el("p", "lm-cmp-hint", LDA_T.needs + gaps.map(g => g.id).join(", ")));
+                const ol = add(body, el("ol", "lm-cmp-trials"));
+                for (const t of d.trials) {
+                    const li = add(ol, el("li"));
+                    add(li, el("b", "", t.title + " (" + t.trophies + ")"));
+                    add(li, el("div", "lm-cmp-hint", t.instructions));
+                }
+            }
+            add(body, el("h4", "lm-cmp-h", LDA_T.practice));
+            add(body, el("p", "lm-cmp-hint", LDA_T.practiceHint));
+            const l = observer.life();
+            if (!observer.available())
+                add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
+            else if (l && !l.end)
+                add(body, el("p", "lm-cmp-p", LDA_T.survival + " " + ldaDur(env.now() - l.start) + " · " + LDA_T.mass + " " + ldaMass(l.peak) + " · " + LDA_T.rank + " " + (l.rank || "-")));
+            else
+                add(body, el("p", "lm-cmp-hint", LDA_T.noLife));
+            const ses = ldaStatsSummary(sessionLives);
+            if (ses)
+                add(body, el("p", "lm-cmp-hint", LDA_T.statsSession + ": " + ses));
+        }
+        function startPreview(u) {
+            releasePreview();
+            const v = el("video", "lm-cmp-video");
+            v.muted = true;
+            v.loop = true;
+            v.autoplay = true;
+            v.playsInline = true;
+            v.preload = "metadata";
+            v.crossOrigin = "anonymous";
+            v.setAttribute("muted", "");
+            v.setAttribute("playsinline", "");
+            v.addEventListener("error", () => {
+                videoFailed.add(u);
+                if (previewUrl === u)
+                    releasePreview();
+                refresh(["skins"]);
+            });
+            v.src = u;
+            preview = v;
+            previewUrl = u;
+        }
+        function releasePreview() {
+            const v = preview;
+            preview = null;
+            previewUrl = "";
+            if (!v)
+                return;
+            try {
+                v.pause();
+            }
+            catch (_) { }
+            try {
+                v.removeAttribute("src");
+                v.load();
+            }
+            catch (_) { }
+            if (v.parentNode)
+                v.parentNode.removeChild(v);
+        }
+        function renderSkins(body) {
+            const links = add(body, el("div", "lm-cmp-row"));
+            btn(links, LDA_T.skinsThemes, () => env.open(LDA_THEMES_URL));
+            btn(links, LDA_T.skinsLegend, () => env.open(LDA_SKINS_URL));
+            add(body, el("h4", "lm-cmp-h", LDA_T.videoTitle));
+            add(body, el("p", "lm-cmp-hint", LDA_T.videoIntro));
+            if (env.animatedSkins() === false)
+                add(body, el("p", "lm-cmp-warn", LDA_T.videoAnimatedOff));
+            const row = add(body, el("div", "lm-cmp-row"));
+            const input = add(row, el("input", "lm-cmp-in lm-cmp-url"));
+            input.type = "url";
+            input.maxLength = 200;
+            input.placeholder = LDA_T.videoPlaceholder;
+            input.setAttribute("aria-label", LDA_T.videoTitle);
+            if (env.skinInput("skinB")) {
+                const se = add(row, el("select", "lm-cmp-in"));
+                for (const [v, t] of [["skinA", LDA_T.profileA], ["skinB", LDA_T.profileB]]) {
+                    const o = add(se, el("option", "", t));
+                    o.value = v;
+                    if (v === target)
+                        o.selected = true;
+                }
+                se.addEventListener("change", () => { target = se.value === "skinB" ? "skinB" : "skinA"; });
+            }
+            else
+                target = "skinA";
+            btn(row, LDA_T.videoAdd, () => {
+                const u = String(input.value || "").trim();
+                const p = ldaVideoCheck(u);
+                if (p)
+                    videoNote = LDA_T.videoErr[p];
+                else {
+                    videoNote = "";
+                    if (video.fav.indexOf(u) < 0) {
+                        ldaVideoRemember(video, u);
+                        saveVideo();
+                    }
+                }
+                render();
+            });
+            if (videoNote)
+                add(body, el("p", "lm-cmp-warn", videoNote));
+            const urls = video.fav.concat(video.recent.filter(u => video.fav.indexOf(u) < 0));
+            if (!urls.length)
+                add(body, el("p", "lm-cmp-hint", LDA_T.videoEmpty));
+            for (const u of urls)
+                videoRow(body, u);
+            add(body, el("p", "lm-cmp-hint", LDA_T.videoCatalogue));
+            btn(body, LDA_T.videoGuide, () => env.open(LDA_VIDEO_GUIDE_URL));
+        }
+        function videoRow(body, u) {
+            const row = add(body, el("div", "lm-cmp-item"));
+            const top = add(row, el("div", "lm-cmp-row"));
+            const isFav = video.fav.indexOf(u) >= 0;
+            const star = btn(top, isFav ? "★" : "☆", () => {
+                if (isFav)
+                    video.fav = video.fav.filter(x => x !== u);
+                else if (video.fav.length < LDA_VIDEO_FAV_MAX)
+                    video.fav.unshift(u);
+                saveVideo();
+                render();
+            }, "lm-cmp-star");
+            star.title = LDA_T.favourite;
+            star.setAttribute("aria-label", LDA_T.favourite);
+            star.setAttribute("aria-pressed", isFav ? "true" : "false");
+            add(top, el("span", "lm-cmp-url", u));
+            if (videoFailed.has(u))
+                add(top, el("span", "lm-cmp-warn", LDA_T.videoFailed));
+            else
+                btn(top, previewUrl === u ? LDA_T.videoStop : LDA_T.videoPreview, () => { if (previewUrl === u)
+                    releasePreview();
+                else
+                    startPreview(u); render(); });
+            btn(top, LDA_T.videoUse, () => {
+                const r = ldaApplySkin(env, target, u);
+                videoNote = r === "applied" ? LDA_T.videoApplied : r === "rejected" ? LDA_T.videoRejected : LDA_T.videoNoField;
+                if (r === "applied") {
+                    ldaVideoRemember(video, u);
+                    saveVideo();
+                }
+                render();
+            });
+            btn(top, LDA_T.remove, () => {
+                video.fav = video.fav.filter(x => x !== u);
+                video.recent = video.recent.filter(x => x !== u);
+                if (previewUrl === u)
+                    releasePreview();
+                saveVideo();
+                render();
+            });
+            if (preview && previewUrl === u)
+                row.appendChild(preview);
+        }
+        function renderCloud(body) {
+            add(body, el("p", "lm-cmp-p", LDA_T.cloudIntro));
+            const row = add(body, el("div", "lm-cmp-row"));
+            btn(row, LDA_T.upload, () => env.cloud("upload"));
+            btn(row, LDA_T.download, () => env.cloud("download"));
+        }
+        function chart(series) {
+            if (typeof doc.createElementNS !== "function" || series.length < 2)
+                return null;
+            const NS = "http://www.w3.org/2000/svg";
+            const max = Math.max(1, ...series);
+            const svg = doc.createElementNS(NS, "svg");
+            svg.setAttribute("viewBox", "0 0 200 40");
+            svg.setAttribute("class", "lm-cmp-chart");
+            svg.setAttribute("role", "img");
+            svg.setAttribute("aria-label", LDA_T.mass);
+            const line = doc.createElementNS(NS, "polyline");
+            line.setAttribute("points", series.map((v, i) => (i * 200 / (series.length - 1)).toFixed(1) + "," + (38 - v / max * 36).toFixed(1)).join(" "));
+            line.setAttribute("fill", "none");
+            line.setAttribute("stroke", "#01d9cc");
+            line.setAttribute("stroke-width", "1.5");
+            svg.appendChild(line);
+            return svg;
+        }
+        function lifeRow(body, l) {
+            const row = add(body, el("div", "lm-cmp-item"));
+            const parts = [new Date(l.at).toLocaleString(), LDA_T.survival + " " + ldaDur(l.ms), l.mode || LDA_T.unknownMode, LDA_T.peak + " " + ldaMass(l.peak),
+                LDA_T.avg + " " + ldaMass(l.avg), LDA_T.rank + " " + (l.rank || "-"), LDA_T.lb + " " + ldaDur(l.lbMs), LDA_T.end[l.how]];
+            if (l.gaps)
+                parts.push(l.gaps + " " + LDA_T.statsGaps);
+            if (l.partial)
+                parts.push(LDA_T.statsPartial);
+            const top = add(row, el("div", "lm-cmp-row"));
+            add(top, el("span", "lm-cmp-hint", parts.join(" · ")));
+            const series = l.series;
+            if (series && series.length > 1) {
+                btn(top, LDA_T.chart, () => { if (openChart.has(l.at))
+                    openChart.delete(l.at);
+                else
+                    openChart.add(l.at); render(); });
+                if (openChart.has(l.at)) {
+                    const c = chart(series);
+                    if (c)
+                        row.appendChild(c);
+                }
+            }
+        }
+        function renderStats(body) {
+            const lab = add(body, el("label", "lm-cmp-check"));
+            const cb = add(lab, el("input"));
+            cb.type = "checkbox";
+            cb.checked = !statsOff;
+            add(lab, doc.createTextNode(" " + LDA_T.statsRecord));
+            cb.addEventListener("change", () => {
+                statsOff = !cb.checked;
+                if (statsOff)
+                    write(LDA_STATS_OFF_KEY, "1");
+                else
+                    drop(LDA_STATS_OFF_KEY);
+                render();
+            });
+            if (!observer.available())
+                add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
+            if (statsBad)
+                add(body, el("p", "lm-cmp-warn", LDA_T.statsBad));
+            if (statsSaveFailed)
+                add(body, el("p", "lm-cmp-warn", LDA_T.statsStorage));
+            add(body, el("p", "lm-cmp-hint", LDA_T.statsActive));
+            add(body, el("h4", "lm-cmp-h", LDA_T.statsSession));
+            add(body, el("p", "lm-cmp-p", ldaStatsSummary(sessionLives) || LDA_T.statsEmpty));
+            add(body, el("h4", "lm-cmp-h", LDA_T.statsRecords));
+            const modes = Object.keys(stats.records).sort();
+            if (!modes.length)
+                add(body, el("p", "lm-cmp-hint", LDA_T.statsEmpty));
+            for (const m of modes) {
+                const r = stats.records[m];
+                if (r)
+                    add(body, el("p", "lm-cmp-p", (m === "?" ? LDA_T.unknownMode : m) + ": " + LDA_T.peak + " " + ldaMass(r.peak) + " · " + LDA_T.longest + " " + ldaDur(r.ms) + " · " + LDA_T.rank + " " + (r.rank || "-")));
+            }
+            add(body, el("h4", "lm-cmp-h", LDA_T.statsWeeks));
+            const weeks = Object.keys(stats.weeks).sort().reverse();
+            if (!weeks.length)
+                add(body, el("p", "lm-cmp-hint", LDA_T.statsEmpty));
+            for (const k of weeks) {
+                const w = stats.weeks[k];
+                if (w)
+                    add(body, el("p", "lm-cmp-p", k + ": " + LDA_T.lives + " " + w.lives + " · " + LDA_T.deaths + " " + w.deaths + " · " + ldaDur(w.ms) + " · " + LDA_T.peak + " " + ldaMass(w.peak)));
+            }
+            add(body, el("h4", "lm-cmp-h", LDA_T.statsRecent));
+            if (!stats.lives.length)
+                add(body, el("p", "lm-cmp-hint", LDA_T.statsEmpty));
+            for (const l of stats.lives.slice(0, 10))
+                lifeRow(body, l);
+            const tools = add(body, el("div", "lm-cmp-row"));
+            btn(tools, LDA_T.exportFile, () => env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)));
+            btn(tools, LDA_T.clearStats, () => {
+                if (!env.confirm(LDA_T.clearStatsConfirm))
+                    return;
+                stats = ldaStatsEmpty();
+                sessionLives.length = 0;
+                openChart.clear();
+                statsBad = false;
+                drop(LDA_STATS_KEY);
+                render();
+            });
+        }
+        return {
+            ensure() {
+                observer.attach();
+                ensureLauncher();
+                if (isOpen && !byId(ID.win))
+                    reset();
+            },
+            open, close,
+            isOpen: () => isOpen,
+            play() {
+                const k = observer.connection();
+                if (k && ldaHistoryConfirm(env.session(), k, env.now()))
+                    env.saveSession();
+            },
+            stop() {
+                close();
+                releasePreview();
+                observer.stop();
+            },
+            observer
+        };
+    }
+    // lm-delta-companion:end
     win.FALLBACK_ICON = "https://deltav4.gitlab.io/v7/assets/map-logo-old.png";
     win.SNEZ_WS_URL = "wss://api.legendmod.ml/lm-ws";
     win.FLAG_CSS_LIB = "https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css";
     // 1. Initializer & session storage helpers
+    /* LM_Server_History: the last 10 sessions plus up to 20 favourites (#258 LDA-05); older entries load unchanged */
     function lmReadSessionHistory() {
         try {
-            const raw = localStorage.getItem("LM_Server_History");
-            if (!raw)
-                return [];
-            const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed))
-                return [];
-            return parsed
-                .filter((entry) => !!entry && typeof entry === "object" && typeof entry.server === "string")
-                .slice(0, 10);
+            return ldaHistoryLoad(localStorage.getItem("LM_Server_History"));
         }
         catch (_) {
             return [];
@@ -114,12 +1564,30 @@
     }
     function lmWriteSessionHistory(history) {
         try {
-            localStorage.setItem("LM_Server_History", JSON.stringify(history.slice(0, 10)));
+            localStorage.setItem("LM_Server_History", JSON.stringify(ldaHistoryCap(history)));
+        }
+        catch (_) { }
+    }
+    /* the current session survives a reload (LM_Server_Current), so its time, note and favourite are not lost */
+    function lmReadCurrentSession() {
+        try {
+            const raw = localStorage.getItem("LM_Server_Current");
+            const e = raw ? ldaHistoryEntry(JSON.parse(raw)) : null;
+            if (e)
+                return e;
+        }
+        catch (_) { }
+        return ldaBlankEntry();
+    }
+    function lmSaveSession() {
+        lmWriteSessionHistory(win.LM_Session.history);
+        try {
+            localStorage.setItem("LM_Server_Current", JSON.stringify(win.LM_Session.current));
         }
         catch (_) { }
     }
     win.LM_Session = {
-        current: { nick: "", tag: "", server: "", region: "", mode: "" },
+        current: lmReadCurrentSession(),
         history: lmReadSessionHistory()
     };
     win.REMOVE_CHAT_MESSAGE_AFTER_PARSE = true;
@@ -151,14 +1619,13 @@
             win.LM_Session.current.mode = modVal;
         }
         else {
-            if (win.LM_Session.current.server) {
-                win.LM_Session.history.unshift({ ...win.LM_Session.current });
-                if (win.LM_Session.history.length > 10)
-                    win.LM_Session.history.length = 10;
-            }
-            win.LM_Session.current = { nick: nickVal, tag: tagVal, server: sipVal, region: regVal, mode: modVal, time: new Date().toLocaleString() };
+            ldaHistoryRetire(win.LM_Session, now);
+            win.LM_Session.current = { nick: nickVal, tag: tagVal, server: sipVal, region: regVal, mode: modVal, time: new Date().toLocaleString(), at: now };
         }
-        lmWriteSessionHistory(win.LM_Session.history);
+        lmSaveSession();
+        /* the Play click is not proof of a connection: the Companion marks the session only while Delta is connected to it */
+        if (win.LM_Companion)
+            win.LM_Companion.play();
         if (typeof win.LM_MASTER !== 'undefined' && win.LM_MASTER.discord.autoSend) {
             win.sendServerToDiscord();
         }
@@ -180,15 +1647,19 @@
             if (history && history.length > 0) {
                 const last = history[0]; // Get the first element of history
                 console.log(win.LOG_TAG + "Restoring Session from History: " + last.server);
-                // 1. Make the history item the 'current' session
+                // 1. Make the history item the 'current' session; the session it replaces goes into the history (#258)
+                if (win.LM_Session.current.server && win.LM_Session.current.server !== last.server)
+                    ldaHistoryRetire(win.LM_Session, Date.now());
                 win.LM_Session.current = {
                     nick: last.nick,
                     tag: last.tag,
                     server: last.server,
                     region: last.region,
                     mode: last.mode,
-                    time: new Date().toLocaleString()
+                    time: new Date().toLocaleString(),
+                    at: Date.now()
                 };
+                lmSaveSession();
                 if (typeof win.startSovereignJoin === 'function') {
                     win.startSovereignJoin(last.region, last.mode, last.server);
                 }
@@ -1265,6 +2736,21 @@
                 }
             });
         }
+        /* the player search window: Backspace in the menu and the Companion's Team tab (#258) */
+        function openSearch() {
+            /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
+            if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in'))
+                injectHUD();
+            const shade = document.getElementById('lm-shade');
+            const winEl = document.getElementById('lm-main-win');
+            const input = document.getElementById('lm-search-in');
+            if (shade)
+                shade.style.display = 'block';
+            if (winEl)
+                winEl.style.display = 'block';
+            if (input)
+                input.focus();
+        }
         function hideUI() { document.getElementById('lm-shade').style.display = 'none'; document.getElementById('lm-main-win').style.display = 'none'; win.LM_MASTER.searching = false; }
         function setupDragging(el, h) {
             let x1 = 0, y1 = 0, x2 = 0, y2 = 0;
@@ -1449,6 +2935,10 @@
                    observer/poll (a separate IIFE) then rebuilds it after Delta (Preact) re-renders the menu and
                    drops #lm-over-root. Earlier, while Delta still rewrites the document, it must not run. */
                 win.injectHUD = injectHUD;
+                win.LM_OpenSearch = openSearch;
+                /* the Legend Companion entry next to the history buttons (#258) */
+                if (win.LM_Companion)
+                    win.LM_Companion.ensure();
                 runGeo().catch(() => { });
                 setTimeout(() => {
                     let sip = "", reg = "", mod = "", pss = "";
@@ -1485,18 +2975,7 @@
                         const isEditable = !!active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable);
                         if (e.keyCode === 8 && !isEditable) {
                             e.preventDefault();
-                            /* Delta re-renders the menu and can drop #lm-over-root; rebuild before opening. */
-                            if (!document.getElementById('lm-shade') || !document.getElementById('lm-main-win') || !document.getElementById('lm-search-in'))
-                                injectHUD();
-                            const shade = document.getElementById('lm-shade');
-                            const winEl = document.getElementById('lm-main-win');
-                            const input = document.getElementById('lm-search-in');
-                            if (shade)
-                                shade.style.display = 'block';
-                            if (winEl)
-                                winEl.style.display = 'block';
-                            if (input)
-                                input.focus();
+                            openSearch();
                         }
                     });
                     document.addEventListener('change', (e) => {
@@ -1908,6 +3387,9 @@
         function reinjectHudIfMissing() {
             if (typeof win.injectHUD === 'function' && !document.getElementById('lm-over-root'))
                 win.injectHUD();
+            /* the Companion entry and its observer: an id lookup when nothing is missing (#258) */
+            if (typeof win.injectHUD === 'function' && win.LM_Companion)
+                win.LM_Companion.ensure();
         }
         const settingsObserver = new MutationObserver((mutations) => {
             for (const m of mutations) {
@@ -2553,5 +4035,119 @@
                 // keep waiting; UI may still be hydrating
             }
         }, 300);
+    })();
+    /* Legend Companion (#258): the page side of ldaCreateCompanion (lm-delta-companion above). Created at Delta's
+       menu by boot and kept by the existing body observer (reinjectHudIfMissing); one copy per page, and a second
+       copy of the add-on leaves the first one's in place. */
+    (function () {
+        'use strict';
+        if (win.LM_Companion)
+            return;
+        const env = {
+            doc: document,
+            now: () => Date.now(),
+            app: () => win.app,
+            store: () => { try {
+                return localStorage;
+            }
+            catch (_) {
+                return null;
+            } },
+            rank: () => {
+                const n = document.querySelector("#leaderboard-hud .me .n");
+                const v = n ? parseInt(n.textContent || "", 10) : 0;
+                return v > 0 && v < 1000 ? v : 0;
+            },
+            mode: () => lmDeltaMode(document, win.app),
+            modeOf: (v) => typeof v === "number" ? LM_DELTA_MODE_TOKENS[v] || "" : typeof v === "string" ? v.slice(0, 32) : "",
+            token: () => {
+                const el = document.querySelector('input[name="serverToken"]');
+                return el ? el.value : "";
+            },
+            setTimeout: (fn, ms) => setTimeout(fn, ms),
+            clearTimeout: (id) => clearTimeout(id),
+            setInterval: (fn, ms) => setInterval(fn, ms),
+            clearInterval: (id) => clearInterval(id),
+            fetchJson: (url) => {
+                const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+                const timer = setTimeout(() => { if (ctrl)
+                    ctrl.abort(); }, 15000);
+                return fetch(url, { credentials: "omit", cache: "no-cache", redirect: "error", signal: ctrl ? ctrl.signal : null })
+                    .then(r => { if (!r.ok)
+                    throw new Error("HTTP " + r.status); return r.text(); })
+                    .then(text => { if (text.length > LDA_JSON_MAX)
+                    throw new Error("too large"); return JSON.parse(text); })
+                    .finally(() => clearTimeout(timer));
+            },
+            open: (url) => { window.open(url, "_blank", "noopener,noreferrer"); },
+            join: (region, mode, server) => { void win.startSovereignJoin(region, mode, server); },
+            share: (server, region, mode) => win.sendServerToDiscord(server, region, mode),
+            search: () => { if (win.LM_OpenSearch)
+                win.LM_OpenSearch(); },
+            cloud: (kind) => {
+                /* the cloud buttons in Delta's settings, when that form is open (download then presses Save) */
+                const b = document.getElementById(kind === "upload" ? "lm-cloud-upload-btn" : "lm-cloud-download-btn");
+                if (b) {
+                    b.click();
+                    return;
+                }
+                if (kind === "upload") {
+                    void win.SNEZDeltaUpload();
+                    return;
+                }
+                void win.SNEZDeltaDownload().then(ok => { if (ok && win.toastr)
+                    win.toastr.info(lmEsc(LDA_T.cloudSaveHint)); });
+            },
+            session: () => win.LM_Session,
+            saveSession: lmSaveSession,
+            animatedSkins: () => {
+                const raw = win.settings && win.settings.raw;
+                const opt = raw ? raw["animatedSkins"] : undefined;
+                return opt && typeof opt.value === "boolean" ? opt.value : null;
+            },
+            skinInput: (which) => document.getElementsByName(which)[0] || null,
+            setInput: (el, value) => {
+                /* Delta's (Preact) input handler reads the value of an input event, as for typing */
+                const d = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, "value");
+                if (d && d.set)
+                    d.set.call(el, value);
+                else
+                    el.value = value;
+                el.dispatchEvent(new Event("input", { bubbles: true }));
+                el.dispatchEvent(new Event("change", { bubbles: true }));
+            },
+            negotiate: () => {
+                const sdk = win.DailyTrophies;
+                return sdk && typeof sdk.negotiate === "function" ? sdk.negotiate.bind(sdk) : null;
+            },
+            download: (name, text) => {
+                const a = document.createElement("a");
+                const href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+                a.href = href;
+                a.download = name;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(href), 1000);
+            },
+            confirm: (text) => window.confirm(text)
+        };
+        let companion = null;
+        win.LM_Companion = {
+            ensure() {
+                if (!document.body || !document.querySelector('input[name="serverToken"]'))
+                    return;
+                /* the history buttons the entry sits next to, back after a re-render of Delta's menu */
+                if (!document.getElementById('lm-rejoin-btn'))
+                    win.injectHistoryButton();
+                if (!companion)
+                    companion = ldaCreateCompanion(env);
+                companion.ensure();
+            },
+            play() { if (companion)
+                companion.play(); }
+        };
+        window.addEventListener("pagehide", (e) => { if (!e.persisted && companion)
+            companion.stop(); });
     })();
 })();

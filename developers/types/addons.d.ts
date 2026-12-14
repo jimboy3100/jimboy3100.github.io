@@ -89,7 +89,31 @@ interface LmDeltaSessionEntry {
     region: string;
     mode: string;
     time?: string;
+    /* #258 LDA-05 (all optional, older entries load unchanged): when the session began, favourite, personal note,
+       first and last observed successful connection, end of the last connection, connected time, visits,
+       open connection (not restored after a reload) and the lives seen there */
+    at?: number;
+    fav?: boolean;
+    note?: string;
+    confirmedAt?: number;
+    lastConfirmedAt?: number;
+    endedAt?: number;
+    durationMs?: number;
+    visits?: number;
+    openAt?: number;
+    stats?: { lives: number; deaths: number; peak: number };
 }
+/* #258 LDA-02: the Delta add-on's trophy adapter descriptor (sdk/spec/schemas/adapter-descriptor.schema.json) */
+interface LmDeltaTrophyDescriptor {
+    adapterId: string;
+    adapterVersion: string;
+    contractMajor: 1;
+    supportedMinor: number;
+    capabilities: { id: string; revision: number; modes: string[] }[];
+    unavailable: { id: string; reason: string }[];
+}
+type LmDeltaTrophyNegotiate = (required: { id: string; minimumRevision: number }[], descriptor: LmDeltaTrophyDescriptor, mode: string) =>
+    { ok: boolean; missing: readonly { id: string; reason: string; detail: string }[] };
 interface LmDeltaSession {
     current: LmDeltaSessionEntry;
     history: LmDeltaSessionEntry[];
@@ -145,7 +169,13 @@ interface LmDeltaClient {
     emit(event: string, data: LmDeltaClient): void;
 }
 interface LmDeltaApp {
+    /** Delta AppExport (Eventify): the app's spawn and death events (#258) */
+    on?: ((ev: string, fn: (...args: unknown[]) => void) => unknown) | undefined;
+    removeListener?: ((ev: string, fn: (...args: unknown[]) => void) => unknown) | undefined;
     server?: {
+        /** Delta ServerExport (Eventify): ws, connected and gameMode events, each with (current, previous) */
+        on?: ((ev: string, fn: (...args: unknown[]) => void) => unknown) | undefined;
+        removeListener?: ((ev: string, fn: (...args: unknown[]) => void) => unknown) | undefined;
         /** Delta AppExport: the game socket address (wss://live-arena-<token>.agar.io:443) */
         ws?: string;
         serverToken?: string;
@@ -237,8 +267,15 @@ interface LmDeltaAddonWindow {
     };
     keyMaster?: LmDeltaApiExportImport;
     profiles?: LmDeltaApiExportImport;
-    settings?: LmDeltaApiExportImport;
+    /** Delta's settings; raw.animatedSkins.value is only read (#258 LDA-06) */
+    settings?: LmDeltaApiExportImport & { raw?: Record<string, { value?: unknown } | undefined> };
     theme?: LmDeltaApiExportImport;
+    /** the Legend Companion (#258): its menu entry and observer, and the Play click's session check */
+    LM_Companion?: { ensure(): void; play(): void };
+    /** the player search window (Backspace), for the Companion's Team tab */
+    LM_OpenSearch?: () => void;
+    /** the trophy SDK's core when a page has it (sdk/src/core/trophy-core.js); Delta's page normally has not */
+    DailyTrophies?: { negotiate?: LmDeltaTrophyNegotiate };
     toastr?: LmToastr;   /* lm-globals.d.ts */
     HTMLInputElement: typeof HTMLInputElement;
     HTMLSelectElement: typeof HTMLSelectElement;
