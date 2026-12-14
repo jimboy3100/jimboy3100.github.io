@@ -443,6 +443,18 @@
             }
             out[0] = x + O.shOx / O.px;
             out[1] = y + O.shOy / O.px;
+            /* #252 3D-04: in a frame whose bodies draw 3D (_lm3dOnF) a filled body or virus casts a
+             * compact ground contact footprint instead: away from the shared upper-left light
+             * (-0.3815, -0.5220, -0.7629) by 0.21 / 0.29 of its radius on top of the theme's
+             * offsets, 0.87 of the radius; colour, blur and alpha the theme's. A contour ring keeps its
+             * classic shadow. Overhead only (an angled camera would project this offset too). The
+             * GPU shadow pass and the ordered runs both read this, and both bound its reach (out[4]) */
+            var ground = !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame && (vir || !O.ring);
+            if (ground) {
+                out[0] += r * 0.209825;
+                out[1] += r * 0.2871;
+                sr *= 0.87;
+            }
             out[2] = sr;
             out[3] = si;
             out[4] = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
@@ -451,6 +463,10 @@
             if (vir) {
                 if (ms.transparentViruses && ds.virusAlpha < 0.99)
                     a *= +ds.virusAlpha || 0;
+                /* (the footprint stands for the classic virus picture, whose fill also takes the
+                 * cell transparency) */
+                if (ground && ms.transparentCells && ds.cellsAlpha < 0.99)
+                    a *= +ds.cellsAlpha || 0;
             }
             else if (ms.transparentCells && ds.cellsAlpha < 0.99)
                 a *= ds.cellsAlpha;
@@ -670,8 +686,9 @@
             }
             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x0, y0, x1, y1);
             var sh = O.sh && !c.isEjected && !c.isFood, sv = O.sv || (O.sv = new Float64Array(6));
-            /* a virus: its shadow and glow as Canvas2D draws them, along its outline (C1, V1-3 V1-4) */
-            var vpic = sh && vir && !O.jelly ? this._lmPixiVirusShadowPic(c, P, O) : null;
+            /* a virus: its shadow and glow as Canvas2D draws them, along its outline (C1, V1-3 V1-4);
+             * #252: in a 3D frame its ground footprint (_lmPixiShadowDisc), the glow its own draw */
+            var vpic = sh && vir && !O.jelly && !(this._lm3dOnF && this._lm3dOnF === this._glSkinFrame) ? this._lmPixiVirusShadowPic(c, P, O) : null;
             if (vpic) {
                 var vb = O.vb;
                 if (!hit)
@@ -1373,6 +1390,9 @@
                 return;
             /* (#115 G01) a failed frame keeps no ordered gate hint */
             P.ordHint = false;
+            /* (#252 L3D-I01: not a frame drawn 3D) */
+            if (this._lm3dDrawnF)
+                this._lm3dAbort();
             try {
                 if (P.textPool && typeof this._lmPxRestart === 'function')
                     this._lmPxRestart(P, P.textPool);
@@ -4700,10 +4720,12 @@
         lm3dState() {
             var N = this._lm3dN, f = this._jellyFrameId || 0, on = !!this._lm3dDrawnF && this._lm3dDrawnF === f;
             /* (what this frame drew: one no PixiJS cell scene drew is 'backend'; 'idle': ready, no
-             * body drawn) */
+             * body drawn; 'aborted': the scene was given up after its 3D bodies were set up, #252
+             * L3D-I01) */
             var why = !defaultmapsettings.graphics3d ? 'off' : on ? '' : this._lm3dWhyF !== f ? 'backend' : this._lm3dWhy || 'idle';
+            /* (#252 L3D-I02: the passes apart: food is lit by its own pass, before the cell scene) */
             return { want: !!defaultmapsettings.graphics3d, on: on, why: why, frames: N ? N.on : 0, classic: N ? N.classic : 0,
-                ordered: N ? N.ordered : 0, attempts: N ? N.made : 0 };
+                ordered: N ? N.ordered : 0, attempts: N ? N.made : 0, food: !!defaultmapsettings.graphics3d && this._lm3dFoodF === f };
         },
         /* the variant shaders of this context, made when first needed and linked again in each new
          * context generation (_lmGlGen: a restored context retries); they share the meshes' uniform
@@ -4937,6 +4959,25 @@
                 N.ordered++;
             this._lm3dWhy = '';
             this._lm3dDrawnF = this._jellyFrameId || 0;
+            this._lm3dDrawnOrd = ord;
+        },
+        /* #252 L3D-I01: the cell scene of this frame was given up after _lm3dFrame (_lmPixiAbortCellScene:
+         * a later failure of the scene or of its presentation; Canvas2D draws the frame): it is not
+         * counted as drawn 3D, lm3dState says 'aborted'. The packers' and shadows' flag (_lm3dOnF) and
+         * the setting are left alone */
+        _lm3dAbort() {
+            var f = this._jellyFrameId || 0, N = this._lm3dN;
+            if (!N || !this._lm3dDrawnF || this._lm3dDrawnF !== f)
+                return;
+            this._lm3dDrawnF = 0;
+            if (N.on > 0)
+                N.on--;
+            if (this._lm3dDrawnOrd && N.ordered > 0)
+                N.ordered--;
+            N.classic++;
+            this._lm3dDrawnOrd = false;
+            this._lm3dWhy = 'aborted';
+            this._lm3dWhyF = f;
         },
         /* the ordered runs' cell arena with the orientation stream (once: an attribute only the 3D
          * program reads; the classic one's vertex array leaves it out) */
@@ -4962,12 +5003,17 @@
          * (Rotate Map: LM._lmCoordRev, LM.vnr), a Replay Studio start, seek or stop
          * (window._lmReplayEpoch), no time or more than LM3D_GAP between the frames (a stall, a hidden
          * tab, a held frame) or a jump faster than a split flies (a teleport) turn nothing: the ball
-         * continues from its new place (a new life starts upright). No relation to a split
-         * parent is guessed. State: one object per cell object, made at its first 3D frame. */
+         * continues from its new place. No relation to a split parent is guessed. #252 3D-01: q is the
+         * roll since the life began (a new life: none); the ball shows the roll applied to the life's
+         * own starting turn (a: _lm3dSeed, a well spread unit quaternion from the cell id alone, so
+         * every observation of that cell, Multibox copies and replays included, starts alike and no
+         * random number is drawn), kept composed in p (x, y, z; w >= 0: _lm3dShow). State: one object
+         * per cell object, made at its first 3D frame. */
         _lm3dRoll(cell) {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
             if (!st)
-                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false };
+                st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                    ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0 };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
             var rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, vnr = LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0, ep = window._lmReplayEpoch || 0;
@@ -4980,6 +5026,7 @@
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
                 st.b = f;
+                this._lm3dSeed(st, cell.id);
             }
             else if (st.f === f - 1 && st.rev === rev && st.vnr === vnr && st.ep === ep && dt > 0 && dt <= LM3D_GAP &&
                 Number.isFinite(x) && Number.isFinite(y) && r > 0 && st.r > 0) {
@@ -5012,7 +5059,57 @@
             st.rev = rev;
             st.vnr = vnr;
             st.ep = ep;
+            this._lm3dShow(st);
             return st;
+        },
+        /* #252 3D-01: the starting turn of a life (st.a*) from its cell id: three uniform numbers of an
+         * integer hash (lowbias32) of the id, Shoemake's uniform unit quaternion of them, w >= 0. The
+         * same id always gives the same turn (no random number: replays and Multibox copies agree);
+         * neighbouring ids give unrelated turns. An id that is not a finite number starts upright */
+        _lm3dSeed(st, id) {
+            var n = +id;
+            if (!Number.isFinite(n)) {
+                st.ax = st.ay = st.az = 0;
+                st.aw = 1;
+                return;
+            }
+            var h = (Math.floor(n) % 4294967296) >>> 0, k = this._lm3dU || (this._lm3dU = [0, 0, 0]);
+            for (var i = 0; i < 3; i++) {
+                h = (h + 0x9e3779b9) >>> 0;
+                var z = h;
+                z = Math.imul(z ^ (z >>> 16), 0x7feb352d);
+                z = Math.imul(z ^ (z >>> 15), 0x846ca68b);
+                z = (z ^ (z >>> 16)) >>> 0;
+                k[i] = z / 4294967296;
+            }
+            var s1 = Math.sqrt(1 - k[0]), s2 = Math.sqrt(k[0]), t1 = 2 * Math.PI * k[1], t2 = 2 * Math.PI * k[2];
+            var x = s1 * Math.sin(t1), y = s1 * Math.cos(t1), zq = s2 * Math.sin(t2), w = s2 * Math.cos(t2);
+            if (w < 0) {
+                x = -x;
+                y = -y;
+                zq = -zq;
+                w = -w;
+            }
+            st.ax = x;
+            st.ay = y;
+            st.az = zq;
+            st.aw = w;
+        },
+        /* the shown turn p: the roll q applied after the life's starting turn a (q * a), w >= 0 */
+        _lm3dShow(st) {
+            var qx = st.qx, qy = st.qy, qz = st.qz, qw = st.qw, ax = st.ax, ay = st.ay, az = st.az, aw = st.aw;
+            var w = qw * aw - qx * ax - qy * ay - qz * az;
+            var x = qw * ax + qx * aw + qy * az - qz * ay;
+            var y = qw * ay - qx * az + qy * aw + qz * ax;
+            var z = qw * az + qx * ay - qy * ax + qz * aw;
+            if (w < 0) {
+                x = -x;
+                y = -y;
+                z = -z;
+            }
+            st.px = x;
+            st.py = y;
+            st.pz = z;
         },
         /* A split piece takes its parent's turn (mergetimer.js: the pieces of a confirmed own split or
          * pop whose group has one parent, main or Multibox unit), then rolls on its own. Only a piece
@@ -5029,16 +5126,23 @@
             if (st && st.id === piece.id && f - st.b > 2)
                 return;
             if (!st)
-                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false };
+                st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
+                    ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0 };
             if (st.id !== piece.id) {
                 st.id = piece.id;
                 st.f = -1;
                 st.b = f;
             }
+            /* (#252: the parent's starting turn too: the piece shows exactly the parent's turn) */
             st.qx = ps.qx;
             st.qy = ps.qy;
             st.qz = ps.qz;
             st.qw = ps.qw;
+            st.ax = ps.ax;
+            st.ay = ps.ay;
+            st.az = ps.az;
+            st.aw = ps.aw;
+            this._lm3dShow(st);
         },
         /* the orientation array of the body mesh (4 floats per instance, made once for max instances) */
         _lm3dCells(max) {
@@ -5054,21 +5158,27 @@
                 o = this._lm3dJO = new Float32Array(cap * 4);
             return o;
         },
-        /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball, 2 for a
-         * virus (not a ball: lit as a dome, its spikes kept, no turn and no state); still: an animated
-         * skin (GIF, video) keeps the upright mapping, its frames stay where they are drawn (the ball is
-         * lit, its nick too stays upright on it) */
+        /* one body instance's orientation at o[k..k+3] (the cell rolled first): w 1 for a ball (its shown
+         * turn, _lm3dShow), 2 for a virus (the spiked ball of _lmGlsl3dVirus, no turn and no state);
+         * still: an animated skin (GIF, video, camera) keeps the upright mapping, its frames stay where
+         * they are drawn and readable (the ball is lit, its nick too stays upright on it) */
         _lm3dPut4(o, k, cell, lit, still) {
             if (!lit) {
                 o[k] = o[k + 1] = o[k + 2] = 0;
                 o[k + 3] = 2;
                 return;
             }
+            /* #252: ejected mass is an untextured lit ball: no art to roll, no turn and no state */
+            if (cell.isEjected) {
+                o[k] = o[k + 1] = o[k + 2] = 0;
+                o[k + 3] = 1;
+                return;
+            }
             var st = this._lm3dRoll(cell);
             st.s = still;
-            o[k] = still ? 0 : st.qx;
-            o[k + 1] = still ? 0 : st.qy;
-            o[k + 2] = still ? 0 : st.qz;
+            o[k] = still ? 0 : st.px;
+            o[k + 1] = still ? 0 : st.py;
+            o[k + 2] = still ? 0 : st.pz;
             o[k + 3] = 1;
         },
         /* a jelly body's vertices v0 .. v1 - 1: those before fill (its contour ring) unlit (0), the fill's
@@ -5087,7 +5197,17 @@
             if (v1 <= fill)
                 return;
             this._lm3dPut4(o, fill * 4, cell, lit, still);
-            var qx = o[fill * 4], qy = o[fill * 4 + 1], qz = o[fill * 4 + 2], sum = 0;
+            var qx = o[fill * 4], qy = o[fill * 4 + 1], qz = o[fill * 4 + 2], sum = 0, sg = 1;
+            if (!lit) {
+                /* #252: a virus: -w, and x, y, z its spike height in radii (the Virus spikes size, 0
+                 * with them off), the outline's spike count and its radius in device pixels (the
+                 * detail level of _lmGlsl3dVirus); no turn and no state */
+                var ds = defaultSettings, rr = cell.size > 0 ? cell.size : 1;
+                qx = defaultmapsettings.virusSpikes ? Math.max(0, +ds.virusSpikesSize || 0) / rr : 0;
+                qy = Math.floor(Math.max(rr - 2, 0) * Math.max(0.001, +ds.virusSpikesRatio || 0.46));
+                qz = rr * this._lmJellyGlowPx();
+                sg = -1;
+            }
             /* (the outline's points in skin radii from the centre; the edge from the last to the first closes it) */
             var lk = (v1 - 1) * stride, lx = 2 * (d[lk + 2] - 0.5), ly = 2 * (d[lk + 3] - 0.5), m2 = Infinity;
             for (v = fill + 1; v < v1; v++) {
@@ -5110,9 +5230,13 @@
                 o[k] = qx;
                 o[k + 1] = qy;
                 o[k + 2] = qz;
-                o[k + 3] = 1 + inv;
+                o[k + 3] = sg * (1 + inv);
             }
-            o[fill * 4 + 3] = 1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1);
+            k = fill * 4;
+            o[k] = qx;
+            o[k + 1] = qy;
+            o[k + 2] = qz;
+            o[k + 3] = sg * (1 + (v1 > fill + 1 ? sum / (v1 - fill - 1) : 1));
             var st = lit ? cell._lm3d : null;
             if (st) {
                 var jr = Math.sqrt(m2) * tr;
@@ -5345,7 +5469,9 @@
             this._lmPixiFxView(P);
             var len = cellsArray.length, half = len > 1 ? 0.445 / (len - 1) : 0.01;
             var d = P.cellData, jv = this.glJellyVertexData, js = this.glJellyStride;
-            var sv = O.sv || (O.sv = new Float64Array(6)), vl = S.vl, vn = 0, pics = O.sh && !jelly;
+            /* (#252: a 3D frame gives viruses their ground footprint disc, _lmPixiShadowDisc, and the glow pass) */
+            var g3 = !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame;
+            var sv = O.sv || (O.sv = new Float64Array(6)), vl = S.vl, vn = 0, pics = O.sh && !jelly && !g3;
             for (var i = 0; i < len; i++) {
                 var c = cellsArray[i];
                 if (!c || !c._webglRendered || c.removed || c.isFood)
@@ -5415,7 +5541,7 @@
             }
             for (var w = 0; w < vn; w++)
                 vl[w] = null;
-            if (pics)
+            if (O.sh && !jelly)
                 this._lmPixiVirusShadowSweep(P, false);
             if (S.n) {
                 if (S.buf.data !== S.data)

@@ -488,20 +488,38 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   recycled object starts upright; no turn across a frame the cell was not drawn in, over 250 ms between
   frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
   (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
-  never turn it. Lighting (`lm3dShade`, in linear light, from the view normal so it never rolls): wrapped
-  Lambert (n.L + 0.3) / 1.3 from the upper left, hemispheric ambient 0.30 + 0.16 facing, Blinn-Phong
-  specular pow(n.H, 48) x 0.18, rim (1 - facing)^3 x 0.05; no outline is added. The skin is printed on the
+  never turn it. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
+  a uniform unit quaternion from an integer hash of the cell id alone, no random number, so Multibox copies
+  and replays agree), and the ball shows the roll after it (`_lm3dShow`, `px, py, pz`); a split piece takes
+  its parent's start and roll. Lighting (`lm3dShade`, in linear light, from the view normal so it never
+  rolls): wrapped Lambert (n.L + 0.3) / 1.3 from the upper left (-0.3815, -0.5220, -0.7629, shared with
+  the CPU light of the jelly bands, the Expanding Land relief and the arena border), hemispheric ambient
+  0.30 + 0.16 facing², Blinn-Phong specular pow(n.H, 32) x 0.12 partly in the material's colour, rim
+  (1 - facing)^3 x 0.05; no outline is added. The skin is printed on the
   ball (the far half mirrored, one seam at the material equator); an animated skin stays upright but lit.
   The nick is printed on the ball from the label atlas (`_lm3dNick`, one more draw after the label pass,
   depth tested against the bodies in front, in ordered frames too) where it fits at half its size or more,
   and fades out across the far side; mass, clan tags, badges, Multibox marks, timers and indicators stay
-  upright. A virus (orientation w 2) is lit as a dome under the same light, its body and Dying Light picture
-  fully and its stroke and spikes a third, with no turn; the jelly fill's normal is divided by each vertex's
-  distance from the centre (w - 1 = 1 / s, `_lm3dJellyPut`), so the light and the print follow the
+  upright; the nick is printed only where its whole box faces the viewer upright enough, never in an ordered
+  frame (it would be drawn after later translucent bodies): otherwise the upright label. A virus (orientation
+  w 2; a jelly virus's fill -w with its spike height, count and pixel radius) is a volumetric spiked ball
+  (`_lmGlsl3dVirus`, #252): an overhead ray against a sphere of radius 1 - h and cones rooted inside it on
+  staggered latitude rings over both hemispheres, the nearest hit's normal lit, a cavity between the tips;
+  the classic coverage, outline stroke (a third lit), glow, alpha and hazard extent stay, no depth is
+  written. Bounded: 10 rings and one cone per ring at most, pruned before trigonometry, detail only from 22
+  device pixels of radius (full at 40) and at most 28 cones round the equator. The jelly fill's normal is
+  divided by each vertex's distance from the centre (|w| - 1 = 1 / s, `_lm3dJellyPut`) and follows the fan's
+  centre-to-edge fraction, its light normal apart from the print's, so the light and the print follow the
   membrane's outline (a bulge or a dent is the ball's rim, Jelly and Liquid alike). Food (`_lmGlslFood(true)`,
-  linked with the other variants, its shader made once per food mesh and run pair: `_lm3dFoodProg`) is a small
-  lit ball while a pellet is over 2.5 device pixels in radius; smaller (far zoom) and Expanding Land pellets
-  stay flat. Ejected mass is drawn as the other balls (it rolls). A piece of a confirmed own split or pop whose
+  linked with the other variants, its shader made once per food mesh and run pair: `_lm3dFoodProg`) eases from
+  flat at 2.5 device pixels of radius into a small lit ball at 5; Expanding Land pellets take the same program
+  (a negative `u_px` keeps their own edge), its solid rim and debris three and four lit facets inside their
+  old strips. In a 3D frame a filled body or virus casts a compact ground footprint (`_lmPixiShadowDisc`: away
+  from the light by 0.21 / 0.29 of its radius, 0.87 of it, the theme's colour, blur and alpha; the GPU shadow
+  pass and the ordered runs alike) and the map border gets an exterior bevel (`_lmArena3dBorder`, the Battle
+  Royale danger edge `_lmArena3dDanger`), all outside the playable area. `lm3dState()` also reports an aborted
+  scene (`why` 'aborted', not counted) and whether the frame's food was lit (`food`). Ejected mass is a lit
+  ball without a turn. A piece of a confirmed own split or pop whose
   group has one parent (mergetimer.js `rollInherit`, main and Multibox units) takes the parent's turn
   (`_lm3dInherit`, only in its first 2 frames), then rolls on its own; several parents or a spectated split
   name none (the piece starts upright). Contour rings and the jelly bands (the skin border, virus stroke and

@@ -6703,8 +6703,9 @@ function accessoryChecks(check: (name: string, ok: boolean, info?: string) => vo
  * ordered frame stay classic without touching the setting; the nick is printed on the ball only
  * where it fits. */
 function legend3dChecks(check: (name: string, ok: boolean, info?: string) => void): void {
-    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean }
-    interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; _eatPulseTime?: number; _lm3d?: L3Roll }
+    interface L3Roll { id: number; f: number; b: number; qx: number; qy: number; qz: number; qw: number; s: boolean; jr: number; jf: number; np: boolean;
+        ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number }
+    interface L3Cell { id: number; x: number; y: number; size: number; isVirus?: boolean; isEjected?: boolean; _eatPulseTime?: number; _lm3d?: L3Roll }
     interface L3Shader { id?: string; glProgram?: { vertex: string; fragment: string }; resources: Record<string, unknown> }
     interface L3Buf { data: Float32Array; ups: number[]; update(n: number): void }
     interface L3S { cell: L3Shader; cellOn: boolean; links: unknown[] | null; fail: boolean; gen: number }
@@ -6715,7 +6716,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         renderer: { shader: { _getProgramData(p: object): void } };
         ordSegs?: { body: L3Run }[]; ordJSegs?: { fill: L3Run }[];
     }
-    interface L3State { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number }
+    interface L3State { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number; food: boolean }
     interface L3R {
         _jellyFrameId: number; _glSkinFrame: number; _lmGlGen: number; _lmPixi: L3P | null; camX: number; camY: number; scale: number;
         _lmGlslCell(s?: boolean): { vs: string; fs: string };
@@ -6728,7 +6729,8 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
         _lmGlslFood(s?: boolean): { vs: string; fs: string };
         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
-        _lmPxOrdOn?: boolean; _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
+        _lmGlsl3dVirus(): string; _lm3dShow(st: L3Roll): void; _lmPixiAbortCellScene(P: object): void;
+        _lmPxOrdOn?: boolean; _lm3dFoodF?: number; _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
     }
     const LM = { _lmMoveT: 1000, _lmCoordRev: 0, play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 1 };
     const ms: Record<string, unknown> = { graphics3d: false, cellContours: false, cellPhysicsMode: 'classic', jellyPhisycs: false, gifSkins: true };
@@ -6804,24 +6806,90 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const cnt = (src: string, s: string): number => src.split(s).length - 1;
     check('#222 3D GLSL: each variant names the orientation once, defines the sphere functions once and lights the composed colour (body skin and contour skin, fill, nick); no classic source names them; the bands keep theirs',
         cnt(C3.vs, 'in vec4 a_orient;') === 1 && cnt(C3.fs, 'vec3 lm3dShade(') === 1 && cnt(C3.fs, 'lm3dShade(') === 5 && cnt(C3.fs, 'vec3 lm3dToMaterial(') === 1 &&
-        cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 2 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
+        cnt(J3.fillVs, 'in vec4 a_orient;') === 1 && cnt(J3.fillFs, 'lm3dShade(') === 3 && cnt(T3.vs, 'in vec4 a_orient;') === 1 && cnt(T3.fs, 'lm3dShade(') === 2 &&
         cnt(F3.fs, 'lm3dShade(') === 2 && F0.vs === F3.vs &&
         [C0.vs, C0.fs, J0.fillVs, J0.fillFs, T0.vs, T0.fs, F0.fs].every((s) => s.indexOf('lm3d') < 0 && s.indexOf('a_orient') < 0) &&
         J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
-    /* stage 5: the virus lit as a dome (w 2: body and picture fully, stroke a third, no roll); the jelly fill's
-     * normal divided by its outline distance (v_shape); a pellet over 2.5 device pixels lit, a smaller one flat */
-    check('#222 stage 5 GLSL: viruses (w 2) light their body fully and their stroke a third; the jelly fill normal follows the membrane (w - 1 = 1 / s); food is lit above 2.5 device pixels',
-        /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
-        /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+    /* stage 5 / #252: the virus (w 2) a spiked ball (body and picture on the spikes' normals, a cavity between
+     * them, stroke a third, no roll); the jelly fill's normal divided by its outline distance (v_shape, |w|); a
+     * pellet eased from flat (2.5 device pixels) to lit (5) */
+    check('#252 stage 5 GLSL: viruses (w 2) light their body on the volumetric spike surface (the Virus spikes size and count, the pixel radius) and their stroke a third; the jelly fill normal follows the membrane (|w| - 1 = 1 / s); food eases into its light from 2.5 to 5 device pixels',
+        /if \(v_orient\.w > 1\.5\) \{\s*vec4 lm3dV = lm3dVirusSurface\(v_localWorld \/ max\(v_radius, 0\.0001\),\s*u_virusSpikesEnabled > 0\.5 \? max\(u_virusSpikesSize, 0\.0\) \/ max\(v_radius, 0\.0001\) : 0\.0,\s*floor\(max\(v_radius - 2\.0, 0\.0\) \* max\(u_virusSpikesRatio, 0\.001\)\), v_radius \* lm3dPxW\);\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dV\.xyz\) \* mix\(0\.7, 1\.0, lm3dV\.w\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+        /v_shape = abs\(a_orient\.w\);/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
         /float lm3dRadiusPx = abs\(v_rpx\);/.test(F3.fs) && /if \(lm3dRadiusPx > 2\.5\)/.test(F3.fs) &&
         /smoothstep\(2\.5, 5\.0, lm3dRadiusPx\)/.test(F3.fs) && /lm3dRgb = mix\(v_color\.rgb, lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\), detail\)/.test(F3.fs));
     /* #252 (Agent 7): the jelly fan's centre-to-edge fraction, its texture and lighting normals apart; the bands unchanged */
     check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged',
-        /v_membraneRho = a_orient.w > 0.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
-        J3.fillFs.includes('lm3dToMaterial(v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
+        /v_membraneRho = abs\(a_orient\.w\) > 0\.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
+        J3.fillFs.includes('lm3dToMaterial(lm3dVir ? vec3(0.0) : v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
         !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
-    /* the roll */    const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+    /* #252 (Agent 2, Agent 5): the volumetric virus in both sphere variants only (bounded: 10 rings, detail from
+     * 22 to 40 device pixels, at most 28 cones round the equator); the shared light (exponent 32, 0.12, curved
+     * ambient, a partly material-coloured highlight) in every 3D program; no classic source names either */
+    const vS = R._lmGlsl3dVirus();
+    check('#252 3D-02 GLSL: the spiked virus surface is defined once in the body and jelly fill variants (a jelly virus by its negative w), bounded (10 rings, 22..40 px detail, 28 cones), its coverage, outline and alpha left to the classic code; the shared light is the restrained material-aware one',
+        cnt(C3.fs, 'vec4 lm3dVirusSurface(') === 1 && cnt(J3.fillFs, 'vec4 lm3dVirusSurface(') === 1 && cnt(T3.fs, 'lm3dVirus') === 0 && cnt(F3.fs, 'lm3dVirus') === 0 &&
+        /for \(int i = 0; i < 10; \+\+i\)/.test(vS) && vS.includes('smoothstep(22.0, 40.0, px)') && vS.includes('min(28.0,') && !/gl_FragDepth|discard/.test(vS) &&
+        J3.fillFs.includes('bool lm3dVir = v_orient.w < -0.5;') && /if \(lm3dVir\) \{[\s\S]*?lm3dVirusSurface\(/.test(J3.fillFs) &&
+        C3.fs.includes('float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);') &&
+        [C0.fs, J0.fillFs].every((s) => s.indexOf('lm3dVirus') < 0) &&
+        [C3.fs, J3.fillFs, T3.fs, F3.fs].every((s) => s.includes('pow(max(dot(n, H), 0.0), 32.0) * 0.12') && s.includes('float ambient = 0.30 + 0.16 * facing * facing;') &&
+            s.includes('spec * (0.25 + 0.75 * lin)') && s.includes('const vec3 L = vec3(-0.3815, -0.5220, -0.7629);')));
+    /* #252 (Agent 5, ported onto the shared _lmPixiShadowDisc of #233 e0e8ade99): execute the real ordered
+     * shadow writer without a GPU. The same packed stream and overlap bounds in both modes; only filled
+     * 3D footprints change, and the GPU shadow pass reads the same disc */
+    {
+        const shadowAdd = (dr as unknown as { _lmPixiOrdAdd(c: object): void })._lmPixiOrdAdd;
+        const disc = (dr as unknown as { _lmPixiShadowDisc: unknown })._lmPixiShadowDisc, sWrite = (dr as unknown as { _lmPixiShadowWrite: unknown })._lmPixiShadowWrite;
+        const oldDs = sb['defaultSettings'];
+        const oldCells = ms['transparentCells'], oldViruses = ms['transparentViruses'];
+        sb['defaultSettings'] = { virusStrokeSize: 8, cellsAlpha: 0.6, virusAlpha: 0.5 };
+        ms['transparentCells'] = ms['transparentViruses'] = true;
+        const shadow = (on: number, vir = false, ring = false, visible = true, food = false) => {
+            const d = new Float32Array(10); d.set([100, 200, 80]); d[7] = vir ? -2 : -1;
+            const o = { jelly: false, ring, sh: visible, shOx: 4, shOy: -2, px: 2, shBlur: 12,
+                shC: [0.2, 0.3, 0.4, 0.5], shD: new Float32Array(13), shN: 0, to: 0,
+                tb: new Float64Array(4), bb: new Float64Array(4), tn: 0, bn: 0, tu: [], bu: [] };
+            const hits: number[][] = [];
+            let pictures = 0;
+            const receiver = { _lmPixi: { cellData: d }, _lmPxO: o, _lmCellU: { virusExtraRadius: 10, contour: [0, 0] },
+                _lm3dOnF: on, _glSkinFrame: 3, _lmPixiShadowDisc: disc, _lmPixiShadowWrite: sWrite,
+                _lmPxBoxHit: (_b: object, _n: number, _u: object, ...rect: number[]) => { hits.push(rect); return false; },
+                _lmPxBoxPut: (b: object) => b, _lmPixiVirusGlowShift: () => { },
+                _lmPixiVirusShadowPic: () => { pictures++; return null; },
+                _lmPixiOrdFlush: () => { throw new Error('unexpected flush'); } };
+            shadowAdd.call(receiver, { _lmGpuI: 0, isVirus: vir, isFood: food });
+            return { o, hits, pictures };
+        };
+        try {
+            const classic = shadow(0), lit = shadow(3), stale = shadow(2), ring = shadow(3, false, true);
+            const virus0 = shadow(0, true), virus3 = shadow(3, true), hidden = shadow(3, false, false, false);
+            const food = shadow(3, false, false, true, true);
+            const near = (x: number, y: number) => Math.abs(x - y) < 0.0001;
+            const d = lit.o.shD, bounds = lit.hits[1]!;
+            const extent = 80 * 0.87 + 1.5 * 12 / 2 + 2 / 2;
+            check('#252 ordered 3D contact shadow: shared light, current frame only, same theme alpha/blur, displaced overlap bounds, no extra instance; a 3D virus casts the footprint, not the flat picture',
+                classic.o.shN === 1 && lit.o.shN === 1 && near(d[0]!, 102 + 80 * 0.209825) && near(d[1]!, 199 + 80 * 0.2871) &&
+                near(d[2]!, 80 * 0.87) && near(d[6]!, 0.3) && d[7] === -13 &&
+                near(bounds[0]!, 102 + 80 * 0.209825 - extent) && near(bounds[3]!, 199 + 80 * 0.2871 + extent) &&
+                classic.o.shD.join() === stale.o.shD.join() && near(classic.o.shD[0]!, 102) && near(classic.o.shD[2]!, 80) &&
+                near(ring.o.shD[2]!, 90) && near(ring.o.shD[8]!, 70) && hidden.o.shN === 0 && food.o.shN === 0 &&
+                virus0.pictures === 1 && virus3.pictures === 0 && virus3.o.shN === 1 && near(virus3.o.shD[6]!, 0.15),
+                JSON.stringify({ classic: Array.from(classic.o.shD), lit: Array.from(d), bounds, virus: Array.from(virus3.o.shD) }));
+        } finally {
+            sb['defaultSettings'] = oldDs;
+            if (oldCells === undefined) delete ms['transparentCells']; else ms['transparentCells'] = oldCells;
+            if (oldViruses === undefined) delete ms['transparentViruses']; else ms['transparentViruses'] = oldViruses;
+        }
+        const cellsSrc = srcs['render-pixi-cells.js']!;
+        check('#252 GPU shadow pass: a 3D frame draws virus footprints by the shared disc (no flat pictures; the glow pass draws the glow), the picture cache is still swept',
+            /pics = O\.sh && !jelly && !g3;/.test(cellsSrc) && /if \(O\.sh && !jelly\)\s*this\._lmPixiVirusShadowSweep\(P, false\);/.test(cellsSrc));
+    }
+    /* the roll */
+    const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
     const mk = (id: number, size: number): L3Cell => ({ id: id, x: 0, y: 0, size: size });
+    /* (#252: a life starts at its own seeded turn; the label and orientation checks below start from upright) */
+    const upright = (c: L3Cell): void => { const s = c._lm3d!; s.ax = s.ay = s.az = 0; s.aw = 1; R._lm3dShow(s); };
     const ang = (c: L3Cell): number => 2 * Math.acos(Math.min(1, Math.abs(c._lm3d!.qw)));
     const q = (c: L3Cell): string => [c._lm3d!.qx, c._lm3d!.qy, c._lm3d!.qz, c._lm3d!.qw].join();
     const move = (c: L3Cell, n: number, dx: number, dy: number): void => { for (let i = 0; i < n; i++) { frame(); c.x += dx; c.y += dy; R._lm3dRoll(c); } };
@@ -6960,12 +7028,59 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         if (s.qw < 0) neg++;
     }
     check('#222 roll: the quaternion stays normalised with w >= 0 over 5000 random steps', worst < 1e-12 && neg === 0, worst + ' ' + neg);
+    /* #252 3D-01: each life starts at its own turn, from its id alone (no random number: the same id the same
+     * turn, Multibox copies and replays agree); 4000 ids spread over the sphere (the turned front axis has a
+     * mean near 0, about 5% of lives face within 25 degrees of the viewer); the ball shows its roll applied
+     * after that turn; a split piece shows exactly its parent's turn; a recycled object takes its new id's turn */
+    {
+        const rot = (x: number, y: number, z: number, w: number, v: number[]): number[] => {
+            const t = [y * v[2]! - z * v[1]! + w * v[0]!, z * v[0]! - x * v[2]! + w * v[1]!, x * v[1]! - y * v[0]! + w * v[2]!];
+            return [v[0]! + 2 * (y * t[2]! - z * t[1]!), v[1]! + 2 * (z * t[0]! - x * t[2]!), v[2]! + 2 * (x * t[1]! - y * t[0]!)];
+        };
+        const shownW = (s: L3Roll): number => Math.sqrt(Math.max(0, 1 - s.px * s.px - s.py * s.py - s.pz * s.pz));
+        const a1 = mk(5001, 100), a2 = mk(5001, 100), b1 = mk(5002, 100);
+        R._lm3dRoll(a1); R._lm3dRoll(a2); R._lm3dRoll(b1);
+        const sh = (c: L3Cell): string => [c._lm3d!.px, c._lm3d!.py, c._lm3d!.pz].join();
+        const same = sh(a1) === sh(a2) && sh(a1) !== sh(b1) && q(a1) === '0,0,0,1';
+        let mx = 0, my = 0, mz = 0, front = 0, unit = true;
+        for (let i = 0; i < 4000; i++) {
+            const c = mk(100000 + i * 7919, 50);
+            R._lm3dRoll(c);
+            const s = c._lm3d!;
+            if (Math.abs(s.ax * s.ax + s.ay * s.ay + s.az * s.az + s.aw * s.aw - 1) > 1e-9 || s.aw < 0) unit = false;
+            const v = rot(s.ax, s.ay, s.az, s.aw, [0, 0, -1]);
+            mx += v[0]!; my += v[1]!; mz += v[2]!;
+            if (v[2]! < -0.9) front++;
+        }
+        const spread = Math.abs(mx / 4000) < 0.05 && Math.abs(my / 4000) < 0.05 && Math.abs(mz / 4000) < 0.05 && front > 120 && front < 300;
+        /* the shown turn: the roll after the start (v turned by a, then by q) */
+        move(b1, 4, 10, 5);
+        const s1 = b1._lm3d!, vv = [0.3, -0.5, 0.81];
+        const want = rot(s1.qx, s1.qy, s1.qz, s1.qw, rot(s1.ax, s1.ay, s1.az, s1.aw, vv)), got = rot(s1.px, s1.py, s1.pz, shownW(s1), vv);
+        const composed = want.every((x, i) => Math.abs(x - got[i]!) < 1e-9);
+        ms['graphics3d'] = true;
+        const kid2 = mk(5003, 50);
+        R._lm3dInherit(kid2, b1);
+        const kidSame = sh(kid2) === sh(b1);
+        ms['graphics3d'] = false;
+        const rc = mk(5004, 80);
+        R._lm3dRoll(rc);
+        frame(); rc.id = 5002; R._lm3dRoll(rc);
+        const fresh = mk(5002, 80);
+        R._lm3dRoll(fresh);
+        const reseed = sh(rc) === sh(fresh) && q(rc) === '0,0,0,1';
+        check('#252 3D-01 orientation: a life starts at a stable turn of its own id (same id alike, neighbours unrelated, no random draw), spread over the sphere, the roll shown after it, a split piece showing its parent\'s turn, a recycled object its new id\'s',
+            same && unit && spread && composed && kidSame && reseed, JSON.stringify({ same, unit, m: [mx / 4000, my / 4000, mz / 4000], front, composed, kidSame, reseed }));
+        const seedSrc = String((R as unknown as Record<string, unknown>)['_lm3dSeed']);
+        check('#252 3D-01 orientation: the seed draws no random number and reads no frame count, camera or clock', !/Math\.random|_jellyFrameId|_glSkinFrame|camX|Date\.now|performance/.test(seedSrc));
+    }
     /* the instance and vertex orientations */
     const o = new Float32Array(16), cv = mk(12, 100);
     cv.isVirus = true;
     R._lm3dPut4(o, 0, cv, false, false);
     const c12 = mk(13, 100);
     R._lm3dRoll(c12);
+    upright(c12);
     move(c12, 1, 10, 0);
     R._lm3dPut4(o, 4, c12, true, true);
     R._lm3dPut4(o, 8, c12, true, false);
@@ -7057,6 +7172,24 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const back = P.cells.shader === c0;
     check('#222 on (L3D-R05): an ordered frame draws its bodies 3D as a normal frame does (the body mesh, every ordered body run, the runs\' arena with the orientations, added once); the next scene starts classic',
         ord && ordBack && drawn && back, JSON.stringify({ ord, ordBack, drawn, back, ups, added: arena.geom.added }));
+    /* #252 L3D-I01: a scene given up after its 3D bodies were set up (a later failure of the scene or its
+     * presentation: _lmPixiAbortCellScene) is not a frame drawn 3D; L3D-I02: the food pass is told apart */
+    {
+        frame(); dr._glSkinFrame++;
+        R._lm3dPrep(P, false);
+        R._lm3dFrame(P, false, false, 3);
+        const s1 = R.lm3dState();
+        R._lmPixiAbortCellScene(P);
+        const s2 = R.lm3dState();
+        R._lm3dPut(P);
+        (R as unknown as { _lm3dFoodF?: number })._lm3dFoodF = dr._jellyFrameId;
+        const food1 = R.lm3dState().food;
+        frame();
+        const food2 = R.lm3dState().food;
+        check('#252 L3D-I01/I02: an aborted 3D scene is not counted as drawn (on false, why aborted, the frame moved from 3D to classic, the setting kept); food lit this frame is reported apart from the bodies',
+            s1.on && !s2.on && s2.why === 'aborted' && s2.frames === s1.frames - 1 && s2.classic === s1.classic + 1 && ms['graphics3d'] === true && food1 && !food2,
+            JSON.stringify({ s1, s2, food1, food2 }));
+    }
     /* the ordered runs' draw points the orientation stream at the run's first instance, for a program that reads it */
     const isb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
     isb['window'] = isb;
@@ -7191,6 +7324,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const ent = (w: number, h: number, slot: boolean): object => ({ w: w, h: h, slot: slot ? { x: 3, y: 4, page: 0, freed: false } : null, atlas: atlas, premul: false });
     const nc = mk(14, 100);
     R._lm3dRoll(nc);
+    upright(nc);
     move(nc, 1, 10, 0);
     R._lm3dNickN = 0;
     const n1 = R._lm3dNick(ent(100, 20, true), nc, 2, 30, 0.4);
@@ -7217,6 +7351,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const diamond = (k: number): number[][] => [[k, 0], [0, k], [-k, 0], [0, -k]];
     const nj = mk(15, 100);
     R._lm3dRoll(nj);
+    upright(nj);
     move(nj, 1, 10, 0);
     jelly(nj, diamond(1), 100);
     R._lm3dNickN = 0;
@@ -7230,6 +7365,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     const j3 = R._lm3dNick(ent(100, 20, true), nj, 2, 30, 0.4), dj3 = R._lm3dNickData!.slice(15, 30);
     const pc = mk(16, 100);
     R._lm3dRoll(pc);
+    upright(pc);
     move(pc, 1, 10, 0);
     pc._eatPulseTime = Date.now();
     const pp1 = R._lm3dNick(ent(100, 20, true), pc, 2, 30, 0.4), dp = R._lm3dNickData!.slice(30, 45);
@@ -7237,6 +7373,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     /* hysteresis: a 216-wide nick fits at k 0.53 on a radius 100 ball */
     const hc = mk(17, 100);
     R._lm3dRoll(hc);
+    upright(hc);
     move(hc, 1, 10, 0);
     const h1 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4), h2 = R._lm3dNick(ent(100, 20, true), hc, 2, 30, 0.4), h3 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4);
     const h4 = R._lm3dNick(ent(400, 20, true), hc, 2, 30, 0.4), h5 = R._lm3dNick(ent(216, 20, true), hc, 2, 30, 0.4);
@@ -7250,18 +7387,42 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
         const rd = mk(252, 100);
         R._lm3dRoll(rd);
         const st = rd._lm3d!;
-        const setQ = (x: number, y: number, z: number, w: number): void => { st.qx = x; st.qy = y; st.qz = z; st.qw = w; st.s = false; st.np = false; };
+        const setQ = (x: number, y: number, z: number): void => { st.px = x; st.py = y; st.pz = z; st.s = false; st.np = false; };
         const testNick = (): boolean => R._lm3dNick(ent(100, 20, true), rd, 2, 30, 0.4);
         R._lm3dNickN = 0;
-        setQ(0, 0, 0, 1); const readable = testNick();
-        setQ(0, 1, 0, 0); const back = testNick();
-        setQ(0, 0, 1, 0); const upsideDown = testNick();
-        setQ(0, Math.SQRT1_2, 0, Math.SQRT1_2); const edge = testNick();
-        setQ(0, 0, 0, 1); R._lmPxOrdOn = true; const ordered = testNick(); R._lmPxOrdOn = false;
+        setQ(0, 0, 0); const readable = testNick();
+        setQ(0, 1, 0); const back = testNick();
+        setQ(0, 0, 1); const upsideDown = testNick();
+        setQ(0, Math.SQRT1_2, 0); const edge = testNick();
+        setQ(0, 0, 0); R._lmPxOrdOn = true; const ordered = testNick(); R._lmPxOrdOn = false;
         const displaced = R._lm3dNick(ent(100, 20, true), rd, 200, 30, 0.4);
         check('#252 readable nickname admission: facing upright fits; back, upside down, grazing angle, ordered transparency and extreme offset keep the upright label',
             readable && !back && !upsideDown && !edge && !ordered && !displaced && R._lm3dNickN === 1,
             JSON.stringify({ readable, back, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN }));
+    }
+    /* #252 3D-02: a jelly virus's fill carries -w and its spike height, count and pixel radius; no state */
+    {
+        const oldDs = sb['defaultSettings'], oldSp = ms['virusSpikes'];
+        sb['defaultSettings'] = { textAlpha: 1, virusSpikesSize: 6, virusSpikesRatio: 0.46 };
+        ms['virusSpikes'] = true;
+        const vj = mk(7001, 100);
+        vj.isVirus = true;
+        const vo = new Float32Array(16), vd = new Float32Array(44);
+        vd[2] = vd[3] = 0.5; vd[13] = 1; vd[14] = 0.5; vd[24] = 0.5; vd[25] = 1; vd[35] = 0; vd[36] = 0.5;
+        R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
+        const pxR = 100 * (dr.scale || 1);
+        const okV = [0, 1, 2, 3].every((v) => vo[v * 4 + 3]! < -1.5 && Math.abs(vo[v * 4]! - 0.06) < 1e-6 && vo[v * 4 + 1] === 45 && Math.abs(vo[v * 4 + 2]! - pxR) < 1e-3);
+        ms['virusSpikes'] = false;
+        R._lm3dJellyPut(vo, 0, 0, 4, vj, false, false, vd, 11, 100);
+        const offV = vo[0] === 0 && vo[3]! < -1.5;
+        sb['defaultSettings'] = oldDs;
+        if (oldSp === undefined) delete ms['virusSpikes']; else ms['virusSpikes'] = oldSp;
+        check('#252 3D-02 jelly virus: its fill vertices carry -(1 + 1 / s) with the spike height in radii, the outline\'s spike count and the radius in device pixels; spikes off: height 0; no roll state',
+            okV && offV && vj._lm3d === undefined, Array.from(vo).join());
+        const ej = mk(7002, 20), eo = new Float32Array(4);
+        ej.isEjected = true;
+        R._lm3dPut4(eo, 0, ej, true, false);
+        check('#252 3D-03 ejected mass: a lit ball with no turn and no roll state (no art to roll)', eo.join() === '0,0,0,1' && ej._lm3d === undefined, eo.join());
     }
     ms['graphics3d'] = false;
 }

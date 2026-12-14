@@ -1077,7 +1077,9 @@ interface LmPixiSphere3d extends LmPixiSphere {
 /* #222: what the 3D Graphics setting asks (want) and what was drawn: on in the last drawn frame, why
  * not ('off', 'backend', 'preparing', 'shader'), frames drawn 3D, left classic and drawn 3D in the
  * ordered mode (their nicks upright), variant makes and links started (once per context generation) */
-interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number }
+interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: number; classic: number; ordered: number; attempts: number;
+    /* #252 L3D-I02: this frame's food drawn with the lit food program (its own pass, before the cell scene) */
+    food: boolean }
 /* #222: one ball's roll (_lm3dRoll): the cell id, the frame it was stepped in and the one its life
  * began in (b: a split piece inherits only in its first frames, _lm3dInherit), its time, drawn place
  * and radius, the coordinate revision (Rotate Map), the orientation quaternion (w >= 0) and whether
@@ -1085,6 +1087,8 @@ interface LmLegend3dState { want: boolean; on: boolean; why: string; frames: num
 interface LmRoll3d {
     id: CellId | number; f: number; b: number; t: number; x: number; y: number; r: number; rev: number; vnr: number; ep: number;
     qx: number; qy: number; qz: number; qw: number; s: boolean;
+    /* #252 3D-01: q is the roll since the life began; a the life's starting turn (_lm3dSeed); p the shown turn (q * a, w >= 0 rebuilt: _lm3dShow) */
+    ax: number; ay: number; az: number; aw: number; px: number; py: number; pz: number;
     /* L3D-R07: the radius of the disc inside the jelly outline (_lm3dJellyPut) and the frame it was
      * measured in (-1: never), and whether the nick was printed on the ball last time (np) */
     jr: number; jf: number; np: boolean;
@@ -2068,6 +2072,11 @@ interface DrawRender {
     _lm3dPrep(P: LmPixiCellState, jelly: boolean): boolean;
     _lm3dFrame(P: LmPixiCellState, jelly: boolean, ord: boolean, n: number): void;
     _lm3dRoll(cell: LmCell): LmRoll3d;
+    /* #252: a life's starting turn from its id, and the shown turn (roll after start) */
+    _lm3dSeed(st: LmRoll3d, id: CellId | number): void;
+    _lm3dShow(st: LmRoll3d): void;
+    /* #252 L3D-I01: the frame's 3D bodies given up with its scene */
+    _lm3dAbort(): void;
     _lm3dInherit(piece: LmCell, parent: LmCell): void;
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
@@ -2084,6 +2093,8 @@ interface DrawRender {
     _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number; ordered: number; made: number };
     /* the frame (_jellyFrameId) last drawn 3D, and the one _lm3dWhy was decided in */
     _lm3dDrawnF?: number; _lm3dWhyF?: number; _lm3dNoted?: boolean;
+    /* #252: whether the frame drawn 3D was ordered (L3D-I01), the frame whose food was lit (L3D-I02), the seed scratch */
+    _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dU?: number[];
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
     _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
@@ -2441,6 +2452,8 @@ interface DrawRender {
     _lmGlslCell(sphere?: boolean): LmGlslPair;
     /* #222: the GLSL functions of the sphere variants */
     _lmGlsl3d(): string;
+    /* #252 3D-02: the volumetric virus surface of the body and jelly fill sphere variants */
+    _lmGlsl3dVirus(): string;
     /* the skin layer of a node (sourceNode: the node, or its URL with keyNode the node), -1: not
      * (yet) uploaded; own: a skin of one of our players (uploaded first) */
     uploadSkinTexture(sourceNode: LmSkinNode | string, keyNode?: LmSkinNode | null, own?: boolean): number;

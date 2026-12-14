@@ -574,11 +574,13 @@
          * orientation (x, y, z; w >= 0 rebuilt) that turns the material into the view.
          * The material: lit in linear light (the colour squared, the square root back), one fixed
          * directional light from the upper left in front (L), a wrapped Lambert diffuse (a soft
-         * terminator, no hard shadow line), a hemispheric ambient darker towards the ground contact,
-         * a small Blinn-Phong highlight (exponent 48, 0.18 of the light) and a faint Fresnel rim
-         * (0.05). Measured on the facing centre the body keeps 98% of its colour, so theme colours
-         * stay what they are; the side away from the light keeps 55% of it. The light does not
-         * turn with the material (it is applied to the view normal). */
+         * terminator, no hard shadow line), a hemispheric ambient darker towards the ground contact
+         * (curved: more depth between the facing centre and the silhouette), a restrained
+         * material-aware Blinn-Phong highlight (exponent 32, 0.12 of the light, partly in the
+         * material's colour so dark art stays dark) and a faint Fresnel rim (0.05). #252: the light
+         * direction is shared with the CPU light of the jelly bands, the Expanding Land relief
+         * (_writeLegendWorldMapSegment) and the arena border (_lmArena3dBorder). The light does not
+         * turn with the material (it is applied to the view normal); alpha belongs to the caller. */
         _lmGlsl3d() {
             return `
                 vec3 lm3dNormal(vec2 u) {
@@ -602,10 +604,107 @@
                     float nl = dot(n, L);
                     float diffuse = clamp((nl + 0.3) / 1.3, 0.0, 1.0);
                     float facing = clamp(-n.z, 0.0, 1.0);
-                    float ambient = 0.30 + 0.16 * facing;
-                    float spec = pow(max(dot(n, H), 0.0), 48.0) * 0.18 * clamp(nl * 4.0, 0.0, 1.0);
+                    float ambient = 0.30 + 0.16 * facing * facing;
+                    float spec = pow(max(dot(n, H), 0.0), 32.0) * 0.12 * clamp(nl * 4.0, 0.0, 1.0);
                     float rim = (1.0 - facing) * (1.0 - facing) * (1.0 - facing) * 0.05;
-                    return sqrt(clamp(lin * (ambient + 0.62 * diffuse) + vec3(spec + rim), 0.0, 1.0));
+                    return sqrt(clamp(lin * (ambient + 0.62 * diffuse) + spec * (0.25 + 0.75 * lin) + vec3(rim), 0.0, 1.0));
+                }
+`;
+        },
+        /* #252 3D-02: the volumetric virus of the sphere variants (_lmGlslCell(true) and the jelly fill
+         * of _lmGlslJelly(true)), after _lmGlsl3d. p: the fragment on the virus disc in drawn radii
+         * (|p| 1 the classic body radius); h: the spike height in radii (the Virus spikes size over
+         * the radius, 0: spikes off); count: the classic spike count (the outline's); px: the radius
+         * in device pixels. An overhead orthographic ray against a sphere of radius 1 - h and finite
+         * cones rooted inside it with their tips on radius 1, on staggered latitude rings over both
+         * hemispheres (back cones lose to the body by depth): the nearest hit's surface normal. Only
+         * the normal is returned (xyz) with whether a surface was hit (w; 0 between spike tips, where
+         * the body is shaded as a deep cavity): the body's coverage, outline, stroke, glow, alpha and
+         * hazard extent stay the classic ones, no depth is written and nothing is allocated. Bounded:
+         * at most 10 rings and one cone per ring (its nearest azimuth); pruned by projected annuli
+         * before any trigonometry; quality caps: no detail under 22 device pixels of radius (full at
+         * 40) or under 0.8 pixel spikes, at most 28 cones round the equator, fewer with fewer pixels.
+         * Its exact all-cones reference: developers/audit/legend-3d (Agent 2, 72,000 rays, 0 misses) */
+        _lmGlsl3dVirus() {
+            return `
+                void lm3dVirusConeRoot(vec3 o, vec3 axis, float root, float c, float t, inout float nearest, inout vec3 n) {
+                    if (t <= 0.0 || t >= nearest) return;
+                    vec3 v = o + vec3(0.0, 0.0, t);
+                    float a = dot(v, axis);
+                    if (a > 0.0 || a < root - 1.0) return;
+                    vec3 normal = v - c * a * axis;
+                    float nn = dot(normal, normal);
+                    nearest = t;
+                    n = nn > 0.00000001 ? normal * inversesqrt(nn) : axis;
+                }
+                void lm3dVirusCone(vec2 p, vec3 axis, float root, float width, inout float nearest, inout vec3 n) {
+                    vec2 d = axis.xy * (1.0 - root);
+                    vec2 q = p - axis.xy * root;
+                    float dd = dot(d, d);
+                    vec2 delta = q - d * clamp(dot(q, d) / max(dd, 0.000001), 0.0, 1.0);
+                    if (dot(delta, delta) > width * width) return;
+                    vec3 o = vec3(p, -2.0) - axis;
+                    float k = width / (1.0 - root);
+                    float c = 1.0 + k * k;
+                    float a = dot(o, axis);
+                    float A = 1.0 - c * axis.z * axis.z;
+                    float B = o.z - c * a * axis.z;
+                    float C = dot(o, o) - c * a * a;
+                    if (abs(A) < 0.00001) {
+                        if (abs(B) > 0.00001) lm3dVirusConeRoot(o, axis, root, c, -C / (2.0 * B), nearest, n);
+                        return;
+                    }
+                    float disc = B * B - A * C;
+                    if (disc < 0.0) return;
+                    float s = sqrt(disc);
+                    float t0 = (-B - s) / A;
+                    float t1 = (-B + s) / A;
+                    lm3dVirusConeRoot(o, axis, root, c, min(t0, t1), nearest, n);
+                    lm3dVirusConeRoot(o, axis, root, c, max(t0, t1), nearest, n);
+                }
+                vec4 lm3dVirusSurface(vec2 p, float height, float count, float px) {
+                    const float PI = 3.141592653589793;
+                    vec3 baseNormal = lm3dNormal(p);
+                    float detail = smoothstep(22.0, 40.0, px) * smoothstep(0.8, 2.0, height * px);
+                    if (detail <= 0.001 || height <= 0.0) return vec4(baseNormal, 1.0);
+                    float h = clamp(height, 0.012, 0.22);
+                    float baseR = 1.0 - h;
+                    float radial = length(p);
+                    float nearest = 10.0;
+                    vec3 n = baseNormal;
+                    float baseDisc = baseR * baseR - dot(p, p);
+                    if (baseDisc >= 0.0) {
+                        nearest = 2.0 - sqrt(baseDisc);
+                        n = vec3(p, nearest - 2.0) / baseR;
+                    }
+                    float eq = clamp(floor(count + 0.5), 4.0, min(28.0, max(4.0, floor(px * 0.70))));
+                    int rings = int(clamp(floor(eq * 0.5 + 0.5), 3.0, 10.0));
+                    float phi = radial > 0.00001 ? atan(p.y, p.x) : 0.0;
+                    float stepTheta = PI / float(rings);
+                    float maxWidth = min(h * 0.85, baseR * stepTheta * 0.44);
+                    float minRoot = max(0.1, sqrt(max(baseR * baseR - maxWidth * maxWidth, 0.0)) - 0.004);
+                    float minAngle = asin(clamp(radial - maxWidth, 0.0, 1.0));
+                    float maxAngle = asin(clamp((radial + maxWidth) / minRoot, 0.0, 1.0));
+                    for (int i = 0; i < 10; ++i) {
+                        if (i >= rings) break;
+                        float theta = (float(i) + 0.5) * stepTheta;
+                        float mirror = min(theta, PI - theta);
+                        if (mirror < minAngle || mirror > maxAngle) continue;
+                        float st = sin(theta), ct = cos(theta);
+                        float nc = max(3.0, floor(eq * st + 0.5));
+                        float sector = 2.0 * PI / nc;
+                        float width = min(min(maxWidth, baseR * sector * st * 0.44), baseR * st * sin(sector * 0.5) * 0.94);
+                        float root = max(0.1, sqrt(max(baseR * baseR - width * width, 0.0)) - 0.004);
+                        if (radial < max(0.0, root * st - width) || radial > st + width) continue;
+                        if (baseDisc >= 0.0 && root * ct > width) continue;
+                        float stagger = mod(float(i), 2.0) * 0.5;
+                        float angle = (floor(phi / sector - stagger + 0.5) + stagger) * sector;
+                        lm3dVirusCone(p, vec3(st * cos(angle), st * sin(angle), ct), root, width, nearest, n);
+                    }
+                    float covered = nearest < 9.0 ? 1.0 : 0.0;
+                    vec3 blended = mix(baseNormal, n, detail * covered);
+                    float bl = dot(blended, blended);
+                    return vec4(bl > 0.000001 ? blended * inversesqrt(bl) : baseNormal, mix(1.0, covered, detail));
                 }
 `;
         },
@@ -614,8 +713,9 @@
          * orientation per instance (a_orient: x, y, z of the turn, w 1 for a lit ball), the skin
          * sampled from the turned ball (a print on both sides: the back shows the picture mirrored,
          * one continuous seam at the material's equator, so no part of the ball is left blank) and
-         * the composed body lit (_lmGlsl3d). Viruses keep their classic look. Without it the source
-         * is the classic one, unchanged (the inserts below are empty). */
+         * the composed body lit (_lmGlsl3d). A virus (w 2) is a volumetric spiked ball inside its
+         * classic outline (_lmGlsl3dVirus, #252). Without it the source is the classic one, unchanged
+         * (the inserts below are empty). */
         _lmGlslCell(sphere?: boolean) {
             var S = sphere === true, add = function (s: string): string { return S ? s : ''; };
             var gx = S ? 'lm3dGx' : 'skinGx', gy = S ? 'lm3dGy' : 'skinGy';
@@ -956,7 +1056,7 @@
                             0.000001
                         );
                 }
-${add(this._lmGlsl3d())}
+${add(this._lmGlsl3d() + this._lmGlsl3dVirus())}
                 void main() {
                     /*
                      * The skin's texture coordinate gradients (uv = local / radius
@@ -993,7 +1093,9 @@ ${add(this._lmGlsl3d())}
                     vec3 lm3dN = lm3dNormal(v_localWorld / max(v_radius, 0.0001));
                     vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
                     vec2 lm3dGx = dFdx(lm3dUv);
-                    vec2 lm3dGy = dFdy(lm3dUv);`)}
+                    vec2 lm3dGy = dFdy(lm3dUv);
+                    /* #252: device pixels per world unit (a virus's detail level) */
+                    float lm3dPxW = 1.0 / max(fwidth(v_localWorld.x), 0.000001);`)}
 
                     /*
                      * ========================================================
@@ -1256,11 +1358,15 @@ ${add(this._lmGlsl3d())}
                                 );
                         }
 
-${add(`                        /* #222: a virus (w 2) is lit as a dome under the same light: its body and
-                         * Dying Light picture fully, its stroke and spikes a third (the spikes, their
-                         * colour and the glow stay what they are; no roll) */
+${add(`                        /* #222 / #252: a virus (w 2) is a spiked ball under the same light: its body
+                         * and Dying Light picture on the spikes' and body's normals (_lmGlsl3dVirus;
+                         * between the spike tips a deep cavity), its stroke a third (the outline, its
+                         * colour, the glow, coverage and alpha stay what they are; no roll) */
                         if (v_orient.w > 1.5) {
-                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dN) * outAlpha;
+                            vec4 lm3dV = lm3dVirusSurface(v_localWorld / max(v_radius, 0.0001),
+                                u_virusSpikesEnabled > 0.5 ? max(u_virusSpikesSize, 0.0) / max(v_radius, 0.0001) : 0.0,
+                                floor(max(v_radius - 2.0, 0.0) * max(u_virusSpikesRatio, 0.001)), v_radius * lm3dPxW);
+                            premultiplied = lm3dShade(premultiplied / max(outAlpha, 0.00001), lm3dV.xyz) * mix(0.7, 1.0, lm3dV.w) * outAlpha;
                             strokeRgb = mix(strokeRgb, lm3dShade(strokeRgb, lm3dN), 0.35);
                         }
 

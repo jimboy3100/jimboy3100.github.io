@@ -382,7 +382,8 @@
             // The shader samples only the material's front hemisphere. Require the whole rectangle
             // to face the viewer with margin, and its horizontal/vertical axes to remain legible.
             // Use the packed quaternion convention (w >= 0), exactly as the shader reconstructs it.
-            var qx = st.s ? 0 : st.qx, qy = st.s ? 0 : st.qy, qz = st.s ? 0 : st.qz;
+            /* (the shown turn: the life's starting turn and its roll, _lm3dShow) */
+            var qx = st.s ? 0 : st.px, qy = st.s ? 0 : st.py, qz = st.s ? 0 : st.pz;
             var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
             var xx = 1 - 2 * (qy * qy + qz * qz), yy = 1 - 2 * (qx * qx + qz * qz);
             var zz = 1 - 2 * (qx * qx + qy * qy);

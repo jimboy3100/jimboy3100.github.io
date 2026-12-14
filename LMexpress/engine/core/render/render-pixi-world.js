@@ -371,6 +371,8 @@
             var use3 = !!(f3 && E.sh3);
             if (E.sh0)
                 E.mesh.shader = use3 ? E.sh3 : E.sh0;
+            if (use3)
+                this._lm3dFoodF = this._jellyFrameId || 0;
             var px = (this.scale || 1) * (P.canvas.width / this.canvasWidth);
             P.elFoodU.uniforms.u_px = use3 && px > 0 && Number.isFinite(px) ? -px : 0;
             this._lmPixiViewU(P.elFoodU);
@@ -589,6 +591,9 @@
                 if (f3 && !Fd.sh3)
                     Fd.sh3 = new window.PIXI.Shader({ glProgram: f3, resources: { lmFood: P.foodU } });
                 Fd.mesh.shader = f3 ? Fd.sh3 : Fd.sh0;
+                /* (#252 L3D-I02: this frame's food was lit; lm3dState().food) */
+                if (f3)
+                    this._lm3dFoodF = this._jellyFrameId || 0;
             }
             if (T.tr)
                 return this._lmPixiFoodRuns(P, Fd, T, fill);
