@@ -373,6 +373,8 @@
         threats.push({ id: -1, x: 0, y: 0, mass: 0, seen: 0 });
     var _threatScanAt = 0;
     var FONT_SMALL = '600 10px Ubuntu, Arial, sans-serif', FONT_NORMAL = '600 12px Ubuntu, Arial, sans-serif';
+    /* the Team Target label (#257): one step larger than the other arrows' (FONT_NORMAL on a small screen) */
+    var FONT_TARGET = '700 13px Ubuntu, Arial, sans-serif';
     /** @param {HhRender} render */
     function ensureEdgeCanvas(render) {
         var parent = (render && render.canvas && render.canvas.parentNode) || document.body;
@@ -628,9 +630,115 @@
             ctx.fillText(m.label, lx, ly);
         }
     }
+    /* #257 Team Target: one arrow toward the selected teammate while he is off the screen. When it shows is the
+     * target owner's (application._lmTargetArrowPt, app-targeting.js: Show targeting, targeting on, available, a
+     * position still fresh, the player playing); where it goes is the Multibox markers' geometry (lmWorldToScreen,
+     * mb-camera-hud.js: the frame's own world-to-screen step, so zoom, the Multibox camera and Rotate Map's drawn
+     * frame are the cells'; off the w x h screen as lmMbOffscreen tests it; edgePoint). Its look is its own: an open
+     * chevron and a target reticle, outlined, in the HUD colour, labelled with the teammate's nick (as the target box
+     * shows it, Unicode kept, at most 12 characters), a little inside the other arrows' line so it does not sit on
+     * a P<n> marker. No arrow for one of our own Multibox players while their P<n> markers are on (one player
+     * never gets two), and the teammate arrows (hudEdgeTeammates) skip the selected teammate while it shows.
+     * Nothing allocated per frame: the point and the label are reused; the label and its width are made again only
+     * when the nick changes. */
+    var _tgt = { x: 0, y: 0 }, _tgtNickSrc = '', _tgtLabel = '', _tgtLabelW = 0, _tgtLabelFont = '';
+    var TGT_LABEL_MAX = 12;
+    /** the selected teammate's arrow this frame: true with its screen point in _tgt
+     * @param {HhRender} render @param {LmConnection} LM @param {Partial<LmSettingsValues>} s */
+    function targetArrow(render, LM, s) {
+        var app = window.application;
+        /* the cheap gates first: nothing more runs while no target is live */
+        if (!app || !app.targetID || !app.targeting || typeof app._lmTargetArrowPt !== 'function' || !app._lmTargetArrowPt(_tgt))
+            return false;
+        if (s.mbOffscreenArrows && LM.multiBoxPlayerExists && gatherOwnPlayers(LM) > 0 && isOwnPlayerNick(app.targetNick))
+            return false;
+        if (typeof lmWorldToScreen !== 'function')
+            return false;
+        lmWorldToScreen(LM, _tgt);
+        var W = render.canvasWidth || window.innerWidth, H = render.canvasHeight || window.innerHeight;
+        return Number.isFinite(_tgt.x) && Number.isFinite(_tgt.y) && !(_tgt.x >= 0 && _tgt.x <= W && _tgt.y >= 0 && _tgt.y <= H);
+    }
+    /** the label: the nick cut to TGT_LABEL_MAX characters (whole code points: no broken emoji)
+     * @param {unknown} nick */
+    function targetLabel(nick) {
+        var n = typeof nick === 'string' ? nick : '';
+        if (n !== _tgtNickSrc) {
+            _tgtNickSrc = n;
+            var cps = Array.from(n.trim());
+            _tgtLabel = cps.length > TGT_LABEL_MAX ? cps.slice(0, TGT_LABEL_MAX - 1).join('') + '…' : cps.join('');
+            _tgtLabelFont = '';
+        }
+        return _tgtLabel;
+    }
+    /** @param {CanvasRenderingContext2D} ctx @param {number} cx @param {number} cy @param {number} W @param {number} H
+     *  @param {number} size @param {number} margin @param {string} color @param {string} font */
+    function drawTargetEdge(ctx, cx, cy, W, H, size, margin, color, font) {
+        edgePoint(cx, cy, _tgt.x, _tgt.y, W, H, margin, _edge);
+        var x = _edge.x, y = _edge.y, a = _edge.a, r = size * 0.5;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(a);
+        ctx.globalAlpha = 0.95;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        /* the reticle (a ring with a dot) behind an open chevron whose tip points at the teammate */
+        ctx.beginPath();
+        ctx.arc(-r * 1.1, 0, r, 0, Math.PI * 2);
+        ctx.moveTo(size * 0.1, -size * 0.8);
+        ctx.lineTo(size, 0);
+        ctx.lineTo(size * 0.1, size * 0.8);
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.stroke();
+        ctx.lineWidth = 2.25;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-r * 1.1, 0, r * 0.3, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+        ctx.restore();
+        var app = window.application, label = targetLabel(app ? app.targetNick : '');
+        if (!label)
+            return;
+        /* its width once per nick and font (measureText makes an object), the label kept on the screen */
+        ctx.font = font;
+        if (_tgtLabelFont !== font) {
+            _tgtLabelFont = font;
+            _tgtLabelW = ctx.measureText(label).width;
+        }
+        /* inward past the reticle, by half its width more along the direction: never over the arrow at a side edge */
+        var half = _tgtLabelW / 2 + 4;
+        var lx = x - Math.cos(a) * (size + r * 2.2 + 8 + half), ly = y - Math.sin(a) * (size + r * 2.2 + 12);
+        if (lx < half)
+            lx = half;
+        else if (lx > W - half)
+            lx = W - half;
+        if (ly < 10)
+            ly = 10;
+        else if (ly > H - 10)
+            ly = H - 10;
+        ctx.globalAlpha = 0.95;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.75)';
+        ctx.strokeText(label, lx, ly);
+        ctx.fillStyle = color;
+        ctx.fillText(label, lx, ly);
+    }
+    /** the HUD colour as shown (the team list's bar colour, app-hud.js), white without one */
+    var _tgtColSrc = null, _tgtCol = '#ffffff';
+    function targetColor() {
+        var th = typeof lmThemeEffective === 'function' ? lmThemeEffective() : null;
+        var c = th ? th.hudMainColor : '';
+        if (c !== _tgtColSrc) {
+            _tgtColSrc = c;
+            _tgtCol = typeof c === 'string' && typeof LM_THEME_COLOR !== 'undefined' && LM_THEME_COLOR.test(c) ? c : '#ffffff';
+        }
+        return _tgtCol;
+    }
     /** @param {HhRender} render @param {LmConnection} LM @param {number} now @param {Partial<LmSettingsValues>} s
-     *  @param {HhOffscreen | null} own ownOffscreen's */
-    function drawEdges(render, LM, now, s, own) {
+     *  @param {HhOffscreen | null} own ownOffscreen's @param {boolean} tgt targetArrow's */
+    function drawEdges(render, LM, now, s, own, tgt) {
         var cv = ensureEdgeCanvas(render);
         if (!cv || !edgeCtx)
             return;
@@ -669,6 +777,9 @@
                         continue;
                     /* one of our own players: its P<n> arrow stands for it */
                     if (mb && isOwnPlayerNick(tm.nick))
+                        continue;
+                    /* the selected teammate: its Team Target arrow stands for it (#257) */
+                    if (tgt && app && tm.id === app.targetID)
                         continue;
                     /* teammates are sent in the minimap's frame: same offsets as the minimap uses */
                     var raw = LM.isLegendWorld && (tm._elRawCoords || tm.x < 0 || tm.y < 0);
@@ -743,6 +854,9 @@
             for (i = 0; i < THREAT_SLOTS; i++)
                 threats[i].id = -1;
         }
+        /* the Team Target arrow last (above the others), its tip a little inside their line */
+        if (tgt)
+            drawTargetEdge(ctx, cx, cy, W, H, size + 3, margin + size + 6, targetColor(), small ? FONT_NORMAL : FONT_TARGET);
         ctx.globalAlpha = 1;
     }
     /* ───────────────────────── frame ───────────────────────── */
@@ -780,8 +894,10 @@
             }
             /* the multibox off-screen arrows have their own switch (Settings > Multibox) */
             var off0 = render && LM ? ownOffscreen(render, LM, s) : null;
-            if (off0)
-                drawEdges(/** @type {HhRender} off0: set */ (render), /** @type {LmConnection} off0: set */ (LM), performance.now(), s, off0);
+            /* and the Team Target arrow (#257) its own: Show targeting and targeting on */
+            var tg0 = render && LM ? targetArrow(render, LM, s) : false;
+            if (off0 || tg0)
+                drawEdges(/** @type {HhRender} off0 or tg0: set */ (render), /** @type {LmConnection} off0 or tg0: set */ (LM), performance.now(), s, off0, tg0);
             else
                 hideEdges();
             return;
@@ -801,9 +917,9 @@
                 owners[_so].seq = -1;
                 owners[_so].beep = false;
             }
-        var off = ownOffscreen(render, LM, s);
-        if (s.hudEdgeTeammates || s.hudEdgeThreats || off)
-            drawEdges(render, LM, now, s, off);
+        var off = ownOffscreen(render, LM, s), tg = targetArrow(render, LM, s);
+        if (s.hudEdgeTeammates || s.hudEdgeThreats || off || tg)
+            drawEdges(render, LM, now, s, off, tg);
         else
             hideEdges();
     }

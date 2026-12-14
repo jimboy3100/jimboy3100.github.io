@@ -240,6 +240,10 @@ interface LmApplication {
      * after a relay changed it; its nick, skin and colour; the status and summary lines; the one HUD decision;
      * the controlled player's mass (0: none plays); the teammate's point again after a pause */
     toggleTargetMenu(): void;
+    /* #257: the actions closed (an outside click or tap, Escape, a mode change: panel-toggles.js); nothing else changes */
+    closeTargetMenu(): void;
+    /* #257: the selected teammate's edge arrow point in the drawn world frame into out; false: no arrow now */
+    _lmTargetArrowPt(out: { x: number; y: number }): boolean;
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
     _lmTgSet(sel: string, what: string, value: string): boolean;
     _lmTargetable(tp: LmTeamMate | null | undefined): boolean;

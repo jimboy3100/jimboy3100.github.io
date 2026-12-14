@@ -14,7 +14,9 @@
  *
  * One row is open at a time; an outside click or tap, Escape or a mode change closes it (#199).
  *
- * Exposes on LM.ui:  togglePanel(name), showPanel(name), hidePanel(name), closePanels(), fitToolbar(), fitToolbarSoon()
+ * The same dismissal closes the Team Target actions (#257, application.closeTargetMenu).
+ *
+ * Exposes on LM.ui:  togglePanel(name), showPanel(name), hidePanel(name), closePanels(), fitToolbar(), fitToolbarSoon(), dismissSync()
  * Depends on: jQuery ($), LM namespace (_namespace.js)
  */
 (function () {
@@ -127,6 +129,22 @@
      * an open row is looked at (it never closes or reaches that row). */
     var SWALLOW_MS = 500, TAIL_MS = 300, HOLD_MAX_MS = 4000, GESTURE_MAX = 4;
     var INSIDE = '#minimap-hud > .lm-shortcut-row, #lm-mini-panel, #lm-pip-btn';
+    /* #257: the Team Target actions (#lm-target-actions, opened by #lm-target-btn: app-targeting.js) are one more
+     * disclosure of this dismissal, not another manager: open while application._lmTargetMenuOpen, closed only
+     * through their owner (closeTargetMenu: the HUD sync, aria-expanded; the selection, targeting and the private
+     * minimap stay). A press outside both closes them; a press in them or on the opener is theirs (the opener
+     * toggles, an action runs). On the game surface that press is swallowed as for a row: no split, feed or move. */
+    var TARGET_INSIDE = '#lm-target-actions, #lm-target-btn';
+    function targetOpen(): boolean {
+        var a = window.application;
+        return !!(a && a._lmTargetMenuOpen);
+    }
+    function closeTarget() {
+        var a = window.application;
+        if (a && a._lmTargetMenuOpen && typeof a.closeTargetMenu === 'function') a.closeTargetMenu();
+    }
+    /** a row or the Team Target actions are open */
+    function anyOpen(): boolean { return !!openName() || targetOpen(); }
     var dismissBound = false, unbindTimer = 0, eventsBound = false;
     /** a press on the game that closed a row: its pointer (null: a press without pointer events), whether it is still
      *  held (no pointerup / pointercancel yet), when its swallow window or tail ends, its hold watchdog */
@@ -211,11 +229,15 @@
                 return;
             }
         }
-        if (!openName()) {
+        if (!anyOpen()) {
             if (ty === 'pointerdown') scheduleUnbind();
             return;
         }
-        if (ty === 'click' || ty === 'contextmenu' || (t && t.closest(INSIDE))) return;
+        if (ty === 'click' || ty === 'contextmenu') return;
+        /* each open disclosure by its own inside: a press in a row closes the Team Target actions, and back */
+        var outRow = !!openName() && !(t && t.closest(INSIDE));
+        var outTarget = targetOpen() && !(t && t.closest(TARGET_INSIDE));
+        if (!outRow && !outTarget) return;
         var surface = gameSurface(t);
         if (surface) {
             /* this press closes the row: its own gesture (MM-R11), the oldest let go past GESTURE_MAX */
@@ -228,17 +250,27 @@
             while (gestures.length > GESTURE_MAX) dropGesture(gestures[0]!);
             lastOwn = g;
         }
-        closeAll();
+        if (outRow) closeAll();
+        if (outTarget) closeTarget();
         if (surface) swallow(e);
     }
     /** @param {KeyboardEvent} e */
     function onKey(e: KeyboardEvent) {
         if (!(e.key === 'Escape' || e.keyCode === 27)) return;
         var name = openName();
-        if (!name) return;
+        if (!name && !targetOpen()) return;
         var t = asEl(e.target);
         if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || (t as HTMLElement).isContentEditable)) return;
         var ws = window.LMWinStack;
+        if (!name) {
+            /* #257: only the Team Target actions are open: Escape closes them as it closes a row */
+            if (ws && typeof ws.escFor === 'function' && !ws.escFor(document.getElementById('lm-target-actions'), e)) return;
+            var ovT = document.getElementById('overlays');
+            if (ovT && ovT.getClientRects().length) return;
+            swallow(e);
+            closeTarget();
+            return;
+        }
         /* the Mini Scripts panel is closed first (on Escape while that is the "Close window" key, #233), then its row */
         if (name === 'scripting' && LM.ui && LM.ui.miniScripts && LM.ui.miniScripts.current() && !(ws && typeof ws.closeKey === 'function' && !ws.closeKey(e))) return;
         var row = document.querySelector(PANELS[name].sel) as HTMLElement | null;
@@ -249,7 +281,7 @@
         swallow(e);
         closeAll();
     }
-    function onModeChange() { if (openName()) closeAll(); }
+    function onModeChange() { if (openName()) closeAll(); closeTarget(); }
     /** @param {Event} e MM-R09: the closing presses are given up (no pointerup comes after a focus loss) */
     function onFocusLoss(e: Event) {
         if (e.type === 'visibilitychange' && !document.hidden) return;
@@ -279,7 +311,7 @@
         }
     }
     function unbindDismiss() {
-        if (!dismissBound || openName() || anyHeld()) return;
+        if (!dismissBound || anyOpen() || anyHeld()) return;
         dismissBound = false;
         while (gestures.length) dropGesture(gestures[0]!);
         lastOwn = null;
@@ -290,13 +322,19 @@
     }
     /* after the last row closes: at once, or when the swallow window of an outside close ends */
     function scheduleUnbind() {
-        if (!dismissBound || openName() || anyHeld()) return;
+        if (!dismissBound || anyOpen() || anyHeld()) return;
         if (unbindTimer) clearTimeout(unbindTimer);
         var end = 0;
         for (var i = 0; i < gestures.length; i++) end = Math.max(end, gestures[i]!.until);
         var wait = Math.max(0, end - Date.now());
         if (!wait) { unbindDismiss(); return; }
         unbindTimer = window.setTimeout(function () { unbindTimer = 0; unbindDismiss(); }, wait + 20);
+    }
+    /* #257: another disclosure's owner (the Team Target HUD sync) after it opened or closed: bound while anything is
+     * open (bindDismiss adds its listeners only when not bound: never twice), let go after */
+    function dismissSync() {
+        if (anyOpen()) bindDismiss();
+        else scheduleUnbind();
     }
 
     /* ---- placement on the screen (#199 MM-R01 / MM-R02) ----------------------------------------------
@@ -537,6 +575,7 @@
     LM.ui.closePanels = closeAll;
     LM.ui.fitToolbar  = fitToolbar;
     LM.ui.fitToolbarSoon = fitToolbarSoon;
+    LM.ui.dismissSync = dismissSync;
 
     /* ---- backward-compat window globals -------------------------------- */
 

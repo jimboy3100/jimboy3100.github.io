@@ -102,6 +102,45 @@
             }
             this._lmTargetHudSync();
         },
+        /* #257: the actions closed by an outside click or tap, Escape or a mode change (the minimap toolbar's one
+         * dismissal, panel-toggles.js, which the HUD sync binds while they are open). Only the actions: the selected
+         * teammate, targeting and the private minimap stay. A focused action or the entry gives the keys back to
+         * the game (Space must not press it again instead of splitting), as a closed toolbar row does. */
+        closeTargetMenu() {
+            if (!this._lmTargetMenuOpen) return;
+            this._lmTargetMenuOpen = false;
+            if (typeof document !== 'undefined' && document.activeElement && typeof document.getElementById === 'function') {
+                var ae = document.activeElement as HTMLElement;
+                var panel = document.getElementById('lm-target-actions'), btn = document.getElementById('lm-target-btn');
+                if ((panel && panel.contains(ae)) || ae === btn) { try { ae.blur(); } catch (e) { } }
+            }
+            this._lmTargetHudSync();
+        },
+        /* #257: where the selected teammate's edge arrow points (modules/hudhelpers.js draws it on its edge canvas
+         * each frame; nothing here allocates). Only with Show targeting, a selected teammate, targeting on and
+         * available (status 1), its position still fresh (_lmTgFresh: the 3 s bound, checked each frame, so the
+         * arrow goes the moment the position expires, not at the next team tick) and the player playing
+         * (lmSessionType 'live': never spectating, the menu, Practice or a replay). out: the point in the drawn
+         * world frame, as the teammate arrows place a teammate (less the map offset; none for Expanding Land's raw
+         * coordinates). false: no arrow. */
+        _lmTargetArrowPt(out) {
+            if (!this.targetID || !this.targeting || this.targetStatus !== 1) return false;
+            var pos = this._lmTargetPos;
+            if (!pos || !defaultmapsettings.showTargeting || !this._lmTgFresh(this._lmTargetPosAt)) return false;
+            var LM = window.legendmod;
+            if (!LM || typeof lmSessionType !== 'function' || lmSessionType() !== 'live') return false;
+            var raw = false;
+            if (LM.isLegendWorld) {
+                raw = pos.x < 0 || pos.y < 0;
+                if (!raw) {
+                    var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? (this.teamPlayers || [])[ti] : null;
+                    raw = !!(tm && tm._elRawCoords);
+                }
+            }
+            out.x = pos.x - (raw ? 0 : (+LM.mapOffsetX || 0));
+            out.y = pos.y - (raw ? 0 : (+LM.mapOffsetY || 0));
+            return Number.isFinite(out.x) && Number.isFinite(out.y);
+        },
         /* #228 follow-up: the open actions never share the minimap toolbar's band (its rows and the picture-in-picture
          * button, as panel-toggles.js placed them): when they would, they go below it, else above it, else below with a
          * scroll; past the team list too when there is room. Nothing is hidden. Runs on open, each sync while open (the team list's tick, once a second) and a
@@ -474,6 +513,10 @@
             this._lmTgSet('#change-target', 'attr:aria-disabled', other ? 'false' : 'true');
             this._lmTargetBoxPlace();
             if (open) this._lmTargetActionsPlace();
+            /* #257: the minimap toolbar's dismissal (panel-toggles.js) closes the open actions too: bound while they
+             * are open (once: its listeners are added only when not bound), let go after they close */
+            var dui = window.LM && window.LM.ui;
+            if (dui && typeof dui.dismissSync === 'function') dui.dismissSync();
         },
         /* after a pause ends: the live teammate's last valid position is the camera's point again (a pause
          * kept its hold point while the updates came). The team list's tick (updateTeamPlayers, once a second)

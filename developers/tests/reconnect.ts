@@ -20441,6 +20441,226 @@ pending.push((async () => {
         const info = { tick, tickOk, kept, reapplyOk, reOn, reOnStale, pausedExpire, released, before, after: c.world.targetX };
         return { ok: tickOk && kept && reapplyOk && reOn && reOnStale && pausedExpire && released && cancelOk, info };
     });
+    /* #257: the selected teammate's edge arrow point (application._lmTargetArrowPt) through the real selection,
+     * availability, freshness and cancel code: only while playing, targeting on, available and fresh (checked per
+     * call, not at the team tick), in the drawn world frame (less the map offset; Expanding Land's raw coordinates
+     * not); another teammate's selection never shows the old one */
+    scen('#257 edge arrow point: Show targeting, targeting on, available, fresh and playing only; drawn frame offsets; a new selection, OFF, death, expiry, spectate / Practice / replay and cancel hide it', () => {
+        const clock = { now: 500000 };
+        const s = make(clock);
+        let session = 'live';
+        s.g['lmSessionType'] = () => session;
+        const out = { x: NaN, y: NaN };
+        const pt = (): string => (s.app as unknown as { _lmTargetArrowPt(o: { x: number; y: number }): boolean })._lmTargetArrowPt(out) ? out.x + ',' + out.y : 'none';
+        s.app.teamPlayers = [s.mate(11, 'A', true, 2000, -500, 500), s.mate(13, 'B', true, 100, 150, 100)];
+        const none0 = pt();
+        s.app.setTarget(11);
+        const live = pt();
+        s.world['mapOffsetX'] = 7071; s.world['mapOffsetY'] = 7071;
+        const offset = pt();
+        /* Expanding Land: a teammate in raw coordinates (negative, or marked by the minimap) has no offset taken off */
+        s.world['isLegendWorld'] = true;
+        const rawNeg = pt();
+        s.app.updateTarget('A', '', 3000, 4000, 500, '#00ff00');
+        const elWorld = pt();
+        (s.app.teamPlayers[0] as TgMate & { _elRawCoords?: boolean })._elRawCoords = true;
+        const elRaw = pt();
+        s.world['isLegendWorld'] = false; s.world['mapOffsetX'] = 0; s.world['mapOffsetY'] = 0;
+        const sessions: Record<string, string> = {};
+        ['spectate', 'worldSpectate', 'practice', 'replay', 'menu'].forEach((k) => { session = k; sessions[k] = pt(); });
+        session = 'live';
+        (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = false;
+        const prefOff = pt();
+        (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = true;
+        s.app.setTargeting();
+        const off = pt();
+        s.app.setTargeting();
+        const onAgain = pt();
+        /* the 3 s bound per call: 2.9 s after the observation still shown, 3 s after it gone (no team tick ran) */
+        const seenAt = s.app._lmTargetPosAt as number;
+        clock.now = seenAt + 2900;
+        const fresh = pt();
+        clock.now = seenAt + 3000;
+        const expired = pt();
+        clock.now = seenAt + 100;
+        s.app.setTarget(13);
+        const switched = pt();
+        s.app.setTargetStatus(2);
+        const dead = pt();
+        s.app.setTarget(11);
+        const back = pt();
+        s.app.cancelTargeting();
+        const cancelled = pt();
+        const info = { none0, live, offset, rawNeg, elWorld, elRaw, sessions, prefOff, off, onAgain, fresh, expired, switched, dead, back, cancelled };
+        return {
+            ok: none0 === 'none' && live === '2000,-500' && offset === '-5071,-7571' && rawNeg === '2000,-500' && elWorld === '-4071,-3071' && elRaw === '3000,4000' &&
+                Object.keys(sessions).every((k) => sessions[k] === 'none') && prefOff === 'none' && off === 'none' && onAgain === '3000,4000' &&
+                fresh === '3000,4000' && expired === 'none' && switched === '100,150' && dead === 'none' && back === '2000,-500' && cancelled === 'none',
+            info
+        };
+    });
+    /* #257: the real edge drawing (modules/hudhelpers.js frame) with the real projection (mb-camera-hud.js
+     * lmWorldToScreen): one Team Target arrow while the point is off the screen, none on it; the direction is the
+     * screen direction at every zoom and side; its look is its own (an open chevron and a reticle: strokes and arcs,
+     * no filled dart, the nick as its label, never a P<n> label); the nick cut by code points; the label measured
+     * once per nick; the teammate arrows skip the selected teammate; with targeting off the owner is not asked */
+    {
+        let tgtPt: { x: number; y: number } | null = null, asked = 0;
+        const calls: string[] = [], labels: string[] = [], rot: number[] = [], tr: number[][] = [];
+        let measures = 0;
+        const edgeCtx = new Proxy({
+            fillText: (str: string) => { labels.push(str); }, translate: (x: number, y: number) => { tr.push([x, y]); }, rotate: (a: number) => { rot.push(a); },
+            arc: () => { calls.push('arc'); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
+            measureText: (str: string) => { measures++; return { width: str.length * 7 }; }
+        } as Record<string, unknown>, { get: (o, k) => (k in o ? o[k as string] : () => { }), set: () => true });
+        const canvasEl = { style: {} as Record<string, string>, width: 0, height: 0, getContext: () => edgeCtx };
+        const app = {
+            targetID: 11, targeting: true, targetNick: 'Ωmega\u{1F98A}\u{1F98A}LongNickname', teamPlayers: [] as Record<string, unknown>[],
+            _lmTargetArrowPt(o: { x: number; y: number }) { asked++; if (!tgtPt) return false; o.x = tgtPt.x; o.y = tgtPt.y; return true; }
+        };
+        const conn = { viewScale: 1, canvasWidth: 800, canvasHeight: 600, multiBoxPlayerExists: false, mapOffsetX: 0, mapOffsetY: 0, isLegendWorld: false };
+        const render = { canvas: { parentNode: { appendChild() { } } }, canvasWidth: 800, canvasHeight: 600, dpr: 2, camX: 1000, camY: 1000, scale: 1 };
+        const hc: Record<string, unknown> = {
+            console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, performance: { now: () => 1000 }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 2,
+            legendmod5: {}, application: app, legendmod: conn, drawRender: render, LM_THEME_COLOR: /^#[0-9a-f]{6}$/i, lmThemeEffective: () => ({ hudMainColor: '#ff7800' })
+        };
+        hc['window'] = hc;
+        let drawOk = false, drawInfo: unknown = null;
+        try {
+            vm.createContext(hc);
+            vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
+            vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
+            hc['document'] = { createElement: () => canvasEl };
+            const hh = hc['LMHudHelpers'] as { frame(r: unknown, c: unknown, lm: unknown): void };
+            const frame = (): void => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; hh.frame(render, null, conn); };
+            /* off to the right at zoom 1: one arrow, pointing right, its tip inside the screen near the right edge */
+            tgtPt = { x: 2000, y: 1000 };
+            frame();
+            const right = { rot: rot.slice(), tr: tr.slice(), calls: calls.slice(), labels: labels.slice(), shown: canvasEl.style['display'] };
+            const label = labels[0] || '';
+            const rightOk = rot.length === 1 && Math.abs(rot[0]!) < 1e-9 && tr[0]![0]! > 700 && tr[0]![0]! < 800 && Math.abs(tr[0]![1]! - 300) < 1e-6 &&
+                calls.filter((c) => c === 'arc').length === 2 && calls.filter((c) => c === 'stroke').length === 2 && calls.filter((c) => c === 'fill').length === 1 && right.shown === 'block';
+            /* the nick cut to 12 characters by code points (the fox emoji whole), with an ellipsis; no P<n> label */
+            const labelOk = labels.length === 1 && label === Array.from(app.targetNick).slice(0, 11).join('') + '…' && !/^P\d/.test(label);
+            frame();
+            const measuredOnce = measures === 1;
+            /* the screen direction at other zooms and sides (the Multibox camera and Rotate Map move only the camera) */
+            const dirs: Record<string, number> = {};
+            const cases: Array<[string, number, number, number]> = [['up-left z0.5', 1000 - 2000, 1000 - 2000, 0.5], ['down z2', 1000, 1400, 2], ['left z0.2', -4000, 1000, 0.2]];
+            let dirOk = true;
+            cases.forEach(([name, x, y, z]) => {
+                conn.viewScale = z; render.scale = z; tgtPt = { x, y };
+                frame();
+                const want = Math.atan2((y - 1000) * z, (x - 1000) * z);
+                dirs[name] = rot.length === 1 ? rot[0]! : NaN;
+                if (!(rot.length === 1 && Math.abs(rot[0]! - want) < 1e-9)) dirOk = false;
+            });
+            /* on the screen: no arrow, the edge canvas hidden; zooming out brings a far point onto the screen */
+            conn.viewScale = 1; render.scale = 1; tgtPt = { x: 1100, y: 1050 };
+            frame();
+            const inView = rot.length === 0 && labels.length === 0 && canvasEl.style['display'] === 'none';
+            conn.viewScale = 0.1; render.scale = 0.1; tgtPt = { x: 4000, y: 1000 };
+            frame();
+            const zoomedOut = rot.length === 0;
+            conn.viewScale = 1; render.scale = 1;
+            /* the teammate arrows (hudEdgeTeammates): the selected teammate gets only its Team Target arrow */
+            (hc['legendmod5'] as Record<string, unknown>)['hudEdgeTeammates'] = true;
+            app.teamPlayers = [{ id: 11, nick: 'Sel', alive: true, x: 2000, y: 1000, color: '#00ff00' }, { id: 12, nick: 'Other', alive: true, x: 1000, y: -2000, color: '#00ff00' }];
+            tgtPt = { x: 2000, y: 1000 };
+            frame();
+            const mates = labels.slice();
+            const matesOk = mates.indexOf('Sel') < 0 && mates.indexOf('Other') >= 0 && mates.indexOf(label) >= 0 && rot.length === 2;
+            (hc['legendmod5'] as Record<string, unknown>)['hudEdgeTeammates'] = false;
+            /* targeting off (or no target): the owner is not asked, nothing is drawn, the canvas hidden */
+            app.targeting = false; asked = 0;
+            frame();
+            const offOk = asked === 0 && rot.length === 0 && canvasEl.style['display'] === 'none';
+            drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk;
+            drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, zoomedOut, mates, matesOk, offOk };
+        } catch (e) {
+            drawInfo = e instanceof Error ? e.stack : String(e);
+        }
+        check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom, none in view or with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped', drawOk, JSON.stringify(drawInfo));
+    }
+    /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
+     * minimap toolbar's one dismissal (the real modules/ui/panel-toggles.js), with its listeners bound once while open */
+    scen('#257 outside click / tap / Escape / mode change closes #lm-target-actions only: selection, targeting and private minimap kept; inside and the opener work; the closing game press is swallowed; listeners once, gone after', () => {
+        const s = make();
+        type Ev = { type: string; target: unknown; key: string | undefined; pointerId?: number; cancelable: boolean; prevented: boolean; stopped: boolean; preventDefault(): void; stopImmediatePropagation(): void };
+        const mkEv = (type: string, target: unknown, key?: string): Ev => ({ type, target, key, cancelable: true, prevented: false, stopped: false,
+            preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; } });
+        const mkEl = (tag: string, inside: string | null) => {
+            const n = { tagName: tag, blurred: 0, isContentEditable: false, closest(sel: string) { return inside && sel.indexOf(inside) >= 0 ? {} : null; }, blur() { n.blurred++; } };
+            return n;
+        };
+        const action = mkEl('A', '#lm-target-actions'), opener = mkEl('A', '#lm-target-btn'), canvas = mkEl('CANVAS', null), chatInput = mkEl('INPUT', null), body = mkEl('BODY', null);
+        const panelEl = { style: {} as Record<string, string>, getClientRects: () => [], contains: (x: unknown) => x === action };
+        const listeners: Record<string, Array<(e: Ev) => void>> = {};
+        const evOn: Record<string, Array<() => void>> = {};
+        const doc = {
+            body, documentElement: {}, activeElement: null as unknown,
+            querySelector: () => null, querySelectorAll: () => [],
+            getElementById: (id: string) => id === 'lm-target-actions' ? panelEl : id === 'lm-target-btn' ? opener : id === 'overlays' ? { getClientRects: () => [] } : null
+        };
+        Object.assign(s.g, {
+            document: doc, seticon: 'YES', setmessagecom: 'YES', setyt: 'YES', setscriptingcom: 'YES',
+            addEventListener(t: string, fn: (e: Ev) => void) { (listeners[t] = listeners[t] || []).push(fn); },
+            removeEventListener(t: string, fn: (e: Ev) => void) { listeners[t] = (listeners[t] || []).filter((f) => f !== fn); },
+            setTimeout() { return 1; }, clearTimeout() { },
+            LMEvents: { on(n: string, fn: () => void) { (evOn[n] = evOn[n] || []).push(fn); } }
+        });
+        vm.runInContext(rdT('LMexpress/modules/ui/panel-toggles.js'), s.ctx, { filename: 'panel-toggles.js' });
+        const fire = (t: string, e: Ev): Ev => { (listeners[t] || []).slice().forEach((f) => f(e)); return e; };
+        const TYPES = ['pointerdown', 'mousedown', 'touchstart', 'click', 'contextmenu', 'pointerup', 'pointercancel', 'keydown'];
+        const counts = (): string => TYPES.map((t) => (listeners[t] || []).length).join('');
+        const app = s.app as TgApp & { toggleTargetMenu(): void };
+        app.teamPlayers = [s.mate(11, 'A', true, 2000, 0, 500), s.mate(13, 'C', true, -3000, 0, 200)];
+        app.setTarget(11);
+        app.setPrivateMiniMap();
+        const kept = (): boolean => app.targetID === 11 && app.targeting && app.privateMiniMap && app.targetStatus === 1 && s.world.targetX === 2000;
+        const closed = (): boolean => !app._lmTargetMenuOpen && !s.node('#lm-target-actions').shown && s.node('#lm-target-btn').attrs['aria-expanded'] === 'false';
+        const idle = counts() === '00000000';
+        app.toggleTargetMenu();
+        const opened = app._lmTargetMenuOpen === true && s.node('#lm-target-actions').shown && s.node('#lm-target-btn').attrs['aria-expanded'] === 'true';
+        /* repeated syncs (the team tick, a HUD rebuild) bind nothing twice */
+        app._lmTargetHudSync(); app._lmTargetHudSync(); app._lmTargetHudSync();
+        const once = counts() === '11111111';
+        /* a press in the actions and on the opener are theirs: open, nothing stopped */
+        const inA = fire('pointerdown', mkEv('pointerdown', action)), inB = fire('pointerdown', mkEv('pointerdown', opener));
+        const insideOk = app._lmTargetMenuOpen === true && !inA.stopped && !inB.stopped;
+        /* the opener's own click toggles (closes, then opens again) */
+        app.toggleTargetMenu();
+        const openerCloses = closed();
+        app.toggleTargetMenu();
+        /* outside on the game: closed, and that press (pointerdown, mousedown, touchstart, click) never reaches the game;
+         * the focused action gives the keys back; the next press is the game's again */
+        doc.activeElement = action;
+        const pd = fire('pointerdown', mkEv('pointerdown', canvas)), md = fire('mousedown', mkEv('mousedown', canvas)),
+            ts = fire('touchstart', mkEv('touchstart', canvas)), ck = fire('click', mkEv('click', canvas));
+        const gameClose = closed() && kept() && pd.stopped && pd.prevented && md.stopped && ts.stopped && ck.stopped && action.blurred === 1;
+        const next = fire('pointerdown', mkEv('pointerdown', canvas)), nextMd = fire('mousedown', mkEv('mousedown', canvas));
+        const nextFree = !next.stopped && !nextMd.stopped && counts() === '00000000';
+        /* outside on another control (the chat input): closed, that control gets its press; listeners gone at once */
+        app.toggleTargetMenu();
+        const onChat = fire('pointerdown', mkEv('pointerdown', chatInput));
+        const chatClose = closed() && kept() && !onChat.stopped && counts() === '00000000';
+        /* Escape: closed and taken; not from a text field */
+        app.toggleTargetMenu();
+        const escField = fire('keydown', mkEv('keydown', chatInput, 'Escape'));
+        const fieldKeeps = app._lmTargetMenuOpen === true && !escField.stopped;
+        const esc = fire('keydown', mkEv('keydown', body, 'Escape'));
+        const escClose = closed() && kept() && esc.stopped;
+        /* a mode change (server, mode, disconnect, replay) closes it; Show targeting off too */
+        app.toggleTargetMenu();
+        (evOn['serverChange'] || []).forEach((f) => f());
+        const modeClose = closed() && kept();
+        app.toggleTargetMenu();
+        (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = false;
+        app._lmTargetHudSync();
+        const prefClose = !app._lmTargetMenuOpen && counts() === '00000000';
+        const info = { idle, opened, once, insideOk, openerCloses, gameClose, nextFree, chatClose, fieldKeeps, escClose, modeClose, prefClose, counts: counts() };
+        return { ok: idle && opened && once && insideOk && openerCloses && gameClose && nextFree && chatClose && fieldKeeps && escClose && modeClose && prefClose, info };
+    });
 }
 
 

@@ -414,6 +414,8 @@ interface LmUi {
     PANELS?: Record<string, { flag: string; sel: string }>;
     /* closes the open row (one at a time; an outside click, Escape or a mode change does it too, #199) */
     closePanels?: () => void;
+    /* #257: the dismissal bound while a row or the Team Target actions (application._lmTargetMenuOpen) are open, let go after */
+    dismissSync?: () => void;
     /* places the minimap toolbar and its open row on the screen (touch size by the minimap's scale, a wrap where the line has no room, #199) */
     fitToolbar?: () => void;
     fitToolbarSoon?: () => void;
