@@ -650,7 +650,7 @@
             this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType", "settings.virMassType", [[0, 'settings.virMassOff'], [1, 'settings.virMassFull'], [2, 'settings.virMassShort'], [3, 'settings.virMassSimple']]);
             this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
-            this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion"], "skinsGroup");
+            this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["noColors", "myCustomColor", "myTransparentSkin", "transparentSkins", "transparentCells", "transparentViruses", "virusGlow", 'cellContours', "cellStrokePlayer", "showCellShadows", "animatedRainbowColor"], "transparencyGroup");
@@ -830,7 +830,7 @@
                     /* not Mass format: it also sets the team list, leaderboard and target
                      * mass texts (shortMassFormat), which show with the cell mass off too */
                     showMass: ['autoHideMass', 'hideMyMass', 'hideEnemiesMass', 'hudRelativeMass'],
-                    videoSkins: ['videoDestorted', 'videoSkinsMusic2', 'videoOthersSkinSoundLevelproportion', 'videoSkinSoundLevel'],
+                    videoSkins: ['videoDestorted', 'videoSkinsMusic2', 'videoOthersSkinSoundLevelproportion', 'videoSkinSoundLevel', 'cameraSkinsReceive'],
                     /* Settings > Helpers: the bubble style of the opponent rings and the bubble look of
                      * Cursor tracking are drawn only with these on */
                     oppRings: ['bubbleInd'],

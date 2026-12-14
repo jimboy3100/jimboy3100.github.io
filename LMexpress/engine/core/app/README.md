@@ -102,6 +102,13 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    300 ms ramp on animation frames (set at once in a hidden tab), so a Multibox switch cross-fades the two
    videos; a closed unit's video fades out, then is paused and freed once its cells are no longer drawn,
    unless another of our players or another player still shows it (`mbswap.js` checks both).
+   Live camera skins (#245, `modules/voice/camera-skins.js`, Settings > Skins "Show teammates' live camera
+   skins", off by default): `lmWorldSkinKey` asks `LmCameraSkins.keyFor(cell)` first; its key
+   (`lmcam:<n>.webm`, never sent or stored) names a muted stream `<video>` the registry draws like any
+   video skin (`createVideo` takes the element, it never loads the key as an address). Media and
+   signalling are the Legend Voice core (`voice-core.js`) on a connection and room scope of their own:
+   clan tag required, video only, at most 6 cameras, 250 kbit/s and 15 fps; P1's cells show the own
+   camera, Multibox units keep their ordinary skin (`reconnect.js` checks it).
 
 ## Invariants
 

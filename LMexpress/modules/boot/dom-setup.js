@@ -284,6 +284,9 @@
         buildHudShortcutsAndLeaderboardMenu();
         if (LM.voice && LM.voice.roomInit)
             LM.voice.roomInit();
+        /* #245 camera skins: the camera button of the skin field and the camera row above the minimap */
+        if (LM.voice && LM.voice.cameraInit)
+            LM.voice.cameraInit();
         buildFooterAndCloudButtons(modVersion);
     };
 })();

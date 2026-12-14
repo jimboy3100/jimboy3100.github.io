@@ -109,6 +109,7 @@ var defaultmapsettings = {
     videoDestorted: false,
     videoSkinsMusic2: true,
     videoOthersSkinSoundLevelproportion: true,
+    cameraSkinsReceive: false, /* #245: teammates' live camera skins are shown only after this opt-in (voice/camera-skins.js) */
     imgurProxy: false, /* i.imgur.com skins and chat pictures through wsrv.nl first (Imgur is blocked in some countries, e.g. the UK); off: no skin goes to a third party */
     myTransparentSkin: false,
     myCustomColor: true,
@@ -463,10 +464,11 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels'] },
     noColors: { owner: 'cells', consumers: ['app-core', 'app-menu-build', 'runtime-globals'] },
     gifSkins: { owner: 'skins', consumers: ['render-pixi-cell-pack', 'map-settings'] },
-    videoSkins: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-skin-gpu', 'map-settings', 'cell-model', 'dom-setup', 'auto-join'] },
+    videoSkins: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-skin-gpu', 'map-settings', 'cell-model', 'dom-setup', 'auto-join', 'camera-skins'] },
     videoDestorted: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-skin-gpu', 'cell-model'] },
     videoSkinsMusic2: { owner: 'skins', consumers: ['app-menu-build', 'video-skins'] },
     videoOthersSkinSoundLevelproportion: { owner: 'skins', consumers: ['app-menu-build', 'video-skins'] },
+    cameraSkinsReceive: { owner: 'skins', consumers: ['app-menu-build', 'camera-skins'] },
     imgurProxy: { owner: 'skins', consumers: ['skinresolver', 'app-chat-upload'] },
     myTransparentSkin: { owner: 'cells', consumers: ['render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model'] },
     myCustomColor: { owner: 'cells', consumers: ['app-menu', 'runtime-globals', 'agar-world-updates', 'own-cell-lifecycle', 'spect'] },

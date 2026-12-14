@@ -259,16 +259,20 @@ var LmVoiceCoreLib = (function () {
         get currentStream() {
             return this.stream;
         }
-        async open(onTrackEnded) {
+        // facing (#245, a camera only): the front ('user') or rear ('environment') camera, where the device has both.
+        async open(onTrackEnded, facing) {
             var gen = ++this.generation;
             this.releaseStream();
             var video = this.kind === 'video';
             if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
                 throw new Error(tr(video ? 'camUnsupported' : 'micUnsupported'));
             }
+            var videoWant = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } };
+            if (video && facing)
+                videoWant.facingMode = { ideal: facing };
             var stream = await navigator.mediaDevices.getUserMedia(video ? {
                 audio: false,
-                video: { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } }
+                video: videoWant
             } : {
                 video: false,
                 audio: {
@@ -362,6 +366,33 @@ var LmVoiceCoreLib = (function () {
         }
         catch (_) { }
     }
+    // #245: a camera send held to maxKbps and maxFps (each > 0 or ignored). The encodings exist only once the
+    // connection negotiated; before that, and in a browser without send parameters, nothing changes.
+    function capVideoSender(sender, maxKbps, maxFps) {
+        if (!sender || !(maxKbps > 0 || maxFps > 0) || typeof sender.getParameters !== 'function' || typeof sender.setParameters !== 'function')
+            return;
+        try {
+            var params = sender.getParameters();
+            var encs = params && params.encodings;
+            if (!encs || !encs.length)
+                return;
+            var changed = false;
+            for (var i = 0; i < encs.length; i++) {
+                var enc = encs[i];
+                if (maxKbps > 0 && enc.maxBitrate !== Math.round(maxKbps * 1000)) {
+                    enc.maxBitrate = Math.round(maxKbps * 1000);
+                    changed = true;
+                }
+                if (maxFps > 0 && enc.maxFramerate !== maxFps) {
+                    enc.maxFramerate = maxFps;
+                    changed = true;
+                }
+            }
+            if (changed)
+                void sender.setParameters(params).catch(function () { });
+        }
+        catch (_) { }
+    }
     class LegendVoiceMesh {
         constructor(opts) {
             this.peers = new Map();
@@ -420,6 +451,8 @@ var LmVoiceCoreLib = (function () {
             var video = opts.video;
             this.videoFn = typeof video === 'function' ? video : function () { return video === true; };
             this.onVideoFn = opts.onVideo;
+            this.videoMaxKbps = typeof opts.videoMaxKbps === 'number' && opts.videoMaxKbps > 0 ? opts.videoMaxKbps : 0;
+            this.videoMaxFps = typeof opts.videoMaxFps === 'number' && opts.videoMaxFps > 0 ? opts.videoMaxFps : 0;
         }
         // Whether this side may use the camera now (#246); always false for Legend Mod's in-game voice.
         get videoCapable() {
@@ -660,10 +693,34 @@ var LmVoiceCoreLib = (function () {
             else
                 this.onErrorFn(failed instanceof Error ? failed.message : tr('signalFailed'));
         }
+        // #245 camera skins: a membership for the camera alone, in a mesh of its own (its own relay connection and
+        // room scope, never the voice room). It joins as 'speak' (the relay opens a room only for a speaker) but no
+        // microphone is ever asked for: the audio m-line carries no track, so nothing is heard or sent on it.
+        joinVideoOnly() {
+            ++this.operation;
+            this.clearConfirmTimer();
+            this.membershipConfirmed = false;
+            this.capture.close();
+            this.mode = 'speak';
+            this.txState.joined = true;
+            this.txState.microphoneEnabled = false;
+            this.txState.keyHeld = false;
+            this.updateTracks();
+            try {
+                this.sendMembershipFn('speak', this.isRelayOnlyFn(), this.passphrase);
+                this.armConfirmTimer(this.operation);
+            }
+            catch (err) {
+                this.reset();
+                this.requestOff(0);
+                this.onErrorFn(err instanceof Error ? err.message : tr('signalFailed'));
+            }
+            this.onUpdateFn();
+        }
         // #246: the camera, only on a side that supports it. Off by default; on only by this explicit call (the
         // browser asks for the permission); a refusal or an ended track turns it off again, and every reset or
-        // leave stops it at once.
-        async enableCamera() {
+        // leave stops it at once. facing (#245): the front or rear camera where the device has both.
+        async enableCamera(facing) {
             if (!this.videoCapable)
                 return false;
             var op = ++this.cameraOperation;
@@ -671,7 +728,7 @@ var LmVoiceCoreLib = (function () {
             try {
                 track = await this.camera.open(function () {
                     this.disableCamera();
-                }.bind(this));
+                }.bind(this), facing);
             }
             catch (err) {
                 if (op === this.cameraOperation) {
@@ -1176,6 +1233,8 @@ var LmVoiceCoreLib = (function () {
                     if (!isCurrent() || self.peers.get(id) !== p || !p.videoSender)
                         return;
                     await p.videoSender.replaceTrack(track);
+                    if (track)
+                        capVideoSender(p.videoSender, self.videoMaxKbps, self.videoMaxFps);
                 }, function () {
                     self.recoverPeer(id, p);
                 })) {
@@ -1328,6 +1387,8 @@ var LmVoiceCoreLib = (function () {
                     return;
                 if (pc.connectionState === 'connected') {
                     self.peerRetries.delete(info.id);
+                    // #245: the negotiated camera send gets its limits (its encodings exist now)
+                    capVideoSender(p.videoSender, self.videoMaxKbps, self.videoMaxFps);
                     void inspectVoiceRoute(pc).then(function (r) {
                         if (self.peers.get(info.id) === p) {
                             p.route = r;

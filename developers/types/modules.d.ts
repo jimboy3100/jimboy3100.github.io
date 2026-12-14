@@ -772,6 +772,30 @@ interface LmVoice {
     cancelOnce?: () => void;
     setTeamReading?: (on: boolean) => boolean;
     readTeamMessage?: (nick: string, text: string) => void;
+    /* voice-room.js (#245): whether the player allowed direct voice connections (Relay-Only off and the direct
+     * consent given before; never asks): camera skins take the direct route only then */
+    directAllowed?: () => boolean;
+    /* camera-skins.js (#245): mounts the camera controls once the HUD is built (dom-setup.js) */
+    cameraInit?: () => void;
+}
+/* window.LmCameraSkins (voice/camera-skins.js, #245): the live camera skins */
+interface LmCameraSkinsApi {
+    /* a camera is shown on some cell now (own or a teammate's): keyFor answers null at once while false */
+    live: boolean;
+    /* the skin key of a cell's live camera (lmWorldSkinKey, every frame), or null for its ordinary skin */
+    keyFor(cell: LmCell): string | null;
+    /* a key of a camera skin ('lmcam:<n>.webm': local, never sent or stored) */
+    isKey(key: string): boolean;
+    /* the muted <video> of a camera key while its stream lasts (video-skins.js createVideo, keep), else null */
+    element(key: string): HTMLVideoElement | null;
+    toggle(): void;
+    start(): void;
+    stop(): void;
+    setHidden(nick: string, hidden: boolean): void;
+    /* for the checks (developers/tests) */
+    state(): { connected: boolean; sending: boolean; starting: boolean; receiving: boolean; room: string; gaveUp: string | null; peers: number; shown: string[]; hidden: string[] };
+    /* its mesh (voice-core.js LegendVoiceMesh), read by the checks */
+    mesh: { readonly mode: string; readonly cameraOn: boolean; readonly peers: { readonly size: number } };
 }
 /* window.LM.chat (n: a media slot, 1-6) */
 interface LmChatModule {

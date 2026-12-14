@@ -342,6 +342,8 @@ interface Window {
     abah?: number;
     testAnimCell?: boolean;
     _lmVideoUrlCache?: Map<string, boolean>;
+    /* voice/camera-skins.js (#245): the live camera skins (absent: that optional module did not load) */
+    LmCameraSkins?: LmCameraSkinsApi;
     /* cell-jelly.js: the outline tables by point count and the point pool */
     _lmJellyTrig?: Record<number, LmWorldJellyTrig>;
     _lmJellyPointPool?: LmJellyView[];

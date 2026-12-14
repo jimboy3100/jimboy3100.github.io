@@ -374,6 +374,7 @@
     "../LMexpress/modules/voice/voice-chat.ts",
     "../LMexpress/modules/voice/voice-core.ts",
     "../LMexpress/modules/voice/voice-room.ts",
+    "../LMexpress/modules/voice/camera-skins.ts",
     "../LMexpress/modules/winstack.ts",
     "../LMexpress/proto.decoder.ts",
     "../LMexpress/shop/shop.ts",

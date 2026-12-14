@@ -706,6 +706,10 @@
       "output": "LMexpress/modules/voice/voice-room.js"
     },
     {
+      "source": "LMexpress/modules/voice/camera-skins.ts",
+      "output": "LMexpress/modules/voice/camera-skins.js"
+    },
+    {
       "source": "LMexpress/engine/core/agar-config/config-index.ts",
       "output": "LMexpress/engine/core/agar-config/config-index.js"
     },

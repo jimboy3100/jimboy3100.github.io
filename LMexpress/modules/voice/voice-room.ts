@@ -820,6 +820,8 @@
             onRelayPacket: onRelayPacket,
             onTransportReset: onTransportReset,
             onRoomReady: onRoomReady,
+            // #245: the player's direct-route choice, read only (camera skins follow it; it never asks)
+            directAllowed: function (): boolean { return ensureTurnCfg().policy !== 'relay' && directConsent(false); },
             setPttHeld: function (held: boolean) { mesh.setPttHeld(held); },
             toggleMute: toggleVoice,
             init: function () {
@@ -878,6 +880,7 @@
     LM.voice.onRelayPacket = controller.onRelayPacket;
     LM.voice.onTransportReset = controller.onTransportReset;
     LM.voice.onRoomReady = controller.onRoomReady;
+    LM.voice.directAllowed = controller.directAllowed;
     LM.voice.setPttHeld = controller.setPttHeld;
     LM.voice.toggleMute = controller.toggleMute;
     LM.voice.estimateVoiceMesh = C.estimateVoiceMesh;

@@ -49,6 +49,7 @@
         'chat/chat-embeds.js',
         'voice/voice-core.js',
         'voice/voice-room.js',
+        'voice/camera-skins.js',
         'server/snez-api.js',
         'server/snez-relay.js',
         'server/server-search.js',
@@ -132,6 +133,8 @@
          * is its shared engine (also of the standalone page /voice/); voice-room.js stays off without it */
         'voice/voice-core.js': true,
         'voice/voice-room.js': true,
+        /* #245 live camera skins: an adapter of voice-core.js with its own relay connection; stays off without it */
+        'voice/camera-skins.js': true,
         /* LM-R01: extras no gameplay path waits for; every reader checks what it uses (init.js: findUserLang,
          * startTranslating and LM.ui.bluebtns; hud-logs.js: LM.ui.fakeSkinReport; app-visual-controls.js: tcm2;
          * proto-account.js and the shop: _lmAddAgarVersion, AgarVersionDestinations and agarversionDestinations;

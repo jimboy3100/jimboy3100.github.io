@@ -788,6 +788,16 @@ var _lmVideoSkins = lmVideoSkinRegistry({
             try { v.addEventListener('canplay', onReady); } catch (e) { }
             return v;
         }
+        /* #245: a live camera skin's element comes from its stream (voice/camera-skins.js), never from a
+         * source address; a key whose stream ended makes none (a failed creation, retried after its backoff) */
+        var cam = window.LmCameraSkins;
+        if (cam && cam.isKey(url)) {
+            var cv = cam.element(url);
+            if (!cv) return null;
+            try { cv.addEventListener('canplay', onReady); } catch (e) { }
+            window.videoSkinPlayer[url] = cv;
+            return cv;
+        }
         /* published only once made: handlers and crossOrigin before src; a half-made one is undone */
         var nv = document.createElement("video");
         try {
@@ -810,6 +820,9 @@ var _lmVideoSkins = lmVideoSkinRegistry({
         if (window.videoSkinPlayer[url] === v) delete window.videoSkinPlayer[url];
     },
     keep: function (url: string) {
+        /* #245: a camera skin stays while its stream lasts (only paused while not drawn) */
+        var cam = window.LmCameraSkins;
+        if (cam && cam.isKey(url) && cam.element(url)) return true;
         var app = window.application;
         return !!(app && app._lmActiveSkinKeys && app._lmActiveSkinKeys().indexOf(url) >= 0);
     },

@@ -12796,6 +12796,301 @@ pending.push((async () => {
             ans.tr[1]!.direction === 'inactive' && ans.tr[0]!.direction === 'sendrecv',
             JSON.stringify({ capable: gm.videoCapable, off: kinds(off2), ans: ans.tr.map((t) => t.kind + ':' + t.direction) }));
     })());
+    pending.push((async () => {
+        /* #245 live camera skins (voice/camera-skins.js on the shared core voice-core.js, drawn through video-skins.js):
+         * nothing at load; receiving is an opt-in that needs a clan tag and no camera permission; its own relay
+         * connection (nick, room, capabilities, then relay-only TURN unless direct voice was allowed) joins the camera
+         * scope as a camera-only membership (no microphone, no audio track); a teammate's camera becomes the skin key of
+         * his cells only while frames come, his nick is unique in the camera room and the team list, and he is not hidden
+         * or chat-muted; the own camera starts only after the explanation is confirmed (video only), shows on P1's cells,
+         * goes out capped; the roster is cut to the oldest 6 and a later member leaves; a room change, the setting off
+         * and the page going away end the capture and the connection; the video skin registry takes the stream element
+         * and never loads a camera key as an address; the game relay (ogarioWS) is never used */
+        const rdc = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+        interface FEl {
+            id: string; tagName: string; children: FEl[]; parentElement: FEl | null; style: Record<string, string>; className: string; title: string; type: string;
+            textContent: string; muted: boolean; autoplay: boolean; playsInline: boolean; hidden: boolean; volume: number; srcObject: { tracks: unknown[] } | null;
+            readyState: number; videoWidth: number; videoHeight: number; paused: boolean; currentTime: number; src: string; error: unknown; seeking: boolean;
+            attrs: Map<string, string>; listeners: Map<string, Array<(e: unknown) => void>>; rvfc: Array<() => void>; firstChild: FEl | null;
+            setAttribute(k: string, v: string): void; getAttribute(k: string): string | null; removeAttribute(k: string): void; addEventListener(k: string, fn: (e: unknown) => void): void;
+            removeEventListener(): void; appendChild(c: FEl): FEl; append(...c: FEl[]): void; insertBefore(c: FEl, ref: FEl | null): FEl; removeChild(c: FEl): FEl; remove(): void;
+            play(): Promise<void>; pause(): void; load(): void; blur(): void; requestVideoFrameCallback(cb: () => void): number; cancelVideoFrameCallback(): void;
+        }
+        const byId = new Map<string, FEl>();
+        const made: FEl[] = [];
+        const mkE = (tag: string, id = ''): FEl => {
+            const el: FEl = {
+                id, tagName: tag.toUpperCase(), children: [], parentElement: null, style: {}, className: '', title: '', type: '', textContent: '', muted: false, autoplay: false,
+                playsInline: false, hidden: false, volume: 1, srcObject: null, readyState: 0, videoWidth: 0, videoHeight: 0, paused: true, currentTime: 0, src: '', error: null, seeking: false,
+                attrs: new Map(), listeners: new Map(), rvfc: [],
+                get firstChild() { return el.children[0] || null; },
+                setAttribute(k, v) { el.attrs.set(k, v); }, getAttribute(k) { return el.attrs.has(k) ? el.attrs.get(k)! : null; }, removeAttribute(k) { el.attrs.delete(k); if (k === 'src') el.src = ''; },
+                addEventListener(k, fn) { const l = el.listeners.get(k) || []; l.push(fn); el.listeners.set(k, l); }, removeEventListener() { },
+                appendChild(c) { c.parentElement = el; el.children.push(c); if (c.id) byId.set(c.id, c); return c; },
+                append(...c) { for (const x of c) el.appendChild(x); },
+                insertBefore(c, ref) { c.parentElement = el; const i = ref ? el.children.indexOf(ref) : -1; if (i >= 0) el.children.splice(i, 0, c); else el.children.push(c); if (c.id) byId.set(c.id, c); return c; },
+                removeChild(c) { el.children = el.children.filter((x) => x !== c); c.parentElement = null; return c; },
+                remove() { if (el.parentElement) el.parentElement.removeChild(el); },
+                play: async () => { el.paused = false; }, pause() { el.paused = true; }, load() { }, blur() { },
+                requestVideoFrameCallback(cb) { el.rvfc.push(cb); return el.rvfc.length; }, cancelVideoFrameCallback() { el.rvfc.length = 0; }
+            };
+            if (id) byId.set(id, el);
+            made.push(el);
+            return el;
+        };
+        const grp = mkE('span');
+        mkE('div', 'minimap-hud');
+        interface CTimer { fn: () => void; ms: number; id: number; done: boolean; every: boolean }
+        const timers: CTimer[] = [];
+        let timerId = 0;
+        const addTimer = (fn: () => void, ms: number, every: boolean): number => { timers.push({ fn, ms, id: ++timerId, done: false, every }); return timerId; };
+        const clearTimer = (id: unknown): void => { for (const t of timers) if (t.id === id) t.done = true; };
+        const fire = (ms: number): number => { let n = 0; for (const t of timers.slice()) if (!t.done && t.ms === ms) { if (!t.every) t.done = true; n++; t.fn(); } return n; };
+        const live = (ms: number): number => timers.filter((t) => !t.done && t.ms === ms).length;
+        class FakeWs {
+            static all: FakeWs[] = [];
+            url: string; readyState = 0; binaryType = ''; bufferedAmount = 0; sent: Uint8Array[] = [];
+            onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null; onerror: (() => void) | null = null;
+            constructor(url: string) { this.url = url; FakeWs.all.push(this); }
+            send(b: ArrayBuffer) { this.sent.push(new Uint8Array(b.slice(0))); }
+            close() { this.readyState = 3; }
+            open() { this.readyState = 1; if (this.onopen) this.onopen(); }
+            recv(b: Uint8Array) { if (this.onmessage) this.onmessage({ data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }); }
+        }
+        const stopped: string[] = [];
+        const gumCalls: Array<{ audio: unknown; video: unknown }> = [];
+        const mkTr = (kind: string) => {
+            const t = {
+                kind, readyState: 'live', enabled: true, muted: false, onended: null as unknown, ls: new Map<string, Array<() => void>>(),
+                addEventListener(k: string, fn: () => void) { const l = t.ls.get(k) || []; l.push(fn); t.ls.set(k, l); },
+                emit(k: string) { for (const fn of t.ls.get(k) || []) fn(); },
+                stop() { stopped.push(kind); t.readyState = 'ended'; }
+            };
+            return t;
+        };
+        interface Snd { track: unknown; params: { encodings: Array<Record<string, number>> }; replaceTrack(t: unknown): Promise<void>; getParameters(): { encodings: Array<Record<string, number>> }; setParameters(p: { encodings: Array<Record<string, number>> }): Promise<void> }
+        interface CTr { kind: string; direction: string; sender: Snd; receiver: { track: { kind: string } }; setCodecPreferences(c: unknown[]): void }
+        const mkSnd = (): Snd => {
+            const s: Snd = { track: null, params: { encodings: [{}] }, async replaceTrack(x: unknown) { s.track = x; }, getParameters() { return JSON.parse(JSON.stringify(s.params)); }, async setParameters(p) { s.params = p; } };
+            return s;
+        };
+        class FakePc {
+            static all: FakePc[] = [];
+            config: Record<string, unknown>; tr: CTr[] = []; closed = false; remoteDescription: unknown = null; localDescription: unknown = null;
+            ontrack: ((e: { track: unknown }) => void) | null = null; onicecandidate: unknown = null; onconnectionstatechange: (() => void) | null = null; oniceconnectionstatechange: unknown = null;
+            connectionState = 'new'; iceConnectionState = 'new';
+            constructor(cfg: Record<string, unknown>) { this.config = cfg; FakePc.all.push(this); }
+            addTransceiver(kind: string, init: { direction: string }) { const t: CTr = { kind, direction: init.direction, sender: mkSnd(), receiver: { track: { kind } }, setCodecPreferences() { } }; this.tr.push(t); return t; }
+            getTransceivers() { return this.tr; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d: { type: string; sdp: string }) { this.localDescription = { type: d.type, sdp: d.sdp, toJSON: () => d }; }
+            async setRemoteDescription(d: unknown) { this.remoteDescription = d; }
+            async addIceCandidate() { }
+            async getStats() { return new Map(); }
+            close() { this.closed = true; }
+        }
+        const toasts: string[] = [];
+        let confirmAnswer = false, confirms = 0;
+        const settingsLs: Array<(d: { key: string }) => void> = [];
+        const winLs = new Map<string, Array<(e: unknown) => void>>();
+        let relayVoice = 0;
+        const settings: Record<string, unknown> = { cameraSkinsReceive: false, videoSkins: true };
+        const muted = new Set<string>();
+        const app = {
+            serverToken: 'tok1', region: 'EU', gameMode: ':ffa', partyToken: '', teamPlayers: [{ nick: 'Bob' }, { nick: 'Cat' }] as Array<{ nick: string }>,
+            isChatNickMuted: (_id: unknown, n: string) => muted.has(n),
+            strToBuff(op: number, s: string) { const b = new ArrayBuffer(1 + s.length * 2), v = new DataView(b); v.setUint8(0, op); for (let i = 0; i < s.length; i++) v.setUint16(1 + i * 2, s.charCodeAt(i), true); return v; }
+        };
+        const me = { nick: 'Me', clanTag: '' };
+        const win: Record<string, unknown> = {
+            document: {
+                readyState: 'complete', body: mkE('body'),
+                getElementById: (id: string) => byId.get(id) || null,
+                querySelector: (s: string) => s === '.input-group.skin .input-group-btn' ? grp : null,
+                createElement: (t: string) => mkE(t), addEventListener() { }, hidden: false
+            },
+            navigator: { mediaDevices: {
+                async getUserMedia(c: { audio: unknown; video: unknown }) { gumCalls.push(c); const t = mkTr(c.video ? 'video' : 'audio'); return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] }; },
+                async enumerateDevices() { return [{ kind: 'videoinput' }, { kind: 'videoinput' }]; }
+            } },
+            WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
+            RTCRtpReceiver: { getCapabilities: () => ({ codecs: [{ mimeType: 'video/VP8' }] }) },
+            MediaStream: class { tracks: unknown[]; constructor(t: unknown[]) { this.tracks = t; } },
+            setTimeout: (fn: () => void, ms: number) => addTimer(fn, ms, false), clearTimeout: clearTimer,
+            setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
+            requestAnimationFrame: () => 0, cancelAnimationFrame() { },
+            addEventListener(k: string, fn: (e: unknown) => void) { const l = winLs.get(k) || []; l.push(fn); winLs.set(k, l); },
+            confirm: () => { confirms++; return confirmAnswer; },
+            toastr: { warning: (m: string) => { toasts.push(m); } },
+            lmT: (k: string) => k,
+            LMEvents: { on: (k: string, fn: (d: { key: string }) => void) => { if (k === 'settingsChange') settingsLs.push(fn); } },
+            defaultmapsettings: settings, application: app, ogarcopythelb: me,
+            ogarioWS: { sendVoiceNow: () => { relayVoice++; return true; }, canSendVoice: () => true, send: () => { relayVoice++; } },
+            lmMultiboxRingPlayer: (c: { slot: number }) => c.slot,
+            TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, WeakMap, Uint8Array, Uint16Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
+            encodeURIComponent, decodeURIComponent, isFinite, console: { log() { }, warn() { }, error() { } }
+        };
+        win['window'] = win;
+        vm.createContext(win);
+        vm.runInContext(rdc('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdc('LMexpress/modules/voice/voice-core.js') + '\n' +
+            rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
+        const cam = win['LmCameraSkins'] as {
+            live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void;
+            state(): { connected: boolean; sending: boolean; gaveUp: string | null; peers: number; shown: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
+        } | undefined;
+        const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
+        const players = win['videoSkinPlayer'] as Record<string, FEl | undefined>;
+        const setting = (k: string, v: unknown): void => { settings[k] = v; for (const fn of settingsLs) fn({ key: k }); };
+        const is48 = (b: Uint8Array, sub: number): boolean => b[0] === 48 && b[1] === sub;
+        const frame48 = (sub: number, json: unknown): Uint8Array => { const p = new TextEncoder().encode(JSON.stringify(json)); const f = new Uint8Array(2 + p.length); f[0] = 48; f[1] = sub; f.set(p, 2); return f; };
+        const flush = async (): Promise<void> => { for (let i = 0; i < 8; i++) await tick(); };
+        const bob = { slot: 0, targetNick: 'Bob' }, mine = { slot: 1, targetNick: 'Me', isPlayerCell: true }, unit = { slot: 2, targetNick: 'Me' };
+        const roster = (rev: number, self: string, peers: Array<[string, string]>): Uint8Array =>
+            frame48(2, { epoch: 'c1', revision: rev, self, active: true, phase: 'active', trusted: true, peers: peers.map(([id, nick]) => ({ id, mode: 'speak', nick, video: true })) });
+        const scopePass = Array.from(new TextEncoder().encode('lm-camera-skins/1'));
+
+        check('#245 camera skins: loading opens no socket and no camera; the skin field gets the camera button and the minimap the (hidden) camera row',
+            !!cam && !!vsk && FakeWs.all.length === 0 && gumCalls.length === 0 && !!byId.get('lm-cam-skin-btn') && grp.children[0] === byId.get('lm-cam-skin-btn') &&
+            !!byId.get('lm-cam-row') && byId.get('lm-cam-row')!.style['display'] === 'none' && cam!.keyFor(bob) === null &&
+            /\bcameraSkinsReceive: false,/.test(rdc('LMexpress/engine/core/settings/map-settings.js')),
+            JSON.stringify({ api: !!cam, ws: FakeWs.all.length, gum: gumCalls.length }));
+
+        setting('cameraSkinsReceive', true);
+        const noTag = FakeWs.all.length === 0;
+        me.clanTag = 'TAG';
+        fire(1000);
+        const w1 = FakeWs.all[0];
+        w1!.open();
+        const ops1 = w1!.sent.map((b) => b[0]);
+        const nickText = String.fromCharCode(...Array.from(new Uint16Array(w1!.sent[0]!.slice(1).buffer)));
+        check('#245 camera skins: receiving needs the opt-in and a clan tag; its own relay connection sends only nick, room and camera capability, asks the relay for TURN (relay-only without direct voice) and opens no camera',
+            noTag && !!w1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1) === '[10,9,48,48]' && nickText === 'Me' &&
+            JSON.stringify(Array.from(w1.sent[2]!)) === '[48,7,1]' && is48(w1.sent[3]!, 6) && !w1.sent.some((b) => is48(b, 1)) && gumCalls.length === 0 && relayVoice === 0,
+            JSON.stringify({ noTag, ops1, nickText }));
+
+        w1!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
+        const join = w1!.sent.find((b) => is48(b, 1));
+        check('#245 camera skins: the join is a camera-only membership (speak, relay-only) in the camera scope, never the voice room',
+            !!join && join[2] === 2 && join[3] === 1 && join[4] === scopePass.length && JSON.stringify(Array.from(join.slice(5))) === JSON.stringify(scopePass) && gumCalls.length === 0,
+            JSON.stringify(join && Array.from(join)));
+
+        w1!.recv(roster(1, 'p1_1', [['p1_1', 'Me'], ['p2_2', 'Bob']]));
+        await flush();
+        const pc1 = FakePc.all[0];
+        const relayCfg = !!pc1 && pc1.config['iceTransportPolicy'] === 'relay' && JSON.stringify(pc1.config['iceServers']).indexOf('stun:') < 0;
+        const rBob = mkTr('video');
+        pc1!.ontrack!({ track: rBob });
+        const key1 = Object.keys(players).find((k) => k.indexOf('lmcam:') === 0) || '';
+        const el1 = key1 ? players[key1]! : null;
+        const beforeFrames = cam!.keyFor(bob);
+        if (el1) { el1.readyState = 4; el1.videoWidth = 320; el1.videoHeight = 240; for (const cb of el1.rvfc.splice(0)) cb(); }
+        check('#245 camera skins: a teammate\'s camera is one muted stream element (no audio track) whose key his cells get only once frames come; our units never get it',
+            FakePc.all.length === 1 && relayCfg && pc1!.tr.map((t) => t.kind).join(',') === 'audio,video' && pc1!.tr[0]!.sender.track === null &&
+            !!el1 && el1.muted && el1.srcObject!.tracks.length === 1 && el1.srcObject!.tracks[0] === rBob && beforeFrames === null &&
+            cam!.keyFor(bob) === key1 && /^lmcam:\d+\.webm$/.test(key1) && cam!.keyFor(unit) === null && cam!.keyFor(mine) === null,
+            JSON.stringify({ pcs: FakePc.all.length, relayCfg, key1, beforeFrames, after: cam!.keyFor(bob) }));
+
+        const drawn = vsk!.draw(key1, 'Bob', 0);
+        const madeWithSrc = made.some((e) => e.tagName === 'VIDEO' && !!e.src);
+        check('#245 camera skins: the video skin registry draws the stream element of the key (no element is made from a camera key as an address)',
+            drawn === el1 && players[key1] === el1 && !madeWithSrc, JSON.stringify({ same: drawn === el1, madeWithSrc }));
+
+        cam!.setHidden('Bob', true);
+        const hiddenNull = cam!.keyFor(bob) === null && el1!.srcObject === null && players[key1] === undefined;
+        cam!.setHidden('Bob', false);
+        const key2 = cam!.state().shown.length === 1 ? (Object.keys(players).find((k) => k.indexOf('lmcam:') === 0 && k !== key1) || '') : '';
+        const el2 = key2 ? players[key2]! : null;
+        if (el2) { el2.readyState = 4; el2.videoWidth = 320; for (const cb of el2.rvfc.splice(0)) cb(); }
+        const shownAgain = cam!.keyFor(bob) === key2;
+        app.teamPlayers = [{ nick: 'Bob' }, { nick: 'Bob' }];
+        fire(1000);
+        const dupNull = cam!.keyFor(bob) === null;
+        app.teamPlayers = [{ nick: 'Bob' }];
+        fire(1000);
+        muted.add('Bob');
+        fire(1000);
+        const mutedNull = cam!.keyFor(bob) === null;
+        muted.delete('Bob');
+        fire(1000);
+        const el3 = players[Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '']!;
+        if (el3) { el3.readyState = 4; el3.videoWidth = 320; for (const cb of el3.rvfc.splice(0)) cb(); }
+        const backAgain = !!cam!.keyFor(bob);
+        rBob.muted = true;
+        rBob.emit('mute');
+        const staleNull = cam!.keyFor(bob) === null;
+        rBob.muted = false;
+        rBob.emit('unmute');
+        check('#245 camera skins: receiver controls: a hidden sender, a nick twice in the team list, a chat-muted sender and a stream without frames show the ordinary skin',
+            hiddenNull && shownAgain && dupNull && mutedNull && backAgain && staleNull && !!cam!.keyFor(bob),
+            JSON.stringify({ hiddenNull, shownAgain, dupNull, mutedNull, backAgain, staleNull }));
+
+        confirmAnswer = false;
+        cam!.toggle();
+        await flush();
+        const refused = confirms === 1 && gumCalls.length === 0 && !cam!.state().sending;
+        confirmAnswer = true;
+        cam!.toggle();
+        await flush();
+        const camTrack = pc1!.tr[1]!.sender.track as { kind?: string } | null;
+        const ownBefore = cam!.keyFor(mine);
+        const ownKey = Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '';
+        const ownEl = ownKey ? players[ownKey] : null;
+        if (ownEl) { ownEl.readyState = 4; ownEl.videoWidth = 320; for (const cb of ownEl.rvfc.splice(0)) cb(); }
+        pc1!.connectionState = 'connected';
+        pc1!.onconnectionstatechange!();
+        await flush();
+        const enc = pc1!.tr[1]!.sender.params.encodings[0]!;
+        check('#245 camera skins: the own camera starts only after the explanation is confirmed, asks for video only, goes out on the camera m-line capped at 250 kbit/s and 15 fps, and shows on P1\'s cells',
+            refused && gumCalls.length === 1 && gumCalls[0]!.audio === false && !!gumCalls[0]!.video && cam!.state().sending && !!camTrack && camTrack.kind === 'video' &&
+            pc1!.tr[0]!.sender.track === null && ownBefore === null && cam!.keyFor(mine) === ownKey && ownEl !== el1 && cam!.keyFor(unit) === null &&
+            enc['maxBitrate'] === 250000 && enc['maxFramerate'] === 15 && relayVoice === 0,
+            JSON.stringify({ refused, gum: gumCalls, sending: cam!.state().sending, enc, own: cam!.keyFor(mine), ownKey }));
+
+        const eight: Array<[string, string]> = [['p1_1', 'Me'], ['p2_2', 'Bob'], ['p3_3', 'C3'], ['p4_4', 'C4'], ['p5_5', 'C5'], ['p6_6', 'C6'], ['p7_7', 'C7'], ['p8_8', 'C8']];
+        w1!.recv(roster(2, 'p1_1', eight));
+        await flush();
+        const peersKept = cam!.state().peers;
+        const sentBefore = w1!.sent.length;
+        w1!.recv(roster(3, 'p9_9', eight.slice(1).concat([['p9_9', 'Me']])));
+        await flush();
+        const offSent = w1!.sent.slice(sentBefore).some((b) => is48(b, 1) && b[2] === 0);
+        check('#245 camera skins: at most 6 camera connections (the oldest joined); a later member of a full room leaves at once, stops its camera and does not come back to that room',
+            peersKept === 5 && offSent && w1!.readyState === 3 && !cam!.state().sending && stopped.indexOf('video') >= 0 && !!cam!.state().gaveUp && cam!.keyFor(mine) === null &&
+            toasts.some((t) => t.indexOf('lmx.cam.full') >= 0) && (fire(1000), FakeWs.all.length === 1),
+            JSON.stringify({ peersKept, offSent, sockets: FakeWs.all.length, st: cam!.state() }));
+
+        app.partyToken = 'P2';
+        fire(1000);
+        const w2 = FakeWs.all[1];
+        w2!.open();
+        w2!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
+        w2!.recv(roster(1, 'p1_10', [['p1_10', 'Me']]));
+        cam!.toggle();
+        await flush();
+        const sending2 = cam!.state().sending;
+        const stops0 = stopped.filter((k) => k === 'video').length;
+        me.nick = 'Me2';
+        fire(1000);
+        const w3 = FakeWs.all[2];
+        check('#245 camera skins: another room (party, nick, tag or server) clears the refusal; a change while sending ends the publication and stops the camera (no restart), and the receiver joins the new room',
+            !!w2 && sending2 && w2.readyState === 3 && w2.sent.some((b) => is48(b, 1) && b[2] === 0) && stopped.filter((k) => k === 'video').length === stops0 + 1 &&
+            !cam!.state().sending && toasts.indexOf('lmx.cam.stoppedRoom') >= 0 && !!w3 && gumCalls.length === 2,
+            JSON.stringify({ sending2, w2: w2 && w2.readyState, w3: !!w3, gum: gumCalls.length }));
+
+        w3!.open();
+        setting('cameraSkinsReceive', false);
+        const offClosed = w3!.readyState === 3 && live(1000) === 0 && cam!.keyFor(bob) === null && !cam!.live;
+        setting('cameraSkinsReceive', true);
+        fire(1000);
+        const w4 = FakeWs.all[3];
+        w4!.open();
+        for (const fn of winLs.get('pagehide') || []) fn({});
+        check('#245 camera skins: turning the setting off and the page going away close the connection and every timer; no voice relay frame was ever sent',
+            offClosed && !!w4 && w4.readyState === 3 && !cam!.state().connected && relayVoice === 0 && FakePc.all.every((pc) => pc.closed),
+            JSON.stringify({ offClosed, w4: w4 && w4.readyState, open: FakePc.all.filter((pc) => !pc.closed).length, relayVoice }));
+        setting('cameraSkinsReceive', false);
+    })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),
          * op 10 + op 46 replay after room registration (extras & full failover & reconnect), room change cleanup/resync,

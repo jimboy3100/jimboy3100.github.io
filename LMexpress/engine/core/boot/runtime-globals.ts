@@ -1373,10 +1373,17 @@ function lmDlSkinKey(cell: LmCell): string | null {
     if (!app.customSkinsCache.hasOwnProperty(key)) app.loadSkin(app.customSkinsCache, url, undefined, true);
     return key;
 }
-/* The skin key a cell is drawn with in the world: its own (normalKey from customSkinKey, also
- * while it loads, failed or is a video) always wins; else, while Dying Light is on, its skin. */
+/* The skin key a cell is drawn with in the world: a live camera skin first (#245, voice/camera-skins.js:
+ * the player's own camera on his own cells, a teammate's on his; one boolean while none is live); then its
+ * own (normalKey from customSkinKey, also while it loads, failed or is a video); else, while Dying Light is
+ * on, its skin. */
 /** @param {LmCell} cell @param {string | null | undefined} normalKey @returns {string | null} */
 function lmWorldSkinKey(cell: LmCell, normalKey: string | null | undefined): string | null {
+    var cam = window.LmCameraSkins;
+    if (cam && cam.live) {
+        var camKey = cam.keyFor(cell);
+        if (camKey) return camKey;
+    }
     return normalKey || (_lmDl ? lmDlSkinKey(cell) : null);
 }
 /* The map background while Dying Light is on: { url, img, alpha } from LMDyingLight.getBackground()
