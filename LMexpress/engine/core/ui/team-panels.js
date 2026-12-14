@@ -328,8 +328,19 @@ function rotateminimapsectors() {
             var mq = mate ? Number(mate.lbgpi) : -1;
             var mFresh = !!mate && !!mate.alive && mate.mass > 0 && typeof mate.updateTime === 'number' && mNow - mate.updateTime < 3000;
             if (mFresh && Number.isInteger(mq) && mq >= 0 && mq <= 3) {
-                if (window.toastr)
-                    toastr.info(lmT('game2.rotateTeamFrame'));
+                if (window.toastr) {
+                    /* a press while this toast still shows replaces it, it does not stack a second one
+                     * (owner report 2026-12-14); clear() needs the element: without it every toast goes */
+                    var holder = rotateminimapsectors;
+                    var prevToast = holder._lmToast;
+                    if (prevToast && prevToast.length && typeof toastr.clear === 'function') {
+                        try {
+                            toastr.clear(prevToast, { force: true });
+                        }
+                        catch (e) { }
+                    }
+                    holder._lmToast = toastr.info(lmT('game2.rotateTeamFrame'));
+                }
                 return;
             }
         }

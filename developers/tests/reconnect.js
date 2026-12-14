@@ -4028,6 +4028,23 @@ pending.push((async () => {
     const dead = run({ lbgpi: 2, alive: false, mass: 50, updateTime: now - 500 });
     const silent = run({ lbgpi: 2, alive: true, mass: 50, updateTime: now - 5000 });
     check('#229 F10: a living teammate in the team frame refuses Rotate Map; the cached quadrant of a dead or silent one does not', live.toasts === 1 && !live.turns.length && dead.toasts === 0 && dead.turns.join() === '3' && silent.toasts === 0 && silent.turns.join() === '3', JSON.stringify({ live, dead, silent }));
+    /* owner report 2026-12-14: two presses while the team-frame toast still showed stacked two of it; the
+     * second press replaces the first (clears exactly that toast, never every toast) */
+    const shown = [], cleared = [];
+    const ctx2 = {
+        Number, Date, console: { log() { } }, consoleMsgLM: '', lmT: (k) => k,
+        toastr: {
+            info() { const t = { length: 1, id: shown.length }; shown.push(t); return t; },
+            clear(el) { cleared.push(el); }
+        },
+        legendmod: { vnr: 0 },
+        application: { teamPlayers: [{ lbgpi: 2, alive: true, mass: 50, updateTime: now - 500 }], settechvnr() { } }
+    };
+    ctx2['window'] = ctx2;
+    vm.createContext(ctx2);
+    vm.runInContext(rot + '\nrotateminimapsectors();\nrotateminimapsectors();', ctx2);
+    const onScreen = shown.filter((t) => !cleared.includes(t)).length;
+    check('Rotate Map team-frame toast: a second press replaces the toast still showing instead of stacking a second one', shown.length === 2 && cleared.length === 1 && cleared[0] === shown[0] && onScreen === 1, JSON.stringify({ shown: shown.length, cleared: cleared.map((c) => c === undefined ? 'ALL' : c.id), onScreen }));
 })();
 /* #229 F13: the region player counts (refreshRegionInfo, every 180 s) asked /info with no time limit and no
  * order: a reply slower than the next request wrote its older counts over the newer ones. */
