@@ -856,5 +856,301 @@ function perms(a) {
         check('#146 RA-08-V03: sendPosition sequence guards preserve nested commit and detect superseded outer intent', keepNestedDiff && keepNestedSame && outerRecordsWire, JSON.stringify({ rCommitDiff, rCommitSame, rNestedReject, lastX: lmConn._lmLastCursorX }));
     }
 }
+// ── #249 Party cooperation (owner 7687097597, 7687261180, 7687270515): the real autoplay drives
+// Multibox units P2-Pn in the Practice simulator (practice-sim.js: its physics, no server, no socket),
+// each unit deciding on its own view; the team is who you started, by ownership
+{
+    const PS = require(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
+    const arena = (mode, specs, o) => {
+        const opt = o || {};
+        const sim = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: opt.seed || 7 }, { bare: true });
+        const w = world([], []);
+        w.LM.play = false;
+        Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half });
+        for (let i = 0; i < (opt.food === undefined ? 700 : opt.food); i++)
+            PS.addCell(sim, PS.K_FOOD, null, (sim.rnd() * 2 - 1) * sim.half * 0.97, (sim.rnd() * 2 - 1) * sim.half * 0.97, 1);
+        (opt.viruses || []).forEach(([x, y]) => PS.addCell(sim, PS.K_VIRUS, null, x, y, 100));
+        (opt.enemies || []).forEach(([x, y, m]) => { const e = PS.newPlayer(sim, { name: 'E' }); PS.addCell(sim, PS.K_PLAYER, e, x, y, m); e.mx = x; e.my = y; });
+        const st = { intended: 0, unintended: 0, fed: 0, feedSplits: 0, ejects: 0, deaths: 0, carriers: new Set(), maxMs: 0, decisions: 0, slow: 0, food: 0, ejOut: 0, ejIn: 0, virusIn: 0 };
+        const units = [];
+        const byIdx = new Map();
+        const feedIds = new Set();
+        const mapCell = (c, n, ownCell) => {
+            const nick = c.k === PS.K_PLAYER ? 'Q' + c.o : '';
+            return { id: c.id, x: c.x, y: c.y, size: c.r, mass: c.m, nick, name: nick, color: '#fff', targetX: c.x, targetY: c.y, targetSize: c.r, targetNick: nick,
+                isFood: c.k === PS.K_FOOD, isVirus: c.k === PS.K_VIRUS, ...(c.k === PS.K_EJECT ? { isEjected: true } : {}), spectator: n,
+                ...(ownCell ? { isPlayerCell: true, isPlayerCellMulti: true } : {}) };
+        };
+        /* each unit's view: its own cells and what lies within 2200 + 3 radii of its centre */
+        const observe = () => {
+            units.forEach((u) => {
+                const live = u.p.cells.filter((c) => !c.dead);
+                u.own = live.map((c) => mapCell(c, u.number, true));
+                if (!live.length) {
+                    u.seen = [];
+                    return;
+                }
+                let cx = 0, cy = 0, rr = 0;
+                live.forEach((c) => { cx += c.x; cy += c.y; rr = Math.max(rr, c.r); });
+                cx /= live.length;
+                cy /= live.length;
+                const lim = 2200 + 3 * rr;
+                u.seen = sim.cells.filter((c) => !c.dead && c.o !== u.p.idx && Math.abs(c.x - cx) < lim && Math.abs(c.y - cy) < lim).map((c) => mapCell(c, u.number, false));
+            });
+        };
+        specs.forEach((s, i) => {
+            const n = i + 2, p = PS.newPlayer(sim, { name: 'P' + n });
+            PS.addCell(sim, PS.K_PLAYER, p, s.x, s.y, s.m);
+            p.mx = s.x;
+            p.my = s.y;
+            const u = {
+                number: n, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, _lmLife: 1, _lmWorldAt: 0, p, own: [], seen: [], sent: [],
+                getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true, _lmAimHeld: () => false, _lmOwnsId: () => true,
+                convertX: (x) => x, convertY: (y) => y,
+                sendPosition(x, y) { this.sent.push('aim'); p.mx = x; p.my = y; return true; },
+                sendAction(a) {
+                    this.sent.push('act ' + a);
+                    if (a === 17)
+                        p.splitQ = Math.min(8, p.splitQ + 1);
+                    else if (a === 21) {
+                        p.ejectQ = Math.min(4, p.ejectQ + 1);
+                        st.ejects++;
+                    }
+                    return true;
+                }
+            };
+            units.push(u);
+            byIdx.set(p.idx, u);
+        });
+        w.ctx['spects'] = units;
+        w.ctx['multiboxPlayerEnabled'] = 0;
+        w.ctx['lmObsOfSource'] = (src) => { const u = units.find((x) => x.number === src); return u ? new Set(u.own.concat(u.seen)) : null; };
+        w.run('window.autoPlay = true;');
+        const unitTick = w.run('lmApUnitTick');
+        const party = () => w.run('_apParty');
+        const team = (o2) => byIdx.has(o2);
+        sim.ex['onKill'] = (_w, A, B) => {
+            if (!team(A.o) || !team(B.o))
+                return;
+            const car = party().carrier, cu = byIdx.get(A.o);
+            if (feedIds.has(B.id) && cu && cu.number === car)
+                st.intended += B.m;
+            else
+                st.unintended++;
+        };
+        sim.ex['onEjectEaten'] = (_w, A, B) => {
+            if (!team(A.o))
+                return;
+            st.ejIn += B.m;
+            if (B.src !== undefined && team(B.src) && A.o !== B.src)
+                st.fed += B.m;
+        };
+        sim.ex['onFood'] = (_w, A, B) => { if (team(A.o))
+            st.food += B.m; };
+        sim.ex['onEject'] = (_w, p, n) => { if (team(p.idx))
+            st.ejOut += n * 18; };
+        sim.ex['onPop'] = (_w, A, V) => { if (team(A.o))
+            st.virusIn += V.m; };
+        const step = () => {
+            observe();
+            const pr = party(), before = sim.tick, feeders = [];
+            units.forEach((u) => {
+                u._lmWorldAt++;
+                u.sent.length = 0;
+                const t0 = process.hrtime.bigint();
+                unitTick(u);
+                const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+                st.decisions++;
+                if (ms > st.maxMs)
+                    st.maxMs = ms;
+                if (ms > 5)
+                    st.slow++;
+                const now = party();
+                if (u.sent.includes('act 17') && now.phase === 1 && now.carrier !== u.number) {
+                    feeders.push(u);
+                    st.feedSplits++;
+                }
+            });
+            if (pr.carrier > 0)
+                st.carriers.add(pr.carrier);
+            PS.step(sim);
+            feeders.forEach((u) => u.p.cells.forEach((c) => { if (!c.dead && c.born === before && c.bd > 0)
+                feedIds.add(c.id); }));
+            units.forEach((u) => { if (u.player && !u.p.cells.some((c) => !c.dead)) {
+                u.player = false;
+                st.deaths++;
+            } });
+            w.clock.t += PS.TICK_MS;
+        };
+        const teamMass = () => units.reduce((s2, u) => s2 + u.p.cells.filter((c) => !c.dead).reduce((a, c) => a + c.m, 0), 0);
+        const run = (ticks) => { for (let i = 0; i < ticks; i++)
+            step(); };
+        const until = (f, max) => { for (let i = 0; i < max; i++) {
+            if (f())
+                return true;
+            step();
+        } return f(); };
+        return { w, sim, units, st, party, step, run, until, teamMass, observe, unitTick };
+    };
+    /* two players, then six: cycles, rotating carriers, transfers, no teammate eaten */
+    const two = arena(':party', [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }]);
+    const m2 = two.teamMass();
+    two.run(1500);
+    const p2 = two.party(), e2 = two.teamMass();
+    check('#249 Party, 2 players, 60 s: repeated cycles with rotating carriers (P2, P3) and mass passed to the carrier', p2.cycle >= 3 && two.st.carriers.size === 2 && two.st.fed + two.st.intended > 300, JSON.stringify({ cycle: p2.cycle, carriers: [...two.st.carriers], fed: Math.round(two.st.fed), splitFed: Math.round(two.st.intended), feedSplits: two.st.feedSplits }));
+    /* the team's mass is conserved to its ledger (pellets + ejected mass eaten + viruses eaten - 18 per
+     * cell ejected); teammates eating teammates move mass within the team */
+    const ledger = (a, before, after) => {
+        const s = a.st, expect = before + s.food + s.ejIn + s.virusIn - s.ejOut;
+        return JSON.stringify({ before: Math.round(before), after: Math.round(after), food: Math.round(s.food), ejOut: s.ejOut, ejIn: Math.round(s.ejIn), virusIn: s.virusIn, off: Math.round((after - expect) * 1000) / 1000,
+            feedLoss: s.ejOut ? Math.round((1 - s.fed / s.ejOut) * 100) + '%' : '-' });
+    };
+    const kept = (a, before, after) => Math.abs(after - (before + a.st.food + a.st.ejIn + a.st.virusIn - a.st.ejOut)) < 0.01;
+    check('#249 Party, 2 players: no teammate cell eaten unintended, nobody died, the team mass follows its ledger (food in, 18 out per eject, 14 in)', two.st.unintended === 0 && two.st.deaths === 0 && kept(two, m2, e2), JSON.stringify({ unintended: two.st.unintended, deaths: two.st.deaths }) + ' ' + ledger(two, m2, e2));
+    const six = arena(':party', [0, 1, 2, 3, 4, 5].map((i) => ({ x: Math.round(Math.cos(i * 1.047) * 1600), y: Math.round(Math.sin(i * 1.047) * 1600), m: 300 + i * 100 })), { viruses: [[0, 0], [700, -700], [-900, 500]] });
+    const m6 = six.teamMass();
+    six.run(2250);
+    const p6 = six.party(), e6 = six.teamMass();
+    check('#249 Party, 6 players (P2-P7) and 3 viruses, 90 s: cycles with at least 4 different carriers, mass passed on', p6.cycle >= 4 && six.st.carriers.size >= 4 && six.st.fed + six.st.intended > 500, JSON.stringify({ cycle: p6.cycle, carriers: [...six.st.carriers], fed: Math.round(six.st.fed), splitFed: Math.round(six.st.intended) }));
+    check('#249 Party, 6 players: no teammate cell eaten unintended, nobody died, the team mass follows its ledger; the feed loses at most a third of what it ejects', six.st.unintended === 0 && six.st.deaths === 0 && kept(six, m6, e6) && six.st.fed >= six.st.ejOut * 0.66, JSON.stringify({ unintended: six.st.unintended, deaths: six.st.deaths }) + ' ' + ledger(six, m6, e6));
+    check('#249 Party: bounded decisions (2 players: ' + two.st.decisions + ', 6 players: ' + six.st.decisions + ' decisions)', two.st.maxMs < 50 && six.st.maxMs < 50, 'max ' + two.st.maxMs.toFixed(2) + ' / ' + six.st.maxMs.toFixed(2) + ' ms, over 5 ms: ' + (two.st.slow + six.st.slow));
+    /* mode isolation: in FFA the Party code changes nothing (the same run with it stubbed out), in :party it does */
+    const same = (mode) => {
+        const specs = [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }];
+        const a = arena(mode, specs), b = arena(mode, specs);
+        b.w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
+        a.run(500);
+        b.run(500);
+        return PS.hash(a.sim) === PS.hash(b.sim) && a.st.ejects === b.st.ejects;
+    };
+    const ffa = arena(':ffa', [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }]);
+    ffa.run(500);
+    check('#249 Party mode isolation: FFA plays exactly as without the Party code (same world after 20 s), no feeding; :party differs', same(':ffa') && same(':experimental') && !same(':party') && ffa.st.ejects === 0 && ffa.party().sig === '', JSON.stringify({ ejects: ffa.st.ejects, sig: ffa.party().sig }));
+    /* the guard: a big P2 farms food behind a small P3 */
+    const guard = (mode) => { const g = arena(mode, [{ x: -700, y: 0, m: 1200 }, { x: 0, y: 0, m: 90 }], { food: 0 }); for (let i = 0; i < 40; i++)
+        PS.addCell(g.sim, PS.K_FOOD, null, 500 + (i % 8) * 25, (i >> 3) * 25 - 50, 1); g.run(250); return g.st; };
+    const gp = guard(':party'), gf = guard(':ffa');
+    check('#249 Party: a big player farming past a small teammate never eats it (FFA, unchanged, ignores own players: ' + gf.unintended + ' eaten there)', gp.unintended === 0 && gp.deaths === 0, JSON.stringify(gp));
+    /* clean stop: a feeder leaves, the carrier leaves, autoplay off, the carrier in danger */
+    const three = () => arena(':party', [{ x: -900, y: 0, m: 700 }, { x: 900, y: 0, m: 500 }, { x: 0, y: 900, m: 500 }]);
+    let a3 = three();
+    const inFeed = a3.until(() => a3.party().phase === 1, 400);
+    const c3 = a3.party().carrier, cyc = a3.party().cycle;
+    const feeder = a3.units.find((u) => u.number !== c3);
+    feeder.active = false;
+    a3.step();
+    const afterLeave = a3.party();
+    const quiet = a3.units.filter((u) => u.active).every((u) => !u.sent.includes('act 21'));
+    a3.run(25);
+    check('#249 Party: a feeder leaves (closed) during the feed: the cycle stops at once (on their own, no carrier, same turn), no feed goes out', inFeed && afterLeave.phase === 0 && afterLeave.carrier === -1 && afterLeave.cycle === cyc && quiet && a3.party().phase === 0, JSON.stringify({ inFeed, afterLeave, quiet }));
+    a3 = three();
+    a3.until(() => a3.party().phase === 1, 400);
+    a3.units.find((u) => u.number === a3.party().carrier).player = false;
+    a3.step();
+    check('#249 Party: the carrier leaves (dead): the cycle stops', a3.party().phase === 0 && a3.party().carrier === -1, JSON.stringify(a3.party()));
+    a3 = three();
+    a3.until(() => a3.party().phase === 1, 400);
+    a3.w.run('window.autoPlay = false;');
+    a3.observe();
+    const offTicks = a3.units.map((u) => { u._lmWorldAt++; return a3.unitTick(u); });
+    a3.w.run('window.autoPlay = true;');
+    a3.step();
+    check('#249 Party: autoplay off (manual control) stops every player at once; on again starts clean (on their own, cycle 0)', offTicks.every((r) => r === false) && a3.party().phase === 0 && a3.party().cycle === 0, JSON.stringify({ offTicks, party: a3.party() }));
+    a3 = three();
+    a3.until(() => a3.party().phase === 1, 400);
+    const cd = a3.party().carrier, cc = a3.party().cycle, cu = a3.units.find((u) => u.number === cd), cb = cu.p.cells[0];
+    const enemy = PS.newPlayer(a3.sim, { name: 'E' });
+    PS.addCell(a3.sim, PS.K_PLAYER, enemy, cb.x + cb.r + 300, cb.y, cb.m * 3);
+    enemy.mx = cb.x + cb.r + 300;
+    enemy.my = cb.y;
+    a3.step();
+    check('#249 Party: the carrier in danger flees and ends the cycle (the next member carries next)', a3.party().phase === 0 && a3.party().cycle === cc + 1 && cu.sent.includes('aim') && !cu.sent.includes('act 21'), JSON.stringify(a3.party()));
+    /* the main player (P1) is a member too: as the carrier it holds, P2 feeds it; FFA as before */
+    const p1 = (mode, stub) => {
+        const w = world([own(1000, 0, 500)], []);
+        Object.assign(w.LM, { gameMode: mode });
+        if (stub)
+            w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
+        const u = { number: 2, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, _lmLife: 1, _lmWorldAt: 1, own: [own(1600, 0, 300)], log: w.log,
+            getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true, _lmAimHeld: () => false, _lmOwnsId: () => true,
+            convertX: (x) => x + 1000, convertY: (y) => y + 1000,
+            sendPosition(x, y) { w.log.push('u2 aim ' + x + ',' + y); return true; }, sendAction(a) { w.log.push('u2 act ' + a); return true; } };
+        u.own.forEach((c) => { c.spectator = 2; c.isPlayerCellMulti = true; });
+        w.ctx['spects'] = [u];
+        w.ctx['_u2'] = u;
+        w.ctx['lmObsOfSource'] = () => new Set(u.own.concat([cell(1000, 0, 500, 'Me', { spectator: 2 })]));
+        w.run('window.autoPlay = true;');
+        const r = [w.calc()];
+        w.log.length = 0;
+        w.run('lmApUnitTick(_u2)');
+        r.push(w.log.join('; '));
+        w.clock.t += 6000;
+        u._lmWorldAt++;
+        r.push(w.calc());
+        w.log.length = 0;
+        w.run('lmApUnitTick(_u2)');
+        r.push(w.log.join('; '));
+        return r.join(' | ');
+    };
+    const pp = p1(':party'), pf = p1(':ffa'), pfs = p1(':ffa', true);
+    check('#249 Party: P1 is the first carrier and holds (its own place), P2 feeds it (aim at P1 and eject); in FFA both play as without the Party code', pp === 'aim 0,0 | u2 aim 1000,1000 | aim 1000,0 | u2 aim 2000,1000; u2 act 21' && pf === pfs && !/act 21/.test(pf), pp + ' || ' + pf + ' || ' + pfs);
+    /* 15 players (P2-P16) of 16 cells each: one decision's team is bounded by the players you started */
+    {
+        const big = arena(':party', Array.from({ length: 15 }, (_, i) => ({ x: -5000 + i * 700, y: 2000, m: 3200 })), { food: 2000 });
+        big.units.forEach((u) => { const c0 = u.p.cells[0]; c0.m = 200; c0.r = Math.sqrt(20000); for (let k = 1; k < 16; k++)
+            PS.addCell(big.sim, PS.K_PLAYER, u.p, c0.x + (k % 4) * 30, c0.y + (k >> 2) * 30, 200); });
+        big.observe();
+        const tm = big.w.run('_apPartyTeam(spects[0]); var n = _apTmC.length; _apPartyClear(); n');
+        big.run(25);
+        check('#249 Party: 15 players of 16 cells: a decision reads 14 x 16 teammate cells, nothing kept after it, each decision bounded', tm === 14 * 16 && big.w.run('_apTmC.length') === 0 && big.st.maxMs < 50, 'teammate cells ' + tm + ', max ' + big.st.maxMs.toFixed(2) + ' ms over ' + big.st.decisions + ' decisions');
+    }
+    /* the physics the cycle relies on (simulator values, not verified live constants): a split-feed passes
+     * the half whole, an eject gives 14 for 18, teammates under 1.25 times each other never eat each other */
+    {
+        const sim = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: 3 }, { bare: true });
+        const a = PS.newPlayer(sim, { name: 'A' }), b = PS.newPlayer(sim, { name: 'B' });
+        PS.addCell(sim, PS.K_PLAYER, a, 0, 0, 1000);
+        a.mx = 0;
+        a.my = 0;
+        PS.addCell(sim, PS.K_PLAYER, b, 600, 0, 600);
+        b.mx = 0;
+        b.my = 0;
+        const mass = (p) => p.cells.filter((c) => !c.dead).reduce((s2, c) => s2 + c.m, 0);
+        b.splitQ = 1;
+        PS.step(sim);
+        b.mx = 2000;
+        b.my = 0;
+        for (let i = 0; i < 40; i++)
+            PS.step(sim);
+        const split = [Math.round(mass(a)), Math.round(mass(b))];
+        const e = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: 3 }, { bare: true });
+        const f = PS.newPlayer(e, { name: 'F' }), c = PS.newPlayer(e, { name: 'C' });
+        PS.addCell(e, PS.K_PLAYER, f, 0, 0, 400);
+        f.mx = 250;
+        f.my = 0;
+        PS.addCell(e, PS.K_PLAYER, c, 700, 0, 500);
+        c.mx = 700;
+        c.my = 0;
+        for (let i = 0; i < 30; i++) {
+            if (i % 3 === 0)
+                f.ejectQ = 1;
+            PS.step(e);
+        }
+        for (let i = 0; i < 30; i++)
+            PS.step(e);
+        const ej = [Math.round(mass(f)), Math.round(mass(c))];
+        const q = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: 3 }, { bare: true });
+        const g = PS.newPlayer(q, { name: 'G' }), h = PS.newPlayer(q, { name: 'H' });
+        PS.addCell(q, PS.K_PLAYER, g, 0, 0, 500);
+        g.mx = 0;
+        g.my = 0;
+        PS.addCell(q, PS.K_PLAYER, h, 10, 0, 420);
+        h.mx = 10;
+        h.my = 0;
+        for (let i = 0; i < 25; i++)
+            PS.step(q);
+        check('#249 Party physics (simulator): a split-feed passes the half whole (1000 + 300, 300 kept), 10 ejects give 140 for 180, cells under 1.25 times each other overlap uneaten', split[0] === 1300 && split[1] === 300 && ej[0] === 220 && ej[1] === 640 && mass(g) === 500 && mass(h) === 420, JSON.stringify({ split, ej, g: mass(g), h: mass(h) }));
+    }
+}
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall autoplay checks passed');
 process.exitCode = failed ? 1 : 0;

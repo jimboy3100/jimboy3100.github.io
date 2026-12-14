@@ -54,7 +54,8 @@ window.bestDist = 10000;
  * come in, an escape never carries the split or eject meant for another point. Priority, safety
  * first (the v7.4 virus shot at a top-5 danger kept): the virus shot (not while a virus touches us)
  * > escape from the closest danger (with its corner split) > away from the virus we touch > the
- * second split of a double split > feed a teammate > chase or split-eat a smaller cell (once, or
+ * second split of a double split > the Party role (#249, :party only: hold as the carrier, feed it,
+ * the carrier's cyclic split) > feed a teammate > chase or split-eat a smaller cell (once, or
  * twice past one split's reach; never toward a prey where you would be in danger) > the nearest
  * pellet toward the most food (owner 2026-12-14) > toward the map's middle (no food in view, #129
  * AP-15). The points (world coordinates):
@@ -237,9 +238,7 @@ function _apSort(c: LmCell): void { (c.isFood ? _apUFood : _apUCells).push(c); }
 function lmApUnitTick(u: Spect): boolean {
     /* #249 (owner): one global switch; on, every playing unit is driven whichever one you control (a
      * change of control alone never stops it); off (J, the phone's AI or Pause button) stops all */
-    if (!_apOn || u.player !== true || u.active !== true || u.isFreeSpectate === true) return false;
-    if (typeof u.transformReady === 'function' && !u.transformReady()) return false;
-    if (typeof u._lmCentreOk === 'function' && !u._lmCentreOk()) return false;
+    if (!_apOn || !_apUnitOk(u)) return false;
     if (typeof lmObsOfSource !== 'function') return false;
     var st = u._lmAp || (u._lmAp = _apNewState());
     var w = u._lmWorldAt || 0;
@@ -253,8 +252,18 @@ function lmApUnitTick(u: Spect): boolean {
     } finally {
         /* the cells are the world's: no reference stays here between decisions */
         _apUFood.length = _apUCells.length = 0;
+        _apPartyClear();
         _apU = null;
     }
+    return true;
+}
+/* a unit autoplay may drive: playing, open, not a free spectator, its place verified (its transform
+ * and centre); the same test makes it a Party teammate (_apPartyTeam)
+ * @param {Spect} u @returns {boolean} */
+function _apUnitOk(u: Spect): boolean {
+    if (u.player !== true || u.active !== true || u.isFreeSpectate === true) return false;
+    if (typeof u.transformReady === 'function' && !u.transformReady()) return false;
+    if (typeof u._lmCentreOk === 'function' && !u._lmCentreOk()) return false;
     return true;
 }
 
@@ -334,6 +343,8 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
 
     /* #137: a unit's friends (your other players' cells) once per decision (_apFriend) */
     if (u) _apFriends();
+    /* #249 Party: your playing players as one team (only in the :party mode; elsewhere none) */
+    _apPartyTeam(u);
     for (var fi = 0; fi < food.length; fi++) { //function to define and eat food
         var f = food[fi];
         /* #129 AP-11: the live food of the deciding player's connection only (as _apSeen) */
@@ -415,6 +426,13 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
             }
         }
     }
+    /* #249 Party: a teammate's cell is kept away from as a virus is (the escape's and the stuck
+     * heading's clearance, _apHaz): no flight runs into your own players. Never a danger, prey or
+     * pellet (they are not in the view) */
+    for (var ti = 0; ti < _apTmC.length; ti++) {
+        var tc = _apTmC[ti]!;
+        if (calcDist(_apX(tc), _apY(tc)) < _apR(tc) + ownSize + 2 * _AP_LOOK) _apHaz.push(tc);
+    }
     /* #129 AP-13: evaluated once, on everything the loop collected */
     DefineSandwichCellCase(); //announce Sandwich Case when players are on opposite axes
     let shot = false;
@@ -445,6 +463,10 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
      * the prey out of view or the time past */
     var dblNow = !!dblCell && now >= st.dblAt && now - st.dblAt <= 150;
     if (st.dblAt && (shot || danger || virusTouch || !dblCell || (now >= st.dblAt && !dblNow))) st.dblAt = 0;
+    /* #249 Party: this player's part in the team's cycle (_apPartyRole: none outside the :party mode
+     * or alone; a carrier with a shot, a danger or a virus to flee ends the cycle). Safety first: a
+     * role acts only below the shot, the escape, the virus flight and a double split under way */
+    var role = _apTeamN ? _apPartyRole(now, shot || !!danger || !!virusTouch) : 0;
     if (shot) {
         /* #129 AP-05: the same eject rules as the teammate feed: at least 200 mass kept, at most
          * one eject every 100 ms (it ejected on every world update: 3 in 80 ms); the aim goes on */
@@ -464,7 +486,7 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
         /* avoid being cornered on wall: its split goes with this escape only, and (#129 AP-09) only
          * when no piece of it lands where a bigger cell can eat it (_apSplitSafe) */
         var cornerSplit = avoidCorners(biggercell, _apEsc, { x: _apX(PlayerCell), y: _apY(PlayerCell) }, false);
-        _apCommit(_apEsc, cornerSplit && _apSplitSafe(_apEsc) ? 17 : 0, 8000);
+        _apCommit(_apEsc, cornerSplit && _apSplitSafe(_apEsc) ? 17 : 0, 8000, true);
     } else if (virusTouch) {
         PlayerCell = virusTouch;
         if (now >= st.virusUntil) {
@@ -474,13 +496,15 @@ function _apDecide(u: Spect | null, st: LmApState, mine: LmCell[], gen: number |
         /* (watched, never replaced: away from the virus that pops you first) */
         GeneralAvoiding(_apClear(_apAim), PlayerCell);
         _apStuck(_apAim, now, bigR, ownMass, false);
-        _apCommit(_apAim, 0, 0);
+        _apCommit(_apAim, 0, 0, true);
     } else if (dblNow && dblCell) {
         /* its split only where no piece lands where it can be eaten (the pieces are halves now) */
         st.dblAt = 0;
         _apAim.x = _apX(dblCell);
         _apAim.y = _apY(dblCell);
         _apCommit(_apAim, _apSplitSafe(_apAim, 1) ? 17 : 0, 2000);
+    } else if (role && _apPartyAct(role, now, biggercell, bigR, mine.length, maxCells, food)) {
+        /* #249 Party: the carrier's hold, a feeder's feed or the carrier's cyclic split went out */
     } else if (mate) {
         PlayerCell = mate;
         (window.autoteammatenicks as LmApNamedMarks)[String(PlayerCell.name)] = true;
@@ -666,8 +690,11 @@ var _AP_SPLIT = 760;
  * A double split (n 2, owner 2026-12-14) quarters a piece of 72 mass and more (its halves split
  * again): one quarter stays, the thrown ones land at _AP_SPLIT and at the front quarter's
  * _AP_SPLIT * 1.5, each judged as a thrown half is.
- * @param {LmApTarget} aim @param {number} [n] the splits: 1 (default) or 2 @returns {boolean} */
-function _apSplitSafe(aim: LmApTarget, n?: number): boolean {
+ * #249 Party: nor where a piece (thrown, on its way or left behind) comes near a teammate's cell
+ * (_apPartySplitOk); a split-feed's thrown half is meant for the carrier (feedKey).
+ * @param {LmApTarget} aim @param {number} [n] the splits: 1 (default) or 2
+ * @param {number} [feedKey] the carrier a split-feed throws its half to @returns {boolean} */
+function _apSplitSafe(aim: LmApTarget, n?: number, feedKey?: number): boolean {
     var LM = window.legendmod, own = _apMine;
     var ax = Number(aim.x), ay = Number(aim.y);
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return false;
@@ -684,6 +711,7 @@ function _apSplitSafe(aim: LmApTarget, n?: number): boolean {
             var lx = d > 0 ? ox + dx / d * reach : ox, ly = d > 0 ? oy + dy / d * reach : oy;
             lx = Math.min(Math.max(lx, LM.mapMinX + hr), LM.mapMaxX - hr);
             ly = Math.min(Math.max(ly, LM.mapMinY + hr), LM.mapMaxY - hr);
+            if (_apTmC.length && !_apPartySplitOk(ox, oy, lx, ly, hr, k === 1, feedKey)) return false;
             for (var j = 0; j < _apOthers.length; j++) {
                 var e = _apOthers[j]!, ex = _apX(e), ey = _apY(e), er = _apR(e), em = _apMass(e);
                 if (e.isVirus) {
@@ -815,6 +843,302 @@ function _apMateHere(nick: string, cx: number, cy: number, cr: number): boolean 
     return false;
 }
 
+/* #249 Party cooperation (owner 2026-12-14: comments 7687097597, 7687261180, 7687270515): in the
+ * :party mode (LM.gameMode, the one owner) your playing players work as one team, by fixed rules (no
+ * learning, no randomness). The team is who you started: the main player while it plays (P1) and
+ * every unit autoplay may drive (_apUnitOk: Pn by its number), by ownership (their own cell lists),
+ * never by a nick. Its cycle (_apParty, one for the team, kept by whichever player decides first):
+ * - spread (_AP_PARTY_SPREAD_MS): each plays on its own as in FFA;
+ * - feed (at most _AP_PARTY_FEED_MS): one carrier, the next member in turn (P1, P2, ... the roles
+ *   rotate each cycle), holds still; every other member comes to _AP_PARTY_GAP of its edge and feeds
+ *   it: a split-feed (its half thrown into the carrier, no mass lost, the feeder following it for
+ *   _AP_PARTY_SF_MS) where the carrier eats the half and the throw reaches, else ejects (the
+ *   teammate feed's 100 ms and 200 mass floor), only along a
+ *   line no virus or other cell crosses. It ends when no feeder has more than 200 mass to give;
+ * - split (at most _AP_PARTY_SPLIT_MS): the carrier splits once toward the most food, where no piece
+ *   can eat or be eaten (enemies, viruses, teammates), and the team spreads again.
+ * It stops cleanly, back to spread with no carrier: when a member joins or leaves (dies, closes,
+ * stops playing), when autoplay is switched off or on (_apEpoch: off stops every player at once, as
+ * before) and when the carrier has to flee (the next member carries next). Outside :party, or alone,
+ * nothing here runs: FFA and the other modes decide as before. Safety first in every phase (the shot,
+ * escape and virus flight win; _apPartyGuard keeps your cells off every teammate's cell; _apHaz
+ * keeps every flight clear of them). Bounded: the members are the players you
+ * started (the Multibox capacity), each with its own cells.
+ * Physics notes and what is verified or assumed: LMexpress/engine/autoplay-party.md. */
+interface LmApPartyMember { key: number; cells: LmCell[]; big: LmCell | null; bigM: number; }
+/* sf: per member key, until when its split-feed's half is still on its way (it follows it there) */
+interface LmApPartyState { epoch: number; sig: string; phase: number; at: number; cycle: number; carrier: number; split: boolean; sf: Record<number, number>; }
+var _AP_PT_SPREAD = 0, _AP_PT_FEED = 1, _AP_PT_SPLIT = 2;
+var _AP_PARTY_SPREAD_MS = 6000, _AP_PARTY_FEED_MS = 8000, _AP_PARTY_SPLIT_MS = 1000, _AP_PARTY_SF_MS = 400;
+/* the mass a feeder keeps (as the teammate feed), the edge gap it feeds from, the farthest it feeds
+ * from, the gap your cells keep from a teammate's, the farthest a split-feed's half must go (from
+ * your centre to its place inside the carrier) */
+var _AP_PARTY_KEEP = 200, _AP_PARTY_GAP = 200, _AP_PARTY_FAR = 450, _AP_PARTY_GUARD = 60, _AP_PARTY_THROW = 600;
+var _apParty: LmApPartyState = { epoch: -1, sig: '', phase: 0, at: 0, cycle: 0, carrier: -1, split: false, sf: {} };
+/* this decision's team (sorted by key, _apTeamN of the reused records), the teammates' cells (not the
+ * deciding player's) and their members' keys; emptied after each decision of a unit */
+var _apTeam: LmApPartyMember[] = [];
+var _apTeamN = 0;
+var _apTmC: LmCell[] = [];
+var _apTmK: number[] = [];
+var _apSelf = 0;
+var _apNoCells: LmCell[] = [];
+function _apPartyClear(): void {
+    _apTeamN = 0;
+    _apTmC.length = 0;
+    _apTmK.length = 0;
+    for (var i = 0; i < _apTeam.length; i++) { _apTeam[i]!.cells = _apNoCells; _apTeam[i]!.big = null; }
+}
+/* the team of the deciding player (u; null: the main player, key 1): nobody outside the :party mode
+ * @param {Spect | null} u @returns {number} the members */
+function _apPartyTeam(u: Spect | null): number {
+    var LM = window.legendmod;
+    _apPartyClear();
+    _apSelf = u ? u.number : 1;
+    if (!LM || LM.gameMode !== ':party') return 0;
+    if (LM.play) _apPartyAdd(1, LM.playerCells);
+    var sps = window.spects;
+    if (sps) {
+        for (var i = 0; i < sps.length; i++) {
+            var s = sps[i];
+            if (s && s.number > 1 && _apUnitOk(s) && typeof s.getOwnPlayerCells === 'function') _apPartyAdd(s.number, s.getOwnPlayerCells());
+        }
+    }
+    var T = _apTeam, n = _apTeamN;
+    for (var a = 1; a < n; a++) {
+        for (var b = a; b > 0 && T[b - 1]!.key > T[b]!.key; b--) { var sw = T[b]!; T[b] = T[b - 1]!; T[b - 1] = sw; }
+    }
+    for (var m = 0; m < n; m++) {
+        var mb = T[m]!;
+        if (mb.key === _apSelf) continue;
+        for (var c = 0; c < mb.cells.length; c++) {
+            var tc = mb.cells[c];
+            if (_apPartyCellOk(tc)) { _apTmC.push(tc); _apTmK.push(mb.key); }
+        }
+    }
+    return n;
+}
+/** @param {LmCell | null | undefined} c @returns {c is LmCell} */
+function _apPartyCellOk(c: LmCell | null | undefined): c is LmCell {
+    return !!c && !c.removed && Number.isFinite(_apX(c)) && Number.isFinite(_apY(c)) && _apR(c) > 0;
+}
+/** @param {number} key @param {LmCell[] | null | undefined} cells */
+function _apPartyAdd(key: number, cells: LmCell[] | null | undefined): void {
+    if (!cells) return;
+    for (var k = 0; k < _apTeamN; k++) if (_apTeam[k]!.key === key) return;
+    var big: LmCell | null = null, bigM = 0;
+    for (var i = 0; i < cells.length; i++) {
+        var c = cells[i];
+        if (!_apPartyCellOk(c)) continue;
+        var m = _apMass(c);
+        if (m > bigM) { bigM = m; big = c; }
+    }
+    if (!big) return;
+    var r = _apTeam[_apTeamN] || (_apTeam[_apTeamN] = { key: 0, cells: _apNoCells, big: null, bigM: 0 });
+    r.key = key;
+    r.cells = cells;
+    r.big = big;
+    r.bigM = bigM;
+    _apTeamN++;
+}
+/** @param {number} key @returns {LmApPartyMember | null} */
+function _apPartyMember(key: number): LmApPartyMember | null {
+    for (var i = 0; i < _apTeamN; i++) if (_apTeam[i]!.key === key) return _apTeam[i]!;
+    return null;
+}
+/* the team's cycle at this decision and the deciding player's part: 0 none (on its own), 1 the
+ * carrier holding, 2 a feeder, 3 the carrier's split
+ * @param {number} now @param {boolean} unsafe this player has a shot, a danger or a virus to flee
+ * @returns {number} */
+function _apPartyRole(now: number, unsafe: boolean): number {
+    var P = _apParty, n = _apTeamN, sig = '';
+    for (var i = 0; i < n; i++) sig += (i ? ',' : '') + _apTeam[i]!.key;
+    if (P.epoch !== _apEpoch || P.sig !== sig) {
+        /* switched off or on, or a member joined or left: the cycle stops, on their own again */
+        if (P.epoch !== _apEpoch) P.cycle = 0;
+        P.epoch = _apEpoch;
+        P.sig = sig;
+        P.phase = _AP_PT_SPREAD;
+        P.at = now;
+        P.carrier = -1;
+        P.split = false;
+        P.sf = {};
+    }
+    if (n < 2) return 0;
+    if (P.phase === _AP_PT_SPREAD) {
+        if (now - P.at < _AP_PARTY_SPREAD_MS) return 0;
+        P.phase = _AP_PT_FEED;
+        P.at = now;
+        P.carrier = _apTeam[P.cycle % n]!.key;
+    }
+    if (P.phase === _AP_PT_FEED) {
+        if (unsafe && _apSelf === P.carrier) { _apPartyNext(now); return 0; }
+        /* on while a feeder has mass to give or a split-feed's half is on its way */
+        var more = false;
+        for (var j = 0; j < n; j++) {
+            var mk = _apTeam[j]!.key;
+            if (mk !== P.carrier && (_apTeam[j]!.bigM > _AP_PARTY_KEEP || now < (P.sf[mk] || 0))) more = true;
+        }
+        if (more && now - P.at < _AP_PARTY_FEED_MS) return _apSelf === P.carrier ? 1 : 2;
+        P.phase = _AP_PT_SPLIT;
+        P.at = now;
+        P.split = false;
+    }
+    if (P.split || now - P.at >= _AP_PARTY_SPLIT_MS) { _apPartyNext(now); return 0; }
+    return _apSelf === P.carrier ? 3 : 0;
+}
+/** @param {number} now */
+function _apPartyNext(now: number): void {
+    var P = _apParty;
+    P.phase = _AP_PT_SPREAD;
+    P.at = now;
+    P.carrier = -1;
+    P.split = false;
+    P.sf = {};
+    P.cycle++;
+}
+/* the deciding player's part (_apPartyRole); false: nothing of the team to do now (its own play goes on)
+ * @param {number} role @param {number} now @param {LmApOwnCandidate} big your biggest cell
+ * @param {number} bigR its radius @param {number} ownN your cells @param {number} maxCells
+ * @param {LmCell[]} food @returns {boolean} an aim went to the transport */
+function _apPartyAct(role: number, now: number, big: LmApOwnCandidate, bigR: number, ownN: number, maxCells: number, food: LmCell[]): boolean {
+    var LM = window.legendmod, st = _apSt, bigM = big.mass || 0, bx = Number(big.x), by = Number(big.y);
+    if (!Number.isFinite(bx) || !Number.isFinite(by)) return false;
+    /* a hold, a feed or a split is no move to judge: the stuck watch starts again after it */
+    _apStuckRest();
+    if (role === 1) {
+        /* the carrier holds still (its own centre) for its feeders, which keep off it themselves */
+        _apAim.x = _apMe.x;
+        _apAim.y = _apMe.y;
+        _apCommit(_apAim, 0, 0, true);
+        return true;
+    }
+    if (role === 3) {
+        /* once, with room for its pieces (each keeps the feed floor), past the split cooldown */
+        if (ownN >= maxCells || bigM < 2 * _AP_PARTY_KEEP || now < st.splitUntil) { _apParty.split = true; return false; }
+        var f = _apFarm(food, bigR, bigM, ownN !== maxCells);
+        _apAim.x = f ? _apX(f) : (LM.mapMinX + LM.mapMaxX) / 2;
+        _apAim.y = f ? _apY(f) : (LM.mapMinY + LM.mapMaxY) / 2;
+        if (!Number.isFinite(Number(_apAim.x)) || !Number.isFinite(Number(_apAim.y)) || !_apSplitSafe(_apAim, 1)) { _apParty.split = true; return false; }
+        if (_apCommit(_apAim, 17, 2000)) _apParty.split = true;
+        return true;
+    }
+    var c = _apPartyMember(_apParty.carrier);
+    if (!c || !c.big) return false;
+    /* a feeder's moves are not kept off its carrier (its own gap rules below keep its biggest cell
+     * off; its thrown halves are meant to be eaten), only off the other teammates */
+    var cb = c.big, cx = _apX(cb), cy = _apY(cb), cr = _apR(cb), cm = _apMass(cb), sfUntil = _apParty.sf[_apSelf] || 0;
+    if (now < sfUntil) {
+        /* its split-feed's half still on its way: it follows it to the carrier (no new action) */
+        _apAim.x = cx;
+        _apAim.y = cy;
+        _apCommit(_apAim, 0, 0, c.key);
+        return true;
+    }
+    var dx = cx - bx, dy = cy - by, d = Math.sqrt(dx * dx + dy * dy);
+    if (!(d > 0)) return false;
+    var gap = d - bigR - cr, stand = cr + bigR + _AP_PARTY_GAP;
+    var clear = gap >= _AP_PARTY_GUARD && gap <= _AP_PARTY_FAR && _apPartyLineClear(bx, by, cx, cy);
+    if (clear) {
+        /* split-feed: one cell, each half keeps the floor, the carrier eats the half (1.4 times it, over
+         * the 1.25 a cell needs) and the throw reaches its centre (_AP_PARTY_THROW) */
+        var half = bigM / 2, hr = Math.sqrt(half * 100);
+        if (ownN === 1 && ownN < maxCells && half >= _AP_PARTY_KEEP && cm > half * 1.4 && d - cr + hr / 3 <= _AP_PARTY_THROW && now >= st.splitUntil) {
+            _apAim.x = cx;
+            _apAim.y = cy;
+            if (_apSplitSafe(_apAim, 1, c.key)) {
+                if (_apCommit(_apAim, 17, 2000, c.key)) _apParty.sf[_apSelf] = now + _AP_PARTY_SF_MS;
+                return true;
+            }
+        }
+        if (bigM > _AP_PARTY_KEEP && now >= st.feedUntil) {
+            _apAim.x = cx;
+            _apAim.y = cy;
+            _apCommit(_apAim, 21, 0, c.key);
+            return true;
+        }
+    }
+    /* to (or back to) _AP_PARTY_GAP of the carrier's edge, on its side, inside the map */
+    var sx = cx - dx / d * stand, sy = cy - dy / d * stand;
+    _apAim.x = Math.round(Math.min(Math.max(sx, LM.mapMinX + bigR), LM.mapMaxX - bigR));
+    _apAim.y = Math.round(Math.min(Math.max(sy, LM.mapMinY + bigR), LM.mapMaxY - bigR));
+    _apCommit(_apAim, 0, 0, c.key);
+    return true;
+}
+/* the squared distance of (px, py) from the segment (ax, ay) - (bx, by)
+ * @param {number} px @param {number} py @param {number} ax @param {number} ay @param {number} bx @param {number} by
+ * @returns {number} */
+function _apSegD2(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+    var vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy;
+    var t = l2 > 0 ? Math.min(1, Math.max(0, ((px - ax) * vx + (py - ay) * vy) / l2)) : 0;
+    var ex = ax + vx * t - px, ey = ay + vy * t - py;
+    return ex * ex + ey * ey;
+}
+/* may a feed go from (bx, by) to the carrier at (cx, cy)? Not when a virus (it eats the mass and,
+ * fed 7 times, shoots one toward the carrier) or another cell (it takes the mass) is on the line.
+ * A bounded pass over what this decision read (_apOthers).
+ * @param {number} bx @param {number} by @param {number} cx @param {number} cy @returns {boolean} */
+function _apPartyLineClear(bx: number, by: number, cx: number, cy: number): boolean {
+    for (var j = 0; j < _apOthers.length; j++) {
+        var e = _apOthers[j]!;
+        if (e.isEjected) continue;
+        var er = _apR(e) + 40;
+        if (_apSegD2(_apX(e), _apY(e), bx, by, cx, cy) < er * er) return false;
+    }
+    return true;
+}
+/* #249 Party: your cells keep _AP_PARTY_GUARD off every teammate's cell, whatever the masses (cells
+ * of about one size that overlap become food for each other once one grows or two of a teammate's
+ * pieces merge). An aim that takes one of your cells toward a teammate's cell within that gap, or a
+ * cell that already touches one, is replaced by the way away from all of them (their pushes summed,
+ * the nearer the stronger; none left: hold). O(your cells x the teammates' cells).
+ * @param {LmApTarget} aim @param {number} skip a member whose cells are not kept off (-1: none)
+ * @returns {boolean} the aim was replaced */
+function _apPartyGuard(aim: LmApTarget, skip: number): boolean {
+    var ax = Number(aim.x), ay = Number(aim.y), own = _apMine, T = _apTmC, rx = 0, ry = 0, hit = false;
+    for (var i = 0; i < own.length; i++) {
+        var o = own[i];
+        if (!_apPartyCellOk(o)) continue;
+        var ox = _apX(o), oy = _apY(o), orr = _apR(o);
+        for (var j = 0; j < T.length; j++) {
+            if (_apTmK[j] === skip) continue;
+            var t = T[j]!, tr = _apR(t), tx = _apX(t) - ox, ty = _apY(t) - oy, lim = orr + tr + _AP_PARTY_GUARD;
+            var d2 = tx * tx + ty * ty;
+            if (d2 >= lim * lim) continue;
+            var d = Math.sqrt(d2) || 1;
+            if ((ax - ox) * tx + (ay - oy) * ty <= 0 && d >= orr + tr) continue;
+            var wt = (lim - d) / lim + 0.1;
+            rx -= tx / d * wt;
+            ry -= ty / d * wt;
+            hit = true;
+        }
+    }
+    if (!hit) return false;
+    var rl = Math.sqrt(rx * rx + ry * ry);
+    aim.x = Math.round(rl > 1e-6 ? _apMe.x + rx / rl * 600 : _apMe.x);
+    aim.y = Math.round(rl > 1e-6 ? _apMe.y + ry / rl * 600 : _apMe.y);
+    return true;
+}
+/* #249 Party (_apSplitSafe): may a piece (hr) thrown from (ox, oy) to (lx, ly) go? Not where it
+ * passes or lands within 95 of a teammate's cell, nor (kept) where the piece left behind is that near
+ * one; the carrier of a split-feed (feedKey) is the thrown half's target.
+ * @param {number} ox @param {number} oy @param {number} lx @param {number} ly @param {number} hr
+ * @param {boolean} kept @param {number | undefined} feedKey @returns {boolean} */
+function _apPartySplitOk(ox: number, oy: number, lx: number, ly: number, hr: number, kept: boolean, feedKey: number | undefined): boolean {
+    var T = _apTmC;
+    for (var j = 0; j < T.length; j++) {
+        var t = T[j]!;
+        var tx = _apX(t), ty = _apY(t), lim = hr + _apR(t) + 95;
+        if (kept) {
+            var kx = tx - ox, ky = ty - oy;
+            if (kx * kx + ky * ky < lim * lim) return false;
+        }
+        if (feedKey !== undefined && _apTmK[j] === feedKey) continue;
+        if (_apSegD2(tx, ty, ox, oy, lx, ly) < lim * lim) return false;
+    }
+    return true;
+}
+
 /* #129 AP-04 / AP-10: the one way a decision goes out. The aim first, through the transport
  * (sendPosition; the autoplay branch, Rotate Map applied there). sendPosition returns nothing when an
  * aim went out, so its commit record says it: _lmLastCursorAt is stamped only when the aim was sent
@@ -823,10 +1147,16 @@ function _apMateHere(nick: string, cx: number, cy: number, cr: number): boolean 
  * the action: 17 split (cooldown splitMs) or 21 eject (the teammate feed cooldown of 100 ms). A
  * refused aim or action consumes no cooldown and nothing is queued or retried; none while your own
  * feed runs.
+ * #249 Party: an aim that takes a cell of yours onto a teammate's cell is turned away from it first
+ * (_apPartyGuard), its action dropped; not the flight from a danger or a virus
+ * (flee: its heading already keeps clear of them, _apHaz).
  * @param {LmApTarget} aim @param {0 | 17 | 21} action @param {number} splitMs
+ * @param {boolean | number} [unguarded] true: no guard (a flight; the carrier's hold, its feeders keep
+ * off it); a member's key: not toward that member (a feeder and its carrier)
  * @returns {boolean} the action went out (false: none asked, or refused) */
-function _apCommit(aim: LmApTarget, action: 0 | 17 | 21, splitMs: number): boolean {
+function _apCommit(aim: LmApTarget, action: 0 | 17 | 21, splitMs: number, unguarded?: boolean | number): boolean {
     var LM = window.legendmod;
+    if (unguarded !== true && _apTmC.length && _apPartyGuard(aim, typeof unguarded === 'number' ? unguarded : -1)) action = 0;
     var x = Number(aim.x), y = Number(aim.y);
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     if (_apU) return _apUnitCommit(_apU, x, y, action, splitMs);
