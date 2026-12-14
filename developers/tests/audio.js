@@ -1742,7 +1742,104 @@ void sourcePaths;
     const ppJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8');
     check('directional alert: typed team pings (opcode 45) play the ping cue at the ping point when teammatePingSound is on', /defaultmapsettings\.teammatePingSound && typeof this\._lmPlayAudioCue === 'function'\) \{\s*this\._lmPlayAudioCue\('ping', x, y, \{[^}]*teamAlert: true/.test(ppJs));
 }
-testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run]), () => {
+/* #243 review 7707589970 (MFX-R14, MFX-R16): Music FX's radio (musicfx.js) on the real app-audio graph (_lmEnsureAudioCtx,
+ * _lmMediaSource) with native promises: its own gain follows mute, master and radio volume at once while the tab is
+ * hidden (sampling stopped); a refused autoplay lets the media go and keeps the element, its one source node and the
+ * running context; Play then plays on that same graph (no second source node, no context shut down) */
+let mfxRun = Promise.resolve();
+{
+    const e = createAudioEnv({ profile: 'classic' });
+    const g = e.ctx;
+    /* timers the test never runs (no sampling or retry fires on its own); intervals too */
+    const timers = new Map();
+    let tid = 0;
+    g['setTimeout'] = g['setInterval'] = (fn) => { timers.set(++tid, fn); return tid; };
+    g['clearTimeout'] = g['clearInterval'] = (id) => { timers.delete(id); };
+    const proto = e.MockAudio.prototype;
+    const rmOrig = proto['removeAttribute'];
+    const playOrig = proto['play'];
+    let refuse = false;
+    /* the analyser Music FX puts between the source node and its gain (the mock context has none) */
+    g['AudioContext'].prototype['createAnalyser'] = function () {
+        return { context: this, fftSize: 0, smoothingTimeConstant: 0, minDecibels: 0, maxDecibels: 0, frequencyBinCount: 128, connect() { }, disconnect() { }, getByteFrequencyData() { } };
+    };
+    proto['load'] = function () { };
+    proto['removeAttribute'] = function (a) { if (a === 'src')
+        this.src = '';
+    else
+        rmOrig.call(this, a); };
+    proto['play'] = function () {
+        if (!refuse)
+            return playOrig.call(this);
+        const er = new Error('refused');
+        er.name = 'NotAllowedError';
+        return Promise.reject(er);
+    };
+    Object.assign(e.defaults, { musicFx: true, musicFxVolume: 0.5, musicFxMuted: false, musicFxShowOthers: true, musicFxStyle: 'spectrum', musicFxColor: 'pink', musicFxIntensity: 0.7 });
+    const settingsCbs = [];
+    let visFn = null;
+    const doc = {
+        hidden: false, head: { appendChild() { } }, getElementById: () => null, createElement: () => ({ canPlayType: () => 'probably' }),
+        addEventListener(k, fn) { if (k === 'visibilitychange')
+            visFn = fn; },
+        removeEventListener() { }
+    };
+    Object.assign(g, {
+        document: doc,
+        fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ serverTime: Date.now(), now: { slug: 'same', title: 'Song', artist: { name: 'Artist' }, durationMs: 180000, positionMs: 1000, streamUrl: 'https://radio.enzonic.com/audio/same.m4a' } }) }),
+        LMEvents: { on: (n, fn) => { if (n === 'settingsChange')
+                settingsCbs.push(fn); } },
+        toastr: { info() { }, warning() { } },
+        LM: { utils: { escapeHtml: (s) => String(s) } },
+        lmT: (k) => k,
+        lmSessionType: () => 'live'
+    });
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
+    const M = g['LMMusicFx'];
+    const mediaSrc = e.app['_lmMediaSource'];
+    const change = (k, v) => { e.defaults[k] = v; for (const fn of settingsCbs)
+        fn({ key: k }); };
+    mfxRun = (async () => {
+        const flush = async () => { for (let i = 0; i < 8; i++)
+            await Promise.resolve(); };
+        const res = {};
+        M.start();
+        await flush();
+        const el = e.mediaSources[e.mediaSources.length - 1];
+        const entry = el ? mediaSrc.call(e.app, el) : null;
+        const gainOf = () => (entry && entry.gain ? entry.gain.gain.value : -1);
+        const st0 = { st: M.state(), sources: e.mediaSources.length, gain: gainOf() };
+        res['playing'] = st0.st === 'playing' && st0.sources === 1 && Math.abs(st0.gain - 0.5) < 1e-6;
+        doc.hidden = true;
+        visFn?.();
+        res['hiddenNoSampler'] = !M._test.timers().sampler;
+        change('musicFxMuted', true);
+        res['muteHidden'] = gainOf() === 0;
+        change('musicFxMuted', false);
+        res['unmuteHidden'] = Math.abs(gainOf() - 0.5) < 1e-6;
+        change('volMaster', 0.5);
+        res['masterHidden'] = Math.abs(gainOf() - 0.25) < 1e-6;
+        change('volMaster', 1);
+        change('musicFxVolume', 0.8);
+        res['volumeHidden'] = Math.abs(gainOf() - 0.8) < 1e-6 && !M._test.timers().sampler;
+        doc.hidden = false;
+        visFn?.();
+        change('musicFxVolume', 0.5);
+        M.stop();
+        refuse = true;
+        M.start();
+        await flush();
+        res['blockedReleased'] = M.state() === 'blocked' && el.src === '' && el.paused && e.mediaSources.length === 1 && e.ctxStateRef.state === 'running';
+        refuse = false;
+        M.start();
+        await flush();
+        const entry2 = mediaSrc.call(e.app, el);
+        res['playRecovers'] = M.state() === 'playing' && /\/audio\/same\.m4a/.test(el.src) && e.mediaSources.length === 1 && entry2 === entry && e.ctxStateRef.state === 'running';
+        M.stop();
+        check('#243 MFX-R14 / MFX-R16 on the real app-audio graph: the radio\'s gain follows mute, master and radio volume at once with the tab hidden (no sampler); a refused autoplay lets the media go (element, its one source node and the running context kept); Play plays on that same graph', Object.keys(res).length === 8 && Object.values(res).every(Boolean), JSON.stringify({ res, st0 }));
+    })();
+}
+testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run, mfxRun]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');
         process.exit(1);

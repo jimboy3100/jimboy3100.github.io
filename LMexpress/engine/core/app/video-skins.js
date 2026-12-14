@@ -18,7 +18,8 @@ function lmVideoSkinRegistry(env) {
      * the same cached show of up to a second before started a video at the level after its cell had
      * left the screen; R244-04: a show of under FRESH ms before, then a frame without it, still did).
      * R244-06: a frame counts as completed only once the renderer submitted it (frame()). R244-07: a
-     * rise that started while it was in view stops where it is when it no longer is (riseAllowed) */
+     * rise that started while it was in view stops where it is when it no longer is; R244-08: and goes no
+     * higher than the players still in view give it (riseCap) */
     var FRESH = TICK / 2, SEEN = 2 * TICK;
     /* the renderer frame being drawn (presented() tags its shows with it) and the last one completed
      * (frame(true)) and when; no frame completed yet: no show is current */
@@ -33,6 +34,8 @@ function lmVideoSkinRegistry(env) {
     /** @type {Map<string, number> | null} */
     var lastTop5 = null;
     var lastMusic2 = false;
+    /* the last decision's context: the level a player on screen gives a rise (riseCap, R244-08) */
+    var lastCtx = null;
     /** @type {number | null} */
     var frameId = null;
     /* the current frame request: a callback of a cancelled one does nothing */
@@ -193,12 +196,12 @@ function lmVideoSkinRegistry(env) {
         var settings = env.settings();
         lastTop5 = top5;
         lastMusic2 = !!(settings && settings.music2);
-        return {
+        return (lastCtx = {
             settings: settings,
             own: env.own() || {},
             mix: env.mixVol,
             top5: top5
-        };
+        });
     }
     /** @param {HTMLVideoElement | null | undefined} v @param {number} vol */
     function setVolume(v, vol) {
@@ -222,20 +225,28 @@ function lmVideoSkinRegistry(env) {
             st.ramp = null;
             return false;
         }
-        /* R244-07: a rise only another player's video on screen allowed stops where the element is (no
-         * further rise, no cut) once no such player is in the last completed frame any more; the tick
-         * decides from there (it keeps that volume, or fades it) */
-        if (r.vis && r.to > (+v.volume || 0) && !riseAllowed(st, now)) {
-            st.ramp = null;
-            return false;
+        var k = (now - r.at) / RAMP, cur = +v.volume || 0;
+        var next = k < 1 ? clamp01(r.from + (r.to - r.from) * (k > 0 ? k : 0)) : r.to;
+        /* R244-07 / R244-08: a rise only another player's video on screen allowed goes no higher than the
+         * players still on screen in the last completed frame give it (riseCap: a player who left, or a
+         * louder one who left a quieter one on screen, adds nothing). Above that it ends: at that level
+         * when the element is below it, where it is (no cut) when not; the tick decides from there (it
+         * keeps that volume, or fades it) */
+        if (r.vis && next > cur) {
+            var cap = riseCap(st, r, now);
+            if (next > cap) {
+                st.ramp = null;
+                if (cap > cur)
+                    setVolume(v, cap);
+                return false;
+            }
         }
-        var k = (now - r.at) / RAMP;
         if (!(k < 1)) {
             st.ramp = null;
             setVolume(v, r.to);
             return false;
         }
-        setVolume(v, clamp01(r.from + (r.to - r.from) * (k > 0 ? k : 0)));
+        setVolume(v, next);
         return true;
     }
     function onFrame(seq) {
@@ -269,24 +280,41 @@ function lmVideoSkinRegistry(env) {
         }
         frameId = null;
     }
-    /* R244-07: a rise of this element is still allowed by another player's video on screen: a nick that
-     * drew it was presented in the last completed frame (seenNow 2) and could be heard (eligible: top 5
-     * of the last decision, music switch on). Only while a rise runs (a few nicks per element) */
-    /** @param {LmVideoSkinState} st @param {number} now @returns {boolean} */
-    function riseAllowed(st, now) {
-        var yes = false;
+    /* R244-07 / R244-08: how high a rise of this element may still go: the loudest level a nick that drew
+     * it and was presented in the last completed frame (seenNow 2) gives it by the last decision's rule
+     * (top 5 mass, proportional volume, music switch: nickVolume / extVolume), or our own sound's level of
+     * that decision (r.own). Only while a rise runs (a few nicks per element) */
+    /** @param {LmVideoSkinState} st @param {LmVideoSkinRamp} r @param {number} now @returns {number} */
+    function riseCap(st, r, now) {
+        var cap = r.own || 0, c = lastCtx, url = r.url;
+        if (!c || !url)
+            return cap;
+        var ctx = c, u = url;
         /** @param {number} _drawn @param {string} nick */
-        var chk = function (_drawn, nick) { if (!yes && seenNow(st, nick, now) === 2 && eligible(nick))
-            yes = true; };
-        st.ext.forEach(chk);
-        st.nicks.forEach(chk);
-        return yes;
+        var chkExt = function (_drawn, nick) {
+            if (seenNow(st, nick, now) !== 2)
+                return;
+            var t = extVolume(nick, u, ctx, 2, 0);
+            if (t !== null && t > cap)
+                cap = t;
+        };
+        /** @param {number} _drawn @param {string} nick */
+        var chkNick = function (_drawn, nick) {
+            if (seenNow(st, nick, now) !== 2)
+                return;
+            var t = nickVolume(nick, u, ctx, 2, 0);
+            if (t !== null && t > cap)
+                cap = t;
+        };
+        st.ext.forEach(chkExt);
+        st.nicks.forEach(chkNick);
+        return cap;
     }
     /* the element goes to vol over RAMP ms from where it is now: a new target during a ramp starts
      * from the ramp's current volume (one ramp per element, never stacked). vis: the rise needs another
-     * player's video on screen (riseAllowed), not our controlled player's own sound */
-    /** @param {LmVideoSkinState} st @param {number} vol @param {number} now @param {boolean} [vis] */
-    function rampTo(st, vol, now, vis) {
+     * player's video on screen (riseCap), above own (our own sound's level, which needs none) */
+    /** @param {LmVideoSkinState} st @param {number} vol @param {number} now @param {boolean} [vis] @param {number} [own] @param {string} [url] */
+    function rampTo(st, vol, now, vis, own, url) {
         var v = st.video;
         if (!v)
             return;
@@ -302,11 +330,14 @@ function lmVideoSkinRegistry(env) {
             return;
         }
         if (st.ramp ? st.ramp.to === vol : (+v.volume || 0) === vol) {
-            if (st.ramp)
+            if (st.ramp) {
                 st.ramp.vis = !!vis;
+                st.ramp.own = own || 0;
+                st.ramp.url = url || '';
+            }
             return;
         }
-        st.ramp = { from: +v.volume || 0, to: vol, at: now, vis: !!vis };
+        st.ramp = { from: +v.volume || 0, to: vol, at: now, vis: !!vis, own: own || 0, url: url || '' };
         requestFrame();
     }
     /* someone still shows this URL: an open slot of ours drew it lately, or a player whose draws
@@ -598,8 +629,9 @@ function lmVideoSkinRegistry(env) {
                 }
             }
             var curCtx = ctx;
-            /* cur: the volume the last decision went to (a ramp still running heads there) */
-            var cur = st.ramp ? st.ramp.to : st.video ? +st.video.volume || 0 : 0;
+            /* cur: the element's volume now (R244-08: not the target of a ramp still running, which a
+             * player no longer on screen may not keep or fade from) */
+            var cur = st.video ? +st.video.volume || 0 : 0;
             /** @type {Array<number | null>} */
             var targets = [];
             /* nicks that have not drawn this URL for 3 s (a changed skin, a player gone): no say of
@@ -656,7 +688,7 @@ function lmVideoSkinRegistry(env) {
                 targets.push(ownLv);
             }
             var vol = decideVolume(cur, targets);
-            rampTo(st, vol, now, vol > ownBest);
+            rampTo(st, vol, now, vol > ownBest, ownBest, url);
             if ((staleNicks.length || staleExt.length) && (vol <= 0 || vol > fadeStep(cur))) {
                 for (var i = 0; i < staleNicks.length; i++)
                     st.nicks.delete(staleNicks[i]);

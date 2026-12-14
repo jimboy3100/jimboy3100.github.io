@@ -3055,6 +3055,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     let fetchMode = 'ok', playMode = 'ok', binLevel = 200, curSess = 'live';
     /* 'defer': the station requests the test answers later, in its own order */
     const deferredFetches = [];
+    /* #243 MFX-R15: set, the station answers this one track every time */
+    let sameSlug = '';
     let visListeners = 0;
     /* the visibility listener the module added last (MFX-R13: a hidden / shown tab while a retry waits) */
     let visFn = null;
@@ -3124,7 +3126,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
                 deferredFetches.push(d);
                 return d;
             }
-            const body = fetchMode === 'hostile' ? { serverTime: clock, now: { slug: 'x', streamUrl: 'https://evil.example/a.m4a', sources: [{ url: 'http://radio.enzonic.com/audio/a.m4a' }] } } : np('track' + fetches);
+            const body = fetchMode === 'hostile' ? { serverTime: clock, now: { slug: 'x', streamUrl: 'https://evil.example/a.m4a', sources: [{ url: 'http://radio.enzonic.com/audio/a.m4a' }] } } : np(sameSlug || 'track' + fetches);
             return SP.resolve({ ok: true, json: () => SP.resolve(body) });
         },
         Audio: function () {
@@ -3484,6 +3486,90 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         elR.play = realPlay;
         playMode = 'ok';
         check('mfx: a play() given up (15 s deadline, media error) that settles while the retry waits starts no sampling, credit or blocked state; one retry timer, the failed media paused and released, repeated errors and a hidden / shown tab add nothing, a stop ends it, the retry plays once (MFX-R13)', Object.keys(res).length === 14 && Object.values(res).every(Boolean), J(res));
+    }
+    /* #243 review 7707589970: MFX-R14 mute and volume reach the radio's gain at once, a hidden tab (no sampler) too;
+     * MFX-R15 the first track that starts after a retry of the same track shows its credit once; MFX-R16 a refused
+     * autoplay lets the media go, a late media error then starts nothing and Play recovers on the same graph */
+    {
+        const T14 = () => M._test.timers();
+        const doc = g['document'];
+        const vis = () => visFn;
+        const gainOf = () => graphMap.get(elR)['gain'].gain.value;
+        const change = (k, v) => { S[k] = v; for (const fn of settingsCbs)
+            fn({ key: k }); };
+        const near = (a, b) => Math.abs(a - b) < 1e-6;
+        const r14 = {};
+        M.start();
+        r14['start'] = M.state() === 'playing' && near(gainOf(), 0.5);
+        doc.hidden = true;
+        vis()?.();
+        r14['hidden'] = !T14().sampler;
+        change('musicFxMuted', true);
+        r14['muteHidden'] = gainOf() === 0 && M.state() === 'playing';
+        change('musicFxMuted', false);
+        r14['unmuteHidden'] = near(gainOf(), 0.5);
+        change('volMaster', 0);
+        r14['masterHidden'] = gainOf() === 0;
+        change('volMaster', 1);
+        change('musicFxVolume', 0.2);
+        r14['volumeHidden'] = near(gainOf(), 0.2) && !T14().sampler;
+        doc.hidden = false;
+        vis()?.();
+        change('musicFxMuted', true);
+        r14['muteShown'] = gainOf() === 0;
+        change('musicFxMuted', false);
+        change('musicFxVolume', 0.5);
+        r14['shown'] = near(gainOf(), 0.5) && T14().sampler;
+        M.stop();
+        check('mfx: mute, unmute, master and radio volume change the radio\'s gain at once, with the tab hidden (no sampler) and shown (MFX-R14)', Object.keys(r14).length === 8 && Object.values(r14).every(Boolean), J(r14));
+        const pend15 = [];
+        elR.play = () => { if (playMode !== 'pend')
+            return realPlay(); elR.plays++; const d = SP.pending(); pend15.push(d); return d; };
+        const last15 = () => pend15[pend15.length - 1];
+        const r15 = {};
+        sameSlug = 'same';
+        /* the 15 s deadline, the old play() resolves while the retry waits, the retry of the same track starts */
+        const i15 = infos.length;
+        playMode = 'pend';
+        M.start();
+        run(15100);
+        r15['retry'] = M.state() === 'retry' && infos.length === i15;
+        SP.settle(last15(), 'ok', undefined);
+        playMode = 'ok';
+        run(2100);
+        const note = infos[infos.length - 1] || '';
+        r15['credit'] = M.state() === 'playing' && infos.length === i15 + 1 && note.indexOf('Song &lt;b&gt;same') >= 0 && note.indexOf('ArtistX') >= 0;
+        /* a failure and retry of the track already shown: no second notice */
+        elR.ls['error']();
+        for (let k = 0; k < 700 && M.state() !== 'playing'; k++)
+            run(100);
+        r15['noRepeat'] = M.state() === 'playing' && infos.length === i15 + 1;
+        /* a media error while the first play() waits, the old play() is refused after: the retry shows it once */
+        M.stop();
+        const i15b = infos.length;
+        playMode = 'pend';
+        M.start();
+        elR.ls['error']();
+        SP.settle(last15(), 'err', { name: 'NotAllowedError' });
+        playMode = 'ok';
+        run(2100);
+        r15['errorRetry'] = M.state() === 'playing' && infos.length === i15b + 1;
+        M.stop();
+        check('mfx: the first start of a track after a retry of the same track shows its credit (artist) once; a later retry of it shows none (MFX-R15)', Object.keys(r15).length === 4 && Object.values(r15).every(Boolean), J(r15));
+        const r16 = {};
+        const i16 = infos.length, fx16 = fetches;
+        playMode = 'blocked';
+        M.start();
+        r16['blocked'] = M.state() === 'blocked' && elR.paused && elR.src === '' && timers.length === 0 && noListener();
+        elR.ls['error']();
+        r16['lateError'] = M.state() === 'blocked' && timers.length === 0 && fetches === fx16 + 1 && elR.src === '';
+        playMode = 'ok';
+        M.start();
+        r16['play'] = M.state() === 'playing' && fetches === fx16 + 2 && elR.src.indexOf('/audio/same.m4a') >= 0 && audios === 1 && sources === 1 && infos.length === i16 + 1;
+        M.stop();
+        sameSlug = '';
+        elR.play = realPlay;
+        check('mfx: a refused autoplay releases the media (no source while it waits for Play), a late media error starts nothing, Play plays on the same element and source node with its credit (MFX-R16)', Object.keys(r16).length === 3 && Object.values(r16).every(Boolean), J({ r16, src: elR.src }));
     }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';

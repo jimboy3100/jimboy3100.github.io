@@ -409,6 +409,7 @@ class FakeReq {
     }
 }
 const inRange = (k, r) => (r.lowerOpen ? k > r.lower : k >= r.lower) && (r.upperOpen ? k < r.upper : k <= r.upper);
+/* hold: a transaction's completion waits for the promise it returns (null: completes as usual) */
 function fakeIndexedDB(state) {
     const data = new Map();
     /* values handed out: by cursors (a page) and by whole-list reads */
@@ -457,7 +458,8 @@ function fakeIndexedDB(state) {
                     };
                 }
             };
-            timer(() => {
+            const held = state.hold ? state.hold(mode, names) : null;
+            const complete = () => {
                 if (state.fail && mode === 'readwrite') {
                     tx.error = new Error('QuotaExceededError');
                     if (tx.onabort)
@@ -467,7 +469,11 @@ function fakeIndexedDB(state) {
                 writes.forEach(w => w());
                 if (tx.oncomplete)
                     tx.oncomplete();
-            }, 1);
+            };
+            if (held)
+                void held.then(() => { timer(complete, 1); });
+            else
+                timer(complete, 1);
             return tx;
         }
     };
@@ -1755,6 +1761,137 @@ async function activationRetryTests() {
     await feed(lp, la, 1830);
     check('DC-251-R04c (#251) a day package that completes after the account changed: the old scope never activates (no record of it), the next spawn tracks the new scope and its food awards the five there only', oldDays === 0 && awards(lp).length === 5 && awards(lp).every(k => k.indexOf('agario:u8|') === 0), [oldDays, awards(lp), lp.loads]);
     await lp.game().stop();
+    /* #251 DC-251-R05: the first attachment's initial lease request (lease), ledger open (open) or read (read) is still
+     * pending when its tracking stops (the collector is already installed). The exclusive Web Locks model counts the
+     * requests, refusals and holders; slot 2 is committed from before. open(deny) completes the pending step */
+    const gated = async (step) => {
+        const p = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], 'free', caps);
+        p.ctx['lmTrophyFixtureAll'] = true;
+        storeAwards(p, [award('local', 2027, '06-15', 2, 12)]);
+        const kept = JSON.stringify(p.idb.data.get('awards').get('local|2027|06-15|2'));
+        const m = { requests: 0, refused: 0, holders: 0, most: 0 };
+        let armed = true, waiting = false, open = () => undefined;
+        const locks = p.ctx['navigator'].locks, req = locks.request;
+        locks.request = (n, opt, cb) => {
+            m.requests++;
+            const grant = (deny) => req(n, opt, l => {
+                if (deny || !l || m.holders > 0) {
+                    m.refused++;
+                    return cb(null);
+                }
+                m.holders++;
+                m.most = Math.max(m.most, m.holders);
+                return Promise.resolve(cb(l)).then(v => { m.holders--; return v; });
+            });
+            if (step === 'lease' && armed) {
+                armed = false;
+                waiting = true;
+                return new Promise(r => { open = deny => { waiting = false; r(grant(!!deny)); }; });
+            }
+            return grant(false);
+        };
+        if (step === 'open') {
+            const o0 = p.idb.open;
+            p.idb.open = (name) => {
+                if (!armed)
+                    return o0(name);
+                armed = false;
+                waiting = true;
+                const r = new FakeReq();
+                open = () => { waiting = false; const inner = o0(name); inner.onsuccess = () => { r.result = inner.result; if (r.onsuccess)
+                    r.onsuccess(); }; };
+                return r;
+            };
+        }
+        if (step === 'read')
+            p.idb.state.hold = (mode, names) => {
+                if (!armed || mode !== 'readonly' || names.indexOf('days') < 0)
+                    return null;
+                armed = false;
+                waiting = true;
+                return new Promise(r => { open = () => { waiting = false; r(); }; });
+            };
+        const a = own(p, 64, 50);
+        p.conn.play = true;
+        p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks() && waiting);
+        await quiet();
+        const pending = waiting && !!p.hooks() && !daily(p).live() && m.holders === (step === 'lease' ? 0 : 1);
+        const otherTab = () => p.toasts.some(t => /otherTab/.test(t)) || p.game().reason() === 'otherTab';
+        const keptOk = () => JSON.stringify(p.idb.data.get('awards').get('local|2027|06-15|2')) === kept;
+        return { p, a, m, pending, open: (deny) => open(deny), otherTab, keptOk };
+    };
+    /* R05a-c: stop() (twice) and a replacement spawn of the same scope and date while the step is pending: the replacement
+     * waits for the old activation's lease release (one request until then), never says otherTab; then it tracks and the
+     * next food awards the four missing trials exactly once, slot 2 unchanged */
+    for (const step of ['lease', 'open', 'read']) {
+        const g5 = await gated(step);
+        const stop1 = g5.p.game().stop(), stop2 = g5.p.game().stop();
+        g5.p.conn._lmLife = 2;
+        g5.p.game().spawn(g5.p.conn);
+        await quiet();
+        const waitedOne = g5.m.requests === 1 && !g5.otherTab();
+        g5.open();
+        await stop1;
+        await stop2;
+        await until(() => !!g5.p.hooks() && !!daily(g5.p).live());
+        await quiet();
+        await feed(g5.p, g5.a, 1840);
+        const lv = daily(g5.p).live();
+        check('DC-251-R05' + ({ lease: 'a', open: 'b', read: 'c' })[step] + ' (#251) the first attachment\'s initial ' + step + ' still pending at stop() and a replacement spawn: the replacement asks for the lease only after the old activation released it (one request, one holder at a time), no otherTab notice; it tracks and the five are awarded exactly once (slot 2 kept)', g5.pending && waitedOne && g5.m.most === 1 && g5.m.refused === 0 && !g5.otherTab() && !!lv && lv.state === 'tracking' && awards(g5.p).length === 5 && g5.keptOk(), { pending: g5.pending, waitedOne, lease: g5.m, live: lv && lv.state, awards: awards(g5.p), toasts: g5.p.toasts, reason: g5.p.game().reason() });
+        await g5.p.game().stop();
+    }
+    /* R05d: UTC midnight (rollover) while the initial lease request is pending: the next date's attachment asks only after
+     * the old one settled (one request until then) and tracks 06-16; no otherTab */
+    const rl = await gated('lease');
+    rl.p.ctx['lmTrophyFixtureAll'] = false;
+    rl.p.ctx['lmTrophyFixtureDate'] = '06-16';
+    rl.p.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    rl.p.packet();
+    await quiet();
+    const rlOne = rl.m.requests === 1;
+    rl.open();
+    await until(() => dayLoadsOf(rl.p, '06-16') > 0 && !!rl.p.hooks() && !!daily(rl.p).live());
+    await quiet();
+    const rlLive = daily(rl.p).live();
+    check('DC-251-R05d (#251) UTC midnight while the initial lease request is pending: the next date asks for the lease only after the old activation settled, then tracks 06-16 (one holder at a time, no refusal, no otherTab)', rl.pending && rlOne && rl.m.most === 1 && rl.m.refused === 0 && !rl.otherTab() && !!rlLive && rlLive.date === '06-16' && rlLive.state === 'tracking', { rlOne, lease: rl.m, live: rlLive, toasts: rl.p.toasts });
+    await rl.p.game().stop();
+    /* R05e: a lease request denied late (another tab took the scope meanwhile) after stop(): no notice for the stopped
+     * attachment; the replacement then gets the free lease and tracks */
+    const dn = await gated('lease');
+    const dnStop = dn.p.game().stop();
+    dn.p.conn._lmLife = 2;
+    dn.p.game().spawn(dn.p.conn);
+    await quiet();
+    dn.open(true);
+    await dnStop;
+    await until(() => !!dn.p.hooks() && !!daily(dn.p).live());
+    await quiet();
+    check('DC-251-R05e (#251) a lease denied late, after stop(): the stopped attachment raises no otherTab notice; the replacement asks after it and tracks', dn.m.requests === 2 && dn.m.refused === 1 && !dn.otherTab() && !!daily(dn.p).live(), { lease: dn.m, toasts: dn.p.toasts, live: daily(dn.p).live() });
+    await dn.p.game().stop();
+    /* R05f: the initial read never completes within the retirement limit (10 s, shortened here): the replacement fails
+     * closed as storage (this page's own lease is no other tab, the game goes on, nothing counts), and once the read
+     * completes late and the old activation released the lease, it activates again (generation-checked) and the food of
+     * the life after it awards the four missing trials exactly once */
+    const sl = await gated('read');
+    const st0 = sl.p.ctx['setTimeout'];
+    sl.p.ctx['setTimeout'] = (fn, ms, ...x) => st0(fn, ms === 10000 ? 30 : ms, ...x);
+    const slStop = sl.p.game().stop();
+    sl.p.conn._lmLife = 2;
+    sl.p.game().spawn(sl.p.conn);
+    await until(() => sl.p.game().reason() === 'storage', 5000);
+    await quiet();
+    sl.p.ctx['setTimeout'] = st0;
+    const slHeld = sl.p.game().reason(), slOne = sl.m.requests === 1, slNone = !sl.p.hooks() && awards(sl.p).length === 1;
+    sl.open();
+    await slStop;
+    await until(() => !!sl.p.hooks() && !!daily(sl.p).live());
+    await quiet();
+    await feed(sl.p, sl.a, 1850);
+    check('DC-251-R05f (#251) the initial read stalls past the retirement limit: the replacement fails closed as storage (no otherTab, no collector, nothing counts), and after the late read the old lease is released and tracking starts again by itself; the five are awarded exactly once, slot 2 kept', sl.pending && slHeld === 'storage' && slOne && slNone && sl.p.toasts.some(t => /modules\.live\.not\.storage/.test(t)) && !sl.otherTab() &&
+        sl.m.most === 1 && sl.m.refused === 0 && awards(sl.p).length === 5 && sl.keptOk() && sl.p.game().reason() === '', { slHeld, slOne, slNone, lease: sl.m, awards: awards(sl.p), toasts: sl.p.toasts, reason: sl.p.game().reason() });
+    await sl.p.game().stop();
     /* DC-P04: the update's staging ceiling (256 records with their detail) counts what an eat stages: another player's
      * pellet eat at the full ceiling stages nothing and fails nothing; a capture that needs two records past it fails the
      * update closed (overflow); the next update is valid again */

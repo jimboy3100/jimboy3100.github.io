@@ -2217,6 +2217,9 @@ const DailyTrophies = (function () {
         let status = null;
         let group = null, act = 0, activating = false, blocked = '', lastDate = '', lastRevision = 0, lastWall = -Infinity;
         let detached = false, detaching = null;
+        /* #251 DC-251-R05: the activation coroutine still running, current or invalidated (it may hold or still take the
+         * scope's lease and the ledger's open or read); settles once its finally released what it did not hand to a group */
+        let run = null;
         const queue = [];
         let head = 0, frameSince = false, hdr = null, pumpCancel = null, daySeq = 0;
         let readyResolve = () => undefined;
@@ -2727,7 +2730,9 @@ const DailyTrophies = (function () {
         /* ---- activation (lifecycle-and-clocks.md "Activation"): every step generation-checked */
         function maybeActivate() {
             const st = status;
-            if (detached || group || activating || !st || !st.eligible || !st.scope)
+            /* #251 DC-251-R05: one activation coroutine at a time: an invalidated one still running is waited for (its
+             * finally calls this again), so the attachment never asks for a lease it may still hold itself */
+            if (detached || group || activating || run || !st || !st.eligible || !st.scope)
                 return;
             const u = utcDay(P.wall());
             const k = key(st.scope, u.year, u.date);
@@ -2737,6 +2742,8 @@ const DailyTrophies = (function () {
         }
         async function activate(token, st, u) {
             activating = true;
+            let settle = () => undefined;
+            run = new Promise(function (resolve) { settle = resolve; });
             const scope = st.scope, mode = st.mode, k = key(scope, u.year, u.date);
             let release = null;
             const stale = () => token !== act || detached;
@@ -2900,7 +2907,13 @@ const DailyTrophies = (function () {
                     catch (e) { /* best effort */ }
                 if (token === act)
                     activating = false;
+                run = null;
+                settle();
                 readyResolve();
+                /* #251 DC-251-R05: an invalidated run (a scope change, a refused subscription) released what it held only
+                 * now: the status of now activates again (generation-checked, never after a detach) */
+                if (token !== act && !detached)
+                    maybeActivate();
             }
         }
         function renegotiate(mode) {
@@ -3174,6 +3187,12 @@ const DailyTrophies = (function () {
             detached = true;
             invalidate();
             detaching = (async function () {
+                /* #251 DC-251-R05: an activation still running (invalidated above, so it publishes nothing) may hold or
+                 * still take the scope's lease: detach settles only after its finally released it, so a host that waits
+                 * for detach never asks for that lease again while this attachment still holds it */
+                const r = run;
+                if (r)
+                    await r;
                 const g = group;
                 if (g)
                     await finish(g, 'detached', '');

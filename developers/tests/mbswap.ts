@@ -4297,7 +4297,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     };
     /* syncPlay: play() settles at once (a thenable): the runs are synchronous, so a promise's settlement never
      * comes and a run longer than the 8 s play deadline would give the attempt up (a pause of its own) */
-    const vsRig = (opt: { master?: () => number; hidden?: () => boolean; music2?: () => boolean; top5?: Array<{ nick: string; mass: number }>; syncPlay?: boolean }) => {
+    const vsRig = (opt: { master?: () => number; hidden?: () => boolean; music2?: () => boolean; top5?: Array<{ nick: string; mass: number }>; syncPlay?: boolean; proportional?: boolean }) => {
         const clock: { now: number; timers: Array<{ f: () => void; at: number }>; frames: Array<(now: number) => void> } = { now: 160000, timers: [], frames: [] };
         const videos = new Map<string, VsVideo>(), made = new Map<string, number>(), freed: Array<{ url: string; at: number }> = [];
         const live = new Set<number>(), cancelled = new Set<number>();
@@ -4344,7 +4344,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             clearTimer: (id: number) => { live.delete(id); },
             top5: () => opt.top5 || [],
             own: () => rig.own,
-            settings: () => ({ music2: opt.music2 ? opt.music2() : true, proportional: false, level: 0.8 }),
+            settings: () => ({ music2: opt.music2 ? opt.music2() : true, proportional: !!opt.proportional, level: 0.8 }),
             mixVol: (v: number) => v * (opt.master ? opt.master() : 1),
             frame: (fn: () => void) => {
                 const id = ++seq; framesAsked++;
@@ -5016,6 +5016,57 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('video skins (#244 follow-up R244-07): another player\'s rising volume stops where it is once his video is no longer in the last completed frame (left 0..3 frames after the rise started, also before its first audible step; another URL; failed frames: never above the volume at that moment), stalled frames stop it after FRESH, a still shown player sharing the URL and a return on screen reach the level, and on screen it rises monotonically to the level',
             r07ok,
             JSON.stringify(Object.fromEntries(Object.entries(r07).map(([k, x]) => [k, { at: x.at, max: x.max, last: x.last }]))));
+        /* R244-08 (review 7707591778): one URL shared by T (24,000 mass: the level) and U (2,400: U_LV, proportional
+         * volume), both on screen; the tick starts the rise from silence. T leaves 0, 1, 3 or 8 frames after the rise
+         * started (0: before its first audible step; 8: the element already above U_LV): no volume set after that is
+         * above U_LV or the volume at the departure, whichever is higher; below U_LV it rises to U_LV; above it, kept
+         * (no cut), then faded down to U_LV, never below. Equal masses: the level. U leaves, T stays: the level. Both
+         * leave: never above the departure. T back on screen (alone, or with U): the level. Our own controlled
+         * player sharing the URL: its own level, no screen needed */
+        const U_LV = LEVEL * Math.sqrt(2400 / 2.4) * 0.01;
+        type Rise8 = { at: number; vols: number[]; s: number[]; last: number };
+        const rise8 = (dep: string, k: number, uMass = 2400): Rise8 => {
+            const r = vsRig({ top5: [{ nick: 'T', mass: 24000 }, { nick: 'U', mass: uMass }], syncPlay: true, proportional: true });
+            const ownUrl = dep === 'own' ? 'dl' : 'u1';
+            r.own = ownOf(1, ownUrl, 'u2', false);
+            const A: [string, string, number, boolean?] = [ownUrl, 'A', 1, true];
+            const T: [string, string, number, boolean?] = ['dl', 'T', 0, true], U: [string, string, number, boolean?] = ['dl', 'U', 0, true];
+            r.draws = [A, T, U];
+            let started = false;
+            for (let f = 0; f < 200 && !started; f++) {
+                r.pass();
+                for (let ms = 0; ms < 16 && !started; ms++) {
+                    advanceClock(r.clock, 1);
+                    const s = r.reg.state('dl');
+                    started = !!(s && s.ramp && s.ramp.to > 0);
+                }
+            }
+            const v = r.videos.get('dl') as VsVideo;
+            if (k) r.run(16 * k);
+            const at = started ? v.volume : -1, from = v.vols.length;
+            r.draws = dep === 'uLeaves' ? [A, T] : dep === 'both' ? [A] : [A, U];
+            const s: number[] = [];
+            r.run(2500, () => { s.push(v.volume); });
+            if (dep === 'swap') { r.draws = [A, T]; r.run(1500, () => { s.push(v.volume); }); }
+            else if (dep === 'back') { r.draws = [A, T, U]; r.run(1500, () => { s.push(v.volume); }); }
+            return { at, vols: v.vols.slice(from), s, last: v.volume };
+        };
+        const r08: Record<string, Rise8> = {};
+        for (const k of [0, 1, 3, 8]) r08['leave' + k] = rise8('leave', k);
+        r08['equal'] = rise8('leave', 0, 24000);
+        for (const dep of ['uLeaves', 'both', 'swap', 'back', 'own']) r08[dep] = rise8(dep, dep === 'own' ? 0 : 1);
+        const R8 = (k: string): Rise8 => r08[k] as Rise8;
+        const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+        const leaveOk = [0, 1, 3, 8].every((k) => {
+            const x = R8('leave' + k), top = Math.max(x.at, U_LV);
+            return x.at >= 0 && x.vols.every((y) => y <= top + EPS) && x.s.every((y) => y >= Math.min(x.at, U_LV) - EPS) && near(x.last, U_LV) && mono(x.s, x.at <= U_LV);
+        }) && R8('leave0').at === 0 && R8('leave8').at > U_LV + 0.05 && R8('leave3').at < U_LV;
+        const r08ok = leaveOk && near(R8('equal').last, LEVEL) && mono(R8('equal').s, true) && near(R8('uLeaves').last, LEVEL) && mono(R8('uLeaves').s, true) &&
+            R8('both').vols.every((y) => y <= R8('both').at + EPS) && R8('both').last <= R8('both').at + EPS &&
+            near(R8('swap').last, LEVEL) && R8('swap').vols.every((y) => y <= LEVEL + EPS) && near(R8('back').last, LEVEL) && near(R8('own').last, LEVEL);
+        check('video skins (#244 follow-up R244-08): one URL with proportional volumes, the louder player (T) leaves the screen while the quieter one (U) stays: no volume above U\'s level or the volume at the departure (left before the first audible step, mid-rise, above U\'s level: kept, then faded to U\'s level, never cut); equal masses, U leaving, T back on screen (alone or with U) and our own controlled player sharing the URL reach the level; both leaving never rise',
+            r08ok,
+            JSON.stringify({ U_LV, r: Object.fromEntries(Object.entries(r08).map(([k, x]) => [k, { at: x.at, max: Math.max(x.at, ...x.vols), last: x.last }])) }));
     }
     /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
      * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival

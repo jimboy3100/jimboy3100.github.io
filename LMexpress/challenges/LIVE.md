@@ -249,7 +249,13 @@ no day runs, Today offers no trial as next (each unfinished one is held), and th
 (mode, source...) for that scope and date only; an open window reads Today again when the state starts or ends
 (#251 DC-251-R01, R03). The retry's teardown is generation-checked: a `stop()`, an account or stage change or another
 rollover during it ends its continuation, and any activation waits (at most 10 s) until the old attachment's stop
-released its lease, so two attachments never hold the scope's lease at once (DC-251-R02). The engine announces a spawn once per life (`spawnAcked`, one
+released its lease, so two attachments never hold the scope's lease at once (DC-251-R02). That stop includes the
+old attachment's initial activation: its `detach()` settles only after a lease request, ledger open or read still
+pending then has completed and its lease is released, and a stale attachment's detach is waited for too (DC-251-R05).
+A stop that outlives the 10 s is this page's own lease, never another tab: the new activation then fails closed as
+`storage` (nothing counts, the game goes on) and activates again by itself once that lease is released, only if
+nothing else happened meanwhile (generation-checked; its first life is a joined one) (live-trophies.js DC-251-R05a-f,
+trophy-sdk.js DC-251-R05). The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
 The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life
 is a joined one (`LMLiveGame.live().joined`, `today().joined`), Today shows a note that trials needing a whole
