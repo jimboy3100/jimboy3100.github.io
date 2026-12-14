@@ -8,7 +8,8 @@
  * hotkey, mouse and settings tables against Legend Mod's own (hotkeysCommand, hotkeys-setup, map-settings)
  * and the UI: stale results cleared, late file reads ignored, copy failure reported, text-only report,
  * no network. Follow-up review 7696483844 (CV-R06..R10): unusable profiles, invalid keys and their decided
- * state, command accounting, ghost transparency and late clipboard answers. Synthetic inputs only; no Delta
+ * state, command accounting, ghost transparency and late clipboard answers. Follow-up 7701299825 (CV-R11..R14):
+ * damaged binding fields, partial known lists, command name ranges both ways, dependent theme values. Synthetic inputs only; no Delta
  * import is run (its side is checked from its export format and its key table, read-only). */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -213,8 +214,11 @@ check('#233: Delta\'s bot splits x2 to x5 are Legend Mod\'s double, triple, 16 a
     assert.deepEqual(okOut(r)['ogarioHotkeys'], { F1: 'hk-doubleBotSplit', F2: 'hk-tripleBotSplit', F3: 'hk-splitBot16', F4: 'hk-splitBot32' });
     const back = conv(r.text);
     assert.equal(back.to, 'delta');
-    assert.deepEqual(back.report.skipped, []);
+    /* (CV-R12: the round trip's known list holds the four bot splits only: every other action is undecided, left
+     * out and reported, not cleared) */
+    assert.deepEqual(back.report.skipped.map((s) => s.group + ':' + /ogarioHotkeysKnown/.test(s.reason || '')), ['hotkeys:true']);
     const dk = okOut(back)['deltaHotkeys'];
+    assert.deepEqual(Object.keys(dk).sort(), Object.keys(bots).sort());
     for (const a of Object.keys(bots))
         assert.equal(dk[a] && dk[a].k, bots[a].k, a);
 });
@@ -532,6 +536,66 @@ check('Legend Mod\'s added fonts to Delta: quoted families, VT323 back to VCR OS
     const back = conv(okOut(r), 'delta');
     const th = obj(okOut(back)['ogarioThemeSettings'], 'theme');
     assert.deepEqual([th['namesFont'], th['massFont'], th['sectorsFont'], th['hudFont'], th['miniMapFont'], th['miniMapNickFont']], ['exo2-bold', 'pressstart2p', 'vt323', 'pacifico', 'pressstart2p', 'vt323'], 'the fonts come back');
+});
+// ---------- follow-up review 7701299825 (CV-R11..R14) ----------
+check('CV-R11: a Delta key or mouse field of another type is reported, never read as unbound; the valid field is kept; an explicit "" still unbinds', () => {
+    const r = conv({ version: 1, deltaHotkeys: { 'hk-split': { k: 42, m: false }, 'hk-feed': { k: 'W', m: '' }, 'hk-pause': { k: 'P', m: 7 },
+            'hk-showMass': { k: '', m: '' }, 'hk-showNames': {}, 'hk-showFood': { k: null, m: '' }, comm1: { k: 5, m: '', data: 'hi' }, comm2: { k: '', m: '', data: 'yo' } } });
+    const out = okOut(r), known = out['ogarioHotkeysKnown'];
+    assert.deepEqual(out['ogarioHotkeys'], { W: 'hk-feed', P: 'hk-pause' });
+    /* hk-split (both fields damaged), hk-showNames (no field), hk-showFood (null key) and hk-comm1 (damaged key) undecided */
+    assert.deepEqual([...known].sort(), ['hk-comm2', 'hk-feed', 'hk-pause', 'hk-showMass']);
+    skipReason(r, 'hotkeys', 'hk-split k', 'found 42');
+    skipReason(r, 'hotkeys', 'hk-split m', 'found false');
+    skipReason(r, 'hotkeys', 'hk-pause m', 'found 7');
+    skipReason(r, 'hotkeys', 'hk-showFood k', 'found null');
+    skipReason(r, 'commands', 'comm1 k', 'found 5');
+    for (const a of ['hk-split', 'hk-showNames', 'hk-showFood', 'hk-comm1'])
+        skipReason(r, 'hotkeys', a, 'keeps its default key');
+    assert.deepEqual(out['ogarioCommands'], { comm1: 'hi', comm2: 'yo' });
+});
+check('CV-R12: a partial Legend Mod hotkey list clears only what its known list decides; a full list and an old save clear the rest', () => {
+    const partial = conv({ ogarioHotkeys: { SPACE: 'hk-split' }, ogarioHotkeysKnown: ['hk-split'] });
+    assert.deepEqual(okOut(partial)['deltaHotkeys'], { 'hk-split': { m: '', k: 'SPACE' } });
+    assert.ok(partial.report.skipped.some((s) => s.group === 'hotkeys' && /ogarioHotkeysKnown/.test(s.reason || '') && s.key.split(', ').includes('hk-feed') && s.key.split(', ').includes('comm0')), 'undecided reported');
+    /* a deliberately unbound command (known, no key) is cleared; the undecided ones are not in the file */
+    const unbound = okOut(conv({ ogarioHotkeys: { SPACE: 'hk-split' }, ogarioHotkeysKnown: ['hk-split', 'hk-feed', 'hk-comm3'] }))['deltaHotkeys'];
+    assert.deepEqual(Object.keys(unbound).sort(), ['comm3', 'hk-feed', 'hk-split']);
+    assert.deepEqual(unbound['hk-feed'], { m: '', k: '' });
+    /* the known list of every action (a full save) and an old save without one: every other Delta action written empty */
+    /* (every Legend Mod action name the page's core names: a superset of a full save's list) */
+    const lmAll = [...new Set([...coreSrc.matchAll(/'(hk-[\w-]+)'/g)].map((m) => m[1]))];
+    const full = okOut(conv({ ogarioHotkeys: { SPACE: 'hk-split' }, ogarioHotkeysKnown: lmAll.concat(Array.from({ length: 31 }, (_, i) => 'hk-comm' + i)) }))['deltaHotkeys'];
+    const legacy = conv({ ogarioHotkeys: { SPACE: 'hk-split' } });
+    const legacyDh = okOut(legacy)['deltaHotkeys'];
+    assert.ok(Object.keys(full).length > 50 && Object.keys(legacyDh).length === Object.keys(full).length, 'full ' + Object.keys(full).length + ', legacy ' + Object.keys(legacyDh).length);
+    assert.match(notes(legacy), /no "ogarioHotkeysKnown" list/);
+    assert.doesNotMatch(notes(partial), /no "ogarioHotkeysKnown" list/);
+});
+check('CV-R13: Delta commands above comm14 and non-canonical Legend Mod command keys are refused both ways', () => {
+    const d = conv({ version: 1, deltaHotkeys: { comm15: { k: 'X', m: '', data: 'outside' }, 'hk-split': D('SPACE') } });
+    const dOut = okOut(d);
+    assert.equal(dOut['ogarioCommands']?.['comm15'], undefined);
+    assert.ok(!dOut['ogarioHotkeysKnown'].includes('hk-comm15'));
+    skipReason(d, 'commands', 'comm15', 'not a Delta command name (comm0 to comm14)');
+    const l = conv({ ogarioHotkeys: { SPACE: 'hk-split', '1': 'hk-comm01', '2': 'hk-comm31', '3': 'hk-comm14', '4': 'hk-comm15' } });
+    const dh = okOut(l)['deltaHotkeys'];
+    assert.equal(dh['comm14'].k, '3');
+    assert.equal(dh['comm1'].k, '');
+    skipReason(l, 'hotkeys', '1 = hk-comm01', 'not a LegendMod command key (hk-comm0 to hk-comm30)');
+    skipReason(l, 'hotkeys', '2 = hk-comm31', 'not a LegendMod command key');
+    skipReason(l, 'hotkeys', '4 = hk-comm15', 'Delta has commands 0 to 14 only');
+});
+check('CV-R14: the ghost alpha of an unusable ghost colour and a font family or weight of the wrong type are reported', () => {
+    const r = conv({ ogarioThemeSettings: { ghostCellsColor: 'bad', ghostCellsAlpha: 0.4, namesFontFamily: 42, massFontFamily: 'Ubuntu', massFontWeight: 'heavy', bgColor: '#000000' } }, 'legendmod');
+    const th = okOut(r)['ogarioThemeSettings'];
+    assert.equal(th['ghostCellsColor'], undefined);
+    assert.equal(th['nickfont'], undefined);
+    skipReason(r, 'theme', 'ghostCellsColor', '');
+    skipReason(r, 'theme', 'ghostCellsAlpha', 'not a usable colour');
+    skipReason(r, 'theme', 'namesFontFamily', 'found 42');
+    skipReason(r, 'theme', 'massFontWeight', 'regular (400) used');
+    assert.match(String(th['massfont']), /Ubuntu/);
 });
 // ---------- round trips ----------
 const lmExport = {

@@ -560,6 +560,8 @@ var Converter = (function () {
     var cm = /^hk-comm(\d+)$/.exec(action);
     if (cm) {
       var n = Number(cm[1]);
+      // LegendMod's own command key names only (hk-comm0 ... hk-comm30): it dispatches no other ("hk-comm01")
+      if (!/^(0|[1-9]\d*)$/.test(cm[1]) || n > LM_MAX_COMMAND_KEY) return { name: null, reason: 'not a LegendMod command key (hk-comm0 to hk-comm' + LM_MAX_COMMAND_KEY + ')' };
       if (n > DELTA_MAX_COMMAND) return { name: null, reason: 'Delta has commands 0 to ' + DELTA_MAX_COMMAND + ' only' };
       return { name: 'comm' + n, reason: '' };
     }
@@ -573,6 +575,7 @@ var Converter = (function () {
     var cm = /^comm(\d+)$/.exec(action);
     if (cm) {
       var n = Number(cm[1]);
+      if (!/^(0|[1-9]\d*)$/.test(cm[1]) || n > DELTA_MAX_COMMAND) return { name: null, reason: 'not a Delta command name (comm0 to comm' + DELTA_MAX_COMMAND + ')' };
       if (n > LM_MAX_COMMAND_KEY) return { name: null, reason: 'LegendMod has keys for commands 0 to ' + LM_MAX_COMMAND_KEY + ' only' };
       return { name: 'hk-comm' + n, reason: '' };
     }
@@ -646,21 +649,31 @@ var Converter = (function () {
     keys.forEach(function (action) {
       var b = dh[action];
       if (!isObj(b)) { skip(rep, 'hotkeys', action, 'not a Delta binding ({ m, k })'); return; }
-      var m = text(b.m), k = text(b.k);
       var isComm = /^comm\d+$/.test(action);
+      // only Delta's own command names (comm0, comm1 ... comm14): LegendMod reads no other ("comm01", "comm15")
+      if (isComm && (!/^comm(0|[1-9]\d*)$/.test(action) || Number(action.slice(4)) > DELTA_MAX_COMMAND)) { skip(rep, 'commands', action, 'not a Delta command name (comm0 to comm' + DELTA_MAX_COMMAND + '): not converted'); return; }
+      // Delta writes its key (k) and mouse button (m) as text, '' when not set: another type is a damaged field,
+      // reported and not read as "unbound"; an action is decided unbound only by a field that is really empty
+      var badFields = ['k', 'm'].filter(function (f) { return hasOwn(b, f) && typeof b[f] !== 'string'; });
+      badFields.forEach(function (f) { skip(rep, isComm ? 'commands' : 'hotkeys', action + ' ' + f, 'expected text (a Delta ' + (f === 'k' ? 'key' : 'mouse button') + ' or ""), found ' + JSON.stringify(b[f]) + ': not converted'); });
+      var m = text(b.m), k = text(b.k);
+      var emptyOnPurpose = !badFields.length && (hasOwn(b, 'k') || hasOwn(b, 'm'));
+      var undecided = function (name) { skip(rep, 'hotkeys', name, (badFields.length ? 'no usable key or mouse button in ' + action : action + ' has no key or mouse button field') + ': not listed as decided, so LegendMod keeps its default key for it when free'); };
       if (isComm) {
-        // only Delta's own command names (comm0, comm1 ... comm14): LegendMod reads no other ("comm01")
-        if (!/^comm(0|[1-9]\d*)$/.test(action)) { skip(rep, 'commands', action, 'not a Delta command name (comm0 to comm' + DELTA_MAX_COMMAND + '): not converted'); return; }
         var cn = Number(action.slice(4));
-        if (cn > LM_MAX_COMMAND) { skip(rep, 'commands', action, 'LegendMod has commands 0 to ' + LM_MAX_COMMAND + ' only'); return; }
         if (typeof b.data === 'string' && b.data.trim() !== '') { setOwn(commands, action, b.data); conv(rep, 'commands', action); }
         else if (hasOwn(b, 'data') && typeof b.data !== 'string') skip(rep, 'commands', action, 'expected text, found ' + JSON.stringify(b.data));
         else if (hasOwn(b, 'data')) emptyTexts.push(action);
-        if (!m && !k) { if (hasHotkeys && cn <= LM_MAX_COMMAND_KEY) known.push('hk-' + action); return; }
+        if (!m && !k) {
+          if (hasHotkeys && cn <= LM_MAX_COMMAND_KEY) { if (emptyOnPurpose) known.push('hk-' + action); else undecided('hk-' + action); }
+          return;
+        }
         if (!hasHotkeys) { skip(rep, 'hotkeys', action + ' key', 'this export has no hotkeys, and LegendMod replaces its whole hotkey list on import: command keys left out'); return; }
       } else if (!m && !k) {
         var unbound = toLmAction(action);
-        if (unbound.name) known.push(unbound.name);
+        if (!unbound.name) { if (badFields.length || !emptyOnPurpose) skip(rep, 'hotkeys', action, unbound.reason); return; }
+        if (emptyOnPurpose) known.push(unbound.name);
+        else undecided(unbound.name);
         return;
       }
       if (action === 'hk-undefined') { skip(rep, 'hotkeys', action, 'placeholder slot in Delta'); return; }
@@ -811,10 +824,22 @@ var Converter = (function () {
       legacyOf[x.l] = x.old;
     });
 
+    // ogarioHotkeysKnown: the commands the saving LegendMod knew, so a known one without a key was unbound on
+    // purpose; one not in it is undecided (LegendMod gives it its default key). Without the list (an older save)
+    // LegendMod itself binds nothing more: every command without a key is unbound.
+    var knownL = Array.isArray(src.ogarioHotkeysKnown) ? src.ogarioHotkeysKnown.filter(function (a) { return typeof a === 'string'; }) : null;
+    var undecidedD = [];
     if (eff) {
       if (!legacyOnly) {
-        DELTA_ACTIONS.forEach(function (a) { if (toLmAction(a).name) setOwn(slots, a, { m: '', k: '' }); });
-        for (var n = 0; n <= DELTA_MAX_COMMAND; n++) setOwn(slots, 'comm' + n, { m: '', k: '' });
+        // an empty slot clears the Delta binding: only for actions this save decided
+        var emptySlot = function (a) {
+          var lmName = toLmAction(a).name;
+          if (!lmName) return;
+          if (!knownL || knownL.indexOf(lmName) !== -1) setOwn(slots, a, { m: '', k: '' });
+          else undecidedD.push(a);
+        };
+        DELTA_ACTIONS.forEach(emptySlot);
+        for (var n = 0; n <= DELTA_MAX_COMMAND; n++) emptySlot('comm' + n);
       }
       Object.keys(eff).forEach(function (key) {
         if (key === 'spec-messageKey' || key === '') return;
@@ -857,7 +882,12 @@ var Converter = (function () {
       } else {
         if (slots['hk-chatMessage'] && slots['hk-chatMessage'].k && slots['hk-chatMessage'].k !== 'ENTER') rep.notes.push('Delta keeps ENTER as its chat key: the chat key ' + slots['hk-chatMessage'].k + ' is not used there.');
         if (legacyOnly) rep.notes.push('Only the mouse buttons of the old LegendMod mouse settings are in this file: other Delta actions that use the same buttons keep them.');
-        else rep.notes.push('Hotkeys: each Delta action listed gets exactly the key and mouse button shown; an empty one clears that binding in Delta. Delta actions LegendMod does not have are not in the file and keep their keys.');
+        else {
+          rep.notes.push('Hotkeys: each Delta action listed gets exactly the key and mouse button shown; an empty one clears that binding in Delta. Delta actions LegendMod does not have are not in the file and keep their keys.');
+          if (!knownL) rep.notes.push('This LegendMod export has no "ogarioHotkeysKnown" list (an older save): as LegendMod itself, every command without a key is read as unbound, so its Delta binding is cleared.');
+        }
+        var leftOut = undecidedD.filter(function (a) { return !hasOwn(slots, a); });
+        if (leftOut.length) skip(rep, 'hotkeys', leftOut.join(', '), 'not in this save\'s "ogarioHotkeysKnown" (LegendMod has not decided them and gives them its default keys): left out, so Delta keeps its own keys for them');
       }
     }
 
@@ -900,7 +930,11 @@ var Converter = (function () {
         if (key === 'ghostCellsAlpha' || hasOwn(L_FONT_KEYS, key)) return;   // with ghostCellsColor and the fonts below
         if (key === 'ghostCellsColor') {
           c2 = parseColor(v);
-          if (!c2) { skip(rep, 'theme', key, BAD_COLOR); return; }
+          if (!c2) {
+            skip(rep, 'theme', key, BAD_COLOR);
+            if (hasOwn(th, 'ghostCellsAlpha')) skip(rep, 'theme', 'ghostCellsAlpha', 'used only with ghostCellsColor, which is not a usable colour here: not converted');
+            return;
+          }
           // ghostCellsAlpha read as LegendMod's theme takes it (a number, 0.01 to 1 in steps of 0.01); without a
           // usable one the colour keeps its own transparency, and the report says so
           var gaNote = '';
@@ -942,12 +976,16 @@ var Converter = (function () {
           setOwn(theme, f.d, fontToDelta(pd.family, p.weight));
           conv(rep, 'theme', f.preset, false, 'as ' + f.d + (pd.note ? '; ' + pd.note : ''));
         } else if (typeof th[f.fam] === 'string' && famName(th[f.fam]) !== '') {
-          var w = typeof th[f.wt] === 'number' && isFinite(th[f.wt]) ? fit([100, 900, 100], th[f.wt]) : 400;
+          var wOk = typeof th[f.wt] === 'number' && isFinite(th[f.wt]);
+          var w = wOk ? fit([100, 900, 100], th[f.wt]) : 400;
+          if (hasOwn(th, f.wt) && !wOk) skip(rep, 'theme', f.wt, 'expected a font weight (a number from 100 to 900), found ' + JSON.stringify(th[f.wt]) + ': regular (400) used');
           var fd = deltaFamily(th[f.fam]);
           setOwn(theme, f.d, fontToDelta(fd.family, w));
           conv(rep, 'theme', f.fam, false, 'as ' + f.d + (fd.note ? '; ' + fd.note : ''));
-        } else if (hasOwn(th, f.wt)) {
-          skip(rep, 'theme', f.wt, 'weight without a font');
+        } else {
+          // a font family that is no font name (another type or empty) and a weight without a usable font
+          if (hasOwn(th, f.fam)) skip(rep, 'theme', f.fam, 'expected a font name, found ' + JSON.stringify(th[f.fam]) + ': not converted');
+          if (hasOwn(th, f.wt)) skip(rep, 'theme', f.wt, 'weight without a font');
         }
       });
     }
