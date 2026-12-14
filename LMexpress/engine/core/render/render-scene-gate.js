@@ -663,10 +663,10 @@
             /* The Facebook friend arrow is stroked on the main Canvas2D (below the
              * GL cell layer), starting inside the own cell. When GL is active,
              * draw it on the overlay canvas so it stays visible above cells. */
+            /* #257 FB-R03/R04: drawMiscRings' rule (setting, connection, age): a stale or hidden
+             * position keeps no overlay on */
             this._glFbArrowActive =
-                defaultmapsettings.FBTracking &&
-                    LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0) &&
-                    (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length));
+                (LM.play || (LM.playerCellsMulti && LM.playerCellsMulti.length)) && typeof LM._lmFbArrowLive === 'function' && !!LM._lmFbArrowLive();
             /*
              * "Player 1 & 2" is a Canvas2D shadow glow. A normal PixiJS frame draws it by depth
              * (_lmPixiShadowPass, #233); without that pass (_gpuFx below)

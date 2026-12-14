@@ -1150,6 +1150,12 @@
                 return;
             if (response && response.data && window.master)
                 window.master.fbUsers = response.data;
+            /* #257 FB-R06: this login's list is known now (an answer without a list too: the one we have,
+             * this account's or empty, goes); sent on the connection once the server acknowledged the login */
+            if (window.master)
+                window.master._lmFbFriendsGen = fbGen;
+            if (window.legendmod && typeof window.legendmod._lmFbIdsSync === "function")
+                window.legendmod._lmFbIdsSync();
         }, { scope: 'user_friends' });
     }
     /* Same as doGl(), for a Google Identity Services login: the profile comes from the

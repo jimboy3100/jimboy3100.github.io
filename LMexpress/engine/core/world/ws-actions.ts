@@ -421,6 +421,26 @@
                 this.sendMessage(view);
             }
         },
+        /* #257 FB-R06: the Facebook friends go out (sendFBIDS, the same opcode 5 as before) once per
+         * connection and login, when both are ready, in either order:
+         * - the server acknowledged the login on this connection (opcode 103: _lmFbAckSeq/_lmFbAckGen),
+         * - the friend list of this login is known (master._lmFbFriendsGen, set by the /me/friends
+         *   answer, also when it had no list: then the list we have, maybe empty, goes).
+         * The acknowledgement sent master.fbUsers at once, so a list that came after it was never
+         * sent on that connection. A list not known yet waits for its answer (no polling, nothing
+         * sent twice); a logout or a new login (another authGeneration) or a new connection
+         * (_connectSeq) starts again. Only for a Facebook login. */
+        _lmFbIdsSync() {
+            var m = window.master;
+            if (!m || m.context !== 'facebook') return;
+            var seq = this._connectSeq || 0, gen = m.authGeneration || 0;
+            if (this._lmFbAckSeq !== seq || this._lmFbAckGen !== gen) return;
+            if (m._lmFbFriendsGen !== gen) return;
+            if (this._lmFbIdsSentSeq === seq && this._lmFbIdsSentGen === gen) return;
+            this._lmFbIdsSentSeq = seq;
+            this._lmFbIdsSentGen = gen;
+            this.sendFBIDS(m.fbUsers || []);
+        },
     });
     window._lmCore_ws_actions = true;
 })();

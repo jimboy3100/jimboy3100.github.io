@@ -186,7 +186,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
     /* A retired proxy keeps appearance values only, never its live owner. */
     this._lmFadeLook = (null);
     /* and the drawing's caches (nick and chat textures, colour, virus path and sound, effects) */
-    this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = (undefined);
+    this._lmNickW = this._lmNickH = this._lmNickR = this._lmNickS = this._lmNickT = this._lmNickQ = this._lmFbNick = this._lmFbKey = this._lmFbIdKey = this._lmFbIdUrl = (undefined);
     this._lmChatAt = this._lmChatW = this._lmChatH = this._lmChatDy = (undefined);
     this._colorSrc = this._colorSrcSet = this._colorResolved = this._colorFallback = (undefined);
     this._virusCachedPath = this._virusCachedPathKey = this._virusCachedPathRatio = this._virusCachedPathX = this._virusCachedPathY = (undefined);

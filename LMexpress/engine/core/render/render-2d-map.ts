@@ -609,26 +609,24 @@
             /* a string that is no colour: no arrow (addColorStop would throw and end the frame) */
             var fbClear = this._lmClearStop(fbColor);
             if (!fbClear) return;
+            /* no place for the friend: no arrow (a NaN angle drew it nowhere or pointed it north) */
+            if (!isFinite(x) || !isFinite(y)) return;
             if (this._lmPixiFeature?.(ctx, (c) => this.drawFBTracking(c, players, x, y))) return;
             for (let length = 0; length < players.length; length++) {
                 let t = players[length];
-                if (!t) continue;
+                if (!t || !isFinite(t.x) || !isFinite(t.y) || !(t.size > 0)) continue;
                 let r = t.size / 3;
-                //distance to target
-                var dis = Math.sqrt((x - t.x) * (x - t.x) + (y - t.y) * (y - t.y));
-                if (dis < 0.001) continue; // prevent NaN from division by zero
-                //angle 
-                var angl = Math.round((Math.acos((t.y - y) / dis) / Math.PI) * 180);
-                //if target on left side
-
-                if ((t.x - x > 0 && t.y - y < 0) || (t.x - x > 0 && t.y - y > 0)) {
-                    angl = 180 + (180 - angl);
-                }
+                var dx = x - t.x, dy = y - t.y;
+                /* the friend on the cell: no direction */
+                if (dx * dx + dy * dy < 0.000001) continue;
+                /* #257 FB-R01: the arrow is drawn pointing up (0, -1) and the canvas turned by rad,
+                 * which moves up to (sin rad, -cos rad): rad = atan2(dx, -dy) for every direction.
+                 * The old acos branches turned it east for a friend due west. The world frame
+                 * (the camera's Rotate Map turn applies to it as to the cells). */
+                var rad = Math.atan2(dx, -dy);
                 // Store the current context state (i.e. rotation, translation etc..)
                 ctx.save()
                 try {
-                    //Convert degrees to radian
-                    var rad = angl * Math.PI / 180;
 
                     /* EXPANDING LAND — deform cell center for rendering (jelly ON = no-op) */
                     var _fbPt = this.getLegendWorldAttachedRenderPoint(t.x, t.y, this._elMapPointA);

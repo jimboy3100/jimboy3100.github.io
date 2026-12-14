@@ -627,8 +627,19 @@ interface irenderfromagario {
                 this.isEjected || LM.gameMode == ":teams" || !app.customSkinsMap) return null;
             /* ID-resolved Facebook friend badge when fbID is known; skip nick fallback when accID proved non-friend. */
             var key: string | null | undefined = null;
-            if (typeof this.fbID === 'string' && this.fbID !== '') {
-                key = "https://graph.facebook.com/" + this.fbID + "/picture?type=square&width=720&height=720";
+            /* #257 FB-R08: a cell with an account is a friend while the current friends list (LM.fbOnline,
+             * the indexed _lmFbFriend lookup: one Map get) has its account, not while the fbID the last
+             * identity update cached says so: a list that dropped him took the badge away only at his
+             * next identity update, and a list that came after it showed it only then. */
+            var fr = this.accID && LM.fbOnline && LM.fbOnline.length ? _lmFbFriend(LM.fbOnline, this.accID) : undefined;
+            var fid = fr ? fr['fbId'] : undefined;
+            if (typeof fid === 'string' && fid !== '') {
+                /* the picture's key kept per id: no new string per cell and frame */
+                if (this._lmFbIdKey !== fid) {
+                    this._lmFbIdKey = fid;
+                    this._lmFbIdUrl = "https://graph.facebook.com/" + fid + "/picture?type=square&width=720&height=720";
+                }
+                key = this._lmFbIdUrl;
             } else if (!this.accID) {
                 /* map key kept per nick: no new string per cell and frame */
                 if (this._lmFbNick !== this.targetNick) {

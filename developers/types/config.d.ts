@@ -512,6 +512,8 @@ interface LmMaster {
     accessTokenFBAt?: number;
     accessTokenGPlusAt?: number;
     fbUsers?: LmFbFriend[];
+    /* #257 FB-R06: the authGeneration whose /me/friends answered (fbUsers is that login's list) */
+    _lmFbFriendsGen?: number;
     token?: string | null;
     GameConfiguration?: LmGameConfiguration | null;
     getClientVersion(): void;

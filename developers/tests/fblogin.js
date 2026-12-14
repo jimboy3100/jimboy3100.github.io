@@ -26,6 +26,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
  * node developers/tests/fblogin.js */
 const fs = require("fs");
 const path = require("path");
+const sourceAst = require("./lib/source-ast");
 const root = path.join(__dirname, '..', '..');
 const masterSrc = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'master', f), 'utf8');
 const clientSrc = masterSrc('master-client.js');
@@ -38,11 +39,16 @@ const check = (n, c, info) => {
 };
 function fbStub() {
     const fb = {
-        inits: [], logins: [], statuses: [], apis: [],
+        inits: [], logins: [], statuses: [], apis: [], apiCbs: [],
         init(o) { fb.inits.push(o); },
         login(cb, opts) { fb.logins.push({ cb, opts }); },
         getLoginStatus(cb, force) { fb.statuses.push({ cb, force: !!force }); },
-        api(p) { fb.apis.push(p); }
+        api(p, ...rest) {
+            fb.apis.push(p);
+            const cb = rest.find((a) => typeof a === 'function');
+            if (cb)
+                fb.apiCbs.push({ p, cb });
+        }
     };
     return fb;
 }
@@ -411,6 +417,74 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     check('    ... a logout removes the account\'s badges and daily trophy line from the profile stats (_lmBadgesReset, once)', badgeResets === 1, String(badgeResets));
     /* #205: and its last game's challenge results; an open Challenges window (which showed them) closes */
     check('    ... a logout forgets the account\'s last challenge results (_lmLastChallengeEvaluation, _lmLastGameOverField) and closes an open Challenges window', f.s['_lmLastChallengeEvaluation'] === null && !('_lmLastGameOverField' in f.s) && challengesClosed === 1, JSON.stringify({ evaluation: f.s['_lmLastChallengeEvaluation'], gameOver: f.s['_lmLastGameOverField'], challengesClosed }));
+    /* #257 FB-R06: the Facebook friends go out once per connection and login when the server acknowledged
+     * the login (opcode 103) and the /me/friends answer came, in either order. The real _lmOp103,
+     * _lmFbIdsSync and sendFBIDS (packet-dispatcher.js, ws-actions.js) on the page's legendmod. */
+    {
+        const wsA = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-actions.js'), 'utf8'), 'ws-actions.js');
+        const pdA = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/packet-dispatcher.js'), 'utf8'), 'packet-dispatcher.js');
+        const mkLm = (pg) => {
+            const sends = [];
+            const methods = new Function('window', 'application', 'unescape', 'encodeURIComponent', 'return ({' + wsA.symbol('sendFBIDS') + ',\n' + wsA.symbol('_lmFbIdsSync') + ',\n' + pdA.symbol('_lmOp103') + '});')(pg.s, { FacebookIDs: null }, unescape, encodeURIComponent);
+            const lm = Object.assign({ loginConfirmed: false, accessTokenSent: false, serverType: 'agario', _connectSeq: 1,
+                createView: (n) => new DataView(new ArrayBuffer(n)),
+                sendMessage: (v) => { sends.push(String.fromCharCode(...new Uint8Array(v.buffer, 1, v.byteLength - 2))); } }, methods);
+            pg.s['legendmod'] = lm;
+            return { lm, sends };
+        };
+        const ack = (lm) => { lm._lmOp103(new DataView(new ArrayBuffer(1))); };
+        const friendsCb = (pg) => {
+            const c = pg.fb.apiCbs.filter((x) => x.p === '/me/friends').pop();
+            if (!c)
+                throw new Error('no /me/friends request');
+            return c.cb;
+        };
+        /* acknowledgement first, the list after it (the gap: it was never sent), then no repeat; a new connection sends again */
+        const a = page({ fb: 'before' }), A = mkLm(a);
+        call(a, 'facebookLogin');
+        nth(a.fb.logins, 0, 'FB.login').cb(ok('a-tok'));
+        ack(A.lm);
+        const beforeList = A.sends.length;
+        friendsCb(a)({ data: [{ id: '7' }, { id: '8' }] });
+        const afterList = A.sends.join('/');
+        ack(A.lm);
+        A.lm._lmFbIdsSync();
+        const noRepeat = A.sends.length === 1;
+        A.lm._connectSeq = 2;
+        ack(A.lm);
+        const reconnect = A.sends.join('/');
+        /* the list first, the acknowledgement after it */
+        const b = page({ fb: 'before' }), B = mkLm(b);
+        call(b, 'facebookLogin');
+        nth(b.fb.logins, 0, 'FB.login').cb(ok('b-tok'));
+        friendsCb(b)({ data: [{ id: '9' }] });
+        const noAckYet = B.sends.length === 0;
+        ack(B.lm);
+        const listFirst = B.sends.join('/');
+        /* an answer without a list (an error): the list we have (empty) goes, once */
+        const c = page({ fb: 'before' }), C = mkLm(c);
+        call(c, 'facebookLogin');
+        nth(c.fb.logins, 0, 'FB.login').cb(ok('c-tok'));
+        ack(C.lm);
+        friendsCb(c)({ error: { message: 'no permission' } });
+        const failed = C.sends.length === 1 && C.sends[0] === '';
+        /* an answer of the account before a logout and a new login sends nothing; the new account's list goes once */
+        const d = page({ fb: 'before' }), Dd = mkLm(d);
+        call(d, 'facebookLogin');
+        nth(d.fb.logins, 0, 'FB.login').cb(ok('d1-tok'));
+        const oldCb = friendsCb(d);
+        d.s['_isUserManualLogout'] = true;
+        call(d, 'logout');
+        d.s['_isUserManualLogout'] = false;
+        call(d, 'facebookLogin');
+        nth(d.fb.logins, 1, 'FB.login').cb(ok('d2-tok'));
+        ack(Dd.lm);
+        oldCb({ data: [{ id: 'old' }] });
+        const staleIgnored = Dd.sends.length === 0;
+        friendsCb(d)({ data: [{ id: 'new' }] });
+        const newAccount = Dd.sends.join('/');
+        check('#257 FB-R06 Facebook friends: sent once when both the acknowledgement (103) and the list are there, in either order (a list after 103 was never sent); no repeat on the same connection, again on a new one; a failed list sends the empty one once; an old account\'s late answer sends nothing', beforeList === 0 && afterList === '7|8' && noRepeat && reconnect === '7|8/7|8' && noAckYet && listFirst === '9' && failed && staleIgnored && newAccount === 'new', JSON.stringify({ beforeList, afterList, noRepeat, reconnect, noAckYet, listFirst, failed, staleIgnored, newAccount, dSends: Dd.sends }));
+    }
     /* a full storage: saving the login threw inside the popup's answer, before the login itself ran */
     const full = page({ fb: 'before' });
     const ls = full.s['localStorage'];

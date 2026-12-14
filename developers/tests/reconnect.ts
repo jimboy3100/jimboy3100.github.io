@@ -20822,6 +20822,173 @@ pending.push((async () => {
     });
 }
 
+/* #257 FB-R01..R05, R08 (comment 7704209607): the Facebook friend arrow, its minimap dot and the friend
+ * badge, on the real generated code with fakes. FB-R06 (the friends sent after the login is
+ * acknowledged) is in fblogin.js, with the real master login. */
+{
+    const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const mapA = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-map.js'), 'render-2d-map.js');
+    const guideA = sourceAst.symbols(rd('LMexpress/engine/core/render/render-2d-guides.js'), 'render-2d-guides.js');
+    const pdA = sourceAst.symbols(rd('LMexpress/engine/core/world/packet-dispatcher.js'), 'packet-dispatcher.js');
+    const mbA = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js');
+    const mbpA = sourceAst.symbols(rd('LMexpress/engine/core/multibox/mb-players.js'), 'mb-players.js');
+    const labA = sourceAst.symbols(rd('LMexpress/engine/core/world/cell-labels.js'), 'cell-labels.js');
+    const msA = sourceAst.symbols(rd('LMexpress/engine/core/settings/map-settings.js'), 'map-settings.js');
+    const mmA = sourceAst.symbols(rd('LMexpress/engine/core/app/app-minimap.js'), 'app-minimap.js');
+    interface FbCell { x: number; y: number; size: number; spectator?: number; removed?: boolean }
+    interface FbArrowT { visible?: boolean; x?: number; y?: number; nick?: string; seenAt?: number; seq?: number }
+    type Painter = (c: unknown) => void;
+
+    /* FB-R01: the real drawFBTracking turns the arrow (drawn pointing up) toward the friend in every
+     * direction; due west pointed east. The Pixi route records the same turn (its painter is this code). */
+    const rots: number[] = [];
+    const fctx = { fillStyle: '' as unknown, globalAlpha: 1, save() { }, restore() { }, translate() { }, rotate(a: number) { rots.push(a); }, createLinearGradient: () => ({ addColorStop() { } }), beginPath() { }, arc() { }, fill() { } };
+    const FR = (new Function('defaultSettings', 'return ({' + mapA.symbol('drawFBTracking') + '});') as (d: unknown) => { drawFBTracking(ctx: unknown, p: FbCell[], x: number, y: number): void; _lmPixiFeature?: (c: unknown, p: Painter) => boolean })(
+        { splitRangeColor: '#ff0000', darkTheme: false });
+    Object.assign(FR, { _lmClearStop: () => 'rgba(255,0,0,0)', getLegendWorldAttachedRenderPoint: (x: number, y: number) => ({ x, y }), _elMapPointA: {} });
+    const deg = (x: number, y: number, at: FbCell = { x: 0, y: 0, size: 90 }): number | null => {
+        rots.length = 0; FR.drawFBTracking(fctx, [at], x, y);
+        return rots.length ? Math.round(((rots[0]! * 180 / Math.PI) % 360 + 360) % 360) : null;
+    };
+    const card = [deg(100, 0), deg(-100, 0), deg(0, 100), deg(0, -100), deg(100, -100), deg(100, 100), deg(-100, 100), deg(-100, -100), deg(-100, 1), deg(-100, -1)].join();
+    /* the drawn tip (up turned by the angle) points at the friend, from any own cell */
+    let aimOk = true;
+    for (let i = 0; i < 64; i++) {
+        const c = { x: Math.cos(i * 7.1) * 3000, y: Math.sin(i * 3.3) * 2000, size: 50 + i };
+        const fx = Math.cos(i * 1.7) * 5000, fy = Math.sin(i * 2.9) * 5000;
+        rots.length = 0; FR.drawFBTracking(fctx, [c], fx, fy);
+        const d = Math.hypot(fx - c.x, fy - c.y), a = rots[0];
+        if (a === undefined || Math.abs(Math.sin(a) * (fx - c.x) / d - Math.cos(a) * (fy - c.y) / d - 1) > 1e-9) aimOk = false;
+    }
+    const none = [deg(0, 0), deg(NaN, 5), deg(5, Infinity), deg(10, 10, { x: NaN, y: 0, size: 90 })].join();
+    let nested = false, pixiRec = 0;
+    FR._lmPixiFeature = (_c: unknown, p: Painter): boolean => { if (nested) return false; nested = true; p({ ...fctx, rotate(a: number) { pixiRec = a; } }); nested = false; return true; };
+    rots.length = 0; FR.drawFBTracking(fctx, [{ x: 0, y: 0, size: 90 }], -100, 0);
+    const pixiOk = rots.length === 0 && Math.round(pixiRec * 180 / Math.PI) === -90;
+    delete FR._lmPixiFeature;
+    check('#257 FB-R01 drawFBTracking: E 90, W 270 (was 90), S 180, N 0, the diagonals and W +-1 (269/271); the tip points at the friend from any cell; the friend on the cell, a NaN or infinite place draws none; the Pixi route turns it the same',
+        card === '90,270,180,0,45,135,225,315,269,271' && aimOk && none === ',,,' && pixiOk, JSON.stringify({ card, aimOk, none, pixiOk, pixiRec }));
+
+    /* FB-R03/R04: LM._lmFbArrowLive, the one rule of every view (setting, connection, hide, place, age) */
+    const dms: Record<string, unknown> = { FBTracking: true, cursorTracking: false };
+    let clock = 100000;
+    const liveOf = (): { _lmFbArrowLive(now?: number): FbArrowT | null } => (new Function('defaultmapsettings', 'performance', 'return ({' + pdA.symbol('_lmFbArrowLive') + '});') as (d: unknown, p: unknown) => { _lmFbArrowLive(now?: number): FbArrowT | null })(dms, { now: () => clock });
+    const fbA: FbArrowT = { visible: true, x: 500, y: 0, nick: 'Fr', seenAt: clock, seq: 3 };
+    const L = Object.assign({ _connectSeq: 3, arrowFB: [fbA] as FbArrowT[] }, liveOf());
+    const live = (): boolean => !!L._lmFbArrowLive();
+    const on = live();
+    dms['FBTracking'] = false; const offHides = !live();
+    dms['FBTracking'] = true; const onAgain = live();
+    L._connectSeq = 4; const otherConn = !live(); L._connectSeq = 3;
+    fbA.visible = false; const hidden = !live(); fbA.visible = true;
+    fbA.x = NaN; const nan = !live(); fbA.x = 500;
+    clock = fbA.seenAt! + 30000; const at30 = live();
+    clock += 1; const stale = !live();
+    fbA.seenAt = clock; const recovered = live();
+    delete fbA.seenAt; const noTime = !live(); fbA.seenAt = clock;
+    check('#257 FB-R03/R04 _lmFbArrowLive: shown fresh; Facebook tracking OFF hides and ON shows the stored one again (no reconnect); another connection, a 161 hide, a NaN place, no time or over 30 s old hide it; a new 160 shows it again',
+        on && offHides && onAgain && otherConn && hidden && nan && at30 && stale && recovered && noTime, JSON.stringify({ on, offHides, onAgain, otherConn, hidden, nan, at30, stale, recovered, noTime }));
+
+    /* FB-R02: the real drawMiscRings with the real lmActiveUnit / lmUnitCellsInto / lmMbAlive /
+     * lmMbUnitValid: the arrow goes round the cells of the player you control, else of the first
+     * living unit; never only P1's */
+    const win: Record<string, unknown> = { multiboxPlayerEnabled: 0, lmMbPlayers: { focusSeq: 0, isCurrent: (sp: { _gone?: boolean }) => !sp._gone } };
+    const LMf: Record<string, unknown> = { play: true, playerCells: [] as FbCell[], playerCellsMulti: [] as FbCell[], lineSplitActive: false, _connectSeq: 3, arrowFB: [fbA], playerMass: 0, _lmFbArrowLive: L._lmFbArrowLive };
+    win['legendmod'] = LMf;
+    interface FbUnit { number: number; slotId: number; player: boolean; active: boolean; _gone?: boolean; playerCellIDs: number[]; cells: FbCell[]; playerMass: number; getOwnPlayerCells(): FbCell[] }
+    const unit = (n: number, cells: FbCell[]): FbUnit => ({ number: n, slotId: n, player: true, active: true, playerCellIDs: [1], cells, playerMass: 10, getOwnPlayerCells() { return this.cells; } });
+    const p1 = { x: 0, y: 0, size: 100 }, u2a = { x: 900, y: 900, size: 80, spectator: 2 }, u2b = { x: 950, y: 900, size: 60, spectator: 2 };
+    const u2 = unit(2, [u2a, u2b]);
+    const spectsArr: FbUnit[] = [u2];
+    win['spects'] = spectsArr;
+    const MB = (new Function('window', 'getActiveSpect', 'lmMbFocusCheck', 'lmMbPlayers',
+        mbA.symbol('lmActiveUnit') + '\n' + mbA.symbol('lmUnitCellsInto') + '\n' + mbpA.symbol('lmMbAlive') + '\n' + mbpA.symbol('lmMbUnitValid') + '\nreturn { lmActiveUnit, lmUnitCellsInto, lmMbAlive, lmMbUnitValid };') as (...a: unknown[]) => Record<string, unknown>)(
+        win, (n: number) => spectsArr.find((s) => s.number === n) || null, () => false, win['lmMbPlayers']);
+    const drawn: string[] = [];
+    const G = (new Function('LM', 'defaultmapsettings', 'spects', 'lmActiveUnit', 'lmMbAlive', 'lmMbUnitValid', 'lmUnitCellsInto', 'window',
+        'return ({' + guideA.symbol('drawMiscRings') + '});') as (...a: unknown[]) => { drawMiscRings(): void })(
+        LMf, dms, spectsArr, MB['lmActiveUnit'], MB['lmMbAlive'], MB['lmMbUnitValid'], MB['lmUnitCellsInto'], win);
+    const name = (c: FbCell): string => c === p1 ? 'p1' : c === u2a ? 'u2a' : c === u2b ? 'u2b' : '?';
+    Object.assign(G, { ctx: {}, _gpuSceneActive: false, drawFBTracking(_c: unknown, cells: FbCell[], x: number, y: number) { drawn.push(cells.map(name).join('+') + '@' + x + ',' + y); } });
+    const frame = (): string => { drawn.length = 0; G.drawMiscRings(); return drawn.join('|'); };
+    LMf['playerCells'] = [p1]; LMf['playerCellsMulti'] = [u2a, u2b];
+    const p1Only = frame();
+    win['multiboxPlayerEnabled'] = 2; const focusP2 = frame();
+    LMf['play'] = false; LMf['playerCells'] = []; win['multiboxPlayerEnabled'] = 0; const p2OnlyMain = frame();
+    win['multiboxPlayerEnabled'] = 2; const p2OnlyFocus = frame();
+    LMf['play'] = true; LMf['playerCells'] = [p1]; u2.active = false; u2.cells = []; const p2Dead = frame();
+    LMf['play'] = false; LMf['playerCells'] = []; u2.active = true; u2.cells = [u2a, u2b]; u2._gone = true; win['multiboxPlayerEnabled'] = 0; const removed = frame();
+    u2._gone = false; LMf['play'] = true; LMf['playerCells'] = [p1]; const respawn = frame();
+    dms['FBTracking'] = false; const off = frame(); dms['FBTracking'] = true;
+    clock += 30001; const staleNone = frame(); fbA.seenAt = clock;
+    check('#257 FB-R02 drawMiscRings: P1 alone round P1; P2 in focus round P2\'s split cells; only P2 alive (focus P1 or P2) round P2 (was none); P2 in focus but dead round P1; a removed unit and P1 dead none; respawn round P1; tracking OFF or a stale place none',
+        p1Only === 'p1@500,0' && focusP2 === 'u2a+u2b@500,0' && p2OnlyMain === 'u2a+u2b@500,0' && p2OnlyFocus === 'u2a+u2b@500,0' && p2Dead === 'p1@500,0' &&
+        removed === '' && respawn === 'p1@500,0' && off === '' && staleNone === '',
+        JSON.stringify({ p1Only, focusP2, p2OnlyMain, p2OnlyFocus, p2Dead, removed, respawn, off, staleNone }));
+
+    /* FB-R03/R04/R05: the real drawMiniMap draws the friend's dot by the same rule (OFF hides it at once,
+     * stale hides it), also with a teamboard row of the same nick (a nick is no identity) */
+    {
+        const fills: string[] = [];
+        const ctxT: Record<string, unknown> = {};
+        const mctx = new Proxy(ctxT, {
+            get(t, k: string | symbol): unknown { if (k === 'fill') return (): void => { fills.push(String(t['fillStyle'])); }; return (typeof k === 'string' && k in t) ? t[k] : (): void => { }; },
+            set(t, k: string | symbol, v: unknown): boolean { if (typeof k === 'string') t[k] = v; return true; }
+        });
+        const W: Record<string, unknown> = { mapOffsetFixed: true, isLegendWorld: false, mapSize: 10000, mapOffset: 0, mapOffsetX: 5000, mapOffsetY: 2500, playerX: 0, playerY: 0,
+            mapMinX: -5000, mapMaxX: 5000, mapMinY: -2500, mapMaxY: 2500, viewScale: 0.5, canvasWidth: 1000, canvasHeight: 500, _lmPings: null,
+            _connectSeq: 3, arrowFB: [fbA], _lmFbArrowLive: L._lmFbArrowLive };
+        const app = {
+            _lmMmSpecPE(): void { }, _miniMapCircle: false, _lmMmDpr: (): number => 1, _lmMmFit: (): boolean => false, _lmMmK: 1, resetMiniMapSectors(): void { },
+            miniMap: {}, miniMapCtx: mctx, miniMapSectors: {}, drawSelectedCell(): void { }, calculateMapSector: (): string => 'C3', _lmMmSectorsCurrent: (): boolean => true,
+            drawMiniMapSectors(): void { }, gameMode: ':ffa', pi2: 2 * Math.PI, teamPlayers: [], _lmTeamUnits: [], deathLocations: [], top5: [] as Array<{ nick: string; x: number; y: number }>,
+            ...(new Function('return ({' + mmA.symbol('_lmMmSectorLabel') + '});') as () => Record<string, unknown>)()
+        };
+        const D = (new Function('LM', 'ogario', 'legendmod', 'application', 'defaultSettings', 'defaultmapsettings', 'document', 'drawRender', 'lmPlayerPoint',
+            'lmGhostListExpired', 'lmMiniMapTrail', 'lmMbMiniMapMarkers', 'lmMbSlotColor', 'LM_MINIMAP_TRAIL_MS', 'window', 'console', 'Date',
+            'return ({' + mmA.symbol('drawMiniMap') + '});') as (...a: unknown[]) => { drawMiniMap(this: typeof app): void })(
+            W, W, W, app, { miniMapWidth: 218, miniMapTop: 24, miniMapMyCellStrokeSize: 0, miniMapNickStrokeSize: 0 }, Object.assign(dms, { showExtraMiniMapGuides: false, showMiniMapTrail: false }),
+            { getElementById: (): null => null }, null, undefined, (): boolean => true, (): void => { }, (): boolean => true, (): string => '#fff', 500,
+            { LM: null }, { error(): void { } }, { now: (): number => clock });
+        const dots = (): number => { fills.length = 0; D.drawMiniMap.call(app); return fills.filter((f) => f === 'blue').length; };
+        const shown = dots();
+        app.top5.push({ nick: 'Fr', x: 900, y: 900 }); const sameNick = dots();
+        app.top5.push({ nick: '', x: 1, y: 1 }); fbA.nick = ''; const unnamed = dots(); fbA.nick = 'Fr'; app.top5.length = 0;
+        dms['FBTracking'] = false; const off = dots(); dms['FBTracking'] = true; const onAgain = dots();
+        clock += 30001; const stale = dots(); fbA.seenAt = clock;
+        W['_connectSeq'] = 9; const otherConn = dots(); W['_connectSeq'] = 3;
+        check('#257 FB-R03/R04/R05 drawMiniMap: the friend dot shows; a teamboard row of the same nick (or both unnamed) no longer hides it; Facebook tracking OFF hides it and ON shows it again; stale or another connection none',
+            shown === 1 && sameNick === 1 && unnamed === 1 && off === 0 && onAgain === 1 && stale === 0 && otherConn === 0,
+            JSON.stringify({ shown, sameNick, unnamed, off, onAgain, stale, otherConn }));
+    }
+
+    /* FB-R08: the real lmFbBadge reads the current friends list (the indexed _lmFbFriend) by the
+     * cell's account, not the fbID its last identity update cached */
+    {
+        const loads: string[] = [];
+        const url = (id: string): string => 'https://graph.facebook.com/' + id + '/picture?type=square&width=720&height=720';
+        const pic = { naturalWidth: 64, width: 64 };
+        const appB = { customSkinsMap: {} as Record<string, string>, customSkinsCache: { [url('999') + '_cached4']: pic } as Record<string, unknown>, getCustomSkin: (): boolean => true,
+            _lmSkinCacheKey: (k: string): string => k, _lmTouchSkin(): void { }, _pendingSkinLoads: new Set<string>(), loadSkin(_c: unknown, k: string): void { loads.push(k); } };
+        const LMb: Record<string, unknown> = { showCustomSkins: true, gameMode: ':ffa', fbOnline: [] };
+        const F = (new Function('defaultmapsettings', 'LM', 'application',
+            msA.symbol('_lmFbIdx') + '\n' + msA.symbol('_lmFbFriend') + '\nvar o = {}; (function () { ' + labA.symbol('this.lmFbBadge') + ' }).call(o); return o.lmFbBadge;') as (...a: unknown[]) => (this: unknown) => unknown)(
+            { FBTracking: true, customSkins: true }, LMb, appB);
+        const cell = (accID: number, fbID?: string): Record<string, unknown> => ({ accID, fbID, targetNick: 'Fr', color: '#fff', skin: 's', isEjected: false });
+        const has = (c: Record<string, unknown>): boolean => F.call(c) === pic;
+        const a = cell(55, '999');
+        LMb['fbOnline'] = [{ id: 55, fbId: '999' }]; const friend = has(a);
+        LMb['fbOnline'] = []; const dropped = !has(a);
+        LMb['fbOnline'] = [{ id: 7, fbId: '1' }]; const replaced = !has(a);
+        const late = cell(55); LMb['fbOnline'] = [{ id: 55, fbId: '999' }]; const lateShows = has(late);
+        const otherNick = cell(66); const nonFriend = !has(otherNick);
+        appB.customSkinsMap['Frfacebookskin'] = url('999'); const noNickId = !has(otherNick);
+        LMb['fbOnline'] = [{ id: 55, fbId: '888' }]; const moved = !has(a) && loads.indexOf(url('888')) !== -1;
+        LMb['fbOnline'] = []; const logout = !has(a) && !has(late);
+        check('#257 FB-R08 lmFbBadge: a friend\'s badge follows the current list: a list that drops or replaces him takes it at once (the cached fbID kept it), a cell seen before the list shows it once the list has him; a known non-friend of the same nick never; a new id asks its own picture; an emptied list (logout, new server) none',
+            friend && dropped && replaced && lateShows && nonFriend && noNickId && moved && logout, JSON.stringify({ friend, dropped, replaced, lateShows, nonFriend, noNickId, moved, logout }));
+    }
+}
 
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))),

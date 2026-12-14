@@ -300,6 +300,10 @@ interface LmConnection {
     sendPlayerFreeze(): boolean;
     /* opcode 5: the Facebook friends (data: the friends list; nothing without it) */
     sendFBIDS(data: ArrayLike<{ id: unknown }> | null | undefined): void;
+    /* #257 FB-R06: sendFBIDS once per connection and login, when opcode 103 acknowledged the login
+     * (_lmFbAckSeq/_lmFbAckGen) and the friend list is known (master._lmFbFriendsGen) */
+    _lmFbIdsSync(): void;
+    _lmFbAckSeq?: number; _lmFbAckGen?: number; _lmFbIdsSentSeq?: number; _lmFbIdsSentGen?: number;
     /* protocol readiness for main-connection spawn, and last dispatch outcome */
     _lmSpawnReady(): boolean;
     _lmLastSpawnDispatch?: LmSpawnDispatch | null;
@@ -450,10 +454,10 @@ interface LmElDecayInfo {
     /* only while the notice carries them (_lmReadElDecay deletes them otherwise) */
     inDangerZone?: boolean; dangerPhaseSecs?: number; decayIntervalSecs?: number;
 }
-/* the Facebook friend arrow (Garix DualInfo, packet-dispatcher.js; drawn by the minimap): where and on
- * which connection it was seen; isIncluded: the friend is in the teamboard this frame */
+/* the Facebook friend arrow (opcode 160, packet-dispatcher.js; drawn round the own cells and on the
+ * minimap through LM._lmFbArrowLive): where and on which connection it was seen */
 interface LmFbArrow {
-    visible?: boolean; x?: number; y?: number; nick?: string; seenAt?: number; seq?: number; isIncluded?: boolean;
+    visible?: boolean; x?: number; y?: number; nick?: string; seenAt?: number; seq?: number;
 }
 /* an Imsolo ghost cell (its opcode 69 list): the player id, place, mass, colour and name */
 interface LmImsoloGhost { id: number; x: number; y: number; mass: number; color: string; name: string; }

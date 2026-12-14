@@ -375,6 +375,9 @@ interface LmConnection {
     _lmOp85(data: DataView): void; _lmOp87(data: DataView): void; _lmOp99(data: DataView): void; _lmOp101(data: DataView): void;
     _lmOp102(data: DataView): void; _lmOp103(data: DataView): void; _lmOp104(data: DataView): void; _lmOp112(data: DataView): void;
     _lmOp114(data: DataView): void; _lmOp118(data: DataView): void; _lmOp128(data: DataView): void; _lmOp131(data: DataView): void;
+    /* #257: the Facebook friend position every view draws, or null (setting off, hidden, another
+     * connection, no number, older than 30 s) */
+    _lmFbArrowLive(now?: number): LmFbArrow | null;
     _lmOp160(data: DataView): void; _lmOp161(data: DataView): void; _lmOp172(data: DataView): void; _lmOp176(data: DataView): void;
     _lmOp177(data: DataView): void; _lmOp178(data: DataView): void; _lmOp179(data: DataView): void; _lmOp180(data: DataView): void;
     _lmOp200(data: DataView): void; _lmOp201(data: DataView): void; _lmOp203(data: DataView): void; _lmOp220(data: DataView): void;

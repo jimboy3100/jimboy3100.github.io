@@ -2108,7 +2108,11 @@
             //LM["accessTokenSent"] = !![];
             this.accessTokenSent = true;
             if (window.master && window.master.context === 'facebook') { //Yahnych
-                this.sendFBIDS(window.master.fbUsers);
+                /* #257 FB-R06: the login is acknowledged on this connection; the friends go out now
+                 * when their list is known, else when it comes (_lmFbIdsSync, once) */
+                this._lmFbAckSeq = this._connectSeq || 0;
+                this._lmFbAckGen = window.master.authGeneration || 0;
+                this._lmFbIdsSync();
             }
         },
         _lmOp104(data) {
@@ -2180,6 +2184,29 @@
             /* when and on which connection it was seen (the packet has no time of its own) */
             fbArrow.seenAt = performance.now();
             fbArrow.seq = this._connectSeq || 0;
+        },
+        /* #257 FB-R03/R04: the Facebook friend position every view draws (the arrows round the own
+         * cells, the GL overlay switch, the minimap dot), or null. One rule for all of them:
+         * - the Facebook tracking setting is on (turned off, everything goes at once, with no new
+         *   login or connection; the stored record stays for when it is turned on again);
+         * - opcode 160 stored it on this connection (AP-17) and no opcode 161 or new server hid it;
+         * - its place is a number;
+         * - it is at most 30 s old. What a position means: where the server last
+         *   said the friend was (opcode 160 shows, 161 hides). How often the server sends it is not
+         *   confirmed (no live capture), so this bound is not a liveness claim: it only keeps a
+         *   position whose hide was lost from staying on the screen for the rest of the game. A
+         *   friend who moves sends again (agar.io cells drift even with the cursor still), and the
+         *   next opcode 160 shows him again at once. Not the 3 s of Team Target: that relay sends
+         *   every second, this server may send only on change.
+         * @param {number} [now] performance.now() of the frame (read here when not given) */
+        _lmFbArrowLive(now?: number): LmFbArrow | null {
+            if (!defaultmapsettings.FBTracking) return null;
+            var a = this.arrowFB && this.arrowFB[0];
+            if (!a || !a.visible || a.seq !== (this._connectSeq || 0)) return null;
+            if (typeof a.x !== 'number' || typeof a.y !== 'number' || !isFinite(a.x) || !isFinite(a.y)) return null;
+            var t = now === undefined ? performance.now() : now, at = a.seenAt;
+            if (typeof at !== 'number' || !(t - at <= 30000)) return null;
+            return a;
         },
         /* the friend arrow hide of 161 is in _lmOp161 (Garix DualInfo) above. */
         _lmOp101(data) {

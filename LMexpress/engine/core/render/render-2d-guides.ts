@@ -405,12 +405,27 @@
                         this.drawBCursorTracking(_bCtx, window.multiboxPlayerEnabled ? lmUnitCellsInto(window.multiboxPlayerEnabled, this._lmOwnCells || (this._lmOwnCells = [])) : LM.playerCells, LM.cursorX, LM.cursorY);
                     }
                 }
-                if (defaultmapsettings.FBTracking && LM.arrowFB && LM.arrowFB[0] && LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0)) {
+                /* #257 FB-R03/R04: the setting, this connection (AP-17) and the age, one rule with the minimap */
+                var _fbArrow = typeof LM._lmFbArrowLive === 'function' ? LM._lmFbArrowLive() : null;
+                if (_fbArrow) {
+                    /* #257 FB-R02: round the cells of the player you control (lmActiveUnit, as the
+                     * Multibox HUD), else of the first living Multibox unit (P1 dead, P2 plays): the
+                     * main player's cells left the arrow on P1 with P2 in focus, and drew none
+                     * with only P2 alive. Only drawn: no aim, no movement. */
+                    var _fbAct = typeof lmActiveUnit === 'function' ? lmActiveUnit() : null;
+                    var _fbCells: LmCell[] = _fbAct ? _fbAct.cells : (LM.playerCells || []);
+                    if (!_fbCells.length && LM.play && LM.playerCells && LM.playerCells.length) _fbCells = LM.playerCells;
+                    if (!_fbCells.length && typeof spects !== 'undefined' && spects) {
+                        var _fbOwn = this._lmFbCells || (this._lmFbCells = []);
+                        for (var _fbI = 0; _fbI < spects.length; _fbI++) {
+                            var _fbSp = spects[_fbI];
+                            if (_fbSp && lmMbAlive(_fbSp) && lmMbUnitValid(_fbSp) && lmUnitCellsInto(_fbSp.number, _fbOwn).length) { _fbCells = _fbOwn; break; }
+                        }
+                    }
                     /* When WebGL drew the cells, the main canvas is below the GL layer:
-                     * draw the FB arrow on the overlay prepared for this frame. AP-17: only an
-                     * arrow of this connection (opcode 160 stores its _connectSeq). */
+                     * draw the FB arrow on the overlay prepared for this frame. */
                     var _fbCtx = (this._gpuSceneActive && this._foregroundCtx) || this.ctx;
-                    this.drawFBTracking(_fbCtx, LM.playerCells, Number(LM.arrowFB[0].x), Number(LM.arrowFB[0].y));
+                    if (_fbCells.length) this.drawFBTracking(_fbCtx, _fbCells, Number(_fbArrow.x), Number(_fbArrow.y));
                 }
             }
             if (LM.lineSplitActive) {

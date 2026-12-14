@@ -38,6 +38,9 @@ interface LmCell extends ogarbasicassembly {
     _lmNickQ: number | undefined;
     _lmFbNick: string | undefined;
     _lmFbKey: string | undefined;
+    /* #257 FB-R08: the friend's Facebook id and its picture key, kept per id (lmFbBadge) */
+    _lmFbIdKey: string | undefined;
+    _lmFbIdUrl: string | undefined;
     _lmChatAt: number | undefined;
     _lmChatW: number | undefined;
     _lmChatH: number | undefined;

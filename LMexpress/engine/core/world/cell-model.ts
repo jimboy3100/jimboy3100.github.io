@@ -247,6 +247,8 @@ interface ogarbasicassembly extends LmJellyCellMethods, LmCellMotionMethods, LmC
     _lmNickQ: number | undefined;
     _lmFbNick: string | undefined;
     _lmFbKey: string | undefined;
+    _lmFbIdKey: string | undefined;
+    _lmFbIdUrl: string | undefined;
     _lmChatAt: number | undefined;
     _lmChatW: number | undefined;
     _lmChatH: number | undefined;

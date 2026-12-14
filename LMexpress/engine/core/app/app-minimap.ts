@@ -383,52 +383,43 @@
 
                     }
                     //
-                    if (LM.arrowFB && LM.arrowFB[0]) {
-                        /* Per frame: a sticky flag hid the friend for the rest of the session
-                         * once the nick had been in the teamboard. */
-                        var fbIncluded = false;
-                        if (application.top5) {
-                            for (var temp = 0; temp < application.top5.length; temp++) {
-                                if (application.top5[temp] && application.top5[temp].nick === LM.arrowFB[0].nick) {
-                                    fbIncluded = true;
-                                    break;
-                                }
+                    /* #257 FB-R03/R04: the main view's rule (LM._lmFbArrowLive): the Facebook tracking
+                     * setting, this connection (AP-17) and at most 30 s old. FB-R05: no longer hidden
+                     * when a teamboard row has the same nick: a nick is no identity (two players, or
+                     * two unnamed ones, share it) and no verified link ties a Facebook friend to a
+                     * team relay row. A friend who is also on the team shows twice, each in its own
+                     * look (this blue dot with 🔹nick🔹, the team dot in his colour): both are right. */
+                    var _fbLive = typeof LM._lmFbArrowLive === 'function' ? LM._lmFbArrowLive() : null;
+                    if (_fbLive) { //Yahnych
+                        /* opcode 160 already stores the position in the local (mirrored) frame,
+                         * so draw it as is (translating again mirrored it back). */
+                        var fbX = Number(_fbLive.x);
+                        var fbY = Number(_fbLive.y);
+                        this.miniMapCtx.save();
+                        try {
+                            this.miniMapCtx.beginPath();
+                            this.miniMapCtx.arc((fbX + r) * n, (fbY + l) * n, defaultSettings.miniMapMyCellSize, 0, this.pi2, false);
+                            this.miniMapCtx.closePath();
+                            /* TH-R04: stroke size 0 draws no outline (Canvas2D ignores lineWidth 0 and kept 1 px), as the own dot */
+                            if (defaultSettings.miniMapMyCellStrokeSize > 0) {
+                                this.miniMapCtx.lineWidth = defaultSettings.miniMapMyCellStrokeSize;
+                                this.miniMapCtx.strokeStyle = 'white';
+                                this.miniMapCtx.stroke();
                             }
-                        }
-                        LM.arrowFB[0].isIncluded = fbIncluded;
-
-                        /* AP-17: an arrow of an older connection (opcode 160 stores its _connectSeq) is not drawn */
-                        if (LM.arrowFB[0].visible && LM.arrowFB[0].seq === (LM._connectSeq || 0) && !fbIncluded) { //Yahnych
-                            /* opcode 160 already stores the position in the local (mirrored) frame,
-                             * so draw it as is (translating again mirrored it back). */
-                            var fbX = Number(LM.arrowFB[0].x);
-                            var fbY = Number(LM.arrowFB[0].y);
-                            this.miniMapCtx.save();
-                            try {
-                                this.miniMapCtx.beginPath();
-                                this.miniMapCtx.arc((fbX + r) * n, (fbY + l) * n, defaultSettings.miniMapMyCellSize, 0, this.pi2, false);
-                                this.miniMapCtx.closePath();
-                                /* TH-R04: stroke size 0 draws no outline (Canvas2D ignores lineWidth 0 and kept 1 px), as the own dot */
-                                if (defaultSettings.miniMapMyCellStrokeSize > 0) {
-                                    this.miniMapCtx.lineWidth = defaultSettings.miniMapMyCellStrokeSize;
-                                    this.miniMapCtx.strokeStyle = 'white';
-                                    this.miniMapCtx.stroke();
-                                }
-                                this.miniMapCtx.fillStyle = 'blue';
-                                this.miniMapCtx.fill();
-                                this.miniMapCtx.font = `${defaultSettings.miniMapNickFontWeight} ${defaultSettings.miniMapNickSize}px ${defaultSettings.miniMapNickFontFamily}`;
-                                this.miniMapCtx.textAlign = 'center';
-                                this.miniMapCtx.textBaseline = "bottom";
-                                if (defaultSettings.miniMapNickStrokeSize > 0) {
-                                    this.miniMapCtx.lineWidth = defaultSettings.miniMapNickStrokeSize;
-                                    this.miniMapCtx.strokeStyle = defaultSettings.miniMapNickStrokeColor;
-                                    this.miniMapCtx.strokeText('🔹' + LM.arrowFB[0].nick + '🔹', (fbX + r) * n, (fbY + l) * n - (defaultSettings.miniMapTeammatesSize * 2 + 2.5));
-                                }
-                                this.miniMapCtx.fillStyle = defaultSettings.miniMapNickColor;
-                                this.miniMapCtx.fillText('🔹' + LM.arrowFB[0].nick + '🔹', (fbX + r) * n, (fbY + l) * n - (defaultSettings.miniMapTeammatesSize * 2 + 2.5));
-                            } catch (eArrowFB) { } finally {
-                                this.miniMapCtx.restore();
+                            this.miniMapCtx.fillStyle = 'blue';
+                            this.miniMapCtx.fill();
+                            this.miniMapCtx.font = `${defaultSettings.miniMapNickFontWeight} ${defaultSettings.miniMapNickSize}px ${defaultSettings.miniMapNickFontFamily}`;
+                            this.miniMapCtx.textAlign = 'center';
+                            this.miniMapCtx.textBaseline = "bottom";
+                            if (defaultSettings.miniMapNickStrokeSize > 0) {
+                                this.miniMapCtx.lineWidth = defaultSettings.miniMapNickStrokeSize;
+                                this.miniMapCtx.strokeStyle = defaultSettings.miniMapNickStrokeColor;
+                                this.miniMapCtx.strokeText('🔹' + _fbLive.nick + '🔹', (fbX + r) * n, (fbY + l) * n - (defaultSettings.miniMapTeammatesSize * 2 + 2.5));
                             }
+                            this.miniMapCtx.fillStyle = defaultSettings.miniMapNickColor;
+                            this.miniMapCtx.fillText('🔹' + _fbLive.nick + '🔹', (fbX + r) * n, (fbY + l) * n - (defaultSettings.miniMapTeammatesSize * 2 + 2.5));
+                        } catch (eArrowFB) { } finally {
+                            this.miniMapCtx.restore();
                         }
                     }
                     //				
