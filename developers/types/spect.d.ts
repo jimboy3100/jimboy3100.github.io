@@ -162,6 +162,9 @@ interface LmMbProfAccView {
     wantId: string;
     wantProvider: '' | 'google' | 'facebook';
     held: string;
+    /* #240 review PACC-R09: the server confirmed a login on the player's socket, but its account is not in this
+     * device's list (removed from the bank while it plays): a connection, not a verified account (never green) */
+    anon: boolean;
 }
 /* spect.js getTheOppositeSocialToken clicks the Google login button of the page (play.html)
  * without a test: the button is assumed there (master-oauth.js tests it) */

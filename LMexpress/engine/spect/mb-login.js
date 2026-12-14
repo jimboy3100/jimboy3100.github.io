@@ -1016,10 +1016,41 @@ var _lmMbPacc = null;
  * and are never written over (lmMbPaccStore refuses). Text that is not JSON is damaged: read as none and
  * replaced by the next choice. */
 var _lmMbPaccRO = false;
+/* #240 review PACC-R08: true when a replaced profile list dropped bindings this page could not remove from
+ * storage (the read, or the write and the removal, refused). The stored bindings then name the old list's
+ * profiles: they are not read again (no fresh read reattaches them), and this tab's sessionStorage keeps a
+ * mark (LM_MB_PACC_STALE) so a reload counts them as none too (all Automatic) until a write of this page
+ * replaces them. Nothing unreadable or newer is erased: the first write is the user's own next choice. */
+var _lmMbPaccDetached = false;
+/* the last read of the stored bindings was refused (not a newer version) */
+var _lmMbPaccNoRead = false;
+var LM_MB_PACC_STALE = 'lmMbProfileAccStale';
+/** @param {boolean} on @returns {boolean} the mark was written or removed */
+function lmMbPaccStale(on) {
+    try {
+        if (on)
+            sessionStorage.setItem(LM_MB_PACC_STALE, '1');
+        else
+            sessionStorage.removeItem(LM_MB_PACC_STALE);
+        return true;
+    }
+    catch (e) {
+        return false;
+    }
+}
+/** @returns {boolean} this tab marked the stored bindings as naming a replaced profile list */
+function lmMbPaccStaleNow() {
+    try {
+        return sessionStorage.getItem(LM_MB_PACC_STALE) === '1';
+    }
+    catch (e) {
+        return false;
+    }
+}
 /** @param {boolean} [fresh] read localStorage again (a choice, a remap, another tab: read-modify-write)
  * @returns {Record<string, LmMbProfAcc>} the bindings (checked entry by entry) */
 function lmMbPaccAll(fresh) {
-    if (_lmMbPacc && !fresh)
+    if (_lmMbPacc && (!fresh || _lmMbPaccDetached))
         return _lmMbPacc;
     var text = null;
     try {
@@ -1028,12 +1059,21 @@ function lmMbPaccAll(fresh) {
     catch (e) {
         /* refused: the bindings read before stay in use, nothing is written */
         _lmMbPaccRO = true;
+        _lmMbPaccNoRead = true;
         if (_lmMbPacc)
             return _lmMbPacc;
         _lmMbPacc = {};
         return _lmMbPacc;
     }
+    _lmMbPaccNoRead = false;
     var out = {};
+    /* PACC-R08: this tab could not remove the bindings of a replaced list: none (Automatic) */
+    if (text !== null && lmMbPaccStaleNow()) {
+        _lmMbPaccDetached = true;
+        _lmMbPaccRO = false;
+        _lmMbPacc = out;
+        return out;
+    }
     var raw = null;
     if (text !== null) {
         try {
@@ -1082,6 +1122,11 @@ function lmMbPaccStore() {
     }
     catch (e) {
         return false;
+    }
+    /* the stored bindings are this page's again (PACC-R08) */
+    if (_lmMbPaccDetached) {
+        _lmMbPaccDetached = false;
+        lmMbPaccStale(false);
     }
     return true;
 }
@@ -1144,11 +1189,14 @@ function lmMbPaccRefs(id, except) {
  * visible list) keeps its binding only while the hidden profiles and the visible count stay as they were
  * (hiddenSame): its key is visible count + its place there. A write the storage refuses leaves no stale
  * binding behind: the whole key is removed (all Automatic, said), or, refused too, the player is told to
- * check the badges after a reload. Unreadable or newer bindings (_lmMbPaccRO) are not touched. */
+ * check the badges after a reload. Unreadable or newer bindings (_lmMbPaccRO) are not touched. #240 review
+ * PACC-R08: a binding this page holds is dropped here also when the storage refuses the read, and when no
+ * write or removal goes through the page detaches from the stored bindings (_lmMbPaccDetached, the tab's
+ * mark): neither a fresh read nor a reload in this tab reattaches them to the new list. */
 function lmMbPaccRemap(before, after, foreign, hiddenSame) {
     var all = lmMbPaccAll(true), gone = 0;
-    if (_lmMbPaccRO)
-        return 0;
+    /* a refused read keeps the bindings read before (all): dropped below in memory, never written */
+    var ro = _lmMbPaccRO;
     var same = function (a, b) {
         return !!a && !!b && a.nick === b.nick && a.clanTag === b.clanTag && a.skinURL === b.skinURL;
     };
@@ -1160,7 +1208,13 @@ function lmMbPaccRemap(before, after, foreign, hiddenSame) {
         delete all[k];
         gone++;
     });
-    if (gone) {
+    /* unreadable now: what it holds cannot be matched to the new list (fail closed) */
+    if (ro && (gone || _lmMbPaccNoRead)) {
+        _lmMbPaccDetached = true;
+        lmMbPaccStale(true);
+        lmMbAccToast('warning', lmT('game2.pacc.remapFailed'));
+    }
+    else if (gone) {
         if (!lmMbPaccStore()) {
             var reset = false;
             try {
@@ -1172,6 +1226,10 @@ function lmMbPaccRemap(before, after, foreign, hiddenSame) {
             }
             if (reset)
                 Object.keys(all).forEach(function (k) { delete all[k]; });
+            else {
+                _lmMbPaccDetached = true;
+                lmMbPaccStale(true);
+            }
             lmMbAccToast('warning', lmT(reset ? 'game2.pacc.remapReset' : 'game2.pacc.remapFailed'));
         }
     }
@@ -1336,7 +1394,7 @@ function lmMbPaccView(idx) {
     var assigned = b && b.k === 'acc' ? lmMbAccById(b.id) : null;
     var v = {
         policy: b ? b.k : 'auto', acc: null, slot: 0, provider: '', state: 'inactive', pending: false, unit: null,
-        want: assigned, wantId: b && b.k === 'acc' ? b.id : '', wantProvider: b && b.k === 'acc' ? (b.id.charAt(0) === 'f' ? 'facebook' : 'google') : '', held: ''
+        want: assigned, wantId: b && b.k === 'acc' ? b.id : '', wantProvider: b && b.k === 'acc' ? (b.id.charAt(0) === 'f' ? 'facebook' : 'google') : '', held: '', anon: false
     };
     var app = window.application, max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
     for (var sl = 1; sl <= max && typeof lmMbProfileIdx === 'function'; sl++) {
@@ -1379,8 +1437,10 @@ function lmMbPaccView(idx) {
             v.state = 'held';
             v.held = String((u && u._lmPaccHoldWhy) || '').split(':')[0] || 'missing';
         }
-        else if (ready)
+        else if (ready) {
             v.state = 'signedIn';
+            v.anon = !actual;
+        }
         else if (u && (u.accessTokenSent || u._lmPaccGen === u.connectionGeneration || u._lmAccGen === u.connectionGeneration || window.MultiPending === u))
             v.state = 'connecting';
         else

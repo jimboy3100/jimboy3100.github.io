@@ -252,8 +252,13 @@
             panels.each(function (this: HTMLElement) {
                 if (!this.classList.contains('lm-pview-p1')) return;
                 this.classList.remove('lm-pview-p1');
-                this.removeAttribute('inert');
-                this.removeAttribute('aria-disabled');
+                /* #240 review PACC-R10: back to what the panel had before the view (its own inert / aria-disabled) */
+                var prior: unknown = null;
+                try { prior = JSON.parse(this.getAttribute('data-lm-pview-prior') || 'null'); } catch (e) { prior = null; }
+                var had = Array.isArray(prior) ? prior : [false, null];
+                if (had[0] !== true) this.removeAttribute('inert');
+                if (typeof had[1] === 'string') this.setAttribute('aria-disabled', had[1]); else this.removeAttribute('aria-disabled');
+                this.removeAttribute('data-lm-pview-prior');
                 if (this.getAttribute('data-lm-pview-title') !== null) {
                     var t = this.getAttribute('data-lm-pview-title') || '';
                     if (t) this.setAttribute('title', t); else this.removeAttribute('title');
@@ -287,6 +292,8 @@
         var second = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? L('game2.pacc.viewGuest') :
             '💰 ' + num(eco ? eco.coins : null) + ' · 🧬 ' + num(eco ? eco.dna : null) + (eco ? '' : ' · ' + L('game2.pacc.viewUnknown'));
         if (v.pending) second += ' · ' + L('game2.pacc.st.pending') + ' (' + wantWho + ')';
+        /* PACC-R09: a confirmed connection whose account this device does not list: said, no wallet */
+        if (v.anon) second += ' · ' + L('game2.pacc.st.anon');
         if (!head) {
             head = document.createElement('div');
             head.id = 'lm-pview';
@@ -308,6 +315,7 @@
             if (!this.classList.contains('lm-pview-p1')) {
                 this.classList.add('lm-pview-p1');
                 this.setAttribute('data-lm-pview-title', this.getAttribute('title') || '');
+                this.setAttribute('data-lm-pview-prior', JSON.stringify([this.hasAttribute('inert'), this.getAttribute('aria-disabled')]));
             }
             this.setAttribute('inert', '');
             this.setAttribute('aria-disabled', 'true');

@@ -319,7 +319,9 @@
                 var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);
                 /* #240 review PACC-R04: the state the menu was opened on (this profile object, its choice as
                  * localStorage holds it); a choice is saved only while both are still so, and while the
-                 * player that plays the profile is the one the menu asked about */
+                 * player that plays the profile is the one the menu asked about (PACC-R10: the same unit on
+                 * the same connection, not only the same slot number: a unit replaced in that slot, or its
+                 * reconnect, makes the menu stale) */
                 var getB = window.lmMbPaccGet as (i: number, fresh?: boolean) => LmMbProfAcc | null;
                 var openBind = JSON.stringify(getB(idx, true) || null);
                 var $menu = $('<div class="lm-mb-slot-menu lm-pacc-menu" role="menu"></div>');
@@ -335,6 +337,7 @@
                 var fill = function () {
                     $menu.empty();
                     var v = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
+                    var vGen = v.unit ? v.unit.connectionGeneration : -1;
                     line(L('game2.pacc.menu', [pName]), true);
                     line(badge.getAttribute('aria-label') || '');
                     if (v.slot === 1) line(L('game2.pacc.st.p1'));
@@ -353,7 +356,8 @@
                     var done = function (val: LmMbProfAcc | null) {
                         closeAccMenu();
                         var now = (window.lmMbPaccView as (i: number) => LmMbProfAccView)(idx);
-                        if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now.slot !== v.slot) {
+                        if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== p || JSON.stringify(getB(idx, true) || null) !== openBind || now.slot !== v.slot ||
+                            now.unit !== v.unit || (!!v.unit && v.unit.connectionGeneration !== vGen)) {
                             if (typeof toastr !== 'undefined' && toastr) toastr.warning(_lmG1tag('game2.tag.multibox', 'game2.pacc.stale'));
                             if (badge.isConnected) badge.focus();
                             return;

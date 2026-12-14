@@ -685,13 +685,16 @@
                 /* #240 review PACC-R01: the letter is the profile's choice; green only for the account that plays
                  * as chosen (a choice that waits, a P1 that keeps its main login against another choice, or a
                  * player held for its account is never green) */
-                var prov = v.policy === 'acc' ? v.wantProvider : v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
+                /* PACC-R09: a Guest choice shows Guest also while P1 still plays its main login (said in the tooltip) */
+                var prov = v.policy === 'acc' ? v.wantProvider : v.policy === 'guest' ? '' : v.provider, letter = prov === 'google' ? 'G' : prov === 'facebook' ? 'F' : v.policy === 'guest' || v.state === 'guest' ? L('game2.pacc.guestShort') : L('game2.pacc.autoShort');
                 var p1Other = v.slot === 1 && v.policy !== 'auto';
-                var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other ? 'ok' : 'off';
+                var tone = v.state === 'held' || v.state === 'reauth' || v.state === 'missing' ? 'bad' : v.pending || v.state === 'connecting' ? 'wait' : v.state === 'signedIn' && !p1Other && !v.anon ? 'ok' : 'off';
                 var mark = tone === 'bad' ? '!' : v.pending ? '↻' : v.state === 'connecting' ? '…' : tone === 'ok' ? '✓' : '';
                 var who = v.policy === 'auto' ? L('game2.pacc.auto') : v.policy === 'guest' ? L('game2.pacc.guest') : nameOf(v.want, prov || 'google');
                 var parts = [who];
                 if (v.acc && (v.policy === 'auto' || v.pending)) parts.push(L('game2.pacc.nowAs', [nameOf(v.acc, v.provider || 'google')]));
+                else if (p1Other && v.provider && v.state === 'signedIn') parts.push(L('game2.pacc.nowAs', [nameOf(null, v.provider)]));
+                if (v.anon) parts.push(L('game2.pacc.st.anon'));
                 parts.push((window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state) + (v.slot ? ' (P' + v.slot + ')' : ''));
                 if (v.pending) parts.push(L('game2.pacc.st.pending'));
                 if (v.slot === 1 && v.policy !== 'auto') parts.push(L('game2.pacc.st.p1'));
@@ -811,18 +814,46 @@
          * shift previously held profiles in most-recent-selection order up to LM_MB_MAX_PLAYERS,
          * compacting empty slots without disturbing explicit right-click or focus state. */
         _lmPromoteProfile(value) {
-            var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
+            /* #240 (owner, grid order): the most-recent shift covers P1..P6 as before #240; with more
+             * profiles it ran over every slot (P1..P54), so clicking through the profiles scattered
+             * P7..P15 over the grid (P1 P6 P7 / P13 P5 P8 ...). P7 on are not shifted: a slot that
+             * plays keeps its profile, the others that had one get the free profiles in list order
+             * (the grid's reading order); a slot without one stays without */
+            var max = Math.min(typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6, 6);
             var idx = parseInt(/** @type {string} parseInt reads a number's text too */ ((value) as string), 10);
             if (typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
             var old = Array.isArray(this.mbSlots) && this.mbSlots.length ? this.mbSlots : [this.selectedProfile, this.selectedOldProfile];
             if (old[0] === idx) return true;
-            /** @type {ProfileId[]} */
-            var out: ProfileId[] = [/** @type {ProfileId} checked: 0 <= idx < profiles.length */ ((idx) as ProfileId)];
+            var nProf = profiles.length;
+            /** @param {unknown} p @returns {boolean} */
+            var okP = function (p: unknown): p is ProfileId { return typeof p === 'number' && p % 1 === 0 && p >= 0 && p < nProf; };
+            /** @type {(ProfileId | null)[]} */
+            var out: (ProfileId | null)[] = [/** @type {ProfileId} checked: 0 <= idx < profiles.length */ ((idx) as ProfileId)];
             for (var i = 0; i < old.length && out.length < max; i++) {
                 var p = old[i];
-                if (typeof p === 'number' && p % 1 === 0 && p >= 0 && p < profiles.length && out.indexOf(/** @type {ProfileId} */ ((p) as ProfileId)) === -1) {
-                    out.push(/** @type {ProfileId} checked: integer in [0, profiles.length) */ ((p) as ProfileId));
+                if (okP(p) && out.indexOf(p) === -1) out.push(p);
+            }
+            if (old.length > max) {
+                var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers : null;
+                /** @param {number} sl @returns {boolean} a unit plays slot sl or is being made for it */
+                var playing = function (sl: number): boolean { return !!reg && !!((reg.get && reg.get(sl)) || (reg.reserved && reg.reserved[sl])); };
+                while (out.length < max) out.push(null);
+                /* first the playing slots keep theirs (not one P1..P6 now has), then the others are dealt */
+                var deal: number[] = [];
+                for (i = max; i < old.length; i++) {
+                    var q = old[i];
+                    out[i] = null;
+                    if (playing(i + 1) && okP(q) && out.indexOf(q) === -1) out[i] = q;
+                    else if (okP(q) || playing(i + 1)) deal.push(i);
                 }
+                var free = 0;
+                for (var d = 0; d < deal.length; d++) {
+                    while (free < nProf && out.indexOf(/** @type {ProfileId} */ ((free) as ProfileId)) !== -1) free++;
+                    if (free >= nProf) break;
+                    out[deal[d]!] = /** @type {ProfileId} checked: free < profiles.length */ ((free) as ProfileId);
+                }
+                for (var last = out.length; last > 1 && out[last - 1] == null; last--);
+                out.length = last;
             }
             var was = typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null;
             /* save outgoing DOM edits (and flush any delayed colour-picker timer) while outgoing P1 still owns them */
