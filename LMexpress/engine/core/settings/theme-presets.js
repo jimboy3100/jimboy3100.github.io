@@ -764,7 +764,9 @@ var defaultSettings = {
     bgColor: '#000000',
     bordersColor: '#999fbd',
     borderGlowColor: "#ffffff",
-    gridColor: '#08151d',
+    /* the same blue as before, brighter: #08151d drew the grid nearly black on the black background
+     * (contrast 1.02-1.10 on screen, the lines thinner than a pixel dim further), so a new player saw none */
+    gridColor: '#1d3340',
     sectorsColor: '#00243e',
     namesColor: '#ffffff',
     namesStrokeColor: '#000000',
