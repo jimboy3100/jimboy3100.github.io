@@ -4187,7 +4187,7 @@
 "settings.vibrationGroup": "Vibration",
 "settings.hk-closeWindow": "Close window",
 "settings.hk-closeWindowDesc": "Closes the Legend Mod window in front, one per press (Mod Info, User Scripts, Nick characters and the other windows). Escape by default; with another key or none, Escape no longer closes windows. With no window open, Escape keeps its other uses (the menu).",
-"settings.enemyBTSTEColor": "B3STE Enemy Color (8x, can triple-split you)",
+"settings.enemyBTSTEColor": "B3STE Enemy Color (8x)",
 "settings.enemyEqualColor": "Equal Size Enemy Color",
 "shop.close": "Close",
 "shop.help": "Help",
