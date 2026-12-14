@@ -196,15 +196,20 @@ window.lmMyPosition = lmMyPosition;
 function lmPlayerPoint<T extends { x?: number, y?: number, mass?: number }>(mainOnly: boolean, screen: boolean, out: T): (T & LmPlayerPoint) | null {
     var LM = window.legendmod;
     if (!LM) return null;
-    var n = mainOnly ? 0 : window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null;
+    var n = mainOnly ? 0 : window.multiboxPlayerEnabled || 0, sp = n ? getActiveSpect(n) : null, slot = 0;
     if (sp && sp.player && sp.playerCellIDs && sp.playerCellIDs.length && Number.isFinite(sp.playerX) && Number.isFinite(sp.playerY) &&
         (typeof sp.transformReady !== 'function' || sp.transformReady())) {
         out.x = sp.playerX; out.y = sp.playerY; out.mass = +sp.playerMass || 0;
+        slot = typeof lmMbSlotOf === 'function' ? lmMbSlotOf(sp) : 2;
     } else if (((LM.play && LM.playerCells && LM.playerCells.length) || (mainOnly && LM.playerSize > 0)) && Number.isFinite(LM.viewXTrue) && Number.isFinite(LM.viewYTrue)) {
         out.x = LM.viewXTrue; out.y = LM.viewYTrue; out.mass = +LM.playerMass || 0;
+        slot = 1;
     } else {
         out.x = LM.playerX; out.y = LM.playerY; out.mass = +LM.playerMass || 0;
     }
+    /* #255 R01 (review 7707671366): which player that is (its slot: 1 the main player, 0 the camera: none), so the
+     * team position's sender leaves exactly that one out of its block (app-ppv7.js _lmTeamUnitsOut), not one at its place */
+    (out as T & LmPlayerPoint).slot = slot;
     if (screen) lmWorldToScreen(LM, out);
     return /** @type {T & LmPlayerPoint} x, y and mass written above on every path */ ((out) as T & LmPlayerPoint);
 }

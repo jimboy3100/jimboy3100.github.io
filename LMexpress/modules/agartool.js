@@ -47,6 +47,9 @@
         last: {}, members: new Map(), lastOwn: [], listening: false, self: new Set()
     };
     var SELF_MAX = 16; /* ids found to be our own echo (ownEcho), this connection */
+    /* #255 R04: ids found to be our echo by our nick at a place we sent only (no id proves it): left out while that
+     * holds and OWN_HOLD_MS after, not for the whole connection (another player of our nick stays a player) */
+    var OWN_HOLD_MS = 5000, echoAt = new Map();
     function Writer(op) { this.b = [op & 255]; }
     /** @param {number} n */
     Writer.prototype.u8 = function (n) { this.b.push(n & 255); return this; };
@@ -379,24 +382,48 @@
                     L[keys[i][1]] = next[keys[i][1]];
         }
     }
-    /** @param {string} text @returns {number[] | null} */
+    /** @param {string} text @returns {AtOg | null} */
     function parseOg(text) {
         try {
             /* a parsed JSON value: read only after the object check */
             var o = JSON.parse(text);
             if (!o || typeof o !== 'object')
                 return null;
-            var ids = [];
+            var ids = [], d = 0, a = 0;
             for (var k in o) {
                 var n = Number(o[k]);
-                if (Number.isFinite(n) && n > 0)
-                    ids.push(n >>> 0);
+                if (!(Number.isFinite(n) && n > 0))
+                    continue;
+                ids.push(n >>> 0);
+                if (k === RELAY_KEY)
+                    d = n >>> 0;
+                else if (k === AGILE_KEY)
+                    a = n >>> 0;
             }
-            return ids.length ? ids.slice(0, 8) : null;
+            return ids.length ? { all: ids.slice(0, 8), d: d, a: a } : null;
         }
         catch (e) {
             return null;
         }
+    }
+    /* #255 R04: which relay's ids our team list has ('d' Delta's, 'a' Agile's, '' not known): application.playerID
+     * is the id of the route the list uses */
+    function listRoute() {
+        var a = app(), own = a && a.playerID ? (a.playerID >>> 0) : 0, ids = ownRelayIds();
+        if (!own || ids.delta === ids.agile)
+            return '';
+        return own === ids.agile ? 'a' : own === ids.delta ? 'd' : '';
+    }
+    /* the ids of an ogIds that can name a row of our list: with both keys (this build) only the one of our list's
+     * route (a Delta id equal to another player's Agile id names nobody); an older build's every value */
+    function ogOnList(og, relay, route) {
+        if (!og)
+            return false;
+        if (og.a && route === 'a')
+            return !!relay[og.a];
+        if (og.a && route === 'd')
+            return !!(og.d && relay[og.d]);
+        return og.all.some(function (id) { return relay[id]; });
     }
     /** @param {string} id @returns {AtMember | null} */
     function member(id) {
@@ -599,21 +626,40 @@
     }
     /* ---------- AgarTool players as Legend Mod teammates ---------- */
     /* Owner report 2026-12-14 (Rotate Map on): our own player was on the team list three times, its copies at
-     * the mirrored place. A player AgarTool gives back that carries our relay id in its ogIds, or our nick at a
-     * place we sent (team-frames.js isOwn), is our own echo under an id that is not S.id: left out, and its id
-     * for the rest of this connection (it may stand still or die later), also from the frames' votes */
+     * the mirrored place. A player AgarTool gives back that carries our relay id in its ogIds is our own echo
+     * under an id that is not S.id: left out, and its id for the rest of this connection (it may stand still or
+     * die later), also from the frames' votes. #255 R04 (review 7707671366): by the id of the same relay (its
+     * Delta id against ours, its Agile id against ours; an older build's value against application.playerID as
+     * before), never a Delta id against an Agile one. Our nick at a place we sent (team-frames.js isOwn) proves
+     * no identity: such a player is left out while that holds and OWN_HOLD_MS after (echoAt), not for good */
     function dropOwnEcho() {
-        var a = app(), own = a && a.playerID ? (a.playerID >>> 0) : 0, f = frames(), now = Date.now();
+        var a = app(), own = a && a.playerID ? (a.playerID >>> 0) : 0, f = frames(), now = Date.now(), ids = ownRelayIds();
+        echoAt.forEach(function (t, id) { if (now - t >= OWN_HOLD_MS || now < t || !S.members.has(id))
+            echoAt.delete(id); });
         S.members.forEach(function (m, id) {
-            var mine = !!(own && m.og && m.og.indexOf(own) >= 0) ||
-                !!(f && m.alive && m.hasPos && f.isOwn('at', m.nick, m.x, m.y, now));
-            if (!mine)
+            var og = m.og;
+            var mine = !!og && (og.a ? !!((ids.agile && og.a === ids.agile) || (ids.delta && og.d === ids.delta)) : !!(own && og.all.indexOf(own) >= 0));
+            if (mine) {
+                S.members.delete(id);
+                echoAt.delete(id);
+                if (S.self.size >= SELF_MAX)
+                    S.self.clear();
+                S.self.add(id);
                 return;
-            S.members.delete(id);
-            if (S.self.size >= SELF_MAX)
-                S.self.clear();
-            S.self.add(id);
+            }
+            if (f && m.alive && m.hasPos && f.isOwn('at', m.nick, m.x, m.y, now)) {
+                if (!echoAt.has(id) && echoAt.size >= SELF_MAX)
+                    echoAt.clear();
+                echoAt.set(id, now);
+            }
         });
+    }
+    /* the players that are no echo of ours (dropOwnEcho): the frames' votes and the team list */
+    function voters() {
+        var out = [];
+        S.members.forEach(function (m, id) { if (!echoAt.has(id))
+            out.push(m); });
+        return out;
     }
     function syncTeam() {
         var a = app();
@@ -625,8 +671,11 @@
             if (typeof list[i].id === 'number')
                 relay[ /** @type {number} */(list[i].id) >>> 0] = true; /* a number: checked before */
         var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
-        S.members.forEach(function (m) {
-            if (m.og && m.og.some(function (id) { return relay[id]; }))
+        var route = listRoute();
+        S.members.forEach(function (m, id) {
+            if (echoAt.has(id))
+                return; /* our own echo (dropOwnEcho) */
+            if (ogOnList(m.og, relay, route))
                 return; /* on the relay too: shown from there */
             /* the same player as a row of another network (its name and place in either frame, team-frames.js twinOf;
              * owner report 2026-12-14): shown from there, once */
@@ -715,8 +764,8 @@
         if (f && roomMatches()) {
             dropOwnEcho();
             var now = Date.now();
-            f.calibrate(S.members.values(), now);
-            f.updateFrame('at', S.members.values(), now);
+            f.calibrate(voters(), now);
+            f.updateFrame('at', voters(), now);
         }
         sendState();
         syncTeam();

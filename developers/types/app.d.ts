@@ -549,18 +549,33 @@ interface LmTeamMateExtra {
     /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the
      * teamboard's game skin (_lmTeamboardSkinUrl) */
     _lmGameSkin?: string;
-    /* #255 _lmTeamUnitsTick: the owner's last combined mass whose blocks came from one send, and when
-     * (Date.now()); held while its version 1 and version 2 blocks are from two different sends */
-    _lmTeamAgg?: number;
-    _lmTeamAggAt?: number;
+    /* #255 (review 7707671366 R02, R03, R05): the owner's Multibox blocks as received (_lmTeamUnitsIn), apart from
+     * the minimap entries, and the combined mass of his team list row from them (_lmTeamUnitsTick) */
+    _lmTeamSnap?: LmTeamSnap | null;
+}
+/* #255: one block of a teammate (version 1 or 2): gen its send as far as the receiver can tell (a version 2 block
+ * right behind the version 1 block of the same 17 bytes shares its gen; any other block gets a new one), head the
+ * mass of the 17-byte record in front (the player his position is of), key that record's x, y and mass, at when it
+ * came (Date.now()), nick the owner's nick then, slots its players */
+interface LmTeamSnapBlock { gen: number; head: number; key: string; at: number; nick: string; slots: Array<{ slot: number; nick: string; mass: number }> }
+/* a block observation that a newer one replaced (R03): of version ver, sig the whole block from byte 5 on (record and
+ * players), refused for 3 s from at */
+interface LmTeamSnapOld { ver: number; sig: string; at: number }
+/* seq the last gen given; v1 / v2 the newest block of each version (null: none or empty); last*: the block before
+ * (a version 2 block pairs only with the version 1 block right before it); sig1 / sig2 the newest observation of each
+ * version (empty ones too); old: at most 8; agg / aggAt / aggSlots the
+ * last total of one send (-1: none), held 3 s while the two versions are of different sends */
+interface LmTeamSnap {
+    seq: number; v1: LmTeamSnapBlock | null; v2: LmTeamSnapBlock | null; sig1: string | null; sig2: string | null;
+    lastVer: number; lastAt: number; lastGen: number; lastKey: string;
+    old: LmTeamSnapOld[]; agg: number; aggAt: number; aggSlots: Array<{ nick: string; mass: number }> | null;
 }
 type LmTeamMate = minimapCell & LmTeamMateExtra;
 /* #141 item 12: a teammate's other multibox player (application._lmTeamUnits): a minimapCell keyed
  * "<owner id>:<slot>", _lmTeamOwner the owner's relay id, _lmTeamSlot its slot (1-54), _lmTeamVer the
  * block version that carried it last (#240: 1 the first five of slots 1-6, 2 the rest; undefined: 1).
- * #255: _lmTeamHead the mass of the 17-byte record in front of that block (the player the owner's
- * position is from, in the same send) and _lmTeamHeadKey that record's x, y and mass (which send) */
-type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number; _lmTeamVer?: number; _lmTeamHead?: number; _lmTeamHeadKey?: string };
+ * A minimap entry only: the team list row's mass comes from the owner's _lmTeamSnap (#255 R05) */
+type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: number; _lmTeamVer?: number };
 /* a row of application.top5: the teamboard players (updateTeamPlayers adds the teammate's id,
  * colour, skin URL, agar.io skin id and map fingerprint). #255: a teammate with Multibox players is one
  * row whose mass is the sum of all of them; _lmSlots then lists each player's nick and own mass (the
@@ -574,8 +589,9 @@ interface LmWaveStats {
 /* the last 8 waves sent (lo / hi: the halves of our ID) and received (u / p: user and player ID); t: Date.now() */
 interface LmWaveSentRec { lo: number; hi: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName; gen?: number; room?: number }
 interface LmWaveRecvRec { u: number; p: number; type: number; x: number; y: number; t: number; route?: LmWaveRouteName; gen?: number; room?: number }
-/* lmPlayerPoint's out object and result */
-interface LmPlayerPoint { x: number; y: number; mass: number }
+/* lmPlayerPoint's out object and result; #255 R01 slot: the player that point is of (1 the main player, a unit's
+ * slot, 0 the camera: no player) */
+interface LmPlayerPoint { x: number; y: number; mass: number; slot?: number }
 /* the lastSent* fields sendPlayerData compares and keeps */
 type LmLastSentKey = 'lastSentNick' | 'lastSentClanTag' | 'lastSentSkinURL' | 'lastSentCustomColor' | 'lastSentPartyToken' | 'lastSentServerToken';
 interface LmApplication {
@@ -631,9 +647,13 @@ interface LmApplication {
     lmTeamWorldXY(px: number, py: number, out: [number, number]): [number, number];
     lmTeamWorldIn(tm: LmTeamMate, x: number, y: number): boolean;
     /* #141 item 12: our other living players behind the position (false: nothing sent), a teammate's
-     * from that block, and their 3 s expiry and team list rows */
-    _lmTeamUnitsOut(main: DataView): boolean;
+     * from that block, and their 3 s expiry and team list rows. #255 R01 headSlot: the slot of the player the
+     * record in front carries (lmTeamWorldOut's slot), the one the block leaves out */
+    _lmTeamUnitsOut(main: DataView, headSlot: number): boolean;
     _lmTeamUnitsIn(view: DataView, owner: LmTeamMate): void;
+    /* #255: forget an owner's block snapshots (his death record, a new registration of his id), keeping what they
+     * superseded so a late copy of them is refused */
+    _lmTeamSnapDrop(owner: LmTeamMate, now: number): void;
     _lmReadExtTeamUnits(view: DataView, ownerDeltaPid: number): void;
     _lmTeamUnitsTick(now: number): void;
     _lmTeamXY?: [number, number];

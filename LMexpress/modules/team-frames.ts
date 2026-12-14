@@ -367,11 +367,34 @@
      * the list has while the list is fed by the alternative socket (Agile). The row of the list that is the same
      * player (a row of another network, not one of the skip prefixes): its name, and, when both places are
      * known, a place within TWIN_TOL in one of the four orientations (direct or mirrored on either axis: the
-     * player's frame is not known yet). A name with no place to compare is taken as the same player while that
-     * row is on the list (the simple rule); two players of one name far apart stay two. Once matched, the match
-     * holds TWIN_FAR_MS while the places part (a respawn, the two networks' delays). Pure arithmetic, bounded
-     * by the list's length */
-    var TWIN_TOL = 1500, TWIN_FAR_MS = 3000;
+     * player's frame is not known yet). Once matched, the match holds TWIN_FAR_MS while the places part (a
+     * respawn, the two networks' delays). Pure arithmetic, bounded by the list's length.
+     * #255 R04 (review 7707671366): a name and a place are no identity, so only close evidence counts and an
+     * unclear case stays two rows. A name with no place to compare (either side) is no match: a player without a
+     * place is no live row of the list anyway, and another player of that name kept his own row. TWIN_TOL is 600
+     * (1500 took a player of that name 700 away). A row of the list is the copy of one player of a network only
+     * (claims: a second player of that name there, another id, keeps his own row; a claim its player renews on each
+     * sync lapses CLAIM_MS after the last one: the network ticks once a second) */
+    var TWIN_TOL = 600, TWIN_FAR_MS = 3000, CLAIM_MAX = 600, CLAIM_MS = 1500;
+    var claims: Record<string, { p: Voter, t: number }> = Object.create(null), claimN = 0;
+    /** @param {Voter} p @param {string} key network prefix and row id @param {number} now */
+    function claim(p: Voter, key: string, now: number) {
+        if (p.twinKey && p.twinKey !== key) unclaim(p);
+        if (!claims[key]) {
+            if (++claimN > CLAIM_MAX) {
+                for (var k in claims) if (now - claims[k]!.t >= CLAIM_MS || now < claims[k]!.t) { delete claims[k]; claimN--; }
+                if (claimN > CLAIM_MAX) { claims = Object.create(null); claimN = 1; }
+            }
+        }
+        claims[key] = { p: p, t: now };
+        p.twinKey = key;
+    }
+    /** @param {Voter} p */
+    function unclaim(p: Voter) {
+        var key = p.twinKey;
+        if (key && claims[key] && claims[key]!.p === p) { delete claims[key]; claimN--; }
+        p.twinKey = null;
+    }
     /** @param {LmTeamMate} r @returns {boolean} alive with an observed, finite place */
     function placedRow(r: LmTeamMate): boolean {
         return !!r.alive && r.positionInitialized !== false && Number.isFinite(r.x) && Number.isFinite(r.y);
@@ -380,26 +403,28 @@
      *  @param {number} now Date.now() @returns {LmTeamMate | null} the row that already shows this player */
     function twinOf(p: Voter, list: ArrayLike<LmTeamMate>, skip: string[], now: number): LmTeamMate | null {
         var key = nameKey(p.nick);
-        if (!key || !list) { p.twinId = null; p.twinFar = 0; return null; }
         var X = p.x / scale(0), Y = p.y / scale(1);
         var placed = !!p.alive && !!p.hasPos && Number.isFinite(X) && Number.isFinite(Y);
-        var unplaced: LmTeamMate | null = null, prev: LmTeamMate | null = null;
+        if (!key || !list || !placed) { unclaim(p); p.twinId = null; p.twinFar = 0; return null; }
+        var net = skip[0] || '', prev: LmTeamMate | null = null, prevKey = '';
         for (var i = 0; i < list.length && i < 300; i++) {
             var r = list[i], rid: unknown = r ? r.id : null;
             if (!r || rid == null) continue;
             if (typeof rid === 'string' && skip.some(function (s) { return (rid as string).indexOf(s) === 0; })) continue;
-            if (!sameName(nameKey(r.nick), key)) continue;
-            if (!placed || !placedRow(r)) { if (!unplaced) unplaced = r; continue; }
+            if (!sameName(nameKey(r.nick), key) || !placedRow(r)) continue;
+            /* the copy of another player of this network already (its claim fresh) */
+            var ck = net + '|' + String(rid), c = claims[ck];
+            if (c && c.p !== p && now - c.t < CLAIM_MS && now >= c.t) continue;
             for (var sx = 1; sx >= -1; sx -= 2) for (var sy = 1; sy >= -1; sy -= 2) {
-                if (Math.hypot(r.x - sx * X, r.y - sy * Y) <= TWIN_TOL) { p.twinId = rid as string | number; p.twinFar = 0; return r; }
+                if (Math.hypot(r.x - sx * X, r.y - sy * Y) <= TWIN_TOL) { claim(p, ck, now); p.twinId = rid as string | number; p.twinFar = 0; return r; }
             }
-            if (rid === p.twinId) prev = r;
+            if (rid === p.twinId) { prev = r; prevKey = ck; }
         }
-        if (unplaced) { p.twinId = unplaced.id as string | number; p.twinFar = 0; return unplaced; }
         if (prev) {
             if (!p.twinFar) p.twinFar = now;
-            if (now - p.twinFar < TWIN_FAR_MS) return prev;
+            if (now - p.twinFar < TWIN_FAR_MS) { claim(p, prevKey, now); return prev; }
         }
+        unclaim(p);
         p.twinId = null; p.twinFar = 0;
         return null;
     }

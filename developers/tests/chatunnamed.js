@@ -801,10 +801,38 @@ const msgText = (html) => {
         msg([0xc8].concat(le(1, 2), str('e2'), [48], le(4000, 4), le(4000, 4)));
         ticks[0]();
         const mem = AT._test.state.members;
-        const echoOk = !mem.has('e1') && !mem.has('e2') && mem.has('p');
+        const eApp = ctx['application'];
+        const hadCell = ctx['minimapCell'];
+        eApp.checkPlayerID = (id) => { const i = eApp.teamPlayers.findIndex((p) => p.id === id); return i < 0 ? null : i; };
+        ctx['minimapCell'] = function (id, nick) { this.id = id; this.nick = nick; this.alive = false; this.x = 0; this.y = 0; this.mass = 0; };
+        ctx['minimapCell'].prototype = { setColor() { }, setPosition(x, y) { this.x = x; this.y = y; } };
+        ticks[0]();
+        const shownIds = () => eApp.teamPlayers.filter((p) => p.alive).map((p) => String(p.id)).filter((id) => id.indexOf('at:') === 0).sort().join();
+        const echoOk = !mem.has('e1') && mem.has('p') && shownIds().indexOf('at:e2') < 0;
+        /* after OWN_HOLD_MS (5 s) without our place it is a player again (another player of our nick); e1 (our id) stays out */
+        const RealDate = Date;
+        let fake = RealDate.now() + 6000;
+        ctx['Date'] = class extends RealDate {
+            static now() { return fake; }
+        };
+        let laterShown = '';
+        try {
+            ticks[0]();
+            fake += 10;
+            ticks[0]();
+            laterShown = shownIds();
+        }
+        finally {
+            ctx['Date'] = RealDate;
+        }
+        const heldOk = laterShown.indexOf('at:e2') >= 0 && !mem.has('e1') && laterShown.indexOf('at:e1') < 0;
+        mem.delete('e2');
+        eApp.teamPlayers.length = 0;
+        delete eApp.checkPlayerID;
+        ctx['minimapCell'] = hadCell;
         delete ctx['LMTeamFrames'];
         delete ctx['application'].playerID;
-        check('AgarTool: our own echo under another id (our relay id in its ogIds, or our nick at the place we sent) is no member, also after it moves; a real player stays', echoOk, JSON.stringify(Array.from(mem.keys())));
+        check('AgarTool: our own echo under another id (our relay id in its ogIds, or our nick at the place we sent) is no member, also after it moves; a real player stays; #255 R04: by our nick and place alone it is held out 5 s, not for good (then a player of that nick is one again), by our id for good', echoOk && heldOk, JSON.stringify({ members: Array.from(mem.keys()), echoOk, heldOk, laterShown }));
     }
     /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies at the mirrored sector): a
      * relay teammate's AgarTool copy under another id and without the relay id in its ogIds (the list fed by the
@@ -822,7 +850,9 @@ const msgText = (html) => {
         msg([0xc9].concat(str('d1'), str('D3'), str(''), str(''), [1], le(-4000, 4), le(3000, 4), le(1700, 4), str('{}')));
         ticks[0]();
         const direct = rows('D3');
-        msg([0xc9].concat(str('d2'), str('D3'), str(''), str(''), [1], le(4020, 4), le(-3000, 4), le(1690, 4), str('{}')));
+        /* the copy at the mirrored place (its frame not known yet). #255 R04: the same copy (d1); a second AgarTool
+         * player of that nick there (another id) is a player of his own (the check below) */
+        msg([0xc8].concat(le(1, 2), str('d1'), [48], le(4020, 4), le(-3000, 4)));
         ticks[0]();
         const mirrored = rows('D3');
         msg([0xc9].concat(str('o1'), str('Solo'), str(''), str(''), [1], le(2000, 4), le(-1000, 4), le(500, 4), str('{}')));
@@ -860,6 +890,52 @@ const msgText = (html) => {
         app.teamPlayers.length = 0;
         ticks[0]();
         check('AgarTool failover: a teammate keyed by its Agile id whose ogIds name only its Delta id was a second row (reproduced); with both relay ids in its ogIds it is one row; ours carry both', deltaOnly === '141,at:v1' && both === '141' && ourOg === '{"wss://chat.delt.io/ws":12,"agile":34}', JSON.stringify({ deltaOnly, both, ourOg }));
+    }
+    /* #255 R04 (review 7707671366): a name and a place are no identity (the real team-frames.js twinOf); relay ids
+     * are compared within their own relay (agartool.js: our echo, a teammate on the relay too) */
+    {
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'team-frames.js'), 'utf8'), ctx);
+        const TF = ctx['LMTeamFrames'];
+        const relay = { id: 42, nick: 'Twin', alive: true, positionInitialized: true, x: 1000, y: 1000 };
+        const v = (x, y, pos = true) => ({ nick: 'Twin', x, y, mass: 100, alive: true, hasPos: pos });
+        const id = (r) => (r ? String(r.id) : '-');
+        let T = 1e9;
+        const at = (p, list = [relay], skip = ['at:', 'ovh:']) => { T += 2000; return id(TF.twinOf(p, list, skip, T)); };
+        const unknown = at(v(0, 0, false)), apart = at(v(1500, 1500)), near = at(v(1200, 1100)), same = at(v(1000, 1000)), mirrored = at(v(-1000, -1000));
+        const unplacedRow = at(v(1000, 1000), [{ ...relay, alive: false }]);
+        /* two AgarTool players of that name at that place (two ids): one is the copy, the other his own row; once
+         * the first one is gone (no renewal for 1.5 s) the other may be */
+        const A = v(1000, 1000), B = v(1000, 1000), C = v(1000, 1000);
+        T += 2000;
+        const a1 = id(TF.twinOf(A, [relay], ['at:', 'ovh:'], T)), b1 = id(TF.twinOf(B, [relay], ['at:', 'ovh:'], T + 10));
+        const a2 = id(TF.twinOf(A, [relay], ['at:', 'ovh:'], T + 500)), c1 = id(TF.twinOf(C, [relay], ['ovh:'], T + 510));
+        const b2 = id(TF.twinOf(B, [relay], ['at:', 'ovh:'], T + 2100));
+        const tf = { unknown, apart, near, same, mirrored, unplacedRow, a1, b1, a2, c1, b2 };
+        check('#255 R04 team-frames twinOf: one name is the same player only by a close place (any mirror, 600): not with no place (either side) and not 707 away (both gave relay id 42); near, at the same and the mirrored place it is; a second player of that name and network (another id) is his own row while the first one is the copy, another network\'s player may be the copy too, and once the first is gone the second may be', unknown === '-' && apart === '-' && near === '42' && same === '42' && mirrored === '42' && unplacedRow === '-' &&
+            a1 === '42' && b1 === '-' && a2 === '42' && c1 === '42' && b2 === '42', JSON.stringify(tf));
+        /* the ids: our list is keyed by Agile ids (application.playerID 34 is our Agile id; Delta's is 12) */
+        vm.runInContext('LMTeamFrames = null', ctx);
+        const app = ctx['application'];
+        app.teamPlayers.length = 0;
+        app.teamPlayers.push({ id: 55, nick: 'Carl', alive: true, x: 0, y: 0, mass: 100, positionInitialized: true });
+        app.playerID = 34;
+        ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'alt', roomRev: 0, deltaID: 12, agileID: 34 }) };
+        /* n1: his Delta id is 34 (our Agile id): not our echo; n2: our ids: our echo; n3: his Delta id 55 is Carl's
+         * Agile id: not Carl, a row of his own; n4: his Agile id 55: Carl's copy */
+        msg([0xc9].concat(str('n1'), str('Bob'), str(''), str(''), [1], le(2000, 4), le(2000, 4), le(300, 4), str('{"wss://chat.delt.io/ws":34,"agile":99}')));
+        msg([0xc9].concat(str('n2'), str('Me2'), str(''), str(''), [1], le(2500, 4), le(2500, 4), le(300, 4), str('{"wss://chat.delt.io/ws":12,"agile":34}')));
+        msg([0xc9].concat(str('n3'), str('Dan'), str(''), str(''), [1], le(3000, 4), le(-3000, 4), le(300, 4), str('{"wss://chat.delt.io/ws":55,"agile":77}')));
+        msg([0xc9].concat(str('n4'), str('Eve'), str(''), str(''), [1], le(-3000, 4), le(3000, 4), le(300, 4), str('{"wss://chat.delt.io/ws":66,"agile":55}')));
+        ticks[0]();
+        const memIds = Array.from(AT._test.state.members.keys()).filter((k) => /^n\d$/.test(k)).sort().join();
+        const shown = app.teamPlayers.map((p) => String(p.id)).filter((s) => /^(55|at:n\d)$/.test(s)).sort().join();
+        for (const k of ['n1', 'n2', 'n3', 'n4'])
+            AT._test.state.members.delete(k);
+        app.teamPlayers.length = 0;
+        delete ctx['ogarioWS'];
+        delete app.playerID;
+        ticks[0]();
+        check('#255 R04 AgarTool ids by relay: a player whose Delta id equals our Agile id is no echo of ours (it was dropped for good), ours by our ids is; a player whose Delta id equals a teammate\'s Agile id is no copy of that teammate (it was hidden), one whose Agile id is that teammate\'s is', memIds === 'n1,n3,n4' && shown === '55,at:n1,at:n3', JSON.stringify({ memIds, shown }));
     }
     const appT = ctx['application'];
     const cachedAt = [];
@@ -6762,7 +6838,7 @@ function teamFramesCtx(lm) {
         const gone = tf.twinOf(bob, rows, ['at:'], 54500);
         const unplaced = tf.twinOf(bob, [{ id: 8, nick: 'Bob', alive: false, x: 0, y: 0 }], ['at:'], 55000);
         const r = { own, afterReset, t0: t0 && t0['id'], held: held && held['id'], gone, unplaced: unplaced && unplaced['id'] };
-        check('PR #247 review 7707542695 team frames: our own echo is our nick at a place we sent, within 5 s, per network, until its reset; one row per player: the same name at a mirrored place, held 3 s once far apart, skipped prefixes and other names never', own.same && !own.other && !own.place && !own.net && !own.expired && !afterReset && r.t0 === 7 && r.held === 7 && gone === null && r.unplaced === 8, JSON.stringify(r));
+        check('PR #247 review 7707542695 team frames: our own echo is our nick at a place we sent, within 5 s, per network, until its reset; one row per player: the same name at a mirrored place, held 3 s once far apart, skipped prefixes and other names never; #255 R04: a row with no place is no match by name alone', own.same && !own.other && !own.place && !own.net && !own.expired && !afterReset && r.t0 === 7 && r.held === 7 && gone === null && unplaced === null, JSON.stringify(r));
     }
 }
 /* Agarbot.ovh team (LMexpress/modules/ovh.js, the real file with team-frames.js on a fake socket and timers):

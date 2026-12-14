@@ -16847,7 +16847,8 @@ pending.push((async () => {
             const ctl = { focus: 1, session: 'live' };
             const me = () => {
                 const u = ctl.focus > 1 ? units.find((x) => x.slotId === ctl.focus) : null;
-                return u ? { x: u.playerX, y: u.playerY, mass: u.playerMass } : { x: LM['viewXTrue'], y: LM['viewYTrue'], mass: LM['playerMass'] };
+                /* lmPlayerPoint's slot (#255 R01): the player that point is of */
+                return u ? { x: u.playerX, y: u.playerY, mass: u.playerMass, slot: u.slotId } : { x: LM['viewXTrue'], y: LM['viewYTrue'], mass: LM['playerMass'], slot: 1 };
             };
             const app = Object.assign(new Function('window', 'LM', 'ogario', 'ogarcopythelb', 'lmMyPosition', 'lmSessionType', 'lmMbUnits', 'lmMbAlive', 'lmMbSlotOf', 'minimapCell', 'console', 'return ({' + body + '});')(win, LM, ogario, { nick: 'Owner' }, me, () => ctl.session, (out) => { out.length = 0; for (const u of units)
                 out.push(u); return out; }, (u) => u.player === true && u.active === true, (u) => u.slotId, MiniCell, { log() { }, warn() { }, debug() { }, error() { } }), {
@@ -16941,7 +16942,14 @@ pending.push((async () => {
     /* a second client: the receiver (a fresh app of the same real methods) */
     const other = (() => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-        const body = ['createView', 'lmTeamScale', 'lmTeamWorldIn', 'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        /* #255 _lmTeamSnapDrop (his death record, a new registration of his id): a no-op where a build has none */
+        const drop = (() => { try {
+            return ppv7.symbol('application/_lmTeamSnapDrop');
+        }
+        catch (e) {
+            return '_lmTeamSnapDrop() { }';
+        } })();
+        const body = ['createView', 'lmTeamScale', 'lmTeamWorldIn', 'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamUnitsIn', '_lmTeamUnitsTick'].map((n) => ppv7.symbol('application/' + n)).concat([drop]).join(',\n');
         const RLM = { isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
         const rctl = { session: 'live' };
         const r = Object.assign(new Function('window', 'LM', 'lmSessionType', 'minimapCell', 'console', 'return ({' + body + '});')({ legendmod: RLM }, RLM, () => rctl.session, MiniCell, { log() { }, warn() { }, debug() { }, error() { } }), { teamPlayers: [], top5: [], targeting: false, targetID: 0 });
@@ -17287,6 +17295,246 @@ pending.push((async () => {
             samePlace === '42=850' && twins === '42=850,43=850,44=321' && staleOwner === '42=850' &&
             v12 === '42=950' && v12Mixed === '42=950' && v12After === '42=950' && maxRows === '42=2084' && maxUnits === 53 && maxSwitched === '42=2084', JSON.stringify({ before, recordFirst, lateAgain, blockIn, perSlot, rapid, grown, died, reborn, twoAlive, fbHead, fallback, samePlace, twins, staleOwner, v12, v12Mixed, v12After, maxRows, maxUnits, maxSwitched }));
     }
+    /* #255 review 7707671366 (R01-R05, further checks) and #253 RC-03 (7707670909): the real sender and receiver */
+    {
+        const LMs = made.LM;
+        const mk = (slot, x, y, mass, nick) => ({ player: true, active: true, slotId: slot, playerCellIDs: [1], playerX: x, playerY: y, playerMass: mass, nick, transformReady: () => true });
+        const snapOf = (c) => c._lmTeamSnap;
+        const fresh = () => {
+            app._lmTeamUnitsSent = false;
+            app['_lmTeamUnitsSent2'] = false;
+            R._lmTeamUnits = [];
+            for (const m of R.teamPlayers)
+                m['_lmTeamSnap'] = null;
+        };
+        const rowsAt = (now) => {
+            R.top5 = [];
+            for (const m of R.teamPlayers)
+                if (m.alive)
+                    R.top5.push({ id: m.id, nick: m.nick, x: m.x, y: m.y, mass: m.mass });
+            R._lmTeamUnitsTick(now);
+            return R.top5;
+        };
+        const boardAt = (now) => rowsAt(now).map((r) => r.id + '=' + r.mass).sort().join();
+        const board = () => boardAt(Date.now());
+        /* the slots of every block (any version) behind the record, '|' between blocks */
+        const slotsOf = (p) => p.slice(1).map((b) => {
+            const v = new DataView(b), out = [];
+            let off = 20;
+            for (let k = 0; k < v.getUint8(19); k++) {
+                out.push(v.getUint8(off));
+                off += 14 + v.getUint8(off + 13) * 2;
+            }
+            return out.join(',');
+        }).join('|');
+        const as = (p, id) => p.map((b) => { const c = b.slice(0); new DataView(c).setUint32(1, id, true); return c; });
+        const realNow = Date.now;
+        let clock = realNow.call(Date);
+        Date.now = () => clock;
+        const out = {};
+        try {
+            /* R01 / RC-03: the record's own player is left out by its slot. P1 600 at (100,-200) */
+            const r01 = (name, focus, list, p1) => {
+                fresh();
+                LMs['playerMass'] = p1;
+                LMs['viewXTrue'] = 100;
+                LMs['viewYTrue'] = -200;
+                units.length = 0;
+                units.push(...list);
+                ctl.focus = focus;
+                const p = tick();
+                feed(p);
+                out[name] = slotsOf(p) + '/' + board();
+                clock += 1000;
+            };
+            r01('p1Focus', 1, [mk(2, 100, -200, 400, 'Two')], 600);
+            r01('p2Apart', 2, [mk(2, 102, -200, 400, 'Two')], 600);
+            r01('p2Same', 2, [mk(2, 100, -200, 400, 'Two')], 600);
+            r01('sameMass', 2, [mk(2, 100, -200, 500, 'Two')], 500);
+            r01('rounded', 2, [mk(2, 100.4, -199.7, 400, 'Two')], 600);
+            r01('three', 3, [mk(2, 100, -200, 400, 'Two'), mk(3, 100, -200, 300, 'Three')], 600);
+            const eight = [];
+            for (let s = 2; s <= 8; s++)
+                eight.push(mk(s, 100, -200, 10 * s, 'S' + s));
+            r01('p7', 7, eight, 600);
+            const deadFocus = mk(2, 100, -200, 0, 'Two');
+            deadFocus.active = false;
+            r01('deadFocus', 2, [deadFocus, mk(3, 100, -200, 300, 'Three')], 600);
+            ctl.focus = 1;
+            check('#255 R01 / #253 RC-03: the record\'s own player is left out of the block by its slot, never by its place: P1 600 + P2 400 = 1,000 with either focused, apart or at one rounded place (P2 focused at P1\'s place sent P2 twice: 800), the same masses, a rounding collision, three players at one place, P7 focused among eight (both blocks), the dead focused one\'s stand-in', out['p1Focus'] === '2/42=1000' && out['p2Apart'] === '1/42=1000' && out['p2Same'] === '1/42=1000' && out['sameMass'] === '1/42=1000' && out['rounded'] === '1/42=1000' &&
+                out['three'] === '1,2/42=1300' && out['p7'] === '1,2,3,4,5|6,8/42=950' && out['deadFocus'] === '1/42=900', JSON.stringify(out));
+            /* R02: blocks of one send only. P1 600 stays where it is (the same 17 bytes each send), P2 (version 1) and P7
+             * (version 2) change */
+            const r02 = {};
+            fresh();
+            LMs['playerMass'] = 600;
+            LMs['viewXTrue'] = 100;
+            LMs['viewYTrue'] = -200;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'), mk(7, -900, 300, 100, 'Seven'));
+            ctl.focus = 1;
+            const s1 = tick();
+            feed(s1);
+            r02['first'] = board();
+            clock += 1000;
+            units[0].playerMass = 800;
+            units[1].playerMass = 300;
+            const s2 = tick();
+            const sameHead = s2.length === 3 && JSON.stringify(Array.from(new Uint8Array(s2[0]))) === JSON.stringify(Array.from(new Uint8Array(s1[0])));
+            feed(s2.slice(0, 2));
+            r02['v1New'] = board();
+            clock += 5;
+            feed(s2.slice(2));
+            r02['bothNew'] = board();
+            /* version 2 first, then version 1: no total of one send, the last one held */
+            clock += 1000;
+            units[0].playerMass = 900;
+            units[1].playerMass = 50;
+            const s3 = tick();
+            feed([s3[0], s3[2]]);
+            r02['v2First'] = board();
+            clock += 5;
+            feed([s3[1]]);
+            r02['v1After'] = board();
+            clock += 1000;
+            feed(tick());
+            r02['inOrder'] = board();
+            /* just joined (no total held): version 1 of one send (record 600, P2 400) and version 2 of another
+             * (record 200, P7 700): the newest block alone, never 1,700 */
+            fresh();
+            clock += 1000;
+            units[0].playerMass = 400;
+            units[1].playerMass = 700;
+            const sa = tick();
+            clock += 1000;
+            LMs['playerMass'] = 200;
+            const sb = tick();
+            feed([sa[1]]);
+            clock += 5;
+            feed([sb[2]]);
+            r02['joinMixed'] = board();
+            /* held 3 s at most while mixed, then the newest block alone */
+            fresh();
+            LMs['playerMass'] = 600;
+            units[0].playerMass = 400;
+            units[1].playerMass = 100;
+            clock += 1000;
+            const t0 = clock;
+            feed(tick());
+            r02['t0'] = boardAt(t0);
+            clock = t0 + 2500;
+            units[0].playerMass = 800;
+            feed(tick().slice(0, 2));
+            r02['t2500'] = boardAt(clock);
+            clock = t0 + 2900;
+            units[0].playerMass = 850;
+            units[1].playerMass = 300;
+            const se = tick();
+            feed([se[2]]);
+            r02['t3200'] = boardAt(t0 + 3200);
+            clock = t0 + 4000;
+            check('#255 R02: a total is of one send only (a version 2 block pairs with the version 1 block right before it, not by the 17 bytes, which stayed the same here): 1,100; a new version 1 beside the old version 2 holds 1,100 (it was 1,500), then 1,700; version 2 before version 1 holds the last total; just joined, version 1 and 2 of two sends give the newest block alone (900, not 1,700); the held total lasts 3 s, then the newest block alone (900, not 1,700)', sameHead && r02['first'] === '42=1100' && r02['v1New'] === '42=1100' && r02['bothNew'] === '42=1700' && r02['v2First'] === '42=1700' && r02['v1After'] === '42=1700' &&
+                r02['inOrder'] === '42=1550' && r02['joinMixed'] === '42=900' && r02['t0'] === '42=1100' && r02['t2500'] === '42=1100' && r02['t3200'] === '42=900', JSON.stringify({ sameHead, r02 }));
+            /* R03: a late copy of a replaced block brings nothing back */
+            const r03 = {};
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            const a = tick();
+            feed(a);
+            r03['a'] = board();
+            clock += 1000;
+            units[0].active = false;
+            feed(tick());
+            r03['empty'] = board();
+            clock += 500;
+            feed([a[1]]);
+            r03['lateCopy'] = board() + '/' + units2().map((c) => c.id).join();
+            /* the copy again after the newer block moved the record (another key) */
+            clock += 500;
+            LMs['viewXTrue'] = 140;
+            feed(tick());
+            feed([a[1]]);
+            r03['lateMoved'] = board() + '/' + units2().map((c) => c.id).join();
+            LMs['viewXTrue'] = 100;
+            /* a real return of that player (a new block) counts at once */
+            clock += 500;
+            units[0].active = true;
+            units[0].playerMass = 120;
+            const c = tick();
+            feed(c);
+            r03['respawn'] = board();
+            /* his death record or a new registration of his id: his blocks go, a late copy of them brings none back */
+            clock += 100;
+            R._lmTeamSnapDrop(owner, clock);
+            r03['dropped'] = board() + '/' + (snapOf(owner) ? String(snapOf(owner).agg) : 'none');
+            clock += 100;
+            feed([c[1]]);
+            r03['dropLate'] = board();
+            /* the slot taken by another player (a new block) counts */
+            clock += 400;
+            units[0].nick = 'Other';
+            units[0].playerMass = 50;
+            feed(tick());
+            r03['reuse'] = board() + '/' + units2().map((x) => x.id + ':' + x.nick).join();
+            units[0].nick = 'Two';
+            check('#255 R03: a block that a newer one replaced is refused (3 s): P2 dead (an empty block: 600), its late copy keeps 600 and no P2 entry (it gave 1,000 again), also after the record moved; a new block of P2 counts at once (720); after his death record or a new registration a late copy brings nothing back; another player in that slot counts', r03['a'] === '42=1000' && r03['empty'] === '42=600' && r03['lateCopy'] === '42=600/' && r03['lateMoved'] === '42=600/' && r03['respawn'] === '42=720' &&
+                r03['dropped'] === '42=600/-1' && r03['dropLate'] === '42=600' && r03['reuse'] === '42=650/42:2:Other', JSON.stringify(r03));
+            /* R05: three (then four) teammates with 54 players each (P1 600 and 53 of 10: 1,130) */
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            for (let s = 2; s <= 54; s++)
+                units.push(mk(s, s * 41, -s * 29, 10, 'M' + s));
+            const big = tick();
+            const mates = [43, 44, 45].map((id) => new MiniCell(id, 'Mate' + id, 'Mate' + id, ''));
+            R.teamPlayers.push(mates[0], mates[1]);
+            feed(big);
+            feed(as(big, 43));
+            feed(as(big, 44));
+            const three = board(), threeUnits = units2().length;
+            R.teamPlayers.push(mates[2]);
+            clock += 10;
+            feed(as(big, 45));
+            const four = board();
+            const per = {};
+            for (const x of units2())
+                per[String(x._lmTeamOwner)] = (per[String(x._lmTeamOwner)] || 0) + 1;
+            const counts = Object.values(per), fair = counts.length === 4 && Math.max(...counts) - Math.min(...counts) <= 1 && units2().length <= 159;
+            const expired = boardAt(clock + 3000) + '/' + units2().length;
+            R.teamPlayers.splice(1, 3);
+            check('#255 R05: three teammates with 54 players each are 1,130 each (it was 740 for one of them: his minimap entries were evicted), 159 minimap entries; a fourth too, its entries shared fairly (at most one apart, 159 in all); all expire after 3 s', three === '42=1130,43=1130,44=1130' && threeUnits === 159 && four === '42=1130,43=1130,44=1130,45=1130' && fair && expired === '42=600,43=600,44=600,45=600/0', JSON.stringify({ three, threeUnits, four, per, fair, expired }));
+            /* further checks: the row's players are those of one send, the first with the nick of that send; all
+             * players gone: no held total */
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            feed(tick());
+            const before = rowsAt(clock)[0]._lmSlots;
+            owner.nick = 'Renamed';
+            const renamed = rowsAt(clock)[0]._lmSlots;
+            owner.nick = '';
+            const unnamed = rowsAt(clock)[0]._lmSlots;
+            owner.nick = 'Owner';
+            clock += 1000;
+            units.length = 0;
+            feed(tick());
+            const gone = board(), s = snapOf(owner);
+            const fmt = (l) => (l || []).map((x) => x.nick + ':' + x.mass).join();
+            check('#255 further checks: the row lists the players of one send, the first with the nick its record was sent under (not a later one, also when empty), each with its own nick; with all his other players gone no total is held', fmt(before) === 'Owner:600,Two:400' && fmt(renamed) === 'Owner:600,Two:400' && fmt(unnamed) === 'Owner:600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1, JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
+        }
+        finally {
+            Date.now = realNow;
+            fresh();
+            units.length = 0;
+            ctl.focus = 1;
+            LMs['playerMass'] = 500;
+            LMs['viewXTrue'] = 100;
+            LMs['viewYTrue'] = -200;
+        }
+    }
 })();
 /* #146 LM-TEAM-01..03, the teamboard: the real displayTop5 (both list styles) of app-hud.js, updateTeamPlayers of
  * app-ppv7.js and lmTeamSkinMap / lmTeamSkinFor / lmTop5TempTeammates of ui/team-panels.js.
@@ -17388,13 +17636,15 @@ pending.push((async () => {
         const write = a['_lmTop5Write'];
         a['_lmTop5Write'] = (html, mass, count) => { writes.push({ html, mass, count }); };
         const now = Date.now();
-        const unit = (slot, mass, nick) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1, _lmTeamHead: 600, _lmTeamHeadKey: '1,1,600' });
+        const unit = (slot, mass, nick) => ({ id: '7:' + slot, nick, x: 50, y: 0, mass, alive: true, updateTime: now, lbgpi: 0, _lmTeamOwner: 7, _lmTeamSlot: slot, _lmTeamVer: 1 });
+        /* the owner's block of the send before as _lmTeamUnitsIn keeps it (#255 R05: the total comes from it) */
+        const snap = () => ({ seq: 1, v1: { gen: 1, head: 600, key: '1,1,600', at: now, nick: 'X', slots: [{ slot: 2, nick: 'X2', mass: 400 }] }, v2: null, sig1: 'a', sig2: null, lastVer: 1, lastAt: now, lastGen: 1, lastKey: '1,1,600', old: [], agg: -1, aggAt: 0, aggSlots: null });
         const out = [];
         let slotNicks = '';
         for (const skins of [false, true]) {
             settings['top5skins'] = skins;
             ghosts.length = 0;
-            a.teamPlayers = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 400, alive: true, lbgpi: 0, updateTime: now }];
+            a.teamPlayers = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 400, alive: true, lbgpi: 0, updateTime: now, _lmTeamSnap: snap() }];
             a['_lmTeamUnits'] = [unit(2, 400, 'X2')];
             a.top5 = [];
             writes.length = 0;

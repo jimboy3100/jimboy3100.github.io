@@ -181,9 +181,10 @@ function lmVideoSkinRegistry(env) {
         var top5 = new Map(), list = env.top5() || [];
         for (var i = 0; i < list.length; i++) {
             var p = list[i];
-            if (!p || !p.nick)
+            if (!p)
                 continue;
-            /* #255: a teammate's row with Multibox players: each player by its own nick and mass */
+            /* #255: a teammate's row with Multibox players: each player by its own nick and mass (review 7707671366:
+             * also when the row's own nick is empty; a player without a nick is skipped below) */
             var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p];
             for (var j = 0; j < slots.length; j++) {
                 if (!slots[j] || !slots[j].nick)

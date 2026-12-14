@@ -641,6 +641,8 @@
                             if (units) for (var ui = units.length - 1; ui >= 0; ui--) {
                                 if (units[ui]._lmTeamOwner === playerID) units.splice(ui, 1);
                             }
+                            /* #255: his team list total from blocks before the death goes too */
+                            if (typeof this._lmTeamSnapDrop === 'function') this._lmTeamSnapDrop(lifePeer, Date.now());
                         }
                     }
 
@@ -869,10 +871,12 @@
          * so the receiver can tell them apart (lmTeamWorldIn) without a change of the packet.
          * The position is where you are (lmMyPosition, the player you control), as getPlayerX()
          * plus mapOffsetX: teammates put you there on their minimap, not at your camera.
-         * Returns that position (its mass goes into the same packet). */
+         * Returns that position (its mass goes into the same packet) and #255 R01 its player's slot (slot: 1 the
+         * main player, a unit's slot, 0 none), which _lmTeamUnitsOut leaves out of the block by that identity. */
         lmTeamWorldOut(view) {
             /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
             var me = /** @type {LmPlayerPoint} */ ((lmMyPosition()) as LmPlayerPoint);
+            if (typeof me.slot !== 'number') me.slot = 0;
             // A dead focused unit can remain selected when auto-switch is disabled.
             // Relay position still represents a surviving unit, without changing focus.
             if (!(me.mass > 0) && typeof lmMbUnits === 'function') {
@@ -882,7 +886,7 @@
                     if (unit && lmMbAlive(unit) && unit.playerCellIDs && unit.playerCellIDs.length &&
                         unit.playerMass > 0 && Number.isFinite(unit.playerX) && Number.isFinite(unit.playerY) &&
                         (typeof unit.transformReady !== 'function' || unit.transformReady())) {
-                        me = { x: unit.playerX, y: unit.playerY, mass: unit.playerMass };
+                        me = { x: unit.playerX, y: unit.playerY, mass: unit.playerMass, slot: typeof lmMbSlotOf === 'function' ? lmMbSlotOf(unit) : 0 };
                         break;
                     }
                 }
@@ -1493,7 +1497,7 @@
                     view.setUint32(13, this.playerMass, true);
                 }
                 this.sendBuffer(view);
-                this._lmTeamUnitsOut(view);
+                this._lmTeamUnitsOut(view, me && typeof me.slot === 'number' ? me.slot : 0);
                 if (typeof this._lmSendTeamExtras === 'function') this._lmSendTeamExtras();
                 /* the quadrant in the frame we draw and send positions in (vnr applied), not the raw one;
                  * #213 only once our frame is set (setrot: founder or aligned, updatevnr): a pending
@@ -1558,23 +1562,23 @@
          * _lmTeamUnitsIn take version 1 only), so they still see the first five as before. Sent only
          * while there are players for it, plus one empty version 2 after the last of them. Agile only,
          * as the version 1 block: Delta's socket gets nothing new. */
-        _lmTeamUnitsOut(main) {
+        _lmTeamUnitsOut(main, headSlot) {
             var LM = window.legendmod, app = this;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 54;
             /** @type {{ slot: number, x: number, y: number, mass: number, nick: string }[]} */
             var recs: { slot: number, x: number, y: number, mass: number, nick: string }[] = [];
             if (LM && st !== 'practice' && st !== 'replay' && main.byteLength >= 17) {
-                var mx = main.getInt32(5, true), my = main.getInt32(9, true);
-                var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]), front = false;
+                var xy = this._lmTeamUnitXY || (this._lmTeamUnitXY = [0, 0]);
                 var add = function (slot: number, x: number, y: number, mass: number, nick: unknown) {
                     var m = Math.round(+mass || 0);
+                    /* the player the record in front already carries (lmTeamWorldOut: the controlled one, or the
+                     * living one that stands in for a dead controlled one). #255 R01 (review 7707671366): by its
+                     * slot, never by its place: with P2 controlled and P1 at the same rounded place, the first one
+                     * at that place (P1) was left out and P2 sent twice (400 + 400 for 600 + 400) */
+                    if (slot === headSlot) return;
                     if (recs.length >= max - 1 || !(slot >= 1 && slot <= max) || !Number.isFinite(x) || !Number.isFinite(y) || !(m >= 1)) return;
                     app.lmTeamWorldXY(x, y, xy);
-                    /* the player the record in front already carries: lmTeamWorldOut put it there from the same
-                     * numbers through the same lmTeamWorldXY, so its place is the same exactly. #255: only one
-                     * player is that one (another at the very same place is a player of its own and counts) */
-                    if (!front && xy[0] === mx && xy[1] === my) { front = true; return; }
                     recs.push({ slot: slot, x: xy[0], y: xy[1], mass: Math.min(m, 249999), nick: String(nick || '').slice(0, 15) });
                 };
                 if (LM.play && LM.playerCells && LM.playerCells.length) add(1, LM.viewXTrue, LM.viewYTrue, LM.playerMass, ogarcopythelb.nick);
@@ -2069,6 +2073,9 @@
             if (userId === null && id && id === ((this.playerID || 0) >>> 0)) id = 0;
 
             if (userId !== null) {
+                /* #255: his id registered again under another nick (the relay gave it to a new player): his
+                 * Multibox blocks of before are no total of the new one */
+                if (this.teamPlayers[userId].nick !== nick && typeof this._lmTeamSnapDrop === 'function') this._lmTeamSnapDrop(this.teamPlayers[userId], Date.now());
                 this.teamPlayers[
                     userId
                 ].nick = nick;
@@ -2152,7 +2159,7 @@
         /* #141 item 12: a teammate's other living players from the block behind its second opcode 30
          * (_lmTeamUnitsOut). Kept apart from teamPlayers (they are no relay players: no chat user, no
          * target or roster room of their own) as minimapCells keyed "<owner id>:<slot>" in the owner's
-         * colour, at most 60. A slot missing from the owner's newest block is dropped at once, one
+         * colour (at most 3 x 53, see below). A slot missing from the owner's newest block is dropped at once, one
          * with no block for 3 s by _lmTeamUnitsTick. Another version, a cut block or our own Practice
          * or replay changes nothing. */
         _lmTeamUnitsIn(view, owner) {
@@ -2181,19 +2188,63 @@
             if (head > 249999) head = 0;
             var headKey = view.getInt32(5, true) + ',' + view.getInt32(9, true) + ',' + head;
             /* the slots this block carries (#240: a list, not a bit per slot: up to 54) */
-            var seen: number[] = [];
+            var seen: number[] = [], recs: typeof got = [];
             for (k = 0; k < got.length; k++) {
-                var r = got[k];
-                if (!(r.slot >= 1 && r.slot <= maxSlot) || seen.indexOf(r.slot) !== -1 || r.mass < 1 || r.mass > 249999) continue;
-                seen.push(r.slot);
+                var g = got[k];
+                if (!(g.slot >= 1 && g.slot <= maxSlot) || seen.indexOf(g.slot) !== -1 || g.mass < 1 || g.mass > 249999) continue;
+                seen.push(g.slot);
+                recs.push(g);
+            }
+            /* #255 R03 (review 7707671366): an observation that a newer block of this version already replaced is
+             * refused for 3 s, so a late copy (another route, a queue) no longer brings back a player that left or
+             * an old total. Arrival time is no send order and the 17 bytes are no sequence: the observation is the
+             * whole block from byte 5 on (the record's x, y and mass and every player's slot, place, mass and nick;
+             * bytes 1-4 are the route's id), a copy is that exactly. A new send that is that exactly again (nothing
+             * moved, nothing changed) shows nothing else, so refusing it loses nothing */
+            var sig = headKey;
+            for (k = 0; k < recs.length; k++) sig += '|' + recs[k].slot + ',' + recs[k].x + ',' + recs[k].y + ',' + recs[k].mass + ',' + recs[k].nick;
+            var S = owner._lmTeamSnap;
+            if (!S) S = owner._lmTeamSnap = { seq: 0, v1: null, v2: null, sig1: null, sig2: null, lastVer: 0, lastAt: 0, lastGen: 0, lastKey: '', old: [], agg: -1, aggAt: 0, aggSlots: null };
+            var old = S.old;
+            for (i = old.length - 1; i >= 0; i--) if (now - old[i].at >= 3000 || now < old[i].at) old.splice(i, 1);
+            for (i = 0; i < old.length; i++) if (old[i].ver === ver && old[i].sig === sig) return;
+            var prevSig = ver === 1 ? S.sig1 : S.sig2;
+            if (prevSig !== null && prevSig !== sig) {
+                old.push({ ver: ver, sig: prevSig, at: now });
+                while (old.length > 8) old.shift();
+            }
+            if (ver === 1) S.sig1 = sig; else S.sig2 = sig;
+            /* #255 R02: which send. A version 2 block comes right behind the version 1 block of its send (one socket,
+             * _lmTeamUnitsOut sends both at once, the same 17 bytes in front): only then it shares that block's gen;
+             * any other block is a send of its own. Two versions of different gens are no total of one send */
+            var gen = ver === 2 && S.lastVer === 1 && S.lastKey === headKey && now >= S.lastAt && now - S.lastAt <= 250 ? S.lastGen : ++S.seq;
+            S.lastVer = ver; S.lastAt = now; S.lastGen = gen; S.lastKey = headKey;
+            var snapSlots: Array<{ slot: number; nick: string; mass: number }> = [];
+            for (k = 0; k < recs.length; k++) snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick || String(owner.nick || ''), mass: recs[k].mass });
+            var snap = snapSlots.length ? { gen: gen, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots } : null;
+            if (ver === 1) S.v1 = snap; else S.v2 = snap;
+            /* the minimap entries: at most 3 owners of the most players (3 x 53, LM_MB_MAX_PLAYERS 54). #255 R05: beyond,
+             * the owner with the most entries gives up his oldest (never all of one owner first); the team list
+             * total comes from the blocks above, never from these entries */
+            var cap = 3 * ((typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 54) - 1);
+            for (k = 0; k < recs.length; k++) {
+                var r = recs[k];
                 var key = owner.id + ':' + r.slot, at = -1;
                 for (i = 0; i < list.length; i++) if (list[i].id === key) { at = i; break; }
                 if (at < 0) {
-                    /* at most 120 (#240: teammates with more than six players) */
-                    if (list.length >= 120) {
-                        var old = 0;
-                        for (i = 1; i < list.length; i++) if ((list[i].updateTime || 0) < (list[old].updateTime || 0)) old = i;
-                        list.splice(old, 1);
+                    if (list.length >= cap) {
+                        /* this owner counts with the entry he is about to get */
+                        var counts: Record<string, number> = Object.create(null), most = '', mostN = 0, ok;
+                        for (i = 0; i < list.length; i++) { ok = String(list[i]._lmTeamOwner); counts[ok] = (counts[ok] || 0) + 1; }
+                        ok = String(owner.id);
+                        counts[ok] = (counts[ok] || 0) + 1;
+                        for (ok in counts) if (counts[ok] > mostN) { mostN = counts[ok]; most = ok; }
+                        var drop = -1;
+                        for (i = 0; i < list.length; i++) {
+                            if (String(list[i]._lmTeamOwner) !== most) continue;
+                            if (drop < 0 || (list[i].updateTime || 0) < (list[drop].updateTime || 0)) drop = i;
+                        }
+                        if (drop >= 0) list.splice(drop, 1);
                     }
                     var made = /** @type {LmTeamUnit} */ ((new (minimapCell as unknown as new (envId: string | number, cb: string, i: string, s: string) => minimapCell)(key, '', '', '')) as LmTeamUnit);
                     made._lmTeamOwner = owner.id;
@@ -2209,10 +2260,6 @@
                 u.updateTime = now;
                 u.lbgpi = owner.lbgpi;
                 u._lmTeamVer = ver;
-                /* #255: the 17 bytes in front are the owner's position record of the same send (the player
-                 * the block leaves out): its mass and which send, for the owner's combined row */
-                u._lmTeamHead = head;
-                u._lmTeamHeadKey = headKey;
             }
             /* the owner's players this kind of block carried before and not now died or closed (a player
              * that moved to the other block is that block's now) */
@@ -2220,6 +2267,19 @@
                 var li = list[i];
                 if (li._lmTeamOwner === owner.id && (li._lmTeamVer || 1) === ver && seen.indexOf(li._lmTeamSlot) === -1) list.splice(i, 1);
             }
+        },
+        /* #255: an owner's blocks are forgotten (his death record, a new registration of his id: readPpv7,
+         * updateTeamPlayer); what they replaced stays refused for 3 s (R03), so a late copy brings none back */
+        _lmTeamSnapDrop(owner, now) {
+            var S = owner && owner._lmTeamSnap;
+            if (!S) return;
+            if (S.sig1 !== null) S.old.push({ ver: 1, sig: S.sig1, at: now });
+            if (S.sig2 !== null) S.old.push({ ver: 2, sig: S.sig2, at: now });
+            while (S.old.length > 8) S.old.shift();
+            S.v1 = S.v2 = null;
+            S.sig1 = S.sig2 = null;
+            S.lastVer = 0;
+            S.agg = -1; S.aggAt = 0; S.aggSlots = null;
         },
         /* #141 item 12, once a second (updateTeamPlayers, after the owners' rows): teammates' players with
          * no block for 3 s, or whose owner left the relay list (opcode 12, a flush), are dropped; while we
@@ -2229,45 +2289,52 @@
          * wrong total). The owner's one row (by his relay id only, never by nick, place or mass) shows the
          * mass of all his players: the record in front of the block plus the block, both from one send, so
          * a switch, a late or lost block or a block by another route counts no player twice; the position
-         * record that arrives alone (owner.mass) does not change it. Version 1 and version 2 blocks of two
-         * different sends hold the last total of one send (3 s). An owner whose own record went stale while
-         * his blocks still come (another route) keeps a row from them. The minimap entries, the Team Target
-         * and the row's place stay per player (the owner's record: the player he controls). */
+         * record that arrives alone (owner.mass) does not change it. #255 R02 (review 7707671366): from the
+         * owner's blocks (_lmTeamSnap), not from the minimap entries (R05: those are capped); a version 1 and a
+         * version 2 block of different sends hold the last total of one send (3 s), and with none (just joined,
+         * or held too long) the newest block alone counts (its own send: no players of two sends added up). An
+         * owner whose own record went stale while his blocks still come (another route) keeps a row from them.
+         * The minimap entries, the Team Target and the row's place stay per player (the owner's record: the
+         * player he controls). _lmSlots: each player's nick and mass of that same send (the first: the record's,
+         * with the owner's nick of that send) */
         _lmTeamUnitsTick(now) {
             var list = this._lmTeamUnits;
-            if (!list || !list.length) return;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
             var off = st === 'practice' || st === 'replay';
-            var owners: Array<number | string> = [], i, u;
-            for (i = list.length - 1; i >= 0; i--) {
-                u = list[i];
-                if (off || now - (u.updateTime || 0) >= 3000 || this.checkPlayerID(u._lmTeamOwner) === null) {
-                    list.splice(i, 1);
-                    continue;
-                }
-                if (owners.indexOf(u._lmTeamOwner) < 0) owners.push(u._lmTeamOwner);
+            var i, k;
+            if (list) for (i = list.length - 1; i >= 0; i--) {
+                var u = list[i];
+                if (off || now - (u.updateTime || 0) >= 3000 || this.checkPlayerID(u._lmTeamOwner) === null) list.splice(i, 1);
             }
-            for (var k = 0; k < owners.length; k++) {
-                var oi = this.checkPlayerID(owners[k]);
-                var owner = oi === null ? null : this.teamPlayers[oi];
-                if (!owner) continue;
-                var sum = 0, head = -1, key = '', newest = -1, mixed = false;
-                var slots: Array<{ nick: string; mass: number }> = [];
-                for (i = 0; i < list.length; i++) {
-                    u = list[i];
-                    if (u._lmTeamOwner !== owner.id) continue;
-                    sum += u.mass;
-                    slots.push({ nick: String(u.nick || ''), mass: u.mass });
-                    var ut = u.updateTime || 0;
-                    if (head >= 0 && (u._lmTeamHeadKey || '') !== key) mixed = true;
-                    if (ut > newest) { newest = ut; head = u._lmTeamHead || 0; key = u._lmTeamHeadKey || ''; }
+            for (var p = 0; p < this.teamPlayers.length; p++) {
+                var owner = this.teamPlayers[p], S = owner ? owner._lmTeamSnap : null;
+                if (!S) continue;
+                if (off) { owner._lmTeamSnap = null; continue; }
+                if (S.v1 && (now - S.v1.at >= 3000 || now < S.v1.at)) S.v1 = null;
+                if (S.v2 && (now - S.v2.at >= 3000 || now < S.v2.at)) S.v2 = null;
+                var s1 = S.v1, s2 = S.v2;
+                if (!s1 && !s2) { S.agg = -1; S.aggSlots = null; continue; }
+                var total = 0, slots: Array<{ nick: string; mass: number }> = [], from: LmTeamSnapBlock[] = [];
+                if (!s1 || !s2 || s1.gen === s2.gen) {
+                    if (s1) from.push(s1);
+                    if (s2) from.push(s2);
+                } else if (S.agg >= 0 && S.aggSlots && now - S.aggAt < 3000 && now >= S.aggAt) {
+                    total = S.agg;
+                    slots = S.aggSlots.slice();
+                } else {
+                    from.push(s1.gen > s2.gen ? s1 : s2);
                 }
-                var total = Math.max(0, head) + sum;
-                if (!mixed) {
-                    owner._lmTeamAgg = total;
-                    owner._lmTeamAggAt = now;
-                } else if (typeof owner._lmTeamAgg === 'number' && now - (owner._lmTeamAggAt || 0) < 3000) {
-                    total = owner._lmTeamAgg;
+                if (from.length) {
+                    total = from[0].head;
+                    slots.push({ nick: from[0].nick, mass: from[0].head });
+                    for (k = 0; k < from.length; k++) {
+                        for (i = 0; i < from[k].slots.length; i++) {
+                            total += from[k].slots[i].mass;
+                            slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
+                        }
+                    }
+                    /* a total of one send only (both versions of one gen, or one version alone) is the one held */
+                    if (from.length === 2 || !s1 || !s2) { S.agg = total; S.aggAt = now; S.aggSlots = slots.slice(); }
                 }
                 var row: LmTop5Row | null = null;
                 for (i = 0; i < this.top5.length && !row; i++) if (this.top5[i] && this.top5[i].id === owner.id) row = this.top5[i];
@@ -2276,7 +2343,6 @@
                     this.top5.push(row);
                 }
                 row.mass = total;
-                slots.unshift({ nick: String(row.nick || ''), mass: Math.max(0, head) });
                 row._lmSlots = slots;
             }
         },

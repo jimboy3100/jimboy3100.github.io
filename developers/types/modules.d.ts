@@ -1406,8 +1406,9 @@ interface LmAgarToolApi {
  * calK / calG: the newest local packet counted (the matched cells' updateTime, the ghost list's ghostCellsTime),
  * refKey: the sender's last ghost list used (its stamp and ghosts; kept across game connections) (team-frames.js) */
 interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: number; calG?: number; refKey?: string;
-    /* twinId: the id of the team list row that already shows this player (twinOf), twinFar: since when their places part */
-    twinId?: string | number | null; twinFar?: number }
+    /* twinId: the id of the team list row that already shows this player (twinOf), twinFar: since when their places part,
+     * twinKey: #255 R04 its claim on that row (network prefix and row id; one player of a network per row) */
+    twinId?: string | number | null; twinFar?: number; twinKey?: string | null }
 /* the ffa block of an Agarbot.ovh position: our place over the border's size and our ghosts ([x, y, mass]) the same way */
 interface LmTeamFrameRef { x: number; y: number; stamp?: number; reference?: number[][]; referenceAge?: number }
 /* window.LMTeamFrames (modules/team-frames.js): lines up the AgarTool and Agarbot.ovh players' frames with ours */
