@@ -76,6 +76,18 @@
                 void main() {
                     bool so = v_blur < 0.0;
                     float bl = so ? -1.0 - v_blur : v_blur;
+                    if (so && v_grad.z < -2.5) {
+                        /* shadow only, gradient z -3: a box of half sizes x, y of a_grad (world units)
+                         * blurred by the Gaussian (sigma half the blur): erf along each axis
+                         * (the glow of a label block, _lmPixiGlowPut) */
+                        float sb = max(bl * 0.5, 0.01), kb = 1.0 / (sb * 1.41421356);
+                        vec2 q = abs(v_off) * u_px, hb = v_grad.xy * u_px;
+                        float ab = v_color.a * v_gradA.x * 0.25 * (lmErf((hb.x - q.x) * kb) + lmErf((hb.x + q.x) * kb)) *
+                            (lmErf((hb.y - q.y) * kb) + lmErf((hb.y + q.y) * kb));
+                        if (ab < 0.002) discard;
+                        fragColor = vec4(v_color.rgb, ab);
+                        return;
+                    }
                     /* shadow only: x of a_grad the inner radius of a ring (the stroke of a cell
                      * contour), 0 a disc; the shadow of the ring is the outer disc's less the inner one's */
                     float ri = so ? v_grad.x : 0.0;

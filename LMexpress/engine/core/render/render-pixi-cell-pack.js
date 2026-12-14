@@ -1558,11 +1558,23 @@ ${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
                      */
                     if (virusGlow >
                         0) {
+                        /* With cell shadows the glow is the stroke's shadow: Cell.draw keeps the
+                         * shadow offsets under it (_lmPixiVirusGlowShift). The band moves by them
+                         * and goes half a depth step behind the body (between it and the cell
+                         * before), so the body still covers it, as the shadow under the stroke. */
+                        var _jgShift = this._lmPixiGlowAt || (this._lmPixiGlowAt = [0, 0]);
+                        this._lmPixiVirusGlowShift(_jgShift, this._lmJellyGlowPx());
+                        var _jgOx = this._glJellyOffX || 0, _jgOy = this._glJellyOffY || 0;
+                        var _jgMoved = _jgShift[0] !== 0 || _jgShift[1] !== 0;
+                        this._glJellyOffX = _jgOx + _jgShift[0];
+                        this._glJellyOffY = _jgOy + _jgShift[1];
                         jellyBands += this
                             .writeWebGLJellyStrokeBand(cell, points, virusStroke *
                             0.5, virusStroke *
                             0.5 +
-                            virusGlow, glowRGB[0], glowRGB[1], glowRGB[2], 0.45, 0.0, z);
+                            virusGlow, glowRGB[0], glowRGB[1], glowRGB[2], 0.45, 0.0, _jgMoved && cellsArray.length > 1 ? z + 0.445 / (cellsArray.length - 1) : z);
+                        this._glJellyOffX = _jgOx;
+                        this._glJellyOffY = _jgOy;
                     }
                     /*
                      * Virus border.

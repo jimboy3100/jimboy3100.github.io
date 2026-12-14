@@ -984,7 +984,23 @@ interface LmPixiJellyBatch {
 }
 interface LmPixiBodyRuns { body: LmPixiCellRun; glow: LmPixiCellRun }
 interface LmPixiJellyRuns { fill: LmPixiCellRun<LmPixiIndexedArena>; band: LmPixiCellRun<LmPixiIndexedArena> }
-interface LmPixiOrderedState {
+/* the frame's cell shadow values (_lmPixiShadowParams) of the ordered runs and the depth tested shadow
+ * pass; sv: _lmPixiShadowDisc's out (x, y, radius, inner radius, reach, alpha); vb: the last virus
+ * shadow picture's box (_lmPixiVirusShadowPic) */
+interface LmPixiShadowParams {
+    jelly?: boolean; px: number; sh: boolean; ring: boolean; shC: number[] | null;
+    shBlur: number; shOx: number; shOy: number; sv?: Float64Array; vb?: Float64Array;
+}
+/* #233: the depth tested shadow and glow pass of a normal frame (_lmPixiShadowPass): its soft discs
+ * (14 floats each, n of them), the virus picture quads (qn used) and their program, the multibox ring
+ * read back (_lmMbRingPut) and the frame's circle-batch viruses */
+interface LmPixiShadowPass {
+    O: LmPixiShadowParams; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>; geom: LmPixiWorldGeometry;
+    mesh: LmPixiCellMesh; n: number; vir: LmPixiWorldContainer;
+    quads: ({ mesh: LmPixiCellMesh; u: LmPixiWorldUniformGroup<{ u_box: Float32Array; u_z: number }> } | undefined)[]; qn: number;
+    vProg: LmPixiWorldProgram; ring: Float32Array; vl: (LmCell | null)[];
+}
+interface LmPixiOrderedState extends LmPixiShadowParams {
     from: number; to: number; fl: number; tb: Float64Array; tn: number; bb: Float64Array; bn: number;
     tu: number[]; bu: number[]; sh: boolean; ring: boolean; shD: Float32Array; shN: number; shC: number[] | null;
     shBlur: number; shOx: number; shOy: number; px: number; segN: number; sdN: number; slotN: number; slotK: number; slotK2: number; slotCurF: number; slotPrevF: number;
@@ -1095,6 +1111,8 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     slots?: LmPixiRasterSlot[]; slotBytes?: number; slotHigh?: number; mbRing?: { mesh: LmPixiWorldNode };
     /* the virus shadow pictures by key and the frame's sprites of them (_lmPixiVirusShadowPic) */
     vshPics?: Map<string, LmPixiVirusShadowPic> | null; vshSprites?: LmPixiSlotSprite[] | null; vshSpN?: number;
+    /* #233: the depth tested shadow and glow pass (null: it cannot be made) */
+    shPass?: LmPixiShadowPass | null;
     liveEffectBudget?: LmLiveEffectBudget | null;
     liveRasterPins?: WeakSet<object>;
     liveRasterPinFrame?: number;
@@ -2108,7 +2126,19 @@ interface DrawRender {
     /* C1: the virus glow's shift by the cell shadow offsets (world units at px canvas pixels per unit),
      * its scratch pair (_lmPixiOrdAdd); C4: the 2D context measuring a chat line not drawn yet */
     _lmPixiVirusGlowShift(out: number[] | Float32Array, px: number): void;
-    _lmPixiVirusShadowPic(c: LmCell, P: LmPixiCellState, O: LmPixiOrderedState): LmPixiVirusShadowPic | null;
+    _lmPixiVirusShadowPic(c: LmCell, P: LmPixiCellState, O: LmPixiShadowParams): LmPixiVirusShadowPic | null;
+    /* #233: the cell shadow values and soft discs shared by the ordered runs and the depth tested pass */
+    _lmPixiShadowParams(P: LmPixiCellState, O: LmPixiShadowParams): void;
+    _lmPixiShadowDisc(O: LmPixiShadowParams, ci: number, jo: number, x: number, y: number, r: number, vir: boolean, out: Float64Array): boolean;
+    _lmPixiShadowWrite(O: LmPixiShadowParams, s: Float64Array, D: Float32Array, p: number): void;
+    _lmJellyGlowPx(): number;
+    _lmPixiShadowOk(): boolean;
+    _lmPixiShadowMake(P: LmPixiCellState): LmPixiShadowPass | null;
+    _lmGlslVirusQuad(): LmGlslPair;
+    _lmPixiShadowQuad(P: LmPixiCellState, S: LmPixiShadowPass, e: LmPixiVirusShadowPic, b: Float64Array, z: number): void;
+    _lmPixiShadowNext(S: LmPixiShadowPass): number;
+    _lmPixiGlowPut(S: LmPixiShadowPass, c: LmCell, rgba: number[], x: number, y: number, r: number, z: number, half: number, skin: number): void;
+    _lmPixiShadowPass(cellsArray: ArrayLike<LmCell | null | undefined>, jelly: boolean): boolean;
     _lmPixiVirusShadowSprite(P: LmPixiCellState, e: LmPixiVirusShadowPic, b: Float64Array): LmPixiSlotSprite;
     _lmPixiVirusShadowSweep(P: LmPixiCellState, all: boolean): void;
     _lmPixiVirusShadowDrop(e: LmPixiVirusShadowPic): void;

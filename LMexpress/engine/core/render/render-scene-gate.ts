@@ -796,7 +796,8 @@
 
 
             /*
-             * "Player 1 & 2" is a Canvas2D shadow glow (the GPU passes have no blur):
+             * "Player 1 & 2" is a Canvas2D shadow glow. A normal PixiJS frame draws it by depth
+             * (_lmPixiShadowPass, #233); without that pass (_gpuFx below)
              * a glowing own cell (lmMbShadowColor, the rule cell.draw uses) is drawn
              * whole by cell.draw on the overlay in the cell order (_lmCellGlow), the
              * rest of the frame stays WebGL while no later cell reaches its glow.
@@ -875,8 +876,9 @@
             /* the text pass runs (it draws the badges and effects of _lmFgOk) */
             this._lmGlFgPass = _pixiText;
             var _glFxN = 0;
-            /* Cell shadows are the Canvas2D drop shadow of cell.draw and the GPU batch has no
-             * shadow pass, so a frame with a shadowed cell on screen stays on Canvas2D (food
+            /* Cell shadows are the Canvas2D drop shadow of cell.draw. A normal PixiJS frame draws them
+             * by depth (_lmPixiShadowPass, _gpuFx below); without that pass a frame with a shadowed
+             * cell on screen stays on Canvas2D or goes ordered (food
              * and ejected mass cast none). Fallback reason: 'cellShadows'. Settings that
              * make that shadow paint nothing keep WebGL (_lmShadowSeen). A virus with Virus
              * glow keeps the shadow offsets under the glow colour and blur: shifted, unlike the
@@ -885,6 +887,11 @@
             var _glShadows = !!defaultmapsettings.showCellShadows && this._lmShadowSeen();
             var _glVirShift = !!defaultmapsettings.showCellShadows && !!defaultmapsettings.virusGlow && this._lmShadowSeen(true);
             var _glShadowVir = !_glShadows && _glVirShift;
+            /* #233: a normal PixiJS frame draws the cell shadows, the shifted virus glow (u_glowShift; the
+             * jelly glow band moved by _lmJellyPack) and the "Player 1 & 2" glow itself, by depth after the
+             * bodies (_lmPixiShadowPass): none of them makes it a Canvas2D or ordered frame then. Without
+             * that pass (WebGPU, the canvas backend, a link failure) the rules below stay as they were. */
+            var _gpuFx = !_ord && this._lmPixiShadowOk();
             /* the two boxes _isCellInsideFrame tests the cells below against (pads 200 and 250 and
              * the deformation's, around the screen), made once per call with its formula, not two
              * divisions and the camera reads per cell (once or twice each, every frame) */
@@ -926,7 +933,7 @@
                 }
 
                 /* a glowing own cell goes on the overlay itself, after the marks there */
-                var _glGlow = _glMbShadow && lmMbShadowColor(cell);
+                var _glGlow = _glMbShadow && !_gpuFx && lmMbShadowColor(cell);
                 /* drawn after the cells with marks so far: it must not reach one */
                 var _glCov = _glFxN && !_glGlow && !_ord ? this._lmFxCovered(cell, _glFxN) : 0;
                 if (_glCov) {
@@ -983,7 +990,7 @@
                  * _lmPixiSlotBounds covers the shifted stroke and glow) when _lmPixiVirusSlotSafe
                  * proves it, else the frame stays on Canvas2D. The stamps name this frame only: each
                  * call of this gate is a new _glSkinFrame) */
-                if ((_glShadows && !cell.isEjected && !_ord) || (_glShadowVir && cell.isVirus && !_ord)) {
+                if (!_gpuFx && ((_glShadows && !cell.isEjected && !_ord) || (_glShadowVir && cell.isVirus && !_ord))) {
                     this._lmGlFallback = 'cellShadows';
                     return this._lmNoGL(this.GLW.SHADOWS);
                 }

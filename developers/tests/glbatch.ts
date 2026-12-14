@@ -320,6 +320,8 @@ interface GlPixiState {
      * (the witness of presentFrame; a true-but-inactive present leaves it) */
     frames?: number;
     ordFrames?: number;
+    /* #233: the depth tested shadow and glow pass (render-pixi-cells.js _lmPixiShadowPass) */
+    shPass?: { n: number; qn: number } | null;
     gridRTFrames?: number;
     msaa?: boolean;
     ringPx: number;
@@ -722,6 +724,8 @@ interface GlSetupObj {
 }
 interface GlCfg {
     scale: number;
+    /* #233: the case's PixiJS frame drawn normal (not ordered): the shadows of the depth tested pass */
+    normal?: boolean | undefined;
     dpr?: number | undefined;
     jelly?: boolean | undefined;
     camX?: number | undefined;
@@ -3001,7 +3005,7 @@ function pageLib() {
                     ((0, eval)('(' + window.__glbC2d + ')') as (e: GlEnv) => (cell: Record<string, unknown>) => unknown)(env)(slotC[0] as unknown as Record<string, unknown>);
                     slotC[0].lmChatLine = function () { return { message: 'a new chat line, not measured yet', time: 1 }; };
                 }
-                var a: { ok: boolean; px: Uint8Array; runs: number }, b = draw(true, false), mask: Uint8Array | null = null;
+                var a: { ok: boolean; px: Uint8Array; runs: number }, b = draw(!cfg.normal, false), mask: Uint8Array | null = null;
                 if (slotC) {
                     var pxAt = function (px: Uint8Array, c: GlPageCell): number[] { var i = (sy(c) * W + sx(c)) * 4; return [px[i], px[i + 1], px[i + 2], px[i + 3]]; };
                     var red = function (p: number[]): boolean { return p[0] > 200 && p[1] < 40 && p[2] < 40; };
@@ -3199,10 +3203,12 @@ function pageLib() {
                     mask = new Uint8Array(W * H);
                     for (var my = 0; my < H; my++) for (var mxx = 0; mxx < W; mxx++) mask[(H - 1 - my) * W + mxx] = md[(my * W + mxx) * 4 + 3] ? 1 : 0;
                 }
-                var res: GlCompareStats & { okA?: boolean; okB?: boolean; runsA?: number; runsB?: number; ordFrames?: number; pixiGlError?: number; pngGl?: string; pngPixi?: string; presentOk?: boolean } = diff(a.px, b.px, mask);
+                var res: GlCompareStats & { okA?: boolean; okB?: boolean; runsA?: number; runsB?: number; ordFrames?: number; shN?: number; pixiGlError?: number; pngGl?: string; pngPixi?: string; presentOk?: boolean } = diff(a.px, b.px, mask);
                 res.presentOk = presentOk;
                 var MAGENTA = [255, 0, 255, 255];
                 res.okA = a.ok; res.okB = b.ok; res.runsA = a.runs; res.runsB = b.runs; res.ordFrames = P.ordFrames || 0;
+                /* #233: the depth tested pass's discs and virus pictures of the last frame */
+                res.shN = P.shPass ? P.shPass.n + P.shPass.qn : 0;
                 res.pixiGlError = gl2.getError();
                 /* (--dump: the pixels left out magenta in both pictures) */
                 if (cfg.dump && mask) for (var mi = 0; mi < mask.length; mi++) if (mask[mi]) { a.px.set(MAGENTA, mi * 4); b.px.set(MAGENTA, mi * 4); }
@@ -4551,6 +4557,7 @@ interface PixiFullMapRes {
 }
 interface PixiOrdRes {
     why?: string;
+    shN?: number;
     /* every PixiJS present of the case witnessed (presentFrame) */
     presentOk?: boolean;
     slot?: boolean;
@@ -7796,6 +7803,90 @@ function slotAffinityChecks(check: (name: string, ok: boolean, info?: string) =>
         made === 9 && steady === 0 && freshOk && total === 9 && dense && unique, JSON.stringify({ made, steady, keptK, fresh: fresh._lmPxSlotK, total, n: sl.length, holes: sl.length - sl.filter((x) => !!x).length, unique }));
 }
 
+/* #233 GPU effects: a normal PixiJS frame's cell shadows, virus shadow pictures and "Player 1 & 2" glow
+ * (render-pixi-cells.js _lmPixiShadowPass) lie by depth where Canvas2D's order puts them: a shadow half a
+ * depth step behind its own body (under it, over the cell before it), a glow over the body a quarter step
+ * in front (under the next cell); the virus pictures hold the glow (the glow pass is not drawn); the
+ * shared values equal the ordered runs' (_lmPixiShadowDisc). The gate keeps such frames normal
+ * (render-scene-gate.js _gpuFx) and the jelly glow band moves by the shadow offsets (_lmJellyPack). */
+function gpuEffectChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    interface GCell { x: number; y: number; size: number; isVirus?: boolean; isEjected?: boolean; isFood?: boolean; removed?: boolean; _webglRendered?: boolean; _lmGpuI?: number; _webglZ?: number }
+    const ds = { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8, virusStrokeSize: 14, cellsAlpha: 1, virusAlpha: 1 };
+    const ms = { showCellShadows: true, virusGlow: true, cellContours: false, jellyPhisycs: false, cellPhysicsMode: 'classic', multiBoxShadow: true };
+    const own: GCell[] = [];
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: ms, defaultSettings: ds, PIXI: {},
+        lmMbShadowOn: (): boolean => true, lmMbShadowColor: (c: GCell): string | null => own.includes(c) ? 'rgba(255,0,0,1)' : null,
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cells.js'), 'utf8'), sb, { filename: 'render-pixi-cells.js' });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    const fn = (k: string): ((...a: unknown[]) => unknown) => {
+        const f = R[k];
+        if (typeof f !== 'function') throw new Error('render-pixi-cells.js has no ' + k);
+        return (...a: unknown[]) => (f as (...b: unknown[]) => unknown).apply(R, a);
+    };
+    /* three cells in the batch, small to big: a cell, a virus, an own glowing cell with a skin (layer 0, alpha 0.8) */
+    const cells: GCell[] = [{ x: 0, y: 0, size: 100 }, { x: 300, y: 0, size: 120, isVirus: true }, { x: 600, y: 0, size: 200 }];
+    own.push(cells[2]!);
+    const data = new Float32Array(30), zs = [0.9, 0.455, 0.01];
+    cells.forEach((c, i) => {
+        c._webglRendered = true; c._lmGpuI = i; c._webglZ = zs[i]!;
+        data.set([c.x, c.y, c.size, 0, 0, 0, 1, c.isVirus ? -2 : (i === 2 ? 0 : -1), c.isVirus ? 0 : 0.8, zs[i]!], i * 10);
+    });
+    const quads: number[] = [];
+    const S = { O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false }, data: new Float32Array(14 * 4), buf: { data: null as unknown, update(): void { } },
+        geom: { instanceCount: 0 }, mesh: { visible: false }, n: 0, vir: {}, quads: [], qn: 0, vProg: {}, ring: new Float32Array(9), vl: [] };
+    S.buf.data = S.data;
+    Object.assign(R, {
+        scale: 1, canvasWidth: 1600, camX: 0, camY: 0, glJellyVertexData: new Float32Array(0), glJellyStride: 11,
+        _lmPixi: { canvas: { width: 1600 }, cells: {}, fxDisc: {}, fxQuad: {}, layers: { cells: {} }, cellData: data, shPass: S },
+        _lmShadowSeen: (): boolean => true,
+        _lmPixiFxView: (): void => { },
+        _lmPixiRgba: (s: string): number[] | null => { const m = /rgba\(([^)]*)\)/.exec(s); return m ? m[1]!.split(',').map((v, k) => k < 3 ? +v / 255 : +v) : null; },
+        _lmPixiVirusShadowPic: (c: GCell, _P: unknown, O: { vb?: Float64Array }): object => { O.vb = new Float64Array([c.x - 200, c.y - 200, c.x + 200, c.y + 200, 0, 0, 0, 0]); return {}; },
+        _lmPixiShadowQuad: (_P: unknown, _S: unknown, _e: unknown, _b: unknown, z: number): void => { quads.push(z); },
+        _lmPixiVirusShadowSweep: (): void => { },
+        _lmMbRingPut: (c: GCell, out: Float32Array): boolean => { out.set([c.x, c.y, c.size, 0.9, 1, 0, 0, 1, 0]); return true; },
+        _lmLabelExt2D: (c: GCell): void => { R['_lmExtW'] = c.size * 0.6; R['_lmExtH'] = c.size * 0.3; }
+    });
+    const picGlow = fn('_lmPixiShadowPass')(cells, false) as boolean;
+    const half = 0.445 / 2, D = S.data, inst: number[][] = [];
+    for (let k = 0; k < S.n; k++) inst.push(Array.from(D.subarray(k * 14, k * 14 + 14)));
+    const z = (v: number): number => Math.round(v * 1e6) / 1e6;
+    /* the cell's shadow: the soft disc at the offsets, blur 20 (shadow only), half a step behind it */
+    const sh = inst.find((d) => d[2] === 100 && d[7] === -21);
+    const shOk = !!sh && sh[0] === 6 && sh[1] === 8 && z(sh[13]!) === z(0.9 + half) && Math.abs(sh[6]! - 0.5) < 1e-6;
+    /* the own cell: no shadow of its own here (ms.showCellShadows casts one: yes, a disc too), its skin's glow
+     * behind it, its ring's and labels' glow (box: gradient z -3) a quarter step in front, blur 40 */
+    const g = inst.filter((d) => d[7] === -41);
+    const skinG = g.find((d) => d[13]! > 0.01), ringG = g.find((d) => d[10] === 0 && d[8]! > 0 && d[13]! < 0.01), boxG = g.find((d) => d[10] === -3);
+    const glowOk = g.length === 3 && !!skinG && z(skinG[13]!) === z(0.01 + half) && Math.abs(skinG[6]! - 0.8) < 1e-6 &&
+        !!ringG && z(ringG[13]!) === z(0.01 - half / 2) && Math.abs(ringG[8]! - 180) < 1e-3 &&
+        !!boxG && z(boxG[13]!) === z(0.01 - half / 2) && boxG[8] === 120 && boxG[9] === 60 && boxG[2] === 120;
+    /* the virus: its picture behind it, the glow pass off (the picture holds the glow) */
+    const virOk = quads.length === 1 && z(quads[0]!) === z(0.455 + half) && picGlow === true && !inst.some((d) => d[0] === 306);
+    /* the shared values equal the ordered runs' formula (the virus: its fill and stroke) */
+    const sv = new Float64Array(6);
+    fn('_lmPixiShadowDisc')(S.O, -1, 0, 300, 0, 120, true, sv);
+    const discOk = sv[0] === 306 && sv[1] === 8 && sv[2] === 127 && sv[3] === 0 && Math.abs(sv[4]! - (127 + 30 + 2)) < 1e-9;
+    /* no shadow and no glow: nothing drawn */
+    ms.showCellShadows = false; ms.multiBoxShadow = false;
+    (sb as Record<string, unknown>)['lmMbShadowOn'] = (): boolean => false;
+    S.n = 0;
+    const none = fn('_lmPixiShadowPass')(cells, false) === false && S.n === 0;
+    const gate = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-scene-gate.js'), 'utf8').replace(/\r\n/g, '\n');
+    const pack = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.js'), 'utf8').replace(/\r\n/g, '\n');
+    const gateOk = /var _gpuFx = !_ord && this\._lmPixiShadowOk\(\);/.test(gate) && /_glMbShadow && !_gpuFx && lmMbShadowColor\(cell\)/.test(gate) &&
+        /if \(!_gpuFx && \(\(_glShadows && !cell\.isEjected && !_ord\) \|\| \(_glShadowVir && cell\.isVirus && !_ord\)\)\)/.test(gate);
+    const packOk = /this\._lmPixiVirusGlowShift\(_jgShift, this\._lmJellyGlowPx\(\)\)/.test(pack) && /_jgMoved && cellsArray\.length > 1 \? z \+ 0\.445 \/ \(cellsArray\.length - 1\) : z/.test(pack);
+    check('#233 GPU effects of a normal PixiJS frame: a cell shadow half a depth step behind its body at the shadow offsets, the "Player 1 & 2" glow of skin (behind), ring and labels (a quarter step in front), the virus picture at its depth with the glow pass off, the ordered runs\' disc values; nothing without the options; the gate keeps such frames normal, the jelly glow band moves',
+        shOk && glowOk && virOk && discOk && none && gateOk && packOk,
+        JSON.stringify({ shOk, glowOk, virOk, discOk, none, gateOk, packOk, n: inst.length, quads, sv: Array.from(sv) }));
+}
+
 async function selfTest(): Promise<number> {
     let failed = 0;
     const check = (name: string, ok: boolean, info?: string): void => {
@@ -7812,6 +7903,7 @@ async function selfTest(): Promise<number> {
     try { legend3dChecks(check); } catch (e: unknown) { check('#222 Legend 3D checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { shaderWarmChecks(check); } catch (e: unknown) { check('#225 shader warm-up checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { slotAffinityChecks(check); } catch (e: unknown) { check('#225 raster slot checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { gpuEffectChecks(check); } catch (e: unknown) { check('#233 GPU effect checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());
@@ -8926,7 +9018,7 @@ async function main(): Promise<void> {
             }
             /* P7: the ordered mode */
             const ocases: Array<{
-                name: string; kind: string; jelly?: boolean; labels?: boolean; scale?: number; camX?: number; camY?: number; maxDiff?: number;
+                name: string; kind: string; normal?: boolean; jelly?: boolean; labels?: boolean; scale?: number; camX?: number; camY?: number; maxDiff?: number;
                 replayFx?: string; chat?: boolean; map?: Record<string, unknown>; settings?: Record<string, unknown>;
             }> = [
                 /* (with labels or rings the normal frame differs where a later body's soft edge meets an earlier
@@ -8971,6 +9063,14 @@ async function main(): Promise<void> {
                     settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8, virusGlowSize: 14, virusGlowColor: 'rgba(30,220,90,0.8)' } },
                 { name: 'V1-4 ordered virus shadow along the spiked outline = Canvas2D', kind: 'virus', maxDiff: 40, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
                     settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                /* #233: the same shadows drawn by a normal frame's depth tested pass (_lmPixiShadowPass), against Canvas2D */
+                { name: '#233 normal frame cell shadows = Canvas2D shadows', kind: 'shadow', normal: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: '#233 normal frame cell shadows = Canvas2D shadows (jelly)', kind: 'shadow', normal: true, jelly: true, map: { noNames: true, showMass: false, showCellShadows: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: '#233 normal frame cell shadows = Canvas2D shadows (cell contours)', kind: 'shadow', normal: true, map: { noNames: true, showMass: false, showCellShadows: true, cellContours: true, mbRingsP1: false, mbRingsP2: false }, settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
+                { name: '#233 normal frame virus glow with the cell shadow offsets = Canvas2D (spikes)', kind: 'virus', normal: true, maxDiff: 40, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: true, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8, virusGlowSize: 14, virusGlowColor: 'rgba(30,220,90,0.8)' } },
+                { name: '#233 normal frame virus shadow along the spiked outline = Canvas2D', kind: 'virus', normal: true, maxDiff: 40, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
+                    settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 20, cellShadowOffsetX: 6, cellShadowOffsetY: 8 } },
                 { name: 'V1-4 ordered virus shadow along the outline = Canvas2D (hard shadow, zoomed in)', kind: 'virus', maxDiff: 40, scale: 1.1, camX: 300, camY: -200, map: { noNames: true, showMass: false, showCellShadows: true, virusGlow: false, virusSpikes: true, transparentViruses: false, mbRingsP1: false, mbRingsP2: false },
                     settings: { cellShadowColor: 'rgba(0,0,0,0.5)', cellShadowBlur: 0, cellShadowOffsetX: 12, cellShadowOffsetY: 10 } }
             ];
@@ -8998,8 +9098,8 @@ async function main(): Promise<void> {
                 }
                 const shadowKind = c.kind === 'shadow' || c.kind === 'virus';
                 const lim = shadowKind ? 1920 * 1080 * 4 * 0.01 : 1920 * 1080 * 4 * 0.0005;
-                console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
-                const okO = r.okA && r.okB && witnessed(r, c.name) && r.pixiGlError === 0 && (r.litPixels || 0) > 0 && (r.ordFrames || 0) > 0 &&
+                console.log('     ' + c.name + ': runs ' + r.runsB + ' (reference ' + r.runsA + '), ordered frames ' + r.ordFrames + ', depth pass instances ' + r.shN + ', max diff ' + r.max + ', channels > 8: ' + r.over8 + ', lit pixels ' + r.litPixels);
+                const okO = r.okA && r.okB && witnessed(r, c.name) && r.pixiGlError === 0 && (r.litPixels || 0) > 0 && (c.normal ? (r.ordFrames || 0) === 0 && (r.shN || 0) > 0 : (r.ordFrames || 0) > 0) &&
                     (shadowKind ? (r.max || 0) <= (c.maxDiff || 24) && (r.over8 || 0) < (r.litPixels || 0) * 4 * 0.005 : (r.max || 0) <= 8 || (r.over8 || 0) < lim);
                 console.log((okO ? 'ok   ' : 'FAIL ') + c.name + (shadowKind ? ' (outside the bodies: max channel diff <= ' + (c.maxDiff || 24) + ', under 0.5 % of the shadow channels differ by more than 8)' : ' (max channel diff <= 8, < 0.05% channels over 8)'));
                 if (!okO) pf2++;

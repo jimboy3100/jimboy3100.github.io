@@ -394,6 +394,16 @@
             O.from = O.to = O.tn = O.bn = O.shN = O.segN = O.sdN = O.slotN = O.slotK = O.slotK2 = 0;
             O.vsN = O.vPic = O.vDisc = 0;
             P.vshSpN = 0;
+            this._lmPixiShadowParams(P, O);
+            O.t = this.ctx && typeof this.ctx.getTransform === 'function' ? this.ctx.getTransform() : null;
+            /* the replay filter draws the cell layers into a texture (y up) */
+            this._lmPxFlip = !!this._lmPixiReplayMatrix();
+            P.ordFrames = (P.ordFrames || 0) + 1;
+            return O;
+        },
+        /* the frame's cell shadow values (Cell.draw's, in canvas pixels) into O: the ordered runs' and
+         * the depth tested shadow pass's (_lmPixiShadowPass) */
+        _lmPixiShadowParams(P, O) {
             var ds = defaultSettings, ms = defaultmapsettings;
             /* jelly: the runs are ranges of the jelly index lists (_lmJellyPack, cell._lmJellyI) */
             O.jelly = !!(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid');
@@ -409,11 +419,62 @@
                 O.shOx = +(ds.cellShadowOffsetX || 0) || 0;
                 O.shOy = +(ds.cellShadowOffsetY || 0) || 0;
             }
-            O.t = this.ctx && typeof this.ctx.getTransform === 'function' ? this.ctx.getTransform() : null;
-            /* the replay filter draws the cell layers into a texture (y up) */
-            this._lmPxFlip = !!this._lmPixiReplayMatrix();
-            P.ordFrames = (P.ordFrames || 0) + 1;
-            return O;
+        },
+        /* The soft disc of a body's cell shadow (O.sh on), as Cell.draw casts it: into out its centre
+         * x, y, radius, inner radius (a contour ring's) and reach (radius, blur and a pixel); false when
+         * the fill's alpha leaves nothing. x, y, r: the body's centre and radius; vir: a virus (its fill
+         * and stroke); jelly (ci, jo: its jelly draw and vertex offset): the mean radius of its perimeter */
+        _lmPixiShadowDisc(O, ci, jo, x, y, r, vir, out) {
+            /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
+            var sr = vir ? r + Math.max(0, +defaultSettings.virusStrokeSize || 0) * 0.5 : r, si = 0;
+            /* jelly: the mean radius of its perimeter (the soft disc stands for the polygon Cell.draw fills) */
+            if (O.jelly && !vir) {
+                var jn = this.glJellyDrawCounts[ci], jp = this.glJellyVertexData, js = this.glJellyStride, j0 = jo + js, sum = 0;
+                for (var q = 0; q < jn; q++, j0 += js)
+                    sum += Math.sqrt((jp[j0] - x) * (jp[j0] - x) + (jp[j0 + 1] - y) * (jp[j0 + 1] - y));
+                if (jn > 2)
+                    sr = sum / jn;
+            }
+            /* cell contours: Cell.draw strokes the body (lineWidth 20) instead of filling it, the
+             * shadow is that ring's (a virus keeps its fill) */
+            if (O.ring && !vir) {
+                si = Math.max(0, sr - 10);
+                sr += 10;
+            }
+            out[0] = x + O.shOx / O.px;
+            out[1] = y + O.shOy / O.px;
+            out[2] = sr;
+            out[3] = si;
+            out[4] = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
+            /* the alpha the fill has in Cell.draw */
+            var ms = defaultmapsettings, ds = defaultSettings, a = O.shC[3];
+            if (vir) {
+                if (ms.transparentViruses && ds.virusAlpha < 0.99)
+                    a *= +ds.virusAlpha || 0;
+            }
+            else if (ms.transparentCells && ds.cellsAlpha < 0.99)
+                a *= ds.cellsAlpha;
+            out[5] = a;
+            return a > 0;
+        },
+        /* the 13 floats of a cell shadow soft disc (_lmGlslSoftDisc, shadow only: blur -1 - b) from
+         * _lmPixiShadowDisc's out, at D[p] */
+        _lmPixiShadowWrite(O, s, D, p) {
+            D[p] = s[0];
+            D[p + 1] = s[1];
+            D[p + 2] = s[2];
+            D[p + 3] = O.shC[0];
+            D[p + 4] = O.shC[1];
+            D[p + 5] = O.shC[2];
+            D[p + 6] = s[5];
+            /* shadow only (_lmGlslSoftDisc: -1 - blur) */
+            D[p + 7] = -1 - O.shBlur;
+            /* (_lmGlslSoftDisc: shadow only, x of the gradient the inner radius of a ring) */
+            D[p + 8] = s[3];
+            D[p + 9] = 0;
+            D[p + 10] = 0;
+            D[p + 11] = 1;
+            D[p + 12] = 1;
         },
         /* the ordered cell pass (drawPixiTextPass): bodies, rings, labels and marks, the canvases of
          * the cells Cell.draw draws over the cells, in LM.cells order */
@@ -608,7 +669,7 @@
                 y1 = jb[3];
             }
             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x0, y0, x1, y1);
-            var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0, si = 0;
+            var sh = O.sh && !c.isEjected && !c.isFood, sv = O.sv || (O.sv = new Float64Array(6));
             /* a virus: its shadow and glow as Canvas2D draws them, along its outline (C1, V1-3 V1-4) */
             var vpic = sh && vir && !O.jelly ? this._lmPixiVirusShadowPic(c, P, O) : null;
             if (vpic) {
@@ -619,28 +680,14 @@
                 sh = false;
             }
             else if (sh) {
-                /* Canvas2D: the shadow of the body fill (a virus: of its fill and stroke) */
-                sr = vir ? r + Math.max(0, +defaultSettings.virusStrokeSize || 0) * 0.5 : r;
-                /* jelly: the mean radius of its perimeter (the soft disc stands for the polygon Cell.draw fills) */
-                if (O.jelly && !vir) {
-                    var jn = this.glJellyDrawCounts[ci], jp = this.glJellyVertexData, js = this.glJellyStride, j0 = jo + js, sum = 0;
-                    for (var q = 0; q < jn; q++, j0 += js)
-                        sum += Math.sqrt((jp[j0] - x) * (jp[j0] - x) + (jp[j0 + 1] - y) * (jp[j0 + 1] - y));
-                    if (jn > 2)
-                        sr = sum / jn;
-                }
-                /* cell contours: Cell.draw strokes the body (lineWidth 20) instead of filling it, the
-                 * shadow is that ring's (a virus keeps its fill) */
-                if (O.ring && !vir) {
-                    si = Math.max(0, sr - 10);
-                    sr += 10;
-                }
-                sx = x + O.shOx / O.px;
-                sy = y + O.shOy / O.px;
-                se = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
+                var sAlpha = this._lmPixiShadowDisc(O, ci, jo, x, y, r, vir, sv);
+                var sx = sv[0], sy = sv[1], se = sv[4];
                 if (!hit)
                     hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, sx - se, sy - se, sx + se, sy + se) ||
                         this._lmPxBoxHit(O.bb, O.bn, O.bu, sx - se, sy - se, sx + se, sy + se);
+                /* (no shadow to draw: the fill's alpha leaves none; its reach still starts a run as before) */
+                if (!sAlpha)
+                    sh = false;
             }
             /* (_lmPxStrict: one run per cell, the reference of glbatch.js --pixi) */
             if (hit || this._lmPxStrict)
@@ -667,37 +714,12 @@
                 O.tn++;
             }
             if (sh) {
-                var ms = defaultmapsettings, ds = defaultSettings, a = O.shC[3];
-                /* the alpha the fill has in Cell.draw */
-                if (vir) {
-                    if (ms.transparentViruses && ds.virusAlpha < 0.99)
-                        a *= +ds.virusAlpha || 0;
-                }
-                else if (ms.transparentCells && ds.cellsAlpha < 0.99)
-                    a *= ds.cellsAlpha;
-                if (!(a > 0))
-                    return;
                 if ((O.shN + 1) * 13 > O.shD.length) {
                     var g = new Float32Array(O.shD.length * 2);
                     g.set(O.shD);
                     O.shD = g;
                 }
-                var D = O.shD, p = O.shN * 13;
-                D[p] = sx;
-                D[p + 1] = sy;
-                D[p + 2] = sr;
-                D[p + 3] = O.shC[0];
-                D[p + 4] = O.shC[1];
-                D[p + 5] = O.shC[2];
-                D[p + 6] = a;
-                /* shadow only (_lmGlslSoftDisc: -1 - blur) */
-                D[p + 7] = -1 - O.shBlur;
-                /* (_lmGlslSoftDisc: shadow only, x of the gradient the inner radius of a ring) */
-                D[p + 8] = si;
-                D[p + 9] = 0;
-                D[p + 10] = 0;
-                D[p + 11] = 1;
-                D[p + 12] = 1;
+                this._lmPixiShadowWrite(O, sv, O.shD, O.shN * 13);
                 O.shN++;
             }
         },
@@ -1482,6 +1504,9 @@
                     this._lm3dFrame(P, true, ordJ, jn);
                 if (jn > 0)
                     this._lmPixiJellySubmit(P, ordJ);
+                /* (#233: the cell shadows and glows by depth) */
+                if (!ordJ && jn > 0)
+                    this._lmPixiShadowPass(cellsArray, true);
                 this._lmPixiBands(cellsArray, true);
                 if (P.fx && !ordJ)
                     this._lmPixiMbRings();
@@ -1584,7 +1609,9 @@
             if (!ord) {
                 P.cellGeom.instanceCount = n;
                 P.cells.visible = true;
-                P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0);
+                /* (#233: the cell shadows and glows by depth; the virus pictures hold the glow when they draw) */
+                var picGlow = this._lmPixiShadowPass(cellsArray, false);
+                P.cellsGlow.visible = !!(U.virusGlowOn && U.virusGlowSize > 0) && !picGlow;
             }
             this._lmPixiBands(cellsArray, false);
             /* the multibox rings over the GPU bodies, under the labels (_lmPixiMbRings; the
@@ -5092,6 +5119,280 @@
                 st.jr = v1 > fill + 2 && jr > 0 && Number.isFinite(jr) ? jr : 0;
                 st.jf = st.f;
             }
+        },
+        /* device pixels per world unit of this frame (the jelly glow band's shift, _lmPixiVirusGlowShift) */
+        _lmJellyGlowPx() {
+            var P = this._lmPixi, cw = P && P.canvas ? P.canvas.width : 0;
+            return (this.scale || 1) * (cw > 0 ? cw / (this.canvasWidth || cw) : 1);
+        },
+        /* #233 GPU effects: cell shadows, the virus glow with the shadow offsets and the "Player 1 & 2"
+         * glow of a normal (not ordered) PixiJS frame, drawn after every body by the depth test instead
+         * of the Canvas2D order: each soft disc (_lmGlslSoftDisc with a depth, a_z) lies half a depth
+         * step behind its cell (_lmCellPack's z: under its own body, over every cell before it, under
+         * every cell after it, as the shadow Cell.draw casts before the body), and a glow over the body
+         * (the multibox ring's, the labels') a quarter step in front of it. The virus shadow pictures
+         * (_lmPixiVirusShadowPic: the outline, and with Virus glow the glow, as Canvas2D draws them) are
+         * quads at their virus's depth. Without this pass (WebGPU, the canvas backend, a link failure)
+         * the gate keeps those frames ordered (canUseWebGLScene). Differences from Canvas2D: the labels
+         * (drawn after every body) are never under a later cell's shadow, and the glow of a glowing
+         * cell's skin, ring and labels is the blur of its disc, ring and label block (_lmPixiGlowPut). */
+        _lmPixiShadowOk() {
+            var P = this._lmPixi;
+            return !!(P && P.cells && P.fxDisc && P.fxQuad && P.layers && P.layers.cells && P.shPass !== null && !P['linkFail']);
+        },
+        _lmPixiShadowMake(P) {
+            if (P.shPass !== undefined)
+                return P.shPass;
+            var X = window.PIXI;
+            if (!X || !P.fxDisc || !P.fxQuad)
+                return null;
+            var G = this._lmGlslSoftDisc();
+            var vs = G.vs.replace('in vec2 a_gradA;', 'in vec2 a_gradA;\n                in float a_z;')
+                .replace('gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);', 'gl_Position = vec4(clipPos.x, -clipPos.y, a_z, 1.0);');
+            if (vs.indexOf('in float a_z;') < 0 || vs.indexOf('-clipPos.y, a_z, 1.0)') < 0) {
+                P.shPass = null;
+                return null;
+            }
+            var data = new Float32Array(14 * 256);
+            var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
+            var at = function (offset, format) { return { buffer: buf, format: format, stride: 56, offset: offset, instance: true }; };
+            var geom = new X.Geometry({
+                attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' }, a_center: at(0, 'float32x2'), a_radius: at(8, 'float32'), a_color: at(12, 'float32x4'),
+                    a_blur: at(28, 'float32'), a_grad: at(32, 'float32x3'), a_gradA: at(44, 'float32x2'), a_z: at(52, 'float32') },
+                topology: 'triangle-strip'
+            });
+            geom.instanceCount = 0;
+            /* its own program (PixiJS keeps one uniform sync function per program source) */
+            var prog = new X.GlProgram({ vertex: vs + '\n/* lm-cell-shadow */\n', fragment: G.fs, name: 'lm-cell-shadow' });
+            var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } }) });
+            /* straight colour (the Canvas2D blend), depth tested (LESS) without writes */
+            m.blendMode = 'normal-npm';
+            var st = X.State.for2d();
+            st.depthTest = true;
+            st.depthMask = false;
+            m.state = st;
+            m.label = 'lm-cell-shadow';
+            m.visible = false;
+            /* after every body: the circle meshes and the jelly meshes (_lmPixiJellyBuild) */
+            P.layers.cells.addChild(m);
+            P.parts.push(m);
+            var vir = new X.Container();
+            vir.label = 'lm-cell-shadow-virus';
+            P.layers.cells.addChild(vir);
+            var V = this._lmGlslVirusQuad();
+            var S = {
+                O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false },
+                data: data, buf: buf, geom: geom, mesh: m, n: 0, vir: vir, quads: [], qn: 0,
+                vProg: new X.GlProgram({ vertex: V.vs, fragment: V.fs, name: 'lm-cell-shadow-pic' }),
+                ring: new Float32Array(9), vl: []
+            };
+            P.shPass = S;
+            return S;
+        },
+        /* GLSL of a virus shadow picture at its virus's depth (_lmPixiShadowPass): the quad u_box (world
+         * units) with the picture's premultiplied texels */
+        _lmGlslVirusQuad() {
+            return {
+                vs: `#version 300 es
+                in vec2 a_unitPos;
+                uniform vec2 u_viewCenter;
+                uniform vec2 u_viewScale;
+                uniform vec4 u_box;
+                uniform float u_z;
+                out vec2 v_uv;
+                void main() {
+                    v_uv = a_unitPos * 0.5 + 0.5;
+                    vec2 clipPos = (mix(u_box.xy, u_box.zw, v_uv) - u_viewCenter) * u_viewScale;
+                    gl_Position = vec4(clipPos.x, -clipPos.y, u_z, 1.0);
+                }`,
+                // i18n-ok: GLSL fragment shader (not UI copy)
+                fs: `#version 300 es
+                precision highp float;
+                in vec2 v_uv;
+                uniform sampler2D u_pic;
+                out vec4 fragColor;
+                void main() {
+                    vec4 c = texture(u_pic, v_uv);
+                    if (c.a < 0.002) discard;
+                    fragColor = c;
+                }`
+            };
+        },
+        /* the next virus picture quad of the frame */
+        _lmPixiShadowQuad(P, S, e, b, z) {
+            var X = window.PIXI, q = S.quads[S.qn];
+            if (!q) {
+                var u = new X.UniformGroup({ u_box: { value: new Float32Array(4), type: 'vec4<f32>' }, u_z: { value: 0, type: 'f32' } });
+                var geom = new X.Geometry({ attributes: { a_unitPos: { buffer: P.fxQuad, format: 'float32x2' } }, topology: 'triangle-strip' });
+                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: S.vProg, resources: { lmDisc: P.fxDisc, lmPic: u, u_pic: e.src } }) });
+                /* premultiplied texels (the canvas texture) */
+                m.blendMode = 'normal';
+                var st = X.State.for2d();
+                st.depthTest = true;
+                st.depthMask = false;
+                m.state = st;
+                m.label = 'lm-cell-shadow-pic';
+                m.visible = false;
+                S.vir.addChild(m);
+                P.parts.push(m);
+                q = S.quads[S.qn] = { mesh: m, u: u };
+            }
+            S.qn++;
+            var res = q.mesh.shader.resources;
+            if (res['u_pic'] !== e.src)
+                res['u_pic'] = e.src;
+            var box = q.u.uniforms.u_box;
+            box[0] = b[0];
+            box[1] = b[1];
+            box[2] = b[2];
+            box[3] = b[3];
+            q.u.uniforms.u_z = z;
+            q.u.update();
+            q.mesh.visible = true;
+        },
+        /* one soft disc instance (13 floats at D[p], _lmPixiShadowWrite's layout) at depth z */
+        _lmPixiShadowNext(S) {
+            if ((S.n + 1) * 14 > S.data.length) {
+                var g = new Float32Array(S.data.length * 2);
+                g.set(S.data);
+                S.data = g;
+            }
+            return S.n++ * 14;
+        },
+        /* The "Player 1 & 2" glow of a GPU cell (lmMbShadowColor): Cell.draw sets a 40 canvas pixel shadow
+         * in the profile colour after the body fill, so what it draws after it glows: the skin (a circular
+         * cached skin: a disc around the body; a clipped one keeps its glow inside, under the skin), the
+         * multibox ring and the nick and mass. Here the blurred disc behind the body, the blurred ring and
+         * the blurred label block (its ink about a third of it) a quarter step in front. */
+        _lmPixiGlowPut(S, c, rgba, x, y, r, z, half, skin) {
+            var self = this, a = rgba[3];
+            var put = function (cx, cy, rad, alpha, gx, gy, gz, zz) {
+                var p = self._lmPixiShadowNext(S), D = S.data;
+                D[p] = cx;
+                D[p + 1] = cy;
+                D[p + 2] = rad;
+                D[p + 3] = rgba[0];
+                D[p + 4] = rgba[1];
+                D[p + 5] = rgba[2];
+                D[p + 6] = alpha;
+                D[p + 7] = -1 - 40;
+                D[p + 8] = gx;
+                D[p + 9] = gy;
+                D[p + 10] = gz;
+                D[p + 11] = 1;
+                D[p + 12] = 1;
+                D[p + 13] = zz;
+            };
+            if (skin > 0)
+                put(x, y, r, a * skin, 0, 0, 0, z + half);
+            var R = S.ring;
+            if (this._lmMbRingPut(c, R, 0, this.scale))
+                put(R[0], R[1], R[2], a * R[7], R[2] * R[3], 0, 0, z - half * 0.5);
+            this._lmLabelExt2D(c);
+            var w = this._lmExtW, h = this._lmExtH;
+            /* (_lmGlslSoftDisc: shadow only, gradient z -3: a box of half sizes x, y) */
+            if (w > 0 && h > 0)
+                put(c.x, c.y, Math.max(w, h), a * 0.35, w, h, -3, z - half * 0.5);
+        },
+        /* the pass (see _lmPixiShadowOk) of a normal frame after its pack; true when the virus pictures
+         * hold the glow of every virus (the glow pass is not drawn then) */
+        _lmPixiShadowPass(cellsArray, jelly) {
+            var P = this._lmPixi;
+            if (!P || !this._lmPixiShadowOk())
+                return false;
+            var S = this._lmPixiShadowMake(P);
+            if (!S)
+                return false;
+            S.n = S.qn = 0;
+            var O = S.O;
+            this._lmPixiShadowParams(P, O);
+            var glow = typeof lmMbShadowOn === 'function' && lmMbShadowOn();
+            if (!O.sh && !glow)
+                return false;
+            this._lmPixiFxView(P);
+            var len = cellsArray.length, half = len > 1 ? 0.445 / (len - 1) : 0.01;
+            var d = P.cellData, jv = this.glJellyVertexData, js = this.glJellyStride;
+            var sv = O.sv || (O.sv = new Float64Array(6)), vl = S.vl, vn = 0, pics = O.sh && !jelly;
+            for (var i = 0; i < len; i++) {
+                var c = cellsArray[i];
+                if (!c || !c._webglRendered || c.removed || c.isFood)
+                    continue;
+                var ci, jo = 0, x, y, r, z, vir, skin = 0;
+                if (jelly) {
+                    ci = c._lmJellyI === undefined ? -1 : c._lmJellyI;
+                    if (!(ci >= 0))
+                        continue;
+                    jo = this.glJellyDrawStarts[ci] * js;
+                    x = jv[jo];
+                    y = jv[jo + 1];
+                    z = jv[jo + 10];
+                    r = c.size;
+                    vir = !!c.isVirus;
+                }
+                else {
+                    ci = c._lmGpuI === undefined ? -1 : c._lmGpuI;
+                    if (!(ci >= 0))
+                        continue;
+                    var o = ci * 10;
+                    x = d[o];
+                    y = d[o + 1];
+                    r = d[o + 2];
+                    z = d[o + 9];
+                    vir = d[o + 7] < -1.5;
+                    if (!vir && d[o + 7] >= 0)
+                        skin = d[o + 8];
+                }
+                if (O.sh && !c.isEjected) {
+                    /* a virus of the circle batch: its picture, after the loop (all or none) */
+                    if (pics && vir)
+                        vl[vn++] = c;
+                    else if (this._lmPixiShadowDisc(O, ci, jo, x, y, r, vir, sv)) {
+                        var p = this._lmPixiShadowNext(S);
+                        this._lmPixiShadowWrite(O, sv, S.data, p);
+                        S.data[p + 13] = z + half;
+                    }
+                }
+                if (glow && !vir) {
+                    var col = lmMbShadowColor(c), rgba = col ? this._lmPixiRgba(col) : null;
+                    if (rgba && rgba[3] > 0)
+                        this._lmPixiGlowPut(S, c, rgba, x, y, r, z, half, skin);
+                }
+            }
+            /* the virus pictures: every one or none (then their discs, and the glow pass draws the glow) */
+            var allPics = vn > 0;
+            for (var k = 0; k < vn && allPics; k++) {
+                var e = this._lmPixiVirusShadowPic(vl[k], P, O);
+                if (!e)
+                    allPics = false;
+                else
+                    this._lmPixiShadowQuad(P, S, e, O.vb, (vl[k]._webglZ || 0.5) + half);
+            }
+            if (!allPics) {
+                for (var q = 0; q < S.qn; q++)
+                    S.quads[q].mesh.visible = false;
+                S.qn = 0;
+                for (var v = 0; v < vn; v++) {
+                    var vc = vl[v], vo = (vc._lmGpuI || 0) * 10;
+                    if (this._lmPixiShadowDisc(O, -1, 0, d[vo], d[vo + 1], d[vo + 2], true, sv)) {
+                        var vp = this._lmPixiShadowNext(S);
+                        this._lmPixiShadowWrite(O, sv, S.data, vp);
+                        S.data[vp + 13] = d[vo + 9] + half;
+                    }
+                }
+            }
+            for (var w = 0; w < vn; w++)
+                vl[w] = null;
+            if (pics)
+                this._lmPixiVirusShadowSweep(P, false);
+            if (S.n) {
+                if (S.buf.data !== S.data)
+                    S.buf.data = S.data;
+                else
+                    S.buf.update(S.n * 56);
+                S.geom.instanceCount = S.n;
+                S.mesh.visible = true;
+            }
+            return allPics;
         },
         _lmPixiVirusGlowShift(out, px) {
             var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
