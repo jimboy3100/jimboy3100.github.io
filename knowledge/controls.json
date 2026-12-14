@@ -454,6 +454,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-starburst": {
+      "label": "Starburst",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
     "hk-pause": {
       "label": "Cell pause",
       "key": "R",

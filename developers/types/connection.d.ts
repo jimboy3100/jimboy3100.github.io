@@ -880,11 +880,14 @@ interface LmConnection {
     getLineSplitUnitNumber(): number;
     getScanTrickDirection(): { x: number; y: number; };
     getScanTrickOrigin(): { x: number; y: number; };
+    getStarburstTargets(cell: LmCell, cursorX: number, cursorY: number, spokes: number): Array<{ x: number; y: number; }>;
     lineSplit(): void;
     lineSplitStillValid(): boolean;
     releaseScanTrickInput(): void;
     setScanTrickHeld(enabled: boolean): void;
     setScanTrickLMB(enabled: boolean): void;
+    starburst(): void;
+    startAimedSplits(burst: boolean): void;
     stopLineSplit(): void;
     updateLineSplitStatus(): void;
     /* LMexpress/engine/core/world/cell-identity-scan.ts */
@@ -1193,6 +1196,7 @@ interface LmConnection {
     jellyStepDue(now: number): boolean;
     leaderboard: LmLbRow[];
     lineSplitActive: boolean;
+    lineSplitBurst: boolean;
     lineSplitSeq: number;
     lineSplitTarget: { x: number; y: number; } | null;
     lineSplitUnit: number;

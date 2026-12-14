@@ -108,6 +108,22 @@
                 keyUp: null,
                 type: 'normal'
             },
+            /* Splits once per spoke, the aim turned to the next spoke each time (settings: Line
+             * Split section, "Starburst spokes"). No default key. */
+            'hk-starburst': {
+                get label() {
+                    return lmT('settings.hk-starburst');
+                },
+                defaultKey: '',
+                keyDown() {
+                    var game = window.legendmod;
+                    if (game && typeof game.starburst === 'function') {
+                        game.starburst();
+                    }
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             'hk-pause': {
                 get label() { return lmT('settings.hk-pause'); },
                 defaultKey: 'R',

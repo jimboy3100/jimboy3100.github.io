@@ -89,6 +89,7 @@ interface LmSettingsValues {
     showCellShadows: boolean; /* owner cells */
     lineSplitCount: number; /* owner line split, range [2,4,1] */
     lineSplitHold: number; /* owner line split, range [0,3000,100] */
+    starburstSpokes: number; /* owner line split, range [2,4,1] */
     stickyCell: boolean; /* owner hotkeys */
     gamepadDeadzone: number; /* owner gamepad (engine/gamepad, modules/gamepad-ui), range [0.05,0.5,0.01] */
     gamepadMoveRange: number; /* owner gamepad (engine/gamepad, modules/gamepad-ui), range [0.15,1,0.01] */

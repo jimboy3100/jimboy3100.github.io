@@ -139,6 +139,9 @@ var defaultmapsettings: LmSettingsValues = {
      * lineSplitDelay and lineSplitGuide values are skipped on load like any unknown key. */
     lineSplitCount: 3,
     lineSplitHold: 1000,
+    /* Starburst (hk-starburst): spokes, one split each (2-4); its time between splits is the
+     * split macros' one (macroSplitDelay) too */
+    starburstSpokes: 4,
 
     stickyCell: false,
     gamepadDeadzone: 0.2, /* stick dead zone (0.05-0.5); 0.2 was the fixed value before */
@@ -480,6 +483,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     /* a single split is just the split key: a saved 1 is read as 2 */
     lineSplitCount: { owner: 'line split', range: [2, 4, 1], consumers: ['aim-controller'] },
     lineSplitHold: { owner: 'line split', range: [0, 3000, 100], consumers: ['aim-controller'] },
+    starburstSpokes: { owner: 'line split', range: [2, 4, 1], consumers: ['aim-controller'] },
     stickyCell: { owner: 'hotkeys', consumers: ['app-menu', 'hotkeys-setup', 'input-handlers', 'render-2d-guides', 'render-scene-gate'] },
     gamepadDeadzone: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.05, 0.5, 0.01], consumers: ['gamepad', 'gamepad-ui'] },
     gamepadMoveRange: { owner: 'gamepad (engine/gamepad, modules/gamepad-ui)', range: [0.15, 1, 0.01], consumers: ['gamepad', 'gamepad-ui'] },

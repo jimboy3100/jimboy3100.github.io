@@ -15905,6 +15905,73 @@ pending.push((async () => {
         check('line split LM-B86: Pause or Auto Play turned on during a line split sends no further split and ends the lock (a split without them goes on)', n.splits === 1 && n.after === 2 && n.active === true && n.timers === 1 &&
             p.after === 1 && p.active === false && p.timers === 0 && a.after === 1 && a.active === false && a.timers === 0, JSON.stringify({ n, p, a }));
     }
+    /* Starburst (hk-starburst): the real getLineSplitAimPoint .. stopLineSplit. One split per spoke, each
+     * sent with the aim on the next spoke (the first one toward the mouse), the split delay apart, to the
+     * controlled unit only; death, a unit switch or Auto Play end it; no default key. */
+    {
+        const acSrc = rd('LMexpress/engine/core/world/aim-controller.js');
+        const methods = sourceAst.symbols(acSrc, 'aim-controller.js').through('getLineSplitAimPoint', 'stopLineSplit');
+        const run = (opt) => {
+            const timers = [];
+            const sent = [];
+            const gaps = [];
+            const bound = { unit: 2 };
+            let unitNo = 2, alive = true, sentPos = 0;
+            const ctx = {
+                console: silent, Math, Number, Object,
+                setTimeout: (fn, ms) => { timers.push({ fn, ms }); gaps.push(ms); return timers.length; },
+                lmActiveUnit: () => bound, lmT: (k) => k, autoPlay: !!opt.ai
+            };
+            ctx['window'] = ctx;
+            vm.createContext(ctx);
+            const app = vm.runInContext('({' + methods + '})', ctx);
+            ctx['core'] = {
+                split: (u) => {
+                    sent.push({ unit: u, x: app['cursorX'], y: app['cursorY'] });
+                    if (opt.dieAfter === sent.length)
+                        alive = false;
+                    if (opt.switchAfter === sent.length)
+                        unitNo = 3;
+                    return true;
+                }
+            };
+            Object.assign(app, {
+                pause: false, serverType: 'agario', lineSplitSeq: 0, lineSplitActive: false, lineSplitTarget: null, lineSplitUnit: 0, lineSplitBurst: false,
+                cursorX: opt.cx, cursorY: opt.cy, mapMinX: -7000, mapMinY: -7000, mapMaxX: 7000, mapMaxY: 7000,
+                getLineSplitUnitNumber: () => unitNo, getLineSplitCell: () => (alive ? { x: 0, y: 0, size: 50 } : null),
+                getLineSplitSettings: () => ({ splits: 3, delay: 30, hold: 1000, spokes: opt.spokes }),
+                getCursorPosition() { if (app.lineSplitActive && app.lineSplitTarget) {
+                    app['cursorX'] = app.lineSplitTarget.x;
+                    app['cursorY'] = app.lineSplitTarget.y;
+                } },
+                updateLineSplitStatus() { }, sendPosition: () => { sentPos++; return true; }
+            });
+            app.starburst();
+            const burstFlag = app.lineSplitBurst;
+            let maxPending = timers.length;
+            for (let guard = 0; timers.length && guard < 20; guard++) {
+                const t = timers.shift();
+                t.fn();
+                maxPending = Math.max(maxPending, timers.length);
+            }
+            const deg = sent.map((s) => Math.round(Math.atan2(s.y, s.x) * 180 / Math.PI + 360) % 360);
+            return { n: sent.length, deg, gaps, units: sent.every((s) => s.unit === bound), active: app.lineSplitActive, burstFlag, maxPending, sentPos };
+        };
+        const four = run({ spokes: 4, cx: 100, cy: 100 });
+        check('starburst: 4 spokes send 4 splits, each aimed at the next spoke from the mouse direction (45, 135, 225, 315 degrees), the split delay apart, then the aim is let go after one more delay', four.n === 4 && four.deg.join() === '45,135,225,315' && four.gaps.join() === '30,30,30,30' && four.units && four.burstFlag === true &&
+            four.active === false && four.maxPending <= 1 && four.sentPos === 1, JSON.stringify(four));
+        const three = run({ spokes: 3, cx: 100, cy: 0 });
+        check('starburst: 3 spokes send 3 splits 120 degrees apart (one timer pending at a time, no catch-up burst)', three.n === 3 && three.deg.join() === '0,120,240' && three.maxPending <= 1, JSON.stringify(three));
+        const died = run({ spokes: 4, cx: 100, cy: 0, dieAfter: 2 });
+        const switched = run({ spokes: 4, cx: 100, cy: 0, switchAfter: 1 });
+        const ai = run({ spokes: 4, cx: 100, cy: 0, ai: true });
+        check('starburst: death of the unit ends it (no split after it, the aim handed back), a multibox switch ends it, Auto Play does not start it', died.n === 2 && died.active === false && died.sentPos === 1 && switched.n === 1 && switched.active === false &&
+            ai.n === 0 && ai.active === false && ai.gaps.length === 0, JSON.stringify({ died, switched, ai }));
+        const hk = rd('LMexpress/engine/hotkeysCommand.js');
+        const hkAt = hk.indexOf("'hk-starburst'");
+        const hkBlock = hkAt < 0 ? '' : hk.slice(hkAt, hk.indexOf("type: 'normal'", hkAt));
+        check('starburst: the Hotkeys window has "Starburst" (hk-starburst) with no default key, calling legendmod.starburst', /defaultKey:\s*''/.test(hkBlock) && hkBlock.indexOf('game.starburst()') > 0, hkBlock.slice(0, 200));
+    }
     /* LM-B75 / RA-07-03 / RA-07-04: the real sendSpectate / _lmWorldSpectateSend / _lmWorldSpectateFlush and the World Spectate button */
     {
         const waSrc = rd('LMexpress/engine/core/world/ws-actions.js');

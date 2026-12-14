@@ -759,6 +759,8 @@
             this.addOptions([], "lineSplitGroup");
             this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);
             this.addSliderBox(".lineSplitGroup", "lineSplitHold", 0, 3000, 100);
+            /* Starburst (its key is set in Hotkeys, "Starburst") */
+            this.addSliderBox(".lineSplitGroup", "starburstSpokes", 2, 4, 1);
             var _lmSplitHelp = document.createElement('div');
             _lmSplitHelp.className = 'line-split-help';
             _lmSplitHelp.style.cssText = 'margin-top:8px;padding:8px 10px;font-size:11px;line-height:1.45;opacity:.82;border-left:3px solid #ff2fd6;background:rgba(0,0,0,.18);';

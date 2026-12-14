@@ -111,7 +111,7 @@ interface LmWave {
     _lmTeam?: number;
 }
 /* getLineSplitSettings: the Line split settings, clamped */
-interface LmLineSplitSettings { splits: number; delay: number; hold: number; }
+interface LmLineSplitSettings { splits: number; delay: number; hold: number; spokes: number; }
 /* a multibox unit's own cells' smallest / biggest mass and their recalculation (recalculatePlayerMass,
  * compareCells, updateMultiboxUnitPositions): LmMbUnit's (Spect, engine/spect.js, checked) */
 /* core/world/frame-step.js (checked): what the world frame step (lmWorldFrameStep) reads and writes

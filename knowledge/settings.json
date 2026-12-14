@@ -806,6 +806,16 @@
         100
       ]
     },
+    "starburstSpokes": {
+      "label": "Starburst spokes (one split each)",
+      "owner": "line split",
+      "default": 4,
+      "range": [
+        2,
+        4,
+        1
+      ]
+    },
     "stickyCell": {
       "label": "Sticky cells (left button, hold right button)",
       "owner": "hotkeys",

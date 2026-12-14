@@ -2514,8 +2514,10 @@
         scanTrickRevision: 0,
 
         /* Line split runtime state (see lineSplit()). lineSplitTarget is in
-         * client space, like cursorX/cursorY. */
+         * client space, like cursorX/cursorY. lineSplitBurst: the lock is a
+         * Starburst's (starburst()), which moves it to each spoke in turn. */
         lineSplitActive: false,
+        lineSplitBurst: false,
         lineSplitTarget: null,
         lineSplitUnit: 0,
         lineSplitSeq: 0,

@@ -343,7 +343,8 @@
                 splits: Math.round(num(defaultmapsettings.lineSplitCount, 2, 4, 3)),
                 /* the same time between splits as the double/triple/16 split macros */
                 delay: window._lmSplitDelay(1),
-                hold: num(defaultmapsettings.lineSplitHold, 0, 5000, 1000)
+                hold: num(defaultmapsettings.lineSplitHold, 0, 5000, 1000),
+                spokes: Math.round(num(defaultmapsettings.starburstSpokes, 2, 4, 4))
             };
         },
         /* The unit a split goes to, as window.core routes it (lmActiveUnit): the active
@@ -439,6 +440,28 @@
                 return null;
             return { x: cell.x + ux * len, y: cell.y + uy * len };
         },
+        /*
+         * Starburst (hk-starburst): the aim spots of its splits, one per spoke. The first spoke
+         * points from the cell to the cursor (to the right when the cursor is on the cell), the
+         * others follow every 360 / spokes degrees. Each spot is on its ray as a line split's
+         * (getLineSplitAimPoint); a ray pressed against a wall gets a point 3000 units out (the
+         * server keeps the cell inside the map).
+         */
+        /** @param {LmCell} cell @param {number} cursorX @param {number} cursorY @param {number} spokes @returns {Array<{ x: number, y: number }>} */
+        getStarburstTargets(cell, cursorX, cursorY, spokes) {
+            var dx = cursorX - cell.x;
+            var dy = cursorY - cell.y;
+            var base = Math.hypot(dx, dy) > 2 ? Math.atan2(dy, dx) : 0;
+            var out = [];
+            for (var k = 0; k < spokes; k++) {
+                var a = base + k * 2 * Math.PI / spokes;
+                var ux = Math.cos(a), uy = Math.sin(a);
+                var p = this.getLineSplitAimPoint(cell, cell.x + ux * 1000, cell.y + uy * 1000) ||
+                    { x: cell.x + ux * 3000, y: cell.y + uy * 3000 };
+                out.push({ x: Math.round(p.x), y: Math.round(p.y) });
+            }
+            return out;
+        },
         /* Pause and Auto Play end a running line split too (lineSplit does not start under them):
          * its next split, its lock and its hold stop at the next step or aim tick, and the aim
          * goes to the new mode (#146 LM-B86: the next split went out to Pause's target, or
@@ -450,6 +473,19 @@
         },
         /* Hotkey action (hk-lineSplit). */
         lineSplit() {
+            this.startAimedSplits(false);
+        },
+        /* Hotkey action (hk-starburst): one split per spoke (starburstSpokes, 2-4), each with the aim
+         * locked on the next spoke, the split macros' time apart; the pieces leave in that many
+         * streams (4 spokes: 1, 2, 4 and 8 pieces). The same key again cancels. */
+        starburst() {
+            this.startAimedSplits(true);
+        },
+        /* Line split and Starburst: the aim lock, the split timer and their end are the same; a
+         * Starburst only moves the lock to the next spoke before each split and lets go of the aim
+         * one split delay after its last split. One runs at a time: either key cancels a running one. */
+        /** @param {boolean} burst */
+        startAimedSplits(burst) {
             if (this.lineSplitActive) {
                 this.stopLineSplit();
                 return;
@@ -466,23 +502,33 @@
             var cursorY = this.cursorY;
             if (!Number.isFinite(cursorX) || !Number.isFinite(cursorY))
                 return;
-            /* No direction (cursor on the cell): hold the cursor where it is. */
-            var target = this.getLineSplitAimPoint(cell, cursorX, cursorY) || { x: cursorX, y: cursorY };
             /** @type {LmLineSplitSettings} */
             var settings = this.getLineSplitSettings();
+            /* Line split: no direction (cursor on the cell) holds the cursor where it is. */
+            var targets = burst ? this.getStarburstTargets(cell, cursorX, cursorY, settings.spokes) :
+                [this.getLineSplitAimPoint(cell, cursorX, cursorY) || { x: cursorX, y: cursorY }];
+            var splits = burst ? targets.length : settings.splits;
+            var hold = burst ? settings.delay : settings.hold;
             var app = this;
             var seq = this.lineSplitSeq = (this.lineSplitSeq + 1) >>> 0;
+            /** @param {number} k */
+            var aimAt = function (k) {
+                var t = targets[Math.min(k, targets.length - 1)];
+                app.lineSplitTarget = { x: Math.round(t.x), y: Math.round(t.y) };
+            };
             this.lineSplitActive = true;
-            this.lineSplitTarget = { x: Math.round(target.x), y: Math.round(target.y) };
+            this.lineSplitBurst = burst;
+            aimAt(0);
             this.lineSplitUnit = unitNumber;
             this.getCursorPosition();
             this.updateLineSplitStatus();
             /* Imsolo and Agar2 have one opcode for a 2-, 3- and 4-split, which
-             * the double, triple and 16 split hotkeys use there too. */
+             * the double, triple and 16 split hotkeys use there too (a line split
+             * only: a Starburst turns the aim between its splits). */
             var core = window.core;
             /** @type {'doubleSplit' | 'tripleSplit' | 'quadSplit' | null} */
             var atomic = null;
-            if (this.serverType === 'imsolo' || this.serverType === 'agar2') {
+            if (!burst && (this.serverType === 'imsolo' || this.serverType === 'agar2')) {
                 atomic = /** @type {Record<number, 'doubleSplit' | 'tripleSplit' | 'quadSplit'>} */ ({ 2: 'doubleSplit', 3: 'tripleSplit', 4: 'quadSplit' })[settings.splits] || null;
             }
             var fired = 0, bound = lmActiveUnit(true), sent;
@@ -497,12 +543,16 @@
                     app.stopLineSplit();
                     return;
                 }
+                if (burst && fired > 0) {
+                    aimAt(fired);
+                    app.getCursorPosition();
+                }
                 /* window.core sends the split to the unit chosen above; its
                  * sendSplit() sends the (locked) cursor first. Refused (another
                  * socket, connection or life of it since the lock): the lock ends. */
                 if (core && atomic && typeof core[atomic] === 'function') {
                     sent = core[atomic](bound);
-                    fired = settings.splits;
+                    fired = splits;
                 }
                 else {
                     sent = core && typeof core.split === 'function' ? core.split(bound) : true;
@@ -512,11 +562,12 @@
                     app.stopLineSplit();
                     return;
                 }
-                if (fired < settings.splits) {
+                /* one timer at a time: a late timer sends the next split, never several at once */
+                if (fired < splits) {
                     setTimeout(step, settings.delay);
                 }
                 else {
-                    setTimeout(release, settings.hold);
+                    setTimeout(release, hold);
                 }
             };
             step();
@@ -525,6 +576,7 @@
             if (!this.lineSplitActive)
                 return;
             this.lineSplitActive = false;
+            this.lineSplitBurst = false;
             this.lineSplitTarget = null;
             /* Pending split and release timers see a new number and stop. */
             this.lineSplitSeq = (this.lineSplitSeq + 1) >>> 0;
@@ -538,7 +590,7 @@
             var text = '';
             if (this.lineSplitActive) {
                 /* no x8 / x16: how many pieces come out depends on the cells already split */
-                text = lmT('settings.hk-lineSplit');
+                text = lmT(this.lineSplitBurst ? 'settings.hk-starburst' : 'settings.hk-lineSplit');
             }
             if (text === this._lineSplitStatusText)
                 return;
