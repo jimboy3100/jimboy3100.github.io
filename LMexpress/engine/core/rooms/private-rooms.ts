@@ -435,8 +435,20 @@ function _lmRoomErr(status: number, create: boolean): string {
 }
 window._lmRoomErr = _lmRoomErr;
 /* connect to a fresh ticket URL right away (it is single use and expires in 60 s) */
-/* * the broker's reply (server JSON) or the create form's values */
-function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unknown, name?: unknown } | null | undefined) {
+/* * the broker's reply (server JSON) or the create form's values. true: this join owns the connection;
+ * false: #232 ARCH-R05 (#253 RC-01) a newer choice made in the synchronous gameModeChange of the mode
+ * write (another room, a server, a region or mode pick) owns it: this one shows, remembers and connects
+ * nothing, and its caller paints no joined room */
+var _lmRoomGoSeq = 0;
+function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unknown, name?: unknown } | null | undefined): boolean {
+    var goSeq = ++_lmRoomGoSeq;
+    /* drop load-balancer replies of an earlier pick; show the room in the list without a change event */
+    var gmSeq = window._lmGamemodeSeq = (window._lmGamemodeSeq || 0) + 1;
+    if (typeof $ === 'function' && $('#region').val() === 'Private' && $('#gamemode option[value="5003"]').length) $('#gamemode').val('5003');
+    var lm = window.legendmod;
+    var intent = lm && typeof lm._lmConnIntent === 'function' ? lm._lmConnIntent() : null;
+    lmSetGameMode(':ffa', 'private room');
+    if (goSeq !== _lmRoomGoSeq || gmSeq !== window._lmGamemodeSeq || (lm && intent && !lm._lmConnOwns(intent))) return false;
     /* another room: the idle-close minutes (known only from this device's create reply) were the old room's */
     if (code !== _lmRoomState.code) _lmRoomState.idleMin = 0;
     _lmRoomState.code = code;
@@ -446,14 +458,16 @@ function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unkno
     _lmRoomState.name = data && typeof data.name === 'string' ? data.name.slice(0, 24) : '';
     _lmRoomState.lost = false;
     try { localStorage.setItem('lmLastRoom', code); } catch (e) { }
-    /* drop load-balancer replies of an earlier pick; show the room in the list without a change event */
-    window._lmGamemodeSeq = (window._lmGamemodeSeq || 0) + 1;
-    if (typeof $ === 'function' && $('#region').val() === 'Private' && $('#gamemode option[value="5003"]').length) $('#gamemode').val('5003');
-    lmSetGameMode(':ffa', 'private room');
     if (window.core && typeof window.core.connect === 'function') window.core.connect(url);
     /* set only while this connect waits for its delayed start */
     _lmRoomState.pendingTimer = window.legendmod && window.legendmod._accountDomainSwitchTimer || null;
     _lmRoomButton();
+    return true;
+}
+/* the room window's pending connection request ends as cancelled (md._lmCancelJoin: the window stays open) */
+function _lmRoomCancelJoin(): void {
+    var m =  ((document.getElementById('lm-room-modal')) as LmRoomModal | null);
+    if (m && m._lmCancelJoin) m._lmCancelJoin();
 }
 /* POST join with { code } or { id }; done(errorText | null, status). ownsRequest (optional, the room
  * window's ownsModal): checked when the reply comes; false: the request was abandoned (its window
@@ -465,8 +479,9 @@ function _lmRoomJoin(body: LmRoomJoinBody, pass: string, done: (err: string | nu
         if (ownsRequest && !ownsRequest()) return;
         var d = res.data;
         if (res.status === 200 && d && _lmRoomUrlOk(d.url)) {
-            _lmRoomGo(d.url, _lmRoomUrlCode(d.url), pass, d);
-            done(null);
+            /* a newer choice won during the join (ARCH-R05): the window's request ends as a cancelled one */
+            if (_lmRoomGo(d.url, _lmRoomUrlCode(d.url), pass, d)) done(null);
+            else if (ownsRequest && ownsRequest()) _lmRoomCancelJoin();
         } else done(_lmRoomErr(res.status === 200 ? 500 : res.status, false), res.status);
     });
 }
@@ -904,10 +919,13 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
             connectionRequest = null;
             setBusy(false);
             if (d && created && c && url) {
-                _lmRoomGo(url, c, pass, { mode: d.mode, name: name });
-                _lmRoomState.idleMin = Math.max(0, Number(d.expiresIdleMin) | 0);
+                /* a newer choice won during the join (ARCH-R05): the created room keeps its owner key (Close
+                 * room, as an abandoned create), and the window shows no joined room */
+                var joined = _lmRoomGo(url, c, pass, { mode: d.mode, name: name });
+                if (joined) _lmRoomState.idleMin = Math.max(0, Number(d.expiresIdleMin) | 0);
                 _lmRoomKeepKey(c, d.ownerKey);
-                connected('create');
+                if (joined) connected('create');
+                else if (!connectionRequest) paint('');
             } else say(_lmRoomErr(res.status === 200 ? 500 : res.status, true), true);
         });
     });

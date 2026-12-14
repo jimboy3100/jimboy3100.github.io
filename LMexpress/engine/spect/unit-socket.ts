@@ -384,6 +384,16 @@
                 }
             } catch (e) { err = e; }
             try { if (this.player && typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerDisconnected', this, shouldReconnect ? 'reconnect' : ''); } catch (e) { err = err || e; }
+            /* #232 ARCH-R05 (#253 RC-01): the focus move, terminate and playerDisconnected above notify
+             * synchronously. A listener that reconnected this unit (connect(): a newer socket and generation,
+             * the state reset and this socket's cells dropped) or removed it (closeConnection: flushed, reset,
+             * closed for good) owns it from then on: this close retires only its own socket's colours and
+             * leaves the successor's cells, state, timers and lifecycle alone, with no retry */
+            if (this.connectionGeneration !== generation || this.socket !== null) {
+                try { this._lmDropLooks(generation) } catch (e) { err = err || e; }
+                if (err) console.error('[SPECT] Unit ' + this.number + ': error while closing (cleanup done):', err);
+                return;
+            }
             try { this.flushCellsData() } catch (e) { err = err || e; }
             try { this._lmDropLooks() } catch (e) { err = err || e; }
             try { this.resetConnectionState() } catch (e) { err = err || e; }
@@ -618,11 +628,18 @@
         /* The shared colours seen on this connection (ogario.v4.js _lmMbLooks, keyed by number and
          * socket generation) end with its socket: they were only dropped with the whole world or at
          * the size cap (which also dropped the live connections' ones), and a new spectator with the
-         * same number and generation (Full Map off / on) read the old one's colours. */
-        _lmDropLooks() {
+         * same number and generation (Full Map off / on) read the old one's colours. generation: only
+         * that socket generation's (mb-looks.js keys: number.generation| and number.generation#; an
+         * old close whose unit has a newer socket, ARCH-R05) */
+        _lmDropLooks(generation?: ConnectionGeneration) {
             if (typeof _lmMbLooks === 'undefined' || !_lmMbLooks || !_lmMbLooks.size) return;
             var p = this.number + '.';
-            _lmMbLooks.forEach(function (_v, k) { if (k.lastIndexOf(p, 0) === 0) _lmMbLooks.delete(k); });
+            if (generation === undefined) {
+                _lmMbLooks.forEach(function (_v, k) { if (k.lastIndexOf(p, 0) === 0) _lmMbLooks.delete(k); });
+                return;
+            }
+            var pl = p + generation + '|', pn = p + generation + '#';
+            _lmMbLooks.forEach(function (_v, k) { if (k.lastIndexOf(pl, 0) === 0 || k.lastIndexOf(pn, 0) === 0) _lmMbLooks.delete(k); });
         },
 
         /** @param {ConnectionGeneration} generation */

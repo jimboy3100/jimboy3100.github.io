@@ -4336,6 +4336,171 @@ pending.push((async () => {
         check('#146 B42: a connect() inside ' + hook + ' wins: the outer connect opens and resets nothing of it (' + opened + ')', nested === 1 && L.ws === EL && L._connectSeq === 1 + (hook === 'connectStarted' ? 1 : 0) && opened === EL && w.sockets[0].readyState !== 3 && L._lmConnState === 'connecting', JSON.stringify({ ws: L.ws, seq: L._connectSeq, opened, st: L._lmConnState }));
     }
 })();
+/* #232 ARCH-R05a (#253 RC-01 / A2-01): the real connect and lmSetGameMode. A connect that leaves Expanding Land
+ * writes the selected mode, whose gameModeChange runs at once; a choice made in it owns the connection: a
+ * connect() (it opens), an account-domain switch (its 500 ms logout wait opens it) or master's newer attempt
+ * (its server is connected later). The outer connect then resets, opens and arms nothing (before: it reset
+ * and opened its own server under the newer sequence, after the newer one); with no choice it opens its own once */
+(() => {
+    const A = 'wss://imsolo.pro:2102/', B = 'wss://priv-b.example:8080';
+    const run = (react) => {
+        const w = world({ loggedIn: false }), L = w.LM, stub = mkStub();
+        const master = new Proxy({ connectionGeneration: 4 }, { get: (t, k) => (typeof k === 'string' && k in t ? t[k] : stub) });
+        w.win.master = master;
+        L.connect(EL);
+        w.run(1000);
+        L['gameMode'] = ':expandingland';
+        const resets = [], real = L['_lmConnResetServer'];
+        L['_lmConnResetServer'] = function (...a) { resets.push(String(a[0])); real.apply(this, a); };
+        const before = w.sockets.length;
+        let nested = 0;
+        w.win.LMEvents = { _has: () => true, emit: (n) => {
+                if (n !== 'gameModeChange' || nested++)
+                    return;
+                if (react === 'connect')
+                    L.connect(B);
+                else if (react === 'switch') {
+                    w.win.agarioUID = 'uid';
+                    L.connect(B);
+                }
+                else if (react === 'master')
+                    master['connectionGeneration'] = 5;
+            } };
+        L.connect(A);
+        const fxNow = L._lmConnFxTimer ? 'fx' : 'nofx';
+        w.run(w.now + 1000);
+        return [react, w.sockets.slice(before).map((s) => s.url).join('+') || '-', resets.join('+') || '-', fxNow, String(L.ws)].join(' ');
+    };
+    const none = run('none'), conn = run('connect'), sw = run('switch'), ms = run('master');
+    check('#232 ARCH-R05a: a choice made in the gameModeChange of a connect that leaves Expanding Land wins (a connect, an account-domain switch\'s resume, master\'s newer attempt): the outer connect resets, opens and arms nothing; with none it opens its server once', none === 'none ' + A + ' ' + A + ' fx ' + A && conn === 'connect ' + B + ' ' + B + ' fx ' + B &&
+        sw === 'switch ' + B + ' ' + B + ' nofx ' + B && ms === 'master - - nofx null', [none, conn, sw, ms].join(' | '));
+})();
+/* #232 ARCH-R05b (#253 RC-01 / A2-03): the real private-rooms.js _lmRoomGo / _lmRoomJoin / create with the real
+ * lmSetGameMode. A newer choice made in the mode write's gameModeChange (a server, another room, a region or
+ * mode pick: master's newer attempt) owns the connection: the older room shows, remembers, connects and
+ * arms nothing, and its window paints no joined room; the created room still keeps its owner key */
+pending.push((async () => {
+    const R1 = 'wss://api.legendmod.ml/el-room/ABC234?t=tk1', R2 = 'wss://api.legendmod.ml/el-room/DEF567?t=tk2', NEWER = 'wss://priv-b.example:8080';
+    const setup = () => {
+        const p = roomPage(), ctx = p.ctx, store = ctx['localStorage'];
+        p.env.run(sourcePaths.readWorldSetters());
+        const opened = [];
+        let react = null;
+        const conn = Object.assign(new Function('window', 'return ({' + srcAst.symbol('_lmConnIntent') + ',\n' + srcAst.symbol('_lmConnOwns') + '});')(ctx), {
+            gameMode: ':expandingland', _connectSeq: 1, _accountDomainSwitchTimer: null,
+            connect(u) { this._connectSeq++; opened.push(u); }
+        });
+        ctx['legendmod'] = conn;
+        ctx['master'] = { connectionGeneration: 4 };
+        ctx['core'] = { connect: (u) => conn.connect(u) };
+        ctx['LMEvents'] = { _has: () => true, emit: (n) => { if (n === 'gameModeChange' && react) {
+                const f = react;
+                react = null;
+                f();
+            } } };
+        const go = ctx['_lmRoomGo'];
+        return { p, ctx, store, opened, go, conn, setReact: (f) => { react = f; } };
+    };
+    const direct = (kind) => {
+        const e = setup();
+        if (kind === 'server')
+            e.setReact(() => e.ctx['core'].connect(NEWER));
+        else if (kind === 'room')
+            e.setReact(() => { e.go(R2, 'DEF567', '', { mode: 'ffa' }); });
+        else if (kind === 'master')
+            e.setReact(() => { e.ctx['master'].connectionGeneration++; });
+        const owned = e.go(R1, 'ABC234', '', { mode: 'ffa' });
+        return [kind, owned, e.opened.join('+') || '-', e.p.state().code || '-', e.store.getItem('lmLastRoom') || '-'].join(' ');
+    };
+    const dn = direct('none'), ds = direct('server'), dr = direct('room'), dm = direct('master');
+    /* the join reply (no room window: ownsRequest true) calls done only for the room that owns the connection */
+    const joinRun = async (newer) => {
+        const e = setup();
+        const done = [];
+        if (newer)
+            e.setReact(() => e.ctx['core'].connect(NEWER));
+        e.ctx['_lmRoomJoin']({ code: 'ABC234' }, '', (err) => { done.push(String(err)); }, () => true);
+        const ask = e.p.asks.find((a) => a.path === 'join');
+        if (!ask)
+            return 'no join request';
+        ask.answer(200, { url: R1, mode: 'ffa' });
+        for (let i = 0; i < 5; i++)
+            await tick();
+        return [done.join() || '-', e.opened.join('+') || '-'].join(' ');
+    };
+    const jPlain = await joinRun(false), jNewer = await joinRun(true);
+    /* the room window's create: a newer server chosen during its mode write keeps the created room's owner
+     * key, ends the window's request (not busy, no Connecting) and shows no joined room */
+    const createRun = async (newer) => {
+        const e = setup();
+        e.ctx['_lmRoomOpen']();
+        if (newer)
+            e.setReact(() => e.ctx['core'].connect(NEWER));
+        e.p.click('lm-room-create');
+        const ask = e.p.asks.find((a) => a.path === 'create');
+        if (!ask)
+            return 'no create request';
+        ask.answer(200, { code: 'ABC234', url: R1, ownerKey: 'abcdefghijklmnop1234', mode: 'ffa', expiresIdleMin: 10 });
+        for (let i = 0; i < 5; i++)
+            await tick();
+        const msg = e.p.env.doc.getElementById('lm-room-msg');
+        const btn = e.p.env.doc.getElementById('lm-room-create');
+        const keys = e.store.getItem('lmRoomOwnerKeys') || '';
+        return [e.opened.join('+') || '-', e.p.state().code || '-', keys.indexOf('ABC234') >= 0 ? 'key' : 'nokey',
+            msg && msg.style.display !== 'none' && msg.textContent ? 'msg:' + msg.textContent : 'nomsg', btn && btn.disabled ? 'busy' : 'free'].join(' ');
+    };
+    const cPlain = await createRun(false), cNewer = await createRun(true);
+    check('#232 ARCH-R05b: a newer choice made in a private room join\'s mode write wins (a server, another room, master\'s newer attempt): the older room shows, remembers and connects nothing; with none it joins once', dn === 'none true ' + R1 + ' ABC234 ABC234' && ds === 'server false ' + NEWER + ' - -' &&
+        dr === 'room false ' + R2 + ' DEF567 DEF567' && dm === 'master false - - -', [dn, ds, dr, dm].join(' | '));
+    check('#232 ARCH-R05b: the join reply and the room window\'s create act only for the room that owns the connection: no done or Connecting for a superseded one, its created room keeps its owner key, the window is not left busy', jPlain === 'null ' + R1 && jNewer === '- ' + NEWER &&
+        cPlain === R1 + ' ABC234 key msg:Connecting… free' && cNewer === NEWER + ' - key nomsg free', [jPlain, jNewer, cPlain, cNewer].join(' | '));
+})());
+/* #232 ARCH-R05c (#253 RC-01 / A2-02): the real Spect onclose and _lmDropLooks (unit-socket.js). Its focus move,
+ * terminate and playerDisconnected notify synchronously; a listener that reconnects the unit (a newer socket
+ * and generation) or removes it (closeConnection) owns it from then on: the old close retires only its own
+ * socket generation's colours, leaves the successor's cells, state and timers alone and arms no retry (before:
+ * it flushed and reset the successor at its generation and armed a retry); a healthy unit's colours stay; a
+ * listener that throws is reported once (MB-R40); with no listener the close cleans up and retries once */
+(() => {
+    const rdU = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
+    const run = (react) => {
+        const timers = [], errors = [];
+        let tid = 0, unit = null;
+        const looks = new Map([['3.4|#f00|A', 1], ['3.4#A', 1], ['3.5|#0f0|B', 1], ['2.4|#00f|C', 1], ['30.4|#fff|D', 1]]);
+        const S = { _lmOffline: () => false, LM_NET_OFFLINE_RETRY_MS: 15000 };
+        const event = () => {
+            const u = unit;
+            if (react === 'replace' || react === 'throw')
+                u.connect();
+            else if (react === 'remove')
+                u.closeConnection();
+            if (react === 'throw')
+                throw new Error('listener');
+        };
+        const proto = new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', '_lmMbLooks', 'return ({' + us.symbol('onclose') + ',\n' + us.symbol('_lmDropLooks') + '});')(() => { timers.push(++tid); return tid; }, () => { }, { now: () => 1000 }, { multiboxPlayerEnabled: 0 }, { play: false }, S, () => event(), () => 0, undefined, { log() { }, warn() { }, error(m) { errors.push(String(m)); } }, looks);
+        const sockA = { id: 'A' }, sockB = { id: 'B' };
+        const u = Object.assign(Object.create(proto), {
+            number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
+            active: true, tile: null, log: [],
+            terminate() { this.log.push('terminate@' + this.connectionGeneration); },
+            flushCellsData() { this.log.push('flush@' + this.connectionGeneration); },
+            resetConnectionState() { this.log.push('reset@' + this.connectionGeneration); },
+            connect() { this.log.push('connect'); this.connectionGeneration = 5; this.socket = sockB; },
+            closeConnection() { this.log.push('remove'); this.closedByUser = true; this.connectionGeneration = 5; this.socket = null; },
+            _lmUnitSync() { }, _lmTileSync() { }, _lmFocusTo() { }, _lmLoginEnd() { }
+        });
+        unit = u;
+        u.onclose(sockA, 4);
+        return [react, u.log.join('+'), 'gen' + u.connectionGeneration + (u.socket ? ':' + u.socket.id : ':none'), timers.length + 'retry',
+            Array.from(looks.keys()).join(','), errors.length + 'err'].join(' ');
+    };
+    const none = run('none'), rep = run('replace'), rem = run('remove'), thr = run('throw');
+    check('#232 ARCH-R05c: a unit reconnected or removed inside its old socket\'s close notifications keeps its successor: the old close retires only its own generation\'s colours, flushes, resets and retries nothing; a throwing listener is reported once; with none it cleans up and retries once', none === 'none terminate@4+flush@4+reset@4 gen4:none 1retry 2.4|#00f|C,30.4|#fff|D 0err' &&
+        rep === 'replace terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
+        rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
+        thr === 'throw terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 1err', [none, rep, rem, thr].join(' | '));
+})();
 /* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
  * _lmWuBadN) marks no world applied and leaves the reconnect budget alone; an accepted one marks the first
  * world update and completes the deferred budget reset */

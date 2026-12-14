@@ -6290,6 +6290,21 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         (mbJs.match(/application\._lmTabsMark\(nav\[0\], 'data-lm-cat', (?:c|cat), document\.getElementById\('og-options'\)\)/g) || []).length === 2 &&
         !/aria-selected', String\(on\)/.test(hsJs) && !/attr\('aria-selected', String\(on\)\)/.test(mbJs);
     check('#248 review HK248-R02: both category rows (Settings, Hotkeys) through one tablist marker: the selected tab the row\'s one Tab stop (the others -1), each tab controlling the one list, the list the tabpanel named by the selected tab, stable ids, no other marker', !!markFn && markOk && idsStable && markCalls, J({ found: !!markFn, markOk, idsStable, markCalls, tabs: mkTabs.map((t) => [t.id, t.at['tabindex'], t.at['aria-selected']]), panel: mkPanel.at }));
+    /* #248 review HK248-R03: a long factory default (BACKSPACE; CTRL+Q / CTRL+M at a larger text scale) stays in the
+     * Default column: the real generated cell (hotkeys-setup.js defaultCell) holds the whole escaped name as its text
+     * and title, breakable after each +; every Default cell of setHotkeysMenu comes from it (the rows built above too);
+     * ogario.v3.css wraps it inside its column, with no nowrap, clipping, ellipsis or hiding (the probe hotkeys.js
+     * measures the text against the Assigned column in the page) */
+    const cellSrc = (/\n\s*var defaultCell = (function \(key\) \{[\s\S]*?\n\s*\});\n/.exec(hsJs) || ['', ''])[1];
+    const cellFn = cellSrc ? vm.runInContext('(' + cellSrc + ')', vm.createContext({ _lmG1e: hkCtx['_lmG1e'], String })) : null;
+    const cells = cellFn ? ['BACKSPACE', 'CTRL+Q', 'CTRL+M', '', 'A"B'].map(cellFn) : [];
+    const cellOk = J(cells) === J(['<div class="default-key" title="BACKSPACE">BACKSPACE</div>', '<div class="default-key" title="CTRL+Q">CTRL+<wbr>Q</div>',
+        '<div class="default-key" title="CTRL+M">CTRL+<wbr>M</div>', '<div class="default-key"></div>', '<div class="default-key" title="A&quot;B">A&quot;B</div>']);
+    const builtCells = /<div class="default-key" title="W">W<\/div><div class="custom-key">/.test(html) && /<div class="default-key" title="Q">Q<\/div><div class="custom-key">/.test(html) &&
+        /<div class="default-key"><\/div><div class="custom-key"><input id="hk-comm1"/.test(html) && !/default-key">'/.test(hsJs) && (hsJs.match(/defaultCell\(/g) || []).length === 3;
+    const wrapCss = /#hotkeys-cfg \.default-key\{\s*white-space:normal;\s*word-break:break-word;\s*overflow-wrap:anywhere;\s*min-width:0\s*\}/.test(cssV3) &&
+        !/\.default-key[^{}]*\{[^}]*(?:white-space:nowrap|text-overflow|overflow:hidden|display:none|visibility:hidden)/.test(cssV3);
+    check('#248 review HK248-R03: a long factory default stays in the Default column: the whole name as text and title, breakable after +, every Default cell from the one cell builder, wrapped inside its column (nothing cut or hidden)', cellOk && builtCells && wrapCss, J({ cellOk, cells, builtCells, wrapCss }));
 }
 /* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its
  * floating panel are gone; the same controls, storage key, defaults, slider ranges, save, reset, export / import
