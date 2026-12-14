@@ -3793,6 +3793,42 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     peerReady(1, 'https://jimboy3100.github.io', 'yy');
     check('#146 LM-ORG-03 sync: switched off after the exchange began, a peer\'s newer settings are not written and its frame is removed; switched on, a peer\'s are',
         frames.length === 3 && listeners === 3 && offOk && store.getItem('languagemod') === 'yy' && rev() === 99, J([frames.length, listeners, offOk, store.getItem('languagemod'), rev()]));
+
+    /* #240 review 7701312596 PACC-R08: a pulled profile list changes the accounts given to this device's profiles
+     * (spect/mb-login.js lmMbPaccForeignText: its step) before the list is stored; a refused step or an unreadable
+     * store keeps the old list (taken again at the next pull); a list rolled back gets its accounts back */
+    {
+        const B = J({ v: 1, b: { '0': { k: 'acc', id: 'g:a' } } });
+        const listA = J(Array.from({ length: 10 }, (_, i) => ({ nick: 'a' + i }))), listB = J(Array.from({ length: 12 }, (_, i) => ({ nick: 'b' + i })));
+        const calls: unknown[] = [];
+        let unreadable = false;
+        sctx['lmMbPaccForeignText'] = (b: number, a: number, h: boolean) => {
+            calls.push([b, a, h]);
+            if (unreadable) return null;
+            const cur = store.getItem('lmMbProfileAcc');
+            return cur === null ? {} : { key: 'lmMbProfileAcc', prev: cur, next: null };
+        };
+        const reset = () => { store.setItem('ogarioPlayerProfiles', listA); store.setItem('lmMbProfileAcc', B); };
+        reset();
+        sio.applyPulledSync({ ogarioPlayerProfiles: listB }, 100, from);
+        const okPulled = store.getItem('ogarioPlayerProfiles') === listB && store.getItem('lmMbProfileAcc') === null && J(calls) === J([[10, 12, true]]) && rev() === 100;
+        reset();
+        refuseRemove.add('lmMbProfileAcc');
+        sio.applyPulledSync({ ogarioPlayerProfiles: listB }, 101, from);
+        refuseRemove.clear();
+        const okRefused = store.getItem('ogarioPlayerProfiles') === listA && store.getItem('lmMbProfileAcc') === B && rev() === 100;
+        unreadable = true;
+        sio.applyPulledSync({ ogarioPlayerProfiles: listB }, 102, from);
+        unreadable = false;
+        const okUnreadable = store.getItem('ogarioPlayerProfiles') === listA && store.getItem('lmMbProfileAcc') === B && rev() === 100;
+        refuse.add('ogarioSettings');
+        sio.applyPulledSync({ ogarioSettings: J({ settingsAutoSync: true, profileNumber: 12 }), ogarioPlayerProfiles: listB }, 103, from);
+        refuse.clear();
+        const okRolledBack = store.getItem('ogarioPlayerProfiles') === listA && store.getItem('lmMbProfileAcc') === B && rev() === 100;
+        delete sctx['lmMbPaccForeignText'];
+        check('#240 review 7701312596 PACC-R08: a pulled profile list removes the accounts given to the old list\'s profiles before it is stored; a refused removal or an unreadable store keeps the old list and its accounts (no revision taken); a paired pull rolled back gives them back',
+            okPulled && okRefused && okUnreadable && okRolledBack, J({ okPulled, okRefused, okUnreadable, okRolledBack, calls, rev: rev() }));
+    }
 }
 
 /* #146 LM-ORG-09: the real importSettings (app-menu.js) with a gameplay change still waiting for its
@@ -3960,6 +3996,44 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#146 INT-RUNTIME-05: main-stage failure restores its own write without overwriting peer-owned first-stage data',
         st.getItem('ogarioCommands') === oldCommands && st.getItem('previousnickname') === 'peer during main stage' &&
         errors.includes('game1.import.notRestored'), J([st.getItem('ogarioCommands'), st.getItem('previousnickname'), errors]));
+
+    /* #240 review 7701312596 PACC-R08: an imported profile list removes the accounts given to this device's
+     * profiles (spect/mb-login.js lmMbPaccForeignText) in the import's own transaction, before the list is
+     * stored: a refused removal or an unreadable store rolls the whole import back (old list, old accounts),
+     * and a later failed step gives the accounts back with the old list */
+    const B = J({ v: 1, b: { '0': { k: 'acc', id: 'g:a' }, '11': { k: 'guest' } } });
+    const oldList = J([{ nick: 'old' }]), newList = [{ nick: 'new' }];
+    let refuseKey = '', unreadable = false;
+    scope['localStorage'] = { getItem: st.getItem, setItem: st.setItem,
+        removeItem(k: string) { if (k === refuseKey) throw new Error('controlled refusal'); st.removeItem(k); } };
+    scope['$'] = () => ({ blur() { }, val: () => J({ ogarioPlayerProfiles: newList }), prop: () => true });
+    scope['lmMbPaccForeignText'] = (b: number, a: number, h: boolean) => {
+        if (unreadable) return null;
+        const cur = st.getItem('lmMbProfileAcc');
+        return cur === null || h || b !== 0 || a !== 0 ? {} : { key: 'lmMbProfileAcc', prev: cur, next: null };
+    };
+    const imp2 = vm.runInContext('({' + mainAst.symbol('importSettings') + '})', scope) as { importSettings(): void };
+    Object.assign(imp2, { _lmImportLive: () => [], _lmImportDone() { }, _lmRenderBackendNotice() { } });
+    const run = () => {
+        st.setItem('ogarioPlayerProfiles', oldList); st.setItem('ogarioPlayerProfilesExtra', J([{ nick: 'hidden' }])); st.setItem('lmMbProfileAcc', B);
+        errors.length = 0;
+        imp2.importSettings();
+        return { list: st.getItem('ogarioPlayerProfiles'), acc: st.getItem('lmMbProfileAcc'), extra: st.getItem('ogarioPlayerProfilesExtra'), err: errors.slice() };
+    };
+    const okImp = run();
+    refuseKey = 'lmMbProfileAcc';
+    const refusedImp = run();
+    refuseKey = '';
+    unreadable = true;
+    const unreadImp = run();
+    unreadable = false;
+    refuseKey = 'ogarioPlayerProfilesExtra';
+    const laterImp = run();
+    refuseKey = '';
+    check('#240 review 7701312596 PACC-R08: an import removes the old list\'s profile accounts in its own transaction before the list is stored; a refused removal, an unreadable store or a later failed step rolls the import back with the old list and its accounts',
+        okImp.list === J(newList) && okImp.acc === null && okImp.extra === null && okImp.err.length === 0 &&
+        [refusedImp, unreadImp, laterImp].every((r) => r.list === oldList && r.acc === B && r.extra === J([{ nick: 'hidden' }]) && r.err.includes('game1.import.fullRolledBack')),
+        J({ okImp, refusedImp, unreadImp, laterImp }));
 }
 
 /* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */

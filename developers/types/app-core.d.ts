@@ -171,8 +171,9 @@ interface LmMbRosterHeld {
 type LmMbRosterKind = 'select' | 'remove' | 'off' | 'add' | 'eco';
 /* #236 item 2: a purchase the roster asked to confirm: the account (slot, unit, slot epoch, connection
  * generation, its economy object) and the offer shown (lmUnitEcoOffer) when it was asked */
-/* acc / label: the saved account (its id) the confirmation names, and its name as shown (#236 review ECO-R05) */
-interface LmMbEcoConfirm { slot: number; unit: LmMbUnit; epoch: number; gen: number; eco: LmUnitEconomy; offer: LmUnitEcoOffer; at: number; acc: string; label: string }
+/* acc: the saved account (its id) the confirmation names (#236 review ECO-R05); its shown name is read again at
+ * each render (ECO-R08: Streamer Mode), never kept here */
+interface LmMbEcoConfirm { slot: number; unit: LmMbUnit; epoch: number; gen: number; eco: LmUnitEconomy; offer: LmUnitEcoOffer; at: number; acc: string }
 interface LmMbRosterTap {
     id: number; x: number; y: number;
     kind: LmMbRosterKind;
@@ -556,7 +557,8 @@ interface Window {
     autobrewTimer: number | null;
     /* #236 item 5 (economy/potions.js _lmPotionAuto): its check after a potion packet, and the brew end each slot's free skip token was tried on */
     _lmPotionAutoTimer?: number;
-    _lmPotionSkipTried?: Record<string, number>;
+    /* #236 review ECO-R10: for the confirmed P1 account they were tried by (who: 'a:' agarioUID / 'e:' expandingLandUID) */
+    _lmPotionSkipTried?: { who: string; tried: Record<string, number> };
     /* challenges/core/live-game.js (#140): the live daily trophy collector, set only while a published
      * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */
     _lmLive?: LmLiveHooks | undefined;

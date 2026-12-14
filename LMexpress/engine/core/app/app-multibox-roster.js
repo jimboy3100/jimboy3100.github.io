@@ -177,9 +177,18 @@
             if (!ready)
                 h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNotReady') + '</div>';
             h += '<div>' + L('game1.hud.ecoCoins', [money(snap.coins, 'coin')]) + ' · ' + L('game1.hud.ecoDna', [money(snap.dna, 'dna')]) + '</div>';
-            /* free coins: claimed on their own when available (item 1) */
+            /* free coins: claimed on their own when available (item 1). #236 review ECO-R09: "available" only when the
+             * economy owner's one rule (lmUnitEcoBlock) lets this account ask now on a confirmed login; else what
+             * holds it: waiting for its answer, no answer, another reward request out, held (an outcome not
+             * confirmed or refused: until holdUntil), its next time, not known, or the login not confirmed */
             var hb = snap.events['hourlyBonus'];
-            h += '<div>' + L('game1.hud.ecoFree', [outNow('hourly') || (typeof hb !== 'number' ? L('game1.hud.ecoUnknown') : hb <= now ? L('game1.hud.ecoAvailable') : L('game1.hud.ecoNextIn', [mins(hb)]))]) + last('hourly') + '</div>';
+            var hbBlk = typeof lm.lmUnitEcoBlock === 'function' ? lm.lmUnitEcoBlock(snap, 'hourly', now) : (snap.pending['hourly'] ? 'pending' : '');
+            var hbHold = hbBlk === 'hold' ? snap.holdUntil['hourly'] || 0 : 0;
+            var hbNow = hbBlk === 'pending' ? L('game1.hud.ecoPending') : hbBlk === 'unanswered' ? L('game1.hud.ecoUnanswered') :
+                typeof hb !== 'number' ? L('game1.hud.ecoUnknown') : hb > now && hb >= hbHold ? L('game1.hud.ecoNextIn', [mins(hb)]) :
+                    hbBlk === 'busy' ? L('game1.hud.ecoFreeBusy') : hbHold ? L('game1.hud.ecoFreeHeld', [mins(hbHold)]) :
+                        !ready ? L('game1.hud.ecoFreeNotReady') : L('game1.hud.ecoAvailable');
+            h += '<div>' + L('game1.hud.ecoFree', [hbNow]) + last('hourly') + '</div>';
             /* potions */
             var pots = [];
             if (snap.potions) {
@@ -223,12 +232,14 @@
             }
             if (!owned)
                 h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNoBoosts') + '</div>';
-            var c = this._lmMbEcoConfirm;
+            var c = this._lmMbEcoConfirm, accNow = c ? this._lmMbEcoAccOf(unit) : null;
             if (c && (c.slot !== slot || c.unit !== unit || c.eco !== snap || c.gen !== unit.connectionGeneration || c.epoch !== (+unit.slotEpoch || 0) || now - c.at > 60000 ||
-                c.acc !== this._lmMbEcoAccOf(unit).id))
+                !accNow || !accNow.label || c.acc !== accNow.id))
                 c = this._lmMbEcoConfirm = null;
-            if (c) {
-                h += '<div class="lm-mb-eco-confirm">' + L('game1.hud.ecoConfirmBuyAcc', [slot, product(c.offer.productId), money(c.offer.price, c.offer.currency), money(c.offer.balance, c.offer.currency), c.label]) + '<br>' +
+            /* #236 review ECO-R08: the account is named as lmMbPaccName names it now (Streamer Mode: the provider only),
+             * at every render; the confirmation keeps the account's id, never its shown name */
+            if (c && accNow) {
+                h += '<div class="lm-mb-eco-confirm">' + L('game1.hud.ecoConfirmBuyAcc', [slot, product(c.offer.productId), money(c.offer.price, c.offer.currency), money(c.offer.balance, c.offer.currency), accNow.label]) + '<br>' +
                     opBtn('buy', 'confirm', c.offer.productId, L('game1.hud.ecoConfirm')) + btn('cancel', '', L('game1.hud.ecoCancel'), true) + '</div>';
             }
             else if (!this._lmMbEcoBuy) {
@@ -302,7 +313,7 @@
                     return;
                 }
                 if (act === 'buy') {
-                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: +u.slotEpoch || 0, gen: u.connectionGeneration, eco: eco, offer: offer, at: now, acc: who.id, label: who.label };
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: +u.slotEpoch || 0, gen: u.connectionGeneration, eco: eco, offer: offer, at: now, acc: who.id };
                     return;
                 }
                 var c = this._lmMbEcoConfirm;
@@ -314,7 +325,7 @@
                 }
                 if (c.offer.purchaseId !== offer.purchaseId || c.offer.price !== offer.price || c.offer.currency !== offer.currency) {
                     /* a changed price is confirmed again, never bought at the new one */
-                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: c.epoch, gen: c.gen, eco: eco, offer: offer, at: now, acc: who.id, label: who.label };
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: c.epoch, gen: c.gen, eco: eco, offer: offer, at: now, acc: who.id };
                     note('game1.hud.ecoPriceChanged');
                     return;
                 }

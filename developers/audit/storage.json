@@ -826,7 +826,7 @@
       "owner": "LMexpress/engine/spect/mb-login.ts",
       "domain": "session",
       "export": "no",
-      "note": "#240 PACC-R08 (sessionStorage): this tab detached from stored profile-account bindings it could not remove; no data, only the mark"
+      "note": "#240 PACC-R08 (sessionStorage): this tab detached from stored profile-account bindings it could not remove; holds the text of that stored record (profile places and saved-account ids, never a token), so another tab's change ends the detachment (PACC-R11)"
     },
     {
       "key": "lmMbProfileSlots",

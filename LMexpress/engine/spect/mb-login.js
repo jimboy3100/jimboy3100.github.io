@@ -1018,39 +1018,76 @@ var _lmMbPacc = null;
 var _lmMbPaccRO = false;
 /* #240 review PACC-R08: true when a replaced profile list dropped bindings this page could not remove from
  * storage (the read, or the write and the removal, refused). The stored bindings then name the old list's
- * profiles: they are not read again (no fresh read reattaches them), and this tab's sessionStorage keeps a
- * mark (LM_MB_PACC_STALE) so a reload counts them as none too (all Automatic) until a write of this page
- * replaces them. Nothing unreadable or newer is erased: the first write is the user's own next choice. */
+ * profiles: while storage still holds that same record (_lmMbPaccDetachedText) no fresh read reattaches it,
+ * and this tab's sessionStorage keeps a mark (LM_MB_PACC_STALE: that record's text) so a reload counts it as
+ * none too (all Automatic) until a write replaces it. Nothing unreadable or newer is erased: the first write
+ * is the user's own next choice. The replacements of a whole list (an import, a cloud pull) drop the stored
+ * bindings in their own storage transaction before the list is stored (lmMbPaccForeignText), so a new tab or
+ * a browser restart never finds the old bindings with the new list; this mark is the rest: this device's own
+ * rewrite (skin collections) the storage half refused. */
 var _lmMbPaccDetached = false;
+/** @type {string | null} the stored text this tab detached from (null: none known) */
+var _lmMbPaccDetachedText = null;
 /* the last read of the stored bindings was refused (not a newer version) */
 var _lmMbPaccNoRead = false;
 var LM_MB_PACC_STALE = 'lmMbProfileAccStale';
-/** @param {boolean} on @returns {boolean} the mark was written or removed */
-function lmMbPaccStale(on) {
+/** @param {string | null | true} text the stale record's text (true: not readable, whatever is stored; null:
+ * the mark goes) @returns {boolean} the mark was written or removed */
+function lmMbPaccStale(text) {
     try {
-        if (on)
-            sessionStorage.setItem(LM_MB_PACC_STALE, '1');
-        else
+        if (text === null)
             sessionStorage.removeItem(LM_MB_PACC_STALE);
+        else
+            sessionStorage.setItem(LM_MB_PACC_STALE, text === true ? '1' : 's:' + text);
         return true;
     }
     catch (e) {
         return false;
     }
 }
-/** @returns {boolean} this tab marked the stored bindings as naming a replaced profile list */
-function lmMbPaccStaleNow() {
+/** @returns {boolean} the tab's mark was written (PACC-R08: the stored bindings name a replaced list and could
+ * not be removed; this tab detaches from that record, a reload in this tab too) */
+function lmMbPaccDetach() {
+    var t = null;
     try {
-        return sessionStorage.getItem(LM_MB_PACC_STALE) === '1';
+        t = localStorage.getItem(LM_MB_PACC_KEY);
+    }
+    catch (e) {
+        t = null;
+    }
+    _lmMbPaccDetached = true;
+    _lmMbPaccDetachedText = t;
+    return lmMbPaccStale(t === null ? true : t);
+}
+/** @param {string} text the stored bindings now @returns {boolean} this tab marked exactly this record as naming
+ * a replaced profile list (a mark of an earlier page, '1', names whatever is stored) */
+function lmMbPaccStaleNow(text) {
+    var m = null;
+    try {
+        m = sessionStorage.getItem(LM_MB_PACC_STALE);
     }
     catch (e) {
         return false;
     }
+    return m === '1' || m === 's:' + text;
+}
+/** @param {string | null} text @returns {Record<string, unknown> | null} the stored record (null: none or not JSON) */
+function lmMbPaccParse(text) {
+    var raw = null;
+    if (text !== null) {
+        try {
+            raw = JSON.parse(text);
+        }
+        catch (e) {
+            raw = null;
+        }
+    }
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
 }
 /** @param {boolean} [fresh] read localStorage again (a choice, a remap, another tab: read-modify-write)
  * @returns {Record<string, LmMbProfAcc>} the bindings (checked entry by entry) */
 function lmMbPaccAll(fresh) {
-    if (_lmMbPacc && (!fresh || _lmMbPaccDetached))
+    if (_lmMbPacc && !fresh)
         return _lmMbPacc;
     var text = null;
     try {
@@ -1066,26 +1103,32 @@ function lmMbPaccAll(fresh) {
         return _lmMbPacc;
     }
     _lmMbPaccNoRead = false;
-    var out = {};
-    /* PACC-R08: this tab could not remove the bindings of a replaced list: none (Automatic) */
-    if (text !== null && lmMbPaccStaleNow()) {
+    var o = lmMbPaccParse(text);
+    /* #240 review PACC-R11: the version is checked in every state; a newer record is never written over */
+    var newer = !!o && o['v'] !== 1;
+    /* PACC-R08: the stored record is still the one this tab could not remove (a replaced list's): none of it
+     * is used (Automatic); what this page holds since (_lmMbPacc) stays */
+    if (text !== null && (_lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text))) {
+        if (!_lmMbPaccDetached || !_lmMbPacc)
+            _lmMbPacc = {};
+        /* a record not readable at the detachment (or an earlier page's mark) is the first one read since */
+        if (_lmMbPaccDetachedText !== text)
+            lmMbPaccStale(text);
         _lmMbPaccDetached = true;
-        _lmMbPaccRO = false;
-        _lmMbPacc = out;
-        return out;
+        _lmMbPaccDetachedText = text;
+        _lmMbPaccRO = newer;
+        return _lmMbPacc;
     }
-    var raw = null;
-    if (text !== null) {
-        try {
-            raw = JSON.parse(text);
-        }
-        catch (e) {
-            raw = null;
-        }
+    /* PACC-R11: another tab replaced (or removed) that record: its bindings are this device's now, read as
+     * they are (no write of this tab goes over them); the mark goes */
+    if (_lmMbPaccDetached) {
+        lmMbPaccStale(null);
+        _lmMbPaccDetached = false;
+        _lmMbPaccDetachedText = null;
     }
-    var o = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : null;
-    _lmMbPaccRO = !!o && o['v'] !== 1;
-    var b = o && !_lmMbPaccRO ? o['b'] : null;
+    var out = {};
+    _lmMbPaccRO = newer;
+    var b = o && !newer ? o['b'] : null;
     if (b && typeof b === 'object' && !Array.isArray(b)) {
         var rec = b;
         Object.keys(rec).forEach(function (k) {
@@ -1126,7 +1169,8 @@ function lmMbPaccStore() {
     /* the stored bindings are this page's again (PACC-R08) */
     if (_lmMbPaccDetached) {
         _lmMbPaccDetached = false;
-        lmMbPaccStale(false);
+        _lmMbPaccDetachedText = null;
+        lmMbPaccStale(null);
     }
     return true;
 }
@@ -1210,8 +1254,7 @@ function lmMbPaccRemap(before, after, foreign, hiddenSame) {
     });
     /* unreadable now: what it holds cannot be matched to the new list (fail closed) */
     if (ro && (gone || _lmMbPaccNoRead)) {
-        _lmMbPaccDetached = true;
-        lmMbPaccStale(true);
+        lmMbPaccDetach();
         lmMbAccToast('warning', lmT('game2.pacc.remapFailed'));
     }
     else if (gone) {
@@ -1226,10 +1269,8 @@ function lmMbPaccRemap(before, after, foreign, hiddenSame) {
             }
             if (reset)
                 Object.keys(all).forEach(function (k) { delete all[k]; });
-            else {
-                _lmMbPaccDetached = true;
-                lmMbPaccStale(true);
-            }
+            else
+                lmMbPaccDetach();
             lmMbAccToast('warning', lmT(reset ? 'game2.pacc.remapReset' : 'game2.pacc.remapFailed'));
         }
     }
@@ -1238,6 +1279,46 @@ function lmMbPaccRemap(before, after, foreign, hiddenSame) {
     return gone;
 }
 window.lmMbPaccRemap = lmMbPaccRemap;
+/** @param {number} beforeLen the visible profiles now @param {number} afterLen the visible profiles of the list to
+ * be stored @param {boolean} hiddenSame the hidden profiles (ogarioPlayerProfilesExtra) stay as they are
+ * @returns {LmMbPaccListStep | null} null: the stored bindings cannot be read, the list must not be stored */
+/* #240 review PACC-R08: a whole profile list from outside this device (an import, a cloud pull) is about to be
+ * stored. The stored bindings name this device's list, so they change first, in the writer's own storage
+ * transaction (app-menu.js importSettings, settings-io.js applyPulledSync): key, the text there now (prev, for
+ * the writer's rollback) and the text to store (next; null: removed), as lmMbPaccRemap keeps them for a foreign
+ * list (no visible place; a hidden place only while the hidden profiles and the count stay). A refused write
+ * or removal fails the writer's step, so the list is not stored either: a new tab or a browser restart never
+ * finds the old bindings with the new list. Nothing stored, or a newer version (read as none here, never
+ * written over: PACC-R11): {} (no step). A record this tab detached from (PACC-R08) names an older list: removed. */
+function lmMbPaccForeignText(beforeLen, afterLen, hiddenSame) {
+    var text;
+    try {
+        text = localStorage.getItem(LM_MB_PACC_KEY);
+    }
+    catch (e) {
+        return null;
+    }
+    if (text === null)
+        return {};
+    var o = lmMbPaccParse(text);
+    if (o && o['v'] !== 1)
+        return {};
+    var stale = _lmMbPaccDetached ? _lmMbPaccDetachedText === null || text === _lmMbPaccDetachedText : lmMbPaccStaleNow(text);
+    var b = o && !stale ? o['b'] : null, out = {}, n = 0;
+    if (b && typeof b === 'object' && !Array.isArray(b) && hiddenSame && beforeLen === afterLen) {
+        var rec = b;
+        Object.keys(rec).forEach(function (k) {
+            var v = lmMbPaccClean(rec[k]);
+            if (v && /^\d{1,3}$/.test(k) && +k >= beforeLen && +k < LM_MB_PACC_MAX) {
+                out[String(+k)] = v;
+                n++;
+            }
+        });
+    }
+    var next = n ? JSON.stringify({ v: 1, b: out }) : null;
+    return next === text ? {} : { key: LM_MB_PACC_KEY, prev: text, next: next };
+}
+window.lmMbPaccForeignText = lmMbPaccForeignText;
 /** @param {Spect} unit @returns {number} the profile place unit plays (-1: none, or P1 / not a Multibox player) */
 function lmMbPaccIdxOf(unit) {
     if (!unit || unit.player !== true || !unit.slotId || unit.slotId < 2 || typeof lmMbProfileIdx !== 'function')

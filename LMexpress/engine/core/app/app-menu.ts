@@ -201,6 +201,20 @@
                             _impBadHotkeys = true;
                             throw new Error('Invalid imported hotkey map');
                         }
+                        /* #240 review PACC-R08: the accounts given to this device's profiles (spect/mb-login.js) go
+                         * before the imported list is stored, in this transaction: a refused step rolls the whole
+                         * import back, so no tab or later start finds them with the new list, and a rollback gives
+                         * the old list its accounts back. The import replaces the hidden profiles too (below), so
+                         * none is kept (hiddenSame false: the counts do not matter). */
+                        if (value === 'ogarioPlayerProfiles' && typeof window.lmMbPaccForeignText === 'function') {
+                            var _impPacc = window.lmMbPaccForeignText(0, 0, false);
+                            if (!_impPacc) throw new Error('Profile accounts unreadable');
+                            if (_impPacc.key !== undefined) {
+                                _impStep = _impPacc.key;
+                                if (_impPacc.next === null) _impRemove(_impPacc.key); else _impSet(_impPacc.key, _impPacc.next);
+                                _impStep = value;
+                            }
+                        }
                         _impSet(value, JSON.stringify(importValue[value]));
                         /* the import holds the hidden profiles too: keeping the old ones duplicated them */
                         if (value === 'ogarioPlayerProfiles') _impRemove('ogarioPlayerProfilesExtra');

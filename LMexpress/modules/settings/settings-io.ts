@@ -1239,6 +1239,38 @@
         return out;
     }
 
+    /** @param {string | null} text a stored profile list @returns {number} its profiles (0: none or not a list) */
+    function syncProfileCount(text: string | null): number {
+        if (text === null) return 0;
+        try { var a: unknown = JSON.parse(text); return Array.isArray(a) ? a.length : 0; } catch (e) { return 0; }
+    }
+    /** @param {string | null} oldText @param {string} nextText @returns {LmMbPaccListStep | false} the step done
+     * (for paccUndoPulledList); false: refused, the pulled list must not be stored (taken again at the next pull) */
+    /* #240 review PACC-R08: the accounts given to this device's profiles (spect/mb-login.js lmMbPaccForeignText)
+     * change before a pulled list is stored, so no tab or later start finds them with the new list. The hidden
+     * profiles are not part of a pull: theirs stay while the count stays. */
+    function paccBeforePulledList(oldText: string | null, nextText: string): LmMbPaccListStep | false {
+        var f = window.lmMbPaccForeignText;
+        if (typeof f !== 'function') return {};
+        var step = f(syncProfileCount(oldText), syncProfileCount(nextText), true);
+        if (!step) return false;
+        if (step.key === undefined) return step;
+        try {
+            if (step.next === null) localStorage.removeItem(step.key); else localStorage.setItem(step.key, step.next);
+        } catch (e) { return false; }
+        return step;
+    }
+    /** @param {LmMbPaccListStep | false} step @param {string} nextText */
+    /* the pulled list was not stored after all: its profiles' accounts back, unless the list is stored anyway (a
+     * failed rollback) or the accounts changed meanwhile */
+    function paccUndoPulledList(step: LmMbPaccListStep | false, nextText: string) {
+        if (!step || step.key === undefined) return;
+        try {
+            if (localStorage.getItem('ogarioPlayerProfiles') === nextText || localStorage.getItem(step.key) !== step.next) return;
+            localStorage.setItem(step.key, step.prev);
+        } catch (e) { console.warn('[Settings] Profile account rollback incomplete.'); }
+    }
+
     /** false (#210 SET-R14): a key or the revision was refused by the storage, the copy is taken again at the next
      * pull; a copy that is no valid snapshot is not taken (true: nothing to store again)
      * @param {Record<string, string>} payload @param {number} remoteAt @param {string} srcOrigin */
@@ -1277,10 +1309,13 @@
                 var oldProfiles: string | null = null;
                 var oldSettings: string | null = null;
                 var wroteProfiles = false;
+                var pairPacc: LmMbPaccListStep | false = {};
                 try {
                     oldProfiles = localStorage.getItem('ogarioPlayerProfiles');
                     oldSettings = localStorage.getItem('ogarioSettings');
                     if (oldProfiles !== clean['ogarioPlayerProfiles']) {
+                        pairPacc = paccBeforePulledList(oldProfiles, clean['ogarioPlayerProfiles']);
+                        if (pairPacc === false) throw new Error('Profile accounts refused');
                         localStorage.setItem('ogarioPlayerProfiles', clean['ogarioPlayerProfiles']);
                         wroteProfiles = true;
                     }
@@ -1302,6 +1337,7 @@
                             }
                         } catch (eRollback) { console.warn('[Settings] Profile sync rollback incomplete; retry required.'); }
                     }
+                    paccUndoPulledList(pairPacc, clean['ogarioPlayerProfiles']);
                 }
             }
             var hotkeysWriteFailed = false;
@@ -1345,8 +1381,10 @@
                 try { prev = localStorage.getItem(k); } catch (e) { }
                 var accepted = prev === clean[k];
                 if (!accepted) {
+                    var kPacc: LmMbPaccListStep | false = k === 'ogarioPlayerProfiles' ? paccBeforePulledList(prev, clean[k]) : {};
+                    if (kPacc === false) { writeFailed = true; continue; }
                     try { localStorage.setItem(k, clean[k]); changed = true; changedKeys[k] = true; accepted = true; }
-                    catch (eSet) { writeFailed = true; if (k === 'ogarioHotkeys') hotkeysWriteFailed = true; }
+                    catch (eSet) { writeFailed = true; if (k === 'ogarioHotkeys') hotkeysWriteFailed = true; paccUndoPulledList(kPacc, clean[k]); }
                 }
             }
             /* Settle only a preview whose domain actually committed, before the live loads.

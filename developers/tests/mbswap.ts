@@ -4140,6 +4140,81 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         h2 === 'P7:110 hourlyBonus' && !!rOther && rOther.ok === false && h3 === 'P7:110 hourlyBonus' && !!rMore && rMore.ok === true && rMore.code === 1 && heldAfterOk && noRepeatOk === '' &&
         h4 === 'P7:110 hourlyBonus' && !!rUnknown && rUnknown.ok === false,
         JSON.stringify({ rDqCoin, dqHeld, h1, rSame, noRepeat, h2, rOther, h3, rMore, heldAfterOk, noRepeatOk, h4, rUnknown }));
+
+    /* #236 review 7701342500 ECO-R08 (P7 continued): the real lmMbPaccName (mb-login.js) with the Streamer Mode owner
+     * (LM.ui.streamer): an open purchase confirmation names the account as it is named now, at every render (Streamer
+     * Mode on: the provider only, off: the name again); the confirmation keeps the account id, never its name; another
+     * account or Cancel ends it */
+    {
+        const mlSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+        const nameSrc = (/function lmMbPaccName\([\s\S]*?\n\}\n/.exec(mlSrc) || [''])[0];
+        let streamOn = false;
+        ectx['LM'] = { ui: { streamer: { isActive: () => streamOn } } };
+        const realName = vm.runInContext('(' + nameSrc.replace(/^function lmMbPaccName/, 'function') + ')', ectx) as (a: { name?: string } | null, p: string) => string;
+        const wasName = ectx['lmMbPaccName'], wasList = ectx['lmMbAccList'];
+        ectx['lmMbAccList'] = () => units.filter((u) => !!accKnown[u.slotId]).map((u) => ({ id: 'acc-' + accKnown[u.slotId], name: accKnown[u.slotId], provider: 'google', unit: u }));
+        ectx['lmMbPaccName'] = realName;
+        if (uix._lmMbEcoSlot === 7) uix._lmMbEcoToggle(7);
+        uix._lmMbEcoToggle(7);
+        e7().coins = 900;
+        uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+        const conf = () => (ui as unknown as { _lmMbEcoConfirm: Record<string, unknown> | null })._lmMbEcoConfirm;
+        const named = String(uix._lmMbEcoHtml());
+        streamOn = true;
+        const masked = String(uix._lmMbEcoHtml());
+        streamOn = false;
+        const unmasked = String(uix._lmMbEcoHtml());
+        const c8 = conf();
+        const noNameKept = !!c8 && !('label' in c8) && c8['acc'] === 'acc-Dora';
+        accKnown[7] = 'Eve';
+        const changedHtml = String(uix._lmMbEcoHtml());
+        const changedGone = conf() === null;
+        accKnown[7] = 'Dora';
+        uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+        streamOn = true;
+        uix._lmMbEcoAct('cancel', '', 7);
+        const cancelHtml = String(uix._lmMbEcoHtml());
+        streamOn = false;
+        const sent8 = p7Only();
+        ectx['lmMbPaccName'] = wasName; ectx['lmMbAccList'] = wasList;
+        const has = (h: string, s: string) => h.indexOf(s) >= 0;
+        check('#236 review 7701342500 ECO-R08: an open purchase confirmation names the account as the Streamer Mode owner names it at each render (on: the provider only, the name nowhere in the panel; off again: the name); it keeps the account id, not the name; another account or Cancel ends it; nothing is sent',
+            has(named, '|Dora]') && has(masked, 'ecoConfirmBuyAcc[') && has(masked, 'game2.mbAcc.unnamed[Google]') && !has(masked, 'Dora') &&
+            has(unmasked, '|Dora]') && noNameKept && !has(changedHtml, 'ecoConfirmBuyAcc') && !has(changedHtml, 'Dora') && changedGone && !has(cancelHtml, 'ecoConfirmBuyAcc') && sent8 === '',
+            JSON.stringify({ named: has(named, '|Dora]'), masked, unmasked: has(unmasked, '|Dora]'), noNameKept, changedGone, cancelHtml: has(cancelHtml, 'ecoConfirmBuyAcc'), sent8 }));
+    }
+
+    /* #236 review 7701342500 ECO-R09 (P7 continued): the free coins line says "available" only when the economy
+     * owner's rule lets this account ask now on a confirmed login: held (an unconfirmed outcome: past due but on
+     * hold), busy (another reward request out), pending, unanswered, cooldown, unknown and a login not confirmed
+     * each say so */
+    {
+        const free = () => { const m = /game1\.hud\.ecoFree\[([^\]]*\]?)\]/.exec(String(uix._lmMbEcoHtml())); return m ? m[1]! : ''; };
+        const e = e7();
+        const clear = () => { e.pending = {}; e.unanswered = {}; e.holdUntil = {}; p7.ready = true; e.events['hourlyBonus'] = now - 1000; };
+        const out = { op: 'dailyQuest', at: now, slot: 0, productId: '', purchaseId: '', price: 0, currency: '' };
+        clear(); e.holdUntil['hourly'] = now + 600000;
+        e.results['hourly'] = { ok: false, code: 0, at: now } as unknown as R6;
+        const held = free();
+        clear(); e.pending['dailyQuest'] = out;
+        const busy = free();
+        clear(); e.pending['hourly'] = Object.assign({}, out, { op: 'hourly' });
+        const pending = free();
+        clear(); e.unanswered['hourly'] = Object.assign({}, out, { op: 'hourly' });
+        const unanswered = free();
+        clear(); e.events['hourlyBonus'] = now + 20 * 60000;
+        const cooldown = free();
+        clear(); delete e.events['hourlyBonus'];
+        const unknown = free();
+        clear(); p7.ready = false;
+        const notReady = free();
+        clear();
+        const available = free();
+        check('#236 review 7701342500 ECO-R09: the free coins say available only when the account may ask now on a confirmed login; held, busy, pending, unanswered, cooldown, unknown and not-confirmed each say so',
+            held === 'game1.hud.ecoFreeHeld[10m]' && busy === 'game1.hud.ecoFreeBusy' && pending === 'game1.hud.ecoPending' && unanswered === 'game1.hud.ecoUnanswered' &&
+            cooldown === 'game1.hud.ecoNextIn[20m]' && unknown === 'game1.hud.ecoUnknown' && notReady === 'game1.hud.ecoFreeNotReady' && available === 'game1.hud.ecoAvailable',
+            JSON.stringify({ held, busy, pending, unanswered, cooldown, unknown, notReady, available }));
+    }
 }
 
 // video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
@@ -8045,6 +8120,84 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('#240 review PACC-R08: write and removal refused, or the read refused, during a replacement: the old bindings are dropped in memory, a fresh read and a reload in this tab reattach none, the unreadable record is not written over; the user\'s next choice replaces it; a newer version is untouched',
             memNone && freshNone && stillOnDisk && reloadNone && chose && afterChoice && reloadKept && cachedBefore && memNone2 && freshNone2 && reloadNone2 && newerKept,
             JSON.stringify({ memNone, freshNone, stillOnDisk, reloadNone, chose, afterChoice, reloadKept, cachedBefore, memNone2, freshNone2, reloadNone2, newerKept, sess: r1.sess, toasts: r1.toasts }));
+
+        /* #240 review 7701312596 PACC-R08 residual: a whole foreign list (an import, a cloud pull) changes the stored
+         * bindings in the writer's own transaction before the list is stored (lmMbPaccForeignText): the step to
+         * store, refused when unreadable, none for a newer version or nothing stored; a new tab (same disk, empty
+         * session storage) and a denied session storage then find no old binding with the new list */
+        type Step = { key?: string; prev?: string; next?: string | null } | null;
+        type ForeignF = Fn<[number, number, boolean], Step>;
+        const f1 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        const keepHidden = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 10, true);
+        const dropAll = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 0, false);
+        const okStep = !!keepHidden && keepHidden.key === 'lmMbProfileAcc' && keepHidden.prev === JSON.stringify(b8) && keepHidden.next === JSON.stringify({ v: 1, b: { '12': { k: 'acc', id: 'g:a' } } }) &&
+            !!dropAll && dropAll.key === 'lmMbProfileAcc' && dropAll.next === null && f1.store['lmMbProfileAcc'] === JSON.stringify(b8);
+        f1.flags.get = true;
+        const unreadable = f1.fn<ForeignF>('lmMbPaccForeignText')(10, 10, true);
+        f1.flags.get = false;
+        const fNewer = scene([acc('a', 1)], { v: 2, b: { '0': { k: 'guest' } } }, Object.assign({}, p1)).fn<ForeignF>('lmMbPaccForeignText')(10, 10, false);
+        const fNone = scene([acc('a', 1)], null, Object.assign({}, p1)).fn<ForeignF>('lmMbPaccForeignText')(10, 10, false);
+        /* the writer applied the step (removed) and stored the list: a new tab and a tab without session storage read none */
+        const f2 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        delete f2.store['lmMbProfileAcc'];
+        const newTab = scene([acc('a', 1)], null, Object.assign({}, p1), {}, f2.store);
+        const newTabNone = newTab.fn<GetF>('lmMbPaccGet')(0) === null && newTab.fn<GetF>('lmMbPaccGet')(1) === null && newTab.fn<GetF>('lmMbPaccGet')(12) === null;
+        /* a tab already detached from the stale record: that record is removed whole (it names an older list) */
+        const f3 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        f3.fn<GetF>('lmMbPaccGet')(0);
+        f3.flags.set = true; f3.flags.remove = true;
+        f3.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, false);
+        f3.flags.set = false; f3.flags.remove = false;
+        const staleStep = f3.fn<ForeignF>('lmMbPaccForeignText')(10, 10, true);
+        const okStale = !!staleStep && staleStep.key === 'lmMbProfileAcc' && staleStep.next === null;
+        check('#240 review 7701312596 PACC-R08: before a foreign list is stored, the stored bindings get the step the writer stores in its own transaction (the hidden place only while the hidden profiles and the count stay; a record this tab detached from removed whole); an unreadable store refuses the replacement; a newer version or nothing stored is left alone; a new tab with an empty session storage then reads no old binding',
+            okStep && unreadable === null && !!fNewer && fNewer.key === undefined && !!fNone && fNone.key === undefined && newTabNone && okStale,
+            JSON.stringify({ okStep, keepHidden, dropAll, unreadable, fNewer, fNone, newTabNone, staleStep }));
+
+        /* #240 review 7701312596 PACC-R11: the version guard holds in a detached tab and after a detached reload: a newer
+         * record written meanwhile (or found at the reload) is never written over; a record another tab changed is read
+         * (its choices kept, the detachment over), never replaced by this tab's */
+        const detach = () => {
+            const d = scene([acc('a', 1)], b8, Object.assign({}, p1));
+            d.fn<GetF>('lmMbPaccGet')(0);
+            d.flags.set = true; d.flags.remove = true;
+            d.fn<Remap>('lmMbPaccRemap')(list10, copy10(), true, false);
+            d.flags.set = false; d.flags.remove = false;
+            return d;
+        };
+        const newer11 = { v: 2, b: { '0': { k: 'acc', id: 'g:a' } }, z: 1 };
+        const d1 = detach();
+        d1.store['lmMbProfileAcc'] = JSON.stringify(newer11);
+        const d1Set = d1.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+        const okDetachedNewer = d1Set === false && d1.store['lmMbProfileAcc'] === JSON.stringify(newer11) && d1.fn<GetF>('lmMbPaccGet')(0, true) === null;
+        const d2 = detach();
+        d2.store['lmMbProfileAcc'] = JSON.stringify(newer11);
+        const d2r = scene([acc('a', 1)], null, Object.assign({}, p1), d2.sess, d2.store);
+        const d2Set = d2r.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+        const okReloadNewer = d2Set === false && d2r.store['lmMbProfileAcc'] === JSON.stringify(newer11);
+        /* an earlier page's mark ('1': whatever is stored) with a newer record */
+        const d3r = scene([acc('a', 1)], newer11, Object.assign({}, p1), { lmMbProfileAccStale: '1' });
+        const d3Set = d3r.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+        const okLegacyNewer = d3Set === false && d3r.store['lmMbProfileAcc'] === JSON.stringify(newer11);
+        /* another tab's v1 record: read and kept under this tab's choice, in the tab and after a reload */
+        const other = { v: 1, b: { '5': { k: 'acc', id: 'g:a' } } };
+        const d4 = detach();
+        d4.store['lmMbProfileAcc'] = JSON.stringify(other);
+        const d4Read = JSON.stringify(d4.fn<GetF>('lmMbPaccGet')(5, true)) === '{"k":"acc","id":"g:a"}';
+        d4.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+        const okOtherTab = d4Read && d4.store['lmMbProfileAcc'] === JSON.stringify({ v: 1, b: { '3': { k: 'guest' }, '5': { k: 'acc', id: 'g:a' } } }) && !('lmMbProfileAccStale' in d4.sess);
+        const d5 = detach();
+        d5.store['lmMbProfileAcc'] = JSON.stringify(other);
+        const d5r = scene([acc('a', 1)], null, Object.assign({}, p1), d5.sess, d5.store);
+        d5r.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(3, { k: 'guest' });
+        const okOtherReload = d5r.store['lmMbProfileAcc'] === JSON.stringify({ v: 1, b: { '3': { k: 'guest' }, '5': { k: 'acc', id: 'g:a' } } });
+        /* the stale record unchanged: still none after a reload, and the user's choice replaces it */
+        const d6 = detach();
+        const d6r = scene([acc('a', 1)], null, Object.assign({}, p1), d6.sess, d6.store);
+        const d6None = d6r.fn<GetF>('lmMbPaccGet')(0) === null && d6r.fn<GetF>('lmMbPaccGet')(12) === null;
+        check('#240 review 7701312596 PACC-R11: a detached tab and a detached reload never write over a newer record (also with an earlier page\'s mark); a record another tab changed is read and kept under this tab\'s choice (in the tab and after a reload); the unchanged stale record still reads as none',
+            okDetachedNewer && okReloadNewer && okLegacyNewer && okOtherTab && okOtherReload && d6None,
+            JSON.stringify({ okDetachedNewer, d1Set, okReloadNewer, d2Set, okLegacyNewer, d3Set, okOtherTab, d4Read, d4Store: d4.store['lmMbProfileAcc'], okOtherReload, d6None }));
     }
 
     /* #240 review PACC-R09: a confirmed login whose account was removed from this device's list is a connection,

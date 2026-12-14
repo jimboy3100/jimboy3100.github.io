@@ -142,6 +142,15 @@ interface LmMbAccount {
 /* #240: how a profile's Multibox player logs in (spect/mb-login.js, localStorage lmMbProfileAcc; none
  * stored: Automatic): Guest, or one saved account by its id (never a token) */
 type LmMbProfAcc = { k: 'guest' } | { k: 'acc'; id: string };
+/* #240 review PACC-R08: the step of the stored bindings before a whole foreign profile list is stored
+ * (lmMbPaccForeignText): none ({}), or the key, its text now (for the writer's rollback) and the text to
+ * store (null: removed) */
+type LmMbPaccListStep = { key?: undefined } | { key: string; prev: string; next: string | null };
+interface Window {
+    /* spect/mb-login.js (absent on a page without Multibox accounts); app-menu.js importSettings and
+     * settings-io.js applyPulledSync call it before they store a whole foreign profile list */
+    lmMbPaccForeignText?: (beforeLen: number, afterLen: number, hiddenSame: boolean) => LmMbPaccListStep | null;
+}
 /* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
  * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
  * the one given), its provider ('' none or unknown), the login state (signedIn only when the game

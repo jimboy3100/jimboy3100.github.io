@@ -3836,7 +3836,7 @@ async function runRest(): Promise<void> {
             const opens: Array<[unknown, unknown]> = [], buys: unknown[] = [];
             const lm: Record<string, unknown> = { user: { potionsStatus: statuses } };
             const actx = vm.createContext({
-                Date, Number, Object, Math, defaultmapsettings: settings, _lmHasLoginSession: () => true, LM: lm, legendmod: lm,
+                Date, Number, Object, Math, defaultmapsettings: settings, _lmHasLoginSession: () => true, LM: lm, legendmod: lm, agarioUID: 'u1',
                 openPotion: (s: unknown, u: unknown) => { opens.push([s, u]); return true; },
                 softPurchase: (id: unknown) => { buys.push(id); return true; },
                 _lmSkipBrewTokenForSlot: (s: number) => tokens[s] ? 'skip_brew_slot_' + s : ''
@@ -3859,6 +3859,33 @@ async function runRest(): Promise<void> {
             openOn.opens === '[[1,false]]' && openOff.opens === '[]' && notFull.opens === '[]' && skipTok.opens === '[[2,false]]' && skipNoTok.opens === '[]' &&
             [openOn, openOff, notFull, skipTok, skipNoTok].every((r) => r.buys === 0) && /autoOpenFullPotions: false,/.test(mapSrc) && /autoSkipBrewTokens: false,/.test(mapSrc),
             { openOn, openOff, notFull, skipTok, skipNoTok });
+
+        /* #236 review 7701342500 ECO-R10: P1's skip tries belong to the confirmed P1 account (agarioUID): the same
+         * account keeps them (a duplicate, a logout and the same login again try nothing), no token is used with no
+         * confirmed account, another account's listed brew is tried once, and a new brew the server lists is tried */
+        const r10 = (() => {
+            const opens: unknown[] = [];
+            const lm: Record<string, unknown> = { user: { potionsStatus: two } };
+            const actx = vm.createContext({
+                Date, Number, Object, Math, defaultmapsettings: { autoOpenFullPotions: false, autoSkipBrewTokens: true }, _lmHasLoginSession: () => true, LM: lm, legendmod: lm,
+                agarioUID: 'A', openPotion: (s: unknown) => { opens.push(s); return true; }, _lmSkipBrewTokenForSlot: (s: number) => (s === 2 ? 'skip_brew_slot_2' : '')
+            }) as vm.Context & Record<string, unknown>;
+            actx['window'] = actx;
+            Object.assign(lm, vm.runInContext('({' + potAst.symbol('_lmPotionAuto') + ',\n' + potAst.symbol('lmPotionAutoPick') + '})', actx));
+            const run = () => { opens.length = 0; (lm['_lmPotionAuto'] as () => void)(); return opens.join(); };
+            const first = run(), dup = run();
+            actx['agarioUID'] = '';
+            const loggedOut = run();
+            actx['agarioUID'] = 'A';
+            const sameAgain = run();
+            actx['agarioUID'] = 'B';
+            const other = run(), otherDup = run();
+            (lm['user'] as Record<string, unknown>)['potionsStatus'] = Object.assign({}, two, { potion2: { slot: 2, status: 2, readyAt: now + 1800000 } });
+            const newBrew = run(), newDup = run();
+            return { first, dup, loggedOut, sameAgain, other, otherDup, newBrew, newDup };
+        })();
+        check('#236 review 7701342500 ECO-R10: P1\'s skip-token tries are the confirmed P1 account\'s: the same account tries a brew once (also after a logout and the same login), none with no confirmed account, another account tries its listed brew once, a new brew the server lists is tried once',
+            r10.first === '2' && r10.dup === '' && r10.loggedOut === '' && r10.sameAgain === '' && r10.other === '2' && r10.otherDup === '' && r10.newBrew === '2' && r10.newDup === '', r10);
     }
 
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application

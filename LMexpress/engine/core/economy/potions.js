@@ -506,7 +506,19 @@
             if ((!open && !skip) || typeof window._lmHasLoginSession !== 'function' || !window._lmHasLoginSession() || typeof window.openPotion !== 'function')
                 return;
             var statuses = (LM.user && LM.user.potionsStatus) || {};
-            var tried = window._lmPotionSkipTried || (window._lmPotionSkipTried = {});
+            /* #236 review ECO-R10: the brews a skip token was tried on belong to the confirmed P1 account
+             * (agar-identity.js: agarioUID, or expandingLandUID, from the server): another account starts with
+             * none; the same account keeps them over a reconnect or a moment with no confirmed account (a
+             * logout and the same login again). No skip token is used while no account is confirmed. */
+            var who = window.agarioUID ? 'a:' + window.agarioUID : window.expandingLandUID ? 'e:' + window.expandingLandUID : '';
+            if (!who)
+                skip = false;
+            var mark = window._lmPotionSkipTried;
+            if (who && (!mark || mark.who !== who))
+                mark = window._lmPotionSkipTried = { who: who, tried: {} };
+            var tried = mark && mark.who === who ? mark.tried : {};
+            if (!open && !skip)
+                return;
             /* the one skip-token rule (economy-helpers.js getSkipBrewTokenForSlot), P1's wallet */
             var tokenOf = window._lmSkipBrewTokenForSlot;
             var pick = this.lmPotionAutoPick(Object.values(statuses), Date.now(), open, skip && typeof tokenOf === 'function' ? function (slot) { return tokenOf(slot); } : null, tried);
