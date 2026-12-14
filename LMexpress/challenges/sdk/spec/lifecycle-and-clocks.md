@@ -12,13 +12,13 @@
 | `unavailable` | today's day needs capabilities the adapter does not offer in this mode (`missing`) |
 | `tracking` | today's day runs |
 | `saveFailed` | tracking; the last ledger write failed and is retried (nothing new is shown as awarded). Reason `final` (contract 1.13.0, #238 DC-R07): a group that ended (midnight, clock, scope change) with progress or awards its final writes could not save; it evaluates nothing |
-| `conflict` | another writer changed the day record; this attachment stopped tracking (no lost update) |
+| `conflict` | another writer changed the day record; this attachment stopped tracking (no lost update). Also when the refused write was a closing group's final one (#238 DC-R09): named for that group's date before the next date or scope activates |
 | `otherTab` | another tab holds the scope's tracking lease |
 | `storage` | the ledger cannot be opened or read |
 | `corrupt` | the stored record is invalid; it is never overwritten (no destructive recovery) |
 | `faulted` | the day machine failed more than `limits.restartsMax` times, or its restore failed |
 | `incompatible` | the descriptor is invalid or its contract major is not 1 |
-| `detached` | `detach()` ran; reason `final` (contract 1.13.0): its group's final writes failed, the unsaved progress or awards are lost |
+| `detached` | `detach()` ran; reason `final` (contract 1.13.0): its group's final writes failed, the unsaved progress or awards are lost; reason `conflict` (#238 DC-R09): its final write was refused because another writer saved a newer record (kept, never overwritten) |
 
 `reason` adds a short machine-readable detail. Every state other than `tracking` and `saveFailed`
 means the day evaluates nothing; none of them affects the game.

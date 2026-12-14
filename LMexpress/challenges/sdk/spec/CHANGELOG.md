@@ -14,6 +14,12 @@ version 10, `supportedMinor` 11: negotiation requests min(13, 11)).
   own row past them) ends the last board: `rank.fresh` is not fresh and never `outside` until the next listed board.
   The Legend Mod adapter maps the collector's `rank` record with `listed` 0 to it; a `board` with `listed` 0 stays
   malformed (`trophy-sdk.js` R08).
+- DC-R09 (correction of 1.13.0, same day): a final write the store refuses (`conflict`: another writer saved a
+  newer record) while a close is already running (`detach()`, UTC midnight, a clock set back, a scope change) is the
+  group's outcome: `conflict` (reason `write`) for its own date, set before the next date or scope activates, and
+  `detached` with reason `conflict` after `detach()`. Before, that close reported its clean outcome (`detached` with no
+  reason, `idle` `rollover` or `scope`). Nothing is retried, merged or overwritten, nothing unsaved is announced, the
+  lease is released once (`trophy-sdk.js` R09).
 ## 1.12.0 (2026-12-14, #238)
 
 An addition to the authoring library only; no capability, family bit, message, schema or adapter changed (the Legend Mod

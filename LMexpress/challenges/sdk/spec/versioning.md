@@ -49,7 +49,7 @@ reconciled into:
 | 1.10.0 | `source.expandingland.live` (eligibility; mode `expandingland.ffa`) | none | 9 |
 | 1.11.0 | revision 2 of `observe.source` (the map border in the frame of the positions) and `observe.input` (`device`) | none | 10 |
 | 1.12.0 | the optional authoring hook `attempt` (#238: display rows of the running attempt; no capability, message or schema) | none | 10 (`supportedMinor` 11 is enough) |
-| 1.13.0 | the observation `board.unknown` (#238 DC-R08: a committed board that proves no rank ends the last one) and the reason `final` of `saveFailed` and `detached` (DC-R07: a closing group's final writes failed); no capability, family bit, message or schema | none | 10 (`supportedMinor` 11 is enough) |
+| 1.13.0 | the observation `board.unknown` (#238 DC-R08: a committed board that proves no rank ends the last one) and the reason `final` of `saveFailed` and `detached` (DC-R07: a closing group's final writes failed), and the reason `conflict` of `detached` (DC-R09: its final write refused by another writer's newer record); no capability, family bit, message or schema | none | 10 (`supportedMinor` 11 is enough) |
 
 Still unregistered proposals (in local worktrees, not on any branch) take the next free minor and the
 next free family bit when they land; they never reuse bit 9 or call themselves 1.4.0. The current

@@ -774,6 +774,64 @@ async function finalWriteTests(): Promise<void> {
     check('R07e a scope change: the old scope\'s final write that fails once is saved on the retry under its own key; the new scope starts from zero',
         !!recU && !!recU.group && JSON.stringify(recU.group.checkpoint.data) === '{"food":2,"cells":0}' && !!recV && !!recV.group && JSON.stringify(recV.group.checkpoint.data) === '{"food":1,"cells":0}',
         [recU && recU.group, recV && recV.group]);
+    /* #238 DC-R09: the closing group's final write is refused by the store (another writer saved a newer record
+     * of the same key, seq 99). The refusal is the group's outcome, never the clean close that was already running:
+     * conflict (write) for its own date before the next date or scope activates; detached with reason conflict
+     * after detach(). The competing record and its awards are kept, nothing unsaved is announced, the conflict is
+     * not tried again, the old lease is released once and no timer stays live */
+    for (const path of ['detach', 'detach-throw', 'midnight', 'scope'] as const) {
+        let releases = 0;
+        const r = await rig({ prepare: e => {
+            e.P.lease = async () => () => { releases++; };
+            if (path === 'midnight') e.wall = Date.UTC(2026, 5, 15, 23, 59, 59, 900);
+        } });
+        const states = seen(r);
+        await r.eat('food', 1);
+        const foreign = v2Record(99, { food: 9 }), before = JSON.stringify(foreign);
+        const compete = (): void => { r.e.store.days.set(KEY, foreign); r.e.store.awardMap.set(KEY + '|5', award(5)); };
+        /* every write of the old key from here on is counted. detach-throw: the first final write throws; the other
+         * writer saves between the retry's recovery read and its write, so the store's seq check refuses the retry */
+        const write = r.e.store.write, tries = { n: 0 };
+        if (path !== 'detach-throw') compete();
+        r.e.store.write = async w => {
+            if (w.key === KEY && ++tries.n === 1 && path === 'detach-throw') throw new Error('QuotaExceededError');
+            if (w.key === KEY && path === 'detach-throw') compete();
+            return write(w);
+        };
+        /* two more eats queued only (as on the world-update stack): the close drains them, so slot 1 (3 food) is earned
+         * but unsaved when the final write is refused */
+        await r.eat('food', 2, true);
+        if (path === 'detach' || path === 'detach-throw') {
+            const p = r.att.detach();
+            await r.e.flush(true);
+            await p;
+        } else if (path === 'midnight') {
+            r.e.wall = Date.UTC(2026, 5, 16, 0, 0, 0, 10);
+            await r.eat('food', 2);
+            await r.e.flush(true);
+        } else {
+            r.f.status = Object.assign({}, r.f.status, { scope: 'v' });
+            r.f.publish(Object.assign({ kind: 'status', session: 's' }, r.f.status, r.f.header(r.f.gens[r.f.gens.length - 1] as string)));
+            await r.e.flush(true);
+            await r.eat('food', 3);
+            await r.e.flush(true);
+        }
+        const dg = r.att.diagnostics(), conflictAt = states.indexOf('conflict:write');
+        const next = path === 'midnight' ? 'unpublished:06-16' : path === 'scope' ? 'tracking:06-15' : 'detached:conflict';
+        const nextAt = path === 'detach' || path === 'detach-throw' ? states.length - 1 : states.indexOf(next, conflictAt + 1);
+        const recV = r.e.store.days.get('v|2026|06-15');
+        const oldAnnounced = r.e.announced.filter(a => a.id.indexOf(KEY + '|') === 0).length;
+        check('R09 ' + path + ': a final write refused by the store ends the group as conflict (write) for its own date, not as a clean ' +
+            (path === 'midnight' ? 'rollover' : path === 'scope' ? 'scope change' : 'detach') + '; the newer record and its award are kept, nothing unsaved is announced, the conflict is not retried, one lease release, then ' + next,
+            r.log.indexOf('frame:3') >= 0 && JSON.stringify(r.e.store.days.get(KEY)) === before && [...r.e.store.awardMap.keys()].filter(k => k.indexOf(KEY + '|') === 0).join() === KEY + '|5' && oldAnnounced === 0 &&
+            tries.n === (path === 'detach-throw' ? 2 : 1) && releases === 1 && conflictAt >= 0 && nextAt > conflictAt && states[nextAt] === next &&
+            states.indexOf('idle:rollover') < 0 && states.indexOf('idle:scope') < 0 && states.indexOf('detached:') < 0 && states.indexOf('saveFailed:final') < 0 &&
+            (path === 'midnight' ? dg.state === 'unpublished' && dg.date === '06-16' : path === 'scope' ? dg.state === 'tracking' && !!recV && !!recV.group &&
+                JSON.stringify(recV.group.checkpoint.data) === '{"food":3,"cells":0}' && r.e.store.awardMap.has('v|2026|06-15|1') : dg.state === 'detached' && dg.reason === 'conflict') &&
+            !r.e.tasks.some(t => !t.off),
+            { log: r.log, states, tries: tries.n, releases, live: r.e.tasks.filter(t => !t.off).length, recV: recV && recV.group && recV.group.checkpoint.data, state: dg.state + ':' + dg.reason, date: dg.date, announced: r.e.announced.map(a => a.id), awards: [...r.e.store.awardMap.keys()] });
+        if (path === 'midnight' || path === 'scope') await detachAll(r.att, r.e);
+    }
 }
 async function ledgerTests(): Promise<void> {
     /* API 2 record and award of the same date */

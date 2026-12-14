@@ -1109,7 +1109,10 @@ function _lmDcStateText(state) {
     return '';
 }
 function _lmDcTodayModel(d) {
-    var dayHeld = !!d.live && _lmDcHeld.indexOf(d.state) >= 0, next = 0;
+    /* #251 DC-251-R01: no day runs (live-game.js today(): no live view) while the SDK's state, a failed load (loadFailed)
+     * or an unsupported day holds today: no trial is offered as next either; a gameplay notice (mode, source...) or no
+     * reason keeps the normal pre-play next */
+    var dayHeld = d.live ? _lmDcHeld.indexOf(d.state) >= 0 : _lmDcHeld.indexOf(d.reason) >= 0 || d.reason === 'loadFailed' || d.reason === 'unsupported', next = 0;
     return (d.day ? d.day.trials : []).map(function (tr) {
         var on = d.awarded.indexOf(tr.slot) !== -1, lv = d.live ? d.live.filter(function (x) { return x.slot === tr.slot; })[0] : undefined;
         /* a stopped API 3 day names its state on every unfinished slot (live-game.js view) */

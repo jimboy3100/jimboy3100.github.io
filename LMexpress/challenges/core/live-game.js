@@ -1567,6 +1567,11 @@
         let fetchFailed = false, failedAt = 0;
         const retryable = (d) => !d.view &&
             ((d.state === 'faulted' && d.reason === 'load' && fetchFailed) || (d.state === 'storage' && (d.reason === 'read' || d.reason === 'lease')));
+        /* #251 DC-P03: the state that holds this attachment while no day runs in it ('' while one runs or nothing holds it) */
+        const heldOf = (d) => d.view || d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
+        /* #251 DC-251-R01: an open Daily Challenges window reads Today again when that state starts or ends (no day runs, so
+         * its in-place update sees no change); once per change, off the SDK's stack, as after a commit */
+        let heldShown = '';
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal, ...(assistOn ? { assistance } : {}) });
         const stagedRun = stageDay !== null && stageDay.date === meta.date && stageDay.revision === meta.revision;
         const platform = B.platform({
@@ -1581,6 +1586,14 @@
                 const d = attachment ? attachment.diagnostics() : null;
                 if (d && !failedAt && retryable(d))
                     failedAt = Date.now();
+                const h = d && g === gen ? heldOf(d) : '';
+                if (h !== heldShown) {
+                    heldShown = h;
+                    if (!refreshQueued) {
+                        refreshQueued = true;
+                        void Promise.resolve().then(refreshViews);
+                    }
+                }
                 if (d && (d.state === 'otherTab' || d.state === 'storage'))
                     tell(d.state);
                 /* another writer changed today's record (a tab without Web Locks): tracking stopped and
@@ -1621,10 +1634,7 @@
                 const off = d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
                 return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: s.completed ? '' : off, progress: s.progress })) };
             },
-            held() {
-                const d = at.diagnostics();
-                return d.view || d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
-            },
+            held: () => heldOf(at.diagnostics()),
             retryAt() {
                 const d = at.diagnostics();
                 if (!retryable(d))
@@ -1638,6 +1648,18 @@
         }, conn);
     }
     async function activate(conn, g, now, scope) {
+        /* #251 DC-251-R02: one attachment at a time: a spawn while the old one still stops waits for its lease release
+         * (bounded by RETIRE_MS); a stop, account or stage change meanwhile ends this activation (deactivate counted another
+         * generation and cleared checking) */
+        const old = retiring;
+        if (old) {
+            let wait = null;
+            await Promise.race([old, new Promise(function (resolve) { wait = setTimeout(resolve, RETIRE_MS); })]);
+            if (wait !== null)
+                clearTimeout(wait);
+            if (g !== gen)
+                return;
+        }
         competitionDay = false;
         experimentalDay = false;
         landDay = false;
@@ -1749,6 +1771,10 @@
         void Promise.resolve().then(function () { if (g === gen && act)
             return deactivate('otherTab'); return undefined; });
     }
+    /* #251 DC-251-R02: the old attachment's stop (its final save and its lease release) while it runs: an activation waits
+     * for it, bounded by RETIRE_MS (then the lease is still held and the new attachment says otherTab, as for another tab) */
+    let retiring = null;
+    const RETIRE_MS = 10000;
     async function deactivate(why) {
         const a = act;
         gen++;
@@ -1794,10 +1820,11 @@
             tickTimer = 0;
         }
         reason = why;
-        try {
-            await a.stop();
-        }
-        catch (e) { /* stopping never reaches the game */ }
+        const stopped = Promise.resolve().then(() => a.stop()).then(() => undefined, () => undefined);
+        retiring = stopped;
+        await stopped;
+        if (retiring === stopped)
+            retiring = null;
         /* detached, its lease released: the awards of its day from another device (a timer only) */
         cloudReleased();
     }
@@ -1806,8 +1833,12 @@
      * one (track(): startLife(conn, true)), so nothing before midnight counts for the new day and nothing is
      * carried over. One activation at a time, after the old attachment stopped (its lease is released first). */
     function rollover(conn, why = 'rollover') {
-        void deactivate(why).then(function () {
-            if (act || checking || conn !== W.legendmod || !conn.play)
+        const stopped = deactivate(why);
+        /* #251 DC-251-R02: the generation this retirement made (deactivate counts it before its first await): a stop(), an
+         * account or stage change, or another rollover meanwhile counts another one, and this continuation then does nothing */
+        const g0 = gen;
+        void stopped.then(function () {
+            if (g0 !== gen || act || checking || conn !== W.legendmod || !conn.play)
                 return;
             const now = Date.now(), date = utcDate(now);
             if (closedDay === date || now < retryAt)
@@ -2391,14 +2422,15 @@
         }
         const v = live(), a = act;
         /* #251 DC-P03: today is tracked here but no day runs in the SDK (its package or ledger failed, another tab):
-         * Today names that state, never a counting slot */
+         * Today names that state, never a counting slot. DC-251-R03: checked for the current scope and date, it wins over the
+         * page's host reason (a gameplay notice such as mode or source), which would otherwise hide why nothing is tracked */
         const held = !v && a && a.held && stageDay === null && a.scope === scope && a.year === d.year && a.date === d.date ? a.held() : '';
         return Object.freeze({
             scope, year: d.year, date: d.date, resetAt: d.end, day, live: v ? v.slots : null, state: v ? v.state : '', joined: !!v && v.joined,
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
             /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
              * live slot completion is this page's evaluation, awarded is the ledger's commit */
-            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (reason || (v ? v.state : '') || held || (day ? '' : 'unpublished')), epoch: ledgerEpoch
+            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (held || reason || (v ? v.state : '') || (day ? '' : 'unpublished')), epoch: ledgerEpoch
         });
     }
     async function history(before, limit) {

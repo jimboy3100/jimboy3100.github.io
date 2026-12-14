@@ -1760,6 +1760,9 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         cost: number;
         /* contract 1.13.0 (#238 DC-R07): the group closed with progress or awards its final writes could not save */
         lost: boolean;
+        /* #238 DC-R09: the store refused a write of the group (another writer's newer record): its outcome is conflict,
+         * whatever close (detach, midnight, clock, scope change) was already running when the refusal came */
+        conflicted: boolean;
     }
     const REASONS: readonly (TrophyIneligibleReason | '')[] = ['', 'idle', 'source', 'server', 'mode', 'practice', 'replay', 'assisted', 'spectating', 'account', 'unsupported'];
     let attachments = 0;
@@ -2021,6 +2024,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     /* another writer changed the record: stop, never merge stale state over it */
                     blocked = g.key;
                     g.dead = true;
+                    g.conflicted = true;
                     void finish(g, 'conflict', 'write');
                     return;
                 }
@@ -2118,8 +2122,11 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     /* the state names the group's own date (set before the status-only subscription, which may
                      * start the next date's activation at once) */
                     if (g.lost) { lastDate = g.date; lastRevision = g.day.revision; setState('saveFailed', 'final'); }
+                    /* #238 DC-R09: a write the store refused (conflict) is the group's outcome even when a close had already
+                     * started (its first finish keeps running): named for its own date before the next date or scope activates */
+                    else if (g.conflicted) { lastDate = g.date; lastRevision = g.day.revision; setState('conflict', 'write'); }
                     if (!detached) subscribe([]);
-                    if (!g.lost) setState(next, why);
+                    if (!g.lost && !g.conflicted) setState(next, why);
                 }
             })();
             return g.closing;
@@ -2194,7 +2201,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, ...shapeOf(demand), narrow: false,
                     store, release: lease, disp, record, awarded, pending: 0, good,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? (record.slots[i] as TrophyStoredSlot).stages.slice(0, limits.stagesPerSlot) : []),
-                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0, lost: false
+                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0, lost: false, conflicted: false
                 };
                 daySeq = 0; frameSince = false; hdr = null; queue.length = 0; head = 0;
                 lastWall = P.wall();
@@ -2397,12 +2404,13 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 if (g) await finish(g, 'detached', '');
                 group = null;
                 /* contract 1.13.0 (#238 DC-R07): progress or awards the final writes could not save stay named */
-                const lost = !!g && g.lost;
+                const lost = !!g && g.lost, conflicted = !!g && g.conflicted;
                 issued.forEach((_, gen) => issued.set(gen, false));
                 const s = sub;
                 sub = null;
                 if (s) try { s.close(); } catch (e) { /* idempotent */ }
-                setState('detached', lost ? 'final' : '');
+                /* #238 DC-R09: a final write refused by the store (another writer's newer record) is not a clean detach */
+                setState('detached', lost ? 'final' : conflicted ? 'conflict' : '');
                 readyResolve();
             })();
             return detaching;

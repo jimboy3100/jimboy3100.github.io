@@ -244,7 +244,12 @@ for nothing (live-trophies.js G13, DC-V01). The same holds for a transient failu
 day runs in the attachment: the first spawn at least 5 minutes after it attaches again through the same loader (the
 old attachment detached first, one at a time); a package that did not register, missing capabilities, a corrupt
 record, another tab and a day machine's fault are not retried. Until then Today names the state (DC-P03:
-`faulted`, `storage`; never a counting slot) (live-trophies.js DC-P01, DC-P02). The engine announces a spawn once per life (`spawnAcked`, one
+`faulted`, `storage`; never a counting slot) (live-trophies.js DC-P01, DC-P02). While such a state holds today and
+no day runs, Today offers no trial as next (each unfinished one is held), and the state wins over a gameplay notice
+(mode, source...) for that scope and date only; an open window reads Today again when the state starts or ends
+(#251 DC-251-R01, R03). The retry's teardown is generation-checked: a `stop()`, an account or stage change or another
+rollover during it ends its continuation, and any activation waits (at most 10 s) until the old attachment's stop
+released its lease, so two attachments never hold the scope's lease at once (DC-251-R02). The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
 The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life
 is a joined one (`LMLiveGame.live().joined`, `today().joined`), Today shows a note that trials needing a whole

@@ -56,7 +56,7 @@ award: an award is announced only after its write committed. Uncommitted writes 
 | --- | --- |
 | write throws (quota, blocked, aborted) | `saveFailed`; retried after 2 s, 4 s, ... at most 60 s apart, 8 times; tracking continues; pending awards are not shown |
 | the final write of an ending group throws (detach, midnight, clock, scope change) | contract 1.13.0 (#238 DC-R07): tried again up to 3 times (0.5, 1, 2 s) with the same key, award ids and seq check under the same lease; still failing: `saveFailed` reason `final` (`detached` reason `final` after `detach()`), never a clean finish; nothing unsaved is announced |
-| `conflict` | `conflict`; tracking stops; nothing is overwritten |
+| `conflict` | `conflict`; tracking stops; nothing is overwritten. A closing group's final write too (#238 DC-R09): `conflict` (`write`) for its date, `detached` with reason `conflict` after `detach()`, never the clean close; not retried |
 | read fails or the database cannot open | `storage`; nothing runs |
 | stored record invalid | `corrupt`; nothing runs and the record is never written (no destructive recovery without consent) |
 | stored checkpoint rejected by the day | `faulted` (restore); the record is kept |

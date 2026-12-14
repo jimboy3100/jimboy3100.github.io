@@ -2540,6 +2540,7 @@ const DailyTrophies = (function () {
                     /* another writer changed the record: stop, never merge stale state over it */
                     blocked = g.key;
                     g.dead = true;
+                    g.conflicted = true;
                     void finish(g, 'conflict', 'write');
                     return;
                 }
@@ -2708,9 +2709,16 @@ const DailyTrophies = (function () {
                         lastRevision = g.day.revision;
                         setState('saveFailed', 'final');
                     }
+                    /* #238 DC-R09: a write the store refused (conflict) is the group's outcome even when a close had already
+                     * started (its first finish keeps running): named for its own date before the next date or scope activates */
+                    else if (g.conflicted) {
+                        lastDate = g.date;
+                        lastRevision = g.day.revision;
+                        setState('conflict', 'write');
+                    }
                     if (!detached)
                         subscribe([]);
-                    if (!g.lost)
+                    if (!g.lost && !g.conflicted)
                         setState(next, why);
                 }
             })();
@@ -2861,7 +2869,7 @@ const DailyTrophies = (function () {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, ...shapeOf(demand), narrow: false,
                     store, release: lease, disp, record, awarded, pending: 0, good,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? record.slots[i].stages.slice(0, limits.stagesPerSlot) : []),
-                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0, lost: false
+                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0, lost: false, conflicted: false
                 };
                 daySeq = 0;
                 frameSince = false;
@@ -3171,7 +3179,7 @@ const DailyTrophies = (function () {
                     await finish(g, 'detached', '');
                 group = null;
                 /* contract 1.13.0 (#238 DC-R07): progress or awards the final writes could not save stay named */
-                const lost = !!g && g.lost;
+                const lost = !!g && g.lost, conflicted = !!g && g.conflicted;
                 issued.forEach((_, gen) => issued.set(gen, false));
                 const s = sub;
                 sub = null;
@@ -3180,7 +3188,8 @@ const DailyTrophies = (function () {
                         s.close();
                     }
                     catch (e) { /* idempotent */ }
-                setState('detached', lost ? 'final' : '');
+                /* #238 DC-R09: a final write refused by the store (another writer's newer record) is not a clean detach */
+                setState('detached', lost ? 'final' : conflicted ? 'conflict' : '');
                 readyResolve();
             })();
             return detaching;

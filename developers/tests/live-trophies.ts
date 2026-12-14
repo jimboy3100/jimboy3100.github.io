@@ -1390,6 +1390,178 @@ async function activationRetryTests(): Promise<void> {
     check('DC-P01 (#251) a persistent package failure is tried again once per 5 min backoff at a spawn only (2 tries in 6 min of spawns, none on packets); Today keeps naming it',
         qLoads() === 2 && (await daily(q).today()).reason === 'faulted', [q.loads, (await daily(q).today()).reason]);
     await q.game().stop();
+    /* #251 DC-251-R02 to R04: a page whose first day package download fails (fail) or whose first lease request throws
+     * (throwLease); its ledger leases exclusive when lock (Web Locks ifAvailable: a second holder gets none; the most
+     * held at once counted); advance: the wall moved past the 5 min backoff, the next spawn retries */
+    const dayLoadsOf = (p: Page, d: string): number => p.loads.filter(x => x === 'trophyDay:' + d + '/r1').length;
+    type LockReq = (n: string, opt: object, cb: (l: object | null) => unknown) => Promise<unknown>;
+    const failing = async (o: { lock?: boolean; fail?: boolean; throwLease?: number; preset?: Award[]; advance?: boolean } = {}): Promise<{ p: Page; a: FakeCell; most(): number; first: number }> => {
+        const p = page([{ date: '06-15', revision: 1 }, { date: '06-16', revision: 1 }], o.lock ? 'free' : 'none', caps);
+        p.ctx['lmTrophyFixtureAll'] = true;
+        if (o.preset) storeAwards(p, o.preset);
+        let holders = 0, most = 0, throwLeft = o.throwLease || 0;
+        if (o.lock) {
+            const locks = (p.ctx['navigator'] as { locks: { request: LockReq } }).locks, req = locks.request;
+            locks.request = (n, opt, cb) => {
+                if (throwLeft > 0) { throwLeft--; throw new Error('SecurityError'); }
+                return req(n, opt, l => {
+                    if (!l || holders > 0) return cb(null);
+                    holders++; most = Math.max(most, holders);
+                    return Promise.resolve(cb(l)).then(v => { holders--; return v; });
+                });
+            };
+        }
+        const base = p.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
+        let down = o.fail === false ? 0 : 1;
+        p.ctx['_lmLoader'] = { load(id: string, url: string) { if (id === 'trophyDay:06-15/r1' && down > 0) { down--; p.loads.push(id); return Promise.reject(new Error('503')); } return base.load(id, url); } };
+        const a = own(p, 64, 50);
+        p.conn.play = true; p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks());
+        await quiet();
+        if (o.advance !== false) { p.setWall((p.ctx['__wall'] as number) + 301000); p.conn._lmLife = 2; }
+        return { p, a, most: () => most, first: dayLoadsOf(p, '06-15') };
+    };
+    const feed = async (p: Page, a: FakeCell, id: number): Promise<void> => {
+        p.packet(); p.packet();
+        p.packet(h => { h.eat(p.conn, 64, a, id, { id, targetSize: 10, size: 10, isFood: true }); });
+        await until(() => awards(p).length === 5, 5000);
+        await quiet();
+    };
+    /* R02a: stop() while the retry's old attachment still detaches: the retry's continuation does nothing (stopped
+     * tracking is never resurrected) */
+    const st = await failing();
+    st.p.game().spawn(st.p.conn);
+    const stopping = st.p.game().stop();
+    await stopping;
+    await quiet();
+    st.p.packet(h => { h.eat(st.p.conn, 64, st.a, 1800, { id: 1800, targetSize: 10, size: 10, isFood: true }); });
+    await quiet();
+    check('DC-251-R02a (#251) stop() during the retry\'s teardown: the retry\'s continuation is generation-checked, nothing activates again (no collector, no package load, nothing awarded)',
+        !st.p.hooks() && dayLoadsOf(st.p, '06-15') === st.first && awards(st.p).length === 0, [!!st.p.hooks(), st.p.loads, awards(st.p), st.p.game().reason()]);
+    /* R02b: a second spawn while the old attachment detaches, with two committed awards kept from before: one new
+     * attachment, never two leases at once; the three missing trials are awarded once, the kept two are untouched */
+    const kept = [award('local', 2027, '06-15', 1, 11), award('local', 2027, '06-15', 2, 12)];
+    const sp = await failing({ lock: true, preset: kept });
+    const keptBefore = JSON.stringify(kept.map(k => (sp.p.idb.data.get('awards') as Map<string, unknown>).get(k.id)));
+    sp.p.game().spawn(sp.p.conn);
+    sp.p.conn._lmLife = 3;
+    sp.p.game().spawn(sp.p.conn);
+    await until(() => dayLoadsOf(sp.p, '06-15') > sp.first && !!sp.p.hooks());
+    await quiet();
+    await feed(sp.p, sp.a, 1810);
+    const awardsB = sp.p.idb.data.get('awards') as Map<string, unknown>;
+    check('DC-251-R02b (#251) a second spawn during the retry\'s teardown: one new attachment (one more package load), never two leases at once; slots 3-5 awarded once after it, the committed slots 1 and 2 kept unchanged; Today clear',
+        dayLoadsOf(sp.p, '06-15') === sp.first + 1 && sp.most() === 1 && awards(sp.p).length === 5 && JSON.stringify(kept.map(k => awardsB.get(k.id))) === keptBefore &&
+        (await daily(sp.p).today()).reason === '', [sp.p.loads, sp.most(), awards(sp.p), (await daily(sp.p).today()).reason]);
+    await sp.p.game().stop();
+    /* R02c: UTC midnight during the retry's teardown: the continuation activates the new date only */
+    const md = await failing();
+    md.p.ctx['lmTrophyFixtureAll'] = false;
+    md.p.ctx['lmTrophyFixtureDate'] = '06-16';
+    md.p.game().spawn(md.p.conn);
+    md.p.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    await until(() => dayLoadsOf(md.p, '06-16') > 0 && !!md.p.hooks());
+    await quiet();
+    const mdLive = daily(md.p).live();
+    check('DC-251-R02c (#251) UTC midnight during the retry\'s teardown: the next date activates once (06-16 loads once), the old date is not loaded again',
+        dayLoadsOf(md.p, '06-16') === 1 && dayLoadsOf(md.p, '06-15') === md.first && !!mdLive && mdLive.date === '06-16', [md.p.loads, mdLive && mdLive.date, md.p.game().reason()]);
+    await md.p.game().stop();
+    /* R02d: a tracked day's UTC rollover (its final save and lease release take a while) and a spawn right after it:
+     * the new date's attachment waits for the old one's release; never two leases at once, never another tab */
+    const ov = await failing({ lock: true, fail: false, advance: false });
+    ov.p.ctx['lmTrophyFixtureAll'] = false;
+    ov.p.ctx['lmTrophyFixtureDate'] = '06-16';
+    ov.p.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    ov.p.packet();
+    ov.p.conn._lmLife = 2;
+    ov.p.game().spawn(ov.p.conn);
+    await until(() => dayLoadsOf(ov.p, '06-16') > 0 && !!ov.p.hooks());
+    await quiet();
+    const ovLive = daily(ov.p).live(), ovWhy = (await daily(ov.p).today()).reason;
+    check('DC-251-R02d (#251) a spawn during a rollover\'s teardown: the next date\'s attachment waits for the old lease release (never two leases at once, no other-tab notice) and tracks 06-16 once',
+        ov.most() === 1 && dayLoadsOf(ov.p, '06-16') === 1 && !!ovLive && ovLive.date === '06-16' && ovLive.state === 'tracking' && ovWhy === '' && !ov.p.toasts.some(t => /otherTab/.test(t)),
+        [ov.most(), ov.p.loads, ovLive && ovLive.state, ovWhy, ov.p.toasts]);
+    await ov.p.game().stop();
+    /* R03: a retryable package failure, then a gameplay notice (mode) on a spawn within the backoff: Today names the SDK
+     * state that blocks tracking, not the notice; another scope or the next date never carries it */
+    const hr = await failing({ advance: false });
+    hr.p.conn.gameMode = ':teams'; hr.p.conn._lmLife = 2;
+    hr.p.game().spawn(hr.p.conn);
+    await quiet();
+    const told = hr.p.game().reason(), r1 = (await daily(hr.p).today()).reason;
+    hr.p.ctx['loggedIn'] = true; hr.p.ctx['agarioUID'] = 'u7';
+    hr.p.emit('accountChanged', { uid: 'u7' });
+    await quiet();
+    const r2 = (await daily(hr.p).today()).reason;
+    const hd = await failing({ advance: false });
+    hd.p.setWall(Date.UTC(2027, 5, 16, 0, 0, 1));
+    const r3 = (await daily(hd.p).today()).reason;
+    check('DC-251-R03 (#251) a package failure and then a mode notice: Today names faulted (the state that blocks tracking), not the notice (' + told + '); another scope and the next date do not carry it',
+        told === 'mode' && r1 === 'faulted' && r2 !== 'faulted' && r3 !== 'faulted', [told, r1, r2, r3]);
+    await hr.p.game().stop(); await hd.p.game().stop();
+    /* R04a: a lease request that throws once (storage, lease): bounded retry at the next spawn after the backoff, then the
+     * five are awarded once */
+    const lt = await failing({ lock: true, fail: false, throwLease: 1 });
+    const ltHeld = (await daily(lt.p).today()).reason;
+    lt.p.game().spawn(lt.p.conn);
+    await until(() => !!lt.p.hooks() && !!daily(lt.p).live());
+    await quiet();
+    await feed(lt.p, lt.a, 1820);
+    check('DC-251-R04a (#251) a lease request that throws once: Today names storage, the first spawn after the backoff attaches again, the five are awarded exactly once, Today clears; one lease at a time',
+        ltHeld === 'storage' && awards(lt.p).length === 5 && (await daily(lt.p).today()).reason === '' && lt.most() === 1, [ltHeld, awards(lt.p), lt.most()]);
+    await lt.p.game().stop();
+    /* R04b: a persistent IndexedDB denial: the game runs on, the SDK opens the ledger once per backoff at a spawn only;
+     * Today and the summary fail (the window then says the profile is unavailable) and never invent ledger data */
+    const pd = page([{ date: '06-15', revision: 1 }], 'none', caps);
+    pd.ctx['lmTrophyFixtureAll'] = true;
+    let pdOpens = 0;
+    pd.idb.open = (_name: string) => { pdOpens++; const r = new FakeReq(); timer(() => { r.error = new Error('denied'); if (r.onerror) r.onerror(); }, 0); return r; };
+    const pa = own(pd, 65, 50);
+    pd.conn.play = true; pd.conn._lmLife = 1;
+    pd.game().spawn(pd.conn);
+    await until(() => !!pd.hooks());
+    await quiet();
+    const pdWall = pd.ctx['__wall'] as number;
+    for (let i = 0; i < 6; i++) { pd.setWall(pdWall + 60000 * (i + 1)); pd.conn._lmLife = 2 + i; pd.game().spawn(pd.conn); await quiet(); }
+    for (let i = 0; i < 10; i++) pd.packet(h => { h.eat(pd.conn, 65, pa, 1900 + i, { id: 1900 + i, targetSize: 10, size: 10, isFood: true }); });
+    await quiet();
+    const sdkOpens = pdOpens;
+    let todayFails = false, summaryFails = false;
+    try { await daily(pd).today(); } catch (e) { todayFails = true; }
+    try { await daily(pd).summary(); } catch (e) { summaryFails = true; }
+    check('DC-251-R04b (#251) a persistent IndexedDB denial: the collector stays on, the ledger is opened once per 5 min backoff at a spawn only (2 in 6 min of spawns, none on packets); Today and the summary fail instead of showing invented data',
+        !!pd.hooks() && sdkOpens === 2 && todayFails && summaryFails && !pd.idb.data.size, [!!pd.hooks(), sdkOpens, todayFails, summaryFails]);
+    await pd.game().stop();
+    /* R04c: the day package completes late, after the account changed: the old scope's day never activates, nothing is
+     * written for it; the next spawn tracks the new scope, whose food awards the five there only */
+    const lp = page([{ date: '06-15', revision: 1 }], 'none', caps);
+    lp.ctx['lmTrophyFixtureAll'] = true;
+    const lpBase = lp.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
+    let late: () => void = () => undefined, lpHold = true;
+    lp.ctx['_lmLoader'] = { load(id: string, url: string) {
+        if (id === 'trophyDay:06-15/r1' && lpHold) { lpHold = false; lp.loads.push(id); return new Promise<void>(r => { late = () => { void lpBase.load(id, url).then(r); }; }); }
+        return lpBase.load(id, url);
+    } };
+    const la = own(lp, 64, 50);
+    lp.conn.play = true; lp.conn._lmLife = 1;
+    lp.game().spawn(lp.conn);
+    await until(() => dayLoadsOf(lp, '06-15') === 1);
+    await quiet();
+    lp.ctx['loggedIn'] = true; lp.ctx['agarioUID'] = 'u8';
+    lp.emit('accountChanged', { uid: 'u8' });
+    await quiet();
+    late();
+    await quiet();
+    const oldDays = [...((lp.idb.data.get('days') || new Map()) as Map<string, unknown>).keys()].filter(k => k.indexOf('local|') === 0).length;
+    lp.conn._lmLife = 2;
+    lp.game().spawn(lp.conn);
+    await until(() => !!lp.hooks() && !!daily(lp).live());
+    await quiet();
+    await feed(lp, la, 1830);
+    check('DC-251-R04c (#251) a day package that completes after the account changed: the old scope never activates (no record of it), the next spawn tracks the new scope and its food awards the five there only',
+        oldDays === 0 && awards(lp).length === 5 && awards(lp).every(k => k.indexOf('agario:u8|') === 0), [oldDays, awards(lp), lp.loads]);
+    await lp.game().stop();
     /* DC-P04: the update's staging ceiling (256 records with their detail) counts what an eat stages: another player's
      * pellet eat at the full ceiling stages nothing and fails nothing; a capture that needs two records past it fails the
      * update closed (overflow); the next update is valid again */
@@ -1794,7 +1966,7 @@ const entryText = (done: number, trophies: number, month: number, yearTotal: num
 interface DailyPage { scope: string; awards: { id: string }[]; next: string | null }
 interface DailySummaryT { scope: string; all: { trophies: number; awards: number }; capped: boolean; badges: Record<string, { n: number; dates: string[] }>; todaySlots: number[] }
 interface DailyToday { date: string; state: string; reason: string; live: { slot: number; completed: boolean; disabled: string; progress: { label: string; current: number; target: number; unit?: string }[] }[] | null }
-interface DailyT { scope(): string; today(): Promise<DailyToday>; summary(): Promise<DailySummaryT>; history(before: string | null, limit: number): Promise<DailyPage>; badge(d: number, s: number, e: boolean): string; epoch(): number; live(): { joined: boolean } | null }
+interface DailyT { scope(): string; today(): Promise<DailyToday>; summary(): Promise<DailySummaryT>; history(before: string | null, limit: number): Promise<DailyPage>; badge(d: number, s: number, e: boolean): string; epoch(): number; live(): { joined: boolean; date: string; state: string } | null }
 function profilePage(): Page {
     const p = page([], 'free');
     p.ctx['lmT'] = vars;
@@ -2012,6 +2184,24 @@ async function profileTests(): Promise<void> {
         (saving.match(/modules\.daily\.completed/g) || []).length === 1 && (saving.match(/modules\.daily\.saving/g) || []).length === 1 && saving.indexOf('lm-dc-next">modules.daily.next') > saving.indexOf('<b>T3</b>') &&
         /modules\.live\.saveFailed/.test(unsaved) && /lm-dc-next/.test(unsaved) && /modules\.daily\.liveNow/.test(counting) && !/modules\.daily\.liveNow/.test(faulted),
         [faulted.slice(0, 300), saving.slice(0, 300)]);
+    /* #251 DC-251-R01: no day runs (no live view) while a state holds today (its package or ledger failed, another tab or
+     * writer, a corrupt record, an unsupported or incompatible day): the model and the HTML offer no next trial, every
+     * unfinished one is held, the committed award stays done and the reason is named. A gameplay notice (mode) or no
+     * reason keeps the normal pre-play next; a recovered day (tracking) offers next again */
+    const model = (d: object): string => (vm.runInContext('_lmDcTodayModel', o.ctx)(d) as { kind: string }[]).map(m => m.kind).join();
+    const noGroup = (why: string): object => Object.assign({}, today, { awarded: [1], live: null, state: '', reason: why });
+    const heldWhy = ['loadFailed', 'faulted', 'storage', 'corrupt', 'otherTab', 'conflict', 'unavailable', 'incompatible', 'unsupported'];
+    const heldBad = heldWhy.filter(w => {
+        const h = hb(noGroup(w));
+        return model(noGroup(w)) !== 'done,held,held,held,held' || /lm-dc-next/.test(h) || (h.match(/modules\.daily\.held/g) || []).length !== 4 ||
+            (h.match(/modules\.daily\.completed/g) || []).length !== 1 || !/lm-dc-note lm-dc-warn/.test(h) || /modules\.daily\.playToSee/.test(h);
+    });
+    const plain = hb(noGroup('')), moded = hb(noGroup('mode')), recovered = hb(liveDay('tracking', []));
+    check('DC-251-R01 (#251) no day runs while a state holds today (' + heldWhy.join(', ') + '): the model and Today offer no next trial, the four unfinished are held, the committed award stays done, the reason is named; no reason or a gameplay notice (mode) keeps next; a recovered day offers next again',
+        !heldBad.length && model(noGroup('')) === 'done,next,pending,pending,pending' && /lm-dc-next/.test(plain) && /modules\.daily\.playToSee/.test(plain) &&
+        model(noGroup('mode')) === 'done,next,pending,pending,pending' && /modules\.live\.not\.mode/.test(moded) && /lm-dc-next/.test(moded) &&
+        model(liveDay('tracking', [])) === 'done,next,pending,pending,pending' && /lm-dc-next/.test(recovered) && /modules\.daily\.liveNow/.test(recovered),
+        { heldBad, plain: model(noGroup('')), moded: model(noGroup('mode')), recovered: model(liveDay('tracking', [])) });
     /* Today's counters while this page tracks the day: the rows as the HUD shows them, a time row
      * (Day 6's unit ms) as a time, never the raw milliseconds (#223 HUD time) */
     if (vm.runInContext('typeof DailyTrophiesBrowser', o.ctx) === 'undefined') run(o.ctx, 'LMexpress/challenges/sdk/src/platform/browser/trophy-browser.js');
