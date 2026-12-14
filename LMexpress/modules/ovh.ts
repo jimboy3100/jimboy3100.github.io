@@ -327,7 +327,11 @@
         }
         var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now();
         S.members.forEach(function (m) {
-            if (!m.nick || shown[m.nick] || now - m.seen > FORGET_MS) return;
+            if (!m.nick || now - m.seen > FORGET_MS) return;
+            /* owner report 2026-12-14 (relay teammates two and three times on the list): the same player as a relay or
+             * AgarTool row by its name and place in either frame (team-frames.js twinOf: nick alone when no place can
+             * be compared), so two players of one name far apart are two rows; the nick alone without team-frames.js */
+            if (f ? f.twinOf(m, list, [KEY], now) : shown[m.nick]) return;
             var key = KEY + m.id;
             want[key] = true;
             var idx = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(key) : null;
@@ -343,6 +347,9 @@
             if (m.color && p.color !== m.color) p.setColor(m.color, '');
             if (m.alive && m.hasPos && now - m.t <= STALE_MS) {
                 if (f) f.toLocal(m, m.x, m.y, xy); else { xy[0] = m.x; xy[1] = m.y; }
+                /* owner report 2026-12-14: no minimap dot at a guessed (perhaps mirrored) place while the frame is
+                 * not known; the team list row stays */
+                p._lmNoDot = !(f && f.verified(m));
                 p.setPosition(xy[0]!, xy[1]!);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;
