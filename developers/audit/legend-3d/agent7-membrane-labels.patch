@@ -1,0 +1,189 @@
+diff --git a/LMexpress/engine/core/render/render-pixi-cell-pack.ts b/LMexpress/engine/core/render/render-pixi-cell-pack.ts
+index 281860e9e..c186242e4 100644
+--- a/LMexpress/engine/core/render/render-pixi-cell-pack.ts
++++ b/LMexpress/engine/core/render/render-pixi-cell-pack.ts
+@@ -122,7 +122,7 @@
+         /* sphere (#222 Legend 3D): the fill variant of the 3D Graphics setting, composed from the same
+          * source as _lmGlslCell(true): an orientation per vertex (a_orient, the same for every vertex
+          * of a body: x, y, z of the turn, w 1 for a lit ball, 0 for a virus, ejected mass without a
+-         * ball, a contour ring), the skin sampled from the turned ball within the body's texture
++         * ball, a contour ring), the skin sampled from the turned fan's membrane within the body's texture
+          * radius and the composed fill lit (_lmGlsl3d). The bands keep their programs. Without it
+          * the sources are the classic ones, unchanged. */
+         _lmGlslJelly(sphere?: boolean) {
+@@ -138,7 +138,8 @@
+                 in float a_z;${add(`
+                 in vec4 a_orient;
+                 flat out vec4 v_orient;
+-                out float v_shape;`)}
++                out float v_shape;
++                out float v_membraneRho;`)}
+                 uniform vec2 u_viewCenter;
+                 uniform vec2 u_viewScale;
+                 out vec2 v_uv;
+@@ -165,7 +166,11 @@
+                     v_skinAlpha =
+                         a_skinAlpha;${add(`
+                     v_orient = a_orient;
+-                    v_shape = a_orient.w;`)}
++                    v_shape = a_orient.w;
++                    // #252: the existing fan has one centre UV and a perimeter. Its interpolated radial
++                    // fraction reaches 1 on every outline edge, not merely on the outline vertices.
++                    vec2 local = a_uv * 2.0 - 1.0;
++                    v_membraneRho = a_orient.w > 0.5 && dot(local, local) > 0.000000000001 ? 1.0 : 0.0;`)}
+                 }`,
+                 fillFs: `#version 300 es
+                 precision highp float;
+@@ -178,7 +183,8 @@
+                 uniform sampler2DArray u_skinArray2;
+                 out vec4 fragColor;${add(`
+                 flat in vec4 v_orient;
+-                in float v_shape;` + this._lmGlsl3d())}
++                in float v_shape;
++                in float v_membraneRho;` + this._lmGlsl3d())}
+                 void main() {
+                     /* the skin's texture coordinate gradients, taken in uniform control flow
+                      * (before the branches and the discard): the skin layers have mip levels
+@@ -189,10 +195,27 @@
+                      * The normal follows the membrane: w - 1 is 1 / (a vertex's distance from the centre
+                      * in skin radii), so every outline vertex lies on the ball's rim (_lm3dJellyPut) */
+                     vec3 lm3dN = lm3dNormal((v_uv * 2.0 - 1.0) * max(v_shape - 1.0, 0.0));
++                    bool lm3dOn = v_orient.w > 0.5;
++                    vec2 lm3dLocal = v_uv * 2.0 - 1.0;
++                    float lm3dLocalLen = length(lm3dLocal);
++                    float lm3dRho = clamp(v_membraneRho, 0.0, 1.0);
++                    // The fan's radial fraction is monotonic even across a deep dent. Keep the
++                    // material angle anchored to its UVs (including Liquid's interior displacement).
++                    // The old radial estimate is the degenerate-centre fallback.
++                    if (lm3dOn && lm3dLocalLen > 0.000001)
++                        lm3dN = lm3dNormal(lm3dLocal * (lm3dRho / lm3dLocalLen));
++                    // Smooth radial slope approximation: a compressed section is steeper and a
++                    // stretched section flatter. The radius ratio is continuous across fan edges,
++                    // unlike a per-triangle derivative, which produces visible radial facets.
++                    // Keep the material normal untouched; bound the slope at extreme dents.
++                    vec3 lm3dLightN = lm3dN;
++                    if (lm3dOn && lm3dLocalLen > 0.000001) {
++                        float slope = clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5);
++                        lm3dLightN = normalize(vec3(lm3dN.xy * slope, lm3dN.z));
++                    }
+                     vec2 lm3dUv = lm3dToMaterial(v_orient.xyz, lm3dN).xy * 0.5 + 0.5;
+                     vec2 lm3dGx = dFdx(lm3dUv);
+-                    vec2 lm3dGy = dFdy(lm3dUv);
+-                    bool lm3dOn = v_orient.w > 0.5;`)}
++                    vec2 lm3dGy = dFdy(lm3dUv);`)}
+                     float bodyA =
+                         clamp(
+                             v_color.a,
+@@ -275,7 +298,7 @@
+                                 outA;
+                         }
+                     }
+-${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dN);
++${add(`                    if (lm3dOn) rgb = lm3dShade(rgb, lm3dLightN);
+ `)}                    /*
+                      * Do not allow completely transparent geometry to poison
+                      * the depth buffer.
+diff --git a/LMexpress/engine/core/render/render-pixi-text.ts b/LMexpress/engine/core/render/render-pixi-text.ts
+index 62ac92396..0127e02b4 100644
+--- a/LMexpress/engine/core/render/render-pixi-text.ts
++++ b/LMexpress/engine/core/render/render-pixi-text.ts
+@@ -296,11 +296,27 @@
+             if (!st || st.f !== (this._jellyFrameId || 0) || !(e.w > 0 && e.h > 0) || !(worldH > 0) || !(r > 0)) return false;
+             r = st.jf === st.f ? st.jr : cell._eatPulseTime ? r * this._lmEatPulseK(cell, Date.now()) : r;
+             if (!(r > 0)) return false;
++            // #252: the ordered pass must composite this label with its own body, before later
++            // translucent bodies. Its late 3D nickname batch cannot preserve that ordering.
++            if (this._lmPxOrdOn) { st.np = false; return false; }
+             var sl = e.slot, a = sl ? e.atlas : null;
+             var code = sl && a && a === this._lmTextAtlas && !sl.freed ? a.code[sl.page] : undefined;
+             if (!sl || typeof code !== 'number') return false;
+-            var hh = worldH * 0.5, hw = hh * e.w / e.h, k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh);
+-            if (!(k >= (st.np ? 0.5 : 0.56))) {
++            var hh = worldH * 0.5, hw = hh * e.w / e.h;
++            var extentY = hh + Math.abs(offY), extent = Math.sqrt(hw * hw + extentY * extentY);
++            var k = Math.min(1, 0.86 * r / hw, 0.6 * r / hh, 0.94 * r / extent);
++            // The shader samples only the material's front hemisphere. Require the whole rectangle
++            // to face the viewer with margin, and its horizontal/vertical axes to remain legible.
++            // Use the packed quaternion convention (w >= 0), exactly as the shader reconstructs it.
++            var qx = st.s ? 0 : st.qx, qy = st.s ? 0 : st.qy, qz = st.s ? 0 : st.qz;
++            var qw = Math.sqrt(Math.max(0, 1 - qx * qx - qy * qy - qz * qz));
++            var xx = 1 - 2 * (qy * qy + qz * qz), yy = 1 - 2 * (qx * qx + qz * qz);
++            var zz = 1 - 2 * (qx * qx + qy * qy);
++            var ax = 2 * (qx * qz - qw * qy), ay = 2 * (qy * qz + qw * qx);
++            var u = hw * k / r, v = extentY * k / r;
++            var front = zz * Math.sqrt(Math.max(0, 1 - u * u - v * v)) - Math.abs(ax) * u - Math.abs(ay) * v;
++            var axis = st.np ? 0.65 : 0.75;
++            if (!(k >= (st.np ? 0.5 : 0.56) && xx >= axis && yy >= axis && front >= (st.np ? 0.15 : 0.25))) {
+                 st.np = false;
+                 return false;
+             }
+@@ -315,7 +331,7 @@
+             var o = n * 15;
+             d[o] = pt.x; d[o + 1] = pt.y; d[o + 2] = hw * k; d[o + 3] = hh * k; d[o + 4] = offY * k; d[o + 5] = z;
+             d[o + 6] = sl.x; d[o + 7] = sl.y; d[o + 8] = e.w; d[o + 9] = e.h; d[o + 10] = e.premul ? -1 - code : code;
+-            d[o + 11] = st.s ? 0 : st.qx; d[o + 12] = st.s ? 0 : st.qy; d[o + 13] = st.s ? 0 : st.qz; d[o + 14] = r;
++            d[o + 11] = qx; d[o + 12] = qy; d[o + 13] = qz; d[o + 14] = r;
+             this._lm3dNickN = n + 1;
+             return true;
+         },
+@@ -387,8 +403,8 @@
+                     this._lmTextPassCells(cellsArray);
+                     this._lmTextFlush();
+                 }
+-                /* #222: the nicks printed on their balls, after the pass's labels and bodies (in the
+-                 * ordered mode too: depth tested against the bodies in front of them) */
++                /* #252: only opaque/batched frames admit printed nicks. Ordered names stay upright
++                 * in the existing per-cell text runs so later translucent bodies composite over them. */
+                 if (this._lm3dNickN) this._lm3dNickFlush(P as LmPixiCellState);
+             } finally {
+                 this._lmPxOrdOn = false;
+diff --git a/developers/tests/glbatch.ts b/developers/tests/glbatch.ts
+index fed950db3..662b4cfa6 100644
+--- a/developers/tests/glbatch.ts
++++ b/developers/tests/glbatch.ts
+@@ -6721,7 +6721,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
+         _lm3dInherit(piece: L3Cell, parent: L3Cell): void; _lm3dFoodProg(P: object): object | null;
+         _lmGlslFood(s?: boolean): { vs: string; fs: string };
+         _lm3dNick(e: object, c: L3Cell, offY: number, h: number, z: number): boolean; lm3dState(): L3State;
+-        _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
++        _lmPxOrdOn?: boolean; _lm3dOnF?: number; _lm3dCO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array; _lmTextAtlas?: object;
+     }
+     const LM = { _lmMoveT: 1000, _lmCoordRev: 0, play: false, playerCellsMulti: [] as unknown[], isLegendWorld: false, _connectSeq: 1 };
+     const ms: Record<string, unknown> = { graphics3d: false, cellContours: false, cellPhysicsMode: 'classic', jellyPhisycs: false, gifSkins: true };
+@@ -6807,6 +6807,10 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
+         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+         /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+         /vec3 lm3dRgb = v_rpx > 2\.5 \? lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\) : v_color\.rgb;/.test(F3.fs));
++    check('#252 jelly fan: 3D-only centre-to-edge interpolation, texture and lighting normals remain separate; classic geometry and bands unchanged',
++        /v_membraneRho = a_orient.w > 0.5/.test(J3.fillVs) && J3.fillFs.includes('clamp(lm3dRho / lm3dLocalLen, 0.65, 1.5)') && !J3.fillFs.includes('dFdx(v_membraneRho)') &&
++        J3.fillFs.includes('lm3dToMaterial(v_orient.xyz, lm3dN)') && J3.fillFs.includes('lm3dLightN = normalize') &&
++        !J0.fillVs.includes('v_membraneRho') && !J0.fillFs.includes('v_membraneRho') && J3.strokeVs === J0.strokeVs && J3.strokeFs === J0.strokeFs);
+     /* the roll */
+     const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+     const mk = (id: number, size: number): L3Cell => ({ id: id, x: 0, y: 0, size: size });
+@@ -7232,6 +7236,25 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
+         j1 && Math.abs(dj[14]! - jr) < 1e-3 && Math.abs(dj[2]! - 75 * kj) < 1e-3 && Math.abs(dj[3]! - 15 * kj) < 1e-3 && nj._lm3d!.jf === nj._lm3d!.f - 1 &&
+         !j2 && j3 && dj3[14] === 100 && pp1 && dp[14]! > 107 && dp[14]! <= 108 + 1e-6 &&
+         !h1 && h2 && h3 && !h4 && !h5, JSON.stringify({ j1, r: dj[14], hw: dj[2], j2, j3, r3: dj3[14], pp1, rp: dp[14], h: [h1, h2, h3, h4, h5] }));
++    // A name cannot disappear on the material's back, turn upside down, or be emitted late
++    // above another translucent cell. It must fall through to the existing upright atlas route.
++    {
++    const rd = mk(252, 100);
++    R._lm3dRoll(rd);
++    const st = rd._lm3d!;
++    const setQ = (x: number, y: number, z: number, w: number): void => { st.qx = x; st.qy = y; st.qz = z; st.qw = w; st.s = false; st.np = false; };
++    const testNick = (): boolean => R._lm3dNick(ent(100, 20, true), rd, 2, 30, 0.4);
++    R._lm3dNickN = 0;
++    setQ(0,0,0,1); const readable = testNick();
++    setQ(0,1,0,0); const back = testNick();
++    setQ(0,0,1,0); const upsideDown = testNick();
++    setQ(0,Math.SQRT1_2,0,Math.SQRT1_2); const edge = testNick();
++    setQ(0,0,0,1); R._lmPxOrdOn = true; const ordered = testNick(); R._lmPxOrdOn = false;
++    const displaced = R._lm3dNick(ent(100,20,true), rd, 200,30,0.4);
++    check('#252 readable nickname admission: facing upright fits; back, upside down, grazing angle, ordered transparency and extreme offset keep the upright label',
++        readable && !back && !upsideDown && !edge && !ordered && !displaced && R._lm3dNickN === 1,
++        JSON.stringify({ readable, back, upsideDown, edge, ordered, displaced, queued: R._lm3dNickN }));
++    }
+     ms['graphics3d'] = false;
+ }
+ function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {

@@ -1,0 +1,181 @@
+diff --git a/LMexpress/engine/core/render/render-2d-borders-food.ts b/LMexpress/engine/core/render/render-2d-borders-food.ts
+--- a/LMexpress/engine/core/render/render-2d-borders-food.ts
++++ b/LMexpress/engine/core/render/render-2d-borders-food.ts
+@@ -182,7 +182,81 @@
+                     e && (t.strokeStyle = n, t.lineWidth = r, t.beginPath(), t.moveTo(i, s), t.lineTo(o, s), t.lineTo(o, a), t.lineTo(i, a), t.closePath(), t.stroke());
+                 },
+                 */
+-        /* TH-R01: the Theme slider (0..40) turns the border glow off with 0 (the plain border is
++        /* #252: use the existing linked 3D variants and context generation. This
++         * preflight does not create resources or change the saved setting. */
++        _lmArena3dReady(this: DrawRender2D): boolean {
++            if (!defaultmapsettings.graphics3d) return false;
++            const P = this._lmPixi as unknown as LmPixiCellState | null | undefined;
++            const S = P && P.lm3d, gen = this._lmGlGen || 0;
++            return !!(P && P.gl && !P.lost && P.state === 'ready' && S && !S.links && !S.fail &&
++                S.gen === gen && P.lm3dBad !== gen && this._lmPixiActive() && !this._lmRawGlLost(P.gl));
++        },
++        /* World-space width with a screen-space ceiling and a distant LOD.
++         * Never expand the gameplay boundary or allocate geometry per cell. */
++        _lmArena3dDepth(this: DrawRender2D, width: number, span: number): number {
++            const scale = this.scale;
++            if (!(Number.isFinite(scale) && scale > 0 && Number.isFinite(width) && width > 0 &&
++                Number.isFinite(span) && span > 0)) return 0;
++            const depth = Math.min(140, Math.max(12, width * 1.8), 18 / scale, span * 0.06);
++            return depth * scale >= 1.25 ? depth : 0;
++        },
++        /* The two bands form a bevel and a darker side face. The four mitered
++         * quads of each band are disjoint, including their corners. They occupy
++         * ONLY the exterior of the authoritative rectangle/circle. The original
++         * border is still drawn afterwards at its original coordinates. */
++        _lmArena3dBorder(this: DrawRender2D, ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void {
++            if (!ctx || !this._lmArena3dReady() || !(Number.isFinite(l) && Number.isFinite(t) &&
++                Number.isFinite(r) && Number.isFinite(b) && r > l && b > t)) return;
++            const span = Math.min(r - l, b - t);
++            const depth = this._lmArena3dDepth(width, span);
++            const lip = width / 2 + Math.max(width, 3 / this.scale) / 2;
++            if (!depth || !Number.isFinite(lip) || lip > span * 0.1 || typeof color !== 'string' || !color) return;
++            if (round && Math.abs((r - l) - (b - t)) > 1e-6 * Math.max(r - l, b - t)) return;
++            if (this._lmPixiFeature?.(ctx, c => this._lmArena3dBorder(c, l, t, r, b, color, width, round))) return;
++            ctx.save();
++            try {
++                const alpha = ctx.globalAlpha;
++                ctx.shadowBlur = 0;
++                ctx.fillStyle = color;
++                ctx.strokeStyle = color;
++                for (let band = 0; band < 2; band++) {
++                    const inner = lip + (band ? depth * 0.55 : 0);
++                    const outer = lip + (band ? depth : depth * 0.55);
++                    if (round) {
++                        const cx = l + (r - l) / 2, cy = t + (b - t) / 2;
++                        const rr = (r - l) / 2 + (inner + outer) / 2;
++                        ctx.lineWidth = outer - inner;
++                        // Full annulus: no radial caps or fake edges in the arena.
++                        ctx.globalAlpha = alpha * (band ? 0.18 : 0.36);
++                        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.stroke();
++                        continue;
++                    }
++                    for (let side = 0; side < 4; side++) {
++                        // CPU face cue uses Agent 5's light (-.3815,-.5220,-.7629),
++                        // and the nominal bevel/side normal (30/70 degrees from upward).
++                        const sideLight = side === 0 ? 0.5220 : side === 1 ? -0.3815 : side === 2 ? -0.5220 : 0.3815;
++                        const diffuse = Math.max(0, 0.7629 * (band ? 0.342 : 0.866) + sideLight * (band ? 0.940 : 0.500));
++                        ctx.globalAlpha = alpha * (band ? 0.10 + 0.18 * diffuse : 0.24 + 0.26 * diffuse);
++                        ctx.beginPath();
++                        if (side === 0) {
++                            ctx.moveTo(l - inner, t - inner); ctx.lineTo(r + inner, t - inner);
++                            ctx.lineTo(r + outer, t - outer); ctx.lineTo(l - outer, t - outer);
++                        } else if (side === 1) {
++                            ctx.moveTo(r + inner, t - inner); ctx.lineTo(r + inner, b + inner);
++                            ctx.lineTo(r + outer, b + outer); ctx.lineTo(r + outer, t - outer);
++                        } else if (side === 2) {
++                            ctx.moveTo(r + inner, b + inner); ctx.lineTo(l - inner, b + inner);
++                            ctx.lineTo(l - outer, b + outer); ctx.lineTo(r + outer, b + outer);
++                        } else {
++                            ctx.moveTo(l - inner, b + inner); ctx.lineTo(l - inner, t - inner);
++                            ctx.lineTo(l - outer, t - outer); ctx.lineTo(l - outer, b + outer);
++                        }
++                        ctx.closePath(); ctx.fill();
++                    }
++                }
++            } finally { ctx.restore(); }
++        },
++        /* TH-R01: the Theme slider (0..40) turns the border glow off with 0 (the plain border is
+          * drawn); only a missing or invalid value takes the old fallback 15 (Canvas2D, its PixiJS
+          * preflight). */
+         _lmBorderGlowBlur(): number {
+diff --git a/LMexpress/engine/core/render/render-2d-areas.ts b/LMexpress/engine/core/render/render-2d-areas.ts
+--- a/LMexpress/engine/core/render/render-2d-areas.ts
++++ b/LMexpress/engine/core/render/render-2d-areas.ts
+@@ -54,10 +54,37 @@
+             cv._lmDrawn = (cv._lmDrawn || 0) + 1;
+             cv._failed = false;
+         },
+-        drawBattleArea(ctx) {
+-            if (LM.battleRoyale.state) {
+-                if (this._lmPixiFeature?.(ctx, (c) => this.drawBattleArea(c))) return;
+-                this.drawDangerArea(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius, LM.mapMinX, LM.mapMinY, LM.mapMaxX - LM.mapMinX, LM.mapMaxY - LM.mapMinY, defaultSettings.dangerAreaColor, 0.25);
++        /* Low-profile danger-zone relief, not a raised collision wall. Both
++         * annuli are wholly in the existing danger area. A partially clipped
++         * circle keeps the existing exact danger fill rather than adding an
++         * expensive clipping/raster pass or drawing outside the map. */
++        _lmArena3dDanger(this: DrawRender2D, ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void {
++            if (!ctx || !this._lmArena3dReady() || !(Number.isFinite(x) && Number.isFinite(y) &&
++                Number.isFinite(radius) && radius > 0 && Number.isFinite(l) && Number.isFinite(t) &&
++                Number.isFinite(r) && Number.isFinite(b) && r > l && b > t) || typeof color !== 'string' || !color) return;
++            const depth = this._lmArena3dDepth(20, radius * 2);
++            if (!depth || x - radius - depth < l || y - radius - depth < t ||
++                x + radius + depth > r || y + radius + depth > b) return;
++            ctx.save();
++            try {
++                const alpha = ctx.globalAlpha;
++                ctx.shadowBlur = 0;
++                ctx.strokeStyle = color;
++                ctx.lineWidth = depth / 2;
++                ctx.globalAlpha = alpha * 0.32;
++                ctx.beginPath(); ctx.arc(x, y, radius + depth / 4, 0, Math.PI * 2); ctx.stroke();
++                ctx.globalAlpha = alpha * 0.14;
++                ctx.beginPath(); ctx.arc(x, y, radius + depth * 0.75, 0, Math.PI * 2); ctx.stroke();
++            } finally { ctx.restore(); }
++        },
++        drawBattleArea(ctx) {
++            if (LM.battleRoyale.state) {
++                if (this._lmPixiFeature?.(ctx, (c) => this.drawBattleArea(c))) return;
++                this.drawDangerArea(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius, LM.mapMinX, LM.mapMinY, LM.mapMaxX - LM.mapMinX, LM.mapMaxY - LM.mapMinY, defaultSettings.dangerAreaColor, 0.25);
++                if (LM.battleRoyale.radius !== LM.battleRoyale.maxRadius && LM.mapOffsetFixed) {
++                    this._lmArena3dDanger(ctx, LM.battleRoyale.x, LM.battleRoyale.y, LM.battleRoyale.radius,
++                        LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY, defaultSettings.dangerAreaColor);
++                }
+                 this.drawSafeArea(ctx, LM.battleRoyale.targetX, LM.battleRoyale.targetY, LM.battleRoyale.targetRadius, 40, defaultSettings.safeAreaColor);
+             }
+         },
+diff --git a/LMexpress/engine/core/render/render-frame.ts b/LMexpress/engine/core/render/render-frame.ts
+--- a/LMexpress/engine/core/render/render-frame.ts
++++ b/LMexpress/engine/core/render/render-frame.ts
+@@ -1004,7 +1004,17 @@
+                 var _bMaxY =
+                     LM.mapMaxY +
+                     tempborderwidthradius;
+-                var _bBorderColor = _lmBorderColorNow();
++                var _bBorderColor = _lmBorderColorNow();
++                /* #252: exterior slab, on the same under-cell map pass, before the
++                 * authoritative border. Deformed EL geometry belongs to its material pass. */
++                if (this._lmArena3dReady() && LM.mapOffsetFixed &&
++                    !(LM.isLegendWorld && this.isLegendWorldMapDeformationVisible && this.isLegendWorldMapDeformationVisible())) {
++                    var _bDepthDraw = (bc: CanvasRenderingContext2D) => this._lmArena3dBorder(
++                        bc, LM.mapMinX, LM.mapMinY, LM.mapMaxX, LM.mapMaxY,
++                        _bBorderColor, defaultSettings.bordersWidth || 20, !!LM.isLegendWorld);
++                    if (_pxU) _bDepthDraw(_pxU);
++                    else if (!(this._lmPixi && this._lmPxRasterIn(1, _bDepthDraw))) _bDepthDraw(this.ctx);
++                }
+                 var _bBorderCtx = defaultmapsettings.borderGlow
+                     ? (typeof this._lmPixiBorderCtx === 'function' ? this._lmPixiBorderCtx(_bMinX, _bMinY, _bMaxX, _bMaxY, _bBorderColor, defaultSettings.bordersWidth) : null)
+                     : (this._lmPixi && this._lmPixiCtxFor(1));
+diff --git a/developers/types/render.d.ts b/developers/types/render.d.ts
+--- a/developers/types/render.d.ts
++++ b/developers/types/render.d.ts
+@@ -2762,7 +2762,11 @@
+     updateCommander(): void;
+     resetCommander(): void;
+     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
+-    _lmBorderGlowBlur(): number;
++    _lmBorderGlowBlur(): number;
++    _lmArena3dReady(): boolean;
++    _lmArena3dDepth(width: number, span: number): number;
++    _lmArena3dBorder(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number, color: string, width: number, round: boolean): void;
++    _lmArena3dDanger(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, l: number, t: number, r: number, b: number, color: string): void;
+     drawMapBorders(ctx: CanvasRenderingContext2D, macros: boolean, text: number, x1: number, x0: number, y0: number, radius: string, canvas: number): void;
+     drawVirusesRange(t: CanvasRenderingContext2D, e: LmCell[], i?: boolean): void;
+     calMinMax(): void;
+diff --git a/LMexpress/engine/core/settings/map-settings.ts b/LMexpress/engine/core/settings/map-settings.ts
+--- a/LMexpress/engine/core/settings/map-settings.ts
++++ b/LMexpress/engine/core/settings/map-settings.ts
+@@ -399,7 +399,7 @@
+     cellPhysicsMode: { owner: 'graphics', choices: ['classic', 'jelly', 'liquid'], from: ['jellyPhisycs'], consumers: ['app-menu', 'app-menu-build', 'map-settings', 'setting-writer', 'auto-join', 'render-2d-pixi-removed', 'render-el-map', 'render-pixi-cells', 'render-pixi-label-atlas', 'render-pixi-shape-pack', 'render-pixi-skin-gpu', 'render-scene-gate', 'cell-model', 'mergetimer'] },
+     accessoryPhysics: { owner: 'effects', consumers: ['cell-model', 'app-menu-build', 'map-settings'] },
+     _accPhysOn: { owner: 'effects', consumers: ['map-settings'] },
+-    graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer'] },
++    graphics3d: { owner: 'graphics', consumers: ['render-pixi-cells', 'render-pixi-init', 'app-menu-build', 'mergetimer', 'render-2d-borders-food'] },
+     virusSound: { owner: 'sounds', from: ['virusPopSound', 'virusEatSound'], consumers: ['app-core', 'app-menu-build', 'render-pixi-cell-pack', 'map-settings', 'cell-labels', 'agar-world-updates'] },
+     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
+     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },
