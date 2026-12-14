@@ -47,6 +47,7 @@
         'chat/chat-commands.js',
         'chat/chat-emphasis.js',
         'chat/chat-embeds.js',
+        'voice/voice-core.js',
         'voice/voice-room.js',
         'server/snez-api.js',
         'server/snez-relay.js',
@@ -127,7 +128,9 @@
         'ui/promo.js': true,
         'ui/effects.js': true,
         /* Legend Voice is optional (LM-R01): a failed download does not fail the boot. MODULES is
-         * its one load path (play.html has no static tag for it); every caller checks LM.voice */
+         * its one load path (play.html has no static tag for it); every caller checks LM.voice. #246: voice-core.js
+         * is its shared engine (also of the standalone page /voice/); voice-room.js stays off without it */
+        'voice/voice-core.js': true,
         'voice/voice-room.js': true,
         /* LM-R01: extras no gameplay path waits for; every reader checks what it uses (init.js: findUserLang,
          * startTranslating and LM.ui.bluebtns; hud-logs.js: LM.ui.fakeSkinReport; app-visual-controls.js: tcm2;

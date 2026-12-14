@@ -1,0 +1,707 @@
+// @ts-check
+/* voice-page.js — the standalone Legend Voice page /voice/ (#246): voice and camera rooms for players of Vanilla
+ * agar.io, Delta and other mods, with no Legend Mod install and no account. A thin adapter of the shared core
+ * LMexpress/modules/voice/voice-core.js (the same WebRTC mesh, capture and opcode 48 codecs as Legend Mod's in-game
+ * voice) on its own connection to the Agile relay (server/lm-team-relay, wss://api.legendmod.ml/team-ws). The page
+ * joins a team room with the relay's room registration (opcode 10 nick, opcode 9 room, the codec of
+ * LMexpress/engine/core/protocols/ppv7.js) and uses only opcode 48 (voice): it sends no position, no player record
+ * and no chat, so Legend Mod's team lists never show it, and it ignores every other frame of the room.
+ * Media runs peer to peer, or through the relay's TURN server in relay-only mode, never through the WebSocket.
+ * Public rooms (no clan tag and no password) are relay-only always; private rooms are relay-only unless the user
+ * ticks the direct connection box (which shows the user's IP address to the room). Microphone and camera are off
+ * until pressed; leaving or closing the page stops every track.
+ */
+
+interface Window {
+    /* lib/lm-voice-page.js (#246): a read-only view for the page's checks (developers/tests) */
+    _lmVoicePage?: {
+        mesh: InstanceType<typeof LmVoiceCoreLib.LegendVoiceMesh>;
+        status: () => string;
+        connected: () => boolean;
+    };
+}
+
+(function () {
+    'use strict';
+    var C = window.LmVoiceCore;
+    if (!C || typeof lmPpv7Codec === 'undefined' || typeof document === 'undefined') return;
+    var core = C;
+    var codec = lmPpv7Codec;
+
+    var RELAY_URL = 'wss://api.legendmod.ml/team-ws';
+    // The relay closes a connection that sent nothing for 75 s; a ping every 25 s keeps it, and one that gets no
+    // pong within 10 s ends the connection (then the bounded reconnect below takes over).
+    var KEEPALIVE_MS = 25000;
+    var PONG_WAIT_MS = 10000;
+    var CONNECT_TIMEOUT_MS = 10000;
+    var RECONNECT_BASE_MS = 1000;
+    var RECONNECT_MAX_MS = 30000;
+    var MAX_RECONNECTS = 8;
+    // A relay-only join waits this long for the relay's TURN reply ([48, 6]), then fails with a message.
+    var TURN_WAIT_MS = 4000;
+    // A password room sends no availability: a listen join refused because no one speaks yet is retried a few times.
+    var LISTEN_RETRY_MS = 10000;
+    var MAX_LISTEN_RETRIES = 6;
+    var MAX_BUFFERED = 256 * 1024;
+    var NICK_KEY = 'lmVoicePageNick';
+
+    type Want = 'off' | 'listen' | 'speak';
+    interface RoomSpec { server: string; tag: string; party: string; pass: string; nick: string; direct: boolean; }
+
+    function t(key: string, vars?: unknown): string {
+        var full = 'site.voice.' + key;
+        if (typeof window.lmT !== 'function') return full;
+        return window.lmT(full, vars);
+    }
+    function byId<T extends HTMLElement>(id: string): T | null {
+        return document.getElementById(id) as T | null;
+    }
+    function inputValue(id: string): string {
+        var el = byId<HTMLInputElement>(id);
+        return el ? String(el.value || '').trim() : '';
+    }
+
+    var videoSupported = typeof RTCRtpSender !== 'undefined' && !!navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === 'function';
+
+    var ws: WebSocket | null = null;
+    var wsGen = 0;
+    var room: RoomSpec | null = null;
+    var connected = false;
+    var connectTimer: ReturnType<typeof setTimeout> | null = null;
+    var reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    var reconnects = 0;
+    var keepTimer: ReturnType<typeof setInterval> | null = null;
+    var pongTimer: ReturnType<typeof setTimeout> | null = null;
+    var pingSeq = 0;
+    var serverTurn: LmVoiceTurnConfig | null = null;
+    var turnWait: { kind: Want; timer: ReturnType<typeof setTimeout> } | null = null;
+    var want: Want = 'off';
+    var availability: boolean | null = null;
+    var listenTimer: ReturnType<typeof setTimeout> | null = null;
+    var listenRetries = 0;
+    var statusKey = 'stIdle';
+    var lastError = '';
+    var speaking = new Set<string>();
+    var tiles = new Map<string, HTMLElement>();
+
+    core.setTextPrefix('site.voice.');
+
+    function relayUrl(): string {
+        // Local checks only: a page served from this computer may name a relay on this computer.
+        var host = location.hostname;
+        if (host === '127.0.0.1' || host === 'localhost') {
+            var m = /[?&]relay=([^&#]+)/.exec(location.search);
+            if (m && m[1]) {
+                var u = decodeURIComponent(m[1]);
+                if (/^wss?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/[\w\-/]*$/.test(u)) return u;
+            }
+        }
+        return RELAY_URL;
+    }
+
+    function trusted(): boolean {
+        return !!room && (room.tag.length > 0 || room.pass.length > 0);
+    }
+    function relayOnly(): boolean {
+        return !trusted() || !(room && room.direct);
+    }
+
+    function send(buf: ArrayBuffer): boolean {
+        var s = ws;
+        if (!s || s.readyState !== 1 || !connected || s.bufferedAmount > MAX_BUFFERED) return false;
+        try { s.send(buf); return true; } catch (_) { return false; }
+    }
+
+    // [10, nick as UTF-16LE]: the relay's nick record (shown to the voice room's roster).
+    function nickFrame(nick: string): ArrayBuffer {
+        var out = new Uint8Array(1 + nick.length * 2);
+        var view = new DataView(out.buffer);
+        out[0] = 10;
+        for (var i = 0; i < nick.length; i++) view.setUint16(1 + i * 2, nick.charCodeAt(i), true);
+        return out.buffer;
+    }
+
+    var mesh = new core.LegendVoiceMesh({
+        getConfig: function (): RTCConfiguration {
+            var cfg: LmVoiceTurnConfig = core.isActiveServerTurn(serverTurn) ? serverTurn! : { url: '', urls: [], username: '', credential: '', policy: 'relay' };
+            return core.buildIceConfig(cfg, relayOnly());
+        },
+        sendMembership: function (mode, isRelayOnly, pass): boolean {
+            if (mode === 'off') return send(core.encodeMembershipFrame('off', false, ''));
+            if (!send(core.encodeMembershipFrame(mode, isRelayOnly, pass))) throw new Error(t('relayUnavailable'));
+            return true;
+        },
+        sendSignal: function (sig): boolean {
+            if (sig.epoch !== (mesh.roster ? mesh.roster.epoch : '')) return false;
+            return send(core.encodeSignalFrame(sig));
+        },
+        isRelayOnly: relayOnly,
+        isBlockedNick: function () { return false; },
+        onUpdate: function () {
+            if (mesh.mode !== 'off' && mesh.membershipConfirmed) listenRetries = 0;
+            render();
+        },
+        onError: function (msg) { showError(msg); },
+        onMicEnded: function () { micOff(); },
+        onListenFailed: function () {
+            if (want === 'listen') scheduleListenRetry();
+        },
+        speakingEnabled: function () { return true; },
+        onSpeaking: function (list) {
+            speaking = new Set(list.map(function (s) { return s.nick; }));
+            renderPeople();
+        },
+        // #246: the camera in private rooms only (public rooms stay audio only)
+        video: function () { return videoSupported && trusted(); },
+        onVideo: onVideo
+    });
+
+    function showError(msg: string): void {
+        lastError = msg || '';
+        render();
+    }
+    function setStatus(key: string): void {
+        statusKey = key;
+        render();
+    }
+
+    /* ---- the relay connection ---- */
+    function connect(): void {
+        if (!room) return;
+        clearReconnect();
+        var gen = ++wsGen;
+        var s: WebSocket;
+        try {
+            s = new WebSocket(relayUrl());
+        } catch (_) {
+            onSocketGone(gen);
+            return;
+        }
+        ws = s;
+        connected = false;
+        s.binaryType = 'arraybuffer';
+        setStatus('stConnecting');
+        connectTimer = setTimeout(function () {
+            if (gen === wsGen && !connected) { try { s.close(); } catch (_) { } onSocketGone(gen); }
+        }, CONNECT_TIMEOUT_MS);
+        s.onopen = function () {
+            if (gen !== wsGen || !room) return;
+            if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
+            connected = true;
+            reconnects = 0;
+            send(nickFrame(room.nick));
+            send(codec.write9(room.server, room.tag, '', '', room.party).buffer as ArrayBuffer);
+            // The camera is offered only in private rooms (#246: public rooms stay audio only).
+            send(core.encodeCapsFrame(videoSupported && trusted()));
+            startKeepalive(gen);
+            setStatus('stConnected');
+            // After a reconnect the voice the user had comes back: listening at once, the microphone with the
+            // permission the browser already gave (it asks again only if the user withdrew it).
+            var resume = want;
+            want = 'off';
+            if (resume === 'speak') startSpeak();
+            else if (resume === 'listen') startListen();
+        };
+        s.onmessage = function (ev) {
+            if (gen !== wsGen || !(ev.data instanceof ArrayBuffer)) return;
+            onFrame(ev.data);
+        };
+        s.onclose = function () { onSocketGone(gen); };
+        s.onerror = function () { /* onclose follows */ };
+    }
+
+    function onSocketGone(gen: number): void {
+        if (gen !== wsGen) return;
+        ++wsGen;
+        var wasConnected = connected;
+        connected = false;
+        ws = null;
+        stopKeepalive();
+        if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
+        clearTurnWait();
+        clearListenRetry();
+        serverTurn = null;
+        availability = null;
+        mesh.reset();
+        clearTiles();
+        if (!room) { setStatus('stIdle'); return; }
+        if (reconnects >= MAX_RECONNECTS) {
+            room = null;
+            want = 'off';
+            showError(t('relayUnavailable'));
+            setStatus('stOffline');
+            return;
+        }
+        var delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * Math.pow(2, reconnects++));
+        if (!wasConnected && reconnects === 1) delay = RECONNECT_BASE_MS;
+        reconnectTimer = setTimeout(function () {
+            reconnectTimer = null;
+            if (room) connect();
+        }, delay);
+        setStatus('stReconnecting');
+    }
+
+    function clearReconnect(): void {
+        if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    }
+
+    function startKeepalive(gen: number): void {
+        stopKeepalive();
+        keepTimer = setInterval(function () {
+            if (gen !== wsGen || !connected) { stopKeepalive(); return; }
+            var ping = new Uint8Array(5);
+            ping[0] = 246;
+            new DataView(ping.buffer).setUint32(1, ++pingSeq >>> 0, true);
+            if (!send(ping.buffer)) return;
+            if (pongTimer === null) {
+                pongTimer = setTimeout(function () {
+                    pongTimer = null;
+                    if (gen === wsGen && ws) { try { ws.close(); } catch (_) { } onSocketGone(gen); }
+                }, PONG_WAIT_MS);
+            }
+        }, KEEPALIVE_MS);
+    }
+    function stopKeepalive(): void {
+        if (keepTimer !== null) { clearInterval(keepTimer); keepTimer = null; }
+        if (pongTimer !== null) { clearTimeout(pongTimer); pongTimer = null; }
+    }
+
+    function onFrame(buf: ArrayBuffer): void {
+        if (buf.byteLength < 1) return;
+        var op = new Uint8Array(buf, 0, 1)[0];
+        if (op === 247) {
+            if (pongTimer !== null) { clearTimeout(pongTimer); pongTimer = null; }
+            return;
+        }
+        if (op !== 48) return;
+        var ev = core.parseRelayPacket(buf);
+        if (!ev) return;
+        if (ev.kind === 'roster') {
+            try { mesh.applyRoster(ev.roster); } catch (_) { }
+            if (mesh.mode === 'off' && want !== 'off' && ev.roster.phase === 'off') want = 'off';
+            render();
+        } else if (ev.kind === 'availability') {
+            availability = ev.active;
+            if (want === 'listen' && mesh.mode === 'off' && ev.active && !turnWait) startListen();
+            render();
+        } else if (ev.kind === 'signal') {
+            try { mesh.receive(ev.signal); } catch (_) { }
+        } else if (ev.kind === 'reject') {
+            onReject(ev.code);
+        } else if (ev.kind === 'turn') {
+            serverTurn = ev.turn;
+            var w = turnWait;
+            clearTurnWait();
+            if (w && w.kind === 'speak') startSpeak();
+            else if (w && w.kind === 'listen') startListen();
+        }
+    }
+
+    function onReject(code: number): void {
+        if (code === 3 && want === 'listen') {
+            // No one speaks in this room yet: wait for a speaker (the relay's availability frame), or retry a
+            // password room a few times.
+            mesh.reset();
+            if (room && room.pass) scheduleListenRetry();
+            setStatus('stWaitSpeaker');
+            return;
+        }
+        showError(core.rejectText(code));
+        if (code === 1 || code === 2 || code === 3 || code === 6 || !mesh.membershipConfirmed) {
+            clearTurnWait();
+            clearListenRetry();
+            mesh.reset();
+            want = 'off';
+        }
+        render();
+    }
+
+    function scheduleListenRetry(): void {
+        if (listenTimer !== null) return;
+        if (listenRetries >= MAX_LISTEN_RETRIES) {
+            want = 'off';
+            showError(t('errInactive'));
+            return;
+        }
+        listenRetries++;
+        listenTimer = setTimeout(function () {
+            listenTimer = null;
+            if (want === 'listen' && mesh.mode === 'off' && connected) startListen();
+        }, LISTEN_RETRY_MS);
+    }
+    function clearListenRetry(): void {
+        if (listenTimer !== null) { clearTimeout(listenTimer); listenTimer = null; }
+    }
+    function clearTurnWait(): void {
+        if (turnWait) { clearTimeout(turnWait.timer); turnWait = null; }
+    }
+
+    // A relay-only join needs the relay's TURN server: asked once, the join resumes on the reply.
+    function turnReady(kind: Want): boolean {
+        if (!relayOnly() || core.isActiveServerTurn(serverTurn)) return true;
+        clearTurnWait();
+        if (!send(core.encodeTurnRequestFrame())) {
+            showError(t('relayUnavailable'));
+            want = 'off';
+            return false;
+        }
+        var timer = setTimeout(function () {
+            if (!turnWait || turnWait.timer !== timer) return;
+            turnWait = null;
+            want = 'off';
+            showError(t(trusted() ? 'needTurnRelay' : 'publicNeedsTurn'));
+        }, TURN_WAIT_MS);
+        turnWait = { kind: kind, timer: timer };
+        render();
+        return false;
+    }
+
+    /* ---- voice actions ---- */
+    function startSpeak(): void {
+        if (!connected) return;
+        lastError = '';
+        want = 'speak';
+        clearListenRetry();
+        if (!turnReady('speak')) return;
+        mesh.setMuted(false);
+        void mesh.enableMicrophone().finally(function () {
+            // A refused microphone keeps a listen session (the core keeps it) and ends any other.
+            if (want === 'speak' && mesh.mode !== 'speak') want = mesh.mode === 'listen' ? 'listen' : 'off';
+            render();
+        });
+        render();
+    }
+
+    function startListen(): void {
+        if (!connected) return;
+        want = 'listen';
+        if (mesh.mode === 'speak') {
+            mesh.listen();
+            return;
+        }
+        if (mesh.mode === 'listen') return;
+        if (availability === false && !(room && room.pass)) {
+            setStatus('stWaitSpeaker');
+            return;
+        }
+        if (!turnReady('listen')) return;
+        mesh.listen();
+    }
+
+    function micOff(): void {
+        want = 'listen';
+        if (mesh.mode !== 'off') mesh.listen();
+        render();
+    }
+
+    function leaveVoice(): void {
+        want = 'off';
+        clearTurnWait();
+        clearListenRetry();
+        if (mesh.mode !== 'off') mesh.leave();
+        else mesh.reset();
+        clearTiles();
+        render();
+    }
+
+    function joinRoom(): void {
+        var server = inputValue('vp-server').slice(0, 120);
+        var nick = inputValue('vp-nick').slice(0, 24);
+        if (!server) { showError(t('needRoom')); return; }
+        if (!nick) { showError(t('needNick')); return; }
+        var directBox = byId<HTMLInputElement>('vp-direct');
+        var spec: RoomSpec = {
+            server: server,
+            tag: inputValue('vp-tag').slice(0, 16),
+            party: inputValue('vp-party').slice(0, 16),
+            pass: inputValue('vp-pass').slice(0, 64),
+            nick: nick,
+            direct: !!(directBox && directBox.checked)
+        };
+        if (spec.direct && !spec.tag && !spec.pass) spec.direct = false;
+        try { localStorage.setItem(NICK_KEY, nick); } catch (_) { }
+        leaveRoom(true);
+        room = spec;
+        mesh.passphrase = spec.pass;
+        reconnects = 0;
+        lastError = '';
+        want = 'off';
+        connect();
+    }
+
+    function leaveRoom(quiet?: boolean): void {
+        leaveVoice();
+        room = null;
+        clearReconnect();
+        ++wsGen;
+        var s = ws;
+        ws = null;
+        connected = false;
+        stopKeepalive();
+        if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
+        serverTurn = null;
+        availability = null;
+        if (s) { try { s.close(); } catch (_) { } }
+        if (!quiet) setStatus('stIdle');
+    }
+
+    /* ---- camera tiles ---- */
+    function clearTiles(): void {
+        tiles.forEach(function (el) { el.remove(); });
+        tiles.clear();
+        var local = byId<HTMLVideoElement>('vp-local-video');
+        if (local) local.srcObject = null;
+    }
+
+    function onVideo(peerId: string, track: MediaStreamTrack | null): void {
+        var old = tiles.get(peerId);
+        if (old) { old.remove(); tiles.delete(peerId); }
+        var grid = byId('vp-videos');
+        if (!track || !grid) { render(); return; }
+        var fig = document.createElement('figure');
+        fig.className = 'vp-tile';
+        var video = document.createElement('video');
+        video.autoplay = true;
+        video.muted = true;
+        video.setAttribute('playsinline', '');
+        video.srcObject = new MediaStream([track]);
+        var cap = document.createElement('figcaption');
+        cap.textContent = nickOf(peerId);
+        fig.append(video, cap);
+        var setOff = function (): void { fig.classList.toggle('vp-off', track.muted || track.readyState !== 'live'); };
+        track.onmute = setOff;
+        track.onunmute = setOff;
+        track.onended = setOff;
+        setOff();
+        grid.append(fig);
+        tiles.set(peerId, fig);
+        void video.play().catch(function () { });
+        render();
+    }
+
+    function nickOf(id: string): string {
+        var r = mesh.roster;
+        if (r) for (var i = 0; i < r.peers.length; i++) if (r.peers[i]!.id === id) return r.peers[i]!.nick;
+        return '';
+    }
+
+    function toggleCamera(): void {
+        if (mesh.cameraOn) { mesh.disableCamera(); return; }
+        if (!cameraAllowed()) return;
+        void mesh.enableCamera().then(function () { render(); });
+    }
+    function cameraAllowed(): boolean {
+        return mesh.mode !== 'off' && mesh.cameraAllowed();
+    }
+
+    /* ---- invitations ---- */
+    function b64url(s: string): string {
+        var bytes = core.utf8Encode(s);
+        var bin = '';
+        for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
+        return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+    function unb64url(s: string): string {
+        var bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return core.utf8Decode(bytes);
+    }
+    // The invitation names the room (relay room, clan tag, party code), never the password or the nick.
+    function inviteUrl(): string {
+        if (!room) return '';
+        var data = JSON.stringify({ s: room.server, t: room.tag, p: room.party });
+        return location.origin + location.pathname + '#join=' + b64url(data);
+    }
+    function readInvite(): void {
+        var m = /#join=([\w-]{1,700})$/.exec(location.hash || '');
+        if (!m || !m[1]) return;
+        try {
+            var obj = JSON.parse(unb64url(m[1])) as { s?: unknown; t?: unknown; p?: unknown };
+            var set = function (id: string, v: unknown, max: number): void {
+                var el = byId<HTMLInputElement>(id);
+                if (el && typeof v === 'string') el.value = v.slice(0, max);
+            };
+            set('vp-server', obj.s, 120);
+            set('vp-tag', obj.t, 16);
+            set('vp-party', obj.p, 16);
+        } catch (_) { }
+        try { history.replaceState(null, '', location.pathname + location.search); } catch (_) { }
+    }
+    function copyInvite(): void {
+        var url = inviteUrl();
+        var out = byId<HTMLInputElement>('vp-invite-url');
+        if (out) { out.value = url; out.select(); }
+        if (url && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            void navigator.clipboard.writeText(url).then(function () { setStatusNote(t('copied')); }, function () { });
+        }
+    }
+    function setStatusNote(text: string): void {
+        var el = byId('vp-note');
+        if (el) el.textContent = text;
+    }
+
+    /* ---- rendering ---- */
+    function setText(id: string, text: string): void {
+        var el = byId(id);
+        if (el && el.textContent !== text) el.textContent = text;
+    }
+    function setDisabled(id: string, off: boolean): void {
+        var el = byId<HTMLButtonElement>(id);
+        if (el) el.disabled = off;
+    }
+    function setPressed(id: string, on: boolean, labelKey: string): void {
+        var el = byId<HTMLButtonElement>(id);
+        if (!el) return;
+        el.setAttribute('aria-pressed', String(on));
+        var label = t(labelKey);
+        if (el.textContent !== label) el.textContent = label;
+    }
+
+    function render(): void {
+        var inRoom = !!room;
+        var key = statusKey;
+        if (connected) {
+            if (turnWait) key = 'stTurn';
+            else if (mesh.mode === 'speak') key = mesh.membershipConfirmed ? 'stSpeaking' : 'stJoining';
+            else if (mesh.mode === 'listen') key = mesh.membershipConfirmed ? 'stListening' : 'stJoining';
+            else if (want === 'listen') key = 'stWaitSpeaker';
+            else key = 'stConnected';
+        }
+        setText('vp-status', t(key));
+        setText('vp-error', lastError);
+        setText('vp-privacy', inRoom ? t(trusted() ? (relayOnly() ? 'privateRelay' : 'privateDirect') : 'publicRelay') : '');
+        var form = byId<HTMLFieldSetElement>('vp-room');
+        if (form) form.disabled = inRoom;
+        setDisabled('vp-join', inRoom);
+        setDisabled('vp-leave-room', !inRoom);
+        var voiceOn = mesh.mode !== 'off';
+        setDisabled('vp-listen', !connected || mesh.mode === 'listen');
+        setDisabled('vp-mic', !connected);
+        setPressed('vp-mic', mesh.mode === 'speak', mesh.mode === 'speak' ? 'micOff' : 'micOn');
+        setDisabled('vp-mute', mesh.mode !== 'speak');
+        setPressed('vp-mute', mesh.txState.muted, mesh.txState.muted ? 'unmuteSelf' : 'muteSelf');
+        setDisabled('vp-deafen', !voiceOn);
+        setPressed('vp-deafen', mesh.deafened, mesh.deafened ? 'undeafen' : 'deafen');
+        setDisabled('vp-cam', !mesh.cameraOn && !cameraAllowed());
+        setPressed('vp-cam', mesh.cameraOn, mesh.cameraOn ? 'camOff' : 'camOn');
+        setText('vp-cam-note', !videoSupported ? t('camUnsupported') : inRoom && !trusted() ? t('camPrivateOnly') :
+            voiceOn && !mesh.cameraAllowed() ? t('camLimit', [core.MAX_CAMERA_PARTICIPANTS]) : '');
+        setDisabled('vp-leave-voice', !voiceOn && want === 'off');
+        setDisabled('vp-invite', !inRoom);
+        var unlock = byId<HTMLButtonElement>('vp-unlock');
+        if (unlock) unlock.disabled = !mesh.playbackBlocked;
+        var local = byId<HTMLVideoElement>('vp-local-video');
+        if (local) {
+            var stream = mesh.camera.currentStream;
+            if (local.srcObject !== stream) local.srcObject = stream;
+            var fig = local.parentElement;
+            if (fig) fig.classList.toggle('vp-off', !stream);
+        }
+        renderPeople();
+    }
+
+    function renderPeople(): void {
+        var list = byId('vp-people');
+        if (!list) return;
+        var r = mesh.roster;
+        var peers = r && mesh.mode !== 'off' ? r.peers : [];
+        setText('vp-count', String(peers.length));
+        var frag = document.createDocumentFragment();
+        for (var i = 0; i < peers.length; i++) {
+            var info = peers[i]!;
+            var li = document.createElement('li');
+            var self = r && info.id === r.self;
+            var name = document.createElement('span');
+            name.className = 'vp-nick';
+            name.textContent = info.nick || '?';
+            li.append(name);
+            var mode = document.createElement('span');
+            mode.className = 'vp-mode';
+            mode.textContent = (self ? t('you') + ' · ' : '') + t(info.mode === 'speak' ? 'modeSpeak' : 'modeListen') +
+                (info.video ? ' · ' + t('modeCamera') : '');
+            li.append(mode);
+            if (speaking.has(info.nick)) li.classList.add('vp-speaking');
+            if (!self) {
+                var pref = mesh.peerPrefs.get(info.id);
+                var muted = !!(pref && pref.muted);
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.textContent = t(muted ? 'unmutePeer' : 'mutePeer');
+                btn.setAttribute('aria-pressed', String(muted));
+                btn.setAttribute('data-peer', info.id);
+                btn.className = 'vp-peer-mute';
+                var vol = document.createElement('input');
+                vol.type = 'range';
+                vol.min = '0';
+                vol.max = '100';
+                vol.value = String(Math.round((pref ? pref.volume : 1) * 100));
+                vol.setAttribute('aria-label', t('volume'));
+                vol.setAttribute('data-peer', info.id);
+                vol.className = 'vp-peer-volume';
+                li.append(btn, vol);
+            }
+            frag.append(li);
+        }
+        list.replaceChildren(frag);
+        tiles.forEach(function (fig, id) {
+            var cap = fig.querySelector('figcaption');
+            var n = nickOf(id);
+            if (cap && cap.textContent !== n) cap.textContent = n;
+        });
+    }
+
+    /* ---- page wiring ---- */
+    function bind(id: string, fn: () => void): void {
+        var el = byId(id);
+        if (el) el.addEventListener('click', function (ev) { ev.preventDefault(); fn(); });
+    }
+
+    function init(): void {
+        readInvite();
+        try {
+            var saved = localStorage.getItem(NICK_KEY);
+            var nickEl = byId<HTMLInputElement>('vp-nick');
+            if (saved && nickEl && !nickEl.value) nickEl.value = saved.slice(0, 24);
+        } catch (_) { }
+        var formEl = byId<HTMLFormElement>('vp-form');
+        if (formEl) formEl.addEventListener('submit', function (ev) { ev.preventDefault(); joinRoom(); });
+        bind('vp-leave-room', function () { leaveRoom(); });
+        bind('vp-listen', startListen);
+        bind('vp-mic', function () { if (mesh.mode === 'speak') micOff(); else startSpeak(); });
+        bind('vp-mute', function () { mesh.setMuted(!mesh.txState.muted); });
+        bind('vp-deafen', function () { mesh.setDeafened(!mesh.deafened); });
+        bind('vp-cam', toggleCamera);
+        bind('vp-leave-voice', leaveVoice);
+        bind('vp-invite', copyInvite);
+        bind('vp-unlock', function () { mesh.retryPlayback(); });
+        var people = byId('vp-people');
+        if (people) {
+            people.addEventListener('click', function (ev) {
+                var target = ev.target as HTMLElement | null;
+                var id = target && target.classList.contains('vp-peer-mute') ? target.getAttribute('data-peer') : null;
+                if (!id) return;
+                var pref = mesh.peerPrefs.get(id);
+                mesh.setPeerMuted(id, !(pref && pref.muted));
+            });
+            people.addEventListener('input', function (ev) {
+                var target = ev.target as HTMLInputElement | null;
+                var id = target && target.classList.contains('vp-peer-volume') ? target.getAttribute('data-peer') : null;
+                if (id && target) mesh.setPeerVolume(id, Number(target.value) / 100);
+            });
+        }
+        document.addEventListener('pointerdown', function () { if (mesh.playbackBlocked) mesh.retryPlayback(); });
+        // Closing the page ends the voice membership and stops the microphone and the camera at once.
+        window.addEventListener('pagehide', function () { leaveRoom(true); });
+        window._lmVoicePage = {
+            mesh: mesh,
+            status: function () { return statusKey; },
+            connected: function () { return connected; }
+        };
+        render();
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+})();

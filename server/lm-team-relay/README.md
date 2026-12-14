@@ -49,7 +49,7 @@ The client wrapper in `LMexpress/standby-server.ts` supports two Agile modes:
 | 45 | Waves and commander pings, with sender echo |
 | 46 | Server-scoped shop special effects; empty effect means clear |
 | 47 | Clan-room Agile commands: tactical/UI commands, moderator notices, invitations, and media shortcuts (`13` image URL, `14` YouTube ID) `15` team minimap drawings (ASCII, up to 255 bytes) and `16` Clan Warfare trophy reports (#221: 1-64 bytes, only in a room with a server token and a clan tag, at most one per 400 ms per connection; content validated by the receiving clients) and `17` Music FX visual levels (#243: 1-64 printable ASCII bytes, only in a joined room; at most one sample per 200 ms per connection and at most 8 senders of a room active at once (a sender counts for 2 s after its last sample, until its stop `100`); the stop only after an accepted sample; content validated by the receiving clients; no audio passes) |
-| 48 | Legend Voice room coordination and bounded WebRTC signaling (`1` membership, `2` roster, `3` availability, `4` ICE/SDP signal, `5` rejection, `6` ephemeral TURN config) |
+| 48 | Legend Voice room coordination and bounded WebRTC signaling (`1` membership, `2` roster, `3` availability, `4` ICE/SDP signal, `5` rejection, `6` ephemeral TURN config, `7` media capabilities: `[48, 7, flags]`, bit 0 camera, #246; a camera member's roster entry carries `"video":true`, an audio-only one is unchanged) |
 | 100 | Team chat, team commands and targeted DMs, with sender echo |
 | 246, 247 | Binary ping / pong |
 | Text `1` | Keepalive |

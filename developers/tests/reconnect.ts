@@ -10783,7 +10783,7 @@ pending.push((async () => {
         p.recv(s1, '0055000000');
         p.recv(s1, '01');
 
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), p.win);
         const LMv = (p.win['LM'] as { voice: {
             onRelayPacket(b: ArrayBuffer, g?: number): void;
             onTransportReset(k?: 'transport' | 'room', g?: number): void;
@@ -11015,7 +11015,7 @@ pending.push((async () => {
         const s0 = p2.made[0]!; p2.open(s0); p2.recv(s0, '0092100000');
         p2.relay.send(new Uint8Array([43, 2]).buffer);
         const s3 = p2.made[1]!; p2.open(s3); p2.recv(s3, '0057000000'); p2.recv(s3, '01');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), p2.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), p2.win);
         const LMv2 = (p2.win['LM'] as { voice: { _room: { mesh: { mode: string; membershipConfirmed: boolean; capture: { track: { enabled: boolean } | null }; txState: { inputSuppressed: boolean }; peers: Map<string, unknown> } } } }).voice;
         const m = LMv2._room.mesh;
         const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
@@ -11183,7 +11183,7 @@ pending.push((async () => {
         const s0 = pU.made[0]!; pU.open(s0); pU.recv(s0, '0092100000');
         pU.relay.send(new Uint8Array([43, 2]).buffer);
         const s3 = pU.made[1]!; pU.open(s3); pU.recv(s3, '0058000000'); pU.recv(s3, '01');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pU.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pU.win);
         const turnBytes = new TextEncoder().encode(JSON.stringify({
             urls: ['turns:api.legendmod.ml:5349?transport=tcp', 'turn:api.legendmod.ml:3478?transport=udp'],
             username: String(Math.floor(Date.now() / 1000) + 3600) + ':lm88',
@@ -11315,7 +11315,7 @@ pending.push((async () => {
         pL.relay.send(u9);
         pL.relay.send(mkStr(10, 'Alice'));
         const idleBeforeClick = pL.made.length === 1;
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pL.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pL.win);
         const press = (b: Record<string, unknown>) => buttonClicks.get(b)!();
         /* 1 click when dimmed despite saved voiceMicrophone:true opens alt socket & marks busy */
         press(mic);
@@ -11382,7 +11382,7 @@ pending.push((async () => {
         });
         const rs0 = pR.made[0]!; pR.open(rs0); rs0.readyState = 3; rs0.onclose && rs0.onclose();
         const rs1 = pR.made[1]!; pR.open(rs1); pR.relay.send(u9.slice(0)); pR.recv(rs1, '0060000000');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pR.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pR.win);
         /* Click VoiceBtn before [48,6] TURN arrives -> pendingTurnAction = 'mic' */
         rClicks.get(rMic)!();
         /* Incoming [48,3,1,1,1] availability before [48,6] must NOT overwrite pendingTurnAction to 'listen' */
@@ -11489,7 +11489,7 @@ pending.push((async () => {
         const ms1 = pM.made[1]!; pM.open(ms1);
         const u9m = new ArrayBuffer(12); new DataView(u9m).setUint8(0, 9);
         pM.relay.send(u9m); pM.recv(ms1, '0061000000');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pM.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pM.win);
         pM.recv(ms1, '3003010101');
         const payM = new TextEncoder().encode(JSON.stringify({ epoch: 'mute1', revision: 1, self: 'p_a', active: true, phase: 'active', trusted: true, peers: [{ id: 'p_a', mode: 'listen', nick: 'Me' }, { id: 'p_b', mode: 'speak', nick: 'NoisyMate' }] }));
         const rosM = new Uint8Array(2 + payM.length); rosM[0] = 48; rosM[1] = 2; rosM.set(payM, 2);
@@ -11583,7 +11583,7 @@ pending.push((async () => {
         };
         const u9s = mk9(['srv', 'CLAN1', 'EU', 'ffa', '']);
         pS.relay.send(u9s); pS.recv(ss1, '0062000000');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pS.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pS.win);
         sClicks.get(sMic)!();
         await new Promise((r) => setTimeout(r, 15));
         const mkRosS = (epoch: string, rev: number, phase: string, selfId: string) => {
@@ -11909,7 +11909,7 @@ pending.push((async () => {
             mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; stalePreOffEpoch: string | null;
             peers: Map<string, unknown>; listen(): void; leave(): void; applyRoster(r: unknown): void; receive(s: unknown): void;
         };
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), pN.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pN.win);
         const NV = (pN.win['LM'] as { voice: { onTransportReset(k?: 'transport' | 'room'): void; onRoomReady(): void;
             _room: { mesh: NMesh; LegendVoiceMesh: new (o: unknown) => NMesh } } }).voice;
         const nMesh = NV._room.mesh;
@@ -12178,7 +12178,7 @@ pending.push((async () => {
          * reset): the socket becoming ready opens no microphone, sends no speak membership and warns nothing */
         const a = rig({ voiceMicrophone: false, voiceSpeaker: true });
         const a0 = a.p.made[0]!; a.p.open(a0); a.p.recv(a0, '0092100000');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), a.p.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), a.p.win);
         a.clicks.get(a.mic)!();
         const waiting = a.p.made.length === 2 && (a.mic['attrs'] as Map<string, string>).get('aria-busy') === 'true';
         a.events.get('settingsChange')!({ key: 'voiceMicrophone' });
@@ -12198,7 +12198,7 @@ pending.push((async () => {
         const b0 = b.p.made[0]!; b.p.open(b0); b.p.recv(b0, '0092100000');
         b.p.relay.send(new Uint8Array([43, 2]).buffer);
         const bA = b.p.made[1]!; b.p.open(bA); b.p.recv(bA, '0058000000'); b.p.recv(bA, '01');
-        vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), b.p.win);
+        vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), b.p.win);
         await tick();
         const avail = (on: boolean) => b.p.recv(bA, on ? '3003010000' : '3003000000');
         const turnReqs = () => frames48(bA, 6);
@@ -12244,7 +12244,7 @@ pending.push((async () => {
             const e0 = e.p.made[0]!; e.p.open(e0); e.p.recv(e0, '0092100000');
             e.p.relay.send(new Uint8Array([43, 2]).buffer);
             const eA = e.p.made[1]!; e.p.open(eA); e.p.recv(eA, '0058000000'); e.p.recv(eA, '01');
-            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), e.p.win);
+            vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), e.p.win);
             await tick();
             const relayW = e.p.relay as unknown as { sendVoiceNow(d: ArrayBuffer): boolean };
             const realSend = relayW.sendVoiceNow;
@@ -12299,7 +12299,7 @@ pending.push((async () => {
             const c0 = c.p.made[0]!; c.p.open(c0); c.p.recv(c0, '0092100000');
             c.p.relay.send(new Uint8Array([43, 2]).buffer);
             const cA = c.p.made[1]!; c.p.open(cA); c.p.recv(cA, '0058000000'); c.p.recv(cA, '01');
-            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), c.p.win);
+            vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), c.p.win);
             await tick();
             c.p.recv(cA, '3003010100'); c.p.recv(cA, '3003010200'); c.p.recv(cA, '3003000000'); c.p.recv(cA, '3003010100');
             const quiet = asked.n === 0 && frames48(cA, 1, 1) === 0;
@@ -12321,7 +12321,7 @@ pending.push((async () => {
             const asked = { n: 0, answer: true };
             (v.p.win as Record<string, unknown>)['confirm'] = () => { asked.n++; return asked.answer; };
             const v0 = v.p.made[0]!; v.p.open(v0); v.p.recv(v0, '0092100000');
-            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), v.p.win);
+            vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), v.p.win);
             asked.answer = false;
             v.clicks.get(v.mic)!();
             const noConnects = asked.n === 1 && v.p.made.length === 1;
@@ -12346,7 +12346,7 @@ pending.push((async () => {
             const l0 = l.p.made[0]!; l.p.open(l0); l.p.recv(l0, '0092100000');
             l.p.relay.send(new Uint8Array([43, 2]).buffer);
             const lA = l.p.made[1]!; l.p.open(lA); l.p.recv(lA, '0058000000'); l.p.recv(lA, '01');
-            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), l.p.win);
+            vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), l.p.win);
             await tick();
             l.p.recv(lA, '3003010101');
             const lp = new TextEncoder().encode(JSON.stringify({ epoch: 'el', revision: 1, self: 'a0', active: true, phase: 'active', trusted: true,
@@ -12386,7 +12386,7 @@ pending.push((async () => {
             const r0 = r.p.made[0]!; r.p.open(r0); r.p.recv(r0, '0092100000');
             r.p.relay.send(new Uint8Array([43, 2]).buffer);
             const rA = r.p.made[1]!; r.p.open(rA); r.p.recv(rA, '0058000000'); r.p.recv(rA, '01');
-            vm.runInContext(rd('LMexpress/modules/voice/voice-room.js'), r.p.win);
+            vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), r.p.win);
             await tick();
             r.p.recv(rA, '3003010101');
             const requested = frames48(rA, 6) === 1 && frames48(rA, 1, 1) === 0;
@@ -12547,6 +12547,254 @@ pending.push((async () => {
                 JSON.stringify({ threw, rolledBack, rebuilt, bounded, notRestarted, rejoinTried, ctorCalls, errs }));
         }
         (b.p.relay as unknown as { close(): void }).close();
+    })());
+    pending.push((async () => {
+        /* #246 Legend Voice: the standalone page (lib/lm-voice-page.js) on the shared core (voice-core.js) and the relay
+         * codec (ppv7.js): nothing at load; the invitation fills the room (never a password); a join sends only the nick,
+         * the room and the media capabilities (no position, player record or chat); public rooms are relay-only through
+         * the relay's TURN (asked first, bounded wait) and audio only; private rooms with the direct box negotiate the
+         * camera only with peers that announced it, at most 6 people; leave stops every track and ends the membership;
+         * a lost relay reconnects with bounded backoff; frames of other opcodes are ignored; in-game voice (voice-room.js)
+         * stays audio only */
+        const rdv = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+        type Ev = { preventDefault(): void };
+        interface El {
+            id: string; tagName: string; value: string; checked: boolean; disabled: boolean; textContent: string; autoplay: boolean; muted: boolean;
+            hidden: boolean; volume: number; srcObject: unknown; type: string; className: string; min: string; max: string;
+            attrs: Map<string, string>; listeners: Map<string, Array<(e: unknown) => void>>; children: El[]; parentElement: El | null;
+            classList: { toggle(c: string, on?: boolean): void; add(c: string): void; contains(c: string): boolean };
+            setAttribute(k: string, v: string): void; getAttribute(k: string): string | null; addEventListener(k: string, fn: (e: unknown) => void): void;
+            append(...n: El[]): void; replaceChildren(...n: El[]): void; remove(): void; select(): void; querySelector(s: string): El | null;
+            play(): Promise<void>; pause(): void; setAttributeNS?: unknown;
+        }
+        const els = new Map<string, El>();
+        const mk = (tag: string, id = ''): El => {
+            const classes = new Set<string>();
+            const el: El = {
+                id, tagName: tag.toUpperCase(), value: '', checked: false, disabled: false, textContent: '', autoplay: false, muted: false, hidden: false,
+                volume: 1, srcObject: null, type: '', className: '', min: '', max: '', attrs: new Map(), listeners: new Map(), children: [], parentElement: null,
+                classList: { toggle(c: string, on?: boolean) { if (on === undefined ? !classes.has(c) : on) classes.add(c); else classes.delete(c); }, add(c: string) { classes.add(c); }, contains(c: string) { return classes.has(c) || el.className.split(' ').indexOf(c) >= 0; } },
+                setAttribute(k, v) { el.attrs.set(k, v); }, getAttribute(k) { return el.attrs.has(k) ? el.attrs.get(k)! : null; },
+                addEventListener(k, fn) { const l = el.listeners.get(k) || []; l.push(fn); el.listeners.set(k, l); },
+                append(...n) { for (const c of n) { c.parentElement = el; el.children.push(c); } }, replaceChildren(...n) { el.children = []; el.append(...n); },
+                remove() { el.parentElement = null; }, select() { }, querySelector() { return null; }, play: async () => { }, pause() { }
+            };
+            if (id) els.set(id, el);
+            return el;
+        };
+        for (const id of ['vp-form', 'vp-room', 'vp-nick', 'vp-server', 'vp-tag', 'vp-party', 'vp-pass', 'vp-direct', 'vp-join', 'vp-leave-room', 'vp-invite',
+            'vp-invite-url', 'vp-note', 'vp-status', 'vp-privacy', 'vp-listen', 'vp-mic', 'vp-mute', 'vp-deafen', 'vp-cam', 'vp-leave-voice', 'vp-unlock',
+            'vp-cam-note', 'vp-error', 'vp-people', 'vp-count', 'vp-videos']) mk('div', id);
+        const localFig = mk('figure');
+        localFig.append(mk('video', 'vp-local-video'));
+        const click = (id: string): void => { for (const fn of els.get(id)!.listeners.get('click') || []) fn({ preventDefault() { } }); };
+        const submit = (): void => { for (const fn of els.get('vp-form')!.listeners.get('submit') || []) fn({ preventDefault() { } } as Ev); };
+        interface Timer { fn: () => void; ms: number; id: number; done: boolean; every: boolean }
+        const timers: Timer[] = [];
+        let timerId = 0;
+        const addTimer = (fn: () => void, ms: number, every: boolean): number => { timers.push({ fn, ms, id: ++timerId, done: false, every }); return timerId; };
+        const clearTimer = (id: unknown): void => { for (const t of timers) if (t.id === id) t.done = true; };
+        const fire = (ms: number): number => {
+            let n = 0;
+            for (const t of timers.slice()) if (!t.done && t.ms === ms) { if (!t.every) t.done = true; n++; t.fn(); }
+            return n;
+        };
+        class FakeWs {
+            static all: FakeWs[] = [];
+            url: string; readyState = 0; binaryType = ''; bufferedAmount = 0; sent: Uint8Array[] = [];
+            onopen: (() => void) | null = null; onclose: (() => void) | null = null; onmessage: ((e: { data: unknown }) => void) | null = null; onerror: (() => void) | null = null;
+            constructor(url: string) { this.url = url; FakeWs.all.push(this); }
+            send(b: ArrayBuffer) { this.sent.push(new Uint8Array(b.slice(0))); }
+            close() { this.readyState = 3; }
+            open() { this.readyState = 1; if (this.onopen) this.onopen(); }
+            drop() { this.readyState = 3; if (this.onclose) this.onclose(); }
+            recv(b: Uint8Array) { if (this.onmessage) this.onmessage({ data: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }); }
+        }
+        const stopped: string[] = [];
+        let gum = 0;
+        const mkTrack = (kind: string) => ({ kind, readyState: 'live', enabled: true, muted: false, onended: null as unknown, onmute: null as unknown, onunmute: null as unknown, stop() { stopped.push(kind); this.readyState = 'ended'; } });
+        interface Tr { kind: string; direction: string; sender: { track: unknown; replaceTrack(t: unknown): Promise<void> }; receiver: { track: { kind: string } }; setCodecPreferences(c: unknown[]): void; prefs: unknown[] | null }
+        class FakePc {
+            static all: FakePc[] = [];
+            config: Record<string, unknown>; tr: Tr[] = []; closed = false; remoteDescription: unknown = null; localDescription: unknown = null;
+            ontrack: unknown = null; onicecandidate: unknown = null; onconnectionstatechange: unknown = null; oniceconnectionstatechange: unknown = null;
+            connectionState = 'new'; iceConnectionState = 'new';
+            constructor(cfg: Record<string, unknown>) { this.config = cfg; FakePc.all.push(this); }
+            addTransceiver(kind: string, init: { direction: string }) {
+                const t: Tr = { kind, direction: init.direction, sender: { track: null, async replaceTrack(x: unknown) { t.sender.track = x; } }, receiver: { track: { kind } }, setCodecPreferences(c: unknown[]) { t.prefs = c; }, prefs: null };
+                this.tr.push(t); return t;
+            }
+            getTransceivers() { return this.tr; }
+            async createOffer() { return { type: 'offer', sdp: 'v=0' }; }
+            async createAnswer() { return { type: 'answer', sdp: 'v=0' }; }
+            async setLocalDescription(d: { type: string; sdp: string }) { this.localDescription = { type: d.type, sdp: d.sdp, toJSON: () => d }; }
+            async setRemoteDescription(d: unknown) { this.remoteDescription = d; }
+            async addIceCandidate() { }
+            async getStats() { return new Map(); }
+            close() { this.closed = true; }
+        }
+        const historyCalls: unknown[][] = [];
+        const store = new Map<string, string>();
+        const invite = Buffer.from(JSON.stringify({ s: 'tok1', t: 'TAG', p: 'P1' })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        const win: Record<string, unknown> = {
+            document: {
+                readyState: 'complete', body: mk('body'),
+                getElementById: (id: string) => els.get(id) || null,
+                createElement: (t: string) => mk(t), createDocumentFragment: () => mk('fragment'),
+                addEventListener() { }
+            },
+            location: { hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: '/voice/', search: '?relay=ws://127.0.0.1:1/team-ws', hash: '#join=' + invite },
+            history: { replaceState: (...a: unknown[]) => { historyCalls.push(a); } },
+            localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } },
+            navigator: { mediaDevices: { async getUserMedia(c: { audio: unknown; video: unknown }) { gum++; const t = mkTrack(c.video ? 'video' : 'audio'); return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] }; } } },
+            WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
+            RTCRtpReceiver: { getCapabilities: () => ({ codecs: [{ mimeType: 'video/VP8' }, { mimeType: 'video/H264' }] }) },
+            MediaStream: class { tracks: unknown[]; constructor(t: unknown[]) { this.tracks = t; } },
+            setTimeout: (fn: () => void, ms: number) => addTimer(fn, ms, false), clearTimeout: clearTimer,
+            setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
+            addEventListener() { }, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'), atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
+            TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, Uint8Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
+            encodeURIComponent, decodeURIComponent, unescape, escape, isFinite, console: { log() { }, warn() { } }
+        };
+        win['window'] = win;
+        vm.createContext(win);
+        vm.runInContext(rdv('LMexpress/engine/core/protocols/ppv7.js') + '\n' + rdv('LMexpress/modules/voice/voice-core.js') + '\n' + rdv('lib/lm-voice-page.js'), win);
+        const pageApi = win['_lmVoicePage'] as { mesh: { mode: string; cameraOn: boolean; roster: unknown; peers: Map<string, unknown> }; status(): string; connected(): boolean } | undefined;
+        const codec = win['lmPpv7Codec'] as { write9(a: string, b: string, c: string, d: string, e: string): DataView };
+        check('#246 voice page: loading opens no socket and no microphone; the invitation fills room, tag and party (no password) and leaves the address',
+            !!pageApi && FakeWs.all.length === 0 && gum === 0 && els.get('vp-server')!.value === 'tok1' && els.get('vp-tag')!.value === 'TAG' &&
+            els.get('vp-party')!.value === 'P1' && els.get('vp-pass')!.value === '' && historyCalls.length === 1,
+            JSON.stringify({ api: !!pageApi, ws: FakeWs.all.length, gum, history: historyCalls.length }));
+
+        const ops = (w: FakeWs): number[] => w.sent.map((b) => b[0]!);
+        const is48 = (b: Uint8Array, sub: number): boolean => b[0] === 48 && b[1] === sub;
+        const frame48 = (sub: number, json: unknown): Uint8Array => { const p = new TextEncoder().encode(JSON.stringify(json)); const f = new Uint8Array(2 + p.length); f[0] = 48; f[1] = sub; f.set(p, 2); return f; };
+        const tick3 = async (): Promise<void> => { for (let i = 0; i < 6; i++) await tick(); };
+
+        /* a private room with the direct box */
+        els.get('vp-nick')!.value = 'Alice';
+        els.get('vp-direct')!.checked = true;
+        submit();
+        const w1 = FakeWs.all[0]!;
+        w1.open();
+        const nickBytes = w1.sent[0]!;
+        const nickText = String.fromCharCode(...Array.from(new Uint16Array(nickBytes.slice(1).buffer)));
+        const room9 = new Uint8Array(codec.write9('tok1', 'TAG', '', '', 'P1').buffer);
+        check('#246 voice page: a join connects to the Agile relay (a relay override only on a page served from this computer) and sends only nick, room and capabilities',
+            w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops(w1)) === '[10,9,48]' && nickText === 'Alice' &&
+            Buffer.from(w1.sent[1]!).equals(Buffer.from(room9)) && JSON.stringify(Array.from(w1.sent[2]!)) === '[48,7,1]' && store.get('lmVoicePageNick') === 'Alice',
+            JSON.stringify({ url: w1.url, ops: ops(w1), nickText, caps: Array.from(w1.sent[2] || []) }));
+
+        click('vp-listen');
+        const join = w1.sent.find((b) => is48(b, 1));
+        check('#246 voice page: Listen in a private room with direct connections joins at once (no TURN wait, relay_only 0)',
+            !!join && join[2] === 1 && join[3] === 0 && !w1.sent.some((b) => is48(b, 6)), JSON.stringify(join && Array.from(join)));
+
+        const peersA = [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob', video: true }, { id: 'c2', mode: 'speak', nick: 'Cat' }];
+        w1.recv(frame48(2, { epoch: 'e1', revision: 1, self: 'a0', active: true, phase: 'active', trusted: true, peers: peersA }));
+        await tick3();
+        const pcB = FakePc.all[0], pcC = FakePc.all[1];
+        const kinds = (pc: FakePc | undefined): string => pc ? pc.tr.map((t) => t.kind).join(',') : '';
+        const stun = (pc: FakePc | undefined): boolean => !!pc && JSON.stringify(pc.config['iceServers']).indexOf('stun:') >= 0 && pc.config['iceTransportPolicy'] === undefined;
+        check('#246 voice page: the camera m-line goes only to a peer that announced the camera (VP8 only); the others stay audio only',
+            FakePc.all.length === 2 && kinds(pcB) === 'audio,video' && kinds(pcC) === 'audio' && stun(pcB) &&
+            JSON.stringify(pcB!.tr[1]!.prefs) === JSON.stringify([{ mimeType: 'video/VP8' }]) && w1.sent.filter((b) => is48(b, 4)).length === 2,
+            JSON.stringify({ pcs: FakePc.all.length, b: kinds(pcB), c: kinds(pcC) }));
+
+        click('vp-cam');
+        await tick3();
+        const camTrack = pcB!.tr[1]!.sender.track as { kind?: string } | null;
+        check('#246 voice page: the camera turns on only when pressed and goes out on the negotiated camera m-line (replaceTrack, no renegotiation)',
+            gum === 1 && pageApi!.mesh.cameraOn && !!camTrack && camTrack.kind === 'video' && pcB!.tr[0]!.sender.track === null,
+            JSON.stringify({ gum, on: pageApi!.mesh.cameraOn, cam: camTrack }));
+
+        const many = [{ id: 'a0', mode: 'listen', nick: 'Alice' }].concat(['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map((id) => ({ id, mode: 'speak', nick: id, video: true } as { id: string; mode: string; nick: string; video?: boolean })));
+        w1.recv(frame48(2, { epoch: 'e1', revision: 2, self: 'a0', active: true, phase: 'active', trusted: true, peers: many }));
+        await tick3();
+        const bigPcs = FakePc.all.slice(2);
+        check('#246 voice page: a room of more than 6 people stops the camera and negotiates no camera m-line (audio stays)',
+            !pageApi!.mesh.cameraOn && stopped.indexOf('video') >= 0 && bigPcs.length === 6 && bigPcs.every((pc) => kinds(pc) === 'audio'),
+            JSON.stringify({ on: pageApi!.mesh.cameraOn, stopped, big: bigPcs.map(kinds) }));
+
+        w1.recv(new Uint8Array([16, 1, 0, 0, 0]));
+        w1.recv(new Uint8Array([20, 5, 0, 0, 0]));
+        const sentBeforeLeave = w1.sent.length;
+        click('vp-mic');
+        await tick3();
+        const micOn = pageApi!.mesh.mode === 'speak' && gum === 2;
+        click('vp-leave-room');
+        const leaveFrames = w1.sent.slice(sentBeforeLeave);
+        const off = leaveFrames.find((b) => is48(b, 1) && b[2] === 0);
+        check('#246 voice page: other room frames are ignored; leaving the room ends the membership, stops the microphone, closes every peer and the socket',
+            micOn && !!off && stopped.indexOf('audio') >= 0 && FakePc.all.every((pc) => pc.closed) && w1.readyState === 3 && !pageApi!.connected() && pageApi!.mesh.mode === 'off',
+            JSON.stringify({ micOn, off: off && Array.from(off), stopped, open: FakePc.all.filter((pc) => !pc.closed).length }));
+
+        /* a public room: relay-only through the relay's TURN, audio only */
+        els.get('vp-tag')!.value = '';
+        els.get('vp-party')!.value = '';
+        els.get('vp-direct')!.checked = true;
+        submit();
+        const w2 = FakeWs.all[1]!;
+        w2.open();
+        click('vp-listen');
+        const asked = w2.sent.some((b) => is48(b, 6)) && !w2.sent.some((b) => is48(b, 1));
+        w2.recv(frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
+        const pubJoin = w2.sent.find((b) => is48(b, 1));
+        const pcBefore = FakePc.all.length;
+        w2.recv(frame48(2, { epoch: 'e2', revision: 1, self: 'a0', active: true, phase: 'active', trusted: false, peers: [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b9', mode: 'speak', nick: 'Bob', video: true }] }));
+        await tick3();
+        const pubPc = FakePc.all[pcBefore];
+        const relayCfg = !!pubPc && pubPc.config['iceTransportPolicy'] === 'relay' && JSON.stringify(pubPc.config['iceServers']).indexOf('stun:') < 0;
+        check('#246 voice page: a public room ignores the direct box, announces no camera, asks the relay for TURN before it joins, and joins relay-only with relay-only peers',
+            JSON.stringify(Array.from(w2.sent[2] || [])) === '[48,7,0]' && asked && !!pubJoin && pubJoin[3] === 1 && relayCfg && kinds(pubPc) === 'audio' &&
+            els.get('vp-cam')!.disabled === true,
+            JSON.stringify({ caps: Array.from(w2.sent[2] || []), asked, pubJoin: pubJoin && Array.from(pubJoin), relayCfg, cam: els.get('vp-cam')!.disabled }));
+
+        /* no TURN reply: a bounded wait and a message, no membership */
+        click('vp-leave-room');
+        submit();
+        const w3 = FakeWs.all[2]!;
+        w3.open();
+        click('vp-listen');
+        const waited = fire(4000);
+        check('#246 voice page: without a TURN reply a public join gives up after 4 s with a message and sends no membership',
+            waited >= 1 && !w3.sent.some((b) => is48(b, 1)) && els.get('vp-error')!.textContent === 'site.voice.publicNeedsTurn',
+            JSON.stringify({ waited, err: els.get('vp-error')!.textContent }));
+
+        /* a lost relay: bounded reconnect */
+        w3.drop();
+        const reconnecting = pageApi!.status() === 'stReconnecting';
+        let made = FakeWs.all.length;
+        for (let i = 0; i < 12; i++) {
+            /* the newest one-shot timer is the reconnect backoff (the connect timeout of a dropped socket is cleared) */
+            const next = timers.filter((t) => !t.done && !t.every).pop();
+            if (!next) break;
+            next.done = true;
+            next.fn();
+            const w = FakeWs.all[FakeWs.all.length - 1]!;
+            if (FakeWs.all.length > made) { made = FakeWs.all.length; w.drop(); }
+        }
+        check('#246 voice page: a lost relay reconnects with backoff and gives up after 8 attempts (offline message)',
+            reconnecting && FakeWs.all.length === 3 + 8 && pageApi!.status() === 'stOffline' && els.get('vp-error')!.textContent === 'site.voice.relayUnavailable',
+            JSON.stringify({ reconnecting, sockets: FakeWs.all.length, status: pageApi!.status() }));
+
+        /* in game: voice-room.js gives no video option, so its mesh never negotiates or answers a camera */
+        const C = win['LmVoiceCore'] as { LegendVoiceMesh: new (o: Record<string, unknown>) => { listen(): void; applyRoster(r: unknown): void; receive(s: unknown): void; leave(): void; videoCapable: boolean } };
+        const gm = new C.LegendVoiceMesh({ getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true, isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() { }, onError() { } });
+        gm.listen();
+        const gStart = FakePc.all.length;
+        gm.applyRoster({ epoch: 'g1', revision: 1, self: 'm5', active: true, phase: 'active', trusted: true, peers: [{ id: 'a1', mode: 'speak', nick: 'Off', video: true }, { id: 'm5', mode: 'listen', nick: 'Me' }, { id: 'z9', mode: 'speak', nick: 'Ans', video: true }] });
+        await tick3();
+        const ans = FakePc.all[gStart]!, off2 = FakePc.all[gStart + 1]!;
+        ans.addTransceiver('audio', { direction: 'recvonly' });
+        ans.addTransceiver('video', { direction: 'recvonly' });
+        gm.receive({ epoch: 'g1', peer: 'a1', description: { type: 'offer', sdp: 'v=0' } });
+        await tick3();
+        gm.leave();
+        check('#246 in game: voice-room.js passes no camera option, and a core without it offers no camera m-line and answers an offered one inactive',
+            !/\bvideo\s*:/.test(rdv('LMexpress/modules/voice/voice-room.js')) && gm.videoCapable === false && kinds(off2) === 'audio' &&
+            ans.tr[1]!.direction === 'inactive' && ans.tr[0]!.direction === 'sendrecv',
+            JSON.stringify({ capable: gm.videoCapable, off: kinds(off2), ans: ans.tr.map((t) => t.kind + ':' + t.direction) }));
     })());
     {
         /* 13. #182 spfc Agile cosmetic sync: lazy Agile open, latest-state buffering & overwrite (no history replay),

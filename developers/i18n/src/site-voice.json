@@ -1,0 +1,221 @@
+{
+  "site.voice.title": {
+    "en": "Legend Voice"
+  },
+  "site.voice.lead": {
+    "en": "Voice and camera rooms for agar.io players of any mod, or none: nothing to install, no account."
+  },
+  "site.voice.roomTitle": {
+    "en": "Room"
+  },
+  "site.voice.roomHelp": {
+    "en": "Everyone who enters the same room name, clan tag, party code and password is in the same room. To talk with Legend Mod players, enter the game server's token (the Server token box of Legend Mod's menu) and their clan tag and party code."
+  },
+  "site.voice.nick": {
+    "en": "Your name"
+  },
+  "site.voice.room": {
+    "en": "Room name or server token"
+  },
+  "site.voice.tag": {
+    "en": "Clan tag"
+  },
+  "site.voice.optional": {
+    "en": "optional"
+  },
+  "site.voice.party": {
+    "en": "Party code"
+  },
+  "site.voice.pass": {
+    "en": "Password"
+  },
+  "site.voice.passHelp": {
+    "en": "optional; never part of an invitation"
+  },
+  "site.voice.direct": {
+    "en": "Allow direct connections in a private room (clan tag or password). Faster, but the other people in the room can see your IP address. Without it, audio and video go through Legend Mod's relay server and nobody sees your address."
+  },
+  "site.voice.join": {
+    "en": "Join room"
+  },
+  "site.voice.leaveRoom": {
+    "en": "Leave room"
+  },
+  "site.voice.invite": {
+    "en": "Copy invitation"
+  },
+  "site.voice.inviteLabel": {
+    "en": "Invitation"
+  },
+  "site.voice.copied": {
+    "en": "Invitation copied."
+  },
+  "site.voice.voiceTitle": {
+    "en": "Voice"
+  },
+  "site.voice.listen": {
+    "en": "Listen"
+  },
+  "site.voice.micOn": {
+    "en": "Turn microphone on"
+  },
+  "site.voice.micOff": {
+    "en": "Turn microphone off"
+  },
+  "site.voice.muteSelf": {
+    "en": "Mute me"
+  },
+  "site.voice.unmuteSelf": {
+    "en": "Unmute me"
+  },
+  "site.voice.deafen": {
+    "en": "Mute all sound"
+  },
+  "site.voice.undeafen": {
+    "en": "Unmute all sound"
+  },
+  "site.voice.camOn": {
+    "en": "Turn camera on"
+  },
+  "site.voice.camOff": {
+    "en": "Turn camera off"
+  },
+  "site.voice.leaveVoice": {
+    "en": "Leave voice"
+  },
+  "site.voice.unlockAudio": {
+    "en": "Enable audio playback"
+  },
+  "site.voice.people": {
+    "en": "People"
+  },
+  "site.voice.cameras": {
+    "en": "Cameras"
+  },
+  "site.voice.yourCamera": {
+    "en": "Your camera"
+  },
+  "site.voice.footer": {
+    "en": "Microphone and camera stay off until you turn them on, and stop when you leave or close this page. Public rooms (no clan tag and no password) always go through the relay server, audio only."
+  },
+  "site.voice.home": {
+    "en": "Legend Mod"
+  },
+  "site.voice.needRoom": {
+    "en": "Enter a room name or server token."
+  },
+  "site.voice.needNick": {
+    "en": "Enter your name."
+  },
+  "site.voice.stIdle": {
+    "en": "Not in a room."
+  },
+  "site.voice.stConnecting": {
+    "en": "Connecting to the relay server..."
+  },
+  "site.voice.stConnected": {
+    "en": "In the room. Press Listen or turn the microphone on."
+  },
+  "site.voice.stReconnecting": {
+    "en": "Connection lost. Reconnecting..."
+  },
+  "site.voice.stOffline": {
+    "en": "The relay server is not reachable."
+  },
+  "site.voice.stWaitSpeaker": {
+    "en": "Waiting for someone to talk. You will hear them as soon as they do."
+  },
+  "site.voice.stTurn": {
+    "en": "Getting the relay route..."
+  },
+  "site.voice.stJoining": {
+    "en": "Joining voice..."
+  },
+  "site.voice.stSpeaking": {
+    "en": "Your microphone is on."
+  },
+  "site.voice.stListening": {
+    "en": "Listening."
+  },
+  "site.voice.privateRelay": {
+    "en": "Private room: audio and video go through the relay server; your IP address stays hidden."
+  },
+  "site.voice.privateDirect": {
+    "en": "Private room with direct connections: the people in this room can see your IP address."
+  },
+  "site.voice.publicRelay": {
+    "en": "Public room: audio only, through the relay server; your IP address stays hidden."
+  },
+  "site.voice.camPrivateOnly": {
+    "en": "The camera works in private rooms only (clan tag or password)."
+  },
+  "site.voice.camLimit": {
+    "en": "The camera works in rooms of up to {0} people."
+  },
+  "site.voice.you": {
+    "en": "you"
+  },
+  "site.voice.modeSpeak": {
+    "en": "microphone on"
+  },
+  "site.voice.modeListen": {
+    "en": "listening"
+  },
+  "site.voice.modeCamera": {
+    "en": "camera"
+  },
+  "site.voice.mutePeer": {
+    "en": "Mute"
+  },
+  "site.voice.unmutePeer": {
+    "en": "Unmute"
+  },
+  "site.voice.volume": {
+    "en": "Volume"
+  },
+  "site.voice.relayUnavailable": {
+    "en": "The relay server is not connected."
+  },
+  "site.voice.needTurnRelay": {
+    "en": "The relay route is not available right now. Allow direct connections or try again later."
+  },
+  "site.voice.publicNeedsTurn": {
+    "en": "Public rooms need the relay route, which is not available right now. Try again later, or use a clan tag or password."
+  },
+  "site.voice.signalFailed": {
+    "en": "Voice connection failed; join voice again to retry."
+  },
+  "site.voice.peerFailed": {
+    "en": "The connection to one person failed; join voice again to retry."
+  },
+  "site.voice.errNotJoined": {
+    "en": "Join a room before you turn voice on."
+  },
+  "site.voice.errRoomFull": {
+    "en": "This voice room has reached the 20-person limit."
+  },
+  "site.voice.errInactive": {
+    "en": "Nobody is talking in this room yet."
+  },
+  "site.voice.errRate": {
+    "en": "Too many voice messages; try again shortly."
+  },
+  "site.voice.errStale": {
+    "en": "The voice session expired; join voice again."
+  },
+  "site.voice.micUnsupported": {
+    "en": "This browser cannot use a microphone here."
+  },
+  "site.voice.micBlocked": {
+    "en": "Microphone permission denied."
+  },
+  "site.voice.camUnsupported": {
+    "en": "This browser cannot use a camera here."
+  },
+  "site.voice.camBlocked": {
+    "en": "Camera permission denied."
+  },
+  "site.voice.noLiveTrack": {
+    "en": "The browser returned no working microphone or camera."
+  }
+}

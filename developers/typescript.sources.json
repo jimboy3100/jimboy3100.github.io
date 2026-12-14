@@ -698,6 +698,10 @@
       "output": "LMexpress/modules/voice/voice-chat.js"
     },
     {
+      "source": "LMexpress/modules/voice/voice-core.ts",
+      "output": "LMexpress/modules/voice/voice-core.js"
+    },
+    {
       "source": "LMexpress/modules/voice/voice-room.ts",
       "output": "LMexpress/modules/voice/voice-room.js"
     },
@@ -1604,6 +1608,10 @@
     {
       "source": "nicks/symbols.ts",
       "output": "nicks/symbols.js"
+    },
+    {
+      "source": "lib/lm-voice-page.ts",
+      "output": "lib/lm-voice-page.js"
     },
     {
       "source": "nicks/emoji/picker-page.ts",

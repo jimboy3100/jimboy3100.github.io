@@ -1158,6 +1158,11 @@ function verifyBootBarrier(): void {
     assert(voiceTag, 'LMexpress.js schedules voice/voice-room.js');
     voiceTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-room.js failure does not block boot');
+    /* #246: the shared voice core (voice-core.js) is optional the same way */
+    const voiceCoreTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/voice-core.js?v=3.709'];
+    assert(voiceCoreTag, 'LMexpress.js schedules voice/voice-core.js');
+    voiceCoreTag.fire('error');
+    assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-core.js failure does not block boot');
     /* LM-R01: the optional extras of MODULES (no gameplay path waits for them, every reader checks them) are in
      * OPTIONAL_MODULES: a failed download of each does not fail the boot */
     for (const opt of OPTIONAL_EXTRA_MODULES) {
@@ -1176,6 +1181,8 @@ function verifyBootBarrier(): void {
     assert.equal((html.match(/<script\b[^>]*modules\/voice\/voice-room\.js/gi) || []).length, 0,
         'play.html has no static voice-room.js tag (LMexpress.js MODULES loads it once)');
     assert.equal((loaderSrc.match(/'voice\/voice-room\.js'/g) || []).length, 2, 'voice-room.js is in MODULES once and in OPTIONAL_MODULES');
+    assert.equal((loaderSrc.match(/'voice\/voice-core\.js'/g) || []).length, 2, 'voice-core.js is in MODULES once and in OPTIONAL_MODULES');
+    assert(loaderSrc.indexOf("'voice/voice-core.js',") >= 0 && loaderSrc.indexOf("'voice/voice-core.js',") < loaderSrc.indexOf("'voice/voice-room.js',"), 'voice-core.js loads before voice-room.js');
     /* LM-R01: the optional static tags of play.html carry data-optional (the boot screen and the loaders' ordered
      * runner, lmxIsOptionalScriptUrl, read it); the gameplay scripts around them stay required */
     const staticTag = (file: string): string => {
@@ -5585,13 +5592,9 @@ function verifyUserscriptBatch3a(): void {
     for (const f of c4Intervals.slice()) f();
     assert.ok(c4Dom['lm-discord-post-server'], 'C4: button mounted again after a menu redraw dropped it');
 
-    /* C5, M8: Voicechat validates socket host & does not reopen closed placeholder */
-    const voiceMod = require(path.join(root, 'LMexpress/addons/Voicechat.user.js')) as {
-        isGameSocketUrl(u: string): boolean;
-    };
-    assert.equal(voiceMod.isGameSocketUrl('wss://live-arena-3qvqyb5.agar.io:443'), true);
-    assert.equal(voiceMod.isGameSocketUrl('wss://api.legendmod.ml/ws'), false, 'C5: relay socket excluded');
-    assert.equal(voiceMod.isGameSocketUrl('wss://web-arenas-live-v25-0.agario.miniclippt.com/eu-london/1-2-3-4'), true);
+    /* #246: Voicechat.user.js 3.0 only opens the standalone Legend Voice page; talky.io is retired */
+    const voiceMod = require(path.join(root, 'LMexpress/addons/Voicechat.user.js')) as { VOICE_URL: string };
+    assert.equal(voiceMod.VOICE_URL, 'https://www.legendmod.ml/voice/', '#246: the launcher opens the Legend Voice page');
 
     /* D3, L9: BleedingMod serializes valid page JS and restores Canvas2D fillStyle/prototypes on disable */
     const bleedSrc = fs.readFileSync(path.join(root, 'LMexpress/addons/BleedingMod.user.js'), 'utf8');
@@ -5919,7 +5922,7 @@ async function verifyUserscriptBatch3b(): Promise<void> {
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions: ReadonlyArray<readonly [string, string]> = [
         ['LMexpress/LMexpress.user.js', '1.9.5'],
-        ['LMexpress/addons/Voicechat.user.js', '2.3'],
+        ['LMexpress/addons/Voicechat.user.js', '3.0'],
         ['LMexpress/addons/gamepad.user.js', '2.2'],
         ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],
         ['LMexpress/addons/compatibility/LMAgartool.user.js', '0.13'],
@@ -6036,84 +6039,54 @@ async function verifyUserscriptBatch3b(): Promise<void> {
         (libCtx['document'] as { createElement(t: string): unknown }).createElement = prevCreateEl;
     }
 
-    /* R7 (#133): Voicechat supersedes unnavigated about:blank placeholder without leaking windows */
+    /* #246 (the real Voicechat.user.js 3.0): the launcher adds one button on agar.io that opens the Legend Voice
+     * page in a new tab without an opener; it wraps no socket, opens no talky.io room, adds nothing on a Legend
+     * Mod page (and takes its button away when Legend Mod starts later), and its checks stop after a bounded number */
     {
         const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
-        const openedPopups: Array<{ location: { href: string }; opener: unknown; closed: boolean; close(): void }> = [];
-        const vcBtnListeners: Array<(ev: unknown) => void> = [];
-        const fakeVoiceBtn = { id: 'VoiceBtn', addEventListener: (_t: string, fn: (ev: unknown) => void) => vcBtnListeners.push(fn), blur() { }, onclick: null as ((ev: unknown) => void) | null };
-        const fakeSpectate = { className: 'btn btn-warning btn-spectate', parentNode: { insertBefore() {} } };
-        const vcIntervals: Array<() => void> = [];
-        const vcCtx: Record<string, unknown> = {
-            document: {
-                head: { appendChild() {} },
-                createElement: () => fakeVoiceBtn,
-                querySelector: (s: string) => s.includes('spectate') ? fakeSpectate : null,
-                getElementById: (id: string) => id === 'clantag' ? { value: 'ROOM1' } : id === 'VoiceBtn' ? null : null
-            },
-            /* host agar.io: the script runs only there (without it this harness ran nothing and fell back to the regex below) */
-            location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } }, addEventListener() { },
-            window: null as unknown,
-            open: () => {
-                const w = { location: { href: 'about:blank' }, opener: vcCtx, closed: false, close() { this.closed = true; } };
-                openedPopups.push(w);
-                return w;
-            },
-            crypto: { subtle: { digest: async () => new Uint8Array(32).buffer } },
-            setInterval: (fn: () => void) => { vcIntervals.push(fn); return vcIntervals.length; },
-            clearInterval() {},
-            TextEncoder, Uint8Array, Promise, Math, String, encodeURIComponent, URL, console: { warn() {}, log() {} }
-        };
-        vcCtx['window'] = vcCtx;
-        vm.runInNewContext(vcCode, vcCtx);
-        /* the game socket sends once (the wrapped send keeps it as the room's socket) */
-        (vcCtx['WebSocket'] as { prototype: { send(this: unknown): void } }).prototype.send.call({ url: 'wss://live-arena-xyz123.agar.io:443', readyState: 1 });
-        vcIntervals.forEach((fn) => fn());
-        const triggerOpen = vcBtnListeners[0] || fakeVoiceBtn.onclick;
-        if (triggerOpen) {
-            const clickEv = { preventDefault() { }, stopPropagation() { } };
-            triggerOpen(clickEv);
-            triggerOpen(clickEv);
-            await new Promise((r) => setImmediate(r));
-            assert.equal(openedPopups.length, 2, 'R7: two Voicechat clicks open two placeholders cleanly');
-            assert.equal(openedPopups[0].closed, true, 'R7: superseded first about:blank placeholder is closed');
-            assert.ok(openedPopups[1].location.href.startsWith('https://talky.io/'), 'R7: latest click navigates second popup');
-        } else {
-            assert.fail('R7: the Voice Chat button was not placed, so its clicks were not run');
-        }
-    }
-    /* C5 (the real Voicechat.user.js): agar.io redraws its menu; the Voice Chat button goes back after a redraw
-     * later than the first minute too (the check stopped after 40 runs, so the button was gone for the session),
-     * while the wait for a first menu stays bounded */
-    {
-        const vcCode = fs.readFileSync(path.join(root, 'LMexpress/addons/Voicechat.user.js'), 'utf8');
-        const mkVc = (withMenu: boolean): { tick: () => void; inserted: () => number; redraw: () => void; stopped: () => boolean } => {
-            let btnInDom = false, inserts = 0, cleared = false;
-            const ticks: Array<() => void> = [];
+        assert.doesNotMatch(vcCode, /https?:\/\/talky\.io|WebSocket\.prototype|\.send\s*=/, '#246: no talky.io room and no socket hook');
+        const mkVc = (lm: boolean): { tick: () => void; click: () => void; opened: Array<readonly unknown[]>; menu: string[]; button: () => { removed: boolean } | null; stopped: () => boolean } => {
+            const opened: Array<readonly unknown[]> = [], menu: string[] = [], ticks: Array<() => void> = [];
+            let made: { id: string; removed: boolean; listeners: Array<(e: unknown) => void> } | null = null;
+            let inDom = false, cleared = false, lmNow = lm;
             const ctx: Record<string, unknown> = {
                 document: {
-                    head: { appendChild() { } },
-                    createElement: () => ({ id: '', addEventListener() { } }),
-                    querySelector: (s: string) => withMenu && s.includes('spectate') ? { parentNode: { insertBefore() { btnInDom = true; inserts++; } } } : null,
-                    getElementById: (id: string) => id === 'VoiceBtn' && btnInDom ? {} : null
+                    body: { appendChild() { inDom = true; } },
+                    createElement: () => {
+                        made = { id: '', removed: false, listeners: [] };
+                        const el = made;
+                        return Object.assign(el, { style: {}, addEventListener: (_t: string, fn: (e: unknown) => void) => { el.listeners.push(fn); }, blur() { }, remove() { el.removed = true; inDom = false; } });
+                    },
+                    getElementById: (id: string) => id === 'server-token' ? (lmNow ? {} : null) : (id === 'lm-legend-voice-launch' && inDom ? made : null)
                 },
-                location: { href: 'https://agar.io/', host: 'agar.io' }, WebSocket: { prototype: { send() { } } },
+                location: { href: 'https://agar.io/', host: 'agar.io' },
+                open: (...a: unknown[]) => { opened.push(a); return null; },
+                GM_registerMenuCommand: (caption: string) => { menu.push(caption); },
                 setInterval: (fn: () => void) => { ticks.push(fn); return 1; }, clearInterval: () => { cleared = true; },
-                addEventListener() { }, console: { warn() { }, log() { } }
+                console: { warn() { }, log() { } }
             };
             ctx['window'] = ctx;
             vm.runInNewContext(vcCode, ctx);
-            return { tick: () => { if (!cleared) ticks[0](); }, inserted: () => inserts, redraw: () => { btnInDom = false; }, stopped: () => cleared };
+            return {
+                tick: () => { if (!cleared && ticks[0]) ticks[0](); },
+                click: () => { if (made) for (const fn of made.listeners) fn({ preventDefault() { }, stopPropagation() { } }); },
+                opened, menu, button: () => made, stopped: () => cleared,
+                set lm(v: boolean) { lmNow = v; }
+            } as unknown as { tick: () => void; click: () => void; opened: Array<readonly unknown[]>; menu: string[]; button: () => { removed: boolean } | null; stopped: () => boolean };
         };
-        const vcMenu = mkVc(true);
-        vcMenu.tick();
-        for (let i = 0; i < 60; i++) vcMenu.tick();
-        vcMenu.redraw();
-        vcMenu.tick();
-        assert.equal(vcMenu.inserted(), 2, 'C5: a menu redraw after the first minute gets the Voice Chat button back');
-        const vcNoMenu = mkVc(false);
-        for (let i = 0; i < 41; i++) vcNoMenu.tick();
-        assert.ok(vcNoMenu.stopped() && vcNoMenu.inserted() === 0, 'C5: the wait for a first menu stops after 40 checks');
+        const vc = mkVc(false);
+        assert.ok(vc.button() !== null, '#246: the launcher button is added on agar.io');
+        assert.deepEqual(vc.menu, ['Open Legend Voice'], '#246: and one userscript menu command');
+        vc.click();
+        assert.deepEqual(vc.opened, [['https://www.legendmod.ml/voice/', '_blank', 'noopener']], '#246: a click opens the Legend Voice page with noopener');
+        for (let i = 0; i < 25; i++) vc.tick();
+        assert.ok(vc.stopped(), '#246: the launcher checks stop after a bounded number');
+        const vcLm = mkVc(true);
+        assert.equal(vcLm.button(), null, '#246: no launcher button on a Legend Mod page');
+        const vcLate = mkVc(false);
+        (vcLate as unknown as { lm: boolean }).lm = true;
+        vcLate.tick();
+        assert.ok(vcLate.button() !== null && vcLate.button()!.removed && vcLate.stopped(), '#246: Legend Mod starting later takes the launcher button away and stops the checks');
     }
 
     /* R05 (#132 WEB-R01): shared.js lmxAddInitCall waits through pageBoot.stage === 'stalled' and emits lmx-init-ok on recovery */

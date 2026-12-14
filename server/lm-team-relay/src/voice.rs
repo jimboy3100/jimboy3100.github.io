@@ -9,6 +9,8 @@ pub const MAX_VOICE_SIGNAL_BYTES: usize = 16 * 1024;
 pub const MAX_VOICE_WS_BYTES: usize = 24 * 1024;
 pub const MAX_VOICE_PASS_BYTES: usize = 128;
 pub const TURN_TTL_SECS: u64 = 21_600;
+/// #246: `[48, 7, flags]` bit 0, the connection can send and show a camera (rosters then carry `"video":true`).
+pub const VOICE_CAP_VIDEO: u8 = 1;
 const MAX_SDP_BYTES: usize = 14 * 1024;
 const MAX_CANDIDATE_BYTES: usize = 2048;
 const VOICE_SIGNAL_BURST: f64 = 48.0;
@@ -360,7 +362,7 @@ pub fn build_roster_json(
     self_id: &str,
     phase: VoicePhase,
     trusted: bool,
-    peers: &[(&str, VoiceMode, &str)],
+    peers: &[(&str, VoiceMode, &str, bool)],
 ) -> String {
     let mut out = String::with_capacity(128 + peers.len() * 48);
     out.push_str("{\"epoch\":");
@@ -376,7 +378,7 @@ pub fn build_roster_json(
     out.push_str("\",\"trusted\":");
     out.push_str(if trusted { "true" } else { "false" });
     out.push_str(",\"peers\":[");
-    for (idx, (id, mode, nick)) in peers.iter().enumerate() {
+    for (idx, (id, mode, nick, video)) in peers.iter().enumerate() {
         if idx > 0 {
             out.push(',');
         }
@@ -390,6 +392,10 @@ pub fn build_roster_json(
         });
         out.push_str("\",\"nick\":");
         json_escape(nick, &mut out);
+        // Only a camera-capable peer carries the field: rosters without one are byte for byte as before.
+        if *video {
+            out.push_str(",\"video\":true");
+        }
         out.push('}');
     }
     out.push_str("]}");
@@ -935,6 +941,23 @@ mod tests {
         let large_sig = format!(r#"{{"epoch":"v3","peer":"p2_9","description":{{"type":"offer","sdp":"{escaped_sdp}"}}}}"#);
         assert!(large_sig.len() < MAX_VOICE_SIGNAL_BYTES);
         assert!(parse_and_validate_signal(&large_sig).is_some());
+    }
+
+    #[test]
+    fn roster_video_flag_only_for_camera_peers() {
+        // #246: a roster of audio-only peers is unchanged; only a camera-capable peer carries "video":true.
+        let plain = build_roster_json("v1", 2, "p1_1", VoicePhase::Active, true, &[("p1_1", VoiceMode::Speak, "A", false)]);
+        assert_eq!(plain, r#"{"epoch":"v1","revision":2,"self":"p1_1","active":true,"phase":"active","trusted":true,"peers":[{"id":"p1_1","mode":"speak","nick":"A"}]}"#);
+        let mixed = build_roster_json(
+            "v1",
+            3,
+            "p2_2",
+            VoicePhase::Active,
+            true,
+            &[("p1_1", VoiceMode::Speak, "A", false), ("p2_2", VoiceMode::Listen, "B", true)],
+        );
+        assert!(mixed.contains(r#"{"id":"p1_1","mode":"speak","nick":"A"}"#));
+        assert!(mixed.contains(r#"{"id":"p2_2","mode":"listen","nick":"B","video":true}"#));
     }
 
     #[test]

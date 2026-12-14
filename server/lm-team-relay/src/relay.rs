@@ -147,6 +147,9 @@ struct ClientRecord {
     voice_relay_only: bool,
     voice_opaque_id: Option<String>,
     voice_rate: voice::VoiceRateBucket,
+    /// #246: media this connection announced with `[48, 7, flags]` (bit 0: camera); shown in rosters as
+    /// `video`. Connection scoped; a client that never sends it stays audio only.
+    voice_caps: u8,
 }
 
 struct VoiceRoomState {
@@ -525,6 +528,7 @@ impl RelayState {
                 voice_pass_hash: [0u8; 32],
                 voice_relay_only: false,
                 voice_opaque_id: None,
+                voice_caps: 0,
                 voice_rate: voice::VoiceRateBucket::new(Instant::now()),
             },
         );
@@ -1587,7 +1591,7 @@ impl RelayState {
         self_id: &str,
         phase: voice::VoicePhase,
         trusted: bool,
-        peers: &[(&str, voice::VoiceMode, &str)],
+        peers: &[(&str, voice::VoiceMode, &str, bool)],
     ) -> Bytes {
         let json = voice::build_roster_json(epoch, revision, self_id, phase, trusted, peers);
         let mut b = BytesMut::with_capacity(2 + json.len());
@@ -1820,18 +1824,18 @@ impl RelayState {
             }
         };
 
-        let mut peer_rows: Vec<(String, voice::VoiceMode, String)> =
+        let mut peer_rows: Vec<(String, voice::VoiceMode, String, bool)> =
             Vec::with_capacity(voice_ids.len());
         for &id in &voice_ids {
             if let Some(c) = g.clients.get(&id) {
                 if let Some(ref oid) = c.voice_opaque_id {
-                    peer_rows.push((oid.clone(), c.voice_mode, c.nick.clone()));
+                    peer_rows.push((oid.clone(), c.voice_mode, c.nick.clone(), c.voice_caps & voice::VOICE_CAP_VIDEO != 0));
                 }
             }
         }
-        let peer_refs: Vec<(&str, voice::VoiceMode, &str)> = peer_rows
+        let peer_refs: Vec<(&str, voice::VoiceMode, &str, bool)> = peer_rows
             .iter()
-            .map(|(id, m, nick)| (id.as_str(), *m, nick.as_str()))
+            .map(|(id, m, nick, video)| (id.as_str(), *m, nick.as_str(), *video))
             .collect();
 
         for (idx, &id) in voice_ids.iter().enumerate() {
@@ -2093,6 +2097,25 @@ impl RelayState {
                     out.put_u8(4);
                     out.extend_from_slice(fwd.as_bytes());
                     outgoing.push((tx, Message::Binary(out.freeze())));
+                }
+            }
+            7 => {
+                // [48, 7, flags] (#246): the media this connection supports (bit 0: camera). Unknown bits are
+                // dropped. A change while in a voice room republishes its roster; otherwise it applies on join.
+                if data.len() != 3 {
+                    return;
+                }
+                let caps = data[2] & voice::VOICE_CAP_VIDEO;
+                let (changed, in_voice, key) = {
+                    let Some(c) = g.clients.get_mut(&pid) else {
+                        return;
+                    };
+                    let changed = c.voice_caps != caps;
+                    c.voice_caps = caps;
+                    (changed, c.joined && c.voice_mode != voice::VoiceMode::Off, Self::client_voice_key(c))
+                };
+                if changed && in_voice {
+                    Self::reconcile_voice_room(g, &key, None, outgoing);
                 }
             }
             6 => {
@@ -4132,6 +4155,54 @@ mod tests {
         drop(b);
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+    }
+
+    #[tokio::test]
+    async fn voice_caps_announce_camera_in_roster() {
+        // #246: [48, 7, flags] marks a camera-capable connection; rosters name it with "video":true, an
+        // audio-only peer keeps its old record, a change while in voice republishes, unknown bits are dropped.
+        let (addr, state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        assert_eq!(read_bin(&mut a).await, vec![1]);
+        let _ = read_bin(&mut b).await;
+        assert_eq!(read_bin(&mut b).await, vec![1]);
+        a.send(Message::Binary(build_write9("srv", "CAM1").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv", "CAM1").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+
+        // Caps before joining: no frame back, nothing allocated.
+        a.send(Message::Binary(vec![48u8, 7, 1].into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(state.inner.lock().unwrap().voice_rooms.is_empty());
+        a.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        let ra = read_bin(&mut a).await;
+        let sa = std::str::from_utf8(&ra[2..]).unwrap().to_string();
+        assert!(sa.contains("\"video\":true"), "{sa}");
+        assert_eq!(read_bin(&mut b).await, vec![48, 3, 1, 1, 1]);
+
+        b.send(Message::Binary(build_voice_join(2, false, "").into())).await.unwrap();
+        let _ = read_bin(&mut a).await;
+        let rb = read_bin(&mut b).await;
+        let sb = std::str::from_utf8(&rb[2..]).unwrap().to_string();
+        assert_eq!(sb.matches("\"video\":true").count(), 1, "{sb}");
+        assert!(state.inner.lock().unwrap().clients.values().any(|c| c.voice_caps == 0 && c.voice_mode == voice::VoiceMode::Speak));
+
+        // B announces the camera while in voice: both get a newer roster naming two cameras.
+        b.send(Message::Binary(vec![48u8, 7, 0xFF].into())).await.unwrap();
+        let ra2 = read_bin(&mut a).await;
+        let rb2 = read_bin(&mut b).await;
+        for r in [&ra2, &rb2] {
+            assert_eq!(&r[..2], &[48, 2]);
+            assert_eq!(std::str::from_utf8(&r[2..]).unwrap().matches("\"video\":true").count(), 2);
+        }
+        assert!(state.inner.lock().unwrap().clients.values().all(|c| c.voice_caps == voice::VOICE_CAP_VIDEO));
+        // The same caps again: no republish. A malformed frame is ignored.
+        b.send(Message::Binary(vec![48u8, 7, 1].into())).await.unwrap();
+        b.send(Message::Binary(vec![48u8, 7].into())).await.unwrap();
+        assert!(tokio::time::timeout(Duration::from_millis(60), a.next()).await.is_err());
     }
 
     #[test]

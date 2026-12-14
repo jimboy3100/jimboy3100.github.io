@@ -2122,7 +2122,7 @@ function profiler225Failures(root) {
      * keepalive) and their variation; the relay sockets (Delta's primary, Agile): receipts, interval, closes and recovery,
      * bytes handed to the relay; the main connection's interruptions, intentional disconnects, recoveries and connect to
      * open from its lmConnState steps; the milestones after each open from the user timing marks; Voice through the real
-     * readVoiceQuality of voice-room.js (its deltas and jitter buffer per sample), one anonymous aggregate; the call
+     * readVoiceQuality of voice-core.js (its deltas and jitter buffer per sample), one anonymous aggregate; the call
      * sites; no new getStats call; no address, nick or id in the report */
     check('3E network and transport: bytes per scope, verified RTT and variation, backpressure episodes, relay and connection recovery, milestones, Voice aggregate', (want) => {
         const E = netEnv(root);
@@ -2190,8 +2190,8 @@ function profiler225Failures(root) {
         /* milestones after each open: from the page's user timing marks (one before the capture is not this one's) */
         E.perf.getEntriesByType = () => [{ name: 'lm:connection-open', startTime: t0 - 50 }, { name: 'lm:first-world-frame', startTime: t0 - 10 },
             { name: 'lm:connection-open', startTime: t0 + 10 }, { name: 'lm:first-world-update', startTime: t0 + 60 }, { name: 'lm:first-world-frame', startTime: t0 + 75 }, { name: 'lm:play-allowed', startTime: t0 + 400 }];
-        /* Voice through the real readVoiceQuality of voice-room.js: two passes of one peer, then a report without inbound audio */
-        const vf = path.join(root, 'LMexpress', 'modules', 'voice', 'voice-room.js'), vs = fs.existsSync(vf) ? fs.readFileSync(vf, 'utf8').replace(/\r\n/g, '\n') : '';
+        /* Voice through the real readVoiceQuality of the shared voice core (voice-core.js, #246): two passes of one peer, then a report without inbound audio */
+        const vf = path.join(root, 'LMexpress', 'modules', 'voice', 'voice-core.js'), vs = fs.existsSync(vf) ? fs.readFileSync(vf, 'utf8').replace(/\r\n/g, '\n') : '';
         const v0 = vs.indexOf('    function readVoiceQuality('), v1 = vs.indexOf('\n    // One hysteresis step', v0);
         let voiced = false;
         if (v0 >= 0 && v1 > v0) {
@@ -2228,10 +2228,10 @@ function profiler225Failures(root) {
             vo['rtt'].max === 30 && vo['packetsLost'] === 2 && vo['packetsReceived'] === 98 && vo['lossRatio'] === 0.02 && vo['jitterBufferDelay'].n === 1 && vo['jitterBufferDelay'].max === 10 && vo['noSample'] === 1, vo);
         const js = JSON.stringify(tr);
         want('no nick, address, candidate or id in the transport report', !/SECRETNICK|secret\.example|wss:|192\.168|IT01A|CPxyz|ssrc/.test(js));
-        /* the call sites: one funnel per direction, the existing pong and keepalive, no new getStats call in voice-room.js */
+        /* the call sites: one funnel per direction, the existing pong and keepalive, no new getStats call in the voice core */
         const rd = (rel) => { const f = path.join(root, rel); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
         const rg = rd('LMexpress/engine/core/boot/runtime-globals.ts'), pa = rd('LMexpress/engine/core/world/proto-account.ts'), ap = rd('LMexpress/engine/core/app/app-ppv7.ts'), wl = rd('LMexpress/engine/core/world/ws-lifecycle.ts');
-        const sb = rd('LMexpress/standby-server.ts'), vr = rd('LMexpress/modules/voice/voice-room.ts');
+        const sb = rd('LMexpress/standby-server.ts'), vr = rd('LMexpress/modules/voice/voice-core.ts');
         want('call sites: the bytes after a send, the native pong rtt(0, ...), relayOut, conn(s, w), the relay socket hooks, readVoiceQuality on the speaking poll\'s report; getStats() still 3 times', (rg.match(/clientProfiler\.net\.out\(sender, message\.byteLength\)/g) || []).length === 2 && /_lmPN\.rtt\(0, pongRtt, this\._lmPingApprox === true\)/.test(pa) && /net\.relayOut\(value\.byteLength\)/.test(ap) &&
             /clientProfiler\.net\.conn\(s, w\)/.test(wl) && /net\.relay\(isAltSock \? 1 : 0, event\.data\.byteLength\)/.test(sb) && /net\.rtt\(1, _lmRt\)/.test(sb) && /relayOpen\(isAlt \? 1 : 0\)/.test(sb) &&
             /relayClose\(isAlt \? 1 : 0\)/.test(sb) && /readVoiceQuality\(stats, p\.talk, qNet\)/.test(vr) && (vr.match(/getStats\(\)/g) || []).length === 3);

@@ -583,8 +583,7 @@
         let serverChannel = localStorage.getItem('discwebhook2') || '';
 
         /* The server token of an agar.io game socket, by the rule of Legend Mod's server token
-         * (serverToken in LMexpress/addons/Voicechat.user.js; createServerToken in
-         * LMexpress/engine/core/app/app-skins.js): official servers are
+         * (createServerToken in LMexpress/engine/core/app/app-server-session.js): official servers are
          * wss://web-arenas-live-v25-0.agario.miniclippt.com/<region>/<a-b-c-d>, older ones *.agar.io. */
         const SIP_REGIONS = ['us-east-1', 'sa-east-1', 'eu-west-2', 'eu-central-1', 'ap-northeast-1', 'ap-southeast-1',
             'us-east-2', 'us-west-1', 'us-west-2', 'af-south-1', 'ap-east-1'];

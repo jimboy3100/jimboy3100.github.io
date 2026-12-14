@@ -362,6 +362,7 @@
         "LMexpress/modules/ui/effects.js",
         "LMexpress/modules/hudhelpers.js",
         "LMexpress/modules/voice/voice-chat.js",
+        "LMexpress/modules/voice/voice-core.js",
         "LMexpress/modules/voice/voice-room.js",
         "LMexpress/engine/core/agar-config/config-index.js",
         "LMexpress/engine/core/world/byte-reader.js",
@@ -700,6 +701,7 @@
         "nicks/nicknamechars.js",
         "nicks/symbols.js",
         "nicks/emoji/picker-page.js",
+        "lib/lm-voice-page.js",
         "skins/skinchecker-page.js",
         "skins/skinrotator-page.js",
         "skins/skinrotator-year.js",
@@ -939,6 +941,7 @@
         "LMexpress/modules/ui/effects.ts",
         "LMexpress/modules/hudhelpers.ts",
         "LMexpress/modules/voice/voice-chat.ts",
+        "LMexpress/modules/voice/voice-core.ts",
         "LMexpress/modules/voice/voice-room.ts",
         "LMexpress/engine/core/agar-config/config-index.ts",
         "LMexpress/engine/core/world/byte-reader.ts",
@@ -1284,6 +1287,7 @@
         "nicks/nicknamechars.ts",
         "nicks/symbols.ts",
         "nicks/emoji/picker-page.ts",
+        "lib/lm-voice-page.ts",
         "skins/skinchecker-page.ts",
         "skins/skinrotator-page.ts",
         "skins/skinrotator-year.ts",
@@ -2071,7 +2075,8 @@
         "skins/index.html",
         "skins/skinchecker.html",
         "terms.html",
-        "themes/index.html"
+        "themes/index.html",
+        "voice/index.html"
       ],
       "inputs": [
         "developers/website/build-public-versions.cts",
@@ -2082,6 +2087,8 @@
         "lib/lm-*.js",
         "nicks/symbols.js",
         "nicks/nick-ui.js",
+        "LMexpress/engine/core/protocols/ppv7.js",
+        "LMexpress/modules/voice/voice-core.js",
         "LMexpress/modules/server/snez-api.js",
         "LMexpress/modules/server/agar-versions.js",
         "languages/lm-*.js"

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- scripts: this site's and its language packs' (developers/tests/csp.js) -->
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'none'; script-src 'self' https://www.legendmod.ml https://cdn.jsdelivr.net/gh/jimboy3100/jimboy3100.github.io@master/">
+    <meta name="referrer" content="no-referrer">
+    <title>Legend Voice - voice and camera rooms for agar.io players</title>
+    <meta name="description" content="Legend Voice: voice and camera rooms for agar.io players of any mod or none, in the browser, with no install and no account.">
+    <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#7c3aed">
+    <link rel="canonical" href="https://www.legendmod.ml/voice/">
+    <link rel="shortcut icon" href="/LMexpress/assets/icons/icon32croped.ico.gif">
+    <style>
+        :root { color-scheme: light dark; --bg:#f5f6f8; --fg:#1d2330; --panel:#ffffff; --line:#d6dbe3; --accent:#7c3aed; --muted:#5b6475; --err:#c0392b; --ok:#1e8e3e; }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg:#14171f; --fg:#e7eaf0; --panel:#1d2230; --line:#343b4d; --accent:#a78bfa; --muted:#a3acbd; --err:#ff8a80; --ok:#7ddc8f; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--fg); }
+        main { max-width: 980px; margin: 0 auto; padding: 24px 16px 48px; }
+        h1 { font-size: 24px; margin: 0 0 6px; }
+        h2 { font-size: 17px; margin: 0 0 10px; }
+        a { color: var(--accent); }
+        .lead, .note { color: var(--muted); margin: 0 0 14px; }
+        .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-top: 16px; }
+        fieldset { border: 0; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 14px; }
+        label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 14px; }
+        label small { font-weight: 400; color: var(--muted); }
+        label.check { flex-direction: row; align-items: flex-start; gap: 8px; font-weight: 400; grid-column: 1 / -1; }
+        input[type=text], input[type=password], input[type=url] { font: inherit; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); width: 100%; }
+        .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+        button { font: inherit; padding: 7px 12px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+        button:disabled { opacity: 0.45; cursor: default; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button[aria-pressed=true] { outline: 2px solid var(--accent); }
+        #vp-status { font-weight: 600; }
+        #vp-error { color: var(--err); min-height: 1.4em; margin: 6px 0 0; }
+        #vp-privacy, #vp-cam-note, #vp-note { color: var(--muted); margin: 4px 0 0; min-height: 1.2em; }
+        #vp-people { list-style: none; margin: 0; padding: 0; }
+        #vp-people li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+        #vp-people li.vp-speaking .vp-nick { color: var(--ok); }
+        #vp-people li.vp-speaking .vp-nick::after { content: " \25CF"; }
+        .vp-nick { font-weight: 600; }
+        .vp-mode { color: var(--muted); font-size: 13px; flex: 1; }
+        #vp-videos { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+        .vp-tile { margin: 0; position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 4 / 3; }
+        .vp-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .vp-tile figcaption { position: absolute; left: 6px; bottom: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; }
+        .vp-tile.vp-off video { opacity: 0.15; }
+        #vp-invite-url { margin-top: 8px; }
+    </style>
+    <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
+    <script src="/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-voice" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-voice:bad4020c6be8"></script>
+</head>
+<body>
+<main>
+    <h1 data-i18n="site.voice.title">Legend Voice</h1>
+    <p class="lead" data-i18n="site.voice.lead">Voice and camera rooms for agar.io players of any mod, or none: nothing to install, no account.</p>
+
+    <form id="vp-form" class="panel" autocomplete="off">
+        <h2 data-i18n="site.voice.roomTitle">Room</h2>
+        <p class="note" data-i18n="site.voice.roomHelp">Everyone who enters the same room name, clan tag, party code and password is in the same room. To talk with Legend Mod players, enter the game server's token (the Server token box of Legend Mod's menu) and their clan tag and party code.</p>
+        <fieldset id="vp-room">
+            <label><span data-i18n="site.voice.nick">Your name</span><input id="vp-nick" type="text" maxlength="24" required></label>
+            <label><span data-i18n="site.voice.room">Room name or server token</span><input id="vp-server" type="text" maxlength="120" required></label>
+            <label><span data-i18n="site.voice.tag">Clan tag</span><small data-i18n="site.voice.optional">optional</small><input id="vp-tag" type="text" maxlength="16"></label>
+            <label><span data-i18n="site.voice.party">Party code</span><small data-i18n="site.voice.optional">optional</small><input id="vp-party" type="text" maxlength="16"></label>
+            <label><span data-i18n="site.voice.pass">Password</span><small data-i18n="site.voice.passHelp">optional; never part of an invitation</small><input id="vp-pass" type="password" maxlength="64"></label>
+            <label class="check"><input id="vp-direct" type="checkbox"><span data-i18n="site.voice.direct">Allow direct connections in a private room (clan tag or password). Faster, but the other people in the room can see your IP address. Without it, audio and video go through Legend Mod's relay server and nobody sees your address.</span></label>
+        </fieldset>
+        <div class="row">
+            <button id="vp-join" class="primary" type="submit" data-i18n="site.voice.join">Join room</button>
+            <button id="vp-leave-room" type="button" data-i18n="site.voice.leaveRoom" disabled>Leave room</button>
+            <button id="vp-invite" type="button" data-i18n="site.voice.invite" disabled>Copy invitation</button>
+        </div>
+        <input id="vp-invite-url" type="url" readonly aria-label="Invitation" data-i18n-aria-label="site.voice.inviteLabel">
+        <p id="vp-note" aria-live="polite"></p>
+    </form>
+
+    <section class="panel" aria-labelledby="vp-voice-title">
+        <h2 id="vp-voice-title" data-i18n="site.voice.voiceTitle">Voice</h2>
+        <p id="vp-status" role="status" aria-live="polite" data-i18n="site.voice.stIdle">Not in a room.</p>
+        <p id="vp-privacy"></p>
+        <div class="row">
+            <button id="vp-listen" type="button" data-i18n="site.voice.listen" disabled>Listen</button>
+            <button id="vp-mic" type="button" aria-pressed="false" data-i18n="site.voice.micOn" disabled>Turn microphone on</button>
+            <button id="vp-mute" type="button" aria-pressed="false" data-i18n="site.voice.muteSelf" disabled>Mute me</button>
+            <button id="vp-deafen" type="button" aria-pressed="false" data-i18n="site.voice.deafen" disabled>Mute all sound</button>
+            <button id="vp-cam" type="button" aria-pressed="false" data-i18n="site.voice.camOn" disabled>Turn camera on</button>
+            <button id="vp-leave-voice" type="button" data-i18n="site.voice.leaveVoice" disabled>Leave voice</button>
+            <button id="vp-unlock" type="button" data-i18n="site.voice.unlockAudio" disabled>Enable audio playback</button>
+        </div>
+        <p id="vp-cam-note"></p>
+        <p id="vp-error" role="alert"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="vp-people-title">
+        <h2 id="vp-people-title"><span data-i18n="site.voice.people">People</span> (<span id="vp-count">0</span>)</h2>
+        <ul id="vp-people"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="vp-videos-title">
+        <h2 id="vp-videos-title" data-i18n="site.voice.cameras">Cameras</h2>
+        <div id="vp-videos">
+            <figure class="vp-tile vp-off"><video id="vp-local-video" autoplay muted playsinline></video><figcaption data-i18n="site.voice.yourCamera">Your camera</figcaption></figure>
+        </div>
+    </section>
+
+    <p class="note"><span data-i18n="site.voice.footer">Microphone and camera stay off until you turn them on, and stop when you leave or close this page. Public rooms (no clan tag and no password) always go through the relay server, audio only.</span> <a href="/" data-i18n="site.voice.home">Legend Mod</a></p>
+</main>
+<script src="/LMexpress/engine/core/protocols/ppv7.js?v=cc1ff00c2452"></script>
+<script src="/LMexpress/modules/voice/voice-core.js?v=904f7fe39063"></script>
+<script src="/lib/lm-voice-page.js?v=c78418aca20e"></script>
+</body>
+</html>

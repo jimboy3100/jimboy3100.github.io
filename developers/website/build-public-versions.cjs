@@ -69,7 +69,8 @@ const pages = {
     'changelog.html': ['css/website/public-site.css', 'lib/lm-public-site.js'],
     'skins/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js'],
     'themes/index.html': ['css/website/public-site.css', 'css/website/public-fonts.css', 'css/website/public-galleries.css', 'lib/lm-public-site.js', 'lib/lm-public-galleries.js',
-        'LMexpress/modules/server/snez-api.js']
+        'LMexpress/modules/server/snez-api.js'],
+    'voice/index.html': ['LMexpress/engine/core/protocols/ppv7.js', 'LMexpress/modules/voice/voice-core.js', 'lib/lm-voice-page.js']
 };
 const bridgePages = [
     'LMexpress/olddeals.html',
@@ -173,6 +174,7 @@ const translationPages = [
     'skins/skinchecker.html',
     'terms.html',
     'themes/index.html',
+    'voice/index.html',
 ];
 /* the i18n loader tag stamper: the runtime's content hash and the bundle version of every area the page loads */
 function translationStamper(readFile = read) {

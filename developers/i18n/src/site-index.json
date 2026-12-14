@@ -3167,42 +3167,6 @@
     "ja": "(agar.io またはこのページから開いた場合)",
     "it": "se aperto da agar.io (o da questa pagina)"
   },
-  "site.index.agarioVoiceChatRooms": {
-    "en": "Agario Voice Chat Rooms",
-    "el": "Agario Voice Chat Rooms",
-    "es": "Agario Voice Chat Rooms",
-    "bg": "Гласови чат стаи за Agario",
-    "fr": "Agario Voice Chat Rooms",
-    "ar": "غرف الدردشة الصوتية في Agario",
-    "zh": "Agario 語音聊天室",
-    "ru": "Голосовые чат-комнаты Agario",
-    "de": "Agario Voice Chat Rooms",
-    "tr": "Agario Sesli Sohbet Odaları",
-    "pl": "Głosowe pokoje czatu Agario",
-    "nl": "Agario Voice Chat Rooms",
-    "pt": "Agario Voice Chat Rooms",
-    "id": "Ruang Voice Chat Agario",
-    "ja": "Agario ボイスチャットルーム",
-    "it": "Stanze vocali di Agario"
-  },
-  "site.index.scriptOtherModsAnd": {
-    "en": "script (other mods and vanilla) for Voice Rooms to be enabled and compatible with Legend Mod. [Don't install if using Legend Mod]",
-    "el": "script (για άλλα mods και vanilla) ώστε τα Voice Rooms να ενεργοποιούνται και να είναι συμβατά με το Legend Mod. [Μην το εγκαταστήσετε αν χρησιμοποιείτε το Legend Mod]",
-    "es": "script (otros mods y vanilla) para activar las Voice Rooms y hacerlas compatibles con Legend Mod. [No lo instales si usas Legend Mod]",
-    "bg": "скрипт (за други модове и vanilla), за да се включат гласовите стаи и да са съвместими с Legend Mod. [Не инсталирайте, ако използвате Legend Mod]",
-    "fr": "script (autres mods et vanilla) pour activer les Voice Rooms et les rendre compatibles avec Legend Mod. [Ne l'installez pas si vous utilisez Legend Mod]",
-    "ar": "سكربت (للمودات الأخرى واللعبة الأصلية) لتفعيل الغرف الصوتية وجعلها متوافقة مع Legend Mod. [لا تثبّته إن كنت تستخدم Legend Mod]",
-    "zh": "腳本（適用於其他模組與原版），可啟用語音聊天室並與 Legend Mod 相容。[若使用 Legend Mod 請勿安裝]",
-    "ru": "скрипт (для других модов и vanilla), чтобы включить голосовые комнаты и обеспечить совместимость с Legend Mod. [Не устанавливайте, если используете Legend Mod]",
-    "de": "Script (andere Mods und Vanilla), damit Voice Rooms aktiviert und mit Legend Mod kompatibel sind. [Nicht installieren, wenn du Legend Mod nutzt]",
-    "tr": "betiği (diğer modlar ve vanilla için): Sesli Odaların etkinleşmesi ve Legend Mod ile uyumlu olması için. [Legend Mod kullanıyorsanız kurmayın]",
-    "pl": "skrypt (dla innych modów i vanilli), aby włączyć pokoje głosowe zgodne z Legend Mod. [Nie instaluj, jeśli używasz Legend Mod]",
-    "nl": "script (andere mods en vanilla) om Voice Rooms in te schakelen en compatibel te maken met Legend Mod. [Niet installeren als je Legend Mod gebruikt]",
-    "pt": "script (outros mods e vanilla) para ativar as salas de voz e ser compatível com o Legend Mod. [Não instale se você usa o Legend Mod]",
-    "id": "script (mod lain dan vanilla) agar Voice Room aktif dan kompatibel dengan Legend Mod. [Jangan dipasang jika memakai Legend Mod]",
-    "ja": "スクリプト (ほかの Mod やバニラ用)。ボイスルームを有効にし、Legend Mod と互換にします。[Legend Mod を使っている場合はインストール不要]",
-    "it": "script (per le altre mod e vanilla) che attiva le stanze vocali e le rende compatibili con Legend Mod. [Non installarlo se usi Legend Mod]"
-  },
   "site.index.lmProjectIsCombined": {
     "en": "4. LM Project is combined multiscripts all working together from",
     "el": "4. Το LM Project συνδυάζει πολλά scripts που λειτουργούν όλα μαζί, από τη",
@@ -5831,24 +5795,6 @@
     "ja": "こちらもおすすめ：",
     "it": "Preferisci anche usare:"
   },
-  "site.index.talkyIoVoiceChat": {
-    "en": "talky.io/ voice chat tools, from the game itself (“Voice and Camera Chat” button).",
-    "el": "τα εργαλεία φωνητικής συνομιλίας talky.io/ από το ίδιο το παιχνίδι (κουμπί «Voice and Camera Chat»).",
-    "es": "las herramientas de chat de voz de talky.io/ desde el propio juego (botón “Voice and Camera Chat”).",
-    "bg": "гласовите чат инструменти на talky.io/ от самата игра (бутон „Voice and Camera Chat“).",
-    "fr": "les outils de chat vocal talky.io/ depuis le jeu lui-même (bouton « Voice and Camera Chat »).",
-    "ar": "أدوات الدردشة الصوتية talky.io/ من داخل اللعبة نفسها (زر «Voice and Camera Chat»).",
-    "zh": "遊戲內建的 talky.io/ 語音聊天工具（「Voice and Camera Chat」按鈕）。",
-    "ru": "голосовой чат talky.io/ прямо из игры (кнопка «Voice and Camera Chat»).",
-    "de": "talky.io/-Voice-Chat-Tools direkt aus dem Spiel (Button „Voice and Camera Chat“).",
-    "tr": "oyunun içinden talky.io/ sesli sohbet araçları (“Voice and Camera Chat” düğmesi).",
-    "pl": "narzędzia czatu głosowego talky.io/ prosto z gry (przycisk „Voice and Camera Chat”).",
-    "nl": "talky.io/-voicechattools, vanuit de game zelf (knop “Voice and Camera Chat”).",
-    "pt": "ferramentas de chat de voz do talky.io/, direto do jogo (botão “Voice and Camera Chat”).",
-    "id": "alat voice chat talky.io/, langsung dari game (tombol “Voice and Camera Chat”).",
-    "ja": "ゲーム内から使える talky.io/ のボイスチャットツール (「Voice and Camera Chat」ボタン)。",
-    "it": "talky.io/ strumenti di chat vocale, direttamente dal gioco (pulsante “Voice and Camera Chat”)."
-  },
   "site.index.itMakesChatRooms": {
     "en": "It makes chat rooms per IP/token, per password tag. This way we get rid of the extra information that Discord/raidcall/teamspeak voice rooms send",
     "el": "Δημιουργεί δωμάτια συνομιλίας ανά IP/token, ανά tag κωδικού. Έτσι απαλλασσόμαστε από τις επιπλέον πληροφορίες που στέλνουν τα φωνητικά δωμάτια Discord/raidcall/teamspeak",
@@ -5884,42 +5830,6 @@
     "id": "Pengguna mod lain atau Vanilla bisa memakai fitur ini dan tetap kompatibel jika memakai script ini:",
     "ja": "ほかの Mod やバニラのユーザーも、このスクリプトを使えばこのツールを互換で使えます：",
     "it": "Chi usa altre mod o la vanilla può usare lo strumento ed essere compatibile, se usa questo script:"
-  },
-  "site.index.agarioVoiceChatRooms2": {
-    "en": "Agario Voice Chat rooms",
-    "el": "Agario Voice Chat rooms",
-    "es": "Agario Voice Chat rooms",
-    "bg": "Гласови чат стаи за Agario",
-    "fr": "Agario Voice Chat rooms",
-    "ar": "غرف الدردشة الصوتية في Agario",
-    "zh": "Agario 語音聊天室",
-    "ru": "Голосовые чат-комнаты Agario",
-    "de": "Agario Voice Chat rooms",
-    "tr": "Agario Sesli Sohbet Odaları",
-    "pl": "Głosowe pokoje czatu Agario",
-    "nl": "Agario Voice Chat rooms",
-    "pt": "Agario Voice Chat rooms",
-    "id": "Ruang Voice Chat Agario",
-    "ja": "Agario ボイスチャットルーム",
-    "it": "Stanze di chat vocale di Agario"
-  },
-  "site.index.agarioVoiceChatRooms3": {
-    "en": "Agario Voice Chat rooms - GreaseFork",
-    "el": "Agario Voice Chat rooms - GreaseFork",
-    "es": "Agario Voice Chat rooms - GreaseFork",
-    "bg": "Гласови чат стаи за Agario - GreaseFork",
-    "fr": "Agario Voice Chat rooms - GreaseFork",
-    "ar": "غرف الدردشة الصوتية في Agario - GreaseFork",
-    "zh": "Agario 語音聊天室 - GreaseFork",
-    "ru": "Голосовые чат-комнаты Agario - GreaseFork",
-    "de": "Agario Voice Chat rooms - GreaseFork",
-    "tr": "Agario Sesli Sohbet Odaları - GreaseFork",
-    "pl": "Głosowe pokoje czatu Agario - GreaseFork",
-    "nl": "Agario Voice Chat rooms - GreaseFork",
-    "pt": "Agario Voice Chat rooms - GreaseFork",
-    "id": "Ruang Voice Chat Agario - GreaseFork",
-    "ja": "Agario ボイスチャットルーム - GreaseFork",
-    "it": "Stanze di chat vocale di Agario - GreaseFork"
   },
   "site.index.pleaseAvoidAskingMe": {
     "en": "*Please avoid asking me questions about the mod, there are so many requests",
@@ -7046,7 +6956,22 @@
     "en": "Voice and camera compatibility"
   },
   "site.index.catalogVoiceDesc": {
-    "en": "Voice chat rooms for vanilla and other mods without the existing Legend Mod voice button."
+    "en": "Legend Voice: voice and camera rooms in the browser for players of Vanilla agar.io, Delta and other mods. No install, no account.",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   },
   "site.index.catalogSIP": {
     "en": "Simple multiplayer script"
@@ -14842,5 +14767,11 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "site.index.legendVoiceLink": {
+    "en": "Legend Voice"
+  },
+  "site.index.legendVoiceUse": {
+    "en": "page (other mods and vanilla) for voice and camera rooms that Legend Mod players can join too."
   }
 }
