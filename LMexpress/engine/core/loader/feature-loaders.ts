@@ -459,11 +459,12 @@
         var settlePrepared: ((ok: boolean) => void) | null = null;
         /* A window opened while its file still downloads showed nothing until the file came (up to L.load's
          * 20 s): after 400 ms a "Loading..." notice, as Mod Info's actions show, taken away when the load ends.
-         * Only for a press (a call); prepare()'s caller shows its own state. One timer per load, no polling. */
+         * Only for a press (a call); prepare()'s caller shows its own state. One timer per load, no polling.
+         * A press made while prepare() loads (its queue still empty) starts it too (#233 DLM-R01). */
         var slowT: ReturnType<typeof setTimeout> | null = null;
         var slowNote: unknown = null;
         function slowStart() {
-            if (slowT || typeof setTimeout !== 'function') return;
+            if (slowT || slowNote || typeof setTimeout !== 'function') return;
             slowT = setTimeout(function () {
                 slowT = null;
                 if (!queue || !queue.length) return;
@@ -505,7 +506,10 @@
         }
         const call = function (action: string, arg?: unknown): unknown {
             if (queue) {
-                if (queue.length < MAX_PENDING_ACTIONS) queue.push([action, arg]);
+                if (queue.length < MAX_PENDING_ACTIONS) {
+                    queue.push([action, arg]);
+                    if (queue.length === 1) slowStart();
+                }
                 return undefined;
             }
             if (ready()) return run(action, arg);

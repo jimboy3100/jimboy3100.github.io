@@ -761,7 +761,84 @@ function verifyLazy() {
             assert.equal(timers.length, before, 'prepare(): no notice timer (its caller shows its own state)');
         });
     }).then(() => {
-        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice, retry, prepare() and the loading notice');
+        const timers = [];
+        const notes = [];
+        const clears = [];
+        const errs = [];
+        const rctx = {
+            toastr: { error(m) { errs.push(m); }, info(m) { notes.push(m); return { note: m }; }, clear(n, o) { if (n)
+                    clears.push(o); } },
+            lmT: (k) => k,
+            setTimeout(f, ms) { const t = { fn: f, ms, live: true }; timers.push(t); return t; },
+            clearTimeout(t) { t.live = false; }
+        };
+        rctx['window'] = rctx;
+        const lazyR = vm.runInNewContext(fn[0] + 'lazy', rctx);
+        const live = () => timers.filter((t) => t.live).length;
+        const noteCount = () => notes.length;
+        const fire = () => timers.filter((t) => t.live).forEach((t) => { t.live = false; t.fn(); });
+        let loadsR = 0, rReady = false, rRes = null;
+        const rRan = [];
+        const feat = lazyR(() => { loadsR++; return new Promise((res) => { rRes = res; }); }, () => rReady, (a) => rRan.push(String(a)), 'x.r01');
+        /* delayed success: prepare, then two presses (one timer), the notice, a press after it (no second timer or notice) */
+        const p1 = feat.prepare();
+        const prepOnly = live() === 0;
+        feat('open');
+        feat('view');
+        const oneTimer = live() === 1 && timers[0].ms === 400;
+        fire();
+        feat('late');
+        const noSecond = live() === 0 && notes.length === 1;
+        rReady = true;
+        rRes();
+        return p1.then((ok) => {
+            assert.ok(prepOnly, 'prepare() alone: no notice timer');
+            assert.ok(oneTimer, 'prepare() then a press: one 400 ms timer');
+            assert.ok(noSecond, 'presses after the notice: no second timer or notice');
+            assert.ok(ok && loadsR === 1, 'one download for prepare() and the presses');
+            assert.deepEqual(rRan, ['open', 'view', 'late'], 'every queued press runs once, in order');
+            assert.equal(clears.length, 1, 'the notice is cleared when the load ends');
+            assert.equal(clears[0]?.force, true, 'cleared at once (force)');
+            fire();
+            assert.equal(notes.length, 1, 'no stale notice after the load');
+            /* quick success: prepare, press, the load ends before the timer: no notice */
+            rReady = false;
+            const quick = lazyR(() => Promise.resolve(), () => rReady, (a) => rRan.push('q:' + a), 'x.r01q');
+            const pq = quick.prepare();
+            quick('open');
+            rReady = true;
+            return pq;
+        }).then((ok) => {
+            fire();
+            assert.ok(ok && notes.length === 1 && rRan[rRan.length - 1] === 'q:open', 'quick load after prepare(): the press runs, no notice');
+            /* delayed failure, then a retry */
+            let fLoads = 0, fReady = false, fRes = null, fRej = null;
+            const fRan = [];
+            const fail = lazyR(() => { fLoads++; return new Promise((res, rej) => { fRes = res; fRej = rej; }); }, () => fReady, (a) => fRan.push(String(a)), 'x.r01f');
+            const pf = fail.prepare();
+            fail('open');
+            fire();
+            const shownF = noteCount() === 2;
+            fRej();
+            return pf.then((okF) => {
+                assert.ok(shownF && okF === false, 'delayed failure: the notice was shown, prepare() settles false');
+                assert.ok(clears.length === 2 && fRan.length === 0 && errs[errs.length - 1] === 'x.r01f', 'delayed failure: the notice is cleared, the press dropped, the failure said');
+                fire();
+                assert.equal(notes.length, 2, 'no stale notice after a failure');
+                const pr = fail.prepare();
+                fail('open');
+                assert.ok(fLoads === 2 && live() === 1, 'retry: one new download, one new timer');
+                fire();
+                fReady = true;
+                fRes();
+                return pr;
+            }).then((okR) => {
+                assert.ok(okR && notes.length === 3 && clears.length === 3, 'retry: one notice, cleared when it loads');
+                assert.deepEqual(fRan, ['open'], 'retry: the press runs once');
+            });
+        });
+    }).then(() => {
+        console.log('ok lazy features: ordered queue, bound (128), timeout settlement, missing API, synchronous loader failure, action failure, failing notice, retry, prepare() and the loading notice (also for a press while prepare() loads)');
     });
 }
 /* #218 218-R2: Mod Info's Practice action on a cold load (legendhelper.js _lmMiPractice) only loads
