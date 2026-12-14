@@ -310,10 +310,10 @@ function measureEnv(opts) {
     };
     const store = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } });
     const win = {
-        location: { protocol: 'https:', hostname: 'www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '' },
+        location: { protocol: 'https:', hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '', href: 'https://www.legendmod.ml' + (opts.path || '/') + (opts.search || '') },
         navigator: { globalPrivacyControl: !!opts.gpc, doNotTrack: null },
         localStorage: store(local), sessionStorage: store(sessionStore),
-        performance: { now: () => clock.t },
+        performance: { now: () => clock.t, getEntriesByType: (type) => (type === 'navigation' && opts.navigated ? [{ name: opts.navigated }] : []) },
         fetch: (url, init) => {
             if (opts.fetchFails)
                 return Promise.reject(new Error('blocked by the client'));
@@ -394,6 +394,13 @@ const events = (env) => env.sent.flatMap((s) => s.body.e);
     const c = measureEnv({ path: '/play.html', choice: '1', sessionStore: a.sessionStore, local: a.local, clock: { t: a.clock.t + 31 * 60000 } });
     c.run();
     c.advance(5000);
+    const early = measureEnv({ path: '/play', search: '?sip=ffa.legendmod.ml:8080&r=Private', choice: '1', navigated: 'https://www.legendmod.ml/play.html?utm_source=youtube&utm_medium=video&utm_campaign=yt-launch' });
+    early.run();
+    early.advance(5000);
+    check('campaign: captured from the address the page was loaded with, before play.html rewrites it to /play?sip=', JSON.stringify(early.sent[0]?.body.d) === JSON.stringify({ p: '/play.html', rh: '', us: 'youtube', um: 'video', uc: 'yt-launch' }), early.sent[0]?.body.d);
+    const stale = new Map([['lm_wa_session', '{}']]);
+    measureEnv({ path: '/', choice: '0', sessionStore: stale }).run();
+    check('consent: without an allowed choice no session state is kept in the tab', stale.size === 0);
     check('session: after 30 minutes without activity a new session starts (entry again, no campaign carried)', events(c)[0] === 'entry' && c.sent[0]?.body.d['uc'] === undefined, c.sent[0]);
 }
 {

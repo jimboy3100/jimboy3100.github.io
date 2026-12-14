@@ -83,13 +83,26 @@
         try { return win.localStorage.getItem(CHOICE) || ''; } catch (_) { return 'blocked'; }
     }
     function setChoice(v: string): void { try { win.localStorage.setItem(CHOICE, v); } catch (_) { /* not kept: asked again next time */ } }
-    /* the entry, read at once (before any page script rewrites the address); kept in memory until allowed */
+    /* the entry: the address the document was loaded with (the navigation entry keeps it after play.html's own
+     * scripts rewrite the address to /play?sip=..., which runs before this deferred file), else the current one;
+     * kept in memory until allowed */
+    function entryUrl(): URL {
+        try {
+            var perf = win.performance;
+            var navEntry = perf && typeof perf.getEntriesByType === 'function' ? perf.getEntriesByType('navigation')[0] : undefined;
+            var u = navEntry && navEntry.name ? new URL(navEntry.name) : null;
+            if (u && u.origin === win.location.origin) return u;
+        } catch (_) { /* the current address */ }
+        return new URL(win.location.href);
+    }
     function capture(): Dims {
         var d: Dims = { p: '/', rh: '' };
-        try { d.p = (String(win.location.pathname || '/').match(/^\/[^?#\s]{0,199}/) || ['/'])[0]; } catch (_) { /* '/' */ }
+        var at: URL | null = null;
+        try { at = entryUrl(); } catch (_) { at = null; }
+        try { d.p = (String(at ? at.pathname : '/').match(/^\/[^?#\s]{0,199}/) || ['/'])[0]; } catch (_) { /* '/' */ }
         try { d.rh = doc.referrer ? new URL(doc.referrer).hostname.slice(0, 253) : ''; } catch (_) { d.rh = ''; }
         try {
-            var q = new URLSearchParams(win.location.search);
+            var q = new URLSearchParams(at ? at.search : '');
             var pairs: Array<[string, 'ref' | 'us' | 'um' | 'uc']> = [['ref', 'ref'], ['utm_source', 'us'], ['utm_medium', 'um'], ['utm_campaign', 'uc']];
             for (var i = 0; i < pairs.length; i++) {
                 var pair = pairs[i];
@@ -293,6 +306,7 @@
         try {
             bindControls();
             var c = getChoice();
+            if (c !== '1') { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
             if (c === '1') start();
             else if (c === '' && !doc.querySelector('[data-lm-wa-choice]')) { showNotice(); hook(); }
         } catch (_) { /* measurement never breaks a page */ }

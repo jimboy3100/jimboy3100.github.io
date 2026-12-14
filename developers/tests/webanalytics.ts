@@ -320,7 +320,7 @@ interface MeasureEnv {
     fireDoc(name: string): void; fireWin(name: string): void; state: { playing: boolean; context: string }; clock: { t: number }; controls: FakeEl[];
 }
 function measureEnv(opts: { path?: string; search?: string; referrer?: string; gpc?: boolean; choice?: string; lmEvents?: boolean; controls?: boolean; fetchFails?: boolean;
-    local?: Map<string, string>; sessionStore?: Map<string, string>; clock?: { t: number } }): MeasureEnv {
+    local?: Map<string, string>; sessionStore?: Map<string, string>; clock?: { t: number }; navigated?: string }): MeasureEnv {
     const clock = opts.clock || { t: 1000000 };
     const timers: Array<{ id: number; at: number; fn: () => void }> = [];
     let nextId = 1;
@@ -345,10 +345,10 @@ function measureEnv(opts: { path?: string; search?: string; referrer?: string; g
     };
     const store = (m: Map<string, string>) => ({ getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, String(v)); }, removeItem: (k: string) => { m.delete(k); } });
     const win: Record<string, unknown> = {
-        location: { protocol: 'https:', hostname: 'www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '' },
+        location: { protocol: 'https:', hostname: 'www.legendmod.ml', origin: 'https://www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '', href: 'https://www.legendmod.ml' + (opts.path || '/') + (opts.search || '') },
         navigator: { globalPrivacyControl: !!opts.gpc, doNotTrack: null },
         localStorage: store(local), sessionStorage: store(sessionStore),
-        performance: { now: () => clock.t },
+        performance: { now: () => clock.t, getEntriesByType: (type: string) => (type === 'navigation' && opts.navigated ? [{ name: opts.navigated }] : []) },
         fetch: (url: string, init: Record<string, unknown>) => {
             if (opts.fetchFails) return Promise.reject(new Error('blocked by the client'));
             sent.push({ url, body: JSON.parse(String(init['body'])), init });
@@ -427,6 +427,14 @@ const events = (env: MeasureEnv): string[] => env.sent.flatMap((s) => s.body.e);
     const c = measureEnv({ path: '/play.html', choice: '1', sessionStore: a.sessionStore, local: a.local, clock: { t: a.clock.t + 31 * 60000 } });
     c.run();
     c.advance(5000);
+    const early = measureEnv({ path: '/play', search: '?sip=ffa.legendmod.ml:8080&r=Private', choice: '1', navigated: 'https://www.legendmod.ml/play.html?utm_source=youtube&utm_medium=video&utm_campaign=yt-launch' });
+    early.run();
+    early.advance(5000);
+    check('campaign: captured from the address the page was loaded with, before play.html rewrites it to /play?sip=',
+        JSON.stringify(early.sent[0]?.body.d) === JSON.stringify({ p: '/play.html', rh: '', us: 'youtube', um: 'video', uc: 'yt-launch' }), early.sent[0]?.body.d);
+    const stale = new Map<string, string>([['lm_wa_session', '{}']]);
+    measureEnv({ path: '/', choice: '0', sessionStore: stale }).run();
+    check('consent: without an allowed choice no session state is kept in the tab', stale.size === 0);
     check('session: after 30 minutes without activity a new session starts (entry again, no campaign carried)', events(c)[0] === 'entry' && c.sent[0]?.body.d['uc'] === undefined, c.sent[0]);
 }
 {
