@@ -600,6 +600,7 @@ var LmVoiceCoreLib = (function () {
             this.onErrorFn = opts.onError;
             this.onMicEndedFn = opts.onMicEnded;
             this.onListenFailedFn = opts.onListenFailed;
+            this.onSpeakFailedFn = opts.onSpeakFailed;
             this.speakingEnabledFn = opts.speakingEnabled || function () { return false; };
             this.onSpeakingFn = opts.onSpeaking;
             this.qualityNetFn = opts.qualityNet;
@@ -1146,6 +1147,8 @@ var LmVoiceCoreLib = (function () {
                 self.reset();
                 // The server may have accepted the join without its roster reaching us: retire it.
                 self.requestOff(0);
+                if (wasSpeaking && self.onSpeakFailedFn)
+                    self.onSpeakFailedFn();
                 self.onUpdateFn();
                 if (wasSpeaking)
                     self.onErrorFn(tr('signalFailed'));

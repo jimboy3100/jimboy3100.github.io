@@ -300,14 +300,17 @@
     // it again from its next frame.
     // CAM-R10: an element with a media error or seeking shows no picture either (as the video skins' presented()); the
     // frame it kept no longer counts: only a frame after the failure (rvfc, or a new currentTime) shows it again.
+    // CAM-R13: the same for every loss of a usable picture (a muted or ended track, no frame data, no size): a track
+    // that unmutes or an element that is ready again shows the camera only from a frame observed after it (the last
+    // currentTime stays known, so an unchanged one is no new frame).
     function camOk(cam, now) {
         var t = cam.track, v = cam.video;
-        if (!cam.gone && (v.error || v.seeking)) {
+        if (cam.gone)
+            return false;
+        if (v.error || v.seeking || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) {
             cam.frameAt = 0;
             return false;
         }
-        if (cam.gone || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0))
-            return false;
         if (typeof v.requestVideoFrameCallback !== 'function') {
             var ct = +v.currentTime || 0;
             if (ct !== cam.lastTime) {
