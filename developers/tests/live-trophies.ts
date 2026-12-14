@@ -2707,6 +2707,35 @@ async function deviceTests(): Promise<void> {
         listening === 'keydown,pointerdown,pointermove,touchmove,touchstart' && devices === 'split:keyboard,eject:unknown,split:touch,eject:pen,aim:mouse' && !Object.keys(evl).length, [listening, devices, Object.keys(evl)]);
     check('D2 (1.11.0) observe.source reports the raw full map border (the frame of _lmRawX / _lmRawY)', srcBorder === '[-7071,-7000,7071,7142]', srcBorder);
 }
+/* #238 DC-V04: the update that ends the life delivers its observed facts. The SDK's builder publishes a death's final
+ * transaction when that update holds an own-cell record; the collector stages a loss for every own cell eaten in view,
+ * whatever the day requests (an own cell eaten out of view fails the update closed). So even a day requesting no
+ * consumption or combat family (January 13 r4's capabilities, the only published one besides 01-12, whose
+ * consumption.own does not cover a loss) receives the death update's input before the life-end boundary */
+async function finalObservedTests(): Promise<void> {
+    const kinds: Record<string, number> = {};
+    const { p, a } = await familyPage(['lifecycle', 'observe.input', 'observe.party', 'observe.units', 'ownership', 'source.agario.live', 'world.interval', 'world.mass'], kinds);
+    p.packet(); p.packet();
+    await quiet();
+    const s0 = p.sink.length;
+    p.emit('splitSent', { conn: p.conn });
+    const killer: FakeCell = { id: 900, targetSize: 200, size: 200 };
+    p.packet(h => {
+        h.eat(p.conn, 900, killer, 51, a);
+        p.conn.playerCells = []; p.conn._playerCellIDSet.clear(); p.conn.play = false;
+        p.emit('lifeEnded', { conn: p.conn });
+    });
+    p.emit('lifeEnded', { conn: p.conn });
+    await until(() => p.sink.slice(s0).some(m => m['kind'] === 'boundary' && m['reason'] === 'life-end'));
+    await quiet();
+    const after = p.sink.slice(s0);
+    const fi = after.findIndex(m => m['kind'] === 'frame'), bi = after.findIndex(m => m['kind'] === 'boundary' && m['reason'] === 'life-end');
+    const fr = fi >= 0 ? after[fi] as unknown as TrophyDayFrame : undefined, o = fr && fr.observed;
+    const inputs = o && o.inputs ? o.inputs.map(i => i.action).join() : '';
+    await p.game().stop();
+    check('DC-V04 (#238) a death update of a day requesting no consumption or combat family (January 13 r4\'s capabilities): its frame, with the split sent in it, reaches the day before the life-end boundary (the observed facts of the final update are not lost)',
+        fi >= 0 && bi > fi && inputs.indexOf('split') >= 0, { kinds: after.map(m => m['kind'] + (m['reason'] ? ':' + m['reason'] : '')), inputs, incomplete: o && o.incomplete });
+}
 async function familyPage(caps: readonly string[], kinds: Record<string, number>): Promise<{ p: Page; a: FakeCell }> {
     const p = page([{ date: '06-15', revision: 1 }], 'none', caps, undefined, x => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });
     const a = own(p, 51, 50);
@@ -3494,6 +3523,7 @@ async function trophyDbCloseTests(): Promise<void> {
     hudUnitTests();
     await familyTests();
     await deviceTests();
+    await finalObservedTests();
     sourceTests();
     console.log(fail ? fail + ' FAILED' : 'all live trophy checks passed');
     process.exitCode = fail ? 1 : 0;
