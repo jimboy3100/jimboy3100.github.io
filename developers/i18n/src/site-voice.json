@@ -137,6 +137,9 @@
   "site.voice.stListening": {
     "en": "Listening."
   },
+  "site.voice.stMicAsk": {
+    "en": "Waiting for microphone permission..."
+  },
   "site.voice.privateRelay": {
     "en": "Private room: audio and video go through the relay server; your IP address stays hidden."
   },

@@ -1912,6 +1912,72 @@ let mfxRun: Promise<void> = Promise.resolve();
     })();
 }
 
+/* #245 CAM-R11: the video skins registry (video-skins.js lmVideoSkinRegistry) keeps a live camera skin's element (a
+ * stream its owner made, env.stream) apart from URL media: muted, never a volume write or ramp, no nick gets a say
+ * over its sound, never load() (on a media error or when freed), paused once not drawn; a URL video keeps its own
+ * handling (sound decisions, load() after an error, unloaded when freed) */
+{
+    const vsJs = fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'app', 'video-skins.js'), 'utf8').replace(/\r\n/g, '\n');
+    const regSrc = testHelpers.needBlock(vsJs, 'function lmVideoSkinRegistry(', 'video-skins.js');
+    interface CamVid { muted: boolean; volume: number; vols: number[]; paused: boolean; ended: boolean; readyState: number; videoWidth: number; error: unknown; seeking: boolean;
+        loads: number; srcGone: boolean; play(): Promise<void>; pause(): void; load(): void; removeAttribute(n: string): void; addEventListener(): void; removeEventListener(): void }
+    const mkVid = (vol: number): CamVid => {
+        const v: CamVid = {
+            muted: false, volume: vol, vols: [], paused: true, ended: false, readyState: 4, videoWidth: 64, error: null, seeking: false, loads: 0, srcGone: false,
+            play() { v.paused = false; return { then(ok: () => void) { ok(); } } as unknown as Promise<void>; },
+            pause() { v.paused = true; }, load() { v.loads++; }, removeAttribute(n: string) { if (n === 'src') v.srcGone = true; },
+            addEventListener() { }, removeEventListener() { }
+        };
+        Object.defineProperty(v, 'volume', { get: () => vol, set: (x: number) => { vol = x; v.vols.push(x); } });
+        return v;
+    };
+    const clock = { now: 500000 };
+    const vids = new Map<string, CamVid>();
+    const retiredSet = new Set<string>();
+    const CAMK = 'lmcam:1.webm', URLK = 'https://www.legendmod.ml/skins/a.webm';
+    const env = {
+        now: () => clock.now,
+        createVideo: (url: string) => { const v = mkVid(url === CAMK ? 1 : 0); vids.set(url, v); return v; },
+        onFree() { }, keep: (url: string) => url === CAMK && !retiredSet.has(url),
+        retired: (url: string) => retiredSet.has(url),
+        stream: (url: string) => url.indexOf('lmcam:') === 0,
+        startTimer: () => 1, clearTimer() { },
+        top5: () => [{ nick: 'Bob', mass: 900 }, { nick: 'Ann', mass: 800 }],
+        own: () => ({ nick: 'Me', skinURL: '', unit: null, slot: 1, others: [], otherUrls: [], slots: [{ slot: 1, nick: 'Me' }] }),
+        settings: () => ({ music2: true, proportional: false, level: 1 }),
+        mixVol: (x: number) => x, hidden: () => true
+    };
+    const rctx: Record<string, unknown> = { Map, Set, Math, Date, Array, Object, Number, String, Error };
+    vm.createContext(rctx);
+    vm.runInContext(regSrc + '\nthis.reg = lmVideoSkinRegistry(this.env);', Object.assign(rctx, { env }));
+    const reg = rctx['reg'] as { draw(u: string, n: string, s: number): unknown; presented(u: string, n: string, s: number, gpu?: boolean): void; frame(r: number): void; tick(): void;
+        state(u: string): { nicks: Map<string, number>; ext: Map<string, number>; ramp: unknown; seen?: unknown } | undefined };
+    const step = (ms: number, draw: boolean): void => {
+        for (let t = 0; t < ms; t += 250) {
+            if (draw) { for (const [u, n] of [[CAMK, 'Bob'], [URLK, 'Ann']]) { reg.draw(u!, n!, 0); reg.presented(u!, n!, 0, true); } reg.frame(2); }
+            clock.now += 250;
+            if (t % 500 === 250) reg.tick();
+        }
+    };
+    step(2000, true);
+    const cv = vids.get(CAMK)!, uv = vids.get(URLK)!;
+    const camSt = reg.state(CAMK)!;
+    const camQuiet = cv.muted && cv.vols.length === 0 && !cv.paused && camSt.nicks.size === 0 && camSt.ext.size === 0 && !camSt.ramp;
+    const urlSound = uv.vols.length > 0 && uv.volume > 0;
+    cv.error = { code: 3 }; uv.error = { code: 3 };
+    step(3000, true);
+    const camNoLoad = cv.loads === 0, urlReload = uv.loads >= 1;
+    cv.error = null; uv.error = null;
+    step(4000, false);
+    const camPausedIdle = cv.paused && cv.vols.length === 0;
+    retiredSet.add(CAMK);
+    reg.tick();
+    const camFreed = !reg.state(CAMK) && cv.loads === 0 && !cv.srcGone;
+    check('#245 CAM-R11: a camera skin\'s stream element in the video registry stays muted with no volume decision, no nick say and no load() (error or free), paused when not drawn; a URL video keeps its sound and its reload',
+        camQuiet && urlSound && camNoLoad && urlReload && camPausedIdle && camFreed,
+        JSON.stringify({ camQuiet, muted: cv.muted, camVols: cv.vols.length, urlSound, camNoLoad, camLoads: cv.loads, urlReload, camPausedIdle, camFreed }));
+}
+
 testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run, mfxRun]), () => {
     if (failed > 0) {
         console.log('\n' + failed + ' FAILED');

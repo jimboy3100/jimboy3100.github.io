@@ -494,11 +494,14 @@ function lmVideoSkinRegistry(env) {
                 v.pause();
             }
             catch (e) { }
-            try {
-                v.removeAttribute('src');
-                v.load();
+            /* CAM-R11: a stream-owned element is no URL to unload (its owner ends the stream) */
+            if (!st.stream) {
+                try {
+                    v.removeAttribute('src');
+                    v.load();
+                }
+                catch (e) { }
             }
-            catch (e) { }
         }
         try {
             if (env.onFree)
@@ -547,12 +550,15 @@ function lmVideoSkinRegistry(env) {
                 st.errorAt = now + backoff(st.errors);
             }
             else if (now >= st.errorAt && idle <= PAUSE_IDLE) {
-                /* still drawn: load it again (load() clears element.error) */
+                /* still drawn: load it again (load() clears element.error). CAM-R11: a stream-owned element is not
+                 * loaded like a URL: its owner gives it its stream again (camera-skins.js wake) */
                 st.errorAt = 0;
-                try {
-                    v.load();
+                if (!st.stream) {
+                    try {
+                        v.load();
+                    }
+                    catch (e) { }
                 }
-                catch (e) { }
             }
         }
         else
@@ -620,6 +626,19 @@ function lmVideoSkinRegistry(env) {
                 }
             }
             checkMedia(st, now, idle);
+            /* CAM-R11: a stream-owned element (a live camera skin) is muted video: no sound decision, no ramp; paused
+             * once nothing drew it for PAUSE_IDLE (its volume says nothing), resumed by the next draw */
+            if (st.stream) {
+                st.ramp = null;
+                st.closing = false;
+                if (st.video && idle > PAUSE_IDLE && !st.video.paused) {
+                    try {
+                        st.video.pause();
+                    }
+                    catch (e) { }
+                }
+                return;
+            }
             if (!ctx) {
                 try {
                     ctx = context();
@@ -785,6 +804,11 @@ function lmVideoSkinRegistry(env) {
                 nst.video = env.createVideo(url, nst.ready);
                 if (!nst.video)
                     throw new Error('no video element');
+                /* CAM-R11: a stream-owned element stays muted (its owner made it so; nothing here unmutes it) */
+                if (env.stream && env.stream(url)) {
+                    nst.stream = true;
+                    nst.video.muted = true;
+                }
                 if (timer == null)
                     timer = env.startTimer(tick, TICK);
                 urls.set(url, nst);
@@ -804,7 +828,8 @@ function lmVideoSkinRegistry(env) {
             slotUrl[slot] = url;
             slotAt[slot] = now;
         }
-        else if (nick && !(st.quiet && (st.quiet.get(nick) || 0) > now)) {
+        /* CAM-R11: a stream-owned element has no sound: no nick gets a say over it */
+        else if (nick && !st.stream && !(st.quiet && (st.quiet.get(nick) || 0) > now)) {
             (slot === 0 ? st.ext : st.nicks).set(nick, now);
         }
         if (shouldTryPlay(st, now))
@@ -1060,6 +1085,11 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     retired: function (url) {
         var cam = window.LmCameraSkins;
         return !!(cam && cam.isKey(url) && !cam.element(url));
+    },
+    /* #245 CAM-R11: a camera skin's element plays its stream (camera-skins.js owns it), not a URL */
+    stream: function (url) {
+        var cam = window.LmCameraSkins;
+        return !!(cam && cam.isKey(url));
     },
     startTimer: function (fn, ms) {
         return (window.videoSkinSweeper = setInterval(fn, ms));

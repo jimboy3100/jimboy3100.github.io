@@ -1072,6 +1072,11 @@ function verifyBootBarrier() {
     assert(voiceCoreTag, 'LMexpress.js schedules voice/voice-core.js');
     voiceCoreTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a voice-core.js failure does not block boot');
+    /* #245 CAM-R12: camera skins (camera-skins.js) are optional the same way */
+    const camTag = tags['https://www.legendmod.ml/LMexpress/modules/voice/camera-skins.js?v=3.709'];
+    assert(camTag, 'LMexpress.js schedules voice/camera-skins.js');
+    camTag.fire('error');
+    assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a camera-skins.js failure does not block boot');
     /* LM-R01: the optional extras of MODULES (no gameplay path waits for them, every reader checks them) are in
      * OPTIONAL_MODULES: a failed download of each does not fail the boot */
     for (const opt of OPTIONAL_EXTRA_MODULES) {
@@ -1282,6 +1287,13 @@ function verifyBootBarrier() {
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
     }
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.7091', false);
+    /* #245 CAM-R12 / #253 A3-02: every module LMexpress.js marks optional (OPTIONAL_MODULES, read from the built loader,
+     * camera-skins.js among them) is optional for the boot screen too: its failure counts no required failure */
+    const optBlock = /var OPTIONAL_MODULES\s*=\s*\{([\s\S]*?)\};/.exec(loaderSrc);
+    const optKeys = optBlock ? Array.from(optBlock[1].matchAll(/'([\w/.-]+\.js)'\s*:\s*true/g), (m) => m[1]) : [];
+    assert(optKeys.indexOf('voice/camera-skins.js') >= 0 && optKeys.length >= 10, 'OPTIONAL_MODULES of LMexpress.js read (' + optKeys.length + ')');
+    for (const opt of optKeys)
+        optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
     for (const opt of OPTIONAL_EXTRA_MODULES)
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
     /* the static optional tags as play.html writes them (data-optional read from the page) */

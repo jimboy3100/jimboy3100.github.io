@@ -13664,6 +13664,98 @@ pending.push((async () => {
         check('#246 V246-R08: 30 s with no answer from the relay, or with voice not confirmed, keeps the reconnect budget; a confirmed membership starts it over',
             silentMs === 8000 && unconfirmedMs === 16000 && confirmedNow && confirmedMs === 1000, JSON.stringify({ silentMs, unconfirmedMs, confirmedNow, confirmedMs }));
 
+        /* #246 review 7707569036 (V246-R12, V246-R13) */
+        const speakJoins = (w: FakeWs, from: number): number => w.sent.slice(from).filter((b) => is48(b, 1) && b[2] === 2).length;
+        const turnReply = (cred: string): Uint8Array => frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '1:lm', credential: cred, expiresAt: Date.now() + 3600000 });
+        /* V246-R12 (a): a public room with no speaker; the microphone waits for the relay's TURN reply; Listen pressed
+         * before it comes: the late reply turns nothing on (no permission asked, no speak membership); Mic still works */
+        const wTr = joinAs('', false);
+        wTr.recv(new Uint8Array([48, 3, 0, 0, 0]));
+        const gT = gum;
+        click('vp-mic');
+        const turnAsked = wTr.sent.some((b) => is48(b, 6)) && els.get('vp-status')!.textContent === 'site.voice.stTurn';
+        const fromT = wTr.sent.length;
+        click('vp-listen');
+        wTr.recv(turnReply('r12a'));
+        await tick3();
+        const lateTurnIgnored = gum === gT && pm.mode === 'off' && speakJoins(wTr, fromT) === 0 && els.get('vp-status')!.textContent === 'site.voice.stWaitSpeaker' &&
+            els.get('vp-mic')!.getAttribute('aria-pressed') === 'false';
+        click('vp-mic');
+        await tick3();
+        const micAfterTurn = gum === gT + 1 && pm.mode === 'speak' && speakJoins(wTr, fromT) === 1;
+        click('vp-leave-room');
+        /* V246-R12 (b): TURN at hand, the browser still asks for the microphone, no speaker: Listen cancels the request;
+         * the late grant is stopped at once and sends nothing; Mic afterwards still works */
+        const wG = joinAs('', false);
+        wG.recv(new Uint8Array([48, 3, 0, 0, 0]));
+        wG.recv(turnReply('r12b'));
+        gumMode = 'defer';
+        const gG = gum;
+        click('vp-mic');
+        await tick3();
+        const asking12 = gum === gG + 1 && gumHeld.length === 1;
+        const fromG = wG.sent.length;
+        click('vp-listen');
+        const lateMic = lastAudio()!;
+        gumHeld.shift()!();
+        await tick3();
+        const lateGrantStopped = lateMic.readyState === 'ended' && pm.mode === 'off' && pmx.capture.track === null && speakJoins(wG, fromG) === 0 &&
+            !FakePc.all.some((pc) => pc.tr.some((x) => x.sender.track === lateMic)) && els.get('vp-status')!.textContent === 'site.voice.stWaitSpeaker';
+        gumMode = 'ok';
+        click('vp-mic');
+        await tick3();
+        const micAfterGrant = gum === gG + 2 && pm.mode === 'speak' && speakJoins(wG, fromG) === 1;
+        click('vp-leave-room');
+        check('#246 V246-R12: Listen supersedes a microphone still waiting for the TURN reply or for the browser\'s permission (no new request, no speak membership, the late track stopped); Mic still works afterwards',
+            turnAsked && lateTurnIgnored && micAfterTurn && asking12 && lateGrantStopped && micAfterGrant,
+            JSON.stringify({ turnAsked, lateTurnIgnored, micAfterTurn, asking12, lateGrantStopped, micAfterGrant, mode: pm.mode, status: els.get('vp-status')!.textContent }));
+
+        /* V246-R13: a pending microphone permission is no healthy idle connection (the budget waits, the status says so,
+         * nothing is retried for it); a listener waiting for a speaker is healthy; the budget starts over once the
+         * granted microphone is confirmed */
+        joinAs('TAG', true);
+        for (let i = 0; i < 3; i++) { lastWs().drop(); nextOneShot(); lastWs().open(); }
+        gumMode = 'defer';
+        const g13 = gum;
+        click('vp-mic');
+        await tick3();
+        const askStatus = els.get('vp-status')!.textContent === 'site.voice.stMicAsk';
+        lastWs().recv(new Uint8Array([247, 4, 0, 0, 0]));
+        fire(30000);
+        const sockets13 = FakeWs.all.length;
+        lastWs().drop();
+        const micPendMs = timers.filter((x) => !x.done && !x.every).pop()!.ms;
+        const noExtraRetry = FakeWs.all.length === sockets13;
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        lastWs().recv(new Uint8Array([247, 5, 0, 0, 0]));
+        fire(30000);
+        gumHeld.shift()!();
+        await tick3();
+        gumHeld.shift()!();
+        await tick3();
+        const unconfirmedSpeak = pm.mode === 'speak' && els.get('vp-status')!.textContent === 'site.voice.stJoining' && gum === g13 + 2;
+        lastWs().recv(rosterOf('r13', 1, [{ id: 'a0', mode: 'speak', nick: 'Alice' }, { id: 'b1', mode: 'listen', nick: 'Bob' }]));
+        await tick3();
+        gumMode = 'ok';
+        lastWs().drop();
+        const grantedMs = timers.filter((x) => !x.done && !x.every).pop()!.ms;
+        click('vp-leave-room');
+        joinAs('', false);
+        for (let i = 0; i < 3; i++) { lastWs().drop(); nextOneShot(); lastWs().open(); }
+        lastWs().recv(new Uint8Array([48, 3, 0, 0, 0]));
+        click('vp-listen');
+        const waiting13 = pm.mode === 'off' && els.get('vp-status')!.textContent === 'site.voice.stWaitSpeaker' && !lastWs().sent.some((b) => is48(b, 6));
+        lastWs().recv(new Uint8Array([247, 6, 0, 0, 0]));
+        fire(30000);
+        lastWs().drop();
+        const waitingMs = timers.filter((x) => !x.done && !x.every).pop()!.ms;
+        click('vp-leave-room');
+        check('#246 V246-R13: 30 s with the microphone permission pending keeps the reconnect budget (status "waiting for microphone permission", no retry of its own); a listener waiting for a speaker and a confirmed microphone start it over',
+            askStatus && micPendMs === 8000 && noExtraRetry && unconfirmedSpeak && grantedMs === 1000 && waiting13 && waitingMs === 1000,
+            JSON.stringify({ askStatus, micPendMs, noExtraRetry, unconfirmedSpeak, grantedMs, waiting13, waitingMs }));
+
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
         const wJ = joinAs('TAG', true);
@@ -14322,6 +14414,29 @@ pending.push((async () => {
         const backB = cam!.keyFor(bob) === keyB;
         check('#245 camera skins (CAM-R07): freshness is checked where the key is used: a stale picture gives the ordinary skin at once, a new frame brings it back',
             freshB && staleAtUse && backB, JSON.stringify({ freshB, staleAtUse, backB }));
+
+        /* CAM-R10: a media error or seeking gives the ordinary skin even with a recent frame kept; an errored element gets
+         * its stream again (the same element and track, no load()), and the picture comes back only with a frame after it */
+        let loadsB = 0;
+        elB.load = () => { loadsB++; };
+        const srcB0 = elB.srcObject;
+        elB.seeking = true;
+        const seekNull = cam!.keyFor(bob) === null;
+        elB.seeking = false;
+        const seekKept = cam!.keyFor(bob) === null;
+        for (const cb of elB.rvfc.splice(0)) cb();
+        const seekBack = cam!.keyFor(bob) === keyB;
+        elB.error = { code: 3 };
+        const errNull = cam!.keyFor(bob) === null;
+        const reattached = elB.srcObject !== srcB0 && !!elB.srcObject && elB.srcObject.tracks.length === 1 && elB.srcObject.tracks[0] === rB && loadsB === 0 &&
+            players[keyB] === elB;
+        elB.error = null;
+        const errKept = cam!.keyFor(bob) === null;
+        for (const cb of elB.rvfc.splice(0)) cb();
+        const errBack = cam!.keyFor(bob) === keyB;
+        check('#245 camera skins (CAM-R10): seeking or a media error gives the ordinary skin despite a kept frame; the errored element gets its stream again (no load(), same element); only a new frame brings the camera back',
+            seekNull && seekKept && seekBack && errNull && reattached && errKept && errBack,
+            JSON.stringify({ seekNull, seekKept, seekBack, errNull, reattached, errKept, errBack, loadsB }));
 
         /* CAM-R09: a dropped camera key leaves the video registry at its next tick (not after 60 s), track listeners go
          * with their connection, and the hidden senders are bounded and kept per room */

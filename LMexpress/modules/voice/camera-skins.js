@@ -307,8 +307,14 @@
     // A picture to show: a live track that sends frames, an element with one, and frames within STALE_MS. An element
     // the video skins paused while nothing drew it goes stale too (no old picture): keyFor wakes it (wake) and shows
     // it again from its next frame.
+    // CAM-R10: an element with a media error or seeking shows no picture either (as the video skins' presented()); the
+    // frame it kept no longer counts: only a frame after the failure (rvfc, or a new currentTime) shows it again.
     function camOk(cam, now) {
         var t = cam.track, v = cam.video;
+        if (!cam.gone && (v.error || v.seeking)) {
+            cam.frameAt = 0;
+            return false;
+        }
         if (cam.gone || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0))
             return false;
         if (typeof v.requestVideoFrameCallback !== 'function') {
@@ -320,15 +326,23 @@
         }
         return now - cam.frameAt <= STALE_MS;
     }
-    // A paused element of a live stream asked for: play it (at most once per STALE_MS) for a new frame.
+    // A paused element of a live stream asked for: play it (at most once per STALE_MS) for a new frame. CAM-R10/R11: an
+    // element with a media error gets its stream again (the same element and track: this module owns the stream; the
+    // video skins never load() it like a URL), at most once per STALE_MS too.
     function wake(cam) {
         var v = cam.video, t = cam.track;
-        if (cam.gone || !v.paused || t.readyState !== 'live' || t.muted)
+        if (cam.gone || !(v.paused || v.error) || t.readyState !== 'live' || t.muted)
             return;
         var now = Date.now();
         if (now - cam.wakeAt < STALE_MS)
             return;
         cam.wakeAt = now;
+        if (v.error) {
+            try {
+                v.srcObject = new MediaStream([t]);
+            }
+            catch (_) { }
+        }
         var p;
         try {
             p = v.play();

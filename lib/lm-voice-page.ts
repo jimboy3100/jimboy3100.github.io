@@ -250,10 +250,20 @@ interface Window {
 
     // V246-R08: a usable connection, not only an open socket: up STABLE_MS, the relay answered on it, and voice (when
     // on) confirmed by the relay's roster. A healthy idle connection (no voice) needs no membership. No new retries.
+    // V246-R13: the voice phases kept apart (voicePhase); only these start the budget over: 'idle' (no voice wanted),
+    // 'waiting' (Listen waits for a speaker: no transport failure) and 'confirmed'. 'pending' (the browser's microphone
+    // permission or the relay's TURN reply still awaited) and 'unconfirmed' (a membership sent, not confirmed) wait
+    // until they end (render checks again); neither starts a retry of its own.
     function checkStable(): void {
         if (!stableUp || !heard || !connected) return;
-        if (mesh.mode !== 'off' && !mesh.membershipConfirmed) return;
+        var phase = voicePhase();
+        if (phase === 'pending' || phase === 'unconfirmed') return;
         reconnects = 0;
+    }
+    function voicePhase(): 'idle' | 'waiting' | 'pending' | 'unconfirmed' | 'confirmed' {
+        if (mesh.mode !== 'off') return mesh.membershipConfirmed ? 'confirmed' : 'unconfirmed';
+        if (speakPending() || turnWait) return 'pending';
+        return want === 'listen' ? 'waiting' : 'idle';
     }
 
     function onSocketGone(gen: number): void {
@@ -349,7 +359,8 @@ interface Window {
             turnRenewal.onReply();
             var w = turnWait;
             clearTurnWait();
-            if (w && w.kind === 'speak') startSpeak(speakResumed);
+            // V246-R12: only for the intent that asked for it (a newer Listen, cancel or leave cleared it already)
+            if (w && w.kind === 'speak' && want === 'speak') startSpeak(speakResumed);
             else if (w && w.kind === 'listen') startListen();
         }
     }
@@ -458,9 +469,7 @@ interface Window {
     // V246-R07: the microphone pressed again while its permission (or the relay's TURN reply) is still awaited: the
     // request is cancelled (no second one), nothing is sent, and the voice goes back to what it was before the press.
     function cancelSpeak(): void {
-        endMicAction();
-        if (turnWait && turnWait.kind === 'speak') clearTurnWait();
-        mesh.cancelMicrophone();
+        supersedeMic();
         want = mesh.mode === 'listen' || speakFrom === 'listen' ? 'listen' : 'off';
         if (want === 'listen' && mesh.mode === 'off') startListen();
         render();
@@ -472,8 +481,18 @@ interface Window {
         else startSpeak();
     }
 
+    // V246-R12: a newer choice ends the pending microphone action (its permission request, its TURN wait): the late
+    // grant is stopped by the core's capture generation and the late TURN reply finds no speak wait.
+    function supersedeMic(): void {
+        endMicAction();
+        if (turnWait && turnWait.kind === 'speak') clearTurnWait();
+        mesh.cancelMicrophone();
+    }
+
     function startListen(): void {
         if (!connected) return;
+        // V246-R12: Listen is the latest choice before any readiness or availability branch below returns
+        if (speakPending()) supersedeMic();
         want = 'listen';
         if (mesh.mode === 'speak') {
             mesh.listen();
@@ -665,12 +684,16 @@ interface Window {
     }
 
     function render(): void {
+        // V246-R13: every change of the voice phase renders: a pending action that ended is judged here
+        checkStable();
         var inRoom = !!room;
         var key = statusKey;
         if (connected) {
             if (turnWait) key = 'stTurn';
             else if (mesh.mode === 'speak') key = mesh.membershipConfirmed ? 'stSpeaking' : 'stJoining';
             else if (mesh.mode === 'listen') key = mesh.membershipConfirmed ? 'stListening' : 'stJoining';
+            // V246-R13: the browser still asks for the microphone (no voice is claimed before the relay confirms it)
+            else if (micPending) key = 'stMicAsk';
             else if (want === 'listen') key = 'stWaitSpeaker';
             else key = 'stConnected';
         }
