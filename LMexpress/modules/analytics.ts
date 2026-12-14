@@ -16,7 +16,7 @@
     /* ------------------------------------------------------------------ types (JSDoc only) */
     /* a game record (sanitizeGame, schema below). end ... loss20 exist on src 'lm' games only (an old
      * match history game, src 'mh', has none): they are read for traced() lives */
-    /** @typedef {{ v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string }} AnGame */
+    /** @typedef {{ v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string, ap?: number }} AnGame */
     /** @typedef {{ v: number, t: number, map: number, shape: string, p: string, s: string, d: string, frame?: 'server' | 'legacy' }} AnTrack */
     /** @typedef {{ games: number, avgPeak: number, avgMs: number, top10: number | null }} AnSummary */
     /** @typedef {{ name: string, n: number, avgPeak: number }} AnModeAvg */
@@ -39,7 +39,7 @@
     /* the element a view is drawn into (the Replays window sets _lmAnView to null for its other views) */
     /** @typedef {HTMLElement & { _lmAnView?: string | null }} AnHost */
     /* ------------------------------------------------------------------ constants */
-    type AnGame = { v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string };
+    type AnGame = { v: number, src: string, t: number, ms: number, peak: number, srv: string, mode: string, st: string, end: number, map: number, bestPos: number, lastPos: number, first: number, spl: number, splBad: number, splLoss: number, splKnown?: number, cov: number, edge: number, n: number, loss20: number, slot?: number, mk?: string, ap?: number };
     type AnTrack = { v: number, t: number, map: number, shape: string, p: string, s: string, d: string, frame?: 'server' | 'legacy' };
     type AnSummary = { games: number, avgPeak: number, avgMs: number, top10: number | null };
     type AnModeAvg = { name: string, n: number, avgPeak: number };
@@ -54,7 +54,7 @@
     type AnTip = [string, Array<string | number>];
     type AnGoal = { id: string, type: string, target: number, mass?: number, since?: number, mk?: string };
     type AnGoals = { v: number, day: string, daily: AnGoal[], custom: AnGoal[], done: Record<string, number> };
-    type AnLife = { start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number, last: number, covered: boolean, samples: number }>, splitLoss: number[], splitUnknown: number, lastMassAt: number, canonical: boolean, lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean };
+    type AnLife = { start: number, pos: string[], interval: number, lastSample: number, spawn: string, map: number, shape: string, peak: number, end: number, log: number[][], bestPos: number, lastPos: number, prevPos: number, lbAt: number, first: number, pending: Array<{ t: number, m0: number, min: number, last: number, covered: boolean, samples: number }>, splitLoss: number[], splitUnknown: number, lastMassAt: number, canonical: boolean, lastSplit: number, srv: string, st: string, mode: string, mk: string, seq: number, spawnApprox?: boolean, ap?: boolean };
     type AnTheme = { mc: string, pc: string, pc2: string, tc: string, tc2: string };
     type AnHost = HTMLElement & { _lmAnView?: string | null };
     var SCHEMA = 1;
@@ -214,6 +214,8 @@
         /* mk: the game mode kind (MODE_KEYS), recorded since the Coach keeps baselines per mode;
          * older records have none and are read from st and mode (modeKind) */
         if (typeof rec['mk'] === 'string' && MODE_KEYS.indexOf(rec['mk']) !== -1) g.mk = rec['mk'];
+        /* ap: autoplay ran during the life (#259: an assisted life, never a manual career record) */
+        if (rec['ap'] === 1) g.ap = 1;
         return g;
     }
     /* a life recorded here with its whole trace (positions, splits, leaderboard, final mass): the
@@ -870,6 +872,20 @@
         if (games.length) lsSetList(KEY_GAMES, 'games', loadGames().concat(games).slice(-MAX_GAMES));
         if (tracks.length) lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tracks).slice(-MAX_TRACKS));
         if (games.length) afterGames(games);
+        if (games.length) legacyHand(games);
+    }
+    /* #259 Legend Legacy: the stored lives go to its career sync only when this device consented (its consent
+     * record exists); its script loads on demand, after the games are stored, and nothing here waits for it */
+    function legacyHand(list: AnGame[]) {
+        var L = window.LMLegendLegacy;
+        if (L) { try { L.lives(list); } catch (e) { } return; }
+        if (!lsGet('lmLegacyConsent')) return;
+        var loader = window._lmLoader;
+        if (!loader || typeof loader.load !== 'function') return;
+        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
+            var M = window.LMLegendLegacy;
+            if (M) { try { M.lives(list); } catch (e) { } }
+        }, function () { /* a failed load changes nothing here */ });
     }
     /* #212: one bounded raw copy of a stored value that reads as empty, before a write replaces it (lmUtil.lsKeepBroken) */
     function keepBroken(k: string) { return function (text: string) { if (typeof U.lsKeepBroken === 'function') U.lsKeepBroken(k, text); }; }
@@ -993,7 +1009,7 @@
             pending: [], splitLoss: [], splitUnknown: 0, lastMassAt: 0, canonical: true, lastSplit: 0,
             srv: typeof window._lmHostOnly === 'function' && o ? window._lmHostOnly(o.ws) : '',
             st: o ? String(o.serverType || '').slice(0, 20) : '', mode: modeText(), mk: modeKindNow(),
-            seq: o ? o._connectSeq || 0 : 0
+            seq: o ? o._connectSeq || 0 : 0, ap: !!window.autoPlay
         };
     }
     /* one position sample per interval; past MAX_SAMPLES every second sample goes and the
@@ -1046,6 +1062,7 @@
         if (!life) beginLife(now);
         /* beginLife() has set life */
         if (m >  ((life) as AnLife).peak)  ((life) as AnLife).peak = m;
+        if (window.autoPlay) ((life) as AnLife).ap = true;
          ((life) as AnLife).end = m;
          ((life) as AnLife).log.push([now, m]);
         while (((life) as AnLife).log.length && now -  ((life) as AnLife).log[0][0] > FINAL_WINDOW)  ((life) as AnLife).log.shift();
@@ -1108,7 +1125,7 @@
             src: 'lm', t: now, ms: ms, peak: peak, end: L.end, srv: L.srv, mode: L.mode, st: L.st, mk: L.mk, map: L.map,
             bestPos: L.bestPos, lastPos: L.lastPos, first: L.first,
             spl: L.splitLoss.length + L.splitUnknown, splKnown: L.splitLoss.length, splBad: L.splitLoss.filter(function (x) { return x > 0.2; }).length, splLoss: avg(L.splitLoss),
-            cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0
+            cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0, ap: L.ap || window.autoPlay ? 1 : 0
         });
         if (!g) return;
         pendingGames.push(g);

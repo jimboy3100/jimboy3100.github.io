@@ -289,6 +289,7 @@
     "../LMexpress/modules/leagues/leagues-core.ts",
     "../LMexpress/modules/leagues/leagues-modal.ts",
     "../LMexpress/modules/leagues/leagues-views.ts",
+    "../LMexpress/modules/leagues/legend-legacy.ts",
     "../LMexpress/modules/notifications.ts",
     "../LMexpress/modules/plugins.ts",
     "../LMexpress/modules/practice-sim.ts",

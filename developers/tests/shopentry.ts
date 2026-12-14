@@ -4755,6 +4755,40 @@ async function runRest(): Promise<void> {
                 s.html('lm-lastweek-content').indexOf('Prev') !== -1, { before, after, later, sends: s.h.sends });
         }
 
+        /* #259 LL-03: the fifth tab, Legend. Its script loads only when the tab opens, in its own area; a failed load
+         * stays there; an official reply meanwhile updates only the official area; going back to an official tab
+         * shows the cached board and sends nothing; a load that ends after the window closed opens nothing */
+        {
+            type Then = { then(ok: () => void, bad: (e: unknown) => void): void };
+            let loads = 0, mode = 'fail', opened = 0, closed = 0;
+            const late: Array<() => void> = [];
+            const loader = { load: (): Then => { loads++; return { then: (ok, bad) => { if (mode === 'fail') bad(new Error('offline')); else late.push(ok); } }; } };
+            const s = harness({ agarioUID: 'ME1', _lmLoader: loader });
+            const rows = [{ userId: 'u7', displayName: 'Prev', rank: 2, trophies: 9 }];
+            s.accept({ leagueRequestType: 1, league: rows, world: [], country: [], friends: [] });
+            s.call('showLeaguesModal');
+            s.runTo(s.h.clock + 5100);
+            const loadsBefore = loads, sends = s.h.sends.length, official = s.els['lm-leagues-content-area'] as unknown as { hidden?: boolean };
+            const tabHtml = s.html('lm-leagues-modal');
+            s.call('showLegendTab');
+            const legend = s.els['lm-legend-area'] as unknown as { hidden?: boolean; innerHTML: string };
+            const failedHtml = s.html('lm-legend-area'), hiddenWhileLegend = official.hidden === true && legend.hidden === false;
+            s.accept({ leagueRequestType: 1, league: [{ userId: 'u8', displayName: 'Newer', rank: 1, trophies: 30 }], world: [], country: [], friends: [] });
+            const both = { official: s.html('lm-leagues-content-area').indexOf('Newer') !== -1, legend: s.html('lm-legend-area') === failedHtml };
+            s.call('switchLeagueTab', 3);
+            const back = { legendHidden: legend.hidden === true, officialShown: official.hidden === false };
+            mode = 'late';
+            s.call('showLegendTab');
+            s.ctx['LMLegendLegacy'] = { open: () => { opened++; }, close: () => { closed++; } };
+            s.call('closeLeaguesModal');
+            late.forEach((f) => f());
+            check('#259 LL-03 the Legend tab (fifth button) loads its script only when opened, into its own area: a failed load is shown there with Retry, the official area and its request state stay; an official reply meanwhile updates only the official area; an official tab again shows the cached board with no request; a load finishing after the window closed opens nothing',
+                loadsBefore === 0 && tabHtml.indexOf('id="lm-tab-5"') !== -1 && tabHtml.indexOf('legacy.tab') !== -1 && loads === 2 &&
+                failedHtml.indexOf('legacy.loadFailed') !== -1 && failedHtml.indexOf('lm-legend-retry') !== -1 && hiddenWhileLegend &&
+                both.official && both.legend && back.legendHidden && back.officialShown && s.h.sends.length === sends && opened === 0 && closed >= 1,
+                { loadsBefore, loads, failedHtml, both, back, sends: s.h.sends, opened, closed });
+        }
+
         /* R02: conflicting rows of one id (the player's or another's) are drawn without a medal and as unverified, and the
          * list says it may be incomplete; an exact copy, a tie and one nickname on two ids are ordinary rows; unreadable
          * rows mixed with valid ones mark the board partial in this week and last week */

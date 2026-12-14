@@ -914,6 +914,10 @@
       "output": "LMexpress/modules/leagues/leagues-views.js"
     },
     {
+      "source": "LMexpress/modules/leagues/legend-legacy.ts",
+      "output": "LMexpress/modules/leagues/legend-legacy.js"
+    },
+    {
       "source": "LMexpress/modules/server/auto-join.ts",
       "output": "LMexpress/modules/server/auto-join.js"
     },

@@ -197,6 +197,9 @@
          * older records have none and are read from st and mode (modeKind) */
         if (typeof rec['mk'] === 'string' && MODE_KEYS.indexOf(rec['mk']) !== -1)
             g.mk = rec['mk'];
+        /* ap: autoplay ran during the life (#259: an assisted life, never a manual career record) */
+        if (rec['ap'] === 1)
+            g.ap = 1;
         return g;
     }
     /* a life recorded here with its whole trace (positions, splits, leaderboard, final mass): the
@@ -989,6 +992,34 @@
             lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tracks).slice(-MAX_TRACKS));
         if (games.length)
             afterGames(games);
+        if (games.length)
+            legacyHand(games);
+    }
+    /* #259 Legend Legacy: the stored lives go to its career sync only when this device consented (its consent
+     * record exists); its script loads on demand, after the games are stored, and nothing here waits for it */
+    function legacyHand(list) {
+        var L = window.LMLegendLegacy;
+        if (L) {
+            try {
+                L.lives(list);
+            }
+            catch (e) { }
+            return;
+        }
+        if (!lsGet('lmLegacyConsent'))
+            return;
+        var loader = window._lmLoader;
+        if (!loader || typeof loader.load !== 'function')
+            return;
+        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
+            var M = window.LMLegendLegacy;
+            if (M) {
+                try {
+                    M.lives(list);
+                }
+                catch (e) { }
+            }
+        }, function () { });
     }
     /* #212: one bounded raw copy of a stored value that reads as empty, before a write replaces it (lmUtil.lsKeepBroken) */
     function keepBroken(k) { return function (text) { if (typeof U.lsKeepBroken === 'function')
@@ -1142,7 +1173,7 @@
             pending: [], splitLoss: [], splitUnknown: 0, lastMassAt: 0, canonical: true, lastSplit: 0,
             srv: typeof window._lmHostOnly === 'function' && o ? window._lmHostOnly(o.ws) : '',
             st: o ? String(o.serverType || '').slice(0, 20) : '', mode: modeText(), mk: modeKindNow(),
-            seq: o ? o._connectSeq || 0 : 0
+            seq: o ? o._connectSeq || 0 : 0, ap: !!window.autoPlay
         };
     }
     /* one position sample per interval; past MAX_SAMPLES every second sample goes and the
@@ -1211,6 +1242,8 @@
         /* beginLife() has set life */
         if (m > (life).peak)
             (life).peak = m;
+        if (window.autoPlay)
+            (life).ap = true;
         (life).end = m;
         (life).log.push([now, m]);
         while ((life).log.length && now - (life).log[0][0] > FINAL_WINDOW)
@@ -1286,7 +1319,7 @@
             src: 'lm', t: now, ms: ms, peak: peak, end: L.end, srv: L.srv, mode: L.mode, st: L.st, mk: L.mk, map: L.map,
             bestPos: L.bestPos, lastPos: L.lastPos, first: L.first,
             spl: L.splitLoss.length + L.splitUnknown, splKnown: L.splitLoss.length, splBad: L.splitLoss.filter(function (x) { return x > 0.2; }).length, splLoss: avg(L.splitLoss),
-            cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0
+            cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0, ap: L.ap || window.autoPlay ? 1 : 0
         });
         if (!g)
             return;

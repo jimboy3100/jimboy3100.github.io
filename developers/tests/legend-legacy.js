@@ -155,6 +155,161 @@ function careerChecks() {
     check('LL-COLLECT pruning the detailed awards (5 kept) keeps the permanent day rows: March still has 3 complete days and 45 trophies, and the pruned awards sent again add nothing (the day mask knows them)', exp2['awards'].length === 5 && exp2['days'].length === 3 && J(again2.body['awards']) === J({ added: 0, duplicate: 5 }) &&
         J(smallMe.month) === J({ trophies: 45, trials: 15, days: 3 }) && smallMe.collection.filter(s => s.complete).map(s => s.day).join() === '2,3,4', [exp2['awards'].length, again2.body, smallMe.month]);
 }
+async function clientChecks() {
+    const vm = require('vm');
+    const fs = require('fs');
+    const { DatabaseSync } = require('node:sqlite');
+    const mod = require(path.join(root, 'server', 'lm-server', 'career.js'));
+    const ctx = { Math, Number, String, JSON, Object, Date, Promise, Set, Map, Array, Uint8Array, crypto: require('crypto').webcrypto };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/leagues/legend-legacy.js'), 'utf8'), ctx, { filename: 'legend-legacy.js' });
+    const core = ctx['LMLegendLegacy'].core;
+    let clock = Date.UTC(2028, 2, 1, 12);
+    const store = mod.createCareer(new DatabaseSync(':memory:'), { gateKey: 'gate-key', salt: 'salt-3', now: () => clock });
+    const ask = (method, p, body, who) => {
+        const [route, qs] = p.split('?');
+        const headers = { 'x-lm-career-gate': 'gate-key' };
+        if (who)
+            headers['x-lm-career-account'] = 'google:' + who.user;
+        const r = store.handle({ method, path: '/career/v1/' + route, query: new URLSearchParams(qs || ''), headers, body: body || '', ip: '1' });
+        return { status: r.status, body: r.body };
+    };
+    const A = { user: 'a1', auth: 'google:tokA', session: '1:0' }, B = { user: 'b2', auth: 'google:tokB', session: '1:0' };
+    function device(service, ledger = null) {
+        const ls = new Map(), timers = [], fns = [], sent = [];
+        let who = A;
+        let hold = null;
+        let reply = null;
+        const env = {
+            service, now: () => clock, login: () => who,
+            read: (k) => ls.has(k) ? JSON.parse(ls.get(k)) : null,
+            write: (k, v) => { ls.set(k, JSON.stringify(v)); return true; },
+            request: (m, p, b, w) => {
+                sent.push({ path: p, body: b ? JSON.parse(b) : null, user: w ? w.user : '' });
+                const answer = () => (reply ? reply(m, p, b, w) : ask(m, p, b, w));
+                if (hold) {
+                    const h = hold;
+                    return new Promise((res) => { h.push(() => res(answer())); });
+                }
+                return Promise.resolve(answer());
+            },
+            daily: () => ledger, timer: (fn, ms) => { timers.push(ms); fns.length = 0; fns.push(fn); return timers.length; }, clear: () => { fns.length = 0; }
+        };
+        const s = core.make(env);
+        /* the one live timer fires (its sync runs to its end: the fake answers at once) */
+        const fire = async () => { const fn = fns.pop(); fns.length = 0; if (fn)
+            fn(); for (let i = 0; i < 5; i++)
+            await new Promise((r) => { setImmediate(r); }); };
+        return { s, ls, timers, sent, fire, set who(l) { who = l; }, set reply(f) { reply = f; }, set hold(h) { hold = h; } };
+    }
+    const game = (t, o = {}) => ({ src: 'lm', t, ms: 120000, peak: 4000, mk: 'ffa', ...o });
+    /* consent and the switched-off service */
+    const off = device('');
+    off.s.lives([game(clock)]);
+    const offConsent = off.s.setConsent(true);
+    const d1 = device('https://career.test/');
+    d1.s.lives([game(clock - 1000)]);
+    const queuedBefore = d1.s.status().queued;
+    d1.s.setConsent(true);
+    clock += 1000;
+    d1.s.lives([game(clock - 5000), game(clock + 10, { mk: 'ffa', slot: 3 }), game(clock + 20, { mk: 'teams', ap: 1 }), game(clock + 30, { mk: 'el' }),
+        game(clock + 40, { mk: 'private' }), game(clock + 50, { peak: 2000000 }), game(clock + 60, { mk: 'ffa' })]);
+    const q1 = JSON.parse(d1.ls.get('lmLegacyQueue') || '{}').items;
+    check('LL-C-CONSENT nothing is queued or sent without this login\'s consent or while the service is not deployed (SERVICE is empty in the shipped file); only lives after the consent, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual', core.SERVICE === '' && !offConsent && off.ls.size === 0 && off.sent.length === 0 && queuedBefore === 0 &&
+        J(q1.map(x => [x.ns, x.l[4], x.l[5]])) === J([['agario', 'ffa', 'multibox'], ['agario', 'teams', 'assisted'], ['el', 'el', 'manual'], ['agario', 'ffa', 'manual']]) &&
+        q1.every(x => /^L\d{13}-\d{1,2}$/.test(String(x.l[0]))) && d1.timers.indexOf(core.SYNC_DELAY_MS) >= 0, q1);
+    /* one batch per delay, one namespace per batch, then the rest */
+    const r1 = await d1.s.sync();
+    const b1 = d1.sent[d1.sent.length - 1];
+    const r2 = await d1.s.sync();
+    const b2 = d1.sent[d1.sent.length - 1];
+    const me1 = ask('GET', 'me?ns=agario', null, A);
+    const allA = (me1.body.lives.all);
+    check('LL-C-BATCH a sync sends one batch of one namespace (the Agar.io lives first, Expanding Land in the next) and empties what was accepted; the server counts each life once', r1 === 'done' && r2 === 'done' && !!b1 && !!b2 && b1.body.ns === 'agario' && (b1.body.lives.length === 3) &&
+        b2.body.ns === 'el' && d1.s.status().queued === 0 && J(allA.map(r => r.kind + r.lives)) === J(['manual1', 'multibox1', 'assisted1']), [b1 && b1.body, b2 && b2.body, allA]);
+    /* backoff with the same batch id, then exactly once */
+    d1.s.lives([game(clock + 100), game(clock + 200)]);
+    d1.timers.length = 0;
+    d1.reply = () => null;
+    await d1.fire();
+    const f1 = d1.s.status().state;
+    await d1.fire();
+    const f2 = d1.s.status().state;
+    d1.reply = null;
+    await d1.fire();
+    const ok3 = d1.s.status(), ok4 = await d1.s.sync();
+    const tries = d1.sent.slice(-3).map(x => x.body.batch);
+    const replay = ask('POST', 'sync', J(d1.sent[d1.sent.length - 1]?.body), A);
+    check('LL-C-RETRY a failed send is tried again after 30 s, then 60 s (no burst), with the same batch id; a lost answer sent again is answered as the first and adds nothing', f1 === 'retry' && f2 === 'retry' && J(d1.timers) === J([core.RETRY_MS, core.RETRY_MS * 2]) && ok3.state === 'idle' && ok3.queued === 0 && ok4 === 'idle' &&
+        new Set(tries).size === 1 && replay.body.replayed === true, [f1, f2, ok3, ok4, d1.timers, tries]);
+    /* the account changes during a request: the batch stays A's, B sends none of it */
+    d1.s.lives([game(clock + 300)]);
+    const held = [];
+    d1.hold = held;
+    const pend = d1.s.sync();
+    while (!held.length)
+        await new Promise((r) => { setImmediate(r); });
+    d1.who = B;
+    d1.hold = null;
+    held[0]();
+    const moved = await pend;
+    const bRun = await d1.s.sync();
+    const bSent = d1.sent.filter(x => x.user === 'b2' && x.path === 'sync').length;
+    d1.who = A;
+    const back = await d1.s.sync();
+    const sameBatch = (d1.sent[d1.sent.length - 1]?.body).batch === (d1.sent[d1.sent.length - 2]?.body).batch;
+    check('LL-C-FENCE a login change during a request leaves the batch to its login (B, without consent, sends nothing); A sends it again with the same id when back', moved === 'moved' && bRun === 'off' && bSent === 0 && back === 'done' && sameBatch && d1.s.status().queued === 0, [moved, bRun, bSent, back]);
+    /* a refusal drops that batch only */
+    d1.s.lives([game(clock + 400)]);
+    d1.reply = () => ({ status: 400, body: { error: 'invalid batch' } });
+    const refused = await d1.s.sync();
+    d1.reply = null;
+    check('LL-C-REFUSED a batch the server refuses (400) is dropped, never resent', refused === 'refused' && d1.s.status().queued === 0, refused);
+    /* the queue bound */
+    const many = [];
+    for (let i = 0; i < core.QUEUE_MAX + 50; i++)
+        many.push(game(clock + 1000 + i));
+    d1.s.lives(many);
+    const qMax = JSON.parse(d1.ls.get('lmLegacyQueue') || '{}').items;
+    check('LL-C-QUEUE the queue keeps at most ' + core.QUEUE_MAX + ' lives (the newest)', qMax.length === core.QUEUE_MAX && qMax[0]?.l[1] === clock + 1050, qMax.length);
+    d1.ls.delete('lmLegacyQueue');
+    /* awards: two devices of one account read the same ledger; the server counts each award once */
+    const awards = [];
+    for (let day = 1; day <= 24; day++)
+        for (let slot = 1; slot <= 5; slot++) {
+            const date = (day <= 31 ? '01-' : '02-') + String(day).padStart(2, '0');
+            awards.push({ id: 'agario:u1|2028|' + date + '|' + slot, year: 2028, date, slot, trophies: slot, at: Date.UTC(2028, 0, day, 13), revision: 1 });
+        }
+    const ledger = (list) => ({
+        scope: () => 'agario:u1',
+        history: (before, limit) => {
+            const sorted = list.slice().sort((a, b) => (a.id < b.id ? 1 : -1));
+            const from = before === null ? 0 : sorted.findIndex(a => a.id < before);
+            const page = from < 0 ? [] : sorted.slice(from, from + limit);
+            return Promise.resolve({ scope: 'agario:u1', awards: page, next: from >= 0 && from + limit < sorted.length && page.length ? page[page.length - 1].id : null });
+        }
+    });
+    const pc = device('https://career.test/', ledger(awards)), phone = device('https://career.test/', ledger(awards));
+    pc.s.setConsent(true);
+    phone.s.setConsent(true);
+    const runs = [];
+    for (let i = 0; i < 4; i++) {
+        runs.push(await pc.s.sync());
+        runs.push(await phone.s.sync());
+    }
+    const meAw = ask('GET', 'me?ns=agario&month=2028-01', null, A);
+    const dc = meAw.body.challenges;
+    const pages = pc.sent.filter(x => x.path === 'sync').map(x => (x.body.awards || []).length);
+    awards.push({ id: 'agario:u1|2028|03-01|1', year: 2028, date: '03-01', slot: 1, trophies: 1, at: clock, revision: 1 });
+    const inc = await pc.s.sync();
+    const incSent = ((pc.sent[pc.sent.length - 1]?.body).awards || []).length;
+    const dcAfter = ask('GET', 'me?ns=agario', null, A).body.challenges.all;
+    check('LL-C-AWARDS the committed awards go in pages of at most 50 (the newest pages once per page load, then only newer ones); two devices sending the same 120 awards count once: 24 complete days, 360 trophies; a new award adds 1', J(pages) === J([50, 50, 20]) && J(dc.all) === J({ trophies: 360, trials: 120, days: 24 }) && inc === 'done' && incSent === 1 &&
+        J(dcAfter) === J({ trophies: 361, trials: 121, days: 24 }) && runs.filter(r => r === 'done').length >= 6, [pages, dc, inc, incSent, dcAfter, runs]);
+}
 careerChecks();
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exitCode = failed ? 1 : 0;
+clientChecks().catch((e) => { check('client checks ran', false, String(e && e.stack || e)); }).then(() => {
+    console.log('\n' + passed + ' passed, ' + failed + ' failed');
+    process.exitCode = failed ? 1 : 0;
+});

@@ -478,6 +478,13 @@
       "note": "userscript for Delta, its own page"
     },
     {
+      "key": "LM_Server_Current",
+      "owner": "LMexpress/addons/LmAddonForDelta.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "userscript for Delta, its own page: the current server session kept over a reload (#258)"
+    },
+    {
       "key": "LM_Private_Server",
       "owner": "LMexpress/addons/LmAddonForDelta.user.ts",
       "domain": "addon",
@@ -512,6 +519,31 @@
       "owner": "LMexpress/modules/server/snez-relay.ts",
       "domain": "session",
       "export": "no"
+    },
+    {
+      "key": "lmLegacyConsent",
+      "owner": "LMexpress/modules/leagues/legend-legacy.ts",
+      "domain": "feature",
+      "export": "no",
+      "contract": [
+        "KEY_CONSENT",
+        "consentOf"
+      ],
+      "recovery": "validate",
+      "note": "#259 Legend Legacy: the career sync consent of each login on this device (a hash of the login and the consent time); analytics.ts only checks that it exists"
+    },
+    {
+      "key": "lmLegacyQueue",
+      "owner": "LMexpress/modules/leagues/legend-legacy.ts",
+      "domain": "feature",
+      "export": "no",
+      "contract": [
+        "KEY_QUEUE",
+        "readQueue",
+        "QUEUE_MAX"
+      ],
+      "recovery": "validate",
+      "note": "#259 Legend Legacy: the lives waiting for the career sync (at most 200), the batch in flight and the last award sent per login"
     },
     {
       "key": "lmAnalyticsGames",
@@ -1756,6 +1788,7 @@
     "LMexpress/engine/master/master-oauth.ts": "OAuth helper over its own keys",
     "LMexpress/modules/admin/ban-system.ts": "ban list cleanup by variable",
     "LMexpress/modules/analytics.ts": "its key constants (lmAnalytics*)",
+    "LMexpress/modules/leagues/legend-legacy.ts": "its env read / write over KEY_CONSENT and KEY_QUEUE (lmLegacyConsent, lmLegacyQueue)",
     "LMexpress/modules/boot/boot-state.ts": "launch state helper (url, lm-launch-url)",
     "LMexpress/modules/boot/dom-setup.ts": "notes 1-7 by element id, HUD pictures by field map",
     "LMexpress/modules/boot/init.ts": "field map of legacy inputs, discwebhook1-2",

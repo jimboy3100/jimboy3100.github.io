@@ -531,6 +531,8 @@ interface LmLeagues {
     _startCurrentLeaguesRequest?: () => void;
     switchLeagueTab?: (tabType: unknown) => void;
     showLeaguesModal?: () => void;
+    /* #259 the fifth tab (Legend, legend-legacy.js) */
+    showLegendTab?: () => void;
     /* leagues-views.js */
     showMorePrizesModal?: (tabType?: unknown) => boolean;
     showLastWeekResultsModal?: (tabType?: unknown) => void;

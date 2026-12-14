@@ -875,6 +875,49 @@ interface LmSettingsImportTx {
 }
 /* a request of cloud-settings.js (#232 ARCH-04): cancel() ends it without its callback (a newer download) */
 interface LmCloudRequestHandle { cancel(): void; }
+/* modules/leagues/legend-legacy.js (#259 Legend Legacy): a stored analytics life as it reads it */
+interface LmLegacyGame { readonly src: string; readonly t: number; readonly ms: number; readonly peak: number; readonly mk?: string | undefined; readonly slot?: number | undefined; readonly ap?: number | undefined }
+interface LmLegacyLogin { readonly user: string; readonly auth: string; readonly session?: string }
+/* what its sync runs on (the browser's, or a test's fake) */
+interface LmLegacyEnv {
+    service: string;
+    now(): number;
+    login(): LmLegacyLogin | null;
+    read(key: string): unknown;
+    write(key: string, value: unknown): boolean;
+    request(method: string, path: string, body: string | null, login: LmLegacyLogin | null): Promise<{ readonly status: number; readonly body: unknown } | null>;
+    daily(): LmDailyApi | null;
+    timer(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
+    clear(handle: ReturnType<typeof setTimeout>): void;
+}
+interface LmLegacyDc { readonly trophies: number; readonly trials: number; readonly days: number }
+interface LmLegacyStreak { readonly current: number; readonly best: number }
+/* GET /career/v1/me (server/lm-server/career.ts), as read by the tab */
+interface LmLegacyMe {
+    readonly profile?: { readonly public: boolean; readonly nick: string; readonly id: string | null };
+    readonly challenges?: {
+        readonly month: LmLegacyDc; readonly year: LmLegacyDc; readonly all: LmLegacyDc;
+        readonly collection: ReadonlyArray<{ readonly day: number; readonly inMonth: boolean; readonly mask: number }>;
+        readonly streaks: { readonly complete: LmLegacyStreak; readonly active: LmLegacyStreak };
+    };
+}
+/* GET /career/v1/rankings */
+interface LmLegacyRanking {
+    readonly rows: ReadonlyArray<{ readonly rank: number; readonly id: string; readonly nick: string; readonly value: number }>;
+    readonly own: { readonly public: boolean; readonly value: number; readonly rank: number | null } | null;
+    readonly total: number;
+    readonly updated: number;
+}
+interface LmLegendLegacyApi {
+    /* the lives analytics.js just stored; nothing happens without this login's consent */
+    lives(games: readonly LmLegacyGame[]): void;
+    /* the Legend tab into the Leagues window's area; close() drops every late answer */
+    open(area: HTMLElement): void;
+    close(): void;
+    status(): { state: string; queued: number; at: number; consent: boolean; service: boolean };
+    /* the pure parts and the sync factory, for the tests */
+    readonly core: unknown;
+}
 /* window.LM.settings */
 interface LmSettingsModule {
     /* settings/cloud-settings.js: the cloud settings backup */
@@ -1580,6 +1623,8 @@ interface Window {
     /* modules/analytics.js */
     _lmAnalyticsLoaded?: boolean;
     LMAnalytics?: LmAnalyticsApi;
+    /* modules/leagues/legend-legacy.js (#259, loaded on demand) */
+    LMLegendLegacy?: LmLegendLegacyApi;
     /* modules/auth/auth.js */
     _lmAuthModuleLoaded?: boolean;
     _lmExtendedMenuEnabled?: () => boolean;

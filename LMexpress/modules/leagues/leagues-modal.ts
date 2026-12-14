@@ -551,9 +551,63 @@
             onSent(false, Date.now());
         }
     }
+    /*
+     * #259 the fifth tab, Legend: Legend Legacy's own view (modules/leagues/legend-legacy.js, loaded when the tab
+     * opens) in its own area beside the official one. It never sends or reads an official league request, and
+     * its loading, failure or offline state stays in its area: the four official tabs keep their content area,
+     * their snapshot and their request state. Leaving the tab or closing the window ends its requests.
+     */
+    var legendGen = 0;
+    function legendAreas(): { official: HTMLElement | null, legend: HTMLElement | null } {
+        return { official: document.getElementById('lm-leagues-content-area'), legend: document.getElementById('lm-legend-area') };
+    }
+    function leaveLegend() {
+        var a = legendAreas();
+        if (a.legend && !a.legend.hidden) {
+            legendGen++;
+            a.legend.hidden = true;
+            a.legend.textContent = '';
+            try { if (window.LMLegendLegacy) window.LMLegendLegacy.close(); } catch (legendCloseError) { }
+        }
+        if (a.official) a.official.hidden = false;
+    }
+    function showLegendTab() {
+        var root = document.getElementById('lm-leagues-modal'), a = legendAreas();
+        if (!root || !a.legend) return;
+        var t = getTheme();
+        Array.prototype.forEach.call(root.querySelectorAll('.lm-tab-btn'), function (button: HTMLElement) {
+            var active = button.id === 'lm-tab-5';
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+            button.style.background = active ? t.b1 : 'rgba(255,255,255,0.06)';
+            button.style.color = active ? t.btc : t.tc2;
+            button.style.border = '1px solid ' + (active ? t.mc : 'rgba(255,255,255,0.1)');
+        });
+        if (a.official) a.official.hidden = true;
+        var area = a.legend, g = ++legendGen;
+        area.hidden = false;
+        area.innerHTML = `<div class="lm-lg-note" style="color: ${t.tc2};">${_lmUE('legacy.loading')}</div>`;
+        var failed = function () {
+            if (g !== legendGen || !area.isConnected) return;
+            area.innerHTML = `<div class="lm-lg-note" style="color: ${t.tc2};">${_lmUE('legacy.loadFailed')}<br>` +
+                `<button type="button" id="lm-legend-retry" class="btn lm-lg-btn" style="background: ${t.b1}; color: ${t.btc};">${_lmUE('retry')}</button></div>`;
+            var retry = document.getElementById('lm-legend-retry');
+            if (retry) retry.addEventListener('click', function () { if (g === legendGen) showLegendTab(); });
+        };
+        var run = function () {
+            if (g !== legendGen || !area.isConnected) return;
+            try { if (window.LMLegendLegacy) window.LMLegendLegacy.open(area); else failed(); } catch (legendOpenError) { failed(); }
+        };
+        if (window.LMLegendLegacy) { run(); return; }
+        var loader = window._lmLoader;
+        if (!loader || typeof loader.load !== 'function') { failed(); return; }
+        /* a failed download is loaded again by the next open or Retry (L.load reinjects only a failed script) */
+        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(run, failed);
+    }
     /* 1..4 */
     function switchLeagueTab(tabType: unknown) {
         var normalizedTab = tabOf(tabType);
+        leaveLegend();
         window.currentLeagueTab = normalizedTab;
         LM.leagues.currentLeagueTab = normalizedTab;
         var t = getTheme();
@@ -592,6 +646,9 @@
     }
     function onLeaguesModalClosed() {
         ['lm-prizes-modal', 'lm-leaguesinfo-modal', 'lm-lastweek-modal'].forEach(closeLeagueWindow);
+        /* #259: the Legend tab's late answers are dropped */
+        legendGen++;
+        try { if (window.LMLegendLegacy) window.LMLegendLegacy.close(); } catch (legendCloseError) { }
         if (window._lmLeaguesResetTimer) clearInterval(window._lmLeaguesResetTimer);
         window._lmLeaguesResetTimer = null;
         if (window._leaguesTimeoutTimer) clearTimeout(window._leaguesTimeoutTimer);
@@ -635,13 +692,18 @@
                         ${tabButton(4, '👥', 'friends')}
                         ${tabButton(2, tabCountry ? '<span class="flag-icon flag-icon-' + tabCountry + '" style="border-radius:var(--lm-radius-s,4px);"></span>' : '🏳️', 'lmx.ui.country')}
                         ${tabButton(3, '🌎', 'lmx.ui.world')}
+                        <button type="button" id="lm-tab-5" class="lm-tab-btn" aria-pressed="false" style="background: rgba(255,255,255,0.06); color: ${t.tc2}; border: 1px solid rgba(255,255,255,0.1);">🏛️ <span data-i18n="legacy.tab">${_lmUE('legacy.tab')}</span></button>
                     </div>
                     <!-- Dynamic Leaderboard Content Container -->
                     <div id="lm-leagues-content-area"></div>
+                    <!-- #259 the Legend tab's own area (legend-legacy.js) -->
+                    <div id="lm-legend-area" hidden></div>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
+        var legendButton = document.getElementById('lm-tab-5');
+        if (legendButton) legendButton.addEventListener('click', showLegendTab);
         _openLeagueDialog(modal, onLeaguesModalClosed);
         /* League reset countdown (official "Resets in"): one 1 s timer while this window is open. */
         if (window._lmLeaguesResetTimer) clearInterval(window._lmLeaguesResetTimer);
@@ -800,6 +862,7 @@
     LM.leagues.showLeaguesModal                 = showLeaguesModal;
     LM.leagues.closeLeaguesModal                = closeLeaguesModal;
     LM.leagues._openLeagueDialog                = _openLeagueDialog;
+    LM.leagues.showLegendTab                    = showLegendTab;
     /* ---- backward-compat window globals -------------------------------- */
     var globals: Record<string, (...args: never[]) => unknown> = {
         renderLeaguesContent:             renderLeaguesContent,
