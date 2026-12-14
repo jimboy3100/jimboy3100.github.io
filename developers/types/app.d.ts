@@ -250,6 +250,8 @@ interface LmApplication {
     _lmTargetStatusText(): string;
     /* the open actions out of the minimap toolbar's band (below it, else above it); its resize listener is bound once */
     _lmTargetActionsPlace(): void;
+    /* the target box below the team list and the leaderboard where it would meet them (a narrow screen), if it then fits */
+    _lmTargetBoxPlace(): void;
     _lmTgResizeBound?: boolean;
     _lmTargetFeed(tp: LmTeamMate | null | undefined): void;
     _lmTargetIdentity(nick: string | null | undefined, skinUrl: string | null | undefined, color: string | null | undefined): void;

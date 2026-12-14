@@ -20010,6 +20010,48 @@ pending.push((async () => {
         const info = { hud: node('#target-hud').shown, actions: node('#lm-target-actions').shown, status: node('#target-status').html, dis: ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].map((s) => node(s).attrs['aria-disabled']) };
         return { ok: info.hud && info.actions && info.status === 'No living teammate' && info.dis.every((d) => d === 'true') && app.targetID === 0 && !app.targeting, info };
     });
+    /* tgtphone (Chrome sample 2026-12-14): at 412 x 915 the desktop HUD's target box (skin, nick, summary) lay over the
+     * team list's header and first row; it goes below the team list (and the leaderboard) where it meets them and then
+     * still fits, a wide screen and a box edge into the team list's empty padding (740 x 360) keep their place, a HUD
+     * editor layout that moves the box keeps it there. The boxes are the ones measured in the Chrome sample. */
+    scen('the target box goes below the team list where a narrow screen puts it over the team list header (and only there)', () => {
+        const run = (o) => {
+            const { app, g, mate } = make();
+            const style = { marginTop: '', display: '' };
+            const rectOf = (b, dy = 0) => ({ left: b[0], top: b[1] + dy, right: b[2], bottom: b[3] + dy, width: b[2] - b[0], height: b[3] - b[1] });
+            const el = (b, moves, pad) => ({
+                style: moves ? style : { marginTop: '', display: '' }, offsetWidth: b ? b[2] - b[0] : 0, pad,
+                getClientRects: () => (b ? [1] : []),
+                getBoundingClientRect: () => rectOf(b || [0, 0, 0, 0], moves ? parseFloat(style.marginTop) || 0 : 0)
+            });
+            const els = {
+                'target-hud': el([o.tp[0], 0, o.tp[2], o.tp[3]], true, 0), 'target-player': el(o.tp, true, 0), 'target-summary': el(null, true, 0),
+                'top5-hud': el(o.top5, false, 9), 'leaderboard-hud': el(o.lb, false, 0)
+            };
+            g['document'] = { getElementById: (id) => els[id] || null, documentElement: { clientHeight: o.vh } };
+            g['getComputedStyle'] = (e) => ({ paddingLeft: e.pad + 'px', paddingRight: e.pad + 'px', paddingTop: e.pad + 'px', paddingBottom: e.pad + 'px' });
+            g['innerHeight'] = o.vh;
+            g['innerWidth'] = o.vw;
+            g['LMHudEditor'] = { owns: (id) => !!o.owns && id === 'target' };
+            if (o.viaSync) {
+                app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];
+                app.setTarget(11);
+                app._lmTargetHudSync();
+            }
+            else
+                app._lmTargetBoxPlace();
+            return style.marginTop;
+        };
+        const phone = run({ vw: 412, vh: 915, tp: [140, 18, 272, 68], top5: [10, 55, 280, 178], lb: [222, 10, 402, 46], viaSync: true });
+        const narrow = run({ vw: 360, vh: 740, tp: [100, 18, 260, 68], top5: [10, 55, 280, 178], lb: [170, 10, 350, 230] });
+        const wide = run({ vw: 1280, vh: 720, tp: [547, 18, 733, 68], top5: [10, 55, 280, 178], lb: [1090, 10, 1270, 46] });
+        const edge = run({ vw: 740, vh: 360, tp: [277, 18, 463, 68], top5: [10, 55, 280, 178], lb: [550, 10, 730, 46] });
+        const owned = run({ vw: 412, vh: 915, tp: [140, 18, 272, 68], top5: [10, 55, 280, 178], lb: [222, 10, 402, 46], owns: true });
+        const noRoom = run({ vw: 412, vh: 200, tp: [140, 18, 272, 68], top5: [10, 55, 280, 178], lb: [222, 10, 402, 46] });
+        const info = { phone, narrow, wide, edge, owned, noRoom };
+        /* 178 + 6 - 18; below the team list the 230 px leaderboard: 230 + 6 - 18 */
+        return { ok: phone === '166px' && narrow === '218px' && wide === '' && edge === '' && owned === '' && noRoom === '', info };
+    });
     scen('cancel and a relay flush (server or room change) clear identity, point, distance and private minimap but keep the pause hold', () => {
         const { app, world, node, mate } = make();
         app.teamPlayers = [mate(11, 'A', true, 2000, 0, 500)];

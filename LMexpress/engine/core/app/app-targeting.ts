@@ -156,6 +156,66 @@
             }
             el.style.marginTop = (base + (to - r.top) / s) + 'px';
         },
+        /* The target box (the skin, nick, status and summary of #target-hud) clear of the team list and the
+         * leaderboard at the top: a narrow screen (412 px held upright with the desktop HUD) put the skin over the
+         * team list's header and the summary over its first row. Where the box meets one of them it goes below it
+         * (each in turn), only when it then still ends on the screen; nothing is hidden and a wide screen, where they
+         * do not meet, keeps its place. A box the HUD editor's layout moves stays where the layout puts it. Runs with
+         * each sync (the team list's tick, once a second while a target is set or the actions are open): a few
+         * measurements, never per frame. The margin is not scaled: the box's own transform moves with it. */
+        _lmTargetBoxPlace() {
+            if (typeof document === 'undefined' || typeof document.getElementById !== 'function') return;
+            var el = document.getElementById('target-hud');
+            if (!el) return;
+            var was = el.style.marginTop;
+            /* hidden (jQuery's hide) with nothing to undo: no measurement */
+            if (el.style.display === 'none' && !was) return;
+            el.style.marginTop = '';
+            var he = window.LMHudEditor;
+            var placed = !!el.getClientRects().length && !(he && typeof he.owns === 'function' && he.owns('target'));
+            var l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+            var parts = placed ? ['target-player', 'target-summary'] : [];
+            for (var i = 0; i < parts.length; i++) {
+                var p = document.getElementById(parts[i]!);
+                if (!p || !p.getClientRects().length) continue;
+                var q = p.getBoundingClientRect();
+                if (!(q.width > 0 && q.height > 0)) continue;
+                l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+            }
+            var to = t;
+            if (b > t) {
+                var GAP = 6, h = b - t;
+                var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                /* each one's content (its box without the padding, as drawn: a box edge a few px into the target box's
+                 * side is empty padding, at 740 x 360 too) and the bottom of its box */
+                var obs: { l: number; t: number; r: number; b: number; under: number }[] = [];
+                ['top5-hud', 'leaderboard-hud'].forEach(function (id) {
+                    var o = document.getElementById(id);
+                    if (!o || !o.getClientRects().length) return;
+                    var oq = o.getBoundingClientRect();
+                    if (!(oq.width > 0 && oq.height > 0)) return;
+                    var cs = getComputedStyle(o), f = o.offsetWidth > 0 ? oq.width / o.offsetWidth : 1;
+                    var pad = function (v: string) { var n = parseFloat(v); return n > 0 ? n * f : 0; };
+                    obs.push({ l: oq.left + pad(cs.paddingLeft), t: oq.top + pad(cs.paddingTop), r: oq.right - pad(cs.paddingRight), b: oq.bottom - pad(cs.paddingBottom), under: oq.bottom });
+                });
+                /* below one may meet the other (a narrow screen: the leaderboard beside the team list) */
+                for (var pass = 0; pass <= obs.length; pass++) {
+                    var moved = false;
+                    for (var k = 0; k < obs.length; k++) {
+                        var oc = obs[k]!;
+                        if (l < oc.r && r > oc.l && to < oc.b && to + h > oc.t) { to = oc.under + GAP; moved = true; }
+                    }
+                    if (!moved) break;
+                }
+                if (to + h > vh - 4) to = t;
+            }
+            if (to !== t) el.style.marginTop = Math.round(to - t) + 'px';
+            if (el.style.marginTop !== was) {
+                /* the minimap toolbar keeps off the target box (panel-toggles.js OBSTACLES) */
+                var ui = window.LM && window.LM.ui;
+                if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();
+            }
+        },
         /* Targeting on / off for the selected teammate. Without one the actions open and say why. */
         setTargeting() {
             if (!this.targetID) {
@@ -412,6 +472,7 @@
             this._lmTgSet('#set-private-minimap', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#cancel-targeting', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#change-target', 'attr:aria-disabled', other ? 'false' : 'true');
+            this._lmTargetBoxPlace();
             if (open) this._lmTargetActionsPlace();
         },
         /* after a pause ends: the live teammate's last valid position is the camera's point again (a pause
