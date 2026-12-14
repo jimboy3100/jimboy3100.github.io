@@ -261,6 +261,7 @@
     "../LMexpress/modules/boot/inline/mobile-loader.ts",
     "../LMexpress/modules/boot/inline/apply-language.ts",
     "../LMexpress/modules/boot/inline/popover-video.ts",
+    "../LMexpress/modules/boot/inline/core-bundle-fallback.ts",
     "../LMexpress/modules/boot/inline/p2p-helper.ts",
     "../lib/lm-p2p-proxy.ts",
     "../LMexpress/modules/boot/inline/referral-compat.ts",

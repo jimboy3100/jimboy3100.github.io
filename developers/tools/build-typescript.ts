@@ -679,6 +679,8 @@ const GAME_STARTUP_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'play.html', source: 'lib/lm-p2p-proxy.ts', scriptOutput: 'lib/lm-p2p-proxy.js', start: '<!-- lm-p2p-proxy:start -->', end: '<!-- lm-p2p-proxy:end -->', opening: '<script>' },
     startupRegion('play.html', 'language-recovery', '<script data-lm-startup="current">'),
     startupRegion('play.html', 'facebook-sdk', '<script data-lm-startup="current">'),
+    /* after the lm-core-bundle region (developers/tools/build-core-bundle.js), before feature-loaders.js */
+    startupRegion('play.html', 'core-bundle-fallback'),
     startupRegion('play.html', 'captcha-callback'),
     startupRegion('play.html', 'google-sdk'),
     startupRegion('play.html', 'analytics-compat'),

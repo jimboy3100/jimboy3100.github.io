@@ -85,7 +85,9 @@ All tags are parser-blocking classic scripts, in this order:
    call, pixi-glsl .. pixi-cell-pack the shared GLSL, packers and uploads the PixiJS meshes take, none
    of them a renderer of its own; PixiJS itself loads lazily through `L.load('pixi')`, started by
    `setCanvas`), `input/*`, `boot/core-init.js`, `ui/*`, `replay/replay-runtime.js`,
-   `loader/feature-loaders.js` (starts the `L.load` features).
+   `loader/feature-loaders.js` (starts the `L.load` features). On `play.html` the modules before `feature-loaders.js` load as the
+   few comment-free files of `LMexpress/engine/bundle/` (`developers/tools/build-core-bundle.js`, the `lm-core-bundle` region, #233),
+   in the same order; when none of them ran, `core-bundle-fallback.js` writes the modules' own tags. Every module keeps its own URL.
 6. `engine/ogario.v4.js` (bootloader), `hotkeysCommand.js`, `captcha.js`, the Spect unit (`spect/unit-profile.js`,
    `coords.js`, `orientation.js`, `anchors.js`, `viewport-plan.js`, `net-tick.js` (`lmNetTick`, the one 40 ms
    run of every connection's cursor and Full Map tile tick, PERF-09; `LM.init` adds the main connection's

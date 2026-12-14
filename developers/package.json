@@ -25,6 +25,7 @@
   "devDependencies": {
     "@types/node": "22.20.7",
     "pixi.js": "8.23.0",
+    "terser": "5.51.4",
     "typescript": "5.7.3"
   }
 }

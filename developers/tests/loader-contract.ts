@@ -71,7 +71,10 @@ function verify(html: string, name: string): void {
     const pixiUrl = /_lmPixiUrl:\s*'([^']+)'/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-pixi-init.ts'), 'utf8'));
     const scriptFn = /\bscript: function \(src[\s\S]*?return s;/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.ts'), 'utf8'));
     assert(pixiUrl && scriptFn && !/crossOrigin|integrity|referrerPolicy/i.test(scriptFn[0]), 'render-pixi-init.ts _lmPixiUrl, feature-loaders.ts script() without crossOrigin or integrity');
-    assert.deepEqual([...html.matchAll(/<link\b[^>]*\bpreload\b[^>]*>/gi)].map(m => m[0]), ['<link rel="preload" as="script" href="' + pixiUrl[1] + '">'],
+    /* the other preloads are the modules LMexpress.js adds (#233, the lm-core-bundle region: verifyCoreBundle), also without crossorigin or integrity */
+    const preloadLinks = [...html.matchAll(/<link\b[^>]*\bpreload\b[^>]*>/gi)].map(m => m[0]);
+    const modulePreload = (l: string): boolean => /^<link rel="preload" as="script" href="https:\/\/www\.legendmod\.ml\/LMexpress\/modules\/[\w/-]+\.js\?v=[^"]+">$/.test(l);
+    assert.deepEqual(preloadLinks.filter(l => !modulePreload(l)), ['<link rel="preload" as="script" href="' + pixiUrl[1] + '">'],
         name + ': one PixiJS preload, equal to _lmPixiUrl, without crossorigin or integrity');
     const api = tags.filter(t => t.src.startsWith('https://www.google.com/recaptcha/api.js?'));
     assert.equal(api.length, 1, name + ': single captcha API request');
@@ -113,8 +116,13 @@ function readRegistrations(): Registrations {
 }
 /* the engine/core and Spect scripts of play.html, repository paths ('LMexpress/engine/core/...js') */
 function engineScripts(html: string): string[] {
-    return [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1/gi)]
-        .map(m => m[2].split(/[?#]/)[0])
+    /* a file of the core bundle (developers/tools/build-core-bundle.js) stands for the modules its data-lm-core names */
+    return [...html.replace(/<!--[\s\S]*?-->/g, '').matchAll(/<script\b[^>]*?\bsrc\s*=\s*(['"])(.*?)\1[^>]*>/gi)]
+        .flatMap(m => {
+            const bundled = /\sdata-lm-core="([^"]*)"/.exec(m[0]);
+            return bundled ? bundled[1].split(/\s+/).map(item => 'https://www.legendmod.ml/LMexpress/engine/core/' + item.slice(item.indexOf(':') + 1)) : [m[2]];
+        })
+        .map(m => m.split(/[?#]/)[0])
         .filter(s => /\/LMexpress\/engine\/(?:core\/.+|spect(?:\/[\w.-]+)?)\.js$/.test(s))
         .map(s => 'LMexpress/' + s.split('/LMexpress/')[1]);
 }
@@ -1191,7 +1199,10 @@ function verifyBootBarrier(): void {
         return found[0]!;
     };
     for (const file of OPTIONAL_STATIC_SCRIPTS) assert(/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html marks ' + file + ' data-optional');
-    for (const file of ['LMexpress.js', 'engine/ogario.v4.js', 'engine/core/boot/core-init.js', 'vendor/context-menu.min.js']) {
+    /* the core modules before feature-loaders.js come from the optional core bundle files (#233; core-init.js among them):
+     * feature-loaders.js stays a required tag and fails the boot for any module flag missing (verifyCoreBundle) */
+    assert(/<script\b[^>]*\/LMexpress\/engine\/bundle\/core-\d\d\.js\?[^>]*data-lm-core="[^"]*:boot\/core-init\.js[ "]/.test(html), 'play.html loads core-init.js from a core bundle file');
+    for (const file of ['LMexpress.js', 'engine/ogario.v4.js', 'engine/core/loader/feature-loaders.js', 'vendor/context-menu.min.js']) {
         assert(!/\sdata-optional[\s>]/.test(staticTag(file)), 'play.html keeps ' + file + ' required');
     }
     const optSharedCtx = vm.createContext({ performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} }) as vm.Context & { lmxPrepareOrderedWrite(h: string): string };
@@ -4465,7 +4476,8 @@ function verifyOrderedRunnerPreload(): void {
     const firstBatch = steps.slice(first, j).map((s) => s.s);
     const later = steps.slice(j).filter((s) => s.k === 0 && !s.t).map((s) => s.s);
     const allExternal = steps.filter((s) => s.k !== 1).map((s) => s.s); /* blocking (0) and async (2) */
-    assert.ok(firstBatch.length > 0 && later.length > 100, 'play.html: the runner has a first batch and later batches (' + firstBatch.length + ' + ' + later.length + ')');
+    /* later > 50: the 164 core modules are a few bundle files since #233 (first load) */
+    assert.ok(firstBatch.length > 0 && later.length > 50, 'play.html: the runner has a first batch and later batches (' + firstBatch.length + ' + ' + later.length + ')');
 
     const on = runOrderedRunner(html, true);
     const links = on.log.filter((t) => t.tagName === 'LINK');
@@ -7019,6 +7031,8 @@ function verifyBlockedStorage(): void {
     for (const page of ['play.html']) {
         const html = fs.readFileSync(path.join(root, page), 'utf8');
         for (const m of html.matchAll(/<script[^>]*\ssrc="https:\/\/www\.legendmod\.ml\/([^"?#]+)/g)) scripts.add(m[1]!);
+        /* the core modules of the core bundle files (#233): data-lm-core="flag:path ..." */
+        for (const m of html.matchAll(/\sdata-lm-core="([^"]*)"/g)) for (const item of m[1]!.split(/\s+/)) scripts.add('LMexpress/engine/core/' + item.slice(item.indexOf(':') + 1));
         for (const m of html.matchAll(/GENERATED by developers\/tools\/build-typescript\.js from (\S+)\.ts/g)) scripts.add(m[1]! + '.js');
     }
     const listed = (rel: string, re: RegExp, prefix: string) => {
@@ -7245,6 +7259,75 @@ function verifyBlockedStorage(): void {
         ' later handlers and actions (startLM and Bots panel handlers, Discord webhook fields, shop window) let no SecurityError out');
 }
 
+/* #233 first load: the core bundle of play.html (developers/tools/build-core-bundle.js) and its fallback
+ * (LMexpress/modules/boot/inline/core-bundle-fallback.ts). A file of the bundle ends before a module whose top-level
+ * name an earlier module of it mentions (hoisting would show that name early); the fallback writes the modules'
+ * own tags only for a missing tail of the bundle, only while the page is parsed. */
+function verifyCoreBundle(): void {
+    const bundle = require('../tools/build-core-bundle.js') as {
+        plan(ts: typeof tsApi, read: (rel: string) => string): Array<{ kind: string; modules: Array<{ path: string }> }>;
+    };
+    const ts = sourceAst.loadCompiler();
+    const files = (mods: Record<string, string>): string[][] => {
+        const engine = '/* lm-core-modules:begin */\n' + Object.keys(mods).map((p, i) => "        ['_lmCore_m" + i + "', '" + p + "'],").join('\n') + '\n/* lm-core-modules:end */';
+        const read = (rel: string): string => rel === 'LMexpress/engine/ogario.v4.ts' ? engine : (mods[rel.replace('LMexpress/engine/core/', '')] ?? '');
+        return bundle.plan(ts, read).map(p => [p.kind].concat(p.modules.map(m => m.path)));
+    };
+    /* no later name mentioned: one file */
+    assert.deepEqual(files({ 'a/a.js': 'var a = 1;', 'b/b.js': 'function b() { return a; }', 'c/c.js': 'var c = b;' }), [['bundle', 'a/a.js', 'b/b.js', 'c/c.js']]);
+    /* typeof of a later function: the declaring module starts the next file (with separate tags typeof is 'undefined') */
+    assert.deepEqual(files({ 'a/a.js': 'var x = typeof later;', 'b/b.js': 'var y = 1;', 'c/c.js': 'function later() { }' }), [['bundle', 'a/a.js', 'b/b.js'], ['bundle', 'c/c.js']]);
+    /* a later let or class mentioned at all (its dead zone); a later var only as a string or inside a try block */
+    assert.deepEqual(files({ 'a/a.js': 'function f() { return window.L; }', 'b/b.js': 'let L = 1;' }), [['bundle', 'a/a.js'], ['bundle', 'b/b.js']]);
+    assert.deepEqual(files({ 'a/a.js': 'var q = window.v;', 'b/b.js': 'var v = 2;' }), [['bundle', 'a/a.js', 'b/b.js']]);
+    assert.deepEqual(files({ 'a/a.js': "var q = 'v' in window;", 'b/b.js': 'var v = 2;' }), [['bundle', 'a/a.js'], ['bundle', 'b/b.js']]);
+    assert.deepEqual(files({ 'a/a.js': 'try { v; } catch (e) { }', 'b/b.js': 'var v = 2;' }), [['bundle', 'a/a.js'], ['bundle', 'b/b.js']]);
+    /* one cut covers several needs; document.currentScript only last; a top-level "use strict" is refused */
+    assert.deepEqual(files({ 'a/a.js': 'f1; f2;', 'b/b.js': 'function f1() { }', 'c/c.js': 'function f2() { }' }), [['bundle', 'a/a.js'], ['bundle', 'b/b.js', 'c/c.js']]);
+    assert.deepEqual(files({ 'a/a.js': 'var a;', 'b/b.js': 'var s = document.currentScript;' }), [['bundle', 'a/a.js'], ['single', 'b/b.js']]);
+    assert.throws(() => files({ 'a/a.js': "'use strict';\nvar a;" }), /use strict/);
+    /* the page: bundle files in the MODULES order, each optional, feature-loaders.js after the fallback */
+    const page = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    const region = page.slice(page.indexOf('<!-- lm-core-bundle:start -->'), page.indexOf('<!-- lm-core-bundle:end -->'));
+    const tags = [...region.matchAll(/<script src="([^"]+)"([^>]*)><\/script>/g)];
+    assert(tags.length > 1 && tags.every(t => /\/LMexpress\/engine\/bundle\/core-\d\d\.js\?v=/.test(t[1] || '') && /\sdata-optional\b/.test(t[2] || '') && /\sdata-lm-core="/.test(t[2] || '')), 'play.html core bundle tags');
+    const after = page.slice(page.indexOf('<!-- lm-core-bundle:end -->'));
+    assert(after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') >= 0 && after.indexOf('<!-- lm-startup-core-bundle-fallback:start -->') < after.indexOf('/LMexpress/engine/core/loader/feature-loaders.js?v='), 'the fallback runs before feature-loaders.js');
+    /* every preload is a module LMexpress.js adds, with the URL L.add makes (its folder + modules/ + path + its ?v=) */
+    const ver = (/\/LMexpress\/LMexpress\.js(\?v=[^"]*)"/.exec(page) || [])[1] || '';
+    const lmx = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.ts'), 'utf8');
+    const listed = new Set([...((/var MODULES[^=]*=\s*\[([\s\S]*?)\];/.exec(lmx) || [])[1] || '').matchAll(/'([a-z0-9_/-]+\.js)'/g)].map(m => 'https://www.legendmod.ml/LMexpress/modules/' + m[1] + ver));
+    const preloads = [...region.matchAll(/<link rel="preload" as="script" href="([^"]+)">/g)].map(m => m[1] || '');
+    assert(preloads.length > 40 && preloads.every(u => listed.has(u)), 'play.html module preloads match LMexpress.js MODULES');
+    /* the fallback, run as the page runs it */
+    const fallback = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/core-bundle-fallback.js'), 'utf8');
+    const run = (set: string[], readyState: string): string => {
+        let written = '';
+        const scripts = [
+            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js?v=9.1', getAttribute: () => 'f_a:x/a.js f_b:x/b.js' },
+            { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-02.js?v=9.1', getAttribute: () => 'f_c:y/c.js' }
+        ];
+        const ran: Record<string, boolean> = {};
+        for (const f of set) ran[f] = true;
+        const win = { _lmCoreBundleRan: ran };
+        const ctx = vm.createContext({ window: win, document: { readyState, querySelectorAll: () => scripts, write: (h: string) => { written += h; } } });
+        vm.runInContext(fallback, ctx);
+        return written;
+    };
+    const tag = (p: string): string => '<script src="https://www.legendmod.ml/LMexpress/engine/core/' + p + '?v=9.1" charset="utf-8"></script>';
+    assert.equal(run(['core-01.js', 'core-02.js'], 'loading'), '', 'every file started: nothing written (a module that failed inside one is not run twice)');
+    assert.equal(run([], 'loading'), tag('x/a.js') + tag('x/b.js') + tag('y/c.js'), 'no bundle file started: every module written in order');
+    assert.equal(run(['core-01.js'], 'loading'), tag('y/c.js'), 'the last file never started: only its modules');
+    assert.equal(run(['core-02.js'], 'loading'), '', 'a file started after a missing one: nothing written (feature-loaders.js reports the missing modules)');
+    assert.equal(run([], 'interactive'), '', 'the page is no longer parsed (the ordered runner): nothing written');
+    /* each bundle file starts by marking itself started */
+    for (const t of tags) {
+        const name = (/\/bundle\/(core-\d\d\.js)\?/.exec(t[1] || '') || [])[1] || '';
+        const first = fs.readFileSync(path.join(root, 'LMexpress/engine/bundle', name), 'utf8').split('\n')[1] || '';
+        assert(first.startsWith('window._lmCoreBundleRan=window._lmCoreBundleRan||{};window._lmCoreBundleRan["' + name + '"]=true;') || first.startsWith('window._lmCoreBundleRan = window._lmCoreBundleRan || {}; window._lmCoreBundleRan["' + name + '"] = true;'), name + ' marks itself started first: ' + first.slice(0, 120));
+    }
+    console.log('ok core bundle: hoisting cuts (7 fixtures), use strict refused, ' + tags.length + ' optional bundle files before the fallback and feature-loaders.js, ' + preloads.length + ' module preloads = LMexpress.js MODULES, fallback (5 cases)');
+}
 async function verifyServiceWorkerRetirement(): Promise<void> {
     // WEB-032: retire-old-service-worker recovers at most once when actively controlled by legacy SW and unhealthy
     const retireCode = inlineFixture.requiredInline(inlineFixture.readInlineFixtures(root, 'play.html', fs.readFileSync(path.join(root, 'play.html'), 'utf8')), 'lm-startup-retire-old-service-worker').code;
@@ -7302,6 +7385,7 @@ if (require.main === module) {
     verifyHudToggles();
     verifyMenuBackground();
     verifyRegistrations();
+    verifyCoreBundle();
     verifyLoaderSources();
     verifyUserscriptConnect();
 verifyUserscriptUpdateCheck();

@@ -110,6 +110,10 @@
       "output": "LMexpress/modules/boot/inline/facebook-sdk.js"
     },
     {
+      "source": "LMexpress/modules/boot/inline/core-bundle-fallback.ts",
+      "output": "LMexpress/modules/boot/inline/core-bundle-fallback.js"
+    },
+    {
       "source": "LMexpress/modules/boot/inline/captcha-callback.ts",
       "output": "LMexpress/modules/boot/inline/captcha-callback.js"
     },

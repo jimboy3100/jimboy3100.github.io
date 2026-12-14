@@ -236,11 +236,22 @@ function coreInventory(engine: string, read: LoaderReader): string {
     }
     for (const page of ['play.html']) {
         const html = norm(read(page)).replace(/<!--[\s\S]*?-->/g, '');
+        /* a core module's own tag, or a file of the core bundle (developers/tools/build-core-bundle.js) whose
+         * data-lm-core="flag:path ..." names its modules in order */
         const scripts = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)]
-            .filter((m) => /\/LMexpress\/engine\/core\//.test(m[3]));
-        const actual = scripts.map((m) => {
+            .filter((m) => /\/LMexpress\/engine\/(?:core|bundle)\//.test(m[3]));
+        const actual = scripts.flatMap((m) => {
             if (/\s(?:async|defer)(?:\s|=|>)/i.test(m[0])) throw new Error(page + ': asynchronous core script');
-            return m[3].split('/LMexpress/engine/core/')[1].split(/[?#]/)[0];
+            const bundled = /\sdata-lm-core="([^"]*)"/.exec(m[0]);
+            if (/\/LMexpress\/engine\/bundle\//.test(m[3])) {
+                if (!bundled) throw new Error(page + ': core bundle file without data-lm-core: ' + m[3]);
+                return bundled[1].split(/\s+/).map((item) => {
+                    const at = item.indexOf(':'), row = rows.find((r) => r[1] === item.slice(at + 1));
+                    if (!row || row[0] !== item.slice(0, at)) throw new Error(page + ': core bundle entry ' + item + ' differs from MODULES');
+                    return row[1];
+                });
+            }
+            return [m[3].split('/LMexpress/engine/core/')[1].split(/[?#]/)[0]];
         });
         if (JSON.stringify(actual) !== JSON.stringify(rows.map((r) => r[1])))
             throw new Error(page + ': core script order differs from MODULES');

@@ -164,6 +164,28 @@
       "fix": "binary output (.gitattributes *.zip binary), built reproducibly from the committed bytes of the bot server files: run node developers/tools/packaging/bots-zip.js and commit the zip with its sources"
     },
     {
+      "id": "core-bundle",
+      "outputs": [
+        "LMexpress/engine/bundle/**"
+      ],
+      "edits": [
+        "play.html"
+      ],
+      "inputs": [
+        "LMexpress/engine/core/**/*.js",
+        "LMexpress/engine/ogario.v4.ts",
+        "LMexpress/LMexpress.ts",
+        "developers/tools/build-core-bundle.ts",
+        "developers/tools/build-core-bundle.js",
+        "developers/package.json",
+        "developers/package-lock.json"
+      ],
+      "check": [
+        "developers/tools/build-core-bundle.js",
+        "--check"
+      ],
+      "fix": "run: node developers/tools/build-core-bundle.js after node developers/tools/build-typescript.js --write (the play.html core bundle follows the core modules; terser from developers/package.json: cd developers && npm ci)"
+    },    {
       "id": "settings-types",
       "outputs": [
         "developers/types/settings.generated.d.ts"
@@ -227,6 +249,7 @@
         "LMexpress/modules/boot/inline/analytics-compat.js",
         "LMexpress/modules/boot/inline/mobile-loader.js",
         "LMexpress/modules/boot/inline/apply-language.js",
+        "LMexpress/modules/boot/inline/core-bundle-fallback.js",
         "LMexpress/modules/boot/inline/popover-video.js",
         "LMexpress/modules/boot/inline/p2p-helper.js",
         "lib/lm-p2p-proxy.js",
@@ -789,6 +812,7 @@
         "LMexpress/modules/boot/inline/analytics-compat.ts",
         "LMexpress/modules/boot/inline/mobile-loader.ts",
         "LMexpress/modules/boot/inline/apply-language.ts",
+        "LMexpress/modules/boot/inline/core-bundle-fallback.ts",
         "LMexpress/modules/boot/inline/popover-video.ts",
         "LMexpress/modules/boot/inline/p2p-helper.ts",
         "lib/lm-p2p-proxy.ts",
@@ -1421,7 +1445,8 @@
         "developers/physics-lab/measure-replay.js",
         "developers/physics-lab/test.js",
         "developers/tools/app-extension.js",
-        "developers/bench/musicfx.js"
+        "developers/bench/musicfx.js",
+        "developers/tools/build-core-bundle.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1479,7 +1504,8 @@
         "developers/physics-lab/measure-replay.ts",
         "developers/physics-lab/test.ts",
         "developers/tools/app-extension.ts",
-        "developers/bench/musicfx.ts"
+        "developers/bench/musicfx.ts",
+        "developers/tools/build-core-bundle.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1944,6 +1970,7 @@
         "LMexpress/modules/boot/inline/analytics-compat.ts",
         "LMexpress/modules/boot/inline/mobile-loader.ts",
         "LMexpress/modules/boot/inline/apply-language.ts",
+        "LMexpress/modules/boot/inline/core-bundle-fallback.ts",
         "LMexpress/modules/boot/inline/popover-video.ts",
         "LMexpress/modules/boot/inline/p2p-helper.ts",
         "lib/lm-p2p-proxy.ts",

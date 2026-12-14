@@ -1075,6 +1075,8 @@ try {
     for (const row of classicApi.manifest()) mergeOurs.add(row.output);
     for (const m of classicApi.compatibilityMirrorMappings()) mergeOurs.add(m.to);
     for (const proj of nodeApi.PROJECTS) for (const rel of proj.sources) mergeOurs.add(proj.outPrefix + rel.replace(/\.([cm]?)ts$/, '.$1js'));
+    /* the core bundle files (developers/tools/build-core-bundle.js writes each whole; the post-merge build writes them again) */
+    for (const p of present) if (p.startsWith('LMexpress/engine/bundle/')) mergeOurs.add(p);
     const mergeList = [...new Set([...present, ...mergeOurs])].sort();
     const mr = cp.spawnSync('git', ['check-attr', '-z', '--stdin', 'merge'], { cwd: ROOT, input: mergeList.join('\0'), encoding: 'utf8', maxBuffer: 1 << 26 });
     if (mr.error || mr.status !== 0) throw new Error('git check-attr merge failed: ' + (mr.error ? mr.error.message : mr.stderr));

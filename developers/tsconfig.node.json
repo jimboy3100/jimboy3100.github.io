@@ -79,6 +79,7 @@
     "physics-lab/measure-replay.ts",
     "physics-lab/test.ts",
     "tools/app-extension.ts",
-    "bench/musicfx.ts"
+    "bench/musicfx.ts",
+    "tools/build-core-bundle.ts"
   ]
 }

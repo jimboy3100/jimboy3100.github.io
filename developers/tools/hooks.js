@@ -15,7 +15,7 @@
  * generated outputs (merge=ours): a merge, rebase or cherry-pick keeps our side of them instead of writing
  * conflict markers; uninstall removes it again.
  *   post-merge, post-rewrite (rebase; an amend is left alone): run the incremental build of the merged sources,
- *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD, and generated.js --base
+ *     build-node-typescript.js then build-typescript.js --write --changed ORIG_HEAD and build-core-bundle.js, and generated.js --base
  *     ORIG_HEAD; they only warn (git has already merged): a failed build or a stale output is printed with what
  *     to run, and the rewritten outputs are left to commit.
  *   pre-commit: `node --check` on the staged .js/.cjs/.mjs (their staged bytes), the classic TypeScript
@@ -558,7 +558,7 @@ async function rebuildAfter(root, what) {
     console.log(what + ': building the generated outputs from the merged TypeScript sources' + (base ? ' (sources changed since ' + base + ')' : ''));
     const warnings = [];
     const rewritten = new Set();
-    for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js']]) {
+    for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js'], ['core bundle', 'developers/tools/build-core-bundle.js']]) {
         if (!fs.existsSync(path.join(root, script)))
             continue;
         const r = await runNode(root, [path.join(root, script), '--write', ...scope]);
