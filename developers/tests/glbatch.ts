@@ -8153,6 +8153,94 @@ function gpuEffectBuildChecks(check: (name: string, ok: boolean, info?: string) 
         JSON.stringify({ freshOff, firstOn, reuse, failOk, noRetry, rebuilt, made1, failMade, failDestroyed }));
 }
 
+/* #233 DLM-R08 / DLM-R09: the shadow pass build (_lmPixiShadowMake) is one attempt with its stage publication:
+ * a throw at any constructor (buffer, geometry, either program, shader, mesh, container) or while joining the
+ * stage (the mesh, the part list, the container) leaves no node on the stage, no part and no pass (null, no
+ * new attempt), and destroys each object it made exactly once (programs and shaders too); the shared quad and
+ * disc are not touched. A built pass's virus picture program, held by no shader while no picture quad was
+ * made (glow only), is destroyed once by the PixiJS teardown (_lmPixiFreeOwnedDraws). Objects are counted by
+ * identity. */
+function shadowTxChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const ms = { showCellShadows: true, virusGlow: false, cellContours: false, jellyPhisycs: false, cellPhysicsMode: 'classic' };
+    type Fake = { kind: string; destroyed: boolean; destroys: number; destroy(): void; parent?: unknown; shader?: unknown; geometry?: unknown; glProgram?: unknown };
+    const all: Fake[] = [];
+    const seen: Record<string, number> = {};
+    let failAt = '';
+    const make = (kind: string, o?: Record<string, unknown>): Fake => {
+        seen[kind] = (seen[kind] || 0) + 1;
+        if (failAt === kind + '#' + seen[kind]) throw new Error('fake ' + kind + ' failure');
+        const f: Fake = { kind, destroyed: false, destroys: 0, destroy(): void { this.destroys++; this.destroyed = true; } };
+        if (o && o['shader']) f.shader = o['shader'];
+        if (o && o['geometry']) f.geometry = o['geometry'];
+        if (o && o['glProgram']) f.glProgram = o['glProgram'];
+        all.push(f);
+        return f;
+    };
+    function Buffer(this: unknown): Fake { return make('Buffer'); }
+    function Geometry(this: unknown): Fake { return Object.assign(make('Geometry'), { instanceCount: 1, buffers: [] }); }
+    function GlProgram(this: unknown): Fake { return make('GlProgram'); }
+    function Shader(this: unknown, o: Record<string, unknown>): Fake { return make('Shader', o); }
+    function Mesh(this: unknown, o: Record<string, unknown>): Fake { return Object.assign(make('Mesh', o), { visible: true }); }
+    function Container(this: unknown): Fake { return make('Container'); }
+    const PIXI = { Buffer, BufferUsage: { VERTEX: 32, COPY_DST: 8 }, Geometry, GlProgram, Shader, Mesh, Container, State: { for2d: (): object => ({}) } };
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: ms, defaultSettings: {}, PIXI,
+        lmMbShadowOn: (): boolean => false, lmMbShadowColor: (): null => null,
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    for (const file of ['render-pixi-cells.js', 'render-pixi-init.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', file), 'utf8'), sb, { filename: file });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
+    Object.assign(R, {
+        scale: 1, canvasWidth: 1600, _lmShadowSeen: (): boolean => true, _lmPixiRemovedFiltersFree: (): void => { },
+        _lmGlslSoftDisc: () => ({ vs: 'in vec2 a_gradA;\n gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);', fs: 'void main() {}' })
+    });
+    type Layer = { kids: unknown[]; adds: number; addChild(c: Fake): void; removeChild(c: Fake): void };
+    const newP = (): { P: Record<string, unknown>; layer: Layer; parts: unknown[]; quad: Fake; disc: Fake } => {
+        const quad = make('SharedQuad'), disc = make('SharedDisc');
+        const layer: Layer = {
+            kids: [], adds: 0,
+            addChild(c: Fake): void { this.adds++; if (failAt === 'addChild#' + this.adds) throw new Error('fake addChild failure'); this.kids.push(c); c.parent = this; },
+            removeChild(c: Fake): void { const i = this.kids.indexOf(c); if (i >= 0) this.kids.splice(i, 1); c.parent = null; }
+        };
+        const parts: unknown[] = [];
+        (parts as unknown as { push(...a: unknown[]): number }).push = function (this: unknown[], ...a: unknown[]): number {
+            if (failAt === 'parts#1') throw new Error('fake parts failure');
+            return Array.prototype.push.apply(this, a);
+        };
+        return { P: { canvas: { width: 1600 }, cells: {}, fxDisc: disc, fxQuad: quad, layers: { cells: layer, text: {}, bands: {} }, parts, cellData: new Float32Array(0) }, layer, parts, quad, disc };
+    };
+    const faults = ['Buffer#1', 'Geometry#1', 'GlProgram#1', 'Shader#1', 'Mesh#1', 'Container#1', 'GlProgram#2', 'addChild#1', 'parts#1', 'addChild#2'];
+    const bad: string[] = [];
+    for (const fault of faults) {
+        all.length = 0; for (const k of Object.keys(seen)) delete seen[k];
+        const T = newP();
+        R['_lmPixi'] = T.P;
+        failAt = fault;
+        const ready = call('_lmPixiShadowReady', true);
+        const own = all.filter((o) => o !== T.quad && o !== T.disc);
+        const made = own.length;
+        const clean = ready === false && T.P['shPass'] === null && T.layer.kids.length === 0 && T.parts.length === 0 &&
+            own.every((o) => o.destroys === 1) && T.quad.destroys === 0 && T.disc.destroys === 0;
+        failAt = '';
+        const noRetry = call('_lmPixiShadowReady', true) === false && all.length === made + 2;
+        if (!clean || !noRetry) bad.push(fault + ':' + JSON.stringify({ ready, sh: T.P['shPass'], kids: T.layer.kids.length, parts: T.parts.length, d: own.map((o) => o.kind + o.destroys).join(','), noRetry }));
+    }
+    /* a built pass with the glow only (no picture quad ever made), then the PixiJS teardown */
+    all.length = 0; for (const k of Object.keys(seen)) delete seen[k];
+    const T = newP();
+    R['_lmPixi'] = T.P;
+    const built = call('_lmPixiShadowReady', true) === true && !!T.P['shPass'] && T.layer.kids.length === 2 && T.parts.length === 1;
+    const progs = all.filter((o) => o.kind === 'GlProgram');
+    call('_lmPixiFreeOwnedDraws', T.P);
+    const teardown = built && progs.length === 2 && progs.every((p) => p.destroys === 1) && T.quad.destroys <= 1;
+    check('#233 DLM-R08/R09 shadow pass build is one attempt with its stage publication: a throw at each of ' + faults.length + ' steps (constructors, both programs, joining the stage) leaves no node, part or pass and destroys each object it made once (shared quad and disc untouched, no new attempt); a glow-only pass\'s picture program is destroyed once at teardown',
+        bad.length === 0 && teardown, JSON.stringify({ bad, built, teardown, progs: progs.map((p) => p.destroys) }));
+}
+
 /* #256 RP-01: the opponent bands and the label pass walk the bodies the pack accepted (_lmGpuListFor)
  * instead of the whole world: the same cells in the same order, the same band floats; a list of another
  * array, another frame or an aborted attempt is not used (the full walk); no band can exist this frame
@@ -8260,7 +8348,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     type P = { x: number; y: number; rl: number };
     type C = {
         id: number; x: number; y: number; size: number; points: P[]; color: string; isFood: boolean; isVirus: boolean; invisible: boolean; removed: boolean; _lmMbPosDup: boolean;
-        isEjected: boolean; targetNick: string; nick: string; skin: null; redrawed: number; _webglRendered: boolean; _webglZ?: number; _lmGlowFg: number; _lmOffAt: number; _cellsIdx: number;
+        isEjected: boolean; targetNick: string; nick: string; skin: null; redrawed: number; oppColor: string | null; _webglRendered: boolean; _webglZ?: number; _lmGlowFg: number; _lmOffAt: number; _cellsIdx: number;
         _lmNickW?: number; _lmNickT?: string; _lmNickR: number; _lmNickS: number; _lmNickQ: number; isInView(): boolean; lmChatLine(): string | null
     };
     const world = (seed: number): C[] => {
@@ -8275,6 +8363,7 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
                 id: i + 1, x, y, size, points: pts, color: '#' + (0x100000 + Math.floor(rnd() * 0xefffff)).toString(16), isFood: k < 0.15, isVirus: k > 0.95,
                 invisible: k > 0.15 && k < 0.17, removed: k > 0.17 && k < 0.19, _lmMbPosDup: k > 0.19 && k < 0.21, isEjected: k > 0.21 && k < 0.24,
                 targetNick: k > 0.5 ? 'n' + i : '', nick: '', skin: null, redrawed: 0, _webglRendered: k > 0.4 && k < 0.6, _lmGlowFg: k > 0.24 && k < 0.26 ? 3 : 0, _lmOffAt: 0, _cellsIdx: i,
+                oppColor: k > 0.6 ? '#ff0000' : null,
                 _lmNickR: size, _lmNickS: 1, _lmNickQ: 1,
                 isInView(): boolean { return this.x + this.size > -3000 && this.x - this.size < 3000 && this.y + this.size > -3000 && this.y - this.size < 3000; },
                 lmChatLine(): string | null { return k > 0.98 ? 'hi' : null; }
@@ -8323,7 +8412,41 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     const jn = call('_lmJellyPack', counted);
     const packAsks = asks;
     const got = cells.filter((c) => c._webglRendered).map((c) => c.id + '@' + (c._webglZ as number).toFixed(9));
-    const jellyOk = jn === 1 && want.length > 20 && got.join() === want.join() && reads === cells.length;
+    const packReads = reads;
+    const jellyOk = jn === 1 && want.length > 20 && got.join() === want.join() && packReads === cells.length;
+    /* PERF256-V02: the real pack's list feeds the bands and the label pass as the full walk does (same
+     * label ids in order, same band floats), and a PixiJS teardown (_lmPixiDrop) keeps no cell of it */
+    const PB = {
+        bandData: new Float32Array(8), bandBuf: { data: null as unknown, update(): void { } }, bandGeom: { instanceCount: 0 },
+        bandU: { uniforms: { u_viewCenter: new Float32Array(2), u_viewScale: new Float32Array(2) }, update(): void { } }, bands: { visible: false }
+    };
+    const labelIds: number[] = [];
+    Object.assign(R, { _lmPixi: PB, _lmGlColorInt: (): number => 0xff0000, _lmGlMarks: (): void => { }, _lmGlMerge: (): void => { },
+        drawPixiCellText: (c: C): void => { labelIds.push(c.id); } });
+    Object.assign(LMs, { play: true, gameMode: ':ffa' });
+    Object.assign(ms, { oppColors: true, oppRings: false });
+    const consumers = (): string => {
+        labelIds.length = 0;
+        call('_lmPixiBands', counted, true);
+        call('_lmTextPassCells', counted);
+        return labelIds.join() + '#' + Array.from(PB.bandData.subarray(0, PB.bandGeom.instanceCount * 8)).join();
+    };
+    reads = 0;
+    const viaList = consumers(), listReads = reads;
+    const src0 = R['_lmGpuLSrc'];
+    R['_lmGpuLSrc'] = null;
+    reads = 0;
+    const viaWalk = consumers(), walkReads = reads;
+    R['_lmGpuLSrc'] = src0;
+    const consumersOk = viaList === viaWalk && labelIds.length > 20 && PB.bandGeom.instanceCount > 5 && listReads === 0 && walkReads === 2 * cells.length;
+    Object.assign(ms, { oppColors: false });
+    LMs['play'] = false;
+    R['_lmPixi'] = { state: 'on' };
+    let dropThrew = '';
+    try { call('_lmPixiDrop'); } catch (e: unknown) { dropThrew = e instanceof Error ? e.message : String(e); }
+    const gl = R['_lmGpuL'] as unknown[] | undefined, jc = R['_lmJCandC'] as unknown[] | undefined;
+    const teardownOk = !dropThrew && call('_lmGpuListFor', counted) === null && (!gl || gl.length === 0) && (!jc || jc.length === 0);
+    Object.assign(R, { _lmPixi: {}, ctx: {} });
     /* the Canvas2D cell pass: the cells left out of the batch and not off screen, in order; the ones the
      * packer found off screen are not asked again */
     const wantDrawn = cells.filter((c) => !c.removed && (c._webglRendered || !offOrig.call(R, c, st))).map((c) => c.id);
@@ -8338,9 +8461,9 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     asks = 0; drawn.length = 0;
     call('_lmFrameCells', true, false, R['ctx']);
     const regenOk = asks === notGpu;
-    check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + reads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set',
-        jellyOk && passOk && regenOk && compactOk,
-        JSON.stringify({ jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));
+    check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + packReads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set; the real pack list gives the bands and labels of the full walk (0 instead of ' + walkReads + ' world reads) and a PixiJS teardown keeps none of its cells (PERF256-V02)',
+        jellyOk && passOk && regenOk && compactOk && consumersOk && teardownOk,
+        JSON.stringify({ consumersOk, listReads, walkReads, labels: labelIds.length, bands: PB.bandGeom.instanceCount, teardownOk, dropThrew, jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));
 }
 
 /* #256 nick rasters during a zoom glide: the real _lmNickTexture over 121 even zoom steps 0.5 -> 2.0
@@ -8364,19 +8487,21 @@ function nickHoldChecks(check: (name: string, ok: boolean, info?: string) => voi
     Object.assign(R, {
         glTextCache: cache,
         getOrCreateTextTexture(this: Record<string, unknown>, text: string, font: string, fill: string, stroke: string | null, sw: number, memo: M): E {
-            const key = (this['_lmTextKey'] as (...a: unknown[]) => string).call(this, text, font, fill, stroke, sw, 0);
-            memo.text = text; memo.font = font; memo.fill = fill; memo.stroke = stroke; memo.sw = sw; memo.rev = 0; memo.key = key;
+            const rev = (sb['_lmFontRev'] as number) || 0;
+            const key = (this['_lmTextKey'] as (...a: unknown[]) => string).call(this, text, font, fill, stroke, sw, rev);
+            memo.text = text; memo.font = font; memo.fill = fill; memo.stroke = stroke; memo.sw = sw; memo.rev = rev; memo.key = key;
             let e = cache.get(key);
             if (!e) { made++; e = { tex: {}, slot: null, w: 10, h: 10 }; cache.set(key, e); }
             return e;
         },
         _lmTextCached(key: string): E | undefined { return cache.get(key); }
     });
-    const nick = (memo: M, scale: number, text: string, fill: string): number => {
+    /* swK: the caller's stroke factor (strokeScale, 0 with the names stroke off), as drawPixiCellText passes it */
+    const nick = (memo: M, scale: number, text: string, fill: string, swK = 1): number => {
         const raw = Math.max(200 * 0.3, 26) * scale;
         const px = Math.max(6, Math.round(Math.pow(1.125, Math.round(Math.log(raw) / Math.log(1.125)))));
         const font = (R['_lmNickFont'] as (w: string, p: number, f: string) => string).call(R, 'bold', px, 'Ubuntu');
-        (R['_lmNickTexture'] as (...a: unknown[]) => unknown).call(R, text, font, fill, '#000', ~~(px * 0.1), memo, px, 'bold', 'Ubuntu');
+        (R['_lmNickTexture'] as (...a: unknown[]) => unknown).call(R, text, font, fill, '#000', swK ? ~~(px * 0.1 * swK) : 0, memo, px, 'bold', 'Ubuntu', swK);
         return px;
     };
     const sweep = (moving: boolean): { made: number; sizes: Set<number>; held: number; maxOff: number; lastOk: boolean } => {
@@ -8410,6 +8535,30 @@ function nickHoldChecks(check: (name: string, ok: boolean, info?: string) => voi
     R['_lmZoomMoving'] = false;
     const px3 = nick(memo2, 1.27, 'Beta', '#f00');
     const settledExact = memo2.px === px3;
+    /* PERF256-R01: a newer font revision or another stroke (off, or rescaled) is never held, gliding or
+     * over budget; the stroke the policy gives the held size is (size-dependent rounding stays reusable) */
+    const held = (setup: (m: M) => void, change: () => void, over: boolean): { kept: boolean; m: M } => {
+        cache.clear(); sb['_lmFontRev'] = 0;
+        const m: M = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 };
+        R['_lmZoomMoving'] = false; R['_lmNickSpent'] = 0;
+        setup(m);
+        const k0 = m.key;
+        R['_lmZoomMoving'] = !over; R['_lmNickSpent'] = over ? 5 : 0;
+        change();
+        return { kept: m.key === k0, m };
+    };
+    let m4: M | null = null;
+    const revMove = held((m) => { m4 = m; nick(m, 1, 'Gamma', '#fff'); }, () => { sb['_lmFontRev'] = 2; nick(m4!, 1.13, 'Gamma', '#fff'); }, false);
+    const revOver = held((m) => { m4 = m; nick(m, 1, 'Gamma', '#fff'); }, () => { sb['_lmFontRev'] = 2; nick(m4!, 1.13, 'Gamma', '#fff'); }, true);
+    const strokeOff = held((m) => { m4 = m; nick(m, 1, 'Gamma', '#fff', 1); }, () => { nick(m4!, 1.13, 'Gamma', '#fff', 0); }, false);
+    const strokeScaled = held((m) => { m4 = m; nick(m, 1, 'Gamma', '#fff', 1); }, () => { nick(m4!, 1.13, 'Gamma', '#fff', 2); }, true);
+    const strokeSame = held((m) => { m4 = m; nick(m, 1, 'Gamma', '#fff', 1); }, () => { nick(m4!, 1.13, 'Gamma', '#fff', 1); }, false);
+    sb['_lmFontRev'] = 0;
+    const r01 = (x: { kept: boolean; m: M }, wantRev: number, wantSw: number | null): boolean => x.m.rev === wantRev && (wantSw === null || x.m.sw === wantSw);
+    const revOk = r01(revMove, 2, null) && r01(revOver, 2, null);
+    const strokeOk = strokeOff.m.sw === 0 && strokeScaled.m.sw !== ~~(strokeScaled.m.px * 0.1) && strokeSame.kept;
+    check('#256 PERF256-R01 nick raster hold: a font that loaded since (revision 0 -> 2) is made at once while gliding and over budget; a stroke turned off or rescaled is made at once; the same stroke policy at a neighbouring size is kept',
+        revOk && strokeOk, JSON.stringify({ revMove: revMove.m.rev, revOver: revOver.m.rev, strokeOff: strokeOff.m.sw, strokeScaled: [strokeScaled.m.sw, strokeScaled.m.px], strokeSame: strokeSame.kept }));
     check('#256 nick rasters while the zoom glides: 121 steps 0.5 -> 2.0 make ' + glide.made + ' rasters instead of ' + still.made + ' (' + glide.held + ' frames kept a neighbouring size, at most ' + glide.maxOff.toFixed(3) + 'x off); settled the exact size at once; a renamed or recoloured nick is made at once',
         glide.made < still.made && glide.held > 0 && glide.maxOff < 1.2 && still.held === 0 && still.maxOff === 1 && lastExact && renamed && recoloured && settledExact,
         JSON.stringify({ still: still.made, glide: glide.made, held: glide.held, maxOff: glide.maxOff, renamed, recoloured, settledExact }));
@@ -8433,6 +8582,7 @@ async function selfTest(): Promise<number> {
     try { slotAffinityChecks(check); } catch (e: unknown) { check('#225 raster slot checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectChecks(check); } catch (e: unknown) { check('#233 GPU effect checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuEffectBuildChecks(check); } catch (e: unknown) { check('DLM-R07 GPU effect build checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { shadowTxChecks(check); } catch (e: unknown) { check('#233 DLM-R08/R09 shadow pass checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuListChecks(check); } catch (e: unknown) { check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuPassChecks(check); } catch (e: unknown) { check('#256 RP-02/05/06 render pass checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { nickHoldChecks(check); } catch (e: unknown) { check('#256 nick raster hold checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }

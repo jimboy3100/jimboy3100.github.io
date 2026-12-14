@@ -1797,7 +1797,7 @@
                 /* (under the per-frame nick budget, a neighbouring size's raster for a frame or
                  * two: nickRasterPx is the raster size of the entry drawn, _lmNickTexture) */
                 var nickMemo = cell._lmNickKey || (cell._lmNickKey = { text: null, font: null, fill: null, stroke: null, sw: 0, key: '', rev: 0, px: 0 });
-                var nickEntry = this._lmNickTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW, nickMemo, nickFontSize, fontWeight, fontFamily);
+                var nickEntry = this._lmNickTexture(cell.targetNick, nickFont, nickColor, nickStrokeColor, nickStrokeW, nickMemo, nickFontSize, fontWeight, fontFamily, defaultmapsettings.namesStroke ? strokeScale : 0);
                 var nickRasterPx = nickMemo.px || nickFontSize;
                 if (nickEntry) {
                     nickWorldH = nickWorldFontSize * 1.4;

@@ -493,6 +493,16 @@
                 this.clearJellyIndex();
             if (typeof drawRender !== 'undefined' && drawRender && drawRender._jellyCellsScratch)
                 drawRender._jellyCellsScratch.length = 0;
+            /* so do the packers' accepted-body list and the jelly count's candidates (#256 PERF256-V02,
+             * #253 ROOT-REVIEW-01; the next pack makes them again) */
+            if (typeof drawRender !== 'undefined' && drawRender) {
+                if (typeof drawRender._lmGpuListDrop === 'function')
+                    drawRender._lmGpuListDrop();
+                if (drawRender._lmJCandC)
+                    drawRender._lmJCandC.length = 0;
+                if (drawRender._lmJCandI)
+                    drawRender._lmJCandI.length = 0;
+            }
             /* Liquid physics (#126): its slots hold this world's cells; the next frame starts calm.
              * Beside kept multibox and spectator cells only the main connection's go (A28 §7): the
              * units' material goes on */

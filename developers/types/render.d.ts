@@ -1695,7 +1695,7 @@ interface DrawRender {
     /* memo: an object the caller keeps (per cell) with the last key */
     getOrCreateTextTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo?: LmTextMemo | null): LmTextEntry | null;
     _lmTextKey(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, rev: number): string;
-    _lmNickTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo: LmTextMemo, px: number, weight: number | string, family: string): LmTextEntry | null;
+    _lmNickTexture(text: string, font: string, fillStyle: string, strokeStyle: string | null, strokeWidth: number, memo: LmTextMemo, px: number, weight: number | string, family: string, swK?: number): LmTextEntry | null;
     _lmNickFont(weight: number | string, px: number, family: string): string;
     /* on a miss the entry is made from src (an image or canvas: a mark) or from the text */
     _lmTextCached(cacheKey: string, src: LmMarkSource | null, text?: string, font?: string, fillStyle?: string, strokeStyle?: string | null, strokeWidth?: number, premul?: boolean): LmTextEntry | null;

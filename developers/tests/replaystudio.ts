@@ -568,7 +568,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         toastr?: Record<string, unknown>;
         __env?: Record<string, unknown>;
         /* its map deformation reset; the frame's jelly list the world reset empties (STATE-3 check) */
-        drawRender?: { resetLegendWorldMapDeformation?(): void; _jellyCellsScratch?: unknown[]; _lmReplayOverlayFrame?: (() => void) | null };
+        drawRender?: { resetLegendWorldMapDeformation?(): void; _jellyCellsScratch?: unknown[]; _lmReplayOverlayFrame?: (() => void) | null; _lmGpuListDrop?(): void; _lmJCandC?: unknown[]; _lmJCandI?: number[] };
         indexedDB?: { open(): Record<string, unknown> };
         LMDyingLight?: { _lm: number; replayLook(o: unknown, off?: boolean): boolean };
         lmDyingLightScript?: () => { then(ok: (a: unknown) => void, bad?: (e: Error) => void): void };
@@ -1037,16 +1037,19 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             let jelly = 0, obs = 0;
             l.quadtree = [c]; l.clearJellyIndex = function () { jelly++; this.quadtree = null; };
             const scratch = [c];
-            e.g.drawRender = { _jellyCellsScratch: scratch };
+            /* (#256 PERF256-V02, #253 ROOT-REVIEW-01) the packers' accepted-body list and jelly candidates go too */
+            let gpuDrop = 0;
+            const cand: unknown[] = [c], candI = [0];
+            e.g.drawRender = { _jellyCellsScratch: scratch, _lmGpuListDrop(): void { gpuDrop++; }, _lmJCandC: cand, _lmJCandI: candI };
             e.g.lmObsResetAll = () => { obs++; };
             const reset = e.g.lmReplayResetWorld;
             if (reset) reset();
             const empty = Object.keys(l.indexedCells).length === 0 && !l.cells.length && !l.food.length && !l.viruses.length && !l.playerCells.length &&
                 !l.playerCellIDs.length && idSet.size === 0 && !l.removedCells.length && Object.keys(l.cellcolors).length === 0 &&
                 (l.playerCellsMulti || [c]).length === 0 && l._lmCellIdentity === ident && ident.size === 0 && l._lmGhostRows === null &&
-                l.quadtree === null && jelly === 1 && !scratch.length && obs === 1;
+                l.quadtree === null && jelly === 1 && !scratch.length && obs === 1 && gpuDrop === 1 && !cand.length && !candI.length;
             const last = l._lmWorldResetLast;
-            check('STATE-3: lmReplayResetWorld empties every world collection, the colours, identities, jelly index and ghost rows, and raises _lmProtoEpoch (4 -> ' + l._lmProtoEpoch + ')',
+            check('STATE-3: lmReplayResetWorld empties every world collection, the colours, identities, jelly index, the packers\' accepted-body list and jelly candidates and ghost rows, and raises _lmProtoEpoch (4 -> ' + l._lmProtoEpoch + ')',
                 !!reset && empty && l._lmProtoEpoch === 5 && !!last && last.scope === 'replay');
             delete e.g.drawRender;
             delete e.g.lmObsResetAll;

@@ -580,8 +580,10 @@
          * height, by its own raster size, memo.px; counted in _lmNickDeferred, as _lmMassDeferred);
          * the memo keeps the old key, so a later frame makes the new one. Only a raster of the same
          * weight and family at another size: a nick without one (new, renamed, recoloured, another
-         * font chosen) is always made at once (never missing). */
-        _lmNickTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo, px, weight, family) {
+         * font chosen, a newer font revision, another stroke) is always made at once (never missing).
+         * swK: the stroke factor strokeWidth came from (strokeWidth = ~~(px * 0.1 * swK), 0: no
+         * stroke); without it only a raster of the same stroke width is kept. */
+        _lmNickTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo, px, weight, family, swK) {
             var rev = window._lmFontRev || 0;
             if (memo.text === text && memo.font === font && memo.fill === fillStyle && memo.stroke === strokeStyle && memo.sw === strokeWidth && memo.rev === rev) {
                 return this.getOrCreateTextTexture(text, font, fillStyle, strokeStyle, strokeWidth, memo);
@@ -597,7 +599,13 @@
              * it settles at is made as soon as the glide ends (within the same 2 ms budget) */
             var over = (this._lmNickSpent || 0) >= 2;
             var hold = over || (!!this._lmZoomMoving && mpx > 0 && px < mpx * 1.2 && mpx < px * 1.2);
+            /* #256 PERF256-R01: only a raster of the current font revision and of the stroke the
+             * current policy gives its own size (swK: the caller's stroke factor, 0 with the stroke
+             * off; the width drawTxt takes, ~~(size * 0.1 * swK)) is kept, over budget too: a font
+             * that loaded since or a stroke turned off or rescaled is made at once */
+            var swHeld = swK === undefined ? strokeWidth : swK ? ~~(mpx * 0.1 * swK) : 0;
             if (miss && cache && memo.key && mpx > 0 && memo.text === text && memo.fill === fillStyle && memo.stroke === strokeStyle &&
+                memo.rev === rev && memo.sw === swHeld &&
                 hold && memo.font === this._lmNickFont(weight, mpx, family)) {
                 var prev = cache.get(memo.key);
                 if (prev && (prev.tex || (prev.slot && !prev.slot.freed))) {

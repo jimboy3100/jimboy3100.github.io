@@ -624,6 +624,10 @@
             /* LIFE-PIXI-SOAK: P's GlPrograms (its shaders' ones, kept by Shader.destroy(false), and its program tables), each destroyed once */
             var progs = new Set<unknown>([P['foodProg'], food3, P['landProg'], P.textProg, P.textOwnProg, gm && gm.hProg, gm && gm.fProg].concat(P.fxProg ? Object.values(P.fxProg) : [], Array.isArray(P['ringProg']) ? P['ringProg'] : []));
             shaders.forEach(function (s) { if ('glProgram' in s) progs.add(s.glProgram); });
+            /* DLM-R09: the cell shadow pass's virus picture program, which no shader holds until its first
+             * picture quad (a glow-only or virus-free pass never makes one) */
+            var shPass = (P as unknown as LmPixiCellState).shPass;
+            if (shPass) progs.add(shPass.vProg);
             nodes.forEach(function (n) { kill(n, false); });
             shaders.forEach(function (s) { kill(s, false); });
             geoms.forEach(function (g) { kill(g, false); });
@@ -751,6 +755,11 @@
             if (this.glCanvas === P.canvas) this.glCanvas = null;
             this.pixiCanvas = null;
             this._lmPixi = null;
+            /* no cell reference of the packers is kept past the PixiJS state that drew them (#256
+             * PERF256-V02: the accepted-body list and the jelly count's candidates) */
+            if (typeof this._lmGpuListDrop === 'function') this._lmGpuListDrop();
+            if (this._lmJCandC) this._lmJCandC.length = 0;
+            if (this._lmJCandI) this._lmJCandI.length = 0;
             /* the Canvas2D frames read _lmPxOrd raw (overlap tests of marks): no PixiJS ordered frame now */
             this._lmPxOrd = false;
             this._lmPxSlots = false;

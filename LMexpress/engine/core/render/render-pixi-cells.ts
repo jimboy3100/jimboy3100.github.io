@@ -4262,7 +4262,14 @@
             }
             /* DLM-R07: built whole before anything joins the stage; a throw part way destroys what was
              * made and leaves no pass (null: the gate keeps its earlier ordered / Canvas2D rules) */
+            /* DLM-R09: every resource this attempt makes, the programs and shaders too (each destroyed once,
+             * the latest first; the shared fxQuad / fxDisc are not its own) */
             var made: { destroy(): void }[] = [], S: LmPixiShadowPass;
+            var own = function <T extends { destroy(): void }>(o: T): T { if (made.indexOf(o) < 0) made.push(o); return o; };
+            var undo = function () {
+                for (var k = made.length - 1; k >= 0; k--) { try { made[k]!.destroy(); } catch (e2) { } }
+                made.length = 0;
+            };
             try {
                 var data = new Float32Array(14 * 256);
                 var buf = new X.Buffer({ data: data, usage: X.BufferUsage.VERTEX | X.BufferUsage.COPY_DST });
@@ -4276,8 +4283,8 @@
                 made.push(geom);
                 geom.instanceCount = 0;
                 /* its own program (PixiJS keeps one uniform sync function per program source) */
-                var prog = new X.GlProgram({ vertex: vs + '\n/* lm-cell-shadow */\n', fragment: G.fs, name: 'lm-cell-shadow' });
-                var m = new X.Mesh({ geometry: geom, shader: new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } }) });
+                var prog = own(new X.GlProgram({ vertex: vs + '\n/* lm-cell-shadow */\n', fragment: G.fs, name: 'lm-cell-shadow' }));
+                var m = new X.Mesh({ geometry: geom, shader: own(new X.Shader({ glProgram: prog, resources: { lmDisc: P.fxDisc } })) });
                 made.push(m);
                 /* straight colour (the Canvas2D blend), depth tested (LESS) without writes */
                 m.blendMode = 'normal-npm';
@@ -4291,21 +4298,35 @@
                 made.push(vir);
                 vir.label = 'lm-cell-shadow-virus';
                 var V = this._lmGlslVirusQuad();
+                var vProg = own(new X.GlProgram({ vertex: V.vs, fragment: V.fs, name: 'lm-cell-shadow-pic' }));
                 S = {
                     O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false },
                     data: data, buf: buf, geom: geom, mesh: m, n: 0, vir: vir, quads: [], qn: 0,
-                    vProg: new X.GlProgram({ vertex: V.vs, fragment: V.fs, name: 'lm-cell-shadow-pic' }),
+                    vProg: vProg,
                     ring: new Float32Array(9), vl: []
                 };
             } catch (e) {
-                for (var k = made.length - 1; k >= 0; k--) { try { made[k]!.destroy(); } catch (e2) { } }
+                undo();
                 P.shPass = null;
                 return null;
             }
-            /* after every body: the circle meshes and the jelly meshes (_lmPixiJellyBuild) */
-            P.layers.cells.addChild(m);
-            P.parts.push(m);
-            P.layers.cells.addChild(vir);
+            /* after every body: the circle meshes and the jelly meshes (_lmPixiJellyBuild). DLM-R08: joining
+             * the stage is part of the same attempt: a throw takes back what this attempt added (its two
+             * nodes, its part) and destroys what it made, and the pass is null (the gate's earlier rules
+             * this very frame, no new attempt) */
+            var layer = P.layers.cells, pushed = false;
+            try {
+                layer.addChild(m);
+                P.parts.push(m);
+                pushed = true;
+                layer.addChild(vir);
+            } catch (e3) {
+                if (pushed) { var pi = P.parts.lastIndexOf(m); if (pi >= 0) P.parts.splice(pi, 1); }
+                for (var n of [vir, m]) { try { if (n.parent === layer) layer.removeChild(n); } catch (e4) { } }
+                undo();
+                P.shPass = null;
+                return null;
+            }
             P.shPass = S;
             return S;
         },
