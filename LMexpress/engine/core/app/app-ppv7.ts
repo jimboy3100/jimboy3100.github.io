@@ -3312,6 +3312,20 @@
             return o;
         },
 
+        /* owner 2026-12-14: the Rotate Map icon (#RotateLeft) is shown in an arena only until a Legend Mod
+         * teammate's orientation applies there (ori.joined: we turned into a teammate's frame, a peer or a merge,
+         * or a teammate joined ours); a new connection (_lmOriGen), Practice and replays show it again, and so
+         * does no teammate at all. A class (ogario.v3.css), written on a change only, once a team tick */
+        _lmRotateIconSync() {
+            var lm = window.legendmod, o = lm && lm._lmOri;
+            var sess = typeof lmSessionType === 'function' ? lmSessionType() : '';
+            var aligned = !!o && o.gen === (Number(lm._lmOriGen) || 0) && !!o.joined && sess !== 'practice' && sess !== 'replay';
+            /* a page without the HUD (or a partial document of a node test): nothing to write */
+            var el = typeof document !== 'undefined' && typeof document.getElementById === 'function' ? document.getElementById('RotateLeft') : null;
+            if (el && el.classList.contains('lm-rotate-team-frame') !== aligned) el.classList.toggle('lm-rotate-team-frame', aligned);
+            return aligned;
+        },
+
         /* #235 ORI-N01: a pending client asks its teammates for the team frame: 43 255 (no quadrant of its own yet),
          * the 2 bytes a pending client sent before, routed as every 43 to the Agile relay only (never Delta's
          * socket). A teammate in a frame answers with its quadrant (sendPlayerPosition, _lmQNeeds), to a dead or
@@ -3715,6 +3729,8 @@
              * This now also operates in :ffa and :experimental.
              */
             this.updatevnr();
+            /* the Rotate Map icon after this tick's orientation (an application assembled without it: nothing) */
+            if (typeof this._lmRotateIconSync === 'function') this._lmRotateIconSync();
             if (window.legendmod.delstate >= 0) { //Sonia3
                 window.legendmod.delstate += 1; //Sonia3
                 //if (window.legendmod.delstate > 3) window.legendmod.delstate = -1; //Sonia3

@@ -487,6 +487,12 @@ world transform under it (`spect.js` `getX` / `convertX` read `vnr`). Nothing el
   sends its positions (opcode 30) in its raw frame for the few ticks before it aligns, as a Delta player does.
   A manual rotation (`rotateminimapsectors`) is refused while a teammate shares a quadrant (a toast); for a team
   without one (Delta players) it still turns ours, locks it until the next connection and newcomers align to it.
+  A second press while that toast shows replaces it. The Rotate Map icon (`#RotateLeft`) is not shown once a
+  Legend Mod teammate's frame applies in the arena (`_lmOri.joined`: we joined a teammate's frame or one joined
+  ours; class `lm-rotate-team-frame`, `application._lmRotateIconSync` once a team tick); a new connection,
+  Practice and replays show it again (owner 2026-12-14). Everything sent to teammates (positions, waves, pings,
+  opcode 43 through `_lmShownBgpi`, AgarTool and OVH places) is in the frame we draw, manual rotation included:
+  that is what keeps a hand-aligned Delta teammate and a newcomer that aligned to us in the same frame as us.
 - Not known: a teammate without opcode 43 (Delta, an older build) gives nothing to follow; its points are
   drawn in our frame as they come (Rotate Map by hand aligns them). Commands are still sent: the point is
   in world units of our frame, which every Legend Mod teammate aligns to within a team tick (1 s); a ping

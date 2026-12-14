@@ -748,6 +748,9 @@ interface LmApplication {
     settechvnr(b: number): boolean;
     /* #213 the team orientation state of this game connection (legendmod._lmOri) */
     _lmOriState(): LmOriState;
+    /* owner 2026-12-14: the Rotate Map icon's class (lm-rotate-team-frame) after a team tick: set while a Legend Mod
+     * teammate's orientation applies in this connection; true: set now */
+    _lmRotateIconSync(): boolean;
     /* #213 the one alignment commit: q a teammate's quadrant, why its reason; false: not usable */
     _lmOriCommit(q: number, why: LmOriState['why']): boolean;
     /* #213 ORI-R06: a teammate heard alive in the last 3 s (#235: or one that asked for ours in the last 3 s, alive or not) with

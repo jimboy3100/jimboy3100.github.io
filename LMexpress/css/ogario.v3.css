@@ -1309,6 +1309,9 @@ input.hide-url::selection,input.stream-mode::selection{
 #target-panel-hud a[data-lm-fullmap-status="active"]{
     color:#01d9cc
 }
+#target-panel-hud a.lm-rotate-team-frame{
+    display:none
+}
 /* #228 Team Target: the actions of the one entry (#lm-target-btn), a compact panel under the target box in the
  * theme of the minimap's open row (ui-kit.js variables); app-targeting.js keeps it out of the toolbar's band */
 /* owner 2026-12-14 (second request): in the look of the other HUDs (Team list, leaderboard): no panel of its own and

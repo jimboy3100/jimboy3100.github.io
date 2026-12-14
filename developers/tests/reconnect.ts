@@ -4180,6 +4180,38 @@ pending.push((async () => {
         JSON.stringify({ shown: shown.length, cleared: cleared.map((c) => c === undefined ? 'ALL' : (c as { id: number }).id), onScreen }));
 })();
 
+/* owner 2026-12-14: the Rotate Map icon is shown in an arena only until a Legend Mod teammate's orientation applies
+ * there (_lmOri.joined of this connection); no team, a new arena (_lmOriGen) or Practice show it again. The class is
+ * written on a change only (once a team tick, not every frame) */
+(() => {
+    const src = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js').members('_lmRotateIconSync');
+    const cls = new Set<string>();
+    let writes = 0, sess = '';
+    const el = { classList: { contains: (c: string) => cls.has(c), toggle(c: string, on: boolean) { writes++; if (on) cls.add(c); else cls.delete(c); } } };
+    const lm: Record<string, unknown> = { _lmOriGen: 1 };
+    const ctx: Record<string, unknown> = { Number, lmSessionType: () => sess, document: { getElementById: (id: string) => id === 'RotateLeft' ? el : null }, legendmod: lm };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    const host = vm.runInContext('({' + src + '})', ctx) as { _lmRotateIconSync(): boolean };
+    const seen: string[] = [];
+    const step = (name: string) => { host._lmRotateIconSync(); seen.push(name + ':' + (cls.has('lm-rotate-team-frame') ? 'hidden' : 'shown')); };
+    step('start');
+    lm['_lmOri'] = { gen: 1, why: 'founder', joined: false };
+    step('noTeam');
+    lm['_lmOri'] = { gen: 1, why: 'peer', joined: true };
+    step('aligned');
+    step('alignedAgain');
+    sess = 'practice';
+    step('practice');
+    sess = '';
+    step('backInArena');
+    lm['_lmOriGen'] = 2;
+    step('newArena');
+    check('Rotate Map icon: shown with no team, not shown once a teammate frame applies in this arena, shown again in a new arena or Practice; class written on a change only',
+        seen.join() === 'start:shown,noTeam:shown,aligned:hidden,alignedAgain:hidden,practice:shown,backInArena:hidden,newArena:shown' && writes === 4,
+        JSON.stringify({ seen, writes }));
+})();
+
 /* #229 F13: the region player counts (refreshRegionInfo, every 180 s) asked /info with no time limit and no
  * order: a reply slower than the next request wrote its older counts over the newer ones. */
 (() => {
@@ -5505,7 +5537,7 @@ pending.push((async () => {
 (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
