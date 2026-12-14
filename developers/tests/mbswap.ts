@@ -4029,7 +4029,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void;
     }
     interface VsOwn { nick: string; skinURL: string; unit: null; slot: number; others: string[]; otherUrls: string[]; slots: Array<{ slot: number; nick: string }> }
-    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number): void; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
+    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; presented(url: string, nick: string, slot?: number): void; frame(ok: boolean): void;
+        eligible(nick: string): boolean; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
     const fakeVideo = (url: string, now: () => number): VsVideo => {
         let vol = 0;
         const v: VsVideo = {
@@ -4057,10 +4058,13 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             draws: [] as Array<[string, string, number, boolean?]>,
             maxFrames: () => maxFrames, framesAsked: () => framesAsked,
             reg: null as unknown as VsReg,
-            /* ms in 16 ms frames: the renderer draws, then the clock runs (tick, ramp frames); each() after a frame */
+            /* the renderer completes its frames (#244 R244-04: frame(true) after the draws); false: frames stall */
+            frames: true,
+            /* ms in 16 ms frames: the renderer draws, completes the frame, then the clock runs (tick, ramp frames); each() after a frame */
             run(ms: number, each?: () => void) {
                 for (let t = 0; t < ms; t += 16) {
                     for (const d of rig.draws) { rig.reg.draw(d[0], d[1], d[2]); if (d[3]) rig.reg.presented(d[0], d[1], d[2]); }
+                    if (rig.frames) rig.reg.frame(true);
                     advanceClock(clock, 16);
                     if (each) each();
                 }
@@ -4341,20 +4345,23 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const rfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
         const gpuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-pixi-skin-gpu.js'), 'utf8').replace(/\r\n/g, '\n');
         const cmJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/world/cell-model.js'), 'utf8').replace(/\r\n/g, '\n');
-        const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url) {', '_lmVidShownFlush(ok) {']
+        const frameSrc = ['_lmCellCullFrame() {', '_lmCellOnScreen(cell) {', '_lmVidShownMark(cell, url, layer) {', '_lmVidShownFlush(ok, done) {']
             .map((h) => testHelpers.needBlock(rfJs, h, 'render-frame.js')).join(',\n');
         const layerSrc = testHelpers.needBlock(gpuJs, '_lmPixiVideoLayer(url, cell, forJelly) {', 'render-pixi-skin-gpu.js');
         type Rnd = { _jellyFrameId: number; camX: number; camY: number; scale: number; pad: number; P: { videoLayers?: WeakMap<object, Record<string, unknown>> };
-            glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean): void;
+            glSkinArray: unknown; _lmPixiVideoLayer(url: string, cell: unknown, forJelly: boolean): number; _lmVidShownFlush(ok: boolean, done?: boolean): void;
+            _lmVidShownMark(cell: unknown, url: string, layer: number): number; _lmVidCand?: { cells: unknown[] };
             _lmCellOnScreen(c: unknown): boolean; _lmCellCullFrame(): { on: boolean; minX: number; maxX: number } };
-        const renderer = (r: ReturnType<typeof vsRig> | null): Rnd => {
+        /* log: the confirmations (checkVideosShown) the flush made; a cell's slot is its lmMultiboxRingPlayer (0: none of ours) */
+        const renderer = (r: ReturnType<typeof vsRig> | null, log?: Array<[string, string]>): Rnd => {
             const ctx = vm.createContext({
                 window: { legendmod: { gameMode: ':ffa' }, videoSkinPlayer: new Proxy({}, { get: (_t, k) => r ? r.videos.get(String(k)) : undefined }) },
                 defaultmapsettings: { videoSkins: true, jellyPhisycs: false, cellPhysicsMode: '', videoDestorted: false, noNames: true, autoHideNames: false },
                 defaultSettings: { namesScale: 1 }, application: { setAutoHideCellInfo: () => false },
                 checkVideos: (u: string, n: string, s: number) => { if (r) r.reg.draw(u, n, s); },
-                checkVideosShown: (u: string, n: string, s: number) => { if (r) r.reg.presented(u, n, s); },
-                lmMultiboxRingPlayer: () => 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
+                checkVideosShown: (u: string, n: string, s: number) => { if (log) log.push([u, n]); if (r) r.reg.presented(u, n, s); },
+                _lmVideoSkins: { frame: (ok: boolean) => { if (r) r.reg.frame(ok); }, eligible: (n: string) => (r ? r.reg.eligible(n) : false) },
+                lmMultiboxRingPlayer: (c: { slot?: number }) => c.slot || 0, lmClockMs: () => (r ? r.clock.now : 0), WeakMap, Number, Math, Float64Array
             });
             return vm.runInContext('({' + frameSrc + ',\n' + layerSrc + ',\n' +
                 '_lmDeformCullPad() { return this.pad; }, _lmPixiVideoCan() { return true; }, get _lmPixi() { return this.P; }, P: {}, pad: 0,' +
@@ -4458,6 +4465,115 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('video skins (#244 review R244-01..03): heard only after the renderer drew the picture on screen (seeking, queued upload, aborted batch, failed scene, off screen: silent; the kept PixiJS cell and the Canvas2D drawImage: heard), the audio viewport has no cull pad, tests a circle, and is false for an unknown camera or a bad radius / position, and a show older than FRESH starts nothing (top 5 or music switch after leaving) while a slow frame keeps the level',
             r01 && c2dOk && r02 && r03,
             JSON.stringify({ routes, c2dOk, geo, f1Before, f1Max, f2Max, f3Level, f3Min, f3Max }));
+        /* #244 follow-up review 2026-12-14 (comment 7696480843). R244-04: only a show in the last frame the renderer
+         * completed starts or raises another player's sound. T shown while not in the top 5 (or with the music switch
+         * off), then drawn off screen only, and the change comes 0, 96 or 240 ms after it left; the leave moved over a
+         * whole tick in 16 ms steps (32 phases), so the show's age at the next tick runs from under 16 ms to past FRESH:
+         * silent every time; staying on screen with the same change: the level. A shared URL: U (top 5) stays shown and
+         * keeps the level when T leaves and enters the top 5 (no rise above it); both gone: a monotonic fade to 0, no
+         * restart. Frames that stall (none completed) keep the level for SEEN, rise nothing, then fade; frames again
+         * with T shown: the level. R244-05: the built _lmVidShownMark / _lmVidShownFlush take one candidate per URL
+         * and nick and only a cell given a layer: 64 split cells of one player and the eligible T, 64 other players
+         * nobody can hear and T, 64 cells of our own players (slots 1..6) and T: T is confirmed every time; a
+         * refused layer (-1) is no candidate and the layer is returned as it was; 200 players: at most 64 */
+        const LEAVE_AFTER = [0, 96, 240];
+        let r04Max = 0, r04Runs = 0;
+        const stayed: Record<string, number> = {};
+        for (const change of ['top5', 'music']) {
+            for (const after of LEAVE_AFTER) {
+                for (let k = 0; k < 32; k++) {
+                    const t5: Array<{ nick: string; mass: number }> = change === 'top5' ? [] : [{ nick: 'T', mass: 30000 }];
+                    let music = change !== 'music';
+                    const r = vsRig({ top5: t5, syncPlay: true, music2: () => music });
+                    r.own = ownOf(1, 'u1', 'u2', false);
+                    r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+                    r.run(600 + 16 * k);
+                    const v = r.videos.get('dl') as VsVideo;
+                    let max = v.volume;
+                    r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+                    r.run(after, () => { max = Math.max(max, v.volume); });
+                    if (change === 'top5') t5.push({ nick: 'T', mass: 30000 }); else music = true;
+                    r.run(3000, () => { max = Math.max(max, v.volume); });
+                    r04Max = Math.max(r04Max, max);
+                    r04Runs++;
+                }
+            }
+            /* the control: on screen all the time, the same change: it starts */
+            const t5c: Array<{ nick: string; mass: number }> = change === 'top5' ? [] : [{ nick: 'T', mass: 30000 }];
+            let musicC = change !== 'music';
+            const c = vsRig({ top5: t5c, syncPlay: true, music2: () => musicC });
+            c.own = ownOf(1, 'u1', 'u2', false);
+            c.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+            c.run(600);
+            if (change === 'top5') t5c.push({ nick: 'T', mass: 30000 }); else musicC = true;
+            c.run(1500);
+            stayed[change] = (c.videos.get('dl') as VsVideo).volume;
+        }
+        const t5s: Array<{ nick: string; mass: number }> = [{ nick: 'U', mass: 30000 }];
+        const sh = vsRig({ top5: t5s, syncPlay: true });
+        sh.own = ownOf(1, 'u1', 'u2', false);
+        sh.draws = [['u1', 'A', 1, true], ['dl', 'U', 0, true], ['dl', 'T', 0, true]];
+        sh.run(1500);
+        const shv = sh.videos.get('dl') as VsVideo, shLevel = shv.volume;
+        sh.draws = [['u1', 'A', 1, true], ['dl', 'U', 0, true], ['dl', 'T', 0, false]];
+        t5s.push({ nick: 'T', mass: 30000 });
+        let shMin = 1, shMax = 0;
+        sh.run(1500, () => { shMin = Math.min(shMin, shv.volume); shMax = Math.max(shMax, shv.volume); });
+        sh.draws = [['u1', 'A', 1, true], ['dl', 'U', 0, false], ['dl', 'T', 0, false]];
+        const shOff: number[] = [];
+        sh.run(8000, () => { shOff.push(shv.volume); });
+        const sharedOk = Math.abs(shLevel - LEVEL) < EPS && Math.abs(shMin - LEVEL) < EPS && shMax <= LEVEL + EPS && mono(shOff, false) && shOff[shOff.length - 1] === 0;
+        const sl = vsRig({ top5: [{ nick: 'T', mass: 30000 }], syncPlay: true });
+        sl.own = ownOf(1, 'u1', 'u2', false);
+        sl.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        sl.run(1500);
+        const slv = sl.videos.get('dl') as VsVideo, slLevel = slv.volume;
+        sl.frames = false;
+        sl.draws = [['u1', 'A', 1, true]];
+        let slMin = 1, slMax = 0;
+        sl.run(600, () => { slMin = Math.min(slMin, slv.volume); slMax = Math.max(slMax, slv.volume); });
+        const slFade: number[] = [];
+        sl.run(3000, () => { slFade.push(slv.volume); });
+        sl.frames = true;
+        sl.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        sl.run(1500);
+        const stallOk = Math.abs(slLevel - LEVEL) < EPS && Math.abs(slMin - LEVEL) < EPS && slMax <= LEVEL + EPS && mono(slFade, false) &&
+            (slFade[slFade.length - 1] as number) < LEVEL - 0.1 && Math.abs(slv.volume - LEVEL) < EPS;
+        const r04 = r04Runs === 192 && r04Max === 0 && Math.abs((stayed['top5'] as number) - LEVEL) < EPS && Math.abs((stayed['music'] as number) - LEVEL) < EPS &&
+            sharedOk && stallOk;
+        /* R244-05 */
+        const log: Array<[string, string]> = [];
+        const er = vsRig({ top5: T5, syncPlay: true });
+        er.own = ownOf(1, 'u1', 'u2', false);
+        er.reg.draw('dl', 'T', 0);
+        /* a tick: the registry has decided once (its top 5 and music switch: eligible) */
+        advanceClock(er.clock, 520);
+        const ER = renderer(er, log);
+        const cellOf = (nick: string, slot = 0): Record<string, unknown> => ({ x: 0, y: 0, size: 100, targetNick: nick, removed: false, _webglRendered: true, slot });
+        const frameOf = (marks: Array<[Record<string, unknown>, string, number]>): { cand: number; log: string[]; ret: number[] } => {
+            ER._jellyFrameId++;
+            const ret = marks.map((m) => ER._lmVidShownMark(m[0], m[1], m[2]));
+            const cand = ER._lmVidCand ? ER._lmVidCand.cells.length : 0;
+            log.length = 0;
+            ER._lmVidShownFlush(true);
+            return { cand, log: log.map((x) => x[0] + '/' + x[1]), ret };
+        };
+        const T = (): [Record<string, unknown>, string, number] => [cellOf('T'), 'dl', 3];
+        const split = frameOf([...Array.from({ length: 64 }, (): [Record<string, unknown>, string, number] => [cellOf('S'), 'su', 2]), T()]);
+        const others = frameOf([...Array.from({ length: 64 }, (_x, i): [Record<string, unknown>, string, number] => [cellOf('N' + i), 'x' + i, 4]), T()]);
+        const ours = frameOf([...Array.from({ length: 64 }, (_x, i): [Record<string, unknown>, string, number] => [cellOf('A', 1 + (i % 6)), 'u1', 1]), T()]);
+        const refused = frameOf([[cellOf('T'), 'dl', -1]]);
+        const many = frameOf(Array.from({ length: 200 }, (_x, i): [Record<string, unknown>, string, number] => [cellOf('M' + i), 'm' + i, 5]));
+        const r05 = er.reg.eligible('T') && !er.reg.eligible('S') &&
+            split.cand === 2 && split.log.join() === 'su/S,dl/T' && split.ret.every((x, i) => x === (i < 64 ? 2 : 3)) &&
+            others.cand === 64 && others.log.indexOf('dl/T') >= 0 && others.log.length === 64 &&
+            ours.cand === 1 && ours.log.join() === 'dl/T' &&
+            refused.cand === 0 && refused.log.length === 0 && refused.ret[0] === -1 &&
+            many.cand === 64 && many.log.length === 64;
+        check('video skins (#244 follow-up R244-04/05): a show only in an earlier frame starts nothing (top 5 or music switch changed 0 to 240 ms after leaving, 32 tick phases: silent; on screen: the level), a shared URL keeps the level of the one still shown and then fades without restart, stalled frames keep the level for SEEN and rise nothing; the confirmations take one candidate per URL and nick, only cells given a layer and none of our own players, and favour an eligible player when full (64 split cells, 64 other players, 64 own cells: T confirmed; 200 players: at most 64)',
+            r04 && r05,
+            JSON.stringify({ r04Runs, r04Max, stayed, shLevel, shMin, shMax, shLast: shOff[shOff.length - 1], slLevel, slMin, slMax, slLast: slFade[slFade.length - 1], slBack: slv.volume,
+                split: { cand: split.cand, log: split.log }, others: { cand: others.cand, n: others.log.length, t: others.log.indexOf('dl/T') }, ours: ours.log, refused, many: { cand: many.cand, n: many.log.length } }));
     }
     /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
      * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival

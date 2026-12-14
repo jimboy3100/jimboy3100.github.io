@@ -10074,5 +10074,144 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         releaseOk && noPopOk && markupOk && replaceOk && sanitizerOk, J({ onceOk, childEventOk, childShownOk, openOk, rejectOk, reThumbOk, insertedOk, bsOrderOk, throwOk, closedOk, hideOk,
         menuPlaying, menuClosed, menuIdle, menuReopen, tabOk, releaseOk, noPopOk, markupOk, replaceOk, sanitizerOk }));
 }
+/* #241 VP-R04 (review 7696449328): overlapping Bootstrap transitions. The real Tooltip show, hide, toggle, enter
+ * and leave of the vendored bootstrap-3.4.1.min.js (tip, content, placement and the transition end faked) with the
+ * real _lmSkinPopoverMedia / _lmSkinPopoverClose (app-menu.js); the animation option as the video anchor's markup
+ * in changeSkinPreview gives it (Bootstrap's getOptions reads the anchor's data attributes). A: open, the menu
+ * hidden at once, back and reopened by a click before the transition ends, then the transition callbacks in their
+ * order; B: clicks open, close, open inside the fade. Then: one attached open tip, its aria-describedby and the
+ * click toggle right, exactly one playing video (muted, in the tip, played once), the earlier ones freed, nothing
+ * playing detached; closed (A) or replaced (B): nothing plays, everything freed. With the fade (the old markup)
+ * the same steps detach the playing reopened tip (the review's fixture) */
+{
+    const menuJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
+    const menuAst = sourceAst.symbols(menuJs, 'app-menu.js');
+    const bsSrc = fs.readFileSync(path.join(root, 'LMexpress/vendor/bootstrap-3.4.1.min.js'), 'utf8');
+    const tStart = bsSrc.lastIndexOf('function(g){"use strict";var o=["sanitize"', bsSrc.indexOf('m.prototype.show=function'));
+    const tEnd = tStart < 0 ? -1 : bsSrc.indexOf('}(jQuery)', bsSrc.indexOf('g.fn.tooltip.noConflict', tStart));
+    const tipSrc = tStart < 0 || tEnd < 0 ? '' : bsSrc.slice(tStart, tEnd + 1);
+    const optsOk = bsSrc.includes('prototype.getOptions=function(t){var e=this.$element.data();') && bsSrc.includes('(t=g.extend({},this.getDefaults(),e,t))');
+    /* the anchors of changeSkinPreview: the video one first, then the image one */
+    const anchors = [...menuAst.symbol('changeSkinPreview').matchAll(/\$\('<a href="#" id="skin-popover"([^']*)><\/a>'\)/g)].map((m) => m[1]);
+    const videoAnim = !(anchors.length === 2 && /\sdata-animation="false"/.test(anchors[0]));
+    const imageAnimOk = anchors.length === 2 && !/data-animation/.test(anchors[1]);
+    const bv = () => {
+        const v = { paused: true, muted: false, defaultMuted: false, loop: false, playsInline: false, attrs: { src: 'skin.mp4' }, plays: 0,
+            pause() { v.paused = true; },
+            play() { v.plays++; v.paused = false; return { catch() { return this; } }; },
+            load() { }, removeAttribute(n) { delete v.attrs[n]; }, setAttribute(n, val) { v.attrs[n] = val; } };
+        return v;
+    };
+    const run = (anim, mode) => {
+        if (!tipSrc)
+            return null;
+        const el = { ownerDocument: { documentElement: {} } };
+        const all = [];
+        const tw = {
+            0: { offsetWidth: 100, offsetHeight: 100 }, cls: new Set(), attached: false, vids: [], queue: [],
+            addClass(c) { c.split(/\s+/).filter(Boolean).forEach((x) => tw.cls.add(x)); return tw; },
+            removeClass(c) { c.split(/\s+/).filter(Boolean).forEach((x) => tw.cls.delete(x)); return tw; },
+            hasClass(c) { return tw.cls.has(c); },
+            detach() { tw.attached = false; return tw; }, css() { return tw; }, data() { return tw; }, attr() { return tw; },
+            insertAfter() { tw.attached = true; return tw; }, appendTo() { tw.attached = true; return tw; },
+            one(_ev, fn) { tw.queue.push(fn); return tw; }, emulateTransitionEnd() { return tw; },
+            find(sel) { return { toArray: () => (sel === '.popover-content video' ? tw.vids.slice() : []) }; }
+        };
+        const handlers = [];
+        const thumb = bv();
+        let aria = null;
+        let bt = null;
+        const a = {
+            0: el,
+            data(k) { return k === 'bs.popover' ? bt : undefined; },
+            attr(n, v) { if (n === 'aria-describedby' && v !== undefined)
+                aria = v; return a; },
+            removeAttr(n) { if (n === 'aria-describedby')
+                aria = null; return a; },
+            trigger(ev) {
+                const type = typeof ev === 'string' ? ev : ev.type;
+                handlers.filter((h) => h.ev === type || h.ev.startsWith(type + '.')).forEach((h) => h.fn({ target: el }));
+                return a;
+            },
+            off(ns) { for (let i = handlers.length - 1; i >= 0; i--)
+                if (handlers[i].ev.endsWith(ns))
+                    handlers.splice(i, 1); return a; },
+            on(ev, fn) { handlers.push({ ev, fn }); return a; },
+            children() {
+                const set = { each(fn) { fn.call(thumb); return set; }, off() { return set; }, on() { return set; } };
+                return set;
+            },
+            popover(cmd) { if (cmd === 'hide')
+                bt['hide'].call(bt); return a; }
+        };
+        const G = Object.assign((x) => (x === tw ? tw : x === el ? a : x), {
+            fn: {}, support: { transition: { end: 'transitionend' } },
+            contains: () => true,
+            Event: function GEvent(type) {
+                if (!(this instanceof G.Event))
+                    return new G.Event(type);
+                this.type = type;
+                return this;
+            }
+        });
+        G.Event.prototype.isDefaultPrevented = () => false;
+        vm.runInNewContext('(' + tipSrc + ')(G)', { G, clearTimeout: () => { }, setTimeout: () => 0, document: {} });
+        const Ctor = G.fn['tooltip'] && G.fn['tooltip'].Constructor;
+        if (!Ctor)
+            return null;
+        bt = Object.assign(Object.create(Ctor.prototype), {
+            type: 'popover', enabled: true, $element: a, inState: { click: false, hover: false, focus: false }, hoverState: null, timeout: null,
+            options: { animation: anim, placement: 'right', delay: 0, container: false, html: true },
+            tip() { this.$tip = tw; return tw; },
+            hasContent: () => true, getUID: () => 'popover7', getPosition: () => ({}), getCalculatedOffset: () => ({ top: 0, left: 0 }),
+            applyPlacement() { tw.addClass('in'); },
+            /* Popover's setContent: the content replaced (a fresh enlarged video), the classes cleared */
+            setContent() { const v = bv(); all.push(v); tw.vids = [v]; tw.removeClass('fade top bottom left right in'); }
+        });
+        const menuHooks = [];
+        const pm = vm.runInNewContext('({' + menuAst.symbol('_lmSkinPopoverMedia') + ',\n' + menuAst.symbol('_lmSkinPopoverClose') + '})', {
+            window: { _lmHooks: { on(n, fn) { if (n === 'menuVisibility')
+                        menuHooks.push(fn); } } },
+            $: (sel) => (sel === '#skin-popover' ? a : null)
+        });
+        pm._lmSkinPopoverMedia(a, true);
+        const click = () => bt.toggle({ currentTarget: el });
+        const settle = () => { const q = tw.queue.splice(0); q.forEach((f) => f.call(tw[0])); };
+        if (mode === 'menu') {
+            click();
+            menuHooks[0]({ visible: false });
+            menuHooks[0]({ visible: true });
+            click();
+        }
+        else {
+            click();
+            click();
+            click();
+        }
+        settle();
+        const playing = all.filter((v) => !v.paused);
+        const cur = tw.vids[0];
+        const res = {
+            attached: tw.attached, open: tw.hasClass('in'), aria: aria === 'popover7', click: bt.inState.click === true,
+            playing: playing.length, current: playing.length === 1 && playing[0] === cur, muted: !!cur && cur.muted && cur.defaultMuted && cur.playsInline,
+            plays: cur ? cur.plays : 0, oldFreed: all.slice(0, -1).every((v) => v.paused && !('src' in v.attrs)),
+            detachedPlaying: tw.attached ? 0 : playing.length, after: { playing: 0, freed: false, attached: false, aria: false }
+        };
+        if (mode === 'menu')
+            click();
+        else
+            pm._lmSkinPopoverMedia(a, false);
+        settle();
+        res.after = { playing: all.filter((v) => !v.paused).length, freed: all.every((v) => !('src' in v.attrs)), attached: tw.attached, aria: aria !== null };
+        return res;
+    };
+    const good = (r) => !!r && r.attached && r.open && r.aria && r.click && r.playing === 1 && r.current && r.muted && r.plays === 1 &&
+        r.oldFreed && r.detachedPlaying === 0 && r.after.playing === 0 && r.after.freed;
+    const menuRun = run(videoAnim, 'menu'), clickRun = run(videoAnim, 'clicks');
+    /* the review's fixture: with the fade the reopened playing tip is detached */
+    const fadeRun = run(true, 'menu');
+    const fadeRepro = !!fadeRun && !fadeRun.attached && fadeRun.open && !fadeRun.aria && fadeRun.playing === 1 && fadeRun.plays === 2;
+    check('#241 VP-R04: the video skin preview\'s anchor has no fade (data-animation false, the image preview keeps it), so with the real Bootstrap 3.4.1 Tooltip a menu hidden while it opened and a reopen before the transition ended, or quick clicks open/close/open, leave one attached open tip with its aria-describedby and click state, exactly one playing muted video (played once), the earlier ones freed and nothing playing detached; closed or replaced: nothing plays (with the fade the same steps detach the playing tip)', tipSrc.length > 0 && optsOk && !videoAnim && imageAnimOk && good(menuRun) && good(clickRun) && fadeRepro, J({ tipSrc: tipSrc.length, optsOk, videoAnim, imageAnimOk, menuRun, clickRun, fadeRun }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

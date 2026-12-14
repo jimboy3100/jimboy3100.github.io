@@ -66,7 +66,10 @@ type LmVideoSkinState = {
   /* nick -> when the renderer last presented this video for another player's cell on screen (presented():
    * after a successful draw of its picture, its body in the viewport, the element with a picture): the
    * only thing that lets his video be heard */
-  seen?: Map<string, number> | null
+  seen?: Map<string, number> | null,
+  /* nick -> the renderer frame (frame()) of that presentation: only one of the last completed frame starts
+   * or raises his sound (#244 R244-04) */
+  seenF?: Map<string, number> | null
 };
 
 type LmVideoSkinRamp = { from: number, to: number, at: number };
@@ -113,12 +116,20 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
      * cut one video and started the other at full volume). Shorter than TICK, so each ramp ends
      * before the next decision; the tick also finishes a ramp whose frames did not come. */
     var RAMP = 300;
-    /* another player's cell presented a video on screen within FRESH ms (half a tick; frames come every
-     * few ms while it is on screen): in view, its level. Only within SEEN ms (two ticks: a slow frame
-     * or a late tick does not start a fade): it keeps what it has (at most its level) and starts or
-     * raises nothing (#244 R244-03: the same cached show of up to a second before started a video at
-     * the level after its cell had left the screen) */
+    /* another player's cell presented a video on screen in the last frame the renderer completed (frame()),
+     * and that frame is at most FRESH ms old (half a tick): in view, its level. Presented within SEEN ms
+     * but not in that frame (it left the screen, or frames stall: a slow frame or a late tick does not
+     * start a fade): it keeps what it has (at most its level) and starts or raises nothing (#244 R244-03:
+     * the same cached show of up to a second before started a video at the level after its cell had
+     * left the screen; R244-04: a show of under FRESH ms before, then a frame without it, still did) */
     var FRESH = TICK / 2, SEEN = 2 * TICK;
+    /* the renderer frame being drawn (presented() tags its shows with it) and the last one completed
+     * (frame(true)) and when; no frame completed yet: no show is current */
+    var frameNo = 1, doneNo = 0, doneAt = 0;
+    /* the top 5 and the other-player music switch of the last decision (eligible()) */
+    /** @type {Map<string, number> | null} */
+    var lastTop5: Map<string, number> | null = null;
+    var lastMusic2 = false;
     /** @type {number | null} */
     var frameId: number | null = null;
     /* the current frame request: a callback of a cancelled one does nothing */
@@ -168,14 +179,13 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         var v = st && st.video;
         return !!v && v.paused && !v.error && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
-    /* how this video was presented on screen for nick (st.seen): 2 within FRESH ms, 1 only within SEEN
-     * ms (keeps, starts nothing), 0 not lately */
+    /* how this video was presented on screen for nick (st.seen): 2 in the last completed frame, at most
+     * FRESH ms ago; 1 only within SEEN ms (keeps, starts nothing); 0 not lately */
     /** @param {LmVideoSkinState} st @param {string} nick @param {number} now @returns {number} */
     function seenNow(st: LmVideoSkinState, nick: string, now: number): number {
         var at = st.seen ? st.seen.get(nick) : undefined;
-        if (at === undefined) return 0;
-        var age = now - at;
-        return age <= FRESH ? 2 : age <= SEEN ? 1 : 0;
+        if (at === undefined || now - at > SEEN) return 0;
+        return st.seenF && st.seenF.get(nick) === doneNo && now - doneAt <= FRESH ? 2 : 1;
     }
     /** @param {number} x @returns {number} */
     function clamp01(x: number): number {
@@ -217,8 +227,8 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
      * screen by the renderer (seen: seenNow of st.seen, set by presented() after a successful draw of its
      * picture for a cell whose body is in the viewport). A nick in the world counted (owner report
      * 2026-12-14): the whole view of the server, larger than the screen when zoomed in, and any cell of
-     * that name, so a teammate's video was heard with nothing of it on screen. Presented not within
-     * FRESH but within SEEN ms: what it has, at most its level (no start, no rise). Out of view: the fade-out
+     * that name, so a teammate's video was heard with nothing of it on screen. Presented within SEEN ms
+     * but not in the last completed frame: what it has, at most its level (no start, no rise). Out of view: the fade-out
      * step, which only lowers. The top 5 is the leaderboard's nicks: the protocol gives no other
      * identity, so a cell of the same nick shown on screen counts as that player. */
     /** @param {string} nick @param {LmVideoSkinCtx} ctx @param {number} seen @param {number} cur @returns {number} */
@@ -257,8 +267,11 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
             var k = normNick(p.nick), m = p.mass || 0, had = top5.get(k);
             if (had === undefined || m > had) top5.set(k, m);
         }
+        var settings = env.settings();
+        lastTop5 = top5;
+        lastMusic2 = !!(settings && settings.music2);
         return {
-            settings: env.settings(),
+            settings: settings,
             own: env.own() || ({} as LmVideoSkinOwn),
             mix: env.mixVol,
             top5: top5
@@ -365,6 +378,7 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
                 st.nicks.delete(nick);
                 st.ext.delete(nick);
                 if (st.seen) st.seen.delete(nick);
+                if (st.seenF) st.seenF.delete(nick);
                 (st.quiet || (st.quiet = new Map())).set(nick, now + PAUSE_IDLE);
             }
             st.closing = true;
@@ -522,8 +536,13 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
             }
             /* shows on screen older than the pause time say nothing any more */
             if (st.seen) {
-                st.seen.forEach(function (at, nick) { if (now - at > PAUSE_IDLE) (st.seen as Map<string, number>).delete(nick); });
-                if (!st.seen.size) st.seen = null;
+                st.seen.forEach(function (at, nick) {
+                    if (now - at > PAUSE_IDLE) {
+                        (st.seen as Map<string, number>).delete(nick);
+                        if (st.seenF) st.seenF.delete(nick);
+                    }
+                });
+                if (!st.seen.size) { st.seen = null; st.seenF = null; }
             }
             checkMedia(st, now, idle);
             if (!ctx) {
@@ -674,6 +693,20 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         if (!st || !v || !(slot === 0 ? st.ext : st.nicks).has(nick)) return;
         if (v.error || v.seeking || !(v.readyState >= 2) || !(v.videoWidth > 0)) return;
         (st.seen || (st.seen = new Map())).set(nick, env.now());
+        (st.seenF || (st.seenF = new Map())).set(nick, frameNo);
+    }
+    /* #244 R244-04: the renderer finished a frame (ok: its cells were drawn; false: the scene failed, its
+     * shows count for no frame). Only a show of the last completed frame starts or raises a sound */
+    /** @param {boolean} ok */
+    function frame(ok: boolean) {
+        if (ok) { doneNo = frameNo; doneAt = env.now(); }
+        frameNo++;
+    }
+    /* whether another player's video for nick could be heard now (its nick in the top 5 of the last
+     * decision, the other-player music switch on): the renderer's confirmations favour these when full */
+    /** @param {string | null | undefined} nick @returns {boolean} */
+    function eligible(nick: string | null | undefined): boolean {
+        return !!nick && lastMusic2 && !!lastTop5 && lastTop5.has(normNick(nick));
     }
     /* a click, key or touch may allow a play() the browser refused before */
     function kick() {
@@ -684,6 +717,8 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
     return {
         draw: draw,
         presented: presented,
+        frame: frame,
+        eligible: eligible,
         tick: tick,
         kick: kick,
         frameClock: frameClock,

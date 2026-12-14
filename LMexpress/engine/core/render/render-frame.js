@@ -658,42 +658,68 @@
             var dy = y < minY ? minY - y : y > maxY ? y - maxY : 0;
             return dx * dx + dy * dy < s * s;
         },
-        /* #244: a cell whose video layer the PixiJS batch asks for (_lmPixiVideoLayer) and whose body is
-         * on screen (_lmCellOnScreen): a candidate of this frame (_jellyFrameId), at most 64; nothing is
-         * heard from it yet. _lmVidShownFlush, after the frame's cells, lets the video be heard only for
-         * a candidate the batch kept (cell._webglRendered: drawn by PixiJS with that layer, since a video
-         * cell without its layer is left to Canvas2D or aborts the batch, which resets the flag). A
-         * Canvas2D draw (Cell paint) confirms its own drawImage. */
-        _lmVidShownMark(cell, url) {
-            if (!cell || !url || !this._lmCellOnScreen(cell))
-                return;
-            var fid = this._jellyFrameId || 0;
+        /* #244: a cell the PixiJS batch got its video layer for (_lmPixiVideoLayer returns layer; a refused
+         * or not yet uploaded one, -1, is none) and whose body is on screen (_lmCellOnScreen): a candidate of
+         * this frame (_jellyFrameId); nothing is heard from it yet. One candidate per contributor (URL and
+         * nick: the other cells of a split player add nothing), none for our own players (slot 1.., MB-R05:
+         * they need no show), at most 64; when full, a contributor who could be heard now
+         * (_lmVideoSkins.eligible: top 5, music switch on) takes the place of one who could not (R244-05: 64
+         * split cells of one player left a top-5 player's video unconfirmed). _lmVidShownFlush, after the
+         * frame's cells, lets the video be heard only for a candidate the batch kept (cell._webglRendered:
+         * drawn by PixiJS with that layer, since a video cell without its layer is left to Canvas2D or
+         * aborts the batch, which resets the flag). A Canvas2D draw (Cell paint) confirms its own
+         * drawImage. Returns layer. */
+        _lmVidShownMark(cell, url, layer) {
+            if (!(layer >= 0) || !cell || !url || !cell.targetNick || !this._lmCellOnScreen(cell))
+                return layer;
+            var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined;
+            if (slot >= 1)
+                return layer;
+            var nick = cell.targetNick, fid = this._jellyFrameId || 0;
             var c = this._lmVidCand || (this._lmVidCand = { fid: fid, cells: [], urls: [] });
             if (c.fid !== fid) {
                 c.fid = fid;
                 c.cells.length = 0;
                 c.urls.length = 0;
             }
-            if (c.cells.length >= 64)
-                return;
+            var n = c.cells.length, i = 0;
+            for (; i < n; i++)
+                if (c.urls[i] === url && c.cells[i].targetNick === nick)
+                    return layer;
+            if (n >= 64) {
+                var reg = typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.eligible === 'function' ? _lmVideoSkins : null;
+                if (!reg || !reg.eligible(nick))
+                    return layer;
+                for (i = 0; i < n && reg.eligible(c.cells[i].targetNick); i++) { }
+                if (i >= n)
+                    return layer;
+                c.cells[i] = cell;
+                c.urls[i] = url;
+                return layer;
+            }
             c.cells.push(cell);
             c.urls.push(url);
+            return layer;
         },
         /* ok: PixiJS drew the cells of this frame (unifiedWebGLWorldOK). Candidates of another frame, of a
-         * failed scene or not kept by the batch are dropped; the list is emptied either way */
-        _lmVidShownFlush(ok) {
+         * failed scene or not kept by the batch are dropped; the list is emptied either way. done (not
+         * false): the frame is complete (_lmVideoSkins.frame: only a show of the last completed frame
+         * starts or raises a sound, #244 R244-04); false: the scene failed */
+        _lmVidShownFlush(ok, done) {
             var c = this._lmVidCand;
-            if (!c || !c.cells.length)
-                return;
-            var same = c.fid === (this._jellyFrameId || 0);
-            for (var i = 0; ok && same && i < c.cells.length; i++) {
-                var cell = c.cells[i];
-                if (cell._webglRendered !== true || cell.removed || typeof checkVideosShown !== 'function')
-                    continue;
-                checkVideosShown(c.urls[i], cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+            if (c && c.cells.length) {
+                var same = c.fid === (this._jellyFrameId || 0);
+                for (var i = 0; ok && same && i < c.cells.length; i++) {
+                    var cell = c.cells[i];
+                    if (cell._webglRendered !== true || cell.removed || typeof checkVideosShown !== 'function')
+                        continue;
+                    checkVideosShown(c.urls[i], cell.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+                }
+                c.cells.length = 0;
+                c.urls.length = 0;
             }
-            c.cells.length = 0;
-            c.urls.length = 0;
+            if (typeof _lmVideoSkins !== 'undefined' && _lmVideoSkins && typeof _lmVideoSkins.frame === 'function')
+                _lmVideoSkins.frame(done !== false);
         },
         /* Whether nothing of a fading removed cell reaches the screen of st this frame: the one
          * test of its draw (_lmFrameRemoved) and of the PixiJS removed planner (_lmPixiRemovedCtx),
@@ -916,6 +942,11 @@
             }
             catch (eRenderScene) {
                 console.error('[OGARIO RENDER SCENE EXCEPTION] Failed rendering scene frame:', eRenderScene);
+                /* #244: the video skins shown in a failed frame count for no frame */
+                try {
+                    this._lmVidShownFlush(false, false);
+                }
+                catch (eVidFlush) { }
                 /* the frame still counts as prepared: the role timing's prepSceneCaught (115 P07) */
                 if (window.clientProfiler && window.clientProfiler.netOn)
                     window.clientProfiler.net.prob(0);

@@ -1112,9 +1112,13 @@
                     $("#skin-preview").removeClass("default");
                     /* Build with attributes, not string HTML: the skin URL may contain quotes. The enlarged
                      * video's autoplay muted loop are in data-content (the popover's sanitizer allows them,
-                     * popover-video.js), so it plays silent from its first frame (#241). */
+                     * popover-video.js), so it plays silent from its first frame (#241). data-animation false
+                     * (Bootstrap reads it as the animation option, this anchor only: the image preview keeps
+                     * its fade): show and hide complete at once, so the shown / hidden callbacks of a fade
+                     * still running (a quick close and reopen, the menu hidden while it opened) cannot detach
+                     * the tip of the next opening or play its video again (VP-R04). */
                     var _lmVidSrc = String(e.src);
-                    $("#skin-preview").append($('<a href="#" id="skin-popover" data-toggle="popover" title="" data-html="true"></a>').attr('data-content', $('<div>').append($('<video width="350" autoplay muted loop></video>').attr('src', _lmVidSrc)).html()));
+                    $("#skin-preview").append($('<a href="#" id="skin-popover" data-toggle="popover" title="" data-html="true" data-animation="false"></a>').attr('data-content', $('<div>').append($('<video width="350" autoplay muted loop></video>').attr('src', _lmVidSrc)).html()));
                     $("#skin-popover").append($('<video id="videoskinpreview" width="350" controls></video>').attr('src', _lmVidSrc));
                     this._lmSkinPopoverMedia($("#skin-popover"), true);
                     //						$("#skin-popover").popover();
