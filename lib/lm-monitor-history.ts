@@ -852,14 +852,8 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
             for(const metric of ['statsOk','statsFailed','processingMicros','heartbeatTimeouts','dbWriteErrors','pressureRejects'] as const)
                 add('operations_day',period,'',metric,d.intervals?d[metric]:null,metric==='processingMicros'?'microseconds':'events');
         }
-        const cell = (value:AggregateCell):string => {
-            if(value===null)return '';
-            let str=String(value);
-            // Defensive even for fixed labels and validated numeric version names.
-            if(typeof value==='string'&&/^[\s]*[=+\-@]/.test(str))str="'"+str;
-            return '"'+str.replace(/"/g,'""')+'"';
-        };
-        return rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+        // Defensive even for fixed labels and validated numeric version names.
+        return rows.map(row=>row.map(LMMonitorCommon.csvCell).join(',')).join('\r\n')+'\r\n';
     }
 
     interface HistoryChartPoint { start: number; value: number | null; coverage: string; }

@@ -2827,7 +2827,10 @@ check('nickname generator keeps the pinned catalogue, page script order, one gen
         /* the two generator onclick handlers of the pinned pages are click listeners of the generator region now */
         const moved = ['handler onclick="generateWordComboName()"', 'handler onclick="generateNameWithUrbanWord()"'];
         assert.deepEqual(nickPinned.order[mode].filter(s => moved.indexOf(s) >= 0), moved, file + ': the pinned page had both handlers');
-        assert.deepEqual(version(scriptOrder(html)), version(nickPinned.order[mode].filter(s => moved.indexOf(s) < 0)), file + ' script order');
+        /* #260: the one Cloudflare Web Analytics loader is added after the pinned scripts (async, changes no page behaviour) */
+        const added = 'script-src src="/lib/lm-web-analytics.js"';
+        assert.equal(scriptOrder(html).filter(s => s === added).length, 1, file + ': one web analytics loader');
+        assert.deepEqual(version(scriptOrder(html).filter(s => s !== added)), version(nickPinned.order[mode].filter(s => moved.indexOf(s) < 0)), file + ' script order');
         const a = html.indexOf('<!-- lm-nick-generator:start -->'), b = html.indexOf('<!-- lm-nick-generator:end -->');
         const outside = html.slice(0, a) + html.slice(b);
         assert(a > 0 && b > a && !/Zyunko|getRandomInt|firstNames/.test(outside), file + ': generator body only in its region');

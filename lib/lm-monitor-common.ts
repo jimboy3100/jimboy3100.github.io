@@ -26,6 +26,14 @@
         return value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/\u00a0/g, '&nbsp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
+    /* One spreadsheet-safe CSV cell of an aggregate export: quoted, quotes doubled, a text that a spreadsheet would
+     * read as a formula (=, +, -, @ after optional white space) starts with an apostrophe; null is empty. */
+    function csvCell(value: string | number | null): string {
+        if(value===null)return '';
+        let str=String(value);
+        if(typeof value==='string'&&/^[\s]*[=+\-@]/.test(str))str="'"+str;
+        return '"'+str.replace(/"/g,'""')+'"';
+    }
     function countryCode(value: unknown): string {
         const v = String(value || 'un').toLowerCase();
         return /^[a-z]{2}$/.test(v) ? v : 'un';
@@ -489,7 +497,7 @@
         return Object.freeze({monitorKey,checkAuth,isAuthorized,showLogin,apiFetch,readJson,apiJson,doLogin,bind});
     }
     window.LMMonitorCommon=Object.freeze({
-        createGate,translate,escape,countryCode,parseServer,timeAgo,formatTime,
+        createGate,translate,escape,csvCell,countryCode,parseServer,timeAgo,formatTime,
         formatDuration,toLocalISOString,pages,renderPagination
     });
 })();

@@ -304,7 +304,7 @@ function releasePage(e, r) {
         '  <meta property="og:title" content="' + esc(title) + '">',
         '  <meta property="og:description" content="' + esc(summary) + '">',
         '  <meta property="og:url" content="' + url + '">',
-        '  <script type="application/ld+json">', json, '  </script>', '</head>',
+        '  <script type="application/ld+json">', json, '  </script>', '  <script src="/lib/lm-web-analytics.js" defer></script>', '</head>',
         '<body class="lm-web-doc">', '  <main lang="en" data-i18n-off="English release notes from the git history">',
         '    <p><a href="/">Legend Mod</a> / <a href="/changelog.html#' + e.id + '">Changelog</a></p>',
         '    <h1>' + esc(title) + '</h1>',

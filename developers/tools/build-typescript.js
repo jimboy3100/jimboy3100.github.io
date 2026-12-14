@@ -581,9 +581,11 @@ const SKINROTATOR_REGIONS = [
 const MONITOR_COMMON_REGIONS = [
     { output: 'monitor/index.html', source: 'lib/lm-monitor-common.ts', scriptOutput: 'lib/lm-monitor-common.js', start: '<!-- lm-monitor-common:start -->', end: '<!-- lm-monitor-common:end -->', opening: '<script>' },
     { output: 'monitor/history.html', source: 'lib/lm-monitor-common.ts', scriptOutput: 'lib/lm-monitor-common.js', start: '<!-- lm-monitor-common:start -->', end: '<!-- lm-monitor-common:end -->', opening: '<script>' },
+    { output: 'monitor/website.html', source: 'lib/lm-monitor-common.ts', scriptOutput: 'lib/lm-monitor-common.js', start: '<!-- lm-monitor-common:start -->', end: '<!-- lm-monitor-common:end -->', opening: '<script>' },
     /* each page's own controller follows the shared helpers */
     { output: 'monitor/index.html', source: 'lib/lm-monitor-live.ts', scriptOutput: 'lib/lm-monitor-live.js', start: '<!-- lm-monitor-live:start -->', end: '<!-- lm-monitor-live:end -->', opening: '<script>' },
-    { output: 'monitor/history.html', source: 'lib/lm-monitor-history.ts', scriptOutput: 'lib/lm-monitor-history.js', start: '<!-- lm-monitor-history:start -->', end: '<!-- lm-monitor-history:end -->', opening: '<script>' }
+    { output: 'monitor/history.html', source: 'lib/lm-monitor-history.ts', scriptOutput: 'lib/lm-monitor-history.js', start: '<!-- lm-monitor-history:start -->', end: '<!-- lm-monitor-history:end -->', opening: '<script>' },
+    { output: 'monitor/website.html', source: 'lib/lm-monitor-website.ts', scriptOutput: 'lib/lm-monitor-website.js', start: '<!-- lm-monitor-website:start -->', end: '<!-- lm-monitor-website:end -->', opening: '<script>' }
 ];
 /* Lc/Lc.html: the early theme subscription in the head and the page controller after LMPublicMedia */
 const CLAN_REGIONS = [

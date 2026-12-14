@@ -44,6 +44,7 @@ const path = require("path");
 const net = require("net");
 const geoip = require("geoip-lite");
 const moderationStore = require("./moderation");
+const webAnalyticsLib = require("./web-analytics");
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
@@ -1100,6 +1101,8 @@ function historyTimestamp(value) {
     const n = Number(value);
     return Number.isSafeInteger(n) ? n : null;
 }
+// Monitor Website tab (#260): created at start, reads its credentials only on the first request.
+const webAnalytics = webAnalyticsLib.createWebAnalytics({ log: (line) => { console.log(line); } });
 const httpServer = http.createServer((req, res) => {
     // CORS headers for cross-origin requests from agar.io
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -1185,6 +1188,18 @@ const httpServer = http.createServer((req, res) => {
     if (pathname.startsWith('/history')) {
         const histPath = pathname.replace('/history', '') || '/';
         const params = parsedUrl.searchParams;
+        // Website analytics (#260): Cloudflare aggregates through web-analytics.ts (cached, read-only); its
+        // failures answer only this route.
+        if (histPath === '/website' || histPath === '/website/') {
+            webAnalytics.handle(params).then((out) => {
+                res.writeHead(out.status, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify(out.body));
+            }, () => {
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ ok: false, error: 'internal' }));
+            });
+            return;
+        }
         try {
             let result;
             if (histPath === '/search' || histPath === '/search/') {
@@ -1295,6 +1310,7 @@ const httpServer = http.createServer((req, res) => {
                         'GET /history/profiles?q=SEARCH',
                         'GET /history/ip-info?ip=IP&player=PLAYER_ID&session=SESSION_ID',
                         'GET /history/population?days=7',
+                        'GET /history/website?range=7d&compare=1',
                         'GET /history/stats'
                     ]
                 };

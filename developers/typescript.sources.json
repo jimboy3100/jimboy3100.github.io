@@ -1538,6 +1538,10 @@
       "output": "lib/lm-monitor-history.js"
     },
     {
+      "source": "lib/lm-monitor-website.ts",
+      "output": "lib/lm-monitor-website.js"
+    },
+    {
       "source": "lib/lm-monitor-live.ts",
       "output": "lib/lm-monitor-live.js"
     },
@@ -1752,6 +1756,10 @@
     {
       "source": "lib/lm-anniversary.ts",
       "output": "lib/lm-anniversary.js"
+    },
+    {
+      "source": "lib/lm-web-analytics.ts",
+      "output": "lib/lm-web-analytics.js"
     },
     {
       "source": "LMexpress/challenges/core/sdk.ts",

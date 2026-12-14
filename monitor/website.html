@@ -1,0 +1,1027 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="robots" content="noindex">
+    <meta name="referrer" content="no-referrer">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legend Mod — Website Analytics</title>
+    <link rel="icon" type="image/gif" href="/LMexpress/assets/icons/icon32croped.ico.gif">
+    <link rel="stylesheet" href="/css/website/monitor-fonts.css?v=df68dab5421d">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 13px; }
+        .header { display: flex; align-items: center; justify-content: space-between; }
+        .header-left { display: flex; align-items: center; gap: 12px; }
+        .header-left img { height: 28px; }
+        .nav-links a { text-decoration: none; padding: 6px 12px; border-radius: 6px; font-weight: 600; }
+        .lm-monitor-website .stats-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+        @media (max-width: 1050px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+        @media (max-width: 650px) { .lm-monitor-website .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        .stat-card .sub { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 4px; }
+        .lm-web-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 14px 16px; margin-top: 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
+        .lm-web-filters label { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 600; color: var(--lmweb-muted, #636e72); }
+        .lm-web-filters label.lm-web-inline { flex-direction: row; align-items: center; min-height: 34px; }
+        .lm-web-filters :is(input, select) { min-height: 34px; padding: 6px 8px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 6px; font: inherit; background: var(--lmweb-panel, #fff); color: var(--lmweb-ink, #2d3436); }
+        .lm-web-filters input[type="text"] { width: 9em; }
+        .lm-web-filters #lm-web-country { width: 4em; text-transform: uppercase; }
+        .lm-web-custom[hidden] { display: none; }
+        .lm-web-custom { display: flex; gap: 10px; }
+        .btn { min-height: 34px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--lmweb-line, #e8eaed); font: 600 13px inherit; cursor: pointer; background: var(--lmweb-button, #f0f0f5); color: var(--lmweb-ink, #2d3436); }
+        .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+        #lm-web-status { margin: 12px 2px 0; font-size: 12px; color: var(--lmweb-muted, #636e72); }
+        #lm-web-status.lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
+        .lm-web-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+        @media (max-width: 900px) { .lm-web-grid { grid-template-columns: minmax(0, 1fr); } }
+        .lm-web-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
+        .lm-web-panel.lm-web-wide { grid-column: 1 / -1; }
+        .lm-web-panel h2 { font-size: 15px; margin-bottom: 8px; }
+        .lm-web-panel .lm-web-note { font-size: 11px; color: var(--lmweb-muted, #636e72); margin-top: 6px; }
+        .lm-web-scroll { overflow: auto; max-height: 420px; }
+        .lm-monitor .lm-web-panel table { width: 100%; min-width: 0; font-size: 12px; border-collapse: collapse; }
+        .lm-web-panel :is(td, th) { padding: 6px 8px; text-align: start; border-bottom: 1px solid var(--lmweb-line, #e8eaed); }
+        .lm-web-panel th button { all: unset; cursor: pointer; text-decoration: underline dotted; }
+        .lm-web-panel th button[aria-pressed="true"] { font-weight: 800; text-decoration: underline; }
+        .lm-web-num { text-align: end !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .lm-web-empty { color: var(--lmweb-muted, #636e72); font-style: italic; }
+        .lm-web-bar { display: inline-block; width: 100%; min-width: 60px; height: 8px; border-radius: 4px; background: var(--lmweb-subtle, #eef0f4); overflow: hidden; vertical-align: middle; }
+        .lm-web-bar > span { display: block; height: 100%; background: #7c3aed; }
+        .lm-web-about { margin: 16px 2px 24px; font-size: 12px; color: var(--lmweb-muted, #636e72); line-height: 1.6; }
+        #login-overlay { position: fixed; inset: 0; background: #f5f6fa; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+    </style>
+    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
+    <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:0322a6727961"></script>
+    <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
+    <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
+    <script src="/lib/lm-public-monitor.js?v=cbb7be8ba100"></script>
+</head>
+<body class="lm-monitor lm-monitor-website">
+    <main id="main-content" style="display:none;">
+
+    <div class="header">
+        <div class="header-left">
+            <img src="/LMexpress/assets/icons/icon128croped.gif" alt="LM">
+            <h1 data-i18n-html="site.monitor.history.web.title">Legend <span>Mod</span> — Website Analytics</h1>
+        </div>
+        <div class="nav-links">
+            <span data-lm-lang-picker></span><button type="button" class="lm-monitor-theme" id="lm-monitor-theme" aria-label="Toggle theme" data-i18n-aria-label="site.toggleTheme"></button>
+            <a data-i18n="site.monitor.history.live" href="index.html">Live</a>
+            <a data-i18n="site.monitor.history.history" href="history.html">History</a>
+            <a data-i18n="site.monitor.history.web.tab" href="website.html" class="active" aria-current="page">Website</a>
+        </div>
+    </div>
+
+    <div class="lm-web-filters" id="lm-web-filters" role="group" aria-label="Filters" data-i18n-aria-label="site.monitor.history.web.filters">
+        <label><span data-i18n="site.monitor.history.web.period">Period (UTC)</span>
+            <select id="lm-web-range">
+                <option value="today" data-i18n="site.monitor.history.web.today">Today</option>
+                <option value="yesterday" data-i18n="site.monitor.history.web.yesterday">Yesterday</option>
+                <option value="7d" selected data-i18n="site.monitor.history.web.last7">Last 7 days</option>
+                <option value="30d" data-i18n="site.monitor.history.web.last30">Last 30 days</option>
+                <option value="90d" data-i18n="site.monitor.history.web.last90">Last 90 days</option>
+                <option value="custom" data-i18n="site.monitor.history.web.custom">Custom</option>
+            </select>
+        </label>
+        <span class="lm-web-custom" id="lm-web-custom" hidden>
+            <label><span data-i18n="site.monitor.history.from">From</span><input type="date" id="lm-web-from"></label>
+            <label><span data-i18n="site.monitor.history.to">To</span><input type="date" id="lm-web-to"></label>
+        </span>
+        <label><span data-i18n="site.monitor.history.web.host">Host</span>
+            <select id="lm-web-host">
+                <option value="" data-i18n="site.monitor.history.all">All</option>
+                <option value="www.legendmod.ml">www.legendmod.ml</option>
+                <option value="legendmod.ml">legendmod.ml</option>
+            </select>
+        </label>
+        <label><span data-i18n="site.monitor.history.web.page">Page path</span><input type="text" id="lm-web-path" placeholder="/play.html" maxlength="200" autocomplete="off"></label>
+        <label><span data-i18n="site.monitor.history.web.country">Country</span><input type="text" id="lm-web-country" placeholder="GR" maxlength="2" autocomplete="off"></label>
+        <label><span data-i18n="site.monitor.history.web.device">Device</span>
+            <select id="lm-web-device">
+                <option value="" data-i18n="site.monitor.history.all">All</option>
+                <option value="desktop" data-i18n="site.monitor.history.web.desktop">Desktop</option>
+                <option value="mobile" data-i18n="site.monitor.history.web.mobile">Mobile</option>
+                <option value="tablet" data-i18n="site.monitor.history.web.tablet">Tablet</option>
+            </select>
+        </label>
+        <label class="lm-web-inline"><input type="checkbox" id="lm-web-compare" checked> <span data-i18n="site.monitor.history.web.compare">Compare with the prior period</span></label>
+        <button type="button" class="btn btn-primary" id="lm-web-apply" data-i18n="site.monitor.history.web.apply">Apply</button>
+        <button type="button" class="btn" id="lm-web-refresh" data-i18n="site.monitor.history.web.refresh">Refresh</button>
+        <button type="button" class="btn" id="lm-web-csv" data-i18n="site.monitor.history.web.csv">Export CSV (aggregates)</button>
+    </div>
+    <p id="lm-web-status" role="status" aria-live="polite"></p>
+
+    <div class="stats-row">
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.visits">Visits</div><div class="value green" id="lm-web-visits">—</div><div class="sub" id="lm-web-visits-change"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.pageViews">Page views</div><div class="value blue" id="lm-web-pageviews">—</div><div class="sub" id="lm-web-pageviews-change"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.aiReferrals">AI assistant referrals</div><div class="value purple" id="lm-web-ai">—</div><div class="sub" id="lm-web-ai-change"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.externalReferrals">External referrals</div><div class="value orange" id="lm-web-external">—</div><div class="sub" id="lm-web-external-change"></div></div>
+        <div class="stat-card"><div class="label" data-i18n="site.monitor.history.web.directShare">Direct / unknown share</div><div class="value" id="lm-web-direct">—</div><div class="sub" id="lm-web-direct-change"></div></div>
+    </div>
+
+    <div class="lm-web-grid">
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.channels">Sources by channel</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.channel">Channel</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-web-channels"></tbody></table></div>
+            <p class="lm-web-note" id="lm-web-coverage"></p>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.aiTitle">AI assistants</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.provider">Provider</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-ai-table"></tbody></table></div>
+            <p class="lm-web-note" data-i18n="site.monitor.history.web.aiNote">Counted only from an observed referring host of the assistant. Ordinary Google or Bing search is never counted as Gemini or Copilot; assistants that hide the referrer stay direct / unknown; crawler requests are not visits.</p>
+        </section>
+        <section class="lm-web-panel lm-web-wide">
+            <h2 data-i18n="site.monitor.history.web.sources">Referring hosts</h2>
+            <label><span data-i18n="site.monitor.history.web.channel">Channel</span>
+                <select id="lm-web-channel">
+                    <option value="" data-i18n="site.monitor.history.all">All</option>
+                    <option value="ai" data-i18n="site.monitor.history.web.channel.ai">AI assistants</option>
+                    <option value="search" data-i18n="site.monitor.history.web.channel.search">Search</option>
+                    <option value="social" data-i18n="site.monitor.history.web.channel.social">Social &amp; community</option>
+                    <option value="other" data-i18n="site.monitor.history.web.channel.other">Other sites</option>
+                    <option value="direct" data-i18n="site.monitor.history.web.channel.direct">Direct / unknown</option>
+                    <option value="internal" data-i18n="site.monitor.history.web.channel.internal">Own pages</option>
+                </select>
+            </label>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th><button type="button" data-web-sort="host" data-i18n="site.monitor.history.web.host">Host</button></th><th data-i18n="site.monitor.history.web.channel">Channel</th><th data-i18n="site.monitor.history.web.provider">Provider</th><th class="lm-web-num"><button type="button" data-web-sort="visits" data-i18n="site.monitor.history.web.visits">Visits</button></th><th class="lm-web-num"><button type="button" data-web-sort="pageViews" data-i18n="site.monitor.history.web.pageViews">Page views</button></th><th class="lm-web-num" data-i18n="site.monitor.history.web.share">Share</th></tr></thead><tbody id="lm-web-sources"></tbody></table></div>
+            <p class="lm-web-note" id="lm-web-sources-note"></p>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.pages">Pages</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.page">Page path</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th class="lm-web-num" data-i18n="site.monitor.history.web.entries">Entries (visits)</th></tr></thead><tbody id="lm-web-pages"></tbody></table></div>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.trend">Visits per day</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.day">Day (UTC)</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th><th aria-hidden="true"></th></tr></thead><tbody id="lm-web-trend"></tbody></table></div>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.countries">Countries</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.country">Country</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th></tr></thead><tbody id="lm-web-countries"></tbody></table></div>
+        </section>
+        <section class="lm-web-panel">
+            <h2 data-i18n="site.monitor.history.web.devices">Devices</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><thead><tr><th data-i18n="site.monitor.history.web.device">Device</th><th class="lm-web-num" data-i18n="site.monitor.history.web.visits">Visits</th><th class="lm-web-num" data-i18n="site.monitor.history.web.pageViews">Page views</th></tr></thead><tbody id="lm-web-devices"></tbody></table></div>
+            <h2 data-i18n="site.monitor.history.web.performance" style="margin-top:14px;">Page performance</h2>
+            <div class="lm-web-scroll" tabindex="0"><table><tbody id="lm-web-perf"></tbody></table></div>
+        </section>
+    </div>
+
+    <p class="lm-web-about" data-i18n="site.monitor.history.web.about">Source: Cloudflare Web Analytics of www.legendmod.ml (cookieless; no query strings, referrer paths or individual visitors). A visit is a page view whose referrer is not the same site, as Cloudflare defines it: not a person, a browser or a game session. Large periods are sampled by Cloudflare and the totals are estimates. Visits from jimboy3100.github.io, from the userscript and extension on Agar.io, and from browsers that block the beacon or send Global Privacy Control are not measured. Times are UTC.</p>
+
+    </main><!-- end main-content -->
+
+    <!-- Login overlay -->
+    <div id="login-overlay">
+        <div style="background:#fff; border-radius:12px; padding:36px 40px; box-shadow:0 4px 24px rgba(0,0,0,0.08); border:1px solid #e8eaed; text-align:center; min-width:320px;">
+            <img src="/LMexpress/assets/icons/icon128croped.gif" alt="Legend Mod" style="height:40px; margin-bottom:12px;">
+            <h2 data-i18n-html="site.monitor.history.web.loginTitle" style="font-size:18px; margin-bottom:4px; color:#1a1a2e;">Legend <span style="color:#e94560">Mod</span> Website Analytics</h2>
+            <p data-i18n="site.monitor.history.enterCredentialsToAccess" style="color:#999; font-size:12px; margin-bottom:20px;">Enter credentials to access</p>
+            <input data-i18n-placeholder="site.monitor.history.username" id="login-user" aria-label="Username" data-i18n-aria-label="site.monitor.history.username" type="text" placeholder="Username" autocomplete="username" style="width:100%; padding:10px 14px; border:1px solid #e8eaed; border-radius:6px; font-size:13px; margin-bottom:8px; font-family:inherit; outline:none;">
+            <input data-i18n-placeholder="site.monitor.history.password" id="login-pass" aria-label="Password" data-i18n-aria-label="site.monitor.history.password" type="password" placeholder="Password" autocomplete="current-password" style="width:100%; padding:10px 14px; border:1px solid #e8eaed; border-radius:6px; font-size:13px; margin-bottom:16px; font-family:inherit; outline:none;">
+            <button data-i18n="site.monitor.history.signIn" id="login-btn" style="width:100%; padding:10px; background:#e94560; color:#fff; border:none; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; font-family:inherit;">Sign In</button>
+            <p data-i18n="site.monitor.history.invalidCredentials" id="login-error" style="color:#d63031; font-size:12px; margin-top:10px; display:none;">Invalid credentials</p>
+        </div>
+    </div>
+
+<!-- lm-monitor-common:start -->
+<script>
+// GENERATED by developers/tools/build-typescript.js from lib/lm-monitor-common.ts
+/* Shared typed monitor authentication and public-page formatting.
+ * No collection, identity enrichment, persistence of monitoring results,
+ * new API endpoints or WebSocket protocol. Keep existing server-side enforcement.
+ * Existing LMMonitorView retains presentation/ARIA ownership. */
+(function () {
+    'use strict';
+    const AUTH_KEY = 'lm_monitor_key';
+    const PAGE_SIZE = 50;
+    function required(id) {
+        const node = document.getElementById(id);
+        if (!node)
+            throw Error('Monitor: missing #' + id);
+        return node;
+    }
+    function input(id) {
+        const node = required(id);
+        if (!(node instanceof HTMLInputElement))
+            throw Error('Monitor: invalid input #' + id);
+        return node;
+    }
+    function translate(key, english) {
+        const s = window.lmT ? window.lmT(key) : '';
+        return s && s !== key ? s : english;
+    }
+    function escape(value) {
+        // Match HTML text serialization without allocating a DOM element for each field.
+        return value == null ? '' : String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/\u00a0/g, '&nbsp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+    /* One spreadsheet-safe CSV cell of an aggregate export: quoted, quotes doubled, a text that a spreadsheet would
+     * read as a formula (=, +, -, @ after optional white space) starts with an apostrophe; null is empty. */
+    function csvCell(value) {
+        if (value === null)
+            return '';
+        let str = String(value);
+        if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(str))
+            str = "'" + str;
+        return '"' + str.replace(/"/g, '""') + '"';
+    }
+    function countryCode(value) {
+        const v = String(value || 'un').toLowerCase();
+        return /^[a-z]{2}$/.test(v) ? v : 'un';
+    }
+    /* The short host of a server address that is not agar.io ("wss://host:443/path" -> "host"), else "". */
+    function privateServerHost(address) {
+        const host = (address.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '')
+            .split(/[/?#]/)[0] || '').replace(/:(443|80)$/, '');
+        if (host.indexOf('.') < 0 || /(^|\.)agar\.io(:\d+)?$/.test(host))
+            return '';
+        return host;
+    }
+    function parseServer(raw) {
+        if (!raw || raw.length < 5)
+            return { id: '', host: '', region: '', mode: '', display: '' };
+        try {
+            const host = raw.split('&')[0] || '';
+            const arena = raw.match(/live-arena-([^.]+)/)?.[1] || '';
+            const mode = raw.match(/[&?]m=:?([^&]+)/)?.[1] || '';
+            /* A private server (Legend Mod for Delta reports its full address, e.g.
+               wss://arctida.ws.imsolo.pro&?r=...&?m=:ffa): its short host is the server and its
+               region "Private", as Legend Mod's own private-server rows show. */
+            const privateHost = arena ? '' : privateServerHost(host);
+            const id = arena || privateHost;
+            const region = privateHost ? 'Private' : raw.match(/[&?]r=([^&]+)/)?.[1] || '';
+            return { id, host, region, mode, display: raw };
+        }
+        catch (_) {
+            return { id: '', host: '', region: '', mode: '', display: raw };
+        }
+    }
+    function timeAgo(unix, kind) {
+        if (!Number.isFinite(unix)) {
+            return '—';
+        }
+        const diff = Math.max(0, Math.floor(Date.now() / 1000 - unix));
+        if (kind === 'live' && diff < 5)
+            return 'just now';
+        if (diff < 60)
+            return diff + 's ago';
+        if (diff < 3600)
+            return Math.floor(diff / 60) + 'm ago';
+        if (kind === 'live' || diff < 86400)
+            return Math.floor(diff / 3600) + 'h ago';
+        return Math.floor(diff / 86400) + 'd ago';
+    }
+    function formatTime(unix) {
+        if (!unix)
+            return '—';
+        const d = new Date(unix * 1000);
+        if (!Number.isFinite(d.getTime())) {
+            return '—';
+        }
+        return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) + ' ' +
+            d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    function formatDuration(secs) {
+        if (!secs || !Number.isFinite(secs) || secs <= 0) {
+            return '0s';
+        }
+        secs = Math.floor(secs);
+        const h = Math.floor(secs / 3600);
+        const m = Math.floor((secs % 3600) / 60);
+        const s = secs % 60;
+        if (h > 0)
+            return h + 'h ' + m + 'm';
+        if (m > 0)
+            return m + 'm ' + s + 's';
+        return s + 's';
+    }
+    function toLocalISOString(d) {
+        const pad = (n) => String(n).padStart(2, '0');
+        return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
+            'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+    function pages(totalPages, current) {
+        const result = [];
+        if (totalPages <= 7) {
+            for (let i = 0; i < totalPages; i++)
+                result.push(i);
+        }
+        else {
+            result.push(0);
+            let start = Math.max(1, current - 2);
+            let end = Math.min(totalPages - 2, current + 2);
+            if (current <= 3)
+                end = Math.min(5, totalPages - 2);
+            if (current >= totalPages - 4)
+                start = Math.max(1, totalPages - 6);
+            if (start > 1)
+                result.push(-1);
+            for (let i = start; i <= end; i++)
+                result.push(i);
+            if (end < totalPages - 2)
+                result.push(-1);
+            result.push(totalPages - 1);
+        }
+        return result;
+    }
+    const pagerStates = new WeakMap();
+    function renderPagination(containerId, totalItems, current, onPageClick, kind) {
+        const container = required(containerId);
+        const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+        if (totalPages <= 1) {
+            pagerStates.delete(container);
+            if (container.children.length || container.innerHTML) {
+                container.innerHTML = '';
+            }
+            return;
+        }
+        const prefix = kind === 'live' ? 'site.monitor.' : 'site.monitor.history.';
+        const prevLabel = '‹ ' + translate(prefix + 'prev', 'Prev');
+        const nextLabel = translate(prefix + 'next', 'Next') + ' ›';
+        const signature = JSON.stringify([totalItems, current, kind, prevLabel, nextLabel]);
+        const previous = pagerStates.get(container);
+        if (previous && previous.signature === signature && previous.first === container.children[0] && previous.count === container.children.length) {
+            previous.onPageClick = onPageClick;
+            return;
+        }
+        const state = { signature, onPageClick, first: undefined, count: 0 };
+        const fragment = document.createDocumentFragment();
+        function button(label, page, disabled, active = false) {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = label;
+            b.dataset['page'] = String(page);
+            b.disabled = disabled;
+            if (active) {
+                b.className = 'active';
+                b.setAttribute('aria-current', 'page');
+            }
+            b.addEventListener('click', () => {
+                if (pagerStates.get(container) === state && state.first === container.children[0] &&
+                    state.count === container.children.length && !b.disabled && page >= 0 && page < totalPages) {
+                    state.onPageClick(page);
+                }
+            });
+            return b;
+        }
+        function info(label) {
+            const span = document.createElement('span');
+            span.className = 'page-info';
+            span.textContent = label;
+            return span;
+        }
+        fragment.appendChild(button(prevLabel, current - 1, current === 0));
+        for (const p of pages(totalPages, current)) {
+            if (p === -1)
+                fragment.appendChild(info('…'));
+            else
+                fragment.appendChild(button(String(p + 1), p, false, p === current));
+        }
+        fragment.appendChild(button(nextLabel, current + 1, current === totalPages - 1));
+        const from = current * PAGE_SIZE + 1;
+        const to = Math.min((current + 1) * PAGE_SIZE, totalItems);
+        fragment.appendChild(info(from + '–' + to + ' of ' + totalItems));
+        const focused = document.activeElement;
+        const focusPage = focused?.parentElement === container ? focused.dataset['page'] : undefined;
+        const focusLabel = focused?.textContent;
+        container.replaceChildren(fragment);
+        state.first = container.children[0];
+        state.count = container.children.length;
+        pagerStates.set(container, state);
+        if (focusPage !== undefined) {
+            const next = Array.from(container.querySelectorAll('button')).find(b => b.dataset['page'] === focusPage && b.textContent === focusLabel);
+            const fallback = Array.from(container.querySelectorAll('button')).find(b => b.className === 'active');
+            (next && !next.disabled ? next : fallback)?.focus({ preventScroll: true });
+        }
+    }
+    function createGate(options) {
+        // Credential destination is fixed to the already deployed API origin.
+        // Do not widen this to arbitrary third-party requests.
+        const origin = 'https://api.legendmod.ml';
+        const validation = new URL(options.validationUrl);
+        const expectedPath = options.kind === 'live' ? '/stats' : '/history/stats';
+        if (validation.origin !== origin || validation.pathname !== expectedPath ||
+            validation.search || validation.hash || validation.username || validation.password)
+            throw Error('Monitor: unexpected validation destination');
+        const fetcher = options.fetcher || window.fetch.bind(window);
+        const defaultTimeoutMs = typeof options.requestTimeoutMs === 'number' &&
+            Number.isFinite(options.requestTimeoutMs) && options.requestTimeoutMs > 0
+            ? options.requestTimeoutMs : 12000;
+        const overlay = required('login-overlay');
+        const content = required('main-content');
+        const error = required('login-error');
+        const user = input('login-user');
+        const pass = input('login-pass');
+        const submit = required('login-btn');
+        let bound = false;
+        // Local generation counters (never a key or token): loginAttempt drops the answer
+        // of a superseded login; sessionEpoch lets only a rejection for the current session
+        // invalidate it, so a stale 401 cannot log out a newer validated login.
+        // Note: localStorage lacks cross-process compare-and-swap, so we also verify in-memory
+        // that shared storage was not already replaced before removing it, and reconcile via
+        // window storage events.
+        let loginAttempt = 0;
+        let sessionEpoch = 0;
+        let sessionAuthorized = false;
+        // In-memory session fallback used only for the lifetime of this document when storage
+        // access is denied or over quota; never logged or persisted in URLs/globals.
+        let memoryKey = '';
+        let memoryOnly = false;
+        const responseBudgets = new WeakMap();
+        try {
+            localStorage.removeItem('lm_monitor_auth');
+        }
+        catch (_) { }
+        function tryReadStorage() {
+            try {
+                return { ok: true, value: localStorage.getItem(AUTH_KEY) || '' };
+            }
+            catch (_) {
+                return { ok: false, value: '' };
+            }
+        }
+        function tryWriteStorage(value) {
+            try {
+                localStorage.setItem(AUTH_KEY, value);
+                return tryReadStorage().value === value;
+            }
+            catch (_) {
+                return false;
+            }
+        }
+        function tryRemoveStorage() {
+            try {
+                localStorage.removeItem(AUTH_KEY);
+            }
+            catch (_) { }
+        }
+        function monitorKey() {
+            if (memoryOnly)
+                return memoryKey;
+            const stored = tryReadStorage();
+            if (stored.ok) {
+                if (!stored.value)
+                    memoryKey = '';
+                return stored.value;
+            }
+            return memoryKey;
+        }
+        function showLogin() {
+            if (options.kind === 'live') {
+                const activity = document.getElementById('lm-monitor-activity');
+                if (activity)
+                    activity.hidden = true;
+            }
+            overlay.style.display = 'flex';
+            content.style.display = 'none';
+        }
+        function showContent() {
+            overlay.style.display = 'none';
+            content.style.display = '';
+        }
+        function checkAuth() {
+            // This is a UI gate, NOT proof of server authorization.
+            if (monitorKey()) {
+                sessionAuthorized = true;
+                showContent();
+                return true;
+            }
+            sessionAuthorized = false;
+            if (options.kind === 'live') {
+                overlay.style.display = 'flex';
+                content.style.display = 'none';
+            }
+            return false;
+        }
+        function isAuthorized() {
+            return sessionAuthorized && !!monitorKey();
+        }
+        function timeoutError() {
+            const err = Error('Request timed out');
+            err.name = 'TimeoutError';
+            return err;
+        }
+        function cancelError() {
+            const err = Error('Request cancelled');
+            err.name = 'AbortError';
+            return err;
+        }
+        function resolveTimeoutMs(reqOptions) {
+            const custom = reqOptions?.timeoutMs;
+            return typeof custom === 'number' && Number.isFinite(custom) && custom > 0 ? custom : defaultTimeoutMs;
+        }
+        function withDeadline(work, budget, externalSignal) {
+            if (externalSignal?.aborted || budget.cancelled) {
+                budget.cancelled = true;
+                budget.controller?.abort();
+                return Promise.reject(cancelError());
+            }
+            const remaining = budget.deadlineAt - Date.now();
+            if (remaining <= 0) {
+                budget.timedOut = true;
+                if (budget.controller)
+                    try {
+                        budget.controller.abort();
+                    }
+                    catch (_) { }
+                return Promise.reject(timeoutError());
+            }
+            let timer = null;
+            let onAbort = null;
+            const deadlinePromise = new Promise((_resolve, reject) => {
+                timer = setTimeout(() => {
+                    budget.timedOut = true;
+                    if (budget.controller)
+                        try {
+                            budget.controller.abort();
+                        }
+                        catch (_) { }
+                    reject(timeoutError());
+                }, remaining);
+                if (externalSignal && typeof externalSignal.addEventListener === 'function') {
+                    onAbort = () => {
+                        budget.cancelled = true;
+                        if (budget.controller)
+                            try {
+                                budget.controller.abort();
+                            }
+                            catch (_) { }
+                        reject(cancelError());
+                    };
+                    externalSignal.addEventListener('abort', onAbort, { once: true });
+                }
+            });
+            let pending;
+            try {
+                pending = work(budget);
+            }
+            catch (error) {
+                pending = Promise.reject(error);
+            }
+            return Promise.race([pending, deadlinePromise]).finally(() => {
+                if (timer !== null)
+                    try {
+                        clearTimeout(timer);
+                    }
+                    catch (_) { }
+                if (externalSignal && onAbort && typeof externalSignal.removeEventListener === 'function') {
+                    try {
+                        externalSignal.removeEventListener('abort', onAbort);
+                    }
+                    catch (_) { }
+                }
+            });
+        }
+        function createBudget(reqOptions) {
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
+            return {
+                controller,
+                deadlineAt: Date.now() + resolveTimeoutMs(reqOptions),
+                timedOut: false,
+                cancelled: false
+            };
+        }
+        function requestWithBudget(url, key, budget, reqOptions) {
+            const destination = new URL(url, origin);
+            if (destination.origin !== origin || destination.username || destination.password)
+                return Promise.reject(Error('Monitor: refused credential destination'));
+            return withDeadline(() => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (budget.controller)
+                    init.signal = budget.controller.signal;
+                return fetcher(destination.href, init).catch(err => {
+                    if (budget.timedOut)
+                        throw timeoutError();
+                    if (budget.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+            }, budget, reqOptions?.signal);
+        }
+        function request(url, key, reqOptions) {
+            return requestWithBudget(url, key, createBudget(reqOptions), reqOptions);
+        }
+        function apiFetch(url, reqOptions) {
+            const key = monitorKey();
+            const epoch = sessionEpoch;
+            const wasMemoryOnly = memoryOnly;
+            const budget = createBudget(reqOptions);
+            return requestWithBudget(url, key, budget, reqOptions).then(r => {
+                if (r.status === 401) {
+                    // Ignore a stale rejection from a superseded local session.
+                    if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
+                        ++sessionEpoch;
+                        ++loginAttempt;
+                        sessionAuthorized = false;
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!wasMemoryOnly && !replacedElsewhere)
+                            tryRemoveStorage();
+                        showLogin();
+                        options.onUnauthorized?.();
+                    }
+                    throw Error('unauthorized');
+                }
+                responseBudgets.set(r, budget);
+                return r;
+            });
+        }
+        function readJson(response, reqOptions) {
+            const attached = responseBudgets.get(response);
+            const budget = attached && typeof reqOptions?.timeoutMs !== 'number'
+                ? attached : createBudget(reqOptions);
+            return withDeadline(() => response.json(), budget, reqOptions?.signal).catch(err => {
+                if (budget.timedOut)
+                    throw timeoutError();
+                if (budget.cancelled)
+                    throw cancelError();
+                throw err;
+            });
+        }
+        function apiJson(url, reqOptions) {
+            let destination;
+            try {
+                destination = new URL(url, origin);
+                if (destination.origin !== origin || destination.username || destination.password)
+                    return Promise.reject(Error('Monitor: refused credential destination'));
+            }
+            catch (err) {
+                return Promise.reject(err);
+            }
+            const budget = createBudget(reqOptions);
+            const key = monitorKey();
+            const epoch = sessionEpoch;
+            const wasMemoryOnly = memoryOnly;
+            return withDeadline(async (b) => {
+                const init = {
+                    headers: { 'x-monitor-key': key },
+                    redirect: 'error'
+                };
+                if (b.controller)
+                    init.signal = b.controller.signal;
+                const r = await fetcher(destination.href, init).catch(err => {
+                    if (b.timedOut)
+                        throw timeoutError();
+                    if (b.cancelled)
+                        throw cancelError();
+                    throw err;
+                });
+                if (r.status === 401) {
+                    if (epoch === sessionEpoch) {
+                        const cur = wasMemoryOnly ? { ok: false, value: '' } : tryReadStorage();
+                        const replacedElsewhere = cur.ok && cur.value !== '' && key !== '' && cur.value !== key;
+                        ++sessionEpoch;
+                        ++loginAttempt;
+                        sessionAuthorized = false;
+                        memoryKey = '';
+                        memoryOnly = false;
+                        if (!wasMemoryOnly && !replacedElsewhere)
+                            tryRemoveStorage();
+                        showLogin();
+                        options.onUnauthorized?.();
+                    }
+                    throw Error('unauthorized');
+                }
+                if (!r.ok)
+                    throw Error('Monitor request failed (' + r.status + ')');
+                return r.json();
+            }, budget, reqOptions?.signal);
+        }
+        function doLogin() {
+            const attempt = ++loginAttempt;
+            const p = pass.value.trim();
+            if (user.value.trim() !== options.expectedUsername) {
+                error.style.display = 'block';
+                pass.value = '';
+                return;
+            }
+            request(validation.href, p).then(r => {
+                if (!r.ok)
+                    throw Error('bad key');
+                if (attempt !== loginAttempt)
+                    return;
+                ++sessionEpoch;
+                sessionAuthorized = true;
+                memoryKey = p;
+                memoryOnly = !tryWriteStorage(p);
+                error.style.display = 'none';
+                showContent();
+                options.onAuthorized();
+            }).catch(() => {
+                if (attempt !== loginAttempt)
+                    return;
+                error.style.display = 'block';
+                if (options.kind === 'live')
+                    pass.value = '';
+            });
+        }
+        function onStorageEvent(ev) {
+            if (ev && ev.storageArea && typeof localStorage !== 'undefined' && ev.storageArea !== localStorage)
+                return;
+            if (!ev || (ev.key !== null && ev.key !== AUTH_KEY))
+                return;
+            ++sessionEpoch;
+            ++loginAttempt;
+            sessionAuthorized = false;
+            memoryKey = '';
+            memoryOnly = false;
+            // Require current-session validation before rendering new protected data.
+            showLogin();
+            options.onUnauthorized?.();
+        }
+        function bind() {
+            if (bound)
+                return;
+            bound = true;
+            submit.addEventListener('click', doLogin);
+            pass.addEventListener('keydown', e => { if (e.key === 'Enter')
+                doLogin(); });
+            user.addEventListener('keydown', e => { if (e.key === 'Enter')
+                pass.focus(); });
+            if (typeof window.addEventListener === 'function') {
+                window.addEventListener('storage', onStorageEvent);
+            }
+        }
+        return Object.freeze({ monitorKey, checkAuth, isAuthorized, showLogin, apiFetch, readJson, apiJson, doLogin, bind });
+    }
+    window.LMMonitorCommon = Object.freeze({
+        createGate, translate, escape, csvCell, countryCode, parseServer, timeAgo, formatTime,
+        formatDuration, toLocalISOString, pages, renderPagination
+    });
+})();
+</script>
+<!-- lm-monitor-common:end -->
+<!-- lm-monitor-website:start -->
+<script>
+// GENERATED by developers/tools/build-typescript.js from lib/lm-monitor-website.ts
+/* Monitor "Website" tab (#260 WA-02/WA-03): Cloudflare Web Analytics aggregates for the owner.
+ * Reads only GET /history/website of the Monitor API (behind the monitor key, LMMonitorCommon gate); the
+ * server's read-only adapter (server/lm-server/web-analytics.ts) asks Cloudflare, caches 15 minutes and
+ * classifies the referring hosts. This page never calls Cloudflare, never polls, and shows only aggregates;
+ * the CSV export holds the same aggregates. A failure here touches no other Monitor page. */
+(function () {
+    'use strict';
+    const API = 'https://api.legendmod.ml';
+    const C = LMMonitorCommon;
+    const CHANNELS = ['ai', 'search', 'social', 'other', 'direct', 'internal'];
+    const t = (key, english) => C.translate('site.monitor.history.web.' + key, english);
+    const channelName = (c) => t('channel.' + c, { ai: 'AI assistants', search: 'Search', social: 'Social & community',
+        other: 'Other sites', direct: 'Direct / unknown', internal: 'Own pages' }[c]);
+    function el(id) {
+        const node = document.getElementById(id);
+        if (!node)
+            throw Error('Website: missing #' + id);
+        return node;
+    }
+    function field(id) {
+        const node = el(id);
+        if (node instanceof HTMLInputElement || node instanceof HTMLSelectElement)
+            return node;
+        throw Error('Website: #' + id + ' is not a field');
+    }
+    const fmt = (n) => Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—';
+    const share = (part, whole) => whole > 0 ? (Math.round(1000 * part / whole) / 10) + '%' : '—';
+    function change(v) {
+        if (v === null || v === undefined)
+            return t('noComparison', 'no comparison');
+        return (v > 0 ? '+' : '') + v + '% ' + t('vsPrior', 'vs prior period');
+    }
+    let report = null;
+    let generation = 0;
+    let controller = null;
+    let sortKey = 'visits';
+    function query(refresh) {
+        const p = new URLSearchParams();
+        const range = field('lm-web-range').value;
+        p.set('range', range);
+        if (range === 'custom') {
+            p.set('from', field('lm-web-from').value);
+            p.set('to', field('lm-web-to').value);
+        }
+        for (const [id, name] of [['lm-web-country', 'country'], ['lm-web-device', 'device'], ['lm-web-host', 'host'], ['lm-web-path', 'path']]) {
+            const v = field(id).value.trim();
+            if (v)
+                p.set(name, v);
+        }
+        if (field('lm-web-compare').checked)
+            p.set('compare', '1');
+        if (refresh)
+            p.set('refresh', '1');
+        return API + '/history/website?' + p.toString();
+    }
+    function status(text, warn) {
+        const s = el('lm-web-status');
+        s.textContent = text;
+        s.classList.toggle('lm-web-warn', warn);
+    }
+    function errorText(code, message) {
+        const known = {
+            'not-configured': t('err.notConfigured', 'Cloudflare analytics is not configured on the server yet (read-only token missing). Nothing else is affected.'),
+            'unauthorized': t('err.unauthorized', 'Cloudflare refused the read-only token.'),
+            'rate-limited': t('err.rateLimited', 'Too many Cloudflare requests: try again in a few minutes.'),
+            'timeout': t('err.timeout', 'Cloudflare did not answer in time.'),
+            'unreachable': t('err.unreachable', 'Cloudflare could not be reached.'),
+            'not-deployed': t('err.notDeployed', 'The Website analytics service is not available on the server.'),
+            'bad-request': t('err.badRequest', 'These filters are not supported.')
+        };
+        return (known[code] || t('err.upstream', 'Cloudflare answered with an error.')) + (message ? ' (' + message + ')' : '');
+    }
+    function load(refresh = false) {
+        if (!gate.isAuthorized())
+            return;
+        const mine = ++generation;
+        controller?.abort();
+        controller = typeof AbortController === 'function' ? new AbortController() : null;
+        status(t('loading', 'Loading…'), false);
+        const opts = { timeoutMs: 25000 };
+        if (controller)
+            opts.signal = controller.signal;
+        gate.apiFetch(query(refresh), opts).then((r) => {
+            if (r.status === 404)
+                return { ok: false, configured: true, error: 'not-deployed' };
+            return gate.readJson(r, opts);
+        }).then((raw) => {
+            if (mine !== generation)
+                return;
+            const data = raw;
+            if (!data || data.ok !== true) {
+                const d = (raw || {});
+                status(errorText(String(d.error || ''), String(d.message || '')), true);
+                return;
+            }
+            report = data;
+            render();
+        }).catch((e) => {
+            if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
+                return;
+            status(errorText(e instanceof Error && e.name === 'TimeoutError' ? 'timeout' : 'not-deployed', ''), true);
+        });
+    }
+    function clear() {
+        ++generation;
+        controller?.abort();
+        report = null;
+        for (const id of ['lm-web-trend', 'lm-web-channels', 'lm-web-ai-table', 'lm-web-sources', 'lm-web-pages', 'lm-web-countries', 'lm-web-devices', 'lm-web-perf'])
+            el(id).replaceChildren();
+    }
+    function rowsHtml(rows, empty, cols) {
+        if (!rows.length)
+            return '<tr><td colspan="' + cols + '" class="lm-web-empty">' + C.escape(empty) + '</td></tr>';
+        return rows.map((r) => '<tr>' + r.map((c, i) => '<td' + (i && typeof c === 'number' ? ' class="lm-web-num"' : '') + '>' +
+            (typeof c === 'number' ? fmt(c) : C.escape(c)) + '</td>').join('') + '</tr>').join('');
+    }
+    function bar(part, whole) {
+        const w = whole > 0 ? Math.min(100, 100 * part / whole) : 0;
+        return '<span class="lm-web-bar" aria-hidden="true"><span style="width:' + w.toFixed(1) + '%"></span></span>';
+    }
+    function render() {
+        const r = report;
+        if (!r)
+            return;
+        const o = r.overview;
+        const none = t('noData', 'No data for this period.');
+        el('lm-web-visits').textContent = fmt(o.visits);
+        el('lm-web-pageviews').textContent = fmt(o.pageViews);
+        el('lm-web-ai').textContent = fmt(o.aiVisits);
+        el('lm-web-external').textContent = fmt(o.externalVisits);
+        el('lm-web-direct').textContent = o.directShare === null ? '—' : o.directShare + '%';
+        el('lm-web-visits-change').textContent = change(o.change?.visits);
+        el('lm-web-pageviews-change').textContent = change(o.change?.pageViews);
+        el('lm-web-ai-change').textContent = change(o.change?.aiVisits);
+        el('lm-web-external-change').textContent = change(o.change?.externalVisits);
+        el('lm-web-direct-change').textContent = fmt(o.directVisits) + ' ' + t('visitsWord', 'visits');
+        const sampled = r.sampling.sampled ? t('sampled', 'sampled, about 1 in {n} page loads').replace('{n}', String(Math.round(r.sampling.sampleInterval * 10) / 10)) : t('unsampled', 'not sampled');
+        const when = r.cachedAt ? C.formatTime(Date.parse(r.cachedAt) / 1000) : '—';
+        status(t('updated', 'Cloudflare data of {when} (cached up to 15 minutes)').replace('{when}', when) + ' · ' +
+            r.range.from.slice(0, 10) + ' – ' + r.range.to.slice(0, 16).replace('T', ' ') + ' UTC · ' + sampled +
+            (r.stale ? ' · ' + t('stale', 'STALE: the last good answer is shown') + (r.error ? ' (' + r.error + ')' : '') : ''), !!r.stale);
+        el('lm-web-coverage').textContent = o.notInTopSources > 0
+            ? t('coverage', '{n} visits come from referring hosts outside the top list (long tail).').replace('{n}', fmt(o.notInTopSources)) : '';
+        const maxDay = Math.max(1, ...r.trend.map((d) => d.visits));
+        el('lm-web-trend').innerHTML = r.trend.length ? r.trend.map((d) => '<tr><td>' + C.escape(d.date) + '</td><td class="lm-web-num">' + fmt(d.visits) +
+            '</td><td class="lm-web-num">' + fmt(d.pageViews) + '</td><td>' + bar(d.visits, maxDay) + '</td></tr>').join('') : rowsHtml([], none, 4);
+        const acquisition = CHANNELS.filter((c) => c !== 'internal').reduce((s, c) => s + (r.channels[c] || 0), 0);
+        el('lm-web-channels').innerHTML = CHANNELS.map((c) => '<tr><td>' + C.escape(channelName(c)) + '</td><td class="lm-web-num">' + fmt(r.channels[c] || 0) +
+            '</td><td class="lm-web-num">' + (c === 'internal' ? '—' : share(r.channels[c] || 0, acquisition)) + '</td><td>' +
+            (c === 'internal' ? '' : bar(r.channels[c] || 0, acquisition)) + '</td></tr>').join('');
+        el('lm-web-ai-table').innerHTML = rowsHtml(r.ai.map((a) => [a.provider, a.visits, a.pageViews, share(a.visits, o.aiVisits)]), t('noAi', 'No AI assistant referrals observed. AI apps that hide the referrer count as direct / unknown.'), 4);
+        renderSources();
+        el('lm-web-pages').innerHTML = rowsHtml(r.pages.map((p) => [p.host + p.path, p.pageViews, p.visits]), none, 3);
+        el('lm-web-countries').innerHTML = rowsHtml(r.countries.map((c) => [c.country, c.visits, c.pageViews]), none, 3);
+        el('lm-web-devices').innerHTML = rowsHtml(r.devices.map((d) => [d.device, d.visits, d.pageViews]), none, 3);
+        const p = r.performance, v = r.webVitals;
+        const ms = (n) => n === null ? '—' : fmt(n) + ' ms';
+        const perf = [];
+        if (p && p.samples > 0)
+            perf.push([t('perf.load50', 'Page load, median'), ms(p.pageLoadP50ms)], [t('perf.load75', 'Page load, 75th percentile'), ms(p.pageLoadP75ms)], [t('perf.fcp75', 'First contentful paint, 75th percentile'), ms(p.firstContentfulPaintP75ms)], [t('perf.samples', 'Measured page loads'), p.samples]);
+        if (v && v.samples > 0)
+            perf.push([t('perf.lcp75', 'Largest contentful paint (LCP), 75th percentile'), ms(v.lcpP75ms)], [t('perf.inp75', 'Interaction to next paint (INP), 75th percentile'), ms(v.inpP75ms)], [t('perf.cls75', 'Cumulative layout shift (CLS), 75th percentile'), v.clsP75 === null ? '—' : String(v.clsP75)]);
+        el('lm-web-perf').innerHTML = rowsHtml(perf, t('perf.none', 'Performance data is not available for this period.'), 2);
+    }
+    function renderSources() {
+        const r = report;
+        if (!r)
+            return;
+        const only = field('lm-web-channel').value;
+        const list = r.sources.filter((s) => !only || s.channel === only).slice();
+        list.sort((a, b) => sortKey === 'host' ? (a.host || '~').localeCompare(b.host || '~') : b[sortKey] - a[sortKey]);
+        const acquisition = r.overview.visits - r.overview.internalVisits;
+        el('lm-web-sources').innerHTML = rowsHtml(list.map((s) => [s.host || t('noReferrer', '(no referrer)'), channelName(s.channel), s.provider, s.visits, s.pageViews,
+            s.channel === 'internal' ? '—' : share(s.visits, acquisition)]), t('noData', 'No data for this period.'), 6);
+        el('lm-web-sources-note').textContent = r.truncated.sources ? t('truncated', 'Only the top 500 referring hosts are listed.') : '';
+        document.querySelectorAll('[data-web-sort]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset['webSort'] === sortKey)));
+    }
+    /* the aggregates as long-format CSV (dataset, period, dimension, metric, value, unit), spreadsheet-safe */
+    function csv(r) {
+        const period = r.range.from + '/' + r.range.to;
+        const rows = [['dataset', 'period_utc', 'dimension', 'metric', 'value', 'unit']];
+        const add = (dataset, dim, metric, value, unit, at = period) => { rows.push([dataset, at, dim, metric, value, unit]); };
+        add('metadata', '', 'sample_interval', r.sampling.sampleInterval, 'page_loads_per_sample');
+        const o = r.overview;
+        add('overview', '', 'visits', o.visits, 'visits');
+        add('overview', '', 'page_views', o.pageViews, 'page_views');
+        add('overview', '', 'ai_visits', o.aiVisits, 'visits');
+        add('overview', '', 'external_visits', o.externalVisits, 'visits');
+        add('overview', '', 'direct_visits', o.directVisits, 'visits');
+        add('overview', '', 'not_in_top_sources', o.notInTopSources, 'visits');
+        if (o.prior) {
+            add('prior_period', '', 'visits', o.prior.visits, 'visits');
+            add('prior_period', '', 'page_views', o.prior.pageViews, 'page_views');
+        }
+        for (const c of CHANNELS)
+            add('channel', c, 'visits', r.channels[c] || 0, 'visits');
+        for (const a of r.ai) {
+            add('ai_provider', a.provider, 'visits', a.visits, 'visits');
+            add('ai_provider', a.provider, 'page_views', a.pageViews, 'page_views');
+        }
+        for (const s of r.sources) {
+            const d = s.channel + ':' + (s.host || '(none)');
+            add('source', d, 'visits', s.visits, 'visits');
+            add('source', d, 'page_views', s.pageViews, 'page_views');
+        }
+        for (const p of r.pages) {
+            add('page', p.host + p.path, 'page_views', p.pageViews, 'page_views');
+            add('page', p.host + p.path, 'visits', p.visits, 'visits');
+        }
+        for (const c of r.countries)
+            add('country', c.country, 'visits', c.visits, 'visits');
+        for (const d of r.devices)
+            add('device', d.device, 'visits', d.visits, 'visits');
+        for (const d of r.trend) {
+            add('day', '', 'visits', d.visits, 'visits', d.date);
+            add('day', '', 'page_views', d.pageViews, 'page_views', d.date);
+        }
+        return rows.map((row) => row.map(C.csvCell).join(',')).join('\r\n') + '\r\n';
+    }
+    function exportCsv() {
+        const r = report;
+        if (!r)
+            return;
+        const blob = new Blob(['\uFEFF' + csv(r)], { type: 'text/csv;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'legendmod-website-' + r.range.from.slice(0, 10) + '-' + r.range.to.slice(0, 10) + '.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    function customFields() {
+        const custom = field('lm-web-range').value === 'custom';
+        el('lm-web-custom').hidden = !custom;
+    }
+    const gate = C.createGate({
+        kind: 'history', validationUrl: API + '/history/stats', expectedUsername: 'Jan',
+        onAuthorized: () => { load(); }, onUnauthorized: clear
+    });
+    gate.bind();
+    el('lm-web-range').addEventListener('change', customFields);
+    el('lm-web-apply').addEventListener('click', () => { load(); });
+    el('lm-web-refresh').addEventListener('click', () => { load(true); });
+    el('lm-web-csv').addEventListener('click', exportCsv);
+    el('lm-web-channel').addEventListener('change', renderSources);
+    document.querySelectorAll('[data-web-sort]').forEach((b) => b.addEventListener('click', () => {
+        const k = b.dataset['webSort'];
+        if (k === 'visits' || k === 'pageViews' || k === 'host') {
+            sortKey = k;
+            renderSources();
+        }
+    }));
+    if (window.LMi18n)
+        LMi18n.onChange(() => { if (report)
+            render(); });
+    customFields();
+    if (gate.checkAuth())
+        load();
+})();
+</script>
+<!-- lm-monitor-website:end -->
+</body>
+</html>

@@ -9,6 +9,13 @@
         "play.html"
       ],
       "reason": "Google reCAPTCHA service loader: Google serves no fixed release and changes the file without notice (it then loads its own versioned files), so no SRI hash can stay valid; agar.io login needs the live script. developers/audit/vendor.json external lists it with integrity null."
+    },
+    {
+      "url": "https://static.cloudflareinsights.com/beacon.min.js",
+      "pages": [
+        "lib/lm-web-analytics.js"
+      ],
+      "reason": "Cloudflare Web Analytics beacon (#260 WA-01, owner-registered site www.legendmod.ml): Cloudflare serves one versionless, self-updating file and publishes no release or hash, so no SRI hash can stay valid. lib/lm-web-analytics.js adds it at run time, async, once per document and only on legendmod.ml hosts; nothing waits for it and a blocked or failed load changes nothing. developers/audit/vendor.json external lists it with integrity null."
     }
   ]
 }

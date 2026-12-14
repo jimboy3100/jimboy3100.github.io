@@ -5,6 +5,8 @@
  *   release (x.y.z) in its URL and has the integrity developers/audit/vendor.json external records for that
  *   URL (vendor.json says how each hash was taken), or it has a reasoned exception for that page in
  *   fixtures/thirdparty-scripts.json. An exception no page uses any more fails, so it can go.
+ * - Run-time loaders: the external script lib/lm-web-analytics.ts adds (its BEACON, #260) is checked as if the file
+ *   lib/lm-web-analytics.js were a page that loads it.
  * - Shop skin encoder (LMexpress/modules/shop/shop-uploader.ts): pako and UPNG.js carry the vendor.json SRI;
  *   the main-thread loader sets integrity and crossOrigin on its <script>, and the PNG8 worker runs a library
  *   only after its SHA-384 matches (wrong bytes or a failed fetch reject the job as fatal, nothing runs).
@@ -23,6 +25,7 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, '..', '..');
 const VENDOR = 'developers/audit/vendor.json';
 const FIXTURE = 'developers/tests/fixtures/thirdparty-scripts.json';
+const WEB_ANALYTICS = 'lib/lm-web-analytics.ts';
 const UPLOADER_TS = 'LMexpress/modules/shop/shop-uploader.ts';
 const UPLOADER_JS = 'LMexpress/modules/shop/shop-uploader.js';
 const SKIPPED = /^(?:quarantine|monitor)\//;
@@ -347,6 +350,18 @@ async function main() {
         const html = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
         scripts += externalScripts(html, scan).length;
         problems.push(...checkPage(rel, html, scan, pins, exceptions, used));
+    }
+    /* #260: lib/lm-web-analytics.js adds Cloudflare's beacon (its BEACON) at run time; the script is checked as the
+     * page that loads it, so its exception names lib/lm-web-analytics.js, once for every page that loads the file */
+    if (!only) {
+        const beacon = /var BEACON = '(https:\/\/[^']+)';/.exec(read(WEB_ANALYTICS));
+        if (!beacon || !beacon[1])
+            problems.push(WEB_ANALYTICS + ': no BEACON');
+        else {
+            const owner = WEB_ANALYTICS.replace(/\.ts$/, '.js');
+            scripts++;
+            problems.push(...checkPage(owner, '<script src="' + beacon[1] + '"></script>', scan, pins, exceptions, used));
+        }
     }
     check(pages.length + ' page(s), ' + scripts + ' external script(s): each pinned with SRI, crossorigin, a fixed release and the ' + VENDOR + ' hash, or a reasoned exception', problems.length === 0, problems.join('\n       '));
     if (!only) {

@@ -1445,6 +1445,8 @@ function onloadRecaptcha() {
 </script>
 <!-- lm-startup-captcha-callback:end -->
     <script src="https://www.google.com/recaptcha/api.js?onload=onloadRecaptcha&amp;render=explicit" async defer></script>
+    <!-- Cloudflare Web Analytics (#260): adds the async beacon on www.legendmod.ml only, never on agar.io; optional -->
+    <script src="https://www.legendmod.ml/lib/lm-web-analytics.js" defer data-optional></script>
     <!-- Google login: GIS (new) is loaded by ogario.v4.master.js on our domains;
          gapi.auth2 (deprecated) is only needed when injected into agar.io's origin. -->
     <!-- lm-startup-google-sdk:start -->

@@ -29,7 +29,7 @@ removed has no tracked file.
 | Legacy pages | quarantine/ | Not loaded by the game. Legacy pages that live pages still use keep their address as compatibility entries; listed in quarantine/README.md. The dead content was retired on 2026-12-06 (Git history, manifest records). repo-integrity.js does not check references inside it |
 | Release notes | releases/ | Public, permanent: one page per released build (releases/vNNNN.html), written with changelog.html, rss.xml and the sitemap by `node developers/tools/changelog-releases.js` after a version commit |
 | News articles | news/ | Public, permanent: editorial articles at /news/&lt;slug&gt;.html, sources in developers/news/articles.json (developers/tools/site/editorial-news.js) |
-| Player monitor | monitor/ | Active, public: the live and history pages and their city table; scripts lib/lm-monitor-live.js, lib/lm-monitor-history.js and lib/lm-monitor-common.js; backend server/lm-server/ |
+| Player monitor | monitor/ | Active, public: the live, history and website (Cloudflare Web Analytics aggregates, #260) pages and their city table; scripts lib/lm-monitor-live.js, lib/lm-monitor-history.js, lib/lm-monitor-website.js and lib/lm-monitor-common.js; backend server/lm-server/ (web-analytics.ts for the website page) |
 | Nickname tools | nicks/ | Active, public: the nickname generator (index.html) and the nickname characters page |
 | Bot list for old installers | ogario/ | Compatibility only: ogario/protocols/botsAllowed.txt, read by installed bot installers (developers/audit/public-urls.json) |
 | WebAssembly builds | wasm/ | Kept, not loaded by the game: quadtree.wasm (developers/tests/bench-dense.js reads it); cell_parser.wasm was retired on 2026-12-08; their sources are in the Git history |

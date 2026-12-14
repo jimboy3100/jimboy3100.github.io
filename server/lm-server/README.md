@@ -64,3 +64,20 @@ rankings, private by default), `GET /career/v1/rankings` (published profiles onl
 places, the own rank beyond them; every value is labelled reported), `GET /career/v1/export`, `POST /career/v1/delete`.
 Nothing is deployed and no route is exposed until the owner approves the endpoint, the gate, the budgets and the publishing
 policy. Tests: `node developers/tests/legend-legacy.js`.
+
+Website analytics (#260, `web-analytics.ts`): `GET /history/website` (behind the same `x-monitor-key` check
+as `/history/*`) answers the Monitor's Website tab with Cloudflare Web Analytics aggregates of
+www.legendmod.ml and legendmod.ml: visits, page views, referring hosts classified by `classifySource` (AI
+assistants, search, social and community, other sites, direct/unknown, own pages), pages, countries,
+devices, days, page-load and Core Web Vitals percentiles. Parameters: `range` (`today`, `yesterday`, `7d`,
+`30d`, `90d`, `custom` with `from`/`to` as `YYYY-MM-DD`, at most 92 days, not older than about 180 days),
+`country` (two letters), `device`, `host`, `path`, `compare=1` (the prior period of the same length),
+`refresh=1`. It runs two fixed GraphQL queries (no directives; filters are variables) against
+`https://api.cloudflare.com/client/v4/graphql` over IPv4 (the token is limited to the host's IPv4 address),
+with a 10 s timeout and a 2 MiB answer cap, caches each filter set 15 minutes (32 sets), shares one call
+between concurrent requests, makes at most 30 calls in 10 minutes and serves the last answer marked stale
+when Cloudflare fails. Credentials: `CF_ANALYTICS_TOKEN` (an API token with only Account > Account Analytics
+> Read) and `CF_ACCOUNT_ID`, from the environment or else from the root-only file `LM_CF_ANALYTICS_ENV`
+(default `/etc/lm-secrets/cloudflare-analytics.env`, `KEY=value` lines); never logged and never in an answer.
+Missing credentials: the tab says "not configured"; any failure answers only this route. Disable: remove
+the file (or the token) and restart `lm-server`. Tests: `node developers/tests/webanalytics.js`.

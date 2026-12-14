@@ -130,7 +130,7 @@ function articlePage(a: EditorialArticle): string {
         '  <meta property="og:title" content="' + esc(a.title) + '">', '  <meta property="og:description" content="' + esc(a.description) + '">',
         '  <meta property="og:url" content="' + canonical + '">', '  <meta property="article:published_time" content="' + esc(a.publishedAt) + '">',
         ...imageMeta,
-        '  <script type="application/ld+json">', JSON.stringify(data, null, 2).replace(/</g, '\\u003c'), '  </script>', '</head>',
+        '  <script type="application/ld+json">', JSON.stringify(data, null, 2).replace(/</g, '\\u003c'), '  </script>', '  <script src="/lib/lm-web-analytics.js" defer></script>', '</head>',
         '<body class="lm-web-doc">', '  <main lang="en" data-i18n-off="English editorial article">',
         '    <p><a href="/">Legend Mod</a> / <a href="/#Changelog">News</a></p>',
         '    <article>', '    <h1>' + esc(a.title) + '</h1>',

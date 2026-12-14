@@ -216,6 +216,7 @@ interface LmMonitorCommonApi {
     createGate(options: LmMonitorGateOptions): LmMonitorGate;
     translate(key: string, english: string): string;
     escape(value: unknown): string;
+    csvCell(value: string | number | null): string;
     countryCode(value: unknown): string;
     parseServer(raw: string | null | undefined): LmMonitorServerParts;
     timeAgo(unix: number, kind: LmMonitorPageKind): string;

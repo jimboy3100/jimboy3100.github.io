@@ -454,6 +454,18 @@
       ]
     },
     {
+      "url": "https://static.cloudflareinsights.com/beacon.min.js",
+      "name": "Cloudflare Web Analytics beacon",
+      "version": "service",
+      "upstream": "https://static.cloudflareinsights.com/beacon.min.js (Cloudflare service script, self-updating, no published release or hash: no SRI possible)",
+      "integrity": null,
+      "license": "NOASSERTION",
+      "notice": "Cloudflare Web Analytics terms",
+      "consumers": [
+        "lib/lm-web-analytics.js"
+      ]
+    },
+    {
       "url": "https://cdn.jsdelivr.net/npm/axios@1.22.0/dist/axios.min.js",
       "name": "Axios",
       "version": "1.22.0",

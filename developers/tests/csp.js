@@ -5,7 +5,8 @@
  *   script-src that allows exactly the scripts developers/audit/html-execution.js finds on the page: 'self' for a
  *   relative src, the origin of an absolute one, the sha256 of each inline script (CR LF read as LF, as the HTML
  *   parser does), and for lib/lm-i18n.js the hosts it loads its language packs from (HOSTS of
- *   developers/i18n/runtime.ts). Nothing more: a source no script needs, 'unsafe-inline', 'unsafe-eval', a
+ *   developers/i18n/runtime.ts), and for lib/lm-web-analytics.js the origin of the Cloudflare beacon it adds
+ *   (BEACON of lib/lm-web-analytics.ts, #260). Nothing more: a source no script needs, 'unsafe-inline', 'unsafe-eval', a
  *   wildcard or a scheme fails. Each page also has one <meta name="referrer"> with the policy PAGES names, and no
  *   inline event handler or javascript: URL (its policy would block them: listeners instead).
  * - Every tracked page outside quarantine/ and monitor/ has at most the inline event handler and javascript: URL
@@ -22,6 +23,8 @@ const path = require("node:path");
 const ROOT = path.resolve(__dirname, '..', '..');
 const BASELINE = 'developers/tests/fixtures/csp-baseline.json';
 const I18N_RUNTIME = 'developers/i18n/runtime.ts';
+/* #260 WA-01: lib/lm-web-analytics.js adds Cloudflare's beacon script (its BEACON) to the page */
+const WEB_ANALYTICS = 'lib/lm-web-analytics.ts';
 const SKIPPED = /^(?:quarantine|monitor)\//;
 /* the pages with a policy, and the referrer policy of each */
 const PAGES = {
@@ -76,6 +79,17 @@ function attrText(html, s) {
     const m = /^[^=]*=\s*(?:"([^"]*)"|'([^']*)'|(\S*))/.exec(html.slice(s.start, s.end));
     return m ? (m[1] ?? m[2] ?? m[3] ?? '').replace(/&amp;/g, '&').trim() : '';
 }
+/* the origin of the beacon script lib/lm-web-analytics.js adds (its BEACON) */
+let beaconCache = '';
+function beaconOrigin() {
+    if (beaconCache)
+        return beaconCache;
+    const m = /var BEACON = '(https:\/\/[^']+)';/.exec(read(WEB_ANALYTICS));
+    if (!m || !m[1])
+        throw new Error(WEB_ANALYTICS + ': no BEACON');
+    beaconCache = new URL(m[1]).origin;
+    return beaconCache;
+}
 /* the script-src sources the page's scripts need, each with the reason */
 function neededSources(html, sites, i18n) {
     const need = new Map();
@@ -91,6 +105,8 @@ function neededSources(html, sites, i18n) {
         if (/\/lib\/lm-i18n\.js$/.test(url.pathname))
             for (const h of i18n)
                 need.set(h, 'the language packs of ' + src);
+        if (/\/lib\/lm-web-analytics\.js$/.test(url.pathname))
+            need.set(beaconOrigin(), 'the Cloudflare Web Analytics beacon that ' + src + ' adds');
     }
     return need;
 }
@@ -285,8 +301,12 @@ function selfTest(i18n) {
         ['an inline event handler', page({ body: '<button onclick="go()">x</button>' })],
         ['a javascript: URL', page({ body: '<a href="javascript:window.close()">x</a>' })],
         ['no referrer policy', page({ referrer: null })],
-        ['an unsafe referrer policy', page({ referrer: 'unsafe-url' })]
+        ['an unsafe referrer policy', page({ referrer: 'unsafe-url' })],
+        ['the analytics beacon host left out', page({ head: '<script src="/lib/lm-web-analytics.js" defer></script>' })],
+        ['the analytics beacon host without the page loading its owner', page({ policy: policy + ' ' + beaconOrigin() })]
     ];
+    if (run(page({ policy: policy + ' ' + beaconOrigin(), head: '<script src="/lib/lm-web-analytics.js" defer></script>' })).length)
+        errors.push('a page with lib/lm-web-analytics.js and the beacon host fails');
     for (const [name, html] of bad)
         if (!run(html).length)
             errors.push('the "' + name + '" sample passes');
