@@ -19,10 +19,10 @@ Tests: `tests.js` (node LMexpress/challenges/days/01-09/r2/tests.js).
 
 ## Revision 1 text (superseded where the list above differs)
 
-January 9, revision 1: Conquer & Survive (staged)
+January 9, revision 1: Conquer & Survive (published 2026-12-12; superseded)
 
-Grouped day (API 3) of the Daily Trophy SDK. **Staged, not published**: `../../../manifest.json` lists it only
-after the owner certifies it on official Teams and Battle Royale captures (`../../../INVENTORY.md` D15). Five
+Grouped day (API 3) of the Daily Trophy SDK. **Published** with the January calendar (#223, 2026-12-12), since superseded by a later revision that
+`../../../manifest.json` lists; kept unchanged as the released record. Certification on official Teams and Battle Royale captures (`../../../INVENTORY.md` D15) is pending. Five
 trials, 15 trophies; the canonical text is `description.json`, the rules are `day.ts` (built to `day.js` by
 `developers/tools/build-typescript.js`).
 

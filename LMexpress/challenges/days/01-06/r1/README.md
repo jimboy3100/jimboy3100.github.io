@@ -1,10 +1,7 @@
-# January 6 r1: Clan Warfare (staged, not published)
+# January 6 r1: Clan Warfare (published 2026-12-12; superseded)
 
 Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, owner-approved design of
-#221. The package is complete in its date folder but **not listed in `../../../manifest.json`**: the
-thresholds (2,000 / 5,000 / 30,000 / 100,000 mass, 3 / 20 / 30 minutes) must first be calibrated in
-real clan play on official Agar.io FFA. Until then the game reads the manifest at the first spawn of
-the day, finds no January 6 and loads nothing of it; the banner page fails closed.
+#221. The package was published with the January calendar (#223, 2026-12-12) and is since superseded by a later revision that `../../../manifest.json` lists; it is kept unchanged as the released record. Its thresholds (2,000 / 5,000 / 30,000 / 100,000 mass, 3 / 20 / 30 minutes) are still to be calibrated in real clan play on official Agar.io FFA.
 
 ## Evidence: `observe.clan-ffa` (contract 1.4.0)
 
@@ -63,7 +60,7 @@ no opt-in).
 
 `node developers/tests/trophy-sdk.js` (JAN6: rules R1-R26, negotiation N1-N2, the builder pipeline
 through the Legend Mod adapter and the attachment P1-P4, the participants source S1-S9);
-`node developers/tests/live-trophies.js` S6 (the staged folder); the relay's Rust test
+`node developers/tests/live-trophies.js` S6 (the date folder); the relay's Rust test
 `opcode47_clan_report_room_and_rate_bounds` (`server/lm-team-relay`).
 
 ## Publication (#223, 2026-12-12)

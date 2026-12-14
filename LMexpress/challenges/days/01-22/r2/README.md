@@ -2,9 +2,7 @@
 
 Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Owner decision D2:
 PRO GAMING becomes Day 22 and keeps only its precision part, the ratio captures. The PRO GAMING candidate stays
-unchanged in `../../../sdk/candidates/01-06-r1` (its description is dated 01-22). Complete in its date folder
-but **not listed in `../../../manifest.json`**: publication needs certification on official captures (D15) and
-the owner's approval.
+unchanged in `../../../sdk/candidates/01-06-r1` (its description is dated 01-22). Published on 2026-12-13 (#223 R-STALL, ffa3692df), replacing r1, and since superseded by a later revision that `../../../manifest.json` lists; kept unchanged as the released record. Still pending: certification on official captures (D15).
 
 ## Evidence
 

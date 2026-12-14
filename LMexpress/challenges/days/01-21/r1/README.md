@@ -1,9 +1,8 @@
-# Category 01-21 r1: Against the Clock (staged, not published)
+# Category 01-21 r1: Against the Clock (published 2026-12-12; superseded)
 
 Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Owner decision D5: the
 Five-Minute Gauntlet candidate (`../../../sdk/candidates/01-10-r1`, unchanged in its folder) folds into this day;
-Day 10 is Expanding Land. Complete in its date folder but **not listed in `../../../manifest.json`**: publication
-needs certification on official captures (D15) and the owner's approval.
+Day 10 is Expanding Land. Published with the January calendar (#223, 2026-12-12), since superseded by a later revision that `../../../manifest.json` lists; kept unchanged as the released record. Still pending: certification on official captures (D15).
 
 ## Evidence
 

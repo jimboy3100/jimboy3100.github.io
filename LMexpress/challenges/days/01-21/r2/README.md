@@ -2,8 +2,7 @@
 
 Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Owner decision D5: the
 Five-Minute Gauntlet candidate (`../../../sdk/candidates/01-10-r1`, unchanged in its folder) folds into this day;
-Day 10 is Expanding Land. Complete in its date folder but **not listed in `../../../manifest.json`**: publication
-needs certification on official captures (D15) and the owner's approval.
+Day 10 is Expanding Land. Published on 2026-12-13 (#223 R-STALL, ffa3692df), replacing r1, and since superseded by a later revision that `../../../manifest.json` lists; kept unchanged as the released record. Still pending: certification on official captures (D15).
 
 ## Evidence
 

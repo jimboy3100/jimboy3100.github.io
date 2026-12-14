@@ -1,10 +1,8 @@
-# Category 01-22 r1: PRO GAMING: The Art of Precision (staged, not published)
+# Category 01-22 r1: PRO GAMING: The Art of Precision (published 2026-12-12; superseded)
 
 Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Owner decision D2:
 PRO GAMING becomes Day 22 and keeps only its precision part, the ratio captures. The PRO GAMING candidate stays
-unchanged in `../../../sdk/candidates/01-06-r1` (its description is dated 01-22). Complete in its date folder
-but **not listed in `../../../manifest.json`**: publication needs certification on official captures (D15) and
-the owner's approval.
+unchanged in `../../../sdk/candidates/01-06-r1` (its description is dated 01-22). Published with the January calendar (#223, 2026-12-12), since superseded by a later revision that `../../../manifest.json` lists; kept unchanged as the released record. Still pending: certification on official captures (D15).
 
 ## Evidence
 

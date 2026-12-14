@@ -1,7 +1,7 @@
-# January 4, revision 1: The Art of the Counterattack (staged)
+# January 4, revision 1: The Art of the Counterattack (published 2026-12-12; superseded)
 
-Grouped day (API 3) of the Daily Trophy SDK. **Staged, not published**: `../../../manifest.json` lists it only
-after the owner certifies it on official FFA captures (`../../../INVENTORY.md` D15). Five trials, 15 trophies;
+Grouped day (API 3) of the Daily Trophy SDK. **Published** with the January calendar (#223, 2026-12-12), since superseded by a later revision that
+`../../../manifest.json` lists; kept unchanged as the released record. Certification on official FFA captures (`../../../INVENTORY.md` D15) is pending. Five trials, 15 trophies;
 the canonical text is `description.json`, the rules are `day.ts` (built to `day.js` by
 `developers/tools/build-typescript.js`).
 
