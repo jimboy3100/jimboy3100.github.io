@@ -822,6 +822,13 @@
       "note": "#240: the account reference (provider account id, never a token) each profile's Multibox player logs in with; device only: never exported or synced"
     },
     {
+      "key": "lmMbProfileAccStale",
+      "owner": "LMexpress/engine/spect/mb-login.ts",
+      "domain": "session",
+      "export": "no",
+      "note": "#240 PACC-R08 (sessionStorage): this tab detached from stored profile-account bindings it could not remove; no data, only the mark"
+    },
+    {
       "key": "lmMbProfileSlots",
       "owner": "LMexpress/engine/core/settings/map-settings.ts",
       "domain": "profiles",

@@ -2909,7 +2909,7 @@ const p1Lobby = (c) => {
             savedP1.length = 0;
             rec.step(why, () => { fn(); s.step(1); });
             return {
-                /* #240: the six live players' slots; with 8 profiles there are 8 slots, the 7th keeps the evicted P6 profile (no player) */
+                /* #240: the six live players' slots; with 8 profiles there are 8 slots; the most-recent shift stays P1..P6 (grid order fix): the evicted P6 profile is unassigned, as before #240 */
                 slots: JSON.stringify(app.mbSlots.slice(0, 6)), all: JSON.stringify(app.mbSlots), look: JSON.stringify(idxs()), ref: JSON.stringify(ref),
                 saved: JSON.stringify(savedP1), sel: app.selectedProfile, oldSel: app.selectedOldProfile, focus: R.activeSlot
             };
@@ -2932,13 +2932,39 @@ const p1Lobby = (c) => {
         const uniq = (arr) => arr.length === new Set(arr).size;
         check('promotion table' + tag + ': P6, P1 no-op, 7th eviction, existing P3 (unchanged slots not refreshed), active P3 unchanged focus & right-click swap', rP6.slots === '[5,0,1,2,3,4]' && rP6.look === rP6.slots && rP6.ref === '[1,1,1,1,1,1]' && rP6.saved === '[0]' && rP6.sel === 5 && rP6.oldSel === 0 && rP6.focus === startFocus &&
             rNoop.slots === '[5,0,1,2,3,4]' && rNoop.ref === '[0,0,0,0,0,0]' && rNoop.saved === '[]' && rNoop.focus === startFocus &&
-            r7th.slots === '[6,5,0,1,2,3]' && r7th.all === '[6,5,0,1,2,3,4]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
+            r7th.slots === '[6,5,0,1,2,3]' && r7th.all === '[6,5,0,1,2,3]' && r7th.look === r7th.slots && r7th.ref === '[1,1,1,1,1,1]' && r7th.saved === '[5]' && uniq(app.mbSlots) && r7th.focus === startFocus &&
             rP3.slots === '[0,6,5,1,2,3]' && rP3.look === rP3.slots && rP3.ref === '[1,1,1,0,0,0]' && rP3.saved === '[6]' && rP3.focus === startFocus &&
             rActiveP3.slots === '[2,0,6,5,1,3]' && rActiveP3.look === rActiveP3.slots && rActiveP3.ref === '[1,1,1,1,1,0]' && rActiveP3.focus === 3 &&
             rNext.slots === '[3,2,0,6,5,1]' && rNext.ref === '[1,1,1,1,1,1]' && rNext.focus === 3 &&
             rPrev.slots === '[2,3,0,6,5,1]' && rPrev.ref === '[1,1,0,0,0,0]' && rPrev.focus === 3 &&
             rRight.slots === '[2,6,0,3,5,1]' && rRight.look === rRight.slots && rRight.ref === '[0,1,0,1,0,0]' && rRight.focus === 3 &&
             snapConn() === beforeConn && R.count() === 6 && (!fullMap || tileIdxs().every((x) => x === -1)) && !lcr.problems.length, JSON.stringify({ rP6, rNoop, r7th, rP3, rActiveP3, rNext, rPrev, rRight, connOk: snapConn() === beforeConn, lcr: lcr.problems }));
+        /* #240 grid order (owner screenshot: 15 profiles read P1 P6 P7 / P13 P5 P8 / P14 P4 P12 / P15 P11 P3 / P10 P9 P2):
+         * the most-recent shift covers P1..P6 only; P7 on that had a profile get the free ones in list order (reading
+         * order of the grid), a slot being made (reserved) keeps its own; nothing opens */
+        if (!fullMap) {
+            const sg = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+            const cg = sg.ctx, ag = cg.application, Rg = cg.lmMbPlayers;
+            while (cg.profiles.length < 15) {
+                const i = cg.profiles.length;
+                cg.profiles.push({ nick: 'prof' + i, color: '#00000' + (i % 10), skinURL: 'skin' + i });
+            }
+            /* the screenshot: profile k holds slot P(s[k]); as slots -> profiles */
+            const shot = [1, 6, 7, 13, 5, 8, 14, 4, 12, 15, 11, 3, 10, 9, 2], slots = [];
+            shot.forEach((sl, k) => { slots[sl - 1] = k; });
+            ag.mbSlots = slots;
+            ag.selectedProfile = 0;
+            ag.selectedOldProfile = 14;
+            const unitsBefore = Rg.count();
+            ag.selectProfile(3);
+            const after = JSON.stringify(ag.mbSlots);
+            const resv = Rg.reserved;
+            resv[9] = 1;
+            ag.selectProfile(9);
+            const kept = JSON.stringify(ag.mbSlots);
+            resv[9] = 0;
+            check('#240 grid order: P1..P6 most recent (3, then the old P1..P6), P7..P15 the free profiles in list order; a slot being made keeps its own; nothing opens', after === '[3,0,14,11,7,4,1,2,5,6,8,9,10,12,13]' && kept === '[9,3,0,14,11,7,1,2,5,4,6,8,10,12,13]' && Rg.count() === unitsBefore, after + ' | ' + kept);
+        }
         /* default 2 -> promote -> add P3, pending Add Player (_lmMbAskPick) unchanged, storage reload preserves order */
         const s2 = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
         const c2 = s2.ctx, a2 = c2.application;
@@ -3666,8 +3692,11 @@ const p1Lobby = (c) => {
     class EcoDate extends Date {
         static now() { return now; }
     }
+    /* #236 review ECO-R05: the saved accounts of this device a unit signed in with (lmMbAccList, mb-login.js) and their shown names */
+    const accKnown = { 2: 'Anna', 3: 'Bob', 6: 'Cleo' };
     const ectx = vm.createContext({
         Object, Array, Math, Number, String, JSON, Date: EcoDate, defaultmapsettings: settings,
+        lmMbAccList: () => units.filter((u) => !!accKnown[u.slotId]).map((u) => ({ id: 'acc-' + accKnown[u.slotId], provider: 'google', unit: u })),
         lmMbUnits: () => units, setTimeout: (_f, ms) => { ecoTimers.push(ms); return ecoTimers.length; }, clearTimeout: () => { },
         lmMbPlayers: { get: (slot) => units.find((u) => u.slotId === slot) || null },
         lmT: (k, a) => k + (a ? '[' + a.join('|') + ']' : ''), _lmG1e: (s) => s,
@@ -3677,6 +3706,7 @@ const p1Lobby = (c) => {
         application: app, formatAgarProduct: (p, n) => p + ':' + n, formatAgarDurationSeconds: (s) => (s / 60) + 'm',
         formatAgarCurrency: (n, c) => n + ' ' + c, getAgarBoostInfo: (p) => boostInfo[p] || null,
         getAgarBoostCatalog: () => Object.keys(boostInfo).map((k) => boostInfo[k]),
+        lmMbPaccName: (a) => accKnown[a.unit.slotId] || '',
         _lmSkipBrewTokenForSlot: (slot, own) => { for (const k in own)
             if (own[k] > 0 && parseInt(k.split('_slot_')[1], 10) === slot)
                 return k; return ''; }
@@ -3814,7 +3844,7 @@ const p1Lobby = (c) => {
      * a confirmation naming the account, the boost and its exact price; a changed price asks again; not enough
      * coins, an unknown price, a replaced account or a second click send nothing; an owned boost is used by the
      * account the panel is for, whoever is controlled */
-    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy')).join(',\n') + '})', ectx);
+    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy'), optSym(rsAst, '_lmMbEcoMine'), optSym(rsAst, '_lmMbEcoAccOf')).join(',\n') + '})', ectx);
     p2._lmEconomy['boosts']['mass_2x_1h'] = 2;
     ui._lmMbEcoToggle(3);
     ui._lmMbEcoAct('buy', 'xp_2x_1h', 3);
@@ -3823,7 +3853,7 @@ const p1Lobby = (c) => {
     const unknownPrice = ui._lmMbEcoConfirm === null && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceUnknown';
     ui._lmMbEcoAct('buy', 'mass_2x_1h', 3);
     const askHtml = String(ui._lmMbEcoHtml());
-    const asked = !!ui._lmMbEcoConfirm && sent.length === 0 && askHtml.indexOf('game1.hud.ecoConfirmBuy[3|mass_2x_1h:1|50 coin|') >= 0;
+    const asked = !!ui._lmMbEcoConfirm && sent.length === 0 && askHtml.indexOf('game1.hud.ecoConfirmBuyAcc[3|mass_2x_1h:1|50 coin|140 coin|Bob]') >= 0;
     boostInfo['mass_2x_1h'].price = 60;
     ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
     const changed = sent.length === 0 && ui._lmMbEcoConfirm && ui._lmMbEcoConfirm.offer.price === 60 && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceChanged';
@@ -3932,6 +3962,7 @@ const p1Lobby = (c) => {
      * without a confirmed outcome; an answer naming another event settles nothing; a next time alone is "not
      * available yet", never a success; only wallet items (the hourly bonus: coins) confirm a reward */
     e6().events['hourlyBonus'] = now;
+    e6().quests = []; /* quest_a done: a daily quest may be asked (ECO-R05: never while a quest runs) */
     lmx.lmUnitEcoStep(p6, now);
     const tHourly = p6Only();
     const dqBusy = blk6('dailyQuest');
@@ -3944,6 +3975,7 @@ const p1Lobby = (c) => {
     feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 80000 } } });
     const rDq = e6().results['dailyQuest'];
     now += 121000;
+    e6().events['dailyQuest'] = now; /* its next time come (ECO-R05: never before it) */
     const dqAgain = lmx.lmUnitEcoSend(p6, 'dailyQuest', {}, now);
     feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 86400 }, productUpdates: [{ userWalletItem: { type: 4, productId: 'quest_c', amount: 1 } }] } });
     const rDq2 = e6().results['dailyQuest'];
@@ -3975,6 +4007,98 @@ const p1Lobby = (c) => {
     const newLogin = blk6('boost');
     check('#236 ECO-R03: a refused kind\'s hold is enforced for a direct call, the roster (button off, reason shown) and the skip-brew event alike, and ends at its time; a request still out ends with the account\'s next login', sR && !!rRef && rRef.ok === false && !heldDirect && heldBlk === 'hold' && /^game1\.hud\.ecoBlkHold\[/.test(heldWhy) && heldBtn &&
         skipHeld === 'P6:112 mass_2x_1h' && afterHold && skipAfter === 'P6:112 mass_2x_1h,P6:110 potionSkipBrew' && outBefore === 'unanswered' && newLogin === '', JSON.stringify({ sR, rRef, heldDirect, heldBlk, heldWhy, heldBtn, skipHeld, afterHold, skipAfter, outBefore, newLogin }));
+    /* #236 review ECO-R05 on a fresh account P7: the panel is the login it was opened on (a reconnect or a new login
+     * in the same slot closes it, nothing is sent for the new one); a purchase names the saved account and is
+     * refused for an account this device does not list or that changed after the confirmation was asked; each
+     * kind's own conditions are read again right before it goes out, also for a direct call */
+    const p7 = mk(7, 13);
+    accKnown[7] = 'Dora';
+    login(p7, {});
+    const e7 = () => p7._lmEconomy;
+    const p7Only = () => { const r = sent.filter((x) => x.indexOf('P7:') === 0).join(); sent.length = 0; return r; };
+    const note7 = () => uix._lmMbEcoNote ? uix._lmMbEcoNote.text : '';
+    sent.length = 0;
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoToggle(7);
+    const opened7 = String(uix._lmMbEcoHtml()) !== '';
+    p7.connectionGeneration = 14; /* the same slot reconnects and logs in again */
+    login(p7, {});
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoAct('boost', 'mass_2x_1h', 7);
+    const reconSent = p7Only(), reconNote = note7(), reconHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoToggle(7);
+    feed(p7, { type: 11, loginResponseField: { userWallet: [{ type: 1, productId: 'coin', amount: 500 }] } }); /* another login on the same socket */
+    e7().boosts = { mass_2x_1h: 1 };
+    uix._lmMbEcoAct('boost', 'mass_2x_1h', 7);
+    const reloginSent = p7Only(), reloginHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoToggle(7);
+    delete accKnown[7];
+    uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+    const unkConfirm = (ui._lmMbEcoConfirm === null), unkNote = note7();
+    accKnown[7] = 'Dora';
+    uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+    const askDora = String(uix._lmMbEcoHtml()).indexOf('game1.hud.ecoConfirmBuyAcc[7|mass_2x_1h:1|60 coin|500 coin|Dora]') >= 0;
+    accKnown[7] = 'Eve'; /* the slot's unit signed in with another saved account meanwhile */
+    const swapHtml = String(uix._lmMbEcoHtml());
+    uix._lmMbEcoAct('confirm', 'mass_2x_1h', 7);
+    const swapSent = p7Only(), swapNote = note7();
+    accKnown[7] = 'Dora';
+    /* direct calls: a daily quest not while a quest runs, not before its time, not for a new user; a quest item
+     * not while a quest runs nor without one; a boost only while owned */
+    e7().quests = [{ type: 'food', goal: 5, until: now + 60000 }];
+    e7().questItems = { quest_x: 1 };
+    const dqQuestOn = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now), qQuestOn = lmx.lmUnitEcoSend(p7, 'quest', { productId: 'quest_x' }, now);
+    e7().quests = [];
+    e7().events['dailyQuest'] = now + 60000;
+    const dqEarly = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    e7().events['dailyQuest'] = now;
+    e7().newUser = true;
+    const dqNew = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    e7().newUser = false;
+    e7().questItems = {};
+    const qNone = lmx.lmUnitEcoSend(p7, 'quest', { productId: 'quest_x' }, now);
+    e7().boosts = {};
+    const bNone = lmx.lmUnitEcoSend(p7, 'boost', { productId: 'mass_2x_1h' }, now);
+    const dqOk = lmx.lmUnitEcoSend(p7, 'dailyQuest', {}, now);
+    const condSent = p7Only();
+    check('#236 review ECO-R05: a panel opened on one login sends nothing for the slot\'s next login (reconnect or another login on the same socket) and closes; a paid confirmation names the saved account, is not offered for an account this device does not list and is refused when the account changed; a daily quest, a quest item and a boost are refused unless their own conditions hold right before sending', opened7 && reconSent === '' && reconNote === 'game1.hud.ecoStale' && reconHtml === '' && reloginSent === '' && reloginHtml === '' &&
+        unkConfirm && unkNote === 'game1.hud.ecoAccUnknown' && askDora && swapHtml.indexOf('ecoConfirmBuyAcc') < 0 && swapSent === '' && swapNote === 'game1.hud.ecoStale' &&
+        !dqQuestOn && !qQuestOn && !dqEarly && !dqNew && !qNone && !bNone && dqOk && condSent === 'P7:110 dailyQuest', JSON.stringify({ opened7, reconSent, reconNote, reconHtml, reloginSent, reloginHtml, unkConfirm, unkNote, askDora, swapSent, swapNote, dqQuestOn, qQuestOn, dqEarly, dqNew, qNone, bNone, dqOk, condSent }));
+    /* #236 review ECO-R04 (P7 continued): a timed event's reward is confirmed only by its own item growing (the
+     * daily quest: a quest item; the hourly bonus: coins above a known balance); an answer without the event's
+     * next time holds the kind instead of asking again at the next step */
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 900 } }] } });
+    const rDqCoin = e7().results['dailyQuest'];
+    const dqHeld = (e7().holdUntil['dailyQuest'] || 0) >= now + 120000;
+    e7().events['hourlyBonus'] = now;
+    lmx.lmUnitEcoStep(p7, now);
+    const h1 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 900 } }] } });
+    const rSame = e7().results['hourly'];
+    lmx.lmUnitEcoStep(p7, now + 1000);
+    const noRepeat = p7Only();
+    now += 601000;
+    lmx.lmUnitEcoStep(p7, now);
+    const h2 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 4, productId: 'quest_y', amount: 1 } }] } });
+    const rOther = e7().results['hourly'];
+    now += 601000;
+    lmx.lmUnitEcoStep(p7, now);
+    const h3 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 950 } }] } });
+    const rMore = e7().results['hourly'];
+    const heldAfterOk = (e7().holdUntil['hourly'] || 0) >= now + 600000;
+    lmx.lmUnitEcoStep(p7, now + 1000);
+    const noRepeatOk = p7Only();
+    now += 601000;
+    e7().coins = null; /* the balance not known */
+    lmx.lmUnitEcoStep(p7, now);
+    const h4 = p7Only();
+    feed(p7, { type: 111, activateTimedEventResponseField: { productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 1000 } }] } });
+    const rUnknown = e7().results['hourly'];
+    check('#236 review ECO-R04: coins do not confirm a daily quest; an unchanged balance, another kind\'s item or an unknown balance do not confirm the hourly bonus, coins above the known balance do; an answer with no next time holds the kind (no repeat at the next step)', !!rDqCoin && rDqCoin.ok === false && rDqCoin.code === 0 && dqHeld && h1 === 'P7:110 hourlyBonus' && !!rSame && rSame.ok === false && rSame.code === 0 && noRepeat === '' &&
+        h2 === 'P7:110 hourlyBonus' && !!rOther && rOther.ok === false && h3 === 'P7:110 hourlyBonus' && !!rMore && rMore.ok === true && rMore.code === 1 && heldAfterOk && noRepeatOk === '' &&
+        h4 === 'P7:110 hourlyBonus' && !!rUnknown && rUnknown.ok === false, JSON.stringify({ rDqCoin, dqHeld, h1, rSame, noRepeat, h2, rOther, h3, rMore, heldAfterOk, noRepeatOk, h4, rUnknown }));
 }
 // video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
 // a virtual clock (its 500 ms tick, animation frames) and fake <video> elements: the switch ramps the two
@@ -7737,10 +7861,12 @@ const p1Lobby = (c) => {
 {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
     const far = Date.now() + 3600 * 1000;
-    const scene = (accounts, bindings, master) => {
-        const store = { lmMbAccounts: JSON.stringify(accounts) };
-        if (bindings)
+    const scene = (accounts, bindings, master, session, disk) => {
+        /* disk: the same localStorage again (a reload); session: this tab's sessionStorage (kept by a reload) */
+        const store = disk || { lmMbAccounts: JSON.stringify(accounts) };
+        if (bindings && !disk)
             store['lmMbProfileAcc'] = JSON.stringify(bindings);
+        const sess = session || {};
         const toasts = [];
         const units = {};
         /* the storage refusing the bindings' key (#240 review PACC-R03), the page's listeners (storage) */
@@ -7758,6 +7884,7 @@ const p1Lobby = (c) => {
                 removeItem(k) { if (flags.remove && k === 'lmMbProfileAcc')
                     throw new Error('refused'); delete store[k]; }
             },
+            sessionStorage: { getItem: (k) => (k in sess ? sess[k] : null), setItem(k, v) { sess[k] = v; }, removeItem(k) { delete sess[k]; } },
             document: { getElementById: () => null, addEventListener() { } },
             _lmDecodeJwtPayload: (t) => (typeof t === 'string' && t.indexOf('jwt.') === 0 ? { sub: t.slice(4), exp: Math.floor(far / 1000), name: 'N ' + t.slice(4) } : null),
             lmT: (k, a) => k + (a ? '(' + a.join('|') + ')' : ''), _lmG1e: (s) => s,
@@ -7782,7 +7909,7 @@ const p1Lobby = (c) => {
             return u;
         };
         const fn = (n) => ctx[n];
-        return { store, toasts, units, lm, ctx, unit, fn, flags, listeners };
+        return { store, toasts, units, lm, ctx, unit, fn, flags, listeners, sess };
     };
     const acc = (sub, used, exp) => ({ id: 'g:' + sub, provider: 'google', name: 'N ' + sub, email: sub + '@example.com', token: exp === 0 ? '' : 'jwt.' + sub, exp: exp === 0 ? 0 : exp || far, used });
     const p1 = { context: 'google', accessToken: 'jwt.main' };
@@ -7958,6 +8085,65 @@ const p1Lobby = (c) => {
     const fSet = s8f.fn('lmMbPaccSet')(3, { k: 'guest' });
     const okNewer = fGet === null && fSet === false && s8f.store['lmMbProfileAcc'] === JSON.stringify(newer);
     check('#240 review PACC-R03: an identical-looking import or cloud pull keeps no visible binding (the hidden one only while the hidden profiles are unchanged), this device\'s own rewrite keeps same-looking places; a refused write removes the key (said) or says to check after a reload, and a reload reattaches nothing; an unreadable store or a newer version is read as none and never written over', okForeign && okOwn && okReset && okFailTold && okReload && okUnreadable && okNewer, JSON.stringify({ okForeign, goneA, okOwn, goneB, okReset, okFailTold, okReload, okUnreadable, eSet, eGone, okNewer, fSet }));
+    /* #240 review PACC-R08: a replacement the storage cannot record never reattaches the old bindings: not by a
+     * fresh read, not by a reload in this tab; nothing unreadable is written over; the next choice of this page
+     * replaces them (and ends the detachment) */
+    {
+        /* write and removal refused: dropped in memory, a fresh read and a reload (same tab) keep none */
+        const r1 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        r1.fn('lmMbPaccGet')(0);
+        r1.flags.set = true;
+        r1.flags.remove = true;
+        r1.fn('lmMbPaccRemap')(list10, copy10(), true, false);
+        r1.flags.set = false;
+        r1.flags.remove = false;
+        const g1 = r1.fn('lmMbPaccGet');
+        const memNone = g1(0) === null && g1(12) === null, freshNone = g1(0, true) === null && g1(12, true) === null;
+        const stillOnDisk = r1.store['lmMbProfileAcc'] === JSON.stringify(b8);
+        const re1 = scene([acc('a', 1)], null, Object.assign({}, p1), r1.sess, r1.store);
+        const reloadNone = re1.fn('lmMbPaccGet')(0) === null && re1.fn('lmMbPaccGet')(12) === null;
+        /* the user's next choice replaces the stale record and ends the mark */
+        const chose = re1.fn('lmMbPaccSet')(3, { k: 'guest' });
+        const afterChoice = re1.store['lmMbProfileAcc'] === JSON.stringify({ v: 1, b: { '3': { k: 'guest' } } }) && !('lmMbProfileAccStale' in re1.sess);
+        const re1b = scene([acc('a', 1)], null, Object.assign({}, p1), re1.sess, re1.store);
+        const reloadKept = JSON.stringify(re1b.fn('lmMbPaccGet')(3)) === JSON.stringify({ k: 'guest' });
+        /* read refused during the replacement, a binding cached before: dropped in memory too, the store not written */
+        const r2 = scene([acc('a', 1)], b8, Object.assign({}, p1));
+        const g2 = r2.fn('lmMbPaccGet');
+        const cachedBefore = g2(0) !== null;
+        r2.flags.get = true;
+        r2.fn('lmMbPaccRemap')(list10, copy10(), true, false);
+        const memNone2 = g2(0) === null && g2(12) === null;
+        r2.flags.get = false;
+        const freshNone2 = g2(0, true) === null && r2.store['lmMbProfileAcc'] === JSON.stringify(b8);
+        const re2 = scene([acc('a', 1)], null, Object.assign({}, p1), r2.sess, r2.store);
+        const reloadNone2 = re2.fn('lmMbPaccGet')(0) === null;
+        /* a newer version is never written over nor marked: read as none, as before */
+        const newer3 = { v: 2, b: { '0': { k: 'acc', id: 'g:a' } } };
+        const r3 = scene([acc('a', 1)], newer3, Object.assign({}, p1));
+        r3.fn('lmMbPaccRemap')(list10, copy10(), true, false);
+        const newerKept = r3.store['lmMbProfileAcc'] === JSON.stringify(newer3) && !('lmMbProfileAccStale' in r3.sess);
+        check('#240 review PACC-R08: write and removal refused, or the read refused, during a replacement: the old bindings are dropped in memory, a fresh read and a reload in this tab reattach none, the unreadable record is not written over; the user\'s next choice replaces it; a newer version is untouched', memNone && freshNone && stillOnDisk && reloadNone && chose && afterChoice && reloadKept && cachedBefore && memNone2 && freshNone2 && reloadNone2 && newerKept, JSON.stringify({ memNone, freshNone, stillOnDisk, reloadNone, chose, afterChoice, reloadKept, cachedBefore, memNone2, freshNone2, reloadNone2, newerKept, sess: r1.sess, toasts: r1.toasts }));
+    }
+    /* #240 review PACC-R09: a confirmed login whose account was removed from this device's list is a connection,
+     * not a verified account (anon, never green); a P1 Guest choice shows Guest while P1 keeps its main login */
+    {
+        const s10 = scene([acc('a', 1)], null, Object.assign({}, p1));
+        const u10 = s10.unit(2, 2);
+        s10.fn('lmMbAccSend')(u10, s10.fn('lmMbAccById')('g:a'));
+        u10.ready = true;
+        const view10 = s10.fn('lmMbPaccView');
+        const known = view10(2);
+        s10.fn('lmMbAccRemove')('g:a');
+        const gone10 = view10(2);
+        const okAnon = known.state === 'signedIn' && known.anon === false && !!known.acc && gone10.state === 'signedIn' && gone10.anon === true && gone10.acc === null && u10.sent.length === 1;
+        const badgeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8');
+        const uiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+        const okTone = /v\.state === 'signedIn' && !p1Other && !v\.anon \? 'ok'/.test(badgeSrc) && /v\.policy === 'guest' \? '' : v\.provider/.test(badgeSrc);
+        check('#240 review PACC-R09: a unit signed in with an account then removed from the list: signed in but anon (no account named, never green); a P1 Guest choice letters Guest, not the main login\'s provider', okAnon && okTone, JSON.stringify({ known: { state: known.state, anon: known.anon }, gone10: { state: gone10.state, anon: gone10.anon, acc: gone10.acc }, okTone }));
+        /* PACC-R10: the account menu's confirmation checks the unit and its connection, not only the slot number */
+        check('#240 review PACC-R10: the account menu saves a choice only for the same unit on the same connection it was opened for (a replaced unit or a reconnect in that slot: stale)', /now\.unit !== v\.unit \|\| \(!!v\.unit && v\.unit\.connectionGeneration !== vGen\)/.test(uiSrc) && /var vGen = v\.unit \? v\.unit\.connectionGeneration : -1;/.test(uiSrc));
+    }
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
     const get9 = s9.fn('lmMbPaccGet');
