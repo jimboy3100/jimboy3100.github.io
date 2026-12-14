@@ -604,7 +604,7 @@
                 } else if (sel('ogarioSettings') && touched.indexOf('lmSkinCollections') !== -1) {
                     // An older export's skin collections: a failed migration or a profile latch
                     // keeps them for the next load and is reported, not claimed as done.
-                    try { if (this._lmImportProfilesLive() === false) fail('lmSkinCollections'); }
+                    try { if (this._lmImportProfilesLive() === false || app._lmSkinColWait) fail('lmSkinCollections'); }
                     catch (e) { app._lmProfileStorageFailed(); fail('lmSkinCollections'); }
                 }
             } finally {
@@ -643,7 +643,10 @@
             var hiddenBefore = hiddenRaw();
             if (this.loadProfiles(strict ? { adoptSlots: !!adoptSlots } : undefined) === false) return false;
             var hiddenAfter = hiddenRaw();
-            if (typeof window.lmMbPaccRemap === 'function') window.lmMbPaccRemap(before, profiles, !!foreign, hiddenBefore !== undefined && hiddenBefore === hiddenAfter);
+            /* #240 review 7707592464 PACC-R08 residual: this device's own rewrite (no foreign list: the old skin
+             * collections of an older export) kept every binding with its profile in its own transaction
+             * (app-profiles.js _lmSkinCollectionsToProfiles, lmMbPaccLocalStep): nothing to remap after it */
+            if (foreign && typeof window.lmMbPaccRemap === 'function') window.lmMbPaccRemap(before, profiles, true, hiddenBefore !== undefined && hiddenBefore === hiddenAfter);
             if (strict) this._lmHiddenSel = null;
             var list = $('#skins');
             if (list.length) {

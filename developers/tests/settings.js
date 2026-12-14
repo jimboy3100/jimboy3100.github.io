@@ -2333,6 +2333,143 @@ check('skin collections on load: a broken value is just removed', ctx.localStora
     check('old fav field: loads without error, same profiles, field dropped on the save', !err && again.length === old.length && again.every((p) => !('fav' in p)) &&
         J(again.map((p) => p.skinURL)) === J(old.map((p) => p.skinURL)) && J(again.map((p) => p.nick)) === J(old.map((p) => p.nick)));
 }
+{
+    /* #240 review 7707592464 PACC-R08 residual and PACC-R12: the ordinary load's skin-collection rewrite (the real
+     * loadProfiles .. _lmCommitProfilePartition with the real spect/mb-login.js lmMbPaccLocalStep in its own vm, one
+     * localStorage, synthetic bindings only): a profile given Guest or an account is never used for a link (no or
+     * partial slot assignments), a binding at a place a new hidden profile takes goes in the same transaction; the
+     * bindings unreadable, a newer version or their owner missing with bindings stored: nothing rewritten, retried
+     * at the next load; a refused write rolls the profiles and the bindings back together; a reload and a new tab
+     * find every binding on its own profile; the import of an older export's collections remaps nothing after it */
+    const mlSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
+    const deny = { get: false };
+    const mbLogin = (sess) => {
+        const c = {
+            master: {}, console: { log() { }, warn() { }, error() { } }, JSON, Date, Math, Array, Number, Object, isFinite, String,
+            setInterval() { return 0; }, setTimeout() { return 0; }, clearTimeout() { }, addEventListener() { },
+            localStorage: {
+                getItem: (k) => { if (deny.get && k === 'lmMbProfileAcc')
+                    throw new Error('refused'); return ctx.localStorage.getItem(k); },
+                setItem: (k, v) => ctx.localStorage.setItem(k, v), removeItem: (k) => ctx.localStorage.removeItem(k)
+            },
+            sessionStorage: { getItem: (k) => (k in sess ? sess[k] : null), setItem(k, v) { sess[k] = v; }, removeItem(k) { delete sess[k]; } },
+            document: { getElementById: () => null, addEventListener() { } }, lmT: (k) => k, _lmG1e: (s) => s, toastr: { warning() { }, info() { } },
+            LM_MB_MAX_PLAYERS: 6, legendmod: {}, lmMbProfileIdx: () => -1, lmMbPlayers: { get: () => null, isCurrent: () => true }, application: {}
+        };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(mlSrc, c);
+        return c;
+    };
+    const ls = ctx.localStorage;
+    const PX = P;
+    const cx = ctx;
+    const ten = () => Array.from({ length: 10 }, (_x, i) => (i < 2 ? { nick: 'N' + i, clanTag: '', skinURL: 'https://i.imgur.com/n' + i + '.png', color: '#00ff00' } : { nick: 'Profile #' + (i + 1), clanTag: '', skinURL: '', color: '#00ff00' }));
+    const links = (n) => { const o = {}; for (let i = 0; i < n; i++)
+        o['https://k.example/r' + i + '.png'] = { f: '', t: [], s: false }; return { v: 1, folders: [], items: o }; };
+    const bind12 = { v: 1, b: { '2': { k: 'guest' }, '4': { k: 'acc', id: 'g:a' }, '10': { k: 'acc', id: 'g:a' } } };
+    let owner = null;
+    const prep = (bind, n, slots, sess) => {
+        S.profileNumber = 10;
+        ls.setItem('ogarioPlayerProfiles', J(ten()));
+        ls.removeItem('ogarioPlayerProfilesExtra');
+        ls.setItem('ogarioSelectedProfile', '0');
+        ls.setItem('ogarioSelectedOldProfile', '1');
+        if (slots)
+            ls.setItem('lmMbProfileSlots', J(slots));
+        else
+            ls.removeItem('lmMbProfileSlots');
+        if (bind)
+            ls.setItem('lmMbProfileAcc', J(bind));
+        else
+            ls.removeItem('lmMbProfileAcc');
+        ls.setItem('lmSkinCollections', J(links(n)));
+        vm.runInContext('profiles = []', ctx);
+        delete PX['_lmProfileWriteBlocked'];
+        owner = mbLogin(sess || {});
+        cx['lmMbPaccLocalStep'] = owner.lmMbPaccLocalStep;
+    };
+    const vis = () => JSON.parse(ls.getItem('ogarioPlayerProfiles') || '[]');
+    const hid = () => JSON.parse(ls.getItem('ogarioPlayerProfilesExtra') || '[]');
+    const untouched = (l, i) => !!l[i] && l[i].nick === 'Profile #' + (i + 1) && l[i].skinURL === '';
+    /* A: ordinary load, a partial slot assignment (P3 = profile 7): bound 2 (Guest) and 4 (account) and slot 7 kept,
+     * 5 links into 3, 5, 6, 8, 9, 3 hidden at places 10-12: the binding at 10 goes in the same commit */
+    prep(bind12, 8, { v: 1, slots: [0, 1, 7] });
+    PX.loadProfiles();
+    const a = {
+        kept: untouched(vis(), 2) && untouched(vis(), 4) && untouched(vis(), 7),
+        used: [3, 5, 6, 8, 9].every((i) => /k\.example\/r\d\.png$/.test(vis()[i].skinURL)), hidden: hid().length,
+        stored: ls.getItem('lmMbProfileAcc'), gone: ls.getItem('lmSkinCollections') === null, wait: PX['_lmSkinColWait'] === true,
+        mem: J([owner.lmMbPaccGet(2), owner.lmMbPaccGet(4), owner.lmMbPaccGet(10)])
+    };
+    const newTab = mbLogin({});
+    const aTab = J([newTab.lmMbPaccGet(2), newTab.lmMbPaccGet(4), newTab.lmMbPaccGet(10)]);
+    const okA = a.kept && a.used && a.hidden === 3 && a.stored === J({ v: 1, b: { '2': { k: 'guest' }, '4': { k: 'acc', id: 'g:a' } } }) && a.gone && !a.wait &&
+        a.mem === J([{ k: 'guest' }, { k: 'acc', id: 'g:a' }, null]) && aTab === a.mem;
+    /* no slot assignments at all (legacy): the bound places are still kept */
+    prep(bind12, 3, null);
+    PX.loadProfiles();
+    const okLegacy = untouched(vis(), 2) && untouched(vis(), 4) && [3, 5, 6].every((i) => vis()[i].skinURL !== '') && hid().length === 0 &&
+        ls.getItem('lmMbProfileAcc') === J(bind12) && ls.getItem('lmSkinCollections') === null;
+    /* B: the bindings' read refused: nothing rewritten (the collections kept, said to an import), the next load does it */
+    prep(bind12, 3, null);
+    deny.get = true;
+    PX.loadProfiles();
+    deny.get = false;
+    const bWait = PX['_lmSkinColWait'] === true && ls.getItem('lmSkinCollections') !== null && J(vis()) === J(ten());
+    vm.runInContext('profiles = []', ctx);
+    PX.loadProfiles();
+    const okB = bWait && ls.getItem('lmSkinCollections') === null && untouched(vis(), 2) && untouched(vis(), 4) && vis()[3].skinURL !== '';
+    /* C: the commit refused at the bindings' write: the hidden and visible lists rolled back with it, collections kept;
+     * after a reload the rewrite and the bindings' write go through together */
+    prep(bind12, 8, null);
+    const realSet = ls.setItem;
+    ls.setItem = (k, v) => { if (k === 'lmMbProfileAcc')
+        throw new Error('QuotaExceededError'); realSet(k, v); };
+    PX.loadProfiles();
+    ls.setItem = realSet;
+    const cRolled = J(vis()) === J(ten()) && hid().length === 0 && ls.getItem('lmMbProfileAcc') === J(bind12) && ls.getItem('lmSkinCollections') !== null;
+    delete PX['_lmProfileWriteBlocked'];
+    vm.runInContext('profiles = []', ctx);
+    PX.loadProfiles();
+    const okC = cRolled && untouched(vis(), 2) && untouched(vis(), 4) && hid().length === 2 && ls.getItem('lmSkinCollections') === null &&
+        ls.getItem('lmMbProfileAcc') === J({ v: 1, b: { '2': { k: 'guest' }, '4': { k: 'acc', id: 'g:a' } } });
+    /* D: a newer bindings version, or the owner not loaded with bindings stored: nothing rewritten; no bindings and
+     * no owner: rewritten */
+    prep({ v: 2, b: { '2': { k: 'guest' } } }, 3, null);
+    PX.loadProfiles();
+    const dNewer = PX['_lmSkinColWait'] === true && J(vis()) === J(ten()) && ls.getItem('lmSkinCollections') !== null;
+    prep(bind12, 3, null);
+    delete cx['lmMbPaccLocalStep'];
+    PX.loadProfiles();
+    const dNoOwner = PX['_lmSkinColWait'] === true && J(vis()) === J(ten());
+    prep(null, 3, null);
+    delete cx['lmMbPaccLocalStep'];
+    PX.loadProfiles();
+    const okD = dNewer && dNoOwner && ls.getItem('lmSkinCollections') === null && vis()[2].skinURL !== '';
+    /* E: a record this tab detached from (it names an older list): emptied in the same commit; a new tab reads none */
+    prep(bind12, 3, null, { lmMbProfileAccStale: 's:' + J(bind12) });
+    PX.loadProfiles();
+    const okE = ls.getItem('lmMbProfileAcc') === J({ v: 1, b: {} }) && vis()[2].skinURL !== '' && mbLogin({}).lmMbPaccGet(2) === null;
+    /* F: the import of an older export's collections (this device's own rewrite) remaps nothing after it; an import or
+     * a cloud pull (foreign) still does */
+    const remaps = [];
+    PX._lmImportProfilesLive = vm.runInContext('({' + mainAst.symbol('_lmImportProfilesLive') + '})', ctx)._lmImportProfilesLive;
+    cx['lmMbPaccRemap'] = (_b, _a, f) => { remaps.push(f); return 0; };
+    const was$ = cx['$'];
+    cx['$'] = () => ({ length: 0 });
+    prep(bind12, 3, null);
+    PX._lmImportProfilesLive();
+    const ownNone = remaps.length === 0 && untouched(vis(), 2);
+    PX._lmImportProfilesLive(false, false, true);
+    cx['$'] = was$;
+    delete cx['lmMbPaccRemap'];
+    delete cx['lmMbPaccLocalStep'];
+    const okF = ownNone && J(remaps) === '[true]';
+    check('#240 review 7707592464 PACC-R08 residual / PACC-R12: the load\'s skin-collection rewrite never uses a profile given Guest or an account (partial or no slot assignments), drops a binding a new hidden place would take in the same transaction, waits while the bindings cannot be read (refused, newer, owner missing) and retries at the next load, rolls back the profiles and the bindings together, and a reload and a new tab find each binding on its own profile; the import of an older export\'s collections remaps nothing after it', okA && okLegacy && okB && okC && okD && okE && okF, J({ a, aTab, okLegacy, okB, bWait, okC, cRolled, okD, dNewer, dNoOwner, okE, okF, remaps }));
+    ls.removeItem('lmMbProfileAcc');
+    ls.removeItem('lmMbProfileSlots');
+}
 const depSrc = mainAst.span('DEPS', 'app._lmDepRefresh');
 const rows = {};
 const row = (k) => rows[k] || (rows[k] = { cls: new Set(), at: {} });

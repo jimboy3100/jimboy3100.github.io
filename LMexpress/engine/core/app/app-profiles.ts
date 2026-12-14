@@ -140,12 +140,21 @@
          * window become player profiles (lmMergeSkinCollections; the selected profiles are not
          * used for them), then lmSkinCollections goes. An empty or broken value is just removed.
          * When the storage is full nothing is removed and the next load tries again (the links
-         * already in a profile are not added twice). */
+         * already in a profile are not added twice).
+         * #240 review 7707592464 PACC-R08 residual / PACC-R12: the Multibox account or Guest given to a
+         * profile stays with that profile (spect/mb-login.js lmMbPaccLocalStep): a bound profile is not
+         * used for a link (also with no or old slot assignments), new hidden profiles come after the
+         * hidden ones, and the bindings' own change (a binding past the list, a record this tab detached
+         * from) is written in the same transaction as the profile lists (rolled back with them). While
+         * the bindings cannot be read (refused, a newer version, their owner not loaded with bindings
+         * stored) nothing is rewritten and the next load tries again (_lmSkinColWait: an import says so). */
         _lmSkinCollectionsToProfiles() {
+            this._lmSkinColWait = false;
             if (this._lmProfileWriteBlocked) return;
             var raw: string | null, col = null, visibleSnapshot: { raw: string | null, list: LmPlayerProfile[] }, extraSnapshot: { raw: string | null, list: LmPlayerProfile[] };
             /** @type {(number | null)[]} */
             var keep: (number | null)[];
+            var pacc: LmMbPaccLocal | null = null, paccOwner = window.lmMbPaccLocalStep;
             try {
                 raw = window.localStorage.getItem('lmSkinCollections');
                 if (raw === null) return;
@@ -154,14 +163,26 @@
                 keep = [this._lmReadProfileValue('ogarioSelectedProfile', 0), this._lmReadProfileValue('ogarioSelectedOldProfile', 0)].map(function (v) { return parseInt(String(v), 10); });
                 keep = keep.concat(lmMbSlotsRead(this._lmReadProfileValue('lmMbProfileSlots', null), profiles.length) || []);
             } catch (e) { this._lmProfileStorageFailed(); return; }
+            if (typeof paccOwner === 'function') pacc = paccOwner(profiles.length + extraSnapshot.list.length);
+            else {
+                /* the owner not loaded: only no stored bindings at all lets the rewrite go (its key, nothing parsed) */
+                var paccNone = false;
+                try { paccNone = window.localStorage.getItem('lmMbProfileAcc') === null; } catch (e) { paccNone = false; }
+                if (paccNone) pacc = { bound: [], step: function () { return null; }, done: function () { } };
+            }
+            if (!pacc) { this._lmSkinColWait = true; return; }
+            var bound = pacc.bound;
+            keep = keep.concat(bound.filter(function (i) { return i < profiles.length; }));
             try { col = JSON.parse(raw); } catch (e) { col = null; }
             // The merge mutates profile records, so copy objects as well as the array.
             var next = profiles.map(function (p) { return Object.assign({}, p); });
             var extra = extraSnapshot.list;
             var res = lmMergeSkinCollections(col, next, extra, keep, defaultSettings.mainColor);
             if (res.added) {
-                if (!this._lmCommitProfilePartition(next, extra, visibleSnapshot.raw, extraSnapshot.raw, !!res.hidden, true)) return;
+                var paccWrite = pacc.step(res.hidden);
+                if (!this._lmCommitProfilePartition(next, extra, visibleSnapshot.raw, extraSnapshot.raw, !!res.hidden, true, paccWrite ? [paccWrite] : undefined)) return;
                 profiles.splice(0, profiles.length, ...next);
+                if (paccWrite) pacc.done();
             }
             // The old collection stays authoritative until its destination writes succeed.
             // If cleanup fails, the existing URL-based migration is idempotent on reload.

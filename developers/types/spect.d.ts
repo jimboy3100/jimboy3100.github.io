@@ -150,6 +150,16 @@ interface Window {
     /* spect/mb-login.js (absent on a page without Multibox accounts); app-menu.js importSettings and
      * settings-io.js applyPulledSync call it before they store a whole foreign profile list */
     lmMbPaccForeignText?: (beforeLen: number, afterLen: number, hiddenSame: boolean) => LmMbPaccListStep | null;
+    /* #240 review PACC-R08 / R12: app-profiles.js _lmSkinCollectionsToProfiles (this device's own rewrite) */
+    lmMbPaccLocalStep?: (total: number) => LmMbPaccLocal | null;
+}
+/* #240 review 7707592464 PACC-R08 / R12: the bindings for this device's own rewrite of its profile list
+ * (lmMbPaccLocalStep): the places bound (left as they are), the write committed with the profile lists
+ * (step(added): null none) and the read again after the commit (done) */
+interface LmMbPaccLocal {
+    bound: number[];
+    step(added: number): LmProfileWrite | null;
+    done(): void;
 }
 /* #240: what the account badge, its menu and the Profiles tab show for a profile (lmMbPaccView):
  * the binding, the slot that plays the profile now (0 none), the account (the one it plays with, or
