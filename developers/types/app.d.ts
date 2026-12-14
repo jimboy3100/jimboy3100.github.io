@@ -279,8 +279,21 @@ interface LmApplication {
     /* a relay's coordinate or mass when a finite number, else null; a time of this life's last valid value still fresh (3 s) */
     _lmTgNum(v: unknown): number | null;
     _lmTgFresh(at: number | undefined): boolean;
-    /* the status line's HTML ('' none): no target and why, [dead], the live teammate's known mass */
+    /* the status line's HTML ('' none): no target and why (or that he left), [Dead] (a relay reported it), [Waiting for
+     * position], [No position], the live reported player's fresh mass and his players' total, [Tracking off] (#257 TT-R07) */
     _lmTargetStatusText(): string;
+    /* a teamtarget.* text, with one {0} value when arg is given; '' while the pack lacks it */
+    _lmTgText(key: string, arg?: string | number): string;
+    /* #257 TT-R06: the selected teammate's team list row total when it counts more than one of his players (#255), else 0 */
+    _lmTargetOwnerMass(): number;
+    /* #257 TT-R07: the selected teammate left the list: the selection clears and the status says so */
+    _lmTargetLeft(): void;
+    /* #257 TT-R07: this life had a fresh verified position; a relay reported its death; the selected teammate left */
+    _lmTgHadPos?: boolean; _lmTgDeadSeen?: boolean; _lmTgLeft?: boolean;
+    /* #257 TT-R02: the selection the team list was last written for ('' none) */
+    _lmTgRowKey?: string;
+    /* #257 TT-R02: the selected teammate's minimap dot gets a ring (app-minimap.js), only while Show targeting is on */
+    _lmTargetMiniRing(ctx: CanvasRenderingContext2D, tm: LmTeamMate, margin: number, mult: number): void;
     /* the open actions out of the minimap toolbar's band (below it, else above it); its resize listener is bound once */
     _lmTargetActionsPlace(): void;
     /* the target box below the team list and the leaderboard where it would meet them (a narrow screen), if it then fits */

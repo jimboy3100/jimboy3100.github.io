@@ -523,6 +523,9 @@
                             if (_lmTl === 1 && this.privateMiniMap && this.targetID && _lmTeam[c]._lmTeamOwner === this.targetID)
                                 _tmShowId = _lmTeam[c].id;
                             _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, _tmShowId, /** @type {string} */ (_lmTeam[c].color));
+                            /* #257 TT-R02: the selected teammate's dot gets its ring (his own record only, not his other players) */
+                            if (_lmTl === 0 && this.targetID && _lmTeam[c].id === this.targetID)
+                                this._lmTargetMiniRing(this.miniMapCtx, _lmTeam[c], _tmMargin, n);
                         }
                     }
                     if (LM._lmPings && LM._lmPings.length)

@@ -493,7 +493,9 @@
                         e += this.top5[o].mass;
                         if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
                             t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
-                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target\"></a> ');
+                            /* #257 TT-R02: the selected teammate's target icon is his row's mark (_lmTop5Selected) */
+                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target' +
+                                (this._lmTop5Selected(this.top5[o]) ? ' lm-tgt-sel\" aria-current=\"true\" style=\"color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '\"' : '\"') + '></a> ');
                             //
                             this.w = this.top5[o].x;
                             this.u = this.top5[o].y;
@@ -536,7 +538,10 @@
                              * as for a player without a skin (_lmTeamboardSkinSrc) */
                             var teamboardImgSrc = (skinUrl ? this._lmTeamboardSkinSrc(skinUrl) : '') || "https://www.legendmod.ml/LMexpress/assets/icons/icon32croped.ico.gif";
                             var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
-                            t = t + ('<li><a href="#" id="pos-skin" class="set-target" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
+                            /* #257 TT-R02: the selected teammate's skin gets a ring and his nick the target mark */
+                            var rowSel = this._lmTop5Selected(p);
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target' + (rowSel ? ' lm-tgt-sel" aria-current="true' : '') + '" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
+                                (rowSel ? '; box-shadow: 0 0 0 2px ' + this.escapeHTML(this._lmTop5TargetColor()) : '') +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
                             // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
 
@@ -563,7 +568,8 @@
 
                             t += (`<span class="top5-mass-color">
                                         [` + this.shortMassFormat(this.top5[o].mass) + `]
-                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) + `</div>
+                                        <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) +
+                                        (rowSel ? ' <span class="ogicon-target lm-tgt-sel" aria-hidden="true" style="color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '"></span>' : '') + `</div>
                                         <div class="top5-mass-bar-container">
                                             <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
                                         </div>
@@ -578,6 +584,17 @@
                     this._lmTop5Write(t, e, s);
                 }
             }
+        },
+        /* #257 TT-R02: a team list row is the selected Team Target teammate's (his relay id, never his nick), while Show
+         * targeting is on. Only the selection: whether targeting is on and whether his position is available are the
+         * target box's (app-targeting.js) */
+        _lmTop5Selected(row) {
+            return !!(defaultmapsettings.showTargeting && this.targetID && row && row.id === this.targetID);
+        },
+        /* the mark's colour: the HUD colour as shown (the Team Target arrow's, modules/hudhelpers.js), white without one */
+        _lmTop5TargetColor() {
+            var th = lmThemeEffective(), c: unknown = th ? th.hudMainColor : '';
+            return typeof c === 'string' && LM_THEME_COLOR.test(c) ? c : '#ffffff';
         },
         /*
          * The skin URL of a teamboard row ('' for none). First the teammate's Legend Mod skin: top5

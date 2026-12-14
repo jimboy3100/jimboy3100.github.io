@@ -324,6 +324,29 @@
         cancelTargeting() {
             this.setTargetStatus(0);
         },
+        /* #257 TT-R02: the selected teammate's minimap dot (drawn just before by its drawPosition, which moved lastX/Y)
+         * gets a thin ring in the HUD colour, the colour of the Team Target arrow and the team list's mark: the selection
+         * only, with targeting on or off, while Show targeting is on and his place is a verified one (TT-R09). The other
+         * teammates, the Facebook friend's dot, our own players and "Show selected teammate only" are unchanged. */
+        _lmTargetMiniRing(ctx, tm, margin, mult) {
+            if (!defaultmapsettings.showTargeting || !tm || !tm.alive || !this._lmTgSeen(tm)) return;
+            var x = (tm.lastX + margin) * mult, y = (tm.lastY + margin) * mult;
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+            var th = typeof lmThemeEffective === 'function' ? lmThemeEffective() : null, c: unknown = th ? th.hudMainColor : '';
+            ctx.beginPath();
+            ctx.arc(x, y, (Number(defaultSettings.miniMapTeammatesSize) || 5) + 2.5, 0, Math.PI * 2);
+            ctx.lineWidth = 1.5;
+            ctx.strokeStyle = typeof c === 'string' && LM_THEME_COLOR.test(c) ? c : '#ffffff';
+            ctx.stroke();
+        },
+        /* #257 TT-R07: the selected teammate left (the team list no longer has him, a leave 12, AgarTool or Agarbot.ovh
+         * removed him): the selection clears as before (owner 2026-12-14), and the actions' status line says he left
+         * instead of "No teammate selected" until another selection or a cancel */
+        _lmTargetLeft() {
+            this.setTargetStatus(0);
+            this._lmTgLeft = true;
+            this._lmTargetHudSync();
+        },
         /* Show selected teammate only (the minimap's other teammates hidden; its other layers stay) */
         setPrivateMiniMap() {
             if (!this.targetID) {
@@ -342,6 +365,7 @@
                 this.setTargetStatus(0);
                 return;
             }
+            this._lmTgLeft = false;
             if (teamPlayer.id !== this.targetID) {
                 /* another teammate: nothing of the previous one stays */
                 this.targetID = /** @type {number} */ ((teamPlayer.id) as number); /* the relay's teammate ids are numbers (app-ppv7.js), AgarTool's text */
@@ -349,6 +373,8 @@
                 this._targetRequestedSkin = '';
                 this._lmTargetPos = null;
                 this._lmTargetMass = null;
+                this._lmTgHadPos = false;
+                this._lmTgDeadSeen = false;
                 this.targetLbgpi = (teamPlayer.lbgpi !== undefined && teamPlayer.lbgpi !== null) ? teamPlayer.lbgpi : undefined;
             }
             /* selecting a teammate is the choice to target it */
@@ -363,6 +389,10 @@
          * but nothing turns targeting on and the target point is not moved (updateTarget, setTargetStatus). */
         _lmTargetFeed(tp) {
             if (!tp || !this.targetID || tp.id !== this.targetID) return;
+            /* #257 TT-R07: a relay reported this life's end (a confirmed death, [Dead]); the team tick's 3 s silence is not
+             * one ([No position]). A new life starts without a position of its own ([Waiting for position]) */
+            this._lmTgDeadSeen = !tp.alive;
+            if (!tp.alive) this._lmTgHadPos = false;
             if (tp.alive) {
                 /* a life with no observed position yet (a PPv7 alive-only record, before or after a death that
                  * left the old coordinates) has none: nothing of an earlier life is used */
@@ -399,6 +429,9 @@
                     this.targetLbgpi = undefined;
                     this._lmTargetPos = null;
                     this._lmTargetMass = null;
+                    this._lmTgHadPos = false;
+                    this._lmTgDeadSeen = false;
+                    this._lmTgLeft = false;
                     this.targeting = false;
                     ogario.targeting = false;
                     this.privateMiniMap = false;
@@ -495,27 +528,51 @@
             }
             return this._lmTgDl || '';
         },
-        /* the status line: why there is no target, [dead], [no position] (a living teammate whose position is
-         * unknown or no longer fresh: status 2 too), or the live teammate's mass (none while unknown) */
+        /* a teamtarget.* text ('' while the pack does not have it) */
+        _lmTgText(key, arg) {
+            var t = typeof lmT === 'function' ? (arg === undefined ? lmT(key) : lmT(key, [arg])) : '';
+            return typeof t === 'string' && t !== key ? t : '';
+        },
+        /* the status line: why there is no target (or that the selected one left), else the selected teammate's state
+         * (#257 TT-R07, each its own words): [Dead] only when a relay reported the death; [Waiting for position] while
+         * this life has had no fresh, verified position; [No position] when it had one and it expired, its frame is no
+         * longer verified or the teammate went silent; available, the reported player's mass while fresh (#257 TT-R06:
+         * the player he controls now) and, when the team list holds the total of all his players (#255, more than one),
+         * that total apart; [Tracking off] after it while targeting is off */
         _lmTargetStatusText() {
             var list = this.teamPlayers || [];
             if (!this.targetID) {
                 var other = false;
                 for (var i = 0; i < list.length && !other; i++) if (this._lmTargetable(list[i])) other = true;
-                var key = other ? 'teamtarget.noTarget' : 'teamtarget.noTeammate', text = typeof lmT === 'function' ? lmT(key) : '';
-                return this.escapeHTML(text === key ? '' : text);
+                var left = this._lmTgLeft ? this._lmTgText('teamtarget.left') : '';
+                return this.escapeHTML(left || this._lmTgText(other ? 'teamtarget.noTarget' : 'teamtarget.noTeammate'));
             }
+            var st = '';
             if (this.targetStatus === 2) {
                 var ti = this.checkPlayerID(this.targetID), tm = ti !== null ? list[ti] : null;
-                if (tm && tm.alive) {
-                    var np = typeof lmT === 'function' ? lmT('teamtarget.noPosition') : '';
-                    return '[' + this.escapeHTML(np === 'teamtarget.noPosition' ? '' : np) + ']';
-                }
-                return '[' + this.escapeHTML(typeof Languageletter369 === 'string' ? Languageletter369 : '') + ']';
+                if (tm && !tm.alive && this._lmTgDeadSeen) st = '[' + this.escapeHTML(typeof Languageletter369 === 'string' ? Languageletter369 : '') + ']';
+                else st = '[' + this.escapeHTML(this._lmTgText(tm && tm.alive && !this._lmTgHadPos ? 'teamtarget.waiting' : 'teamtarget.noPosition')) + ']';
+            } else if (this.targeting && this.targetStatus === 1) {
+                var m = this._lmTargetMass;
+                if (typeof m === 'number' && this._lmTgFresh(this._lmTargetMassAt)) st = '[' + this.escapeHTML(this.shortMassFormat(m)) + ']';
+                var all = this._lmTargetOwnerMass();
+                if (all > 0) st += (st ? ' ' : '') + '[' + this.escapeHTML(this._lmTgText('teamtarget.allPlayers', this.shortMassFormat(all))) + ']';
             }
-            var m = this._lmTargetMass;
-            if (this.targeting && this.targetStatus === 1 && typeof m === 'number') return '[' + this.escapeHTML(this.shortMassFormat(m)) + ']';
-            return '';
+            if (!this.targeting) st += (st ? ' ' : '') + '[' + this.escapeHTML(this._lmTgText('teamtarget.trackingOff')) + ']';
+            return st;
+        },
+        /* #257 TT-R06: the total of all the selected teammate's players, as his team list row holds it (#255
+         * _lmTeamUnitsTick: from his blocks of one send, by his relay id), only when that row counts more than one player;
+         * else 0. Never a mass at his position: the position and the mass in [..] stay the reported player's */
+        _lmTargetOwnerMass() {
+            var rows = this.top5 || [];
+            for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                if (!row || row.id !== this.targetID) continue;
+                var n = row._lmSlots ? row._lmSlots.length : 0, mass = Number(row.mass);
+                return n > 1 && Number.isFinite(mass) && mass > 0 ? mass : 0;
+            }
+            return 0;
         },
         /* The one place that decides what the Team Target HUD shows (Show targeting, the selection, its
          * availability, targeting on/off, the open actions), after every change of them and a HUD rebuild. */
@@ -572,6 +629,13 @@
             this._lmTgSet('#set-private-minimap', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#cancel-targeting', 'attr:aria-disabled', has ? 'false' : 'true');
             this._lmTgSet('#change-target', 'attr:aria-disabled', other ? 'false' : 'true');
+            /* #257 TT-R02: the team list marks the selected teammate's row (app-hud.js displayTop5): written again at once
+             * when the selection (or Show targeting) changed, not only at the next team tick */
+            var rowKey = show && has ? String(this.targetID) : '';
+            if (rowKey !== (this._lmTgRowKey || '')) {
+                this._lmTgRowKey = rowKey;
+                if (this.top5pos && typeof this.displayTop5 === 'function') this.displayTop5();
+            }
             this._lmTargetBoxPlace();
             if (open) this._lmTargetActionsPlace();
             /* #257: the minimap toolbar's dismissal (panel-toggles.js) closes the open actions too: bound while they
@@ -710,6 +774,7 @@
             if (px !== null && py !== null && fresh) {
                 this._lmTargetPos = { x: px, y: py };
                 this._lmTargetPosAt = at;
+                this._lmTgHadPos = true;
                 /* the targeting point (spectator camera) and the distance from the player you control */
                 if (this.targeting && ogario) this._lmTargetPoint();
             } else if (this._lmTargetPos && !this._lmTgFresh(this._lmTargetPosAt)) {

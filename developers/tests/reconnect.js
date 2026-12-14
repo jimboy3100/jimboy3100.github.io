@@ -18174,6 +18174,37 @@ pending.push((async () => {
         settings['top5skins'] = false;
         check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
     }
+    /* #257 TT-R02 (review 7710282902): the real displayTop5 marks the selected Team Target teammate's row, by his relay
+     * id only (another teammate with his nick is not marked), in both list styles, in the HUD colour; nothing is marked
+     * without a selection or with Show targeting off; a new selection moves the mark */
+    {
+        const a = app;
+        const marks = (skins, id, show, color) => {
+            settings['top5skins'] = skins;
+            settings['showTargeting'] = show;
+            a['targetID'] = id;
+            g['lmThemeEffective'] = () => (color ? { hudMainColor: color } : {});
+            a.top5 = [{ id: 7, nick: 'X', x: 100, y: 0, mass: 500, lbgpi: 0 }, { id: 8, nick: 'X', x: 100, y: 0, mass: 400, lbgpi: 0 }];
+            app.displayTop5();
+            const items = (rows[rows.length - 1] || '').split('<li').slice(1);
+            return items.map((li) => {
+                const n = (li.match(/lm-tgt-sel/g) || []).length, cur = /aria-current="true"/.test(li);
+                const col = (/(?:color: |box-shadow: 0 0 0 2px )(#[0-9a-f]{6})/i.exec(li.slice(li.indexOf('lm-tgt-sel'))) || [])[1] || '';
+                return n + (cur ? 'c' : '') + (n ? col : '');
+            }).join('|');
+        };
+        const res = {
+            plain7: marks(false, 7, true, '#ff7800'), plain8: marks(false, 8, true), plainOff: marks(false, 7, false), plainNone: marks(false, 0, true),
+            skins7: marks(true, 7, true, '#ff7800'), skins8: marks(true, 8, true), skinsOff: marks(true, 7, false), skinsNone: marks(true, 0, true)
+        };
+        settings['top5skins'] = false;
+        settings['showTargeting'] = false;
+        a['targetID'] = 0;
+        g['lmThemeEffective'] = () => ({});
+        a.top5 = [];
+        check('#257 TT-R02 teamboard (real displayTop5, both styles): only the selected teammate\'s row (by relay id, not his nick) carries the target mark (aria-current, the HUD colour, white without one); none without a selection or with Show targeting off; a new selection moves it', res.plain7 === '1c#ff7800|0' && res.plain8 === '0|1c#ffffff' && res.plainOff === '0|0' && res.plainNone === '0|0' &&
+            res.skins7 === '2c#ff7800|0' && res.skins8 === '0|2c#ffffff' && res.skinsOff === '0|0' && res.skinsNone === '0|0', JSON.stringify(res));
+    }
     const map = g['lmTeamSkinMap'];
     const skinFor = g['lmTeamSkinFor'];
     const two = (a, b) => [{ ...mate(), skinURL: a }, { ...mate(), id: 8, skinURL: b }];
@@ -21738,7 +21769,10 @@ pending.push((async () => {
         const g = {
             console: { log() { }, warn() { }, error() { } }, $, legendmod: world, ogario: world, LM: world, application: {},
             defaultmapsettings: { showTargeting: true }, defaultSettings: {}, textLanguage: { targetDistance: 'Distance', targetMass: 'Total Mass', targetNotSet: '' },
-            Languageletter369: 'Dead', lmT: (k) => ({ 'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate', 'teamtarget.noPosition': 'No position' }[k] || k),
+            Languageletter369: 'Dead', lmT: (k, a) => ({
+                'teamtarget.noTarget': 'No teammate selected', 'teamtarget.noTeammate': 'No living teammate', 'teamtarget.noPosition': 'No position',
+                'teamtarget.waiting': 'Waiting for position', 'teamtarget.trackingOff': 'Tracking off', 'teamtarget.left': 'The selected teammate left', 'teamtarget.allPlayers': 'All players: {0}'
+            }[k] || k).replace('{0}', a ? String(a[0]) : '{0}'),
             multiboxPlayerEnabled: null, getActiveSpect: (n) => slots[n] || null, autoPlay: false
         };
         if (clock)
@@ -22043,9 +22077,9 @@ pending.push((async () => {
             const { app, world, node, mate } = make();
             app.teamPlayers = [setRaw(mate(11, 'A', true, 0, 0, 0), x, y, x)];
             app.setTarget(11);
-            /* a living teammate without a position: "no position", not [Dead] (TT-R10) */
+            /* a living teammate without a position: not [Dead] (TT-R10); none yet in this life: waiting (#257 TT-R07) */
             return app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && world.targetDistance === 0 &&
-                !node('#target-summary').shown && node('#target-status').html === '[No position]';
+                !node('#target-summary').shown && node('#target-status').html === '[Waiting for position]';
         });
         const z = make();
         z.app.teamPlayers = [z.mate(11, 'A', true, 0, 0, 500)];
@@ -22230,15 +22264,15 @@ pending.push((async () => {
         clock.now += 500;
         app.readMessage(rec16(11, { alive: false }));
         const offDead = !app.targeting && !world.targeting && app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null &&
-            world.targetX + ',' + world.targetY === pt && node('#target-status').html === '[Dead]';
+            world.targetX + ',' + world.targetY === pt && node('#target-status').html === '[Dead] [Tracking off]';
         clock.now += 500;
         app.readMessage(rec16(11, { alive: true }));
         const offPartial = !app.targeting && app.targetStatus === 2 && !app._lmTargetPos && world.targetX + ',' + world.targetY === pt &&
-            node('#target-status').html === '[No position]';
+            node('#target-status').html === '[Waiting for position] [Tracking off]';
         app.setTargeting();
         const on = { status: app.targetStatus, pos: app._lmTargetPos, mass: app._lmTargetMass, tx: world.targetX, ty: world.targetY, sum: node('#target-summary').shown, st: node('#target-status').html };
         const onOk = app.targeting && app.targetStatus === 2 && !app._lmTargetPos && app._lmTargetMass === null && world.targetX === -1000 && world.targetY === 0 &&
-            !on.sum && on.st === '[No position]' && !world.pause;
+            !on.sum && on.st === '[Waiting for position]' && !world.pause;
         /* its first position of the new life: live again */
         clock.now += 300;
         app.readMessage(rec16(11, { pos: [2200, 0, 400], alive: true }));
@@ -22255,7 +22289,8 @@ pending.push((async () => {
         s.app.setTargeting();
         clock.now += 3500;
         s.app.updateTeamPlayers();
-        const stale = !s.app.targeting && s.app.targetStatus === 2 && !s.app._lmTargetPos && s.world.targetX === 2000 && s.node('#target-status').html === '[Dead]';
+        /* #257 TT-R07: the team tick's 3 s silence is no reported death: [No position], not [Dead] */
+        const stale = !s.app.targeting && s.app.targetStatus === 2 && !s.app._lmTargetPos && s.world.targetX === 2000 && s.node('#target-status').html === '[No position] [Tracking off]';
         s.app.setTargeting();
         const staleOn = s.app.targeting && s.app.targetStatus === 2 && s.world.targetX === -1000;
         s.app.setTargeting();
@@ -22301,7 +22336,7 @@ pending.push((async () => {
         app.readMessage(rec16(21, { alive: true }));
         const placeholder = fresh.alive && fresh.x === 0 && fresh.y === 0 && raw(fresh)['positionInitialized'] === false && !app._lmTargetable(fresh);
         app.setTarget(21);
-        const sel1 = app.targetStatus === 2 && !app._lmTargetPos && world.targetX === -1000 && world.targetDistance === 0 && node('#target-status').html === '[No position]';
+        const sel1 = app.targetStatus === 2 && !app._lmTargetPos && world.targetX === -1000 && world.targetDistance === 0 && node('#target-status').html === '[Waiting for position]';
         app.cancelTargeting();
         const old = cell(22, 'Old');
         app.teamPlayers = [old];
@@ -22311,7 +22346,7 @@ pending.push((async () => {
         app.readMessage(rec16(22, { alive: false }));
         app.readMessage(rec16(22, { alive: true }));
         const feedOld = old.x === 2000 && old.alive && app.targetStatus === 2 && !app._lmTargetPos && world.targetX === -1000 && !app._lmTargetable(old) &&
-            node('#target-status').html === '[No position]';
+            node('#target-status').html === '[Waiting for position]';
         app.cancelTargeting();
         app.setTarget(22);
         const selOld = app.targetStatus === 2 && !app._lmTargetPos;
@@ -22537,7 +22572,7 @@ pending.push((async () => {
         const targetable = app._lmTargetable(u);
         app.setTarget(22);
         const sel = { id: app.targetID, targeting: app.targeting, status: app.targetStatus, pos: app._lmTargetPos, arrow: pt(), tx: s.world.targetX, label: app._lmTargetDistLabel(), st: s.node('#target-status').html };
-        const selOk = !targetable && sel.id === 22 && sel.targeting && sel.status === 2 && !sel.pos && sel.arrow === 'none' && sel.tx !== 1200 && sel.label === '' && sel.st === '[No position]';
+        const selOk = !targetable && sel.id === 22 && sel.targeting && sel.status === 2 && !sel.pos && sel.arrow === 'none' && sel.tx !== 1200 && sel.label === '' && sel.st === '[Waiting for position]';
         u._lmNoDot = false;
         u.x = 2300;
         clock.now += 10;
@@ -22557,6 +22592,87 @@ pending.push((async () => {
         const info = { one, oneOk, within, moved, movedOk, noMe, noMeOk, hold, pauseOk, targetable, sel, selOk, ver, verOk, between, drop, dropOk, next: app.targetID };
         return { ok: oneOk && movedOk && noMeOk && pauseOk && selOk && verOk && dropOk && nextOk, info };
     });
+    /* #257 TT-R07 (reviews 7708429054, 7710282902): each state its own words on the box's status line: waiting for this
+     * life's first position, the reported player's fresh mass, tracking off, no position (expired), dead only when a
+     * relay reported it, waiting again after the respawn, and "left" when the selected teammate leaves (the selection
+     * clears as before). TT-R06: his players' total (#255, the team list row of more than one player) apart from the
+     * reported player's mass; the combined mass stays the reported player's plus yours. TT-R02: the team list is written
+     * again at once when the selection changes (not on each update), and his minimap dot gets a ring in the HUD colour
+     * (only while selected, alive, verified and with Show targeting on) */
+    scen('#257 TT-R07 / TT-R06 / TT-R02: the status line says waiting, the mass, [Tracking off], [No position], [Dead] (reported only), waiting again and "left"; his players\' total apart from the reported player\'s mass (the combined mass unchanged); the team list rewritten once per selection change; the minimap ring', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        const app = s.app;
+        const st = () => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        let rowWrites = 0;
+        app.displayTop5 = () => { rowWrites++; };
+        app.top5pos = {};
+        const a = s.cell(41, 'A');
+        app.teamPlayers = [a];
+        app.readMessage(s.rec16(41, { alive: true }));
+        app.setTarget(41);
+        const waiting = st(), w1 = rowWrites;
+        clock.now += 100;
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        const live = st(), w2 = rowWrites;
+        /* #255: his row holds the total of his two players (1500); one player only: no total */
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 1500, _lmSlots: [{ nick: 'A', mass: 500 }, { nick: 'A2', mass: 1000 }] }];
+        app._lmTargetHudSync();
+        const total = st(), combined = (/Total Mass: <span class="hud-main-color">(\d+)</.exec(s.node('#target-summary').html) || [])[1];
+        app.top5 = [{ id: 41, nick: 'A', x: 2000, y: 0, mass: 500, _lmSlots: [{ nick: 'A', mass: 500 }] }];
+        app._lmTargetHudSync();
+        const single = st();
+        app.setTargeting();
+        const off = st();
+        app.setTargeting();
+        const onAgain = st();
+        clock.now += 3100;
+        app._lmTargetReapply();
+        const expired = st();
+        app.readMessage(s.rec16(41, { alive: false }));
+        const dead = st();
+        app.readMessage(s.rec16(41, { alive: true }));
+        const respawn = st(), w3 = rowWrites;
+        /* he leaves (12): the selection clears; the open actions say he left, until another selection or a cancel */
+        app._lmTargetMenuOpen = true;
+        app.readMessage(s.leave12(41));
+        const left = { id: app.targetID, st: st() }, w4 = rowWrites;
+        app.teamPlayers = [s.mate(42, 'B', true, 1000, 0, 300)];
+        app.setTarget(42);
+        app.cancelTargeting();
+        const after = st(), w5 = rowWrites;
+        /* the minimap ring: the HUD colour, around the dot drawn (lastX/Y with the margin and scale) */
+        const rings = [];
+        const mctx = { lineWidth: 0, strokeStyle: '', beginPath() { }, arc(x, y, r) { rings.push(x + ',' + y + ',' + r); }, stroke() { rings.push('stroke:' + mctx.strokeStyle + '/' + mctx.lineWidth); } };
+        s.g['LM_THEME_COLOR'] = /^#[0-9a-f]{6}$/i;
+        s.g['lmThemeEffective'] = () => ({ hudMainColor: '#ff7800' });
+        s.g['defaultSettings']['miniMapTeammatesSize'] = 5;
+        const t = s.cell(43, 'C');
+        t.alive = true;
+        t.setPosition(1000, -500);
+        t.lastX = 1000;
+        t.lastY = -500;
+        app._lmTargetMiniRing(mctx, t, 100, 0.5);
+        const ring = rings.join(' ');
+        rings.length = 0;
+        t._lmNoDot = true;
+        app._lmTargetMiniRing(mctx, t, 100, 0.5);
+        t._lmNoDot = false;
+        s.g['defaultmapsettings']['showTargeting'] = false;
+        app._lmTargetMiniRing(mctx, t, 100, 0.5);
+        s.g['defaultmapsettings']['showTargeting'] = true;
+        t.alive = false;
+        app._lmTargetMiniRing(mctx, t, 100, 0.5);
+        const noRing = rings.length === 0;
+        const info = { waiting, live, total, combined, single, off, onAgain, expired, dead, respawn, left, after, writes: [w1, w2, w3, w4, w5], ring, noRing };
+        return {
+            ok: waiting === '[Waiting for position]' && live === '[500]' && total === '[500] [All players: 1500]' && combined === '800' && single === '[500]' &&
+                off === '[Tracking off]' && onAgain === '[500]' && expired === '[No position]' && dead === '[Dead]' && respawn === '[Waiting for position]' &&
+                left.id === 0 && left.st === 'The selected teammate left' && after === 'No teammate selected' &&
+                w1 === 1 && w2 === 1 && w3 === 1 && w4 === 2 && w5 === 4 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
+            info
+        };
+    });
     /* #257: the real edge drawing (modules/hudhelpers.js frame) with the real projection (mb-camera-hud.js
      * lmWorldToScreen): one Team Target arrow while the point is off the screen, none on it; the direction is the
      * screen direction at every zoom and side; its look is its own (an open chevron and a reticle: strokes and arcs,
@@ -22564,11 +22680,11 @@ pending.push((async () => {
      * once per nick; the teammate arrows skip the selected teammate; with targeting off the owner is not asked */
     {
         let tgtPt = null, asked = 0;
-        const calls = [], labels = [], rot = [], tr = [], arcs = [], textY = [], textX = [], textMax = [];
+        const calls = [], labels = [], rot = [], tr = [], arcs = [], arcXY = [], textY = [], textX = [], textMax = [];
         let measures = 0, font = '', perfNow = 1000, uiCalls = 0, distText = '';
         const edgeCtx = new Proxy({
             fillText: (str, x, y, mw) => { labels.push(str); textY.push(y); textX.push(x); textMax.push(mw); }, translate: (x, y) => { tr.push([x, y]); }, rotate: (a) => { rot.push(a); },
-            arc: (_x, _y, r) => { calls.push('arc'); arcs.push(r); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
+            arc: (x, y, r) => { calls.push('arc'); arcs.push(r); arcXY.push([x, y]); }, stroke: () => { calls.push('stroke'); }, fill: () => { calls.push('fill'); },
             measureText: (str) => { measures++; return { width: str.length * 7 }; }
         }, { get: (o, k) => (k === 'font' ? font : k in o ? o[k] : () => { }), set: (_o, k, v) => { if (k === 'font')
                 font = String(v); return true; } });
@@ -22594,7 +22710,7 @@ pending.push((async () => {
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };
             const hh = hc['LMHudHelpers'];
-            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; arcs.length = 0; textY.length = 0; textX.length = 0; textMax.length = 0; hh.frame(render, null, conn); };
+            const frame = () => { calls.length = 0; labels.length = 0; rot.length = 0; tr.length = 0; arcs.length = 0; arcXY.length = 0; textY.length = 0; textX.length = 0; textMax.length = 0; hh.frame(render, null, conn); };
             /* off to the right at zoom 1: one arrow, pointing right, its tip inside the screen near the right edge */
             tgtPt = { x: 2000, y: 1000 };
             frame();
@@ -22620,17 +22736,30 @@ pending.push((async () => {
                 if (!(rot.length === 1 && Math.abs(rot[0] - want) < 1e-9))
                     dirOk = false;
             });
-            /* on the screen: no arrow, the edge canvas hidden; zooming out brings a far point onto the screen */
+            /* #257 TT-R01 (review 7710282902): on the screen no arrow but one reticle (a dashed ring with four ticks, no
+             * label) on the reported point; coming in from the edge, the arrow stays until the point is 24 px inside (no
+             * switching on the screen's edge), then the reticle stays up to the edge; zooming out brings a far point on */
             conn.viewScale = 1;
             render.scale = 1;
+            tgtPt = { x: 1390, y: 1000 };
+            frame();
+            const band = { rot: rot.length, arcs: arcs.length };
             tgtPt = { x: 1100, y: 1050 };
             frame();
-            const inView = rot.length === 0 && labels.length === 0 && canvasEl.style['display'] === 'none';
+            const view = { rot: rot.length, labels: labels.length, shown: canvasEl.style['display'], arcs: arcs.length, at: arcXY.slice(), strokes: calls.filter((c) => c === 'stroke').length, fills: calls.filter((c) => c === 'fill').length };
+            tgtPt = { x: 1390, y: 1000 };
+            frame();
+            const bandBack = { rot: rot.length, at: arcXY.slice() };
+            tgtPt = { x: 1500, y: 1000 };
+            frame();
+            const outAgain = rot.length;
+            const inView = band.rot === 1 && view.rot === 0 && view.labels === 0 && view.shown === 'block' && view.arcs === 1 && view.at[0][0] === 500 && view.at[0][1] === 350 &&
+                view.strokes === 4 && view.fills === 0 && bandBack.rot === 0 && bandBack.at[0][0] === 790 && outAgain === 1;
             conn.viewScale = 0.1;
             render.scale = 0.1;
             tgtPt = { x: 4000, y: 1000 };
             frame();
-            const zoomedOut = rot.length === 0;
+            const zoomedOut = rot.length === 0 && arcs.length === 1;
             conn.viewScale = 1;
             render.scale = 1;
             /* the teammate arrows (hudEdgeTeammates): the selected teammate gets only its Team Target arrow */
@@ -22742,12 +22871,12 @@ pending.push((async () => {
             hc['innerWidth'] = 800;
             hc['innerHeight'] = 600;
             drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
-            drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, zoomedOut, mates, matesOk, offOk, distLabels, distLabels2, distY, m: [m0, m1, m2, m3], distOk, font1, font15, font05, r1, r15, r05, uiCalls, scaleOk };
+            drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, band, view, bandBack, outAgain, zoomedOut, mates, matesOk, offOk, distLabels, distLabels2, distY, m: [m0, m1, m2, m3], distOk, font1, font15, font05, r1, r15, r05, uiCalls, scaleOk };
         }
         catch (e) {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
-        check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom, none in view or with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
+        check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom; in view (TT-R01) one reticle on the reported point instead (no label, no arrow; the arrow kept until 24 px inside), nothing with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
         check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen', r08Ok, JSON.stringify(r08Info));
     }
     /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
