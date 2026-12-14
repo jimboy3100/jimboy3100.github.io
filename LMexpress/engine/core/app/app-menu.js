@@ -1262,6 +1262,18 @@
                     case 'autobrewing':
                         if (checked && typeof LM.autobrew === 'function')
                             LM.autobrew();
+                        /* #236: each logged-in Multibox account brews on its own socket too */
+                        if (checked && typeof LM.lmUnitEcoAll === 'function')
+                            LM.lmUnitEcoAll();
+                        break;
+                    /* #236 item 5: switched on, P1 (_lmPotionAuto) and each Multibox account check now;
+                     * off: nothing more is opened */
+                    case 'autoOpenFullPotions':
+                    case 'autoSkipBrewTokens':
+                        if (checked && typeof LM._lmPotionAuto === 'function')
+                            LM._lmPotionAuto();
+                        if (checked && typeof LM.lmUnitEcoAll === 'function')
+                            LM.lmUnitEcoAll();
                         break;
                     /* the status friends see goes to agar.io for a change from any source: the
                      * switch (its change), an import, a settings profile, a script */

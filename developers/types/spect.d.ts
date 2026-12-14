@@ -353,6 +353,11 @@ interface Spect {
     _lm102Inflates: number;
     /* #141 item 14: this unit's account economy from its own 102 answers (lmEconomyRead), read only */
     _lmEconomy?: LmUnitEconomy | null;
+    /* #236: its one economy step timer (economy-handlers.js lmUnitEcoSchedule): the timer, when it fires
+     * (Date.now() ms) and the connection generation it was armed for */
+    _lmEcoTimer?: number;
+    _lmEcoAt?: number;
+    _lmEcoGen?: number;
     /* the members spect/unit-transform.js merges into Spect.prototype (ARCH-A11): orientation,
      * calibration and the raw / world transform
      */
@@ -472,6 +477,9 @@ interface Spect {
     sendFbToken(token: string): void;
     sendGplusToken(token: string): void;
     sendAccessToken(shapes: string, options: number, oW?: number): void;
+    /* #236: this account's own login answered on this socket (account requests allowed) / one 102 envelope sent on it */
+    _lmAccountReady(): boolean;
+    _lmSendProto102(envelope: Uint8Array): boolean;
     sendCursor(): void;
     _lmAimSend(): boolean;
     _lmAimHeld(): boolean;

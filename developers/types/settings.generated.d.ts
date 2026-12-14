@@ -14,6 +14,8 @@ interface LmSettingsValues {
     onlineStatus: boolean; /* owner helpers */
     potionsDrinker: boolean; /* owner mass */
     autobrewing: boolean; /* owner mass */
+    autoOpenFullPotions: boolean; /* owner mass */
+    autoSkipBrewTokens: boolean; /* owner mass */
     quickResp: boolean; /* owner respawn */
     autoResp: boolean; /* owner respawn */
     deathParticles: boolean; /* owner effects */

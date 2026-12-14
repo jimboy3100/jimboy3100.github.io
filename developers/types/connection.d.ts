@@ -710,6 +710,9 @@ interface LmConnection {
     /* LMexpress/engine/core/economy/potions.ts */
     _lmArmPotionTimer(): void;
     autobrew(): void;
+    _lmPotionAuto(): void;
+    lmPotionBrewPick(slots: (LmPotionPick | null | undefined)[], now: number): number;
+    lmPotionAutoPick(slots: (LmPotionPick | null | undefined)[], now: number, open: boolean, tokenFor: ((slot: number) => string) | null, tried: Record<string, number>): { slot: number; kind: 'open' | 'skip'; until: number } | null;
     getPotionForOpen(): void;
     newPotion(s: { productId?: string; slot?: string | number; status?: string | number; secondsRemaining?: string | number; } | null | undefined): void;
     updatePotions(slots: ({ productId?: string; slot?: string | number; status?: string | number; secondsRemaining?: string | number; } | null | undefined)[] | null | undefined): void;
@@ -893,6 +896,13 @@ interface LmConnection {
     updateWalletInfo(items: { type?: number; productId: string; amount: number; }[]): void;
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
+    lmUnitEcoExpire(s: LmUnitEconomy, now: number): void;
+    lmUnitEcoSend(unit: LmMbUnit, op: LmUnitEcoOp, arg: LmUnitEcoArg, now: number): boolean;
+    lmUnitEcoStep(unit: LmMbUnit, now: number): number;
+    lmUnitEcoSchedule(unit: LmMbUnit, at: number): void;
+    lmUnitEcoNote(unit: LmMbUnit, type: number): void;
+    lmUnitEcoAll(): void;
+    lmUnitEcoOffer(unit: LmMbUnit | null, productId: string): LmUnitEcoOffer | null;
     /* LMexpress/engine/core/world/leaderboard.ts */
     _lmBuildLbGhostData(_lmLbHidden: Record<number, number | boolean> | boolean[] | null | undefined, _lmLbExtra: number[] | null | undefined): string;
     _lmLbExpFn?: (() => void) | undefined;

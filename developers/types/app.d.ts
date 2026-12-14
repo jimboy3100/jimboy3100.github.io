@@ -260,15 +260,16 @@ interface LmApplication {
     /* the plist footer field of a skin upload: [tag 18, length varint, XML bytes] */
     generateStrictFooter(name: string, colorHex: string): number[];
     /* opcode 70 (DNA buy); false: not sent */
-    softPurchase(purchaseId: string): boolean;
+    /* target (#236): a Multibox account's own socket instead of P1's */
+    softPurchase(purchaseId: string, target?: LmMbUnit | null): boolean;
     /* the account requests (sendProto): false when not sent */
     claimGifts(giftIds: string[], meta?: LmGiftClaimMeta): boolean;
     /* slot: the potion slot (a number or its text) */
-    brewPotion(slot: number | string): boolean;
-    openPotion(slot: number | string, isUserAction?: boolean): boolean;
-    activateTimedEvent(eventId: string): boolean;
-    activateQuest(productId: string): boolean;
-    activateBoost(productId: string): boolean;
+    brewPotion(slot: number | string, target?: LmMbUnit | null): boolean;
+    openPotion(slot: number | string, isUserAction?: boolean, target?: LmMbUnit | null): boolean;
+    activateTimedEvent(eventId: string, target?: LmMbUnit | null): boolean;
+    activateQuest(productId: string, target?: LmMbUnit | null): boolean;
+    activateBoost(productId: string, target?: LmMbUnit | null): boolean;
     requestAdRewardToken(): boolean;
     inspectUserStats(userId: string): boolean;
     sendGifts(giftIds: string[]): boolean;
@@ -290,7 +291,8 @@ interface LmApplication {
     /* null: no metadata or not readable */
     parseSkinMeta(metaXmlString: string | null | undefined): LmSkinMeta | null;
     /* type: the message type (opcode); payload: its protobuf field object */
-    sendProto(type: number, payload: Record<string, unknown>): boolean;
+    /* target (#236): a Multibox account (P2-P6): sent on its own socket after its own login, else not at all */
+    sendProto(type: number, payload: Record<string, unknown>, target?: LmMbUnit | null): boolean;
     /* a 512x512 PNG8; false: refused or not sent */
     uploadCustomSkin(imageUint8Array: Uint8Array, skinName: string, skinColorHex: string): boolean;
     setupSkinUploadInterface(): void;

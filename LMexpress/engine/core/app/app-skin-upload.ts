@@ -59,7 +59,10 @@
             return footerField; // This is a standard Array
         },
         /* ─── §4.20b Soft Purchase (DNA buy) ─── */
-        softPurchase(purchaseId) {
+        softPurchase(purchaseId, target) {
+            /* #236: a Multibox account's purchase, only after the roster's explicit confirmation of that
+             * account, product and price (app-multibox-roster.js _lmMbEcoConfirm), on its own socket */
+            if (target) return !!purchaseId && this.sendProto(70, { softPurchaseRequestField: { purchaseId: purchaseId } }, target);
             console.log("[LM] Soft Purchase — id: " + purchaseId);
             if (typeof window.lmAccountReady !== 'function' || !window.lmAccountReady()) {
                 if (window.toastr) window.toastr.error(_lmG1tag('game1.tag.error', 'game1.buy.login'));
@@ -148,12 +151,15 @@
             }
             return true;
         },
-        brewPotion(slot) {
-            return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ ((slot) as string), 10) } }); /* a number works too: parseInt reads its text */
+        brewPotion(slot, target) {
+            return this.sendProto(122, { brewPotionForSlotRequestField: { slot: parseInt(/** @type {string} */ ((slot) as string), 10) } }, target); /* a number works too: parseInt reads its text */
         },
-        openPotion(slot, isUserAction) {
+        openPotion(slot, isUserAction, target) {
             var n = parseInt(/** @type {string} */ ((slot) as string), 10); /* a number works too: parseInt reads its text */
             if (!Number.isInteger(n) || n < 1 || n > 3) return false;
+            /* #236: a Multibox account's open: its own socket; its one pending open is its economy's
+             * (economy-handlers.js lmUnitEcoSend), not P1's queue below */
+            if (target) return this.sendProto(124, { openPotionForSlotRequestField: { slot: n } }, target);
             /* #146 RA-17-02: bound queue to <=3 unique slots, socket+epoch+owner scoped; reserve before send and refuse behind expired/stale head. */
             var now = Date.now();
             var lm = window.legendmod;
@@ -182,21 +188,22 @@
             }
             return sent;
         },
-        activateTimedEvent(eventId) {
+        activateTimedEvent(eventId, target) {
             console.log("[LM] Activate Timed Event: " + eventId);
-            return this.sendProto(110, { activateTimedEventRequestField: { eventId: eventId } });
+            return this.sendProto(110, { activateTimedEventRequestField: { eventId: eventId } }, target);
         },
-        activateQuest(productId) {
+        activateQuest(productId, target) {
             console.log("[LM] Activate Quest: " + productId);
             if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
             /* silent: it runs on its own from the wallet, also on every server change */
-            return this.sendProto(114, { activateQuestRequestField: { productId: productId } });
+            return this.sendProto(114, { activateQuestRequestField: { productId: productId } }, target);
         },
-        activateBoost(productId) {
+        activateBoost(productId, target) {
             console.log("[LM] Activate Boost: " + productId);
             if (window._lmRoomShopOff && window._lmRoomShopOff()) return false;
-            toastr.info('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmTH('activatingBoost', 'Activating boost...'));
-            return this.sendProto(112, { activateBoostRequestField: { productId: productId } });
+            /* #236: a Multibox account's activation shows in the roster, not as P1's notice */
+            if (!target) toastr.info('<b>[' + _lmG1e(lmT('game1.tag.server')) + ']:</b> ' + _lmTH('activatingBoost', 'Activating boost...'));
+            return this.sendProto(112, { activateBoostRequestField: { productId: productId } }, target);
         },
         requestAdRewardToken() {
             console.log("[LM] Requesting Ad Reward Token...");
@@ -311,12 +318,23 @@
                 return null;
             }
         },
-        sendProto(type, payload) {
+        sendProto(type, payload, target) {
             /* Private rooms keep no economy: timed events (hourly bonus, daily quest, potion
              * skip-brew), boosts, quests and user rewards are not sent there (the room ignores them). */
             if ((type === 110 || type === 112 || type === 114 || type === 117) && window._lmInPrivateRoom && window._lmInPrivateRoom()) {
                 console.log("[LM] Account request " + type + " not sent: private room (nothing is saved).");
                 return false;
+            }
+            /* #236: a Multibox account's (P2-P6) own request, on its own socket and only after its own
+             * login was answered there (Spect _lmAccountReady); P1's connection is not used. Silent: the
+             * roster shows what happened (economy-handlers.js lmUnitEcoSend). */
+            if (target) {
+                if (typeof target._lmAccountReady !== 'function' || !target._lmAccountReady() || !window.mesega) return false;
+                try {
+                    return target._lmSendProto102(window.mesega.encode({ contentType: 1, uncompressedData: Object.assign({ type: type }, payload) }).finish()) === true;
+                } catch (eTarget) {
+                    return false;
+                }
             }
             /* Account request on an official connection before the login was
              * confirmed: the server can drop the session (packet not authorized). */

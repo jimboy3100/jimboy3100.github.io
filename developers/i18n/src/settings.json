@@ -12193,5 +12193,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "settings.autoOpenFullPotions": {
+    "en": "Open a ready potion when all 3 potion slots are full (uses up that potion; P1 and logged-in Multibox players)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "settings.autoSkipBrewTokens": {
+    "en": "Use free skip-brew tokens on their own (uses up a token you own; never buys a skip)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

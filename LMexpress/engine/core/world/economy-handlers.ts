@@ -291,12 +291,53 @@
         lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null {
             if (!msg || typeof msg.type !== 'number') return snap;
             var LIMIT = 8;
+            /* a bounded map of product id -> amount (the boost inventory, the quest items, the skip tokens) */
+            var keep = function (m: Record<string, number>, pid: string, amount: number) {
+                if (Object.prototype.hasOwnProperty.call(m, pid) || Object.keys(m).length < LIMIT) m[pid] = amount;
+            };
             var walletItem = function (s: LmUnitEconomy, w: LmProtoFields | null | undefined) {
                 if (!w || typeof w.productId !== 'string') return;
                 var amount = Math.max(0, Number(w.amount) || 0);
                 if (w.type === 1 && w.productId === 'coin') s.coins = amount;
                 else if (w.type === 1 && w.productId === 'dna') s.dna = amount;
-                else if (w.type === 2 && (Object.prototype.hasOwnProperty.call(s.boosts, w.productId) || Object.keys(s.boosts).length < LIMIT)) s.boosts[w.productId] = amount;
+                else if (w.type === 2) keep(s.boosts, w.productId, amount);
+                /* #236: the quest activation items (4) and the skip-brew tokens (9), as updateWalletInfo reads them */
+                else if (w.type === 4) keep(s.questItems, w.productId, amount);
+                else if (w.type === 9) keep(s.skipTokens, w.productId, amount);
+            };
+            /* #236: a timed event's next time (hourlyBonus, dailyQuest, potionSkipBrew), as updateEvents reads it */
+            var timed = function (s: LmUnitEconomy, e: LmProtoFields | null | undefined) {
+                if (!e || typeof e.eventId !== 'string' || !e.eventId) return;
+                if (Object.prototype.hasOwnProperty.call(s.events, e.eventId) || Object.keys(s.events).length < LIMIT) {
+                    s.events[e.eventId] = now + Math.max(0, Number(e.nextAvailableInSeconds) || 0) * 1000;
+                }
+            };
+            /* #236: one potion slot (1-3) as newPotion / updatePotions read it */
+            var potion = function (s: LmUnitEconomy, p: LmProtoFields | null | undefined) {
+                var slot = p ? parseInt(String(p.slot), 10) : 0;
+                if (!p || !(slot >= 1 && slot <= 3)) return;
+                if (!s.potions) s.potions = {};
+                s.potions[slot] = { slot: slot, productId: String(p.productId || ''), status: Number(p.status) || 0, readyAt: now + Math.max(0, Number(p.secondsRemaining) || 0) * 1000 };
+            };
+            /* #236: the whole slot list (an empty list: every slot empty) */
+            var potionList = function (s: LmUnitEconomy, list: unknown) {
+                if (!Array.isArray(list)) return;
+                s.potions = {};
+                for (var pi = 0; pi < list.length && pi < LIMIT; pi++) potion(s, list[pi] as LmProtoFields | null | undefined);
+            };
+            /* #236: the answer to this account's pending request (lmUnitEcoSend): its confirmed result */
+            var settle = function (s: LmUnitEconomy, op: LmUnitEcoOp, ok: boolean, code: number) {
+                var p = s.pending[op];
+                if (!p) return;
+                delete s.pending[op];
+                s.results[op] = { ok: ok, code: code, at: now, productId: p.productId || '', slot: p.slot || 0 };
+                if (!ok) s.holdUntil[op] = now + (op === 'hourly' ? 600000 : 120000);
+                /* a brew that started: the skip-brew timed event next (official onStartBrewing) */
+                if (op === 'brew' && ok) s.skipEventDue = true;
+            };
+            /* the result an answer has of its own (protobufjs puts the default 0 on the prototype) */
+            var resultOf = function (f: LmProtoFields): number {
+                return Object.prototype.hasOwnProperty.call(f, 'result') ? Number(f.result) || 0 : 0;
             };
             var boost = function (s: LmUnitEconomy, b: LmProtoFields | null | undefined) {
                 var secs = b ? Number(b.expiresInSeconds) || 0 : 0;
@@ -314,13 +355,20 @@
             if (msg.type === 11) {
                 var login = msg.loginResponseField;
                 if (!login) return snap;
-                s = { gen: gen, coins: null, dna: null, boosts: {}, active: [], quests: [] };
+                s = { gen: gen, coins: null, dna: null, boosts: {}, active: [], quests: [], events: {}, questItems: {}, skipTokens: {}, potions: null,
+                    potionMissedAt: 0, newUser: !!(login.userInfo && login.userInfo.isNewUser), pending: {}, results: {}, holdUntil: {}, skipTried: {} };
                 var wallet = Array.isArray(login.userWallet) ? login.userWallet : [];
                 for (i = 0; i < wallet.length; i++) walletItem(s, wallet[i]);
                 var boosts = Array.isArray(login.userBoosts) ? login.userBoosts : [];
                 for (i = 0; i < boosts.length; i++) boost(s, boosts[i]);
                 var quests = Array.isArray(login.userActiveQuests) ? login.userActiveQuests : [];
                 for (i = 0; i < quests.length; i++) quest(s, quests[i]);
+                /* #236: the login list is the whole timed-event state; a hourlyBonus missing from it is
+                 * available now (official createFirstTimeEvent, as the main player's login) */
+                var events = Array.isArray(login.userTimedEvents) ? login.userTimedEvents : [];
+                for (i = 0; i < events.length; i++) timed(s, events[i]);
+                if (!Object.prototype.hasOwnProperty.call(s.events, 'hourlyBonus')) s.events['hourlyBonus'] = now;
+                potionList(s, Array.isArray(login.userPotions) ? login.userPotions : []);
                 return s;
             }
             if (!snap || snap.gen !== gen) return snap;
@@ -339,6 +387,58 @@
                 if (f.userBoostItem) boost(s, f.userBoostItem);
                 /* an activated quest replaces the list, as the main player's (a refused one, goal 0: kept) */
                 if (f.userQuest && Number(f.userQuest.goal) > 0) { s.quests = []; quest(s, f.userQuest); }
+                /* #236: timed events (111 one, 116 / 118 the list) */
+                if (f.userTimedEvent) timed(s, f.userTimedEvent);
+                if (Array.isArray(f.userTimedEvents)) for (i = 0; i < f.userTimedEvents.length && i < LIMIT; i++) timed(s, f.userTimedEvents[i]);
+                /* #236: potions: a game over's new potion (or the one it would have given with every slot
+                 * full); a brew's or an open's slot list only when it succeeded (a refused open carries no
+                 * list that means "all empty") */
+                if (f.potionInfo) {
+                    if (f.potionInfo.newUserPotion) potion(s, f.potionInfo.newUserPotion);
+                    if (f.potionInfo.wouldHaveWonPotion) s.potionMissedAt = now;
+                }
+                if ((key === 'brewPotionForSlotResponseField' || key === 'openPotionForSlotResponseField') && resultOf(f) === 1) potionList(s, f.userPotions || []);
+            }
+            /* #236: the answer to this account's own pending request, by the message type */
+            var ans = (msg as Record<string, unknown>), fld: LmProtoFields | null | undefined;
+            switch (msg.type) {
+                case 111: {
+                    fld = ans['activateTimedEventResponseField'] as LmProtoFields | null | undefined;
+                    var evId = fld && fld.userTimedEvent ? String(fld.userTimedEvent.eventId || '') : '';
+                    var evOp: LmUnitEcoOp | '' = evId === 'hourlyBonus' ? 'hourly' : evId === 'dailyQuest' ? 'dailyQuest' : evId === 'potionSkipBrew' ? 'skipEvent' : '';
+                    if (!evOp) {
+                        /* no event id: the oldest of the timed-event requests */
+                        var oldest = 0;
+                        (['hourly', 'dailyQuest', 'skipEvent'] as LmUnitEcoOp[]).forEach(function (op) { var p = s.pending[op]; if (p && (!oldest || p.at < oldest)) { oldest = p.at; evOp = op; } });
+                    }
+                    /* the hourly bonus is claimed when coins came with it; refused (still cooling down): only its next time */
+                    if (evOp) settle(s, evOp, evOp === 'hourly' ? !!(fld && Array.isArray(fld.productUpdates) && fld.productUpdates.length) : !!(fld && fld.userTimedEvent), evId ? 1 : 0);
+                    break;
+                }
+                case 113:
+                    fld = ans['activateBoostResponseField'] as LmProtoFields | null | undefined;
+                    settle(s, 'boost', !!(fld && fld.userBoostItem && fld.userBoostItem.productId && Number(fld.userBoostItem.expiresInSeconds) > 0), 0);
+                    break;
+                case 115:
+                    fld = ans['activateQuestResponseField'] as LmProtoFields | null | undefined;
+                    settle(s, 'quest', !!(fld && fld.userQuest && Number(fld.userQuest.goal) > 0), 0);
+                    break;
+                case 71: {
+                    /* only the answer to this account's purchase (its purchase id); official result: 1 success,
+                     * 2 insufficient funds, 3 preconditions failed */
+                    fld = ans['softPurchaseResponseField'] as LmProtoFields | null | undefined;
+                    var buy = s.pending['buy'];
+                    if (fld && buy && String(fld.purchaseId || '').trim() === buy.purchaseId) settle(s, 'buy', resultOf(fld) === 1, resultOf(fld));
+                    break;
+                }
+                case 123:
+                    fld = ans['brewPotionForSlotResponseField'] as LmProtoFields | null | undefined;
+                    if (fld) settle(s, 'brew', resultOf(fld) === 1, resultOf(fld));
+                    break;
+                case 125:
+                    fld = ans['openPotionForSlotResponseField'] as LmProtoFields | null | undefined;
+                    if (fld) settle(s, 'open', resultOf(fld) === 1, resultOf(fld));
+                    break;
             }
             return s;
         },
@@ -369,6 +469,131 @@
                 if (Object.prototype.hasOwnProperty.call(snap.boosts, pid) && snap.boosts[pid]! > 0) parts.push(product(pid, snap.boosts[pid]!));
             }
             return parts.join(' · ');
+        },
+        /* #236: a request of a Multibox account (P2-P6) that has not been answered in 30 s (or a clock that
+         * went back) counts as failed: it no longer blocks its kind, shows as timed out (code -1, never as a
+         * success) and its kind waits before an automatic retry. A late answer still updates the account's
+         * state (lmEconomyRead) without a second request. */
+        lmUnitEcoExpire(s: LmUnitEconomy, now: number) {
+            for (var op in s.pending) {
+                if (!Object.prototype.hasOwnProperty.call(s.pending, op)) continue;
+                var p = s.pending[op as LmUnitEcoOp]!, age = now - p.at;
+                if (age >= 0 && age < 30000) continue;
+                delete s.pending[op as LmUnitEcoOp];
+                s.results[op as LmUnitEcoOp] = { ok: false, code: -1, at: now, productId: p.productId || '', slot: p.slot || 0 };
+                s.holdUntil[op as LmUnitEcoOp] = now + (op === 'hourly' ? 600000 : 120000);
+            }
+        },
+        /* #236: one account request of a Multibox account on its own socket and login (the application's
+         * request builders with the unit as their target: application.sendProto). One pending request per
+         * kind and account: a second of the same kind is not sent until the first is answered or timed out;
+         * a request that did not go out leaves nothing pending. Another account, P1 and the controlled
+         * player are never touched. true: sent. */
+        lmUnitEcoSend(unit: LmMbUnit, op: LmUnitEcoOp, arg: LmUnitEcoArg, now: number): boolean {
+            var s = unit ? unit._lmEconomy : null, app = window.application;
+            if (!s || !app || typeof unit._lmAccountReady !== 'function' || !unit._lmAccountReady()) return false;
+            this.lmUnitEcoExpire(s, now);
+            if (s.pending[op]) return false;
+            var sent = false, slot = Number(arg.slot) || 0, pid = String(arg.productId || ''), buyId = String(arg.purchaseId || '');
+            switch (op) {
+                case 'hourly': sent = app.activateTimedEvent('hourlyBonus', unit); break;
+                case 'dailyQuest': sent = app.activateTimedEvent('dailyQuest', unit); break;
+                case 'skipEvent': sent = app.activateTimedEvent('potionSkipBrew', unit); break;
+                case 'quest': sent = !!pid && app.activateQuest(pid, unit); break;
+                case 'boost': sent = !!pid && app.activateBoost(pid, unit); break;
+                case 'buy': sent = !!buyId && app.softPurchase(buyId, unit); break;
+                case 'brew': sent = slot >= 1 && slot <= 3 && app.brewPotion(slot, unit); break;
+                case 'open': sent = slot >= 1 && slot <= 3 && app.openPotion(slot, false, unit); break;
+            }
+            if (sent !== true) return false;
+            s.pending[op] = { op: op, at: now, slot: slot, productId: pid, purchaseId: buyId, price: Number(arg.price) || 0, currency: String(arg.currency || '') };
+            return true;
+        },
+        /* #236 items 1 and 5: the automatic requests of one logged-in Multibox account, from its own state
+         * only (lmEconomyRead): the hourly free coins when its own timer says they are available (always, as
+         * P1's autocoins), the brew of an obtained potion while none brews (Settings "Auto-brew potions",
+         * as P1's autobrew, then the skip-brew timed event as the official onStartBrewing), and the opt-in
+         * potion opening and free skip token (lmPotionAutoPick). Nothing is bought: no request here costs
+         * coins. A refused or timed-out kind waits (holdUntil); a guest, a stale or not-ready socket sends
+         * nothing. Returns the time (Date.now() ms) its next step is due, 0 none (its next answer arms it). */
+        lmUnitEcoStep(unit: LmMbUnit, now: number): number {
+            var s = unit ? unit._lmEconomy : null;
+            if (!s || typeof unit._lmAccountReady !== 'function' || !unit._lmAccountReady()) return 0;
+            var snap = s;
+            this.lmUnitEcoExpire(s, now);
+            var next = 0, i: number;
+            var due = function (t: number) { if (t > now && (!next || t < next)) next = t; };
+            var held = function (op: LmUnitEcoOp): boolean { var h = snap.holdUntil[op] || 0; if (h > now) { due(h); return true; } return false; };
+            var hb = s.events['hourlyBonus'];
+            if (typeof hb === 'number' && !s.pending['hourly'] && !held('hourly')) {
+                /* 2 s of slack for a timer firing on the deadline (as autocoins) */
+                if (hb <= now + 2000) this.lmUnitEcoSend(unit, 'hourly', {}, now);
+                else due(hb);
+            }
+            if (s.skipEventDue && !s.pending['skipEvent'] && this.lmUnitEcoSend(unit, 'skipEvent', {}, now)) s.skipEventDue = false;
+            var slots: LmPotionPick[] = [];
+            if (s.potions) for (var k in s.potions) if (Object.prototype.hasOwnProperty.call(s.potions, k)) slots.push(s.potions[k]!);
+            if (s.potions) {
+                if (defaultmapsettings.autobrewing && !s.pending['brew'] && !held('brew')) {
+                    var brewSlot = this.lmPotionBrewPick(slots, now);
+                    if (brewSlot) this.lmUnitEcoSend(unit, 'brew', { slot: brewSlot }, now);
+                }
+                var openOn = !!defaultmapsettings.autoOpenFullPotions, skipOn = !!defaultmapsettings.autoSkipBrewTokens;
+                if ((openOn || skipOn) && !s.pending['open'] && !held('open')) {
+                    /* the one skip-token rule (economy-helpers.js getSkipBrewTokenForSlot), this account's own wallet */
+                    var tokenOf = window._lmSkipBrewTokenForSlot;
+                    var tokenFor = skipOn && typeof tokenOf === 'function'
+                        ? function (slot: number): string { return tokenOf!(slot, snap.skipTokens); } : null;
+                    var pick = this.lmPotionAutoPick(slots, now, openOn, tokenFor, s.skipTried);
+                    if (pick && this.lmUnitEcoSend(unit, 'open', { slot: pick.slot }, now) && pick.kind === 'skip') s.skipTried[pick.slot] = pick.until;
+                }
+                for (i = 0; i < slots.length; i++) if (slots[i]!.status === 2) due(Number(slots[i]!.readyAt) || 0);
+            }
+            for (var op in s.pending) if (Object.prototype.hasOwnProperty.call(s.pending, op)) due(s.pending[op as LmUnitEcoOp]!.at + 30000);
+            return next;
+        },
+        /* #236: one timer per Multibox account for its next step (lmUnitEcoStep), armed by its own answers
+         * (lmUnitEcoNote), its step and a setting switched on; bound to the socket it was armed for (a
+         * reconnect, a removal or a logout ends it at its next fire, which then sends nothing). At least
+         * 250 ms apart; an earlier time replaces a later one, never two timers. */
+        lmUnitEcoSchedule(unit: LmMbUnit, at: number) {
+            if (!unit || unit.player !== true) return;
+            var gen = unit.connectionGeneration, sock = unit.socket, owner = this;
+            if (unit._lmEcoTimer && unit._lmEcoGen === gen && (unit._lmEcoAt || 0) <= at) return;
+            if (unit._lmEcoTimer) clearTimeout(unit._lmEcoTimer);
+            unit._lmEcoAt = at;
+            unit._lmEcoGen = gen;
+            unit._lmEcoTimer = setTimeout(function () {
+                unit._lmEcoTimer = 0;
+                if (unit.connectionGeneration !== gen || unit.socket !== sock) return;
+                var next = 0;
+                try { next = owner.lmUnitEcoStep(unit, Date.now()); } catch (eStep) { next = 0; }
+                if (next > 0) owner.lmUnitEcoSchedule(unit, next);
+            }, Math.max(250, at - Date.now()));
+        },
+        /* #236: a 102 of a Multibox account's socket that can change its economy (spect.js _lmEconomyFrom):
+         * its step 3 s after its login (as P1's first autocoins), 0.5 s after another answer. Pongs and
+         * the other messages arm nothing. */
+        lmUnitEcoNote(unit: LmMbUnit, type: number) {
+            if (!unit || !unit._lmEconomy || [11, 62, 71, 75, 111, 113, 115, 116, 118, 123, 125].indexOf(type) < 0) return;
+            this.lmUnitEcoSchedule(unit, Date.now() + (type === 11 ? 3000 : 500));
+        },
+        /* #236 item 2: a boost's price for one Multibox account, from the shop configuration as it is now
+         * (getAgarBoostInfo, P1's buy uses the same) and that account's own balance. null: no purchase id,
+         * no price, or a currency other than coins or DNA: not bought from the roster. */
+        lmUnitEcoOffer(unit: LmMbUnit | null, productId: string): LmUnitEcoOffer | null {
+            var info = typeof window.getAgarBoostInfo === 'function' ? window.getAgarBoostInfo(productId) : null;
+            if (!info || !info.purchaseId || info.price === null || info.price === undefined || !(Number(info.price) >= 0)) return null;
+            var cur = String(info.currency || '');
+            if (cur !== 'coin' && cur !== 'dna') return null;
+            var s = unit ? unit._lmEconomy : null, price = Number(info.price);
+            var bal = !s ? null : cur === 'coin' ? s.coins : s.dna;
+            return { productId: String(info.productId), purchaseId: String(info.purchaseId), price: price, currency: cur, balance: bal, enough: bal !== null && bal >= price };
+        },
+        /* #236: every logged-in Multibox account's step soon (a potion setting switched on) */
+        lmUnitEcoAll() {
+            var units = typeof lmMbUnits === 'function' ? lmMbUnits() : [];
+            for (var i = 0; i < units.length; i++) if (units[i] && units[i]!._lmEconomy) this.lmUnitEcoSchedule(units[i]!, Date.now() + 250);
         },
         /** @param {Array<{ eventId?: string, nextAvailableInSeconds?: number | string } | null | undefined> | null | undefined} event */
         updateEvents(event: Array<{ eventId?: string, nextAvailableInSeconds?: number | string } | null | undefined> | null | undefined) {

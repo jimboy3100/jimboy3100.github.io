@@ -67,6 +67,27 @@
             this._lmSentToken = shapes;
         },
 
+        /* #236: can this Multibox account take an account request now? Only a player unit of agar.io
+         * (integrity) whose own login the server answered on this very socket (_lmEconomy of this
+         * connection generation: none for a guest), still open, keyed and the current unit of its slot
+         * (not removed or closed). P1's lmAccountReady is the main connection's; this is the unit's own. */
+        _lmAccountReady(): boolean {
+            var eco = this._lmEconomy;
+            return this.player === true && !!this.integrity && this._lmLoginAnswered === true && !this.closedByUser && !this._lmRemoved &&
+                !!eco && eco.gen === this.connectionGeneration && this.isSocketOpen() && !!this.connectionOpened && !!this.clientKey &&
+                (!this.slotId || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        },
+
+        /* #236: one encoded protobuf envelope (application.sendProto with this unit as its target) as
+         * opcode 102 on this unit's socket; true: the socket took it */
+        _lmSendProto102(envelope: Uint8Array): boolean {
+            if (!this._lmAccountReady() || !envelope || !envelope.length) return false;
+            var data = new Uint8Array(envelope.length + 1);
+            data[0] = 102;
+            data.set(envelope, 1);
+            return this.sendMessage(new DataView(data.buffer)) === true;
+        },
+
         sendCursor() {
             lmNetTick.remove(this.positionController);
             this.positionController = lmNetTick.add(() => {

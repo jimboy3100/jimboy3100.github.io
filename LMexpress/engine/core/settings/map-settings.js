@@ -35,6 +35,12 @@ var defaultmapsettings = {
     /* any login (agar.io Facebook/Google, Expanding Land Discord/Google/Facebook): brew an obtained potion as soon as no slot is brewing
      * (economy/potions.js newPotion / autobrew; opcode 122, free: only starts the slot's timer) */
     autobrewing: false,
+    /* #236 item 5 (opt-in): open a ready potion when all three slots are full (uses up that potion; a new
+     * one still drops only when a game gives one) and use a free skip-brew token the wallet lists (uses up
+     * that token; never a coin-priced skip), P1 (economy/potions.js _lmPotionAuto) and each logged-in
+     * Multibox account (world/economy-handlers.js lmUnitEcoStep) */
+    autoOpenFullPotions: false,
+    autoSkipBrewTokens: false,
     quickResp: true,
     autoResp: false,
     deathParticles: true, /* particle burst when a cell is eaten */
@@ -384,7 +390,9 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     virusFeedSound: { owner: 'sounds', consumers: ['app-audio', 'render-pixi-cell-pack', 'cell-labels'] },
     onlineStatus: { owner: 'helpers', consumers: ['app-menu', 'app-theme-apply'] },
     potionsDrinker: { owner: 'mass', consumers: ['runtime-globals'] },
-    autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions'] },
+    autobrewing: { owner: 'mass', consumers: ['app-menu', 'potions', 'economy-handlers'] },
+    autoOpenFullPotions: { owner: 'mass', consumers: ['app-menu', 'potions', 'economy-handlers'] },
+    autoSkipBrewTokens: { owner: 'mass', consumers: ['app-menu', 'potions', 'economy-handlers'] },
     quickResp: { owner: 'respawn', consumers: ['app-respawn', 'gamepad', 'hotkeysCommand', 'LMmobile'] },
     autoResp: { owner: 'respawn', consumers: ['app-menu-visibility', 'app-respawn', 'app-menu', 'app-life-events', 'mb-players', 'spect', 'unit-spawn', 'ws-spawn', 'packet-dispatcher', 'own-cell-lifecycle', 'hotkeysCommand', 'auto-join', 'proto-arena'] },
     deathParticles: { owner: 'effects', consumers: ['render-pixi-deathfx'] },

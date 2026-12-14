@@ -138,6 +138,11 @@ type LmProtoFields = {
     reason?: number;
     requestGiftsField?: LmProtoFields | null;
     result?: number;
+    /* #236: a potion slot (userPotions, newUserPotion) and a game over's potionInfo */
+    secondsRemaining?: number;
+    slot?: number;
+    status?: number;
+    wouldHaveWonPotion?: boolean;
     serverTime?: number;
     skinId?: string;
     skinsCreated?: number;
@@ -230,7 +235,38 @@ interface LmUnitEconomy {
     boosts: Record<string, number>;
     active: { productId: string; until: number }[];
     quests: { type: string; goal: number; until: number }[];
+    /* #236: the timed events (hourlyBonus, dailyQuest, potionSkipBrew) -> the Date.now() ms each is
+     * available again; the quest activation items (wallet type 4) and the skip-brew tokens (type 9) by
+     * product id; the potion slots 1-3 as the server last listed them (null: not listed); when a game
+     * over said a potion would have dropped with a free slot; the login's new-user flag */
+    events: Record<string, number>;
+    questItems: Record<string, number>;
+    skipTokens: Record<string, number>;
+    potions: Record<number, LmPotionPick> | null;
+    potionMissedAt: number;
+    newUser: boolean;
+    /* #236: this account's own requests: one pending per kind (lmUnitEcoSend), the last confirmed result
+     * of each kind (code: the server's result, -1 timed out), the time a refused or timed-out automatic
+     * kind is asked again, the brew each slot's free skip token was tried on (lmPotionAutoPick), and the
+     * skip-brew timed event owed after a confirmed brew */
+    pending: Partial<Record<LmUnitEcoOp, LmUnitEcoPending>>;
+    results: Partial<Record<LmUnitEcoOp, LmUnitEcoResult>>;
+    holdUntil: Partial<Record<LmUnitEcoOp, number>>;
+    skipTried: Record<string, number>;
+    skipEventDue?: boolean;
 }
+/* #236: a potion slot as the brew / open choices read it (P1's potionsStatus entries and a unit's
+ * LmUnitEconomy.potions): status 1 obtained, 2 brewing (until readyAt, Date.now() ms), 3 ready */
+interface LmPotionPick { slot: number | string; status: number; readyAt?: number; productId?: string }
+/* #236: the kinds of account request a Multibox account sends on its own socket */
+type LmUnitEcoOp = 'hourly' | 'dailyQuest' | 'skipEvent' | 'quest' | 'boost' | 'buy' | 'brew' | 'open';
+interface LmUnitEcoArg { slot?: number; productId?: string; purchaseId?: string; price?: number; currency?: string }
+interface LmUnitEcoPending { op: LmUnitEcoOp; at: number; slot: number; productId: string; purchaseId: string; price: number; currency: string }
+interface LmUnitEcoResult { ok: boolean; code: number; at: number; productId: string; slot: number }
+/* #236 item 2: a boost's price for one Multibox account as the shop configuration gives it now
+ * (lmUnitEcoOffer): its purchase id, the price in coins or DNA, the account's balance of that
+ * currency (null unknown) and whether it is enough */
+interface LmUnitEcoOffer { productId: string; purchaseId: string; price: number; currency: 'coin' | 'dna'; balance: number | null; enough: boolean }
 /* economy/quests.js lmQuestDescribe: a quest's 'Visual - Quests' row, its goal as the server sent it and
  * converted by the row's divisor, and the description with that goal */
 interface LmQuestDescription { visual: LmAgarConfigRow | null; divisor: number; rawGoal: number; displayGoal: number; description: string }

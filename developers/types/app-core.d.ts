@@ -167,9 +167,14 @@ interface LmMbRosterHeld {
     left: number; top: number; moved: boolean; was: string[][] | null; end: ((ok: boolean) => void) | null;
 }
 /* a mobile roster touch transaction captured on touchstart before delayed redraw */
+/* what a roster tap does: control, remove, multibox off, add, or (#236) open / close an account's actions */
+type LmMbRosterKind = 'select' | 'remove' | 'off' | 'add' | 'eco';
+/* #236 item 2: a purchase the roster asked to confirm: the account (slot, unit, slot epoch, connection
+ * generation, its economy object) and the offer shown (lmUnitEcoOffer) when it was asked */
+interface LmMbEcoConfirm { slot: number; unit: LmMbUnit; epoch: number; gen: number; eco: LmUnitEconomy; offer: LmUnitEcoOffer; at: number }
 interface LmMbRosterTap {
     id: number; x: number; y: number;
-    kind: 'select' | 'remove' | 'off' | 'add';
+    kind: LmMbRosterKind;
     slot: number; node: Element;
     main: LmConnection; session: number;
     p: LmConnection | LmMbUnit | null;
@@ -301,7 +306,17 @@ interface LmApplication {
     _lmMbRosterBind(): void;
     _lmMbRosterBox(): HTMLElement | null;
     _lmMbRosterPaint(h: string): void;
-    _lmMbRosterAction(target: Element | null): { kind: 'select' | 'remove' | 'off' | 'add'; slot: number; node: Element } | null;
+    _lmMbRosterAction(target: Element | null): { kind: LmMbRosterKind; slot: number; node: Element } | null;
+    /* #236 item 2: one account's actions under the roster (its slot and slot epoch, the boost price list
+     * open, the purchase waiting for its confirmation, the last notice) */
+    _lmMbEcoHtml(): string;
+    _lmMbEcoToggle(slot: number): void;
+    _lmMbEcoAct(act: string, arg: string, slot: number): void;
+    _lmMbEcoSlot?: number;
+    _lmMbEcoEpoch?: number;
+    _lmMbEcoBuy?: boolean;
+    _lmMbEcoConfirm?: LmMbEcoConfirm | null;
+    _lmMbEcoNote?: { slot: number; text: string; at: number } | null;
     _lmMbRosterTapValid(k: LmMbRosterTap | null | undefined): boolean;
     _lmMbRosterTapCancel(): void;
     _lmMbRosterTapCommit(k: LmMbRosterTap): boolean;
@@ -530,6 +545,9 @@ interface Window {
     _lmActiveQuests: LmActiveQuest[];
     _lmQuestTicker: number | null;
     autobrewTimer: number | null;
+    /* #236 item 5 (economy/potions.js _lmPotionAuto): its check after a potion packet, and the brew end each slot's free skip token was tried on */
+    _lmPotionAutoTimer?: number;
+    _lmPotionSkipTried?: Record<string, number>;
     /* challenges/core/live-game.js (#140): the live daily trophy collector, set only while a published
      * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */
     _lmLive?: LmLiveHooks | undefined;

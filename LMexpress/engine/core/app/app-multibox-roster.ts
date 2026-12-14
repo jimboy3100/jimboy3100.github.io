@@ -32,22 +32,25 @@
                 var col = lmMbSlotColor(slot) || '#fff', tip = 'P' + slot + ': ' + lmT(st === 'alive' ? 'game1.hud.mbAlive' : st === 'dead' ? 'game1.hud.mbDead' : st === 'connecting' ? 'game1.hud.mbConnecting' : 'game1.hud.mbOffline');
                 /* #141 item 14: a logged-in unit's own coins, DNA, boosts and quests (read only, from its
                  * socket's answers: spect.js _lmEconomyFrom); none for a guest or before its login */
-                var eco = i >= 0 ? units[i]!._lmEconomy : null;
+                var eco = i >= 0 ? units[i]!._lmEconomy : null, ecoHtml = '';
                 if (eco && eco.gen === units[i]!.connectionGeneration && typeof legendmod.lmEconomySummary === 'function') {
                     var ecoLine = legendmod.lmEconomySummary(eco, Date.now());
                     if (ecoLine) tip += '\n' + ecoLine;
+                    /* #236 item 2: this logged-in account's own boost, quest and potion actions (_lmMbEcoHtml) */
+                    var ecoTip = lmT('game1.hud.mbEco', [slot]);
+                    ecoHtml = '<span class="lm-mb-eco' + (this._lmMbEcoSlot === slot ? ' lm-mb-eco-on' : '') + '" data-lm-mb-eco="' + slot + '" role="button" title="' + _lmG1e(ecoTip) + '" aria-label="' + _lmG1e(ecoTip) + '">¤</span>';
                 }
                 var sigHtml = _lmMbSignalHtml(_lmMbSignalBars(p, st));
                 h += '<span class="lm-mb-chip lm-mb-' + st + (slot === cur ? ' lm-mb-sel' : slot === pendSlot ? ' lm-mb-pend' : '') + '" data-lm-mb-slot="' + slot + '" role="button" title="' + _lmG1e(tip) + '" aria-label="' + _lmG1e(tip) +
-                    '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') + sigHtml +
+                    '" style="border-color:' + col + '"><i class="lm-mb-dot"></i><b style="color:' + col + '">P' + slot + '</b>' + (mass ? ' ' + mass : '') + sigHtml + ecoHtml +
                     (p.slotId && p.slotId >= 3 ? '<span class="lm-mb-x" data-lm-mb-rm="' + slot + '" role="button" title="' + _lmG1e(lmT('game1.hud.mbRemove')) + '">×</span>' :
                         i >= 0 && units.length === 1 ? '<span class="lm-mb-x" data-lm-mb-off="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbOff')) + '">×</span>' : '') + '</span>';
             }
             if (lmMbPlayers.count() < lmMbCapacity()) h += '<span class="lm-mb-chip lm-mb-add" data-lm-mb-add="1" role="button" title="' + _lmG1e(lmT('game1.hud.mbAdd')) + '">+</span>';
-            return h + '</div>';
+            return h + this._lmMbEcoHtml() + '</div>';
         },
-        /** @param {Element | null} target @returns {{ kind: 'select' | 'remove' | 'off' | 'add', slot: number, node: Element } | null} */
-        _lmMbRosterAction(target: Element | null): { kind: 'select' | 'remove' | 'off' | 'add', slot: number, node: Element } | null {
+        /** @param {Element | null} target @returns {{ kind: LmMbRosterKind, slot: number, node: Element } | null} */
+        _lmMbRosterAction(target: Element | null): { kind: LmMbRosterKind, slot: number, node: Element } | null {
             var box = this._lmMbRosterEl;
             if (!box || !target || !target.closest || !box.contains(target)) return null;
             var chip = target.closest('.lm-mb-chip');
@@ -56,12 +59,176 @@
             if (off && !box.contains(off)) off = null;
             var rm = target.closest('[data-lm-mb-rm]');
             if (rm && !box.contains(rm)) rm = null;
-            var kind = /** @type {'select' | 'remove' | 'off' | 'add'} */ ((off ? 'off' : rm ? 'remove' : chip.hasAttribute('data-lm-mb-add') ? 'add' : 'select') as 'select' | 'remove' | 'off' | 'add');
-            var slot = kind === 'add' ? 0 : Number((rm || chip).getAttribute(rm ? 'data-lm-mb-rm' : 'data-lm-mb-slot'));
+            /* #236: the account actions toggle of a logged-in account's chip */
+            var ecoT = target.closest('[data-lm-mb-eco]');
+            if (ecoT && !box.contains(ecoT)) ecoT = null;
+            var kind: LmMbRosterKind = ecoT ? 'eco' : off ? 'off' : rm ? 'remove' : chip.hasAttribute('data-lm-mb-add') ? 'add' : 'select';
+            var slot = kind === 'add' ? 0 : Number((ecoT || rm || chip).getAttribute(ecoT ? 'data-lm-mb-eco' : rm ? 'data-lm-mb-rm' : 'data-lm-mb-slot'));
             if (kind !== 'add' && (!Number.isInteger(slot) || slot < 1 || slot > 6)) return null;
-            if (kind === 'remove' && slot < 3) return null;
+            if ((kind === 'remove' && slot < 3) || (kind === 'eco' && slot < 2)) return null;
             if (kind === 'off' && (slot < 2 || lmMbUnits(_lmMbList).length !== 1)) return null;
-            return { kind: kind, slot: slot, node: /** @type {Element} */ ((off || rm || chip) as Element) };
+            return { kind: kind, slot: slot, node: /** @type {Element} */ ((ecoT || off || rm || chip) as Element) };
+        },
+        /* #236 item 2: open or close one logged-in Multibox account's actions under the roster (one at a
+         * time); a purchase waiting for its confirmation is cancelled by either */
+        _lmMbEcoToggle(slot: number) {
+            var u = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(slot) as LmMbUnit | null : null;
+            this._lmMbEcoConfirm = null;
+            this._lmMbEcoBuy = false;
+            this._lmMbEcoNote = null;
+            if (this._lmMbEcoSlot === slot || !u || slot < 2) { this._lmMbEcoSlot = 0; return; }
+            this._lmMbEcoSlot = slot;
+            this._lmMbEcoEpoch = +u.slotEpoch || 0;
+        },
+        /* #236 item 2: the open account's panel (empty when none): its coins and DNA, its free coins,
+         * potions and quest as its own socket's answers gave them (available / waiting / done / refused /
+         * no answer / unknown), its owned boosts to use and its daily quest to start (free), and the boost
+         * prices to buy, each only after a confirmation that names the account, the boost and the exact
+         * price (_lmMbEcoAct). The account replaced, logged out or reconnected closes it and cancels a
+         * confirmation; times in whole minutes, so it is written again at most once a minute. */
+        _lmMbEcoHtml(): string {
+            var slot = this._lmMbEcoSlot || 0;
+            if (!slot) return '';
+            var reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
+            var u = reg ? reg.get(slot) as LmMbUnit | null : null, eco = u ? u._lmEconomy : null;
+            if (!u || (u as unknown) === legendmod || !eco || eco.gen !== u.connectionGeneration || (+u.slotEpoch || 0) !== (this._lmMbEcoEpoch || 0)) {
+                this._lmMbEcoSlot = 0;
+                this._lmMbEcoConfirm = null;
+                return '';
+            }
+            var now = Date.now(), lm = legendmod, unit = u, snap = eco;
+            if (typeof lm.lmUnitEcoExpire === 'function') lm.lmUnitEcoExpire(snap, now);
+            var ready = typeof unit._lmAccountReady === 'function' && unit._lmAccountReady();
+            var L = function (k: string, a?: unknown[]): string { return _lmG1e(String(lmT(k, a))); };
+            var money = function (n: number | null, cur: string): string {
+                if (n === null) return L('game1.hud.ecoUnknown');
+                return _lmG1e(typeof window.formatAgarCurrency === 'function' ? String(window.formatAgarCurrency(n, cur)) : String(n));
+            };
+            var product = function (pid: string): string { return _lmG1e(typeof window.formatAgarProduct === 'function' ? String(window.formatAgarProduct(pid, 1)) : pid); };
+            var mins = function (until: number): string {
+                var secs = Math.max(60, Math.ceil((until - now) / 60000) * 60);
+                return _lmG1e(typeof window.formatAgarDurationSeconds === 'function' ? String(window.formatAgarDurationSeconds(secs, true)) : Math.round(secs / 60) + 'm');
+            };
+            /* the last confirmed result of a kind (within 10 min), never a success that was not confirmed */
+            var last = function (op: LmUnitEcoOp): string {
+                var r = snap.results[op];
+                if (!r || now - r.at > 600000) return '';
+                return ' (' + L(r.ok ? 'game1.hud.ecoLastOk' : r.code === -1 ? 'game1.hud.ecoLastTimeout' : op === 'buy' && r.code === 2 ? 'game1.hud.ecoLastFunds' : 'game1.hud.ecoLastRefused') + ')';
+            };
+            var btn = function (act: string, arg: string, label: string, on: boolean, title?: string): string {
+                return '<button type="button" class="lm-mb-eco-btn" data-lm-mb-eco-act="' + act + '" data-lm-mb-eco-arg="' + _lmG1e(arg) + '"' +
+                    (on ? '' : ' disabled') + (title ? ' title="' + _lmG1e(title) + '"' : '') + '>' + label + '</button>';
+            };
+            var h = '<div class="lm-mb-eco-panel" data-lm-mb-eco-panel="' + slot + '"><div class="lm-mb-eco-head"><b>' + L('game1.hud.ecoTitle', [slot]) + '</b>' +
+                btn('close', '', '×', true, String(lmT('game1.hud.ecoClose'))) + '</div>';
+            if (!ready) h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNotReady') + '</div>';
+            h += '<div>' + L('game1.hud.ecoCoins', [money(snap.coins, 'coin')]) + ' · ' + L('game1.hud.ecoDna', [money(snap.dna, 'dna')]) + '</div>';
+            /* free coins: claimed on their own when available (item 1) */
+            var hb = snap.events['hourlyBonus'];
+            h += '<div>' + L('game1.hud.ecoFree', [snap.pending['hourly'] ? L('game1.hud.ecoPending') : typeof hb !== 'number' ? L('game1.hud.ecoUnknown') : hb <= now ? L('game1.hud.ecoAvailable') : L('game1.hud.ecoNextIn', [mins(hb)])]) + last('hourly') + '</div>';
+            /* potions */
+            var pots: string[] = [];
+            if (snap.potions) {
+                for (var ps = 1; ps <= 3; ps++) {
+                    var pt = snap.potions[ps], at = pt ? Number(pt.readyAt) || 0 : 0;
+                    pots.push(!pt || !(pt.status > 0) ? L('game1.hud.ecoPotEmpty', [ps]) : pt.status === 1 ? L('game1.hud.ecoPotNew', [ps]) :
+                        pt.status === 2 && at > now ? L('game1.hud.ecoPotBrewing', [ps, mins(at)]) : L('game1.hud.ecoPotReady', [ps]));
+                }
+            }
+            h += '<div>' + L('game1.hud.ecoPotions', [snap.potions ? pots.join(', ') : L('game1.hud.ecoUnknown')]) + (snap.pending['brew'] || snap.pending['open'] ? ' — ' + L('game1.hud.ecoPending') : '') + '</div>';
+            if (snap.potionMissedAt && now - snap.potionMissedAt < 1800000) h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoPotMissed') + '</div>';
+            /* quest (free actions only) */
+            var qs = '', qi: number;
+            for (qi = 0; qi < snap.quests.length; qi++) {
+                var q = snap.quests[qi]!;
+                if (q.until > now && typeof lm.lmQuestDescribe === 'function') qs += (qs ? ', ' : '') + _lmG1e(lm.lmQuestDescribe(q.type, q.goal).description) + ' — ' + mins(q.until);
+            }
+            h += '<div>' + L('game1.hud.ecoQuest', [qs || L('game1.hud.ecoNoQuest')]) + last('dailyQuest') + last('quest') + '</div>';
+            if (!qs) {
+                var dq = snap.events['dailyQuest'];
+                if (!snap.newUser && (typeof dq !== 'number' || dq <= now)) h += btn('dailyQuest', '', L('game1.hud.ecoStartQuest'), ready && !snap.pending['dailyQuest']);
+                for (var qp in snap.questItems) {
+                    if (Object.prototype.hasOwnProperty.call(snap.questItems, qp) && snap.questItems[qp]! > 0) { h += btn('quest', qp, L('game1.hud.ecoActivateQuest'), ready && !snap.pending['quest']); break; }
+                }
+            }
+            /* boosts: the owned ones are used for free; buying one costs coins or DNA */
+            h += '<div class="lm-mb-eco-sub">' + L('game1.hud.ecoBoosts') + last('boost') + last('buy') + '</div>';
+            var owned = 0;
+            for (var bp in snap.boosts) {
+                if (!Object.prototype.hasOwnProperty.call(snap.boosts, bp) || !(snap.boosts[bp]! > 0)) continue;
+                owned++;
+                h += btn('boost', bp, L('game1.hud.ecoUseBoost', [product(bp), snap.boosts[bp]!]), ready && !snap.pending['boost']);
+            }
+            if (!owned) h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNoBoosts') + '</div>';
+            var c = this._lmMbEcoConfirm;
+            if (c && (c.slot !== slot || c.unit !== unit || c.eco !== snap || c.gen !== unit.connectionGeneration || c.epoch !== (+unit.slotEpoch || 0) || now - c.at > 60000)) c = this._lmMbEcoConfirm = null;
+            if (c) {
+                h += '<div class="lm-mb-eco-confirm">' + L('game1.hud.ecoConfirmBuy', [slot, product(c.offer.productId), money(c.offer.price, c.offer.currency), money(c.offer.balance, c.offer.currency)]) + '<br>' +
+                    btn('confirm', c.offer.productId, L('game1.hud.ecoConfirm'), ready && !snap.pending['buy']) + btn('cancel', '', L('game1.hud.ecoCancel'), true) + '</div>';
+            } else if (!this._lmMbEcoBuy) {
+                h += btn('buyList', '', L('game1.hud.ecoBuyList'), true);
+            } else {
+                var cat = typeof window.getAgarBoostCatalog === 'function' ? window.getAgarBoostCatalog() : [], shown = 0;
+                for (var ci = 0; ci < cat.length; ci++) {
+                    var offer = cat[ci] && typeof lm.lmUnitEcoOffer === 'function' ? lm.lmUnitEcoOffer(unit, cat[ci]!.productId) : null;
+                    if (!offer) continue;
+                    shown++;
+                    h += btn('buy', offer.productId, product(offer.productId) + ' — ' + money(offer.price, offer.currency), ready && offer.enough && !snap.pending['buy'],
+                        offer.enough ? '' : String(lmT('game1.hud.ecoNoFunds')));
+                }
+                if (!shown) h += '<div class="lm-mb-eco-note">' + L('game1.hud.ecoNoPrices') + '</div>';
+            }
+            var note = this._lmMbEcoNote;
+            if (note && note.slot === slot && now - note.at < 8000) h += '<div class="lm-mb-eco-note">' + _lmG1e(note.text) + '</div>';
+            return h + '</div>';
+        },
+        /* #236 item 2: an action of the open account's panel, for that account only (its own socket,
+         * lmUnitEcoSend): the boost it owns, the daily quest and the quest item (free), a boost price to
+         * confirm, its confirmation (sent only when the account, its login, the purchase id, the price
+         * and currency are still the ones confirmed and its balance is enough; a changed price asks
+         * again), cancel and close. Nothing is bought on its own; a second click while one is waiting
+         * sends nothing. */
+        _lmMbEcoAct(act: string, arg: string, slot: number) {
+            var lm = legendmod, now = Date.now();
+            var u = typeof lmMbPlayers !== 'undefined' && lmMbPlayers ? lmMbPlayers.get(slot) as LmMbUnit | null : null;
+            var note = (key: string) => { this._lmMbEcoNote = { slot: slot, text: String(lmT(key)), at: now }; };
+            this._statsHUDLastHTML = this._lmMbRosterLast = null;
+            if (act === 'close') { this._lmMbEcoToggle(slot); this._lmMbEcoSlot = 0; return; }
+            if (act === 'cancel') { this._lmMbEcoConfirm = null; return; }
+            if (act === 'buyList') { this._lmMbEcoBuy = true; return; }
+            if (slot !== this._lmMbEcoSlot || !u || !u._lmEconomy || (+u.slotEpoch || 0) !== (this._lmMbEcoEpoch || 0) || typeof lm.lmUnitEcoSend !== 'function') {
+                this._lmMbEcoConfirm = null;
+                note('game1.hud.ecoStale');
+                return;
+            }
+            var eco = u._lmEconomy;
+            if (act === 'buy' || act === 'confirm') {
+                var offer = typeof lm.lmUnitEcoOffer === 'function' ? lm.lmUnitEcoOffer(u, arg) : null;
+                if (!offer) { this._lmMbEcoConfirm = null; note('game1.hud.ecoPriceUnknown'); return; }
+                if (!offer.enough) { this._lmMbEcoConfirm = null; note('game1.hud.ecoNoFunds'); return; }
+                if (act === 'buy') {
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: +u.slotEpoch || 0, gen: u.connectionGeneration, eco: eco, offer: offer, at: now };
+                    return;
+                }
+                var c = this._lmMbEcoConfirm;
+                this._lmMbEcoConfirm = null;
+                if (!c || c.slot !== slot || c.unit !== u || c.eco !== eco || c.gen !== u.connectionGeneration || c.epoch !== (+u.slotEpoch || 0) || now - c.at > 60000 ||
+                    c.offer.productId !== offer.productId) { note('game1.hud.ecoStale'); return; }
+                if (c.offer.purchaseId !== offer.purchaseId || c.offer.price !== offer.price || c.offer.currency !== offer.currency) {
+                    /* a changed price is confirmed again, never bought at the new one */
+                    this._lmMbEcoConfirm = { slot: slot, unit: u, epoch: c.epoch, gen: c.gen, eco: eco, offer: offer, at: now };
+                    note('game1.hud.ecoPriceChanged');
+                    return;
+                }
+                note(lm.lmUnitEcoSend(u, 'buy', { productId: offer.productId, purchaseId: offer.purchaseId, price: offer.price, currency: offer.currency }, now) ? 'game1.hud.ecoSent' : 'game1.hud.ecoNotSent');
+                return;
+            }
+            var sent = false;
+            if (act === 'boost' && arg && (eco.boosts[arg] || 0) > 0) sent = lm.lmUnitEcoSend(u, 'boost', { productId: arg }, now);
+            else if (act === 'dailyQuest') sent = lm.lmUnitEcoSend(u, 'dailyQuest', {}, now);
+            else if (act === 'quest' && arg && (eco.questItems[arg] || 0) > 0) sent = lm.lmUnitEcoSend(u, 'quest', { productId: arg }, now);
+            else return;
+            note(sent ? 'game1.hud.ecoSent' : 'game1.hud.ecoNotSent');
         },
         /** @param {LmMbRosterTap | null | undefined} k @returns {boolean} */
         _lmMbRosterTapValid(k: LmMbRosterTap | null | undefined): boolean {
@@ -93,7 +260,8 @@
         /** @param {LmMbRosterTap} k @returns {boolean} */
         _lmMbRosterTapCommit(k: LmMbRosterTap): boolean {
             if (!this._lmMbRosterTapValid(k)) return false;
-            if (k.kind === 'off') this.mbDisable();
+            if (k.kind === 'eco') this._lmMbEcoToggle(k.slot);
+            else if (k.kind === 'off') this.mbDisable();
             else if (k.kind === 'remove') this.mbRemovePlayer(k.slot);
             else if (k.kind === 'add') this.mbAddPlayer();
             else this.mbSelectPlayer(k.slot);
@@ -125,11 +293,21 @@
                  * (chip by chip, the handle first) instead of reaching past the edge; the handle and the
                  * chips in one line of text, so a row is never broken early by where the box stands */
                 '#lm-mb-roster{width:max-content;max-width:100vw;box-sizing:border-box}#lm-mb-roster .lm-mb-chips,#lm-mb-roster .lm-mb-roster{display:inline;white-space:normal}' +
-                '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}';
+                '.lm-mb-grip{display:inline-block;vertical-align:middle;pointer-events:auto;cursor:move;touch-action:none;user-select:none;padding:0 6px 0 0;line-height:1.6;opacity:.7}.lm-mb-grip:hover{opacity:1}' +
+                /* #236 item 2: a logged-in account's actions toggle and its panel (one at a time), in the HUD's font */
+                '.lm-mb-eco{margin-left:5px;padding:0 3px;border-radius:4px;opacity:.75;font-weight:bold}.lm-mb-eco:hover,.lm-mb-eco.lm-mb-eco-on{opacity:1;background:rgba(255,255,255,.18)}' +
+                '#lm-mb-roster .lm-mb-eco-panel{display:block;white-space:normal;pointer-events:auto;margin-top:4px;padding:4px 6px;max-width:min(340px,94vw);border:1px solid rgba(255,255,255,.25);border-radius:8px;background:rgba(0,0,0,.55);line-height:1.5;font-size:90%;touch-action:manipulation;user-select:none}' +
+                '.lm-mb-eco-head{display:flex;justify-content:space-between;align-items:center}.lm-mb-eco-sub{margin-top:3px;font-weight:bold}.lm-mb-eco-note{opacity:.8;font-style:italic}' +
+                '.lm-mb-eco-confirm{margin-top:3px;padding:3px;border:1px dashed currentColor;border-radius:6px}' +
+                '.lm-mb-eco-btn{display:inline-block;margin:2px 4px 2px 0;padding:1px 7px;min-height:22px;border:1px solid rgba(255,255,255,.35);border-radius:6px;background:rgba(255,255,255,.1);color:inherit;font:inherit;cursor:pointer}' +
+                '.lm-mb-eco-btn[disabled]{opacity:.45;cursor:not-allowed}.lm-mb-eco-btn:focus-visible{outline:2px solid currentColor}';
             (document.head || document.documentElement).appendChild(css);
             /* the target: an element, or the document / window (no closest) */
             var app = this, chip = /** @param {Event} e */ function (e: Event) { var t = /** @type {Element | null} */ ((e.target) as Element | null); return t && t.closest ? t.closest('.lm-mb-chip') : null; };
             var grip = /** @param {Event} e */ function (e: Event) { var t = /** @type {Element | null} */ ((e.target) as Element | null); return t && t.closest ? t.closest('.lm-mb-grip') : null; };
+            /* #236: the open account's panel (_lmMbEcoHtml): its presses never reach the game; its buttons
+             * act on click (a mouse, a key, or the click a tap makes) */
+            var ecoPanel = /** @param {Event} e */ function (e: Event) { var t = /** @type {Element | null} */ ((e.target) as Element | null); return t && t.closest ? t.closest('.lm-mb-eco-panel') : null; };
             var rosterTouchMode = function () { return !!window.LM_IS_MOBILE && !!(typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : window.lmMbPlayers); };
             /** @param {TouchList} list @param {number} id @returns {Touch | null} */
             var rosterFinger = function (list: TouchList, id: number): Touch | null {
@@ -211,7 +389,7 @@
              * starts moving the box */
             ['mousedown', 'pointerdown'].forEach(function (type) {
                 document.addEventListener(type, function (e) {
-                    if (chip(e)) e.stopPropagation();
+                    if (chip(e) || ecoPanel(e)) e.stopPropagation();
                     else if (grip(e)) {
                         e.stopPropagation();
                         if (type === 'pointerdown') app._lmMbRosterDrag(/** @type {PointerEvent} */ ((e) as PointerEvent));
@@ -222,8 +400,12 @@
                 if (chip(e)) {
                     if (rosterTouchMode()) rosterDown(/** @type {TouchEvent} */ ((e) as TouchEvent));
                     else e.stopPropagation();
-                } else if (grip(e)) e.stopPropagation();
+                } else if (grip(e) || ecoPanel(e)) e.stopPropagation();
             }, { capture: true, passive: false });
+            /* #236: the panel's moves and releases are not the game's either (no preventDefault: the tap's click acts) */
+            ['touchmove', 'touchend'].forEach(function (type) {
+                document.addEventListener(type, function (e) { if (ecoPanel(e)) e.stopPropagation(); }, { capture: true, passive: true });
+            });
             document.addEventListener('touchmove', /** @type {EventListener} */ ((rosterMove) as EventListener), { capture: true, passive: false });
             document.addEventListener('touchend', /** @type {EventListener} */ ((rosterUp) as EventListener), { capture: true, passive: false });
             document.addEventListener('touchcancel', /** @type {EventListener} */ ((rosterCancel) as EventListener), { capture: true, passive: true });
@@ -231,6 +413,13 @@
                 if (document.hidden && typeof app._lmMbRosterTapCancel === 'function') app._lmMbRosterTapCancel();
             }, true);
             document.addEventListener('click', function (e) {
+                var pn = ecoPanel(e);
+                if (pn) {
+                    e.stopPropagation();
+                    var eb = /** @type {Element} */ ((e.target) as Element).closest('[data-lm-mb-eco-act]') as HTMLButtonElement | null;
+                    if (eb && pn.contains(eb) && !eb.disabled) app._lmMbEcoAct(eb.getAttribute('data-lm-mb-eco-act') || '', eb.getAttribute('data-lm-mb-eco-arg') || '', Number(pn.getAttribute('data-lm-mb-eco-panel')) || 0);
+                    return;
+                }
                 var c = chip(e);
                 if (!c) {
                     if (grip(e)) e.stopPropagation();
@@ -243,7 +432,9 @@
                 }
                 /* on a chip (c): an element */
                 var rm = /** @type {Element} */ ((e.target) as Element).closest('[data-lm-mb-rm]');
-                if (/** @type {Element} */ ((e.target) as Element).closest('[data-lm-mb-off]')) app.mbDisable();
+                var ecoT = /** @type {Element} */ ((e.target) as Element).closest('[data-lm-mb-eco]');
+                if (ecoT) app._lmMbEcoToggle(+/** @type {string} */ ((ecoT.getAttribute('data-lm-mb-eco')) as string));
+                else if (/** @type {Element} */ ((e.target) as Element).closest('[data-lm-mb-off]')) app.mbDisable();
                 /* the attributes the chips are made with (_lmMbRosterHtml) */
                 else if (rm) app.mbRemovePlayer(+/** @type {string} */ ((rm.getAttribute('data-lm-mb-rm')) as string));
                 else if (c.hasAttribute('data-lm-mb-add')) app.mbAddPlayer();

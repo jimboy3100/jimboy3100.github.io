@@ -869,7 +869,7 @@
             this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
             /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */
-            this.addOptions(["potionsDrinker", "autobrewing"], "macroGroup");
+            this.addOptions(["potionsDrinker", "autobrewing", "autoOpenFullPotions", "autoSkipBrewTokens"], "macroGroup");
             /* Configuration: keeps the 'profiles' class (the probes find the section by it); the cross-domain
              * settings sync (#226, it was in HUD) and the presets row (built above, beside the search before) */
             this.addOptions(["settingsAutoSync"], "profiles", "configGroup");
@@ -968,7 +968,7 @@
                  * needs the merge times of agar.io or Expanding Land (hudhelpers.js mergeFrame:
                  * LM.integrity || LM.isLegendWorld) */
                 /** @type {Record<string, string[]>} */
-                var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'], potionsDrinker: ['agario', 'expandingland'] };
+                var SRV = { hudMergeSound: ['agario', 'expandingland'], autobrewing: ['agario', 'expandingland'], autoOpenFullPotions: ['agario', 'expandingland'], autoSkipBrewTokens: ['agario', 'expandingland'], potionsDrinker: ['agario', 'expandingland'] };
                 /* options of a GPU context: not applicable while this page draws with Canvas2D (the
                  * renderer canvas: lmRenderBackendPref, the setting or ?renderer=canvas); their note is
                  * the translated "No effect while {0} is on" with the Canvas 2D renderer's name */

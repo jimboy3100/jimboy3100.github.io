@@ -1731,7 +1731,8 @@ class Spect {
     }
     /* #141 item 14: a player unit's own account economy (coins, DNA, boosts, quests) from a decoded 102
      * of its socket, read only (world/economy-handlers.js lmEconomyRead), after its spawn decision; a
-     * failure there is caught and changes nothing of the unit. Spectators and Full Map tiles: none. */
+     * failure there is caught and changes nothing of the unit. Spectators and Full Map tiles: none.
+     * #236: its own account requests (lmUnitEcoNote) only ever go out later, from its own timer. */
     _lmEconomyFrom(u) {
         if (this.player !== true || !u || typeof legendmod === 'undefined' || !legendmod || typeof legendmod.lmEconomyRead !== 'function')
             return;
@@ -1739,6 +1740,13 @@ class Spect {
             this._lmEconomy = legendmod.lmEconomyRead(this._lmEconomy || null, u, this.connectionGeneration, Date.now());
         }
         catch (eEco) { }
+        /* #236 item 1: its free coins and brewing on its own socket, armed for later (a timer, never in
+         * this packet's handling); nothing for a guest */
+        try {
+            if (typeof legendmod.lmUnitEcoNote === 'function')
+                legendmod.lmUnitEcoNote(this, u.type);
+        }
+        catch (eNote) { }
     }
     /* opcode 242, the hello: the server time (ms, lmOpcodeReaders.clock242), then the login or spawn */
     _lmOnHello242(serverMs) {

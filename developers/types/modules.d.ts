@@ -1637,7 +1637,7 @@ interface Window {
     _lmEconomyEscape: (value: unknown) => string;
     _lmEconomyHelpersLoaded?: boolean;
     _lmGetCurrencyBalance: (currencyId: unknown) => number;
-    _lmSkipBrewTokenForSlot?: (slot: unknown) => string;
+    _lmSkipBrewTokenForSlot?: (slot: unknown, tokens?: Record<string, number> | null) => string;
     getHourlyBonusTimeLeftString?: () => string;
     getLivePotionSecondsRemaining: (potion: LmPotionTiming | null | undefined) => number | null;
     getLiveTimedEventSecondsRemaining: (eventId: string) => number | null;

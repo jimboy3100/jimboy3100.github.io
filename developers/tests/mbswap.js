@@ -3602,6 +3602,205 @@ const p1Lobby = (c) => {
     const want = ['coin:150', 'dna:5', 'xp_2x_1h:1 — 10m', 'mass_2x_1h:1 — 60m', 'eat_food 50 — 60m', 'mass_2x_1h:2'];
     check('#141: a unit\'s coins, DNA, boosts and quests from its own login and later answers; none for a guest, another socket\'s answers change nothing', guest === null && otherSocket === s && !!s && s.coins === 150 && line === want.join(' · ') && eco.lmEconomySummary(null, now) === '', JSON.stringify({ guest, s, line }));
 }
+// #236 items 1, 2 and 5: each logged-in Multibox account's own free coins, brewing, potion opening and roster
+// actions (world/economy-handlers.js, economy/potions.js, app/app-multibox-roster.js) with offline fixtures:
+// a fake application records every request with the account it was sent for; nothing reaches a server.
+{
+    const ehAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/world/economy-handlers.js', 'utf8'), 'economy-handlers.js');
+    const ptAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/economy/potions.js', 'utf8'), 'potions.js');
+    const rsAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/app/app-multibox-roster.js', 'utf8'), 'app-multibox-roster.js');
+    const sent = [];
+    let sendOk = true;
+    const rec = (what, u) => { sent.push('P' + u.slotId + ':' + what); return sendOk; };
+    const app = {
+        activateTimedEvent: (id, u) => rec('110 ' + id, u), activateQuest: (p, u) => rec('114 ' + p, u),
+        activateBoost: (p, u) => rec('112 ' + p, u), softPurchase: (p, u) => rec('70 ' + p, u),
+        brewPotion: (s, u) => rec('122 ' + s, u), openPotion: (s, user, u) => rec('124 ' + s + (user ? ' user' : ''), u)
+    };
+    const settings = { autobrewing: false, autoOpenFullPotions: false, autoSkipBrewTokens: false };
+    const boostInfo = {
+        mass_2x_1h: { productId: 'mass_2x_1h', purchaseId: 'buy_mass_2x_1h', price: 50, currency: 'coin' },
+        xp_2x_1h: { productId: 'xp_2x_1h', purchaseId: 'buy_xp_2x_1h', price: 900, currency: 'coin' },
+        mass_3x_1h: { productId: 'mass_3x_1h', purchaseId: 'buy_mass_3x_1h', price: null, currency: 'coin' }
+    };
+    const units = [];
+    const ectx = vm.createContext({
+        Object, Array, Math, Number, String, JSON, Date, defaultmapsettings: settings,
+        lmMbUnits: () => units, setTimeout: () => 1, clearTimeout: () => { },
+        lmMbPlayers: { get: (slot) => units.find((u) => u.slotId === slot) || null },
+        lmT: (k, a) => k + (a ? '[' + a.join('|') + ']' : ''), _lmG1e: (s) => s,
+        window: null
+    });
+    ectx['window'] = Object.assign(ectx, {
+        application: app, formatAgarProduct: (p, n) => p + ':' + n, formatAgarDurationSeconds: (s) => (s / 60) + 'm',
+        formatAgarCurrency: (n, c) => n + ' ' + c, getAgarBoostInfo: (p) => boostInfo[p] || null,
+        getAgarBoostCatalog: () => Object.keys(boostInfo).map((k) => boostInfo[k]),
+        _lmSkipBrewTokenForSlot: (slot, own) => { for (const k in own)
+            if (own[k] > 0 && parseInt(k.split('_slot_')[1], 10) === slot)
+                return k; return ''; }
+    });
+    const lm = vm.runInContext('({' + ['lmEconomyRead', 'lmEconomySummary', 'lmUnitEcoExpire', 'lmUnitEcoSend', 'lmUnitEcoStep', 'lmUnitEcoOffer'].map((n) => ehAst.symbol(n)).join(',\n') + ',\n' +
+        ptAst.symbol('lmPotionBrewPick') + ',\n' + ptAst.symbol('lmPotionAutoPick') + ',\nlmQuestDescribe: function (t, g) { return { description: t + " " + g }; } })', ectx);
+    ectx['legendmod'] = lm;
+    const mk = (slot, gen) => {
+        const u = { slotId: slot, slotEpoch: 1, connectionGeneration: gen, ready: true, _lmEconomy: null,
+            _lmAccountReady() { return this.ready && !!this._lmEconomy && this._lmEconomy['gen'] === this.connectionGeneration; } };
+        units.push(u);
+        return u;
+    };
+    let now = 5000000;
+    const login = (u, extra) => {
+        u._lmEconomy = lm.lmEconomyRead(null, { type: 11, loginResponseField: Object.assign({ userWallet: [{ type: 1, productId: 'coin', amount: 120 }, { type: 1, productId: 'dna', amount: 4 }] }, extra) }, u.connectionGeneration, now);
+    };
+    const feed = (u, msg, gen) => { u._lmEconomy = lm.lmEconomyRead(u._lmEconomy, msg, gen === undefined ? u.connectionGeneration : gen, now); };
+    const step = () => { for (const u of units)
+        lm.lmUnitEcoStep(u, now); };
+    const p2 = mk(2, 7), p3 = mk(3, 8), p4 = mk(4, 9), p5 = mk(5, 10);
+    const guestP4 = () => p4._lmEconomy === null;
+    login(p2, {});
+    login(p3, { userTimedEvents: [{ eventId: 'hourlyBonus', nextAvailableInSeconds: 1200 }] });
+    login(p5, {});
+    p5.ready = false; /* its socket not ready (closed, a stale generation, removed) */
+    /* P4: a guest (no login answer, no economy) */
+    step();
+    const first = sent.join();
+    sent.length = 0;
+    step();
+    const dup = sent.join();
+    sent.length = 0;
+    /* P3's own socket's answer (its coins, its next time in 60 min) is not P2's: P2 stays pending; P2's own answer (coins with it) confirms its claim */
+    feed(p3, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 3600 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 140 } }] } });
+    const p2StillPending = !!p2._lmEconomy['pending']['hourly'];
+    feed(p2, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 3600 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 145 } }] } });
+    const p2Done = p2._lmEconomy['results']['hourly'];
+    const p3Coins = p3._lmEconomy['coins'], p2Coins = p2._lmEconomy['coins'];
+    /* a late answer of P2's old socket (generation 6) changes nothing */
+    const before = JSON.stringify(p2._lmEconomy);
+    feed(p2, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 0 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 999 } }] } }, 6);
+    const staleIgnored = JSON.stringify(p2._lmEconomy) === before;
+    check('#236 item 1: each logged-in account claims its own hourly coins on its own socket when its own timer says so (P2 now, P3 in 20 min); a guest and a not-ready account send nothing; one pending claim per account; another account\'s or an old socket\'s answer changes nothing', first === 'P2:110 hourlyBonus' && guestP4() && dup === '' && p2StillPending && !!p2Done && p2Done.ok === true && p2Coins === 145 && p3Coins === 140 && staleIgnored, JSON.stringify({ first, dup, p2StillPending, p2Done, p2Coins, p3Coins, staleIgnored }));
+    /* refusal and timeout: P3's claim (its timer reached) is not answered in 30 s: no success, held 10 min, then once again (P2 is due too: only P3's requests count here) */
+    const p3Only = () => { const r = sent.filter((x) => x.indexOf('P3:') === 0).join(); sent.length = 0; return r; };
+    now += 3600 * 1000;
+    step();
+    const p3Claim = p3Only();
+    now += 31000;
+    step();
+    const p3Res = p3._lmEconomy['results']['hourly'];
+    const heldNothing = p3Only();
+    now += 9 * 60000;
+    step();
+    const stillHeld = p3Only();
+    now += 2 * 60000;
+    step();
+    const again = p3Only();
+    /* a refused claim (cooling down: no coins, only its next time) is no success either */
+    feed(p3, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 600 } } });
+    const refused = p3._lmEconomy['results']['hourly'];
+    check('#236 item 1: a claim with no answer in 30 s counts as no answer (never a success) and is asked again only after 10 min; a refusal is recorded as refused with the server\'s next time', p3Claim === 'P3:110 hourlyBonus' && p3Res && p3Res.ok === false && p3Res.code === -1 && heldNothing === '' && stillHeld === '' && again === 'P3:110 hourlyBonus' &&
+        refused && refused.ok === false && p3._lmEconomy['events']['hourlyBonus'] === now + 600000, JSON.stringify({ p3Claim, p3Res, heldNothing, stillHeld, again, refused }));
+    /* brewing: with Auto-brew on, one brew per account while none of its slots brews; then the skip-brew timed event */
+    const slotList = (list) => ({ type: 123, brewPotionForSlotResponseField: { result: 1, userPotions: list } });
+    p2._lmEconomy['potions'] = null;
+    p3._lmEconomy['potions'] = null;
+    feed(p2, { type: 62, gameOverField: { potionInfo: { newUserPotion: { slot: 1, status: 1, productId: 'potion_common' } } } });
+    p2._lmEconomy['potions'] = { 1: { slot: 1, status: 1, productId: 'potion_common', readyAt: now } };
+    p3._lmEconomy['potions'] = { 1: { slot: 1, status: 1, productId: 'potion_common', readyAt: now }, 2: { slot: 2, status: 2, productId: 'potion_rare', readyAt: now + 600000 } };
+    step();
+    const brewOff = sent.join();
+    sent.length = 0;
+    settings.autobrewing = true;
+    step();
+    const brewOn = sent.join();
+    sent.length = 0;
+    step();
+    const brewDup = sent.join();
+    sent.length = 0;
+    feed(p2, slotList([{ slot: 1, status: 2, productId: 'potion_common', secondsRemaining: 3600 }]));
+    step();
+    const afterBrew = sent.join();
+    sent.length = 0;
+    check('#236 item 1: Auto-brew (its setting) brews each account\'s obtained potion on its own socket, never while one of its slots brews (P3), once until answered; a confirmed brew is followed by the skip-brew timed event (official onStartBrewing)', brewOff === '' && brewOn === 'P2:122 1' && brewDup === '' && afterBrew === 'P2:110 potionSkipBrew' && p2._lmEconomy['potions'][1].status === 2, JSON.stringify({ brewOff, brewOn, brewDup, afterBrew }));
+    /* item 5: all three slots taken, one ready: opened only with its switch on; a brewing slot with a listed free
+     * skip token: opened once per brew; no token: nothing; a refused open waits 2 min; never a purchase */
+    settings.autobrewing = false;
+    const fullSlots = () => ({ 1: { slot: 1, status: 3, productId: 'a', readyAt: now - 1 }, 2: { slot: 2, status: 2, productId: 'b', readyAt: now + 900000 }, 3: { slot: 3, status: 1, productId: 'c', readyAt: now } });
+    p2._lmEconomy['potions'] = fullSlots();
+    p3._lmEconomy['potions'] = null;
+    p2._lmEconomy['skipEventDue'] = false;
+    step();
+    const openOff = sent.join();
+    sent.length = 0;
+    settings.autoOpenFullPotions = true;
+    step();
+    const openOn = sent.join();
+    sent.length = 0;
+    feed(p2, { type: 125, openPotionForSlotResponseField: { result: 2 } });
+    const openRefused = p2._lmEconomy['results']['open'];
+    const keptSlots = Object.keys(p2._lmEconomy['potions']).length;
+    step();
+    const heldOpen = sent.join();
+    sent.length = 0;
+    settings.autoOpenFullPotions = false;
+    settings.autoSkipBrewTokens = true;
+    p3._lmEconomy['potions'] = { 1: { slot: 1, status: 2, productId: 'b', readyAt: now + 900000 } };
+    step();
+    const noToken = sent.join();
+    sent.length = 0;
+    feed(p3, { type: 75, walletUpdatesField: { productUpdates: [{ userWalletItem: { type: 9, productId: 'skip_brew_slot_1', amount: 1 } }] } });
+    step();
+    const withToken = sent.join();
+    sent.length = 0;
+    feed(p3, { type: 125, openPotionForSlotResponseField: { result: 1, userPotions: [] } });
+    p3._lmEconomy['potions'] = { 1: { slot: 1, status: 2, productId: 'b', readyAt: now + 900000 } };
+    step();
+    const sameBrew = sent.join();
+    sent.length = 0;
+    settings.autoSkipBrewTokens = false;
+    check('#236 item 5: a ready potion with all 3 slots taken is opened only with its switch on; a refused open keeps the slots and waits; a brewing slot is opened only with a free skip token the account\'s own wallet lists, once per brew; no purchase is ever sent', openOff === '' && openOn === 'P2:124 1' && openRefused && openRefused.ok === false && openRefused.code === 2 && keptSlots === 3 && heldOpen === '' &&
+        noToken === '' && withToken === 'P3:124 1' && sameBrew === '' && !/:70 /.test([openOff, openOn, heldOpen, noToken, withToken, sameBrew].join()), JSON.stringify({ openOff, openOn, openRefused, keptSlots, heldOpen, noToken, withToken, sameBrew }));
+    /* item 2: the roster's account actions (real _lmMbEcoAct / _lmMbEcoHtml / _lmMbEcoToggle): a purchase only after
+     * a confirmation naming the account, the boost and its exact price; a changed price asks again; not enough
+     * coins, an unknown price, a replaced account or a second click send nothing; an owned boost is used by the
+     * account the panel is for, whoever is controlled */
+    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).join(',\n') + '})', ectx);
+    p2._lmEconomy['boosts']['mass_2x_1h'] = 2;
+    ui._lmMbEcoToggle(3);
+    ui._lmMbEcoAct('buy', 'xp_2x_1h', 3);
+    const poor = ui._lmMbEcoConfirm === null && ui._lmMbEcoNote.text === 'game1.hud.ecoNoFunds';
+    ui._lmMbEcoAct('buy', 'mass_3x_1h', 3);
+    const unknownPrice = ui._lmMbEcoConfirm === null && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceUnknown';
+    ui._lmMbEcoAct('buy', 'mass_2x_1h', 3);
+    const askHtml = String(ui._lmMbEcoHtml());
+    const asked = !!ui._lmMbEcoConfirm && sent.length === 0 && askHtml.indexOf('game1.hud.ecoConfirmBuy[3|mass_2x_1h:1|50 coin|') >= 0;
+    boostInfo['mass_2x_1h'].price = 60;
+    ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
+    const changed = sent.length === 0 && ui._lmMbEcoConfirm && ui._lmMbEcoConfirm.offer.price === 60 && ui._lmMbEcoNote.text === 'game1.hud.ecoPriceChanged';
+    ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
+    ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
+    const bought = sent.join();
+    sent.length = 0;
+    feed(p3, { type: 71, softPurchaseResponseField: { result: 2, purchaseId: 'buy_mass_2x_1h' } });
+    const funds = p3._lmEconomy['results']['buy'];
+    ui._lmMbEcoAct('buy', 'mass_2x_1h', 3);
+    p3.slotEpoch = 2; /* the slot's account replaced */
+    ui._lmMbEcoAct('confirm', 'mass_2x_1h', 3);
+    const replaced = sent.join();
+    sent.length = 0;
+    const closedHtml = String(ui._lmMbEcoHtml());
+    p3.slotEpoch = 1;
+    ui._lmMbEcoToggle(2);
+    ui._lmMbEcoAct('boost', 'mass_2x_1h', 2);
+    ui._lmMbEcoAct('boost', 'mass_2x_1h', 2);
+    const used = sent.join();
+    sent.length = 0;
+    /* a logged-out account (another login generation) closes its panel and its confirmation */
+    ui._lmMbEcoAct('buy', 'mass_2x_1h', 2);
+    p2.connectionGeneration = 99;
+    const loggedOut = String(ui._lmMbEcoHtml()) === '' && ui._lmMbEcoConfirm === null && ui._lmMbEcoSlot === 0;
+    check('#236 item 2: a roster purchase goes out only after a confirmation that names the account, boost and exact price, once (a second click sends nothing); a changed price, not enough coins, an unknown price or a replaced / logged-out account send nothing; the server\'s refusal is shown as not enough funds; an owned boost is used once by the panel\'s own account', poor && unknownPrice && asked && changed && bought === 'P3:70 buy_mass_2x_1h' && funds && funds.ok === false && funds.code === 2 &&
+        replaced === '' && closedHtml === '' && used === 'P2:112 mass_2x_1h' && loggedOut, JSON.stringify({ poor, unknownPrice, asked, changed, bought, funds, replaced, closedHtml, used, loggedOut, askHtml }));
+}
 // video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
 // a virtual clock (its 500 ms tick, animation frames) and fake <video> elements: the switch ramps the two
 // volumes over RAMP ms (they were set in one step), a new decision during a ramp starts from where it is,
@@ -6401,7 +6600,7 @@ const p1Lobby = (c) => {
     };
     rCtx['window'] = rCtx;
     vm.createContext(rCtx);
-    vm.runInContext('var _lmRosterTest = { _lmMbRosterBind() {}, ' + rosterHtmlFn + ' };', rCtx);
+    vm.runInContext('var _lmRosterTest = { _lmMbRosterBind() {}, _lmMbEcoHtml() { return ""; }, ' + rosterHtmlFn + ' };', rCtx);
     const rHtml = rCtx['_lmRosterTest']._lmMbRosterHtml();
     const obs = env({ focus: 1, mainAlive: true, units: 1, slots: true });
     p1Lobby(obs.ctx);

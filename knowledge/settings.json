@@ -425,6 +425,16 @@
       "owner": "mass",
       "default": false
     },
+    "autoOpenFullPotions": {
+      "label": "Open a ready potion when all 3 potion slots are full (uses up that potion; P1 and logged-in Multibox players)",
+      "owner": "mass",
+      "default": false
+    },
+    "autoSkipBrewTokens": {
+      "label": "Use free skip-brew tokens on their own (uses up a token you own; never buys a skip)",
+      "owner": "mass",
+      "default": false
+    },
     "quickResp": {
       "label": "Quick respawn (hotkey)",
       "owner": "respawn",

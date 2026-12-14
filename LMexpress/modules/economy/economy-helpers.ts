@@ -56,13 +56,14 @@
         return computeRemainingSeconds(state.readyAt, state.nextAvailableInSeconds);
     }
 
+    /* own: (#236) a Multibox account's own skip-brew tokens (its LmUnitEconomy.skipTokens) instead of P1's */
     /** @param {unknown} slot a potion slot number @returns {string} the skip_brew_slot_<n> item id, '' none */
-    function getSkipBrewTokenForSlot(slot: unknown): string {
+    function getSkipBrewTokenForSlot(slot: unknown, own?: Record<string, number> | null): string {
         /* auth.js getAppUser: application.user, else legendmod.user, else {} */
-        var u: LmAppUser | null = (LM.auth && typeof LM.auth.getAppUser === 'function' && LM.auth.getAppUser()) ||
+        var u: LmAppUser | null = own ? null : (LM.auth && typeof LM.auth.getAppUser === 'function' && LM.auth.getAppUser()) ||
                 (window.application && window.application.user) ||
                 (window.legendmod && window.legendmod.user) || null;
-        var tokens = (u && u.skipBrew) || {};
+        var tokens = own || (u && u.skipBrew) || {};
         for (var key in tokens) {
             if (!Object.prototype.hasOwnProperty.call(tokens, key)) continue;
             if (!(Number(tokens[key]) > 0) || key.indexOf('skip_brew_slot') === -1) continue;

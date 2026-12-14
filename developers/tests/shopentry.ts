@@ -3809,7 +3809,7 @@ async function runRest(): Promise<void> {
                 brewPotion: (s: unknown) => { brews.push(s); return true; }
             }) as vm.Context & Record<string, unknown>;
             pctx['window'] = pctx;
-            Object.assign(lm, vm.runInContext('({' + potAst.symbol('autobrew') + '})', pctx));
+            Object.assign(lm, vm.runInContext('({' + potAst.symbol('autobrew') + ',\n' + potAst.symbol('lmPotionBrewPick') + '})', pctx));
             vm.runInContext(actAst.symbol('autoRandomPotionDigger') + '\n' + actAst.symbol('_autoRandomPotionStep') + '\n' + actAst.symbol('_lmPotionSlot'), pctx);
             (pctx['autoRandomPotionDigger'] as () => void)();
             const drinker = brews.length;
@@ -3826,6 +3826,39 @@ async function runRest(): Promise<void> {
             off.drinker === 0 && on.drinker === 1, { off: off.drinker, on: on.drinker });
         check('#229 E3: two potion strip clicks and autobrew within 5 s send one opcode 122',
             !!stripM && off.stripAndAuto === 1 && on.stripAndAuto === 1, { found: !!stripM, off: off.stripAndAuto, on: on.stripAndAuto });
+
+        /* #236 item 5: P1's opt-in potion opening (all three slots taken, one ready) and free skip-brew token
+         * (economy/potions.js _lmPotionAuto, lmPotionAutoPick): both off by default and nothing opened then; a
+         * slot row that is not full opens nothing; a brewing slot opens only with a token the wallet lists,
+         * once per brew (a second check after the request sends nothing more); never a purchase. */
+        const now = Date.now();
+        const autoRun = (settings: Record<string, boolean>, statuses: Record<string, unknown>, tokens: Record<number, boolean>, calls: number) => {
+            const opens: Array<[unknown, unknown]> = [], buys: unknown[] = [];
+            const lm: Record<string, unknown> = { user: { potionsStatus: statuses } };
+            const actx = vm.createContext({
+                Date, Number, Object, Math, defaultmapsettings: settings, _lmHasLoginSession: () => true, LM: lm, legendmod: lm,
+                openPotion: (s: unknown, u: unknown) => { opens.push([s, u]); return true; },
+                softPurchase: (id: unknown) => { buys.push(id); return true; },
+                _lmSkipBrewTokenForSlot: (s: number) => tokens[s] ? 'skip_brew_slot_' + s : ''
+            }) as vm.Context & Record<string, unknown>;
+            actx['window'] = actx;
+            Object.assign(lm, vm.runInContext('({' + potAst.symbol('_lmPotionAuto') + ',\n' + potAst.symbol('lmPotionAutoPick') + '})', actx));
+            for (let c = 0; c < calls; c++) (lm['_lmPotionAuto'] as () => void)();
+            return { opens: JSON.stringify(opens), buys: buys.length };
+        };
+        const full = { potion1: { slot: 1, status: 3, readyAt: now - 1000 }, potion2: { slot: 2, status: 2, readyAt: now + 600000 }, potion3: { slot: 3, status: 1, readyAt: now } };
+        const two = { potion1: { slot: 1, status: 3, readyAt: now - 1000 }, potion2: { slot: 2, status: 2, readyAt: now + 600000 } };
+        const offOff = { autoOpenFullPotions: false, autoSkipBrewTokens: false };
+        const openOn = autoRun({ autoOpenFullPotions: true, autoSkipBrewTokens: false }, full, {}, 1);
+        const openOff = autoRun(offOff, full, { 2: true }, 1);
+        const notFull = autoRun({ autoOpenFullPotions: true, autoSkipBrewTokens: false }, two, {}, 1);
+        const skipTok = autoRun({ autoOpenFullPotions: false, autoSkipBrewTokens: true }, two, { 2: true }, 2);
+        const skipNoTok = autoRun({ autoOpenFullPotions: false, autoSkipBrewTokens: true }, two, {}, 2);
+        const mapSrc = rd('LMexpress/engine/core/settings/map-settings.js');
+        check('#236 item 5: P1 opens a ready potion only with all 3 slots taken and its switch on; a brewing slot only with a listed free skip token, once per brew; both off by default; nothing bought',
+            openOn.opens === '[[1,false]]' && openOff.opens === '[]' && notFull.opens === '[]' && skipTok.opens === '[[2,false]]' && skipNoTok.opens === '[]' &&
+            [openOn, openOff, notFull, skipTok, skipNoTok].every((r) => r.buys === 0) && /autoOpenFullPotions: false,/.test(mapSrc) && /autoSkipBrewTokens: false,/.test(mapSrc),
+            { openOn, openOff, notFull, skipTok, skipNoTok });
     }
 
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application

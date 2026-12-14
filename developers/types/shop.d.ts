@@ -419,7 +419,7 @@ interface LmEconomy {
     /* economy-helpers.js */
     getHourlyBonusTimeLeftString?: () => string;
     getLiveTimedEventSecondsRemaining?: (eventId: string) => number | null;
-    getSkipBrewTokenForSlot?: (slot: unknown) => string;
+    getSkipBrewTokenForSlot?: (slot: unknown, tokens?: Record<string, number> | null) => string;
     getLivePotionSecondsRemaining?: (potion: LmPotionTiming | null | undefined) => number | null;
     formatSeconds?: (seconds: number | string | null | undefined) => string;
     escape?: (value: unknown) => string;

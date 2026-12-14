@@ -131,8 +131,21 @@
          * ends, so only this timer promotes the expired brewing slot to status 3 and calls
          * autobrew(). It is re-armed from every slot after each potion packet: a packet about
          * another slot (a new potion after a game) must not leave a brewing slot without it.
+         * #236 item 5: with an opt-in potion setting on, one more check 1.5 s after the packet
+         * (_lmPotionAuto: a brew that just started can use its free skip token), one timer.
          */
         _lmArmPotionTimer() {
+            if (window._lmPotionAutoTimer) {
+                clearTimeout(window._lmPotionAutoTimer);
+                window._lmPotionAutoTimer = 0;
+            }
+            if (defaultmapsettings.autoOpenFullPotions || defaultmapsettings.autoSkipBrewTokens) {
+                window._lmPotionAutoTimer = setTimeout(function () {
+                    window._lmPotionAutoTimer = 0;
+                    if (LM && typeof LM._lmPotionAuto === 'function')
+                        LM._lmPotionAuto();
+                }, 1500);
+            }
             if (window
                 .autobrewTimer) {
                 clearTimeout(window
@@ -433,7 +446,79 @@
             catch (potionEventError) {
             }
         },
+        /* #236: the slot autobrew starts, for P1 (autobrew) and each Multibox account (lmUnitEcoStep):
+         * none while a slot still brews, else the first obtained potion (status 1); 0 none */
+        lmPotionBrewPick(slots, now) {
+            var pick = 0;
+            for (var i = 0; i < slots.length; i++) {
+                var p = slots[i];
+                if (!p)
+                    continue;
+                if (Number(p.status) === 2 && Number(p.readyAt) > now)
+                    return 0;
+                if (!pick && Number(p.status) === 1)
+                    pick = Number(p.slot) || 0;
+            }
+            return pick;
+        },
+        /* #236 item 5 (opt-in, both off by default): the potion slot to open on its own, for P1
+         * (_lmPotionAuto) and each Multibox account (lmUnitEcoStep).
+         *   open: with all three slots taken, a ready potion (status 3, or a brew whose time is over) is
+         *         opened, which uses up that potion (its rewards) and frees the slot; a new potion still
+         *         only drops at the end of a game the server gives one for (it is not guaranteed);
+         *   tokenFor: (null: off) a brewing slot whose free skip-brew token the server listed in the
+         *         wallet (tokenFor(slot) its id) is opened, which uses up that token; never a coin-priced
+         *         skip: no purchase is made. One try per brew (tried: slot -> the brew end it was tried on).
+         * null: nothing to open. */
+        lmPotionAutoPick(slots, now, open, tokenFor, tried) {
+            var taken = 0, ready = 0, i, p, slot, at;
+            for (i = 0; i < slots.length; i++) {
+                p = slots[i];
+                slot = p ? Number(p.slot) || 0 : 0;
+                if (!p || slot < 1 || slot > 3 || !(Number(p.status) > 0))
+                    continue;
+                taken++;
+                at = Number(p.readyAt) || 0;
+                if (!ready && (Number(p.status) === 3 || (Number(p.status) === 2 && at > 0 && at <= now)))
+                    ready = slot;
+            }
+            if (open && taken >= 3 && ready)
+                return { slot: ready, kind: 'open', until: 0 };
+            if (!tokenFor)
+                return null;
+            for (i = 0; i < slots.length; i++) {
+                p = slots[i];
+                slot = p ? Number(p.slot) || 0 : 0;
+                at = p ? Number(p.readyAt) || 0 : 0;
+                /* the same brew: its end within a minute of the one tried (each slot list gives it again
+                 * from the time it arrived) */
+                if (!p || slot < 1 || slot > 3 || Number(p.status) !== 2 || !(at > now) || (tried[slot] || 0) + 60000 >= at)
+                    continue;
+                if (tokenFor(slot))
+                    return { slot: slot, kind: 'skip', until: at };
+            }
+            return null;
+        },
+        /* #236 item 5: P1's opt-in potion opening and free skip token (lmPotionAutoPick), through the one
+         * open request (window.openPotion: its queue sends one per slot); any login session, as autobrew */
+        _lmPotionAuto() {
+            var open = !!defaultmapsettings.autoOpenFullPotions, skip = !!defaultmapsettings.autoSkipBrewTokens;
+            if ((!open && !skip) || typeof window._lmHasLoginSession !== 'function' || !window._lmHasLoginSession() || typeof window.openPotion !== 'function')
+                return;
+            var statuses = (LM.user && LM.user.potionsStatus) || {};
+            var tried = window._lmPotionSkipTried || (window._lmPotionSkipTried = {});
+            /* the one skip-token rule (economy-helpers.js getSkipBrewTokenForSlot), P1's wallet */
+            var tokenOf = window._lmSkipBrewTokenForSlot;
+            var pick = this.lmPotionAutoPick(Object.values(statuses), Date.now(), open, skip && typeof tokenOf === 'function' ? function (slot) { return tokenOf(slot); } : null, tried);
+            if (!pick)
+                return;
+            if (window.openPotion(pick.slot, false) !== false && pick.kind === 'skip')
+                tried[pick.slot] = pick.until;
+        },
         autobrew() {
+            /* #236 item 5 first (its own settings; a full slot row opened before a brew) */
+            if (typeof this._lmPotionAuto === 'function')
+                this._lmPotionAuto();
             if (!defaultmapsettings
                 .autobrewing ||
                 /* any login session: agar.io Facebook/Google, Expanding Land Discord/Google/Facebook
@@ -445,48 +530,19 @@
                     ._lmHasLoginSession()) {
                 return;
             }
-            var statuses = (LM.user &&
-                LM.user
-                    .potionsStatus) ||
-                {};
-            var values = Object.values(statuses);
-            /*
-             * Never begin another brew if one slot is still brewing.
-             */
-            for (var runningIndex = 0; runningIndex <
-                values.length; runningIndex++) {
-                var runningPotion = values[runningIndex];
-                if (runningPotion &&
-                    runningPotion.status ===
-                        2 &&
-                    Number(runningPotion
-                        .readyAt) >
-                        Date.now()) {
-                    return;
-                }
-            }
-            /*
-             * Start the first unbrewed potion.
-             */
-            for (var i = 0; i < values.length; i++) {
-                var potion = values[i];
-                if (potion &&
-                    potion.status ===
-                        1) {
-                    /* #229 E3: the 5 s in-flight mark the potion panel and the strip use
-                     * (_lmPotionBusy, cleared by lm-potions-updated): one opcode 122 per slot */
-                    var brewSlot = Number(potion.slot);
-                    var busy = window._lmPotionBusy = window._lmPotionBusy || {};
-                    var busyAge = Date.now() - (busy[brewSlot] || 0);
-                    if (typeof window
-                        .brewPotion ===
-                        'function' &&
-                        !(busyAge >= 0 && busyAge < 5000)) {
-                        busy[brewSlot] = Date.now();
-                        if (window.brewPotion(potion.slot) === false)
-                            delete busy[brewSlot];
-                    }
-                    break;
+            var statuses = (LM.user && LM.user.potionsStatus) || {};
+            /* #236: the one brew choice of P1 and the Multibox accounts (lmPotionBrewPick): never while a
+             * slot still brews, else the first obtained potion */
+            var brewSlot = this.lmPotionBrewPick(Object.values(statuses), Date.now());
+            if (brewSlot) {
+                /* #229 E3: the 5 s in-flight mark the potion panel and the strip use
+                 * (_lmPotionBusy, cleared by lm-potions-updated): one opcode 122 per slot */
+                var busy = window._lmPotionBusy = window._lmPotionBusy || {};
+                var busyAge = Date.now() - (busy[brewSlot] || 0);
+                if (typeof window.brewPotion === 'function' && !(busyAge >= 0 && busyAge < 5000)) {
+                    busy[brewSlot] = Date.now();
+                    if (window.brewPotion(brewSlot) === false)
+                        delete busy[brewSlot];
                 }
             }
         },
