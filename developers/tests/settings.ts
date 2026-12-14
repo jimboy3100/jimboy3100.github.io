@@ -1939,6 +1939,131 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     check('colour pickers: without a ResizeObserver a picker is made at once, no stand-in', J(made) === J(['late:hex']) && !('data-lm-lazy' in late.attrs), J(made));
 }
 
+// ── S5b4 HEX colour fields (owner order 2026-12-15): off by default (no field), the parse and its validation,
+// the field <-> picker sync both ways, and the switch turned off and on without a reload (the real members of
+// app-theme-controls with a small DOM and a vendor picker stand-in)
+{
+    type Ls = (e: HEv) => void;
+    interface HEv { type: string; key?: string; stopped?: boolean; prevented?: boolean; relatedTarget?: unknown; stopPropagation(): void; preventDefault(): void }
+    class HEl {
+        tag: string; kids: HEl[] = []; parentNode: HEl | null = null; cls = new Set<string>(); attrs: Record<string, string> = {};
+        style: Record<string, string> = {}; value = ''; type = ''; maxLength = 0; placeholder = ''; ls: Record<string, Ls[]> = {}; data: Record<string, unknown> = {};
+        constructor(tag: string, cls?: string) { this.tag = tag.toUpperCase(); (cls || '').split(' ').filter(Boolean).forEach((c) => this.cls.add(c)); }
+        get className() { return Array.from(this.cls).join(' '); }
+        set className(v: string) { this.cls = new Set(v.split(' ').filter(Boolean)); }
+        get classList() { const s = this.cls; return { contains: (c: string) => s.has(c), add: (c: string) => { s.add(c); }, remove: (c: string) => { s.delete(c); }, toggle: (c: string, on: boolean) => { if (on) s.add(c); else s.delete(c); } }; }
+        get nextSibling(): HEl | null { const p = this.parentNode; return p ? p.kids[p.kids.indexOf(this) + 1] || null : null; }
+        setAttribute(k: string, v: string) { this.attrs[k] = String(v); }
+        getAttribute(k: string) { return k in this.attrs ? this.attrs[k]! : null; }
+        removeAttribute(k: string) { delete this.attrs[k]; }
+        addEventListener(t: string, f: Ls) { (this.ls[t] = this.ls[t] || []).push(f); }
+        fire(type: string, extra?: Partial<HEv>): HEv {
+            const e: HEv = Object.assign({ type, stopPropagation() { e.stopped = true; }, preventDefault() { e.prevented = true; } }, extra || {});
+            (this.ls[type] || []).forEach((f) => f.call(this, e));
+            return e;
+        }
+        all(): HEl[] { return this.kids.reduce((a: HEl[], k) => a.concat([k], k.all()), []); }
+        match(sel: string) { const m = /^(\w+)?(?:\.([\w-]+))?$/.exec(sel); return !!m && (!m[1] || m[1].toUpperCase() === this.tag) && (!m[2] || this.cls.has(m[2])); }
+        querySelector(sel: string) { return this.all().find((k) => k.match(sel)) || null; }
+        querySelectorAll(sel: string) { return this.all().filter((k) => k.match(sel)); }
+        appendChild(c: HEl) { return this.insertBefore(c, null); }
+        insertBefore(c: HEl, ref: HEl | null) { c.parentNode = this; const i = ref ? this.kids.indexOf(ref) : -1; if (i < 0) this.kids.push(c); else this.kids.splice(i, 0, c); return c; }
+        removeChild(c: HEl) { this.kids = this.kids.filter((k) => k !== c); c.parentNode = null; return c; }
+        contains(n: HEl | null): boolean { return !!n && (n === this || this.kids.some((k) => k.contains(n))); }
+    }
+    const body = new HEl('body');
+    const hexOf = (v: string) => { const m = /^#([0-9a-f]{6})$/i.exec(v); const r = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(v); return m ? { r: parseInt(m[1]!.slice(0, 2), 16), g: parseInt(m[1]!.slice(2, 4), 16), b: parseInt(m[1]!.slice(4, 6), 16), a: 1 } : r ? { r: +r[1]!, g: +r[2]!, b: +r[3]!, a: +r[4]! } : { r: 0, g: 0, b: 0, a: 1 }; };
+    interface FakeCp { picker: HEl[]; element: HEl[]; color: { toRGB(): { r: number; g: number; b: number; a: number }; toHex(): string }; setValue(v: string): void; show(): void; hide(): void }
+    const saved: string[] = [];
+    let HS: Record<string, (...a: unknown[]) => unknown> = {};
+    /* a vendor picker: its popup (saturation, hue, alpha, the selected-colour bar) in the body; setValue saves through the box's handler and fires changeColor */
+    const picker = (name: string, alpha: boolean, start: string) => {
+        const el = new HEl('div', 'input-group colorpicker-element ' + name);
+        const box = new HEl('div', 'colorpicker dropdown-menu colorpicker-hidden' + (alpha ? ' colorpicker-with-alpha' : ''));
+        ['colorpicker-saturation', 'colorpicker-hue', 'colorpicker-alpha', 'colorpicker-color', 'colorpicker-selectors'].forEach((c) => box.appendChild(new HEl('div', c)));
+        body.appendChild(el); body.appendChild(box);
+        let rgb = hexOf(start);
+        const cp: FakeCp = {
+            picker: [box], element: [el],
+            color: { toRGB: () => rgb, toHex: () => '#' + [rgb.r, rgb.g, rgb.b].map((n) => ('0' + n.toString(16)).slice(-2)).join('') },
+            setValue(v: string) { rgb = hexOf(v); saved.push(name + '=' + v); HS['_lmHexFieldEvent']!('changeColor', el); },
+            show() { box.cls.delete('colorpicker-hidden'); box.cls.add('colorpicker-visible'); HS['_lmHexFieldEvent']!('showPicker', el); },
+            hide() { box.cls.delete('colorpicker-visible'); box.cls.add('colorpicker-hidden'); }
+        };
+        el.data['colorpicker'] = cp;
+        return { el, box, cp, drag(v: string) { rgb = hexOf(v); HS['_lmHexFieldEvent']!('changeColor', el); } };
+    };
+    const dms = { hexColorFields: false };
+    const hdoc = { activeElement: null as HEl | null, createElement: (t: string) => new HEl(t), querySelectorAll: (s: string) => body.querySelectorAll(s) };
+    const hctx = vm.createContext({ Array, Math, Number, String, parseInt, Node: HEl, document: hdoc, defaultmapsettings: dms, lmT: (k: string) => 'T:' + k, $: (e: HEl) => ({ data: (k: string) => e.data[k] }) });
+    HS = vm.runInContext('({\n' + mainAst.span('_lmHexParse', 'addSliderBox') + '\n})', hctx) as Record<string, (...a: unknown[]) => unknown>;
+    const P = (t: string, a: boolean) => HS['_lmHexParse']!(t, a);
+    check('HEX colour fields: off by default (the schema names its owner and the files that use it)',
+        D['hexColorFields'] === false && !!SCH['hexColorFields'] && J(SCH['hexColorFields']!.consumers) === J(['app-theme-controls', 'app-menu']), J(SCH['hexColorFields']));
+    check('HEX colour fields: #RGB, #RRGGBB (# optional, any case) parse; #RRGGBBAA only with alpha; anything else is refused',
+        P('#abc', false) === '#aabbcc' && P('ABCDEF', false) === '#abcdef' && P(' #A1b2C3 ', false) === '#a1b2c3' && P('#11223380', true) === 'rgba(17,34,51,0.5)'
+        && P('#11223380', false) === null && P('#12', false) === null && P('#ggg', false) === null && P('', true) === null && P('#1234', true) === null && P('rgb(1,2,3)', false) === null,
+        J([P('#abc', false), P('#11223380', true)]));
+    check('HEX colour fields: a picker colour as text (#RRGGBB; AA only for a picker with alpha and a colour that is not opaque)',
+        HS['_lmHexOf']!({ toRGB: () => ({ r: 255, g: 0, b: 15, a: 1 }) }, true) === '#FF000F' && HS['_lmHexOf']!({ toRGB: () => ({ r: 1, g: 2, b: 3, a: 0.5 }) }, true) === '#01020380'
+        && HS['_lmHexOf']!({ toRGB: () => ({ r: 1, g: 2, b: 3, a: 0.5 }) }, false) === '#010203');
+    const ring = picker('mbRingColorP1-picker', false, '#ff2fd6'), hud = picker('hudColor-picker', true, 'rgba(0,0,0,0.4)');
+    const nodes0 = body.all().length;
+    ring.cp.show(); ring.drag('#123456');
+    check('HEX colour fields: while off, opening a picker and dragging make nothing (the popup as today)', body.all().length === nodes0 && !ring.box.querySelector('input.lm-cp-hex'));
+    ring.cp.hide();
+    dms.hexColorFields = true;
+    ring.cp.show();
+    const f = ring.box.querySelector('input.lm-cp-hex') as HEl;
+    check('HEX colour fields: on, the opening picker gets one text field under its selected-colour bar, showing its colour',
+        !!f && f.tag === 'INPUT' && ring.box.kids[ring.box.kids.indexOf(ring.box.querySelector('.colorpicker-color')!) + 1] === f && f.value === '#123456'
+        && f.getAttribute('aria-label') === 'T:settings.hexColorField' && f.placeholder === '#RRGGBB', f && f.value);
+    ring.cp.hide(); ring.cp.show();
+    check('HEX colour fields: opening it again makes no second field', ring.box.querySelectorAll('input.lm-cp-hex').length === 1);
+    ring.drag('#00ff7f');
+    check('HEX colour fields: picker -> field (a drag shows at once)', f.value === '#00FF7F', f.value);
+    const md = f.fire('mousedown'), ts = f.fire('touchstart');
+    check('HEX colour fields: a press in the field (mouse or touch) reaches neither the picker nor the document, so it takes the focus', !!md.stopped && !!ts.stopped && !md.prevented);
+    saved.length = 0;
+    f.value = '#0f0';
+    const ent = f.fire('keydown', { key: 'Enter' });
+    check('HEX colour fields: field -> picker (Enter): set through the picker (the box saves it), the field shows it in full',
+        J(saved) === J(['mbRingColorP1-picker=#00ff00']) && f.value === '#00FF00' && !!ent.prevented && f.getAttribute('aria-invalid') === null, J([saved, f.value]));
+    saved.length = 0;
+    f.value = '#12345';
+    f.fire('input');
+    const markedTyping = f.getAttribute('aria-invalid') === 'true' && f.classList.contains('lm-cp-hex-bad');
+    f.fire('change');
+    f.value = 'zzz'; f.fire('keydown', { key: 'Enter' });
+    check('HEX colour fields: an invalid value is marked (while typing, on leaving and on Enter) and not applied',
+        markedTyping && J(saved) === J([]) && f.getAttribute('aria-invalid') === 'true' && f.style['borderColor'] === '#e5484d', J(saved));
+    f.value = 'ABCDEF'; f.fire('input');
+    check('HEX colour fields: a valid value clears the mark', f.getAttribute('aria-invalid') === null && !f.classList.contains('lm-cp-hex-bad'));
+    f.fire('change');
+    hud.cp.show();
+    const fa = hud.box.querySelector('input.lm-cp-hex') as HEl;
+    saved.length = 0;
+    fa.value = '#FF000080'; fa.fire('change');
+    check('HEX colour fields: a picker with alpha takes #RRGGBBAA (as rgba) and shows it back; its field says so',
+        J(saved) === J(['hudColor-picker=rgba(255,0,0,0.5)']) && fa.value === '#FF000080' && fa.placeholder === '#RRGGBBAA' && fa.getAttribute('data-lm-alpha') === '1', J([saved, fa.value]));
+    hud.cp.hide();
+    dms.hexColorFields = false;
+    HS['_lmHexFieldsApply']!();
+    const goneAll = body.querySelectorAll('input.lm-cp-hex').length === 0;
+    ring.cp.hide(); ring.cp.show();
+    check('HEX colour fields: turned off without a reload, every field goes at once and none comes back on opening', goneAll && !ring.box.querySelector('input.lm-cp-hex') && body.all().length === nodes0);
+    dms.hexColorFields = true;
+    HS['_lmHexFieldsApply']!();
+    check('HEX colour fields: turned on again without a reload, the open picker gets its field now, the closed one when it opens',
+        ring.box.querySelectorAll('input.lm-cp-hex').length === 1 && !hud.box.querySelector('input.lm-cp-hex') && (ring.box.querySelector('input.lm-cp-hex') as HEl).value === '#ABCDEF');
+    /* the switch: Settings > Accessibility, and setSettings runs the apply for a change from anywhere (an import, a profile) */
+    const hm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.ts'), 'utf8'), hb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
+    const ht = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.ts'), 'utf8');
+    check('HEX colour fields: its switch in Accessibility, setSettings applies a change at once, one document binding of the pickers\' events',
+        /addOptions\(\["reducedMotion", "hexColorFields"\], "accessibilityGroup"\)/.test(hb) && /case 'hexColorFields':\s*if \(window\.Settings && typeof window\.Settings\._lmHexFieldsApply === 'function'\) window\.Settings\._lmHexFieldsApply\(\);/.test(hm)
+        && (ht.match(/'showPicker\.lmHexField changeColor\.lmHexField'/g) || []).length === 1 && !/LMexpress\/vendor/.test(ht));
+}
+
 // ── S5c one path for a value
 {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx) as AppMenuObj;

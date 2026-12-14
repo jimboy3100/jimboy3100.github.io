@@ -340,6 +340,7 @@ var defaultmapsettings = {
     /* accessibility (LMexpress/modules/accessibility.js); 1 / false = unchanged */
     a11yTextScale: 1, /* menu text size */
     a11yHudTextScale: 1, /* HUD text size, on top of hudScale */
+    hexColorFields: false, /* a HEX text field in every in-game colour picker (owner order 2026-12-15) */
     /* the Dying Light expansion (LMexpress/utils/dyinglight.js, its banner in the Tools tab); no menu switch.
      * It replaces the old stored flag dyinglight1load (moved once by LMexpress.js) */
     dyingLight: false,
@@ -655,6 +656,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     mouse5Click: { owner: 'hotkeys (mouse buttons)', from: ['mouseCommand5'], consumers: ['hotkeys-setup'] },
     a11yTextScale: { owner: 'accessibility (modules/accessibility)', range: [1, 1.6, 0.05], consumers: ['accessibility'] },
     a11yHudTextScale: { owner: 'accessibility (modules/accessibility)', range: [1, 1.6, 0.05], consumers: ['app-theme-controls', 'accessibility'] },
+    hexColorFields: { owner: 'accessibility (the in-game colour pickers: app-theme-controls)', consumers: ['app-theme-controls', 'app-menu'] },
     dyingLight: { owner: 'dying light (modules/dyinglight)', from: ['dyinglight1load'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightIntensity: { owner: 'dying light (modules/dyinglight)', choices: ['competitive', 'immersive', 'nightmare'], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
     dyingLightVolume: { owner: 'dying light (modules/dyinglight)', range: [0, 1, 0.05], consumers: ['modules/dyinglight/dyinglight', 'utils/dyinglight'] },
