@@ -1569,6 +1569,16 @@ async function profileTests(): Promise<void> {
         [1, 2, 3, 4, 5].every(s => th.indexOf('<b>T' + s + '</b>') >= 0) && (th.match(/modules\.daily\.completed/g) || []).length === 2 &&
         (th.match(/lm-dc-chip lm-dc-next">modules\.daily\.next/g) || []).length === 1 && th.indexOf('<b>T2</b>') < th.indexOf('lm-dc-next">modules.daily.next') &&
         /data-lm-detail="15\|2"/.test(th) && /id="lm-dc-reset"/.test(th), th.slice(0, 400));
+    /* #234: the category's summary right below the title (after the banner card), before the progress row and the
+     * trials, as escaped text; a day without one (or an empty one) shows no paragraph and keeps everything else */
+    const withSum = vm.runInContext('_lmDcToday', o.ctx)(G, Object.assign({}, today, { day: Object.assign({}, today.day, { summary: 'Grow <b>all</b> & "win"' }) }), sum) as string;
+    const emptySum = vm.runInContext('_lmDcToday', o.ctx)(G, Object.assign({}, today, { day: Object.assign({}, today.day, { summary: '' }) }), sum) as string;
+    const noReset = (h: string): string => h.replace(/id="lm-dc-reset">[^<]*</, 'id="lm-dc-reset"><');
+    const sumAt = withSum.indexOf('<p class="lm-dc-sum">Grow &lt;b&gt;all&lt;/b&gt; &amp; &quot;win&quot;</p>');
+    check('P13c #234 Today: the summary sits between the title card and the progress row, escaped; none without a summary; the five trials and their Details stay',
+        sumAt > withSum.indexOf('lm-dc-h">') && sumAt < withSum.indexOf('lm-dc-meta') && withSum.indexOf('<b>all') < 0 && (withSum.match(/class="lm-dc-sum"/g) || []).length === 1 &&
+        !/lm-dc-sum/.test(th) && !/lm-dc-sum/.test(emptySum) && [withSum, th].every(h => (h.match(/data-lm-detail="15\|/g) || []).length === 6 && (h.match(/data-lm-slot="/g) || []).length === 5) &&
+        noReset(withSum.replace(/<p class="lm-dc-sum">[^<]*<\/p>/, '')) === noReset(th), withSum.slice(0, 700));
     /* #224 review P2: the states of a tracked day. A fault (or another writer, storage, an incompatible
      * runtime) holds the day: no trial is 'next' and the reason shows; a completion the ledger has not
      * committed yet is 'saving', never 'completed'; a failed save says so; a day that counts says live */
@@ -1624,6 +1634,10 @@ async function profileTests(): Promise<void> {
         det.indexOf('Intro &lt;i&gt;') >= 0 && [1, 2, 3, 4, 5].every(k => det.indexOf('<b>T' + k + '</b>') >= 0 && det.indexOf('>I' + k + '<') >= 0) && (det.match(/id="lm-dc-sel"/g) || []).length === 1 &&
         det.indexOf(inHtml('modules.daily.firstLast', { first: '2026-12-15', last: '2027-06-15' })) >= 0 && det.indexOf(inHtml('modules.daily.periodCounts', { y: 2, m: 1 })) >= 0 && /modules\.daily\.revNote/.test(det) &&
         det.indexOf(inHtml('modules.daily.trialsDone', { n: 1 })) >= 0 && /modules\.daily\.notPublished/.test(noDesc) && !/lm-dc-sel/.test(noDesc) && !/<a /.test(noDesc), det.slice(0, 500));
+    const detSumHtml = vm.runInContext('_lmDcDetailHtml', o.ctx)(G, 15, 1, detSum, Object.assign({}, descr, { summary: 'Theme <i>' })) as string;
+    check('P19b #234 a challenge\'s page: the summary below the title, escaped, and the full technical introduction kept below it; none without a summary',
+        detSumHtml.indexOf('<p class="lm-dc-sum">Theme &lt;i&gt;</p>') > detSumHtml.indexOf('lm-dc-h">') && detSumHtml.indexOf('lm-dc-sum') < detSumHtml.indexOf('Intro &lt;i&gt;') &&
+        !/lm-dc-sum/.test(det) && !/lm-dc-sum/.test(noDesc), detSumHtml.slice(0, 600));
     /* the month calendar: the days of this UTC month (June: 30), Monday first, today marked, this month's trials per day */
     const calSum = Object.assign({}, sum, { monthDays: { '02': [1, 2, 3, 4, 5], '15': [1, 3] } });
     const cal = vm.runInContext('_lmDcMonth', o.ctx)(G, calSum) as string;
@@ -1814,9 +1828,16 @@ function sourceTests(): void {
     const conf = pa.indexOf('LM.loginConfirmed = true;'), mark = pa.indexOf("_lmHello.setAttribute('data-logged-in', '1');", conf);
     check('S7d a server-confirmed login marks the menu logged in, so the whole Profile tab shows again after a server join',
         conf > 0 && mark > conf && mark - conf < 700);
-    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8')) as { cadence?: string; days: unknown[] };
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/manifest.json'), 'utf8')) as { cadence?: string; days: { date: string; revision: number; summary?: unknown }[] };
     check('S5 the publication manifest lists exactly the owner-approved days: the 31 January categories in date order, revision 2 for January 11 and 12 and the revised categories, 1 otherwise (monthly cadence)',
-        manifest.cadence === 'monthly' && JSON.stringify(manifest.days) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
+        manifest.cadence === 'monthly' && JSON.stringify(manifest.days.map(d => ({ date: d.date, revision: d.revision }))) === JSON.stringify(PUBLISHED.map(date => ({ date, revision: REVISION(date) }))), manifest.days);
+    /* #234: each category's player-facing introduction is the manifest entry's optional summary (presentation only,
+     * category-wide, every month), never written into a published revision: no description.json carries one */
+    const sums = manifest.days.map(d => d.summary);
+    const descSummary = manifest.days.filter(d => 'summary' in (JSON.parse(fs.readFileSync(path.join(root, 'LMexpress/challenges/days', d.date, 'r' + d.revision, 'description.json'), 'utf8')) as object));
+    check('S5b #234 the 31 categories each have one summary (plain text, 120-600 characters, distinct, not tied to a month); no published description.json was changed to carry one',
+        sums.length === 31 && sums.every(s => typeof s === 'string' && s.length >= 120 && s.length <= 600 && !/[<>\u0000-\u001f]/.test(s) && !/january/i.test(s)) && new Set(sums).size === 31 && !descSummary.length,
+        [sums.filter(s => typeof s !== 'string' || s.length > 600), descSummary.map(d => d.date)]);
     const daysDir = path.join(root, 'LMexpress/challenges/days');
     let dirs = 0;
     const other: string[] = [], stray: string[] = [], published: Record<string, string[]> = {};

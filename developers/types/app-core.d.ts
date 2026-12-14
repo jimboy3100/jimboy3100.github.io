@@ -624,6 +624,8 @@ interface LmDailyDescription {
     readonly category: string; readonly title: string; readonly banner: string; readonly trials: readonly LmDailyTrial[];
     /* the package's challenge page (banner/index.html), its introduction and its rule revision */
     readonly page?: string; readonly introduction?: string; readonly revision?: number;
+    /* the category's player-facing introduction (manifest.json `summary`, #234): shown below the title; display only */
+    readonly summary?: string;
 }
 /* today's evaluators as this page tracks them (LmDailyApi.live) */
 interface LmDailyLive { readonly scope: string; readonly year: number; readonly date: string; readonly state: string; readonly slots: readonly LmDailySlotView[] }

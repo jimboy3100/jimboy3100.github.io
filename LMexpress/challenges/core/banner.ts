@@ -20,7 +20,15 @@
         need('lm-cb-title').textContent = day.title;
         document.title = day.title + ' | Legend Mod Daily Challenges';
         need('lm-cb-date').textContent = day.monthly ? 'Day ' + Number(date.slice(3)) : new Intl.DateTimeFormat('en', { month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date('2001-' + date + 'T00:00:00Z'));
-        need('lm-cb-intro').textContent = day.introduction;
+        const intro = need('lm-cb-intro');
+        intro.textContent = day.introduction;
+        /* the category's player-facing introduction (manifest.json, #234) above the technical one, as text */
+        if (day.summary && intro.parentNode) {
+            const summary = document.createElement('p');
+            summary.className = 'lm-cb-summary';
+            summary.textContent = day.summary;
+            intro.parentNode.insertBefore(summary, intro);
+        }
         const list = need('lm-cb-trials');
         for (const trial of day.trials) {
             const item = document.createElement('li');

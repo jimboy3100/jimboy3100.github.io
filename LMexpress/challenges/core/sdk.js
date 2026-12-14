@@ -29,12 +29,18 @@ const LMChallengeSDK = (function () {
     function key(date, rev) { return date + '/r' + rev; }
     function directory(date, rev) { checkDate(date); return base + 'days/' + key(date, revision(rev)) + '/'; }
     function today(now = new Date()) { return now.toISOString().slice(5, 10); }
+    /* A manifest entry's optional `summary` (#234): plain text of at most 600 characters, no control
+     * characters. Presentation only: a missing or invalid one is left out and never refuses the day, so
+     * published revisions stay as released and the activation does not depend on it. */
+    function summaryOf(value) {
+        return typeof value === 'string' && value.trim() && value.length <= 600 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined;
+    }
     async function calendar(transport, signal) {
         const m = record(await transport.readJson(base + 'manifest.json', signal));
         const monthly = m['cadence'] === 'monthly';
         if (signal.aborted || m['schemaVersion'] !== 1 || (m['cadence'] !== undefined && !monthly) || !Array.isArray(m['days']) || m['days'].length > (monthly ? 31 : 365))
             throw new Error('Invalid or cancelled calendar');
-        const out = new Map();
+        const out = new Map(), summaries = new Map();
         for (const raw of m['days']) {
             const item = record(raw), date = string(item['date'], 5);
             checkDate(date);
@@ -43,8 +49,11 @@ const LMChallengeSDK = (function () {
             if (out.has(date))
                 throw new Error('Duplicate challenge category');
             out.set(date, revision(item['revision']));
+            const summary = summaryOf(item['summary']);
+            if (summary !== undefined)
+                summaries.set(date, summary);
         }
-        return { monthly, days: out };
+        return { monthly, days: out, summaries };
     }
     async function readCalendar(transport, signal) {
         return (await calendar(transport, signal)).days;
@@ -73,7 +82,8 @@ const LMChallengeSDK = (function () {
                 throw new Error('Invalid trial slot or reward');
             return Object.freeze({ slot: i + 1, title: string(t['title'], 100), instructions: string(t['instructions'], 2000), trophies: i + 1 });
         }));
-        return Object.freeze({ date, ...(c.monthly ? { monthly: true } : {}), revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), capabilities, trials });
+        const summary = c.summaries.get(date);
+        return Object.freeze({ date, ...(c.monthly ? { monthly: true } : {}), revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), ...(summary !== undefined ? { summary } : {}), capabilities, trials });
     }
     function register(expansion) {
         const id = key(expansion.date, expansion.revision);

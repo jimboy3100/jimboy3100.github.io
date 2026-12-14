@@ -2051,6 +2051,8 @@
             category: meta.date, title: meta.title, banner: S ? BASE + S.bannerPath(meta.date, meta.revision) : '',
             /* the package's own challenge page (days/<date>/r<revision>/banner/index.html) and its introduction */
             page: S ? BASE + S.bannerPagePath(meta.date, meta.revision) : '', introduction: typeof meta.introduction === 'string' ? meta.introduction : '', revision: meta.revision,
+            /* the category's player-facing introduction (manifest.json, #234), when it has one */
+            ...(typeof meta.summary === 'string' ? { summary: meta.summary } : {}),
             trials: Object.freeze(meta.trials.map(t => Object.freeze({ slot: t.slot, title: t.title, instructions: t.instructions, trophies: t.trophies })))
         });
     }

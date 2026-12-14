@@ -15,6 +15,9 @@ interface LmChallengeDayV1 {
     readonly apiVersion: 1 | 2 | 3;
     readonly title: string;
     readonly introduction: string;
+    /* the category's player-facing introduction (manifest.json day entry `summary`, #234): display only,
+     * never an input of a day's rules; absent when the entry has none or an invalid one */
+    readonly summary?: string;
     readonly capabilities: readonly string[];
     readonly trials: readonly LmChallengeTrialV1[];
 }
@@ -74,19 +77,27 @@ const LMChallengeSDK = (function () {
     function key(date: string, rev: number): string { return date + '/r' + rev; }
     function directory(date: string, rev: number): string { checkDate(date); return base + 'days/' + key(date, revision(rev)) + '/'; }
     function today(now = new Date()): string { return now.toISOString().slice(5, 10); }
-    async function calendar(transport: LmChallengeTransportV1, signal: AbortSignal): Promise<{ monthly: boolean; days: ReadonlyMap<string, number> }> {
+    /* A manifest entry's optional `summary` (#234): plain text of at most 600 characters, no control
+     * characters. Presentation only: a missing or invalid one is left out and never refuses the day, so
+     * published revisions stay as released and the activation does not depend on it. */
+    function summaryOf(value: unknown): string | undefined {
+        return typeof value === 'string' && value.trim() && value.length <= 600 && !/[\u0000-\u001f\u007f]/.test(value) ? value : undefined;
+    }
+    async function calendar(transport: LmChallengeTransportV1, signal: AbortSignal): Promise<{ monthly: boolean; days: ReadonlyMap<string, number>; summaries: ReadonlyMap<string, string> }> {
         const m = record(await transport.readJson(base + 'manifest.json', signal));
         const monthly = m['cadence'] === 'monthly';
         if (signal.aborted || m['schemaVersion'] !== 1 || (m['cadence'] !== undefined && !monthly) || !Array.isArray(m['days']) || m['days'].length > (monthly ? 31 : 365)) throw new Error('Invalid or cancelled calendar');
-        const out = new Map<string, number>();
+        const out = new Map<string, number>(), summaries = new Map<string, string>();
         for (const raw of m['days'] as unknown[]) {
             const item = record(raw), date = string(item['date'], 5);
             checkDate(date);
             if (monthly && !date.startsWith('01-')) throw new Error('Invalid monthly category');
             if (out.has(date)) throw new Error('Duplicate challenge category');
             out.set(date, revision(item['revision']));
+            const summary = summaryOf(item['summary']);
+            if (summary !== undefined) summaries.set(date, summary);
         }
-        return { monthly, days: out };
+        return { monthly, days: out, summaries };
     }
     async function readCalendar(transport: LmChallengeTransportV1, signal: AbortSignal): Promise<ReadonlyMap<string, number>> {
         return (await calendar(transport, signal)).days;
@@ -108,7 +119,8 @@ const LMChallengeSDK = (function () {
             if (t['slot'] !== i + 1 || t['trophies'] !== i + 1) throw new Error('Invalid trial slot or reward');
             return Object.freeze({ slot: i + 1, title: string(t['title'], 100), instructions: string(t['instructions'], 2000), trophies: i + 1 });
         }));
-        return Object.freeze({ date, ...(c.monthly ? { monthly: true } : {}), revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), capabilities, trials });
+        const summary = c.summaries.get(date);
+        return Object.freeze({ date, ...(c.monthly ? { monthly: true } : {}), revision: rev, apiVersion: api, title: string(d['title'], 100), introduction: string(d['introduction'], 4000), ...(summary !== undefined ? { summary } : {}), capabilities, trials });
     }
     function register(expansion: LmChallengeExpansionV1): void {
         const id = key(expansion.date, expansion.revision);

@@ -263,3 +263,9 @@ state when the day declares none), and only a checkpoint of a newer revision tha
 refused (`faulted` for the session, the record kept); `sdk/spec/authoring.md` "Publication".
 `live-trophies.js` J checks every published day on a fake clock: it loads and negotiates only on its
 UTC date, and a date without a day reads the manifest once and loads nothing else.
+
+A manifest entry may carry `summary`, the category's player-facing introduction (#234): plain text
+of at most 600 characters, shown below the title in the Daily Challenges window and on the banner page,
+the technical `introduction` of `description.json` staying in Details. It is presentation only: no day
+or evaluator reads it, it changes no revision, and a missing or invalid one is left out without
+refusing the day (`trophy-sdk.js` K4e, `live-trophies.js` S5b, P13c, P19b).

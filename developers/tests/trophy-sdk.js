@@ -1271,6 +1271,29 @@ async function candidateTests() {
     if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01')
         cycle.push('utc midnight');
     check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13 at r2, 1 at r2, 7, 8, 10, 11 and 14 at r4, 12, 15, 17, 24, 25, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
+    const SS = S;
+    const sumBad = [];
+    for (const e of manifest.days) {
+        for (const actual of ['01-', '06-', '12-'].map(m => m + e.date.slice(3)).filter(x => x !== '06-31')) {
+            const d = await SS.readDay(fileT, actual, sig);
+            const desc = json('LMexpress/challenges/days/' + e.date + '/r' + e.revision + '/description.json');
+            if (!d || d.summary !== e.summary || !e.summary || d.title !== desc.title || d.introduction !== desc.introduction || d.trials.length !== 5)
+                sumBad.push(actual);
+        }
+    }
+    const leap = await SS.readDay(fileT, '02-29', sig);
+    if (!leap || leap.summary !== manifest.days.find(x => x.date === '01-29')?.summary)
+        sumBad.push('02-29');
+    const withEntry = (entry) => ({ readJson: async (p) => /manifest\.json$/.test(p) ? { schemaVersion: 1, cadence: 'monthly', days: [Object.assign({ date: '01-13', revision: 2 }, entry)] } : json(p), loadScript: fileT.loadScript });
+    for (const [name, entry] of [['missing', {}], ['number', { summary: 7 }], ['empty', { summary: '  ' }], ['long', { summary: 'x'.repeat(601) }], ['control', { summary: 'a\u0007b' }]]) {
+        const d = await SS.readDay(withEntry(entry), '03-13', sig);
+        if (!d || d.revision !== 2 || 'summary' in d || d.trials.length !== 5)
+            sumBad.push('fallback ' + name);
+    }
+    const kept = await SS.readDay(withEntry({ summary: 'Plain <b>text</b>' }), '03-13', sig);
+    if (!kept || kept.summary !== 'Plain <b>text</b>')
+        sumBad.push('kept as given (escaped by the views)');
+    check('K4e #234 every category\'s summary comes with its day in any month (31 categories, February 29 -> 01-29) next to the unchanged title, introduction and trials; a missing, empty, too long or invalid summary is left out and the day still reads', sumBad.length === 0, sumBad);
     /* through the SDK runtime with an adapter that offers everything they need: frames they accept */
     for (let i = 0; i < 3; i++) {
         const day = days[i], ids = JAN[i];
