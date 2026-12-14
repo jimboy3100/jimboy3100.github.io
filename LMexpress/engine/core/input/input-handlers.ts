@@ -89,6 +89,55 @@
         var top = m + Math.max(0, (ah - s * h) / 2);
         return { scale: s, region: region, top: Math.round(top), height: h, left: Math.round(o.vw / 2) };
     }
+    /* #233 DLM-R03 phones: on a short landscape screen (740x360) the touch controls (LMmobile's Split /
+     * Feed column, the button row, the multibox button) were drawn over the menu's skins and World
+     * Spectate; they take no taps there, but they covered them. The menu is fitted beside them instead:
+     * planned again for a box cut at a control's edge (left, right or bottom), the plan with the largest
+     * scale whose drawn box meets no control, placed as near the middle as that box allows. A HUD box
+     * (soft: the Team list, the leaderboard, the minimap) is not covered more than before; a HUD box alone
+     * never moves the menu. No change when no control lies on the menu, or when
+     * the only way out would draw it below 3/4 of its fitted scale (the menu stays; the controls take no
+     * taps over it). The controls never move or hide for the menu. Runs with the fit (a resize, a
+     * rotation, a tab), never per frame: at most 33^3 small plans. */
+    /** @param {LmMenuFitInput} o @param {LmMenuFitPlan} p the plan for the whole window @param {LmMenuFitRect[]} rects the controls' and HUD's drawn boxes @returns {LmMenuFitPlan | null} the plan (its left: the menu's new centre), null: keep p */
+    function _lmMenuFitAvoid(o: LmMenuFitInput, p: LmMenuFitPlan, rects: LmMenuFitRect[]): LmMenuFitPlan | null {
+        var G = 4, mid = o.vw / 2;
+        var hit = function (q: LmMenuFitPlan, x: number, r: LmMenuFitRect) {
+            var half = o.menuW * q.scale / 2;
+            return r.left < x + half + G && r.right > x - half - G && r.top < q.top + q.scale * q.height + G && r.bottom > q.top - G;
+        };
+        /* the part of a HUD box the menu covers (screen px^2) */
+        var area = function (q: LmMenuFitPlan, x: number, r: LmMenuFitRect) {
+            var half = o.menuW * q.scale / 2;
+            return Math.max(0, Math.min(r.right, x + half) - Math.max(r.left, x - half)) * Math.max(0, Math.min(r.bottom, q.top + q.scale * q.height) - Math.max(r.top, q.top));
+        };
+        var hard = rects.filter(function (r) { return !r.soft; }).slice(0, 24);
+        if (!hard.some(function (r) { return hit(p, p.left, r); })) return null;
+        var soft = rects.filter(function (r) { return !!r.soft; }).slice(0, 8);
+        var was = soft.map(function (r) { return area(p, p.left, r); });
+        var rs = hard.concat(soft);
+        var xs0 = [0], xs1 = [o.vw], ys1 = [o.vh], min = 2 * o.margin + 40;
+        /* one cut per distinct edge (a row's buttons share their top) */
+        var add = function (list: number[], v: number) { v = Math.round(v); if (list.indexOf(v) < 0) list.push(v); };
+        rs.forEach(function (r) { add(xs0, r.right + G); add(xs1, r.left - G); add(ys1, r.top - G); });
+        var best: LmMenuFitPlan | null = null;
+        for (var a = 0; a < xs0.length; a++) for (var c = 0; c < xs1.length; c++) {
+            var x0 = Math.max(0, xs0[a]!), x1 = Math.min(o.vw, xs1[c]!);
+            if (x1 - x0 < min) continue;
+            for (var d = 0; d < ys1.length; d++) {
+                var y1 = Math.min(o.vh, ys1[d]!);
+                if (y1 < min) continue;
+                var q = _lmMenuFitPlan(Object.assign({}, o, { vw: x1 - x0, vh: y1 }));
+                if (best && q.scale < best.scale) continue;
+                var half = o.menuW * q.scale / 2, lo = x0 + o.margin + half, hi = x1 - o.margin - half;
+                if (lo > hi) continue;
+                var x = Math.round(Math.min(hi, Math.max(lo, mid))), qx = q;
+                if (hard.some(function (r) { return hit(qx, x, r); }) || soft.some(function (r, i) { return area(qx, x, r) > was[i]! + 1; })) continue;
+                if (!best || q.scale > best.scale || Math.abs(x - mid) < Math.abs(best.left - mid)) best = { scale: q.scale, region: q.region, top: q.top, height: q.height, left: x };
+            }
+        }
+        return best && best.scale >= 0.75 * p.scale ? best : null;
+    }
     /* The HUD scale slider's top for this screen height: 0.9 up to 800 px, 1 up to 992, 1.1 up to
      * 1080, else 1.5 */
     /** @param {number} [screenH] @returns {number} */
@@ -256,6 +305,13 @@
         /* #219 phones: the default's fitted size times the interface scale (_lmMenuFitPlan) */
         if (mb) { o.desired = _lmHudScaleNow(typeof LM_THEME_DEFAULTS !== 'undefined' ? LM_THEME_DEFAULTS.hudScale : 1.1); o.rel = _lmUiScale(); }
         var p = _lmMenuFitPlan(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput)); /* cast: fixedH set on both branches, designMax / regionContent with hasRegion */
+        /* #233 DLM-R03 phones: beside the touch controls (their drawn boxes, from LMmobile) when they lie on it */
+        var host = mb ? window._lmMobileHost : undefined;
+        if (host && typeof host.menuAvoid === 'function') {
+            var avoid = host.menuAvoid();
+            var pa = avoid.length ? _lmMenuFitAvoid(/** @type {LmMenuFitInput} */ ((o) as LmMenuFitInput), p, avoid) : null;
+            if (pa) p = pa;
+        }
         st.input = o;
         if (region) {
             var mh = p.region + 'px', resized = region.style.maxHeight !== mh;

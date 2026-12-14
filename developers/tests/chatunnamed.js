@@ -1774,7 +1774,8 @@ const msgText = (html) => {
         const rootR = mkEl(rect(640 - 14 - 108, 360 - 4 - 231, 108, 231)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 300, 200, 50));
         const noop = () => { };
         const ctx = {
-            innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 },
+            /* _lmmTouchOnly false: the menu refit beside the controls (#233 DLM-R03) is not under test here */
+            innerWidth: 640, innerHeight: 360, rootR, smallR, drawer, prefs: { btnScale: 1.5 }, _lmmTouchOnly: false,
             document: { getElementById: () => null }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop, layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop })
         };
         ctx['window'] = ctx;
@@ -1793,7 +1794,7 @@ const msgText = (html) => {
         const rootR = mkEl(rect(690, 180, 102, 228)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 360, 200, 50));
         const noop = () => { };
         const ctx = {
-            innerWidth: 915, innerHeight: 412, rootR, smallR, drawer, prefs: { btnScale: 1 },
+            innerWidth: 915, innerHeight: 412, rootR, smallR, drawer, prefs: { btnScale: 1 }, _lmmTouchOnly: false,
             document: { getElementById: (id) => (id === 'minimap-hud' ? mm : null) }, mobileSegments: () => [], tabletAware: noop, uiScaleSync: noop,
             layoutRefresh: noop, fitLeaderboard: noop, mbMod: () => ({ place: noop }), mmNeed: (v) => v
         };

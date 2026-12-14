@@ -191,6 +191,8 @@ interface LmMobileHost extends LmMobileEditorHost {
     root: { left?: LmMobileGroup; right?: LmMobileGroup; small?: LmMobileGroup; drawer?: HTMLElement | null };
     /* the stored preferences changed (a script or check): apply them now */
     reloadPrefs?: () => void;
+    /* #233 DLM-R03: the touch controls' drawn boxes; the main menu fit places the menu beside them */
+    menuAvoid?: () => LmMenuFitRect[];
 }
 
 /* window.lmMenuFit (engine/core/input/input-handlers.js): fits the main menu now and returns the plan;

@@ -222,6 +222,9 @@ interface LmMenuFitInput {
 }
 /* the fitted scale, the list's height (-1: no list), the menu's top / centre and height */
 interface LmMenuFitPlan { scale: number; region: number; top: number; height: number; left: number; }
+/* #233 DLM-R03: a phone touch control's drawn box (screen px) the menu is fitted beside (LMmobile menuAvoid);
+ * soft: a HUD box, never covered more than the whole-window fit covers it, never a reason to move the menu */
+interface LmMenuFitRect { left: number; top: number; right: number; bottom: number; soft?: boolean; }
 /* what ogarhusettings keeps between fits: the observers, the pending frame, the last window size,
  * the watched list and the perfect-scrollbar state, the last input and plan */
 interface LmMenuFitState {

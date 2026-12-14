@@ -8499,6 +8499,38 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         JSON.stringify(cls) === JSON.stringify([['lm-ui-scaled', false], ['lm-ui-scaled', true], ['lm-ui-scaled', false]]) && refits === 3 && fits === 3;
     check('#219 one interface scale: _lmUiScale is 1 at the default on every screen; the menu plan scales the default fit in proportion (no dead zone, never past the fit); setHudScale publishes --lm-ui-scale / --lm-win-scale (windows only smaller), toggles lm-ui-scaled and refits the phone HUD',
         relOk && menuOk && pubOk, J({ rel, menu, pub }));
+    /* #233 DLM-R03: the phone menu beside the touch controls (_lmMenuFitAvoid), with the boxes measured at 740x360
+     * (turned from portrait, offline Chrome phone emulation): Split / Feed, the multibox button and the button row lay
+     * on the skins and World Spectate; the Team list (a soft HUD box) must not be covered more than before */
+    vm.runInContext(ih.symbol('_lmMenuFitAvoid'), uw);
+    type FitRect = { left: number; top: number; right: number; bottom: number; soft?: boolean };
+    type FitPlan = { scale: number; region: number; top: number; height: number; left: number };
+    const fitPlan = vm.runInContext('_lmMenuFitPlan', uw) as (o: unknown) => FitPlan;
+    const avoid = vm.runInContext('_lmMenuFitAvoid', uw) as (o: unknown, p: FitPlan, r: FitRect[]) => FitPlan | null;
+    const R = (l: number, t: number, r: number, b: number, soft?: boolean): FitRect => soft ? { left: l, top: t, right: r, bottom: b, soft } : { left: l, top: t, right: r, bottom: b };
+    const land = { vw: 740, vh: 360, margin: 8, minRegion: 160, menuW: 698, desired: 0.9, hasRegion: false, othersH: 588, fixedH: 588, designMax: 0, regionContent: 0, rel: 1 };
+    const row = [R(2, 310, 50, 358), R(56, 318, 96, 358), R(104, 318, 144, 358), R(152, 318, 192, 358), R(200, 318, 240, 358), R(248, 318, 288, 358), R(296, 318, 336, 358)];
+    const right = [R(545, 202, 617, 274), R(545, 284, 617, 356), R(638, 151, 682, 195), R(692, 151, 736, 195), R(489, 296, 537, 344)];
+    const team = R(4, 30, 169, 87, true);
+    const box = (q: FitPlan) => ({ l: q.left - 698 * q.scale / 2, r: q.left + 698 * q.scale / 2, t: q.top, b: q.top + q.scale * q.height });
+    const meets = (q: FitPlan, r: FitRect) => { const b = box(q); return r.left < b.r && r.right > b.l && r.top < b.b && r.bottom > b.t; };
+    const cover = (q: FitPlan, r: FitRect) => { const b = box(q); return Math.max(0, Math.min(r.right, b.r) - Math.max(r.left, b.l)) * Math.max(0, Math.min(r.bottom, b.b) - Math.max(r.top, b.t)); };
+    const pL = fitPlan(land), aL = avoid(land, pL, row.concat(right, [team]));
+    const landOk = !!aL && pL.scale === 0.585 && [...row, ...right].some((r) => meets(pL, r)) && ![...row, ...right].some((r) => meets(aL, r)) &&
+        aL.scale >= 0.75 * pL.scale && aL.scale < pL.scale && cover(aL, team) <= cover(pL, team) + 1;
+    /* portrait 360x740: the menu above the controls, nothing on it: the plan stays */
+    const port = Object.assign({}, land, { vw: 360, vh: 740 });
+    const pP = fitPlan(port), aP = avoid(port, pP, [R(165, 582, 237, 654), R(165, 664, 237, 736), R(258, 531, 302, 575), R(2, 690, 50, 738)]);
+    /* a HUD box alone never moves the menu; no room (a control in the middle): the plan stays (no smaller than 3/4) */
+    const aSoft = avoid(land, pL, [R(300, 100, 400, 200, true)]);
+    const aMid = avoid(land, pL, [R(250, 60, 490, 300)]);
+    /* bounded: 60 boxes are cut to 24 hard and 8 soft */
+    const many: FitRect[] = [];
+    for (let i = 0; i < 60; i++) many.push(R(10 * i, 300 + (i % 5), 10 * i + 8, 358, i % 2 === 0));
+    const t0 = Date.now(), aMany = avoid(land, pL, many), manyMs = Date.now() - t0;
+    check('#233 DLM-R03 the phone menu beside the touch controls: at 740x360 it meets none of them, keeps at least 3/4 of its scale and covers the Team list no more than before; portrait, a HUD box alone and no room leave the plan; 60 boxes are bounded',
+        landOk && aP === null && aSoft === null && aMid === null && (aMany === null || aMany.scale > 0) && manyMs < 2000,
+        J({ pL, aL, aP, aSoft, aMid, manyMs }));
 }
 
 /* #211 item 4 (the per-control check of the static-only Theme controls), a table over every control of the Theme tab:

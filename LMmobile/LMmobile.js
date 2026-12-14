@@ -4522,6 +4522,45 @@
             layoutRefresh();
             fitLeaderboard();
             mbMod().place();
+            /* #233 DLM-R03: the open menu is fitted beside the controls (input-handlers.js _lmMenuFitAvoid):
+             * fitted again once when they moved (a rotation, the minimap, a button turned on) */
+            if (_lmmTouchOnly && document.body.classList.contains('lm-menu')) {
+                var sig = menuAvoid().map(function (q) { return q.left + ',' + q.top + ',' + q.right + ',' + q.bottom; }).join(';');
+                if (sig !== menuAvoidSig) {
+                    menuAvoidSig = sig;
+                    var mf = window.lmMenuFit;
+                    if (mf && typeof mf.queue === 'function')
+                        mf.queue();
+                }
+            }
+        }
+        var menuAvoidSig = '';
+        /* the drawn boxes of the touch controls (each button: the menu fits between them), phones only */
+        function menuAvoid() {
+            if (!_lmmTouchOnly)
+                return [];
+            var els = [];
+            var put = function (el) { if (el && els.indexOf(el) < 0)
+                els.push(el); };
+            [rootL, rootR, smallR].forEach(function (g) { var bs = g.querySelectorAll('.lm-b'); for (var i = 0; i < bs.length; i++)
+                put(bs[i]); });
+            var c = window._lmMobileHost ? window._lmMobileHost.controls() : {};
+            for (var k in c)
+                put(c[k]);
+            put(mbMod().button());
+            var out = [];
+            var box = function (el, soft) {
+                if (!el)
+                    return;
+                var q = el.getBoundingClientRect();
+                if (q.width < 1 || q.height < 1 || getComputedStyle(el).visibility === 'hidden')
+                    return;
+                out.push({ left: Math.round(q.left), top: Math.round(q.top), right: Math.round(q.right), bottom: Math.round(q.bottom), soft: soft });
+            };
+            els.forEach(function (el) { box(el, false); });
+            /* the HUD beside them (the Team list over the menu's side buttons when it moved left) */
+            ['top5-hud', 'leaderboard-hud', 'minimap-hud'].forEach(function (id) { box(document.getElementById(id), true); });
+            return out;
         }
         /* The leaderboard (top right) and its mass/sector column end above the touch controls
          * and the minimap below them. Expanding Land sends 20 rows: at the normal size they ran
@@ -4785,6 +4824,7 @@
             setJoyZone: /** @param {LmMobileJoyZone | null} z */ function (z) { joyZone = z || null; },
             setHook: /** @param {(() => void) | null} fn */ function (fn) { layoutHook = typeof fn === 'function' ? fn : null; },
             reposition: function () { repositionButtons(); },
+            menuAvoid: menuAvoid,
             /* #219 setHudScale: the interface scale changed (a pinch step, the Theme slider): the leaderboard
              * fit, the tablet sizes and the controls placed around the minimap follow, once in the next frame;
              * so does a window the player placed (Replay Studio, UI219-R02): its own placement keeps it on
