@@ -4041,32 +4041,52 @@
             else drawerInsert(el);
         }
         var edLoading = false, edQueue: (() => void)[] = [], edFail: (() => void)[] = [];
-        /** @param {() => void} [cb] @param {() => void} [onFail] a failed download (the next call loads again) */
+        /** @param {() => void} [cb] @param {() => void} [onFail] a failed download (the next call loads again)
+         * #253 A3-04: one load at a time through the shared feature loader (window._lmLoader.load: one script,
+         * its 20 s deadline, a failed one loaded again by the next call); a script that ran without its export
+         * (LMMobileEditor.ready) is a failure, not a success; at most 8 requests wait (the oldest goes: a tap
+         * repeated while it loads is one request). Without the shared loader (an older direct entry) the
+         * script is added here, bounded by the same 20 s: its waiting callers fail then, and no second script
+         * is added while it is still on its way. */
         function loadEditor(cb?: () => void, onFail?: () => void) {
             if (window.LMMobileEditor && window.LMMobileEditor.ready) { if (cb) cb(); return; }
-            if (cb) edQueue.push(cb);
-            if (onFail) edFail.push(onFail);
+            if (cb) { edQueue.push(cb); if (edQueue.length > 8) edQueue.shift(); }
+            if (onFail) { edFail.push(onFail); if (edFail.length > 8) edFail.shift(); }
             if (edLoading) return;
             edLoading = true;
-            var s = mk('script');
-            s.src = /\/LMmobile\.js(\?|$)/.test(_lmmSrc) ? _lmmSrc.replace(/\/LMmobile\.js/, '/LMmobile-editor.js')
+            var url = /\/LMmobile\.js(\?|$)/.test(_lmmSrc) ? _lmmSrc.replace(/\/LMmobile\.js/, '/LMmobile-editor.js')
                 : 'https://www.legendmod.ml/LMmobile/LMmobile-editor.js?v=' + (window.OgVer || '');
-            s.charset = 'utf-8';
-            s.onload = function () {
-                edLoading = false;
-                var q = edQueue; edQueue = []; edFail = [];
+            /* the waiting callers settle: the success ones only when the editor is there */
+            var settle = function (loaded: boolean) {
+                var ok = loaded && !!(window.LMMobileEditor && window.LMMobileEditor.ready);
+                var q = ok ? edQueue : edFail; edQueue = []; edFail = [];
                 q.forEach(function (f) { try { f(); } catch (e) { } });
             };
+            var L = window._lmLoader;
+            if (L && L.load) {
+                L.load('mobileEditor', url).then(function () { edLoading = false; settle(true); }, function () { edLoading = false; settle(false); });
+                return;
+            }
+            var s = mk('script');
+            s.src = url;
+            s.charset = 'utf-8';
+            /* its callers fail at the deadline; the script stays on its way (the ones asking after that wait for it) */
+            var deadline = setTimeout(function () { settle(false); }, 20000);
+            s.onload = function () {
+                clearTimeout(deadline);
+                edLoading = false;
+                settle(true);
+            };
             s.onerror = function () {
-                edLoading = false; edQueue = [];
-                var fq = edFail; edFail = [];
+                clearTimeout(deadline);
+                edLoading = false;
                 if (s.parentNode) s.parentNode.removeChild(s);
-                fq.forEach(function (f) { try { f(); } catch (e) { } });
+                settle(false);
             };
             document.head.appendChild(s);
         }
         function openEditor() {
-            loadEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open) window.LMMobileEditor.open(); });
+            loadEditor(function () { if (window.LMMobileEditor && window.LMMobileEditor.open) window.LMMobileEditor.open(); }, function () { shareToast('warning', 'misc.mobile.editorLoadFailed'); });
         }
         window._lmMobileHost = {
             prefs: prefs,

@@ -6428,7 +6428,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
-        editor: /var edOpenBtn = mmNeed\(sp\.querySelector\('#lm-ed-open'\)\);\s*edOpenBtn\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}, edOpenBtn\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}\);/.test(boot) &&
+        editor: /var edOpenBtn = mmNeed\(sp\.querySelector\('#lm-ed-open'\)\);\s*edOpenBtn\.addEventListener\('click', function \(\) \{\s*settingsEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}, edOpenBtn\);/.test(boot) && /function openEditor\(\) \{\s*loadEditor\(function \(\) \{ if \(window\.LMMobileEditor && window\.LMMobileEditor\.open\) window\.LMMobileEditor\.open\(\); \}(?:, function \(\) \{ shareToast\('warning', 'misc\.mobile\.editorLoadFailed'\); \})?\);/.test(boot) &&
             /ed\.openPreset\('left'\)/.test(boot)
     };
     check('#198 Mobile / Touch keeps save, the Settings reset, export / import with live reload and the touch controls editor',
@@ -6933,7 +6933,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const fire = (el: unknown) => { roList.filter((o) => o.on && o.el === el).forEach((o) => o.cb()); };
     const ectx: Record<string, unknown> = {
         ResizeObserver: FakeRO, edOff: function () { },
-        window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [], edAsk: 0, menuOpen: true,
+        window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [], edAsk: 0, menuOpen: true, setTimeout: () => 0, clearTimeout: () => { },
         mk: () => { const s: Record<string, unknown> = { parentNode: null }; return s; },
         document: { head: { appendChild: (s: Record<string, unknown>) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; scripts.push(s); } } },
         shareToast: (kind: string, key: string) => { edToasts.push(kind + ':' + key); }
@@ -7032,6 +7032,55 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         Object.values(r18).every(Boolean), J(r18));
     check('#198 review UI198-R13/R14/R15: the share fallback needs the share row and the newest request, a failed copy is told; a share import stores both parts or nothing (restored, told, code kept); a Settings editor request opens once, not after the menu closed, a failed load is told and retried; #212 share code layouts are checked per entry by the settings import rule and keep the named layouts of the device (an empty or missing set erased them); F03: more named layouts together than the editor keeps refuse the code with its message, nothing written',
         Object.values(r13).every(Boolean) && Object.values(r14).every(Boolean) && Object.values(r15).every(Boolean), J({ r13, r14, r15 }));
+    /* #253 A3-04: the real loadEditor is bounded: 200 requests while it loads are one script and at most 8 waiting
+     * callers; a script that ran without the editor's export fails them (it called the success ones); no answer in 20 s
+     * fails them with no second script while the first is on its way; with the shared feature loader it is one
+     * _lmLoader.load('mobileEditor') (the old code added its own script) */
+    const a304 = (() => {
+        const sc: Array<Record<string, unknown>> = [], timers: Array<{ f: () => void; ms: number; on: boolean }> = [];
+        const okRuns: number[] = [], failRuns: number[] = [], loads: string[] = [];
+        const win: Record<string, unknown> = { OgVer: '1' };
+        const c: Record<string, unknown> = {
+            window: win, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [],
+            mk: () => ({ parentNode: null }),
+            document: { head: { appendChild: (s: Record<string, unknown>) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; sc.push(s); } } },
+            setTimeout: (f: () => void, ms: number) => { timers.push({ f, ms, on: true }); return timers.length; },
+            clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.on = false; }
+        };
+        vm.createContext(c);
+        vm.runInContext(mob.symbol('/boot/loadEditor'), c);
+        const load = (i: number): void => { (c['loadEditor'] as (ok: () => void, fail: () => void) => void)(() => { okRuns.push(i); }, () => { failRuns.push(i); }); };
+        for (let i = 0; i < 200; i++) load(i);
+        const bounded = sc.length === 1 && (c['edQueue'] as unknown[]).length <= 8 && (c['edFail'] as unknown[]).length <= 8;
+        (sc[0]!['onload'] as () => void)();
+        const noExport = okRuns.length === 0 && failRuns.length >= 1 && failRuns.length <= 8 && failRuns[failRuns.length - 1] === 199;
+        failRuns.length = 0;
+        load(300);
+        const dl = timers.filter((t) => t.on && t.ms === 20000);
+        if (dl.length === 1) dl[0]!.f();
+        const timedOut = sc.length === 2 && J(failRuns) === J([300]);
+        load(301);
+        const noSecond = sc.length === 2;
+        win['LMMobileEditor'] = { ready: true };
+        if (sc[1]) (sc[1]['onload'] as () => void)();
+        const lateServes = J(okRuns) === J([301]);
+        win['LMMobileEditor'] = undefined;
+        let pend: { ok: () => void; fail: () => void } | null = null;
+        win['_lmLoader'] = { load: (id: string) => { loads.push(id); return { then(ok: () => void, fail: () => void) { pend = { ok, fail }; } }; } };
+        okRuns.length = failRuns.length = 0;
+        load(400); load(401);
+        const viaLoader = J(loads) === J(['mobileEditor']) && sc.length === 2 && !!pend;
+        win['LMMobileEditor'] = { ready: true };
+        if (pend) (pend as { ok: () => void }).ok();
+        const loaderOk = J(okRuns) === J([400, 401]) && !failRuns.length;
+        win['LMMobileEditor'] = undefined;
+        load(402);
+        if (pend) (pend as { fail: () => void }).fail();
+        const loaderFail = J(failRuns) === J([402]) && J(loads) === J(['mobileEditor', 'mobileEditor']);
+        return { bounded, noExport, timedOut, noSecond, lateServes, viaLoader, loaderOk, loaderFail };
+    })();
+    check('#253 A3-04: the touch controls editor loads once through the shared loader, with at most 8 waiting requests, a 20 s deadline and its export checked',
+        Object.values(a304).every(Boolean), J(a304));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
     const spCss = boot.slice(boot.indexOf("'#lm-sp{display:flex"), boot.indexOf("'.lm-jo{"));
