@@ -1,0 +1,142 @@
+diff --git a/LMexpress/engine/core/render/render-pixi-cells.ts b/LMexpress/engine/core/render/render-pixi-cells.ts
+index 41c04d39b..674f50900 100644
+--- a/LMexpress/engine/core/render/render-pixi-cells.ts
++++ b/LMexpress/engine/core/render/render-pixi-cells.ts
+@@ -530,8 +530,12 @@
+             }
+             var hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, x0, y0, x1, y1);
+             var sh = O.sh && !c.isEjected && !c.isFood, sx = 0, sy = 0, sr = 0, se = 0, si = 0;
+-            /* a virus: its shadow and glow as Canvas2D draws them, along its outline (C1, V1-3 V1-4) */
+-            var vpic = sh && vir && !O.jelly ? this._lmPixiVirusShadowPic(c, P, O) : null;
++            /* #252: in an actual spherical frame the filled bodies cast a compact ground
++             * footprint. Keep hollow contours and fallback frames on their classic shadow path.
++             * The virus glow remains a separate existing draw, not part of the footprint. */
++            var ground = !!this._lm3dOnF && this._lm3dOnF === this._glSkinFrame && (vir || !O.ring);
++            /* a classic virus: its shadow and glow as Canvas2D draws them, along its outline */
++            var vpic = sh && vir && !O.jelly && !ground ? this._lmPixiVirusShadowPic(c, P, O) : null;
+             if (vpic) {
+                 var vb = O.vb!;
+                 if (!hit) hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, vb[0], vb[1], vb[2], vb[3]) ||
+@@ -554,6 +558,16 @@
+                 }
+                 sx = x + O.shOx / O.px;
+                 sy = y + O.shOy / O.px;
++                if (ground) {
++                    /* Overhead baseline: project away from the shared upper-left light
++                     * (-0.3815,-0.5220,-0.7629). Use the existing theme offsets, blur
++                     * and alpha; shrink the silhouette to a soft contact footprint.
++                     * Bounds below include its actual displaced extent for ordered runs.
++                     * The angled ground projection must transform this offset too. */
++                    sx += r * 0.209825;
++                    sy += r * 0.2871;
++                    sr *= 0.87;
++                }
+                 se = sr + 1.5 * O.shBlur / O.px + 2 / O.px;
+                 if (!hit) hit = this._lmPxBoxHit(O.tb, O.tn, O.tu, sx - se, sy - se, sx + se, sy + se) ||
+                     this._lmPxBoxHit(O.bb, O.bn, O.bu, sx - se, sy - se, sx + se, sy + se);
+@@ -581,7 +595,12 @@
+             if (sh) {
+                 var ms = defaultmapsettings, ds = defaultSettings, a = O.shC![3];
+                 /* the alpha the fill has in Cell.draw */
+-                if (vir) { if (ms.transparentViruses && ds.virusAlpha < 0.99) a *= +ds.virusAlpha || 0; }
++                if (vir) {
++                    if (ms.transparentViruses && ds.virusAlpha < 0.99) a *= +ds.virusAlpha || 0;
++                    /* The 3D footprint replaces the classic virus picture, whose fill
++                     * also respects the global cell transparency. */
++                    if (ground && ms.transparentCells && ds.cellsAlpha < 0.99) a *= +ds.cellsAlpha || 0;
++                }
+                 else if (ms.transparentCells && ds.cellsAlpha < 0.99) a *= ds.cellsAlpha;
+                 if (!(a > 0)) return;
+                 if ((O.shN + 1) * 13 > O.shD.length) {
+diff --git a/LMexpress/engine/core/render/render-pixi-glsl.ts b/LMexpress/engine/core/render/render-pixi-glsl.ts
+index cec74cded..554aec6c3 100644
+--- a/LMexpress/engine/core/render/render-pixi-glsl.ts
++++ b/LMexpress/engine/core/render/render-pixi-glsl.ts
+@@ -563,10 +563,10 @@
+          * The material: lit in linear light (the colour squared, the square root back), one fixed
+          * directional light from the upper left in front (L), a wrapped Lambert diffuse (a soft
+          * terminator, no hard shadow line), a hemispheric ambient darker towards the ground contact,
+-         * a small Blinn-Phong highlight (exponent 48, 0.18 of the light) and a faint Fresnel rim
+-         * (0.05). Measured on the facing centre the body keeps 98% of its colour, so theme colours
+-         * stay what they are; the side away from the light keeps 55% of it. The light does not
+-         * turn with the material (it is applied to the view normal). */
++         * a restrained material-aware Blinn-Phong highlight and a faint Fresnel rim (0.05).
++         * #252: keep the light direction and horizon response shared with jelly's CPU bands;
++         * the curved ambient term adds depth between the facing centre and the silhouette.
++         * The light does not turn with the material (it is applied to the view normal). */
+         _lmGlsl3d() {
+             return `
+                 vec3 lm3dNormal(vec2 u) {
+@@ -590,10 +590,12 @@
+                     float nl = dot(n, L);
+                     float diffuse = clamp((nl + 0.3) / 1.3, 0.0, 1.0);
+                     float facing = clamp(-n.z, 0.0, 1.0);
+-                    float ambient = 0.30 + 0.16 * facing;
+-                    float spec = pow(max(dot(n, H), 0.0), 48.0) * 0.18 * clamp(nl * 4.0, 0.0, 1.0);
++                    float ambient = 0.30 + 0.16 * facing * facing;
++                    float spec = pow(max(dot(n, H), 0.0), 32.0) * 0.12 * clamp(nl * 4.0, 0.0, 1.0);
+                     float rim = (1.0 - facing) * (1.0 - facing) * (1.0 - facing) * 0.05;
+-                    return sqrt(clamp(lin * (ambient + 0.62 * diffuse) + vec3(spec + rim), 0.0, 1.0));
++                    /* Keep dark art dark: the specular response is partly material-coloured,
++                     * not a white patch painted over the skin. Alpha is owned by the caller. */
++                    return sqrt(clamp(lin * (ambient + 0.62 * diffuse) + spec * (0.25 + 0.75 * lin) + vec3(rim), 0.0, 1.0));
+                 }
+ `;
+         },
+diff --git a/developers/tests/glbatch.ts b/developers/tests/glbatch.ts
+index fed950db3..98a5e7a33 100644
+--- a/developers/tests/glbatch.ts
++++ b/developers/tests/glbatch.ts
+@@ -6807,6 +6807,51 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
+         /if \(v_orient\.w > 1\.5\) \{\s*premultiplied = lm3dShade\(premultiplied \/ max\(outAlpha, 0\.00001\), lm3dN\) \* outAlpha;\s*strokeRgb = mix\(strokeRgb, lm3dShade\(strokeRgb, lm3dN\), 0\.35\);/.test(C3.fs) &&
+         /v_shape = a_orient\.w;/.test(J3.fillVs) && /lm3dNormal\(\(v_uv \* 2\.0 - 1\.0\) \* max\(v_shape - 1\.0, 0\.0\)\)/.test(J3.fillFs) &&
+         /vec3 lm3dRgb = v_rpx > 2\.5 \? lm3dShade\(v_color\.rgb, lm3dNormal\(v_unitPosition\)\) : v_color\.rgb;/.test(F3.fs));
++    /* #252: execute the real ordered shadow writer without a GPU. The same packed
++     * stream and overlap bounds are used in both modes; only filled 3D footprints change. */
++    {
++        const shadowAdd = (dr as unknown as { _lmPixiOrdAdd(c: object): void })._lmPixiOrdAdd;
++        const oldDs = sb['defaultSettings'];
++        const oldCells = ms['transparentCells'], oldViruses = ms['transparentViruses'];
++        sb['defaultSettings'] = { virusStrokeSize: 8, cellsAlpha: 0.6, virusAlpha: 0.5 };
++        ms['transparentCells'] = ms['transparentViruses'] = true;
++        const shadow = (on: number, vir = false, ring = false, visible = true, food = false) => {
++            const d = new Float32Array(10); d.set([100, 200, 80]); d[7] = vir ? -2 : -1;
++            const o = { jelly: false, ring, sh: visible, shOx: 4, shOy: -2, px: 2, shBlur: 12,
++                shC: [0.2, 0.3, 0.4, 0.5], shD: new Float32Array(13), shN: 0, to: 0,
++                tb: new Float64Array(4), bb: new Float64Array(4), tn: 0, bn: 0, tu: [], bu: [] };
++            const hits: number[][] = [];
++            let pictures = 0;
++            const receiver = { _lmPixi: { cellData: d }, _lmPxO: o, _lmCellU: { virusExtraRadius: 10, contour: [0, 0] },
++                _lm3dOnF: on, _glSkinFrame: 3,
++                _lmPxBoxHit: (_b: object, _n: number, _u: object, ...rect: number[]) => { hits.push(rect); return false; },
++                _lmPxBoxPut: (b: object) => b, _lmPixiVirusGlowShift: () => { },
++                _lmPixiVirusShadowPic: () => { pictures++; return null; },
++                _lmPixiOrdFlush: () => { throw new Error('unexpected flush'); } };
++            shadowAdd.call(receiver, { _lmGpuI: 0, isVirus: vir, isFood: food });
++            return { o, hits, pictures };
++        };
++        try {
++            const classic = shadow(0), lit = shadow(3), stale = shadow(2), ring = shadow(3, false, true);
++            const virus0 = shadow(0, true), virus3 = shadow(3, true), hidden = shadow(3, false, false, false);
++            const food = shadow(3, false, false, true, true);
++            const near = (x: number, y: number) => Math.abs(x - y) < 0.0001;
++            const d = lit.o.shD, bounds = lit.hits[1]!;
++            const extent = 80 * 0.87 + 1.5 * 12 / 2 + 2 / 2;
++            check('#252 ordered 3D contact shadow: shared light, current frame only, same theme alpha/blur, displaced overlap bounds, no extra instance',
++                classic.o.shN === 1 && lit.o.shN === 1 && near(d[0]!, 102 + 80 * 0.209825) && near(d[1]!, 199 + 80 * 0.2871) &&
++                near(d[2]!, 80 * 0.87) && near(d[6]!, 0.3) && d[7] === -13 &&
++                near(bounds[0]!, 102 + 80 * 0.209825 - extent) && near(bounds[3]!, 199 + 80 * 0.2871 + extent) &&
++                classic.o.shD.join() === stale.o.shD.join() && near(classic.o.shD[0]!, 102) && near(classic.o.shD[2]!, 80) &&
++                near(ring.o.shD[2]!, 90) && near(ring.o.shD[8]!, 70) && hidden.o.shN === 0 && food.o.shN === 0 &&
++                virus0.pictures === 1 && virus3.pictures === 0 && virus3.o.shN === 1 && near(virus3.o.shD[6]!, 0.15),
++                JSON.stringify({ classic: Array.from(classic.o.shD), lit: Array.from(d), bounds, virus: Array.from(virus3.o.shD) }));
++        } finally {
++            sb['defaultSettings'] = oldDs;
++            if (oldCells === undefined) delete ms['transparentCells']; else ms['transparentCells'] = oldCells;
++            if (oldViruses === undefined) delete ms['transparentViruses']; else ms['transparentViruses'] = oldViruses;
++        }
++    }
+     /* the roll */
+     const frame = (dtMs?: number): void => { dr._jellyFrameId++; LM._lmMoveT += dtMs === undefined ? 1000 / 60 : dtMs; };
+     const mk = (id: number, size: number): L3Cell => ({ id: id, x: 0, y: 0, size: size });
+✅ Process completed with exit code 0 (runtime: 4.00s)
