@@ -351,6 +351,15 @@ var defaultmapsettings = {
     obsStatsBg: 'green',
     obsStatsFontSize: 32,
     obsStatsOther: false,
+    /* Music FX (#243, LMexpress/modules/musicfx.js, Settings > Chat & Audio): off by default. None of these starts
+     * the radio (only the switch's click and the panel's Play do), so an import, profile or sync never plays it */
+    musicFx: false,
+    musicFxStyle: 'spectrum',
+    musicFxColor: 'pink',
+    musicFxIntensity: 0.7,
+    musicFxVolume: 0.5,
+    musicFxMuted: false,
+    musicFxShowOthers: true,
     //
     FacebookIDs: ''
 };
@@ -408,7 +417,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
     renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
-    reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'render-frame-layers', 'render-pixi-deathfx', 'smalltools', 'standby-server', 'utils/dyinglight'] },
+    reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'musicfx', 'render-frame-layers', 'render-pixi-deathfx', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     autoHideMass: { owner: 'mass', consumers: ['app-menu-build', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     autoHideFood: { owner: 'food', consumers: ['app-menu', 'app-play-controls', 'app-play-entry', 'render-2d-borders-food'] },
@@ -611,7 +620,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     x16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     non16Sound: { owner: 'sounds', consumers: ['app-menu', 'app-audio', 'mb-camera-hud'] },
     ovhTeam: { owner: 'ovh (modules/ovh)', consumers: ['ovh'] },
-    volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['notifications', 'utils/dyinglight', 'video-skins'] },
+    volMaster: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['musicfx', 'notifications', 'utils/dyinglight', 'video-skins'] },
     volChat: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
     volCommands: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-menu-build', 'app-audio', 'notifications'] },
     volGameplay: { owner: 'sounds', range: [0, 1, 0.01], consumers: ['app-audio', 'notifications', 'utils/dyinglight'] },
@@ -646,6 +655,13 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     obsStatsBg: { owner: 'OBS statistics output (modules/obs-stats)', choices: ['green', 'magenta', 'black', 'theme'], consumers: ['obs-stats'] },
     obsStatsFontSize: { owner: 'OBS statistics output (modules/obs-stats)', range: [12, 96, 1], consumers: ['obs-stats'] },
     obsStatsOther: { owner: 'OBS statistics output (modules/obs-stats)', consumers: ['obs-stats'] },
+    musicFx: { owner: 'Music FX (modules/musicfx)', consumers: ['musicfx'] },
+    musicFxStyle: { owner: 'Music FX (modules/musicfx)', choices: ['spectrum', 'pulse', 'particles'], consumers: ['app-menu-build', 'musicfx'] },
+    musicFxColor: { owner: 'Music FX (modules/musicfx)', choices: ['pink', 'cyan', 'gold', 'green', 'orange', 'purple', 'white', 'team'], consumers: ['app-menu-build', 'musicfx'] },
+    musicFxIntensity: { owner: 'Music FX (modules/musicfx)', range: [0.2, 1, 0.05], consumers: ['musicfx'] },
+    musicFxVolume: { owner: 'Music FX (modules/musicfx)', range: [0, 1, 0.05], consumers: ['musicfx'] },
+    musicFxMuted: { owner: 'Music FX (modules/musicfx)', consumers: ['musicfx'] },
+    musicFxShowOthers: { owner: 'Music FX (modules/musicfx)', consumers: ['musicfx'] },
     FacebookIDs: { owner: 'social (Facebook friends)', consumers: ['app-core', 'app-targeting', 'ws-actions', 'smalltools'] }
 });
 /* the number of decimals of a step or bound (0.05 -> 2), to drop float noise after snapping */

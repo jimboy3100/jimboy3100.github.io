@@ -260,6 +260,13 @@ interface LmSettingsValues {
     obsStatsBg: 'green' | 'magenta' | 'black' | 'theme'; /* owner OBS statistics output (modules/obs-stats) */
     obsStatsFontSize: number; /* owner OBS statistics output (modules/obs-stats), range [12,96,1] */
     obsStatsOther: boolean; /* owner OBS statistics output (modules/obs-stats) */
+    musicFx: boolean; /* owner Music FX (modules/musicfx) */
+    musicFxStyle: 'spectrum' | 'pulse' | 'particles'; /* owner Music FX (modules/musicfx) */
+    musicFxColor: 'pink' | 'cyan' | 'gold' | 'green' | 'orange' | 'purple' | 'white' | 'team'; /* owner Music FX (modules/musicfx) */
+    musicFxIntensity: number; /* owner Music FX (modules/musicfx), range [0.2,1,0.05] */
+    musicFxVolume: number; /* owner Music FX (modules/musicfx), range [0,1,0.05] */
+    musicFxMuted: boolean; /* owner Music FX (modules/musicfx) */
+    musicFxShowOthers: boolean; /* owner Music FX (modules/musicfx) */
     FacebookIDs: string; /* owner social (Facebook friends) */
 }
 

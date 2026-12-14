@@ -202,7 +202,9 @@ interface LmApplication {
     _lmPackSpecs: Record<string, Record<string, LmAudioPackSpec>>;
     _lmPlayPackOverrideForElement(audio: HTMLAudioElement, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmBindSwapAudio?(): void;
-    _lmAudioGraphMap?: WeakMap<HTMLAudioElement, { ctx: AudioContext; src: MediaElementAudioSourceNode; gain: GainNode; stereo: StereoPannerNode | null; hrtf: PannerNode | null; mode: string }> | null;
+    _lmAudioGraphMap?: WeakMap<HTMLAudioElement, LmAudioGraphEntry> | null;
+    /* app-audio.js: the one source node of an element, registered in _lmAudioGraphMap (#243) */
+    _lmMediaSource?(audio: HTMLAudioElement): LmAudioGraphEntry | null;
     _lmAudioSrcTokens?: WeakMap<HTMLAudioElement, number> | null;
     _lmEnsureAudioCtx?(allowCreate?: boolean): AudioContext | null;
     _lmComputeStereoPan?(worldX?: number): number;
@@ -1559,3 +1561,6 @@ type LmSpecialIconName =
     'iconSpecialSkinEffectsVip' | 'iconSpecialSkinEffectsYoutube';
 type LmSpecialIconGlobals = { [K in LmSpecialIconName]?: LmSkinImage };
 interface Window extends LmSpecialIconGlobals {}
+/* one media element's Web Audio graph in _lmAudioGraphMap (app-audio.js): its single source node and the
+ * nodes its owner routes it through (the panner of the cue packs, the analyser and gain of Music FX) */
+type LmAudioGraphEntry = { ctx: AudioContext; src: MediaElementAudioSourceNode; gain: GainNode | null; stereo: StereoPannerNode | null; hrtf: PannerNode | null; mode: string };

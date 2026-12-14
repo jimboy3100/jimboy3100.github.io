@@ -802,6 +802,10 @@
       "output": "LMexpress/modules/obs-stats.js"
     },
     {
+      "source": "LMexpress/modules/musicfx.ts",
+      "output": "LMexpress/modules/musicfx.js"
+    },
+    {
       "source": "LMexpress/modules/replaystudio.ts",
       "output": "LMexpress/modules/replaystudio.js"
     },

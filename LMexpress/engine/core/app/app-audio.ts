@@ -539,6 +539,24 @@
                 (panner as PannerNode & { setPosition: (x: number, y: number, z: number) => void }).setPosition(nx, elev, nz);
             }
         },
+        /* The one MediaElementAudioSourceNode of a media element in the shared context (_lmEnsureAudioCtx,
+         * never created here): made once and registered in _lmAudioGraphMap before any node is connected, so
+         * a later failure never orphans it and createMediaElementSource is never called twice for one element
+         * (the browser throws then). Its entry, or null without a usable context (none yet, closed). The pan
+         * path (_lmApplyElementPan) and Music FX's radio (modules/musicfx.js, #243) take their source here. */
+        _lmMediaSource(audio) {
+            if (!this._lmAudioGraphMap && typeof WeakMap === 'function') this._lmAudioGraphMap = new WeakMap();
+            if (!this._lmAudioGraphMap || !audio) return null;
+            var known = this._lmAudioGraphMap.get(audio);
+            if (known) return known;
+            var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
+            if (!ctx || ctx.state === 'closed' || typeof ctx.createMediaElementSource !== 'function') return null;
+            if (!audio.crossOrigin) audio.crossOrigin = 'anonymous';
+            var srcNode = ctx.createMediaElementSource(audio);
+            var made: LmAudioGraphEntry = { ctx: ctx, src: srcNode, gain: null, stereo: null, hrtf: null, mode: '' };
+            this._lmAudioGraphMap.set(audio, made);
+            return made;
+        },
         _lmApplyElementPan(audio, pan, wantPan, distGain, spatial) {
             if (!this._lmAudioGraphMap && typeof WeakMap === 'function') this._lmAudioGraphMap = new WeakMap();
             if (!this._lmAudioGraphMap) return;
@@ -549,12 +567,9 @@
                 var ctx = this._lmEnsureAudioCtx ? this._lmEnsureAudioCtx(false) : null;
                 if (!existing) {
                     if ((!wantPan && !mono && profile === 'classic') || !(this._lmCanPanElement && this._lmCanPanElement(audio))) return;
-                    if (!ctx || ctx.state !== 'running' || typeof ctx.createMediaElementSource !== 'function') return;
-                    if (!audio.crossOrigin) audio.crossOrigin = 'anonymous';
-                    var srcNode = ctx.createMediaElementSource(audio);
-                    /* Register immediately so downstream node/connection failures never orphan or re-call createMediaElementSource. */
-                    existing = { ctx: ctx, src: srcNode, gain: null as unknown as GainNode, stereo: null, hrtf: null, mode: '' };
-                    this._lmAudioGraphMap.set(audio, existing);
+                    if (!ctx || ctx.state !== 'running') return;
+                    existing = (this._lmMediaSource && this._lmMediaSource(audio)) || undefined;
+                    if (!existing) return;
                 }
                 if (!ctx || ctx.state !== 'running') return;
                 if (!existing.gain) {

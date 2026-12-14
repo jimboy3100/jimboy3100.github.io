@@ -513,6 +513,9 @@
     L.load('ovh', 'https://www.legendmod.ml/LMexpress/modules/ovh.js?v=' + v());
     /* where AgarTool and Agarbot.ovh players are on our map (their connections can be mirrored): used by the two above, nothing on its own */
     L.load('teamFrames', 'https://www.legendmod.ml/LMexpress/modules/team-frames.js?v=' + v());
+    /* Music FX (#243, experimental, off by default): no audio, socket or timer until its switch is clicked;
+     * teammates' effects are drawn only while samples arrive */
+    L.load('musicFx', 'https://www.legendmod.ml/LMexpress/modules/musicfx.js?v=' + v());
     /* Death recap (no listeners or timers while its option is off) */
     L.load('deathRecap', 'https://www.legendmod.ml/LMexpress/modules/deathrecap.js?v=' + v());
     /* Game stats for the Replays window's Dashboard, Heatmaps, Coach and Objectives; every game is recorded.

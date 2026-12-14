@@ -26,6 +26,13 @@ const MAX_ROOM_FIELD_UNITS: usize = 255;
 const MAX_SPFX_BYTES: usize = 64;
 /// Opcode 47 command 16 (#221): a Clan Warfare trophy report, at most one per connection in this time.
 const CLAN_REPORT_MIN_GAP: Duration = Duration::from_millis(400);
+// op 47 cmd 17 (Music FX visual levels, #243): one sample per MUSIC_FX_MIN_GAP per connection, at most
+// MUSIC_FX_ROOM_SENDERS connections of a room sending at once (a sender counts while its last accepted
+// sample is younger than MUSIC_FX_ACTIVE and it has not sent its stop)
+const MUSIC_FX_MIN_GAP: Duration = Duration::from_millis(200);
+const MUSIC_FX_ACTIVE: Duration = Duration::from_millis(2000);
+const MUSIC_FX_ROOM_SENDERS: usize = 8;
+const MUSIC_FX_STOP: &[u8] = b"100";
 const MAX_ROOM_SNAPSHOT_PEERS: usize = 250;
 // The current client supports 250 remote teammates; include the local member.
 const MAX_ROOM_MEMBERS: usize = MAX_ROOM_SNAPSHOT_PEERS + 1;
@@ -132,6 +139,8 @@ struct ClientRecord {
     pos_packet: Option<Bytes>,
     last_meta_req: Option<Instant>,
     last_clan_report: Option<Instant>,
+    // the last accepted Music FX sample (op 47 cmd 17), None after its stop
+    last_music_fx: Option<Instant>,
     rate: RateBucket,
     voice_mode: voice::VoiceMode,
     voice_pass_hash: [u8; 32],
@@ -510,6 +519,7 @@ impl RelayState {
                 pos_packet: None,
                 last_meta_req: None,
                 last_clan_report: None,
+            last_music_fx: None,
                 rate: RateBucket::new(Instant::now()),
                 voice_mode: voice::VoiceMode::Off,
                 voice_pass_hash: [0u8; 32],
@@ -1256,11 +1266,15 @@ impl RelayState {
                     // both a server token and a clan tag, at most one per CLAN_REPORT_MIN_GAP per
                     // connection; the receiving clients validate its content (client claims, relayed
                     // with the relay-assigned sender PID like every other command).
+                    // cmd_type 17 (#243): Music FX visual levels, 1..=64 printable ASCII bytes (the receiving
+                    // clients validate the format), only in a joined room; a sample at most once per
+                    // MUSIC_FX_MIN_GAP per connection and from at most MUSIC_FX_ROOM_SENDERS active senders
+                    // of the room; the stop ("100") only after an accepted sample. Audio never passes here.
                     if data.len() < 3 {
                         return;
                     }
                     let cmd_type = data[1];
-                    if !(1..=16).contains(&cmd_type) {
+                    if !(1..=17).contains(&cmd_type) {
                         return;
                     }
                     let plen = data[2] as usize;
@@ -1292,6 +1306,9 @@ impl RelayState {
                             }
                         }
                         c.last_clan_report = Some(now);
+                    }
+                    if cmd_type == 17 && !Self::accept_music_fx(&mut g, pid, &data[3..]) {
+                        return;
                     }
                     let Ok(raw_payload) = std::str::from_utf8(&data[3..]) else {
                         return;
@@ -1453,6 +1470,8 @@ impl RelayState {
             };
             c.room = new_room.clone();
             c.joined = true;
+            // a new room counts Music FX senders afresh (#243)
+            c.last_music_fx = None;
             if clear_world_state {
                 c.alive = false;
                 c.pos_packet = None;
@@ -2180,6 +2199,55 @@ impl RelayState {
                 }
             }
         }
+    }
+
+    /// op 47 cmd 17 (#243): the per-connection gap and the per-room sender cap; true when the packet
+    /// may be relayed (and then records it).
+    fn accept_music_fx(g: &mut RelayInner, pid: u32, payload: &[u8]) -> bool {
+        if payload.is_empty() || !payload.iter().all(|b| (0x21..=0x7e).contains(b)) {
+            return false;
+        }
+        let now = Instant::now();
+        let active =
+            |t: Option<Instant>| t.is_some_and(|t| now.duration_since(t) < MUSIC_FX_ACTIVE);
+        let Some(c) = g.clients.get(&pid) else {
+            return false;
+        };
+        if !c.joined || (c.room.0.is_empty() && c.room.1.is_empty()) {
+            return false;
+        }
+        let me_active = active(c.last_music_fx);
+        if payload == MUSIC_FX_STOP {
+            if !me_active {
+                return false;
+            }
+            if let Some(c) = g.clients.get_mut(&pid) {
+                c.last_music_fx = None;
+            }
+            return true;
+        }
+        if let Some(last) = c.last_music_fx {
+            if now.duration_since(last) < MUSIC_FX_MIN_GAP {
+                return false;
+            }
+        }
+        if !me_active {
+            let others = g.rooms.get(&c.room).map_or(0, |set| {
+                set.iter()
+                    .filter(|&&peer| {
+                        peer != pid
+                            && g.clients.get(&peer).is_some_and(|p| active(p.last_music_fx))
+                    })
+                    .count()
+            });
+            if others >= MUSIC_FX_ROOM_SENDERS {
+                return false;
+            }
+        }
+        if let Some(c) = g.clients.get_mut(&pid) {
+            c.last_music_fx = Some(now);
+        }
+        true
     }
 
     fn collect_room_peers(
@@ -3501,6 +3569,100 @@ mod tests {
         a.send(Message::Binary(big.into())).await.unwrap();
         c.send(Message::Binary(r16.into())).await.unwrap();
         assert!(tokio::time::timeout(Duration::from_millis(100), b.next()).await.is_err(), "oversized or tagless reports must be dropped");
+    }
+
+    /// The next op 47 cmd 17 frame a socket receives within `ms`, its (sender PID, payload); other frames
+    /// (rosters, positions) are skipped.
+    async fn next_music_fx<S>(ws: &mut S, ms: u64) -> Option<(u32, Vec<u8>)>
+    where
+        S: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
+    {
+        let until = tokio::time::Instant::now() + Duration::from_millis(ms);
+        loop {
+            let left = until.checked_duration_since(tokio::time::Instant::now())?;
+            let msg = tokio::time::timeout(left, ws.next()).await.ok()??.ok()?;
+            if let Message::Binary(b) = msg {
+                if b.len() > 11 && b[0] == 47 && b[9] == 17 {
+                    let nlen = b[10] as usize;
+                    let plen = b[11 + nlen] as usize;
+                    let pid = u32::from_le_bytes([b[1], b[2], b[3], b[4]]);
+                    return Some((pid, b[12 + nlen..12 + nlen + plen].to_vec()));
+                }
+            }
+        }
+    }
+
+    fn music_fx_cmd(payload: &[u8]) -> Vec<u8> {
+        let mut v = vec![47u8, 17u8, payload.len() as u8];
+        v.extend_from_slice(payload);
+        v
+    }
+
+    #[tokio::test]
+    async fn opcode47_music_fx_gap_stop_and_room_sender_cap() {
+        let (addr, _state) = spawn_test_server().await;
+        let url = format!("ws://{addr}/team-ws");
+        let sample: &[u8] = b"11Sff4fd8b3000000000000000000000";
+        let (mut a, _) = connect_async(&url).await.unwrap();
+        let a_f0 = read_bin(&mut a).await;
+        let a_pid = u32::from_le_bytes([a_f0[1], a_f0[2], a_f0[3], a_f0[4]]);
+        let (mut b, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut b).await;
+        let (mut c, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut c).await;
+        a.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        b.send(Message::Binary(build_write9("srv1", "TAG1").into())).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+
+        // A's sample reaches B with A's relay PID, unchanged, and is not echoed to A
+        a.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert_eq!(next_music_fx(&mut b, 1000).await, Some((a_pid, sample.to_vec())));
+        assert!(next_music_fx(&mut a, 60).await.is_none(), "no echo of a sample");
+        // a second sample sooner than MUSIC_FX_MIN_GAP is dropped, a later one passes
+        a.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert!(next_music_fx(&mut b, 100).await.is_none(), "a sample burst must be dropped");
+        tokio::time::sleep(MUSIC_FX_MIN_GAP).await;
+        a.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert!(next_music_fx(&mut b, 1000).await.is_some());
+        // a space, a control character, an empty or a 65-byte payload is dropped
+        for bad in [&b"11S ff4fd8"[..], &b"11S\x01ff4fd8"[..], &b""[..], &[b'a'; 65][..]] {
+            tokio::time::sleep(MUSIC_FX_MIN_GAP).await;
+            a.send(Message::Binary(music_fx_cmd(bad).into())).await.unwrap();
+        }
+        assert!(next_music_fx(&mut b, 100).await.is_none(), "malformed samples must be dropped");
+        // the stop passes once after an accepted sample, not again; C, not joined, sends nothing
+        a.send(Message::Binary(music_fx_cmd(MUSIC_FX_STOP).into())).await.unwrap();
+        assert_eq!(next_music_fx(&mut b, 1000).await, Some((a_pid, MUSIC_FX_STOP.to_vec())));
+        a.send(Message::Binary(music_fx_cmd(MUSIC_FX_STOP).into())).await.unwrap();
+        c.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert!(next_music_fx(&mut b, 100).await.is_none(), "a second stop or an unjoined sender must be dropped");
+
+        // room (srv2, TAG2): MUSIC_FX_ROOM_SENDERS senders pass, one more is dropped until one stops
+        let (mut r, _) = connect_async(&url).await.unwrap();
+        let _ = read_bin(&mut r).await;
+        r.send(Message::Binary(build_write9("srv2", "TAG2").into())).await.unwrap();
+        let mut senders = Vec::new();
+        for _ in 0..=MUSIC_FX_ROOM_SENDERS {
+            let (mut s, _) = connect_async(&url).await.unwrap();
+            let f0 = read_bin(&mut s).await;
+            let pid = u32::from_le_bytes([f0[1], f0[2], f0[3], f0[4]]);
+            s.send(Message::Binary(build_write9("srv2", "TAG2").into())).await.unwrap();
+            senders.push((pid, s));
+        }
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        for (pid, s) in senders.iter_mut().take(MUSIC_FX_ROOM_SENDERS) {
+            s.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+            assert_eq!(next_music_fx(&mut r, 1000).await.map(|x| x.0), Some(*pid));
+        }
+        let (extra_pid, extra) = senders.last_mut().map(|(p, s)| (*p, s)).unwrap();
+        extra.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert!(next_music_fx(&mut r, 100).await.is_none(), "a sender past the room cap must be dropped");
+        let first = senders[0].0;
+        senders[0].1.send(Message::Binary(music_fx_cmd(MUSIC_FX_STOP).into())).await.unwrap();
+        assert_eq!(next_music_fx(&mut r, 1000).await.map(|x| x.0), Some(first));
+        let extra = &mut senders.last_mut().unwrap().1;
+        extra.send(Message::Binary(music_fx_cmd(sample).into())).await.unwrap();
+        assert_eq!(next_music_fx(&mut r, 1000).await.map(|x| x.0), Some(extra_pid));
     }
 
     #[tokio::test]

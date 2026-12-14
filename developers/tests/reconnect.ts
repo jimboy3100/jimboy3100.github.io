@@ -13019,7 +13019,7 @@ pending.push((async () => {
         const clan16 = 'c1.0123abcd.0123456789abcdef.1.1.7.ab.0.0';
         const clanSent = app.sendAgileCommand(16, clan16) === true && s1.sent.length === s1Clan + 1 && hex(s1.sent[s1.sent.length - 1]!).startsWith('2f10' + clan16.length.toString(16).padStart(2, '0')) &&
             app.sendAgileCommand(16, 'x'.repeat(80)) === true && hex(s1.sent[s1.sent.length - 1]!).startsWith('2f1040');
-        const cmd16Refused = clanSent && app.sendAgileCommand(17, 'x') === false;
+        const cmd16Refused = clanSent && app.sendAgileCommand(18, 'x') === false;
         const drawPrimaryRefused = (pOnly.relay as unknown as { sendAltCmdNow(b: ArrayBuffer): boolean }).sendAltCmdNow(mkCmdOut(15, draw15)) === false &&
             sOnly.sent.length === beforeOnly;
         const chatBefore15 = received.length;
@@ -13047,12 +13047,33 @@ pending.push((async () => {
          * apart: none for the unverified extras sender 502 (its Agile id is no Delta id), the verified Delta alias
          * 777 (op 16 pair above) with its Delta nick for the Agile sender 501 */
         p.recv(s1, hex(mkCmdIn(501, 0, 15, 'Alias501', draw15)));
-        const drawRecvOk = md15.length === 2 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
+        /* #243 Music FX (command 17): sent on Agile only (never on the Delta socket); a received sample reaches only
+         * window.LMMusicFx.receive, with the teammate record of the verified identity (the Delta alias 777 of the
+         * Agile sender 501) and the relay generation / room it came with; spoofed on Delta, in Practice or from an
+         * unverified sender (502) it is dropped, never the chat or the drawings */
+        const mfx17 = '11Sff4fd8b3000000000000000000000';
+        const s0Mfx = s0.sent.length, s1Mfx = s1.sent.length;
+        const mfxSent = app.sendAgileCommand(17, mfx17) === true && s1.sent.length === s1Mfx + 1 &&
+            hex(s1.sent[s1.sent.length - 1]!).startsWith('2f11' + mfx17.length.toString(16).padStart(2, '0')) && s0.sent.length === s0Mfx;
+        const mfxGot: Array<{ nick: string; payload: string; pid: number; gen: number; seq: number }> = [];
+        const mdBefore17 = md15.length, chatBefore17 = received.length;
+        (p.win as { LMMusicFx?: unknown }).LMMusicFx = {
+            receive(owner: { nick?: string }, payload: string, pid: number, gen: number, seq: number) { mfxGot.push({ nick: String(owner.nick), payload, pid, gen, seq }); return true; } };
+        p.recv(s0, hex(mkCmdIn(890, 777, 17, 'SpoofDelta', mfx17)));
+        curSess = 'practice';
+        p.recv(s1, hex(mkCmdIn(501, 0, 17, 'PracPeer', mfx17)));
+        curSess = 'live';
+        p.recv(s1, hex(mkCmdIn(502, 0, 17, 'Unverified', mfx17)));
+        p.recv(s1, hex(mkCmdIn(501, 0, 17, 'Alias501', mfx17)));
+        delete (p.win as { LMMusicFx?: unknown }).LMMusicFx;
+        const mfxRecvOk = mfxSent && mfxGot.length === 1 && mfxGot[0]!.nick === 'DeltaPeer777' && mfxGot[0]!.payload === mfx17 &&
+            mfxGot[0]!.pid === 501 && mfxGot[0]!.gen > 0 && mfxGot[0]!.seq > 0 && md15.length === mdBefore17 && received.length === chatBefore17;
+        const drawRecvOk = mfxRecvOk && md15.length === 2 && md15[0]!.nick === 'Drawer' && md15[0]!.payload === draw15 && md15[0]!.pid === 502 &&
             md15[0]!.chatPid === 0 && md15[1]!.pid === 501 && md15[1]!.chatPid === 777 && md15[1]!.nick === 'DeltaPeer777' &&
             received.length === chatBefore15 && clanGot.length === 1 && clanGot[0]![0] === 504 && clanGot[0]![1] === clan16 && linkOk;
-        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 17 refused) and a received one reaches only window._lmClanFfa, never the chat',
+        check('minimap drawings: command 15 travels only on Agile (255 bytes at most), never on Delta or a primary-only relay; received on Agile it reaches lmMdReceive (not the chat), spoofed on Delta or in Practice it is dropped. Clan Warfare reports (#221): command 16 goes on Agile only (64 bytes at most, 18 refused) and a received one reaches only window._lmClanFfa, never the chat. Music FX (#243): command 17 goes on Agile only and a received one reaches only window.LMMusicFx from a verified sender',
             drawAgileOnly && drawTooLong && cmd16Refused && drawPrimaryRefused && drawRecvOk,
-            JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot, clanStamp, linkState }));
+            JSON.stringify({ drawSent, s1DrawHex, drawTooLong, clanSent, cmd16Refused, drawPrimaryRefused, md15, chatBefore15, clanGot, clanStamp, linkState, mfxSent, mfxGot }));
     }
 
     /* team minimap drawings (app-minimap.js, Agile command 15): the payload round trip and its validation,

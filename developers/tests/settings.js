@@ -2986,6 +2986,297 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('obs: a blocked pop-up starts nothing and says so', O.start() === false && O.status() === 'blocked' && nListeners() === 0 && timers.length === 0);
     g['open'] = savedOpen;
 }
+// ── S11 #243 Music FX (LMexpress/modules/musicfx.js, run in a vm with fakes and a synchronous promise): nothing
+//    runs until a start; one element, one source node (application._lmMediaSource) and one analyser for every
+//    start; the radio's address only from the station; bounded sampling (4 packets a second at most, 200 ms
+//    apart); a blocked autoplay, a failing station and a silent analyser end cleanly; teammates validated,
+//    capped, interpolated, faded and cleared; drawing from a bounded pool of ring points
+{
+    const mfxKeys = Object.keys(D).filter((k) => /^musicFx/.test(k)).sort();
+    check('mfx: its settings, off by default (radio off, teammates shown)', J(mfxKeys) === J(['musicFx', 'musicFxColor', 'musicFxIntensity', 'musicFxMuted', 'musicFxShowOthers', 'musicFxStyle', 'musicFxVolume']) &&
+        rd(D, 'musicFx') === false && rd(D, 'musicFxShowOthers') === true && V('musicFxStyle', 'evil') === undefined && V('musicFxIntensity', 9) === 1, J(mfxKeys));
+    const SP = {
+        resolve(v) { return v && typeof v.then === 'function' && 'st' in v ? v : mk('ok', v); },
+        reject(e) { return mk('err', e); }
+    };
+    function mk(st, v) {
+        const p = {
+            st, v,
+            then(f, r) {
+                try {
+                    if (p.st === 'ok')
+                        return f ? SP.resolve(f(p.v)) : p;
+                    return r ? SP.resolve(r(p.v)) : p;
+                }
+                catch (e) {
+                    return SP.reject(e);
+                }
+            },
+            catch(r) { return p.then(undefined, r); }
+        };
+        return p;
+    }
+    let clock = 5000, tid = 0, fetches = 0, sources = 0, audios = 0, infos = [];
+    let fetchMode = 'ok', playMode = 'ok', binLevel = 200, curSess = 'live';
+    const timers = [];
+    const sent = [];
+    const np = (slug) => ({
+        station: 'Enzonic Radio', serverTime: clock,
+        now: { type: 'song', slug, title: 'Song <b>' + slug, artist: { name: 'Artist\u0007X', channelUrl: 'https://www.youtube.com/@artist' }, durationMs: 180000, positionMs: 30000, endsAt: clock + 150000,
+            streamUrl: 'https://radio.enzonic.com/audio/' + slug + '.m4a', permission: "Played with the artist's permission",
+            sources: [{ type: 'audio/mp4', url: 'https://radio.enzonic.com/audio/' + slug + '.m4a?v=2' }] }
+    });
+    const els = [];
+    const ctxA = {
+        state: 'running', destination: {},
+        createAnalyser() {
+            return {
+                fftSize: 0, smoothingTimeConstant: 0, minDecibels: 0, maxDecibels: 0, frequencyBinCount: 128, context: ctxA,
+                connect() { }, getByteFrequencyData(a) { for (let i = 0; i < a.length; i++)
+                    a[i] = i < 12 ? binLevel : binLevel ? 40 : 0; }
+            };
+        },
+        createGain() { return { gain: { value: 1 }, connect() { } }; },
+        createMediaElementSource() { sources++; return { connect() { }, disconnect() { } }; }
+    };
+    const graphMap = new Map();
+    const owner7 = { id: 7, nick: 'Mate' };
+    const app = {
+        _lmCanUseSpecialEffect: (id) => id === 'MusicFX',
+        _lmEnsureAudioCtx: () => ctxA,
+        /* as app-audio.js's: one source node per element, made once */
+        _lmMediaSource(el) {
+            let e = graphMap.get(el);
+            if (!e) {
+                e = { ctx: ctxA, src: ctxA.createMediaElementSource(), gain: null, stereo: null, hrtf: null, mode: '' };
+                graphMap.set(el, e);
+            }
+            return e;
+        },
+        sendAgileCommand(c, p) { if (c !== 17)
+            return false; sent.push({ at: clock, payload: p }); return true; },
+        _lmTeamUnits: [{ _lmTeamOwner: 7, _lmTeamSlot: 2, nick: 'MateTwo' }, { _lmTeamOwner: 9, _lmTeamSlot: 2, nick: 'Other' }]
+    };
+    const relay = { mode: 'agile', roomRev: 1, agileGen: 1 };
+    const ownCell = { x: 0, y: 0, size: 100 };
+    const LMf = { play: true, playerCells: [ownCell], _connectSeq: 1, cells: [] };
+    const settingsCbs = [];
+    const S0 = { musicFx: false, musicFxStyle: 'spectrum', musicFxColor: 'pink', musicFxIntensity: 0.7, musicFxVolume: 0.5, musicFxMuted: false, musicFxShowOthers: true, volMaster: 1, reducedMotion: false };
+    const g = {
+        console, Promise: SP, Date: { now: () => clock }, performance: { now: () => clock },
+        setTimeout: (fn, ms) => { tid++; timers.push({ id: tid, at: clock + ms, fn, every: 0 }); return tid; },
+        clearTimeout: (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+            timers.splice(i, 1); },
+        setInterval: (fn, ms) => { tid++; timers.push({ id: tid, at: clock + ms, fn, every: ms }); return tid; },
+        clearInterval: (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+            timers.splice(i, 1); },
+        fetch: (url) => {
+            fetches++;
+            if (url !== 'https://radio.enzonic.com/api/now-playing' || fetchMode === 'fail')
+                return SP.reject(new Error('offline'));
+            const body = fetchMode === 'hostile' ? { serverTime: clock, now: { slug: 'x', streamUrl: 'https://evil.example/a.m4a', sources: [{ url: 'http://radio.enzonic.com/audio/a.m4a' }] } } : np('track' + fetches);
+            return SP.resolve({ ok: true, json: () => SP.resolve(body) });
+        },
+        Audio: function () {
+            audios++;
+            const el = {
+                src: '', paused: true, readyState: 0, t0: 0, crossOrigin: '', preload: '', plays: 0,
+                get currentTime() { return el.paused ? 0 : (clock - el.t0) / 1000; },
+                pause() { el.paused = true; }, load() { }, removeAttribute(k) { if (k === 'src')
+                    el.src = ''; }, addEventListener() { }, canPlayType: () => 'probably',
+                play() { el.plays++; if (playMode === 'blocked')
+                    return SP.reject({ name: 'NotAllowedError' }); el.paused = false; el.readyState = 4; el.t0 = clock; return SP.resolve(); }
+            };
+            els.push(el);
+            return el;
+        },
+        toastr: { info: (m) => { infos.push(m); }, warning: () => { } },
+        LM: { utils: { escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') } },
+        lmT: (k) => k,
+        lmSessionType: () => curSess,
+        defaultmapsettings: Object.assign({}, S0),
+        application: app, legendmod: LMf, ogarioWS: { getRelayState: () => relay },
+        lmMbUnits: (out) => { out.length = 0; return out; },
+        LMEvents: { on: (n, fn) => { if (n === 'settingsChange')
+                settingsCbs.push(fn); } }
+    };
+    g['window'] = g;
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
+    const M = g['LMMusicFx'];
+    const S = g['defaultmapsettings'];
+    const run = (ms) => {
+        const until = clock + ms;
+        for (let guard = 0; guard < 2000; guard++) {
+            timers.sort((a, b) => a.at - b.at);
+            const nx = timers[0];
+            if (!nx || nx.at > until)
+                break;
+            clock = Math.max(clock, nx.at);
+            if (nx.every)
+                nx.at += nx.every;
+            else
+                timers.shift();
+            nx.fn();
+        }
+        clock = Math.max(clock, until);
+    };
+    const idle = () => timers.length === 0 && !M.active;
+    check('mfx: loaded: no element, request, timer or source node, nothing active (zero idle work)', !!M && idle() && audios === 0 && fetches === 0 && sources === 0 && M.state() === 'off');
+    check('mfx: no start while Music FX is off (a stored or imported value never starts it; the switch\'s click does)', M.start() === false && fetches === 0 && audios === 0);
+    /* pure parts: the packet and the station's answer */
+    const P = M._pure, fr = new Uint8Array(18);
+    for (let i = 0; i < 9; i++)
+        fr[i] = 15;
+    const pk = P.encode(3, 'spectrum', 'ff4fd8', 0.7, 5, fr);
+    const dk = P.decode(pk);
+    check('mfx: a packet is 30 ASCII characters and decodes back (mask, style, colour, levels)', pk.length === 30 && /^[\x21-\x7e]+$/.test(pk) && !!dk && dk.mask === 3 && dk.style === 'spectrum' && dk.color === '#ff4fd8' && dk.frames[0] === 15 && dk.frames[9] === 0, pk);
+    const badFr = new Uint8Array(18);
+    badFr[0] = 16;
+    check('mfx: out-of-range packets are refused both ways (mask 0 / 64, a level 16, a long or changed payload)', P.encode(0, 'spectrum', 'ff4fd8', 0.7, 0, fr) === null && P.encode(64, 'spectrum', 'ff4fd8', 0.7, 0, fr) === null &&
+        P.encode(1, 'spectrum', 'ff4fd8', 0.7, 0, badFr) === null && P.decode(pk + '0') === null && P.decode('1' + '00' + pk.slice(3)) === null && P.decode(pk.toUpperCase()) === null &&
+        P.decode(pk.replace('S', 'Q')) === null && P.decode(12) === null && !!P.decode('100') && P.decode('100').stop === true);
+    const hostileT = P.trackOf({ now: { slug: 'x', streamUrl: 'https://evil.example/a.m4a', sources: [{ url: 'https://radio.enzonic.com.evil.example/audio/a.m4a' }, { url: 'http://radio.enzonic.com/audio/a.m4a' }] } });
+    const jsLink = P.trackOf({ now: { slug: 'x', streamUrl: 'https://radio.enzonic.com/audio/x.m4a', artist: { name: 'A', channelUrl: 'javascript:alert(1)' } } });
+    check('mfx: only an address under https://radio.enzonic.com/audio/ plays; an artist link that is not https is dropped', hostileT === null && !!jsLink && jsLink.url === 'https://radio.enzonic.com/audio/x.m4a' && jsLink.channel === '');
+    check('mfx: the fade (1 up to 1 s after the last packet, 0 at 1.6 s) and the detail budget per cell', P.fadeOf(900) === 1 && Math.abs(P.fadeOf(1300) - 0.5) < 1e-9 && P.fadeOf(1700) === 0 && P.pointsOf('spectrum', 0) === 0 && P.pointsOf('spectrum', 3) === 128 && P.pointsOf('pulse', 3) === 2);
+    /* a start: one request, one element, one source node, the credit shown */
+    S['musicFx'] = true;
+    const started = M.start();
+    const el0 = els[0];
+    check('mfx: a start asks the station once, plays its track from the station\'s position on one element with one source node', started && M.state() === 'playing' && fetches === 1 && audios === 1 && sources === 1 &&
+        !!el0 && /^https:\/\/radio\.enzonic\.com\/audio\/track1\.m4a\?v=2#t=30\.00$/.test(el0.src) && el0.crossOrigin === 'anonymous' && M.active, J({ st: M.state(), fetches, audios, sources, src: el0 && el0.src, active: M.active }));
+    check('mfx: the credit names the track, the artist (control characters dropped) with the channel link and the station, escaped', infos.length === 1 && infos[0].indexOf('Song &lt;b&gt;track1') >= 0 &&
+        infos[0].indexOf('href="https://www.youtube.com/@artist"') >= 0 && infos[0].indexOf('ArtistX') >= 0 && infos[0].indexOf('radio.enzonic.com') >= 0 && infos[0].indexOf('<b>track1') < 0, infos[0]);
+    /* sampling: 2 s of a playing radio, the main player alive */
+    sent.length = 0;
+    run(2000);
+    const gaps = sent.slice(1).map((s, i) => s.at - sent[i].at);
+    const d0 = sent.length ? P.decode(sent[0].payload) : null;
+    check('mfx: 2 s of radio send 8 packets (4 a second, 250 ms apart, none closer than 200 ms), mask P1, the chosen look', sent.length === 8 && gaps.every((x) => x >= 200) && !!d0 && d0.mask === 1 && d0.style === 'spectrum' && d0.color === '#ff4fd8' && d0.frames[0] > 0, J({ n: sent.length, gaps }));
+    /* the main player dies: one stop, then nothing; alive again: samples again */
+    LMf.play = false;
+    sent.length = 0;
+    run(1000);
+    const stops = sent.filter((s) => s.payload === '100').length;
+    LMf.play = true;
+    run(500);
+    check('mfx: no player alive sends one stop and nothing more; alive again it samples again', stops === 1 && sent.length >= 2 && sent[sent.length - 1].payload !== '100', J(sent.map((s) => s.payload.slice(0, 4))));
+    /* Practice: the effect may show, nothing is sent */
+    curSess = 'practice';
+    sent.length = 0;
+    run(1000);
+    curSess = 'live';
+    check('mfx: Practice sends no packet', sent.length === 0);
+    /* drawing: own cell from pooled points, nothing grows once warm, bounded by the budget */
+    const batches = [];
+    const dr = { scale: 1, canvasWidth: 1000, canvasHeight: 800, camX: 0, camY: 0, _lmPixi: { rings: {} }, _lmPixiActive: () => true,
+        drawPixiRingsBatch(list) { let n = 0; for (const p of list) {
+            if (!p)
+                break;
+            if (!(p['lmW'] > 0) || !(p['lmA'] >= 0 && p['lmA'] <= 1))
+                return;
+            n++;
+        } batches.push(n); } };
+    for (let i = 0; i < 5; i++) {
+        clock += 16;
+        M.draw(dr);
+    }
+    const pool1 = M._test.pool();
+    for (let i = 0; i < 30; i++) {
+        clock += 16;
+        M.draw(dr);
+    }
+    check('mfx: own cell drawn from pooled ring points (width and alpha in range); the pool does not grow once warm', batches.length === 35 && batches.every((n) => n > 0 && n <= 72) && M._test.pool() === pool1 && M.stats().ownPoints > 0, J({ b: batches.slice(0, 4), pool1, pool: M._test.pool() }));
+    const many = [];
+    for (let i = 0; i < 300; i++)
+        many.push({ x: (i % 20) * 40 - 400, y: Math.floor(i / 20) * 40 - 300, size: 400 });
+    LMf.playerCells = many;
+    batches.length = 0;
+    M.draw(dr);
+    const gpuMax = batches[0] || 0;
+    dr._lmPixiActive = () => false;
+    batches.length = 0;
+    M.draw(dr);
+    const canvasMax = batches[0] || 0;
+    dr._lmPixiActive = () => true;
+    LMf.playerCells = [ownCell];
+    check('mfx: 300 big cells stay within the frame budget (2400 points on PixiJS, 600 on the canvas fallback)', gpuMax > 600 && gpuMax <= 2400 && canvasMax > 0 && canvasMax <= 600 && M._test.pool() <= 2400, J({ gpuMax, canvasMax }));
+    curSess = 'replay';
+    batches.length = 0;
+    M.draw(dr);
+    curSess = 'live';
+    check('mfx: a replay draws none of it', batches.length === 0);
+    /* stop, start again: still one element, one source node; the radio's state all gone */
+    M.stop();
+    const afterStop = M._test.timers();
+    check('mfx: stop pauses and empties the element, ends sampler, retry and track timers', M.state() === 'off' && el0.paused && el0.src === '' && !afterStop.sampler && !afterStop.retry && !afterStop.next && timers.length === 0, J(afterStop));
+    M.start();
+    check('mfx: a new start reuses the element and its source node (one decoder for the station)', M.state() === 'playing' && audios === 1 && sources === 1 && M.stats().decoders === 1);
+    /* the analyser stays silent while the element plays: the station's sound can no longer be read */
+    binLevel = 0;
+    run(7000);
+    binLevel = 200;
+    check('mfx: 6 s of silence from a playing element in a running context stop the radio and say so', M.state() === 'nocors' && el0.paused && !M._test.timers().sampler && timers.length === 0, M.state());
+    /* a refused autoplay waits for Play, no retry */
+    playMode = 'blocked';
+    M.start();
+    playMode = 'ok';
+    check('mfx: a refused play waits for Play (no retry timer, no samples)', M.state() === 'blocked' && !M._test.timers().retry && !M._test.timers().sampler);
+    /* a failing station: retries with growing gaps, then gives up with nothing left running */
+    fetchMode = 'fail';
+    const f0 = fetches;
+    M.start();
+    const retrying = M.state() === 'retry' && M._test.timers().retry;
+    run(200000);
+    check('mfx: a failing station retries 6 times (2 s .. 60 s apart), then stops with no timer left', retrying && fetches - f0 === 7 && M.state() === 'error' && timers.length === 0, J({ n: fetches - f0, st: M.state() }));
+    fetchMode = 'hostile';
+    M.start();
+    run(200000);
+    check('mfx: a station answer without a playable address never plays (retries end in error)', M.state() === 'error' && els[0].paused && timers.length === 0);
+    fetchMode = 'ok';
+    M.stop();
+    /* teammates: validated, interpolated, faded, capped, cleared */
+    const f2 = new Uint8Array(18);
+    for (let i = 0; i < 9; i++)
+        f2[i] = 15;
+    const pkt = P.encode(3, 'pulse', '2ee6ff', 1, 1, f2);
+    S['musicFx'] = false;
+    check('mfx: a teammate\'s packet is shown without the radio (Music FX off, no audio opened)', M.receive(owner7, pkt, 501, 1, 1) === true && audios === 1 && sources === 1 && M.active && M._test.timers().tick);
+    const r0 = M._test.remote(501);
+    check('mfx: the sender\'s effect goes on its player\'s and its masked multibox players\' cells (by nick), not another owner\'s', !!r0 && J(r0.nicks) === J(['Mate', 'MateTwo']) && r0.style === 'pulse' && r0.color === '#2ee6ff', J(r0));
+    const t0 = clock;
+    M._test.interp(501, t0 + 125);
+    const lvA = M._test.remote(501).lv[0];
+    M._test.interp(501, t0 + 250);
+    const lvB = M._test.remote(501).lv[0];
+    check('mfx: the two samples of a packet are shown one after the other (interpolated, 125 ms each)', lvA === 1 && lvB === 0, J({ lvA, lvB }));
+    check('mfx: invalid, too fast, Practice and Replay packets are dropped', M.receive(owner7, pkt.slice(1), 502, 1, 1) === false && M.receive(owner7, pkt, 501, 1, 1) === false &&
+        ((curSess = 'practice'), M.receive(owner7, pkt, 503, 1, 1)) === false && ((curSess = 'replay'), M.receive(owner7, pkt, 503, 1, 1)) === false && ((curSess = 'live'), M._test.remote(503)) === null);
+    /* drawn on the teammate's visible cell, not on a food, virus or own cell of that nick */
+    LMf.cells = [{ x: 300, y: 0, size: 80, targetNick: 'Mate' }, { x: 0, y: 200, size: 80, targetNick: 'Mate', isVirus: true }, { x: 0, y: 0, size: 80, targetNick: 'Mate', isPlayerCell: true }];
+    batches.length = 0;
+    clock += 16;
+    M.draw(dr);
+    check('mfx: a teammate\'s effect is drawn on its visible cell only', M.stats().remotePoints > 0 && M.stats().remotePoints <= 2 && batches.length === 1, J(M.stats()));
+    M._test.interp(501, clock + 1300);
+    const half = M._test.remote(501).fade;
+    run(2000);
+    check('mfx: a silent sender fades (half at 1.3 s) and is gone by the next tick after 1.6 s; nothing left running', Math.abs(half - 0.5) < 0.05 && M._test.remote(501) === null && idle(), J({ half, left: M._test.remote(501), timers: timers.length, active: M.active, t: M._test.timers() }));
+    for (let i = 0; i < 8; i++)
+        M.receive(owner7, pkt, 601 + i, 1, 1);
+    const capped = M.receive(owner7, pkt, 609, 1, 1) === false && M.stats().remotes === 8;
+    run(1100);
+    check('mfx: at most 8 senders; a ninth waits for a stale one', capped && M.receive(owner7, pkt, 609, 1, 1) === true && M.stats().remotes === 8);
+    check('mfx: a stop packet removes its sender at once', M.receive(owner7, '100', 609, 1, 1) === true && M._test.remote(609) === null);
+    relay.roomRev++;
+    M.receive(owner7, pkt, 610, 1, 1);
+    check('mfx: a new relay room clears every sender of the old one', M.stats().remotes === 1 && M._test.remote(610) !== null);
+    check('mfx: a packet of an older registration (generation / room) replaces the sender\'s state', M.receive(owner7, pkt, 610, 2, 1) === true && M.stats().remotes === 1);
+    S['musicFxShowOthers'] = false;
+    settingsCbs.forEach((fn) => fn({ key: 'musicFxShowOthers' }));
+    check('mfx: "Show teammates\' Music FX" off drops them all and refuses new ones; nothing left running', M.stats().remotes === 0 && M.receive(owner7, pkt, 611, 1, 1) === false && (run(300), idle()));
+    S['musicFxShowOthers'] = true;
+}
 // ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
 {
     const g = ctx;

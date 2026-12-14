@@ -1609,6 +1609,66 @@
         1.6,
         0.05
       ]
+    },
+    "musicFx": {
+      "label": "Music FX: radio visuals on my cells",
+      "owner": "Music FX (modules/musicfx)",
+      "default": false
+    },
+    "musicFxStyle": {
+      "label": "Music FX style",
+      "owner": "Music FX (modules/musicfx)",
+      "default": "spectrum",
+      "choices": [
+        "spectrum",
+        "pulse",
+        "particles"
+      ]
+    },
+    "musicFxColor": {
+      "label": "Music FX colour",
+      "owner": "Music FX (modules/musicfx)",
+      "default": "pink",
+      "choices": [
+        "pink",
+        "cyan",
+        "gold",
+        "green",
+        "orange",
+        "purple",
+        "white",
+        "team"
+      ]
+    },
+    "musicFxIntensity": {
+      "label": "Music FX intensity",
+      "owner": "Music FX (modules/musicfx)",
+      "default": 0.7,
+      "range": [
+        0.2,
+        1,
+        0.05
+      ]
+    },
+    "musicFxVolume": {
+      "label": "Music FX radio volume",
+      "owner": "Music FX (modules/musicfx)",
+      "default": 0.5,
+      "range": [
+        0,
+        1,
+        0.05
+      ]
+    },
+    "musicFxMuted": {
+      "label": "Mute the Music FX radio",
+      "owner": "Music FX (modules/musicfx)",
+      "default": false
+    },
+    "musicFxShowOthers": {
+      "label": "Show teammates' Music FX",
+      "owner": "Music FX (modules/musicfx)",
+      "default": true
     }
   },
   "behaviorFacts": [

@@ -1623,6 +1623,14 @@ void sourcePaths;
     const fullOk = e.mediaSources.length === 1 && entry20.mode === 'stereo' &&
         JSON.stringify(entry20.src.targets) === '["gain"]' && JSON.stringify(entry20.gain.targets) === '["stereo"]';
     check('A20: partial Web Audio graph registers MediaElementSource immediately, disconnects direct path on gain recovery, and keeps exact routing without orphaned elements', afterFirstFailSources === 1 && directRecovered && connectFailFallbackOk && afterStereoFailSources === 1 && srcIsolatedToGain && bypassRecovered && fullOk, JSON.stringify({ afterFirstFailSources, directRecovered, connectFailFallbackOk, srcTargets: entry20?.src?.targets, gainTargets: entry20?.gain?.targets, mode: entry20?.mode }));
+    /* #243 _lmMediaSource, the one creator of an element's source node (the pan path above and Music FX's radio):
+     * the same entry every time, one createMediaElementSource per element; the pan path takes that entry too */
+    const mediaSrc = e.app['_lmMediaSource'];
+    const before = e.mediaSources.length;
+    const radio = new e.MockAudio();
+    const r1 = mediaSrc.call(e.app, radio), r2 = mediaSrc.call(e.app, radio);
+    const again = mediaSrc.call(e.app, el);
+    check('#243 _lmMediaSource: one source node per element (the same registered entry each time, also for an element the pan path made)', !!r1 && r1 === r2 && r1['ctx'] === realCtx && e.mediaSources.length === before + 1 && again === entry20 && gMap.get(radio) === r1, JSON.stringify({ before, after: e.mediaSources.length }));
 }
 /* A21. Legacy Classic menu & virusFeed oscillators bypass voice limit yet stop cleanly on _lmResetAudioSession */
 {

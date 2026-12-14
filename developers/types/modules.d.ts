@@ -1285,6 +1285,22 @@ interface LmDirectorApi {
     camPoint: (LM?: LmConnection | null) => { x: number; y: number } | null;
     boards?: LmBoardSource;
 }
+/* window.LMMusicFx (#243, modules/musicfx.js): active (something to draw: drawHelpers calls draw then),
+ * draw (render-2d-guides.js), receive (app-ppv7.js readAgileCommand, command 17 of a verified sender), the
+ * radio's start / stop (the panel and the switch), mount (the panel, app-menu-build.js); stats, _pure and
+ * _test for the checks (developers/tests/settings.js, the browser run) */
+interface LmMusicFxApi {
+    active: boolean;
+    draw(dr: DrawRender2D): void;
+    receive(owner: LmTeamMate, payload: string, senderPid: number, gen: number, roomSeq: number): boolean;
+    start(): boolean;
+    stop(): void;
+    mount(): void;
+    state(): string;
+    stats(): Record<string, unknown>;
+    _pure: Record<string, unknown>;
+    _test: Record<string, unknown>;
+}
 /* window.LMObsStats (#124): the stand-in of engine/core/loader/feature-loaders.js (open() loads
  * modules/obs-stats.js and opens its panel), then the API that file puts in its place (developers/tests/settings.js
  * reads _pure and _test) */
@@ -1655,6 +1671,9 @@ interface Window {
     /* modules/deathrecap.js */
     _lmDeathRecapLoaded?: boolean;
     _lmDROn?: boolean;
+    /* modules/musicfx.js (#243) */
+    _lmMusicFxLoaded?: boolean;
+    LMMusicFx?: LmMusicFxApi;
     /* modules/obs-stats.js; engine/core/loader/feature-loaders.js writes the stand-in it replaces */
     _lmObsStatsLoaded?: boolean;
     LMObsStats?: LmObsStatsApi;

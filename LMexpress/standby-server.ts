@@ -420,9 +420,10 @@ if (!(window as LmStandbyWindow).recovery) {
             var cmdType = view.getUint8(1);
             var plen = view.getUint8(2);
             /* 15: a team minimap drawing (application.lmMdSend), ASCII, up to 255 bytes; 16: a Clan Warfare
-             * trophy report (challenges/core/clan-ffa.js, #221), ASCII, up to 64 bytes */
+             * trophy report (challenges/core/clan-ffa.js, #221), ASCII, up to 64 bytes; 17: Music FX samples
+             * (modules/musicfx.js, #243), ASCII, up to 64 bytes */
             var maxPlen = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
-            return cmdType >= 1 && cmdType <= 16 && plen <= maxPlen && view.byteLength === 3 + plen;
+            return cmdType >= 1 && cmdType <= 17 && plen <= maxPlen && view.byteLength === 3 + plen;
         }
         /* #237: the extras mode (Delta carries the team) also sends our chat line to Agile once this Agile connection
          * carries our Delta alias (altMirrorPid, as our 20 and 30 of #228 Option 2), so teammates on Agile only (their

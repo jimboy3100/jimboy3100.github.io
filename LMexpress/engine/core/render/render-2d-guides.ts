@@ -193,6 +193,11 @@
                     this.drawPixiRingsBatch(LM.biggerTSTECellsCache, lmPhysicsRules.SPLIT_DISTANCE, '#4000ff', 0.8, lmPhysicsRules.TRIPLE_SPLIT_MULT, 8);
                 }
             }
+            /* Music FX (#243, modules/musicfx.js): its rings and dots around the cells, under every cell as the
+             * rings above (the skin, nick, mass and size stay as they are), also while ringsLive is off (a
+             * teammate's effect seen while spectating). Only while it has something to draw (active) */
+            var mfx = window.LMMusicFx;
+            if (mfx && mfx.active && typeof mfx.draw === 'function') mfx.draw(this);
         },
 
         /*

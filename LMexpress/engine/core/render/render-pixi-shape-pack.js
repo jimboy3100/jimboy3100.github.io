@@ -119,7 +119,8 @@
                 if (dashed)
                     ctx.setLineDash([15, 15]);
                 /* urgent (the opponent rings): the ring of an approaching player in its own stronger
-                 * alpha (_lmThreatAlpha, as the GL batch), stroked one by one after the others */
+                 * alpha (_lmThreatAlpha, as the GL batch), stroked one by one after the others; so is a
+                 * point of its own width or alpha (Music FX, #243: lmW, lmA as in _lmRingsPack) */
                 for (var pass = 0; pass < 2 && (!pass || hot); pass++) {
                     if (!pass)
                         ctx.beginPath();
@@ -133,15 +134,24 @@
                         var r = ps * mult + offset;
                         if (!Number.isFinite(r) || r <= 0)
                             continue;
+                        var own = pl;
+                        var ownW = typeof own.lmW === 'number' && own.lmW > 0 && own.lmW < Infinity ? own.lmW : 0;
+                        var ownA = typeof own.lmA === 'number' ? (own.lmA > 0 ? (own.lmA < 1 ? own.lmA : 1) : 0) : -1;
                         var ua = urgent ? this._lmThreatAlpha(pl, base) : base;
-                        if ((ua !== base) !== (pass === 1)) {
+                        if (ownA >= 0)
+                            ua = base * ownA;
+                        var single = ua !== base || ownW > 0;
+                        if (single !== (pass === 1)) {
                             if (!pass)
                                 hot++;
                             continue;
                         }
+                        if (ownA === 0)
+                            continue;
                         var rp = this.getLegendWorldAttachedRenderPoint(px, py, this._elMapPointA);
                         if (pass) {
                             ctx.globalAlpha = ua;
+                            ctx.lineWidth = ownW > 0 ? ownW : lw;
                             ctx.beginPath();
                         }
                         ctx.moveTo(rp.x + r, rp.y);
@@ -380,11 +390,15 @@
                     pathRadius <= 0) {
                     continue;
                 }
+                /* a point of its own width and alpha (Music FX, #243: lmW world units, lmA 0..1 times the batch alpha) */
+                var own = player;
+                var pointWidth = typeof own.lmW === 'number' && own.lmW > 0 && own.lmW < Infinity ? own.lmW : lineWidth;
+                var pointAlpha = typeof own.lmA === 'number' ? (own.lmA > 0 ? (own.lmA < 1 ? own.lmA : 1) : 0) : 1;
                 /*
                  * Canvas strokes were centered on pathRadius.
                  */
                 var outerRadius = pathRadius +
-                    lineWidth *
+                    pointWidth *
                         0.5;
                 if (x + outerRadius < minX ||
                     x - outerRadius > maxX ||
@@ -411,9 +425,9 @@
                     color[2];
                 data[index + 6] =
                     color[3] *
-                        (urgent ? this._lmThreatAlpha(player, alpha) : alpha);
+                        (urgent ? this._lmThreatAlpha(player, alpha) : alpha) * pointAlpha;
                 data[index + 7] =
-                    Math.max(0.0001, Math.min(0.95, lineWidth /
+                    Math.max(0.0001, Math.min(0.95, pointWidth /
                         outerRadius));
                 count++;
             }

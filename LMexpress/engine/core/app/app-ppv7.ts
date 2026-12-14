@@ -1620,6 +1620,10 @@
             return true;
         },
         _lmCanUseSpecialEffect(effectId) {
+            /* Music FX (#243, modules/musicfx.js): a free effect, no Shop item and never in the opcode 46 effect
+             * string (an older client's readSpecialEffect drops a whole record with an id it does not know, hats
+             * included); free because its one station (Enzonic Radio) allows game use but says nothing of selling */
+            if (effectId === 'MusicFX') return true;
             if (!this._lmIsSpfxIdValid(effectId)) return false;
             var parts = effectId.split(';');
             var freeList = 'Byzantium LegendHeroes LegendClan HappyNewYear ThanksGivings ChristmasTree SantaHat Flag4July'.split(' ');
@@ -1840,7 +1844,7 @@
         sendAgileCommand(cmdType, payload) {
             var _lmSess = typeof lmSessionType === 'function' ? lmSessionType() : '';
             if (_lmSess === 'practice' || _lmSess === 'replay' || (window.LMPractice && window.LMPractice.on)) return false;
-            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 16) return false;
+            if (typeof cmdType !== 'number' || (cmdType | 0) !== cmdType || cmdType < 1 || cmdType > 17) return false;
             var rawPayload = typeof payload === 'string' ? payload.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, function (m) {
                 return m.length === 2 ? m : '\uFFFD';
             }) : '';
@@ -1857,7 +1861,8 @@
                 }
                 pBytes = new Uint8Array(arr);
             }
-            /* 15: a team minimap drawing (lmMdSend); 16: a Clan Warfare trophy report (challenges/core/clan-ffa.js, 64 bytes) */
+            /* 15: a team minimap drawing (lmMdSend); 16: a Clan Warfare trophy report (challenges/core/clan-ffa.js, 64 bytes);
+             * 17: Music FX samples (modules/musicfx.js, #243: ASCII, 64 bytes) */
             var maxBytes = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             var plen = pBytes.length;
             if (plen > maxBytes) {
@@ -1882,7 +1887,7 @@
             var senderPid = view.getUint32(1, true);
             var cmdType = view.getUint8(9);
             var nickLen = view.getUint8(10);
-            if (!senderPid || cmdType < 1 || cmdType > 16 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
+            if (!senderPid || cmdType < 1 || cmdType > 17 || nickLen > 64 || 11 + nickLen + 1 > view.byteLength) return;
             var payloadLen = view.getUint8(11 + nickLen);
             var maxPayload = (cmdType >= 6 && cmdType <= 7) || (cmdType >= 9 && cmdType <= 13) || cmdType === 15 ? 255 : 64;
             if (payloadLen > maxPayload || 11 + nickLen + 1 + payloadLen !== view.byteLength) return;
@@ -1913,6 +1918,8 @@
              * its Agile id is no Delta id and named, muted or labelled another Delta player */
             var extrasSender = !!(waveMeta && waveMeta.altExtrasOnly);
             var chatPid = extrasSender ? ((waveMeta && waveMeta.altColorPid) || 0) >>> 0 : senderPid;
+            /* the sender's teammate record when its identity is verified (below), else null */
+            var verified: LmTeamMate | null = null;
             if (typeof this.checkPlayerID === 'function') {
                 var sock = this.socket;
                 var sockFake = !!(sock && (sock as unknown as { isFake?: boolean }).isFake);
@@ -1926,7 +1933,18 @@
                 }
                 if (ti !== null && this.teamPlayers && this.teamPlayers[ti] && this.teamPlayers[ti].nick) {
                     nick = String(this.teamPlayers[ti].nick);
+                    verified = this.teamPlayers[ti];
                 }
+            }
+            /* 17: a teammate's Music FX samples (#243, modules/musicfx.js): only from a sender this identity path
+             * verified (the minimap drawings' one: its verified Delta alias while Delta carries the team, its
+             * Agile id in full Agile), never the chat; an unverified one is dropped. No audio is opened for it */
+            if (cmdType === 17) {
+                var mfx = window.LMMusicFx;
+                if (verified && mfx && typeof mfx.receive === 'function') {
+                    mfx.receive(verified, payload, senderPid, (waveMeta && waveMeta.waveRelayGen) || 0, (waveMeta && waveMeta.waveRoomSeq) || 0);
+                }
+                return;
             }
             /* 15: a teammate's minimap drawing (app-minimap.js), not a chat command */
             if (cmdType === 15) {

@@ -273,7 +273,7 @@
                     { id: 'gameplay', key: 'settings.catGameplay', icon: 'ogicon-pacman', groups: ['zoomGroup', 'respGroup', 'helpersGroup', 'mergeGroup', 'clanGroup', 'lineSplitGroup', 'macroGroup'] },
                     { id: 'graphics', key: 'settings.catGraphics', icon: 'ogicon-image', groups: ['animationGroup', 'namesGroup', 'massGroup', 'skinsGroup', 'foodGroup', 'transparencyGroup', 'gridGroup'] },
                     { id: 'hud', key: 'settings.catHud', icon: 'ogicon-display', groups: ['hudGroup', 'boardGroup', 'miniMapGroup', 'statsGroup', 'expandingLandGroup'] },
-                    { id: 'chat', key: 'settings.catChatAudio', icon: 'ogicon-bubbles3', groups: ['chatGroup', 'notifyGroup', 'soundsGroup', 'voiceGroup'] },
+                    { id: 'chat', key: 'settings.catChatAudio', icon: 'ogicon-bubbles3', groups: ['chatGroup', 'notifyGroup', 'soundsGroup', 'musicFxGroup', 'voiceGroup'] },
                     { id: 'multibox', key: 'settings.catMultiboxTouch', icon: 'ogicon-users', groups: ['multiBox', 'vibrationGroup', 'mobileTouchGroup'] },
                     { id: 'general', key: 'settings.catGeneral', icon: 'ogicon-cogs', groups: ['accessibilityGroup', 'profiles', 'extrasGroup'] }
                 ];
@@ -798,6 +798,25 @@
             this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volGameplay", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volNotifications", 0, 1, 0.01);
+            /* Music FX (#243, experimental, off): its switch (a click starts or stops the radio), the look, the radio's
+             * own volume and mute, the teammates' effects; the panel (Play / Stop, the track and its artist's
+             * channel, the station) is filled by modules/musicfx.js */
+            this.addOptions(["musicFx", "musicFxMuted", "musicFxShowOthers"], "musicFxGroup");
+            this.addChoiceBox(".musicFxGroup", "musicFxStyle", "settings.musicFxStyle", [
+                ['spectrum', 'settings.musicFxStyleSpectrum'],
+                ['pulse', 'settings.musicFxStylePulse'],
+                ['particles', 'settings.musicFxStyleParticles']
+            ]);
+            this.addChoiceBox(".musicFxGroup", "musicFxColor", "settings.musicFxColor", [
+                ['pink', 'settings.musicFxColorPink'], ['cyan', 'settings.musicFxColorCyan'], ['gold', 'settings.musicFxColorGold'],
+                ['green', 'settings.musicFxColorGreen'], ['orange', 'settings.musicFxColorOrange'], ['purple', 'settings.musicFxColorPurple'],
+                ['white', 'settings.musicFxColorWhite'], ['team', 'settings.musicFxColorTeam']
+            ]);
+            this.addSliderBox(".musicFxGroup", "musicFxIntensity", 0.2, 1, 0.05);
+            this.addSliderBox(".musicFxGroup", "musicFxVolume", 0, 1, 0.05);
+            $(".musicFxGroup").append('<div id="lm-musicfx-panel"></div>');
+            if (window.LMMusicFx && typeof window.LMMusicFx.mount === 'function')
+                window.LMMusicFx.mount();
             /* no "Rotate Map" switch: it only started the old map orientation server (SLGconnect), long
              * gone; teammates' map orientation is matched without it */
             this.addOptions(["showMiniMap", "showMiniMapGrid", "showMiniMapGuides", "showExtraMiniMapGuides", "showMiniMapGhostCells", "showMiniMapTrail", "showMiniMapViews", "showMiniMapDrawings", "oneColoredTeammates"], "miniMapGroup");
