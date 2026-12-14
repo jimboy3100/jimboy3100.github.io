@@ -1083,7 +1083,7 @@ function banPage(stored, uid) {
         'geoip-lite': { lookup: () => null },
         http: { createServer: (fn) => { httpHandler = fn; return { listen() { }, close() { } }; } }
     };
-    const load = (m) => m in fakes ? fakes[m] : require(m === './moderation' ? path.join(dir, 'moderation.js') : m);
+    const load = (m) => m in fakes ? fakes[m] : require(m.startsWith('./') ? path.join(dir, m.slice(2) + '.js') : m);
     const src = fs.readFileSync(path.join(dir, 'server.js'), 'utf8');
     const factory = new Function('exports', 'require', 'module', '__filename', '__dirname', 'setInterval', 'clearInterval', src + '\n;return { tagKnown, clients, liveOwners, TAG_KNOWN_MAX: typeof TAG_KNOWN_MAX === "number" ? TAG_KNOWN_MAX : 20000 };');
     const mod = { exports: {} };

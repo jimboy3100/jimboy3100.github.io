@@ -1125,7 +1125,7 @@ interface RelayInternals { tagKnown: Map<string, string>; clients: Map<unknown, 
         'geoip-lite': { lookup: () => null },
         http: { createServer: (fn: (req: unknown, res: unknown) => void) => { httpHandler = fn; return { listen(): void {}, close(): void {} }; } }
     };
-    const load = (m: string): unknown => m in fakes ? fakes[m] : require(m === './moderation' ? path.join(dir, 'moderation.js') : m);
+    const load = (m: string): unknown => m in fakes ? fakes[m] : require(m.startsWith('./') ? path.join(dir, m.slice(2) + '.js') : m);
     const src = fs.readFileSync(path.join(dir, 'server.js'), 'utf8');
     const factory = new Function('exports', 'require', 'module', '__filename', '__dirname', 'setInterval', 'clearInterval',
         src + '\n;return { tagKnown, clients, liveOwners, TAG_KNOWN_MAX: typeof TAG_KNOWN_MAX === "number" ? TAG_KNOWN_MAX : 20000 };') as
