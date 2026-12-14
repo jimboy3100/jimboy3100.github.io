@@ -1135,6 +1135,23 @@ function verifyBootBarrier() {
     for (const file of OPTIONAL_STATIC_SCRIPTS)
         assert.equal(stepOf(file).o, 1, 'the loaders\' ordered runner takes ' + file + ' as optional');
     assert.equal(stepOf('LMexpress.js').o, 0, 'the loaders\' ordered runner keeps LMexpress.js required');
+    /* #253 A3-01: the vendor plugins the boot screen waits on for lib-guard's recovery (its recoverableVendor) are the
+     * runner's optional steps too: a failed toastr tag no longer fails the injected page before lib-guard.js runs
+     * (the old runner set requiredFailed at once); the other vendor scripts and jQuery stay required */
+    {
+        const bootSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/boot-screen.ts'), 'utf8');
+        const recM = /var recoverableVendor = \/(.+)\/i;/.exec(bootSrc);
+        assert(recM, 'boot-screen.ts names its recoverableVendor');
+        const rec = new RegExp(recM[1], 'i');
+        const vendorSteps = optSteps.filter((st) => typeof st.s === 'string' && /\/LMexpress\/vendor\/[^/]+\.js$/.test(st.s.split('?')[0]));
+        const recSteps = vendorSteps.filter((st) => rec.test(new URL(st.s, 'https://www.legendmod.ml/').pathname));
+        assert.equal(recSteps.length, 6, 'play.html has the six recoverable vendor plugins as ordered runner steps');
+        const wrong = recSteps.filter((st) => st.o !== 1).map((st) => st.s);
+        assert.deepEqual(wrong, [], '#253 A3-01: the ordered runner takes the recoverable vendor plugins as optional (they wait for lib-guard\'s recovery)');
+        assert.equal(stepOf('vendor/context-menu.min.js').o, 0, '#253 A3-01: another vendor script stays required');
+        assert(optSteps.some((st) => typeof st.s === 'string' && /\/lib\/jquery-/.test(st.s) && st.o === 0), '#253 A3-01: jQuery stays required');
+        console.log('ok   #253 A3-01: the six recoverable vendor plugins are optional steps of the loaders\' ordered runner; context-menu and jQuery stay required');
+    }
     /* the generated translation table and the controller, run in one realm as the page runs them */
     const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
     function runPlayBoot(opts) {

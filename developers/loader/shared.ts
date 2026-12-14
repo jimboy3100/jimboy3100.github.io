@@ -343,6 +343,11 @@ function lmxIsOptionalScriptUrl(src: unknown, hasOpt: boolean): boolean {
     if (h && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(h)) return true;
     if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p)) return true;
     if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p)) return true;
+    /* #253 A3-01: the vendor plugins engine/core/boot/lib-guard.js downloads again when they are missing (the
+     * page's boot screen keeps a failed tag of one pending until that recovery's verdict: its recoverableVendor,
+     * modules/boot/inline/boot-screen.ts). The runner goes on to lib-guard.js instead of failing the boot first;
+     * a recovery that fails still fails the boot there. */
+    if (/^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i.test(p)) return true;
     return /\/LMexpress\/(?:addons\/|lm_extended_ui\.js$|modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$)/i.test(p);
 }
 
