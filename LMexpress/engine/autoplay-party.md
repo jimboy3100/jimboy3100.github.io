@@ -5,6 +5,12 @@ Party cooperation is part of the existing Autoplay engine (`LMexpress/engine/aut
 panel, setting, service or engine. It runs only when all of these hold:
 
 - the connection's game mode is `:party` (`legendmod.gameMode`);
+- it is a place where automation is allowed (`_apPartyPlace`). That means one of the owner's own
+  Expanding Land (LegendWorld) servers, found by the one existing Expanding Land client test
+  `_isExpandingLandClient` (`el-teams.js`), or a Practice run, found by its stand-in socket's
+  `_lmPractice`. On agar.io and every other third-party server the Party code stays off, and Autoplay
+  plays as in FFA. A check confirms it: agar.io `:party` ends in the same world as without the Party
+  code, while Expanding Land and Practice `:party` cooperate;
 - Autoplay is on (the one global switch: J, the phone's AI button; Pause and off stop every player at once);
 - at least two of your own players play. The team is the main player while it plays (P1) and every
   Multibox unit that Autoplay may drive (`_apUnitOk`: playing, open, its place verified). They are
@@ -100,6 +106,8 @@ simulated player. There is no server and no socket. The checks:
 
 - 2 players for 60 s and 6 players with 3 viruses for 90 s: repeated cycles, every member a carrier
   in turn, mass passed by ejects and split-feeds, no teammate cell eaten unintended, nobody dead;
+- the place gate: agar.io `:party` has no Party role and the same world as without the Party code;
+  Expanding Land and Practice `:party` cooperate;
 - the team's mass equals its ledger to 0.01: pellets in, plus ejected mass eaten, plus viruses eaten,
   minus 18 per ejecting cell. Ejected mass is the only loss: 22 % of what is ejected
   (`feedLoss` reports what did not reach a teammate);
@@ -116,6 +124,7 @@ simulated player. There is no server and no socket. The checks:
 
 - The Practice arena of the page switches `:party` to `:ffa` and plays one player
   (`practice.ts`), so Party cooperation is exercised in the node simulation, not in the page's arena.
+  On Expanding Land it runs only if those servers offer a `:party` mode.
 - Simulation results do not show that the behaviour works on live servers.
 - The rotating carrier moves mass on every cycle. With two players, mass goes back and forth, and each
   eject pass costs 22 %. The 60 s fixture ends below its starting mass for that reason (its ledger

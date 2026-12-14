@@ -844,7 +844,8 @@ function _apMateHere(nick: string, cx: number, cy: number, cr: number): boolean 
 }
 
 /* #249 Party cooperation (owner 2026-12-14: comments 7687097597, 7687261180, 7687270515): in the
- * :party mode (LM.gameMode, the one owner) your playing players work as one team, by fixed rules (no
+ * :party mode (LM.gameMode, the one owner), only on Expanding Land or in Practice (_apPartyPlace;
+ * never on agar.io or another third-party server), your playing players work as one team, by fixed rules (no
  * learning, no randomness). The team is who you started: the main player while it plays (P1) and
  * every unit autoplay may drive (_apUnitOk: Pn by its number), by ownership (their own cell lists),
  * never by a nick. Its cycle (_apParty, one for the team, kept by whichever player decides first):
@@ -895,7 +896,7 @@ function _apPartyTeam(u: Spect | null): number {
     var LM = window.legendmod;
     _apPartyClear();
     _apSelf = u ? u.number : 1;
-    if (!LM || LM.gameMode !== ':party') return 0;
+    if (!LM || LM.gameMode !== ':party' || !_apPartyPlace(LM)) return 0;
     if (LM.play) _apPartyAdd(1, LM.playerCells);
     var sps = window.spects;
     if (sps) {
@@ -917,6 +918,17 @@ function _apPartyTeam(u: Spect | null): number {
         }
     }
     return n;
+}
+/* #249 (owner): Party cooperation only where automation is allowed: the owner's own Expanding Land
+ * (LegendWorld) servers (_isExpandingLandClient, el-teams.js: the one Expanding Land client test) and
+ * a Practice run (its stand-in socket's _lmPractice, as mergetimer.js and profiler-net.js read it;
+ * Practice plays :ffa today, the node simulations stand in for it). On agar.io and every other
+ * third-party server the Party code stays off: Autoplay plays there as in FFA.
+ * @param {LmConnection} LM @returns {boolean} */
+function _apPartyPlace(LM: LmConnection): boolean {
+    var sock = LM.socket as { _lmPractice?: unknown } | null | undefined;
+    if (sock && sock._lmPractice === true) return true;
+    return typeof _isExpandingLandClient === 'function' && _isExpandingLandClient(LM);
 }
 /** @param {LmCell | null | undefined} c @returns {c is LmCell} */
 function _apPartyCellOk(c: LmCell | null | undefined): c is LmCell {

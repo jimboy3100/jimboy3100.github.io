@@ -958,7 +958,7 @@ function _apPartyTeam(u) {
     var LM = window.legendmod;
     _apPartyClear();
     _apSelf = u ? u.number : 1;
-    if (!LM || LM.gameMode !== ':party')
+    if (!LM || LM.gameMode !== ':party' || !_apPartyPlace(LM))
         return 0;
     if (LM.play)
         _apPartyAdd(1, LM.playerCells);
@@ -991,6 +991,18 @@ function _apPartyTeam(u) {
         }
     }
     return n;
+}
+/* #249 (owner): Party cooperation only where automation is allowed: the owner's own Expanding Land
+ * (LegendWorld) servers (_isExpandingLandClient, el-teams.js: the one Expanding Land client test) and
+ * a Practice run (its stand-in socket's _lmPractice, as mergetimer.js and profiler-net.js read it;
+ * Practice plays :ffa today, the node simulations stand in for it). On agar.io and every other
+ * third-party server the Party code stays off: Autoplay plays there as in FFA.
+ * @param {LmConnection} LM @returns {boolean} */
+function _apPartyPlace(LM) {
+    var sock = LM.socket;
+    if (sock && sock._lmPractice === true)
+        return true;
+    return typeof _isExpandingLandClient === 'function' && _isExpandingLandClient(LM);
 }
 /** @param {LmCell | null | undefined} c @returns {c is LmCell} */
 function _apPartyCellOk(c) {

@@ -23,6 +23,8 @@ const ownership = [mbGhosts.symbol('_lmMbOwnLive'), mbGhosts.symbol('lmMbOwnUnit
  * piece sounds that teach it (mb-camera-hud.js lmPieceSound) */
 const cellStyle = _lmReadSource('LMexpress/engine/core/app/app-cell-style.js');
 const pieceSound = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmPieceSound');
+/* the one Expanding Land client test (el-teams.js), real code: Party cooperation's place gate (#249) */
+const elClient = sourceAst.symbols(_lmReadSource('LMexpress/engine/core/world/el-teams.js'), 'el-teams.js').symbol('_isExpandingLandClient');
 const mergeDescriptors = 'window._lmMergeDescriptors = function (o, d) { Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)); return o; };';
 let failed = 0;
 const check = (name, ok, info) => {
@@ -90,6 +92,7 @@ function world(ownCells, others, food, o) {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(src, ctx, { filename: 'autoplay.js' });
+    vm.runInContext(elClient, ctx, { filename: 'el-teams.js' });
     vm.runInContext(mergeDescriptors + '\n' + cellStyle, ctx, { filename: 'app-cell-style.js' });
     ctx['legendmod'] = LM;
     if (opt.piecesSeen !== undefined) {
@@ -861,12 +864,14 @@ function perms(a) {
 // each unit deciding on its own view; the team is who you started, by ownership
 {
     const PS = require(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
+    /* where it plays: the owner's Expanding Land (default), a Practice run's stand-in socket, or agar.io */
     const arena = (mode, specs, o) => {
         const opt = o || {};
         const sim = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: opt.seed || 7 }, { bare: true });
         const w = world([], []);
         w.LM.play = false;
-        Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half });
+        const server = opt.server || 'el';
+        Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half }, server === 'el' ? { serverType: 'expandingland', isLegendWorld: true } : server === 'practice' ? { serverType: 'private', socket: { _lmPractice: true } } : { serverType: 'agario', isLegendWorld: false });
         for (let i = 0; i < (opt.food === undefined ? 700 : opt.food); i++)
             PS.addCell(sim, PS.K_FOOD, null, (sim.rnd() * 2 - 1) * sim.half * 0.97, (sim.rnd() * 2 - 1) * sim.half * 0.97, 1);
         (opt.viruses || []).forEach(([x, y]) => PS.addCell(sim, PS.K_VIRUS, null, x, y, 100));
@@ -1026,6 +1031,21 @@ function perms(a) {
     const ffa = arena(':ffa', [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }]);
     ffa.run(500);
     check('#249 Party mode isolation: FFA plays exactly as without the Party code (same world after 20 s), no feeding; :party differs', same(':ffa') && same(':experimental') && !same(':party') && ffa.st.ejects === 0 && ffa.party().sig === '', JSON.stringify({ ejects: ffa.st.ejects, sig: ffa.party().sig }));
+    /* the place gate (owner): :party cooperation only on Expanding Land and in Practice; on agar.io
+     * (a third-party server) the Party code stays off and Autoplay plays as in FFA */
+    {
+        const specs = [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }];
+        const on = (server, stub) => {
+            const a = arena(':party', specs, { server });
+            if (stub)
+                a.w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
+            a.run(400);
+            return { a, sig: a.party().sig };
+        };
+        const ag = on('agario'), agStub = on('agario', true), el = on('el'), pr = on('practice');
+        check('#249 Party place gate: agar.io :party has no Party role (no team, no feeding, the same world as without the Party code); Expanding Land and Practice :party cooperate', ag.sig === '' && ag.a.st.ejects === 0 && ag.a.st.carriers.size === 0 && PS.hash(ag.a.sim) === PS.hash(agStub.a.sim) &&
+            el.sig === '2,3' && el.a.st.carriers.size > 0 && pr.sig === '2,3' && pr.a.st.carriers.size > 0, JSON.stringify({ agario: [ag.sig, ag.a.st.ejects, ag.a.st.carriers.size], el: [el.sig, el.a.st.carriers.size], practice: [pr.sig, pr.a.st.carriers.size] }));
+    }
     /* the guard: a big P2 farms food behind a small P3 */
     const guard = (mode) => { const g = arena(mode, [{ x: -700, y: 0, m: 1200 }, { x: 0, y: 0, m: 90 }], { food: 0 }); for (let i = 0; i < 40; i++)
         PS.addCell(g.sim, PS.K_FOOD, null, 500 + (i % 8) * 25, (i >> 3) * 25 - 50, 1); g.run(250); return g.st; };
@@ -1068,7 +1088,7 @@ function perms(a) {
     /* the main player (P1) is a member too: as the carrier it holds, P2 feeds it; FFA as before */
     const p1 = (mode, stub) => {
         const w = world([own(1000, 0, 500)], []);
-        Object.assign(w.LM, { gameMode: mode });
+        Object.assign(w.LM, { gameMode: mode, serverType: 'expandingland', isLegendWorld: true });
         if (stub)
             w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
         const u = { number: 2, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, _lmLife: 1, _lmWorldAt: 1, own: [own(1600, 0, 300)], log: w.log,
