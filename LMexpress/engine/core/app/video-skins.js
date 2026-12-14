@@ -11,6 +11,9 @@ function lmVideoSkinRegistry(env) {
      * cut one video and started the other at full volume). Shorter than TICK, so each ramp ends
      * before the next decision; the tick also finishes a ramp whose frames did not come. */
     var RAMP = 300;
+    /* another player's cell showed a video on screen within SEEN ms: it is in view (two ticks: a slow
+     * frame or a late tick does not start a fade) */
+    var SEEN = 2 * TICK;
     /** @type {number | null} */
     var frameId = null;
     /* the current frame request: a callback of a cancelled one does nothing */
@@ -58,6 +61,12 @@ function lmVideoSkinRegistry(env) {
         var v = st && st.video;
         return !!v && v.paused && !v.error && v.readyState >= 3 && !st.pending && now >= st.retryAt;
     }
+    /* this video was shown on screen for nick within SEEN ms (st.seen) */
+    /** @param {LmVideoSkinState} st @param {string} nick @param {number} now @returns {boolean} */
+    function seenNow(st, nick, now) {
+        var at = st.seen ? st.seen.get(nick) : undefined;
+        return at !== undefined && now - at <= SEEN;
+    }
     /** @param {number} x @returns {number} */
     function clamp01(x) {
         x = +x;
@@ -74,9 +83,10 @@ function lmVideoSkinRegistry(env) {
             vol = 0;
         return vol;
     }
-    /* what one nick wants for the video of this URL: a volume, FADE, or null (no say) */
-    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @returns {number | null} */
-    function nickVolume(nick, url, ctx) {
+    /* what one nick wants for the video of this URL: a volume, FADE, or null (no say). seen: the
+     * nick's cell drew it within SEEN ms */
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number | null} */
+    function nickVolume(nick, url, ctx, seen) {
         if (!nick)
             return null;
         var s = ctx.settings;
@@ -87,26 +97,31 @@ function lmVideoSkinRegistry(env) {
          * two own videos never play together (as an "other" it played or faded for seconds) */
         if (ctx.own.others && ctx.own.others.indexOf(nick) >= 0)
             return 0;
-        return otherVolume(nick, ctx);
+        return otherVolume(nick, ctx, seen);
     }
     /* what another player (a slot 0 draw, never ours) wants: the top 5 / in view rule, except for a
      * URL one of our players not controlled now is assigned (own.otherUrls: muted, also when
      * someone else draws it; the controlled player's own draw of it still decides, see tick) */
-    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @returns {number | null} */
-    function extVolume(nick, url, ctx) {
+    /** @param {string} nick @param {string} url @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number | null} */
+    function extVolume(nick, url, ctx, seen) {
         if (!nick)
             return null;
         if (ctx.own.otherUrls && ctx.own.otherUrls.indexOf(url) >= 0)
             return 0;
-        return otherVolume(nick, ctx);
+        return otherVolume(nick, ctx, seen);
     }
-    /** @param {string} nick @param {LmVideoSkinCtx} ctx @returns {number} */
-    function otherVolume(nick, ctx) {
+    /* "Sound from other players' video skins when visible" (#244): in view is this video shown on
+     * screen lately (seen: st.seen, a draw with its cell's body in the viewport and a picture in the
+     * element). A nick in the world counted (owner report 2026-12-14): the whole view of the server,
+     * larger than the screen when zoomed in, and any cell of that name, so a teammate's video was
+     * heard with nothing of it on screen. Out of view: the fade-out step, which only lowers. */
+    /** @param {string} nick @param {LmVideoSkinCtx} ctx @param {boolean} seen @returns {number} */
+    function otherVolume(nick, ctx, seen) {
         var s = ctx.settings;
         var mass = ctx.top5.get(normNick(nick));
         if (mass === undefined || !s.music2)
             return 0;
-        if (!ctx.visible(nick))
+        if (!seen)
             return FADE;
         if (s.proportional && mass) {
             return clamp01(ctx.mix(mass >= 24000 ? s.level : s.level * Math.pow(mass / 2.4, 1 / 2) * 0.01));
@@ -143,32 +158,11 @@ function lmVideoSkinRegistry(env) {
             if (had === undefined || m > had)
                 top5.set(k, m);
         }
-        /** @type {Set<string> | null} */
-        var seen = null;
-        var own = env.own() || {};
         return {
             settings: env.settings(),
-            own: own,
+            own: env.own() || {},
             mix: env.mixVol,
-            top5: top5,
-            /* the nicks in view, collected once per tick and only when a sound needs it
-             * (it scanned every cell for every call, per frame while a video was not playing) */
-            visible: function (nick) {
-                if (!seen) {
-                    seen = new Set();
-                    var cells = env.cells() || [];
-                    /* own cells are not "in view" for another nick of that name, except the
-                     * controlled unit's (MB-R05: spect.js marks every unit cell isPlayerCell). targetNick: the name
-                     * packets set; nick is only filled where a name is laid out (empty with Hide names) */
-                    var unit = own.unit || null;
-                    for (var j = 0; j < cells.length; j++) {
-                        var c = cells[j];
-                        if (c && c.targetNick && (!c.isPlayerCell || (unit && c._lmOwner === unit)))
-                            seen.add(c.targetNick);
-                    }
-                }
-                return seen.has(nick);
-            }
+            top5: top5
         };
     }
     /** @param {HTMLVideoElement | null | undefined} v @param {number} vol */
@@ -304,6 +298,8 @@ function lmVideoSkinRegistry(env) {
             if (nick) {
                 st.nicks.delete(nick);
                 st.ext.delete(nick);
+                if (st.seen)
+                    st.seen.delete(nick);
                 (st.quiet || (st.quiet = new Map())).set(nick, now + PAUSE_IDLE);
             }
             st.closing = true;
@@ -504,12 +500,20 @@ function lmVideoSkinRegistry(env) {
                 free(url, st);
                 return;
             }
-            /* !paused, not "playing": a video stalled while buffering was never paused */
-            if (idle > PAUSE_IDLE && st.video && !st.video.paused) {
+            /* !paused, not "playing": a video stalled while buffering was never paused. One still heard
+             * plays on only until its fade-out (below) reaches 0 (#244: it was cut at 3 s, mid-fade) */
+            if (idle > PAUSE_IDLE && st.video && !st.video.paused && !st.ramp && !(st.video.volume > 0)) {
                 try {
                     st.video.pause();
                 }
                 catch (e) { }
+            }
+            /* shows on screen older than the pause time say nothing any more */
+            if (st.seen) {
+                st.seen.forEach(function (at, nick) { if (now - at > PAUSE_IDLE)
+                    st.seen.delete(nick); });
+                if (!st.seen.size)
+                    st.seen = null;
             }
             checkMedia(st, now, idle);
             if (!ctx) {
@@ -531,7 +535,7 @@ function lmVideoSkinRegistry(env) {
             /** @type {string[]} */
             var staleExt = [];
             st.nicks.forEach(function (drawn, nick) {
-                var t = nickVolume(nick, url, curCtx);
+                var t = nickVolume(nick, url, curCtx, seenNow(st, nick, now));
                 if (now - drawn > PAUSE_IDLE) {
                     if (t === 0 || t === null)
                         st.nicks.delete(nick);
@@ -546,7 +550,7 @@ function lmVideoSkinRegistry(env) {
                 targets.push(t);
             });
             st.ext.forEach(function (drawn, nick) {
-                var t = extVolume(nick, url, curCtx);
+                var t = extVolume(nick, url, curCtx, seenNow(st, nick, now));
                 if (now - drawn > PAUSE_IDLE) {
                     if (t === 0 || t === null)
                         st.ext.delete(nick);
@@ -640,9 +644,12 @@ function lmVideoSkinRegistry(env) {
     }
     /* per drawn video cell, per frame: cheap unless the element must be created or resumed.
      * slot: whose cell (lmMultiboxRingPlayer: 1..MAX_SLOT one of our players, 0 nobody's of ours);
-     * undefined (an old caller): unknown, the nick decides as before */
-    /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @returns {HTMLVideoElement | null} */
-    function draw(url, nick, slot) {
+     * undefined (an old caller): unknown, the nick decides as before. shown: the cell's body is in the
+     * viewport (#244); with a picture in the element that is what lets another player's video be heard
+     * (st.seen). A draw without it (off screen, a margin of the cull, a removed cell) keeps the element
+     * alive but makes nothing audible */
+    /** @param {string | null | undefined} url @param {string | null | undefined} [nick] @param {number} [slot] @param {boolean} [shown] @returns {HTMLVideoElement | null} */
+    function draw(url, nick, slot, shown) {
         if (!url)
             return null;
         var now = env.now(), st = urls.get(url);
@@ -682,8 +689,12 @@ function lmVideoSkinRegistry(env) {
             slotUrl[slot] = url;
             slotAt[slot] = now;
         }
-        else if (nick && !(st.quiet && (st.quiet.get(nick) || 0) > now))
+        else if (nick && !(st.quiet && (st.quiet.get(nick) || 0) > now)) {
             (slot === 0 ? st.ext : st.nicks).set(nick, now);
+            var sv = st.video;
+            if (shown === true && sv && sv.readyState >= 2 && sv.videoWidth > 0)
+                (st.seen || (st.seen = new Map())).set(nick, now);
+        }
         if (shouldTryPlay(st, now))
             play(st);
         return st.video;
@@ -857,7 +868,6 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     },
     clearTimer: function (id) { clearInterval(id); window.videoSkinSweeper = null; },
     top5: function () { return application.top5; },
-    cells: function () { return legendmod.cells; },
     own: lmVideoSkinOwn,
     settings: function () {
         return {
@@ -879,10 +889,12 @@ var _lmVideoSkins = lmVideoSkinRegistry({
     catch (e) { }
 });
 /* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
- * of our players, 0 another player's); without it (an old caller) the nick decides */
-/** @param {string} a @param {string} b @param {number} [slot] @returns {boolean} */
-function checkVideos(a, b, slot) {
-    _lmVideoSkins.draw(a, b, slot);
+ * of our players, 0 another player's); without it (an old caller) the nick decides. shown (optional):
+ * the cell's body is in the viewport (drawRender._lmCellOnScreen); without it nothing is heard from
+ * another player's video (#244) */
+/** @param {string} a @param {string} b @param {number} [slot] @param {boolean} [shown] @returns {boolean} */
+function checkVideos(a, b, slot, shown) {
+    _lmVideoSkins.draw(a, b, slot, shown);
     return true;
 }
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one

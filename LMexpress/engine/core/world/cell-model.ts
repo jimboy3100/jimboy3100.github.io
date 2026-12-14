@@ -2269,7 +2269,9 @@ function lmAccessoryPaint(style: CanvasRenderingContext2D, img: CanvasImageSourc
                                 if (defaultmapsettings.videoSkins) {
                                     if (node2 && node2IsVideo) {
                                         /* MB-R05: whose cell (a proxy as the unit's own) decides its sound, not its nick */
-                                        checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined);
+                                        checkVideos(node2, this.targetNick, typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(this) : undefined,
+                                            /* #244: its body in the viewport (not a removed cell, not one drawn for its margins) */
+                                            typeof drawRender._lmCellOnScreen === 'function' && drawRender._lmCellOnScreen(this));
                                         if (!this.removed && typeof drawRender._lmPixiSuffixBarrier === 'function') drawRender._lmPixiSuffixBarrier(this);
                                         style.save();
                                         try {

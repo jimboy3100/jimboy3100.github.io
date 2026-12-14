@@ -3842,16 +3842,16 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
 {
     const regSrc = testHelpers.needBlock(v4, 'function lmVideoSkinRegistry(', 'ogario.v4.js');
     interface VsVideo {
-        volume: number; vols: number[]; paused: boolean; ended: boolean; readyState: number; error: null; src: string;
+        volume: number; vols: number[]; paused: boolean; ended: boolean; readyState: number; videoWidth: number; error: null; src: string;
         pauses: number; pausedAt: number; volAtPause: number; loads: number; play(): Promise<void>; pause(): void; load(): void; removeAttribute(n: string): void;
         addEventListener(t: string, f: () => void): void; removeEventListener(t: string, f: () => void): void;
     }
     interface VsOwn { nick: string; skinURL: string; unit: null; slot: number; others: string[]; otherUrls: string[]; slots: Array<{ slot: number; nick: string }> }
-    interface VsReg { draw(url: string, nick: string, slot?: number): unknown; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
+    interface VsReg { draw(url: string, nick: string, slot?: number, shown?: boolean): unknown; tick(): void; state(url: string): { closing: boolean } | undefined; size(): number; RAMP: number }
     const fakeVideo = (url: string, now: () => number): VsVideo => {
         let vol = 0;
         const v: VsVideo = {
-            volume: 0, vols: [], paused: true, ended: false, readyState: 4, error: null, src: url, pauses: 0, pausedAt: 0, volAtPause: -1, loads: 0,
+            volume: 0, vols: [], paused: true, ended: false, readyState: 4, videoWidth: 64, error: null, src: url, pauses: 0, pausedAt: 0, volAtPause: -1, loads: 0,
             play() { v.paused = false; return Promise.resolve(); },
             pause() { if (!v.paused) { v.pauses++; v.pausedAt = now(); v.volAtPause = vol; } v.paused = true; },
             load() { v.loads++; },
@@ -3861,7 +3861,9 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         Object.defineProperty(v, 'volume', { get: () => vol, set: (x: number) => { vol = x; v.vols.push(x); } });
         return v;
     };
-    const vsRig = (opt: { master?: () => number; hidden?: () => boolean; top5?: Array<{ nick: string; mass: number }> }) => {
+    /* syncPlay: play() settles at once (a thenable): the runs are synchronous, so a promise's settlement never
+     * comes and a run longer than the 8 s play deadline would give the attempt up (a pause of its own) */
+    const vsRig = (opt: { master?: () => number; hidden?: () => boolean; top5?: Array<{ nick: string; mass: number }>; syncPlay?: boolean }) => {
         const clock: { now: number; timers: Array<{ f: () => void; at: number }>; frames: Array<(now: number) => void> } = { now: 160000, timers: [], frames: [] };
         const videos = new Map<string, VsVideo>(), made = new Map<string, number>(), freed: Array<{ url: string; at: number }> = [];
         const live = new Set<number>(), cancelled = new Set<number>();
@@ -3869,13 +3871,14 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const rig = {
             clock, videos, made, freed,
             own: null as VsOwn | null,
-            draws: [] as Array<[string, string, number]>,
+            /* url, nick, slot and (optional) shown: the cell's body in the viewport */
+            draws: [] as Array<[string, string, number, boolean?]>,
             maxFrames: () => maxFrames, framesAsked: () => framesAsked,
             reg: null as unknown as VsReg,
             /* ms in 16 ms frames: the renderer draws, then the clock runs (tick, ramp frames); each() after a frame */
             run(ms: number, each?: () => void) {
                 for (let t = 0; t < ms; t += 16) {
-                    for (const d of rig.draws) rig.reg.draw(d[0], d[1], d[2]);
+                    for (const d of rig.draws) rig.reg.draw(d[0], d[1], d[2], d[3]);
                     advanceClock(clock, 16);
                     if (each) each();
                 }
@@ -3883,7 +3886,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         };
         const env = {
             now: () => clock.now,
-            createVideo: (url: string) => { const v = fakeVideo(url, () => clock.now); videos.set(url, v); made.set(url, (made.get(url) || 0) + 1); return v; },
+            createVideo: (url: string) => {
+                const v = fakeVideo(url, () => clock.now);
+                if (opt.syncPlay) v.play = () => { v.paused = false; return { then(ok: () => void) { ok(); } } as unknown as Promise<void>; };
+                videos.set(url, v); made.set(url, (made.get(url) || 0) + 1); return v; },
             onFree: (url: string) => { freed.push({ url, at: clock.now }); },
             keep: () => false,
             startTimer: (fn: () => void, ms: number) => {
@@ -3894,7 +3900,6 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
             },
             clearTimer: (id: number) => { live.delete(id); },
             top5: () => opt.top5 || [],
-            cells: () => [],
             own: () => rig.own,
             settings: () => ({ music2: true, proportional: false, level: 0.8 }),
             mixVol: (v: number) => v * (opt.master ? opt.master() : 1),
@@ -4056,6 +4061,85 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('video skins: P1\'s death pauses a second later only its own video no longer drawn; a surviving unit\'s video and one made after the death play on (#146 LM-COMB-MEDIA-01)',
             v1.pauses === 1 && v2.pauses === 0 && !v2.paused && !!v3 && v3.pauses === 0 && !v3.paused,
             JSON.stringify({ p1: v1.pauses, p2: v2.pauses, p3: v3 && v3.pauses }));
+    }
+    /* #244, owner report 2026-12-14 ("I hear the music of Dying Light but see no Dying Light video skin, about
+     * 7 s"): "Sound from other players' video skins when visible". Another player's (a top-5 teammate's) video
+     * is heard only while it is shown: a draw with its cell's body in the viewport (shown) and a picture in the
+     * element. A. drawn only off screen (a cull margin, the server's view) for 10.5 s: never audible. B. shown:
+     * the level; off screen (drawn in a margin, then not at all) it fades monotonically to 0 with the existing
+     * fade-out step and is paused only once silent (it was cut at 3 s mid-fade, or played on at the level); no
+     * picture yet (readyState 1): nothing heard. C. shown again: the level again. D. a shared URL: the teammate
+     * still shown keeps it at the level when the other leaves. E. render-frame.js: the screen cull no longer
+     * keeps a top-5 teammate's off-screen cells drawn in the box grown by the server views, and _lmCellOnScreen
+     * (checkVideos' shown) is true only for a body in the viewport (not a cell kept for its margins, not a
+     * removed one) */
+    {
+        const T5 = [{ nick: 'T', mass: 30000 }, { nick: 'U', mass: 30000 }];
+        /* A */
+        const a = vsRig({ top5: T5, syncPlay: true });
+        a.own = ownOf(1, 'u1', 'u2', false);
+        a.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+        let aMax = 0;
+        a.run(10500, () => { aMax = Math.max(aMax, (a.videos.get('dl') as VsVideo).volume); });
+        const aV = a.videos.get('dl') as VsVideo;
+        /* B, C */
+        const r = vsRig({ top5: T5, syncPlay: true });
+        r.own = ownOf(1, 'u1', 'u2', false);
+        r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+        const dl0 = (): VsVideo | undefined => r.videos.get('dl');
+        r.run(16);
+        (dl0() as VsVideo).readyState = 1;
+        r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        let unready = 0;
+        r.run(1200, () => { unready = Math.max(unready, (dl0() as VsVideo).volume); });
+        const dl = dl0() as VsVideo;
+        dl.readyState = 4;
+        r.run(1200);
+        const onScreen = dl.volume;
+        r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, false]];
+        const off: number[] = [], stopAt = r.clock.now;
+        r.run(2000, () => { off.push(dl.volume); });
+        r.draws = [['u1', 'A', 1, true]];
+        r.run(9000, () => { off.push(dl.volume); });
+        const at2000 = off[Math.floor(2000 / 16)] as number;
+        const fadeSteps = off.filter((x, i) => i > 0 && x < (off[i - 1] as number) - EPS).length;
+        r.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true]];
+        r.run(1500);
+        const back = dl.volume, backPlaying = !dl.paused;
+        /* D */
+        const d = vsRig({ top5: T5, syncPlay: true });
+        d.own = ownOf(1, 'u1', 'u2', false);
+        d.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true], ['dl', 'U', 0, true]];
+        d.run(1200);
+        d.draws = [['u1', 'A', 1, true], ['dl', 'T', 0, true], ['dl', 'U', 0, false]];
+        let dMin = 1;
+        d.run(4000, () => { dMin = Math.min(dMin, (d.videos.get('dl') as VsVideo).volume); });
+        /* E: cut from the built render-frame.js, a frame with the video music on and T in the top 5 */
+        const rfJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/render/render-frame.js'), 'utf8').replace(/\r\n/g, '\n');
+        const cullCtx = vm.createContext({
+            defaultmapsettings: { videoSkins: true, videoSkinsMusic2: true, noNames: false, autoHideNames: false },
+            defaultSettings: { namesScale: 1 }, application: { top5: T5, setAutoHideCellInfo: () => false },
+            LM: { camMinX: -5000, camMaxX: 5000, camMinY: -5000, camMaxY: 5000 }, SpecialEffectPlayers: {}, Number, String, Set
+        });
+        const R = vm.runInContext('({' + testHelpers.needBlock(rfJs, '_lmCellCullFrame() {', 'render-frame.js') + ',\n' +
+            testHelpers.needBlock(rfJs, '_lmCellOffScreen(cell, st, rs, mv) {', 'render-frame.js') + ',\n' +
+            testHelpers.needBlock(rfJs, '_lmCellOnScreen(cell) {', 'render-frame.js') +
+            ', _lmDeformCullPad() { return 0; }, _lmCullNickReach() { return 0; }, _jellyFrameId: 1, camX: 0, camY: 0, scale: 1, canvasWidth: 1000, canvasHeight: 1000 })', cullCtx) as
+            { _lmCellCullFrame(): unknown; _lmCellOffScreen(c: unknown, st: unknown): boolean; _lmCellOnScreen(c: unknown): boolean };
+        const mate = (x: number, removed?: boolean) => ({ x, y: 0, size: 100, targetNick: 'T', removed: !!removed, lmChatLine: () => false });
+        const st = R._lmCellCullFrame();
+        const culledOff = R._lmCellOffScreen(mate(3000), st), keptOn = !R._lmCellOffScreen(mate(400), st);
+        /* x 700: the body (600..800) is off the screen (to 500), its 4-radii margin reaches it: drawn, not shown */
+        const marginOnly = !R._lmCellOffScreen(mate(700), st) && !R._lmCellOnScreen(mate(700));
+        const shownIn = R._lmCellOnScreen(mate(400)) && !R._lmCellOnScreen(mate(400, true)) && !R._lmCellOnScreen(mate(3000));
+        check('video skins (#244): another player\'s video is heard only while shown on screen: drawn only off screen for 10.5 s never audible; shown at the level, then off screen it fades monotonically to 0 and is paused only once silent; no picture yet: silent; shown again: the level; a shared URL keeps the level for the one still shown; the screen cull keeps no off-screen top-5 teammate drawn and shown is the body in the viewport only (owner report 2026-12-14, Dying Light music without its skin)',
+            aMax === 0 && aV.vols.every((x) => x === 0) && unready === 0 &&
+            Math.abs(onScreen - LEVEL) < EPS && mono(off, false) && at2000 < LEVEL - 0.1 && fadeSteps >= 20 && off[off.length - 1] === 0 &&
+            dl.pauses === 1 && dl.volAtPause === 0 && dl.pausedAt - stopAt > 3000 &&
+            Math.abs(back - LEVEL) < EPS && backPlaying && Math.abs(dMin - LEVEL) < EPS &&
+            culledOff && keptOn && marginOnly && shownIn,
+            JSON.stringify({ aMax, unready, onScreen, at2000, fadeSteps, last: off[off.length - 1], pauses: dl.pauses, volAtPause: dl.volAtPause,
+                pausedAfter: dl.pausedAt - stopAt, back, backPlaying, dMin, culledOff, keptOn, marginOnly, shownIn }));
     }
     /* #169: unified SpawnEffectController across P1-P6 (app-life-events, own-cell-lifecycle,
      * render-el-map, spect/unit-own, spect/unit-transform, app-ppv7 Rotate Map): both packet arrival

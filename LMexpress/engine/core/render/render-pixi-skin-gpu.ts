@@ -873,8 +873,10 @@
             if (!P || !lm || lm.gameMode === ':teams') return -1;
             if ((defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid') && !forJelly) return -1;
 
+            /* #244 shown: its body in the viewport (a cell kept for its margins is no proof the video is seen) */
             checkVideos(url, cell.targetNick,
-                typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined);
+                typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : undefined,
+                typeof this._lmCellOnScreen === 'function' && this._lmCellOnScreen(cell));
             var v = window.videoSkinPlayer && window.videoSkinPlayer[url];
             if (!v || v.readyState < 2 || v.seeking || !(v.videoWidth > 0 && v.videoHeight > 0)) return -1;
             /* (#74 NV-V1 / #142) a layer holds the video at glSkinTexSize: only decline to the

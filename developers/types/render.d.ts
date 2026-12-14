@@ -1529,14 +1529,12 @@ interface LmMbCamera {
 declare var application: Window['application'];
 /* ---- page globals of render-frame.js (the camera and renderFrame) ---- */
 /* drawRender._lmCellCullFrame: the screen of this frame for _lmCellOffScreen (on: the camera is known;
- * names / auto / ns: the nick rules; noNick: the margin of a nick not laid out; pad: _lmDeformCullPad;
- * vid: top-5 nicks with video skin music, kept in the grown box LM.camMin/Max (wide: that box is known)) */
+ * names / auto / ns: the nick rules; noNick: the margin of a nick not laid out; pad: _lmDeformCullPad) */
 interface LmCellCull {
     on: boolean; names: boolean; auto: boolean; ns: number; scale: number; noNick: number; pad: number;
-    minX: number; maxX: number; minY: number; maxY: number; vid: Set<string> | null; wide: boolean;
-    /* the frame (_jellyFrameId), camera, zoom, canvas size, video music switch and top 5 list the
-     * box, pad and vid were made for (made once per frame) */
-    fid: number; cx: number; cy: number; cs: number; cw: number; ch: number; vk: boolean; t5: LmTop5Row[] | null;
+    minX: number; maxX: number; minY: number; maxY: number;
+    /* the frame (_jellyFrameId), camera, zoom and canvas size the box and pad were made for (made once per frame) */
+    fid: number; cx: number; cy: number; cs: number; cw: number; ch: number;
 }
 /* multibox/mb-players.js (checked): spects, the spect.js connections, is typed by its JSDoc */
 /* multibox/mb-camera-hud.js (checked): LM_MB_CAMERA_NEAR / FAR, lmSmoothstep, lmMbEachPlayer and
@@ -2634,6 +2632,8 @@ interface DrawRender {
     _lmCellCullFrame(): LmCellCull;
     _lmCellOffScreen(cell: LmCell, st: LmCellCull, rs?: number, mv?: number): boolean;
     _lmRemovedOffScreen(cell: LmCell, st: LmCellCull): boolean;
+    /* #244: the cell's body lies in the viewport of this frame (checkVideos: a shown video skin) */
+    _lmCellOnScreen(cell: LmCell): boolean;
     /* the reach of the labels of a cell whose nick was never laid out (world units), -1 without the text canvas */
     _lmCullNickReach(cell: LmCell): number;
     _lmCcSt?: LmCellCull;
@@ -2700,8 +2700,6 @@ interface DrawRender {
     _lmCamUnit: number;
     /* #116 B3 (render-frame.js setScale): an invalid zoom episode is on (noted once in the fault ring) */
     _lmCamFault?: boolean;
-    /* the Canvas2D cell pass: the top 5 nicks whose video skin music keeps their cells drawn off screen */
-    _lmDcVid?: Set<string>;
     /* frames of 60 fps this frame took (the glide speed); 0: no time passed */
     _lmFrameF: number;
     _lmFrameGL: boolean;
