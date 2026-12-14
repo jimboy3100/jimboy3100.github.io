@@ -1066,6 +1066,10 @@
       "owner": { "layer": "Platform and boot", "cite": "developers/loader/", "doc": "ARCHITECTURE.md" },
       "why": "the userscript, extension content script and shared bootstrap sources that developers/loader/build.js type checks (strict) and writes into LMexpress.user.js, LMexpress/extension/content.js and shared.js (generated.json loader-shared inputs); typecheck.js checks the same two programs as tsconfig.loader-userscript.json and tsconfig.loader-extension.json (env.d.ts and shared.ts in both)" },
 
+    { "glob": "developers/audit/legend-3d/**", "profiles": { "ts": "historical-record", "cjs": "historical-record", "patch": "historical-record", "md": "markdown-doc", "json": "json-data", "png": "binary-asset", "webp": "binary-asset" },
+      "owner": { "issue": "#252", "doc": "developers/audit/legend-3d/agent8-integration.md" },
+      "why": "the #252 Legend 3D agents' audit material (patches, reference code, probes, captures and handoffs) merged from the legend-3d branch on the owner's order 2026-12-14; the runtime code lives in the render sources, nothing here is built or loaded",
+      "gates": { "publicCompatibility": { "status": "n/a", "why": "audit records read from the checkout" } } },
     { "glob": "developers/audit/**", "profiles": { "ts": "node-ts-source", "js": "node-ts-output", "json": "json-data", "md": "markdown-doc" },
       "owner": { "cite": "audit/manifest.json", "doc": "developers/REPOSITORY.md" },
       "why": "the repository audit tools (tsconfig.node.json sources, native-typescript-node outputs) and their ledgers: manifest.json (deleted and moved files), public-urls.json, vendor.json, exceptions.json and this ownership.json; external-ui.md, the inventory of the external and legacy interfaces the game shows (#200 R05)",
