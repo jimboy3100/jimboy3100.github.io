@@ -8902,6 +8902,14 @@ function gpuPassChecks(check) {
     }
     const gl = R['_lmGpuL'], jc = R['_lmJCandC'];
     const teardownOk = !dropThrew && call('_lmGpuListFor', counted) === null && (!gl || gl.length === 0) && (!jc || jc.length === 0);
+    /* #253 ROOT-RENDER-02: an aborted pack (a count, capacity or write failure: the frame goes to the fallback)
+     * keeps no candidate of its count either; the reused arrays stay (emptied, not replaced) */
+    {
+        const abC = [{ _webglRendered: true }, { _webglRendered: true }], abJc = [abC[0], abC[1]], abJi = [0, 1];
+        Object.assign(R, { _lmJCandC: abJc, _lmJCandI: abJi });
+        const abRet = call('_lmAbortCellBatch', abC);
+        check('#253 ROOT-RENDER-02: an aborted cell batch drops the jelly count\'s candidates (the reused arrays emptied) as well as the accepted-body list', abRet === -1 && R['_lmJCandC'] === abJc && abJc.length === 0 && R['_lmJCandI'] === abJi && abJi.length === 0 && call('_lmGpuListFor', counted) === null && abC.every((c) => !c._webglRendered), JSON.stringify({ abRet, c: abJc.length, i: abJi.length }));
+    }
     Object.assign(R, { _lmPixi: {}, ctx: {} });
     /* the Canvas2D cell pass: the cells left out of the batch and not off screen, in order; the ones the
      * packer found off screen are not asked again */

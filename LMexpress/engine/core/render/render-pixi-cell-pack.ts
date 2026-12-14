@@ -1228,8 +1228,12 @@ ${add(`                    if (lm3dVir) {
          * the cold failure path rather than allocating closures every frame. */
         _lmAbortCellBatch(cellsArray, prefix) {
             if (prefix !== undefined) this._glJellyIdxCells = prefix;
-            /* no accepted body of this attempt is reused (#256 RP-01) */
+            /* no accepted body of this attempt is reused (#256 RP-01), and no candidate of its jelly count is
+             * kept for a fallback that may never pack a jelly frame again (#253 ROOT-RENDER-02: the reused
+             * arrays are emptied, not replaced) */
             this._lmGpuListDrop();
+            if (this._lmJCandC) this._lmJCandC.length = 0;
+            if (this._lmJCandI) this._lmJCandI.length = 0;
             for (var i = 0; i < cellsArray.length; i++) {
                 var cell = cellsArray[i];
                 if (!cell) continue;
