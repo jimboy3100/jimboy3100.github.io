@@ -316,6 +316,8 @@ interface LmApplication {
     _lmMbEcoToggle(slot: number): void;
     _lmMbEcoMine(u: LmMbUnit | null): boolean;
     _lmMbEcoAccOf(u: LmMbUnit): { id: string; label: string };
+    /* #236 review ECO-R11: Streamer Mode changed: a waiting purchase confirmation is cancelled and taken off the screen now */
+    _lmMbEcoPrivacy(): void;
     /* #236 review ECO-R05: the login the open account panel belongs to (its connection and economy) */
     _lmMbEcoGen?: number;
     _lmMbEcoSnap?: LmUnitEconomy | null;
@@ -558,7 +560,8 @@ interface Window {
     /* #236 item 5 (economy/potions.js _lmPotionAuto): its check after a potion packet, and the brew end each slot's free skip token was tried on */
     _lmPotionAutoTimer?: number;
     /* #236 review ECO-R10: for the confirmed P1 account they were tried by (who: 'a:' agarioUID / 'e:' expandingLandUID) */
-    _lmPotionSkipTried?: { who: string; tried: Record<string, number> };
+    /** #236 ECO-R12: the skip-token tries per confirmed P1 account, most recent first, at most 8 */
+    _lmPotionSkipTried?: Array<{ who: string; tried: Record<string, number> }>;
     /* challenges/core/live-game.js (#140): the live daily trophy collector, set only while a published
      * day is tracked (undefined otherwise: the world update and leaderboard sites check it once) */
     _lmLive?: LmLiveHooks | undefined;

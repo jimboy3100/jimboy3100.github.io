@@ -3244,11 +3244,31 @@ async function runRest() {
             const sameAgain = run();
             actx['agarioUID'] = 'B';
             const other = run(), otherDup = run();
+            /* #236 review 7707536142 ECO-R12: A -> B -> A, A's brew unchanged: nothing tried again */
+            actx['agarioUID'] = 'A';
+            const backA = run();
+            actx['agarioUID'] = 'B';
+            const backB = run();
             lm['user']['potionsStatus'] = Object.assign({}, two, { potion2: { slot: 2, status: 2, readyAt: now + 1800000 } });
             const newBrew = run(), newDup = run();
-            return { first, dup, loggedOut, sameAgain, other, otherDup, newBrew, newDup };
+            /* A's new brew (the server lists another end) is tried once; then the bound: a try whose brew ended
+             * over a minute ago is dropped, and at most 8 accounts are kept */
+            actx['agarioUID'] = 'A';
+            const aNewBrew = run(), aNewDup = run();
+            const held = actx['_lmPotionSkipTried'];
+            const marks = (Array.isArray(held) ? held : []);
+            marks.push({ who: 'a:old', tried: { 2: now - 120000 } });
+            run();
+            const expired = !marks.some((m) => m.who === 'a:old');
+            for (let k = 0; k < 10; k++) {
+                actx['agarioUID'] = 'C' + k;
+                run();
+            }
+            const bounded = marks.length;
+            return { first, dup, loggedOut, sameAgain, other, otherDup, backA, backB, newBrew, newDup, aNewBrew, aNewDup, expired, bounded };
         })();
         check('#236 review 7701342500 ECO-R10: P1\'s skip-token tries are the confirmed P1 account\'s: the same account tries a brew once (also after a logout and the same login), none with no confirmed account, another account tries its listed brew once, a new brew the server lists is tried once', r10.first === '2' && r10.dup === '' && r10.loggedOut === '' && r10.sameAgain === '' && r10.other === '2' && r10.otherDup === '' && r10.newBrew === '2' && r10.newDup === '', r10);
+        check('#236 review 7707536142 ECO-R12: each account keeps its own skip tries: A -> B -> A with A\'s brew unchanged tries nothing again (nor B again), A\'s new brew is tried once; a try is dropped a minute after its brew ended and at most 8 accounts are kept', r10.backA === '' && r10.backB === '' && r10.aNewBrew === '2' && r10.aNewDup === '' && r10.expired && r10.bounded === 8, r10);
     }
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
      * (claimGifts gives undefined) sends nothing, keeps the gift and shows no success; a sent claim keeps the

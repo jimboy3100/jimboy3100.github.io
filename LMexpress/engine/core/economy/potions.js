@@ -509,19 +509,35 @@
             /* #236 review ECO-R10: the brews a skip token was tried on belong to the confirmed P1 account
              * (agar-identity.js: agarioUID, or expandingLandUID, from the server): another account starts with
              * none; the same account keeps them over a reconnect or a moment with no confirmed account (a
-             * logout and the same login again). No skip token is used while no account is confirmed. */
+             * logout and the same login again). No skip token is used while no account is confirmed.
+             * #236 review 7707536142 ECO-R12: each account keeps its own tries (A -> B -> A does not try A's
+             * unchanged brew again), bounded: the last 8 accounts, and a try is dropped once its brew is over
+             * (a brew that ended a minute ago can no longer match a listed brewing slot). */
             var who = window.agarioUID ? 'a:' + window.agarioUID : window.expandingLandUID ? 'e:' + window.expandingLandUID : '';
             if (!who)
                 skip = false;
-            var mark = window._lmPotionSkipTried;
-            if (who && (!mark || mark.who !== who))
-                mark = window._lmPotionSkipTried = { who: who, tried: {} };
-            var tried = mark && mark.who === who ? mark.tried : {};
+            var now = Date.now();
+            var marks = Array.isArray(window._lmPotionSkipTried) ? window._lmPotionSkipTried : (window._lmPotionSkipTried = []);
+            var tried = {}, mi, s;
+            for (mi = marks.length - 1; mi >= 0; mi--) {
+                for (s in marks[mi].tried)
+                    if ((marks[mi].tried[s] || 0) + 60000 < now)
+                        delete marks[mi].tried[s];
+                if (marks[mi].who === who)
+                    tried = marks.splice(mi, 1)[0].tried;
+                else if (!Object.keys(marks[mi].tried).length)
+                    marks.splice(mi, 1);
+            }
+            if (who) {
+                marks.unshift({ who: who, tried: tried });
+                if (marks.length > 8)
+                    marks.length = 8;
+            }
             if (!open && !skip)
                 return;
             /* the one skip-token rule (economy-helpers.js getSkipBrewTokenForSlot), P1's wallet */
             var tokenOf = window._lmSkipBrewTokenForSlot;
-            var pick = this.lmPotionAutoPick(Object.values(statuses), Date.now(), open, skip && typeof tokenOf === 'function' ? function (slot) { return tokenOf(slot); } : null, tried);
+            var pick = this.lmPotionAutoPick(Object.values(statuses), now, open, skip && typeof tokenOf === 'function' ? function (slot) { return tokenOf(slot); } : null, tried);
             if (!pick)
                 return;
             if (window.openPotion(pick.slot, false) !== false && pick.kind === 'skip')

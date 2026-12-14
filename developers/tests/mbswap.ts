@@ -3861,7 +3861,7 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * a confirmation naming the account, the boost and its exact price; a changed price asks again; not enough
      * coins, an unknown price, a replaced account or a second click send nothing; an owned boost is used by the
      * account the panel is for, whoever is controlled */
-    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy'), optSym(rsAst, '_lmMbEcoMine'), optSym(rsAst, '_lmMbEcoAccOf')).join(',\n') + '})', ectx) as {
+    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy'), optSym(rsAst, '_lmMbEcoMine'), optSym(rsAst, '_lmMbEcoAccOf'), optSym(rsAst, '_lmMbEcoPrivacy')).join(',\n') + '})', ectx) as {
         _lmMbEcoToggle(slot: number): void; _lmMbEcoHtml(): string; _lmMbEcoAct(act: string, arg: string, slot: number): void;
         _lmMbEcoConfirm: { offer: { price: number } } | null; _lmMbEcoNote: { text: string }; _lmMbEcoSlot: number };
     p2._lmEconomy!['boosts']['mass_2x_1h'] = 2;
@@ -4176,6 +4176,54 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         const cancelHtml = String(uix._lmMbEcoHtml());
         streamOn = false;
         const sent8 = p7Only();
+        /* #236 review 7707536142 ECO-R11: a confirmation already on the screen (the box the last paint wrote) is
+         * cancelled and replaced at the Streamer Mode change itself (the streamerChange hook), while a chip tap is
+         * held and before any roster paint; the reverse change does the same; Confirm then sends nothing; with no
+         * confirmation the change does nothing */
+        const has0 = (h: string, s: string) => h.indexOf(s) >= 0;
+        const ux = ui as unknown as { _lmMbEcoPrivacy?: () => void; _lmMbRosterEl: unknown; _lmMbRosterTap: unknown; _lmMbRosterLast: unknown; _lmMbEcoNote: { text: string } | null };
+        const mount = () => {
+            const html = String(uix._lmMbEcoHtml());
+            const m = /<div class="lm-mb-eco-confirm">[\s\S]*?<\/div>/.exec(html);
+            const box = { className: 'lm-mb-eco-confirm', textContent: m ? m[0] : '' };
+            ux._lmMbRosterEl = { querySelectorAll: (s: string) => (m && s === '.lm-mb-eco-confirm' && box.className === 'lm-mb-eco-confirm' ? [box] : []) };
+            ux._lmMbRosterLast = html;
+            return box;
+        };
+        const streamerChange = (on: boolean) => { streamOn = on; if (typeof ux._lmMbEcoPrivacy === 'function') ux._lmMbEcoPrivacy(); };
+        uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+        const box11 = mount();
+        const mountedNamed = has0(box11.textContent, '|Dora]');
+        ux._lmMbRosterTap = { held: true }; /* a chip tap held: the paint is put off */
+        streamerChange(true);
+        const onBox = { cls: box11.className, dora: has0(box11.textContent, 'Dora'), confirmBtn: has0(box11.textContent, 'data-lm-mb-eco-act="confirm"'), text: box11.textContent };
+        const onGone = conf() === null, onRepaint = ux._lmMbRosterLast === null;
+        uix._lmMbEcoAct('confirm', 'mass_2x_1h', 7);
+        const onSent = p7Only();
+        uix._lmMbEcoAct('buy', 'mass_2x_1h', 7);
+        const box11b = mount();
+        const mountedMasked = !has0(box11b.textContent, 'Dora') && has0(box11b.textContent, 'ecoConfirmBuyAcc[');
+        streamerChange(false);
+        const offBox = { cls: box11b.className, text: box11b.textContent };
+        const offGone = conf() === null;
+        uix._lmMbEcoAct('confirm', 'mass_2x_1h', 7);
+        const offSent = p7Only();
+        ux._lmMbEcoNote = null;
+        mount();
+        streamerChange(true);
+        const idleNote = ux._lmMbEcoNote;
+        streamOn = false;
+        ux._lmMbRosterTap = null;
+        const hookSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-multibox-roster.js'), 'utf8');
+        const r11 = {
+            mountedNamed, onBox, onGone, onRepaint, onSent, mountedMasked, offBox, offGone, offSent, idleNote,
+            hook: /_lmHooks\.on\('streamerChange', function \(\) \{ application\._lmMbEcoPrivacy\(\); \}\)/.test(hookSrc)
+        };
+        check('#236 review 7707536142 ECO-R11: a Streamer Mode change (on, and back off) cancels a purchase confirmation already on the screen at once (its box no longer names the account nor offers Confirm, also with a chip tap held and before the next roster paint); Confirm then sends nothing; with no confirmation it changes nothing',
+            r11.hook && mountedNamed && onBox.cls === 'lm-mb-eco-note' && !onBox.dora && !onBox.confirmBtn && onBox.text === 'game1.hud.ecoPrivacyChanged' && onGone && onRepaint && onSent === '' &&
+            mountedMasked && offBox.cls === 'lm-mb-eco-note' && offBox.text === 'game1.hud.ecoPrivacyChanged' && offGone && offSent === '' && idleNote === null,
+            JSON.stringify(r11));
+        ux._lmMbRosterEl = null;
         ectx['lmMbPaccName'] = wasName; ectx['lmMbAccList'] = wasList;
         const has = (h: string, s: string) => h.indexOf(s) >= 0;
         check('#236 review 7701342500 ECO-R08: an open purchase confirmation names the account as the Streamer Mode owner names it at each render (on: the provider only, the name nowhere in the panel; off again: the name); it keeps the account id, not the name; another account or Cancel ends it; nothing is sent',

@@ -115,6 +115,28 @@
             }
             return { id: '', label: '' };
         },
+        /* #236 review 7707536142 ECO-R11: Streamer Mode changed (on or off; the streamerChange hook, synchronous
+         * with the change): a purchase confirmation on screen names the account as the mode before showed it.
+         * It is cancelled and its box on the screen is replaced now by a notice (no name, no Confirm button), not
+         * at the next roster paint (every 250 ms, and put off while a chip tap is held); the next paint writes
+         * the panel again. Nothing is bought; the purchase is asked again with the name the mode shows now. */
+        _lmMbEcoPrivacy() {
+            var el = this._lmMbRosterEl;
+            var shown = el && typeof el.querySelectorAll === 'function' ? el.querySelectorAll('.lm-mb-eco-confirm') : null;
+            if (!this._lmMbEcoConfirm && !(shown && shown.length))
+                return;
+            var text = String(lmT('game1.hud.ecoPrivacyChanged'));
+            this._lmMbEcoConfirm = null;
+            this._lmMbEcoNote = { slot: this._lmMbEcoSlot || 0, text: text, at: Date.now() };
+            if (shown) {
+                for (var i = 0; i < shown.length; i++) {
+                    var box = shown[i];
+                    box.className = 'lm-mb-eco-note';
+                    box.textContent = text;
+                }
+            }
+            this._statsHUDLastHTML = this._lmMbRosterLast = null;
+        },
         /* #236 item 2: the open account's panel (empty when none): its coins and DNA, its free coins,
          * potions and quest as its own socket's answers gave them (available / waiting / done / refused /
          * no answer / unknown), its owned boosts to use and its daily quest to start (free), and the boost
@@ -996,5 +1018,8 @@
             out += '<i class="lm-sig-b' + b + (b <= bars ? ' on' : '') + '"></i>';
         return out + '</span>';
     }
+    /* #236 review ECO-R11: Streamer Mode's one hook (mini-scripts.js applyStreamer) */
+    if (window._lmHooks && typeof window._lmHooks.on === 'function')
+        window._lmHooks.on('streamerChange', function () { application._lmMbEcoPrivacy(); });
     window._lmCore_app_multibox_roster = true;
 })();
