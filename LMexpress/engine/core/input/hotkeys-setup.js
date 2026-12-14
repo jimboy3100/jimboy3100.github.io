@@ -573,7 +573,7 @@
                     'hk-resetZoom', 'hk-zoom1', 'hk-zoom2', 'hk-zoom3', 'hk-zoom4', 'hk-zoom5', 'hk-showMiniMap', 'hk-showMiniMapGuides', 'hk-showLb', 'hk-showTop5', 'hk-showTime', 'hk-showStats', 'hk-showHUD'] },
             { id: 'chat', key: 'pkg.hk.catChat', icon: 'ogicon-bubbles3', ids: ['hk-chatMessage', 'hk-clearChat', 'hk-hideChat', 'hk-voiceChat', 'hk-wave', 'hk-minimapDraw'] },
             { id: 'commands', key: 'pkg.hk.catCommands', icon: 'ogicon-menu', ids: [] },
-            { id: 'bots', key: 'pkg.hk.catBots', icon: 'ogicon-trophy', ids: ['hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-doubleBotSplit', 'hk-popBotSplit', 'hk-splitBot16'] },
+            { id: 'bots', key: 'pkg.hk.catBots', icon: 'ogicon-trophy', ids: ['hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-doubleBotSplit', 'hk-tripleBotSplit', 'hk-popBotSplit', 'hk-splitBot16', 'hk-splitBot32'] },
             { id: 'tools', key: 'pkg.hk.catTools', icon: 'ogicon-cogs', ids: ['lm-hk-controls', 'hk-radialMenu', 'hk-radialEditor', 'hk-serverSearch', 'hk-copyLb', 'hk-closeWindow'] }
         ],
         /* the category shown (Gameplay when the page opens) */

@@ -10,6 +10,12 @@ interface LmCipherBuffer {
     readUInt8(offset: number): number;
     writeUInt8(value: number, offset: number): unknown;
 }
+/* #233: one connection's world-update arrival gaps (proto-arena.js LM._lmWuGapStep / _lmWuGapStats): a fixed
+ * ring of the last 64 gaps (ms), its next index and count, the last arrival time and the socket it counts */
+interface LmWuGap { gaps: Float64Array; i: number; n: number; last: number; sock: unknown; }
+interface LmWuGapStats { n: number; avg: number; jitter: number; age: number; }
+/* P1 (LmConnection) or a Spect: its socket and its ring */
+interface LmWuGapOwner { readonly socket: unknown; _lmWuGap?: LmWuGap | undefined; }
 type LmServerType = 'agario' | 'imsolo' | 'agar2' | 'garix' | 'sigmally' | 'senpa' | 'deltio' | 'raga' | 'expandingland' | 'private';
 /* the servers whose games are not recorded: their protocol adapters (onMessage, engine/core/protocols/)
  * read their packets, never handleMessage, which
@@ -1041,6 +1047,10 @@ interface LmConnection {
     /* LMexpress/engine/core/world/proto-arena.ts */
     _lmKillerMultiAt?: number | undefined;
     _lmWuBadN?: number | undefined;
+    /* #233: its own world-update arrival gaps (_lmWuGapStep) and their reader */
+    _lmWuGap?: LmWuGap | undefined;
+    _lmWuGapStep(c: LmWuGapOwner, at: number): void;
+    _lmWuGapStats(c: LmWuGapOwner, now: number): LmWuGapStats | null;
     handleSubmessage(message: DataView | LmPacketBuffer): void;
     ppsLastRequest?: number | undefined;
     totalPackets: number;

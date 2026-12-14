@@ -7,6 +7,34 @@
     var LM = window.legendmod;
 
     window._lmMergeDescriptors(LM, {
+        /* #233: the world-update arrival gaps of one connection, for its own signal bars (application
+         * _lmMbSignalBars): P1 in countPps below, every Spect (a Multibox unit, a Full Map tile) when its
+         * update is applied (spect.js updateCells), on the performance.now() clock. A fixed ring of the
+         * last 64 gaps, made once per connection; a new socket starts it again. Per update one
+         * subtraction and one store, nothing allocated (LM-R01); the average and jitter are worked out
+         * only when read (_lmWuGapStats). */
+        _lmWuGapStep(c: LmWuGapOwner, at: number): void {
+            var g = c._lmWuGap;
+            if (!g) g = c._lmWuGap = { gaps: new Float64Array(64), i: 0, n: 0, last: 0, sock: null };
+            if (g.sock !== c.socket) { g.sock = c.socket; g.i = 0; g.n = 0; g.last = 0; }
+            if (g.last > 0 && at >= g.last) {
+                g.gaps[g.i] = at - g.last;
+                g.i = (g.i + 1) % g.gaps.length;
+                if (g.n < g.gaps.length) g.n++;
+            }
+            g.last = at;
+        },
+        /* null: no gap measured on this connection's present socket. avg: the mean gap (ms); jitter:
+         * the mean distance of a gap from it (ms); age: since the last update (ms, at now) */
+        _lmWuGapStats(c: LmWuGapOwner, now: number): LmWuGapStats | null {
+            var g = c._lmWuGap;
+            if (!g || g.sock !== c.socket || !g.n) return null;
+            var n = g.n, s = 0, d = 0, k;
+            for (k = 0; k < n; k++) s += g.gaps[k]!;
+            var avg = s / n;
+            for (k = 0; k < n; k++) d += Math.abs(g.gaps[k]! - avg);
+            return { n: n, avg: avg, jitter: d / n, age: Math.max(0, now - g.last) };
+        },
         /** window.agarioLEVEL of the raw account response (packet-dispatcher.js), through its owner lmIdentitySet (agar-identity.js, STATE-9b). */
         _lmSetAgarioLevel(level: number) {
             window.lmIdentitySet({ agarioLEVEL: level }, 'raw-102');
@@ -22,6 +50,8 @@
                 this.ppsLastRequest = Time;
             }
             this.totalPackets++;
+            /* P1's own arrival gaps (#233 signal bars) */
+            this._lmWuGapStep(this, performance.now());
         },
         /** @param {DataView | LmPacketBuffer} message */
         handleSubmessage(message: DataView | LmPacketBuffer) {

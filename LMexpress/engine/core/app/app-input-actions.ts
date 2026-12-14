@@ -321,6 +321,11 @@
             var app = this;
             this._lmSplitRun([0, window._lmSplitDelay(1)], function (id) { return app.Botsplit(id); }, true);
         },
+        /* #233: 3 and 5 bot splits (4 is splitBot16), on the same send path and timing as the others */
+        tripleBotSplit() {
+            var app = this;
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2)], function (id) { return app.Botsplit(id); }, true);
+        },
         popBotSplit() {
             var app = this;
             this._lmSplitRun([0, window._lmPopSplitDelay()], function (id) { return app.Botsplit(id); }, true);
@@ -328,6 +333,10 @@
         splitBot16() {
             var app = this;
             this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3)], function (id) { return app.Botsplit(id); }, true);
+        },
+        splitBot32() {
+            var app = this;
+            this._lmSplitRun([0, window._lmSplitDelay(1), window._lmSplitDelay(2), window._lmSplitDelay(3), window._lmSplitDelay(4)], function (id) { return app.Botsplit(id); }, true);
         },
         /* application.split forwards to core.split (core-init.js, sends to the player you control); doubleSplit here is the timed macro */
         /* false: nothing went out (a split macro ends then, _lmSplitRun) */

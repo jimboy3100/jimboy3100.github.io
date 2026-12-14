@@ -12643,5 +12643,41 @@
     "id": "",
     "ja": "",
     "it": ""
+  },
+  "settings.hk-tripleBotSplit": {
+    "en": "Bots triple split (Private servers)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
+  },
+  "settings.hk-splitBot32": {
+    "en": "Bots split 32 (Private servers)",
+    "el": "",
+    "es": "",
+    "bg": "",
+    "fr": "",
+    "ar": "",
+    "zh": "",
+    "ru": "",
+    "de": "",
+    "tr": "",
+    "pl": "",
+    "nl": "",
+    "pt": "",
+    "id": "",
+    "ja": "",
+    "it": ""
   }
 }

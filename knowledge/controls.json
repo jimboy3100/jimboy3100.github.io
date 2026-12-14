@@ -820,6 +820,12 @@
       "type": "normal",
       "release": false
     },
+    "hk-tripleBotSplit": {
+      "label": "Bots triple split (Private servers)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
     "hk-popBotSplit": {
       "label": "Bots Popsplit (Private servers)",
       "key": "",
@@ -828,6 +834,12 @@
     },
     "hk-splitBot16": {
       "label": "Bots split 16 (Private servers)",
+      "key": "",
+      "type": "normal",
+      "release": false
+    },
+    "hk-splitBot32": {
+      "label": "Bots split 32 (Private servers)",
       "key": "",
       "type": "normal",
       "release": false

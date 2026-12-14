@@ -413,8 +413,10 @@ interface LmApplication {
     getghostY(): number;
     /* hotkeys, macros and menu actions without a value */
     doubleBotSplit(): void;
+    tripleBotSplit(): void;
     popBotSplit(): void;
     splitBot16(): void;
+    splitBot32(): void;
     crazyDoubleSplit(): void;
     popSplit(): void;
     tripleSplit(): void;

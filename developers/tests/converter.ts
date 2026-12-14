@@ -199,6 +199,16 @@ check('Delta to Legend Mod: Delta-only actions and the placeholder slot are repo
     skipReason(r, 'hotkeys', 'hk-transparentSkins', 'no LegendMod hotkey');
     skipReason(r, 'hotkeys', 'hk-undefined', 'placeholder slot');
 });
+check('#233: Delta\'s bot splits x2 to x5 are Legend Mod\'s double, triple, 16 and 32 bot splits, both ways', () => {
+    const bots: JObj = { 'hk-bots-split-x2': D('F1'), 'hk-bots-split-x3': D('F2'), 'hk-bots-split-x4': D('F3'), 'hk-bots-split-x5': D('F4') };
+    const r = conv({ version: 1, deltaHotkeys: bots });
+    assert.deepEqual(okOut(r)['ogarioHotkeys'], { F1: 'hk-doubleBotSplit', F2: 'hk-tripleBotSplit', F3: 'hk-splitBot16', F4: 'hk-splitBot32' });
+    const back = conv(r.text!);
+    assert.equal(back.to, 'delta');
+    assert.deepEqual(back.report!.skipped, []);
+    const dk = okOut(back)['deltaHotkeys'] as Record<string, { k: string }>;
+    for (const a of Object.keys(bots)) assert.equal(dk[a] && dk[a].k, (bots[a] as { k: string }).k, a);
+});
 
 // ---------- partial and empty input (CV-R02) ----------
 check('only unconvertible Delta bindings: no hotkey list that would clear Legend Mod\'s', () => {

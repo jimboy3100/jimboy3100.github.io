@@ -744,6 +744,16 @@
                 keyUp: null,
                 type: 'normal'
             },
+            /* #233: 3 bot splits (4 are 'hk-splitBot16') */
+            'hk-tripleBotSplit': {
+                get label() { return lmT('settings.hk-tripleBotSplit'); },
+                defaultKey: '',
+                keyDown() {
+                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.tripleBotSplit();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
             'hk-popBotSplit': {
                 get label() { return lmT('game2.hkPopBotSplit'); },
                 defaultKey: '',
@@ -758,6 +768,16 @@
                 defaultKey: '',
                 keyDown() {
                     if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.splitBot16();
+                },
+                keyUp: null,
+                type: 'normal'
+            },
+            /* #233: 5 bot splits */
+            'hk-splitBot32': {
+                get label() { return lmT('settings.hk-splitBot32'); },
+                defaultKey: '',
+                keyDown() {
+                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.splitBot32();
                 },
                 keyUp: null,
                 type: 'normal'

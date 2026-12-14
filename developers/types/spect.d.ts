@@ -303,6 +303,8 @@ interface Spect {
      * handled (0: none); its queued count and bytes while Spect._lmTQShed counts (set there first) */
     _lmWorldApplyAt: number;
     _lmMsgRx: number;
+    /* #233: its own world-update arrival gaps (legendmod._lmWuGapStep, proto-arena.js) */
+    _lmWuGap?: LmWuGap | undefined;
     _lmTQN: number;
     _lmTQB: number;
     /* the receive time of its newest message put in the tile queue, with that socket and its

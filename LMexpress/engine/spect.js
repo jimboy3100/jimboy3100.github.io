@@ -2830,6 +2830,9 @@ class Spect {
          * (a tile's waited in the tile queue: its age counts) and when it was applied (GQ-R02) */
         this._lmWorldApplyAt = performance.now();
         this._lmWorldAt = this._lmMsgRx || this._lmWorldApplyAt;
+        /* this connection's own arrival gaps, at that receive time (#233 signal bars, proto-arena.js) */
+        if (legendmod._lmWuGapStep)
+            legendmod._lmWuGapStep(this, this._lmWorldAt);
         this._lmBadRun = 0;
         /* Liquid physics: this whole update's accepted motion and staged eats, when this connection, its
          * socket generation and its transform (after the calibration above) are the ones it opened with */

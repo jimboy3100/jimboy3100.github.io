@@ -917,18 +917,31 @@
                 ['left', 'top', 'right', 'bottom', 'margin', 'transform', 'transform-origin'].forEach(function (k) { /** @type {HTMLElement} */ (el).style.removeProperty(k); });
         },
     });
+    /* #233: a row's bars from its own connection only (P1 and every unit alike): the steadiness of its
+     * world updates (legendmod._lmWuGapStats, proto-arena.js: the mean distance of its last 64 gaps from their
+     * average, as a share of it, so a server's own update rate does not matter; one bar after a stall
+     * of 2 s or 8 gaps), lowered by its own ping (P1: the main ping; a unit: its own, none on agar.io).
+     * With neither measured yet: 4 alive, 3 otherwise, never another connection's numbers. */
     function _lmMbSignalBars(p, st) {
         if (st === 'connecting' || st === 'offline')
             return 0;
-        if (p === legendmod) {
-            var pps = +p.pps || 0;
-            if (pps > 0)
-                return pps >= 22 ? 4 : pps >= 15 ? 3 : pps >= 8 ? 2 : 1;
+        var g = legendmod._lmWuGapStats ? legendmod._lmWuGapStats(p, performance.now()) : null, bars = 0;
+        if (g && g.age > Math.max(2000, 8 * g.avg))
+            bars = 1;
+        else if (g && g.n >= 8) {
+            var cv = g.avg > 0 ? g.jitter / g.avg : 0;
+            bars = cv < 0.35 ? 4 : cv < 0.6 ? 3 : cv < 1 ? 2 : 1;
+            /* fewer than 5 updates a second */
+            if (g.avg > 200 && bars > 2)
+                bars = 2;
         }
-        var ping = p.ping != null ? +p.ping : (typeof drawRender !== 'undefined' && drawRender && drawRender.ping != null ? +drawRender.ping : -1);
-        if (ping >= 0)
-            return ping < 90 ? 4 : ping < 160 ? 3 : ping < 260 ? 2 : 1;
-        return st === 'alive' ? 4 : 3;
+        var ping = p === legendmod ? (typeof drawRender !== 'undefined' && drawRender && drawRender.ping != null ? +drawRender.ping : -1) :
+            p.ping != null ? +p.ping : -1;
+        if (ping >= 0) {
+            var pb = ping < 90 ? 4 : ping < 160 ? 3 : ping < 260 ? 2 : 1;
+            bars = bars ? Math.min(bars, pb) : pb;
+        }
+        return bars || (st === 'alive' ? 4 : 3);
     }
     function _lmMbSignalHtml(bars) {
         if (!bars)

@@ -121,14 +121,14 @@ var Converter = (function () {
 
   // Every command of LegendMod's Hotkeys window (LMexpress/engine/hotkeysCommand.ts).
   var LM_ACTIONS = ['hk-Autoplay', 'hk-autoResp', 'hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-chatMessage',
-    'hk-clearChat', 'hk-closeWindow', 'hk-copyLb', 'hk-crazyDoubleSplit', 'hk-customMapTexture', 'hk-dance', 'hk-doubleBotSplit',
+    'hk-clearChat', 'hk-closeWindow', 'hk-copyLb', 'hk-crazyDoubleSplit', 'hk-customMapTexture', 'hk-dance', 'hk-doubleBotSplit', 'hk-tripleBotSplit',
     'hk-doubleSplit', 'hk-feed', 'hk-GhostCellsInfo', 'hk-hideBots', 'hk-hideChat', 'hk-ingameSpectatorMode', 'hk-limitposition',
     'hk-lineSplit', 'hk-macroFeed', 'hk-macroFeedPerm', 'hk-middleMultiView', 'hk-minimapDraw', 'hk-multiboxFollowMouse',
     'hk-multiboxOff', 'hk-multiboxswap', 'hk-pause', 'hk-popBotSplit', 'hk-popSplit', 'hk-quickResp', 'hk-radialEditor',
     'hk-radialMenu', 'hk-resetZoom', 'hk-scanTrick', 'hk-serverSearch', 'hk-showBgSectors', 'hk-showFood', 'hk-showGrid',
     'hk-showHUD', 'hk-showLb', 'hk-showMass', 'hk-showMiniMap', 'hk-showMiniMapGuides', 'hk-showNames', 'hk-showOppColors',
     'hk-showSkins', 'hk-showSpectator', 'hk-showSplitInd', 'hk-showSplitRange', 'hk-showStats', 'hk-showTeammatesInd',
-    'hk-showTime', 'hk-showTop5', 'hk-specNextTop', 'hk-split', 'hk-split16', 'hk-splitBot16', 'hk-starburst', 'hk-toggleAutoZoom',
+    'hk-showTime', 'hk-showTop5', 'hk-specNextTop', 'hk-split', 'hk-split16', 'hk-splitBot16', 'hk-splitBot32', 'hk-starburst', 'hk-toggleAutoZoom',
     'hk-toggleCells', 'hk-toggleDeath', 'hk-toggleSkins', 'hk-tripleSplit', 'hk-voiceChat', 'hk-wave',
     'hk-zoom1', 'hk-zoom2', 'hk-zoom3', 'hk-zoom4', 'hk-zoom5'];
   for (var lc = 0; lc <= LM_MAX_COMMAND_KEY; lc++) LM_ACTIONS.push('hk-comm' + lc);
@@ -147,7 +147,9 @@ var Converter = (function () {
   ];
 
   // Action names that differ between the two mods (Delta name -> LegendMod name).
-  var ACTION_D2L = { 'hk-switchPlayer': 'hk-multiboxswap', 'hk-bots-macroFeed': 'hk-bots-macrofeed' };
+  var ACTION_D2L = { 'hk-switchPlayer': 'hk-multiboxswap', 'hk-bots-macroFeed': 'hk-bots-macrofeed',
+    'hk-bots-split-x2': 'hk-doubleBotSplit', 'hk-bots-split-x3': 'hk-tripleBotSplit', 'hk-bots-split-x4': 'hk-splitBot16',
+    'hk-bots-split-x5': 'hk-splitBot32' };
   var ACTION_L2D = {};
   Object.keys(ACTION_D2L).forEach(function (d) { ACTION_L2D[ACTION_D2L[d]] = d; });
 

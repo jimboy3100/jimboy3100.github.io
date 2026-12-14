@@ -7984,5 +7984,40 @@ const p1Lobby = (c) => {
     const okStale = dec9 && waiting && r9.sent.length === 0 && r9.spawned.length === 0 && r9.resumed === 1;
     check('#240 review PACC-R04: a choice is written over what localStorage holds now (another tab\'s choices for other profiles kept), another tab\'s write is read again on its storage event, and a silent refresh answered after the profile\'s choice changed sends nothing (the player decides again)', okRmw && okEvent && okStale, JSON.stringify({ okRmw, both, okEvent, okStale, dec9, waiting, sent: r9.sent, spawned: r9.spawned, resumed: r9.resumed }));
 }
+/* #233 (owner 2026-12-14): every roster row's signal bars from its own connection's world-update gaps
+ * (proto-arena.js legendmod._lmWuGapStep / _lmWuGapStats), never the main connection's ping for a unit */
+{
+    const arena = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/world/proto-arena.js', 'utf8'), 'proto-arena.js');
+    const roster = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/app/app-multibox-roster.js', 'utf8'), 'app-multibox-roster.js');
+    const clock = { t: 0 };
+    const sCtx = { window: null, performance: { now: () => clock.t }, drawRender: { ping: 300 }, Math };
+    sCtx['window'] = sCtx;
+    vm.createContext(sCtx);
+    vm.runInContext('var legendmod = { socket: "s1", ' + arena.symbol('_lmWuGapStep') + ', ' + arena.symbol('_lmWuGapStats') + ' };\n' + roster.symbol('_lmMbSignalBars'), sCtx);
+    const p1 = sCtx['legendmod'];
+    const step = (c, at) => p1._lmWuGapStep(c, at);
+    const bars = sCtx['_lmMbSignalBars'];
+    const feed = (c, gaps, count) => { let t = 1000; for (let k = 0; k < count; k++) {
+        t += gaps(k);
+        step(c, t);
+    } return t; };
+    /* P1 and a unit, both steady at 25 per second; a jittery unit (bunched pairs); a stalled one */
+    const u2 = { socket: 'u2' }, u3 = { socket: 'u3' }, u4 = { socket: 'u4' }, u5 = { socket: 'u5' };
+    const at = (t, c, st) => { clock.t = t; return bars(c, st); };
+    const b1 = at(feed(p1, k => 39 + (k % 3), 200) + 20, p1, 'alive');
+    feed(u2, k => 39 + (k % 3), 200);
+    const ring = u2._lmWuGap, arr = ring.gaps;
+    const b2 = at(feed(u2, () => 40, 100) + 20, u2, 'alive');
+    const noAlloc = u2._lmWuGap === ring && ring.gaps === arr && arr.length === 64 && ring.n === 64;
+    const b3 = at(feed(u3, k => (k % 2 ? 78 : 2), 120) + 20, u3, 'alive');
+    const b4 = at(feed(u4, () => 40, 120) + 5000, u4, 'dead');
+    /* a new socket: its old gaps are not its numbers; no gaps yet: its own ping, never P1's */
+    u2.socket = 'u2b';
+    const b2new = bars(u2, 'alive');
+    u5.ping = 120;
+    const b5 = bars(u5, 'alive');
+    const b6 = bars(u2, 'connecting');
+    check('#233 signal bars: each roster row from its own connection (64-gap ring, allocated once): P1 steady but its own ping 300 = 1, a steady unit = 4 (not P1\'s ping), bunched updates <= 2, a 5 s stall = 1, a new socket drops its old gaps, a unit with no gaps its own ping only, connecting none', noAlloc && b1 === 1 && b2 === 4 && b3 <= 2 && b3 >= 1 && b4 === 1 && b2new === 4 && b5 === 3 && b6 === 0, JSON.stringify({ noAlloc, b1, b2, b3, b4, b2new, b5, b6, n: ring.n }));
+}
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);
