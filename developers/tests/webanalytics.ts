@@ -10,7 +10,9 @@
  *     nothing sent or stored before the choice, campaign capture, visible-time marks, sessions and the 30 minute
  *     boundary, the funnel from the authoritative lifecycle (live only, once per session), blocked requests;
  *  6. Stage B intake (server/lm-server/web-events.js): strict schema, registry, aggregates without identifiers,
- *     report denominators, rate limits, daily key bound, retention, admin key.
+ *     report denominators, rate limits, daily key bound, retention, admin key;
+ *  7. the Monitor Website tab (lib/lm-monitor-website.js, fake DOM and API): visits, time on site, started playing,
+ *     who sends people by channel (no own pages), campaigns, top landing pages, the CSV, independent failures.
  * Run: node developers/tests/webanalytics.js */
 'use strict';
 import fs = require('fs');
@@ -610,7 +612,105 @@ const we = require(path.join(root, 'server/lm-server/web-events.js')) as WebEven
     check('privacy.html: the opt-in measurement section and its allow / stop controls', /id="website-measurement"/.test(privacy) && /data-lm-wa-choice="1"/.test(privacy) && /data-lm-wa-choice="0"/.test(privacy));
 }
 
-adapterChecks().then(() => {
+/* ---- 7. the Monitor Website tab (lib/lm-monitor-website.js, fake DOM and API): the acquisition dashboard ---- */
+interface MonNode { id: string; textContent: string; innerHTML: string; value: string; checked: boolean; warn: boolean; listeners: Record<string, Array<(e?: unknown) => void>> }
+async function monitorChecks(): Promise<void> {
+    class FakeField { id = ''; textContent = ''; innerHTML = ''; value = ''; checked = false; warn = false; listeners: Record<string, Array<(e?: unknown) => void>> = {};
+        classList = { toggle: (_c: string, on: boolean) => { this.warn = on; } };
+        addEventListener(n: string, fn: (e?: unknown) => void) { (this.listeners[n] = this.listeners[n] || []).push(fn); }
+        replaceChildren() { this.innerHTML = ''; this.textContent = ''; } }
+    class HTMLInputElement extends FakeField {}
+    class HTMLSelectElement extends FakeField {}
+    const selects = ['lm-web-range', 'lm-wa-bcode', 'lm-wa-source', 'lm-wa-medium', 'lm-wa-landing'], inputs = ['lm-wa-link', 'lm-wa-ref', 'lm-wa-code', 'lm-wa-label'];
+    const nodes = new Map<string, MonNode>();
+    const node = (id: string): MonNode => {
+        let n = nodes.get(id);
+        if (!n) { n = selects.indexOf(id) >= 0 ? new HTMLSelectElement() : inputs.indexOf(id) >= 0 ? new HTMLInputElement() : new FakeField(); n.id = id; nodes.set(id, n); }
+        return n;
+    };
+    node('lm-web-range').value = '7d';
+    node('lm-wa-landing').value = '/';
+    type Answer = { status: number; json: unknown } | Error;
+    const pending: Array<{ url: string; settle(a: Answer): void }> = [];
+    const blobs: string[] = [];
+    const common = {
+        translate: (_k: string, en: string) => en,
+        escape: (v: unknown) => String(v).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';'),
+        csvCell: (v: string | number | null) => (v === null ? '' : '"' + String(v).replace(/"/g, '""') + '"'),
+        createGate: () => ({
+            bind() { /* nothing */ }, isAuthorized: () => true, checkAuth: () => true,
+            apiFetch: (url: string) => new Promise((resolve, reject) => { pending.push({ url, settle: (a) => (a instanceof Error ? reject(a) : resolve(a)) }); }),
+            readJson: (res: { json: unknown }) => Promise.resolve(res.json)
+        })
+    };
+    const ctx = vm.createContext({
+        LMMonitorCommon: common, HTMLInputElement, HTMLSelectElement, Promise, Map, Math, JSON, Number, String, Array, Object, Error, Date,
+        document: { getElementById: (id: string) => node(id), body: { appendChild() { /* the CSV link */ } }, createElement: () => ({ click() { /* download */ }, remove() { /* gone */ } }) },
+        window: { confirm: () => false }, navigator: {},
+        Blob: class { constructor(parts: string[]) { blobs.push(parts.join('')); } },
+        setTimeout: () => 0, AbortController: undefined
+    });
+    (ctx as Record<string, unknown>)['URL'] = Object.assign(function (this: unknown, a: string, b?: string) { return new URL(a, b); }, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined });
+    vm.runInContext(read('lib/lm-monitor-website.js'), ctx);
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const answer = async (part: string, a: Answer) => { const i = pending.findIndex((p) => p.url.indexOf(part) >= 0); const p = pending.splice(i, 1)[0]; p?.settle(a); await flush(); await flush(); };
+    const cf = (visits: number) => ({ status: 200, json: {
+        ok: true, configured: true, range: { name: '7d', from: '2026-12-08T00:00:00Z', to: '2026-12-14T23:59:59Z', days: 7, timeZone: 'UTC' },
+        overview: { visits, internalVisits: 40 }, channels: { search: 50, ai: 5, social: 20, other: 15, direct: 30, internal: 40 },
+        sources: [{ host: 'www.google.com', channel: 'search', provider: '', visits: 45, pageViews: 60 }, { host: 'www.bing.com', channel: 'search', provider: '', visits: 5, pageViews: 5 },
+            { host: 'chatgpt.com', channel: 'ai', provider: 'ChatGPT', visits: 5, pageViews: 6 }, { host: 'discord.com', channel: 'social', provider: '', visits: 20, pageViews: 22 },
+            { host: 'expanding.land', channel: 'other', provider: '', visits: 15, pageViews: 15 }, { host: '', channel: 'direct', provider: '', visits: 30, pageViews: 31 },
+            { host: 'www.legendmod.ml', channel: 'internal', provider: '', visits: 40, pageViews: 90 }],
+        pages: [{ host: 'www.legendmod.ml', path: '/', visits: 50, pageViews: 70 }, { host: 'legendmod.ml', path: '/', visits: 5, pageViews: 5 }].concat(
+            Array.from({ length: 12 }, (_v, i) => ({ host: 'www.legendmod.ml', path: '/p' + i + '.html', visits: 20 - i, pageViews: 20 })))
+    } });
+    const wa = { status: 200, json: {
+        ok: true, range: { from: '2026-12-08', to: '2026-12-14' }, sessions: 10,
+        engagement: { sessions: 10, visible: [{ seconds: 10, sessions: 8 }, { seconds: 30, sessions: 6 }, { seconds: 60, sessions: 5 }, { seconds: 180, sessions: 2 }, { seconds: 600, sessions: 1 }, { seconds: 1800, sessions: 0 }] },
+        funnel: { overall: { entry: 10, ready: 6, play: 4, p5: 2, p15: 1 }, byCampaign: [{ key: 'discord-dec', entry: 3, ready: 3, play: 2, p5: 1, p15: 0 }] },
+        campaigns: [{ code: 'discord-dec', label: 'Discord', registered: true, entries: 3 }, { code: '(none)', label: '', registered: false, entries: 7 }],
+        registry: [{ code: 'discord-dec', label: 'Discord', created: '2026-12-01' }], sources: ['discord'], mediums: ['social']
+    } };
+    check('monitor: one load asks Cloudflare for the chosen period only (no host, page, country, device or compare filter) and the opt-in report',
+        pending.length === 2 && pending.some((p) => /\/history\/website\?range=7d$/.test(p.url)) && pending.some((p) => /\/wa\/v1\/admin\/report\?from=\d{4}-\d{2}-\d{2}&to=/.test(p.url)), pending.map((p) => p.url));
+    await answer('/history/website', cf(160));
+    await answer('/wa/v1/admin/report', wa);
+    const src = node('lm-web-sources').innerHTML;
+    const groups = Array.from(src.matchAll(/<tr class="lm-web-group"><th scope="rowgroup">([^<]+)<\/th>/g)).map((m) => m[1]);
+    check('monitor: who sends people: one table grouped Search, AI, Social, Other sites, Direct, with the top sites; no own pages',
+        JSON.stringify(groups) === JSON.stringify(['Search', 'AI assistants', 'Social &#38; community', 'Other sites', 'Direct / unknown']) &&
+        /www\.google\.com/.test(src) && /ChatGPT · chatgpt\.com/.test(src) && /expanding\.land/.test(src) && !/legendmod\.ml|Own pages/.test(src) && src.indexOf('www.google.com') < src.indexOf('www.bing.com'), { groups, src: src.slice(0, 300) });
+    const pages = node('lm-web-pages').innerHTML;
+    check('monitor: landing pages: the top 10, both host names together', (pages.match(/<tr>/g) || []).length === 10 && /<td>\/<\/td><td class="lm-web-num">55<\/td>/.test(pages), pages.slice(0, 200));
+    check('monitor: cards: visits, average and median time on site, started playing (a count, not a rate)',
+        node('lm-web-visits').textContent === '160' && node('lm-web-avg').textContent === '≈ 3 min 25 s' && node('lm-web-median').textContent === '30 s – 1 min' &&
+        node('lm-web-played').textContent === '4' && node('lm-web-played-sub').textContent === 'of 10 opted-in visits',
+        { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, played: node('lm-web-played').textContent });
+    const camps = node('lm-wa-campaigns').innerHTML;
+    check('monitor: how they find us: campaign visits and started playing; no "(none)" row', /discord-dec/.test(camps) && /<td class="lm-web-num">3<\/td><td class="lm-web-num">2<\/td>/.test(camps) && !/\(none\)/.test(camps), camps);
+    (node('lm-web-csv').listeners['click'] || []).forEach((fn) => fn());
+    const csvText = blobs[0] || '';
+    check('monitor: the CSV holds what the page shows (no own pages)', /"source","2026-12-08\/2026-12-14","search:www\.google\.com","visits","45"/.test(csvText) && /"campaign","2026-12-08\/2026-12-14","discord-dec","started_playing","2"/.test(csvText) && !/internal/.test(csvText), csvText.slice(0, 400));
+    /* a failed new request clears only its own panels: old values are never shown as the new period's */
+    node('lm-web-range').value = '30d';
+    (node('lm-web-range').listeners['change'] || []).forEach((fn) => fn());
+    await answer('/history/website', { status: 200, json: { ok: false, error: 'timeout' } });
+    await answer('/wa/v1/admin/report', wa);
+    check('monitor: a failed Cloudflare answer clears its panels and says so; the opt-in panels still load',
+        node('lm-web-visits').textContent === '—' && node('lm-web-sources').innerHTML === '' && node('lm-web-pages').innerHTML === '' && node('lm-web-status').warn &&
+        node('lm-web-played').textContent === '4', { status: node('lm-web-status').textContent });
+    (node('lm-web-range').listeners['change'] || []).forEach((fn) => fn());
+    await answer('/wa/v1/admin/report', new Error('offline'));
+    await answer('/history/website', cf(170));
+    check('monitor: a failed opt-in answer clears campaigns and time on site; Cloudflare still loads',
+        node('lm-web-avg').textContent === '—' && node('lm-web-played').textContent === '—' && node('lm-wa-campaigns').innerHTML === '' && node('lm-web-visits').textContent === '170' && node('lm-web-status').warn);
+    const page = read('monitor/website.html');
+    check('monitor page: one period select, no other filter, no long disclaimers or performance panels',
+        !/id="lm-web-(?:host|path|country|device|compare|apply|refresh|from|to|channel)"|lm-web-perf|lm-web-trend|lm-web-countries|Source: Cloudflare Web Analytics of|Web Vitals|Own pages/.test(page.slice(0, page.indexOf('<!-- lm-monitor-common:start -->'))) &&
+        /<option value="today"[\s\S]*<option value="7d"[\s\S]*<option value="30d"[\s\S]*<option value="90d"/.test(page));
+}
+
+adapterChecks().then(monitorChecks).then(() => {
     console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exit(failed ? 1 : 0);
 }, (e: unknown) => { console.log('FAIL adapter checks threw: ' + String(e instanceof Error ? e.stack : e)); process.exit(1); });
