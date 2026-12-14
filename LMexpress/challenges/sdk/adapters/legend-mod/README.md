@@ -128,7 +128,11 @@ while its entry stays in the same roster, so a teammate who just died is still a
 Party-local claim kept) and is one again at its first position after its respawn. The grace belongs to one roster
 generation: a removed entry (opcode 12), a new roster (relay connect, room change), another own relay id, another
 party token, a new demand plan or a clock going back ends it at once, and it is checked only at the commit of an
-update (no timer): the first update 5 s or more after the last fresh sighting no longer counts it. No relay roster on the page (no `application`, no
+update (no timer): the first update 5 s or more after the last fresh sighting no longer counts it. The 5 s run from
+the last update that saw the peer as a fresh living claim, not from its death or its last position: a peer whose
+positions stop is still a fresh claim while its last position is under 3 s old, then counts up to 5 s more (so up to
+about 8 s after that position); after a death they run from the last update before the relay reported it (#238
+review 7696447263). No relay roster on the page (no `application`, no
 list): no claims. Unknown (an entry that is not a record, or a fresh living entry while the own relay id is not
 known yet, so the own entry cannot be told apart): the family is `incomplete` for that update, which every strict
 day treats as a break (never solo, never a party credit). Claims are what Legend Mod clients say about

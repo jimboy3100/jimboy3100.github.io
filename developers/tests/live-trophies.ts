@@ -33,8 +33,10 @@ const FOURTH: readonly string[] = ['01-07', '01-08', '01-10', '01-11', '01-14'];
 const ATTEMPT: readonly string[] = PUBLISHED.filter(d => ['01-03', '01-04', '01-29'].indexOf(d) < 0);
 /* revised once more by the #238 acceptance review: January 4 (DC-R01), 13 (DC-R04), 15 (F7), 22 (F10) and 23 (F11) */
 const REVIEWED: readonly string[] = ['01-04', '01-13', '01-15', '01-22', '01-23'];
+/* revised once more by the #238 follow-up review: January 23 (DC-R06) */
+const REVIEWED2: readonly string[] = ['01-23'];
 const REVISION = (category: string): number => (FOURTH.indexOf(category) >= 0 ? 4 : THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1) +
-    (ATTEMPT.indexOf(category) >= 0 ? 1 : 0) + (REVIEWED.indexOf(category) >= 0 ? 1 : 0);
+    (ATTEMPT.indexOf(category) >= 0 ? 1 : 0) + (REVIEWED.indexOf(category) >= 0 ? 1 : 0) + (REVIEWED2.indexOf(category) >= 0 ? 1 : 0);
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 
@@ -2257,7 +2259,19 @@ async function deviceTests(): Promise<void> {
     await settle();
     const devices = recs.filter(x => x['kind'] === 'x.input').map(x => x['action'] + ':' + x['device']).join();
     const src = recs.find(x => x['kind'] === 'x.source'), srcBorder = src ? JSON.stringify(src['border']) : 'none';
+    /* #238 DC-R06: an aim carries the send time of the update's last cursor message (two sent during a 20 s stall, 16 s and
+     * 15 s before the update: one aim, 15 s before it), never the update's time, and a cursor time ahead of the clock is
+     * never later than the update (January 23 r5 reads only pointer inputs sent at or before the update) */
+    const perf = p.ctx['performance'] as { now(): number }, n0 = recs.length, aimTimes: number[] = [];
+    p.setWall(wall - 16000); fire('pointermove', { pointerType: 'mouse' }); p.conn._lmLastCursorAt = wall - 16000;
+    p.setWall(wall - 15000); fire('pointermove', { pointerType: 'mouse' }); p.conn._lmLastCursorAt = wall - 15000;
+    p.setWall(wall); p.tick(20000); p.packet(); aimTimes.push(perf.now() - 15000);
+    p.conn._lmLastCursorAt = wall + 500; p.packet(); aimTimes.push(perf.now());
+    await settle();
+    const aims = recs.slice(n0).filter(x => x['kind'] === 'x.input' && x['action'] === 'aim').map(x => x['t'] + ':' + x['device']).join();
     await p.game().stop();
+    check('D3 (#238 DC-R06) the collector stamps an aim with its cursor send time: the last of two cursor messages of a 20 s stall, 15 s before the update; a cursor time ahead of the clock is stamped at the update, never later',
+        aims === aimTimes[0] + ':mouse,' + aimTimes[1] + ':unknown', [aims, aimTimes]);
     check('D1 (1.11.0) the input device of each intent from the last trusted event: a key press splits by keyboard, a synthetic touch is ignored (eject: unknown, the key press is over 250 ms old), a touch split, a pen eject, a mouse aim; passive listeners only while the day is tracked',
         listening === 'keydown,pointerdown,pointermove,touchmove,touchstart' && devices === 'split:keyboard,eject:unknown,split:touch,eject:pen,aim:mouse' && !Object.keys(evl).length, [listening, devices, Object.keys(evl)]);
     check('D2 (1.11.0) observe.source reports the raw full map border (the frame of _lmRawX / _lmRawY)', srcBorder === '[-7071,-7000,7071,7142]', srcBorder);
