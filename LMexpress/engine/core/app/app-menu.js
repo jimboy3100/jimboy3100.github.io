@@ -1451,12 +1451,16 @@
             if ("skin-preview" === t) { //or if ("skin-preview" === e)
                 //console.log(e,e.src);
                 if (e.src.includes(".mp4") || e.src.includes(".webm") || e.src.includes(".ogg")) { //console.log("stage 3a videos");
+                    this._lmSkinPopoverMedia($("#skin-popover"), false);
                     $("#skin-preview").children().remove();
                     $("#skin-preview").removeClass("default");
-                    /* Build with attributes, not string HTML: the skin URL may contain quotes. */
+                    /* Build with attributes, not string HTML: the skin URL may contain quotes. The enlarged
+                     * video's autoplay muted loop are in data-content (the popover's sanitizer allows them,
+                     * popover-video.js), so it plays silent from its first frame (#241). */
                     var _lmVidSrc = String(e.src);
-                    $("#skin-preview").append($('<a href="#" id="skin-popover" data-toggle="popover" title="" data-html="true"></a>').attr('data-content', $('<div>').append($('<video width="350"></video>').attr('src', _lmVidSrc)).html()));
+                    $("#skin-preview").append($('<a href="#" id="skin-popover" data-toggle="popover" title="" data-html="true"></a>').attr('data-content', $('<div>').append($('<video width="350" autoplay muted loop></video>').attr('src', _lmVidSrc)).html()));
                     $("#skin-popover").append($('<video id="videoskinpreview" width="350" controls></video>').attr('src', _lmVidSrc));
+                    this._lmSkinPopoverMedia($("#skin-popover"), true);
                     //						$("#skin-popover").popover();
                     //$("#skin-preview").append('<a href="#" id="skin-popover" data-toggle="popover" title="" data-html="true" data-content="<video src=\'' + t.src + "' width='500'>\"></a>");
                 }
@@ -1491,6 +1495,73 @@
                 }
             }
         },
+        /* #241 the enlarged video of the video skin preview's popover (a: #skin-popover). bind false: its
+         * popover video (only this anchor's) is paused and freed and the handlers below are removed; bind
+         * true then adds them once (namespace .lmSkinPv): on show a playing thumbnail of the anchor is paused
+         * (not resumed after: the player starts it again), on shown the open popover's video plays muted and
+         * inline (a refused play() is ignored, no retry), on hide it is paused and freed. */
+        _lmSkinPopoverMedia(a, bind) {
+            var videos = function () {
+                var pop = a.data('bs.popover');
+                return pop && pop.$tip ? pop.$tip.find('.popover-content video').toArray() : [];
+            };
+            var release = function () {
+                videos().forEach(function (v) {
+                    try {
+                        v.pause();
+                    }
+                    catch (eP) { }
+                    v.removeAttribute('src');
+                    try {
+                        v.load();
+                    }
+                    catch (eL) { }
+                });
+            };
+            /* also at shown: the click that opened it on the thumbnail's controls can start that one after show */
+            var pauseThumbs = function () {
+                a.children('video').each(function () {
+                    var v = this;
+                    if (!v.paused) {
+                        try {
+                            v.pause();
+                        }
+                        catch (eP) { }
+                    }
+                });
+            };
+            release();
+            a.off('.lmSkinPv');
+            if (!bind)
+                return;
+            a.on('show.bs.popover.lmSkinPv', function (ev) {
+                if (ev.target === a[0])
+                    pauseThumbs();
+            }).on('shown.bs.popover.lmSkinPv', function (ev) {
+                if (ev.target !== a[0])
+                    return;
+                var pop = a.data('bs.popover');
+                if (!pop || !pop.$tip || !pop.$tip.hasClass('in'))
+                    return;
+                pauseThumbs();
+                videos().forEach(function (v) {
+                    v.defaultMuted = true;
+                    v.muted = true;
+                    v.loop = true;
+                    v.playsInline = true;
+                    v.setAttribute('playsinline', '');
+                    try {
+                        var p = v.play();
+                        if (p && typeof p.catch === 'function')
+                            p.catch(function () { });
+                    }
+                    catch (eP) { }
+                });
+            }).on('hide.bs.popover.lmSkinPv', function (ev) {
+                if (ev.target === a[0])
+                    release();
+            });
+        },
         setSkinPreview(t, e) {
             /* Loads finish asynchronously: only the latest request per container may append,
              * or a slow earlier load showed the wrong (or a duplicate) skin. */
@@ -1501,6 +1572,9 @@
             if (_lmPv.attr('data-lm-skin-err')) {
                 _lmPv.removeClass('lm-skin-error').removeAttr('title').removeAttr('data-lm-skin-err');
             }
+            /* the preview is emptied below: its enlarged popover video stops and is freed first (#241) */
+            if (e === 'skin-preview')
+                this._lmSkinPopoverMedia($('#skin-popover'), false);
             if (t.includes && (t.includes(".mp4") || t.includes(".webm") || t.includes(".ogg"))) {
                 //if (t.includes(".mp4") || t.includes(".webm") || t.includes(".ogg")) {
                 //console.log("stage 1 videos");

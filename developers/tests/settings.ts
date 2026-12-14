@@ -8767,5 +8767,101 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J({ invalidOk, sameOk, changeOk, jellyOk, massOk, loadRawOk, overrideOk, setOk, loadOk, routedOk, directOk, direct, boxesOk, boxes, noCase }));
 }
 
+/* #241 the video skin preview's enlarged popover plays muted: the real _lmSkinPopoverMedia (app-menu.js) on a
+ * fake #skin-popover, its Bootstrap popover tip and fake videos; the markup and the release before a replacement */
+{
+    const menuJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
+    const menuAst = sourceAst.symbols(menuJs, 'app-menu.js');
+    const pm = vm.runInNewContext('({' + menuAst.symbol('_lmSkinPopoverMedia') + '})', {}) as { _lmSkinPopoverMedia(a: unknown, bind: boolean): void };
+    type FakeVideo = { paused: boolean; muted: boolean; defaultMuted: boolean; loop: boolean; playsInline: boolean; attrs: Record<string, string>;
+        plays: number; mutedAtPlay: boolean | null; inlineAtPlay: boolean | null; loads: number; playMode: string; caught: ((e: unknown) => void) | null;
+        pause(): void; play(): unknown; load(): void; removeAttribute(n: string): void; setAttribute(n: string, v: string): void };
+    const video = (paused: boolean, playMode = 'ok'): FakeVideo => {
+        const v: FakeVideo = { paused, muted: false, defaultMuted: false, loop: false, playsInline: false, attrs: { src: 'skin.mp4' },
+            plays: 0, mutedAtPlay: null, inlineAtPlay: null, loads: 0, playMode, caught: null,
+            pause() { v.paused = true; },
+            play() {
+                v.plays++; v.mutedAtPlay = v.muted && v.defaultMuted; v.inlineAtPlay = v.playsInline && 'playsinline' in v.attrs;
+                if (v.playMode === 'throw') throw new Error('NotSupportedError');
+                v.paused = false;
+                return { catch(fn: (e: unknown) => void) { v.caught = fn; return this; } };
+            },
+            load() { v.loads++; },
+            removeAttribute(n: string) { delete v.attrs[n]; },
+            setAttribute(n: string, val: string) { v.attrs[n] = val; } };
+        return v;
+    };
+    const el = {}, other = {};
+    const handlers: Array<{ ev: string; fn: (e: { target: unknown }) => void }> = [];
+    const tip = { cls: '', vids: [] as FakeVideo[], hasClass(c: string) { return tip.cls === c; }, find(sel: string) { return { toArray: () => sel === '.popover-content video' ? tip.vids.slice() : [] }; } };
+    let pop: { $tip?: typeof tip } | undefined;
+    const thumbs = [video(false), video(true)];
+    const a = {
+        0: el,
+        data(k: string) { return k === 'bs.popover' ? pop : undefined; },
+        off(ns: string) { for (let i = handlers.length - 1; i >= 0; i--) if (handlers[i]!.ev.endsWith(ns)) handlers.splice(i, 1); return a; },
+        on(ev: string, fn: (e: { target: unknown }) => void) { handlers.push({ ev, fn }); return a; },
+        children(sel: string) { return { each(fn: (this: FakeVideo) => void) { if (sel === 'video') thumbs.forEach((t) => fn.call(t)); } }; },
+    };
+    const fire = (ev: string, target: unknown = el) => handlers.filter((h) => h.ev.startsWith(ev + '.bs.popover.')).forEach((h) => h.fn({ target }));
+    /* no popover yet: binding twice leaves one set of handlers */
+    pm._lmSkinPopoverMedia(a, true);
+    pm._lmSkinPopoverMedia(a, true);
+    const onceOk = handlers.length === 3 && handlers.every((h) => /\.lmSkinPv$/.test(h.ev));
+    /* the open: a playing thumbnail paused, a paused one untouched; the open popover's video plays muted and inline */
+    const big = video(true);
+    pop = { $tip: tip }; tip.vids = [big];
+    fire('show', other);
+    const childEventOk = thumbs[0]!.paused === false;
+    fire('show');
+    const showPausedOk = thumbs[0]!.paused === true;
+    /* the opening click on the thumbnail's own controls started it after show: paused at shown too */
+    thumbs[1]!.paused = false;
+    tip.cls = 'in';
+    fire('shown', other);
+    const childShownOk = big.plays === 0 && thumbs[1]!.paused === false;
+    fire('shown');
+    const openOk = showPausedOk && thumbs[0]!.paused && thumbs[1]!.paused && thumbs[1]!.plays === 0 && big.plays === 1 && big.mutedAtPlay === true &&
+        big.inlineAtPlay === true && big.loop === true && typeof big.caught === 'function';
+    let rejectOk = true;
+    try { big.caught!(new Error('NotAllowedError')); } catch (eR) { rejectOk = false; }
+    /* a play() that throws and a popover closed before its shown: nothing escapes, nothing plays */
+    const thrower = video(true, 'throw');
+    tip.vids = [thrower];
+    let throwOk = true;
+    try { fire('shown'); } catch (eT) { throwOk = false; }
+    throwOk = throwOk && thrower.plays === 1 && thrower.mutedAtPlay === true;
+    const closed = video(true);
+    tip.vids = [closed]; tip.cls = '';
+    fire('shown');
+    const closedOk = closed.plays === 0;
+    /* the close: the enlarged video paused and freed; the thumbnail stays paused (no audible resume) */
+    tip.vids = [big]; tip.cls = 'in';
+    fire('hide');
+    const hideOk = big.paused && !('src' in big.attrs) && big.loads === 1 && thumbs[0]!.paused && thumbs[0]!.plays === 0;
+    /* a replacement: the open video freed, every handler removed; no popover at all is no error */
+    const again = video(false);
+    tip.vids = [again];
+    pm._lmSkinPopoverMedia(a, false);
+    const releaseOk = handlers.length === 0 && again.paused && !('src' in again.attrs) && again.loads === 1;
+    pop = undefined;
+    let noPopOk = true;
+    try { pm._lmSkinPopoverMedia(a, false); } catch (eN) { noPopOk = false; }
+    /* the sources: the enlarged markup (autoplay muted loop in data-content, attribute-safe src), the thumbnail and
+     * the image preview as before, the release before each replacement, the sanitizer entry unchanged */
+    const csp = menuAst.symbol('changeSkinPreview'), ssp = menuAst.symbol('setSkinPreview');
+    const markupOk = csp.includes(`.attr('data-content', $('<div>').append($('<video width="350" autoplay muted loop></video>').attr('src', _lmVidSrc)).html())`) &&
+        csp.includes(`$('<video id="videoskinpreview" width="350" controls></video>').attr('src', _lmVidSrc)`) &&
+        csp.includes(`$('<div>').append($('<img width="500">').attr('src', String(e.src))).html()`) &&
+        /this\._lmSkinPopoverMedia\(\$\("#skin-popover"\), false\);\s*\$\("#skin-preview"\)\.children\(\)\.remove\(\);/.test(csp) &&
+        /this\._lmSkinPopoverMedia\(\$\("#skin-popover"\), true\);/.test(csp) && (csp.match(/_lmSkinPopoverMedia/g) || []).length === 2;
+    const replaceOk = /if \(e === 'skin-preview'\)\s*this\._lmSkinPopoverMedia\(\$\('#skin-popover'\), false\);[\s\S]*\.empty\(\)/.test(ssp) &&
+        ssp.indexOf('_lmSkinPopoverMedia') < ssp.indexOf('.empty()');
+    const sanitizerOk = /whiteList\['video'\] = \['src','width','height','autoplay','loop','muted'\];/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/popover-video.ts'), 'utf8'));
+    check('#241 the enlarged video skin popover: autoplay muted loop in its data-content, on shown only that popover\'s video plays muted and inline (a refused or throwing play() is caught, no retry), a playing thumbnail is paused while it is open (at show and at shown) and not resumed, hide and a replacement pause and free it and remove the handlers (bound once), image preview and sanitizer unchanged',
+        onceOk && childEventOk && childShownOk && openOk && rejectOk && throwOk && closedOk && hideOk && releaseOk && noPopOk && markupOk && replaceOk && sanitizerOk,
+        J({ onceOk, childEventOk, childShownOk, openOk, rejectOk, throwOk, closedOk, hideOk, releaseOk, noPopOk, markupOk, replaceOk, sanitizerOk }));
+}
+
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
