@@ -314,14 +314,14 @@ type LmThemeValues = {
     ghostCellsColor: string; /* color */
     safeAreaColor: string; /* color */
     dangerAreaColor: string; /* color */
-    namesFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    namesFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    namesFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    namesFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     namesFontWeight: number; /* range [100,900,100] */
-    massFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    massFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    massFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    massFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     massFontWeight: number; /* range [100,900,100] */
-    sectorsFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    sectorsFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    sectorsFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    sectorsFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     sectorsFontWeight: number; /* range [100,900,100] */
     sectorsX: number; /* range [2,10,1] */
     sectorsY: number; /* range [2,10,1] */
@@ -385,8 +385,8 @@ type LmThemeValues = {
     lbMeColor: string; /* color */
     lbTeammateColor: string;
     lbTeammateColor2: string; /* color */
-    hudFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    hudFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    hudFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    hudFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     hudFontWeight: number; /* range [100,900,100] */
     hudScale: number; /* range [0.3,1.5,0] */
     messageColor: string; /* color */
@@ -420,11 +420,11 @@ type LmThemeValues = {
     commanderImage6: string;
     commanderImageDyingLight: string;
     commanderImageDyingLightvirus: string;
-    miniMapFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    miniMapFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    miniMapFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    miniMapFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     miniMapFontWeight: number; /* range [100,900,100] */
-    miniMapNickFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold';
-    miniMapNickFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura';
+    miniMapNickFont: 'ubuntu' | 'ubuntu-bold' | 'roboto' | 'roboto-bold' | 'oswald' | 'oswald-bold' | 'shojumaru' | 'shojumaru-bold' | 'allura' | 'allura-bold' | 'titilliumweb' | 'titilliumweb-bold' | 'exo2' | 'exo2-bold' | 'play' | 'play-bold' | 'pressstart2p' | 'pacifico' | 'vt323';
+    miniMapNickFontFamily: 'Ubuntu' | 'Roboto' | 'Oswald' | 'Shojumaru' | 'Allura' | 'Titillium Web' | "'Exo 2'" | 'Play' | "'Press Start 2P'" | 'Pacifico' | 'VT323';
     miniMapNickFontWeight: number; /* range [100,900,100] */
     miniMapWidth: number; /* range [120,400,2] */
     miniMapTop: number; /* range [0,200,0] */

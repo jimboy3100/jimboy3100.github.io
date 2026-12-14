@@ -995,14 +995,36 @@ var LM_THEME_HUD_KEYS = Object.freeze({
 /* A colour value as the colour boxes store it (#hex, rgb()/rgba() or a colour name): colours end
  * up in CSS and in inline style attributes of HTML strings (shop, chat, extended UI). */
 var LM_THEME_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([0-9.,%\s]+\)|[a-z]+)$/i;
+/* The theme fonts, the one list of the font selects (addFontBox), setFontFamily and LM_THEME_SCHEMA: key is the
+ * select value ('<key>' is weight 400, '<key>-bold' 700 when bold), family the CSS family setFont stores (quoted
+ * when its name is no CSS identifier, so canvas font strings and the HUD CSS take it as it is), label the
+ * select text. css: the Google Fonts css2 family query of a family play.html does not load at startup; it is
+ * loaded only when chosen or when a font select is used (Settings._lmThemeFontLoad). VT323 (OFL) stands in for
+ * VCR OSD Mono, whose licence names no right to redistribute or host it. */
+var LM_THEME_FONTS = Object.freeze([
+    { key: 'ubuntu', family: 'Ubuntu', label: 'Ubuntu', bold: true }, /* i18n-ok: font names */
+    { key: 'roboto', family: 'Roboto', label: 'Roboto', bold: true }, /* i18n-ok: font names */
+    { key: 'oswald', family: 'Oswald', label: 'Oswald', bold: true }, /* i18n-ok: font names */
+    { key: 'shojumaru', family: 'Shojumaru', label: 'Shojumaru', bold: true }, /* i18n-ok: font names */
+    { key: 'allura', family: 'Allura', label: 'Allura', bold: true }, /* i18n-ok: font names */
+    { key: 'titilliumweb', family: 'Titillium Web', label: 'Titillium Web', bold: true, css: 'Titillium+Web:wght@400;700' }, /* i18n-ok: font names */
+    { key: 'exo2', family: "'Exo 2'", label: 'Exo 2', bold: true, css: 'Exo+2:wght@400;700' }, /* i18n-ok: font names */
+    { key: 'play', family: 'Play', label: 'Play', bold: true, css: 'Play:wght@400;700' }, /* i18n-ok: font names */
+    { key: 'pressstart2p', family: "'Press Start 2P'", label: 'Press Start 2P', bold: false, css: 'Press+Start+2P' }, /* i18n-ok: font names */
+    { key: 'pacifico', family: 'Pacifico', label: 'Pacifico', bold: false, css: 'Pacifico' }, /* i18n-ok: font names */
+    { key: 'vt323', family: 'VT323', label: 'VT323', bold: false, css: 'VT323' } /* i18n-ok: font names */
+].map(function (f) { return Object.freeze(f); }));
 /* The valid theme values, as LM_SETTINGS_SCHEMA is for the gameplay settings: [min, max, step]
  * (step 0 = any value in the range), { choices: [...] } or { color: true }. It is the one schema
  * for loading, importing, the Theme Workshop, the theme presets and the Theme
  * tab sliders (Settings.addSliderBox builds its range from it). Ranges and steps are those of the
  * Theme tab sliders, the lists those of its selects. */
 var LM_THEME_SCHEMA = (function () {
-    var fonts = Object.freeze(['ubuntu', 'ubuntu-bold', 'roboto', 'roboto-bold', 'oswald', 'oswald-bold', 'shojumaru', 'shojumaru-bold', 'allura', 'allura-bold']);
-    var families = Object.freeze(['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura']);
+    var fontList = [];
+    LM_THEME_FONTS.forEach(function (f) { fontList.push(f.key); if (f.bold)
+        fontList.push(f.key + '-bold'); });
+    var fonts = Object.freeze(fontList);
+    var families = Object.freeze(LM_THEME_FONTS.map(function (f) { return f.family; }));
     var keys = function (m) { return Object.freeze(Object.keys(m)); }, byName = LM_THEME_DEFAULTS;
     var s = {
         sectorsX: [2, 10, 1],

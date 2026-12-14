@@ -561,5 +561,38 @@
       if (document.activeElement !== hb) fail.push('#200 R04 focus not back on the History button');
     } else info['hist200Skipped'] = 'no History button';
   } catch (e) { fail.push('#200 R04 probe: ' + e); }
+  // #233 (owner 2026-12-14) font selects: no lazily loaded font stylesheet at startup; the first use of a font select
+  // styles every option of every font select in its own family and weight and loads the six added families; the
+  // selects stay native (keyboard, accessible name); a choice stores its family
+  try {
+    const w8f = (ms: number) => new Promise((r) => { setTimeout(r, ms); });
+    const css2 = () => document.querySelectorAll('link[href^="https://fonts.googleapis.com/css2?family="]').length;
+    const fontSel = document.getElementById('namesFont') as HTMLSelectElement | null;
+    info['fontCssAtStart'] = css2();
+    if (!fontSel || fontSel.tagName !== 'SELECT') fail.push('#233 font select #namesFont missing');
+    else {
+      if (css2() !== 0) fail.push('#233 lazily loaded font stylesheets at startup: ' + css2());
+      const optCount = fontSel.options.length;
+      info['fontOptions'] = optCount;
+      if (optCount !== 19) fail.push('#233 font choices ' + optCount + ' (19 expected)');
+      $(fontSel).trigger('focusin');
+      const exo = fontSel.querySelector('option[value="exo2-bold"]') as HTMLOptionElement | null;
+      const mass = document.querySelector('#massFont option[value="pressstart2p"]') as HTMLOptionElement | null;
+      info['fontPreview'] = exo ? [getComputedStyle(exo).fontFamily, getComputedStyle(exo).fontWeight] : null;
+      if (!exo || !/Exo 2/.test(exo.style.fontFamily) || exo.style.fontWeight !== '700') fail.push('#233 Exo 2 Bold option not previewed: ' + (exo ? exo.style.cssText : 'none'));
+      if (!mass || !/Press Start 2P/.test(mass.style.fontFamily)) fail.push('#233 preview not on every font select');
+      if (css2() !== 6) fail.push('#233 font stylesheets after first use: ' + css2());
+      if (fontSel.tabIndex < 0 || fontSel.disabled) fail.push('#233 font select not keyboard reachable');
+      const t0 = Date.now();
+      while (Date.now() - t0 < 6000 && !(document.fonts.check("700 16px 'Exo 2'") && document.fonts.check('16px VT323'))) await w8f(200);
+      const fam = ['Titillium Web', "'Exo 2'", 'Play', "'Press Start 2P'", 'Pacifico', 'VT323'];
+      info['fontsLoaded'] = fam.map((f) => f + ':' + document.fonts.check('16px ' + f)).join(', ');
+      info['fontsLoadMs'] = Date.now() - t0;
+      const was = fontSel.value;
+      $(fontSel).val('pacifico').trigger('change');
+      if (defaultSettings.namesFontFamily !== 'Pacifico' || defaultSettings.namesFontWeight !== 400) fail.push('#233 choosing Pacifico stored ' + defaultSettings.namesFontFamily + ' ' + defaultSettings.namesFontWeight);
+      $(fontSel).val(was).trigger('change');
+    }
+  } catch (e) { fail.push('#233 font probe: ' + e); }
   return { fail, info };
 })()

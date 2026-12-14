@@ -4220,6 +4220,55 @@ function verifyOrderedRunnerPreload() {
     assert.deepEqual(cl.map((l) => [l.href, l.crossOrigin, l.integrity, l.referrerPolicy]), [['https://cdn.example/b.js', 'anonymous', 'sha384-x', 'no-referrer']], 'a preload carries its script\'s crossorigin, integrity and referrer policy; no module preload');
     console.log('ok ordered runner (userscript, extension): ' + later.length + ' later-batch scripts preloaded after the first batch of ' + firstBatch.length + ', order and batches unchanged');
 }
+/* #233 (owner 2026-12-14): the userscript menu's "Check for updates" (the real functions of LMexpress.user.js) reads
+ * the published @version from the address the metadata names as @updateURL, compares it numerically, offers the
+ * install address only for a newer version (nothing opened without the player's yes, nothing installed), says up to
+ * date or failed otherwise, runs one check at a time and needs no grant the script does not have */
+function verifyUserscriptUpdateCheck() {
+    const file = 'LMexpress/LMexpress.user.js';
+    const code = fs.readFileSync(path.join(root, file), 'utf8');
+    const tags = userscriptTags(code, file);
+    const sym = sourceAst.symbols(code, file);
+    const said = [], opened = [];
+    let pending = null, calls = 0, answer = true;
+    const ctx = {
+        modVersion: '1.9.6',
+        lmxText: (k, v) => k + (v ? ' ' + v.join('/') : ''),
+        fetchText: (url, fresh, ok, fail) => { calls++; pending = { url, fresh, ok, fail }; return { abort() { } }; },
+        window: null, String, Math, parseInt
+    };
+    ctx['window'] = { alert: (s) => { said.push('alert ' + s); }, confirm: (s) => { said.push('confirm ' + s); return answer; }, open: (...a) => { opened.push(a); return null; } };
+    vm.createContext(ctx);
+    vm.runInContext(['var updateChecking = false;'].concat(['LMX_SCRIPT_URL', 'lmxScriptVersion', 'lmxCompareVersions', 'checkForUpdates'].map((n) => sym.symbol(n))).join('\n'), ctx);
+    const check = ctx['checkForUpdates'];
+    const meta = (v) => '// ==UserScript==\n// @name x\n// @version      ' + v + '\n// ==/UserScript==\n// @version 9.9.9 (not metadata)\n';
+    const run = (reply) => { check(); const p = pending; pending = null; reply(p); };
+    check();
+    check();
+    assert.equal(calls, 1, '#233 update check: one check at a time');
+    const first = pending;
+    pending = null;
+    assert.equal(first.url, (tags.get('updateURL') ?? [])[0], '#233 update check: reads the @updateURL address');
+    assert.equal(first.fresh, true, '#233 update check: asks past the browser cache');
+    first.ok(meta('1.10.0'));
+    assert.deepEqual(said, ['confirm lmx.us.updateAvailable 1.10.0/1.9.6'], '#233 update check: 1.10.0 is newer than 1.9.6 (numeric compare) and asks');
+    assert.deepEqual(opened, [[(tags.get('downloadURL') ?? [])[0], '_blank', 'noopener']], '#233 update check: a yes opens the install address');
+    said.length = 0;
+    opened.length = 0;
+    answer = false;
+    run((p) => p.ok(meta('2.0')));
+    assert.deepEqual([said.length, opened.length], [1, 0], '#233 update check: a no opens nothing');
+    said.length = 0;
+    run((p) => p.ok(meta('1.9.6')));
+    run((p) => p.ok(meta('1.9.5')));
+    run((p) => p.ok('<html>not a userscript</html>'));
+    run((p) => p.fail('HTTP 404'));
+    assert.deepEqual(said, ['alert lmx.us.upToDate 1.9.6', 'alert lmx.us.upToDate 1.9.6', 'alert lmx.us.updateUnknown', 'alert lmx.us.updateFailed HTTP 404'], '#233 update check: same or older is up to date, no version and a failure are told, and each ends the check');
+    assert.equal(opened.length, 0, '#233 update check: nothing opened without a newer version and a yes');
+    assert.match(code, /menu\(lmxText\('lmx\.us\.checkUpdates'\), checkForUpdates, 'u'\)/, '#233 update check: registered in the userscript menu');
+    assert.deepEqual((tags.get('grant') ?? []).filter((g) => !/^GM[_.](xmlhttpRequest|xmlHttpRequest|registerMenuCommand|getValue|setValue|deleteValue|addValueChangeListener|removeValueChangeListener)$/.test(g)), [], '#233 update check: no new grant');
+    console.log('ok   #233 userscript Check for updates: @updateURL version read fresh, numeric compare, install address only on a newer version and a yes, one check at a time, no new grant');
+}
 function verifyUserscriptConnect() {
     const ts = sourceAst.loadCompiler();
     const usFile = 'developers/loader/userscript.ts';
@@ -5731,7 +5780,7 @@ async function verifyUserscriptBatch3b() {
     assert.match(taMain, /_lmGrabGen[\s\S]*_lmMinimapGen/, 'G8: LMtoAgartool scopes socket callbacks by generation');
     /* R8 & R9 (#133): verify canonical userscript version bumps and safe retired ExampleScripts sniffer metadata */
     const canonVersions = [
-        ['LMexpress/LMexpress.user.js', '1.9.5'],
+        ['LMexpress/LMexpress.user.js', '1.9.6'],
         ['LMexpress/addons/Voicechat.user.js', '3.0'],
         ['LMexpress/addons/gamepad.user.js', '2.2'],
         ['LMexpress/addons/compatibility/libLM.user.js', '0.9'],
@@ -7039,6 +7088,7 @@ if (require.main === module) {
     verifyRegistrations();
     verifyLoaderSources();
     verifyUserscriptConnect();
+    verifyUserscriptUpdateCheck();
     verifyOrderedRunnerPreload();
     verifyP2pHelper();
     verifyExtensionFreshPage();

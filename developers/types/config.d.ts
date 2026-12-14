@@ -735,6 +735,15 @@ type LmThemeRule =
     | (readonly [number, number, number] & { readonly choices?: undefined; readonly color?: undefined })
     | { readonly choices: readonly string[]; readonly color?: undefined }
     | { readonly color: true; readonly choices?: undefined };
+/* one entry of LM_THEME_FONTS (theme-presets.js): the select value key, the stored CSS family, the select
+ * label, whether a '-bold' (700) choice exists, and the Google Fonts css2 family query of a lazily loaded family */
+interface LmThemeFont {
+    readonly key: string;
+    readonly family: string;
+    readonly label: string;
+    readonly bold: boolean;
+    readonly css?: string;
+}
 /* a theme value's key, and defaultSettings read or written by a name the compiler does not know
  * (the Theme tab builders, the profile import): var ds: LmThemeByName = defaultSettings */
 type LmThemeKey = keyof LmThemeValues;

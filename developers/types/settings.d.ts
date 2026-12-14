@@ -98,6 +98,13 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     addFontBox(id: string, name: string, callback?: LmThemeSetter): void;
     setFontFamily(name: string): string;
     setFontWeight(name: string): number;
+    /* the LM_THEME_FONTS entry of a font select value (Ubuntu for an unknown one); the lazily loaded fonts
+     * (css query -> its stylesheet was added) and their loader; the font select preview (first use of a select) */
+    _lmThemeFont(name: string): LmThemeFont;
+    _lmFontCss?: Record<string, boolean>;
+    _lmThemeFontLoad(font: LmThemeFont): void;
+    _lmFontPreview?: boolean;
+    _lmFontSelectPreview(): void;
     setThemeMenu(): void;
     setFonts(): void;
     setBgColor(): void;

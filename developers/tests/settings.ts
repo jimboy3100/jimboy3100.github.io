@@ -9181,7 +9181,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const DR: Record<string, unknown> = { preDrawIndicator() { count.indicator++; }, _lmBgDirty: false };
     const tw: Record<string, unknown> = {
         Settings: S, application: { resetMiniMapSectors() { count.sectors++; }, _lmSkinDepthNow() { count.depth++; } }, drawRender: DR, ogario: {}, defaultmapsettings: {},
-        defaultSettings: ds, LM_THEME_DEFAULTS: TDEF, LM_THEME_SCHEMA: TSCH, lmThemeValue: TVAL, textLanguage: {}, indicatorMenus: {}, graphicMenus: {},
+        defaultSettings: ds, LM_THEME_DEFAULTS: TDEF, LM_THEME_SCHEMA: TSCH, LM_THEME_FONTS: vm.runInContext('LM_THEME_FONTS', ctx), lmThemeValue: TVAL, textLanguage: {}, indicatorMenus: {}, graphicMenus: {},
         _lmMergeDescriptors: (o: object, f: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(f)),
         _lmG1e: (v: unknown) => String(v), _lmG1a: (k: string, v: string) => k + '="' + v + '"', $: jqT, document: docT, screen: { height: 1440 },
         Math, isFinite, parseFloat, String, Object, Number, Array, console: { warn() { }, log() { } }, setTimeout: () => 0, clearTimeout() { },
@@ -9193,7 +9193,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
-    Object.assign(S, vm.runInContext('({\n' + stS.symbol('setFont') + ',\n' + stS.symbol('setFontFamily') + ',\n' + stS.symbol('setFontWeight') + '\n})', tw) as object);
+    Object.assign(S, vm.runInContext('({\n' + stS.symbol('setFont') + ',\n' + stS.symbol('setFontFamily') + ',\n' + stS.symbol('setFontWeight') + ',\n' + stS.symbol('_lmThemeFont') + ',\n' + stS.symbol('_lmThemeFontLoad') + '\n})', tw) as object);
     /* the style element of addCustomCSS (jQuery) is not under test: its text is kept */
     S['addCustomCSS'] = (id: string, v: string) => { sheets[id] = v; };
     /* the controls as setThemeMenu builds them */
@@ -9295,6 +9295,67 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const kinds = ctls.reduce((a: Record<string, number>, c) => { a[c.kind] = (a[c.kind] || 0) + 1; return a; }, {});
     check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame',
         ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
+
+    /* #233 owner 2026-12-14 (more fonts with preview): LM_THEME_FONTS is the one list of the font selects (the real
+     * addFontBox), setFontFamily and LM_THEME_SCHEMA; the old values keep their family and weight; a family whose
+     * name is no CSS identifier is stored quoted (canvas font strings and the HUD CSS take it as it is); a family
+     * play.html does not load gets one Google Fonts stylesheet when chosen (none at startup for the old ones, one per
+     * family, a failed one removed so a later choice tries again) and its faces are asked for; the preview starts on
+     * the first use of a font select and styles every option in its family and weight */
+    {
+        type Font = { key: string; family: string; label: string; bold: boolean; css?: string };
+        const FONTS = tw['LM_THEME_FONTS'] as Font[];
+        const fsch = (TSCH['namesFont'] as { choices: string[] }).choices, famSch = (TSCH['namesFontFamily'] as { choices: string[] }).choices;
+        const want = ['Titillium Web', "'Exo 2'", 'Play', "'Press Start 2P'", 'Pacifico', 'VT323'];
+        const links: Array<Record<string, unknown>> = [], loads: string[] = [];
+        const headF = { appendChild: (e: Record<string, unknown>) => { links.push(e); e['parentNode'] = headF; }, removeChild: (e: Record<string, unknown>) => { links.splice(links.indexOf(e), 1); e['parentNode'] = null; } };
+        const docKeep = tw['document'], jqKeep = tw['$'];
+        tw['document'] = { head: headF, createElement: () => ({}), fonts: { load: (f: string) => { loads.push(f); return Promise.resolve([]); } } };
+        const setFont = (n: string, v: string) => (S['setFont'] as (n: string, f: string) => void).call(S, n, v);
+        const famOf = (v: string) => { setFont('namesFont', v); return [ds['namesFontFamily'], ds['namesFontWeight']]; };
+        const old = J([famOf('ubuntu'), famOf('roboto-bold'), famOf('oswald'), famOf('shojumaru-bold'), famOf('allura'), famOf('no-such-font')]);
+        const linksOld = links.length;
+        const fresh = J([famOf('titilliumweb-bold'), famOf('exo2'), famOf('play-bold'), famOf('pressstart2p'), famOf('pacifico'), famOf('vt323')]);
+        famOf('exo2-bold');
+        const hrefs = links.map((l) => String(l['href']));
+        (links[0]!['onload'] as () => void)();
+        const ident = /^(?:[A-Za-z][A-Za-z0-9-]*(?: [A-Za-z][A-Za-z0-9-]*)*|'[A-Za-z0-9 ]+')$/;
+        const failed = links[5]!;
+        (failed['onerror'] as () => void)();
+        const afterFail = links.length;
+        famOf('vt323');
+        const afterRetry = links.length;
+        /* the real addFontBox and its preview */
+        const html: string[] = [], ons: Array<[string, () => void]> = [];
+        const opts = FONTS.reduce((a: Array<{ value: string; style: Record<string, string> }>, f) => a.concat([{ value: f.key, style: {} }], f.bold ? [{ value: f.key + '-bold', style: {} }] : []), []);
+        tw['$'] = (sel: unknown) => {
+            const o: Record<string, unknown> = {};
+            o['append'] = (h: string) => { html.push(h); return o; };
+            o['val'] = () => o; o['on'] = () => o;
+            o['one'] = (ev: string, fn: () => void) => { ons.push([ev, fn]); return o; };
+            o['each'] = (fn: (this: unknown) => void) => { if (sel === '.font-box select option') opts.forEach((x) => fn.call(x)); return o; };
+            return o;
+        };
+        links.length = 0;
+        S['_lmFontCss'] = {};
+        (S['addFontBox'] as (id: string, n: string) => void).call(S, '#theme-main', 'namesFont');
+        const optVals = Array.from(html.join('').matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)).map((m) => m[1] + '=' + m[2]);
+        const linksBeforeUse = links.length;
+        ons[0]![1](); ons[0]![1]();
+        const styled = opts.every((x) => x.style['fontFamily'] === (S['_lmThemeFont'] as (n: string) => Font).call(S, x.value).family + ', sans-serif' && x.style['fontWeight'] === (/-bold$/.test(x.value) ? '700' : '400'));
+        tw['document'] = docKeep; tw['$'] = jqKeep;
+        check('#233 font choices: LM_THEME_FONTS feeds the schema, setFontFamily and the real addFontBox; old values keep their family and weight, the six new families are stored as valid CSS families, each lazily loaded family adds one stylesheet when chosen (a failed one is removed and retried), its faces are asked for, and the preview starts on first use and styles every option',
+            old === J([['Ubuntu', 400], ['Roboto', 700], ['Oswald', 400], ['Shojumaru', 700], ['Allura', 400], ['Ubuntu', 400]]) &&
+            fresh === J([['Titillium Web', 700], ["'Exo 2'", 400], ['Play', 700], ["'Press Start 2P'", 400], ['Pacifico', 400], ['VT323', 400]]) &&
+            want.every((w) => famSch.indexOf(w) >= 0) && famSch.every((f) => ident.test(f)) &&
+            fsch.length === FONTS.length + FONTS.filter((f) => f.bold).length && fsch.indexOf('exo2-bold') >= 0 && fsch.indexOf('pacifico-bold') < 0 &&
+            linksOld === 0 && hrefs.length === 6 && hrefs[1] === 'https://fonts.googleapis.com/css2?family=Exo+2:wght@400;700&display=swap' &&
+            hrefs.every((h) => /^https:\/\/fonts\.googleapis\.com\/css2\?family=[A-Za-z0-9+]+(?::wght@400;700)?&display=swap$/.test(h)) &&
+            J(loads) === J(['400 16px Titillium Web', '700 16px Titillium Web']) && afterFail === 5 && afterRetry === 6 &&
+            optVals.length === fsch.length && optVals[0] === 'ubuntu=Ubuntu' && optVals.indexOf('exo2-bold=Exo 2 Bold') >= 0 && optVals.indexOf('pressstart2p=Press Start 2P') >= 0 &&
+            linksBeforeUse === 0 && ons.length === 1 && ons[0]![0] === 'mouseenter pointerdown focusin' && links.length === 6 && styled,
+            J({ old, fresh, famSch, hrefs, loads, afterFail, afterRetry, optVals, linksBeforeUse, links: links.length, styled }));
+    }
 }
 
 /* #232 ARCH-01: one validated write of a gameplay setting (setting-writer.js lmSettingWrite) under every writer:

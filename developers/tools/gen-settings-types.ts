@@ -20,7 +20,7 @@ import vm = require('vm');
 const ROOT = path.join(__dirname, '..', '..');
 const SRC_REL = 'LMexpress/engine/core/settings/map-settings.js';
 const THEME_REL = 'LMexpress/engine/core/settings/theme-presets.js';
-const THEME_VARS = ['graphicMenus', 'indicatorMenus', 'defaultSettings', 'LM_THEME_DEFAULTS', 'LM_THEME_SCHEMA'];
+const THEME_VARS = ['graphicMenus', 'indicatorMenus', 'defaultSettings', 'LM_THEME_DEFAULTS', 'LM_THEME_FONTS', 'LM_THEME_SCHEMA'];
 const OUT_REL = 'developers/types/settings.generated.d.ts';
 const SRC = path.join(ROOT, SRC_REL);
 const OUT = path.join(ROOT, OUT_REL);
@@ -106,7 +106,7 @@ function loadTheme(opt?: SettingsReadOpt): { D: Record<string, unknown>; S: Reco
 function valueType(k: string, v: unknown, choices: unknown): string {
     const t = typeof v;
     if (t !== 'boolean' && t !== 'number' && t !== 'string') throw new Error('gen-settings-types: ' + k + ' has a ' + t + ' default');
-    return Array.isArray(choices) ? choices.map((c) => JSON.stringify(c).replace(/"/g, "'")).join(' | ') : t;
+    return Array.isArray(choices) ? choices.map((c) => typeof c === 'string' && c.indexOf("'") >= 0 ? JSON.stringify(c) : JSON.stringify(c).replace(/"/g, "'")).join(' | ') : t;
 }
 function propKey(k: string): string {
     return /^[A-Za-z_$][\w$]*$/.test(k) ? k : JSON.stringify(k);

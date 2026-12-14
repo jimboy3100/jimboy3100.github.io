@@ -151,7 +151,7 @@
       "HUD elements",
       "Chat messages and commands",
       "Minimap elements",
-      "Fonts (ubuntu, roboto, oswald, shojumaru, allura)",
+      "Fonts (ubuntu, roboto, oswald, shojumaru, allura; titillium web, exo 2, play, press start 2p, pacifico, vt323 loaded when chosen)",
       "Sizing (namesScale, massScale, foodSize, etc.)",
       "Alpha values (cellsAlpha, skinsAlpha, backgroundAlpha)",
       "Menu theming",

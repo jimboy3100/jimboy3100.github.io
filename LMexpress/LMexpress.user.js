@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.5
+// @version      1.9.6
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -743,6 +743,7 @@ var LMX_US_TEXTS = {
     "lmx.ext.library": ["Mod library (GitHub)", "\u0392\u03b9\u03b2\u03bb\u03b9\u03bf\u03b8\u03ae\u03ba\u03b7 mod (GitHub)", "Biblioteca del mod (GitHub)", "\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u043d\u0430 \u043c\u043e\u0434\u0430 (GitHub)", "Biblioth\u00e8que du mod (GitHub)", "\u0645\u0643\u062a\u0628\u0629 \u0627\u0644\u0645\u0648\u062f (GitHub)", "\u6a21\u7d44\u8cc7\u6e90\u5eab\uff08GitHub\uff09", "\u0411\u0438\u0431\u043b\u0438\u043e\u0442\u0435\u043a\u0430 \u043c\u043e\u0434\u0430 (GitHub)", "Mod-Bibliothek (GitHub)", "Mod k\u00fct\u00fcphanesi (GitHub)", "Biblioteka moda (GitHub)", "Modbibliotheek (GitHub)", "Biblioteca do mod (GitHub)", "Pustaka mod (GitHub)", "MOD\u30e9\u30a4\u30d6\u30e9\u30ea (GitHub)", "Libreria mod (GitHub)"],
     "lmx.ext.tryAgain": ["Try again", "\u0394\u03bf\u03ba\u03af\u03bc\u03b1\u03c3\u03b5 \u03be\u03b1\u03bd\u03ac", "Reintentar", "\u041e\u043f\u0438\u0442\u0430\u0439 \u043e\u0442\u043d\u043e\u0432\u043e", "R\u00e9essayer", "\u062d\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062e\u0631\u0649", "\u518d\u8a66\u4e00\u6b21", "\u041f\u043e\u043f\u0440\u043e\u0431\u043e\u0432\u0430\u0442\u044c \u0441\u043d\u043e\u0432\u0430", "Erneut versuchen", "Tekrar dene", "Spr\u00f3buj ponownie", "Opnieuw proberen", "Tentar novamente", "Coba lagi", "\u518d\u8a66\u884c", "Riprova"],
     "lmx.ext.website": ["Legend Mod website", "\u0399\u03c3\u03c4\u03cc\u03c4\u03bf\u03c0\u03bf\u03c2 Legend Mod", "Web de Legend Mod", "\u0421\u0430\u0439\u0442 \u043d\u0430 Legend Mod", "Site de Legend Mod", "\u0645\u0648\u0642\u0639 Legend Mod", "Legend Mod \u7db2\u7ad9", "\u0421\u0430\u0439\u0442 Legend Mod", "Legend-Mod-Website", "Legend Mod web sitesi", "Strona Legend Mod", "Legend Mod-website", "Site do Legend Mod", "Situs Legend Mod", "Legend Mod\u306e\u30a6\u30a7\u30d6\u30b5\u30a4\u30c8", "Sito di Legend Mod"],
+    "lmx.us.checkUpdates": ["Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates", "Check for updates"],
     "lmx.us.couldNotLoad": ["Legend Express could not load this mode", "\u03a4\u03bf Legend Express \u03b4\u03b5\u03bd \u03bc\u03c0\u03cc\u03c1\u03b5\u03c3\u03b5 \u03bd\u03b1 \u03c6\u03bf\u03c1\u03c4\u03ce\u03c3\u03b5\u03b9 \u03b1\u03c5\u03c4\u03ae \u03c4\u03b7 \u03bb\u03b5\u03b9\u03c4\u03bf\u03c5\u03c1\u03b3\u03af\u03b1", "Legend Express no pudo cargar este modo", "Legend Express \u043d\u0435 \u0443\u0441\u043f\u044f \u0434\u0430 \u0437\u0430\u0440\u0435\u0434\u0438 \u0442\u043e\u0437\u0438 \u0440\u0435\u0436\u0438\u043c", "Legend Express n'a pas pu charger ce mode", "\u062a\u0639\u0630\u0651\u0631 \u0639\u0644\u0649 Legend Express \u062a\u062d\u0645\u064a\u0644 \u0647\u0630\u0627 \u0627\u0644\u0648\u0636\u0639", "Legend Express \u7121\u6cd5\u8f09\u5165\u6b64\u6a21\u5f0f", "Legend Express \u043d\u0435 \u0441\u043c\u043e\u0433 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c \u044d\u0442\u043e\u0442 \u0440\u0435\u0436\u0438\u043c", "Legend Express konnte diesen Modus nicht laden", "Legend Express bu modu y\u00fckleyemedi", "Legend Express nie m\u00f3g\u0142 wczyta\u0107 tego trybu", "Legend Express kon deze modus niet laden", "O Legend Express n\u00e3o conseguiu carregar este modo", "Legend Express gagal memuat mode ini", "Legend Express\u306f\u3053\u306e\u30e2\u30fc\u30c9\u3092\u8aad\u307f\u8fbc\u3081\u307e\u305b\u3093\u3067\u3057\u305f", "Legend Express non \u00e8 riuscito a caricare questa modalit\u00e0"],
     "lmx.us.deltaInstall": ["Open the Delta install page", "\u0386\u03bd\u03bf\u03b9\u03b3\u03bc\u03b1 \u03c4\u03b7\u03c2 \u03c3\u03b5\u03bb\u03af\u03b4\u03b1\u03c2 \u03b5\u03b3\u03ba\u03b1\u03c4\u03ac\u03c3\u03c4\u03b1\u03c3\u03b7\u03c2 \u03c4\u03bf\u03c5 Delta", "Abrir la p\u00e1gina de instalaci\u00f3n de Delta", "\u041e\u0442\u0432\u043e\u0440\u0438 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430\u0442\u0430 \u0437\u0430 \u0438\u043d\u0441\u0442\u0430\u043b\u0438\u0440\u0430\u043d\u0435 \u043d\u0430 Delta", "Ouvrir la page d'installation de Delta", "\u0627\u0641\u062a\u062d \u0635\u0641\u062d\u0629 \u062a\u062b\u0628\u064a\u062a Delta", "\u958b\u555f Delta \u5b89\u88dd\u9801\u9762", "\u041e\u0442\u043a\u0440\u044b\u0442\u044c \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0443 \u0443\u0441\u0442\u0430\u043d\u043e\u0432\u043a\u0438 Delta", "Delta-Installationsseite \u00f6ffnen", "Delta kurulum sayfas\u0131n\u0131 a\u00e7", "Otw\u00f3rz stron\u0119 instalacji Delta", "Open de installatiepagina van Delta", "Abrir a p\u00e1gina de instala\u00e7\u00e3o do Delta", "Buka halaman instalasi Delta", "Delta\u306e\u30a4\u30f3\u30b9\u30c8\u30fc\u30eb\u30da\u30fc\u30b8\u3092\u958b\u304f", "Apri la pagina di installazione di Delta"],
     "lmx.us.deltaOwnScript": ["Delta has its own userscript.", "\u03a4\u03bf Delta \u03ad\u03c7\u03b5\u03b9 \u03b4\u03b9\u03ba\u03cc \u03c4\u03bf\u03c5 \u03c3\u03b5\u03bd\u03ac\u03c1\u03b9\u03bf \u03c7\u03c1\u03ae\u03c3\u03c4\u03b7.", "Delta tiene su propio userscript.", "Delta \u0438\u043c\u0430 \u0441\u043e\u0431\u0441\u0442\u0432\u0435\u043d \u043f\u043e\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043b\u0441\u043a\u0438 \u0441\u043a\u0440\u0438\u043f\u0442.", "Delta a son propre userscript.", "\u0644\u062f\u0649 Delta \u0633\u0643\u0631\u0628\u062a \u0645\u0633\u062a\u062e\u062f\u0645 \u062e\u0627\u0635 \u0628\u0647.", "Delta \u6709\u81ea\u5df1\u7684\u4f7f\u7528\u8005\u8173\u672c\u3002", "\u0423 Delta \u0435\u0441\u0442\u044c \u0441\u043e\u0431\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0439 \u044e\u0437\u0435\u0440\u0441\u043a\u0440\u0438\u043f\u0442.", "Delta hat ein eigenes Userscript.", "Delta'n\u0131n kendi kullan\u0131c\u0131 beti\u011fi var.", "Delta ma w\u0142asny skrypt u\u017cytkownika.", "Delta heeft een eigen userscript.", "O Delta tem seu pr\u00f3prio script.", "Delta memiliki userscript sendiri.", "Delta\u306b\u306f\u72ec\u81ea\u306e\u30e6\u30fc\u30b6\u30fc\u30b9\u30af\u30ea\u30d7\u30c8\u304c\u3042\u308a\u307e\u3059\u3002", "Delta ha il proprio userscript."],
@@ -760,6 +761,10 @@ var LMX_US_TEXTS = {
     "lmx.us.serverGone": ["Its server ({0}) no longer exists.", "\u039f server \u03c4\u03bf\u03c5 ({0}) \u03b4\u03b5\u03bd \u03c5\u03c0\u03ac\u03c1\u03c7\u03b5\u03b9 \u03c0\u03b9\u03b1.", "Su servidor ({0}) ya no existe.", "\u0421\u044a\u0440\u0432\u044a\u0440\u044a\u0442 \u043c\u0443 ({0}) \u0432\u0435\u0447\u0435 \u043d\u0435 \u0441\u044a\u0449\u0435\u0441\u0442\u0432\u0443\u0432\u0430.", "Son serveur ({0}) n'existe plus.", "\u062e\u0627\u062f\u0645\u0647 ({0}) \u0644\u0645 \u064a\u0639\u062f \u0645\u0648\u062c\u0648\u062f\u064b\u0627.", "\u5176\u4f3a\u670d\u5668\uff08{0}\uff09\u5df2\u4e0d\u5b58\u5728\u3002", "\u0415\u0433\u043e \u0441\u0435\u0440\u0432\u0435\u0440 ({0}) \u0431\u043e\u043b\u044c\u0448\u0435 \u043d\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442.", "Sein Server ({0}) existiert nicht mehr.", "Sunucusu ({0}) art\u0131k yok.", "Jego serwer ({0}) ju\u017c nie istnieje.", "Zijn server ({0}) bestaat niet meer.", "O servidor ({0}) n\u00e3o existe mais.", "Servernya ({0}) sudah tidak ada.", "\u30b5\u30fc\u30d0\u30fc\uff08{0}\uff09\u306f\u5b58\u5728\u3057\u307e\u305b\u3093\u3002", "Il server ({0}) non esiste pi\u00f9."],
     "lmx.us.status": ["status {0}", "\u03ba\u03b1\u03c4\u03ac\u03c3\u03c4\u03b1\u03c3\u03b7 {0}", "estado {0}", "\u0441\u0442\u0430\u0442\u0443\u0441 {0}", "statut {0}", "\u0627\u0644\u062d\u0627\u0644\u0629 {0}", "\u72c0\u614b {0}", "\u0441\u0442\u0430\u0442\u0443\u0441 {0}", "Status {0}", "durum {0}", "status {0}", "status {0}", "status {0}", "status {0}", "\u30b9\u30c6\u30fc\u30bf\u30b9 {0}", "stato {0}"],
     "lmx.us.timeout": ["timed out after {0} s", "\u03bb\u03ae\u03be\u03b7 \u03c7\u03c1\u03cc\u03bd\u03bf\u03c5 \u03bc\u03b5\u03c4\u03ac \u03b1\u03c0\u03cc {0} \u03b4", "tiempo agotado tras {0} s", "\u0438\u0437\u0442\u0435\u0447\u0435 \u0432\u0440\u0435\u043c\u0435\u0442\u043e \u0441\u043b\u0435\u0434 {0} s", "d\u00e9lai d\u00e9pass\u00e9 apr\u00e8s {0} s", "\u0627\u0646\u062a\u0647\u062a \u0627\u0644\u0645\u0647\u0644\u0629 \u0628\u0639\u062f {0} \u062b", "{0} \u79d2\u5f8c\u903e\u6642", "\u0432\u0440\u0435\u043c\u044f \u043e\u0436\u0438\u0434\u0430\u043d\u0438\u044f \u0438\u0441\u0442\u0435\u043a\u043b\u043e \u0447\u0435\u0440\u0435\u0437 {0} \u0441", "Zeit\u00fcberschreitung nach {0} s", "{0} sn sonra zaman a\u015f\u0131m\u0131", "przekroczono czas po {0} s", "time-out na {0} s", "tempo limite ap\u00f3s {0} s", "waktu habis setelah {0} dtk", "{0}\u79d2\u3067\u30bf\u30a4\u30e0\u30a2\u30a6\u30c8", "tempo scaduto dopo {0} s"],
+    "lmx.us.upToDate": ["Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date.", "Legend Express {0} is up to date."],
+    "lmx.us.updateAvailable": ["Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?", "Legend Express {0} is available (installed: {1}). Open the install page to update?"],
+    "lmx.us.updateFailed": ["The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}", "The update check failed: {0}"],
+    "lmx.us.updateUnknown": ["The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare.", "The published Legend Express has no version to compare."],
     "lmx.us.vanillaOffline": ["Vanilla mod is offline", "\u03a4\u03bf Vanilla mod \u03b5\u03af\u03bd\u03b1\u03b9 \u03b5\u03ba\u03c4\u03cc\u03c2 \u03bb\u03b5\u03b9\u03c4\u03bf\u03c5\u03c1\u03b3\u03af\u03b1\u03c2", "El mod Vanilla no est\u00e1 disponible", "Vanilla \u043c\u043e\u0434\u044a\u0442 \u0435 \u043e\u0444\u043b\u0430\u0439\u043d", "Le mod Vanilla est hors ligne", "\u0645\u0648\u062f Vanilla \u063a\u064a\u0631 \u0645\u062a\u0627\u062d", "Vanilla \u6a21\u7d44\u5df2\u96e2\u7dda", "\u041c\u043e\u0434 Vanilla \u043d\u0435\u0434\u043e\u0441\u0442\u0443\u043f\u0435\u043d", "Der Vanilla-Mod ist offline", "Vanilla modu \u00e7evrim d\u0131\u015f\u0131", "Mod Vanilla jest niedost\u0119pny", "De Vanilla-mod is offline", "O mod Vanilla est\u00e1 offline", "Mod Vanilla offline", "Vanilla MOD\u306f\u30aa\u30d5\u30e9\u30a4\u30f3\u3067\u3059", "Il mod Vanilla \u00e8 offline"]
 };
 /* i18n:texts-end */
@@ -797,10 +802,10 @@ function setLoadingText(id, text) {
 setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.5' } };
+var gmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.6' } };
 var gmXhr = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o) { return gmObj.xmlHttpRequest(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.5');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.6');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;
@@ -1125,8 +1130,53 @@ if (menu) {
         menu(lmxText('lmx.us.donate'), function () {
             window.open('https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=CM3GDVCW6PBF6');
         }, 'd');
+        menu(lmxText('lmx.us.checkUpdates'), checkForUpdates, 'u');
     }
     catch (e) { }
+}
+/* ---- "Check for updates" (#233, owner 2026-12-14): the @version of the published userscript (its @updateURL)
+ * against this one's. A newer one asks whether to open its install address, where the userscript manager shows
+ * its own update page; nothing is installed by itself. One check at a time, bounded by fetchText's time-out. ---- */
+var LMX_SCRIPT_URL = 'https://jimboy3100.github.io/LMexpress/LMexpress.user.js';
+var updateChecking = false;
+/* the @version of a userscript's metadata block, '' when it has none */
+function lmxScriptVersion(text) {
+    var meta = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/.exec(String(text || ''));
+    var m = meta ? /^\s*\/\/\s*@version\s+(\S+)/m.exec(meta[1] || '') : null;
+    return m && m[1] ? m[1] : '';
+}
+/* dotted numeric versions: -1, 0 or 1, as the mod's _lmxCompareVersions (modules/boot/version.js), which this
+ * loader cannot reach (it runs before the mod, in the manager's sandbox) */
+function lmxCompareVersions(a, b) {
+    var x = String(a).split('.'), y = String(b).split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+        var p = parseInt(x[i] || '', 10) || 0, q = parseInt(y[i] || '', 10) || 0;
+        if (p !== q)
+            return p < q ? -1 : 1;
+    }
+    return 0;
+}
+function checkForUpdates() {
+    if (updateChecking)
+        return;
+    updateChecking = true;
+    fetchText(LMX_SCRIPT_URL, true, function (text) {
+        updateChecking = false;
+        var latest = lmxScriptVersion(text);
+        if (!latest) {
+            window.alert(lmxText('lmx.us.updateUnknown'));
+        }
+        else if (lmxCompareVersions(latest, modVersion) > 0) {
+            if (window.confirm(lmxText('lmx.us.updateAvailable', [latest, modVersion])))
+                window.open(LMX_SCRIPT_URL, '_blank', 'noopener');
+        }
+        else {
+            window.alert(lmxText('lmx.us.upToDate', [modVersion]));
+        }
+    }, function (problem) {
+        updateChecking = false;
+        window.alert(lmxText('lmx.us.updateFailed', [problem]));
+    });
 }
 /*
  * LMexpress.js reads the launch link (?sip=, ?pass=, ?replay=...) from localStorage "url".

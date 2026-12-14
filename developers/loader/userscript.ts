@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Express Agar.io Extension
 // @namespace    Legend Express Agario Mod
-// @version      1.9.5
+// @version      1.9.6
 // @description  Agario Mod - Legend,Ogario,Kitty,Old Skins,Animated Skins,Language Packs,Manual User Scripts,Chat,60++ Macros/Hotkeys(Tricksplit,Doublesplit,Quick Feeding,Popsplit,Auto Coins,Freeze Cell Macro,Auto respawn)
 // @homepage     https://jimboy3100.github.io
 // @author       Jimboy3100
@@ -248,10 +248,10 @@ setLoadingText('lmx-loading-text', lmxText('boot.loading'));
 
 /* ---- environment: GM_* (Tampermonkey, Violentmonkey), GM.* (Greasemonkey 4, Safari managers) ---- */
 var gmObj: LmxGmApi | null = typeof GM !== 'undefined' && GM ? GM : null;
-var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.5' } };
+var gmInfo: LmxGmInfo = typeof GM_info !== 'undefined' ? GM_info : (gmObj && gmObj.info) || { script: { version: '1.9.6' } };
 var gmXhr: LmxGmXhrFn | null = typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest
     : gmObj && typeof gmObj.xmlHttpRequest === 'function' ? function (o: LmxGmXhrRequest) { return gmObj!.xmlHttpRequest!(o); } : null;
-var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.5');
+var modVersion = String((gmInfo.script && gmInfo.script.version) || '1.9.6');
 var requestTimeoutMs = 30000;
 /* The /neo and /mobile add-on scripts run this long after the Legend page is written */
 var extraScriptDelayMs = 5000;
@@ -476,7 +476,48 @@ if (menu) {
         menu(lmxText('lmx.us.donate'), function () {
             window.open('https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=CM3GDVCW6PBF6');
         }, 'd');
+        menu(lmxText('lmx.us.checkUpdates'), checkForUpdates, 'u');
     } catch (e) { }
+}
+
+/* ---- "Check for updates" (#233, owner 2026-12-14): the @version of the published userscript (its @updateURL)
+ * against this one's. A newer one asks whether to open its install address, where the userscript manager shows
+ * its own update page; nothing is installed by itself. One check at a time, bounded by fetchText's time-out. ---- */
+var LMX_SCRIPT_URL = 'https://jimboy3100.github.io/LMexpress/LMexpress.user.js';
+var updateChecking = false;
+/* the @version of a userscript's metadata block, '' when it has none */
+function lmxScriptVersion(text: string): string {
+    var meta = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/.exec(String(text || ''));
+    var m = meta ? /^\s*\/\/\s*@version\s+(\S+)/m.exec(meta[1] || '') : null;
+    return m && m[1] ? m[1] : '';
+}
+/* dotted numeric versions: -1, 0 or 1, as the mod's _lmxCompareVersions (modules/boot/version.js), which this
+ * loader cannot reach (it runs before the mod, in the manager's sandbox) */
+function lmxCompareVersions(a: string, b: string): number {
+    var x = String(a).split('.'), y = String(b).split('.');
+    for (var i = 0; i < Math.max(x.length, y.length); i++) {
+        var p = parseInt(x[i] || '', 10) || 0, q = parseInt(y[i] || '', 10) || 0;
+        if (p !== q) return p < q ? -1 : 1;
+    }
+    return 0;
+}
+function checkForUpdates(): void {
+    if (updateChecking) return;
+    updateChecking = true;
+    fetchText(LMX_SCRIPT_URL, true, function (text: string) {
+        updateChecking = false;
+        var latest = lmxScriptVersion(text);
+        if (!latest) {
+            window.alert(lmxText('lmx.us.updateUnknown'));
+        } else if (lmxCompareVersions(latest, modVersion) > 0) {
+            if (window.confirm(lmxText('lmx.us.updateAvailable', [latest, modVersion]))) window.open(LMX_SCRIPT_URL, '_blank', 'noopener');
+        } else {
+            window.alert(lmxText('lmx.us.upToDate', [modVersion]));
+        }
+    }, function (problem: string) {
+        updateChecking = false;
+        window.alert(lmxText('lmx.us.updateFailed', [problem]));
+    });
 }
 
 /*

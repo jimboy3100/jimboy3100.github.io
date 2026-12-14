@@ -170,18 +170,38 @@
         addFontBox(id, name, callback) {
             var ds = defaultSettings;
             $(id).append('<div class=\"font-box\"><span class=\"title-box\">' + _lmG1e(textLanguage[name]) + '</span><div class=\"select-wrapper\"><select id=\"' + _lmG1e(name) + '\" class=\"form-control\"></select></div></div>');
-            $('#' + name).append('<option value=\"ubuntu\">Ubuntu</option><option value=\"ubuntu-bold\">Ubuntu Bold</option>'); /* i18n-ok: font names */
-            $('#' + name).append('<option value=\"roboto\">Roboto</option><option value=\"roboto-bold\">Roboto Bold</option>'); /* i18n-ok: font names */
-            $('#' + name).append('<option value=\"oswald\">Oswald</option><option value=\"oswald-bold\">Oswald Bold</option>'); /* i18n-ok: font names */
-            $('#' + name).append('<option value=\"shojumaru\">Shojumaru</option><option value=\"shojumaru-bold\">Shojumaru Bold</option>'); /* i18n-ok: font names */
-            $('#' + name).append('<option value=\"allura\">Allura</option><option value=\"allura-bold\">Allura Bold</option>'); /* i18n-ok: font names */
+            /* the choices of LM_THEME_FONTS (theme-presets.js): each family, and its bold when it has one */
+            var opts = '';
+            LM_THEME_FONTS.forEach(function (f) {
+                opts += '<option value=\"' + _lmG1e(f.key) + '\">' + _lmG1e(f.label) + '</option>';
+                if (f.bold)
+                    opts += '<option value=\"' + _lmG1e(f.key + '-bold') + '\">' + _lmG1e(f.label + ' Bold') + '</option>'; /* i18n-ok: font names */
+            });
+            $('#' + name).append(opts);
             $('#' + name).val(ds[name]);
             var app = this;
+            /* the preview starts with the first use of a font select (pointer over it, a tap, keyboard focus),
+             * so the fonts it shows are not loaded at startup */
+            $('#' + name).one('mouseenter pointerdown focusin', function () { app._lmFontSelectPreview(); });
             $('#' + name).on('change', function () {
                 var appi = this.value;
                 app.setFont(name, appi);
                 if (callback)
                     app[callback]();
+            });
+        },
+        /* Font select preview: each option of every font select is shown in its own family and weight (the
+         * native select keeps its keyboard use and its accessible names; a phone's own picker may show them
+         * in its font). Once, on the first use of a font select: the lazily loaded fonts are loaded then. */
+        _lmFontSelectPreview() {
+            if (this._lmFontPreview)
+                return;
+            this._lmFontPreview = true;
+            var app = this;
+            LM_THEME_FONTS.forEach(function (f) { app._lmThemeFontLoad(f); });
+            $('.font-box select option').each(function () {
+                this.style.fontFamily = app._lmThemeFont(this.value).family + ', sans-serif';
+                this.style.fontWeight = String(app.setFontWeight(this.value));
             });
         },
         setThemeMenu() {

@@ -348,33 +348,61 @@
             ds[id] = fontFamily;
             ds[id + 'Family'] = this.setFontFamily(fontFamily);
             ds[id + 'Weight'] = this.setFontWeight(fontFamily);
+            /* a family play.html does not load at startup: its stylesheet now (text shows the fallback font
+             * until its faces arrive) */
+            this._lmThemeFontLoad(this._lmThemeFont(String(fontFamily || '')));
             if (ogario.hasOwnProperty(id + 'Family'))
                 ogario[id + 'Family'] = ds[id + 'Family'];
             if (ogario.hasOwnProperty(id + 'Weight'))
                 ogario[id + 'Weight'] = ds[id + 'Weight'];
         },
         setFontFamily(name) {
-            var tempFont;
-            if (name.indexOf('roboto') === 0) {
-                tempFont = 'Roboto';
+            return this._lmThemeFont(String(name || '')).family;
+        },
+        /* the LM_THEME_FONTS entry of a font select value, by the value's start as before ('roboto-bold' is
+         * Roboto); Ubuntu (the first entry) for any other value */
+        _lmThemeFont(name) {
+            for (var i = LM_THEME_FONTS.length - 1; i > 0; i--) {
+                var f = LM_THEME_FONTS[i];
+                if (f && name.indexOf(f.key) === 0)
+                    return f;
             }
-            else if (name.indexOf('oswald') === 0) {
-                tempFont = 'Oswald';
-            }
-            else if (name.indexOf('shojumaru') === 0) {
-                //console.log('font: shojumaru');
-                tempFont = 'Shojumaru';
-            }
-            else if (name.indexOf('allura') === 0) {
-                //console.log('font: allura');
-                tempFont = 'Allura';
-            }
-            //					else (if t.indexOf('ubuntu')){
-            else {
-                tempFont = 'Ubuntu';
-            }
-            return tempFont;
-            //return -1 != t.indexOf('roboto') ? 'Roboto' : -1 != t.indexOf('oswald') ? 'Oswald' : 'Ubuntu';
+            return LM_THEME_FONTS[0];
+        },
+        /* Loads a font of LM_THEME_FONTS with a css query (one play.html does not load at startup): its
+         * Google Fonts stylesheet is added once, then its faces are asked for (document.fonts.load, each
+         * weight), so they arrive by the next frames and the font revision of runtime-globals.js draws the
+         * labels again. Nothing waits for it: until then, or when it fails, text keeps the fallback font; a
+         * failed stylesheet is removed, so a later choice tries again. */
+        _lmThemeFontLoad(font) {
+            var q = font.css;
+            if (!q || typeof document === 'undefined' || !document || !document.head)
+                return;
+            var done = this._lmFontCss || (this._lmFontCss = {});
+            if (done[q])
+                return;
+            var key = q, fam = font.family, weights = font.bold ? ['400', '700'] : ['400'];
+            done[key] = true;
+            var link = document.createElement('link');
+            link.rel = 'stylesheet';
+            link.href = 'https://fonts.googleapis.com/css2?family=' + key + '&display=swap';
+            link.onload = function () {
+                var fs = document.fonts;
+                if (!fs || typeof fs.load !== 'function')
+                    return;
+                weights.forEach(function (w) {
+                    try {
+                        fs.load(w + ' 16px ' + fam).catch(function () { });
+                    }
+                    catch (e) { }
+                });
+            };
+            link.onerror = function () {
+                delete done[key];
+                if (link.parentNode)
+                    link.parentNode.removeChild(link);
+            };
+            document.head.appendChild(link);
         },
         setFontWeight(name) {
             if (name.indexOf('bold') != -1) {
