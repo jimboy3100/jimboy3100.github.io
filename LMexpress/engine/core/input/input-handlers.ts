@@ -484,6 +484,16 @@
         var el = ov || document.getElementById('overlays');
         return !!el && el.style.display !== 'none' && el.getClientRects().length > 0;
     }
+    /* #248 review HK248-R01: a category tab of the shown menu (a .submenu-tabs row with role tablist: Settings, Hotkeys)
+     * owns the tablist keys as well: Left / Right / Home / End move between the categories (app-ui-bindings.js setUI),
+     * Up / Down stay the browser's there. None of them runs a gameplay command from it (the arrows are team commands by
+     * default). Unmodified keys only; the caller asks this only for a control of the shown menu (_isInteractiveUi). */
+    function _lmTabNavKey(event: KeyboardEvent): boolean {
+        var c = event.keyCode;
+        if (c < 35 || c > 40 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
+        var e = event.target as HTMLElement | null;
+        return !!e && typeof e.matches === 'function' && e.matches('.submenu-tabs[role="tablist"] a[role="tab"]');
+    }
     document.onkeydown = function (event) {
         /* #233: the press "Close window" sends the windows for a mouse or pad button (LMWinStack.closePress) is no key */
         if ((event as KeyboardEvent & { _lmCloseCmd?: boolean })._lmCloseCmd) return;
@@ -496,7 +506,7 @@
         var _isTypingTarget = _hkTarget.tagName === 'INPUT' || _hkTarget.tagName === 'TEXTAREA' || _hkTarget.tagName === 'SELECT' || _hkTarget.isContentEditable === true;
         var _isUiControl = !_isTypingTarget && _isInteractiveUi(event.target);
         var _isUiKey = _isUiControl && (event.keyCode === 9 || event.keyCode === 13 || event.keyCode === 32 ||
-            pressedKey === 'TAB' || pressedKey === 'ENTER' || pressedKey === 'SPACE');
+            pressedKey === 'TAB' || pressedKey === 'ENTER' || pressedKey === 'SPACE' || _lmTabNavKey(event));
         if (pressedKey === 'TAB' || event.keyCode === 9) {
             if (!_isTypingTarget && !_isUiControl) {
                 event.preventDefault();

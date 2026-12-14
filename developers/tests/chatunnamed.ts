@@ -4028,6 +4028,39 @@ unnamedLeaderboard();
         winMenu = false; cmdsFired.length = 0;
         const tabPrPlay = fireOnCtl(prBtn, 'Tab', 9); fireOnCtl(prBtn, ' ', 32);
         const prPlayPlays = tabPrPlay && cmdsFired.join() === 'mb,split';
+        /* #248 review HK248-R01: a focused category tab of the shown menu (a role tablist row: Settings, Hotkeys) owns the
+         * tablist keys: the arrows (team commands by default), Home and End run no command from it and the dispatcher
+         * cancels none of them (app-ui-bindings.js moves the category); Ctrl+Left still plays, another menu control's arrow
+         * still plays, and with the menu hidden the tab's arrows play */
+        const TAB_NAV = '.submenu-tabs[role="tablist"] a[role="tab"]';
+        const catTab = { id: '', tagName: 'A', matches: (sel: string) => sel === TAB_NAV || /a\[href\]/.test(sel), closest: (sel: string) => (sel === '#overlays' ? ovMock : null) };
+        const hkMap = ihCtx['hotkeys'] as Record<string, string>;
+        const navKeys: [string, number, string][] = [['ArrowLeft', 37, 'hk-split'], ['ArrowRight', 39, 'hk-chat'], ['ArrowUp', 38, 'hk-mb'], ['ArrowDown', 40, 'hk-split'], ['Home', 36, 'hk-chat'], ['End', 35, 'hk-mb']];
+        navKeys.forEach(([k, , cmd]) => { hkMap[k.toUpperCase()] = cmd; });
+        const fireNav = (tgt: object, key: string, keyCode: number, ctrlKey?: boolean) => {
+            let defPrev = false;
+            ihDown({ key, keyCode, ctrlKey: !!ctrlKey, altKey: false, metaKey: false, shiftKey: false, target: tgt, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
+            for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            return defPrev;
+        };
+        appWin._lmMenuVisibleNow = () => winMenu;
+        winMenu = true; cmdsFired.length = 0;
+        const navPrev = navKeys.map(([k, c]) => fireNav(catTab, k, c));
+        const tabOwnsNav = cmdsFired.length === 0 && navPrev.every((p) => !p);
+        const tabOwnedFired = cmdsFired.join();
+        cmdsFired.length = 0;
+        const ctrlPlays = fireNav(catTab, 'ArrowLeft', 37, true) && cmdsFired.join() === 'split';
+        cmdsFired.length = 0;
+        const headArrowPlays = fireNav(headMock, 'ArrowLeft', 37) && cmdsFired.join() === 'split';
+        winMenu = false; cmdsFired.length = 0;
+        navKeys.forEach(([k, c]) => fireNav(catTab, k, c));
+        const tabHiddenPlays = cmdsFired.join() === 'split,chat,mb,split,chat,mb';
+        delete appWin._lmMenuVisibleNow;
+        navKeys.forEach(([k]) => { delete hkMap[k.toUpperCase()]; });
+        cmdsFired.length = 0;
+        check('#248 review HK248-R01: a focused category tab of the shown menu owns Left / Right / Up / Down / Home / End (no team command, none cancelled by the dispatcher); Ctrl+Left, another menu control\'s arrow and, with the menu hidden, the tab\'s arrows still play',
+            tabOwnsNav && ctrlPlays && headArrowPlays && tabHiddenPlays, JSON.stringify({ tabOwnsNav, tabOwnedFired, navPrev, ctrlPlays, headArrowPlays, tabHiddenPlays }));
         delete appWin._lmMenuVisibleNow;
         cmdsFired.length = 0;
         check('windows: a focused control of a shown modal dialog (Daily Challenges) owns Tab / Enter / Space, of a menu page\'s window (Practice) while the menu is shown; closed, or the menu hidden, every key plays',

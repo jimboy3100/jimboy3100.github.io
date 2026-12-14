@@ -5641,6 +5641,55 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         /'#hotkeys-cfg \.lm-hk-head\{display:block;margin:0\}'/.test(rd('LMexpress/engine/core/app/app-menu-controls.ts')) &&
         /'#hotkeys \.key-label', '#hotkeys \.default-key', '#hotkeys \.lm-hk-head'/.test(rd('LMexpress/modules/accessibility.ts'));
     check('#248: the Hotkeys tab in seven category tabs (every registry command in one category by its id, the 31 chat commands in Commands, rows tagged), a switch ends the list\'s capture and keeps the tab focus, one submenu handler, jumps reveal the category, the Settings / Theme typography', catsOk && rowCats && switched && keptFocus && handler && reveal && typo, J({ catsOk, perCat, dupListed, unknownListed, unlisted, cmds: cmdIds.length, rowCats, switched, keptFocus, handler, reveal, typo }));
+    /* #248 review HK248-R01: the category tabs by the keyboard (the real generated app-ui-bindings.js handlers): Left /
+     * Right the previous / next (wrapping), Home / End the first / last, each focused and opened through the one click
+     * handler; Space opens the focused one; Enter (the link's own click), Up / Down and a modified key are left alone;
+     * the menu hidden nothing moves. A keyboard focus shows the category's name, a mouse focus keeps the hover tip */
+    const ubJs = rd('LMexpress/engine/core/app/app-ui-bindings.js');
+    const navStart = ubJs.indexOf('var TAB_SEL'), navEnd = ubJs.indexOf('/* the three quick HUD buttons', navStart);
+    const navOns = {};
+    const navClicks = [], navFocus = [], navTips = [];
+    const navTabs = catIds.map((id) => ({ id, fv: true, focus() { navFocus.push(id); }, matches(s) { return s === ':focus-visible' && this.fv; } }));
+    const navList = Object.assign(navTabs.slice(), { index: (el) => navTabs.indexOf(el) });
+    const navJq = (x) => ({
+        on(ev, sel, fn) { navOns[ev] = fn; void sel; },
+        closest() { return { find() { return navList; } }; },
+        trigger(e) { navClicks.push(e + ':' + x.id); },
+        data(k) { return k === 'bs.tooltip' ? {} : undefined; },
+        tooltip(a) { navTips.push(a + ':' + x.id); }
+    });
+    let navShown = true, navPrevented = 0;
+    if (navStart > 0 && navEnd > navStart)
+        vm.runInContext(ubJs.slice(navStart, navEnd), vm.createContext({ $: navJq, document: {}, app: { _lmMenuVisibleNow: () => navShown } }));
+    const navKd = navOns['keydown'], navFoc = navOns['focusin focusout'];
+    const press = (i, key, mods) => { if (navKd)
+        navKd.call(navTabs[i], Object.assign({ key, type: 'keydown', preventDefault() { navPrevented++; } }, mods || {})); };
+    press(0, 'ArrowLeft');
+    press(6, 'ArrowRight');
+    press(5, 'ArrowRight');
+    press(5, 'Home');
+    press(1, 'End');
+    press(3, ' ');
+    const navMoved = J(navFocus) === J(['tools', 'gameplay', 'tools', 'gameplay', 'tools']) &&
+        J(navClicks) === J(['click:tools', 'click:gameplay', 'click:tools', 'click:gameplay', 'click:tools', 'click:chat']) && navPrevented === 6;
+    press(3, 'Enter');
+    press(3, 'ArrowUp');
+    press(3, 'ArrowDown');
+    press(3, 'ArrowRight', { ctrlKey: true });
+    press(3, 'ArrowLeft', { shiftKey: true });
+    navShown = false;
+    press(3, 'ArrowRight');
+    press(3, ' ');
+    const navLeft = navFocus.length === 5 && navClicks.length === 6 && navPrevented === 6;
+    if (navFoc) {
+        navFoc.call(navTabs[2], { type: 'focusin' });
+        navTabs[4].fv = false;
+        navFoc.call(navTabs[4], { type: 'focusin' });
+        navFoc.call(navTabs[2], { type: 'focusout' });
+    }
+    const navTip = J(navTips) === J(['show:graphics', 'hide:graphics']);
+    const navCss = /\.submenu-tabs\[role=tablist\] a:focus-visible\{\s*outline:2px solid var\(--lm-mc,#01d9cc\);\s*outline-offset:-2px/.test(cssV3);
+    check('#248 review HK248-R01: the category tabs by the keyboard: Left / Right wrap, Home / End, each focused and opened through the one click handler, Space opens; Enter, Up / Down, modified keys and the hidden menu left alone; a keyboard focus shows the name, a visible focus ring', typeof navKd === 'function' && navMoved && navLeft && navTip && navCss, J({ navStart, navMoved, navLeft, navTip, navCss, navFocus, navClicks, navPrevented, navTips }));
 }
 /* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its
  * floating panel are gone; the same controls, storage key, defaults, slider ranges, save, reset, export / import

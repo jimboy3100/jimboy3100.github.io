@@ -162,6 +162,36 @@
       window.LMSmallTools['jump']('hk-bots-ai');
       if (hs._lmHkCat !== 'bots') fail.push('#248 a jump to hk-bots-ai opened ' + hs._lmHkCat);
     }
+    // #248 review HK248-R01: a focused category tab by the keyboard: Left / Right move the focus and the category
+    // (wrapping), Home / End the first / last, Up / Down stay; none runs the team command bound to it (arrows by default)
+    const spied: string[] = [], kept: [LmHotkeyCommand, LmHotkeyCommand['keyDown']][] = [];
+    ['LEFT', 'RIGHT', 'UP', 'DOWN', 'HOME', 'END'].forEach((k) => {
+      const id = hotkeys[k], c = id ? hotkeysCommand[id] : undefined;
+      if (id && c) { kept.push([c, c.keyDown]); c.keyDown = () => { spied.push(k + ':' + id); }; }
+    });
+    try {
+      const keyOn = (el: HTMLElement, key: string, keyCode: number) => {
+        el.focus();
+        for (const type of ['keydown', 'keyup']) {
+          const ev = new KeyboardEvent(type, { key, bubbles: true, cancelable: true });
+          Object.defineProperty(ev, 'keyCode', { get: () => keyCode });
+          Object.defineProperty(ev, 'which', { get: () => keyCode });
+          el.dispatchEvent(ev);
+        }
+      };
+      const n = links.length, at = (i: number) => links[((i % n) + n) % n]!;
+      const want = (el: HTMLElement, what: string) => {
+        if (document.activeElement !== el || !hs || hs._lmHkCat !== el.getAttribute('data-lm-hk-cat') || el.getAttribute('aria-selected') !== 'true')
+          fail.push('#248 R01 ' + what + ': focus ' + (document.activeElement && document.activeElement.getAttribute('data-lm-hk-cat')) + ', category ' + (hs && hs._lmHkCat));
+      };
+      links.forEach((a, i) => { keyOn(a, 'ArrowRight', 39); want(at(i + 1), 'Right from ' + i); });
+      links.forEach((a, i) => { keyOn(a, 'ArrowLeft', 37); want(at(i - 1), 'Left from ' + i); });
+      keyOn(at(3), 'Home', 36); want(at(0), 'Home');
+      keyOn(at(3), 'End', 35); want(at(n - 1), 'End');
+      at(2).click(); keyOn(at(2), 'ArrowUp', 38); keyOn(at(2), 'ArrowDown', 40); want(at(2), 'Up / Down');
+      info['hkCatKeys'] = { spied: spied.slice() };
+      if (spied.length) fail.push('#248 R01 a focused category tab ran commands: ' + spied.join());
+    } finally { kept.forEach(([c, fn]) => { c.keyDown = fn; }); }
     if (links[0]) links[0].click();
     $('a[href="#main-panel"]').first().trigger('click');
     if (ov248) ov248.style.display = ov248Was;

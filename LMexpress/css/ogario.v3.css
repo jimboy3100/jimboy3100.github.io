@@ -590,7 +590,13 @@ input.hide-url::selection,input.stream-mode::selection{
     border-bottom:0 
 }
 .submenu-tabs .active,.submenu-tabs a:hover{
-    color:#01d9cc 
+    color:#01d9cc
+}
+/* #248 review HK248-R01: the keyboard focus of a category tab (the role tablist rows: Settings, Hotkeys) in the menu
+   colour, inside the tab (the row's overflow cuts a ring outside it) */
+.submenu-tabs[role=tablist] a:focus-visible{
+    outline:2px solid var(--lm-mc,#01d9cc);
+    outline-offset:-2px
 }
 #exp-bar{
     height:42px;

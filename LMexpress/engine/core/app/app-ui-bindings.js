@@ -38,6 +38,52 @@
                 }
                 app.switchMenuTabs($(this), "submenu-panel");
             });
+            /* #248 review HK248-R01: a category row (a .submenu-tabs row with role tablist: Settings, Hotkeys) by the
+             * keyboard, as a tablist: Left / Right the previous / next category (wrapping), Home / End the first / last,
+             * Space the focused one (Enter is the link's own click). The focus moves with the category, which opens
+             * through the click handler above (one navigation owner). Only while the menu is shown: input-handlers.js
+             * (_lmTabNavKey, _isInteractiveUi) keeps these keys from the gameplay hotkeys then, and the menu hidden they play. */
+            var TAB_SEL = ".submenu-tabs[role='tablist'] a[role='tab']";
+            $(document).on("keydown", TAB_SEL, /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
+                var k = event.key;
+                if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey)
+                    return;
+                var dir = k === 'ArrowLeft' || k === 'Left' ? -1 : k === 'ArrowRight' || k === 'Right' ? 1 : 0;
+                var space = k === ' ' || k === 'Spacebar';
+                if (!dir && !space && k !== 'Home' && k !== 'End')
+                    return;
+                if (typeof app._lmMenuVisibleNow === 'function' && !app._lmMenuVisibleNow())
+                    return;
+                event.preventDefault();
+                if (space) {
+                    $(this).trigger('click');
+                    return;
+                }
+                var tabs = $(this).closest("[role='tablist']").find("a[role='tab']"), n = tabs.length, i = tabs.index(this);
+                var next = tabs[k === 'Home' ? 0 : k === 'End' ? n - 1 : (i + dir + n) % n];
+                if (!next || next === this)
+                    return;
+                next.focus();
+                $(next).trigger('click');
+            });
+            /* the category's name (its tip) on a keyboard focus too, not only on a hover: the icons say nothing alone */
+            $(document).on("focusin focusout", TAB_SEL, /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
+                var t = $(this);
+                if (!t.data('bs.tooltip'))
+                    return;
+                if (event.type === 'focusout') {
+                    t.tooltip('hide');
+                    return;
+                }
+                /* a mouse or touch focus keeps the hover tip as it was */
+                var kb = false;
+                try {
+                    kb = this.matches(':focus-visible');
+                }
+                catch (e) { }
+                if (kb)
+                    t.tooltip('show');
+            });
             /* the three quick HUD buttons work as tabs (toggleQuickPanel); blur: no focus ring stays on a closed one */
             $(document).on("click", ".quick-menu, .quick-bots, .quick-br", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();

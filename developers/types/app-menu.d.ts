@@ -270,6 +270,11 @@ interface LmJqEvent {
     type: string;
     key?: string;
     keyCode?: number;
+    /* the modifiers of a key event (the category tabs' keys, app-ui-bindings.js) */
+    ctrlKey?: boolean;
+    altKey?: boolean;
+    metaKey?: boolean;
+    shiftKey?: boolean;
     clientX?: number;
     clientY?: number;
     preventDefault(): void;
