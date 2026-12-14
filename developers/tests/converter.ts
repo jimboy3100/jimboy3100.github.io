@@ -296,6 +296,23 @@ check('Delta fonts become Legend Mod font choices; other fonts, Delta file paths
     skipReason(r, 'theme', 'menuBg', 'a file of Delta');
     skipReason(r, 'theme', 'menuFont2', 'no LegendMod equivalent');
 });
+check('Delta\'s other fonts (Titillium Web, Exo 2, Play, Press Start 2P, Pacifico) are Legend Mod choices; VCR OSD Mono becomes VT323 with a note', () => {
+    const r = conv({ version: 1, ogarioThemeSettings: {
+        nickfont: 'normal normal 400 2500px/normal "Titillium Web"', massfont: 'normal normal 600 2500px/normal "Exo 2"',
+        sectorsfont: 'normal normal bold 2500px/normal Play', hudFont: 'normal normal 500 2500px/normal "Press Start 2P"',
+        miniMapFont: 'normal normal 500 2500px/normal Pacifico', miniMapNickfont: 'normal normal 500 2500px/normal "VCR OSD Mono"' } }, 'delta');
+    assert.deepEqual(okOut(r)['ogarioThemeSettings'], {
+        namesFont: 'titilliumweb', namesFontFamily: 'Titillium Web', namesFontWeight: 400,
+        massFont: 'exo2-bold', massFontFamily: "'Exo 2'", massFontWeight: 700,
+        sectorsFont: 'play-bold', sectorsFontFamily: 'Play', sectorsFontWeight: 700,
+        hudFont: 'pressstart2p', hudFontFamily: "'Press Start 2P'", hudFontWeight: 400,
+        miniMapFont: 'pacifico', miniMapFontFamily: 'Pacifico', miniMapFontWeight: 400,
+        miniMapNickFont: 'vt323', miniMapNickFontFamily: 'VT323', miniMapNickFontWeight: 400 });
+    assert.match(noteOf(r, 'theme', 'massfont'), /weight 600 becomes bold \(700\)/);
+    assert.match(noteOf(r, 'theme', 'hudFont'), /weight 500 becomes regular \(400\): LegendMod has Press Start 2P only in regular/);
+    assert.match(noteOf(r, 'theme', 'miniMapNickfont'), /VCR OSD Mono becomes VT323, LegendMod's stand-in for it/);
+    assert.equal(noteOf(r, 'theme', 'nickfont'), '');
+});
 check('profiles: text fields copied, other fields and non-objects reported, replacement noted', () => {
     const r = conv({ version: 1, settings: { showMass: true }, ogarioPlayerProfiles: [{ id: 'p1', nick: 'One', clanTag: '', skinURL: '', color: '#123456', extra: 5 }, 'bad'] });
     /* #242 CV-R06: the damaged entry keeps its place (positions select profiles), as an empty profile */
@@ -477,6 +494,23 @@ check('Legend Mod theme-only: font choice converted, a lone ghostCellsAlpha repo
     skipReason(r, 'theme', 'ghostCellsAlpha', 'used only with ghostCellsColor');
     skipReason(r, 'theme', 'massFont', 'not one of LegendMod\'s font choices');
 });
+check('Legend Mod\'s added fonts to Delta: quoted families, VT323 back to VCR OSD Mono with a note, no bold where Legend Mod offers none', () => {
+    const r = conv({ ogarioThemeSettings: {
+        namesFont: 'exo2-bold', massFont: 'pressstart2p', sectorsFont: 'vt323', hudFont: 'pacifico-bold',
+        hudFontFamily: 'Pacifico', hudFontWeight: 400, miniMapFontFamily: "'Press Start 2P'", miniMapFontWeight: 400,
+        miniMapNickFontFamily: 'VT323', miniMapNickFontWeight: 700 } }, 'legendmod');
+    assert.deepEqual(okOut(r)['ogarioThemeSettings'], {
+        nickfont: 'normal normal 700 2500px/normal "Exo 2"', massfont: 'normal normal 400 2500px/normal "Press Start 2P"',
+        sectorsfont: 'normal normal 400 2500px/normal "VCR OSD Mono"', hudFont: 'normal normal 400 2500px/normal Pacifico',
+        miniMapFont: 'normal normal 400 2500px/normal "Press Start 2P"', miniMapNickfont: 'normal normal 700 2500px/normal "VCR OSD Mono"' });
+    skipReason(r, 'theme', 'hudFont', 'not one of LegendMod\'s font choices');
+    assert.match(noteOf(r, 'theme', 'sectorsFont'), /VT323 becomes Delta's VCR OSD Mono, which it stands in for/);
+    assert.match(noteOf(r, 'theme', 'miniMapNickFontFamily'), /VT323 becomes Delta's VCR OSD Mono/);
+    const back = conv(okOut(r), 'delta');
+    const th = obj(okOut(back)['ogarioThemeSettings'], 'theme');
+    assert.deepEqual([th['namesFont'], th['massFont'], th['sectorsFont'], th['hudFont'], th['miniMapFont'], th['miniMapNickFont']],
+        ['exo2-bold', 'pressstart2p', 'vt323', 'pacifico', 'pressstart2p', 'vt323'], 'the fonts come back');
+});
 
 // ---------- round trips ----------
 const lmExport: JObj = {
@@ -565,6 +599,13 @@ check('the page\'s mouse buttons and old mouse settings match hotkeys-setup (mou
         assert.ok(p, o[1]!);
         assert.deepEqual([p[3], p[2], p[5]], [o[2], keys[o[3]!], o[4]], o[1]!);
     }
+});
+check('the page\'s font list equals LM_THEME_FONTS of theme-presets (keys, stored families, bold)', () => {
+    const tp = read('LMexpress/engine/core/settings/theme-presets.ts');
+    const lm = [...block(tp, 'var LM_THEME_FONTS', '].map(').matchAll(/\{ key: '(\w+)', family: (?:'([^']*)'|"([^"]*)"), label: '[^']*', bold: (true|false)/g)]
+        .map(m => ({ key: m[1]!, family: m[2] !== undefined ? m[2] : m[3]!, bold: m[4] === 'true' }));
+    assert.ok(lm.length >= 11, 'LM_THEME_FONTS read');
+    assert.deepEqual(plain((converter as unknown as { lmFonts: { key: string; family: string; bold: boolean }[] }).lmFonts), lm);
 });
 check('the page\'s settings exist in LM_SETTINGS_SCHEMA with its types, ranges and choices', () => {
     const ms = read('LMexpress/engine/core/settings/map-settings.ts');

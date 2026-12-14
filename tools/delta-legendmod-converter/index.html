@@ -345,7 +345,7 @@ var Converter = (function () {
   ];
 
   // Fonts: Delta CSS shorthand key; LegendMod's font choice (preset) and the family and weight it derives
-  // from it whenever the theme loads. LegendMod offers these families only, regular (400) or bold (700).
+  // from it whenever the theme loads. LegendMod offers the families of LM_FONTS only, regular (400) or bold (700).
   var FONTS = [
     { d: 'nickfont', preset: 'namesFont', fam: 'namesFontFamily', wt: 'namesFontWeight' },
     { d: 'massfont', preset: 'massFont', fam: 'massFontFamily', wt: 'massFontWeight' },
@@ -354,7 +354,23 @@ var Converter = (function () {
     { d: 'miniMapFont', preset: 'miniMapFont', fam: 'miniMapFontFamily', wt: 'miniMapFontWeight' },
     { d: 'miniMapNickfont', preset: 'miniMapNickFont', fam: 'miniMapNickFontFamily', wt: 'miniMapNickFontWeight' }
   ];
-  var LM_FAMILIES = ['Ubuntu', 'Roboto', 'Oswald', 'Shojumaru', 'Allura'];
+  // LegendMod's font list (LM_THEME_FONTS of its theme-presets): key is the font choice ('<key>' regular,
+  // '<key>-bold' bold where bold is offered), family the family LegendMod stores (quoted when it is no CSS identifier).
+  var LM_FONTS = [
+    { key: 'ubuntu', family: 'Ubuntu', bold: true },
+    { key: 'roboto', family: 'Roboto', bold: true },
+    { key: 'oswald', family: 'Oswald', bold: true },
+    { key: 'shojumaru', family: 'Shojumaru', bold: true },
+    { key: 'allura', family: 'Allura', bold: true },
+    { key: 'titilliumweb', family: 'Titillium Web', bold: true },
+    { key: 'exo2', family: "'Exo 2'", bold: true },
+    { key: 'play', family: 'Play', bold: true },
+    { key: 'pressstart2p', family: "'Press Start 2P'", bold: false },
+    { key: 'pacifico', family: 'Pacifico', bold: false },
+    { key: 'vt323', family: 'VT323', bold: false }
+  ];
+  // Delta's VCR OSD Mono has LegendMod's VT323 in its place (VCR OSD Mono's licence gives no right to host it).
+  var FONT_STAND_IN = { delta: 'VCR OSD Mono', lm: 'vt323' };
 
   var PROFILE_FIELDS = ['id', 'nick', 'clanTag', 'skinURL', 'color'];
 
@@ -486,16 +502,28 @@ var Converter = (function () {
     var fam = /\s/.test(family) ? '"' + family + '"' : family;
     return 'normal normal ' + weight + ' ' + FONT_SIZE + '/normal ' + fam;
   }
-  function lmFamily(name) {
-    var lower = String(name).toLowerCase();
-    for (var i = 0; i < LM_FAMILIES.length; i++) if (LM_FAMILIES[i].toLowerCase() === lower) return LM_FAMILIES[i];
+  function famName(family) { return String(family).trim().replace(/^["']|["']$/g, ''); }
+  function lmFontBy(test) {
+    for (var i = 0; i < LM_FONTS.length; i++) if (test(LM_FONTS[i])) return LM_FONTS[i];
     return null;
   }
-  // LegendMod's font choice ("roboto-bold") -> family and weight, as LegendMod derives them; null when not one of its choices.
+  // A family name -> LegendMod's font with it (Delta's VCR OSD Mono -> VT323, stand: true); null when LegendMod has none.
+  function lmFont(name) {
+    var lower = famName(name).toLowerCase();
+    var f = lmFontBy(function (x) { return famName(x.family).toLowerCase() === lower; });
+    if (f) return { font: f, stand: false };
+    return lower === FONT_STAND_IN.delta.toLowerCase() ? { font: lmFontBy(function (x) { return x.key === FONT_STAND_IN.lm; }), stand: true } : null;
+  }
+  // A family for Delta: LegendMod's VT323 goes back to the VCR OSD Mono it stands in for.
+  function deltaFamily(name) {
+    var n = famName(name), f = lmFont(n);
+    return f && f.font.key === FONT_STAND_IN.lm ? { family: FONT_STAND_IN.delta, note: f.font.family + ' becomes Delta\'s ' + FONT_STAND_IN.delta + ', which it stands in for' } : { family: n, note: '' };
+  }
+  // LegendMod's font choice ("roboto-bold") -> its font and weight, as LegendMod derives them; null when not one of its choices.
   function presetFont(p) {
-    var m = typeof p === 'string' ? /^([a-z]+)(-bold)?$/.exec(p) : null;
-    var fam = m ? lmFamily(m[1]) : null;
-    return fam && fam.toLowerCase() === m[1] ? { family: fam, weight: m[2] ? 700 : 400 } : null;
+    var m = typeof p === 'string' ? /^([a-z0-9]+)(-bold)?$/.exec(p) : null;
+    var f = m ? lmFontBy(function (x) { return x.key === m[1]; }) : null;
+    return f && (!m[2] || f.bold) ? { family: f.family, weight: m[2] ? 700 : 400 } : null;
   }
 
   // ---------- keys ----------
@@ -709,13 +737,16 @@ var Converter = (function () {
         if (hasOwn(D_FONT, key)) {
           var f = parseFont(v), F = D_FONT[key];
           if (!f) { skip(rep, 'theme', key, 'font shorthand not recognised'); return; }
-          var fam = lmFamily(f.family);
-          if (!fam) { skip(rep, 'theme', key, 'LegendMod offers only the fonts ' + LM_FAMILIES.join(', ') + ' (found ' + f.family + ')'); return; }
-          var bold = f.weight >= 600;
-          setOwn(theme, F.preset, fam.toLowerCase() + (bold ? '-bold' : ''));
-          setOwn(theme, F.fam, fam);
+          var lf = lmFont(f.family);
+          if (!lf) { skip(rep, 'theme', key, 'LegendMod offers only the fonts ' + LM_FONTS.map(function (x) { return famName(x.family); }).join(', ') + ' (found ' + f.family + ')'); return; }
+          var lfont = lf.font, bold = lfont.bold && f.weight >= 600, fnotes = [];
+          if (lf.stand) fnotes.push(f.family + ' becomes ' + lfont.family + ', LegendMod\'s stand-in for it');
+          if (!lfont.bold && f.weight !== 400) fnotes.push('weight ' + f.weight + ' becomes regular (400): LegendMod has ' + famName(lfont.family) + ' only in regular');
+          else if (f.weight !== 400 && f.weight !== 700) fnotes.push('weight ' + f.weight + ' becomes ' + (bold ? 'bold (700)' : 'regular (400)') + ': LegendMod has only these two');
+          setOwn(theme, F.preset, lfont.key + (bold ? '-bold' : ''));
+          setOwn(theme, F.fam, lfont.family);
           setOwn(theme, F.wt, bold ? 700 : 400);
-          conv(rep, 'theme', key, false, f.weight !== 400 && f.weight !== 700 ? 'weight ' + f.weight + ' becomes ' + (bold ? 'bold (700)' : 'regular (400)') + ': LegendMod has only these two' : '');
+          conv(rep, 'theme', key, false, fnotes.join('; '));
           return;
         }
         if (hasOwn(D_PLAIN, key)) {
@@ -907,12 +938,14 @@ var Converter = (function () {
         var p = hasOwn(th, f.preset) ? presetFont(th[f.preset]) : null;
         if (hasOwn(th, f.preset) && !p) { skip(rep, 'theme', f.preset, 'not one of LegendMod\'s font choices'); }
         if (p) {
-          setOwn(theme, f.d, fontToDelta(p.family, p.weight));
-          conv(rep, 'theme', f.preset, false, 'as ' + f.d);
-        } else if (typeof th[f.fam] === 'string' && th[f.fam].trim() !== '') {
+          var pd = deltaFamily(p.family);
+          setOwn(theme, f.d, fontToDelta(pd.family, p.weight));
+          conv(rep, 'theme', f.preset, false, 'as ' + f.d + (pd.note ? '; ' + pd.note : ''));
+        } else if (typeof th[f.fam] === 'string' && famName(th[f.fam]) !== '') {
           var w = typeof th[f.wt] === 'number' && isFinite(th[f.wt]) ? fit([100, 900, 100], th[f.wt]) : 400;
-          setOwn(theme, f.d, fontToDelta(th[f.fam].trim(), w));
-          conv(rep, 'theme', f.fam, false, 'as ' + f.d);
+          var fd = deltaFamily(th[f.fam]);
+          setOwn(theme, f.d, fontToDelta(fd.family, w));
+          conv(rep, 'theme', f.fam, false, 'as ' + f.d + (fd.note ? '; ' + fd.note : ''));
         } else if (hasOwn(th, f.wt)) {
           skip(rep, 'theme', f.wt, 'weight without a font');
         }
@@ -996,7 +1029,7 @@ var Converter = (function () {
     return { ok: true, from: from, to: to, output: res.output, report: res.report, text: JSON.stringify(res.output, null, pretty) };
   }
 
-  return { run: run, parseColor: parseColor, parseFont: parseFont, lmKeyNames: Object.keys(LM_KEYS), lmRefused: LM_REFUSED.source };
+  return { run: run, parseColor: parseColor, parseFont: parseFont, lmKeyNames: Object.keys(LM_KEYS), lmRefused: LM_REFUSED.source, lmFonts: LM_FONTS };
 })();
 /* CORE-END */
 </script>
