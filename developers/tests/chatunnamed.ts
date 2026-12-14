@@ -6372,7 +6372,9 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     return { ctx, tf: ctx['LMTeamFrames'] as TfApi };
 }
 {
-    const cell = (nick: string, x: number, y: number, size: number) => ({ nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false });
+    /* updateTime: each cell made here is a new world update record of it (a new packet time) */
+    let ut = 0;
+    const cell = (nick: string, x: number, y: number, size: number) => ({ nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, updateTime: ++ut });
     const lm: Record<string, unknown> = { vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: [] };
     const { tf } = teamFramesCtx(lm);
     const out = [0, 0];
@@ -6441,10 +6443,11 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
      * none until new evidence; Rotate Map (vnr) keeps them. Each step moves the cells and the sample by 20 (a new
      * sample) unless still */
     type TfV = TfVoter & { calGen?: number };
-    const cell = (nick: string, x: number, y: number, size: number, id?: number) => ({ id, nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false });
+    let t = 100000;
+    /* updateTime: the packet time of the cell's record, by default the step's (each step a new packet) */
+    const cell = (nick: string, x: number, y: number, size: number, id?: number, updateTime?: number) => ({ id, nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false, updateTime: updateTime ?? t });
     const lm: Record<string, unknown> = { vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: [] };
     const { tf } = teamFramesCtx(lm);
-    let t = 100000;
     const run = (p: TfV, steps: number, place: (k: number) => { cells: unknown[]; x: number; y: number }) => {
         for (let k = 0; k < steps; k++) { const s = place(k); lm['cells'] = s.cells; p.x = s.x; p.y = s.y; t += 400; tf.calibrate([p], t); }
         return p;
@@ -6460,8 +6463,9 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         split: tf.verified(split) && split.vx === -2 && split.vy === 2,
         dup: tf.verified(dup) && dup.vx === -2 && dup.vy === 2
     };
-    /* R247-02: Dee stands still, nothing new arrives: five reads are one vote; then it moves: the second */
-    const dee = run(voter('Dee', 400), 5, () => ({ cells: [cell('Dee', 3000, 2000, 200, 8)], x: -3000, y: 2000 }));
+    /* R247-02: Dee stands still, nothing new arrives (one packet): five reads are one vote; then it moves: the second */
+    const deeT = t;
+    const dee = run(voter('Dee', 400), 5, () => ({ cells: [cell('Dee', 3000, 2000, 200, 8, deeT)], x: -3000, y: 2000 }));
     const still = !tf.verified(dee) && dee.vx === -1 && dee.vy === 1;
     run(dee, 1, () => ({ cells: [cell('Dee', 3040, 2000, 200, 8)], x: -3040, y: 2000 }));
     const moved = tf.verified(dee);
@@ -6478,6 +6482,168 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const r2 = { still, moved, rotated, dropped, again };
     check('PR #247 review 7696502941 team frames: R247-01 same-name, same-mass cells at both mirrored places (duplicate or cut name) vote no axis they cannot tell apart; a split player and one cell seen twice line up; R247-02 the same sample read again counts once, a new one counts; R247-03 Rotate Map keeps the votes, a new game connection starts them again',
         Object.values(r1).every((x) => x) && Object.values(r2).every((x) => x), JSON.stringify({ r1, r2, twins, cut, dee }));
+}
+{
+    /* PR #247 review 7701355352 (team-frames.js and its Agarbot.ovh caller, the real files): R247-04..R247-09, and the
+     * own-echo and one-row helpers (review 7707542695). Each scenario has its own copy of the file (no shared votes) */
+    type TfV = TfVoter & { calGen?: number };
+    type TfX = TfApi & {
+        alignByReference(p: TfVoter, ref: unknown, ffa?: unknown): boolean;
+        noteOwn(net: string, nick: string, x: number, y: number, now: number): void;
+        isOwn(net: string, nick: string, x: number, y: number, now: number): boolean;
+        twinOf(p: TfVoter, list: ArrayLike<Record<string, unknown>>, skip: string[], now: number): Record<string, unknown> | null;
+    };
+    const fresh = (): { lm: Record<string, unknown>; tf: TfX } => {
+        const lm: Record<string, unknown> = { vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: [] };
+        return { lm, tf: teamFramesCtx(lm).tf as TfX };
+    };
+    const cell = (nick: string, x: number, y: number, size: number, id: number, updateTime: number) => ({ id, nick, x, y, size, updateTime, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false });
+    const voter = (nick: string, x: number, y: number, mass: number): TfV => ({ nick, x, y, mass, alive: true, hasPos: true });
+    const ghost = (x: number, y: number, mass: number) => ({ x, y, rawX: x, rawY: y, mass });
+    const votes = (p: TfV) => (p.vx || 0) + ',' + (p.vy || 0);
+    /* R247-04: Dee (mirrored on x) has one cell in view (one packet). A new sample of Dee alone, the cell gliding between
+     * packets (x moves, no new record) or nothing new (a stalled cell) add nothing; a new packet of the cell with Dee
+     * standing still (the same sample) is the second vote */
+    {
+        const { lm, tf } = fresh();
+        const c = cell('Dee', 3000, 2000, 200, 9, 5000);
+        lm['cells'] = [c];
+        const dee = voter('Dee', -3000, 2000, 400);
+        tf.calibrate([dee], 10000);
+        const first = votes(dee);
+        dee.x = -3030; tf.calibrate([dee], 10400);
+        const remoteOnly = votes(dee);
+        c.x = 3030; dee.x = -3060; tf.calibrate([dee], 10800);
+        const glide = votes(dee);
+        tf.calibrate([dee], 11200);
+        const stalled = votes(dee);
+        c.updateTime = 5100; tf.calibrate([dee], 11600);
+        const packet = votes(dee);
+        check('PR #247 review 7701355352 R247-04 team frames: a vote needs a new packet of the cells (cell.updateTime): a new remote sample alone, a cell gliding between packets or a stalled cell add none; a new packet of a player standing still counts',
+            first === '-1,1' && remoteOnly === '-1,1' && glide === '-1,1' && stalled === '-1,1' && packet === '-2,2' && tf.verified(dee), JSON.stringify({ first, remoteOnly, glide, stalled, packet }));
+    }
+    /* R247-05: Ann (out of view, y mirrored) and one ghost list: a new sample of Ann against the same list adds nothing; the
+     * next list is the second vote */
+    {
+        const { lm, tf } = fresh();
+        lm['ghostCells'] = [ghost(2000, -3000, 1000), ghost(0, 0, 3000)];
+        lm['ghostCellsTime'] = Date.now();
+        const ann = voter('Ann', 2000, 3000, 1000);
+        tf.calibrate([ann], 20000);
+        const first = votes(ann);
+        ann.x = 2040; ann.y = 3030; tf.calibrate([ann], 20400);
+        const remoteOnly = votes(ann);
+        lm['ghostCellsTime'] = Number(lm['ghostCellsTime']) + 1; tf.calibrate([ann], 20800);
+        const nextList = votes(ann);
+        check('PR #247 review 7701355352 R247-05 team frames: one ghost list is used once per player: a changed remote sample against the same list adds nothing, the next list counts',
+            first === '1,-1' && remoteOnly === '1,-1' && nextList === '2,-2' && tf.verified(ann), JSON.stringify({ first, remoteOnly, nextList }));
+    }
+    /* R247-06: Cy's cell in view and Cy's ghost in one calibration are one player seen twice: one vote per axis, not a
+     * verified frame; where the two disagree (Eve: the cell says x mirrored, the ghost x the same) no x vote at all */
+    {
+        const { lm, tf } = fresh();
+        lm['cells'] = [cell('Cy', 3000, 2000, 200, 11, 7000)];
+        lm['ghostCells'] = [ghost(3000, 2000, 400)];
+        lm['ghostCellsTime'] = Date.now();
+        const cy = voter('Cy', -3000, 2000, 400);
+        tf.calibrate([cy], 30000);
+        const both = votes(cy), oneCall = tf.verified(cy);
+        const b = fresh();
+        b.lm['cells'] = [cell('Eve', 3000, 2000, 200, 12, 7000)];
+        b.lm['ghostCells'] = [ghost(-3000, 2000, 400)];
+        b.lm['ghostCellsTime'] = Date.now();
+        const eve = voter('Eve', -3000, 2000, 400);
+        b.tf.calibrate([eve], 30000);
+        const conflict = votes(eve);
+        check('PR #247 review 7701355352 R247-06 team frames: a player\'s cell and its ghost in one calibration give at most one vote per axis (not verified at once); where they disagree the axis gets no vote',
+            both === '-1,1' && !oneCall && conflict === '0,1', JSON.stringify({ both, oneCall, conflict }));
+    }
+    /* R247-07: an Agarbot.ovh ghost list counts each ghost of ours once: four overlapping references onto one ghost of ours
+     * decide nothing; a reference two close ghosts of ours of similar mass fit counts for none; four distinct ones in any
+     * order decide (mirrored on both axes) */
+    {
+        const { lm, tf } = fresh();
+        const spots = [[1000, 2000, 500], [-3000, 1500, 800], [2500, -2500, 1200], [-1000, -4000, 2000]];
+        lm['ghostCells'] = spots.map(([x, y, m]) => ghost(x!, y!, m!)).concat([ghost(-2900, 1500, 805)]);
+        lm['ghostCellsTime'] = Date.now();
+        const W = 14142;
+        const overlap = [[1000 / W, 2000 / W, 500], [1000 / W + 0.002, 2000 / W, 505], [1000 / W - 0.002, 2000 / W + 0.001, 495], [1000 / W + 0.004, 2000 / W, 500]];
+        const pOverlap = voter('O1', 0, 0, 100);
+        const overlapDecided = tf.alignByReference(pOverlap, overlap);
+        /* -2950 fits both -3000 (800) and -2900 (805): ambiguous; with two distinct ones that is 2, not 3 */
+        const ambiguous = [[-2950 / W, 1500 / W, 802], [1000 / W, 2000 / W, 500], [2500 / W, -2500 / W, 1200]];
+        const pAmb = voter('O2', 0, 0, 100);
+        const ambDecided = tf.alignByReference(pAmb, ambiguous);
+        const distinct = spots.map(([x, y, m]) => [-x! / W, -y! / W, m!]).reverse();
+        const pOk = voter('O3', 0, 0, 100);
+        const okDecided = tf.alignByReference(pOk, distinct);
+        check('PR #247 review 7701355352 R247-07 team frames: a sender\'s ghost list needs 3 distinct one-to-one matches: overlapping references onto one ghost and an ambiguous match decide nothing; 4 distinct ones in reverse order line the player up',
+            !overlapDecided && votes(pOverlap) === '0,0' && !ambDecided && votes(pAmb) === '0,0' && okDecided && votes(pOk) === '-5,-5', JSON.stringify({ overlapDecided, ambDecided, okDecided, pOverlap, pAmb, pOk }));
+    }
+    /* R247-08: the sender's ghost list with its stamp and referenceAge: a list made long before it was sent decides nothing;
+     * a fresh one decides; the same list given back again (a repeated roster) after our new game connection (_lmOriGen)
+     * does not line the player up again; the sender's next list does */
+    {
+        const { lm, tf } = fresh();
+        const spots = [[1000, 2000, 500], [-3000, 1500, 800], [2500, -2500, 1200], [-1000, -4000, 2000]];
+        lm['ghostCells'] = spots.map(([x, y, m]) => ghost(x!, y!, m!));
+        lm['ghostCellsTime'] = Date.now();
+        const ref = spots.map(([x, y, m]) => [-x! / 14142, -y! / 14142, m!]);
+        const oldP = voter('Old', 0, 0, 100);
+        const oldDecided = tf.alignByReference(oldP, ref, { stamp: 1, reference: ref, referenceAge: 60000 });
+        const p = voter('Pat', 0, 0, 100);
+        const ffa = { stamp: 2, reference: ref, referenceAge: 120 };
+        const freshDecided = tf.alignByReference(p, ref, ffa) && tf.verified(p);
+        lm['_lmOriGen'] = 1;
+        const dropped = !tf.verified(p);
+        const again = tf.alignByReference(p, ref, ffa) || tf.verified(p);
+        const next = tf.alignByReference(p, ref, { stamp: 3, reference: ref, referenceAge: 80 }) && tf.verified(p) && p.calGen === 1;
+        check('PR #247 review 7701355352 R247-08 team frames: an old sender list (referenceAge) decides nothing; the same list given back again after our new game connection does not re-verify the player; the sender\'s next list does',
+            !oldDecided && votes(oldP) === '0,0' && freshDecided && dropped && !again && next, JSON.stringify({ oldDecided, freshDecided, dropped, again, next, p }));
+    }
+    /* R247-09: the frame AgarTool gets our place in (its verified player's: mirrored on both axes) is none at once in a new
+     * game connection, before the next updateFrame */
+    {
+        const { lm, tf } = fresh();
+        const spots = [[1000, 2000, 500], [-3000, 1500, 800], [2500, -2500, 1200], [-1000, -4000, 2000]];
+        lm['ghostCells'] = spots.map(([x, y, m]) => ghost(x!, y!, m!));
+        lm['ghostCellsTime'] = Date.now();
+        const p = voter('Al', 0, 0, 900);
+        tf.alignByReference(p, spots.map(([x, y, m]) => [-x! / 14142, -y! / 14142, m!]));
+        tf.updateFrame('at', [p], 40000);
+        const out = [0, 0];
+        const turned = tf.fromLocal('at', 100, 200, out).join();
+        lm['_lmOriGen'] = 1;
+        const afterGen = tf.fromLocal('at', 100, 200, out).join();
+        tf.updateFrame('at', [p], 40500);
+        const afterUpdate = tf.fromLocal('at', 100, 200, out).join();
+        check('PR #247 review 7701355352 R247-09 team frames: the frame AgarTool gets our place in belongs to its game connection: a new one sends in our frame at once, before updateFrame runs',
+            turned === '-100,-200' && afterGen === '100,200' && afterUpdate === '100,200', JSON.stringify({ turned, afterGen, afterUpdate }));
+    }
+    /* review 7707542695: own echo (noteOwn / isOwn) and one row per player (twinOf). Our nick at a place we sent is us for
+     * OWN_MS (5 s) only, not another nick, not another place, not after the network's reset; a row of the same name at the
+     * mirrored place is the player's, one far away is held 3 s (TWIN_FAR_MS) then let go; a row of a skipped prefix and a
+     * row of another name are never it */
+    {
+        const { tf } = fresh();
+        tf.noteOwn('at', 'Me', 100, 200, 1000);
+        const own = {
+            same: tf.isOwn('at', ' me ', 100, 200, 3000), other: tf.isOwn('at', 'You', 100, 200, 3000), place: tf.isOwn('at', 'Me', 101, 200, 3000),
+            net: tf.isOwn('ovh', 'Me', 100, 200, 3000), expired: tf.isOwn('at', 'Me', 100, 200, 6500)
+        };
+        tf.reset('at');
+        const afterReset = tf.isOwn('at', 'Me', 100, 200, 1500);
+        const rows = [{ id: 'at:x', nick: 'Bob', alive: true, x: 3000, y: 2000 }, { id: 5, nick: 'Bobby', alive: true, x: 3000, y: 2000 }, { id: 7, nick: 'Bob', alive: true, x: 3000, y: 2000 }];
+        const bob = voter('Bob', -3000, 2000, 400);
+        const t0 = tf.twinOf(bob, rows, ['at:'], 50000);
+        bob.x = 100; bob.y = 100;
+        const held = tf.twinOf(bob, rows, ['at:'], 51000);
+        const gone = tf.twinOf(bob, rows, ['at:'], 54500);
+        const unplaced = tf.twinOf(bob, [{ id: 8, nick: 'Bob', alive: false, x: 0, y: 0 }], ['at:'], 55000);
+        const r = { own, afterReset, t0: t0 && t0['id'], held: held && held['id'], gone, unplaced: unplaced && unplaced['id'] };
+        check('PR #247 review 7707542695 team frames: our own echo is our nick at a place we sent, within 5 s, per network, until its reset; one row per player: the same name at a mirrored place, held 3 s once far apart, skipped prefixes and other names never',
+            own.same && !own.other && !own.place && !own.net && !own.expired && !afterReset && r.t0 === 7 && r.held === 7 && gone === null && r.unplaced === 8, JSON.stringify(r));
+    }
 }
 
 /* Agarbot.ovh team (LMexpress/modules/ovh.js, the real file with team-frames.js on a fake socket and timers):

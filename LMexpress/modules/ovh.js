@@ -369,9 +369,11 @@
                     continue;
                 }
                 m.alive = now - m.t <= STALE_MS;
+                /* PR #247 review 7701355352 R247-08: the sender's ghost list only with a new position of it (lasttime
+                 * changed) while it is alive; its age and whether that list was used already: team-frames.js */
                 var ffa = o['ffa'];
-                if (f && ffa && typeof ffa === 'object')
-                    f.alignByReference(m, ffa['reference']);
+                if (f && moved && m.alive && ffa && typeof ffa === 'object')
+                    f.alignByReference(m, ffa['reference'], ffa);
             }
             else {
                 m.alive = false;

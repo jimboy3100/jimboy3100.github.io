@@ -1403,8 +1403,9 @@ interface LmAgarToolApi {
  * place in world units of its own frame (centred); vx, vy: the votes on its frame against our raw one
  * (-5..5, verified from 2 or -2); calT: when (Date.now()) it was last checked */
 /* vx, vy: the votes, calT: the last calibration, calGen: the game connection (_lmOriGen) the votes belong to,
- * calK / calG: the evidence (sample and cells, sample and ghost list) of the last vote (team-frames.js) */
-interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: string; calG?: string;
+ * calK / calG: the newest local packet counted (the matched cells' updateTime, the ghost list's ghostCellsTime),
+ * refKey: the sender's last ghost list used (its stamp and ghosts; kept across game connections) (team-frames.js) */
+interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: number; calG?: number; refKey?: string;
     /* twinId: the id of the team list row that already shows this player (twinOf), twinFar: since when their places part */
     twinId?: string | number | null; twinFar?: number }
 /* the ffa block of an Agarbot.ovh position: our place over the border's size and our ghosts ([x, y, mass]) the same way */
@@ -1413,8 +1414,9 @@ interface LmTeamFrameRef { x: number; y: number; stamp?: number; reference?: num
 interface LmTeamFramesApi {
     /* the votes of the alive players of a list from the cells and ghosts we see; true when one changed */
     calibrate(list: Iterable<LmTeamFrameVoter>, now: number): boolean;
-    /* the votes from the player's own ghost list (Agarbot.ovh ffa.reference); true when they changed */
-    alignByReference(p: LmTeamFrameVoter, ref: unknown): boolean;
+    /* the votes from the player's own ghost list (Agarbot.ovh ffa.reference; ffa: its block, stamp and referenceAge);
+     * true when they changed */
+    alignByReference(p: LmTeamFrameVoter, ref: unknown, ffa?: unknown): boolean;
     /* the frame a network gets our place in: the one of its biggest verified player */
     updateFrame(net: string, list: Iterable<LmTeamFrameVoter>, now: number): void;
     /* a player's place (world units, its frame) in our current frame, centred: into out */
