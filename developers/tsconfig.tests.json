@@ -98,6 +98,7 @@
     "tests/audio.ts",
     "tests/cine.ts",
     "tests/trophy-jan04.ts",
-    "tests/lib/trophy-day-kit.ts"
+    "tests/lib/trophy-day-kit.ts",
+    "tests/converter.ts"
   ]
 }
