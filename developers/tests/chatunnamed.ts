@@ -839,6 +839,25 @@ const msgText = (html: string): string | null => {
         check('PR #247 review 7696502941 AgarTool: a player joining the room again starts its frame votes again, an update keeps them',
             keptByUpdate && forgot.length === 1 && forgot[0] === AT._test.state.members.get('p'), String(forgot.length));
     }
+    /* owner report 2026-12-14 (our player three times on the team list): AgarTool giving us back under an id that is
+     * not S.id, by our relay id in its ogIds or by our nick at the place we sent (the real team-frames.js), is no
+     * member, and that id stays out once it moves; a real player stays */
+    {
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'team-frames.js'), 'utf8'), ctx);
+        (ctx['application'] as { playerID?: number }).playerID = 77;
+        ticks[0]!();
+        msg([0xc9].concat(str('e1'), str('Me'), str(''), str(''), [1], le(900, 4), le(900, 4), le(100, 4), str('{"wss://chat.delt.io/ws":77}')));
+        msg([0xc9].concat(str('e2'), str('Me'), str(''), str(''), [1], le(10, 4), le(20, 4), le(100, 4), str('{}')));
+        ticks[0]!();
+        msg([0xc8].concat(le(1, 2), str('e2'), [48], le(4000, 4), le(4000, 4)));
+        ticks[0]!();
+        const mem = AT._test.state.members;
+        const echoOk = !mem.has('e1') && !mem.has('e2') && mem.has('p');
+        delete ctx['LMTeamFrames'];
+        delete (ctx['application'] as { playerID?: number }).playerID;
+        check('AgarTool: our own echo under another id (our relay id in its ogIds, or our nick at the place we sent) is no member, also after it moves; a real player stays',
+            echoOk, JSON.stringify(Array.from(mem.keys())));
+    }
     /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
      * written under its nick, in place of the good one; now they keep the last good skin */
@@ -6462,6 +6481,27 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const ids = app.teamPlayers.map((p) => String(p.id)).sort().join();
     check('Agarbot.ovh: its players become teammates (ours, another room and a nick a relay teammate has left out)',
         !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1', JSON.stringify({ ids, pal }));
+    /* owner report 2026-12-14 (our player three times on the team list, its copies mirrored with Rotate Map on): our own
+     * place given back under an id that is not our sid is no teammate, with Rotate Map off and on (vnr 3: our raw frame
+     * goes out, y mirrored), and that id stays out once it moves or dies; a real teammate is still shown */
+    {
+        srv('42' + JSON.stringify(['updatePos', { me2: { name: 'Me', isalive: true, x: 100, y: -200, size: 200, lasttime: 2, room } }]));
+        O._test.tick();
+        const offOk = !app.teamPlayers.some((p) => p.id === 'ovh:me2');
+        lm['vnr'] = 3;
+        O._test.tick();
+        const rawSent = sent.filter((t) => t.indexOf('42["Pos"') === 0).map((t) => JSON.parse(t.slice(2))[1] as Record<string, unknown>).pop() || {};
+        srv('42' + JSON.stringify(['updatePos', { me3: { name: 'Me', isalive: true, x: 100, y: 200, size: 200, lasttime: 3, room } }]));
+        O._test.tick();
+        const onOk = rawSent['y'] === 200 && !app.teamPlayers.some((p) => p.id === 'ovh:me3');
+        srv('42' + JSON.stringify(['updatePos', { me2: { name: 'Me', isalive: true, x: 3000, y: 3000, size: 200, lasttime: 4, room }, me3: { name: 'Me', isalive: false, lasttime: 5, room } }]));
+        O._test.tick();
+        const stickyOk = !app.teamPlayers.some((p) => p.id === 'ovh:me2' || p.id === 'ovh:me3') && app.teamPlayers.some((p) => p.id === 'ovh:p1');
+        lm['vnr'] = 0;
+        O._test.tick();
+        check('Agarbot.ovh: our own place given back under another id is no teammate (Rotate Map off and on) and that id stays out; a real teammate stays',
+            offOk && onOk && stickyOk, JSON.stringify({ offOk, onOk, stickyOk, rawSent, ids: app.teamPlayers.map((p) => p.id) }));
+    }
     /* PR #247 review 7696502941: a nick is all that links the networks (no shared id), so the relay's Twin hides the
      * Agarbot.ovh Twin; once the relay's one leaves, the Agarbot.ovh one is shown, and hidden again when it is back */
     const relayTwin = app.teamPlayers.splice(app.teamPlayers.findIndex((p) => p.id === 5), 1)[0]!;

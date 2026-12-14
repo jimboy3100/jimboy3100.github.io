@@ -47,11 +47,12 @@
      *  last: the AgarTool fields last sent (AtOwn keys); retry / tick: timer ids, 0 when none */
     type AtMember = { id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean, vx?: number, vy?: number, calT?: number };
     type AtOwn = { nick: string, skin: string, skinName: string, alive: boolean, mass: number, og: string, x?: number, y?: number };
-    var S: { ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, readyTimer: number, tick: number, last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>, listening: boolean } = {
+    var S: { ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, readyTimer: number, tick: number, last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>, listening: boolean, self: Set<string> } = {
         ws: null, open: false, ready: false, id: '', joined: '',
         tries: 0, retry: 0, readyTimer: 0, tick: 0,
-        last: {}, members: new Map(), lastOwn: [], listening: false
+        last: {}, members: new Map(), lastOwn: [], listening: false, self: new Set()
     };
+    var SELF_MAX = 16; /* ids found to be our own echo (ownEcho), this connection */
 
     /* ---------- packets ---------- */
     /** @param {number} op */
@@ -142,7 +143,7 @@
             if (S.ws !== ws || S.ready) return;
             try { ws.close(); } catch (e) { }
             if (S.ws === ws && !S.ready) {
-                S.ws = null; S.open = false; S.id = ''; S.joined = ''; S.last = {};
+                S.ws = null; S.open = false; S.id = ''; S.joined = ''; S.last = {}; S.self.clear();
                 S.members.clear();
                 syncTeam();
                 if (S.tick) scheduleRetry();
@@ -153,7 +154,7 @@
         clearTimeout(S.retry); S.retry = 0;
         clearReadyTimer();
         var ws = S.ws;
-        S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {};
+        S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {}; S.self.clear();
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try { ws.close(); } catch (e) { }
@@ -185,7 +186,7 @@
         ws.onclose = function () {
             if (S.ws !== ws) return;
             clearReadyTimer();
-            S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {};
+            S.ws = null; S.open = S.ready = false; S.id = ''; S.joined = ''; S.last = {}; S.self.clear();
             S.members.clear();
             syncTeam();
             if (S.tick) scheduleRetry();
@@ -249,6 +250,8 @@
             next.mass = Math.max(0, Math.round(Number(me && typeof me.mass === 'number' ? me.mass : g.playerMass) || 0));
         }
         if (a && a.playerID) { var o = /** @type {Record<string, number>} */ (({}) as Record<string, number>); o[RELAY_KEY] = a.playerID >>> 0; next.og = JSON.stringify(o); }
+        /* the place AgarTool may give back as another player (dropOwnEcho): also unchanged, so a standing player stays known */
+        if (next.x !== undefined && next.y !== undefined) { var tfo = frames(); if (tfo) tfo.noteOwn('at', next.nick, next.x, next.y, Date.now()); }
         var L = S.last, f = 0;
         if (next.nick !== L['nick']) f |= 1;
         if (next.skin !== L['skin']) f |= 2;
@@ -292,7 +295,7 @@
     }
     /** @param {string} id @returns {AtMember | null} */
     function member(id: string): AtMember | null {
-        if (!id || id === S.id) return null;
+        if (!id || id === S.id || S.self.has(id)) return null;
         var m = S.members.get(id);
         if (!m && S.members.size < MAX_MEMBERS) {
             m = { id: id, nick: '', skin: '', alive: false, x: 0, y: 0, mass: 0, og: null, hasPos: false };
@@ -416,9 +419,25 @@
     }
 
     /* ---------- AgarTool players as Legend Mod teammates ---------- */
+    /* Owner report 2026-12-14 (Rotate Map on): our own player was on the team list three times, its copies at
+     * the mirrored place. A player AgarTool gives back that carries our relay id in its ogIds, or our nick at a
+     * place we sent (team-frames.js isOwn), is our own echo under an id that is not S.id: left out, and its id
+     * for the rest of this connection (it may stand still or die later), also from the frames' votes */
+    function dropOwnEcho() {
+        var a = app(), own = a && a.playerID ? (a.playerID >>> 0) : 0, f = frames(), now = Date.now();
+        S.members.forEach(function (m, id) {
+            var mine = !!(own && m.og && m.og.indexOf(own) >= 0) ||
+                !!(f && m.alive && m.hasPos && f.isOwn('at', m.nick, m.x, m.y, now));
+            if (!mine) return;
+            S.members.delete(id);
+            if (S.self.size >= SELF_MAX) S.self.clear();
+            S.self.add(id);
+        });
+    }
     function syncTeam() {
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers)) return;
+        dropOwnEcho();
         var list = a.teamPlayers, relay = /** @type {Record<number, boolean>} */ (({}) as Record<number, boolean>), i;
         for (i = 0; i < list.length; i++) if (typeof list[i].id === 'number') relay[/** @type {number} */ ((list[i].id) as number) >>> 0] = true; /* a number: checked before */
         var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
@@ -480,6 +499,7 @@
         /* the players' frames (team-frames.js), then ours from them */
         var f = frames();
         if (f && roomMatches()) {
+            dropOwnEcho();
             var now = Date.now();
             f.calibrate(S.members.values(), now);
             f.updateFrame('at', S.members.values(), now);

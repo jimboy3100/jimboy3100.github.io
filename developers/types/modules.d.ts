@@ -1420,6 +1420,10 @@ interface LmTeamFramesApi {
     /* Agarbot.ovh's ffa block for our place; the ghosts only when their list is newer than lastStamp */
     reference(x: number, y: number, lastStamp: number): LmTeamFrameRef | null;
     verified(p: LmTeamFrameVoter): boolean;
+    /* our place as sent to a network (its units) with our nick, kept a few seconds */
+    noteOwn(net: string, nick: string, x: number, y: number, now: number): void;
+    /* a player the network gave back is our own echo: our nick at a place we sent it lately */
+    isOwn(net: string, nick: string, x: number, y: number, now: number): boolean;
     reset(net?: string): void;
     /* a player's votes start again (AgarTool: it joined the room again) */
     forget(p: LmTeamFrameVoter): void;

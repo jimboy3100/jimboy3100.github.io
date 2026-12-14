@@ -5587,6 +5587,35 @@ pending.push((async () => {
             { held: held.commitAt, expired: expired.commitAt, dead: dead.commitAt, agreed: agreed.commitAt, uneven: uneven.commitAt, locked: lockedB.commitAt, flips: lockedB.c.st.vnrChanges };
     })();
     check('#213 one team orientation: the first player sets it without turning; newcomers of all four raw mirrors turn once (none when already in it); no turn after the lock (masses, moving top player, late/contradicting quadrants); founder gone; lost relay; two founders at once; new connection; Delta teammate; pings land; only fresh evidence (dead, dead with packets, silent, relay down, a cached value, a quadrant from before ours changed); founding needs six valid ticks in a row; ORI-R06: position packets and records without a quadrant are no orientation sample (nor a cached quadrant heard again after a silent tick), a locked player sends its quadrant again (bounded) to a teammate without one or in another frame; ORI-R07: while pending, one fresh sample of another frame holds a commit back (until it is 12 s old, the teammate dies or agrees), uneven arrival in agreement commits, nothing turns after the lock', Object.keys(r).every((k) => r[k] === true), JSON.stringify(r));
+    /* owner report 2026-12-14 (our player three times on the team list, Rotate Map on): our own relay id coming back
+     * in a PPv7 record (the real readPpv7) is no teammate, with Rotate Map off and on; a real teammate's position
+     * (the real updateTeamPlayerPosition) lands where it was sent in the team frame, with Rotate Map on as well */
+    {
+        const self = {};
+        for (const vnr of [0, 3]) {
+            const c = mk(140, 0, 1000);
+            c.lm.vnr = vnr;
+            const m = { id: 141, alive: false, mass: 0, lbgpi: -1, color: '#123456', setPosition(x, y) { this.x = x; this.y = y; } };
+            c.app.teamPlayers = [m];
+            let threw = '';
+            try {
+                c.app.readPpv7([{ playerID: 140, nick: 'UA', alive: true, quadrant: 1 }]);
+            }
+            catch (e) {
+                threw = String(e);
+            }
+            const pos30 = new DataView(new ArrayBuffer(17));
+            pos30.setUint8(0, 30);
+            pos30.setUint32(1, 141, true);
+            pos30.setInt32(5, -4000, true);
+            pos30.setInt32(9, 3000, true);
+            pos30.setUint32(13, 2400, true);
+            c.app.updateTeamPlayerPosition(pos30);
+            self['vnr' + vnr] = !threw && c.app.teamPlayers.length === 1 && c.app.teamPlayers[0] === m && m.x === -4000 && m.y === 3000 && m.mass === 2400 && m.alive ? true :
+                { threw, ids: c.app.teamPlayers.map((p) => p.id), x: m.x, y: m.y };
+        }
+        check('owner 2026-12-14: our own relay id in a PPv7 record is no teammate (Rotate Map off and on); a real teammate is placed as sent in the team frame with Rotate Map on', Object.keys(self).every((k) => self[k] === true), JSON.stringify(self));
+    }
     const net = (c) => ({ c, q: -1, on: false, asks: 0, answers: 0 });
     const mate = (id) => ({ id, alive: false, mass: 0, lbgpi: -1, color: '#123456', setPosition(x, y) { this.x = x; this.y = y; } });
     /* opcode 20 (the meta) makes each other's entries; the room snapshot then carries each one's held quadrant */

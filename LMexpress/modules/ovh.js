@@ -43,8 +43,9 @@
     var S = {
         ws: null, open: false, ready: false, sid: '', joined: '', tries: 0,
         retry: 0, readyTimer: 0, keep: 0, tick: 0, n: 0, lastPos: 0, sentDead: false, refStamp: -1,
-        members: new Map(), colors: new Map(), lastOwn: []
+        members: new Map(), colors: new Map(), lastOwn: [], self: new Set()
     };
+    var SELF_MAX = 16; /* ids found to be our own echo (ownEcho), this connection */
     var xy = [0, 0];
     /* ---------- game state ---------- */
     function app() { return root.application || null; }
@@ -121,6 +122,7 @@
         S.open = S.ready = false;
         S.sid = '';
         S.joined = '';
+        S.self.clear();
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try {
@@ -175,6 +177,7 @@
             S.open = S.ready = false;
             S.sid = '';
             S.joined = '';
+            S.self.clear();
             dropMembers();
             if (S.tick)
                 scheduleRetry();
@@ -299,6 +302,8 @@
                 S.sentDead = false;
                 if (ffa && ffa.reference && typeof ffa.stamp === 'number')
                     S.refStamp = ffa.stamp;
+                /* what the server may give back under an id that is not our sid (ownEcho) */
+                f.noteOwn('ovh', text(pos['name'], 40), pos['x'], pos['y'], Date.now());
             }
             return;
         }
@@ -313,7 +318,7 @@
     }
     /** @param {string} id @returns {OvhMember | null} */
     function member(id) {
-        if (!id || id === S.sid)
+        if (!id || id === S.sid || S.self.has(id))
             return null;
         var m = S.members.get(id);
         if (!m && S.members.size < MAX_MEMBERS) {
@@ -353,6 +358,16 @@
                 if (moved)
                     m.t = now;
                 m.hasPos = true;
+                /* owner report 2026-12-14: our own place given back under another id (not our sid) was a
+                 * teammate of ourselves, drawn mirrored with Rotate Map on (team-frames.js isOwn). That id is
+                 * ours for this connection: left out from now on, also once we stand still or die */
+                if (f && f.isOwn('ovh', m.nick, m.x, m.y, now)) {
+                    S.members.delete(m.id);
+                    if (S.self.size >= SELF_MAX)
+                        S.self.clear();
+                    S.self.add(m.id);
+                    continue;
+                }
                 m.alive = now - m.t <= STALE_MS;
                 var ffa = o['ffa'];
                 if (f && ffa && typeof ffa === 'object')

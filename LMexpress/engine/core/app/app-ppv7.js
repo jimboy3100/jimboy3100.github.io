@@ -469,6 +469,9 @@
                 if (existingIdx === null && !this._lmTeamRoom()) {
                     continue;
                 }
+                /* our own relay id is never a teammate (owner report 2026-12-14) */
+                if (existingIdx === null && playerID && playerID === ((this.playerID || 0) >>> 0))
+                    continue;
                 var activeNick = nick ||
                     (existingIdx !== null
                         ? this.teamPlayers[existingIdx].nick
@@ -2078,6 +2081,10 @@
             if (userId === null && id && !this._lmTeamRoom()) {
                 return;
             }
+            /* our own relay id is never a teammate (owner report 2026-12-14: our player three times on the
+             * team list); its skin is still kept below */
+            if (userId === null && id && id === ((this.playerID || 0) >>> 0))
+                id = 0;
             if (userId !== null) {
                 this.teamPlayers[userId].nick = nick;
                 this.teamPlayers[userId].skinID = skinName;

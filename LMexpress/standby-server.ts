@@ -490,7 +490,10 @@ if (!(window as LmStandbyWindow).recovery) {
             if (!e || e.agileOnly || !e.meta || e.deltaAlias || !(e.noAlias || (e.posSeen || 0) >= 2)) return false;
             var head = self.sockets[0];
             var ownPid = typeof head === 'object' && head !== null && head.playerID ? (head.playerID >>> 0) : 0;
-            if (!pid || pid > 0xFFFF || masterPeers[pid] || pid === ownPid) return false;
+            /* nor our own Agile id (owner report 2026-12-14: never a teammate of ourselves) */
+            var altSo = altIdx >= 0 ? self.sockets[altIdx] : undefined;
+            var ownAgilePid = typeof altSo === 'object' && altSo !== null && altSo.playerID ? (altSo.playerID >>> 0) : 0;
+            if (!pid || pid > 0xFFFF || masterPeers[pid] || pid === ownPid || pid === ownAgilePid) return false;
             e.agileOnly = true;
             emitSynthetic(e.meta);
             if (e.quad) emitSynthetic(e.quad);

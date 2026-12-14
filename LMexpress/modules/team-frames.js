@@ -329,6 +329,51 @@
         p.vy = top.sy * VOTE_MAX;
         return before !== vote(p, 0) + ':' + vote(p, 1);
     }
+    /* ---------- our own echo ---------- */
+    /* Owner report 2026-12-14 (Rotate Map on): our own player was on the team list three times, its copies
+     * at the mirrored place. A network that gives our own place back under an id that is not the one it
+     * gave us (AgarTool's 0x9b, Agarbot.ovh's sid) made us a teammate of ourselves, and the copy, sent in
+     * the raw frame and never lined up (our own cells and ghost are left out of the votes), was drawn
+     * mirrored. The places we sent last per network (at most OWN_MAX, OWN_MS old) with our nick: a player
+     * given back with our nick at exactly one of them is us. Pure arithmetic, bounded */
+    var OWN_MAX = 32, OWN_MS = 5000;
+    var ownSent = Object.create(null);
+    /** @param {string} net @param {string} nick @param {number} x @param {number} y as sent @param {number} now */
+    function noteOwn(net, nick, x, y, now) {
+        if (!Number.isFinite(x) || !Number.isFinite(y))
+            return;
+        var key = nameKey(nick), o = ownSent[net];
+        if (!o || o.key !== key)
+            o = ownSent[net] = { key: key, t: [], x: [], y: [] };
+        var last = o.t.length - 1;
+        /* the same place again (standing still): its time only */
+        if (last >= 0 && o.x[last] === x && o.y[last] === y) {
+            o.t[last] = now;
+            return;
+        }
+        o.t.push(now);
+        o.x.push(x);
+        o.y.push(y);
+        if (o.t.length > OWN_MAX) {
+            o.t.shift();
+            o.x.shift();
+            o.y.shift();
+        }
+    }
+    /** @param {string} net @param {string} nick @param {number} x @param {number} y as given back @param {number} now
+     *  @returns {boolean} our own place: our nick at a place we sent in the last OWN_MS */
+    function isOwn(net, nick, x, y, now) {
+        var o = ownSent[net];
+        if (!o || !o.t.length || nameKey(nick) !== o.key)
+            return false;
+        for (var i = o.t.length - 1; i >= 0; i--) {
+            if (now - o.t[i] > OWN_MS)
+                break;
+            if (o.x[i] === x && o.y[i] === y)
+                return true;
+        }
+        return false;
+    }
     /* ---------- in and out ---------- */
     /* A teammate's position (world units, its frame) in our current frame, centred, our units: what
      * minimapCell.setPosition takes */
@@ -410,11 +455,19 @@
         fromLocal: fromLocal,
         reference: reference,
         verified: verified,
+        noteOwn: noteOwn,
+        isOwn: isOwn,
         /* a new room of a network (or every network): the frame we send it in starts again */
-        reset: function (net) { if (net)
-            delete frames[net];
-        else
-            frames = Object.create(null); },
+        reset: function (net) {
+            if (net) {
+                delete frames[net];
+                delete ownSent[net];
+            }
+            else {
+                frames = Object.create(null);
+                ownSent = Object.create(null);
+            }
+        },
         /* a player's votes start again (AgarTool: it joined the room again, perhaps from a new game connection) */
         forget: function (p) { p.vx = 0; p.vy = 0; p.calK = ''; p.calG = ''; p.calGen = gen(); },
         _test: { nameKey: nameKey, sameName: sameName, sign: sign, known: known, frames: function () { return frames; } }

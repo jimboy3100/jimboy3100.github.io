@@ -44,12 +44,14 @@
     var S: {
         ws: WebSocket | null, open: boolean, ready: boolean, sid: string, joined: string, tries: number,
         retry: number, readyTimer: number, keep: number, tick: number, n: number, lastPos: number, sentDead: boolean, refStamp: number,
-        members: Map<string, OvhMember>, colors: Map<string, string>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>
+        members: Map<string, OvhMember>, colors: Map<string, string>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>,
+        self: Set<string>
     } = {
         ws: null, open: false, ready: false, sid: '', joined: '', tries: 0,
         retry: 0, readyTimer: 0, keep: 0, tick: 0, n: 0, lastPos: 0, sentDead: false, refStamp: -1,
-        members: new Map(), colors: new Map(), lastOwn: []
+        members: new Map(), colors: new Map(), lastOwn: [], self: new Set()
     };
+    var SELF_MAX = 16;           /* ids found to be our own echo (ownEcho), this connection */
     var xy: number[] = [0, 0];
 
     /* ---------- game state ---------- */
@@ -105,7 +107,7 @@
         clearTimeout(S.retry); S.retry = 0;
         clearTimers();
         var ws = S.ws;
-        S.ws = null; S.open = S.ready = false; S.sid = ''; S.joined = '';
+        S.ws = null; S.open = S.ready = false; S.sid = ''; S.joined = ''; S.self.clear();
         if (ws) {
             ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
             try { if (ws.readyState === 1) ws.send('41'); } catch (e) { }
@@ -137,7 +139,7 @@
         ws.onclose = function () {
             if (S.ws !== ws) return;
             clearTimers();
-            S.ws = null; S.open = S.ready = false; S.sid = ''; S.joined = '';
+            S.ws = null; S.open = S.ready = false; S.sid = ''; S.joined = ''; S.self.clear();
             dropMembers();
             if (S.tick) scheduleRetry();
         };
@@ -206,7 +208,12 @@
             pos['size'] = Math.round(Math.sqrt(me.mass * 100));
             var ffa = f.reference(lx, ly, S.refStamp);
             if (ffa) pos['ffa'] = ffa;
-            if (emit('Pos', pos)) { S.lastPos = now; S.sentDead = false; if (ffa && ffa.reference && typeof ffa.stamp === 'number') S.refStamp = ffa.stamp; }
+            if (emit('Pos', pos)) {
+                S.lastPos = now; S.sentDead = false;
+                if (ffa && ffa.reference && typeof ffa.stamp === 'number') S.refStamp = ffa.stamp;
+                /* what the server may give back under an id that is not our sid (ownEcho) */
+                f.noteOwn('ovh', text(pos['name'], 40), pos['x'] as number, pos['y'] as number, Date.now());
+            }
             return;
         }
         if (me) return; /* alive but the frames are not loaded yet */
@@ -216,7 +223,7 @@
 
     /** @param {string} id @returns {OvhMember | null} */
     function member(id: string): OvhMember | null {
-        if (!id || id === S.sid) return null;
+        if (!id || id === S.sid || S.self.has(id)) return null;
         var m = S.members.get(id);
         if (!m && S.members.size < MAX_MEMBERS) {
             m = { id: id, nick: '', color: '', alive: false, x: 0, y: 0, mass: 0, hasPos: false, t: 0, seen: 0, lastTime: null };
@@ -248,6 +255,15 @@
                 m.mass = Math.min(249999, Math.round(size * size / 100));
                 if (moved) m.t = now;
                 m.hasPos = true;
+                /* owner report 2026-12-14: our own place given back under another id (not our sid) was a
+                 * teammate of ourselves, drawn mirrored with Rotate Map on (team-frames.js isOwn). That id is
+                 * ours for this connection: left out from now on, also once we stand still or die */
+                if (f && f.isOwn('ovh', m.nick, m.x, m.y, now)) {
+                    S.members.delete(m.id);
+                    if (S.self.size >= SELF_MAX) S.self.clear();
+                    S.self.add(m.id);
+                    continue;
+                }
                 m.alive = now - m.t <= STALE_MS;
                 var ffa = o['ffa'];
                 if (f && ffa && typeof ffa === 'object') f.alignByReference(m, (ffa as Record<string, unknown>)['reference']);
