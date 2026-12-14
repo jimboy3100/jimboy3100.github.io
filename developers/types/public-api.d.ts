@@ -236,6 +236,8 @@ interface LmOgarioWs {
     ensureVoiceSocket?(): boolean;
     canSendChat?(): boolean;
     sendChatNow?(data: ArrayBuffer): boolean;
+    /* #237 R237-05: the last sendChatNow went to some of the relays its readers need, not all */
+    chatSendPartial?(): boolean;
     /* #230: cached and sent to Agile only, never to Delta's socket */
     sendAgileOnly?(data: ArrayBuffer): void;
     hasLegacyDeltaPeers?(): boolean;

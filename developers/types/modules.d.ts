@@ -1400,7 +1400,9 @@ interface LmAgarToolApi {
 /* modules/team-frames.js: a player of AgarTool or Agarbot.ovh whose frame is looked for. x, y: its
  * place in world units of its own frame (centred); vx, vy: the votes on its frame against our raw one
  * (-5..5, verified from 2 or -2); calT: when (Date.now()) it was last checked */
-interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number }
+/* vx, vy: the votes, calT: the last calibration, calGen: the game connection (_lmOriGen) the votes belong to,
+ * calK / calG: the evidence (sample and cells, sample and ghost list) of the last vote (team-frames.js) */
+interface LmTeamFrameVoter { nick: string; x: number; y: number; mass: number; alive: boolean; hasPos: boolean; vx?: number; vy?: number; calT?: number; calGen?: number; calK?: string; calG?: string }
 /* the ffa block of an Agarbot.ovh position: our place over the border's size and our ghosts ([x, y, mass]) the same way */
 interface LmTeamFrameRef { x: number; y: number; stamp?: number; reference?: number[][]; referenceAge?: number }
 /* window.LMTeamFrames (modules/team-frames.js): lines up the AgarTool and Agarbot.ovh players' frames with ours */
@@ -1419,6 +1421,8 @@ interface LmTeamFramesApi {
     reference(x: number, y: number, lastStamp: number): LmTeamFrameRef | null;
     verified(p: LmTeamFrameVoter): boolean;
     reset(net?: string): void;
+    /* a player's votes start again (AgarTool: it joined the room again) */
+    forget(p: LmTeamFrameVoter): void;
     _test?: object;
 }
 /* an Agarbot.ovh player in our room (modules/ovh.js): t when its place last changed, seen when it was last listed */

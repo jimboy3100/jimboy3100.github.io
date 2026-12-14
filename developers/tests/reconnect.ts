@@ -5897,8 +5897,9 @@ pending.push((async () => {
     v['staleCandidate'] = st.c.st.vnrChanges === 0 && ori(st.c).flips === 0 && st.c.lm.vnr === 0 && ori(st.c).why === 'founder' ? true :
         { commitAt: st.commitAt, vnr: st.c.lm.vnr, why: ori(st.c).why, flips: ori(st.c).flips };
     /* a late founder's merge needs fresh samples too: a higher relay id alone in another frame (8 ticks), its samples
-     * over 12 s old once the conflicting one dies: no merge until its next record, then one */
-    const sm = handRun(true, [{ id: 340, q: 2, recs: [2, 3, 30] }, { id: 350, q: 1, recs: every(2, 13), deadFrom: 14 }], 50);
+     * over 12 s old once the conflicting one dies: no merge until its next two records, then one (review 7696427749
+     * ORI-R235-05: one record after the old ones expired is one sample, not a third; before, recs [2, 3, 30] merged) */
+    const sm = handRun(true, [{ id: 340, q: 2, recs: [2, 3, 30, 31] }, { id: 350, q: 1, recs: every(2, 13), deadFrom: 14 }], 50);
     const smMerge = sm.commitAt.filter((i) => i > 0);
     v['staleMerge'] = smMerge.length === 1 && smMerge[0]! >= 36 && smMerge[0]! <= 41 && ori(sm.c).why === 'merge' && ori(sm.c).flips === 1 && sm.c.lm.vnr === 2 ? true :
         { commitAt: sm.commitAt, why: ori(sm.c).why, flips: ori(sm.c).flips };
@@ -5939,6 +5940,93 @@ pending.push((async () => {
     })();
     check('#235 review 7686333143: ORI-R235-01 a spectator that founded degraded (answers lost) joins its teammate\'s frame once answers come through, without spawning, then the exchange stops; with no answer its asks stay bounded; ORI-R235-02 a sample over 12 s old chooses no frame (conflict held 24 s after the last sample, a teammate that keeps answering keeps it; no turn or merge on old samples; a stale agreement still never turns); ORI-R235-03 a teammate\'s orientation records keep no life fresh (dead 3 s after its last position, its request still answered, still in the team list)',
         Object.keys(v).every((k) => v[k] === true), JSON.stringify(v));
+
+    /* 16. #235 review 7696427749. ORI-R235-04: a spectator that founded before its teammate was there (the roster missing
+     * for its six ticks, or the teammate dead then: an ordinary founder, degraded '') still joins the teammate's frame
+     * once it shows up with a quadrant, without spawning: it asks (43 255, once in 10 s, at most 30), the teammate
+     * answers, the late founder's merge joins once; the teammate never turns; the exchange then stops. Lower relay id
+     * of the teammate: 2 ticks; higher: 8 ticks (one alone), which the 10 s cadence must still reach */
+    const w: Record<string, unknown> = {};
+    const lateMate = (pid: number, sid: number, mateDead: boolean) => {
+        const P = net(mk(pid, 0, 3000)), S = net(mk(sid, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        const room = [P, S];
+        reconnectGame(S); S.c.lm.play = false;
+        if (mateDead) {
+            /* the teammate spectates: S has its entry, but nobody alive shows a quadrant */
+            life(P, [P], false);
+            join(S, room);
+            for (let i = 0; i < 8; i++) netTick(room, 0);
+        } else {
+            /* the roster has not come yet: S on its own */
+            S.on = true;
+            for (let i = 0; i < 8; i++) netTick([S], 0);
+        }
+        const founded = ori(S.c).why === 'founder' && !ori(S.c).joined && ori(S.c).degraded === '' && ori(S.c).flips === 0 && frame(S.c) !== frame(P.c);
+        if (mateDead) life(P, room, true);
+        else { S.on = false; join(S, room); }
+        const asks0 = S.asks;
+        let mergedAt = -1;
+        for (let i = 1; i <= 60 && mergedAt < 0; i++) { netTick(room, 0); if (ori(S.c).why === 'merge') mergedAt = i; }
+        const asksM = S.asks - asks0;
+        const a1 = S.asks, b1 = P.answers;
+        for (let i = 0; i < 30; i++) netTick(room, 0);
+        const quiet = S.asks === a1 && P.answers === b1;
+        return founded && mergedAt > 0 && !S.c.lm.play && frame(S.c) === frame(P.c) && ori(S.c).flips === 1 && S.c.st.vnrChanges === 1 &&
+            P.c.st.vnrChanges === 0 && asksM >= 1 && asksM <= 4 && quiet ? { ok: true, S, P, room, mergedAt } :
+            { ok: false, founded, mergedAt, asksM, quiet, why: ori(S.c).why, pend: ori(S.c).pend, flips: ori(S.c).flips, pFlips: P.c.st.vnrChanges };
+    };
+    const lm1 = lateMate(231, 232, false);
+    w['rosterLateLowerMate'] = lm1.ok ? true : lm1;
+    const lm2 = lateMate(242, 241, false);
+    w['rosterLateHigherMate'] = lm2.ok ? true : lm2;
+    const lm3 = lateMate(251, 252, true);
+    w['mateBecomesAlive'] = lm3.ok ? true : lm3;
+    /* then the same server again (a reconnect while spectating): pending, it aligns once as a peer; nobody else turns */
+    w['reconnectAfter'] = (() => {
+        if (!lm1.ok || !('S' in lm1)) return 'no merge';
+        const { S, P, room } = lm1 as { S: Net; P: Net; room: Net[] };
+        reconnectGame(S); life(S, room, false);
+        for (let i = 0; i < 8; i++) netTick(room, 0);
+        return ori(S.c).why === 'peer' && ori(S.c).commits === 1 && frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0 ? true : { why: ori(S.c).why, commits: ori(S.c).commits };
+    })();
+    /* no answer ever (an older build, answers lost): it stays its own founder without a turn, at most 30 asks, then the
+     * diagnostic says so (pend 'unconfirmed'), never that it aligned */
+    w['budgetExpires'] = (() => {
+        const P = net(mk(261, 0, 3000)), S = net(mk(262, 2, 1000));
+        join(P, [P]);
+        for (let i = 0; i < 8; i++) netTick([P], 0);
+        const room = [P, S];
+        reconnectGame(S); S.c.lm.play = false;
+        S.on = true;
+        for (let i = 0; i < 8; i++) netTick([S], 0);
+        S.on = false; join(S, room);
+        const a0 = S.asks;
+        const lost = (src: Net, op: number, q: number) => src === P && op === 43 && q >= 0;
+        for (let i = 0; i < 400; i++) netTick(room, 0, undefined, lost);
+        const o = ori(S.c) as Ori & { retries?: number };
+        return o.why === 'founder' && !o.joined && o.flips === 0 && S.asks - a0 === 30 && o.retries === 30 && o.pend === 'unconfirmed' ? true :
+            { why: o.why, asks: S.asks - a0, retries: o.retries, pend: o.pend };
+    })();
+    /* ORI-R235-05: two samples count only within 12 s of each other (the newer one under 12 s old, as before): a pending
+     * client (raw quadrant 0) and one teammate (quadrant 2: a turn) with two quadrant records the given gap apart. 5 and
+     * 11 s (a delayed answer): one commit the tick after the second; 12 and 15 s: the second is a first sample again,
+     * nothing commits; a third record a second later: one commit */
+    const gap = (g: number, extra?: number[]) => handRun(false, [{ id: 301, q: 2, recs: [2, 2 + g].concat(extra || []) }], 2 + g + 4).commitAt.join();
+    w['gaps'] = (() => {
+        const r5 = gap(5), r11 = gap(11), r12 = gap(12), r15 = gap(15), r15b = gap(15, [18]);
+        return r5 === '8' && r11 === '14' && r12 === '' && r15 === '' && r15b === '19' ? true : { r5, r11, r12, r15, r15b };
+    })();
+    /* a conflicting teammate's one record after its first expired is one sample: it holds the other frame back while it
+     * is fresh (as one sample does), not as two for 24 s; then the fresh frame commits once */
+    const wc = handRun(false, [{ id: 301, q: 2, recs: every(2, 60) }, { id: 302, q: 1, recs: [2, 15] }], 45);
+    w['weakAfterExpiry'] = wc.commitAt.join() === '28' && wc.c.lm.vnr === 2 && ori(wc.c).flips === 1 ? true : { commitAt: wc.commitAt, vnr: wc.c.lm.vnr };
+    /* a late founder: one record after its old samples expired merges nothing */
+    const sm1 = handRun(true, [{ id: 340, q: 2, recs: [2, 3, 30] }, { id: 350, q: 1, recs: every(2, 13), deadFrom: 14 }], 50);
+    w['singleAfterExpiryMerge'] = sm1.commitAt.length === 0 && ori(sm1.c).why === 'founder' && ori(sm1.c).flips === 0 ? true : { commitAt: sm1.commitAt, why: ori(sm1.c).why };
+    check('#235 review 7696427749: ORI-R235-04 a spectator that founded before its teammate was there (roster late, or the teammate dead then) joins its frame once it shows a quadrant, without spawning, by the bounded ask (10 s cadence reaches the 8-tick merge too); nothing else turns, the exchange stops; a reconnect after aligns once; no answer: 30 asks, then pend unconfirmed; ORI-R235-05 two samples count only within 12 s of each other (5/11 s commit, 12/15 s not, a further record then does; a conflicting single record after expiry holds as one sample; no merge on one record after expiry)',
+        Object.keys(w).every((k) => w[k] === true), JSON.stringify(w));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
@@ -9894,7 +9982,7 @@ pending.push((async () => {
          * each of S (its own echo), R and A shows the line once. Not deliverable to all (a backed-up relay some of
          * them need): sendChatNow and canSendChat false, no relay gets it, nobody shows it. Never true with a reader
          * missing it */
-        type ChatRelay = Relay & { sendChatNow(d: ArrayBuffer): boolean; canSendChat(): boolean; _lmAltFullMode?: boolean };
+        type ChatRelay = Relay & { sendChatNow(d: ArrayBuffer): boolean; canSendChat(): boolean; chatSendPartial(): boolean; _lmAltFullMode?: boolean };
         const le16 = (n: number): string => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
         const rec16 = (pids: number[]): string => '10' + pids.map((id) => le16(id) + '0802').join('') + '0000';
         const leave12 = (pid: number): string => Buffer.from(Uint8Array.from([12, pid & 255, pid >>> 8, 0, 0])).toString('hex');
@@ -9947,12 +10035,32 @@ pending.push((async () => {
         buf(S.a, 300000);
         const noAgileReader = say('no agile reader');
         buf(S.a, 0);
+        /* #237 review 7696426429 R237-05: a send that fails after the preflight. A is back (an Agile-only reader). Delta's
+         * socket fails first: nothing went out, refused (false), not partial. Delta's socket takes the line and the needed
+         * Agile send then fails: the line went out (true: the application keeps no text to resend) and chatSendPartial
+         * says some readers may miss it (the player is warned); A misses it, nothing is sent again by itself. The
+         * manual retry is a new line over the relays left (Delta: the Agile connection was closed), not partial */
+        for (const x of [S, R]) { x.pg.recv(x.a, meta20(777, 'A')); x.pg.recv(x.a, rec16([777])); }
+        const throwing = (so: FakeWs) => { (so as unknown as { send: () => void }).send = () => { throw new Error('send failed'); }; };
+        const restore = (so: FakeWs) => { delete (so as unknown as { send?: unknown }).send; };
+        const partialOf = () => typeof relayS.chatSendPartial === 'function' && relayS.chatSendPartial() === true;
+        throwing(S.d);
+        const deltaThrows = say('delta throws'), deltaThrowsPartial = partialOf();
+        restore(S.d);
+        throwing(S.a);
+        const agileThrows = say('agile throws'), agileThrowsPartial = partialOf();
+        restore(S.a);
+        const agileClosed = S.a.readyState !== 1;
+        const retry = say('agile throws'), retryPartial = partialOf();
         const r: Record<string, unknown> = {
             aFull, healthy: delivered(healthy) && healthy.d === 1 && healthy.a === 1, deltaStuck: refused(deltaStuck) && deltaStuck.can, agileStuck: refused(agileStuck) && agileStuck.can,
-            bothStuck: refused(bothStuck) && !bothStuck.can, recovered: delivered(recovered), noAgileReader: delivered(noAgileReader, '1,1,0') && noAgileReader.a === 0
+            bothStuck: refused(bothStuck) && !bothStuck.can, recovered: delivered(recovered), noAgileReader: delivered(noAgileReader, '1,1,0') && noAgileReader.a === 0,
+            deltaThrows: refused(deltaThrows) && !deltaThrowsPartial,
+            agileThrows: agileThrows.ok === true && agileThrowsPartial && agileThrows.d === 1 && agileThrows.a === 0 && agileThrows.shown === '1,1,0',
+            retry: agileClosed && retry.ok === true && !retryPartial && retry.d === 1 && retry.a === 0 && retry.shown === '1,1,0'
         };
-        check('#237 review 7686345660 R237-01: end to end, a room line is either shown once by every teammate (combined and Agile-only, and the sender\'s own echo) and reported sent, or refused (sendChatNow false) and sent to no relay while a relay some readers need is backed up (Delta, or Agile while an Agile-only teammate is shown); canSendChat (relay open, waves and player info too) stays true while one relay can take frames; without an Agile-only reader a backed-up Agile connection does not hold Delta\'s line back',
-            Object.keys(r).every((k) => r[k] === true), JSON.stringify({ r, healthy, deltaStuck, agileStuck, bothStuck, recovered, noAgileReader }));
+        check('#237 review 7686345660 R237-01: end to end, a room line is either shown once by every teammate (combined and Agile-only, and the sender\'s own echo) and reported sent, or refused (sendChatNow false) and sent to no relay while a relay some readers need is backed up (Delta, or Agile while an Agile-only teammate is shown); canSendChat (relay open, waves and player info too) stays true while one relay can take frames; without an Agile-only reader a backed-up Agile connection does not hold Delta\'s line back; R237-05 (review 7696426429): a needed send that fails before any copy went out refuses the line, one that fails after a copy went out reports it sent and partial (no automatic resend), a manual retry goes over the relays left',
+            Object.keys(r).every((k) => r[k] === true), JSON.stringify({ r, healthy, deltaStuck, agileStuck, bothStuck, recovered, noAgileReader, deltaThrows, agileThrows, retry }));
     }
     {
         /* #228 TT-R09: the Agile peers (Agile-only teammates shown, their metadata, the Delta aliases, the roster count)

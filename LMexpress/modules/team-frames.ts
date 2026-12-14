@@ -26,6 +26,9 @@
     if (root.LMTeamFrames) return;
 
     var VOTE_MAX = 5, VOTE_OK = 2;
+    /* the mass error (0..0.5) by which the best orientation of a player's named cells must beat every one with the
+     * other sign on an axis before that axis gets a vote (calibrate, R247-01) */
+    var AMBIG = 0.25;
     var GHOST_FRESH_MS = 2500;
     var CAL_GAP_MS = 300;
     var NAME_CUT_MIN = 7;
@@ -67,8 +70,26 @@
     }
 
     /* ---------- votes ---------- */
+    /* PR #247 review 7696502941 R247-03: the votes are against our raw frame, which agar.io may change with each
+     * game connection: they belong to the connection they were counted in (legendmod._lmOriGen, counted up by
+     * ws-client's _lmConnResetOrientation on every new one, not by a respawn or Rotate Map, which only mirrors
+     * what we show). Votes of an older connection count as none and the next vote starts again from 0. The
+     * player's side: a new Agarbot.ovh connection is a new member (a new id); an AgarTool player joining the room
+     * again starts its votes again (agartool.js applyPlayer) */
+    /** @returns {number} the game connection the votes are counted in */
+    function gen(): number { var g = lm(); return g ? (Number(g._lmOriGen) || 0) : 0; }
     /** @param {Voter} p @param {number} axis */
-    function vote(p: Voter, axis: number): number { var v = axis ? p.vy : p.vx; return typeof v === 'number' && Number.isFinite(v) ? v : 0; }
+    function vote(p: Voter, axis: number): number {
+        if ((p.calGen || 0) !== gen()) return 0;
+        var v = axis ? p.vy : p.vx;
+        return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+    }
+    /** @param {Voter} p the votes counted for this game connection, from 0 when they were of another */
+    function own(p: Voter) {
+        var gn = gen();
+        if ((p.calGen || 0) === gn) return;
+        p.vx = 0; p.vy = 0; p.calK = ''; p.calG = ''; p.calGen = gn;
+    }
     /** @param {Voter} p @param {number} axis @returns {boolean} the axis is verified */
     function known(p: Voter, axis: number): boolean { return Math.abs(vote(p, axis)) >= VOTE_OK; }
     /** @param {Voter} p */
@@ -80,6 +101,7 @@
     }
     /** @param {Voter} p @param {number} axis @param {number} by */
     function addVote(p: Voter, axis: number, by: number) {
+        own(p);
         var v = Math.max(-VOTE_MAX, Math.min(VOTE_MAX, vote(p, axis) + by));
         if (axis) p.vy = v; else p.vx = v;
     }
@@ -107,7 +129,7 @@
     }
 
     /* ---------- what we see, in our raw frame (centred, our units) ---------- */
-    type Seen = { key: string, x: number, y: number, r: number, mass: number };
+    type Seen = { key: string, x: number, y: number, r: number, mass: number, id: string };
     type Ghost = { x: number, y: number, mass: number };
     /** @returns {Ghost[] | null} the leaderboard ghosts when their list is fresh */
     function ghosts(): Ghost[] | null {
@@ -132,7 +154,9 @@
         for (var i = 0; i < g.cells.length && out.length < 600; i++) {
             var c = g.cells[i];
             if (!c || c.isFood || c.isVirus || c.isEjected || c.isPlayerCell || c.isPlayerCellMulti || !c.nick || !(c.size > 0)) continue;
-            out.push({ key: nameKey(c.nick), x: fx * (c.x + ox), y: fy * (c.y + oy), r: c.size, mass: c.size * c.size / 100 });
+            /* id: one cell seen twice (overlapping Full Map views) counts once (calibrate) */
+            var cid = typeof c.id === 'number' ? 'i' + c.id : c.x + ',' + c.y + ',' + c.size;
+            out.push({ key: nameKey(c.nick), x: fx * (c.x + ox), y: fy * (c.y + oy), r: c.size, mass: c.size * c.size / 100, id: cid });
         }
         return out;
     }
@@ -154,27 +178,52 @@
         for (var p of list) {
             if (!p || !p.alive || !p.hasPos || !(now - (p.calT || 0) >= CAL_GAP_MS)) continue;
             p.calT = now;
+            own(p);
             var before = verified(p) + ':' + sign(p, 0) + ':' + sign(p, 1);
             var X = p.x / kx, Y = p.y / ky;
+            /* PR #247 review 7696502941 R247-02: a vote needs a new evidence sample: the player's sample (its place
+             * and mass as sent) or what we see of it (the cells matched, or a new leaderboard ghost list) differs from
+             * the one of its last vote. The same two read again (the timer ran, nothing new arrived) count nothing.
+             * A player that stands still still gets votes from each new ghost list, and from its cells while they
+             * change (mass decay, small moves); one that shows nothing new stays as it is */
+            var sample = Math.round(X) + ',' + Math.round(Y) + ',' + Math.round(p.mass);
             if (p.nick && p.mass > 0) {
                 if (!cells) cells = namedCells();
                 var key = nameKey(p.nick), lim = Math.max(700, 2 * Math.sqrt(p.mass * 100));
-                var best: { sx: number, sy: number, err: number } | null = null, named: Seen[] = [];
-                for (var i = 0; i < cells.length; i++) if (sameName(cells[i]!.key, key)) named.push(cells[i]!);
+                var named: Seen[] = [], ids: Record<string, true> = Object.create(null);
+                for (var i = 0; i < cells.length; i++) {
+                    var nc = cells[i]!;
+                    if (!sameName(nc.key, key) || ids[nc.id]) continue;
+                    ids[nc.id] = true;
+                    named.push(nc);
+                }
+                /* the four orientations' mass errors (2 + sy: 1 or 3, 1 - sx: 0 or 2) and what each matched */
+                var errs = [Infinity, Infinity, Infinity, Infinity], seen = ['', '', '', ''], bi = -1;
                 for (var sx = 1; sx >= -1 && named.length; sx -= 2) for (var sy = 1; sy >= -1; sy -= 2) {
-                    var cx = sx * X, cy = sy * Y, m = 0, n = 0;
+                    var cx = sx * X, cy = sy * Y, m = 0, n = 0, mx = 0, my = 0, oi = (1 - sx) + (1 - sy) / 2;
                     for (var ci = 0; ci < named.length; ci++) {
                         var c = named[ci]!;
                         if (Math.hypot(c.x - cx, c.y - cy) > lim + c.r) continue;
-                        m += c.mass; n++;
+                        m += c.mass; n++; mx += c.x; my += c.y;
                     }
                     if (!n) continue;
                     var err = Math.abs(m - p.mass) / Math.max(p.mass, 50);
-                    if (err <= 0.5 && (!best || err < best.err)) best = { sx: sx, sy: sy, err: err };
+                    if (err > 0.5) continue;
+                    errs[oi] = err;
+                    seen[oi] = n + ':' + Math.round(m) + ':' + Math.round(mx) + ':' + Math.round(my);
+                    if (bi < 0 || err < errs[bi]!) bi = oi;
                 }
-                if (best) {
-                    if (Math.abs(X) >= 250 && 2 * Math.abs(X) > lim) addVote(p, 0, best.sx);
-                    if (Math.abs(Y) >= 250 && 2 * Math.abs(Y) > lim) addVote(p, 1, best.sy);
+                var calK = bi >= 0 ? sample + '|' + seen[bi] : '';
+                if (bi >= 0 && calK !== p.calK) {
+                    p.calK = calK;
+                    var bsx = bi < 2 ? 1 : -1, bsy = bi % 2 ? -1 : 1;
+                    /* R247-01: an axis is voted only when the best orientation is clearly better than every one
+                     * with the other sign on that axis: same-name cells (a duplicate or cut name, the same mass)
+                     * at both mirrored places leave the axis unknown (shown as before). A name and a mass are
+                     * only a hint of who a cell is, never proof */
+                    var altX = Math.min(errs[bi ^ 2]!, errs[bi ^ 3]!), altY = Math.min(errs[bi ^ 1]!, errs[bi ^ 3]!);
+                    if (Math.abs(X) >= 250 && 2 * Math.abs(X) > lim && altX - errs[bi]! >= AMBIG) addVote(p, 0, bsx);
+                    if (Math.abs(Y) >= 250 && 2 * Math.abs(Y) > lim && altY - errs[bi]! >= AMBIG) addVote(p, 1, bsy);
                 }
             }
             if (p.mass >= 200) {
@@ -188,7 +237,9 @@
                         if (self && Math.hypot(o.x - self.x, o.y - self.y) < 400 && Math.abs(o.mass - self.mass) <= Math.max(15, self.mass * 0.1)) continue;
                         hit = o; hits++;
                     }
-                    if (hits === 1 && hit) { voteAxis(p, 0, hit.x, X, 1500); voteAxis(p, 1, hit.y, Y, 1500); }
+                    /* R247-02: one vote per ghost list (its time stamp) and sample */
+                    var calG = hits === 1 && hit ? sample + '|' + (g.ghostCellsTime || 0) + ':' + Math.round(hit.x) + ':' + Math.round(hit.y) : '';
+                    if (calG && calG !== p.calG && hit) { p.calG = calG; voteAxis(p, 0, hit.x, X, 1500); voteAxis(p, 1, hit.y, Y, 1500); }
                 }
             }
             if (before !== verified(p) + ':' + sign(p, 0) + ':' + sign(p, 1)) changed = true;
@@ -227,6 +278,7 @@
         scores.sort(function (a, b) { return b.n - a.n; });
         var top = scores[0]!, next = scores[1]!;
         if (top.n < 3 || top.n - next.n < 2) return false;
+        own(p);
         var before = vote(p, 0) + ':' + vote(p, 1);
         p.vx = top.sx * VOTE_MAX;
         p.vy = top.sy * VOTE_MAX;
@@ -297,6 +349,8 @@
         verified: verified,
         /* a new room of a network (or every network): the frame we send it in starts again */
         reset: function (net?: string) { if (net) delete frames[net]; else frames = Object.create(null); },
+        /* a player's votes start again (AgarTool: it joined the room again, perhaps from a new game connection) */
+        forget: function (p: Voter) { p.vx = 0; p.vy = 0; p.calK = ''; p.calG = ''; p.calGen = gen(); },
         _test: { nameKey: nameKey, sameName: sameName, sign: sign, known: known, frames: function () { return frames; } }
     };
 })(typeof window !== 'undefined' ? window : /** @type {Window} */ ((/** @type {unknown} */ (((this)) as unknown)) as Window)); /* this: the global object outside a page (tests), standing in for window */

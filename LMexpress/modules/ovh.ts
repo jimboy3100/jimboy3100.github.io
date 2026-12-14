@@ -301,7 +301,10 @@
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers)) return;
         var list = a.teamPlayers, f = frames(), shown = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), i;
-        /* a nick a relay or AgarTool teammate has: shown from there */
+        /* a nick a relay or AgarTool teammate has: shown from there. PR #247 review 7696502941: the networks share
+         * no player id, so a nick is all that links them, and two players with one nick on different networks show
+         * as one (the relay's or AgarTool's). That is ambiguous by design, not an identity; the Agarbot.ovh
+         * player is shown again on the next tick once that teammate leaves the list */
         for (i = 0; i < list.length; i++) {
             var other = list[i]!;
             if (other.nick && !(typeof other.id === 'string' && other.id.indexOf(KEY) === 0)) shown[other.nick] = true;

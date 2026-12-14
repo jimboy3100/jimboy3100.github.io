@@ -316,6 +316,10 @@
         if (!m) return;
         m.nick = p.nick; m.skin = p.skin; m.alive = p.alive; m.x = p.x; m.y = p.y; m.mass = p.mass; m.og = p.og;
         m.hasPos = p.hasPos;
+        /* PR #247 review 7696502941 R247-03: a player that joins the room (again) may come from a new game
+         * connection, mirrored otherwise: its frame's votes start again (an update, 0xc8, keeps them) */
+        var tf = frames();
+        if (tf && typeof tf.forget === 'function') tf.forget(m);
     }
     /** @param {Reader} r @returns {{ id: string, t: Partial<AtMember> }} the changed fields as read */
     function readUpdate(r: Reader): { id: string, t: Partial<AtMember> } {

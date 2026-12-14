@@ -1385,8 +1385,8 @@
             if ((window.LMPractice && window.LMPractice.on) || _lmSess === 'practice' || _lmSess === 'replay')
                 return;
             var otherAlive = typeof lmDeathScope === 'function' ? lmDeathScope(0) === 'unit' : !!LM.playerCellsMulti.length;
-            /* #235 ORI-N01: a pending client asks for the team frame, spectating too (no life needed); ORI-R235-01: a
-             * spectating founder that founded degraded asks on (it sends no position or quadrant below) */
+            /* #235 ORI-N01: a pending client asks for the team frame, spectating too (no life needed); ORI-R235-01/04: a
+             * spectating founder nobody joined asks on (it sends no position or quadrant below) */
             if (typeof this._lmOriAsk === 'function')
                 this._lmOriAsk(!(ogario.play || otherAlive));
             if (this.isSocketOpen() && (ogario.play || otherAlive) && this.playerID) {
@@ -2975,11 +2975,13 @@
          * closed, 'baseline': a teammate's quadrant held but no fresh record
          * of it yet, 'sample': one fresh sample, not two, 'candidate': two
          * ticks to the commit, 'conflict': teammates disagree, 'alone' /
-         * 'stale': nobody with fresh evidence, founding counts down; '': set),
+         * 'stale': nobody with fresh evidence, founding counts down;
+         * 'unconfirmed': a founder nobody joined spent its 30 asks while a
+         * teammate showed a quadrant; '': set),
          * peers / samples / stale the living teammates with a quadrant, those
          * with a fresh sample and those whose quadrant got none for 12 s;
          * want: ask for samples (_lmOriAsk), asks / askAt how often and
-         * when (retries: those of a degraded spectating founder); degraded
+         * when (retries: those of a spectating founder nobody joined); degraded
          * 'stale': founded while a teammate's quadrant could not be
          * confirmed (the merge rules still join its frame once).
          */
@@ -3005,7 +3007,9 @@
          * spectating founder nobody joined that founded degraded (a teammate's quadrant had no fresh record) asks on,
          * once in 10 s, at most 30 times (ori.retries): a teammate in a frame answers a spectator only on a request, so
          * without one its late-founder merge never got the records it needs (it waited for a spawn). A playing founder
-         * sends its quadrant, which teammates in another frame answer (_lmQNeeds) */
+         * sends its quadrant, which teammates in another frame answer (_lmQNeeds).
+         * #235 ORI-R235-04 (review 7696427749): every spectating founder nobody joined, not only a degraded one: one that
+         * founded before its teammate was there (the roster late, the teammate dead then) had no samples either */
         _lmOriAsk(spectating) {
             var lm = window.legendmod;
             if (!lm || window.manualRotationLocked || lm.isLegendWorld || !this.playerID || !this.isSocketOpen())
@@ -3014,7 +3018,7 @@
             if (!ori.want)
                 return false;
             var retry = !!lm.setrot;
-            if (retry && (!spectating || ori.why !== 'founder' || ori.joined || ori.degraded !== 'stale' || ori.retries >= 30))
+            if (retry && (!spectating || ori.why !== 'founder' || ori.joined || ori.retries >= 30))
                 return false;
             var now = Date.now(), at = ori.askAt || 0;
             if (!(now < at || now - at >= (ori.asks < 8 && !retry ? 900 : 10000)))
@@ -3096,7 +3100,10 @@
          *   #235 review 7686333143: a frame is chosen only on samples under
          *   12 s old; older ones hold another frame back up to 24 s; a
          *   spectator that founded degraded asks on (bounded) so it can
-         *   still join its teammate's frame once.
+         *   still join its teammate's frame once. #235 review 7696427749:
+         *   any spectating founder nobody joined asks on (30 at most, then
+         *   pend 'unconfirmed'); two samples count only within 12 s of
+         *   each other.
          * - Locked: nothing turns again in this connection: not a bigger
          *   teammate, a mass or leaderboard change, a death, a late relay
          *   packet, a multibox focus or a Full Map tile. Only a founder no
@@ -3206,7 +3213,12 @@
                 }
                 else if (ok && qSeq !== p._lmOriT) {
                     p._lmOriT = qSeq;
-                    p._lmOriN = (p._lmOriN || 0) + 1;
+                    /* #235 ORI-R235-05 (review 7696427749): two samples corroborate only within ORI_VETO_MS of each other;
+                     * a record after the last one expired is a first sample again. Before, it was a second (or later)
+                     * one and its own age alone decided, so an expired sample counted again. Within the window (a
+                     * teammate repeats its quadrant at least every 10 s to one that asks) the count goes on, so that
+                     * cadence still reaches the 8 ticks of a lone late founder's merge */
+                    p._lmOriN = (p._lmOriN || 0) >= 1 && now - (p._lmOriAt || 0) < ORI_VETO_MS ? (p._lmOriN || 0) + 1 : 1;
                     p._lmOriAt = now;
                 }
                 if (!ok)
@@ -3289,14 +3301,20 @@
             ori.stale = staleN;
             if (locked) {
                 ori.pend = '';
-                /* #235 ORI-R235-01: a founder nobody joined that founded degraded asks on for samples while a living
-                 * teammate shows a quadrant (_lmOriAsk: spectating only, bounded) */
-                ori.want = relayOpen && peersN > 0 && ori.why === 'founder' && !ori.joined && ori.degraded === 'stale';
+                /* #235 ORI-R235-01: a founder nobody joined asks on for samples while a living teammate shows a quadrant
+                 * (_lmOriAsk: spectating only, bounded). ORI-R235-04 (review 7696427749): any such founder, not only one
+                 * that founded degraded. Its 30 asks spent unjoined: pend 'unconfirmed' (its frame was never confirmed by
+                 * a teammate), not '' as if it had aligned */
+                var unjoinedFounder = relayOpen && peersN > 0 && ori.why === 'founder' && !ori.joined;
+                ori.want = unjoinedFounder && ori.retries < 30;
+                if (unjoinedFounder && !ori.want)
+                    ori.pend = 'unconfirmed';
                 if (ori.why !== 'founder' || ori.joined)
                     return;
                 if (agree) {
                     ori.joined = true;
                     ori.want = false;
+                    ori.pend = '';
                 }
                 /* no lower relay id in another frame: the higher ids' one frame (a late founder) */
                 var need = 2;

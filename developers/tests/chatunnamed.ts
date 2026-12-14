@@ -827,6 +827,18 @@ const msgText = (html: string): string | null => {
     const whole = !!m && m.mass === 300;
     check('#146 LM-MED-AT-ATOMIC AgarTool: a cut update or roster changes no member; a whole update still applies',
         kept && whole, JSON.stringify({ size: AT._test.state.members.size, m }));
+    /* PR #247 review 7696502941 R247-03: the player joining the room again (0xc9, perhaps from a new game connection)
+     * starts its frame votes again (team-frames forget); an update (0xc8) keeps them */
+    {
+        const forgot: unknown[] = [];
+        ctx['LMTeamFrames'] = { forget: (p: unknown) => { forgot.push(p); } };
+        msg([0xc8].concat(le(1, 2), str('p'), [64], le(300, 4)));
+        const keptByUpdate = forgot.length === 0;
+        msg([0xc9].concat(str('p'), str('Original'), str(''), str(''), [1], le(5, 4), le(6, 4), le(300, 4), str('{}')));
+        delete ctx['LMTeamFrames'];
+        check('PR #247 review 7696502941 AgarTool: a player joining the room again starts its frame votes again, an update keeps them',
+            keptByUpdate && forgot.length === 1 && forgot[0] === AT._test.state.members.get('p'), String(forgot.length));
+    }
     /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
      * written under its nick, in place of the good one; now they keep the last good skin */
@@ -3020,7 +3032,9 @@ const msgText = (html: string): string | null => {
 {
     const scmSrc = mainAst.members('sendChatMessage');
     const roSrc = mainAst.members('_lmRelayOpen');
-    let canChat = false, sendBufRet = true;
+    let canChat = false, sendBufRet = true, partial = false, bufCalls = 0;
+    const warned: string[] = [];
+    const relayWrap = { readyState: 1, OPEN: 1, isFake: true, canSendChat: () => canChat, chatSendPartial: () => partial };
     const scmCtx: Record<string, unknown> = {
         console, Date, Math, DataView, ArrayBuffer,
         LM: { isLegendWorld: false, teamChat: false },
@@ -3029,14 +3043,15 @@ const msgText = (html: string): string | null => {
         ogarcopythelb: { nick: 'Sender' },
         profiles: [],
         getActiveSpect: () => null,
-        toastr: { warning() { } },
+        toastr: { warning(t: string) { warned.push(t); } },
         _lmG1tag: (_a: unknown, t: string) => t,
+        ogarioWS: relayWrap,
         application: {
             lastMessageSentTime: 0,
             playerID: 7,
-            socket: { readyState: 1, OPEN: 1, isFake: true, canSendChat: () => canChat },
+            socket: relayWrap,
             createView: (n: number) => new DataView(new ArrayBuffer(n)),
-            sendBuffer: () => sendBufRet,
+            sendBuffer: () => { bufCalls++; return sendBufRet; },
             _lmSendTranslated: () => null,
             lmLegendChatTooSoon: () => false
         }
@@ -3049,9 +3064,22 @@ const msgText = (html: string): string | null => {
     canChat = true; sendBufRet = false;
     const blockedBySendBuf = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0;
     sendBufRet = true;
-    const sentWhenDelivered = scmApp.sendChatMessage(101, 'hello') === true && scmApp.lastMessageSentTime > 0;
-    check('R02 sendChatMessage & _lmRelayOpen: false transmission prevents cooldown activation and returns false until sendBuffer delivers',
-        blockedByCanChat && blockedBySendBuf && sentWhenDelivered, JSON.stringify({ blockedByCanChat, blockedBySendBuf, sentWhenDelivered }));
+    const sentWhenDelivered = scmApp.sendChatMessage(101, 'hello') === true && scmApp.lastMessageSentTime > 0 && warned.length === 0;
+    /* #237 review 7696426429 R237-05: a line some relays took before a needed one failed (the wrapper's chatSendPartial)
+     * went out: sent (true, the 500 ms window starts, the typed text goes), once (no automatic resend), and the player
+     * is told it may have reached only some teammates. Refused before any send (sendBuffer false): not sent, no such
+     * warning. A manual retry is an ordinary new line: within 500 ms refused, after it sent again */
+    scmApp.lastMessageSentTime = 0; partial = true; bufCalls = 0; warned.length = 0;
+    const partialSent = scmApp.sendChatMessage(101, 'hello') === true && scmApp.lastMessageSentTime > 0 && bufCalls === 1 &&
+        warned.join() === 'game1.chat.partialSent';
+    const retrySoon = scmApp.sendChatMessage(101, 'hello') === false && bufCalls === 1;
+    scmApp.lastMessageSentTime = 0; partial = false; warned.length = 0;
+    const retryLater = scmApp.sendChatMessage(101, 'hello') === true && bufCalls === 2 && warned.length === 0;
+    scmApp.lastMessageSentTime = 0; partial = true; sendBufRet = false; warned.length = 0;
+    const refusedNoPartial = scmApp.sendChatMessage(101, 'hello') === false && scmApp.lastMessageSentTime === 0 && warned.length === 0;
+    check('R02 sendChatMessage & _lmRelayOpen: false transmission prevents cooldown activation and returns false until sendBuffer delivers; #237 R237-05: a partial send counts as sent once, with a warning and no automatic resend',
+        blockedByCanChat && blockedBySendBuf && sentWhenDelivered && partialSent && retrySoon && retryLater && refusedNoPartial,
+        JSON.stringify({ blockedByCanChat, blockedBySendBuf, sentWhenDelivered, partialSent, retrySoon, retryLater, refusedNoPartial, warned }));
 }
 
 /* #184 / #182 LM-SNEZ-TIMEOUT: stalled /lm-ws presence and search/lookup sockets time out cleanly, reconnect reconciles moderation state */
@@ -6220,13 +6248,18 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const before = tf.toLocal(bob, bob.x, bob.y, out).join();
     tf.calibrate([bob], 1000); tf.calibrate([bob], 1100); /* within 300 ms: not counted */
     const once = tf.verified(bob);
+    /* PR #247 review 7696502941 R247-02: the same sample and the same cells read again are no new evidence */
     tf.calibrate([bob], 1400);
+    const sameAgain = tf.verified(bob) || bob.vx !== -1;
+    /* Bob moves (his cell and his sample): a new sample, the second vote */
+    lm['cells'] = [cell('Bob', 3050, 2000, 200)]; bob.x = -3050;
+    tf.calibrate([bob], 1700);
     const after = tf.toLocal(bob, bob.x, bob.y, out).join();
-    check('team frames: a player mirrored on x is shown as sent until 2 votes, then where its cells are (name and mass in view)',
-        before === '-3000,2000' && !once && tf.verified(bob) && bob.vx === -2 && bob.vy === 2 && after === '3000,2000', JSON.stringify({ before, once, after, bob }));
+    check('team frames: a player mirrored on x is shown as sent until 2 votes from 2 new samples (not the same one read again), then where its cells are (name and mass in view)',
+        before === '-3000,2000' && !once && !sameAgain && tf.verified(bob) && bob.vx === -2 && bob.vy === 2 && after === '3050,2000', JSON.stringify({ before, once, sameAgain, after, bob }));
     /* our own world mirrored on x by the team orientation (vnr 1): the cell is at -3000 here, and so is Bob */
     lm['vnr'] = 1;
-    check('team frames: with our map mirrored (Rotate Map / team orientation) the player stays on its cell', tf.toLocal(bob, bob.x, bob.y, out).join() === '-3000,2000', out.join());
+    check('team frames: with our map mirrored (Rotate Map / team orientation) the player stays on its cell', tf.toLocal(bob, bob.x, bob.y, out).join() === '-3050,2000', out.join());
     lm['vnr'] = 0;
     /* Ann is out of view; her leaderboard ghost (raw 2000, -3000, mass 1000) shows her y mirrored */
     lm['cells'] = [];
@@ -6234,7 +6267,11 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     lm['ghostCellsTime'] = Date.now();
     const ann: TfVoter = { nick: 'Ann', x: 2000, y: 3000, mass: 1000, alive: true, hasPos: true };
     tf.calibrate([ann], 5000); tf.calibrate([ann], 5400);
-    check('team frames: the one leaderboard ghost of the player\'s mass votes too (y mirrored)', tf.verified(ann) && ann.vx === 2 && ann.vy === -2 && tf.toLocal(ann, ann.x, ann.y, out).join() === '2000,-3000', JSON.stringify(ann));
+    /* R247-02: the same ghost list (its time stamp) twice is one vote; the next list is the second */
+    const oneList = !tf.verified(ann) && ann.vy === -1;
+    lm['ghostCellsTime'] = Number(lm['ghostCellsTime']) + 1;
+    tf.calibrate([ann], 5800);
+    check('team frames: the one leaderboard ghost of the player\'s mass votes too (y mirrored), once per ghost list', oneList && tf.verified(ann) && ann.vx === 2 && ann.vy === -2 && tf.toLocal(ann, ann.x, ann.y, out).join() === '2000,-3000', JSON.stringify(ann));
     /* AgarTool gets our place in the frame of its biggest lined-up player (Ann: y mirrored); with none, as before */
     const unknownOnly: TfVoter = { nick: 'X', x: 1, y: 1, mass: 50, alive: true, hasPos: true };
     tf.updateFrame('at', [unknownOnly], 6000);
@@ -6261,6 +6298,52 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     check('team frames: an Agarbot.ovh ghost list mirrored on both axes lines the player up at once; too little evidence changes nothing; our own list goes out over the border size',
         decided && ovh.vx === -5 && ovh.vy === -5 && !noise && !!mine && mine.x === 0.05 && mine.y === -0.1 && !!mine.reference && mine.reference.length === 4 && mine.reference[0]![2] === 2000 && tf.reference(0, 0, mine.stamp || 0)!.reference === undefined,
         JSON.stringify({ ovh, mine }));
+}
+{
+    /* PR #247 review 7696502941 (team-frames.js, the real file). R247-01: same-name cells of the same mass at both
+     * mirrored places on an axis (a duplicate name, a cut name) leave that axis unknown, the other axis still counts;
+     * a split player (two cells) and one cell seen twice (overlapping Full Map views: one id) line up. R247-02: the
+     * same sample and cells read again count once. R247-03: votes of an older game connection (_lmOriGen) count as
+     * none until new evidence; Rotate Map (vnr) keeps them. Each step moves the cells and the sample by 20 (a new
+     * sample) unless still */
+    type TfV = TfVoter & { calGen?: number };
+    const cell = (nick: string, x: number, y: number, size: number, id?: number) => ({ id, nick, x, y, size, isFood: false, isVirus: false, isEjected: false, isPlayerCell: false, isPlayerCellMulti: false });
+    const lm: Record<string, unknown> = { vnr: 0, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMaxX: 7071, mapMinY: -7071, mapMaxY: 7071, ghostCells: [], ghostCellsTime: 0, cells: [] };
+    const { tf } = teamFramesCtx(lm);
+    let t = 100000;
+    const run = (p: TfV, steps: number, place: (k: number) => { cells: unknown[]; x: number; y: number }) => {
+        for (let k = 0; k < steps; k++) { const s = place(k); lm['cells'] = s.cells; p.x = s.x; p.y = s.y; t += 400; tf.calibrate([p], t); }
+        return p;
+    };
+    const voter = (nick: string, mass: number): TfV => ({ nick, x: 0, y: 0, mass, alive: true, hasPos: true });
+    const twins = run(voter('Bob', 400), 3, (k) => ({ cells: [cell('Bob', 3000 + 20 * k, 2000, 200, 1), cell('Bob', -3000 - 20 * k, 2000, 200, 2)], x: -3000 - 20 * k, y: 2000 }));
+    const cut = run(voter('BobTheBuilder', 400), 3, (k) => ({ cells: [cell('BobTheBuilder', 3000 + 20 * k, 2000, 200, 3), cell('BobTheBuilder2', -3000 - 20 * k, 2000, 200, 4)], x: -3000 - 20 * k, y: 2000 }));
+    const split = run(voter('Ann', 400), 2, (k) => ({ cells: [cell('Ann', 2900 + 20 * k, 2000, 141, 5), cell('Ann', 3100 + 20 * k, 2000, 141, 6)], x: -3000 - 20 * k, y: 2000 }));
+    const dup = run(voter('Cy', 400), 2, (k) => { const c = cell('Cy', 3000 + 20 * k, 2000, 200, 7); return { cells: [c, c], x: -3000 - 20 * k, y: 2000 }; });
+    const r1 = {
+        twins: !tf.verified(twins) && (twins.vx || 0) === 0 && twins.vy === 3,
+        cut: !tf.verified(cut) && (cut.vx || 0) === 0 && cut.vy === 3,
+        split: tf.verified(split) && split.vx === -2 && split.vy === 2,
+        dup: tf.verified(dup) && dup.vx === -2 && dup.vy === 2
+    };
+    /* R247-02: Dee stands still, nothing new arrives: five reads are one vote; then it moves: the second */
+    const dee = run(voter('Dee', 400), 5, () => ({ cells: [cell('Dee', 3000, 2000, 200, 8)], x: -3000, y: 2000 }));
+    const still = !tf.verified(dee) && dee.vx === -1 && dee.vy === 1;
+    run(dee, 1, () => ({ cells: [cell('Dee', 3040, 2000, 200, 8)], x: -3040, y: 2000 }));
+    const moved = tf.verified(dee);
+    /* R247-03: Rotate Map (vnr 1) mirrors what we show, not our raw frame: Dee stays lined up. A new game connection
+     * (_lmOriGen 1): its votes count as none (shown as sent), new evidence lines it up again */
+    lm['vnr'] = 1;
+    const rotated = tf.verified(dee);
+    lm['vnr'] = 0;
+    lm['_lmOriGen'] = 1;
+    const out = [0, 0];
+    const dropped = !tf.verified(dee) && tf.toLocal(dee, dee.x, dee.y, out).join() === '-3040,2000';
+    run(dee, 2, (k) => ({ cells: [cell('Dee', -3060 - 20 * k, 2000, 200, 8)], x: -3060 - 20 * k, y: 2000 }));
+    const again = tf.verified(dee) && dee.vx === 2 && dee.calGen === 1;
+    const r2 = { still, moved, rotated, dropped, again };
+    check('PR #247 review 7696502941 team frames: R247-01 same-name, same-mass cells at both mirrored places (duplicate or cut name) vote no axis they cannot tell apart; a split player and one cell seen twice line up; R247-02 the same sample read again counts once, a new one counts; R247-03 Rotate Map keeps the votes, a new game connection starts them again',
+        Object.values(r1).every((x) => x) && Object.values(r2).every((x) => x), JSON.stringify({ r1, r2, twins, cut, dee }));
 }
 
 /* Agarbot.ovh team (LMexpress/modules/ovh.js, the real file with team-frames.js on a fake socket and timers):
@@ -6323,6 +6406,16 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
     const ids = app.teamPlayers.map((p) => String(p.id)).sort().join();
     check('Agarbot.ovh: its players become teammates (ours, another room and a nick a relay teammate has left out)',
         !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1', JSON.stringify({ ids, pal }));
+    /* PR #247 review 7696502941: a nick is all that links the networks (no shared id), so the relay's Twin hides the
+     * Agarbot.ovh Twin; once the relay's one leaves, the Agarbot.ovh one is shown, and hidden again when it is back */
+    const relayTwin = app.teamPlayers.splice(app.teamPlayers.findIndex((p) => p.id === 5), 1)[0]!;
+    O._test.tick();
+    const twinShown = app.teamPlayers.some((p) => p.id === 'ovh:p2' && p.alive);
+    app.teamPlayers.push(relayTwin);
+    O._test.tick();
+    const twinHidden = !app.teamPlayers.some((p) => p.id === 'ovh:p2') && app.teamPlayers.some((p) => p.id === 5);
+    check('Agarbot.ovh: a player whose nick a relay teammate has is shown once that teammate leaves the list, and hidden again when it is back',
+        twinShown && twinHidden, JSON.stringify(app.teamPlayers.map((p) => p.id)));
     srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', color: '#00ff00', text: 'hi team', srv: room }]));
     const chatIn = shown.length === 1 && shown[0]![0] === 'ovh:p1' && shown[0]![1] === 'Pal: hi team';
     const echoedSent = O.sendChat('from relay too', true), ownSent = O.sendChat('only here', false), media = O.sendChat('[img]https://x/y.png[/img]', false);

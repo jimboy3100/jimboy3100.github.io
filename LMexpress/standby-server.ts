@@ -1570,7 +1570,10 @@ if (!(window as LmStandbyWindow).recovery) {
             return _lmRelayCloseLog.map(function (r) { return Object.assign({}, r); });
         };
 
+        /* #237 R237-05: the last sendChatNow sent the line to some of the relays its readers need, not all (below) */
+        var chatPartial = false;
         this.sendChatNow = function (this: LmRelayWrapper, data: ArrayBuffer): boolean {
+            chatPartial = false;
             if (_lmClosed || self._lmClosed || Object.prototype.toString.call(data) !== '[object ArrayBuffer]') return false;
             var view = new DataView(data);
             if (view.byteLength < 10 || view.getUint8(0) !== 100) return false;
@@ -1589,7 +1592,8 @@ if (!(window as LmStandbyWindow).recovery) {
             }
             /* #237 review 7686345660 R237-01: all or nothing. Each relay a reader needs (chatRouteSockets) must still take
              * the line after the queue flush, else none gets it; a needed send that throws stops the rest (Delta's
-             * socket goes first) and the line counts as not sent. The Agile copy with no Agile-only reader is optional */
+             * socket goes first): not sent when it was the first copy, else sent and partial (R237-05 below). The
+             * Agile copy with no Agile-only reader is optional */
             var chatHeadC = self.sockets[0];
             var chatFullC = self._lmAltFullMode || !(typeof chatHeadC === 'object' && chatHeadC !== null && chatHeadC.isOpened());
             var pkts: (ArrayBuffer | null)[] = [], needed: boolean[] = [];
@@ -1601,6 +1605,11 @@ if (!(window as LmStandbyWindow).recovery) {
                 pkts.push(pp);
                 needed.push(need);
             }
+            /* #237 review 7696426429 R237-05: the preflight cannot make separate sockets atomic. A needed send that fails
+             * once a copy went out cannot take that copy back: the line then counts as sent (true: the application keeps
+             * no text a retry would send twice, and resends nothing itself) and chatSendPartial() says some teammates may
+             * miss it, so the player is told. Refused before any copy went out: false, not partial. Sent means handed
+             * to the sockets, not shown by every reader */
             var sentCount = 0;
             for (var ti = 0; ti < targets.length; ti++) {
                 var s = targets[ti]!, pkt = pkts[ti];
@@ -1611,11 +1620,18 @@ if (!(window as LmStandbyWindow).recovery) {
                 } catch (e) {
                     /* Delta's socket: never closed by Legend Mod (#230) */
                     if (self.sockets.indexOf(s) !== masterid) closeByLm(s, (s.bufferedAmount || 0) > 262144 ? 'backpressure' : 'send-error');
-                    if (needed[ti]) return false;
+                    if (needed[ti]) {
+                        chatPartial = sentCount > 0;
+                        return sentCount > 0;
+                    }
                 }
             }
             return sentCount > 0;
         }.bind(this);
+
+        this.chatSendPartial = function (): boolean {
+            return chatPartial;
+        };
 
         this.hasLegacyDeltaPeers = function (this: LmRelayWrapper): boolean {
             if (_lmClosed || self._lmClosed || self._lmAltFullMode) return false;
@@ -2228,6 +2244,7 @@ interface LmRelayWrapper {
     getRelayState(): LmRelayReadiness;
     getRelayCloseLog(): LmRelayCloseRecord[];
     sendChatNow(data: ArrayBuffer): boolean;
+    chatSendPartial(): boolean;
     sendAgileOnly(data: ArrayBuffer): void;
     hasLegacyDeltaPeers(): boolean;
     replayAgileOnlyPeers(): number;

@@ -108,7 +108,8 @@ interface LmOriState {
     aloneN: number;
     commits: number;
     flips: number;
-    pend: '' | 'reference' | 'relay' | 'baseline' | 'sample' | 'candidate' | 'conflict' | 'alone' | 'stale';
+    /* 'unconfirmed' (#235 review 7696427749): a founder nobody joined spent its asks while a teammate showed a quadrant */
+    pend: '' | 'reference' | 'relay' | 'baseline' | 'sample' | 'candidate' | 'conflict' | 'alone' | 'stale' | 'unconfirmed';
     peers: number;
     samples: number;
     stale: number;

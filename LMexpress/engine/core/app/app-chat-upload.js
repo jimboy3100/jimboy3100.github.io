@@ -136,6 +136,13 @@
                     if (this.sendBuffer(view) === false)
                         return false;
                     this.lastMessageSentTime = Date.now();
+                    /* #237 review 7696426429 R237-05: the relay wrapper sent the line to some of the relays its readers
+                     * need, then one failed: it went out (no automatic resend, the typed text goes), and the player
+                     * knows some teammates may not have it */
+                    var _lmRw = window.ogarioWS;
+                    if (_lmRw && this.socket === _lmRw && typeof _lmRw.chatSendPartial === 'function' && _lmRw.chatSendPartial()) {
+                        toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.partialSent'));
+                    }
                     return true;
                 }
             }
