@@ -1538,6 +1538,10 @@
       "output": "lib/lm-monitor-history.js"
     },
     {
+      "source": "lib/lm-monitor-bugs.ts",
+      "output": "lib/lm-monitor-bugs.js"
+    },
+    {
       "source": "lib/lm-monitor-website.ts",
       "output": "lib/lm-monitor-website.js"
     },

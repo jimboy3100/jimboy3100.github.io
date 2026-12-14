@@ -200,6 +200,8 @@ interface LmMonitorGateOptions {
 interface LmMonitorRequestOptions {
     signal?: AbortSignal;
     timeoutMs?: number;
+    /* a JSON body: apiFetch sends a POST (the Bugs view's admin actions, #254) */
+    post?: string;
 }
 interface LmMonitorGate {
     monitorKey(): string;

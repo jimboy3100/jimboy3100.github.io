@@ -408,7 +408,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:0322a6727961"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor-history:3d3c28272cc7"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -427,6 +427,7 @@
             <a data-i18n="site.monitor.history.live" href="index.html">Live</a>
             <a data-i18n="site.monitor.history.history" href="history.html" class="active" aria-current="page">History</a>
             <a data-i18n="site.monitor.history.web.tab" href="website.html">Website</a>
+            <a data-i18n="site.monitor.history.bugs.tab" href="bugs.html">Bugs</a>
         </div>
     </div>
 
@@ -1069,6 +1070,12 @@
                     headers: { 'x-monitor-key': key },
                     redirect: 'error'
                 };
+                // A JSON body to POST (the Bugs view's admin actions, #254): same key, same fixed origin.
+                if (typeof reqOptions?.post === 'string') {
+                    init.method = 'POST';
+                    init.body = reqOptions.post;
+                    init.headers = { 'x-monitor-key': key, 'content-type': 'application/json' };
+                }
                 if (budget.controller)
                     init.signal = budget.controller.signal;
                 return fetcher(destination.href, init).catch(err => {

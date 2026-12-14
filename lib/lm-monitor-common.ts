@@ -358,6 +358,12 @@
                     headers:{'x-monitor-key':key},
                     redirect:'error'
                 };
+                // A JSON body to POST (the Bugs view's admin actions, #254): same key, same fixed origin.
+                if(typeof reqOptions?.post==='string'){
+                    init.method='POST';
+                    init.body=reqOptions.post;
+                    init.headers={'x-monitor-key':key,'content-type':'application/json'};
+                }
                 if(budget.controller) init.signal=budget.controller.signal;
                 return fetcher(destination.href,init).catch(err => {
                     if(budget.timedOut) throw timeoutError();

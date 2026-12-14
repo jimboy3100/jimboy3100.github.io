@@ -581,6 +581,7 @@
         "lib/lm-knowledge-assistant.js",
         "lib/lm-monitor-common.js",
         "lib/lm-monitor-history.js",
+        "lib/lm-monitor-bugs.js",
         "lib/lm-monitor-website.js",
         "lib/lm-monitor-live.js",
         "lib/lm-news-changelog.js",
@@ -1173,6 +1174,7 @@
         "lib/lm-knowledge-assistant.ts",
         "lib/lm-monitor-common.ts",
         "lib/lm-monitor-history.ts",
+        "lib/lm-monitor-bugs.ts",
         "lib/lm-monitor-website.ts",
         "lib/lm-monitor-live.ts",
         "lib/lm-news-changelog.ts",
@@ -1882,6 +1884,7 @@
         "lib/lm-monitor-common.ts",
         "lib/lm-monitor-history.ts",
         "lib/lm-monitor-live.ts",
+        "lib/lm-monitor-bugs.ts",
         "lib/lm-monitor-website.ts",
         "developers/tools/build-typescript.ts",
         "developers/tools/build-typescript.js",
@@ -1891,13 +1894,14 @@
       "outputs": [
         "monitor/index.html",
         "monitor/history.html",
-        "monitor/website.html"
+        "monitor/website.html",
+        "monitor/bugs.html"
       ],
       "check": [
         "developers/tools/build-typescript.js",
         "--check"
       ],
-      "fix": "edit lib/lm-monitor-common.ts or the page controllers lib/lm-monitor-live.ts, lib/lm-monitor-history.ts and lib/lm-monitor-website.ts then run node developers/tools/build-typescript.js --write"
+      "fix": "edit lib/lm-monitor-common.ts or the page controllers lib/lm-monitor-live.ts, lib/lm-monitor-history.ts, lib/lm-monitor-website.ts and lib/lm-monitor-bugs.ts then run node developers/tools/build-typescript.js --write"
     },
     {
       "id": "native-typescript-clan-regions",
@@ -2122,6 +2126,7 @@
         "extras/legendffa.html",
         "index.html",
         "knowledge/index.html",
+        "monitor/bugs.html",
         "monitor/history.html",
         "monitor/index.html",
         "monitor/website.html",

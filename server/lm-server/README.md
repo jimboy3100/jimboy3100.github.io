@@ -44,11 +44,21 @@ Bug Intelligence (#254, `diagnostics.ts`, `diagnostics-service.ts`): a separate 
 `diagnostics.db`, listening on 127.0.0.1 only (`LM_DIAG_PORT`, default 63060; nginx gives HTTPS), so a slow
 or stopped diagnostics service never touches the relay or gameplay. `POST /diag/v1/report` takes one opt-in
 batch (at most 16 KiB, strict versioned schema, anything else is a 400 and nothing is kept); the admin API
-`/diag/v1/admin/*` needs the `x-lm-diag-admin` header equal to `LM_DIAG_ADMIN_KEY` (unset: 503). No address,
-nick, token or URL is stored; reports are grouped into one row per incident; batch ids expire after 7 days,
-reporting sessions after 48 h, unlinked incidents 90 days after their last report. Publishing to GitHub runs
-only on an injected client: none is wired on the host, and nothing is deployed until the owner approves the
-endpoint, the credential and the publishing policy. Tests: `node developers/tests/bugintel.js`.
+`/diag/v1/admin/*` needs the `x-lm-diag-admin` header equal to `LM_DIAG_ADMIN_KEY`, or the Player Monitor's
+`x-monitor-key` (compared with `LM_DIAG_MONITOR_KEY_SHA256`, its hash; the Monitor's Bugs page
+`monitor/bugs.html` signs in with it; both unset: 503). No address, nick, token or URL is stored; reports are
+grouped into one row per incident; batch ids expire after 7 days, reporting sessions after 48 h, unlinked
+incidents 90 days after their last report. Publishing to GitHub runs only on an injected client: none is wired
+on the host (no token exists), so the queue stays in review. Tests: `node developers/tests/bugintel.js`.
+
+Deployed 2026-12-14 (owner order "do everything"): `lm-diagnostics.service` (user `lm-diag`, `/opt/lm-diagnostics`
+with `diagnostics.js`, `diagnostics-service.js` and a copy of better-sqlite3, database
+`/var/lib/lm-diagnostics/diagnostics.db`, 192 MB / 25 % CPU caps), secrets in `/etc/lm-secrets/diagnostics.env`
+(root, 600: `LM_DIAG_ADMIN_KEY` from `openssl rand -hex 32`, `LM_DIAG_MONITOR_KEY_SHA256` from the monitor key),
+nginx `location /diag/` on api.legendmod.ml (no access log, `limit_req zone=diag` 30/min burst 20 from
+`/etc/nginx/conf.d/lm-diag-zone.conf`, 20 KB bodies). Kill switch: `systemctl disable --now lm-diagnostics`
+(clients drop their batches after 3 retries; gameplay, the relay and the monitor do not depend on it).
+Rollback: remove the `location /diag/` block (backup `/root/api.legendmod.ml.diag-bak-*`) and reload nginx.
 
 Legend Legacy career (#259, `career.ts`, `career-service.ts`): a separate process with its own `career.db`, listening on
 127.0.0.1 only (`LM_CAREER_PORT`, default 63061), so a slow or stopped career service never touches the relays, the monitor,

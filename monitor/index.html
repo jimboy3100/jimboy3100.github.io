@@ -390,7 +390,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:3715289db1a6"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:933fe31334f3 site-monitor:e52490a01531"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -407,6 +407,7 @@
             <span data-lm-lang-picker></span><button type="button" class="lm-monitor-theme" id="lm-monitor-theme" aria-label="Toggle theme" data-i18n-aria-label="site.toggleTheme"></button>
             <a data-i18n="site.monitor.history" href="history.html">📜 History</a>
             <a data-i18n="site.monitor.website" href="website.html">🌐 Website</a>
+            <a data-i18n="site.monitor.bugs" href="bugs.html">🐞 Bugs</a>
             <span class="lm-data-status" id="lm-data-status"><span id="last-update"></span><span id="lm-refresh-error" data-i18n="site.monitor.error" hidden>Error</span></span>
             <span><span class="live-dot" id="ws-dot"></span><span data-i18n="site.monitor.connecting" id="ws-status">Connecting...</span></span>
         </div>
@@ -977,6 +978,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                     headers: { 'x-monitor-key': key },
                     redirect: 'error'
                 };
+                // A JSON body to POST (the Bugs view's admin actions, #254): same key, same fixed origin.
+                if (typeof reqOptions?.post === 'string') {
+                    init.method = 'POST';
+                    init.body = reqOptions.post;
+                    init.headers = { 'x-monitor-key': key, 'content-type': 'application/json' };
+                }
                 if (budget.controller)
                     init.signal = budget.controller.signal;
                 return fetcher(destination.href, init).catch(err => {
