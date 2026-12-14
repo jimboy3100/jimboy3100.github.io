@@ -425,6 +425,8 @@
         try { localStorage.removeItem('lmCustomMacros'); } catch (e) { }
         /* Discover features is removed (#218): the cards it marked as seen are deleted */
         try { localStorage.removeItem('lmDiscover'); } catch (e) { }
+        /* The old achievement badges are erased (owner order 2026-12-15): their per-account record is deleted */
+        try { localStorage.removeItem('lmBadges'); } catch (e) { }
     }
     _dropRetiredFeatureData();
     /* Notification centre (the bell and recording only while its option is on) */

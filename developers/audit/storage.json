@@ -595,14 +595,11 @@
     },
     {
       "key": "lmBadges",
-      "owner": "LMexpress/engine/core/stats/history-badges.ts",
-      "domain": "history",
+      "owner": "LMexpress/engine/core/loader/feature-loaders.ts",
+      "domain": "retired",
       "export": "no",
-      "contract": [
-        "_lmBdgRead"
-      ],
-      "recovery": "guard",
-      "note": "legacy profile badges, read only since #223 B6 (never written again): device-local"
+      "status": "cleanup",
+      "note": "retired (owner order 2026-12-15): the old achievement badges are erased; their record is only removed at start"
     },
     {
       "key": "lmBleedingModAudio",
@@ -1803,7 +1800,7 @@
     "LMexpress/engine/core/input/hotkeys-setup.ts": "coupled hotkey keys of the binding transaction",
     "LMexpress/engine/core/loader/feature-loaders.ts": "retired-key removals (listed above)",
     "LMexpress/engine/core/settings/map-settings.ts": "LM_EXPORT_KEYS entries (lmExportExtras / import)",
-    "LMexpress/engine/core/stats/history-badges.ts": "its KEYS list (lmPersonalBests, lmMatchHistory, lmBadges, lmSessionStats)",
+    "LMexpress/engine/core/stats/history-badges.ts": "its KEYS list (lmPersonalBests, lmMatchHistory, lmSessionStats)",
     "LMexpress/engine/master/master-oauth.ts": "OAuth helper over its own keys",
     "LMexpress/modules/admin/ban-system.ts": "ban list cleanup by variable",
     "LMexpress/modules/analytics.ts": "its key constants (lmAnalytics*)",
@@ -2362,7 +2359,6 @@
         "lmRadialMenu",
         "lmNotifications",
         "lmPersonalBests",
-        "lmBadges",
         "theme HUD aliases",
         "chat media",
         "notes"

@@ -1333,10 +1333,6 @@ interface LmServerGame {
 }
 /* the Replays window's match history list (#lm-mh-view) */
 interface LmMhView extends HTMLElement { _lmRepaint(): void; _lmServerRefresh(): void }
-/* a legacy badge (read only since #223 B6; m: the metric it needed, n: how much, v: the badge version that added it) */
-interface LmBadgeDef { id: string; m: string; nameKey: string; name: string; reqKey: string; req: string; icon: string; n: number; tier: string; col: string; v: number }
-/* localStorage lmBadges per account: earned ids, metrics seen, last update, the badge version last evaluated (none: 1) */
-interface LmBadgeRec { e: string[]; f: string[]; t?: number; v?: number; /* #205: the badge version each number was last evaluated with */ mv?: Record<string, number> }
 
 /* ui/team-panels.js: teammates' skins by nick (lmTeamSkinMap; loose: nick without spaces and symbols) */
 interface LmTeamSkinEvidence { skinId: string; color: string; url: string }
