@@ -313,7 +313,7 @@
         buildToolsTab();
         buildHudShortcutsAndLeaderboardMenu();
         if (LM.voice && LM.voice.roomInit) LM.voice.roomInit();
-        /* #245 camera skins: the camera icon of the top HUD row (#target-panel-hud) and the camera row above the minimap */
+        /* #245 camera skins: the camera button of the minimap toolbar (#shortcuts-hud, after #VoiceBtn) and the camera row above the minimap */
         if (LM.voice && LM.voice.cameraInit) LM.voice.cameraInit();
         buildFooterAndCloudButtons(modVersion);
     };

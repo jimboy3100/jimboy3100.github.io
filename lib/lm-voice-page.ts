@@ -75,6 +75,10 @@ interface Window {
     var reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     var reconnects = 0;
     var stableTimer: ReturnType<typeof setTimeout> | null = null;
+    // V246-R08: the connection stayed up STABLE_MS (stableUp), the relay answered on it (heard: any frame, e.g. the
+    // keepalive's pong) and, while voice is on, the relay confirmed the membership: only then the budget starts over.
+    var stableUp = false;
+    var heard = false;
     var keepTimer: ReturnType<typeof setInterval> | null = null;
     var pongTimer: ReturnType<typeof setTimeout> | null = null;
     var pingSeq = 0;
@@ -148,6 +152,7 @@ interface Window {
         isBlockedNick: function () { return false; },
         onUpdate: function () {
             if (mesh.mode !== 'off' && mesh.membershipConfirmed) listenRetries = 0;
+            checkStable();
             turnRenewal.sync();
             render();
         },
@@ -216,11 +221,13 @@ interface Window {
                 onSocketGone(gen);
                 return;
             }
-            // V246-R04: the reconnect budget starts over only once this connection has stayed up
+            // V246-R04/R08: the reconnect budget starts over only once this connection has stayed up and is usable
             clearStable();
             stableTimer = setTimeout(function () {
                 stableTimer = null;
-                if (gen === wsGen && connected) reconnects = 0;
+                if (gen !== wsGen) return;
+                stableUp = true;
+                checkStable();
             }, STABLE_MS);
             startKeepalive(gen);
             setStatus('stConnected');
@@ -234,10 +241,19 @@ interface Window {
         };
         s.onmessage = function (ev) {
             if (gen !== wsGen || !(ev.data instanceof ArrayBuffer)) return;
+            if (!heard) { heard = true; checkStable(); }
             onFrame(ev.data);
         };
         s.onclose = function () { onSocketGone(gen); };
         s.onerror = function () { /* onclose follows */ };
+    }
+
+    // V246-R08: a usable connection, not only an open socket: up STABLE_MS, the relay answered on it, and voice (when
+    // on) confirmed by the relay's roster. A healthy idle connection (no voice) needs no membership. No new retries.
+    function checkStable(): void {
+        if (!stableUp || !heard || !connected) return;
+        if (mesh.mode !== 'off' && !mesh.membershipConfirmed) return;
+        reconnects = 0;
     }
 
     function onSocketGone(gen: number): void {
@@ -254,6 +270,9 @@ interface Window {
         serverTurn = null;
         turnRenewal.clear();
         availability = null;
+        // V246-R07: the microphone action in flight ends with the connection (its late answer changes nothing); the
+        // intent (want) stays for the reconnect
+        endMicAction();
         mesh.reset();
         clearTiles();
         if (!room) { setStatus('stIdle'); return; }
@@ -278,6 +297,8 @@ interface Window {
     }
     function clearStable(): void {
         if (stableTimer !== null) { clearTimeout(stableTimer); stableTimer = null; }
+        stableUp = false;
+        heard = false;
     }
 
     function startKeepalive(gen: number): void {
@@ -346,6 +367,7 @@ interface Window {
         if (code === 1 || code === 2 || code === 3 || code === 6 || !mesh.membershipConfirmed) {
             clearTurnWait();
             clearListenRetry();
+            endMicAction();
             mesh.reset();
             want = 'off';
         }
@@ -396,20 +418,58 @@ interface Window {
     // resumed: the automatic return of the microphone after a reconnect (or a TURN reply), not a press: the user's
     // mute stays as it was. A press of the microphone (resumed false) turns the microphone on unmuted.
     var speakResumed = false;
+    // V246-R07: one microphone action at a time. micOp names the current one: a press, a cancel, microphone off,
+    // leaving or a lost relay start a new one, and the continuation of an older one changes nothing (the core stops
+    // its late capture). micPending: its permission request still waits for the browser. want is the user's intent;
+    // mesh.mode the media state the core confirmed.
+    var micOp = 0;
+    var micPending = false;
+    // the intent before the press (a cancel goes back to it)
+    var speakFrom: Want = 'off';
+    function speakPending(): boolean {
+        return micPending || (!!turnWait && turnWait.kind === 'speak');
+    }
+    function endMicAction(): void {
+        ++micOp;
+        micPending = false;
+    }
     function startSpeak(resumed?: boolean): void {
         if (!connected) return;
         lastError = '';
+        if (want !== 'speak') speakFrom = want;
         want = 'speak';
         speakResumed = resumed === true;
+        endMicAction();
         clearListenRetry();
         if (!turnReady('speak')) return;
         if (!speakResumed) mesh.setMuted(false);
+        var op = micOp;
+        micPending = true;
         void mesh.enableMicrophone().finally(function () {
+            if (op !== micOp) return;
+            micPending = false;
             // A refused microphone keeps a listen session (the core keeps it) and ends any other.
             if (want === 'speak' && mesh.mode !== 'speak') want = mesh.mode === 'listen' ? 'listen' : 'off';
             render();
         });
         render();
+    }
+
+    // V246-R07: the microphone pressed again while its permission (or the relay's TURN reply) is still awaited: the
+    // request is cancelled (no second one), nothing is sent, and the voice goes back to what it was before the press.
+    function cancelSpeak(): void {
+        endMicAction();
+        if (turnWait && turnWait.kind === 'speak') clearTurnWait();
+        mesh.cancelMicrophone();
+        want = mesh.mode === 'listen' || speakFrom === 'listen' ? 'listen' : 'off';
+        if (want === 'listen' && mesh.mode === 'off') startListen();
+        render();
+    }
+
+    function pressMic(): void {
+        if (mesh.mode === 'speak') micOff();
+        else if (speakPending()) cancelSpeak();
+        else startSpeak();
     }
 
     function startListen(): void {
@@ -429,12 +489,14 @@ interface Window {
     }
 
     function micOff(): void {
+        endMicAction();
         want = 'listen';
         if (mesh.mode !== 'off') mesh.listen();
         render();
     }
 
     function leaveVoice(): void {
+        endMicAction();
         want = 'off';
         clearTurnWait();
         clearListenRetry();
@@ -622,7 +684,9 @@ interface Window {
         var voiceOn = mesh.mode !== 'off';
         setDisabled('vp-listen', !connected || mesh.mode === 'listen');
         setDisabled('vp-mic', !connected);
-        setPressed('vp-mic', mesh.mode === 'speak', mesh.mode === 'speak' ? 'micOff' : 'micOn');
+        // V246-R07: pressed while the microphone is on or still being asked for (a press then cancels it)
+        var micBusy = mesh.mode === 'speak' || speakPending();
+        setPressed('vp-mic', micBusy, micBusy ? 'micOff' : 'micOn');
         setDisabled('vp-mute', mesh.mode !== 'speak');
         setPressed('vp-mute', mesh.txState.muted, mesh.txState.muted ? 'unmuteSelf' : 'muteSelf');
         setDisabled('vp-deafen', !voiceOn);
@@ -710,11 +774,22 @@ interface Window {
         rows.forEach(function (gone, id) {
             if (!seen.has(id)) { gone.li.remove(); rows.delete(id); remade = true; }
         });
-        // the list is rebuilt only when the participants or their order changed
+        // V246-R09: the list is reconciled in place when the participants or their order changed: a row that left is
+        // removed, a new one inserted, and only a row out of place is moved; a surviving row in place is never taken
+        // out (its focused button or slider being dragged stays), and a moved focused control gets its focus back.
         if (remade || order.join('\n') !== rowOrder.join('\n')) {
-            var lis: HTMLElement[] = [];
-            for (var k = 0; k < order.length; k++) lis.push(rows.get(order[k]!)!.li);
-            list.replaceChildren(...lis);
+            var active = document.activeElement as HTMLElement | null;
+            var moved = false;
+            for (var k = 0; k < order.length; k++) {
+                var rowLi = rows.get(order[k]!)!.li;
+                var at = list.children[k] || null;
+                if (at !== rowLi) { list.insertBefore(rowLi, at); moved = true; }
+            }
+            while (list.children.length > order.length) list.removeChild(list.children[order.length]!);
+            if (moved && active && document.activeElement !== active && typeof active.focus === 'function' &&
+                typeof list.contains === 'function' && list.contains(active)) {
+                try { active.focus(); } catch (_) { }
+            }
             rowOrder = order;
         }
         tiles.forEach(function (fig, id) {
@@ -741,7 +816,7 @@ interface Window {
         if (formEl) formEl.addEventListener('submit', function (ev) { ev.preventDefault(); joinRoom(); });
         bind('vp-leave-room', function () { leaveRoom(); });
         bind('vp-listen', startListen);
-        bind('vp-mic', function () { if (mesh.mode === 'speak') micOff(); else startSpeak(); });
+        bind('vp-mic', pressMic);
         bind('vp-mute', function () { mesh.setMuted(!mesh.txState.muted); });
         bind('vp-deafen', function () { mesh.setDeafened(!mesh.deafened); });
         bind('vp-cam', toggleCamera);

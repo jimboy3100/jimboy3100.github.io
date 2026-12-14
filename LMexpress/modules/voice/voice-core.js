@@ -24,6 +24,9 @@ var LmVoiceCoreLib = (function () {
     // answer, or an offerer still holding the connection this side rebuilt). The answerer waits
     // twice as long: the offer it needs comes from the other side's own timeout or ICE failure.
     var NEGOTIATION_TIMEOUT_MS = 15000;
+    // V246-R10: after the other side answered an offered camera m-line inactive, the offerer looks again this long
+    // later (the other side's roster may have come late) and rebuilds once if both may use the camera then.
+    var VIDEO_RECHECK_MS = 3000;
     var DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302';
     // Show who is speaking: the received audio level of each eligible speaker is sampled on one
     // bounded timer (one pass at a time). Speaking starts after the level stays at or above
@@ -44,6 +47,8 @@ var LmVoiceCoreLib = (function () {
     var TURN_RENEW_REPLY_MS = 8000;
     var TURN_RENEW_RETRY_MS = 20000;
     var TURN_RENEW_MAX_ATTEMPTS = 4;
+    // Server credentials closer than this to their expiry are no longer used for a new connection (isActiveServerTurn).
+    var TURN_USABLE_MARGIN_MS = 60000;
     // The text key prefix of the core's messages: the game's lmx.vr.*, the standalone page's own area.
     var textPrefix = 'lmx.vr.';
     // The relay's rejection codes ([48, 5, code]) and the text of each (after textPrefix).
@@ -278,18 +283,27 @@ var LmVoiceCoreLib = (function () {
             var videoWant = { width: { ideal: 320 }, height: { ideal: 240 }, frameRate: { ideal: 15, max: 20 } };
             if (video && facing)
                 videoWant.facingMode = { ideal: facing };
-            var stream = await navigator.mediaDevices.getUserMedia(video ? {
-                audio: false,
-                video: videoWant
-            } : {
-                video: false,
-                audio: {
-                    channelCount: { ideal: 1 },
-                    echoCancellation: true,
-                    noiseSuppression: true,
-                    autoGainControl: true
-                }
-            });
+            var stream;
+            try {
+                stream = await navigator.mediaDevices.getUserMedia(video ? {
+                    audio: false,
+                    video: videoWant
+                } : {
+                    video: false,
+                    audio: {
+                        channelCount: { ideal: 1 },
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
+            }
+            catch (err) {
+                // V246-R07: a request superseded meanwhile (closed or opened again) reports nothing, its refusal either
+                if (gen !== this.generation)
+                    return null;
+                throw err;
+            }
             if (gen !== this.generation) {
                 var staleTracks = stream.getTracks();
                 for (var i = 0; i < staleTracks.length; i++)
@@ -387,8 +401,12 @@ var LmVoiceCoreLib = (function () {
             var exp = this.opts.expiresAt();
             if (typeof exp !== 'number')
                 return;
-            var left = exp - Date.now();
-            this.schedule(Math.max(60000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2))));
+            // V246-R11: before the credentials stop being used (isActiveServerTurn: TURN_USABLE_MARGIN_MS before their
+            // expiry): at most TURN_RENEW_BEFORE_MS before that, at the latest at half the usable time left (the old 60 s
+            // floor came after it for credentials with less than 2 minutes left). Credentials no longer usable (a short
+            // lifetime, a skewed clock): asked again after TURN_RENEW_RETRY_MS, never in a tight loop.
+            var left = exp - Date.now() - TURN_USABLE_MARGIN_MS;
+            this.schedule(left > 0 ? Math.max(1000, left - Math.min(TURN_RENEW_BEFORE_MS, Math.floor(left / 2))) : TURN_RENEW_RETRY_MS);
         }
         renewNow() {
             if (!this.opts.needed()) {
@@ -457,6 +475,30 @@ var LmVoiceCoreLib = (function () {
             this.tail = this.tail.then(run, run);
             return true;
         }
+    }
+    // V246-R10: whether the answer to this side's offer declined its camera m-line: the transceiver's negotiated
+    // direction where the browser reports it, else the answer's video section (port 0 or a=inactive). Unknown: not
+    // declined (nothing is rebuilt on a guess).
+    function videoDeclined(pc, answer) {
+        var trs = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
+        for (var i = 1; i < trs.length; i++) {
+            var t = trs[i];
+            var kind = t.receiver && t.receiver.track ? t.receiver.track.kind : '';
+            if (kind !== 'video')
+                continue;
+            var dir = t.currentDirection;
+            if (typeof dir === 'string')
+                return dir === 'inactive' || dir === 'stopped';
+        }
+        var sdp = typeof answer.sdp === 'string' ? answer.sdp : '';
+        var at = sdp.search(/(^|\n)m=video /);
+        if (at < 0)
+            return false;
+        var section = sdp.slice(at).replace(/^\n/, '');
+        var next = section.search(/\nm=/);
+        if (next >= 0)
+            section = section.slice(0, next);
+        return /^m=video 0 /.test(section) || /\na=inactive\r?(\n|$)/.test(section);
     }
     // #246: keep a camera m-line small (the relay accepts SDP up to 14 KiB): VP8 only, where the browser lets us choose.
     function preferSmallVideo(transceiver) {
@@ -527,6 +569,10 @@ var LmVoiceCoreLib = (function () {
             // a later roster of the same membership (another member joining, a revision bump); it is
             // when the peer leaves, changes mode, the epoch changes or this client rejoins (closeAll).
             this.peerGaveUp = new Map();
+            // V246-R10: the roster revision (epoch|revision) a peer's connection was last rebuilt in for the camera m-line,
+            // and the pending recheck after an inactive answer (one per peer)
+            this.videoRebuilt = new Map();
+            this.videoRecheckTimers = new Map();
             this.playbackBlocked = false;
             this.confirmTimer = null;
             this.offRetryTimer = null;
@@ -799,6 +845,15 @@ var LmVoiceCoreLib = (function () {
             else
                 this.onErrorFn(failed instanceof Error ? failed.message : tr('signalFailed'));
         }
+        // V246-R07: a microphone permission still being asked is cancelled: the grant that comes later is stopped at
+        // once by the capture (its generation) and changes nothing; the membership (listening, or none) stays as it is.
+        // Nothing to do while the microphone is on (the microphone off is listen()).
+        cancelMicrophone() {
+            if (this.mode === 'speak' && this.capture.track)
+                return;
+            this.capture.close();
+            this.onUpdateFn();
+        }
         // #245 camera skins: a membership for the camera alone, in a mesh of its own (its own relay connection and
         // room scope, never the voice room). It joins as 'speak' (the relay opens a room only for a speaker) but no
         // microphone is ever asked for: the audio m-line carries no track, so nothing is heard or sent on it.
@@ -829,13 +884,15 @@ var LmVoiceCoreLib = (function () {
         // V246-R02: one permission request at a time (a second press while the browser asks joins it); leaving, a
         // reset, disableCamera or a room grown past the camera limit cancel it (cameraOperation), and a capture
         // that arrives when the room is no longer camera-eligible is stopped at once.
-        async enableCamera(facing) {
+        // allowed (#245 CAM-R06): the adapter's own condition (its session still the one the press was for), checked
+        // again when the browser answers, before the track reaches any connection; false: the capture is stopped.
+        async enableCamera(facing, allowed) {
             if (!this.videoCapable)
                 return false;
             if (this.cameraPending && this.cameraPendingOp === this.cameraOperation)
                 return this.cameraPending;
             var op = ++this.cameraOperation;
-            var run = this.openCamera(op, facing);
+            var run = this.openCamera(op, facing, allowed);
             this.cameraPending = run;
             this.cameraPendingOp = op;
             try {
@@ -846,7 +903,7 @@ var LmVoiceCoreLib = (function () {
                     this.cameraPending = null;
             }
         }
-        async openCamera(op, facing) {
+        async openCamera(op, facing, allowed) {
             var track = null;
             try {
                 track = await this.camera.open(function () {
@@ -865,7 +922,16 @@ var LmVoiceCoreLib = (function () {
                 return false;
             // Still allowed now that the browser answered: this side may use the camera, and a joined room is within
             // the limit (a camera before any room, as #245's camera skins open it, is checked by applyRoster later).
-            if (!this.videoCapable || (this.roster !== null && !this.cameraAllowed())) {
+            var stillAllowed = true;
+            if (allowed) {
+                try {
+                    stillAllowed = allowed() === true;
+                }
+                catch (_) {
+                    stillAllowed = false;
+                }
+            }
+            if (!stillAllowed || !this.videoCapable || (this.roster !== null && !this.cameraAllowed())) {
                 ++this.cameraOperation;
                 this.camera.close();
                 this.onUpdateFn();
@@ -1145,6 +1211,10 @@ var LmVoiceCoreLib = (function () {
             if (old && (old.epoch !== next.epoch || old.self !== next.self))
                 this.closeAll();
             this.roster = next;
+            // #246: a room grown past the camera limit stops this side's camera, or the permission request still
+            // waiting for it (the peers keep their audio); V246-R11: a suspended room too.
+            if ((this.camera.track || this.cameraStarting) && !this.cameraAllowed(next))
+                this.disableCamera();
             // Suspended phase (listeners only, zero speakers): tear down active media connections
             // while retaining lightweight listen membership until someone activates Capture again.
             if (!next.active) {
@@ -1171,6 +1241,11 @@ var LmVoiceCoreLib = (function () {
                 if (!gInfo || this.peerGaveUp.get(gid) !== next.epoch + '|' + gInfo.mode)
                     this.peerGaveUp.delete(gid);
             }
+            var rebuiltIds = Array.from(this.videoRebuilt.keys());
+            for (var vIdx = 0; vIdx < rebuiltIds.length; vIdx++) {
+                if (!wanted.has(rebuiltIds[vIdx]))
+                    this.videoRebuilt.delete(rebuiltIds[vIdx]);
+            }
             var retryIds = Array.from(this.peerRetryTimers.keys());
             for (var rIdx = 0; rIdx < retryIds.length; rIdx++) {
                 var rid = retryIds[rIdx];
@@ -1190,19 +1265,16 @@ var LmVoiceCoreLib = (function () {
                     // announced the camera) is rebuilt with the camera m-line once both may use it again. Only the
                     // offerer rebuilds (its new offer rebuilds the answering side through receive's re-offer path),
                     // only the peers concerned, once; a room that grows keeps its m-lines (the camera stops instead).
+                    // V246-R10: videoOk is also false where the other side answered the camera m-line inactive (the
+                    // negotiated result, not only this side's policy); at most one rebuild per peer and roster revision.
                     if (!existing.videoOk && peerInfo.video === true && next.self < id && this.cameraAllowed(next)) {
-                        this.closePeer(id);
-                        this.createPeer(peerInfo, next);
+                        this.rebuildForVideo(id, peerInfo, next);
                     }
                 }
                 else if (!this.peerRetryTimers.has(id) && !this.peerGaveUp.has(id)) {
                     this.createPeer(peerInfo, next);
                 }
             }.bind(this));
-            // #246: a room grown past the camera limit stops this side's camera, or the permission request still
-            // waiting for it (the peers keep their audio).
-            if ((this.camera.track || this.cameraStarting) && !this.cameraAllowed(next))
-                this.disableCamera();
             this.onUpdateFn();
         }
         receive(signal, retriedStale) {
@@ -1262,6 +1334,14 @@ var LmVoiceCoreLib = (function () {
                         await pc.addIceCandidate(buffered[i]);
                         if (!isCurrent() || self.peers.get(signal.peer) !== p)
                             return;
+                    }
+                    // V246-R10: the camera m-line this side offered and the other side answered inactive (it was not
+                    // camera-eligible then, e.g. its roster came later): no camera on this connection, and one bounded
+                    // recheck offers it again once both may use it.
+                    if (expected === 'answer' && p.videoOk && videoDeclined(pc, signal.description)) {
+                        p.videoOk = false;
+                        self.scheduleVideoRecheck(signal.peer, p);
+                        self.onUpdateFn();
                     }
                     if (expected === 'offer') {
                         var transceivers = typeof pc.getTransceivers === 'function' ? pc.getTransceivers() : [];
@@ -1592,6 +1672,43 @@ var LmVoiceCoreLib = (function () {
                 self.recoverPeer(info.id, p);
             });
         }
+        // V246-R10: an audio-only connection this side offers is rebuilt with the camera m-line (the R05 rule of
+        // applyRoster and the recheck after an inactive answer), at most once per peer and roster revision: a side that
+        // still answers inactive in the same revision keeps its audio without another interruption.
+        rebuildForVideo(id, info, roster) {
+            var key = roster.epoch + '|' + roster.revision;
+            if (this.videoRebuilt.get(id) === key)
+                return;
+            this.videoRebuilt.set(id, key);
+            this.closePeer(id);
+            this.createPeer(info, roster);
+        }
+        scheduleVideoRecheck(id, p) {
+            var old = this.videoRecheckTimers.get(id);
+            if (old !== undefined)
+                clearTimeout(old);
+            var self = this;
+            var timer = setTimeout(function () {
+                if (self.videoRecheckTimers.get(id) !== timer)
+                    return;
+                self.videoRecheckTimers.delete(id);
+                var r = self.roster;
+                if (self.peers.get(id) !== p || p.videoOk || self.mode === 'off' || !r || !r.active || !(r.self < id) || !self.cameraAllowed(r))
+                    return;
+                for (var i = 0; i < r.peers.length; i++) {
+                    var info = r.peers[i];
+                    if (info.id === id) {
+                        if (info.video === true)
+                            self.rebuildForVideo(id, info, r);
+                        return;
+                    }
+                }
+            }, VIDEO_RECHECK_MS);
+            if (timer && typeof timer.unref === 'function') {
+                timer.unref();
+            }
+            this.videoRecheckTimers.set(id, timer);
+        }
         // One bounded recovery policy for every recoverable peer failure: ICE/connection failure,
         // failed offer/answer negotiation, failed track replacement and signal queue overflow.
         // Only the failed peer is rebuilt; healthy peers stay untouched.
@@ -1657,6 +1774,11 @@ var LmVoiceCoreLib = (function () {
             }
             if (!keepRetry)
                 this.peerRetries.delete(id);
+            var vTimer = this.videoRecheckTimers.get(id);
+            if (vTimer !== undefined) {
+                clearTimeout(vTimer);
+                this.videoRecheckTimers.delete(id);
+            }
             var p = this.peers.get(id);
             if (!p)
                 return;
@@ -1704,6 +1826,7 @@ var LmVoiceCoreLib = (function () {
             this.peerRetryTimers.clear();
             this.peerRetries.clear();
             this.peerGaveUp.clear();
+            this.videoRebuilt.clear();
             var keys = Array.from(this.peers.keys());
             for (var i = 0; i < keys.length; i++)
                 this.closePeer(keys[i]);
@@ -1738,7 +1861,7 @@ var LmVoiceCoreLib = (function () {
     function isActiveServerTurn(c) {
         if (!c || !hasValidTurnCfg(c))
             return false;
-        if (typeof c.expiresAt === 'number' && Date.now() >= c.expiresAt - 60000)
+        if (typeof c.expiresAt === 'number' && Date.now() >= c.expiresAt - TURN_USABLE_MARGIN_MS)
             return false;
         return true;
     }

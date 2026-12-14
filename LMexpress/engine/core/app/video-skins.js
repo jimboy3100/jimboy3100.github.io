@@ -518,6 +518,11 @@ function lmVideoSkinRegistry(env) {
                 if (!st.quiet.size)
                     st.quiet = null;
             }
+            /* env.retired: a source gone for good goes now (its element, frame clock and, with the last entry, the sweeper) */
+            if (env.retired && env.retired(url)) {
+                free(url, st);
+                return;
+            }
             /* env.keep: the video skin of one of our players stays (only paused while not drawn) */
             if (idle > FREE_IDLE && !(env.keep && env.keep(url))) {
                 free(url, st);
@@ -947,6 +952,11 @@ var _lmVideoSkins = lmVideoSkinRegistry({
             return true;
         var app = window.application;
         return !!(app && app._lmActiveSkinKeys && app._lmActiveSkinKeys().indexOf(url) >= 0);
+    },
+    /* #245 CAM-R09: a camera skin whose stream ended (camera-skins.js dropCam) leaves the registry at the next tick */
+    retired: function (url) {
+        var cam = window.LmCameraSkins;
+        return !!(cam && cam.isKey(url) && !cam.element(url));
     },
     startTimer: function (fn, ms) {
         return (window.videoSkinSweeper = setInterval(fn, ms));

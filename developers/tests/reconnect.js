@@ -9542,7 +9542,7 @@ pending.push((async () => {
         const open = (s) => { s.readyState = 1; s.onopen(); };
         const recv = (s, h) => { if (s.onmessage)
             s.onmessage({ data: bytes(h) }); };
-        return { made, logs, toasts, got, relay, C, win, fire, open, recv };
+        return { made, logs, toasts, got, relay, C, win, fire, open, recv, timers };
     }
     /* Legacy /ws golden trace: identical regardless of obsolete relayDeltaV7 = false/true (#184 SOCK-13) */
     for (const obsoleteSetting of [false, true]) {
@@ -12546,10 +12546,16 @@ pending.push((async () => {
         await tick();
         const restored = gum === 1 && nMesh.mode === 'speak' && nPrefs.voiceMicrophone && turnReqs() === 2;
         check('#192 VR-N04: remembered public-room microphone waits for server TURN, keeps the preference on a TURN timeout, and resumes on the reply', waitingKept && timeoutKept && secondRequest && restored, JSON.stringify({ waitingKept, timeoutKept, secondRequest, restored, reqs: turnReqs(), gum, pref: nPrefs.voiceMicrophone }));
-        /* VR-N09: credentials close to expiry are renewed on one bounded timer while voice is active */
-        pN.recv(nA, turnHex(Date.now() + 100000));
+        /* VR-N09: credentials close to expiry are renewed on one bounded timer while voice is active (V246-R11: half
+         * the usable time left, at most 10 minutes before they stop being used: 49 minutes for one hour) */
+        const fireRenew = () => { for (const t of pN.timers.slice())
+            if (!t.done && t.ms >= 2939000 && t.ms <= 2940000) {
+                t.done = true;
+                t.fn();
+            } };
+        pN.recv(nA, turnHex(Date.now() + 3600000));
         const beforeRenew = turnReqs();
-        pN.fire(60000);
+        fireRenew();
         const renewed = turnReqs() === beforeRenew + 1;
         /* VR-N08: the lease outlives throttled renewals, is rewritten when the tab is hidden or shown,
          * and is released on OFF */
@@ -12583,10 +12589,10 @@ pending.push((async () => {
         pN.fire(320000);
         const gaveUpOnce = turnReqs() === beforeRenew + 4 && signalWarns() === warns0 + 1;
         /* a reply ends the failed cycle and arms the next renewal; an answered renewal is not retried */
-        pN.recv(nA, turnHex(Date.now() + 100000));
-        pN.fire(60000);
+        pN.recv(nA, turnHex(Date.now() + 3600000));
+        fireRenew();
         const nextCycle = turnReqs() === beforeRenew + 5;
-        pN.recv(nA, turnHex(Date.now() + 100000));
+        pN.recv(nA, turnHex(Date.now() + 3600000));
         pN.fire(8000);
         pN.fire(20000);
         const answeredNotRetried = turnReqs() === beforeRenew + 5;
@@ -12594,7 +12600,7 @@ pending.push((async () => {
          * the cached credentials re-arms it */
         nClicks.get(nSpk)();
         const offNow = nMesh.mode === 'off';
-        pN.fire(60000);
+        fireRenew();
         pN.fire(8000);
         const quietWhileOff = turnReqs() === beforeRenew + 5;
         nPrefs.voiceSpeaker = true;
@@ -12602,13 +12608,13 @@ pending.push((async () => {
         await tick();
         const reqsOn = turnReqs();
         const speakingAgain = nMesh.mode === 'speak';
-        pN.fire(60000);
+        fireRenew();
         const rearmed = turnReqs() === reqsOn + 1;
         NV.onTransportReset('room');
         const reqsReset = turnReqs();
         pN.fire(8000);
         pN.fire(20000);
-        pN.fire(60000);
+        fireRenew();
         const resetQuiet = nMesh.mode === 'off' && turnReqs() === reqsReset;
         check('#192 VR-N10/N12 + #194 AGV-R08: TURN renewal retries a missing reply with a bounded backoff then warns once; a reply re-arms it; OFF and resets dispose of it and activation re-arms it', listening && retry1 && fourRequests && gaveUpOnce && nextCycle && answeredNotRetried && offNow && quietWhileOff && speakingAgain && rearmed && resetQuiet, JSON.stringify({ listening, retry1, fourRequests, gaveUpOnce, nextCycle, answeredNotRetried, offNow, quietWhileOff, speakingAgain, rearmed, resetQuiet, reqs: turnReqs() - beforeRenew }));
         /* VR-N11: a play() answer that arrives after its peer left, or after a newer attempt, changes
@@ -13270,6 +13276,8 @@ pending.push((async () => {
          * a lost relay reconnects with bounded backoff; frames of other opcodes are ignored; in-game voice (voice-room.js)
          * stays audio only */
         const rdv = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+        /* V246-R09: every row taken out of the list (a removal or a move), as a browser would blur a control in it */
+        const detached = [];
         const els = new Map();
         const mk = (tag, id = '') => {
             const classes = new Set();
@@ -13285,8 +13293,32 @@ pending.push((async () => {
                 append(...n) { for (const c of n) {
                     c.parentElement = el;
                     el.children.push(c);
-                } }, replaceChildren(...n) { el.children = []; el.append(...n); },
-                remove() { el.parentElement = null; }, select() { }, querySelector() { return null; }, play: async () => { }, pause() { }
+                } },
+                replaceChildren(...n) { for (const c of el.children)
+                    detached.push(c); el.children = []; el.append(...n); },
+                remove() { if (el.parentElement)
+                    el.parentElement.removeChild(el); el.parentElement = null; }, select() { }, querySelector() { return null; }, play: async () => { }, pause() { },
+                insertBefore(c, ref) {
+                    if (c.parentElement === el) {
+                        detached.push(c);
+                        el.children.splice(el.children.indexOf(c), 1);
+                    }
+                    c.parentElement = el;
+                    const i = ref ? el.children.indexOf(ref) : -1;
+                    if (i >= 0)
+                        el.children.splice(i, 0, c);
+                    else
+                        el.children.push(c);
+                    return c;
+                },
+                removeChild(c) { const i = el.children.indexOf(c); if (i >= 0) {
+                    el.children.splice(i, 1);
+                    detached.push(c);
+                } c.parentElement = null; return c; },
+                contains(c) { for (let x = c; x; x = x.parentElement)
+                    if (x === el)
+                        return true; return false; },
+                focus() { win['document']['activeElement'] = el; }
             };
             if (id)
                 els.set(id, el);
@@ -13580,6 +13612,8 @@ pending.push((async () => {
             nextOneShot();
             lastWs().open();
         }
+        /* V246-R08: the relay answered on it (the keepalive's pong): a healthy idle connection */
+        lastWs().recv(new Uint8Array([247, 1, 0, 0, 0]));
         const stableFired = fire(30000) >= 1;
         lastWs().drop();
         const restart = timers.filter((x) => !x.done && !x.every).pop();
@@ -13602,7 +13636,15 @@ pending.push((async () => {
         wP.recv(frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '1:lm', credential: 'first', expiresAt: Date.now() + 120000 }));
         wP.recv(rosterOf('p1', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b9', mode: 'speak', nick: 'Bob' }], false));
         await tick3();
-        const renewAt = fire(60000) >= 1 && turnAsks() === ask0 + 1;
+        /* the renewal at half the usable 60 s of 120 s (V246-R11: before the credentials stop being used) */
+        /* the newest one in that range (the connection's 30 s stability timer is older) */
+        const pendingMs = timers.filter((x) => !x.done && !x.every).map((x) => x.ms);
+        const renewTimer = timers.filter((x) => !x.done && !x.every && x.ms >= 29000 && x.ms <= 30000).pop();
+        if (renewTimer) {
+            renewTimer.done = true;
+            renewTimer.fn();
+        }
+        const renewAt = !!renewTimer && turnAsks() === ask0 + 1;
         fire(8000);
         fire(20000);
         const retried = turnAsks() === ask0 + 2;
@@ -13614,7 +13656,7 @@ pending.push((async () => {
         const renewedUsed = !!catPc && JSON.stringify(catPc.config['iceServers']).indexOf('renewed') >= 0 && catPc.config['iceTransportPolicy'] === 'relay';
         click('vp-leave-room');
         const renewLeft = timers.filter((x) => !x.done && x.ms > 60000).length === 0;
-        check('#246 V246-R03: the page renews its TURN credentials before they expire (bounded retry), a later peer uses the renewed ones, leaving ends the renewal', ask0 === 1 && renewAt && retried && renewedUsed && renewLeft, JSON.stringify({ ask0, renewAt, retried, renewedUsed, renewLeft, asks: turnAsks() }));
+        check('#246 V246-R03: the page renews its TURN credentials before they expire (bounded retry), a later peer uses the renewed ones, leaving ends the renewal', ask0 === 1 && renewAt && retried && renewedUsed && renewLeft, JSON.stringify({ ask0, renewAt, retried, renewedUsed, renewLeft, asks: turnAsks(), pendingMs }));
         /* V246-R02: a camera permission still asked is cancelled by a second press, by a room grown past 6 and by leaving
          * voice; its late capture is stopped at once (no second permission request) */
         const wC = joinAs('TAG', true);
@@ -13693,6 +13735,168 @@ pending.push((async () => {
         const dragKept = v1.value === '55' && v2.value === '40' && volOf(people.children[1]) === v1;
         click('vp-leave-room');
         check('#246 V246-R06: participant rows are kept across updates; speaking shows per person (one nick twice); a slider being dragged keeps its value', keptRows && perPerson && dragKept, JSON.stringify({ keptRows, perPerson, dragKept, v1: v1.value, v2: v2.value }));
+        const pmx = pageApi.mesh;
+        const pageDoc = win['document'];
+        /* V246-R07: one microphone action at a time: a second press cancels the pending permission (no second request,
+         * nothing sent, listening stays); a cancelled or superseded request's late answer is stopped and changes no
+         * intent (a reconnect still resumes the microphone); leaving voice cancels it too */
+        const wM = joinAs('TAG', true);
+        click('vp-listen');
+        wM.recv(rosterOf('m1', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        gumMode = 'defer';
+        const gM = gum;
+        click('vp-mic');
+        await tick3();
+        const micAsking = gum === gM + 1 && els.get('vp-mic').getAttribute('aria-pressed') === 'true' && pm.mode === 'listen';
+        click('vp-mic');
+        await tick3();
+        const micCancelled = gum === gM + 1 && pm.mode === 'listen' && els.get('vp-mic').getAttribute('aria-pressed') === 'false';
+        const cancelledTrack = lastAudio();
+        gumHeld.shift()();
+        await tick3();
+        const neverSent = cancelledTrack.readyState === 'ended' && pm.mode === 'listen' && pmx.capture.track === null &&
+            !FakePc.all.some((pc) => pc.tr.some((x) => x.sender.track === cancelledTrack));
+        click('vp-mic');
+        await tick3();
+        lastWs().drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        const askedTwice = gum === gM + 3 && gumHeld.length === 2;
+        const oldTrack = madeTracks.filter((x) => x.kind === 'audio').slice(-2)[0];
+        gumHeld.shift()();
+        await tick3();
+        const staleIgnored = oldTrack.readyState === 'ended' && pm.mode !== 'speak';
+        gumHeld.shift()();
+        await tick3();
+        const newOn = pm.mode === 'speak' && lastAudio().readyState === 'live';
+        lastWs().drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        const intentKept = gum === gM + 4;
+        click('vp-leave-voice');
+        gumHeld.shift()();
+        await tick3();
+        const leftStops = lastAudio().readyState === 'ended' && pm.mode === 'off';
+        gumMode = 'ok';
+        click('vp-leave-room');
+        check('#246 V246-R07: a second microphone press cancels the pending permission (no second request, nothing sent, listening stays); a superseded request\'s late answer changes no intent (a reconnect still resumes the microphone); leaving voice cancels it', micAsking && micCancelled && neverSent && askedTwice && staleIgnored && newOn && intentKept && leftStops, JSON.stringify({ micAsking, micCancelled, neverSent, askedTwice, staleIgnored, newOn, intentKept, leftStops, gums: gum - gM }));
+        /* V246-R08: the budget starts over only for a usable connection: up 30 s, the relay answered on it, and voice
+         * (when on) confirmed by its roster; an open socket alone or an unconfirmed membership does not */
+        joinAs('TAG', true);
+        for (let i = 0; i < 3; i++) {
+            lastWs().drop();
+            nextOneShot();
+            lastWs().open();
+        }
+        fire(30000);
+        lastWs().drop();
+        const silentMs = timers.filter((x) => !x.done && !x.every).pop().ms;
+        nextOneShot();
+        lastWs().open();
+        click('vp-listen');
+        lastWs().recv(new Uint8Array([247, 2, 0, 0, 0]));
+        fire(30000);
+        lastWs().drop();
+        const unconfirmedMs = timers.filter((x) => !x.done && !x.every).pop().ms;
+        nextOneShot();
+        lastWs().open();
+        lastWs().recv(new Uint8Array([247, 3, 0, 0, 0]));
+        fire(30000);
+        lastWs().recv(rosterOf('r8', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const confirmedNow = pm.mode === 'listen';
+        lastWs().drop();
+        const confirmedMs = timers.filter((x) => !x.done && !x.every).pop().ms;
+        click('vp-leave-room');
+        check('#246 V246-R08: 30 s with no answer from the relay, or with voice not confirmed, keeps the reconnect budget; a confirmed membership starts it over', silentMs === 8000 && unconfirmedMs === 16000 && confirmedNow && confirmedMs === 1000, JSON.stringify({ silentMs, unconfirmedMs, confirmedNow, confirmedMs }));
+        /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
+         * moves only the row out of place; a focused slider's row is never taken out */
+        const wJ = joinAs('TAG', true);
+        click('vp-listen');
+        const pA = { id: 'a0', mode: 'listen', nick: 'Alice' }, pB = { id: 'b1', mode: 'speak', nick: 'Bob' }, pC = { id: 'c2', mode: 'speak', nick: 'Cat' }, pD = { id: 'd3', mode: 'speak', nick: 'Dan' };
+        wJ.recv(rosterOf('j1', 1, [pA, pB, pC]));
+        await tick3();
+        const plist = els.get('vp-people');
+        const [rowA, rowB, rowC] = plist.children.slice();
+        const volB = volOf(rowB);
+        volB.focus();
+        detached.length = 0;
+        wJ.recv(rosterOf('j1', 2, [pA, pB, pC, pD]));
+        await tick3();
+        const rowD = plist.children[3];
+        /* rows only (a closed peer's audio element leaves the body too) */
+        const rowsOut = () => detached.filter((x) => x.tagName === 'LI');
+        const joinIn = rowsOut().length === 0 && plist.children.length === 4 && plist.children[1] === rowB && !!rowD;
+        wJ.recv(rosterOf('j1', 3, [pA, pB, pD]));
+        await tick3();
+        const leaveOnly = rowsOut().length === 1 && rowsOut()[0] === rowC && plist.children.length === 3 && plist.children[1] === rowB;
+        wJ.recv(rosterOf('j1', 4, [pA, pD, pB]));
+        await tick3();
+        const reorder = rowsOut().length === 2 && rowsOut()[1] === rowD && plist.children[0] === rowA && plist.children[1] === rowD && plist.children[2] === rowB &&
+            pageDoc['activeElement'] === volB;
+        pageDoc['activeElement'] = null;
+        click('vp-leave-room');
+        check('#246 V246-R09: participant rows are reconciled in place (a join inserts, a leave removes only its row, a reorder moves only the row out of place); the focused slider\'s row is never taken out', joinIn && leaveOnly && reorder, JSON.stringify({ joinIn, leaveOnly, reorder, rowsOut: rowsOut().length }));
+        /* V246-R10: an offered camera m-line answered inactive is no camera (the negotiated result); the offerer looks
+         * again and rebuilds once for that roster revision; an accepted one is kept */
+        const wN = joinAs('TAG', true);
+        click('vp-listen');
+        const vB = { id: 'b1', mode: 'speak', nick: 'Bob', video: true };
+        wN.recv(rosterOf('n1', 1, [pA, vB]));
+        await tick3();
+        const pcN = FakePc.all[FakePc.all.length - 1];
+        const declined = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=inactive\r\n';
+        const accepted = 'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\nm=video 9 UDP/TLS/RTP/SAVPF 96\r\na=sendrecv\r\n';
+        pmx.receive({ epoch: 'n1', peer: 'b1', description: { type: 'answer', sdp: declined } });
+        await tick3();
+        const nBefore = FakePc.all.length;
+        fire(3000);
+        await tick3();
+        const pcN2 = FakePc.all[FakePc.all.length - 1];
+        const rebuiltOnce = kinds(pcN) === 'audio,video' && pcN.closed && FakePc.all.length === nBefore + 1 && kinds(pcN2) === 'audio,video';
+        pmx.receive({ epoch: 'n1', peer: 'b1', description: { type: 'answer', sdp: declined } });
+        await tick3();
+        fire(3000);
+        await tick3();
+        const notAgain = FakePc.all.length === nBefore + 1 && !pcN2.closed;
+        const vC = { id: 'c2', mode: 'speak', nick: 'Cat', video: true };
+        wN.recv(rosterOf('n1', 2, [pA, vB, vC]));
+        await tick3();
+        /* the new revision: Bob's audio-only connection is rebuilt once more (R05), Cat's is made (the last one) */
+        const pcC2 = FakePc.all[FakePc.all.length - 1];
+        const nNow = FakePc.all.length;
+        pmx.receive({ epoch: 'n1', peer: 'c2', description: { type: 'answer', sdp: accepted } });
+        await tick3();
+        fire(3000);
+        await tick3();
+        const acceptedKept = !!pcC2 && !pcC2.closed && FakePc.all.length === nNow;
+        click('vp-leave-room');
+        check('#246 V246-R10: a camera m-line answered inactive is no camera; the offerer rebuilds once per roster revision (not again in the same one); an accepted answer is kept', rebuiltOnce && notAgain && acceptedKept, JSON.stringify({ rebuiltOnce, notAgain, acceptedKept, pcs: FakePc.all.length - nBefore }));
+        /* V246-R11: a suspended roster past the camera limit stops the camera too; TURN credentials with less than 2 minutes
+         * left are renewed before they stop being used */
+        const wS = joinAs('TAG', true);
+        click('vp-listen');
+        wS.recv(rosterOf('s1', 1, [pA, vB]));
+        await tick3();
+        click('vp-cam');
+        await tick3();
+        const camOnS = pm.cameraOn;
+        wS.recv(frame48(2, { epoch: 's1', revision: 2, self: 'a0', active: false, phase: 'suspended', trusted: true,
+            peers: [pA].concat(['l1', 'l2', 'l3', 'l4', 'l5', 'l6'].map((id) => ({ id, mode: 'listen', nick: id }))) }));
+        await tick3();
+        const suspendedStops = camOnS && !pm.cameraOn;
+        click('vp-leave-room');
+        const wT = joinAs('', false);
+        click('vp-listen');
+        wT.recv(frame48(6, { urls: ['turns:api.legendmod.ml:5349?transport=tcp'], username: '1:lm', credential: 'short', expiresAt: Date.now() + 110000 }));
+        wT.recv(rosterOf('t1', 1, [pA, pB], false));
+        await tick3();
+        const shortRenew = timers.some((x) => !x.done && !x.every && x.ms >= 24000 && x.ms <= 25000) && !timers.some((x) => !x.done && !x.every && x.ms === 60000);
+        click('vp-leave-room');
+        check('#246 V246-R11: a suspended roster past the camera limit stops the camera; credentials with 110 s left are renewed at 25 s (half the 50 s before they stop being used; the old 60 s floor came after that)', suspendedStops && shortRenew, JSON.stringify({ camOnS, suspendedStops, shortRenew }));
         /* in game: voice-room.js gives no video option, so its mesh never negotiates or answers a camera */
         const C = win['LmVoiceCore'];
         const gm = new C.LegendVoiceMesh({ getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true, isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() { }, onError() { } });
@@ -13729,6 +13933,7 @@ pending.push((async () => {
                 playsInline: false, hidden: false, volume: 1, srcObject: null, readyState: 0, videoWidth: 0, videoHeight: 0, paused: true, currentTime: 0, src: '', error: null, seeking: false,
                 attrs: new Map(), listeners: new Map(), rvfc: [],
                 get firstChild() { return el.children[0] || null; },
+                get nextElementSibling() { const p = el.parentElement; return p ? p.children[p.children.indexOf(el) + 1] || null : null; },
                 setAttribute(k, v) { el.attrs.set(k, v); }, getAttribute(k) { return el.attrs.has(k) ? el.attrs.get(k) : null; }, removeAttribute(k) { el.attrs.delete(k); if (k === 'src')
                     el.src = ''; },
                 addEventListener(k, fn) { const l = el.listeners.get(k) || []; l.push(fn); el.listeners.set(k, l); }, removeEventListener() { },
@@ -13752,7 +13957,10 @@ pending.push((async () => {
             made.push(el);
             return el;
         };
-        const bar = mkE('div', 'target-panel-hud');
+        /* the minimap toolbar (dom-setup.js): speaker, microphone, then the row toggles */
+        const bar = mkE('div', 'shortcuts-hud');
+        bar.append(mkE('button', 'VoiceSpeakerBtn'), mkE('button', 'VoiceBtn'), mkE('button', 'MiniScripts'));
+        const topRow = mkE('div', 'target-panel-hud');
         mkE('div', 'minimap-hud');
         /* the module's clock (Date.now): moved on by skew to age a picture */
         let skew = 0;
@@ -13799,10 +14007,14 @@ pending.push((async () => {
         FakeWs.all = [];
         const stopped = [];
         const gumCalls = [];
+        const gumTracks = [];
         const mkTr = (kind) => {
             const t = {
                 kind, readyState: 'live', enabled: true, muted: false, onended: null, ls: new Map(),
                 addEventListener(k, fn) { const l = t.ls.get(k) || []; l.push(fn); t.ls.set(k, l); },
+                removeEventListener(k, fn) { t.ls.set(k, (t.ls.get(k) || []).filter((x) => x !== fn)); },
+                listenerCount() { let n = 0; for (const l of t.ls.values())
+                    n += l.length; return n; },
                 emit(k) { for (const fn of t.ls.get(k) || [])
                     fn(); },
                 stop() { stopped.push(kind); t.readyState = 'ended'; }
@@ -13843,6 +14055,7 @@ pending.push((async () => {
         let confirmAnswer = false, confirms = 0;
         const settingsLs = [];
         const winLs = new Map();
+        const hookLs = new Map();
         let relayVoice = 0;
         const settings = { cameraSkinsReceive: false, videoSkins: true };
         const muted = new Set();
@@ -13866,6 +14079,7 @@ pending.push((async () => {
                         if (holdGum)
                             await new Promise((res) => { held.push(res); });
                         const t = mkTr(c.video ? 'video' : 'audio');
+                        gumTracks.push(t);
                         return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] };
                     },
                     async enumerateDevices() { return [{ kind: 'videoinput' }, { kind: 'videoinput' }]; }
@@ -13890,6 +14104,9 @@ pending.push((async () => {
             /* the player allowed direct voice connections: a clan tag room may go direct, the untagged room never */
             LM: { voice: { directAllowed: () => direct } },
             legendmod: { _connectSeq: 1 },
+            /* the engine's hooks (world/ws-client.js connectStarted, ws-lifecycle.js connectionClosed) */
+            _lmHooks: { on: (k, fn) => { const l = hookLs.get(k) || []; l.push(fn); hookLs.set(k, l); }, emit: (k, d) => { for (const fn of hookLs.get(k) || [])
+                    fn(d); } },
             TextEncoder, TextDecoder, Promise, Math, JSON, Date: FDate, Set, Map, WeakSet, WeakMap, Uint8Array, Uint16Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
             encodeURIComponent, decodeURIComponent, isFinite, console: { log() { }, warn() { }, error() { } }
         };
@@ -13910,8 +14127,13 @@ pending.push((async () => {
         const roster = (rev, self, peers) => frame48(2, { epoch: 'c1', revision: rev, self, active: true, phase: 'active', trusted: true, peers: peers.map(([id, nick]) => ({ id, mode: 'speak', nick, video: true })) });
         const scopePass = Array.from(new TextEncoder().encode('lm-camera-skins/1'));
         const btn = byId.get('lm-cam-skin-btn');
-        check('#245 camera skins: loading opens no socket and no camera; the top HUD row (#target-panel-hud) gets the camera icon (an <a> like its other icons, tooltip and label) and the minimap the (hidden) camera row; the skin field gets none', !!cam && !!vsk && FakeWs.all.length === 0 && gumCalls.length === 0 && !!btn && bar.children[bar.children.length - 1] === btn && btn.tagName === 'A' &&
-            btn.className === 'fa fa-video-camera' && btn.getAttribute('href') === '#' && btn.getAttribute('role') === 'button' && btn.title === 'lmx.cam.start' &&
+        const camIcon = btn ? btn.children.find((c) => c.tagName === 'I') : undefined;
+        const camSlash = btn ? btn.children.find((c) => c.className === 'lm-cam-slash') : undefined;
+        /* owner 2026-12-14: the camera button in the minimap toolbar right after the microphone, a btn-link with an <i>
+         * like the speaker and microphone; off: crossed out at .45 like the microphone off */
+        check('#245 camera skins: loading opens no socket and no camera; the minimap toolbar (#shortcuts-hud) gets the camera button right after the microphone (a btn-link with an <i>, crossed out at .45 while off, tooltip and label), the top HUD row none, and the minimap the (hidden) camera row; the skin field gets none', !!cam && !!vsk && FakeWs.all.length === 0 && gumCalls.length === 0 && !!btn && bar.children.indexOf(btn) === 2 && bar.children[1].id === 'VoiceBtn' &&
+            bar.children[3].id === 'MiniScripts' && topRow.children.length === 0 && btn.tagName === 'BUTTON' && btn.className === 'btn-link' &&
+            !!camIcon && camIcon.className === 'fa fa-video-camera' && !!camSlash && camSlash.style['display'] !== 'none' && btn.style['opacity'] === '.45' && btn.title === 'lmx.cam.start' &&
             btn.getAttribute('aria-label') === 'lmx.cam.start' && btn.getAttribute('aria-pressed') === 'false' && !/input-group\.skin/.test(rdc('LMexpress/modules/voice/camera-skins.js')) &&
             !!byId.get('lm-cam-row') && byId.get('lm-cam-row').style['display'] === 'none' && cam.keyFor(bob) === null &&
             /\bcameraSkinsReceive: false,/.test(rdc('LMexpress/engine/core/settings/map-settings.js')), JSON.stringify({ api: !!cam, ws: FakeWs.all.length, gum: gumCalls.length, cls: btn && btn.className }));
@@ -14029,7 +14251,9 @@ pending.push((async () => {
         pc1.onconnectionstatechange();
         await flush();
         const enc = pc1.tr[1].sender.params.encodings[0];
-        check('#245 camera skins: the own camera starts only after the explanation is confirmed, asks for video only, goes out on the camera m-line capped at 250 kbit/s and 15 fps, and shows on P1\'s cells', refused && gumCalls.length === 1 && gumCalls[0].audio === false && !!gumCalls[0].video && cam.state().sending && !!camTrack && camTrack.kind === 'video' &&
+        const btnLive = btn.style['opacity'] === '1' && btn.style['color'] === '#e53935' && camSlash.style['display'] === 'none' &&
+            btn.getAttribute('aria-pressed') === 'true' && btn.title === 'lmx.cam.stop';
+        check('#245 camera skins: the own camera starts only after the explanation is confirmed, asks for video only, goes out on the camera m-line capped at 250 kbit/s and 15 fps, and shows on P1\'s cells; the toolbar button shows it live (full opacity, live colour, no slash, Stop)', btnLive && refused && gumCalls.length === 1 && gumCalls[0].audio === false && !!gumCalls[0].video && cam.state().sending && !!camTrack && camTrack.kind === 'video' &&
             pc1.tr[0].sender.track === null && ownBefore === null && cam.keyFor(mine) === ownKey && ownEl !== el1 && cam.keyFor(unit) === null &&
             enc['maxBitrate'] === 250000 && enc['maxFramerate'] === 15 && relayVoice === 0, JSON.stringify({ refused, gum: gumCalls, sending: cam.state().sending, enc, own: cam.keyFor(mine), ownKey }));
         const eight = [['p1_1', 'Me'], ['p2_2', 'Bob'], ['p3_3', 'C3'], ['p4_4', 'C4'], ['p5_5', 'C5'], ['p6_6', 'C6'], ['p7_7', 'C7'], ['p8_8', 'C8']];
@@ -14135,6 +14359,161 @@ pending.push((async () => {
         win['LMPractice'] = undefined;
         cam.stop();
         check('#245 camera skins (CAM-A04): Practice shows the ordinary skin on the own cells while the camera is live', !!liveKey && practiceKey === null, JSON.stringify({ liveKey, practiceKey }));
+        /* review 7701375079 (CAM-R05..R09) */
+        const turnFrame = (ttl) => frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + skew + ttl });
+        const lastCamWs = () => FakeWs.all[FakeWs.all.length - 1];
+        /* one roster revision after another (a socket kept open keeps its room epoch) */
+        let camRev = 10;
+        const openJoin = async (peers, ttl = 3600000) => {
+            const w = lastCamWs();
+            if (w.readyState === 0)
+                w.open();
+            w.recv(turnFrame(ttl));
+            w.recv(roster(++camRev, peers[0][0], peers));
+            await flush();
+            return w;
+        };
+        const dropWs = (w) => { w.readyState = 3; if (w.onclose)
+            w.onclose(); };
+        const newestOneShot = () => { const nx = timers.filter((x) => !x.done && !x.every).pop(); if (!nx)
+            return null; nx.done = true; nx.fn(); return nx; };
+        const ownKeys = () => Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0 && !!players[k]);
+        const camBtnOff = () => btn.getAttribute('aria-pressed') === 'false' && btn.style['opacity'] === '.45' && camSlash.style['display'] !== 'none';
+        /* CAM-R05: a lost relay connection ends the publication explicitly (no stale LIVE, no own key, no restart);
+         * only receiving reconnects, and a pending start is retired */
+        setting('cameraSkinsReceive', false);
+        cam.toggle();
+        await flush();
+        const wS = await openJoin([['p1_20', 'Me2']]);
+        const sendingBefore = cam.state().sending && cam.mesh.cameraOn && ownKeys().length === 1;
+        let vs0 = vStops();
+        const gum5 = gumCalls.length, socks5 = FakeWs.all.length;
+        dropWs(wS);
+        const lossOff = !cam.state().sending && !cam.state().starting && !cam.mesh.cameraOn && vStops() === vs0 + 1 && cam.keyFor(mine) === null &&
+            ownKeys().length === 0 && toasts[toasts.length - 1] === 'lmx.cam.stopped' && camBtnOff();
+        fire(1000);
+        const noRestart = FakeWs.all.length === socks5 && gumCalls.length === gum5 && !cam.state().sending;
+        setting('cameraSkinsReceive', true);
+        await openJoin([['p1_21', 'Me2']]);
+        cam.toggle();
+        await flush();
+        const gum6 = gumCalls.length;
+        dropWs(lastCamWs());
+        const recvBack = !cam.state().sending && !cam.mesh.cameraOn && (newestOneShot(), FakeWs.all.length === socks5 + 2) && gumCalls.length === gum6;
+        holdGum = true;
+        await openJoin([['p1_22', 'Me2']]);
+        cam.toggle();
+        await flush();
+        const pendingDrop = cam.state().starting;
+        vs0 = vStops();
+        dropWs(lastCamWs());
+        held.shift()();
+        await flush();
+        holdGum = false;
+        const pendingRetired = pendingDrop && !cam.state().starting && !cam.state().sending && !cam.mesh.cameraOn && vStops() === vs0 + 1;
+        /* the receiver's reconnects run out (no camera is asked for on the way) */
+        const gum7 = gumCalls.length;
+        for (let i = 0; i < 8 && !cam.state().gaveUp; i++) {
+            newestOneShot();
+            dropWs(lastCamWs());
+        }
+        const exhausted = !!cam.state().gaveUp && gumCalls.length === gum7 && !cam.state().sending;
+        check('#245 camera skins (CAM-R05): a lost relay connection ends the publication at once (capture stopped, state OFF, ordinary skin, toolbar off) and nothing restarts it; only receiving reconnects; a pending start is retired; running out of reconnects asks for no camera', sendingBefore && lossOff && noRestart && recvBack && pendingRetired && exhausted, JSON.stringify({ sendingBefore, lossOff, noRestart, recvBack, pendingRetired, exhausted, st: cam.state() }));
+        /* CAM-R06: the main game connection's lifecycle: its close or a new connection ends a live or pending camera at
+         * once (hooks, not the tick); another connection (a Multibox unit) changes nothing; no start while it is not
+         * live; a grant that arrives when the game connection is no longer live never reaches a connection */
+        setting('cameraSkinsReceive', true);
+        await openJoin([['p1_30', 'Me2'], ['p2_31', 'Bob']]);
+        const conn = win['legendmod'];
+        const emitHook = (k, d) => { for (const fn of hookLs.get(k) || [])
+            fn(d); };
+        cam.toggle();
+        await flush();
+        emitHook('connectionClosed', { conn: {} });
+        const unitKeeps = cam.state().sending;
+        let rt6 = roomToasts();
+        emitHook('connectionClosed', { conn });
+        const closedEnds = unitKeeps && !cam.state().sending && !cam.mesh.cameraOn && roomToasts() === rt6 + 1;
+        cam.toggle();
+        await flush();
+        conn._connectSeq = 3;
+        emitHook('connectStarted', { conn, seq: 3, url: 'wss://x' });
+        const newConnEnds = !cam.state().sending && !cam.mesh.cameraOn;
+        conn._lmConnState = 'reconnect-wait';
+        const gum8 = gumCalls.length;
+        cam.toggle();
+        await flush();
+        const noStartDown = gumCalls.length === gum8 && !cam.state().sending && toasts[toasts.length - 1] === 'lmx.cam.needServer';
+        conn._lmConnState = 'open';
+        fire(1000);
+        await openJoin([['p1_32', 'Me2'], ['p2_33', 'Bob']]);
+        holdGum = true;
+        cam.toggle();
+        await flush();
+        conn._lmConnState = 'closing';
+        held.shift()();
+        await flush();
+        holdGum = false;
+        const lateTrack = gumTracks[gumTracks.length - 1];
+        const neverAttached = !FakePc.all.some((pc) => pc.tr.some((x) => x.sender.track === lateTrack)) && !cam.state().sending && !cam.mesh.cameraOn &&
+            lateTrack.readyState === 'ended';
+        conn._lmConnState = 'open';
+        check('#245 camera skins (CAM-R06): the main connection\'s close or a new connection (hooks) ends the camera at once, a unit\'s does not; no start while the game connection is not live; a late grant then never reaches a connection', closedEnds && newConnEnds && noStartDown && neverAttached, JSON.stringify({ unitKeeps, closedEnds, newConnEnds, noStartDown, neverAttached }));
+        /* CAM-R07: a picture that went stale gives the ordinary skin at the next key lookup (no refresh in between) */
+        fire(1000);
+        const wF = await openJoin([['p1_40', 'Me2'], ['p2_41', 'Bob']]);
+        const pcF = FakePc.all[FakePc.all.length - 1];
+        const rB = mkTr('video');
+        pcF.ontrack({ track: rB });
+        const keyB = Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '';
+        const elB = players[keyB];
+        elB.readyState = 4;
+        elB.videoWidth = 320;
+        for (const cb of elB.rvfc.splice(0))
+            cb();
+        const freshB = cam.keyFor(bob) === keyB;
+        skew += 3000;
+        const staleAtUse = cam.keyFor(bob) === null;
+        for (const cb of elB.rvfc.splice(0))
+            cb();
+        const backB = cam.keyFor(bob) === keyB;
+        check('#245 camera skins (CAM-R07): freshness is checked where the key is used: a stale picture gives the ordinary skin at once, a new frame brings it back', freshB && staleAtUse && backB, JSON.stringify({ freshB, staleAtUse, backB }));
+        /* CAM-R09: a dropped camera key leaves the video registry at its next tick (not after 60 s), track listeners go
+         * with their connection, and the hidden senders are bounded and kept per room */
+        vsk.draw(keyB, 'Bob', 0);
+        const inReg = !!vsk.state(keyB);
+        const listening = rB.listenerCount() === 3;
+        cam.setHidden('Bob', true);
+        fire(500);
+        const regGone = !vsk.state(keyB);
+        cam.setHidden('Bob', false);
+        for (let i = 0; i < 70; i++)
+            cam.setHidden('N' + i, true);
+        const hid = cam.state().hidden;
+        const bounded = hid.length === 64 && hid.indexOf('N0') < 0 && hid.indexOf('N69') >= 0;
+        /* CAM-R08: Video skins off ends receiving like the opt-in off (no membership, decoding or timers); on again
+         * reconnects */
+        setting('videoSkins', false);
+        const vsOff = wF.readyState === 3 && cam.keyFor(bob) === null && !cam.live && rB.listenerCount() === 0 && live(1000) === 0;
+        const socks8 = FakeWs.all.length;
+        setting('videoSkins', true);
+        const vsOn = FakeWs.all.length === socks8 + 1;
+        check('#245 camera skins (CAM-R08): turning Video skins off closes the receiving connection and its timers (the ordinary skin), on again reconnects', vsOff && vsOn, JSON.stringify({ vsOff, vsOn, ws: wF.readyState }));
+        app.partyToken = 'P4';
+        fire(1000);
+        const hidCleared = cam.state().hidden.length === 0;
+        check('#245 camera skins (CAM-R09): a dropped camera key leaves the video registry at its next tick; track listeners are removed with the connection; hidden senders are at most 64 and cleared by a room change', inReg && listening && regGone && bounded && hidCleared, JSON.stringify({ inReg, listening, regGone, bounded, hid: hid.length, hidCleared }));
+        /* the core's TURN renewal in the camera scope: renewed before the credentials expire, never a camera restart */
+        const wT = await openJoin([['p1_50', 'Me2']], 120000);
+        const asks = () => wT.sent.filter((b) => is48(b, 6)).length;
+        const ask0 = asks();
+        const renewT = timers.find((x) => !x.done && !x.every && x.ms >= 29000 && x.ms <= 30000);
+        if (renewT) {
+            renewT.done = true;
+            renewT.fn();
+        }
+        const gum9 = gumCalls.length;
+        check('#245 camera skins: the relay\'s TURN credentials are renewed before they expire in the camera scope (the core\'s bounded renewal), with no camera started', !!renewT && asks() === ask0 + 1 && gumCalls.length === gum9 && !cam.state().sending, JSON.stringify({ renew: renewT && renewT.ms, asks: asks() - ask0 }));
         setting('cameraSkinsReceive', false);
     })());
     {

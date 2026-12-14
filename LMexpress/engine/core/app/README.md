@@ -108,7 +108,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    video skin (`createVideo` takes the element, it never loads the key as an address). Media and
    signalling are the Legend Voice core (`voice-core.js`) on a connection and room scope of their own:
    the clan tag room, or without a tag the server's untagged room (always relay-only through TURN);
-   started only by the camera icon of the top HUD row (`#target-panel-hud`) after a confirmation, video
+   started only by the camera button of the minimap toolbar (`#shortcuts-hud`, after the microphone) after a confirmation, video
    only, at most 6 cameras, 250 kbit/s and 15 fps; P1's cells show the own camera, Multibox units,
    Practice and Replay keep the ordinary skin (`reconnect.js` checks it).
 

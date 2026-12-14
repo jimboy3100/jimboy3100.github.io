@@ -15,15 +15,17 @@
  *    element stays muted (every nick counts as blocked), the camera m-line is VP8 at most MAX_KBPS / MAX_FPS;
  *  - at most MAX_PEERS (the core's MAX_CAMERA_PARTICIPANTS) connections in the oldest-joined order of the roster: a
  *    later member of a full room leaves at once (fail closed) until the room changes.
- * Consent: the camera starts only by a press of its button (the video camera icon of the top HUD row #target-panel-hud,
- * or the camera row's stop) after the explanation is confirmed (no confirmation dialog: no camera); nothing starts it
- * again by itself (no restore on load, reconnect, profile or refresh). The press is bound to its room and game
- * connection (_connectSeq): a change of either while the browser asks for the camera or while it is live ends it
- * (a camera granted late is stopped, never published). Stop also cancels a pending camera request.
- * Receiving needs no camera or microphone permission; it needs the setting (off by default). Stop, a lost relay
- * connection, a server, tag, party, nick or game connection change, the page going away (pagehide suspends the
- * reconciler until pageshow; only receiving comes back) and a revoked or ended camera end the capture and the
- * publication at once. A hidden tab keeps them (the game connection stays too).
+ * Consent: the camera starts only by a press of its button (the camera button of the minimap toolbar #shortcuts-hud,
+ * right after the microphone; crossed out while off) after the explanation is confirmed (no confirmation dialog: no
+ * camera), and only while the main game connection is live; nothing starts it again by itself (no restore on load,
+ * reconnect, profile or refresh). The press is bound to its room and game connection (_connectSeq, the engine's
+ * connectStarted / connectionClosed hooks): a change of either while the browser asks for the camera or while it is
+ * live ends it (a camera granted late is stopped by the core before any connection gets it). Stop also cancels a
+ * pending camera request.
+ * Receiving needs no camera or microphone permission; it needs the setting (off by default) and Video skins on. Stop,
+ * a lost relay connection, a server, tag, party, nick or game connection change, the page going away (pagehide
+ * suspends the reconciler until pageshow; only receiving comes back) and a revoked or ended camera end the capture and
+ * the publication at once. A hidden tab keeps them (the game connection stays too).
  * Drawing: the one world skin lookup (lmWorldSkinKey) asks keyFor(cell): the player's own cells (P1, slot 1) show his
  * own camera while it is live; another player's cells (slot 0) show the camera of the teammate with that nick when
  * the nick is the only one of it in the camera room and in the team list, the teammate is not hidden or chat-muted and
@@ -98,7 +100,13 @@
     var cams = new Map<string, Cam>();
     var byNick = new Map<string, Cam>();
     var byKey = new Map<string, Cam>();
+    // the senders hidden in this session (by nick), for one room only (CAM-R09: a room change clears it) and at most
+    // MAX_HIDDEN (the oldest go first)
     var hidden = new Set<string>();
+    var hiddenRoom = '';
+    var MAX_HIDDEN = 64;
+    // CAM-R09: the mute/unmute/ended listeners of each received track, removed with it (by peer)
+    var trackOff = new Map<string, () => void>();
     var rowSig = '';
 
     function tr(key: string, vars?: LmShopI18nVars): string {
@@ -111,9 +119,21 @@
     function warn(msg: string): void {
         if (window.toastr && msg) window.toastr.warning(esc(msg));
     }
+    // CAM-R08: receiving needs the opt-in and Video skins on (without them no camera skin is drawn: no membership,
+    // decoding or timers for nothing). Sending does not depend on Video skins: the camera row and the toolbar's camera button
+    // keep showing that the camera is live and stop it.
     function receiveWanted(): boolean {
         var s = window.defaultmapsettings;
-        return receiveSupported && !!s && s.cameraSkinsReceive === true;
+        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins;
+    }
+
+    // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
+    // state counts as live). Not live: no camera starts, and a live one ends (no restart).
+    function gameLive(): boolean {
+        var conn = window.legendmod;
+        if (!conn) return false;
+        var st = conn._lmConnState;
+        return st === undefined || st === 'open' || st === 'handshaking';
     }
 
     // The relay room of the game connection (app-ppv7.js sendDeltaRoom builds the same) and the nick it sends; null
@@ -192,6 +212,19 @@
         videoMaxFps: MAX_FPS
     });
     mesh.passphrase = CAMERA_SCOPE;
+
+    // The relay's TURN credentials renewed before they expire while the camera membership is on (the core's renewal,
+    // as in game voice and on the /voice/ page): peers made later (a new member, a rebuilt connection) get valid ones.
+    // Bounded; a failure is told only to a sender. It never starts the camera again.
+    var turnRenewal = new C.VoiceTurnRenewal({
+        needed: function () { return connected && mesh.mode !== 'off' && !!serverTurn && typeof serverTurn.expiresAt === 'number'; },
+        expiresAt: function () { return serverTurn ? serverTurn.expiresAt : undefined; },
+        request: function () { return send(C.encodeTurnRequestFrame()); },
+        onGaveUp: function () {
+            if (own || wantSend) warn(tr('lmx.vr.signalFailed'));
+            else if (window.console) console.warn('[Legend Mod] camera skins: TURN renewal failed');
+        }
+    });
 
     /* ---- the camera streams and the skin keys ---- */
     function makeCam(track: MediaStreamTrack, nick: string, peer: string): Cam {
@@ -322,7 +355,22 @@
         api.live = !!own || byNick.size > 0;
     }
 
+    function unwatch(peer: string): void {
+        var off = trackOff.get(peer);
+        if (!off) return;
+        trackOff.delete(peer);
+        off();
+    }
+
+    // every received track and its listeners go (CAM-R09: no listener stays on a track nobody owns)
+    function clearRemote(): void {
+        trackOff.forEach(function (off) { off(); });
+        trackOff.clear();
+        remoteTracks.clear();
+    }
+
     function onVideo(peer: string, track: MediaStreamTrack | null): void {
+        unwatch(peer);
         if (track) {
             remoteTracks.set(peer, track);
             var again = function (): void { refresh(); render(); };
@@ -331,6 +379,13 @@
                 track.addEventListener('unmute', again);
                 track.addEventListener('ended', again);
             } catch (_) { }
+            trackOff.set(peer, function () {
+                try {
+                    track.removeEventListener('mute', again);
+                    track.removeEventListener('unmute', again);
+                    track.removeEventListener('ended', again);
+                } catch (_) { }
+            });
         } else {
             remoteTracks.delete(peer);
         }
@@ -347,8 +402,9 @@
             sendScope = '';
             warn(tr('lmx.cam.stopped'));
         }
-        if (mesh.mode === 'off' && remoteTracks.size) remoteTracks.clear();
+        if (mesh.mode === 'off' && remoteTracks.size) clearRemote();
         if (mesh.membershipConfirmed) reconnects = 0;
+        turnRenewal.sync();
         refresh();
         render();
     }
@@ -448,6 +504,7 @@
         } else if (ev.kind === 'turn') {
             serverTurn = ev.turn;
             if (turnTimer !== null) { clearTimeout(turnTimer); turnTimer = null; }
+            turnRenewal.onReply();
             join();
         }
     }
@@ -462,6 +519,15 @@
         render();
     }
 
+    // CAM-R05: the publication ends with its relay connection, explicitly and once: a pending start is retired, the
+    // sending intent, its scope and the own picture (its skin key) are cleared and the capture stops. Nothing starts
+    // it again; only receiving may reconnect.
+    function retireSend(msg: string): void {
+        if (!wantSend && !starting && !own && !mesh.cameraOn) return;
+        stopCamera();
+        if (msg) warn(msg);
+    }
+
     function onSocketGone(gen: number): void {
         if (gen !== wsGen) return;
         ++wsGen;
@@ -471,8 +537,10 @@
         if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
         if (turnTimer !== null) { clearTimeout(turnTimer); turnTimer = null; }
         serverTurn = null;
+        turnRenewal.clear();
+        retireSend(tr('lmx.cam.stopped'));
         mesh.reset();
-        remoteTracks.clear();
+        clearRemote();
         var room = joinedRoom;
         refresh();
         if (!room || !receiveWanted()) { joinedRoom = null; render(); return; }
@@ -501,6 +569,9 @@
     function closeSocket(): void {
         clearReconnect();
         if (turnTimer !== null) { clearTimeout(turnTimer); turnTimer = null; }
+        turnRenewal.clear();
+        // the caller (a full room, a refusal, no TURN, the room or the setting) has told the user already
+        retireSend('');
         if (mesh.mode !== 'off') mesh.leave();
         else mesh.reset();
         ++wsGen;
@@ -512,7 +583,7 @@
         stopKeepalive();
         if (connectTimer !== null) { clearTimeout(connectTimer); connectTimer = null; }
         if (s) { try { s.close(); } catch (_) { } }
-        remoteTracks.clear();
+        clearRemote();
         refresh();
     }
 
@@ -545,10 +616,16 @@
             return;
         }
         var room = currentRoom();
-        if ((wantSend || starting || own) && scopeOf(room) !== sendScope) {
-            // the press was for another room or game connection: its camera ends (no restart)
+        if ((wantSend || starting || own) && (scopeOf(room) !== sendScope || !gameLive())) {
+            // the press was for another room or game connection, or the game connection is not live: its camera ends
+            // (no restart)
             stopCamera();
             warn(tr('lmx.cam.stoppedRoom'));
+        }
+        // CAM-R09: the senders hidden in this session belong to their room
+        if (room && room.id !== hiddenRoom) {
+            hidden.clear();
+            hiddenRoom = room.id;
         }
         if (joinedRoom && (!room || room.id !== joinedRoom.id)) {
             // another server, tag, party or nick: the publication of the old room ends, and the camera with it
@@ -578,27 +655,35 @@
     }
 
     /* ---- the camera of this player ---- */
+    // CAM-R06: the session a press was for is still the current one (its room and game connection, the game
+    // connection live, the page not hidden). The core checks it again when the browser answers, before the track
+    // reaches any connection.
+    function sessionGuard(scope: string): () => boolean {
+        return function () { return !suspended && gameLive() && scope !== '' && scopeOf(currentRoom()) === scope; };
+    }
+
     function start(): void {
         if (starting || own || suspended) return;
         if (!sendSupported) { warn(tr('lmx.cam.unsupported')); return; }
         var room = currentRoom();
-        if (!room) { warn(tr('lmx.cam.needServer')); return; }
+        if (!room || !gameLive()) { warn(tr('lmx.cam.needServer')); return; }
         // no confirmation dialog, no camera (fail closed)
         if (typeof window.confirm !== 'function' || !window.confirm(tr('lmx.cam.consent'))) return;
         var scope = scopeOf(currentRoom());
-        if (scope !== scopeOf(room)) return;
+        if (scope !== scopeOf(room) || !gameLive()) return;
         if (gaveUp === room.id) gaveUp = null;
         sendScope = scope;
         wantSend = true;
         starting = true;
         var op = ++startOp;
         render();
-        void mesh.enableCamera(facing).then(function (ok) {
+        void mesh.enableCamera(facing, sessionGuard(scope)).then(function (ok) {
             if (op !== startOp) return;
             starting = false;
             var track = mesh.camera.track;
-            if (ok && track && scopeOf(currentRoom()) !== scope) {
-                // granted after the room or the game connection changed: stopped, never published there
+            if (!sessionGuard(scope)()) {
+                // granted after the room or the game connection changed (the core stopped it before any connection
+                // got it): never published there
                 stopCamera();
                 warn(tr('lmx.cam.stoppedRoom'));
             } else if (!ok || !track) {
@@ -645,11 +730,11 @@
         starting = true;
         var op = ++startOp;
         var scope = sendScope;
-        void mesh.enableCamera(facing).then(function (ok) {
+        void mesh.enableCamera(facing, sessionGuard(scope)).then(function (ok) {
             if (op !== startOp) return;
             starting = false;
             var track = mesh.camera.track;
-            if (ok && track && scopeOf(currentRoom()) !== scope) { stopCamera(); warn(tr('lmx.cam.stoppedRoom')); sync(); }
+            if (!sessionGuard(scope)()) { stopCamera(); warn(tr('lmx.cam.stoppedRoom')); sync(); }
             else if (ok && track) setOwn(track);
             else { setOwn(null); wantSend = false; warn(tr('lmx.cam.blocked')); sync(); }
             refresh();
@@ -669,7 +754,7 @@
         }, function () { });
     }
 
-    /* ---- the controls: the camera icon of the top HUD row and the camera row above the minimap ---- */
+    /* ---- the controls: the camera button of the minimap toolbar and the camera row above the minimap ---- */
     function button(id: string, icon: string, title: string, onClick: () => void): HTMLButtonElement {
         var b = document.createElement('button');
         b.type = 'button';
@@ -690,27 +775,36 @@
         return b;
     }
 
-    // The camera icon of the top HUD row (#target-panel-hud, app-menu-build.js): an <a> like its other icons (their
-    // colour, size and hover, ogario.v3.css / the theme's HUD colour); live: the row's 'active' look.
-    var BTN_CLASS = 'fa fa-video-camera';
+    // The camera button of the minimap toolbar (#shortcuts-hud, dom-setup.js; owner 2026-12-14), right after the
+    // microphone (#VoiceBtn): a <button class="btn-link"> with an <i> like the speaker and microphone buttons (the
+    // toolbar's look, ogario.v3.css). Off like the microphone off: the camera at opacity .45, crossed out (Font
+    // Awesome 4 has no video-slash icon: a line over it, .lm-cam-slash); asking: .65; live: full opacity, the live colour.
+    var LIVE_COLOR = '#e53935';
+    var camSlash: HTMLElement | null = null;
     function mountUi(): void {
-        var bar = document.getElementById('target-panel-hud');
+        var bar = document.getElementById('shortcuts-hud');
         if (bar && !document.getElementById('lm-cam-skin-btn')) {
-            var a = document.createElement('a');
-            a.id = 'lm-cam-skin-btn';
-            a.setAttribute('href', '#');
-            a.setAttribute('role', 'button');
-            a.setAttribute('aria-pressed', 'false');
-            a.className = BTN_CLASS;
-            a.title = tr('lmx.cam.start');
-            a.setAttribute('aria-label', a.title);
-            a.addEventListener('click', function (ev) {
-                ev.preventDefault();
-                ev.stopPropagation();
-                toggle();
-                try { a.blur(); } catch (_) { }
-            });
-            bar.appendChild(a);
+            var b = button('lm-cam-skin-btn', 'fa-video-camera', tr('lmx.cam.start'), toggle);
+            b.setAttribute('aria-pressed', 'false');
+            b.style.position = 'relative';
+            b.style.opacity = '.45';
+            var slash = document.createElement('span');
+            slash.className = 'lm-cam-slash';
+            slash.setAttribute('aria-hidden', 'true');
+            var ss = slash.style;
+            ss.position = 'absolute';
+            ss.left = '50%';
+            ss.top = '50%';
+            ss.width = '1.15em';
+            ss.height = '2px';
+            ss.background = 'currentColor';
+            ss.transform = 'translate(-50%, -50%) rotate(-45deg)';
+            ss.pointerEvents = 'none';
+            b.appendChild(slash);
+            camSlash = slash;
+            var mic =document.getElementById('VoiceBtn');
+            var next = mic && mic.parentElement === bar ? mic.nextElementSibling : null;
+            bar.insertBefore(b, next || null);
         }
         var hud = document.getElementById('minimap-hud');
         if (hud && !document.getElementById('lm-cam-row')) {
@@ -729,9 +823,12 @@
         if (b) {
             var label = tr(live ? 'lmx.cam.stop' : 'lmx.cam.start');
             b.setAttribute('aria-pressed', String(live));
+            b.setAttribute('aria-busy', String(starting));
             b.setAttribute('aria-label', label);
             b.title = label;
-            b.className = BTN_CLASS + (live ? ' active' : '');
+            b.style.opacity = own ? '1' : starting ? '.65' : '.45';
+            b.style.color = own ? LIVE_COLOR : '';
+            if (camSlash) camSlash.style.display = live ? 'none' : '';
         }
         var row = document.getElementById('lm-cam-row');
         if (!row) return;
@@ -763,9 +860,7 @@
             (function (nick: string) {
                 var off = hidden.has(nick);
                 var nb = button('', off ? 'fa-eye-slash' : 'fa-eye', tr(off ? 'lmx.cam.show' : 'lmx.cam.hide', [nick]), function () {
-                    if (hidden.has(nick)) hidden.delete(nick); else hidden.add(nick);
-                    refresh();
-                    render();
+                    setHide(nick, !hidden.has(nick));
                 });
                 var label = document.createElement('span');
                 label.textContent = ' ' + nick;
@@ -774,6 +869,17 @@
                 row.appendChild(nb);
             })(nicks[i]!);
         }
+    }
+
+    // A sender hidden (or shown again) in this session: at most MAX_HIDDEN nicks, the oldest forgotten first.
+    function setHide(nick: string, off: boolean): void {
+        hidden.delete(nick);
+        if (off) {
+            hidden.add(nick);
+            while (hidden.size > MAX_HIDDEN) hidden.delete(hidden.values().next().value as string);
+        }
+        refresh();
+        render();
     }
 
     /* ---- the page and the setting ---- */
@@ -800,15 +906,29 @@
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
         window.LMEvents.on('settingsChange', function (d) {
-            if (!d || d.key !== 'cameraSkinsReceive') return;
-            gaveUp = null;
+            // CAM-R08: Video skins off (also a Battery preset) ends receiving like the opt-in off
+            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins')) return;
+            if (d.key === 'cameraSkinsReceive') gaveUp = null;
             refresh();
             sync();
             render();
         });
     }
+    // CAM-R06: the main game connection's own lifecycle (world/ws-client.js connectStarted, ws-lifecycle.js
+    // connectionClosed): a new connection or its close ends a live or pending camera at once (no restart, a new press
+    // is needed). Only window.legendmod: Multibox units and their connections change nothing here. Light work only
+    // (it runs inside the game's connect and close): the relay connection follows on the next tick.
+    function onGameBoundary(d: { readonly conn: LmConnection } | undefined): void {
+        if (!d || d.conn !== window.legendmod || !(wantSend || starting || own)) return;
+        stopCamera();
+        warn(tr('lmx.cam.stoppedRoom'));
+        refresh();
+        render();
+    }
     if (window._lmHooks && typeof window._lmHooks.on === 'function') {
         window._lmHooks.on('chatMuteChanged', function () { refresh(); render(); });
+        window._lmHooks.on('connectStarted', onGameBoundary);
+        window._lmHooks.on('connectionClosed', onGameBoundary);
     }
 
     var api: LmCameraSkinsApi = {
@@ -821,6 +941,9 @@
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
             var cam = slot === 1 ? own : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
             if (!cam) return null;
+            // CAM-R07: freshness is checked here, where the key is used (a few reads, no allocation), not only by the
+            // periodic refresh: a stale, ended, muted or empty stream gives the ordinary skin at once
+            cam.ok = camOk(cam, Date.now());
             if (cam.ok) return cam.key;
             wake(cam);
             return null;
@@ -842,11 +965,7 @@
                 shown: Array.from(byNick.keys()), hidden: Array.from(hidden)
             };
         },
-        setHidden: function (nick: string, off: boolean): void {
-            if (off) hidden.add(nick); else hidden.delete(nick);
-            refresh();
-            render();
-        },
+        setHidden: setHide,
         mesh: mesh
     };
     window.LmCameraSkins = api;
