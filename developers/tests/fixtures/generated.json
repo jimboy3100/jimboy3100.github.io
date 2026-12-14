@@ -1747,7 +1747,9 @@
         "server/lm-server/diagnostics-service.js",
         "server/lm-server/career.js",
         "server/lm-server/career-service.js",
-        "server/lm-server/web-analytics.js"
+        "server/lm-server/web-analytics.js",
+        "server/lm-server/web-events.js",
+        "server/lm-server/web-events-service.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1766,7 +1768,9 @@
         "server/lm-server/diagnostics-service.ts",
         "server/lm-server/career.ts",
         "server/lm-server/career-service.ts",
-        "server/lm-server/web-analytics.ts"
+        "server/lm-server/web-analytics.ts",
+        "server/lm-server/web-events.ts",
+        "server/lm-server/web-events-service.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

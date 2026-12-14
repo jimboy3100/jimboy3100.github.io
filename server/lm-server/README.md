@@ -123,3 +123,20 @@ when Cloudflare fails. Credentials: `CF_ANALYTICS_TOKEN` (an API token with only
 (default `/etc/lm-secrets/cloudflare-analytics.env`, `KEY=value` lines); never logged and never in an answer.
 Missing credentials: the tab says "not configured"; any failure answers only this route. Disable: remove
 the file (or the token) and restart `lm-server`. Tests: `node developers/tests/webanalytics.js`.
+
+Website measurement (#260 Stage B, `web-events.ts`, `web-events-service.ts`): the opt-in gaps Cloudflare cannot
+measure, in a separate process (`LM_WE_PORT`, default 63063, 127.0.0.1 only; `LM_WE_DATA`, the JSON file of daily
+aggregates; `LM_WE_MONITOR_KEY_SHA256`, the SHA-256 of the Player Monitor's key, unset: the admin routes answer 503),
+so a slow or stopped intake never touches the relay, gameplay or the Monitor's other pages. `POST /wa/v1/collect`
+takes one batch from `lib/lm-web-analytics.js` after the visitor allowed measurement (at most 1 KiB, strict schema,
+the site's origins only, 60 batches per address and 6000 in all per 10 minutes, the address only as a salted hash in
+memory): entry, visible-time marks (10 s to 30 min), game connection ready, first real play, 5 and 15 minutes of
+real play, each sent once per tab session by the browser. Stored: daily counters only, by event and campaign code
+(registered codes; others "(unregistered)"), landing page group, channel (`classifySource`, AI by provider) and
+utm source/medium from fixed lists; at most 4000 keys a day (the rest counted as overflow), kept 366 days. No
+session id, address, user agent, account, path or referring host is stored, so there is no per-person data to
+export or delete. `GET /wa/v1/admin/report?from=&to=` (UTC days, at most 366), `POST /wa/v1/admin/campaigns`
+(`{ code, label }`, at most 200 codes) and `POST /wa/v1/admin/campaigns/delete` (`{ code }`) need `x-monitor-key`
+(no key 401, wrong key 403, 20 wrong keys in 10 minutes 429). The counters are written at most once a minute and on
+stop, to a temporary file that replaces the old one. Disable: set `COLLECT` in `lib/lm-web-analytics.ts` to `''`
+or `systemctl disable --now lm-web-events` and remove the nginx location `/wa/` (the client then fails silently).

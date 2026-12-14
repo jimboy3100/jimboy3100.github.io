@@ -43,6 +43,8 @@
     "../server/lm-server/diagnostics-service.ts",
     "../server/lm-server/career.ts",
     "../server/lm-server/career-service.ts",
-    "../server/lm-server/web-analytics.ts"
+    "../server/lm-server/web-analytics.ts",
+    "../server/lm-server/web-events.ts",
+    "../server/lm-server/web-events-service.ts"
   ]
 }

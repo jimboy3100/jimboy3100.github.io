@@ -6,7 +6,12 @@
  *     own pages; host boundaries and aliases), the allowlisted parameters, the report built from a fixture,
  *     cache, coalescing, the upstream budget, stale-while-error, not configured, and no credential in any answer;
  *  3. server.ts serves /history/website only behind the monitor key check;
- *  4. the Monitor Website page: CSV cells are spreadsheet-safe (LMMonitorCommon.csvCell).
+ *  4. the Monitor Website page: CSV cells are spreadsheet-safe (LMMonitorCommon.csvCell);
+ *  5. Stage B in the browser (lib/lm-web-analytics.js, fake DOM, storage, timers and LMEvents): the opt-in notice,
+ *     nothing sent or stored before the choice, campaign capture, visible-time marks, sessions and the 30 minute
+ *     boundary, the funnel from the authoritative lifecycle (live only, once per session), blocked requests;
+ *  6. Stage B intake (server/lm-server/web-events.js): strict schema, registry, aggregates without identifiers,
+ *     report denominators, rate limits, daily key bound, retention, admin key.
  * Run: node developers/tests/webanalytics.js */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -261,6 +266,292 @@ async function adapterChecks() {
     check('csv: formula-like cells are neutralised and quotes doubled', JSON.stringify(cells) === JSON.stringify(['"\'=HYPERLINK(""x"")"', '"\'+1"', '"\'-1"', '"\'@a"', '"\' =1"', '"plain ""q"""', '"12"', '']), cells);
     const page = read('monitor/website.html');
     check('website page: Monitor login, Live/History/Website navigation, CSV export, no beacon', /id="login-overlay"/.test(page) && /href="index.html"/.test(page) && /href="history.html"/.test(page) && /aria-current="page"[^>]*>Website|Website<\/a>/.test(page) && /id="lm-web-csv"/.test(page) && !/cloudflareinsights|lm-web-analytics/.test(page));
+}
+function fakeEl(tag, attrs = {}) {
+    const e = {
+        id: '', tag, children: [], parentNode: null, style: { cssText: '' }, attrs: Object.assign({}, attrs), textContent: '', href: '', type: '', hidden: false, listeners: {},
+        setAttribute(n, v) { this.attrs[n] = v; if (n === 'id')
+            this.id = v; }, getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n) ? this.attrs[n] ?? null : null; },
+        appendChild(c) { c.parentNode = this; this.children.push(c); return c; },
+        removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; },
+        addEventListener(n, fn) { (this.listeners[n] = this.listeners[n] || []).push(fn); }, click() { (this.listeners['click'] || []).forEach((fn) => fn()); }
+    };
+    return e;
+}
+function measureEnv(opts) {
+    const clock = opts.clock || { t: 1000000 };
+    const timers = [];
+    let nextId = 1;
+    const sent = [];
+    const local = opts.local || new Map();
+    if (opts.choice !== undefined)
+        local.set('lm_wa_measure', opts.choice);
+    const sessionStore = opts.sessionStore || new Map();
+    const docListeners = {}, winListeners = {};
+    const lm = {};
+    const state = { playing: false, context: 'live' };
+    const body = fakeEl('body'), head = fakeEl('head');
+    const controls = opts.controls ? [fakeEl('button', { 'data-lm-wa-choice': '1' }), fakeEl('button', { 'data-lm-wa-choice': '0' })] : [];
+    const states = opts.controls ? [fakeEl('span', { 'data-lm-wa-state': 'off' }), fakeEl('span', { 'data-lm-wa-state': 'on' })] : [];
+    const find = (root, id) => { for (const c of root.children) {
+        if (c.id === id)
+            return c;
+        const f = find(c, id);
+        if (f)
+            return f;
+    } return null; };
+    const doc = {
+        visibilityState: 'visible', readyState: 'complete', referrer: opts.referrer || '', body, head, documentElement: head,
+        createElement: (tag) => fakeEl(tag),
+        getElementById: (id) => find(body, id),
+        querySelector: (sel) => (sel === 'script[data-cf-beacon]' ? head.children.find((s) => 'data-cf-beacon' in s.attrs) || null : sel === '[data-lm-wa-choice]' ? controls[0] || null : null),
+        querySelectorAll: (sel) => (sel === '[data-lm-wa-choice]' ? controls : sel === '[data-lm-wa-state]' ? states : []),
+        addEventListener: (n, fn) => { (docListeners[n] = docListeners[n] || []).push(fn); }
+    };
+    const store = (m) => ({ getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); }, removeItem: (k) => { m.delete(k); } });
+    const win = {
+        location: { protocol: 'https:', hostname: 'www.legendmod.ml', pathname: opts.path || '/', search: opts.search || '' },
+        navigator: { globalPrivacyControl: !!opts.gpc, doNotTrack: null },
+        localStorage: store(local), sessionStorage: store(sessionStore),
+        performance: { now: () => clock.t },
+        fetch: (url, init) => {
+            if (opts.fetchFails)
+                return Promise.reject(new Error('blocked by the client'));
+            sent.push({ url, body: JSON.parse(String(init['body'])), init });
+            return Promise.resolve({ status: 204 });
+        },
+        addEventListener: (n, fn) => { (winListeners[n] = winListeners[n] || []).push(fn); }
+    };
+    win['parent'] = win;
+    if (opts.lmEvents)
+        win['LMEvents'] = {
+            on(n, fn) { (lm[n] = lm[n] || []).push(fn); return this; },
+            api: { isPlaying: () => state.playing, getContext: () => state.context }
+        };
+    const ctx = vm.createContext({
+        window: win, document: doc, JSON, URL, URLSearchParams, Math, String, Promise,
+        Date: { now: () => clock.t + 1.7e12 },
+        setTimeout: (fn, ms) => { const id = nextId++; timers.push({ id, at: clock.t + ms, fn }); return id; },
+        clearTimeout: (id) => { const i = timers.findIndex((x) => x.id === id); if (i >= 0)
+            timers.splice(i, 1); }
+    });
+    const src = read('lib/lm-web-analytics.js');
+    return {
+        run: () => { vm.runInContext(src, ctx); },
+        advance(ms) {
+            const end = clock.t + ms;
+            for (;;) {
+                timers.sort((a, b) => a.at - b.at);
+                const next = timers[0];
+                if (!next || next.at > end)
+                    break;
+                timers.shift();
+                clock.t = next.at;
+                next.fn();
+            }
+            clock.t = end;
+        },
+        sent, local, sessionStore, doc, state, clock, controls,
+        notice: () => find(body, 'lm-wa-consent'),
+        emit(name, data) { (lm[name] || []).forEach((fn) => fn(Object.assign({ context: state.context }, data))); },
+        listeners: () => Object.keys(lm).length,
+        pendingTimers: () => timers.length,
+        fireDoc(name) { (docListeners[name] || []).forEach((fn) => fn()); },
+        fireWin(name) { (winListeners[name] || []).forEach((fn) => fn()); }
+    };
+}
+const events = (env) => env.sent.flatMap((s) => s.body.e);
+{
+    /* no choice yet: the notice, nothing sent, nothing stored in the session */
+    const a = measureEnv({ path: '/', search: '?utm_source=discord&utm_medium=social&utm_campaign=discord-dec&ref=Jimboy&x=1', referrer: 'https://chatgpt.com/c/123?q=secret' });
+    a.run();
+    a.advance(120000);
+    const notice = a.notice();
+    check('consent: an opt-in notice is shown and nothing is sent or stored before the choice', !!notice && notice.attrs['role'] === 'region' && a.sent.length === 0 && a.sessionStore.size === 0 && !a.local.has('lm_wa_measure'), { sent: a.sent, session: [...a.sessionStore] });
+    const buttons = notice ? notice.children[1]?.children || [] : [];
+    buttons[1]?.click();
+    check('consent: Allow keeps the choice and removes the notice', a.local.get('lm_wa_measure') === '1' && !a.notice());
+    a.advance(5000);
+    const first = a.sent[0];
+    check('campaign: captured on entry (ref and utm codes), only the referring host, no query or path of it', !!first && first.url === 'https://api.legendmod.ml/wa/v1/collect' && JSON.stringify(first.body.d) === JSON.stringify({ p: '/', rh: 'chatgpt.com', ref: 'Jimboy', us: 'discord', um: 'social', uc: 'discord-dec' }) &&
+        JSON.stringify(first.body.e) === JSON.stringify(['entry']), first);
+    check('send: no credentials, keepalive, a simple text request', !!first && first.init['credentials'] === 'omit' && first.init['keepalive'] === true && first.init['mode'] === 'no-cors');
+    a.advance(60000);
+    check('engagement: visible-time marks 10, 30 and 60 s once each', JSON.stringify(events(a)) === JSON.stringify(['entry', 'v10', 'v30', 'v60']), events(a));
+    a.doc.visibilityState = 'hidden';
+    a.fireDoc('visibilitychange');
+    a.advance(600000);
+    check('engagement: a hidden tab adds no time and keeps no timer', JSON.stringify(events(a)) === JSON.stringify(['entry', 'v10', 'v30', 'v60']) && a.pendingTimers() === 0, { e: events(a), timers: a.pendingTimers() });
+    a.doc.visibilityState = 'visible';
+    a.fireDoc('visibilitychange');
+    a.advance(130000);
+    check('engagement: counting resumes when visible again (3 min mark)', events(a).indexOf('v180') >= 0 && events(a).length === 5, events(a));
+    /* a reload of the same tab within 30 minutes: the same session, no second entry */
+    const b = measureEnv({ path: '/play.html', choice: '1', sessionStore: a.sessionStore, local: a.local, clock: a.clock });
+    b.run();
+    b.advance(5000);
+    check('session: a reload in the same tab sends no second entry', events(b).indexOf('entry') < 0, events(b));
+    const c = measureEnv({ path: '/play.html', choice: '1', sessionStore: a.sessionStore, local: a.local, clock: { t: a.clock.t + 31 * 60000 } });
+    c.run();
+    c.advance(5000);
+    check('session: after 30 minutes without activity a new session starts (entry again, no campaign carried)', events(c)[0] === 'entry' && c.sent[0]?.body.d['uc'] === undefined, c.sent[0]);
+}
+{
+    const d = measureEnv({ path: '/' });
+    d.run();
+    d.notice()?.children[1]?.children[0]?.click();
+    d.advance(3600000);
+    check('consent: No thanks keeps "0", removes the notice, nothing is ever sent', d.local.get('lm_wa_measure') === '0' && !d.notice() && d.sent.length === 0 && d.sessionStore.size === 0);
+    const again = measureEnv({ path: '/', local: d.local });
+    again.run();
+    check('consent: a declined visitor is not asked again', !again.notice() && again.sent.length === 0);
+    const gpc = measureEnv({ path: '/', gpc: true });
+    gpc.run();
+    gpc.advance(60000);
+    check('consent: Global Privacy Control: no notice, no measurement', !gpc.notice() && gpc.sent.length === 0);
+    const priv = measureEnv({ path: '/privacy.html', controls: true });
+    priv.run();
+    check('privacy page: no notice (the page has its own controls), state shows off', !priv.notice() && priv.sent.length === 0);
+    priv.controls[0]?.click();
+    priv.advance(5000);
+    check('privacy page: Allow measurement starts it', priv.local.get('lm_wa_measure') === '1' && events(priv)[0] === 'entry');
+    priv.controls[1]?.click();
+    priv.advance(600000);
+    check('privacy page: Stop measurement stops it and clears the session state', priv.local.get('lm_wa_measure') === '0' && priv.sessionStore.size === 0 && priv.pendingTimers() === 0 && events(priv).length === 1, events(priv));
+}
+{
+    /* the funnel on play.html: authoritative LMEvents, live context only, once per session */
+    const g = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
+    g.run();
+    g.emit('connectionReady', { session: 'menu' });
+    g.emit('connectionReady', { session: 'menu' });
+    g.state.context = 'practice';
+    g.emit('playerSpawned', { role: 'main', living: 1 });
+    g.advance(400000);
+    check('funnel: game ready once; Practice is not a first play', events(g).filter((e) => e === 'ready').length === 1 && events(g).indexOf('play') < 0 && events(g).indexOf('p5') < 0, events(g));
+    g.emit('playerDied', { scope: 'all', living: 0 });
+    g.state.context = 'live';
+    g.state.playing = true;
+    g.emit('playerSpawned', { role: 'main', living: 1 });
+    g.emit('playerSpawned', { role: 'unit', living: 2 });
+    g.advance(299000);
+    check('funnel: the first real play once (Multibox units do not add one), no 5 min mark before 5 minutes', events(g).filter((e) => e === 'play').length === 1 && events(g).indexOf('p5') < 0, events(g));
+    g.advance(10000);
+    check('funnel: 5 minutes of real play', events(g).indexOf('p5') >= 0);
+    g.state.playing = false;
+    g.emit('playerDied', { scope: 'all', living: 0 });
+    g.advance(3600000);
+    check('funnel: no play time while dead (no 15 min mark)', events(g).indexOf('p15') < 0, events(g));
+    g.state.playing = true;
+    g.emit('playerSpawned', { role: 'main', living: 1 });
+    g.advance(580000);
+    g.emit('replayStart', {});
+    g.state.playing = false;
+    g.advance(3600000);
+    check('funnel: a replay stops the play time (5.15 + 9.67 min is not 15)', events(g).indexOf('p15') < 0, events(g));
+    g.state.playing = true;
+    g.emit('playerSpawned', { role: 'main', living: 1 });
+    g.advance(20000);
+    check('funnel: 15 minutes of real play over several lives', events(g).indexOf('p15') >= 0 && events(g).filter((e) => e === 'play').length === 1, events(g));
+    check('timers: at most one timer each for visible time, play time and the flush (no per-frame work)', g.pendingTimers() <= 3, g.pendingTimers());
+    const src = read('lib/lm-web-analytics.ts');
+    check('source: no interval, animation frame, input or packet listener', !/setInterval|requestAnimationFrame|'(?:mousemove|keydown|pointermove|massUpdate|split)'/.test(src));
+    /* analytics blocked: the requests fail, the game events go on */
+    const blocked = measureEnv({ path: '/play.html', choice: '1', lmEvents: true, fetchFails: true });
+    let threw = false;
+    try {
+        blocked.run();
+        blocked.emit('connectionReady', {});
+        blocked.state.playing = true;
+        blocked.emit('playerSpawned', { role: 'main', living: 1 });
+        blocked.advance(1000000);
+        blocked.fireWin('pagehide');
+    }
+    catch (_) {
+        threw = true;
+    }
+    check('blocked: a blocked or failing request throws nothing into the page or the game events, and is not retried', !threw && blocked.sent.length === 0 && blocked.pendingTimers() <= 2, { threw, timers: blocked.pendingTimers() });
+    const notice = measureEnv({ path: '/play.html', lmEvents: true });
+    notice.run();
+    const shown = !!notice.notice();
+    notice.emit('playerSpawned', { role: 'main', living: 1 });
+    check('play.html: the notice closes (no decision) when a game starts, nothing is sent', shown && !notice.notice() && notice.sent.length === 0 && !notice.local.has('lm_wa_measure'));
+}
+const we = require(path.join(root, 'server/lm-server/web-events.js'));
+{
+    const crypto = require('crypto');
+    const KEY = 'monitor-test-key';
+    const hash = crypto.createHash('sha256').update(KEY).digest('hex');
+    const clock = { t: Date.parse('2026-12-14T12:00:00Z') };
+    const svc = we.createWebEvents({ monitorKeySha256: hash, now: () => clock.t });
+    const req = (method, p, body = '', headers = {}, ip = '203.0.113.7', query = '') => svc.handle({ method, path: p, query: new URLSearchParams(query), headers, body, ip });
+    const batch = (d, e) => JSON.stringify({ v: 1, d, e });
+    const bad = [
+        '', 'x', JSON.stringify({ v: 2, d: { p: '/' }, e: ['entry'] }), JSON.stringify({ v: 1, d: { p: '/' }, e: ['entry'], id: 'abc' }),
+        batch({ p: '/', ip: '1.2.3.4' }, ['entry']), batch({ p: '/?a=1' }, ['entry']), batch({ p: 'play.html' }, ['entry']), batch({ p: '/' }, ['click']),
+        batch({ p: '/' }, ['entry', 'entry']), batch({ p: '/' }, []), batch({ p: '/' }, we.EVENTS.concat(['entry']).slice(0, 13)), batch({ p: '/', uc: 'has space' }, ['entry']),
+        batch({ p: '/', ua: 'Mozilla/5.0' }, ['entry']), JSON.stringify({ v: 1, d: { p: '/', ref: 5 }, e: ['entry'] }), batch({ p: '/' + 'a'.repeat(1100) }, ['entry'])
+    ];
+    const accepted = bad.filter((b) => we.parseBatch(b).ok);
+    check('intake: a strict schema (unknown fields, events, duplicates, query strings, sizes refused)', accepted.length === 0, accepted);
+    check('intake: landing groups', we.landingGroup('/') === 'home' && we.landingGroup('/play.html') === 'play' && we.landingGroup('/skins/index.html') === 'skins' &&
+        we.landingGroup('/Lc/articles/x.html') === 'articles' && we.landingGroup('/weird') === 'other');
+    /* the registry and the counts */
+    check('admin: no key 401, a wrong key 403 (the Monitor is not signed out)', req('GET', '/wa/v1/admin/report').status === 401 && req('GET', '/wa/v1/admin/report', '', { 'x-monitor-key': 'nope' }, '198.51.100.1').status === 403);
+    const auth = { 'x-monitor-key': KEY };
+    check('registry: a valid code is registered, a bad or duplicate code refused', req('POST', '/wa/v1/admin/campaigns', JSON.stringify({ code: 'discord-dec', label: 'Discord <b>December</b>' }), auth).status === 200 &&
+        req('POST', '/wa/v1/admin/campaigns', JSON.stringify({ code: 'Bad Code!' }), auth).status === 400 &&
+        req('POST', '/wa/v1/admin/campaigns', JSON.stringify({ code: 'discord-dec' }), auth).status === 409);
+    const sessionA = { p: '/', rh: 'chatgpt.com', us: 'discord', um: 'social', uc: 'Discord-Dec', ref: 'Jimboy' };
+    const okA = req('POST', '/wa/v1/collect', batch(sessionA, ['entry', 'v10']));
+    req('POST', '/wa/v1/collect', batch(sessionA, ['ready', 'play', 'p5']));
+    req('POST', '/wa/v1/collect', batch({ p: '/play.html', rh: 'www.google.com', uc: 'someones-name' }, ['entry', 'ready']), {}, '203.0.113.8');
+    req('POST', '/wa/v1/collect', batch({ p: '/play.html', rh: '', us: 'spam-source', um: 'zzz', uc: 'x1' }, ['entry']), {}, '203.0.113.9');
+    check('intake: an accepted batch is 204 with no body', okA.status === 204 && okA.body === null);
+    const stored = JSON.stringify(svc.snapshot());
+    check('storage: no address, user agent, referring host, page path, unregistered code or ref name is stored', !/203\.0\.113|chatgpt\.com|google\.com|\/play\.html|someones-name|Jimboy|spam-source|Mozilla/.test(stored), stored.slice(0, 600));
+    const rep = req('GET', '/wa/v1/admin/report', '', auth, '203.0.113.7', 'from=2026-12-14&to=2026-12-14');
+    const r = (rep.body || {});
+    check('report: sessions = measured entries; the funnel stages over the same population', rep.status === 200 && r.sessions === 3 && JSON.stringify(r.funnel.overall) === JSON.stringify({ entry: 3, ready: 2, play: 1, p5: 1, p15: 0 }), r.funnel?.overall);
+    const camp = r.funnel.byCampaign.find((c) => c['key'] === 'discord-dec');
+    check('report: a registered code (any case) is counted under its name, others as (unregistered)', !!camp && camp['entry'] === 1 && camp['play'] === 1 && r.funnel.byCampaign.find((c) => c['key'] === '(unregistered)')?.['entry'] === 2, r.funnel.byCampaign);
+    check('report: channels from the one source classifier (AI by provider)', r.funnel.byChannel.some((c) => c['key'] === 'ai:ChatGPT' && c['entry'] === 1) &&
+        r.funnel.byChannel.some((c) => c['key'] === 'search' && c['entry'] === 1) && r.funnel.byChannel.some((c) => c['key'] === 'direct'), r.funnel.byChannel);
+    check('report: engagement marks and campaign landing pages; source / medium from the fixed lists only', r.engagement.visible[0]?.sessions === 1 && r.campaigns[0]?.code === '(unregistered)' && r.campaigns.some((c) => c.code === 'discord-dec' && c.landings[0]?.landing === 'home' && c.label === 'Discord bDecember/b') &&
+        JSON.stringify(r.sourceMedium.map((s) => s['source'] + '/' + s['medium']).sort()) === JSON.stringify(['discord/social', 'other/other']), { e: r.engagement, c: r.campaigns, sm: r.sourceMedium });
+    check('report: a bad or longer than 12 month range is refused', req('GET', '/wa/v1/admin/report', '', auth, '1.1.1.1', 'from=2025-01-01&to=2026-12-14').status === 400 &&
+        req('GET', '/wa/v1/admin/report', '', auth, '1.1.1.1', 'from=2026-12-14&to=2026-12-01').status === 400);
+    /* rate limits */
+    const statuses = [];
+    for (let i = 0; i < 61; i++)
+        statuses.push(req('POST', '/wa/v1/collect', batch({ p: '/' }, ['v10']), {}, '192.0.2.50').status);
+    check('rate limit: 60 batches per address in 10 minutes, then 429; another address goes on', statuses.slice(0, 60).every((s) => s === 204) && statuses[60] === 429 && req('POST', '/wa/v1/collect', batch({ p: '/' }, ['v10']), {}, '192.0.2.51').status === 204);
+    const wrong = [];
+    for (let i = 0; i < 21; i++)
+        wrong.push(req('GET', '/wa/v1/admin/report', '', { 'x-monitor-key': 'bad' + i }, '192.0.2.99').status);
+    check('rate limit: after 20 wrong keys from an address, 429', wrong[19] === 403 && wrong[20] === 429, wrong.slice(18));
+    check('registry: removed codes count as (unregistered) again', req('POST', '/wa/v1/admin/campaigns/delete', JSON.stringify({ code: 'discord-dec' }), auth).status === 200 &&
+        req('POST', '/wa/v1/admin/campaigns/delete', JSON.stringify({ code: 'discord-dec' }), auth).status === 404);
+    /* bounds: the daily key limit, the registry size, retention */
+    const full = {};
+    for (let i = 0; i < we.MAX_KEYS_PER_DAY; i++)
+        full['x|' + i] = 1;
+    const capped = we.createWebEvents({ monitorKeySha256: hash, now: () => clock.t, data: { v: 1, days: { '2026-12-14': full, '2025-12-01': { 't|entry': 5 }, 'bad': { a: 1 } }, overflow: {}, campaigns: [] } });
+    capped.handle({ method: 'POST', path: '/wa/v1/collect', query: new URLSearchParams(), headers: {}, body: batch({ p: '/' }, ['entry']), ip: '1.2.3.4' });
+    check('bounds: at most ' + we.MAX_KEYS_PER_DAY + ' keys a day, the rest counted as overflow', Object.keys(capped.snapshot().days['2026-12-14'] || {}).length === we.MAX_KEYS_PER_DAY && (capped.snapshot().overflow['2026-12-14'] || 0) > 0);
+    check('retention: daily aggregates older than 12 months are deleted, malformed days dropped on load', capped.expire() === 1 && !capped.snapshot().days['2025-12-01'] && !('bad' in capped.snapshot().days));
+    const many = we.createWebEvents({ monitorKeySha256: hash, now: () => clock.t });
+    let last = 0;
+    for (let i = 0; i <= we.MAX_CAMPAIGNS; i++)
+        last = many.handle({ method: 'POST', path: '/wa/v1/admin/campaigns', query: new URLSearchParams(), headers: auth, body: JSON.stringify({ code: 'c' + i }), ip: '1.2.3.5' }).status;
+    check('bounds: at most ' + we.MAX_CAMPAIGNS + ' registered codes', last === 409);
+    const off = we.createWebEvents({ now: () => clock.t });
+    check('admin: without the monitor key hash the admin routes answer 503, the intake still works', off.handle({ method: 'GET', path: '/wa/v1/admin/report', query: new URLSearchParams(), headers: auth, body: '', ip: '1.1.1.1' }).status === 503 &&
+        off.handle({ method: 'POST', path: '/wa/v1/collect', query: new URLSearchParams(), headers: {}, body: batch({ p: '/' }, ['entry']), ip: '1.1.1.1' }).status === 204);
+    const service = read('server/lm-server/web-events-service.ts');
+    check('service: 127.0.0.1 only, measurements only from the site origins, bounded bodies, atomic saves', /server\.listen\(PORT, '127\.0\.0\.1'/.test(service) && /u\.pathname === '\/wa\/v1\/collect' && SITE_ORIGINS\.indexOf\(origin\) < 0/.test(service) && /renameSync/.test(service) && /size > limit/.test(service));
+    const privacy = read('privacy.html');
+    check('privacy.html: the opt-in measurement section and its allow / stop controls', /id="website-measurement"/.test(privacy) && /data-lm-wa-choice="1"/.test(privacy) && /data-lm-wa-choice="0"/.test(privacy));
 }
 adapterChecks().then(() => {
     console.log('\n' + passed + ' passed, ' + failed + ' failed');

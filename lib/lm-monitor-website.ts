@@ -55,6 +55,117 @@
     let controller: AbortController | null = null;
     let sortKey: 'visits' | 'pageViews' | 'host' = 'visits';
 
+    /* ---- opt-in website measurement (#260 Stage B): GET /wa/v1/admin/report of the separate intake
+     * (server/lm-server/web-events.ts); its own request, its own errors: a failure here leaves the Cloudflare panels */
+    type Stages = { entry: number; ready: number; play: number; p5: number; p15: number };
+    interface Campaign { code: string; label: string; registered: boolean; entries: number; landings: Array<{ landing: string; entries: number }> }
+    interface Measured {
+        ok: boolean; range: { from: string; to: string }; dataSince: string | null; sessions: number; overflow: number;
+        engagement: { sessions: number; visible: Array<{ seconds: number; sessions: number }> };
+        funnel: { overall: Stages; byCampaign: Array<Stages & { key: string; label?: string }>; byChannel: Array<Stages & { key: string }>; byLanding: Array<Stages & { key: string }> };
+        campaigns: Campaign[]; sourceMedium: Array<{ source: string; medium: string; entries: number }>;
+        registry: Array<{ code: string; label: string; created: string }>; sources: string[]; mediums: string[];
+    }
+    const STAGES: ReadonlyArray<keyof Stages> = ['entry', 'ready', 'play', 'p5', 'p15'];
+    const stageName = (s: keyof Stages): string => t('stage.' + s, ({ entry: 'Entry (measured session)', ready: 'Game connection ready',
+        play: 'First real play', p5: '5 minutes of real play', p15: '15 minutes of real play' } as Record<keyof Stages, string>)[s]);
+    let measured: Measured | null = null;
+    let measuredGeneration = 0;
+    const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+    /* the Cloudflare period as UTC days for the measurement report */
+    function measuredRange(): { from: string; to: string } {
+        const range = field('lm-web-range').value, now = Date.now(), d = 86400000;
+        if (range === 'custom') return { from: field('lm-web-from').value, to: field('lm-web-to').value };
+        if (range === 'yesterday') return { from: day(now - d), to: day(now - d) };
+        const span = range === '30d' ? 30 : range === '90d' ? 90 : range === '7d' ? 7 : 1;
+        return { from: day(now - (span - 1) * d), to: day(now) };
+    }
+    function measuredStatus(text: string, warn: boolean): void {
+        const s = el('lm-wa-status');
+        s.textContent = text;
+        s.classList.toggle('lm-web-warn', warn);
+    }
+    function loadMeasured(): void {
+        if (!gate.isAuthorized()) return;
+        const mine = ++measuredGeneration;
+        const r = measuredRange();
+        measuredStatus(t('loading', 'Loading…'), false);
+        const opts: LmMonitorRequestOptions = { timeoutMs: 15000 };
+        gate.apiFetch(API + '/wa/v1/admin/report?from=' + encodeURIComponent(r.from) + '&to=' + encodeURIComponent(r.to), opts)
+            .then((res) => res.status === 404 || res.status === 502 || res.status === 503 ? null : gate.readJson(res, opts))
+            .then((raw) => {
+                if (mine !== measuredGeneration) return;
+                const data = raw as Measured | null;
+                if (!data || data.ok !== true) {
+                    measuredStatus(data ? t('wa.error', 'The measurement service refused the request.') : t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+                    return;
+                }
+                measured = data;
+                renderMeasured();
+            }).catch((e: unknown) => {
+                if (mine !== measuredGeneration || (e instanceof Error && e.message === 'unauthorized')) return;
+                measuredStatus(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+            });
+    }
+    function pctOf(part: number, whole: number): string { return whole > 0 ? share(Math.min(part, whole), whole) : '—'; }
+    function renderMeasured(): void {
+        const m = measured;
+        if (!m) return;
+        measuredStatus(t('wa.period', 'Opt-in measurement {from} – {to} (UTC days)').replace('{from}', m.range.from).replace('{to}', m.range.to), false);
+        el('lm-wa-coverage').textContent = t('wa.coverage', 'Only tab sessions whose visitor allowed measurement are counted ({n} in this period; data since {since}). Visitors who declined, never answered, send Global Privacy Control or Do Not Track, or block the request are not measured. These are not Cloudflare visits: the two populations are shown apart and never divided.')
+            .replace('{n}', fmt(m.sessions)).replace('{since}', m.dataSince || '—') + (m.overflow > 0 ? ' ' + t('wa.overflow', '{n} counts did not fit the daily limit.').replace('{n}', fmt(m.overflow)) : '');
+        const play = new Map(m.funnel.byCampaign.map((c) => [c.key, c.play]));
+        const camps = m.campaigns;
+        el('lm-wa-campaigns').innerHTML = camps.length ? camps.map((c) => '<tr><td>' + C.escape(c.code) + '</td><td>' + C.escape(c.label) + '</td><td class="lm-web-num">' + fmt(c.entries) +
+            '</td><td class="lm-web-num">' + fmt(play.get(c.code) || 0) + '</td><td>' + C.escape(c.landings.map((l) => l.landing + ' ' + fmt(l.entries)).join(', ')) + '</td><td>' +
+            (c.registered ? '<button type="button" class="btn" data-wa-delete="' + C.escape(c.code) + '">' + C.escape(t('wa.remove', 'Remove')) + '</button>' : '') + '</td></tr>').join('')
+            : rowsHtml([], t('wa.noCampaigns', 'No campaign codes registered or measured yet.'), 6);
+        el('lm-wa-sm').innerHTML = rowsHtml(m.sourceMedium.map((s) => [s.source, s.medium, s.entries]), t('noData', 'No data for this period.'), 3);
+        const total = m.engagement.sessions;
+        el('lm-wa-engagement').innerHTML = m.engagement.visible.map((v) => '<tr><td>' + C.escape(v.seconds >= 60 ? (v.seconds / 60) + ' min' : v.seconds + ' s') + '</td><td class="lm-web-num">' + fmt(v.sessions) +
+            '</td><td class="lm-web-num">' + pctOf(v.sessions, total) + '</td><td>' + bar(Math.min(v.sessions, total), total) + '</td></tr>').join('');
+        const o = m.funnel.overall;
+        el('lm-wa-funnel').innerHTML = STAGES.map((s) => '<tr><td>' + C.escape(stageName(s)) + '</td><td class="lm-web-num">' + fmt(o[s]) + '</td><td class="lm-web-num">' +
+            (s === 'entry' ? '—' : pctOf(o[s], o.entry)) + '</td><td>' + bar(Math.min(o[s], o.entry), o.entry) + '</td></tr>').join('');
+        renderFunnelBy();
+        const codes = field('lm-wa-bcode') as HTMLSelectElement, keep = codes.value;
+        codes.innerHTML = m.registry.map((c) => '<option value="' + C.escape(c.code) + '">' + C.escape(c.code + (c.label ? ' – ' + c.label : '')) + '</option>').join('');
+        if (keep) codes.value = keep;
+        for (const [id, list] of [['lm-wa-source', m.sources], ['lm-wa-medium', m.mediums]] as const) {
+            const sel = field(id) as HTMLSelectElement, was = sel.value;
+            sel.innerHTML = list.map((v) => '<option value="' + C.escape(v) + '">' + C.escape(v) + '</option>').join('');
+            if (was) sel.value = was;
+        }
+        buildLink();
+    }
+    function renderFunnelBy(): void {
+        const m = measured;
+        if (!m) return;
+        const by = field('lm-wa-by').value as 'byCampaign' | 'byChannel' | 'byLanding';
+        const rows = m.funnel[by] || [];
+        el('lm-wa-by-table').innerHTML = rows.length ? rows.map((r) => '<tr><td>' + C.escape(r.key) + '</td>' + STAGES.map((s) => '<td class="lm-web-num">' + fmt(r[s]) +
+            (s === 'entry' ? '' : ' <small>(' + pctOf(r[s], r.entry) + ')</small>') + '</td>').join('') + '</tr>').join('') : rowsHtml([], t('noData', 'No data for this period.'), 6);
+    }
+    function buildLink(): void {
+        const code = field('lm-wa-bcode').value;
+        const out = field('lm-wa-link') as HTMLInputElement;
+        if (!code) { out.value = ''; return; }
+        const u = new URL(field('lm-wa-landing').value, 'https://www.legendmod.ml');
+        if ((field('lm-wa-ref') as HTMLInputElement).checked) u.searchParams.set('ref', code);
+        else { u.searchParams.set('utm_source', field('lm-wa-source').value); u.searchParams.set('utm_medium', field('lm-wa-medium').value); u.searchParams.set('utm_campaign', code); }
+        out.value = u.toString();
+    }
+    function registry(path: string, body: Record<string, string>): void {
+        const opts: LmMonitorRequestOptions = { timeoutMs: 15000, post: JSON.stringify(body) };
+        gate.apiFetch(API + path, opts).then((res) => gate.readJson(res, opts)).then((raw) => {
+            const d = (raw || {}) as { ok?: boolean; error?: string };
+            if (d.ok !== true) { measuredStatus(t('wa.registryError', 'The code was not saved: {error}').replace('{error}', String(d.error || '?')), true); return; }
+            loadMeasured();
+        }).catch((e: unknown) => {
+            if (!(e instanceof Error && e.message === 'unauthorized')) measuredStatus(t('wa.notDeployed', 'The opt-in measurement service is not available on the server.'), true);
+        });
+    }
+
     function query(refresh: boolean): string {
         const p = new URLSearchParams();
         const range = field('lm-web-range').value;
@@ -91,6 +202,7 @@
         controller?.abort();
         controller = typeof AbortController === 'function' ? new AbortController() : null;
         status(t('loading', 'Loading…'), false);
+        loadMeasured();
         const opts: LmMonitorRequestOptions = { timeoutMs: 25000 };
         if (controller) opts.signal = controller.signal;
         gate.apiFetch(query(refresh), opts).then((r) => {
@@ -115,6 +227,9 @@
         ++generation;
         controller?.abort();
         report = null;
+        measured = null;
+        ++measuredGeneration;
+        for (const id of ['lm-wa-campaigns', 'lm-wa-sm', 'lm-wa-engagement', 'lm-wa-funnel', 'lm-wa-by-table']) el(id).replaceChildren();
         for (const id of ['lm-web-trend', 'lm-web-channels', 'lm-web-ai-table', 'lm-web-sources', 'lm-web-pages', 'lm-web-countries', 'lm-web-devices', 'lm-web-perf'])
             el(id).replaceChildren();
     }
@@ -206,6 +321,15 @@
         for (const c of r.countries) add('country', c.country, 'visits', c.visits, 'visits');
         for (const d of r.devices) add('device', d.device, 'visits', d.visits, 'visits');
         for (const d of r.trend) { add('day', '', 'visits', d.visits, 'visits', d.date); add('day', '', 'page_views', d.pageViews, 'page_views', d.date); }
+        /* the opt-in measurement: its own population (measured tab sessions), its own period of UTC days */
+        const m = measured;
+        if (m) {
+            const mp = m.range.from + '/' + m.range.to;
+            for (const s of STAGES) add('measured_funnel', '', s, m.funnel.overall[s], 'measured_sessions', mp);
+            for (const v of m.engagement.visible) add('measured_visible', String(v.seconds) + 's', 'sessions_at_least', v.sessions, 'measured_sessions', mp);
+            for (const by of ['byCampaign', 'byChannel', 'byLanding'] as const) for (const row of m.funnel[by]) for (const s of STAGES) add('measured_' + by, row.key, s, row[s], 'measured_sessions', mp);
+            for (const c of m.campaigns) for (const l of c.landings) add('measured_campaign_landing', c.code + ':' + l.landing, 'entries', l.entries, 'measured_sessions', mp);
+        }
         return rows.map((row) => row.map(C.csvCell).join(',')).join('\r\n') + '\r\n';
     }
     function exportCsv(): void {
@@ -236,11 +360,20 @@
     el('lm-web-refresh').addEventListener('click', () => { load(true); });
     el('lm-web-csv').addEventListener('click', exportCsv);
     el('lm-web-channel').addEventListener('change', renderSources);
+    el('lm-wa-by').addEventListener('change', renderFunnelBy);
+    for (const id of ['lm-wa-bcode', 'lm-wa-source', 'lm-wa-medium', 'lm-wa-landing', 'lm-wa-ref']) el(id).addEventListener('change', buildLink);
+    el('lm-wa-copy').addEventListener('click', () => { const v = (field('lm-wa-link') as HTMLInputElement).value; if (v && navigator.clipboard) navigator.clipboard.writeText(v).catch(() => undefined); });
+    el('lm-wa-add').addEventListener('click', () => { registry('/wa/v1/admin/campaigns', { code: field('lm-wa-code').value.trim().toLowerCase(), label: field('lm-wa-label').value.trim() }); });
+    el('lm-wa-campaigns').addEventListener('click', (e) => {
+        const b = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-wa-delete]') : null;
+        const code = b ? b.dataset['waDelete'] || '' : '';
+        if (code && window.confirm(t('wa.confirmRemove', 'Remove the code {code} from the registry? Its past counts stay; new visits with it count as (unregistered).').replace('{code}', code))) registry('/wa/v1/admin/campaigns/delete', { code });
+    });
     document.querySelectorAll<HTMLButtonElement>('[data-web-sort]').forEach((b) => b.addEventListener('click', () => {
         const k = b.dataset['webSort'];
         if (k === 'visits' || k === 'pageViews' || k === 'host') { sortKey = k; renderSources(); }
     }));
-    if (window.LMi18n) LMi18n.onChange(() => { if (report) render(); });
+    if (window.LMi18n) LMi18n.onChange(() => { if (report) render(); if (measured) renderMeasured(); });
     customFields();
     if (gate.checkAuth()) load();
 })();
