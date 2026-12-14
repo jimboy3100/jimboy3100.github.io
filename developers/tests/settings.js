@@ -10580,6 +10580,34 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const bad = rows.filter((r) => !r.ok);
     const kinds = ctls.reduce((a, c) => { a[c.kind] = (a[c.kind] || 0) + 1; return a; }, {});
     check('#211 item 4: every Theme tab control (' + ctls.length + ', from the real setThemeMenu) changes what it claims: its real setter writes its CSS variable, rule, inline style, class or redraw for a non-default value; a control without a setter is read by a renderer or consumer each frame', ctls.length > 120 && bad.length === 0, J({ kinds, bad }));
+    /* owner 2026-12-14 ("did you make the background of teamboard/leaderboard/minimap more dark than it was? this is a
+     * mistake"): the Team list, leaderboard and minimap boxes keep their background as it was. The one HUD background
+     * rule is the theme's: setHudColors gives .hud, .hud-b, .hud-c and the emoji picker the HUD colour (default theme
+     * rgba(0,0,0,0.72), unchanged since 2026-12-01) over ogario.v3.css's rgba(0,0,0,.4); hudTransparency 1 sets no
+     * opacity. No other rule of ogario.v3.css gives the three boxes (or a bare .hud / .hud-b) a background, an opacity,
+     * a filter or a backdrop filter. A darker box needs a change here first. */
+    {
+        Object.keys(sheets).forEach((k) => { delete sheets[k]; });
+        S['setHudColors'].call(S);
+        S['setHudTransparency'].call(S);
+        const hudCss = sheets['hudCSS'] || '', opCss = sheets['hudTransparencyCSS'] || '';
+        const ogCss = fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const boxRe = /(^|[\s>+~])(#top5-hud|#leaderboard-hud|#minimap-hud|\.hud|\.hud-b)(?=$|[.:[#])[^\s>+~]*$/;
+        const propRe = /(?:^|;|\s)(?:background(?:-color|-image)?|opacity|-webkit-backdrop-filter|backdrop-filter|filter|mix-blend-mode)\s*:[^;}]*/g;
+        const found = [];
+        const ruleRe = /([^{}]+)\{([^{}]*)\}/g;
+        for (let m = ruleRe.exec(ogCss); m; m = ruleRe.exec(ogCss)) {
+            const props = (m[2].match(propRe) || []).map((p) => p.replace(/^[;\s]+/, '').replace(/\s+/g, ''));
+            if (!props.length)
+                continue;
+            m[1].split(',').forEach((sel) => { const s = sel.trim(); if (boxRe.test(s))
+                found.push(s + '{' + props.join(';') + '}'); });
+        }
+        check('owner 2026-12-14: the Team list, leaderboard and minimap backgrounds stay as they were: default HUD colour rgba(0,0,0,0.72) and transparency 1; setHudColors writes .hud,.hud-b,.hud-c,.emoji-picker{background-color:<HUD colour>} and --lm-hud-bg; no opacity at transparency 1; ogario.v3.css gives the boxes only the .hud,.hud-b,.hud-c fallback rgba(0,0,0,.4)', TDEF['hudColor'] === 'rgba(0,0,0,0.72)' && TDEF['hudTransparency'] === 1 && ds['hudColor'] === TDEF['hudColor'] &&
+            hudCss.indexOf('}.hud,.hud-b,.hud-c,.emoji-picker{background-color:rgba(0,0,0,0.72)}') >= 0 &&
+            (hudCss.match(/background-color:/g) || []).length === 1 && hudCss.indexOf('--lm-hud-bg:rgba(0,0,0,0.72);') >= 0 &&
+            opCss.indexOf('opacity') < 0 && J(found) === J(['.hud{background-color:rgba(0,0,0,.4)}', '.hud-b{background-color:rgba(0,0,0,.4)}']), J({ hudCss: hudCss.slice(0, 400), opCss, found }));
+    }
     /* #233 owner 2026-12-14 (more fonts with preview): LM_THEME_FONTS is the one list of the font selects (the real
      * addFontBox), setFontFamily and LM_THEME_SCHEMA; the old values keep their family and weight; a family whose
      * name is no CSS identifier is stored quoted (canvas font strings and the HUD CSS take it as it is); a family
