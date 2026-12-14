@@ -49,3 +49,18 @@ nick, token or URL is stored; reports are grouped into one row per incident; bat
 reporting sessions after 48 h, unlinked incidents 90 days after their last report. Publishing to GitHub runs
 only on an injected client: none is wired on the host, and nothing is deployed until the owner approves the
 endpoint, the credential and the publishing policy. Tests: `node developers/tests/bugintel.js`.
+
+Legend Legacy career (#259, `career.ts`, `career-service.ts`): a separate process with its own `career.db`, listening on
+127.0.0.1 only (`LM_CAREER_PORT`, default 63061), so a slow or stopped career service never touches the relays, the monitor,
+gameplay or the official league views. The one owner of the account career records: compact completed lives (the newest 500
+per account and namespace, a life older than 30 days or than the pruned boundary is refused), committed Daily Challenges
+awards (trophies are the slot weights; one permanent day row per date keeps the collections and stops a second count when
+the detailed awards, the newest 2000, are pruned), month/year/all-time aggregates updated in the same transaction, idempotent
+batch ids (7 days). `agario` and `el` are separate namespaces. It never sees a login token: only requests that carry
+`x-lm-career-gate` equal to `LM_CAREER_GATE_KEY` and the verified account in `x-lm-career-account` (set by the proxy after the
+existing account check) are served; accounts are stored as salted hashes (`LM_CAREER_SALT`); either variable unset: 503.
+Routes: `POST /career/v1/sync` (16 KiB, 50 lives, 60 awards), `GET /career/v1/me`, `POST /career/v1/profile` (opt-in to the
+rankings, private by default), `GET /career/v1/rankings` (published profiles only, cached 60 s, pages of 50, the first 1000
+places, the own rank beyond them; every value is labelled reported), `GET /career/v1/export`, `POST /career/v1/delete`.
+Nothing is deployed and no route is exposed until the owner approves the endpoint, the gate, the budgets and the publishing
+policy. Tests: `node developers/tests/legend-legacy.js`.

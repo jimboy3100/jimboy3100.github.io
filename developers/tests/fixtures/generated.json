@@ -1632,7 +1632,8 @@
         "developers/tests/trophy-jan04.js",
         "developers/tests/lib/trophy-day-kit.js",
         "developers/tests/converter.js",
-        "developers/tests/bugintel.js"
+        "developers/tests/bugintel.js",
+        "developers/tests/legend-legacy.js"
       ],
       "inputs": [
         "developers/tsconfig.tests.json",
@@ -1717,7 +1718,8 @@
         "developers/tests/trophy-jan04.ts",
         "developers/tests/lib/trophy-day-kit.ts",
         "developers/tests/converter.ts",
-        "developers/tests/bugintel.ts"
+        "developers/tests/bugintel.ts",
+        "developers/tests/legend-legacy.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
@@ -1732,7 +1734,9 @@
         "server/lm-server/moderation.js",
         "server/lm-server/import-bans.js",
         "server/lm-server/diagnostics.js",
-        "server/lm-server/diagnostics-service.js"
+        "server/lm-server/diagnostics-service.js",
+        "server/lm-server/career.js",
+        "server/lm-server/career-service.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1748,7 +1752,9 @@
         "server/lm-server/moderation.ts",
         "server/lm-server/import-bans.ts",
         "server/lm-server/diagnostics.ts",
-        "server/lm-server/diagnostics-service.ts"
+        "server/lm-server/diagnostics-service.ts",
+        "server/lm-server/career.ts",
+        "server/lm-server/career-service.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",

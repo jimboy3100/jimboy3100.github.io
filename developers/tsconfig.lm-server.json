@@ -40,6 +40,8 @@
     "../server/lm-server/moderation.ts",
     "../server/lm-server/import-bans.ts",
     "../server/lm-server/diagnostics.ts",
-    "../server/lm-server/diagnostics-service.ts"
+    "../server/lm-server/diagnostics-service.ts",
+    "../server/lm-server/career.ts",
+    "../server/lm-server/career-service.ts"
   ]
 }

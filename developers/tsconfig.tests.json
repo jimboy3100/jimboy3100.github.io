@@ -100,6 +100,7 @@
     "tests/trophy-jan04.ts",
     "tests/lib/trophy-day-kit.ts",
     "tests/converter.ts",
-    "tests/bugintel.ts"
+    "tests/bugintel.ts",
+    "tests/legend-legacy.ts"
   ]
 }
