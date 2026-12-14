@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.0
+// @version      1.10.1
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
+// @updateURL    https://jimboy3100.github.io/LMexpress/addons/LmAddonForDelta.user.js
+// @downloadURL  https://jimboy3100.github.io/LMexpress/addons/LmAddonForDelta.user.js
 // @match        https://agar.io/*
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
@@ -96,7 +98,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
  * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
  * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
  * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-const LDA_VERSION = "1.10.0";
+const LDA_VERSION = "1.10.1";
 const LDA_HISTORY_MAX = 10;
 const LDA_FAV_MAX = 20;
 const LDA_NOTE_MAX = 120;
