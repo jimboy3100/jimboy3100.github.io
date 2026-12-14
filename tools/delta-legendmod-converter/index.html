@@ -654,8 +654,11 @@ var Converter = (function () {
       if (isComm && (!/^comm(0|[1-9]\d*)$/.test(action) || Number(action.slice(4)) > DELTA_MAX_COMMAND)) { skip(rep, 'commands', action, 'not a Delta command name (comm0 to comm' + DELTA_MAX_COMMAND + '): not converted'); return; }
       // Delta writes its key (k) and mouse button (m) as text, '' when not set: another type is a damaged field,
       // reported and not read as "unbound"; an action is decided unbound only by a field that is really empty
-      var badFields = ['k', 'm'].filter(function (f) { return hasOwn(b, f) && typeof b[f] !== 'string'; });
-      badFields.forEach(function (f) { skip(rep, isComm ? 'commands' : 'hotkeys', action + ' ' + f, 'expected text (a Delta ' + (f === 'k' ? 'key' : 'mouse button') + ' or ""), found ' + JSON.stringify(b[f]) + ': not converted'); });
+      // (CV-R15: a field of spaces only is damaged too, not an empty one: it never unbinds)
+      var badFields = ['k', 'm'].filter(function (f) { return hasOwn(b, f) && (typeof b[f] !== 'string' || (b[f] !== '' && b[f].trim() === '')); });
+      badFields.forEach(function (f) { skip(rep, isComm ? 'commands' : 'hotkeys', action + ' ' + f, typeof b[f] === 'string' ? 'only spaces (' + JSON.stringify(b[f]) + '), not an empty field: a damaged Delta ' + (f === 'k' ? 'key' : 'mouse button') + ', not read as unbound: not converted' : 'expected text (a Delta ' + (f === 'k' ? 'key' : 'mouse button') + ' or ""), found ' + JSON.stringify(b[f]) + ': not converted'); });
+      // a valid key or button with spaces around it is read without them, and the report says so
+      ['k', 'm'].forEach(function (f) { if (typeof b[f] === 'string' && b[f].trim() !== '' && b[f] !== b[f].trim()) rep.notes.push('Hotkeys: ' + action + ' ' + (f === 'k' ? 'key' : 'mouse button') + ' ' + JSON.stringify(b[f]) + ' is read as ' + JSON.stringify(b[f].trim()) + ' (spaces around it removed).'); });
       var m = text(b.m), k = text(b.k);
       var emptyOnPurpose = !badFields.length && (hasOwn(b, 'k') || hasOwn(b, 'm'));
       var undecided = function (name) { skip(rep, 'hotkeys', name, (badFields.length ? 'no usable key or mouse button in ' + action : action + ' has no key or mouse button field') + ': not listed as decided, so LegendMod keeps its default key for it when free'); };
@@ -1086,6 +1089,7 @@ var Converter = (function () {
   var reportBox = $('report'), reportBody = $('reportBody');
   var last = null;
   var readSeq = 0;   // the newest file read; an older one that finishes later is ignored
+  var reading = false;   // CV-R16: a file read is pending: its old input is no source to convert
   var copySeq = 0;   // the newest Copy press
 
   function el(tag, cls, txt) {
@@ -1169,6 +1173,8 @@ var Converter = (function () {
   }
 
   function convert() {
+    // CV-R16: while a chosen file is still being read, the input is the old one: nothing is converted from it
+    if (reading) { setStatus('Still reading the file. Press Convert when it is loaded.', false); return; }
     invalidate();
     var raw = input.value;
     if (!raw.trim()) {
@@ -1229,16 +1235,19 @@ var Converter = (function () {
     if (!file) return;
     var seq = ++readSeq;
     invalidate();
+    setReading(true);
     setStatus('Reading ' + file.name + '…', false);
     var reader = new FileReader();
     reader.onload = function () {
       if (seq !== readSeq) return;
+      setReading(false);
       input.value = String(reader.result || '');
       invalidate();
       setStatus('Loaded ' + file.name + '. Press Convert.', false);
     };
-    reader.onerror = function () {
+    reader.onerror = reader.onabort = function () {
       if (seq !== readSeq) return;
+      setReading(false);
       input.value = '';
       invalidate();
       setStatus('Could not read that file.', true);
@@ -1246,8 +1255,15 @@ var Converter = (function () {
     reader.readAsText(file);
   }
 
+  // CV-R16: Convert waits for the newest file read; typing, a sample or Clear cancels that read
+  function setReading(on) {
+    reading = on;
+    convertBtn.disabled = on;
+  }
+
   function setInput(value, msg) {
     readSeq++;
+    setReading(false);
     input.value = value;
     invalidate();
     setStatus(msg, false);
@@ -1257,7 +1273,7 @@ var Converter = (function () {
   fileInput.addEventListener('change', function () { loadFile(fileInput.files[0]); fileInput.value = ''; });
   downloadBtn.addEventListener('click', download);
   copyBtn.addEventListener('click', copy);
-  input.addEventListener('input', function () { readSeq++; if (last || !reportBox.hidden) { invalidate(); setStatus('The input changed. Press Convert again.', false); } });
+  input.addEventListener('input', function () { readSeq++; setReading(false); if (last || !reportBox.hidden) { invalidate(); setStatus('The input changed. Press Convert again.', false); } });
   direction.addEventListener('change', function () { if (last || !reportBox.hidden) { invalidate(); setStatus('The direction changed. Press Convert again.', false); } });
   $('sampleDelta').addEventListener('click', function () { setInput(SAMPLE_DELTA, 'Placeholder Delta sample loaded. Press Convert.'); });
   $('sampleLm').addEventListener('click', function () { setInput(SAMPLE_LM, 'Placeholder LegendMod sample loaded. Press Convert.'); });

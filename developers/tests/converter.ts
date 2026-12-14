@@ -59,6 +59,7 @@ class FakeReader {
     file: unknown = null;
     onload: (() => void) | null = null;
     onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
     constructor() { FakeReader.made.push(this); }
     readAsText(f: unknown): void { this.file = f; }
 }
@@ -530,6 +531,17 @@ check('CV-R11: a Delta key or mouse field of another type is reported, never rea
     for (const a of ['hk-split', 'hk-showNames', 'hk-showFood', 'hk-comm1']) skipReason(r, 'hotkeys', a, 'keeps its default key');
     assert.deepEqual(out['ogarioCommands'], { comm1: 'hi', comm2: 'yo' });
 });
+check('CV-R15: a Delta key or mouse field of spaces only is damaged, never a deliberate unbinding; the valid field is kept; spaces around a valid key are reported', () => {
+    const r = conv({ version: 1, deltaHotkeys: { 'hk-split': { k: '   ', m: ' ' }, 'hk-feed': { k: 'W', m: '' }, 'hk-pause': { k: ' P ', m: '' }, 'hk-macroFeed': { k: 'E', m: '  ' }, comm2: { k: ' ', m: '', data: 'yo' } } });
+    const out = okOut(r), known = out['ogarioHotkeysKnown'] as string[];
+    assert.deepEqual(out['ogarioHotkeys'], { W: 'hk-feed', P: 'hk-pause', E: 'hk-macroFeed' });
+    /* hk-split (both fields only spaces) and hk-comm2 (a key of spaces) are undecided: Legend Mod keeps their default keys */
+    assert.deepEqual([...known].sort(), ['hk-feed', 'hk-macroFeed', 'hk-pause']);
+    skipReason(r, 'hotkeys', 'hk-split k', 'only spaces'); skipReason(r, 'hotkeys', 'hk-split m', 'only spaces');
+    skipReason(r, 'hotkeys', 'hk-macroFeed m', 'only spaces'); skipReason(r, 'commands', 'comm2 k', 'only spaces');
+    for (const a of ['hk-split', 'hk-comm2']) skipReason(r, 'hotkeys', a, 'keeps its default key');
+    assert.match(notes(r), /hk-pause key " P " is read as "P"/);
+});
 check('CV-R12: a partial Legend Mod hotkey list clears only what its known list decides; a full list and an old save clear the rest', () => {
     const partial = conv({ ogarioHotkeys: { SPACE: 'hk-split' }, ogarioHotkeysKnown: ['hk-split'] });
     assert.deepEqual(okOut(partial)['deltaHotkeys'], { 'hk-split': { m: '', k: 'SPACE' } });
@@ -753,6 +765,36 @@ ui('a file read that finishes after a newer one is ignored; a failed read says s
     fileInput.files = [{ name: 'c.json' }]; fileInput.fire('change');
     FakeReader.made[2]!.onerror!();
     assert.equal(input.value, ''); assert.match(status.textContent, /Could not read that file/); assert.match(status.className, /error/);
+});
+ui('CV-R16: while a chosen file is read, Convert, Download and Copy give nothing of the old input; the read then loads, fails or is cancelled', () => {
+    convertSample('sampleDelta');
+    FakeReader.made.length = 0;
+    const blobsBefore = blobs.length;
+    fileInput.files = [{ name: 'new-settings.json' }]; fileInput.fire('change');
+    assertCleared('file chosen');
+    assert.ok(byId['convert']!.disabled, 'Convert is disabled while the file is read');
+    byId['convert']!.click(); download.click(); copyBtn.click();
+    assertCleared('Convert pressed during the read'); assert.match(status.textContent, /Still reading the file/);
+    assert.equal(blobs.length, blobsBefore, 'no download of the old export');
+    const r1 = FakeReader.made[0]!;
+    r1.result = '{"settings":{"showMass":true}}'; r1.onload!();
+    assert.ok(!byId['convert']!.disabled); assert.match(status.textContent, /Loaded new-settings\.json/);
+    byId['convert']!.click();
+    assert.match(output.value, /showMass/);
+    /* a failed read and an aborted one: Convert again usable, nothing of the old input */
+    fileInput.files = [{ name: 'bad.json' }]; fileInput.fire('change');
+    FakeReader.made[1]!.onerror!();
+    assert.ok(!byId['convert']!.disabled); assert.equal(input.value, ''); assertCleared('failed read');
+    fileInput.files = [{ name: 'gone.json' }]; fileInput.fire('change');
+    FakeReader.made[2]!.onabort!();
+    assert.ok(!byId['convert']!.disabled); assert.match(status.textContent, /Could not read that file/);
+    /* a sample cancels a pending read: its late answer changes nothing */
+    fileInput.files = [{ name: 'late.json' }]; fileInput.fire('change');
+    byId['sampleLm']!.click();
+    assert.ok(!byId['convert']!.disabled);
+    FakeReader.made[3]!.result = '{"late":true}'; FakeReader.made[3]!.onload!();
+    byId['convert']!.click();
+    assert.match(status.textContent, /^LegendMod to Delta/);
 });
 ui('Download saves the result as legendmod-settings.json and frees its address', () => {
     convertSample('sampleDelta');
