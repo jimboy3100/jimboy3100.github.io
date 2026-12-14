@@ -3,11 +3,11 @@
 ## Scope and authorization
 
 The existing Autoplay engine owns one coordination state, no new engine, setting, panel, service or
-connection. The revised coordinator is confined to local Practice stand-in transports (`_lmPractice`
-on the main socket and each participating unit socket) in `:party` mode, with the global Autoplay
-switch on. A server name/type, including Expanding Land, is not permission to automate it. The
-previous name-based Party place admission is withheld until an explicitly authorized server
-boundary is established. This does not change ordinary FFA/Experimental decisions, the global
+connection. The coordinator runs in `:party` mode with the global Autoplay switch on, only where
+automation is allowed (`_apPartyPlace`, owner decision kept from 0b80ddb74): a Practice run (`_lmPractice`
+on the main stand-in socket and on each participating unit socket) or the owner's own Expanding Land
+servers (`_isExpandingLandClient`; the units play on the main player's server). On agar.io and every
+other third-party server the Party code stays off. This does not change ordinary FFA/Experimental decisions, the global
 toggle, manual controls, Practice/Daily Challenges assisted eligibility, player creation or login.
 The page's Practice arena still maps Party to FFA and has one player; the multi-player behavior is
 currently exercised only in the existing offline Node simulation.
@@ -44,7 +44,7 @@ local planning heuristic, not a confirmed transfer protocol or official reward s
 
 - Participants come from the existing P1/Multibox owner and their own cell lists, never nicknames.
   Unit currentness, removal/close state, socket readiness (when exposed), transform and centre
-  readiness are checked. Every participant must have a local Practice transport.
+  readiness are checked. In Practice every participant must have a local Practice transport.
 - The roster signature contains main connection/life generation plus each member's source number,
   slot epoch, connection generation and life. A replacement main connection object is also a new
   session. Any change resets plan, samples, named roles, recharge and in-flight action state.

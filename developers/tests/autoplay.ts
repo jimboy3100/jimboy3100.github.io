@@ -1061,9 +1061,9 @@ function perms<T>(a: T[]): T[][] {
             return { a, sig: a.party().sig };
         };
         const ag = on('agario'), agStub = on('agario', true), el = on('el'), pr = on('practice');
-        check('#249 Party place gate: only simulated Practice; public and name-only Expanding Land have no Party role',
+        check('#249 Party place gate: Expanding Land and Practice cooperate; agar.io (a third-party server) has no Party role',
             ag.sig === '' && ag.a.st.ejects === 0 && ag.a.st.carriers.size === 0 && PS.hash(ag.a.sim) === PS.hash(agStub.a.sim) &&
-            el.sig === '' && el.a.st.carriers.size === 0 && pr.sig !== '' && pr.a.st.carriers.size > 0,
+            el.sig !== '' && el.a.st.carriers.size > 0 && pr.sig !== '' && pr.a.st.carriers.size > 0,
             JSON.stringify({ agario: [ag.sig, ag.a.st.ejects, ag.a.st.carriers.size], el: [el.sig, el.a.st.carriers.size], practice: [pr.sig, pr.a.st.carriers.size] }));
     }
 
@@ -1077,11 +1077,13 @@ function perms<T>(a: T[]): T[][] {
     const three = (): ReturnType<typeof arena> => arena(':party', [{ x: -550, y: 0, m: 700 }, { x: 550, y: 0, m: 500 }, { x: 0, y: 900, m: 500 }]);
     let a3 = three();
     const inFeed = a3.until(() => a3.party().phase === 1, 400);
-    const c3 = a3.party().carrier;
-    const feeder = a3.units.find((u) => u.number !== c3)!;
+    /* the feeder of the coordinator's plan is its supporter (one transfer plan, #249 coordination) */
+    const s3 = a3.party().supporter;
+    const feeder = a3.units.find((u) => u.number === s3)!;
     feeder.active = false;
     a3.step();
-    const afterLeave = a3.party();
+    /* (a copy: _apParty is the live state, the run below may plan again after the settle time) */
+    const afterLeave = (({ phase, carrier, cycle, sig }) => ({ phase, carrier, cycle, sig }))(a3.party());
     const quiet = a3.units.filter((u) => u.active).every((u) => !u.sent.includes('act 21'));
     a3.run(25);
     check('#249 Party: a feeder leaves (closed) during the feed: the cycle stops at once (on their own, no carrier, same turn), no feed goes out',

@@ -846,8 +846,8 @@ function _apMateHere(nick: string, cx: number, cy: number, cr: number): boolean 
 
 /* #249 coordination: one state in the existing Autoplay engine. It proposes responsibilities
  * using current owned-cell observations; it does not own player creation, connections or input.
- * The existing action guards remain the final authority. Only the local Practice transport is
- * admitted until an explicitly authorized server boundary is established. */
+ * The existing action guards remain the final authority. Only a Practice run and the owner's own
+ * Expanding Land servers are admitted (_apPartyPlace). */
 type LmApPartyRoleName = 'carrier' | 'supporter' | 'farmer' | 'scout' | 'reserve' | 'recovering';
 interface LmApPartyMember {
     key: number; identity: string; cells: LmCell[]; big: LmCell | null; bigM: number;
@@ -900,13 +900,13 @@ function _apPartyTeam(u: Spect | null): number {
         if (_apParty.sig) _apPartyReset(performance.now());
         return 0;
     }
-    if (u && !_apPartyLocalSocket(u.socket)) return 0;
+    if (u && !_apPartyUnitPlace(LM, u.socket)) return 0;
     if (LM.play) _apPartyAdd(1, '1:' + LM._connectSeq + ':' + LM._lmLife, LM.playerCells, !LM.pause);
     var sps = window.spects;
     if (sps) {
         for (var i = 0; i < sps.length; i++) {
             var s = sps[i];
-            if (s && s.number > 1 && _apUnitOk(s) && _apPartyLocalSocket(s.socket) && !s._lmRemoved && !s.closedByUser &&
+            if (s && s.number > 1 && _apUnitOk(s) && _apPartyUnitPlace(LM, s.socket) && !s._lmRemoved && !s.closedByUser &&
                 (typeof s.isSocketOpen !== 'function' || s.isSocketOpen()) &&
                 (typeof lmMbUnitValid !== 'function' || lmMbUnitValid(s)) && typeof s.getOwnPlayerCells === 'function') {
                 _apPartyAdd(s.number, s.number + ':' + s.slotEpoch + ':' + s.connectionGeneration + ':' + s._lmLife,
@@ -929,10 +929,17 @@ function _apPartyTeam(u: Spect | null): number {
     if (n < 2) { if (_apParty.sig) _apPartyReset(performance.now()); }
     return n;
 }
-/* A server's type/name is not an automation permission. Keep the redesigned cooperation in the
- * existing offline Practice transport, with no new settings or public-server capability. */
+/* #249 place gate (owner decision, kept from 0b80ddb74): Party cooperation only where automation is
+ * allowed: a Practice run (its stand-in socket's _lmPractice) or the owner's own Expanding Land
+ * (LegendWorld) servers (_isExpandingLandClient, el-teams.js, the one Expanding Land client test).
+ * On agar.io and every other third-party server the Party code stays off. */
 function _apPartyPlace(LM: LmConnection): boolean {
-    return _apPartyLocalSocket(LM.socket);
+    return _apPartyLocalSocket(LM.socket) || (typeof _isExpandingLandClient === 'function' && _isExpandingLandClient(LM));
+}
+/* a unit joins the team at the main player's place: in Practice only with its own Practice
+ * stand-in socket; on Expanding Land (the units play on the main player's server) as before */
+function _apPartyUnitPlace(LM: LmConnection, socket: unknown): boolean {
+    return _apPartyLocalSocket(LM.socket) ? _apPartyLocalSocket(socket) : _apPartyPlace(LM);
 }
 function _apPartyLocalSocket(socket: unknown): boolean {
     var sock = socket as { _lmPractice?: unknown } | null | undefined;
