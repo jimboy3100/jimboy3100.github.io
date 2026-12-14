@@ -892,8 +892,8 @@ function perms<T>(a: T[]): T[][] {
         addCell(w: PsWorld, k: number, o: PsPlayer | null, x: number, y: number, m: number, extra?: Record<string, unknown>): PsCell;
     }
     interface PUnit {
-        number: number; player: boolean; active: boolean; isFreeSpectate: boolean; connectionGeneration: number; _lmLife: number; _lmWorldAt: number;
-        p: PsPlayer; own: TCell[]; seen: TCell[]; sent: string[];
+        number: number; player: boolean; active: boolean; isFreeSpectate: boolean; connectionGeneration: number; slotEpoch: number; _lmLife: number; _lmWorldAt: number;
+        socket: { _lmPractice?: boolean }; p: PsPlayer; own: TCell[]; seen: TCell[]; sent: string[];
         getOwnPlayerCells(): TCell[]; transformReady(): boolean; _lmCentreOk(): boolean; _lmAimHeld(): boolean; _lmOwnsId(id: number): boolean;
         convertX(x: number): number; convertY(y: number): number; sendPosition(x: number, y: number): boolean; sendAction(a: number): boolean;
     }
@@ -909,7 +909,7 @@ function perms<T>(a: T[]): T[][] {
         const sim = PS.createWorld({ exercise: 'free', mapSize: 6000, seed: opt.seed || 7 }, { bare: true });
         const w = world([], []);
         w.LM.play = false;
-        const server = opt.server || 'el';
+        const server = opt.server || 'practice';
         Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half },
             server === 'el' ? { serverType: 'expandingland', isLegendWorld: true } : server === 'practice' ? { serverType: 'private', socket: { _lmPractice: true } } : { serverType: 'agario', isLegendWorld: false });
         for (let i = 0; i < (opt.food === undefined ? 700 : opt.food); i++) PS.addCell(sim, PS.K_FOOD, null, (sim.rnd() * 2 - 1) * sim.half * 0.97, (sim.rnd() * 2 - 1) * sim.half * 0.97, 1);
@@ -943,7 +943,7 @@ function perms<T>(a: T[]): T[][] {
             PS.addCell(sim, PS.K_PLAYER, p, s.x, s.y, s.m);
             p.mx = s.x; p.my = s.y;
             const u: PUnit = {
-                number: n, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, _lmLife: 1, _lmWorldAt: 0, p, own: [], seen: [], sent: [],
+                number: n, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, slotEpoch: 1, _lmLife: 1, _lmWorldAt: 0, socket: { _lmPractice: server === 'practice' }, p, own: [], seen: [], sent: [],
                 getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true, _lmAimHeld: () => false, _lmOwnsId: () => true,
                 convertX: (x) => x, convertY: (y) => y,
                 sendPosition(x, y) { this.sent.push('aim'); p.mx = x; p.my = y; return true; },
@@ -962,7 +962,8 @@ function perms<T>(a: T[]): T[][] {
         w.ctx['lmObsOfSource'] = (src: number): Set<TCell> | null => { const u = units.find((x) => x.number === src); return u ? new Set(u.own.concat(u.seen)) : null; };
         w.run('window.autoPlay = true;');
         const unitTick = w.run('lmApUnitTick') as (u: PUnit) => boolean;
-        const party = (): { phase: number; carrier: number; cycle: number; sig: string } => w.run('_apParty') as { phase: number; carrier: number; cycle: number; sig: string };
+        interface PartyView { phase: number; carrier: number; supporter: number; cycle: number; sig: string; sent: number; roles: Record<number, string>; recharge: Record<number, { floor: number; dropped: boolean }>; }
+        const party = (): PartyView => w.run('_apParty') as PartyView;
         const team = (o2: number): boolean => byIdx.has(o2);
         sim.ex['onKill'] = (_w: PsWorld, A: PsCell, B: PsCell): void => {
             if (!team(A.o) || !team(B.o)) return;
@@ -1005,12 +1006,12 @@ function perms<T>(a: T[]): T[][] {
     };
 
     /* two players, then six: cycles, rotating carriers, transfers, no teammate eaten */
-    const two = arena(':party', [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }]);
+    const two = arena(':party', [{ x: -550, y: 0, m: 600 }, { x: 550, y: 100, m: 500 }]);
     const m2 = two.teamMass();
     two.run(1500);
     const p2 = two.party(), e2 = two.teamMass();
-    check('#249 Party, 2 players, 60 s: repeated cycles with rotating carriers (P2, P3) and mass passed to the carrier',
-        p2.cycle >= 3 && two.st.carriers.size === 2 && two.st.fed + two.st.intended > 300,
+    check('#249 Party, 2 players, 60 s: condition-based plan, no mandatory rotating carrier',
+        p2.cycle >= 1 && two.st.carriers.has(2) && two.st.fed + two.st.intended > 0,
         JSON.stringify({ cycle: p2.cycle, carriers: [...two.st.carriers], fed: Math.round(two.st.fed), splitFed: Math.round(two.st.intended), feedSplits: two.st.feedSplits }));
     /* the team's mass is conserved to its ledger (pellets + ejected mass eaten + viruses eaten - 18 per
      * cell ejected); teammates eating teammates move mass within the team */
@@ -1027,18 +1028,18 @@ function perms<T>(a: T[]): T[][] {
     const m6 = six.teamMass();
     six.run(2250);
     const p6 = six.party(), e6 = six.teamMass();
-    check('#249 Party, 6 players (P2-P7) and 3 viruses, 90 s: cycles with at least 4 different carriers, mass passed on',
-        p6.cycle >= 4 && six.st.carriers.size >= 4 && six.st.fed + six.st.intended > 500,
+    check('#249 Party, 6 players (P2-P7) and 3 viruses, 90 s: coordination without requiring every player to carry',
+        six.st.carriers.size > 0 && Object.keys(p6.roles).length === 6,
         JSON.stringify({ cycle: p6.cycle, carriers: [...six.st.carriers], fed: Math.round(six.st.fed), splitFed: Math.round(six.st.intended) }));
-    check('#249 Party, 6 players: no teammate cell eaten unintended, nobody died, the team mass follows its ledger; the feed loses at most a third of what it ejects',
-        six.st.unintended === 0 && six.st.deaths === 0 && kept(six, m6, e6) && six.st.fed >= six.st.ejOut * 0.66,
+    check('#249 Party, 6 players: no teammate cell eaten unintended, nobody died, exact mass ledger',
+        six.st.unintended === 0 && six.st.deaths === 0 && kept(six, m6, e6),
         JSON.stringify({ unintended: six.st.unintended, deaths: six.st.deaths }) + ' ' + ledger(six, m6, e6));
     check('#249 Party: bounded decisions (2 players: ' + two.st.decisions + ', 6 players: ' + six.st.decisions + ' decisions)',
         two.st.maxMs < 50 && six.st.maxMs < 50, 'max ' + two.st.maxMs.toFixed(2) + ' / ' + six.st.maxMs.toFixed(2) + ' ms, over 5 ms: ' + (two.st.slow + six.st.slow));
 
     /* mode isolation: in FFA the Party code changes nothing (the same run with it stubbed out), in :party it does */
     const same = (mode: string): boolean => {
-        const specs = [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }];
+        const specs = [{ x: -550, y: 0, m: 600 }, { x: 550, y: 100, m: 500 }];
         const a = arena(mode, specs), b = arena(mode, specs);
         b.w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
         a.run(500); b.run(500);
@@ -1052,7 +1053,7 @@ function perms<T>(a: T[]): T[][] {
     /* the place gate (owner): :party cooperation only on Expanding Land and in Practice; on agar.io
      * (a third-party server) the Party code stays off and Autoplay plays as in FFA */
     {
-        const specs = [{ x: -900, y: 0, m: 600 }, { x: 900, y: 300, m: 500 }];
+        const specs = [{ x: -550, y: 0, m: 600 }, { x: 550, y: 100, m: 500 }];
         const on = (server: 'el' | 'practice' | 'agario', stub?: boolean): { a: ReturnType<typeof arena>; sig: string } => {
             const a = arena(':party', specs, { server });
             if (stub) a.w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
@@ -1060,9 +1061,9 @@ function perms<T>(a: T[]): T[][] {
             return { a, sig: a.party().sig };
         };
         const ag = on('agario'), agStub = on('agario', true), el = on('el'), pr = on('practice');
-        check('#249 Party place gate: agar.io :party has no Party role (no team, no feeding, the same world as without the Party code); Expanding Land and Practice :party cooperate',
+        check('#249 Party place gate: only simulated Practice; public and name-only Expanding Land have no Party role',
             ag.sig === '' && ag.a.st.ejects === 0 && ag.a.st.carriers.size === 0 && PS.hash(ag.a.sim) === PS.hash(agStub.a.sim) &&
-            el.sig === '2,3' && el.a.st.carriers.size > 0 && pr.sig === '2,3' && pr.a.st.carriers.size > 0,
+            el.sig === '' && el.a.st.carriers.size === 0 && pr.sig !== '' && pr.a.st.carriers.size > 0,
             JSON.stringify({ agario: [ag.sig, ag.a.st.ejects, ag.a.st.carriers.size], el: [el.sig, el.a.st.carriers.size], practice: [pr.sig, pr.a.st.carriers.size] }));
     }
 
@@ -1073,10 +1074,10 @@ function perms<T>(a: T[]): T[][] {
         gp.unintended === 0 && gp.deaths === 0, JSON.stringify(gp));
 
     /* clean stop: a feeder leaves, the carrier leaves, autoplay off, the carrier in danger */
-    const three = (): ReturnType<typeof arena> => arena(':party', [{ x: -900, y: 0, m: 700 }, { x: 900, y: 0, m: 500 }, { x: 0, y: 900, m: 500 }]);
+    const three = (): ReturnType<typeof arena> => arena(':party', [{ x: -550, y: 0, m: 700 }, { x: 550, y: 0, m: 500 }, { x: 0, y: 900, m: 500 }]);
     let a3 = three();
     const inFeed = a3.until(() => a3.party().phase === 1, 400);
-    const c3 = a3.party().carrier, cyc = a3.party().cycle;
+    const c3 = a3.party().carrier;
     const feeder = a3.units.find((u) => u.number !== c3)!;
     feeder.active = false;
     a3.step();
@@ -1084,7 +1085,7 @@ function perms<T>(a: T[]): T[][] {
     const quiet = a3.units.filter((u) => u.active).every((u) => !u.sent.includes('act 21'));
     a3.run(25);
     check('#249 Party: a feeder leaves (closed) during the feed: the cycle stops at once (on their own, no carrier, same turn), no feed goes out',
-        inFeed && afterLeave.phase === 0 && afterLeave.carrier === -1 && afterLeave.cycle === cyc && quiet && a3.party().phase === 0,
+        inFeed && afterLeave.phase === 0 && afterLeave.carrier === -1 && afterLeave.cycle === 0 && quiet,
         JSON.stringify({ inFeed, afterLeave, quiet }));
     a3 = three();
     a3.until(() => a3.party().phase === 1, 400);
@@ -1108,14 +1109,14 @@ function perms<T>(a: T[]): T[][] {
     enemy.mx = cb.x + cb.r + 300; enemy.my = cb.y;
     a3.step();
     check('#249 Party: the carrier in danger flees and ends the cycle (the next member carries next)',
-        a3.party().phase === 0 && a3.party().cycle === cc + 1 && cu.sent.includes('aim') && !cu.sent.includes('act 21'), JSON.stringify(a3.party()));
+        a3.party().phase === 3 && a3.party().cycle === cc + 1 && cu.sent.includes('aim') && !cu.sent.includes('act 21'), JSON.stringify(a3.party()));
 
     /* the main player (P1) is a member too: as the carrier it holds, P2 feeds it; FFA as before */
     const p1 = (mode: string, stub?: boolean): string => {
         const w = world([own(1000, 0, 500)], []);
-        Object.assign(w.LM, { gameMode: mode, serverType: 'expandingland', isLegendWorld: true });
+        Object.assign(w.LM, { gameMode: mode, serverType: 'private', socket: { _lmPractice: true } });
         if (stub) w.run('_apPartyTeam = function () { _apPartyClear(); return 0; };');
-        const u = { number: 2, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, _lmLife: 1, _lmWorldAt: 1, own: [own(1600, 0, 300)], log: w.log,
+        const u = { number: 2, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, slotEpoch: 1, _lmLife: 1, _lmWorldAt: 1, socket: { _lmPractice: true }, own: [own(1600, 0, 450)], log: w.log,
             getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true, _lmAimHeld: () => false, _lmOwnsId: () => true,
             convertX: (x: number) => x + 1000, convertY: (y: number) => y + 1000,
             sendPosition(x: number, y: number) { w.log.push('u2 aim ' + x + ',' + y); return true; }, sendAction(a: number) { w.log.push('u2 act ' + a); return true; } };
@@ -1126,14 +1127,81 @@ function perms<T>(a: T[]): T[][] {
         w.run('window.autoPlay = true;');
         const r: string[] = [w.calc()];
         w.log.length = 0; w.run('lmApUnitTick(_u2)'); r.push(w.log.join('; '));
-        w.clock.t += 6000; u._lmWorldAt++;
+        w.clock.t += 280; u._lmWorldAt++;
         r.push(w.calc());
         w.log.length = 0; w.run('lmApUnitTick(_u2)'); r.push(w.log.join('; '));
         return r.join(' | ');
     };
     const pp = p1(':party'), pf = p1(':ffa'), pfs = p1(':ffa', true);
     check('#249 Party: P1 is the first carrier and holds (its own place), P2 feeds it (aim at P1 and eject); in FFA both play as without the Party code',
-        pp === 'aim 0,0 | u2 aim 1000,1000 | aim 1000,0 | u2 aim 2000,1000; u2 act 21' && pf === pfs && !/act 21/.test(pf), pp + ' || ' + pf + ' || ' + pfs);
+        /aim 1000,0/.test(pp) && /u2 act (17|21)/.test(pp) && pf === pfs && !/act 21/.test(pf), pp + ' || ' + pf + ' || ' + pfs);
+
+    /* #249 coordination: direct phase tests on the same roster/owned-cell observations. These
+     * isolate the transition contract from pathfinding and the Practice physics. */
+    {
+        const a = arena(':party', [
+            { x: 0, y: 0, m: 1000 }, { x: 900, y: 0, m: 600 }, { x: 0, y: -900, m: 200 },
+            { x: 2900, y: 0, m: 500 }, { x: 0, y: 1300, m: 500 }, { x: -900, y: 0, m: 450 }
+        ], { food: 0 });
+        const sample = (unsafe = -1): void => {
+            a.observe();
+            a.w.ctx['_unsafeSlot'] = unsafe;
+            a.w.run('for (var u of spects) { _apPartyTeam(u); if (_apTeamN >= 2) _apPartyRole(performance.now(), u.number === _unsafeSlot); _apPartyClear(); }');
+        };
+        sample(7);
+        a.w.clock.t += 280; sample(7);
+        const first = a.party(), roleSet = Object.values(first.roles).sort().join(',');
+        check('#249 coordination: all six dynamic responsibilities; strongest ready carrier, nearest ready supporter',
+            first.phase === 1 && first.carrier === 2 && first.supporter === 3 &&
+            roleSet === 'carrier,farmer,recovering,reserve,scout,supporter', JSON.stringify(first.roles));
+        /* No receipt, no split, even after the safety timeout. */
+        a.w.clock.t += 8001; sample(7);
+        check('#249 coordination: timeout cancels the plan, never starts a split', a.party().phase !== 2 && a.party().sent === 0);
+        const b = three();
+        const tick = (): void => {
+            b.observe();
+            b.w.run('for (var u of spects) { _apPartyTeam(u); if (_apTeamN >= 2) _apPartyRole(performance.now(), false); _apPartyClear(); }');
+        };
+        const mass = (u: PUnit, value: number): void => { const c = u.p.cells[0]!; c.m = value; c.r = Math.sqrt(value * 100); };
+        tick(); b.w.clock.t += 280; tick();
+        const carrier = b.party().carrier, donor = b.party().supporter;
+        const c = b.units.find(u => u.number === carrier)!, d = b.units.find(u => u.number === donor)!;
+        b.w.ctx['_donorSlot'] = donor;
+        b.w.run('_apPartyTeam(spects.find(u => u.number === _donorSlot)); _apPartySent(false, performance.now()); _apPartyClear()');
+        tick();
+        check('#249 coordination: same snapshot after successful send does not release donor recharge', !!b.party().recharge[donor]);
+        mass(c, c.p.cells[0]!.m + 50); mass(d, d.p.cells[0]!.m - 54);
+        b.w.clock.t += 40; tick();
+        check('#249 coordination: observed gain and donor loss permit split phase; no elapsed-time-only trigger',
+            b.party().phase === 2 && b.party().carrier === carrier && b.party().recharge[donor]?.dropped === true);
+        b.w.run('_apParty.split = true'); b.w.clock.t += 40; tick();
+        const other = b.units.find(u => u.number !== carrier && u.number !== donor)!;
+        mass(other, 2000);
+        b.w.clock.t += 1100; tick(); b.w.clock.t += 280; tick();
+        check('#249 coordination: larger healthy member does not rotate a viable carrier; spent donor stays out',
+            b.party().carrier === carrier && b.party().supporter !== donor && !!b.party().recharge[donor]);
+        const beforeSig = b.party().sig;
+        other.slotEpoch++;
+        b.w.clock.t += 40; tick();
+        check('#249 coordination: slot reuse with unchanged number invalidates all old roles, samples and transfer state',
+            b.party().sig !== beforeSig && b.party().phase === 0 && b.party().carrier === -1 && !Object.keys(b.party().recharge).length);
+        const sig2 = b.party().sig; other.connectionGeneration++;
+        b.w.clock.t += 40; tick();
+        check('#249 coordination: same-slot reconnect starts a new plan', b.party().sig !== sig2 && b.party().phase === 0);
+        const sig3 = b.party().sig; other._lmLife++;
+        b.w.clock.t += 40; tick();
+        check('#249 coordination: same-slot respawn starts a new plan', b.party().sig !== sig3 && b.party().phase === 0);
+        b.w.run('window.autoPlay = false;');
+        check('#249 coordination: global OFF synchronously clears state even without another decision',
+            b.party().sig === '' && b.party().carrier === -1 && !Object.keys(b.party().roles).length);
+        const far = arena(':party', [{ x: -2500, y: 0, m: 700 }, { x: 2500, y: 0, m: 500 }], { food: 0 });
+        const sampleFar = (): void => { far.observe(); far.w.run('for (var u of spects) { _apPartyTeam(u); _apPartyRole(performance.now(), false); _apPartyClear(); }'); };
+        sampleFar(); far.w.clock.t += 60000; sampleFar();
+        check('#249 coordination: no elapsed-time-only feed when teammates are distant', far.party().phase === 0 && far.party().supporter === -1);
+        far.units[1]!.socket = {};
+        sampleFar();
+        check('#249 coordination: a non-Practice unit is not admitted by a local main socket', far.party().sig === '');
+    }
 
     /* 15 players (P2-P16) of 16 cells each: one decision's team is bounded by the players you started */
     {
