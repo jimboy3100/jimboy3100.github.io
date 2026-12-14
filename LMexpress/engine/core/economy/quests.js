@@ -38,17 +38,29 @@
         _lmQuestAccount() {
             return window.loggedIn && typeof window.agarioUID === 'string' ? window.agarioUID : '';
         },
+        /* #236 review: the quest's game mode (userQuest gameType). Its values are not published and a finished
+         * game's mode cannot be matched to them, so a quest bound to a mode (non-zero) gets no estimate: its
+         * progress shows as unknown, with that reason; 0 (the protocol default, none sent) counts every mode,
+         * and the estimate says so */
+        _lmQuestModeBound(q) {
+            var raw = q ? q['raw'] : undefined;
+            return !!raw && Number(raw.gameType) > 0;
+        },
         _lmQuestEstimateSync(list, fresh) {
-            var acc = this._lmQuestAccount(), old = this._lmQuestEst || [], next = [];
+            var acc = this._lmQuestAccount(), old = this._lmQuestEst || [], next = [], now = Date.now();
             for (var i = 0; acc && i < list.length; i++) {
                 var q = list[i], type = String(q['type'] || '');
-                if (!this._lmQuestKind(type))
+                if (!this._lmQuestKind(type) || this._lmQuestModeBound(q))
                     continue;
                 var goal = Number(q['rawGoal']) || 0, pid = String((q['raw'] && q['raw'].productId) || '');
                 var m = null;
+                /* the same instance: same account, kind, goal, product and expiry (within 90 s); an instance that
+                 * already ran out is never matched, so a replacement with the same kind, goal and product listed at
+                 * its end starts again from nothing */
                 for (var j = 0; j < old.length && !m; j++) {
                     var e = old[j];
-                    if (e && e.account === acc && e.type === type && e.goal === goal && e.productId === pid && Math.abs(e.expiresAt - q.expiresAt) < 90000 && next.indexOf(e) < 0)
+                    if (e && e.account === acc && e.type === type && e.goal === goal && e.productId === pid && e.expiresAt > now &&
+                        Math.abs(e.expiresAt - q.expiresAt) < 90000 && next.indexOf(e) < 0)
                         m = e;
                 }
                 if (!m)
@@ -69,6 +81,13 @@
                 return 0;
             var acc = this._lmQuestAccount(), list = this._lmQuestEst || [], now = Date.now(), n = 0;
             if (!acc)
+                return 0;
+            /* #236 review: only a life that started and ended with this account on this connection (its spawn
+             * recorded the account: _lmQuestLifeNote); an account changed or logged in during the life counts it
+             * for nobody */
+            var lr = this._lmQuestLife;
+            if (!lr || lr.seq !== (+(this._connectSeq || 0) || 0) || lr.life !== (+this._lmLife || 0) || lr.acc !== acc ||
+                lr.epoch !== (+(this._lmAccountResponseEpoch || 0) || 0))
                 return 0;
             for (var i = 0; i < list.length; i++) {
                 var e = list[i], k = e ? this._lmQuestKind(e.type) : null;
@@ -94,6 +113,11 @@
             }
             return n;
         },
+        /* #236 review: the main player's spawn (hook spawnAcked, below): the connection, life and account (and its
+         * reset epoch) this life is played with, for lmQuestObserveGame */
+        _lmQuestLifeNote() {
+            this._lmQuestLife = { seq: +(this._connectSeq || 0) || 0, life: +this._lmLife || 0, acc: this._lmQuestAccount(), epoch: +(this._lmAccountResponseEpoch || 0) || 0 };
+        },
         /* the quest list again from the running quests (their exact expiry): the ticker and a counted game */
         _lmQuestRepaint() {
             var list = window._lmActiveQuests || [];
@@ -110,10 +134,13 @@
             }
             this.displayActiveQuests(raws);
         },
-        /* the progress line under a quest (Profiles tab): an estimate with its bar, or unknown */
-        _lmQuestProgressNode(type, est, divisor, displayGoal) {
+        /* the progress line under a quest (Profiles tab): an estimate with its bar, or unknown (a quest bound to one
+         * game mode: unknown, with that reason) */
+        _lmQuestProgressNode(type, est, divisor, displayGoal, modeBound) {
             var box = $('<div class="lm-quest-progress">').css({ fontSize: '11px', opacity: 0.85, margin: '1px 0 4px' });
             var kind = this._lmQuestKind(type);
+            if (kind && modeBound)
+                return box.text(lmT('game2.questModeUnknown'));
             if (!kind || !est)
                 return box.text(lmT('game2.questUnknown'));
             box.attr('title', lmT('game2.questEstNote'));
@@ -332,7 +359,7 @@
                 var aq = window._lmActiveQuests[qr];
                 if (!aq)
                     continue;
-                questRows[qr].after(this._lmQuestProgressNode(String(aq['type'] || ''), aq['estimate'] || null, Number(aq['serverConversionDivisor']) || 1, Number(aq['displayGoal']) || 0));
+                questRows[qr].after(this._lmQuestProgressNode(String(aq['type'] || ''), aq['estimate'] || null, Number(aq['serverConversionDivisor']) || 1, Number(aq['displayGoal']) || 0, this._lmQuestModeBound(aq)));
             }
             /* The "... remaining" text was built once and never counted down (boosts redraw every
              * 30 s). Redraw the quests the same way from expiresAt; expired ones drop out.
@@ -362,5 +389,14 @@
             }
         }
     });
+    /* #236 review: each spawn of the main player notes the account its life is played with (_lmQuestLifeNote);
+     * four assignments, nothing else on the spawn path */
+    if (window._lmHooks && typeof window._lmHooks.on === 'function') {
+        window._lmHooks.on('spawnAcked', function (d) {
+            var c = d ? d.conn : null;
+            if (c && c === window.legendmod && typeof c._lmQuestLifeNote === 'function')
+                c._lmQuestLifeNote();
+        });
+    }
     window._lmCore_quests = true;
 })();

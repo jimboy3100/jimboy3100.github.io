@@ -250,6 +250,9 @@ interface LmUnitEconomy {
      * kind is asked again, the brew each slot's free skip token was tried on (lmPotionAutoPick), and the
      * skip-brew timed event owed after a confirmed brew */
     pending: Partial<Record<LmUnitEcoOp, LmUnitEcoPending>>;
+    /* ECO-R01: a request that timed out and is still out (lmUnitEcoExpire): its kind is not sent again
+     * until its late answer settles it or this account's next login starts a new economy */
+    unanswered: Partial<Record<LmUnitEcoOp, LmUnitEcoPending>>;
     results: Partial<Record<LmUnitEcoOp, LmUnitEcoResult>>;
     holdUntil: Partial<Record<LmUnitEcoOp, number>>;
     skipTried: Record<string, number>;
@@ -262,7 +265,12 @@ interface LmPotionPick { slot: number | string; status: number; readyAt?: number
 type LmUnitEcoOp = 'hourly' | 'dailyQuest' | 'skipEvent' | 'quest' | 'boost' | 'buy' | 'brew' | 'open';
 interface LmUnitEcoArg { slot?: number; productId?: string; purchaseId?: string; price?: number; currency?: string }
 interface LmUnitEcoPending { op: LmUnitEcoOp; at: number; slot: number; productId: string; purchaseId: string; price: number; currency: string }
-interface LmUnitEcoResult { ok: boolean; code: number; at: number; productId: string; slot: number }
+/* code: the server's result (purchase, brew, open), -1 not answered yet; timed events (no result of their
+ * own): 1 reward confirmed by its wallet items, 3 not available yet, 0 answered without a confirmed outcome.
+ * late: the answer came after its 30 s (it still belongs to that request: its slot and product) */
+interface LmUnitEcoResult { ok: boolean; code: number; at: number; productId: string; slot: number; late: boolean }
+/* #236 ECO-R03: why a Multibox account may not send a request of a kind now ('' it may): lmUnitEcoBlock */
+type LmUnitEcoBlock = '' | 'pending' | 'unanswered' | 'busy' | 'hold';
 /* #236 item 2: a boost's price for one Multibox account as the shop configuration gives it now
  * (lmUnitEcoOffer): its purchase id, the price in coins or DNA, the account's balance of that
  * currency (null unknown) and whether it is enough */

@@ -325,12 +325,18 @@
                 s.potions = {};
                 for (var pi = 0; pi < list.length && pi < LIMIT; pi++) potion(s, list[pi] as LmProtoFields | null | undefined);
             };
-            /* #236: the answer to this account's pending request (lmUnitEcoSend): its confirmed result */
+            /* #236: the answer to this account's request of a kind (lmUnitEcoSend): its result. The socket
+             * answers in order and only one request of a kind (of the three timed events: one of them) is
+             * ever out, so an answer belongs to the one that is out: an unanswered one (timed out, ECO-R01)
+             * first, with its own slot and product, marked late; with none out it settles nothing (the
+             * account's state above still takes what it says). */
             var settle = function (s: LmUnitEconomy, op: LmUnitEcoOp, ok: boolean, code: number) {
-                var p = s.pending[op];
+                var p = s.unanswered[op] || null, late = !!p;
+                if (!p) p = s.pending[op] || null;
                 if (!p) return;
-                delete s.pending[op];
-                s.results[op] = { ok: ok, code: code, at: now, productId: p.productId || '', slot: p.slot || 0 };
+                if (late) delete s.unanswered[op];
+                else delete s.pending[op];
+                s.results[op] = { ok: ok, code: code, at: now, productId: p.productId || '', slot: p.slot || 0, late: late };
                 if (!ok) s.holdUntil[op] = now + (op === 'hourly' ? 600000 : 120000);
                 /* a brew that started: the skip-brew timed event next (official onStartBrewing) */
                 if (op === 'brew' && ok) s.skipEventDue = true;
@@ -356,7 +362,7 @@
                 var login = msg.loginResponseField;
                 if (!login) return snap;
                 s = { gen: gen, coins: null, dna: null, boosts: {}, active: [], quests: [], events: {}, questItems: {}, skipTokens: {}, potions: null,
-                    potionMissedAt: 0, newUser: !!(login.userInfo && login.userInfo.isNewUser), pending: {}, results: {}, holdUntil: {}, skipTried: {} };
+                    potionMissedAt: 0, newUser: !!(login.userInfo && login.userInfo.isNewUser), pending: {}, unanswered: {}, results: {}, holdUntil: {}, skipTried: {} };
                 var wallet = Array.isArray(login.userWallet) ? login.userWallet : [];
                 for (i = 0; i < wallet.length; i++) walletItem(s, wallet[i]);
                 var boosts = Array.isArray(login.userBoosts) ? login.userBoosts : [];
@@ -403,16 +409,24 @@
             var ans = (msg as Record<string, unknown>), fld: LmProtoFields | null | undefined;
             switch (msg.type) {
                 case 111: {
+                    /* ECO-R02: the three timed events go out one at a time (lmUnitEcoBlock), so an answer is the
+                     * one that is out; an answer naming another event settles nothing. The answer has no
+                     * result: a reward is confirmed only by the wallet items it carries (the hourly bonus:
+                     * coins), code 1; a next time without one is "not available yet", code 3; anything else
+                     * is answered without a confirmed outcome, code 0. Only code 1 is a success. */
                     fld = ans['activateTimedEventResponseField'] as LmProtoFields | null | undefined;
                     var evId = fld && fld.userTimedEvent ? String(fld.userTimedEvent.eventId || '') : '';
                     var evOp: LmUnitEcoOp | '' = evId === 'hourlyBonus' ? 'hourly' : evId === 'dailyQuest' ? 'dailyQuest' : evId === 'potionSkipBrew' ? 'skipEvent' : '';
-                    if (!evOp) {
-                        /* no event id: the oldest of the timed-event requests */
-                        var oldest = 0;
-                        (['hourly', 'dailyQuest', 'skipEvent'] as LmUnitEcoOp[]).forEach(function (op) { var p = s.pending[op]; if (p && (!oldest || p.at < oldest)) { oldest = p.at; evOp = op; } });
+                    var outOp: LmUnitEcoOp | '' = '';
+                    (['hourly', 'dailyQuest', 'skipEvent'] as LmUnitEcoOp[]).forEach(function (op) { if (!outOp && (s.unanswered[op] || s.pending[op])) outOp = op; });
+                    if (!outOp || (evId && evOp !== outOp)) break;
+                    var gained = false, pus = fld && Array.isArray(fld.productUpdates) ? fld.productUpdates : [];
+                    for (i = 0; i < pus.length; i++) {
+                        var wi = pus[i] ? (pus[i]!.userWalletItem || pus[i]!.walletItem) : null;
+                        if (wi && typeof wi.productId === 'string' && (outOp !== 'hourly' || (wi.type === 1 && wi.productId === 'coin'))) gained = true;
                     }
-                    /* the hourly bonus is claimed when coins came with it; refused (still cooling down): only its next time */
-                    if (evOp) settle(s, evOp, evOp === 'hourly' ? !!(fld && Array.isArray(fld.productUpdates) && fld.productUpdates.length) : !!(fld && fld.userTimedEvent), evId ? 1 : 0);
+                    var evCode = gained ? 1 : fld && fld.userTimedEvent && Number(fld.userTimedEvent.nextAvailableInSeconds) > 0 ? 3 : 0;
+                    settle(s, outOp, evCode === 1, evCode);
                     break;
                 }
                 case 113:
@@ -427,7 +441,7 @@
                     /* only the answer to this account's purchase (its purchase id); official result: 1 success,
                      * 2 insufficient funds, 3 preconditions failed */
                     fld = ans['softPurchaseResponseField'] as LmProtoFields | null | undefined;
-                    var buy = s.pending['buy'];
+                    var buy = s.unanswered['buy'] || s.pending['buy'];
                     if (fld && buy && String(fld.purchaseId || '').trim() === buy.purchaseId) settle(s, 'buy', resultOf(fld) === 1, resultOf(fld));
                     break;
                 }
@@ -471,29 +485,46 @@
             return parts.join(' · ');
         },
         /* #236: a request of a Multibox account (P2-P6) that has not been answered in 30 s (or a clock that
-         * went back) counts as failed: it no longer blocks its kind, shows as timed out (code -1, never as a
-         * success) and its kind waits before an automatic retry. A late answer still updates the account's
-         * state (lmEconomyRead) without a second request. */
+         * went back) shows as not answered (code -1, never as a success) and moves to `unanswered` (ECO-R01):
+         * its answers carry no request id, so its kind is not asked again while it is out (a younger request
+         * would take its late answer). Its late answer settles it, with its own slot and product; this
+         * account's next login (a new economy, lmEconomyRead type 11) ends it. */
         lmUnitEcoExpire(s: LmUnitEconomy, now: number) {
             for (var op in s.pending) {
                 if (!Object.prototype.hasOwnProperty.call(s.pending, op)) continue;
                 var p = s.pending[op as LmUnitEcoOp]!, age = now - p.at;
                 if (age >= 0 && age < 30000) continue;
                 delete s.pending[op as LmUnitEcoOp];
-                s.results[op as LmUnitEcoOp] = { ok: false, code: -1, at: now, productId: p.productId || '', slot: p.slot || 0 };
-                s.holdUntil[op as LmUnitEcoOp] = now + (op === 'hourly' ? 600000 : 120000);
+                s.unanswered[op as LmUnitEcoOp] = p;
+                s.results[op as LmUnitEcoOp] = { ok: false, code: -1, at: now, productId: p.productId || '', slot: p.slot || 0, late: false };
             }
         },
+        /* #236 ECO-R03: the one rule whether a Multibox account may send a request of a kind now, for its
+         * timer and for the roster's buttons alike: '' yes, else why not: 'pending' (one of this kind is
+         * waiting for its answer), 'unanswered' (one timed out and is still out: until its answer or this
+         * account's next login), 'busy' (another of the three timed events is out: their answers do not
+         * say which request they answer, so they go one at a time), 'hold' (refused: asked again after
+         * holdUntil). Readiness of the account is lmUnitEcoSend's (_lmAccountReady). */
+        lmUnitEcoBlock(s: LmUnitEconomy, op: LmUnitEcoOp, now: number): LmUnitEcoBlock {
+            this.lmUnitEcoExpire(s, now);
+            if (s.pending[op]) return 'pending';
+            if (s.unanswered[op]) return 'unanswered';
+            if (op === 'hourly' || op === 'dailyQuest' || op === 'skipEvent') {
+                var timed: LmUnitEcoOp[] = ['hourly', 'dailyQuest', 'skipEvent'];
+                for (var i = 0; i < timed.length; i++) if (s.pending[timed[i]!] || s.unanswered[timed[i]!]) return 'busy';
+            }
+            return (s.holdUntil[op] || 0) > now ? 'hold' : '';
+        },
         /* #236: one account request of a Multibox account on its own socket and login (the application's
-         * request builders with the unit as their target: application.sendProto). One pending request per
-         * kind and account: a second of the same kind is not sent until the first is answered or timed out;
-         * a request that did not go out leaves nothing pending. Another account, P1 and the controlled
-         * player are never touched. true: sent. */
+         * request builders with the unit as their target: application.sendProto), only when
+         * lmUnitEcoBlock allows it; a request that did not go out leaves nothing pending. Its answer
+         * deadline is armed on the account's own timer (lmUnitEcoSchedule), so a request from the roster
+         * times out also with the roster closed. Another account, P1 and the controlled player are never
+         * touched. true: sent. */
         lmUnitEcoSend(unit: LmMbUnit, op: LmUnitEcoOp, arg: LmUnitEcoArg, now: number): boolean {
             var s = unit ? unit._lmEconomy : null, app = window.application;
             if (!s || !app || typeof unit._lmAccountReady !== 'function' || !unit._lmAccountReady()) return false;
-            this.lmUnitEcoExpire(s, now);
-            if (s.pending[op]) return false;
+            if (this.lmUnitEcoBlock(s, op, now)) return false;
             var sent = false, slot = Number(arg.slot) || 0, pid = String(arg.productId || ''), buyId = String(arg.purchaseId || '');
             switch (op) {
                 case 'hourly': sent = app.activateTimedEvent('hourlyBonus', unit); break;
@@ -507,6 +538,7 @@
             }
             if (sent !== true) return false;
             s.pending[op] = { op: op, at: now, slot: slot, productId: pid, purchaseId: buyId, price: Number(arg.price) || 0, currency: String(arg.currency || '') };
+            if (typeof this.lmUnitEcoSchedule === 'function') this.lmUnitEcoSchedule(unit, now + 30000);
             return true;
         },
         /* #236 items 1 and 5: the automatic requests of one logged-in Multibox account, from its own state
@@ -514,32 +546,36 @@
          * P1's autocoins), the brew of an obtained potion while none brews (Settings "Auto-brew potions",
          * as P1's autobrew, then the skip-brew timed event as the official onStartBrewing), and the opt-in
          * potion opening and free skip token (lmPotionAutoPick). Nothing is bought: no request here costs
-         * coins. A refused or timed-out kind waits (holdUntil); a guest, a stale or not-ready socket sends
-         * nothing. Returns the time (Date.now() ms) its next step is due, 0 none (its next answer arms it). */
+         * coins. Each kind is sent only when lmUnitEcoBlock allows it (a refused kind waits, a kind still
+         * out waits for its answer or the next login); a guest, a stale or not-ready socket sends nothing.
+         * Returns the time (Date.now() ms) its next step is due, 0 none (its next answer arms it). */
         lmUnitEcoStep(unit: LmMbUnit, now: number): number {
             var s = unit ? unit._lmEconomy : null;
             if (!s || typeof unit._lmAccountReady !== 'function' || !unit._lmAccountReady()) return 0;
-            var snap = s;
-            this.lmUnitEcoExpire(s, now);
+            var snap = s, owner = this;
             var next = 0, i: number;
             var due = function (t: number) { if (t > now && (!next || t < next)) next = t; };
-            var held = function (op: LmUnitEcoOp): boolean { var h = snap.holdUntil[op] || 0; if (h > now) { due(h); return true; } return false; };
+            var free = function (op: LmUnitEcoOp): boolean {
+                var b = owner.lmUnitEcoBlock(snap, op, now);
+                if (b === 'hold') due(snap.holdUntil[op] || 0);
+                return !b;
+            };
             var hb = s.events['hourlyBonus'];
-            if (typeof hb === 'number' && !s.pending['hourly'] && !held('hourly')) {
+            if (typeof hb === 'number' && free('hourly')) {
                 /* 2 s of slack for a timer firing on the deadline (as autocoins) */
                 if (hb <= now + 2000) this.lmUnitEcoSend(unit, 'hourly', {}, now);
                 else due(hb);
             }
-            if (s.skipEventDue && !s.pending['skipEvent'] && this.lmUnitEcoSend(unit, 'skipEvent', {}, now)) s.skipEventDue = false;
+            if (s.skipEventDue && free('skipEvent') && this.lmUnitEcoSend(unit, 'skipEvent', {}, now)) s.skipEventDue = false;
             var slots: LmPotionPick[] = [];
             if (s.potions) for (var k in s.potions) if (Object.prototype.hasOwnProperty.call(s.potions, k)) slots.push(s.potions[k]!);
             if (s.potions) {
-                if (defaultmapsettings.autobrewing && !s.pending['brew'] && !held('brew')) {
+                if (defaultmapsettings.autobrewing && free('brew')) {
                     var brewSlot = this.lmPotionBrewPick(slots, now);
                     if (brewSlot) this.lmUnitEcoSend(unit, 'brew', { slot: brewSlot }, now);
                 }
                 var openOn = !!defaultmapsettings.autoOpenFullPotions, skipOn = !!defaultmapsettings.autoSkipBrewTokens;
-                if ((openOn || skipOn) && !s.pending['open'] && !held('open')) {
+                if ((openOn || skipOn) && free('open')) {
                     /* the one skip-token rule (economy-helpers.js getSkipBrewTokenForSlot), this account's own wallet */
                     var tokenOf = window._lmSkipBrewTokenForSlot;
                     var tokenFor = skipOn && typeof tokenOf === 'function'

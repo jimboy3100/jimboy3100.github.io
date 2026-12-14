@@ -3624,9 +3624,15 @@ const p1Lobby = (c) => {
         mass_3x_1h: { productId: 'mass_3x_1h', purchaseId: 'buy_mass_3x_1h', price: null, currency: 'coin' }
     };
     const units = [];
+    /* the delays of the account timers armed (lmUnitEcoSchedule); none fires here */
+    const ecoTimers = [];
+    /* the roster reads Date.now(): the same virtual clock as the economy calls (now, below) */
+    class EcoDate extends Date {
+        static now() { return now; }
+    }
     const ectx = vm.createContext({
-        Object, Array, Math, Number, String, JSON, Date, defaultmapsettings: settings,
-        lmMbUnits: () => units, setTimeout: () => 1, clearTimeout: () => { },
+        Object, Array, Math, Number, String, JSON, Date: EcoDate, defaultmapsettings: settings,
+        lmMbUnits: () => units, setTimeout: (_f, ms) => { ecoTimers.push(ms); return ecoTimers.length; }, clearTimeout: () => { },
         lmMbPlayers: { get: (slot) => units.find((u) => u.slotId === slot) || null },
         lmT: (k, a) => k + (a ? '[' + a.join('|') + ']' : ''), _lmG1e: (s) => s,
         window: null
@@ -3639,7 +3645,15 @@ const p1Lobby = (c) => {
             if (own[k] > 0 && parseInt(k.split('_slot_')[1], 10) === slot)
                 return k; return ''; }
     });
-    const lm = vm.runInContext('({' + ['lmEconomyRead', 'lmEconomySummary', 'lmUnitEcoExpire', 'lmUnitEcoSend', 'lmUnitEcoStep', 'lmUnitEcoOffer'].map((n) => ehAst.symbol(n)).join(',\n') + ',\n' +
+    /* the #236 review's owners (ECO-R01..R03); an older build without them fails the checks below */
+    const optSym = (ast, n) => { try {
+        return [ast.symbol(n)];
+    }
+    catch (eSym) {
+        return [];
+    } };
+    const lm = vm.runInContext('({' + ['lmEconomyRead', 'lmEconomySummary', 'lmUnitEcoExpire', 'lmUnitEcoSend', 'lmUnitEcoStep', 'lmUnitEcoOffer'].map((n) => ehAst.symbol(n))
+        .concat(optSym(ehAst, 'lmUnitEcoBlock'), optSym(ehAst, 'lmUnitEcoSchedule')).join(',\n') + ',\n' +
         ptAst.symbol('lmPotionBrewPick') + ',\n' + ptAst.symbol('lmPotionAutoPick') + ',\nlmQuestDescribe: function (t, g) { return { description: t + " " + g }; } })', ectx);
     ectx['legendmod'] = lm;
     const mk = (slot, gen) => {
@@ -3679,7 +3693,9 @@ const p1Lobby = (c) => {
     feed(p2, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 0 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 999 } }] } }, 6);
     const staleIgnored = JSON.stringify(p2._lmEconomy) === before;
     check('#236 item 1: each logged-in account claims its own hourly coins on its own socket when its own timer says so (P2 now, P3 in 20 min); a guest and a not-ready account send nothing; one pending claim per account; another account\'s or an old socket\'s answer changes nothing', first === 'P2:110 hourlyBonus' && guestP4() && dup === '' && p2StillPending && !!p2Done && p2Done.ok === true && p2Coins === 145 && p3Coins === 140 && staleIgnored, JSON.stringify({ first, dup, p2StillPending, p2Done, p2Coins, p3Coins, staleIgnored }));
-    /* refusal and timeout: P3's claim (its timer reached) is not answered in 30 s: no success, held 10 min, then once again (P2 is due too: only P3's requests count here) */
+    /* refusal and timeout: P3's claim (its timer reached) is not answered in 30 s: no success, and (ECO-R01) not
+     * asked again while it is out, 11 min later neither: its answers carry no request id, so a second claim would
+     * take the first one's late answer. Its late answer settles it (P2 is due too: only P3's requests count here) */
     const p3Only = () => { const r = sent.filter((x) => x.indexOf('P3:') === 0).join(); sent.length = 0; return r; };
     now += 3600 * 1000;
     step();
@@ -3688,17 +3704,16 @@ const p1Lobby = (c) => {
     step();
     const p3Res = p3._lmEconomy['results']['hourly'];
     const heldNothing = p3Only();
-    now += 9 * 60000;
+    now += 11 * 60000;
     step();
-    const stillHeld = p3Only();
-    now += 2 * 60000;
-    step();
-    const again = p3Only();
-    /* a refused claim (cooling down: no coins, only its next time) is no success either */
+    const stillOut = p3Only();
+    /* its late answer, a refusal (cooling down: no coins, only its next time), is no success either: "not available yet" */
     feed(p3, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 600 } } });
     const refused = p3._lmEconomy['results']['hourly'];
-    check('#236 item 1: a claim with no answer in 30 s counts as no answer (never a success) and is asked again only after 10 min; a refusal is recorded as refused with the server\'s next time', p3Claim === 'P3:110 hourlyBonus' && p3Res && p3Res.ok === false && p3Res.code === -1 && heldNothing === '' && stillHeld === '' && again === 'P3:110 hourlyBonus' &&
-        refused && refused.ok === false && p3._lmEconomy['events']['hourlyBonus'] === now + 600000, JSON.stringify({ p3Claim, p3Res, heldNothing, stillHeld, again, refused }));
+    feed(p2, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 3600 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 150 } }] } });
+    check('#236 item 1 / ECO-R01: a claim with no answer in 30 s shows as not answered (never a success) and is not asked again while it is out (11 min later neither); its late refusal settles it, marked late, as "not available yet" with the server\'s next time', p3Claim === 'P3:110 hourlyBonus' && p3Res && p3Res.ok === false && p3Res.code === -1 && heldNothing === '' && stillOut === '' &&
+        refused && refused.ok === false && refused.code === 3 && refused.late === true && p3._lmEconomy['events']['hourlyBonus'] === now + 600000 &&
+        !p3._lmEconomy.unanswered['hourly'], JSON.stringify({ p3Claim, p3Res, heldNothing, stillOut, refused }));
     /* brewing: with Auto-brew on, one brew per account while none of its slots brews; then the skip-brew timed event */
     const slotList = (list) => ({ type: 123, brewPotionForSlotResponseField: { result: 1, userPotions: list } });
     p2._lmEconomy['potions'] = null;
@@ -3763,7 +3778,7 @@ const p1Lobby = (c) => {
      * a confirmation naming the account, the boost and its exact price; a changed price asks again; not enough
      * coins, an unknown price, a replaced account or a second click send nothing; an owned boost is used by the
      * account the panel is for, whoever is controlled */
-    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).join(',\n') + '})', ectx);
+    const ui = vm.runInContext('({' + ['_lmMbEcoToggle', '_lmMbEcoHtml', '_lmMbEcoAct'].map((n) => rsAst.symbol(n)).concat(optSym(rsAst, '_lmMbEcoWhy')).join(',\n') + '})', ectx);
     p2._lmEconomy['boosts']['mass_2x_1h'] = 2;
     ui._lmMbEcoToggle(3);
     ui._lmMbEcoAct('buy', 'xp_2x_1h', 3);
@@ -3800,6 +3815,130 @@ const p1Lobby = (c) => {
     const loggedOut = String(ui._lmMbEcoHtml()) === '' && ui._lmMbEcoConfirm === null && ui._lmMbEcoSlot === 0;
     check('#236 item 2: a roster purchase goes out only after a confirmation that names the account, boost and exact price, once (a second click sends nothing); a changed price, not enough coins, an unknown price or a replaced / logged-out account send nothing; the server\'s refusal is shown as not enough funds; an owned boost is used once by the panel\'s own account', poor && unknownPrice && asked && changed && bought === 'P3:70 buy_mass_2x_1h' && funds && funds.ok === false && funds.code === 2 &&
         replaced === '' && closedHtml === '' && used === 'P2:112 mass_2x_1h' && loggedOut, JSON.stringify({ poor, unknownPrice, asked, changed, bought, funds, replaced, closedHtml, used, loggedOut, askHtml }));
+    const lmx = lm;
+    const uix = ui;
+    const p6 = mk(6, 11);
+    p6.player = true;
+    login(p6, { userTimedEvents: [{ eventId: 'hourlyBonus', nextAvailableInSeconds: 30000 }] });
+    const e6 = () => p6._lmEconomy;
+    const p6Only = () => { const r = sent.filter((x) => x.indexOf('P6:') === 0).join(); sent.length = 0; return r; };
+    const blk6 = (op) => typeof lmx.lmUnitEcoBlock === 'function' ? lmx.lmUnitEcoBlock(e6(), op, now) : 'no lmUnitEcoBlock';
+    const why6 = (op) => typeof uix._lmMbEcoWhy === 'function' ? uix._lmMbEcoWhy(e6(), op, now) : 'no _lmMbEcoWhy';
+    const pot = (slot, status, readyIn) => ({ slot, status, productId: 'p' + slot, readyAt: now + readyIn });
+    sent.length = 0;
+    /* open (the review's reproduction): slot 1's open times out; the slots change so slot 3 is the ready one;
+     * after the old 2 min hold nothing is opened; the late refusal is slot 1's */
+    settings.autoOpenFullPotions = true;
+    e6().potions = { 1: pot(1, 3, -1), 2: pot(2, 2, 900000), 3: pot(3, 1, 0) };
+    lmx.lmUnitEcoStep(p6, now);
+    const openA = p6Only();
+    now += 31000;
+    lmx.lmUnitEcoStep(p6, now); /* the timeout seen by the account's own timer */
+    e6().potions = { 1: pot(1, 2, 900000), 2: pot(2, 2, 900000), 3: pot(3, 3, -1) };
+    now += 3 * 60000;
+    lmx.lmUnitEcoStep(p6, now);
+    const openB = p6Only();
+    feed(p6, { type: 125, openPotionForSlotResponseField: { result: 2 } });
+    const rOpen = e6().results['open'];
+    settings.autoOpenFullPotions = false;
+    /* brew: the brew of the slot picked times out, the slot list changes; nothing else is brewed while it is out;
+     * its late success is that slot's (its slot list is the account's new state) */
+    settings.autobrewing = true;
+    e6().potions = { 1: pot(1, 1, 0), 2: pot(2, 1, 0) };
+    lmx.lmUnitEcoStep(p6, now);
+    const brewA = p6Only();
+    const brewSlot = Number(brewA.split(' ')[1]) || 0, otherSlot = brewSlot === 1 ? 2 : 1;
+    now += 31000;
+    lmx.lmUnitEcoStep(p6, now);
+    now += 3 * 60000;
+    e6().potions = { [otherSlot]: pot(otherSlot, 1, 0) };
+    lmx.lmUnitEcoStep(p6, now);
+    const brewB = p6Only();
+    feed(p6, { type: 123, brewPotionForSlotResponseField: { result: 1, userPotions: [{ slot: brewSlot, status: 2, productId: 'p', secondsRemaining: 600 }, { slot: otherSlot, status: 1, productId: 'p' }] } });
+    const rBrew = e6().results['brew'];
+    const brewList = e6().potions && e6().potions[brewSlot] ? e6().potions[brewSlot].status : -1;
+    settings.autobrewing = false;
+    e6().skipEventDue = false;
+    /* boost, quest item and purchase (the roster's own requests): a second of a kind while the first is out is
+     * refused by the one rule, also for a direct call; the timer that times it out is armed with the roster closed */
+    e6().boosts = { mass_2x_1h: 2, xp_2x_1h: 1 };
+    e6().questItems = { quest_a: 1, quest_b: 1 };
+    const tB = now;
+    p6._lmEcoTimer = 0; /* its earlier timer fired (none fires here) */
+    const sB1 = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'mass_2x_1h' }, now);
+    const armed = p6._lmEcoAt === tB + 30000;
+    const sQ1 = lmx.lmUnitEcoSend(p6, 'quest', { productId: 'quest_a' }, now);
+    const sY1 = lmx.lmUnitEcoSend(p6, 'buy', { productId: 'mass_2x_1h', purchaseId: 'buy_mass_2x_1h', price: 60, currency: 'coin' }, now);
+    now += 31000;
+    const blkBoost = blk6('boost'), blkBuy = blk6('buy'), whyBuy = why6('buy');
+    const sB2 = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'xp_2x_1h' }, now);
+    const sQ2 = lmx.lmUnitEcoSend(p6, 'quest', { productId: 'quest_b' }, now);
+    const sY2 = lmx.lmUnitEcoSend(p6, 'buy', { productId: 'mass_2x_1h', purchaseId: 'buy_mass_2x_1h', price: 60, currency: 'coin' }, now);
+    /* the roster: a confirmed purchase while one is out sends nothing and says why */
+    uix._lmMbEcoToggle(6);
+    uix._lmMbEcoAct('buy', 'mass_2x_1h', 6);
+    uix._lmMbEcoAct('confirm', 'mass_2x_1h', 6);
+    const rosterBuy = uix._lmMbEcoNote ? uix._lmMbEcoNote.text : '';
+    const outHtml = String(uix._lmMbEcoHtml());
+    const manualSent = p6Only();
+    feed(p6, { type: 113, activateBoostResponseField: { userBoostItem: { productId: 'mass_2x_1h', expiresInSeconds: 3600 } } });
+    feed(p6, { type: 115, activateQuestResponseField: { userQuest: { productId: 'quest_a', type: 'food', goal: 50, expiresInSeconds: 3600 } } });
+    feed(p6, { type: 71, softPurchaseResponseField: { result: 1, purchaseId: 'buy_mass_2x_1h' } });
+    const rBoost = e6().results['boost'], rQuest = e6().results['quest'], rBuy = e6().results['buy'];
+    check('#236 ECO-R01: an open, a brew, a boost, a quest item and a purchase that timed out on the same socket stay out (nothing else of the kind is sent, 3 min later neither, also not by a direct call or the roster, which says why); each late answer settles its own request (slot / product), marked late; a confirmed brew\'s slot list is the account\'s state', openA === 'P6:124 1' && openB === '' && !!rOpen && rOpen.slot === 1 && rOpen.code === 2 && rOpen.late === true &&
+        /^P6:122 [12]$/.test(brewA) && brewB === '' && !!rBrew && rBrew.ok === true && rBrew.slot === brewSlot && rBrew.late === true && brewList === 2 &&
+        sB1 && sQ1 && sY1 && armed && blkBoost === 'unanswered' && blkBuy === 'unanswered' && whyBuy === 'game1.hud.ecoBlkUnanswered' &&
+        !sB2 && !sQ2 && !sY2 && rosterBuy === 'game1.hud.ecoBlkUnanswered' && outHtml.indexOf('game1.hud.ecoLastUnanswered') >= 0 &&
+        manualSent === 'P6:112 mass_2x_1h,P6:114 quest_a,P6:70 buy_mass_2x_1h' &&
+        !!rBoost && rBoost.ok && rBoost.productId === 'mass_2x_1h' && rBoost.late === true && !!rQuest && rQuest.ok && rQuest.productId === 'quest_a' && rQuest.late === true &&
+        !!rBuy && rBuy.ok && rBuy.late === true && Object.keys(e6().unanswered || {}).length === 0, JSON.stringify({ openA, openB, rOpen, brewA, brewB, rBrew, brewList, sB1, sQ1, sY1, armed, blkBoost, blkBuy, whyBuy, sB2, sQ2, sY2, rosterBuy, manualSent, rBoost, rQuest, rBuy }));
+    /* ECO-R02: the three timed events go one at a time; an answer without an event id settles the one that is out
+     * without a confirmed outcome; an answer naming another event settles nothing; a next time alone is "not
+     * available yet", never a success; only wallet items (the hourly bonus: coins) confirm a reward */
+    e6().events['hourlyBonus'] = now;
+    lmx.lmUnitEcoStep(p6, now);
+    const tHourly = p6Only();
+    const dqBusy = blk6('dailyQuest');
+    const dqWhile = lmx.lmUnitEcoSend(p6, 'dailyQuest', {}, now);
+    feed(p6, { type: 111, activateTimedEventResponseField: {} });
+    const rAnon = e6().results['hourly'];
+    const dqSent = lmx.lmUnitEcoSend(p6, 'dailyQuest', {}, now);
+    feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'hourlyBonus', nextAvailableInSeconds: 3600 }, productUpdates: [{ userWalletItem: { type: 1, productId: 'coin', amount: 300 } }] } });
+    const dqStill = !!e6().pending['dailyQuest'] && e6().coins === 300;
+    feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 80000 } } });
+    const rDq = e6().results['dailyQuest'];
+    now += 121000;
+    const dqAgain = lmx.lmUnitEcoSend(p6, 'dailyQuest', {}, now);
+    feed(p6, { type: 111, activateTimedEventResponseField: { userTimedEvent: { eventId: 'dailyQuest', nextAvailableInSeconds: 86400 }, productUpdates: [{ userWalletItem: { type: 4, productId: 'quest_c', amount: 1 } }] } });
+    const rDq2 = e6().results['dailyQuest'];
+    const timedSent = p6Only();
+    check('#236 ECO-R02: hourly, daily quest and skip-brew requests go one at a time; an anonymous answer settles the one out as answered without a confirmed reward; an answer naming another event settles nothing (its state still counts); a next time alone is "not available yet"; a reward is confirmed only by its wallet items', tHourly === 'P6:110 hourlyBonus' && dqBusy === 'busy' && !dqWhile && !!rAnon && rAnon.ok === false && rAnon.code === 0 &&
+        dqSent && dqStill && !!rDq && rDq.ok === false && rDq.code === 3 && dqAgain && !!rDq2 && rDq2.ok === true && rDq2.code === 1 &&
+        timedSent === 'P6:110 dailyQuest,P6:110 dailyQuest', JSON.stringify({ tHourly, dqBusy, dqWhile, rAnon, dqSent, dqStill, rDq, dqAgain, rDq2, timedSent }));
+    /* ECO-R03: a refusal's hold binds every entry point: a direct call, the roster (its button off with the reason)
+     * and the skip-brew event; it ends at its time; the account's next login (a new economy) ends what was out */
+    const sR = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'mass_2x_1h' }, now);
+    feed(p6, { type: 113, activateBoostResponseField: {} });
+    const rRef = e6().results['boost'];
+    const heldDirect = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'mass_2x_1h' }, now);
+    const heldBlk = blk6('boost'), heldWhy = why6('boost');
+    const heldHtml = String(uix._lmMbEcoHtml());
+    const heldBtn = /data-lm-mb-eco-act="boost" data-lm-mb-eco-arg="mass_2x_1h" disabled title="game1\.hud\.ecoBlkHold\[/.test(heldHtml);
+    e6().holdUntil['skipEvent'] = now + 60000;
+    e6().skipEventDue = true;
+    lmx.lmUnitEcoStep(p6, now);
+    const skipHeld = p6Only();
+    now += 121000;
+    const afterHold = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'mass_2x_1h' }, now);
+    lmx.lmUnitEcoStep(p6, now);
+    const skipAfter = p6Only();
+    now += 31000;
+    const outBefore = blk6('boost');
+    p6.connectionGeneration = 12;
+    login(p6, {});
+    const newLogin = blk6('boost');
+    check('#236 ECO-R03: a refused kind\'s hold is enforced for a direct call, the roster (button off, reason shown) and the skip-brew event alike, and ends at its time; a request still out ends with the account\'s next login', sR && !!rRef && rRef.ok === false && !heldDirect && heldBlk === 'hold' && /^game1\.hud\.ecoBlkHold\[/.test(heldWhy) && heldBtn &&
+        skipHeld === 'P6:112 mass_2x_1h' && afterHold && skipAfter === 'P6:112 mass_2x_1h,P6:110 potionSkipBrew' && outBefore === 'unanswered' && newLogin === '', JSON.stringify({ sR, rRef, heldDirect, heldBlk, heldWhy, heldBtn, skipHeld, afterHold, skipAfter, outBefore, newLogin }));
 }
 // video skins (core/app/video-skins.js lmVideoSkinRegistry) on a Multibox switch and a unit's close, with
 // a virtual clock (its 500 ms tick, animation frames) and fake <video> elements: the switch ramps the two

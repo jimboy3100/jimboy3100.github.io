@@ -310,6 +310,7 @@ interface LmApplication {
     /* #236 item 2: one account's actions under the roster (its slot and slot epoch, the boost price list
      * open, the purchase waiting for its confirmation, the last notice) */
     _lmMbEcoHtml(): string;
+    _lmMbEcoWhy(snap: LmUnitEconomy, op: LmUnitEcoOp, now: number): string;
     _lmMbEcoToggle(slot: number): void;
     _lmMbEcoAct(act: string, arg: string, slot: number): void;
     _lmMbEcoSlot?: number;

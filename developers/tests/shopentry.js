@@ -6545,9 +6545,13 @@ async function runRest() {
         };
         const $q = (sel) => sel === '#quest-active' ? wrap(box) : wrap(mk((/class="([^"]*)"/.exec(sel) || ['', ''])[1]));
         const timeouts = [];
-        const LMq = { serverType: 'agario', isLegendWorld: false };
+        const LMq = { serverType: 'agario', isLegendWorld: false, _connectSeq: 4, _lmLife: 0, _lmAccountResponseEpoch: 0 };
+        /* the hook bus (lib-guard.js _lmHooks): quests.js notes each spawn's account on spawnAcked */
+        const hookFns = {};
+        const hooks = { on: (n, f) => { (hookFns[n] = hookFns[n] || []).push(f); } };
+        const spawn = () => { LMq['_lmLife'] = LMq['_lmLife'] + 1; (hookFns['spawnAcked'] || []).forEach((f) => f({ conn: LMq })); };
         const qw = {
-            legendmod: LMq, $: $q, console, loggedIn: true, agarioUID: 'acc1', Date, Math, Number, Object, String, Array, JSON,
+            legendmod: LMq, _lmHooks: hooks, $: $q, console, loggedIn: true, agarioUID: 'acc1', Date, Math, Number, Object, String, Array, JSON,
             _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
             lmT: (k, v) => k + (v === undefined ? '' : JSON.stringify(v)),
             document: { hidden: false, dispatchEvent() { return true; } },
@@ -6566,12 +6570,15 @@ async function runRest() {
             { type: 'top_position', goal: 3, expiresInSeconds: 3600 }];
         Q.displayActiveQuests(list(50));
         const start = lines();
+        spawn();
         const n1 = Q.lmQuestObserveGame({ foodEaten: 37, topPosition: 0 });
+        spawn();
         const n2 = Q.lmQuestObserveGame({ foodEaten: 20, topPosition: 5 });
         flush();
         const after2 = lines();
         Q.displayActiveQuests(list(50)); /* a reconnect: the server lists the same quests again */
         const kept = lines();
+        spawn();
         Q.lmQuestObserveGame({ foodEaten: 55, topPosition: 2 });
         flush();
         const reached = lines();
@@ -6583,14 +6590,17 @@ async function runRest() {
         Q.displayActiveQuests(list(80));
         const otherAcc = lines();
         qw['loggedIn'] = false;
+        spawn();
         const loggedOut = Q.lmQuestObserveGame({ foodEaten: 99, topPosition: 1 });
         qw['loggedIn'] = true;
         LMq['serverType'] = 'private';
+        spawn();
         const otherServer = Q.lmQuestObserveGame({ foodEaten: 99, topPosition: 1 });
         LMq['serverType'] = 'agario';
         Q.displayActiveQuests([{ type: 'food_eaten', goal: 80, expiresInSeconds: 1, productId: 'q' }]);
         const realNow = Date.now;
         qw['Date'] = { now: () => realNow() + 5000 };
+        spawn();
         const expired = Q.lmQuestObserveGame({ foodEaten: 99 });
         qw['Date'] = Date;
         Q.displayActiveQuests([]);
@@ -6614,6 +6624,35 @@ async function runRest() {
             J(replaced) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstNotConfirmed']) &&
             J(otherAcc) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) &&
             loggedOut === 0 && otherServer === 0 && expired === 0 && cleared === 0 && fed && noClaim && inProfiles, { start, n1, n2, after2, kept, reached, stillListed, replaced, otherAcc, loggedOut, otherServer, expired, cleared, fed, noClaim, inProfiles });
+        /* #236 review (item 3): a quest bound to one game mode (gameType, values not published) shows unknown with
+         * that reason and counts nothing; an estimate never passes to a same-looking quest listed after its instance
+         * ran out (near its expiry); a life whose account changed (another login on the same connection, the account
+         * reset epoch) counts for nobody */
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 3600, productId: 'm', gameType: 2 }, { type: 'food_eaten', goal: 50, expiresInSeconds: 30, productId: 'q' }]);
+        spawn();
+        const modeN = Q.lmQuestObserveGame({ foodEaten: 40 });
+        flush();
+        const modeLines = lines();
+        const realNow2 = Date.now;
+        qw['Date'] = { now: () => realNow2() + 40000 };
+        /* 40 s later the first instance ran out; the server lists one of the same kind, goal and product ending 20 s
+         * later (its expiry within 90 s of the old one's) */
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 20, productId: 'q' }]);
+        const nearExpiry = lines();
+        qw['Date'] = Date;
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 3600, productId: 'q' }]);
+        spawn();
+        qw['agarioUID'] = 'acc3';
+        LMq['_lmAccountResponseEpoch'] = 1; /* another account logs in during that life */
+        Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 3600, productId: 'q' }]);
+        const switched = Q.lmQuestObserveGame({ foodEaten: 45 });
+        spawn();
+        const nextLife = Q.lmQuestObserveGame({ foodEaten: 12 });
+        flush();
+        const afterSwitch = lines();
+        check('#236 review item 3: a mode-bound quest is unknown (with the reason) and counts nothing; an estimate never passes to a same-looking quest listed after its instance ran out; a life with a changed account counts for nobody, the next life of the new account counts', modeN === 1 && J(modeLines) === J(['game2.questModeUnknown', 'game2.questEstBest[40,50,1] | bar 80.0%']) &&
+            J(nearExpiry) === J(['game2.questEstNone']) && switched === 0 && nextLife === 1 && J(afterSwitch) === J(['game2.questEstBest[12,50,1] | bar 24.0%']), { modeN, modeLines, nearExpiry, switched, nextLife, afterSwitch });
+        Q.displayActiveQuests([]);
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');
     process.exit(fail ? 1 : 0);

@@ -725,10 +725,15 @@ interface LmConnection {
     _lmQuestKind(type: string): { field: keyof LmSessionStats; lower: boolean } | null;
     _lmQuestShown(raw: number, divisor: number): number;
     _lmQuestAccount(): string;
+    _lmQuestModeBound(q: LmActiveQuest | null | undefined): boolean;
     _lmQuestEstimateSync(list: LmActiveQuest[], fresh: boolean): void;
     lmQuestObserveGame(u: LmSessionStats | null | undefined): number;
+    /* #236 review: the connection, life, account and account reset epoch the main player's current life
+     * started with (spawnAcked: _lmQuestLifeNote); a game over counts only when they are unchanged */
+    _lmQuestLife?: { seq: number; life: number; acc: string; epoch: number } | undefined;
+    _lmQuestLifeNote(): void;
     _lmQuestRepaint(): void;
-    _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number): LmJQuery;
+    _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number, modeBound?: boolean): LmJQuery;
     /* LMexpress/engine/core/input/input-handlers.ts */
     innerH?: number | undefined;
     innerW?: number | undefined;
@@ -897,6 +902,7 @@ interface LmConnection {
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
     lmUnitEcoExpire(s: LmUnitEconomy, now: number): void;
+    lmUnitEcoBlock(s: LmUnitEconomy, op: LmUnitEcoOp, now: number): LmUnitEcoBlock;
     lmUnitEcoSend(unit: LmMbUnit, op: LmUnitEcoOp, arg: LmUnitEcoArg, now: number): boolean;
     lmUnitEcoStep(unit: LmMbUnit, now: number): number;
     lmUnitEcoSchedule(unit: LmMbUnit, at: number): void;
