@@ -514,6 +514,8 @@ interface LmTeamMateExtra {
     _lmOriB?: number;
     /* an AgarTool player (modules/agartool.js), not a relay teammate */
     _lmAgarTool?: boolean;
+    /* an Agarbot.ovh player (modules/ovh.js), not a relay teammate */
+    _lmOvh?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
     _lmColorSent?: boolean;
     /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the
@@ -587,6 +589,8 @@ interface LmApplication {
     lmWaveOffsetY(): number;
     /* axis 0: x, 1: y */
     lmTeamScale(axis: number): number;
+    /* 'LM', 'AT' or 'OVH': the network a teammate or chat line came over (its id), while Legend Mod is in an AgarTool room or Agarbot.ovh team is on; else '' */
+    _lmTeamNetTag(id: unknown): string;
     lmTeamWorldOut(view: DataView): LmPlayerPoint;
     /* a point of lmMyPosition's frame in world units, into out ([x, y]) */
     lmTeamWorldXY(px: number, py: number, out: [number, number]): [number, number];

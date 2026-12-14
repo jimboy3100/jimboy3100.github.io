@@ -521,6 +521,11 @@
                 return cell(p.temp === true ? 'Temp. Socket' : this.calculateMapSector(p.x, p.y));
             return '';
         },
+        /* (LM) / (AT) / (OVH) before a teammate's nick while Legend Mod is in an AgarTool room or Agarbot.ovh team is on (app-ppv7.js _lmTeamNetTag) */
+        _lmTop5NetHtml(p) {
+            var tag = typeof this._lmTeamNetTag === 'function' ? this._lmTeamNetTag(p.id) : '';
+            return tag ? '<span class="lm-team-net" style="opacity:.75;font-size:85%;">(' + tag + ')</span> ' : '';
+        },
         /* Legend Voice, show who is speaking: a small mark after a teammate's nick while voice-room.js
          * publishes that nick as speaking (received audio level only; muted, chat-muted and deafened
          * peers are left out there). Only for a nick exactly one row of the list has; never in Replay
@@ -572,7 +577,7 @@
                             */
                             //
                             t = t + this._lmTop5SectorHtml(this.top5[o], lmPgExpired);
-                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this.escapeHTML(this.top5[o].nick) + this._lmTop5SpeakingHtml(this.top5[o]) + '</li>';
+                            t += '<span class=\"top5-mass-color\">[' + this.shortMassFormat(this.top5[o].mass) + ']</span> ' + this._lmTop5NetHtml(this.top5[o]) + this.escapeHTML(this.top5[o].nick) + this._lmTop5SpeakingHtml(this.top5[o]) + '</li>';
                         }
                     }
                     /* After the loop: inside it, s++ ran past the last entry (TypeError on
@@ -617,7 +622,7 @@
                             if (!window.externalScriptMassBar[o])
                                 window.externalScriptMassBar[o] = "";
                             // t = t + ('<span class="top5-mass-color">[' + this.shortMassFormat(this.top5[o].mass) + "]</span> " + this.escapeHTML(this.top5[o].nick) + "</div></li>" + window.externalScriptMassBar[o]);
-                            let playersNickName = this.escapeHTML(this.top5[o].nick);
+                            let playersNickName = this._lmTop5NetHtml(this.top5[o]) + this.escapeHTML(this.top5[o].nick);
                             /* the team total and the bar colour are the same for every row:
                              * worked out on the first row instead of once per row */
                             if (totalMass === undefined) {

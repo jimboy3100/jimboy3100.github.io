@@ -1459,6 +1459,11 @@
       "owner": "sounds",
       "default": false
     },
+    "ovhTeam": {
+      "label": "Agarbot.ovh team (chat and minimap)",
+      "owner": "ovh (modules/ovh)",
+      "default": false
+    },
     "volMaster": {
       "label": "Master volume",
       "owner": "sounds",

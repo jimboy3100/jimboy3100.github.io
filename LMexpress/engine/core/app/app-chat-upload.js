@@ -874,6 +874,9 @@
                     var r = '';
                     /* optional dim #id before the nick: relay player ids only (not 0 / server lines, whose ids are made up per nick from 0x40000001) */
                     var _lmIdTag = defaultmapsettings.chatShowId && plId != null && +plId > 0 && +plId < 0x40000000 ? '<span class="lm-chat-id" style="opacity:.5;font-size:85%;font-weight:normal;">#' + (+plId) + '</span> ' : '';
+                    /* (LM) / (AT) / (OVH) before a teammate's nick while Legend Mod is in an AgarTool room or Agarbot.ovh team is on (app-ppv7.js _lmTeamNetTag) */
+                    var _lmNet = _lmChatSource !== 'replay' && typeof this._lmTeamNetTag === 'function' ? this._lmTeamNetTag(plId) : '';
+                    var _lmNetTag = _lmNet ? '<span class="lm-chat-net" style="opacity:.75;font-size:85%;font-weight:bold;">(' + _lmNet + ')</span> ' : '';
                     /* the same line again from the same sender: its first line counts it (×N), nothing new is shown */
                     var _lmRep = 101 === caseof || 102 === caseof ? this._lmChatRepeat(caseof, plId, rawNick, rawText, _lmChatSource === 'replay') : null;
                     if (0 != plId && plId != null && plId != this.playerID && (this.addChatUser(plId, a), r = '<a href=\"#\" data-user-id=\"' + this.escapeHTML(plId) + '\" class=\"mute-user ogicon-user-minus\"></a> '), _lmRep && _lmRep.count > 1)
@@ -943,7 +946,7 @@
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
                         /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n */
                         var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
-                        var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
+                        var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + _lmNetTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
                         if (defaultmapsettings.showChatBox)
                             return $('#chat-box').append(_lmMsgRowHtml),
                                 /* the row a repeat of this line counts on */
@@ -964,7 +967,7 @@
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
                             _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass)
-                            to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
+                            to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + _lmNetTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
@@ -997,7 +1000,7 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
+                        var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + _lmNetTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
                         /* Directional team alerts: a teammate's command sounds from its side (its relay position,
                          * _lmTeammateAlertPos; the centre when it is not known or the setting is off) */
                         var _lmAlertPos = plId != null && plId != this.playerID && _lmChatSource !== 'replay' && typeof this._lmTeammateAlertPos === 'function' ? this._lmTeammateAlertPos(plId) : null;
@@ -1024,7 +1027,7 @@
                                 }, 200) : 0),
                                 void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
-                            _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
+                            _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + _lmNetTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
                             defaultmapsettings.chatSounds && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }

@@ -16,8 +16,11 @@
  *   flags: 1 nick, 2 skin URL, 4 skin name, 8 alive, 16 x, 32 y, 64 mass, 128 (u8 sub, sub&1: str ogIds)
  * The room ("arena") of a game server is the token of live-arena-<token>.agar.io, else the whole
  * address the game connected to. Positions are centred on the map, in world units (as Legend
- * Mod's own team positions, lmTeamWorldOut). ogIds = JSON {relay: our relay player ID}: a player
- * who is on both servers is shown once (from the Legend Mod relay).
+ * Mod's own team positions, lmTeamWorldOut), in the sender's own connection's frame: agar.io can
+ * mirror a connection's map on x and/or y, so every player's frame is found from what we see
+ * (modules/team-frames.js), and ours is sent in the frame of the biggest player found. ogIds =
+ * JSON {relay: our relay player ID}: a player who is on both servers is shown once (from the
+ * Legend Mod relay).
  *
  * No socket or timer while the game is not on agar.io or the clan tag is empty; then only the
  * page's own signals (a new game connection, a spawn, a change of the clan tag box) look again.
@@ -34,14 +37,15 @@
     var KEY = 'at:';          /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
+    var xy: number[] = [0, 0];
 
     /** @typedef {{ id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean }} AtMember
-     *  an AgarTool player in our room (og: the relay player IDs from its ogIds) */
+     *  an AgarTool player in our room (og: the relay player IDs from its ogIds; vx, vy, calT: its frame's votes, team-frames.js) */
     /** @typedef {{ nick: string, skin: string, skinName: string, alive: boolean, mass: number, og: string, x?: number, y?: number }} AtOwn  our state for 0xa1 */
     /** @type {{ ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, tick: number,
      *   last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>, listening: boolean }}
      *  last: the AgarTool fields last sent (AtOwn keys); retry / tick: timer ids, 0 when none */
-    type AtMember = { id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean };
+    type AtMember = { id: string, nick: string, skin: string, alive: boolean, x: number, y: number, mass: number, og: number[] | null, hasPos: boolean, vx?: number, vy?: number, calT?: number };
     type AtOwn = { nick: string, skin: string, skinName: string, alive: boolean, mass: number, og: string, x?: number, y?: number };
     var S: { ws: WebSocket | null, open: boolean, ready: boolean, id: string, joined: string, tries: number, retry: number, readyTimer: number, tick: number, last: Record<string, unknown>, members: Map<string, AtMember>, lastOwn: Array<{ t: number, nick: string, text: string, drop: boolean }>, listening: boolean } = {
         ws: null, open: false, ready: false, id: '', joined: '',
@@ -89,6 +93,7 @@
     function game() { return root.legendmod || null; }
     /* on (no setting): on agar.io with a clan tag */
     function enabled() { return !!(arena() && tag()); }
+    function frames() { return root.LMTeamFrames || null; }
     /* AgarTool players are on agar.io only (LM.integrity: an agar.io / Miniclip game address) */
     function arena() {
         var lm = game();
@@ -217,6 +222,8 @@
         if (ar && !send(new (Writer as unknown as new (op: number) => Writer)(0x9d).str(t).str(ar))) return;
         S.joined = want;
         S.last = {};
+        var f = frames();
+        if (f) f.reset('at');
     }
 
     /* our state (0xa1): only the fields that changed since the last one */
@@ -233,8 +240,12 @@
              * control, not the camera), and that player's mass; getPlayerX/Y and the main
              * player's mass with an older core */
             var me = typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null;
-            next.x = Math.round((me ? me.x + (+g.mapOffsetX || 0) : a.getPlayerX()) * scale(0));
-            next.y = Math.round((me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY()) * scale(1));
+            var lx = me ? me.x + (+g.mapOffsetX || 0) : a.getPlayerX(), ly = me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY();
+            /* in the frame of the room's biggest lined-up player (team-frames.js), else ours */
+            var tf = frames();
+            if (tf) tf.fromLocal('at', lx, ly, xy); else { xy[0] = lx * scale(0); xy[1] = ly * scale(1); }
+            next.x = Math.round(xy[0]!);
+            next.y = Math.round(xy[1]!);
             next.mass = Math.max(0, Math.round(Number(me && typeof me.mass === 'number' ? me.mass : g.playerMass) || 0));
         }
         if (a && a.playerID) { var o = /** @type {Record<string, number>} */ (({}) as Record<string, number>); o[RELAY_KEY] = a.playerID >>> 0; next.og = JSON.stringify(o); }
@@ -406,7 +417,7 @@
         if (!a || !Array.isArray(a.teamPlayers)) return;
         var list = a.teamPlayers, relay = /** @type {Record<number, boolean>} */ (({}) as Record<number, boolean>), i;
         for (i = 0; i < list.length; i++) if (typeof list[i].id === 'number') relay[/** @type {number} */ ((list[i].id) as number) >>> 0] = true; /* a number: checked before */
-        var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now(), kx = scale(0), ky = scale(1);
+        var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
         S.members.forEach(function (m) {
             if (m.og && m.og.some(function (id) { return relay[id]; })) return; /* on the relay too: shown from there */
             var key = KEY + m.id;
@@ -431,7 +442,9 @@
                 if (m.nick && typeof a.cacheCustomSkin === 'function') { try { a.cacheCustomSkin(m.nick, p.color || '#000000', url); } catch (e) { } }
             }
             if (m.alive && m.hasPos) {
-                p.setPosition(m.x / kx, m.y / ky);
+                /* the player's frame turned into ours (team-frames.js); as sent while not found */
+                if (f) f.toLocal(m, m.x, m.y, xy); else { xy[0] = m.x / kx; xy[1] = m.y / ky; }
+                p.setPosition(xy[0]!, xy[1]!);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;
                 p.updateTime = now; /* AgarTool sends changes only: a player standing still stays shown */
@@ -455,6 +468,13 @@
         if (!enabled()) { stop(); return; }
         if (!S.ws && !S.retry) { connect(); return; }
         syncRoom();
+        /* the players' frames (team-frames.js), then ours from them */
+        var f = frames();
+        if (f && roomMatches()) {
+            var now = Date.now();
+            f.calibrate(S.members.values(), now);
+            f.updateFrame('at', S.members.values(), now);
+        }
         sendState();
         syncTeam();
     }
@@ -491,6 +511,8 @@
         status: function () {
             return { on: !!S.tick, open: S.open, ready: S.ready, id: S.id, room: S.joined.replace('\n', ' @ '), members: S.members.size };
         },
+        /* in a room now (no allocation: the (LM) / (AT) / (OVH) tags ask it for every name they draw) */
+        inRoom: function () { return S.ready && !!S.joined; },
         _test: { Writer: Writer, Reader: Reader, arena: arena, state: S, onMessage: onMessage, syncTeam: syncTeam, readChat: readChat }
     };
 

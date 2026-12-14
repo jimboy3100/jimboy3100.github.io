@@ -205,10 +205,11 @@
             var mainSock0 = legendmod && legendmod.socket ? legendmod.socket : null;
             var route = function (): string {
                 var at = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
+                var ovh = window.LMOvh && typeof window.LMOvh.status === 'function' ? window.LMOvh.status() : null;
                 var relayOpenNow = typeof app._lmRelayOpen === 'function' ? !!app._lmRelayOpen(app.socket) : false;
                 var mainOpenNow = !!(legendmod && typeof legendmod.isSocketOpen === 'function' && legendmod.isSocketOpen());
                 return JSON.stringify([String($('#clantag').val() || ''), !!_lmElTeamChat(LM), app.lastSentClanTag, app.lastSentPartyToken,
-                    app.lastSentServerToken, at && at.ready ? String(at.room || '') : '',
+                    app.lastSentServerToken, at && at.ready ? String(at.room || '') : '', ovh && ovh.ready ? String(ovh.room || '') : '',
                     relayOpenNow, relayOpenNow && relayOpen0 ? (app.socket || null) === relaySock0 : relayOpenNow === relayOpen0,
                     mainOpenNow, mainOpenNow && mainOpen0 ? (legendmod && legendmod.socket ? legendmod.socket : null) === mainSock0 : mainOpenNow === mainOpen0,
                     senderSnap()]);
@@ -326,9 +327,11 @@
                  * Sent after the relay, which shows our own line; else AgarTool's echo shows it. */
                 var sentRelay = app.sendChatMessage(101, text);
                 var sentAT = !!(window.LMAgarTool && window.LMAgarTool.sendChat(text, sentRelay || sent99));
+                /* Agarbot.ovh team (LMexpress/modules/ovh.js): the same, after AgarTool, whose echo then shows it */
+                var sentOvh = !!(window.LMOvh && window.LMOvh.sendChat(text, sentRelay || sent99 || sentAT));
                 /* every line that went out starts the 500 ms window, also one only the game server's
-                 * chat 99 (or AgarTool) took: sendChatMessage sets it only for the relay's copy */
-                var sent = !!(sentRelay || sent99 || sentAT);
+                 * chat 99 (or AgarTool or Agarbot.ovh) took: sendChatMessage sets it only for the relay's copy */
+                var sent = !!(sentRelay || sent99 || sentAT || sentOvh);
                 if (sent) app.lastMessageSentTime = Date.now();
                 return sent;
             };
@@ -336,7 +339,8 @@
              * and AgarTool got the typed "/fr text". No chat path open: the text stays */
             var _lmTrSent = this._lmSendTranslated(value, function () {
                 var _lmAt = window.LMAgarTool && typeof window.LMAgarTool.status === 'function' ? window.LMAgarTool.status() : null;
-                return !!((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || app._lmRelayOpen(app.socket) || (_lmAt && _lmAt.ready && _lmAt.room));
+                var _lmOvh = window.LMOvh && typeof window.LMOvh.status === 'function' ? window.LMOvh.status() : null;
+                return !!((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || app._lmRelayOpen(app.socket) || (_lmAt && _lmAt.ready && _lmAt.room) || (_lmOvh && _lmOvh.ready && _lmOvh.room));
             }, sendLine);
             if (_lmTrSent === false) {
                 toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));

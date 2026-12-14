@@ -770,6 +770,14 @@
       "output": "LMexpress/modules/agartool.js"
     },
     {
+      "source": "LMexpress/modules/ovh.ts",
+      "output": "LMexpress/modules/ovh.js"
+    },
+    {
+      "source": "LMexpress/modules/team-frames.ts",
+      "output": "LMexpress/modules/team-frames.js"
+    },
+    {
       "source": "LMexpress/modules/practice.ts",
       "output": "LMexpress/modules/practice.js"
     },

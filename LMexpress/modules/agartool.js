@@ -17,8 +17,11 @@
  *   flags: 1 nick, 2 skin URL, 4 skin name, 8 alive, 16 x, 32 y, 64 mass, 128 (u8 sub, sub&1: str ogIds)
  * The room ("arena") of a game server is the token of live-arena-<token>.agar.io, else the whole
  * address the game connected to. Positions are centred on the map, in world units (as Legend
- * Mod's own team positions, lmTeamWorldOut). ogIds = JSON {relay: our relay player ID}: a player
- * who is on both servers is shown once (from the Legend Mod relay).
+ * Mod's own team positions, lmTeamWorldOut), in the sender's own connection's frame: agar.io can
+ * mirror a connection's map on x and/or y, so every player's frame is found from what we see
+ * (modules/team-frames.js), and ours is sent in the frame of the biggest player found. ogIds =
+ * JSON {relay: our relay player ID}: a player who is on both servers is shown once (from the
+ * Legend Mod relay).
  *
  * No socket or timer while the game is not on agar.io or the clan tag is empty; then only the
  * page's own signals (a new game connection, a spawn, a change of the clan tag box) look again.
@@ -35,6 +38,7 @@
     var KEY = 'at:'; /* teamPlayers ids of AgarTool players: strings, never equal to a relay id */
     var MAX_MEMBERS = 250;
     var enc = new TextEncoder(), dec = new TextDecoder();
+    var xy = [0, 0];
     var S = {
         ws: null, open: false, ready: false, id: '', joined: '',
         tries: 0, retry: 0, readyTimer: 0, tick: 0,
@@ -77,6 +81,7 @@
     function game() { return root.legendmod || null; }
     /* on (no setting): on agar.io with a clan tag */
     function enabled() { return !!(arena() && tag()); }
+    function frames() { return root.LMTeamFrames || null; }
     /* AgarTool players are on agar.io only (LM.integrity: an agar.io / Miniclip game address) */
     function arena() {
         var lm = game();
@@ -253,6 +258,9 @@
             return;
         S.joined = want;
         S.last = {};
+        var f = frames();
+        if (f)
+            f.reset('at');
     }
     /* our state (0xa1): only the fields that changed since the last one */
     function sendState() {
@@ -269,8 +277,17 @@
              * control, not the camera), and that player's mass; getPlayerX/Y and the main
              * player's mass with an older core */
             var me = typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null;
-            next.x = Math.round((me ? me.x + (+g.mapOffsetX || 0) : a.getPlayerX()) * scale(0));
-            next.y = Math.round((me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY()) * scale(1));
+            var lx = me ? me.x + (+g.mapOffsetX || 0) : a.getPlayerX(), ly = me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY();
+            /* in the frame of the room's biggest lined-up player (team-frames.js), else ours */
+            var tf = frames();
+            if (tf)
+                tf.fromLocal('at', lx, ly, xy);
+            else {
+                xy[0] = lx * scale(0);
+                xy[1] = ly * scale(1);
+            }
+            next.x = Math.round(xy[0]);
+            next.y = Math.round(xy[1]);
             next.mass = Math.max(0, Math.round(Number(me && typeof me.mass === 'number' ? me.mass : g.playerMass) || 0));
         }
         if (a && a.playerID) {
@@ -553,7 +570,7 @@
         for (i = 0; i < list.length; i++)
             if (typeof list[i].id === 'number')
                 relay[ /** @type {number} */(list[i].id) >>> 0] = true; /* a number: checked before */
-        var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1);
+        var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
         S.members.forEach(function (m) {
             if (m.og && m.og.some(function (id) { return relay[id]; }))
                 return; /* on the relay too: shown from there */
@@ -588,7 +605,14 @@
                 }
             }
             if (m.alive && m.hasPos) {
-                p.setPosition(m.x / kx, m.y / ky);
+                /* the player's frame turned into ours (team-frames.js); as sent while not found */
+                if (f)
+                    f.toLocal(m, m.x, m.y, xy);
+                else {
+                    xy[0] = m.x / kx;
+                    xy[1] = m.y / ky;
+                }
+                p.setPosition(xy[0], xy[1]);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;
                 p.updateTime = now; /* AgarTool sends changes only: a player standing still stays shown */
@@ -620,6 +644,13 @@
             return;
         }
         syncRoom();
+        /* the players' frames (team-frames.js), then ours from them */
+        var f = frames();
+        if (f && roomMatches()) {
+            var now = Date.now();
+            f.calibrate(S.members.values(), now);
+            f.updateFrame('at', S.members.values(), now);
+        }
         sendState();
         syncTeam();
     }
@@ -665,6 +696,8 @@
         status: function () {
             return { on: !!S.tick, open: S.open, ready: S.ready, id: S.id, room: S.joined.replace('\n', ' @ '), members: S.members.size };
         },
+        /* in a room now (no allocation: the (LM) / (AT) / (OVH) tags ask it for every name they draw) */
+        inRoom: function () { return S.ready && !!S.joined; },
         _test: { Writer: Writer, Reader: Reader, arena: arena, state: S, onMessage: onMessage, syncTeam: syncTeam, readChat: readChat }
     };
     /* Looks again when the server or the tag may have changed: a new game connection (connectionReady: also a

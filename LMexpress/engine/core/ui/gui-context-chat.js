@@ -456,6 +456,14 @@ function minimapCell(envId, cb, i, s) {
             this.positionInitialized = true;
         }
     };
+    /* The minimap name: the nick, with (LM) / (AT) / (OVH) before it while Legend Mod is in an AgarTool room
+     * or Agarbot.ovh team is on (application._lmTeamNetTag) */
+    /** @this {minimapCell} */
+    this._lmNickLabel = function () {
+        var a = window.application;
+        var tag = a && typeof a._lmTeamNetTag === 'function' ? a._lmTeamNetTag(this.id) : '';
+        return tag ? '(' + tag + ') ' + this.nick : this.nick;
+    };
     /*
      * Build a cache key from all settings that affect
      * the nick text appearance.  If anything changes
@@ -463,7 +471,7 @@ function minimapCell(envId, cb, i, s) {
      */
     /** @this {minimapCell} */
     this._buildNickCacheKey = function () {
-        return (this.nick + '|' +
+        return (this._lmNickLabel() + '|' +
             defaultSettings.miniMapNickFontWeight + '|' +
             defaultSettings.miniMapNickSize + '|' +
             defaultSettings.miniMapNickFontFamily + '|' +
@@ -497,7 +505,8 @@ function minimapCell(envId, cb, i, s) {
             /** @type {LmMinimapCellCtor} */ (minimapCell)._measureCtx = /** @type {CanvasRenderingContext2D} */ (mc.getContext('2d'));
         }
         /** @type {CanvasRenderingContext2D} */ ( /** @type {LmMinimapCellCtor} */(minimapCell)._measureCtx).font = font;
-        var metrics = /** @type {CanvasRenderingContext2D} */ ( /** @type {LmMinimapCellCtor} */(minimapCell)._measureCtx).measureText(this.nick);
+        var label = this._lmNickLabel();
+        var metrics = /** @type {CanvasRenderingContext2D} */ ( /** @type {LmMinimapCellCtor} */(minimapCell)._measureCtx).measureText(label);
         var textWidth = Math.ceil(metrics.width);
         var strokePad = defaultSettings.miniMapNickStrokeSize || 0;
         var fontSize = defaultSettings.miniMapNickSize || 10;
@@ -517,10 +526,10 @@ function minimapCell(envId, cb, i, s) {
         if (strokePad > 0) {
             ctx.lineWidth = strokePad;
             ctx.strokeStyle = defaultSettings.miniMapNickStrokeColor;
-            ctx.strokeText(this.nick, cx, cy);
+            ctx.strokeText(label, cx, cy);
         }
         ctx.fillStyle = defaultSettings.miniMapNickColor;
-        ctx.fillText(this.nick, cx, cy);
+        ctx.fillText(label, cx, cy);
     };
     /**
      * @this {minimapCell}

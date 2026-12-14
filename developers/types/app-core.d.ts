@@ -378,6 +378,8 @@ interface LmApplication {
     /* the sector cell of a teamboard row (both list styles); pgExpired: the ghost list is too old to read */
     _lmTop5SectorHtml(p: LmTop5Row, pgExpired: boolean): string;
     /* Legend Voice: the speaking mark after a teamboard row's nick ('' when not speaking or ambiguous) */
+    /* (LM) / (AT) / (OVH) before a team list nick (app-ppv7.js _lmTeamNetTag) */
+    _lmTop5NetHtml(p: LmTop5Row): string;
     _lmTop5SpeakingHtml(p: LmTop5Row): string;
     displayChatHistory(on: boolean): void;
     clearChatHistory(on: boolean): void;
