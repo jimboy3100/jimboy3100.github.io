@@ -19709,7 +19709,7 @@ pending.push((async () => {
 })();
 /* #228 Team Target actions (owner report 2026-12-14: grey text on a see-through panel with the menu's tab icons behind
  * it): the real ui-kit.js derives an opaque panel colour and the text, dimmed (disabled) text, icon and hover colours
- * from the theme with a minimum contrast (text 4.5:1, dimmed text and icons 3:1; the theme's own colours when they
+ * from the theme with a minimum contrast (text 4.5:1, dimmed text 4.5:1 where the text has room, icons 3:1; the theme's own colours when they
  * reach it), and ogario.v3.css draws #lm-target-actions with them: no menu picture, no see-through, no opacity */
 {
     const rdS = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
@@ -19737,7 +19737,8 @@ pending.push((async () => {
             (g['LM'].theme).uiAccent();
             const bg = rgbS(props['--lm-w-solid']), tx = rgbS(props['--lm-w-text']), dim = rgbS(props['--lm-w-text-dim']), ic = rgbS(props['--lm-w-icon']), hv = rgbS(props['--lm-w-hover']);
             const r = bg && tx && dim && ic && hv ? { text: ratS(tx, bg), dim: ratS(dim, bg), icon: ratS(ic, bg), hoverText: ratS(tx, hv), hoverShift: ratS(hv, bg) } : null;
-            const ok = !!r && r.text >= 4.5 && r.dim >= 3 && r.dim < r.text && r.icon >= 3 && r.hoverText >= 3 && r.hoverShift > 1.05 &&
+            /* dimmed text: 4.5:1 where the text has room (from 6.4:1), else 70% of its contrast, never under 3:1 */
+            const ok = !!r && r.text >= 4.5 && r.dim >= Math.max(3, Math.min(4.5, r.text * 0.7)) - 0.02 && r.dim < r.text && r.icon >= 3 && r.hoverText >= 3 && r.hoverShift > 1.05 &&
                 (!t.text || props['--lm-w-text'] === t.text) && (!t.icon || props['--lm-w-icon'] === t.icon) && (!t.bg || props['--lm-w-solid'] === t.bg);
             res[name] = { ok, r, solid: props['--lm-w-solid'], text: props['--lm-w-text'], dim: props['--lm-w-text-dim'], icon: props['--lm-w-icon'] };
             if (!ok)

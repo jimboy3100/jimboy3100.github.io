@@ -126,7 +126,8 @@
      * tab icons behind it): the colours of an opaque menu surface from the theme. --lm-w-solid is the
      * panel colour at full opacity (a see-through one laid over black, or white when it is light, never the
      * menu picture); --lm-w-text the menu text colour when it reaches 4.5:1 on it, else white or black,
-     * whichever reads better; --lm-w-text-dim that text dimmed (a disabled item) to no less than 3:1;
+     * whichever reads better; --lm-w-text-dim that text dimmed (a disabled item): 4.5:1 when the text
+     * has room for it, else 70% of the text's contrast, never under 3:1;
      * --lm-w-icon the accent when it reaches 3:1, else the text; --lm-w-hover a light tint of the text.
      * Removed when the panel colour cannot be read (the CSS falls back to the theme variables).
      * @param {CSSStyleDeclaration} cs @param {string} pc @param {string} tc @param {string} mc
@@ -144,10 +145,11 @@
         var on = function (c: string): number[] | null { var v = rgbaOf(c); return v ? mixRgb(v, bg, v[3] === undefined ? 1 : v[3]) : null; };
         var text = on(tc);
         if (!text || ratio(rgbLum(text), lb) < 4.5) text = ratio(1, lb) >= ratio(0, lb) ? [255, 255, 255] : [0, 0, 0];
-        var dim = text;
-        for (var w = 0.6; w < 1; w += 0.05) {
+        /* dimmed: 4.5:1 where the text has room for it (from 6.4:1), else 70% of the text's contrast, never under 3:1 */
+        var lt = ratio(rgbLum(text), lb), want = Math.max(3, Math.min(4.5, lt * 0.7)), dim = text;
+        for (var w = 0.3; w < 1; w += 0.02) {
             var d = mixRgb(text, bg, w);
-            if (ratio(rgbLum(d), lb) >= 3) { dim = d; break; }
+            if (ratio(rgbLum(d), lb) >= want) { dim = d; break; }
         }
         var icon = on(mc);
         if (!icon || ratio(rgbLum(icon), lb) < 3) icon = text;
