@@ -1332,7 +1332,7 @@ check('live monitor source belongs to one generated region', () => {
     const actual = [...html.matchAll(/<th[^>]+data-col="([^"]+)"/g)].map(m => m[1]);
     assert.deepEqual(actual, [
         'nickname', 'skin', 'tag', 'name', 'aid', 'server_id', 'region', 'mode',
-        'agario_level', 'country', 'build', 'updated'
+        'agario_level', 'country', 'build'
     ]);
     assert.equal(html.slice(b + end.length).replace(/\s+/g, ''), '</body></html>');
 });
