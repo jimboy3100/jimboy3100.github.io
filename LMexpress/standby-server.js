@@ -1483,8 +1483,14 @@ if (!window.recovery) {
                                 }
                                 for (var aid in altBufferedPeers) {
                                     var aEntry = altBufferedPeers[aid];
-                                    if (aEntry && aEntry.deltaAlias === pid12)
+                                    /* its positions count again from 0: a teammate that only reconnects to Delta
+                                     * sends its new alias first (announceAltAlias at its new id). Its Agile copy
+                                     * was shown at the next Agile position and a second row stood beside its new
+                                     * Delta one until that alias came (team list, owner 2026-12-14) */
+                                    if (aEntry && aEntry.deltaAlias === pid12) {
                                         delete aEntry.deltaAlias;
+                                        aEntry.posSeen = 0;
+                                    }
                                 }
                             }
                         }
@@ -1620,7 +1626,12 @@ if (!window.recovery) {
                             }
                             return;
                         }
-                        else if (masterActive) {
+                        else {
+                            /* the extras mode, whatever Delta's state. An Agile 16 and its Delta alias were only kept
+                             * once Delta had our id: Agile's room snapshot (20, 30, 16 [Agile id, Delta id]) came first
+                             * when Agile got its id before Delta, and no teammate sends its 16 again while its quadrant
+                             * and skin stay. Its Agile copy then counted as Agile only (two positions, no alias) and
+                             * the team list, its total and the minimap showed that teammate twice (owner 2026-12-14) */
                             if (typeof lmPpv7Codec !== 'undefined' && typeof lmPpv7Codec.walk16 === 'function') {
                                 var walked = [];
                                 var batch = lmPpv7Codec.walk16(message, function (rec, start, end) {
@@ -1654,13 +1665,19 @@ if (!window.recovery) {
                                         delete entry.deltaAlias;
                                     /* #228 Option 2: an alias means heard over Delta (its Agile copy leaves); none, Agile only */
                                     entry.noAlias = !nextAlias;
-                                    if (nextAlias)
+                                }
+                                /* Delta closed before the full mode: the application reads the record as before (the
+                                 * Agile 20 and 30 reach it too); the alias stays for Delta's return */
+                                if (!masterOpen)
+                                    break;
+                                if (entry) {
+                                    if (entry.deltaAlias)
                                         retireAgileOnly(canonicalId);
                                     else if (entry.agileOnly) {
                                         emitSynthetic(canon.single);
                                         return;
                                     }
-                                    else if (promoteAgileOnly(canonicalId))
+                                    else if (masterActive && promoteAgileOnly(canonicalId))
                                         return;
                                 }
                                 if (walked.length === 2) {

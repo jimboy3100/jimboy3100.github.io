@@ -10090,6 +10090,49 @@ pending.push((async () => {
         const roomOk = p.got.join() === leave12(781);
         const deltaUnchanged = s0.sent.slice(dSent).map(hex).join() === '0b58005900';
         check('#228 Option 2: combined (Delta + Agile) and Agile-only teammates see each other once; Delta frames unchanged; alias-gated mirror; old senders hidden as before', senderOk && onceMeta && gatedOk && bOk && cOk && dShown && dLeaves && clashOk && oldSenderHidden && bLeaves && roomOk && deltaUnchanged, JSON.stringify({ senderOk, delta, agile, onceMeta, gatedOk, afterId, bOk, cOk, dShown, dLeaves, clashOk, oldSenderHidden, bLeaves, roomOk, deltaUnchanged, got: p.got }));
+        /* owner 2026-12-14 (one teammate twice on the team list): Agile gets its id and room snapshot before Delta has
+         * ours. The combined teammate (Agile 601, Delta 4343) is heard over Delta once Delta is ready and its Agile copy
+         * never shows, although its 16 [601, 4343] came before Delta's id and is not sent again. A different
+         * player with the same nick on Agile only (602) stays. A Delta reconnect of the teammate (12 of 4343, then the
+         * new alias 4344) shows no Agile copy in between; one that stays off Delta is shown by its Agile id again */
+        const r = page(false), r0 = r.made[0];
+        r.open(r0);
+        r.relay.send(new Uint8Array([43, 1]).buffer);
+        const r1 = r.made[1];
+        r.open(r1);
+        r.recv(r1, '00f5010000');
+        r.got.length = 0;
+        r.recv(r1, meta20(601, 'Twice'));
+        r.recv(r1, pos30(601, 7));
+        r.recv(r1, rec16([601, 4343]));
+        const heldBeforeId = r.got.length === 0;
+        r.recv(r0, '0092100000');
+        r.got.length = 0;
+        r.recv(r0, meta20(4343, 'Twice'));
+        r.recv(r0, pos30(4343, 9));
+        r.recv(r1, pos30(601, 8));
+        r.recv(r1, pos30(601, 9));
+        r.recv(r1, pos30(601, 10));
+        const twoTransportsOnce = heldBeforeId && r.got.join() === [meta20(4343, 'Twice'), rec16([4343]), pos30(4343, 9)].join();
+        r.got.length = 0;
+        r.recv(r1, meta20(602, 'Twice'));
+        r.recv(r1, rec16([602]));
+        const sameNickStays = r.got.join() === [meta20(602, 'Twice'), rec16([602])].join();
+        r.got.length = 0;
+        r.recv(r0, leave12(4343));
+        r.recv(r1, pos30(601, 11));
+        r.recv(r1, rec16([601, 4344]));
+        r.recv(r0, meta20(4344, 'Twice'));
+        r.recv(r0, pos30(4344, 12));
+        r.recv(r1, pos30(601, 12));
+        r.recv(r1, pos30(601, 13));
+        const reconnectOnce = r.got.join() === [leave12(4343), meta20(4344, 'Twice'), rec16([4344]), pos30(4344, 12)].join();
+        r.got.length = 0;
+        r.recv(r0, leave12(4344));
+        r.recv(r1, pos30(601, 14));
+        r.recv(r1, pos30(601, 15));
+        const offDeltaShown = r.got[0] === leave12(4344) && r.got.indexOf(meta20(601, 'Twice')) > 0;
+        check('owner 2026-12-14 team list: one row per teammate on Delta + Agile (alias before Delta\'s id, Delta reconnect); a different player with the same nick stays', twoTransportsOnce && sameNickStays && reconnectOnce && offDeltaShown, JSON.stringify({ heldBeforeId, twoTransportsOnce, sameNickStays, reconnectOnce, offDeltaShown, got: r.got }));
     }
     {
         const le16 = (n) => Buffer.from(Uint16Array.of(n).buffer).toString('hex');
