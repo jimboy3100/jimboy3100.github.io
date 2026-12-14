@@ -836,6 +836,31 @@ const msgText = (html) => {
         app.teamPlayers.length = 0;
         check('AgarTool: a relay teammate\'s copy under another id (direct and mirrored) is one row, the relay\'s; an AgarTool-only player is one row with no minimap dot while its frame is not known; two players of one nick far apart are two rows', direct === '141' && mirrored === '141' && solo === 'at:o1' && !!soloRow && soloRow._lmNoDot === true && soloRow.alive && far === '141,at:d3', JSON.stringify({ direct, mirrored, solo, soloRow, far }));
     }
+    /* owner report 2026-12-14 ("Socket down, alternative socket open"; a Legend Mod teammate twice, the second row
+     * without a sector), the culprit without team-frames.js: our list keys the teammate by its Agile id (we failed over)
+     * while its AgarTool ogIds named only its Delta id, so its AgarTool copy was a row of its own. Its ogIds now carry
+     * both relay ids (ownRelayIds: the relay wrapper's deltaID and agileID), and that copy is no row */
+    {
+        const app = ctx['application'];
+        /* the ids alone: no name and place match (a delete on the sandbox leaves the context's global) */
+        vm.runInContext('LMTeamFrames = null', ctx);
+        app.teamPlayers.push({ id: 141, nick: 'Vn', alive: true, x: -4000, y: 3000, mass: 3900, positionInitialized: true });
+        const rows = () => app.teamPlayers.filter((p) => p.nick === 'Vn').map((p) => String(p.id)).sort().join();
+        msg([0xc9].concat(str('v1'), str('Vn'), str(''), str(''), [1], le(-4000, 4), le(3000, 4), le(3900, 4), str('{"wss://chat.delt.io/ws":55}')));
+        ticks[0]();
+        const deltaOnly = rows();
+        msg([0xc9].concat(str('v1'), str('Vn'), str(''), str(''), [1], le(-4000, 4), le(3000, 4), le(3900, 4), str('{"wss://chat.delt.io/ws":55,"agile":141}')));
+        ticks[0]();
+        const both = rows();
+        ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'alt', roomRev: 0, deltaID: 12, agileID: 34 }) };
+        ticks[0]();
+        const ourOg = String(AT._test.state.last['og']);
+        delete ctx['ogarioWS'];
+        AT._test.state.members.delete('v1');
+        app.teamPlayers.length = 0;
+        ticks[0]();
+        check('AgarTool failover: a teammate keyed by its Agile id whose ogIds name only its Delta id was a second row (reproduced); with both relay ids in its ogIds it is one row; ours carry both', deltaOnly === '141,at:v1' && both === '141' && ourOg === '{"wss://chat.delt.io/ws":12,"agile":34}', JSON.stringify({ deltaOnly, both, ourOg }));
+    }
     const appT = ctx['application'];
     const cachedAt = [];
     ctx['_lmBlankSkins'] = {};
