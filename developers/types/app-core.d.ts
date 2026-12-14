@@ -647,7 +647,8 @@ interface LmDailyDescription {
     readonly summary?: string;
 }
 /* today's evaluators as this page tracks them (LmDailyApi.live) */
-interface LmDailyLive { readonly scope: string; readonly year: number; readonly date: string; readonly state: string; readonly slots: readonly LmDailySlotView[] }
+/* joined (#238 DC-V01): the running life was already running when tracking began (or, in Teams, a Multibox unit played in it) */
+interface LmDailyLive { readonly scope: string; readonly year: number; readonly date: string; readonly state: string; readonly slots: readonly LmDailySlotView[]; readonly joined: boolean }
 interface LmDailySlotView {
     readonly slot: number;
     readonly completed: boolean;
@@ -667,6 +668,8 @@ interface LmDailyToday {
     /* the evaluators' counters while this page tracks today, else null */
     readonly live: readonly LmDailySlotView[] | null;
     readonly state: string;
+    /* #238 DC-V01: the running life is a joined one (live only; false without it) */
+    readonly joined: boolean;
     /* why today is not tracked here ('' while it is) */
     readonly reason: string;
     /* the page's ledger epoch at the read */

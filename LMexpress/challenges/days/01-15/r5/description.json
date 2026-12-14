@@ -1,0 +1,52 @@
+{
+  "date": "01-15",
+  "revision": 5,
+  "apiVersion": 3,
+  "title": "Pure Skill",
+  "introduction": "No helpers, no shortcuts, just skill: five official Agar.io FFA trials, worth 15 trophies, on the 15th UTC day of each month. A life counts from its own confirmed spawn while none of Legend Mod's audited helpers is in effect: split, virus and merge guides and timers, opponent and virus colours or rings, enemy mass numbers, cursor tracking, ghost cells, the minimap and its details, extra leaderboard and statistics data, edge indicators, helper sounds, auto zoom, auto respawn, Full Map or another spectator view, a second Multibox unit, a locked position, and feed or split macros. A helper in effect at any moment of a life ends that life's eligibility; a helper setting whose effect is not shown does not. A joined life, a gap or a hidden tab cannot be proven unassisted and counts nothing; a short stall of your connection that loses no update is no gap, but its stalled time is not credited. This is a local Legend Mod check, not anti-cheat.",
+  "capabilities": [
+    "assistance.none",
+    "combat.accounting",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Back to Basics",
+      "instructions": "Survive 3 consecutive credited minutes in one unassisted life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Trust Your Instincts",
+      "instructions": "Consume 10 independent enemy cells in one unassisted life.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Natural Predator",
+      "instructions": "Complete five split attacks in one unassisted life: a child of a confirmed split of yours captures an enemy cell in a later update within 1 second, with no other split, loss or virus between.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Unassisted Giant",
+      "instructions": "Reach 10,000 mass in one unassisted life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Pure Legend",
+      "instructions": "Hold a fresh Top 3 rank, with at least ten ranked players, for 120 consecutive credited seconds in one unassisted life.",
+      "trophies": 5
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "date": "01-22",
+  "revision": 4,
+  "apiVersion": 3,
+  "title": "PRO GAMING: The Art of Precision",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 22 of each month by choosing your targets. A precision capture is an independent player's cell of at least 100 mass weighing 40% to 60% of the cell that eats it, measured on the masses the server committed before the eat, never on the drawing. An eat whose eater mass is unknown does not count. Windows are timed between committed updates; a connection gap of more than two seconds, a reset, a death or feeding from your own units ends every running attempt. A short stall of your connection that loses no update ends none. Completed trials carry across lives and servers. No Practice, Replay, bots or autoplay. The original banner shows a cell lining up a target of about half its mass.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "observe.consumption",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Calculated Attack",
+      "instructions": "Make 15 precision captures.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Surgical Strike",
+      "instructions": "Make 10 clean precision captures: no new cell of yours (no split, no virus pop) and no loss of any of your cells in the update of the capture and the five seconds after it.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Target Selection",
+      "instructions": "Five times, make four precision captures of cells of at least 300 mass within 30 seconds. A completed selection starts the count again.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Precision Under Pressure",
+      "instructions": "Three times, make precision captures with four different cells of yours within 30 seconds. A completed chain starts the count again.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Professional",
+      "instructions": "Without losing a single cell, make 20 precision captures and consume at least 15,000 enemy mass, then be in the top three of a fresh leaderboard listing at least ten players before any loss or interruption.",
+      "trophies": 5
+    }
+  ]
+}

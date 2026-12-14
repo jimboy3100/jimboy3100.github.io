@@ -1,8 +1,8 @@
-# Category 01-19 r2: Mass Economy (published; replaces r1)
+# Category 01-19 r2: Mass Economy (released; superseded by r3)
 
-Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Complete in its
-date folder but **not listed in `../../../manifest.json`**: publication needs certification of the Legend Mod
-adapter's offers on official captures (D15) and the owner's approval.
+Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B4. Published with the January calendar (#223, owner approval 2026-12-12); superseded by r3 (#238), which
+`../../../manifest.json` lists. Kept unchanged as the released record: its awards count there and its checkpoint is
+migrated. Certification of the Legend Mod adapter's offers on official captures is pending (`../../../MATRIX.md`).
 
 ## Evidence
 

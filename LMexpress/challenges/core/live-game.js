@@ -69,6 +69,15 @@
     let teamPie = null;
     let teamCaptures = [];
     let teamBad = false, competitionTx = false, teamSpawn = false, teamInterrupted = false;
+    /* #238 DC-R03 (MATRIX F4): the life a Teams frame names. A Multibox unit seen during a Teams life (competitionReady
+     * notes it) ends that life's single-life evidence: the frames after it name a new life (spawnConfirmed false: a
+     * joined one), so a day never joins an observed spawn or low point with mass gained while a unit was in play. A
+     * stall or another gap keeps the life (the gap itself still ends every running hold). main: the collector's life,
+     * id: the life the frames name, since: when that id began */
+    let teamLife = null;
+    /* #238 DC-V01: the running life is a joined one (its spawn came before tracking began, or, in Teams, a Multibox
+     * unit played in it): the Today view says that trials needing a whole life count from the next spawn */
+    let lifeJoined = false;
     let brRound = null;
     let brLastStart = -1, brGeneration = -1, brSerial = 0;
     function competitionMode(conn) {
@@ -187,7 +196,15 @@
             life.cadence += (dt - life.cadence) * .1;
         teamInterrupted = false;
         life.lastT = now;
-        competitionEmit(conn, life.id, { complete: true, mode: 'agario.teams', team: 'rgb:' + team,
+        if (!teamLife || teamLife.main !== life.id)
+            teamLife = { main: life.id, id: life.id, since: now };
+        if (unitSeen >= teamLife.since) {
+            teamLife = { main: life.id, id: ++lifeCount, since: now };
+            teamSpawn = false;
+            lifeJoined = true;
+            viewDirty = true;
+        }
+        competitionEmit(conn, teamLife.id, { complete: true, mode: 'agario.teams', team: 'rgb:' + team,
             share: pie.shares[pie.colors.indexOf(team)], captures, mass: snap.mass, count: snap.cells, intervalMs: dt }, teamSpawn, now);
         teamSpawn = false;
     }
@@ -916,9 +933,11 @@
         }
         if (joined)
             life.mass = own(conn, prevOwn).mass;
+        lifeJoined = joined;
         if (competitionDay) {
             teamSpawn = !joined;
             teamInterrupted = false;
+            teamLife = { main: life.id, id: life.id, since: performance.now() };
             act.status();
         }
         else
@@ -1663,6 +1682,7 @@
         brRound = null;
         teamCaptures.length = 0;
         competitionTx = false;
+        teamLife = null;
         if (W._lmLive === safeHooks)
             W._lmLive = undefined;
         txConn = null;
@@ -2257,7 +2277,7 @@
         if (a.year !== d.year || a.date !== d.date)
             return null;
         const v = a.view();
-        return v ? Object.freeze({ scope: a.scope, year: a.year, date: a.date, state: v.status, slots: v.slots }) : null;
+        return v ? Object.freeze({ scope: a.scope, year: a.year, date: a.date, state: v.status, slots: v.slots, joined: !!life && lifeJoined }) : null;
     }
     async function today() {
         const scope = scopeOf(), now = Date.now();
@@ -2280,7 +2300,7 @@
         }
         const v = live();
         return Object.freeze({
-            scope, year: d.year, date: d.date, resetAt: d.end, day, live: v ? v.slots : null, state: v ? v.state : '',
+            scope, year: d.year, date: d.date, resetAt: d.end, day, live: v ? v.slots : null, state: v ? v.state : '', joined: !!v && v.joined,
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
             /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
              * live slot completion is this page's evaluation, awarded is the ledger's commit */

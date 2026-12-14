@@ -683,9 +683,12 @@ interface LmDcView {
     hist: LmDailyAward[]; next: string | null; histScope: string; histPage: number;
     detail: { day: number; slot: number; from: string } | null;
     today: LmDailyToday | null; liveSig: string; shownEpoch: number; painting: number;
+    /* #238 DC-R05: the shown challenge page is today's category (null: another day, historical): the scope, the
+     * day, whether it showed live counters, their signature, the ledger epoch and the next UTC midnight it was read for */
+    detailLive: { scope: string; day: number; on: boolean; sig: string; epoch: number; resetAt: number } | null;
 }
 function _lmDcFresh(): LmDcView {
-    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0 };
+    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, detailLive: null };
 }
 var _lmDcView: LmDcView = _lmDcFresh();
 var _lmDcTabs = ['today', 'month', 'collection', 'history', 'legacy'];
@@ -945,6 +948,8 @@ function _lmDcToday(G: LmLiveGameApi, d: LmDailyToday, s: LmDailySummary) {
     if (d.live) {
         var st = _lmDcStateText(d.state);
         html += st ? _lmDcNote(_lmG1e(st), 'warn') : d.state === 'tracking' ? _lmDcNote(_lmDcE('liveNow'), 'live') : '';
+        /* #238 DC-V01: the running life began before tracking did (never a confirmed spawn): say when whole-life trials start */
+        if (!st && d.state === 'tracking' && d.joined) html += _lmDcNote(_lmDcE('joinedLife'));
     } else {
         var why = d.reason && _lmDcReasons.indexOf(d.reason) >= 0 ? d.reason : '';
         // i18n-ok: only the reasons of _lmDcReasons, each a modules.live.not.* key of the packs
@@ -1080,7 +1085,19 @@ function _lmDcHistory(G: LmLiveGameApi) {
  * trials with their rules, tier and trophies, and per trial whether, how often and when it was earned (all time,
  * this year, this month); slot marks the trial it was opened for. A badge earned under an older revision of the
  * rules says so (the award keeps its revision; the text shown is the current one). */
-function _lmDcDetailHtml(G: LmLiveGameApi, day: number, slot: number, s: LmDailySummary, desc: LmDailyDescription | null) {
+/* #238 DC-R05: today's tracked day while it is the given category in the current scope (read only, synchronous), else
+ * null; and one slot's counters from it as Today writes them (none for a completed slot) */
+function _lmDcDetailLive(G: LmLiveGameApi, day: number): LmDailyLive | null {
+    var lv = G.daily.live();
+    return lv && lv.scope === G.daily.scope() && +lv.date.slice(3) === day ? lv : null;
+}
+function _lmDcDetailCounters(lv: LmDailyLive | null, sl: number): string {
+    var x = lv ? lv.slots.filter(function (s) { return s.slot === sl; })[0] : undefined;
+    return x && !x.completed && x.progress.length && typeof DailyTrophiesBrowser !== 'undefined' ? x.progress.map(function (p) {
+        return '<span>' + _lmG1e(DailyTrophiesBrowser.objectiveText(p)) + '</span>';
+    }).join('') : '';
+}
+function _lmDcDetailHtml(G: LmLiveGameApi, day: number, slot: number, s: LmDailySummary, desc: LmDailyDescription | null, lv?: LmDailyLive | null) {
     var html = '<button type="button" class="lm-dc-btn lm-dc-back" data-lm-back="1">&#8249; ' + _lmDcE('back') + '</button>';
     var title = desc ? _lmG1e(desc.title) : _lmDcE('day', { d: day });
     html += '<div class="lm-dc-hero' + (desc && desc.banner ? '' : ' lm-dc-noimg') + '">' + (desc && desc.banner ? '<img src="' + _lmG1e(desc.banner) + '" alt="' + _lmG1e(desc.title) + '" loading="lazy" decoding="async">' : '') +
@@ -1103,6 +1120,8 @@ function _lmDcDetailHtml(G: LmLiveGameApi, day: number, slot: number, s: LmDaily
             '<span class="lm-dc-plus">' + _lmDcPlus(tr ? tr.trophies : sl) + '</span>' +
             (b ? '<span class="lm-dc-chip lm-dc-done">' + _lmDcE('earnedTimes', { n: _lmDcN(b.n, s.capped) }) + '</span>' : '<span class="lm-dc-chip">' + _lmDcE('locked') + '</span>') + '</div>' +
             (tr ? '<div class="lm-dc-ins">' + _lmG1e(tr.instructions) + '</div>' : '') +
+            /* #238 DC-R05: today's category only: the trial's live counters, changed in place by the same notice as Today */
+            (lv ? '<div class="lm-dc-ctr" data-lm-live="' + sl + '">' + _lmDcDetailCounters(lv, sl) + '</div>' : '') +
             (b ? '<div class="lm-dc-dates">' + _lmDcE('firstLast', { first: b.first, last: b.dates[0] || b.first }) + ' · ' + _lmDcE('periodCounts', { y: b.year, m: b.month }) +
                 (b.dates.length > 1 ? '<br>' + _lmDcE('dates', { dates: b.dates.join(', ') }) + (b.n > b.dates.length ? ' ' + _lmDcE('older', { n: b.n - b.dates.length }) : '') : '') + '</div>' : '') + '</div></div>';
     }
@@ -1159,7 +1178,14 @@ function _lmDcPaint(gen: number, keep?: boolean) {
     _lmDcGame().then(function (G): Promise<void> | undefined {
         var scope = G.daily.scope();
         if (det) { var dd = det.day, ds = det.slot; return Promise.all([G.daily.summary(), G.daily.describe(_lmDcCat(dd)).catch(function () { return null; })]).then(function (r) {
-            if (_lmDcCurrent(gen, G, scope) && r[0].scope === scope) show(_lmDcDetailHtml(G, dd, ds, r[0], r[1]));
+            if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope) return;
+            /* #238 DC-R05: today's category shows its live counters on its page too (the Today owner's notice and 15 s
+             * clock keep them current); any other day's page stays historical, with no clock */
+            var cur = +r[0].date.slice(3) === dd, lv = cur ? _lmDcDetailLive(G, dd) : null, t = new Date();
+            v.detailLive = cur ? { scope: scope, day: dd, on: !!lv, sig: lv ? _lmDcLiveSig(lv.state, lv.slots) : '', epoch: r[0].epoch,
+                resetAt: Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1) } : null;
+            show(_lmDcDetailHtml(G, dd, ds, r[0], r[1], lv));
+            if (cur) _lmDcTick(true);
         }); }
         if (tab === 'today') return Promise.all([G.daily.today(), G.daily.summary()]).then(function (r) {
             if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope) return;
@@ -1220,23 +1246,41 @@ function _lmDcTick(on: boolean) {
 }
 function _lmDailyProgress() {
     var v = _lmDcView;
-    if (!_lmDcTimer || v.tab !== 'today' || v.detail) return;
+    if (!_lmDcTimer || (v.detail ? !v.detailLive : v.tab !== 'today')) return;
     _lmDcTicked();
 }
 window._lmDailyProgress = _lmDailyProgress;
+/* #238 DC-R05: the open page of today's category, kept current as Today is: its counters written in place; a new
+ * UTC day, another account, an award committed here or a start or stop of tracking reads the page again (scroll kept) */
+function _lmDcDetailTicked(v: LmDcView, G: LmLiveGameApi | undefined) {
+    var dl = v.detailLive;
+    if (!document.getElementById('lm-daily-modal') || !dl || !G || !v.detail || v.detail.day !== dl.day) { _lmDcTick(false); return; }
+    if (document.hidden || v.painting) return;
+    var lv = _lmDcDetailLive(G, dl.day);
+    if (Date.now() >= dl.resetAt || G.daily.scope() !== dl.scope || G.daily.epoch() !== dl.epoch || !!lv !== dl.on) { _lmDcPaint(++_lmDcGen, true); return; }
+    if (!lv) return;
+    var sig = _lmDcLiveSig(lv.state, lv.slots), body = document.getElementById('lm-daily-body');
+    if (sig === dl.sig || !body || typeof body.querySelector !== 'function') return;
+    dl.sig = sig;
+    for (var sl = 1; sl <= 5; sl++) {
+        var ctr = body.querySelector('[data-lm-live="' + sl + '"]'), html = _lmDcDetailCounters(lv, sl);
+        if (ctr && ctr.innerHTML !== html) ctr.innerHTML = html;
+    }
+}
 function _lmDcTicked() {
     var v = _lmDcView, G = window.LMLiveGame, d = v.today;
+    if (v.detail) { _lmDcDetailTicked(v, G); return; }
     if (!document.getElementById('lm-daily-modal') || v.tab !== 'today' || v.detail || !G) { _lmDcTick(false); return; }
     if (document.hidden || v.painting || !d) return;
     var now = Date.now(), lv = G.daily.live();
-    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state) { _lmDcPaint(++_lmDcGen, true); return; }
+    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state || (!!lv && lv.joined) !== d.joined) { _lmDcPaint(++_lmDcGen, true); return; }
     var r = document.getElementById('lm-dc-reset');
     if (r) { var txt = lmT('modules.daily.resetIn', { time: _lmDcLeft(d.resetAt - now) }); if (r.textContent !== txt) r.textContent = txt; }
     if (!lv) return;
     var sig = _lmDcLiveSig(lv.state, lv.slots);
     if (sig === v.liveSig) return;
     v.liveSig = sig;
-    v.today = Object.freeze(Object.assign({}, d, { live: lv.slots, state: lv.state }));
+    v.today = Object.freeze(Object.assign({}, d, { live: lv.slots, state: lv.state, joined: lv.joined }));
     _lmDcPatchToday(v.today);
 }
 function _lmDcClose() {

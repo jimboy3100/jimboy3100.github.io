@@ -240,9 +240,17 @@ activation (`loadFailed`: a script of the SDK, adapter or package did not load) 
 through the same loader at the first spawn at least 5 minutes later; the spawns in between load nothing and wait
 for nothing (live-trophies.js G13, DC-V01). The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
-Checked, not changed: the Today window shows the stored awards and, while this page tracks the day, the
-counters; it does not say that the running life is a joined one (no game-screen indication by the owner's
-decision of 2026-12-12). No prewarming: loading before the spawn would put the activation on the Play path.
+The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life
+is a joined one (`LMLiveGame.live().joined`, `today().joined`), Today shows a note that trials needing a whole
+life count from the next spawn; the note goes at the next confirmed spawn. There is still no game-screen
+indication (owner's decision of 2026-12-12). The Details page of today's tracked category shows the live
+counters of each unfinished trial and updates them in place (DC-R05; another day, another scope or a
+historical page shows none). No prewarming: loading before the spawn would put the activation on the Play path.
+
+In Teams and Battle Royale the competition life also ends where a Multibox unit plays (#238 DC-R03): no
+competition frame is sent while a unit plays or for a minute after it, and the frames after a unit played
+during the life name a new joined competition life, so mass gained in the unit's stretch never counts for a
+single-life trial (live-trophies.js DC-R03).
 
 ## Testing a package
 

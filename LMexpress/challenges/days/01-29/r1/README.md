@@ -1,9 +1,7 @@
-# Category 01-29 r1: The Marathon (staged, not published)
+# Category 01-29 r1: The Marathon (published)
 
-Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B5. The package is
-complete in its date folder but **not listed in `../../../manifest.json`**: publication needs certification of
-the Legend Mod adapter's offers on official captures (D15) and the owner's approval. Until then nothing of it
-loads.
+Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B5. Published with the January calendar (#223, owner approval 2026-12-12); `../../../manifest.json` lists r1.
+Certification of the Legend Mod adapter's offers on official captures is pending (`../../../MATRIX.md`).
 
 ## Evidence
 

@@ -131,6 +131,16 @@ themselves: context, never server-proven membership or game-cell identity (`part
 No network request, probe or extra tracking: the collector reads the roster at the commit of an update while
 `observe.party` is requested (at most its 250 entries).
 
+AgarTool's players (`modules/agartool.ts`, owner 2026-12-14: its room of the server, with or without a clan tag)
+share the roster but are no Legend Mod relay claim (#238 acceptance review): their entries have string ids
+(`at:` and AgarTool's id), never a relay id, and the claim counts only positive numeric relay ids, so a fresh,
+living AgarTool entry counts 0, tagged or untagged. A player on both relays is listed once, from its relay entry
+(agartool.ts `syncTeam`: an AgarTool member whose Legend Mod ids are in the roster is not added), so it counts
+once. The AgarTool entry's freshness is the time of its last change at this page (AgarTool sends changes only),
+not a fresh authoritative position, which is one more reason it is not a claim. Whether a tagged AgarTool partner
+should count as party play on the strict solo days is an owner decision (listed on #238); until then the
+boundary is the Legend Mod relay (`live-trophies.js` DC-C03 "agartool", "mixed").
+
 | Days | Rule (unchanged by #238) | What the claims mean there |
 | --- | --- | --- |
 | 5 Solo against the world (r2), 13 Multibox mastery (r2), 14 Dying light (r4), 16 Virus warfare (r2), 17 The art of survival (r3), 27 The art of defence (r1) | strict solo: no party token, `relayClaims === 0`, membership not `claimed`, no incomplete family | a current fresh living peer, a party token or an unreadable roster ends the attempt; a retained dead, stale or chat-only entry does not |
@@ -337,3 +347,11 @@ same world update hooks: Teams from the committed team pie (`competitionPie`, at
 colour of every own cell and the enemy-team cells the own cells ate; Battle Royale from the round start,
 state and result packets (`competitionBR`). A reconnect, world reset, ineligibility, a stale pie or a mixed
 own colour is a gap. January 9 (`../../candidates/01-09-r1/`) requires it; it is a candidate, not published.
+
+A Multibox unit in play sends no competition frame (`competitionReady`: none while a unit plays and for 60 s
+after the last one, a gap at once). #238 (DC-R03, MATRIX F4): a unit seen during a Teams life also ends that
+life's single-life evidence. The frames after it name a new life (a joined one, `spawnConfirmed` false), so a
+day never joins the life's observed spawn or low point with mass gained while a unit was in play (January 9: the
+2,000 of slot 1 and the comeback of slot 3 count only for a stretch with no unit). A stall or any other gap keeps
+the life (the gap itself ends every running hold, R9-1). A unit closed before the spawn changes nothing
+(`live-trophies.js` DC-R03).

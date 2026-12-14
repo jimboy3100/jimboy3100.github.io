@@ -33,8 +33,10 @@ const FOURTH = ['01-07', '01-08', '01-10', '01-11', '01-14'];
 /* revised once more by #238 (DC-C05: the running attempts shown after the durable rows; January 13 also DC-C04):
  * every category but 3, 4 and 29 */
 const ATTEMPT = PUBLISHED.filter(d => ['01-03', '01-04', '01-29'].indexOf(d) < 0);
+/* revised once more by the #238 acceptance review: January 4 (DC-R01), 13 (DC-R04), 15 (F7), 22 (F10) and 23 (F11) */
+const REVIEWED = ['01-04', '01-13', '01-15', '01-22', '01-23'];
 const REVISION = (category) => (FOURTH.indexOf(category) >= 0 ? 4 : THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1) +
-    (ATTEMPT.indexOf(category) >= 0 ? 1 : 0);
+    (ATTEMPT.indexOf(category) >= 0 ? 1 : 0) + (REVIEWED.indexOf(category) >= 0 ? 1 : 0);
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c)
     fail++; };
@@ -1251,6 +1253,65 @@ async function pureSkillTests() {
         out.push(await one(v));
     check('DC-C01 (#238) January 15 r3 through the collector, adapter, SDK and ledger: a settled stall keeps the unassisted life (best mass awarded; survival 8 s and the Top 3 hold go on, the stalled 1.5 s never credited); a fault, a hidden page, a helper turned on, Full Map during the stall, an incomplete stretch before it and a joined life end it', out.join() === 'stall:4:8:7,fault::3:3,hidden::3:3,helper::3:3,runtime::3:3,incomplete::3:3,joined::0:0', out);
 }
+/* #238 DC-R03 (MATRIX F4): January 9 r3 (Conquer & Survive, the published package) in Teams through the real collector,
+ * adapter, SDK and ledger. A confirmed spawn at 1,024 mass and a 19% team share (the low point of slot 3), then 3,136
+ * mass at a 55% share: slot 1's life reaching 2,000 and slot 3's comeback both count. A Multibox unit in play between
+ * them (the unit's stretch sends no Teams frame, the collector notes the unit) ends the life's single-life evidence:
+ * the frames after it name a new, joined life, so neither counts. A stall of the same length keeps the life (R9-1). */
+async function teamsMultiboxTests() {
+    const one = async (variant) => {
+        const p = page([], 'free', undefined, { wall: Date.UTC(2027, 0, 9, 12) });
+        const H = () => p.hooks();
+        p.conn.gameMode = ':teams';
+        const a = own(p, 61, 320);
+        a._lmServerColor = '#ff0000';
+        p.conn.play = true;
+        p.conn._lmLife = 1;
+        p.game().spawn(p.conn);
+        await until(() => !!p.hooks() && p.loads.indexOf('trophyDay:01-09/r3') >= 0);
+        await quiet();
+        if (variant === 'unit-before') {
+            p.ctx['spects'] = [{ player: true }];
+            p.packet();
+            p.ctx['spects'] = [];
+            p.tick(60001);
+        }
+        p.conn._lmLife = 2;
+        p.game().spawn(p.conn);
+        const frame = (share) => { H().competitionPie(p.conn, [share, (1 - share) / 2, (1 - share) / 2], ['#ff0000', '#00ff00', '#0000ff']); p.packet(); };
+        for (let i = 0; i < 5; i++)
+            frame(.19);
+        if (variant === 'unit') {
+            /* a unit plays: no Teams frame while it does and for a minute after (competitionReady); P1 grows meanwhile */
+            p.ctx['spects'] = [{ player: true }];
+            for (let i = 0; i < 5; i++)
+                frame(.30);
+            a.targetSize = a.size = 560;
+            p.ctx['spects'] = [];
+            p.tick(60001);
+        }
+        else if (variant === 'stall') {
+            a.targetSize = a.size = 560;
+            p.tick(1500);
+        }
+        else
+            a.targetSize = a.size = 560;
+        for (let i = 0; i < 5; i++)
+            frame(.55);
+        await quiet();
+        await settle();
+        await quiet();
+        p.intervals.forEach(f => f());
+        const t = await daily(p).today(), s1 = t.live ? t.live.find(x => x.slot === 1) : undefined, s3 = t.live ? t.live.find(x => x.slot === 3) : undefined;
+        const lv = daily(p).live(), lives = lv ? (lv.joined ? 'joined' : 'whole') : '-';
+        await p.game().stop();
+        return variant + ':' + (s1 && s1.progress[1] ? s1.progress[1].current : '-') + ':' + (s3 && s3.progress[0] ? s3.progress[0].current : '-') + ':' + lives;
+    };
+    const out = [];
+    for (const v of ['control', 'unit', 'stall', 'unit-before'])
+        out.push(await one(v));
+    check('DC-R03 (#238, MATRIX F4) January 9 r3 in Teams through the collector, adapter, SDK and ledger: a confirmed life from 1,024 mass at 19% to 3,136 at 55% counts its 2,000 and its comeback; a Multibox unit in play in between ends the life\'s single-life evidence (the frames after it name a new joined life: neither counts, and the collector reports the life as joined); a stall keeps the life; a unit closed a minute before the spawn changes nothing', out.join() === 'control:1:1:whole,unit:0:0:joined,stall:1:1:whole,unit-before:1:1:whole', out);
+}
 /* #238 DC-C02: a day whose five trials are all awarded requests nothing (no transaction): UTC midnight still ends it
  * in a live game, and the next day's category starts without a respawn (its first life a joined one) and earns its
  * own trial; FFA (the begin of an idle update) and Battle Royale (competition readiness checks the date first) */
@@ -1367,13 +1428,15 @@ async function readinessTests() {
     n.packet();
     n.packet();
     await quiet();
+    const joinedThen = daily(n).live()?.joined;
     n.conn._lmLife = 4;
     n.game().spawn(n.conn);
     n.packet();
     n.packet();
     await quiet();
+    const joinedNext = daily(n).live()?.joined;
     const spawns = n.sink.slice(s0).filter(e => e['kind'] === 'frame').map(e => String(e['spawnConfirmed'])).join();
-    check('DC-V01 (#238) a transient load failure: no reload within 5 minutes (nothing waits for it), the first spawn after them activates through the same loader; the life running then is joined (no confirmed spawn), the next spawn a confirmed one (on its first frame only)', early && !!n.hooks() && n.game().reason() === '' && n.loads.filter(x => x === 'trophyAdapter').length === 2 && spawns === 'false,false,true,false', [early, n.loads, n.game().reason(), spawns]);
+    check('DC-V01 (#238) a transient load failure: no reload within 5 minutes (nothing waits for it), the first spawn after them activates through the same loader; the life running then is joined (no confirmed spawn; the live view says joined), the next spawn a confirmed one (on its first frame only; no longer joined)', early && !!n.hooks() && n.game().reason() === '' && n.loads.filter(x => x === 'trophyAdapter').length === 2 && spawns === 'false,false,true,false' && joinedThen === true && joinedNext === false, [early, n.loads, n.game().reason(), spawns, joinedThen, joinedNext]);
     await n.game().stop();
 }
 /* #238 DC-C03: observe.party's relay claims are the roster's current, fresh, living peers only */
@@ -1413,8 +1476,12 @@ async function relayClaimTests() {
     step('bad', [null]);
     step('token', [], { token: 'abc' });
     step('back', []);
+    /* AgarTool's players (agartool.ts: string ids 'at:', a member also on the relay is shown from its relay entry only)
+     * are no Legend Mod relay claim: a fresh living AgarTool entry counts 0, next to a fresh relay peer 1 */
+    step('agartool', [{ id: 'at:7', nick: 'a', alive: true, mass: 500, updateTime: wall - 100 }]);
+    step('mixed', [{ id: 'at:7', nick: 'a', alive: true, mass: 500, updateTime: wall - 100 }, mate(2, 100)]);
     await p.game().stop();
-    check('DC-C03 (#238) observe.party counts only current, fresh, living relay peers of the roster: none 0; a fresh peer 1; dead, zero mass, stale (5 s), chat-only, the own relay entry and a removed entry 0; two of three fresh 2; a fresh peer while the own relay id is unknown and a malformed entry: incomplete (never solo); a party token is reported', seen.join() === 'none=0,fresh=1,dead=0,zero=same,stale=same,chat=same,self=same,removed=same,two=2,noid=?,bad=?,token=0t,back=0', seen);
+    check('DC-C03 (#238) observe.party counts only current, fresh, living relay peers of the roster: none 0; a fresh peer 1; dead, zero mass, stale (5 s), chat-only, the own relay entry and a removed entry 0; two of three fresh 2; a fresh peer while the own relay id is unknown and a malformed entry: incomplete (never solo); a party token is reported; an AgarTool entry (an at: id) is no relay claim (0; with a fresh relay peer 1)', seen.join() === 'none=0,fresh=1,dead=0,zero=same,stale=same,chat=same,self=same,removed=same,two=2,noid=?,bad=?,token=0t,back=0,agartool=same,mixed=1', seen);
 }
 async function publishedTests() {
     const at = (date) => Date.UTC(2027, Number(date.slice(0, 2)) - 1, Number(date.slice(3)), 12);
@@ -1993,6 +2060,51 @@ async function profileTests() {
     const detSumHtml = vm.runInContext('_lmDcDetailHtml', o.ctx)(G, 15, 1, detSum, Object.assign({}, descr, { summary: 'Theme <i>' }));
     check('P19b #234 a challenge\'s page: the summary below the title, escaped, and the full technical introduction kept below it; none without a summary', detSumHtml.indexOf('<p class="lm-dc-sum">Theme &lt;i&gt;</p>') > detSumHtml.indexOf('lm-dc-h">') && detSumHtml.indexOf('lm-dc-sum') < detSumHtml.indexOf('Intro &lt;i&gt;') &&
         !/lm-dc-sum/.test(det) && !/lm-dc-sum/.test(noDesc), detSumHtml.slice(0, 600));
+    /* #238 DC-R05: the page of today's tracked category shows each unfinished trial's live counters (as Today writes them)
+     * and keeps them current from the same change notice; another day's page, or another scope, stays historical */
+    const lvObj = { scope: 'agario:u1', year: 2027, date: '06-15', state: 'tracking', joined: false,
+        slots: [1, 2, 3, 4, 5].map(sl => ({ slot: sl, completed: sl === 1, disabled: '', progress: [{ label: 'L' + sl, current: sl, target: 9, done: false, unit: 'count' }] })) };
+    let lvScope = 'agario:u1';
+    const Gs = { daily: Object.assign({}, G.daily, { live: () => lvObj, scope: () => lvScope, epoch: () => 7 }) };
+    const liveOf = vm.runInContext('_lmDcDetailLive', o.ctx);
+    const detLive = vm.runInContext('_lmDcDetailHtml', o.ctx)(Gs, 15, 2, detSum, descr, liveOf(Gs, 15));
+    const ctrOf = (h, sl) => { const m = new RegExp('data-lm-live="' + sl + '">(.*?)</div>').exec(h); return m ? m[1] : '-'; };
+    const lookups = [liveOf(Gs, 15) === lvObj, liveOf(Gs, 14) === null];
+    lvScope = 'agario:u2';
+    lookups.push(liveOf(Gs, 15) === null);
+    lvScope = 'agario:u1';
+    /* the in-place update (the 500 ms notice / 15 s clock of the open page): the counters of the shown page change, nothing else */
+    const slots = {};
+    for (let sl = 1; sl <= 5; sl++)
+        slots['[data-lm-live="' + sl + '"]'] = { innerHTML: ctrOf(detLive, sl) };
+    const wbq = wb;
+    const oldQ = wbq.querySelector;
+    wbq.querySelector = (s) => slots[s] || null;
+    if (!dom.el('lm-daily-modal'))
+        dom.add('lm-daily-modal');
+    o.ctx['LMLiveGame'] = Gs;
+    vm.runInContext("_lmDcView.detail = { day: 15, slot: 2, from: 'today' }; _lmDcView.painting = 0; _lmDcView.detailLive = { scope: 'agario:u1', day: 15, on: true, sig: '', epoch: 7, resetAt: Date.UTC(2027, 5, 16) };", o.ctx);
+    lvObj.slots[1].progress[0].current = 4;
+    vm.runInContext('_lmDcDetailTicked(_lmDcView, LMLiveGame)', o.ctx);
+    const patched = [1, 2, 3].map(sl => slots['[data-lm-live="' + sl + '"]'].innerHTML);
+    /* a changed counter is written in place (no new paint); an award committed here (epoch), another account, the next
+     * UTC day or a start or stop of tracking reads the page again (a new paint generation) */
+    const genOf = () => vm.runInContext('_lmDcGen', o.ctx);
+    const repaints = (js) => {
+        vm.runInContext("_lmDcView.detailLive = { scope: 'agario:u1', day: 15, on: true, sig: 'x', epoch: 7, resetAt: Date.now() + 60000 }; _lmDcView.painting = 0;" + js, o.ctx);
+        const g = genOf();
+        vm.runInContext('_lmDcDetailTicked(_lmDcView, LMLiveGame)', o.ctx);
+        return genOf() !== g;
+    };
+    const repaint = [repaints(''), repaints('_lmDcView.detailLive.epoch = 6;'), repaints("_lmDcView.detailLive.scope = 'agario:u2';"), repaints('_lmDcView.detailLive.resetAt = 0;'), repaints('_lmDcView.detailLive.on = false;')];
+    vm.runInContext('_lmDcView.detail = null; _lmDcView.detailLive = null;', o.ctx);
+    wbq.querySelector = oldQ;
+    o.ctx['LMLiveGame'] = G;
+    check('DC-R05 (#238) the page of today\'s tracked category shows the live counters of each unfinished trial (none for a completed one) and changes them in place; an award, another account, the next UTC day or a start or stop of tracking reads the page again; another day, another scope and a historical page show none', lookups.every(Boolean) && ctrOf(detLive, 1) === '' && ctrOf(detLive, 2) === '<span>L2: 2 / 9</span>' && ctrOf(detLive, 5) === '<span>L5: 5 / 9</span>' &&
+        !/data-lm-live/.test(det) && patched.join('|') === '|<span>L2: 4 / 9</span>|<span>L3: 3 / 9</span>' && repaint.join() === 'false,true,true,true,true', [lookups, detLive.slice(0, 300), patched, repaint]);
+    /* #238 DC-V01: a tracked day whose running life is a joined one says that whole-life trials count from the next spawn */
+    const joinedHtml = hb(Object.assign({}, liveDay('tracking', [1]), { joined: true })), joinedFault = hb(Object.assign({}, liveDay('faulted', [1]), { joined: true }));
+    check('DC-V01 (#238) Today: a joined running life says whole-life trials count from the next spawn; a confirmed life, or a held day, says nothing of it', /modules\.daily\.joinedLife/.test(joinedHtml) && !/modules\.daily\.joinedLife/.test(counting) && !/modules\.daily\.joinedLife/.test(joinedFault), [joinedHtml.slice(0, 400)]);
     /* the month calendar: the days of this UTC month (June: 30), Monday first, today marked, this month's trials per day */
     const calSum = Object.assign({}, sum, { monthDays: { '02': [1, 2, 3, 4, 5], '15': [1, 3] } });
     const cal = vm.runInContext('_lmDcMonth', o.ctx)(G, calSum);
@@ -3119,6 +3231,7 @@ async function trophyDbCloseTests() {
     await publishedTests();
     await partyLocalCandidateTests();
     await pureSkillTests();
+    await teamsMultiboxTests();
     await rolloverDoneTests();
     await readinessTests();
     await relayClaimTests();

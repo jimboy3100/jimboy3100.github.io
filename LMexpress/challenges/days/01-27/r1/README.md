@@ -1,9 +1,8 @@
-# Category 01-27 r1: The Art of Defense (staged, not published)
+# Category 01-27 r1: The Art of Defense (released; superseded by r2)
 
-Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B5. The package is
-complete in its date folder but **not listed in `../../../manifest.json`**: publication needs certification of
-the Legend Mod adapter's offers on official captures (D15) and the owner's approval. Until then nothing of it
-loads.
+Five grouped objectives (API 3, `day.ts`, `description.json`), 15 trophies, #223 batch B5. Published with the January calendar (#223, owner approval 2026-12-12); superseded by r2 (#238), which
+`../../../manifest.json` lists. Kept unchanged as the released record: its awards count there and its checkpoint is
+migrated. Certification of the Legend Mod adapter's offers on official captures is pending (`../../../MATRIX.md`).
 
 ## Evidence
 
