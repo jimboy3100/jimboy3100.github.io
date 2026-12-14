@@ -129,7 +129,7 @@ const PROJECTS = Object.freeze([
         outPrefix: 'server/lm-server/',
         lib: Object.freeze(['lib.es2020.d.ts']),
         types: Object.freeze(['node']),
-        sources: Object.freeze(['server.ts', 'moderation.ts', 'import-bans.ts']),
+        sources: Object.freeze(['server.ts', 'moderation.ts', 'import-bans.ts', 'diagnostics.ts', 'diagnostics-service.ts']),
         globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json']),
         adopted: Object.freeze(['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'])

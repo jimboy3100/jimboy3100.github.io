@@ -39,3 +39,13 @@ subject (a second one 409); expiry is checked on every read with the server cloc
 `{ type: "restriction", ... }` with the own public state only to a socket whose `update_details`
 carried a restricted `agarioUID`, once per change. `node import-bans.js <legacy-list.json> [--write]`
 imports the old lm-settings list once (dry run without `--write`; run it with the server stopped).
+
+Bug Intelligence (#254, `diagnostics.ts`, `diagnostics-service.ts`): a separate process with its own
+`diagnostics.db`, listening on 127.0.0.1 only (`LM_DIAG_PORT`, default 63060; nginx gives HTTPS), so a slow
+or stopped diagnostics service never touches the relay or gameplay. `POST /diag/v1/report` takes one opt-in
+batch (at most 16 KiB, strict versioned schema, anything else is a 400 and nothing is kept); the admin API
+`/diag/v1/admin/*` needs the `x-lm-diag-admin` header equal to `LM_DIAG_ADMIN_KEY` (unset: 503). No address,
+nick, token or URL is stored; reports are grouped into one row per incident; batch ids expire after 7 days,
+reporting sessions after 48 h, unlinked incidents 90 days after their last report. Publishing to GitHub runs
+only on an injected client: none is wired on the host, and nothing is deployed until the owner approves the
+endpoint, the credential and the publishing policy. Tests: `node developers/tests/bugintel.js`.

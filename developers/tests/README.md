@@ -601,7 +601,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [autoplay](autoplay.ts) | autoplay | Node | Autoplay decisions (LMexpress/engine/autoplay.js calcTarget, #129): the real script runs in a vm |
 | [bench-dense](bench-dense.ts) | release only (no feature) | Node | Dense-scene jelly physics benchmark and harness. |
 | [bot-update-check.test](bot-update-check.test.cts) | bots | Node | node:test, first case: native updater reads the response and follows relative redirects |
-| [bugintel](bugintel.ts) | none | Node | #254 Bug Intelligence, offline fixtures (synthetic data only, no network, a few seconds): |
+| [bugintel](bugintel.ts) | none | Node | #254 Bug Intelligence offline fixtures: client error groups and the VPS diagnostics store (synthetic data only) |
 | [chatunnamed](chatunnamed.ts) | world, sourcepaths, i18nenv | Node | Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js: |
 | [cine](cine.ts) | none | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
 | [converter](converter.ts) | public-site | Node | The Delta \<-\> Legend Mod settings converter page (tools/delta-legendmod-converter/index.html, by New Jack; |

@@ -1730,7 +1730,9 @@
       "outputs": [
         "server/lm-server/server.js",
         "server/lm-server/moderation.js",
-        "server/lm-server/import-bans.js"
+        "server/lm-server/import-bans.js",
+        "server/lm-server/diagnostics.js",
+        "server/lm-server/diagnostics-service.js"
       ],
       "inputs": [
         "developers/tsconfig.lm-server.json",
@@ -1744,7 +1746,9 @@
         "developers/tests/fixtures/generated.json",
         "server/lm-server/server.ts",
         "server/lm-server/moderation.ts",
-        "server/lm-server/import-bans.ts"
+        "server/lm-server/import-bans.ts",
+        "server/lm-server/diagnostics.ts",
+        "server/lm-server/diagnostics-service.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
