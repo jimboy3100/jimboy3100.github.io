@@ -1,6 +1,9 @@
 // @ts-check
 /* camera-skins.js — Live camera skins (#245): a player's camera picture as his cell skin, seen by the teammates (same
- * server, same clan tag, same party) who turned on Settings > Skins "Show teammates' live camera skins".
+ * server, same clan tag, same party) who turned on Settings > Skins "Show teammates' live camera skins". Without a clan
+ * tag (owner 2026-12-14: "make it no need tag to work") the room is the server's untagged room (same server and party,
+ * empty tag, as the team list's no-tag room): always relay-only through the relay's TURN (no direct route, no IP
+ * address shown), the same cap, consent and opt-in.
  *
  * One engine: the shared Legend Voice core (modules/voice/voice-core.js, #246): its mesh (LegendVoiceMesh), the camera
  * capture (VoiceCapture('video'), never a microphone), the bounded signal queue and the opcode 48 codecs of the Agile
@@ -12,15 +15,20 @@
  *    element stays muted (every nick counts as blocked), the camera m-line is VP8 at most MAX_KBPS / MAX_FPS;
  *  - at most MAX_PEERS (the core's MAX_CAMERA_PARTICIPANTS) connections in the oldest-joined order of the roster: a
  *    later member of a full room leaves at once (fail closed) until the room changes.
- * Consent: the camera starts only by a press of its button (the skin field's camera button or the camera row) after
- * the explanation is confirmed; nothing starts it again by itself (no restore on load, reconnect, profile or refresh).
- * Receiving needs no camera or microphone permission; it needs the setting (off by default). Teammates only: no clan
- * tag, no camera skins (public rooms never get one). Stop, a lost relay connection, a server, tag, party or nick
- * change, the page going away and a revoked or ended camera end the capture and the publication at once.
+ * Consent: the camera starts only by a press of its button (the video camera icon of the top HUD row #target-panel-hud,
+ * or the camera row's stop) after the explanation is confirmed (no confirmation dialog: no camera); nothing starts it
+ * again by itself (no restore on load, reconnect, profile or refresh). The press is bound to its room and game
+ * connection (_connectSeq): a change of either while the browser asks for the camera or while it is live ends it
+ * (a camera granted late is stopped, never published). Stop also cancels a pending camera request.
+ * Receiving needs no camera or microphone permission; it needs the setting (off by default). Stop, a lost relay
+ * connection, a server, tag, party, nick or game connection change, the page going away (pagehide suspends the
+ * reconciler until pageshow; only receiving comes back) and a revoked or ended camera end the capture and the
+ * publication at once. A hidden tab keeps them (the game connection stays too).
  * Drawing: the one world skin lookup (lmWorldSkinKey) asks keyFor(cell): the player's own cells (P1, slot 1) show his
  * own camera while it is live; another player's cells (slot 0) show the camera of the teammate with that nick when
  * the nick is the only one of it in the camera room and in the team list, the teammate is not hidden or chat-muted and
- * frames arrive (STALE_MS); else (and for Multibox units) the ordinary skin. The key ('lmcam:<n>.webm', never sent,
+ * frames arrive (STALE_MS: a paused element counts too, it is woken and shown again only after a new frame); else (and
+ * for Multibox units, Practice and Replay) the ordinary skin. The key ('lmcam:<n>.webm', never sent,
  * never stored) names a muted <video> of the stream in window.videoSkinPlayer, so every video skin path (Canvas2D,
  * PixiJS video layers, removed fades) draws it: all split cells share that one element and its one texture. Video
  * skins (Settings > Skins) must be on.
@@ -53,7 +61,7 @@
     var DEFAULT_RELAY = 'wss://api.legendmod.ml/team-ws';
 
     interface Room { server: string; tag: string; region: string; mode: string; party: string; nick: string; id: string }
-    interface Cam { key: string; nick: string; peer: string; track: MediaStreamTrack; video: HTMLVideoElement; frameAt: number; lastTime: number; ok: boolean; rvfc: number | null; gone: boolean }
+    interface Cam { key: string; nick: string; peer: string; track: MediaStreamTrack; video: HTMLVideoElement; frameAt: number; lastTime: number; ok: boolean; rvfc: number | null; gone: boolean; wakeAt: number }
 
     var sendSupported = typeof RTCPeerConnection !== 'undefined' && typeof RTCRtpSender !== 'undefined' &&
         !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function';
@@ -76,6 +84,10 @@
     // to it until the room, the setting or a press changes it
     var gaveUp: string | null = null;
     var wantSend = false;
+    // the room and game connection the press was for (scopeOf): another one ends the camera
+    var sendScope = '';
+    // pagehide: no connection and no reconciler until pageshow
+    var suspended = false;
     var starting = false;
     var startOp = 0;
     var facing: 'user' | 'environment' = 'user';
@@ -105,7 +117,7 @@
     }
 
     // The relay room of the game connection (app-ppv7.js sendDeltaRoom builds the same) and the nick it sends; null
-    // without a server, a clan tag or a nick (camera skins are for teammates only).
+    // without a server or a nick. No clan tag: the server's untagged room (relay-only, see relayOnly).
     function currentRoom(): Room | null {
         var app = window.application;
         var me = window.ogarcopythelb;
@@ -113,7 +125,7 @@
         var server = String(app.serverToken || '').substring(0, 255);
         var tag = String(me.clanTag || '').substring(0, 255);
         var nick = String(me.nick || '');
-        if (!server || !tag.trim() || !nick) return null;
+        if (!server || !nick) return null;
         var r: Room = {
             server: server, tag: tag, nick: nick,
             region: String(app.region || '').substring(0, 255),
@@ -125,9 +137,19 @@
         return r;
     }
 
-    // The voice privacy choice (voice-room.js): a direct route only where the player allowed direct voice connections;
-    // otherwise (and without in-game voice) every camera connection goes through the relay's TURN server.
+    // The press's scope: its room and the game connection (a reconnect to the same server is another one).
+    function scopeOf(room: Room | null): string {
+        if (!room) return '';
+        var conn = window.legendmod;
+        return room.id + '|' + String(conn && conn._connectSeq || 0);
+    }
+
+    // The voice privacy choice (voice-room.js): a direct route only in a clan tag room where the player allowed direct
+    // voice connections; otherwise (the untagged server room always, and without in-game voice) every camera
+    // connection goes through the relay's TURN server.
     function relayOnly(): boolean {
+        var room = joinedRoom || currentRoom();
+        if (!room || !room.tag.trim()) return true;
         try { return !(voice.directAllowed && voice.directAllowed()); } catch (_) { return true; }
     }
     function relayUrl(): string {
@@ -179,7 +201,7 @@
         v.playsInline = true;
         try { v.setAttribute('playsinline', ''); } catch (_) { }
         v.srcObject = new MediaStream([track]);
-        var cam: Cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false };
+        var cam: Cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0 };
         byKey.set(cam.key, cam);
         if (window.videoSkinPlayer) window.videoSkinPlayer[cam.key] = v;
         if (typeof v.requestVideoFrameCallback === 'function') {
@@ -210,8 +232,9 @@
         if (window.videoSkinPlayer && window.videoSkinPlayer[cam.key] === v) delete window.videoSkinPlayer[cam.key];
     }
 
-    // A picture to show: a live track that sends frames, an element with one, and frames within STALE_MS (an element
-    // the video skins paused while nothing drew it keeps its last picture: drawing it plays it again).
+    // A picture to show: a live track that sends frames, an element with one, and frames within STALE_MS. An element
+    // the video skins paused while nothing drew it goes stale too (no old picture): keyFor wakes it (wake) and shows
+    // it again from its next frame.
     function camOk(cam: Cam, now: number): boolean {
         var t = cam.track, v = cam.video;
         if (cam.gone || t.readyState !== 'live' || t.muted || !(v.readyState >= 2) || !(v.videoWidth > 0)) return false;
@@ -219,7 +242,19 @@
             var ct = +v.currentTime || 0;
             if (ct !== cam.lastTime) { cam.lastTime = ct; cam.frameAt = now; }
         }
-        return v.paused || now - cam.frameAt <= STALE_MS;
+        return now - cam.frameAt <= STALE_MS;
+    }
+
+    // A paused element of a live stream asked for: play it (at most once per STALE_MS) for a new frame.
+    function wake(cam: Cam): void {
+        var v = cam.video, t = cam.track;
+        if (cam.gone || !v.paused || t.readyState !== 'live' || t.muted) return;
+        var now = Date.now();
+        if (now - cam.wakeAt < STALE_MS) return;
+        cam.wakeAt = now;
+        var p: Promise<void> | undefined;
+        try { p = v.play(); } catch (_) { p = undefined; }
+        if (p && typeof p.then === 'function') p.then(null, function () { });
     }
 
     function setOwn(track: MediaStreamTrack | null): void {
@@ -309,6 +344,7 @@
         if (own && !mesh.cameraOn) {
             setOwn(null);
             wantSend = false;
+            sendScope = '';
             warn(tr('lmx.cam.stopped'));
         }
         if (mesh.mode === 'off' && remoteTracks.size) remoteTracks.clear();
@@ -503,7 +539,17 @@
 
     /* ---- the one reconciler: the connection follows the room, the press and the setting ---- */
     function sync(): void {
+        if (suspended) {
+            if (ws || joinedRoom || reconnectTimer !== null) closeSocket();
+            if (tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; }
+            return;
+        }
         var room = currentRoom();
+        if ((wantSend || starting || own) && scopeOf(room) !== sendScope) {
+            // the press was for another room or game connection: its camera ends (no restart)
+            stopCamera();
+            warn(tr('lmx.cam.stoppedRoom'));
+        }
         if (joinedRoom && (!room || room.id !== joinedRoom.id)) {
             // another server, tag, party or nick: the publication of the old room ends, and the camera with it
             var wasSending = wantSend || !!own || starting;
@@ -533,13 +579,16 @@
 
     /* ---- the camera of this player ---- */
     function start(): void {
-        if (starting || own) return;
+        if (starting || own || suspended) return;
         if (!sendSupported) { warn(tr('lmx.cam.unsupported')); return; }
         var room = currentRoom();
-        var me = window.ogarcopythelb;
-        if (!room) { warn(tr(me && !String(me.clanTag || '').trim() ? 'lmx.cam.needTag' : 'lmx.cam.needServer')); return; }
-        if (typeof window.confirm === 'function' && !window.confirm(tr('lmx.cam.consent'))) return;
+        if (!room) { warn(tr('lmx.cam.needServer')); return; }
+        // no confirmation dialog, no camera (fail closed)
+        if (typeof window.confirm !== 'function' || !window.confirm(tr('lmx.cam.consent'))) return;
+        var scope = scopeOf(currentRoom());
+        if (scope !== scopeOf(room)) return;
         if (gaveUp === room.id) gaveUp = null;
+        sendScope = scope;
         wantSend = true;
         starting = true;
         var op = ++startOp;
@@ -548,7 +597,11 @@
             if (op !== startOp) return;
             starting = false;
             var track = mesh.camera.track;
-            if (!ok || !track) {
+            if (ok && track && scopeOf(currentRoom()) !== scope) {
+                // granted after the room or the game connection changed: stopped, never published there
+                stopCamera();
+                warn(tr('lmx.cam.stoppedRoom'));
+            } else if (!ok || !track) {
                 wantSend = false;
                 warn(tr('lmx.cam.blocked'));
             } else {
@@ -561,12 +614,16 @@
         });
     }
 
+    // Also a camera the browser is still asking for: disableCamera cancels its request (a stream granted later is
+    // stopped by the capture and never reaches a sender).
     function stopCamera(): void {
         ++startOp;
+        var pending = starting;
         starting = false;
         wantSend = false;
+        sendScope = '';
         setOwn(null);
-        if (mesh.cameraOn) mesh.disableCamera();
+        if (mesh.cameraOn || pending) mesh.disableCamera();
     }
 
     function stop(): void {
@@ -587,11 +644,13 @@
         facing = facing === 'user' ? 'environment' : 'user';
         starting = true;
         var op = ++startOp;
+        var scope = sendScope;
         void mesh.enableCamera(facing).then(function (ok) {
             if (op !== startOp) return;
             starting = false;
             var track = mesh.camera.track;
-            if (ok && track) setOwn(track);
+            if (ok && track && scopeOf(currentRoom()) !== scope) { stopCamera(); warn(tr('lmx.cam.stoppedRoom')); sync(); }
+            else if (ok && track) setOwn(track);
             else { setOwn(null); wantSend = false; warn(tr('lmx.cam.blocked')); sync(); }
             refresh();
             render();
@@ -610,7 +669,7 @@
         }, function () { });
     }
 
-    /* ---- the controls: the skin field's camera button and the camera row above the minimap ---- */
+    /* ---- the controls: the camera icon of the top HUD row and the camera row above the minimap ---- */
     function button(id: string, icon: string, title: string, onClick: () => void): HTMLButtonElement {
         var b = document.createElement('button');
         b.type = 'button';
@@ -631,12 +690,27 @@
         return b;
     }
 
+    // The camera icon of the top HUD row (#target-panel-hud, app-menu-build.js): an <a> like its other icons (their
+    // colour, size and hover, ogario.v3.css / the theme's HUD colour); live: the row's 'active' look.
+    var BTN_CLASS = 'fa fa-video-camera';
     function mountUi(): void {
-        var grp = document.querySelector('.input-group.skin .input-group-btn');
-        if (grp && !document.getElementById('lm-cam-skin-btn')) {
-            var b = button('lm-cam-skin-btn', 'fa-video-camera', tr('lmx.cam.start'), toggle);
-            b.className = 'btn';
-            grp.insertBefore(b, grp.firstChild);
+        var bar = document.getElementById('target-panel-hud');
+        if (bar && !document.getElementById('lm-cam-skin-btn')) {
+            var a = document.createElement('a');
+            a.id = 'lm-cam-skin-btn';
+            a.setAttribute('href', '#');
+            a.setAttribute('role', 'button');
+            a.setAttribute('aria-pressed', 'false');
+            a.className = BTN_CLASS;
+            a.title = tr('lmx.cam.start');
+            a.setAttribute('aria-label', a.title);
+            a.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                toggle();
+                try { a.blur(); } catch (_) { }
+            });
+            bar.appendChild(a);
         }
         var hud = document.getElementById('minimap-hud');
         if (hud && !document.getElementById('lm-cam-row')) {
@@ -657,7 +731,7 @@
             b.setAttribute('aria-pressed', String(live));
             b.setAttribute('aria-label', label);
             b.title = label;
-            b.style.color = live ? '#e53935' : '';
+            b.className = BTN_CLASS + (live ? ' active' : '');
         }
         var row = document.getElementById('lm-cam-row');
         if (!row) return;
@@ -709,13 +783,20 @@
         sync();
     }
 
+    // pagehide: the camera ends and the reconciler stops (no tick, retry or socket); pageshow brings back only
+    // receiving (the camera needs a new press)
     window.addEventListener('pagehide', function () {
+        suspended = true;
         stopCamera();
         closeSocket();
+        sync();
         render();
     });
-    window.addEventListener('pageshow', function (ev) {
-        if (ev.persisted) sync();
+    window.addEventListener('pageshow', function () {
+        if (!suspended) return;
+        suspended = false;
+        sync();
+        render();
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
         window.LMEvents.on('settingsChange', function (d) {
@@ -735,9 +816,14 @@
         keyFor: function (cell: LmCell): string | null {
             if (!api.live || !window.defaultmapsettings || !window.defaultmapsettings.videoSkins) return null;
             if (!cell || cell.isFood || cell.isVirus || cell.isEjected) return null;
+            // Practice and Replay worlds are not the live game: no live camera on their cells
+            if (window._lmReplayQuiet || window._lmEvReplayOn || (window.LMPractice && window.LMPractice.on)) return null;
             var slot = typeof lmMultiboxRingPlayer === 'function' ? lmMultiboxRingPlayer(cell) : (cell.isPlayerCell ? 1 : 0);
             var cam = slot === 1 ? own : slot === 0 && cell.targetNick ? byNick.get(cell.targetNick) : undefined;
-            return cam && cam.ok ? cam.key : null;
+            if (!cam) return null;
+            if (cam.ok) return cam.key;
+            wake(cam);
+            return null;
         },
         isKey: function (key: string): boolean {
             return typeof key === 'string' && key.indexOf(KEY_PREFIX) === 0;

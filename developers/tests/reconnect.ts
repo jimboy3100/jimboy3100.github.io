@@ -12798,7 +12798,8 @@ pending.push((async () => {
     })());
     pending.push((async () => {
         /* #245 live camera skins (voice/camera-skins.js on the shared core voice-core.js, drawn through video-skins.js):
-         * nothing at load; receiving is an opt-in that needs a clan tag and no camera permission; its own relay
+         * nothing at load but the camera icon of the top HUD row; receiving is an opt-in (no camera permission) in the
+         * clan tag room or, with no tag, the server's untagged room (always relay-only); its own relay
          * connection (nick, room, capabilities, then relay-only TURN unless direct voice was allowed) joins the camera
          * scope as a camera-only membership (no microphone, no audio track); a teammate's camera becomes the skin key of
          * his cells only while frames come, his nick is unique in the camera room and the team list, and he is not hidden
@@ -12838,8 +12839,14 @@ pending.push((async () => {
             made.push(el);
             return el;
         };
-        const grp = mkE('span');
+        const bar = mkE('div', 'target-panel-hud');
         mkE('div', 'minimap-hud');
+        /* the module's clock (Date.now): moved on by skew to age a picture */
+        let skew = 0;
+        class FDate extends Date { static override now(): number { return Date.now() + skew; } }
+        let direct = true;
+        let holdGum = false;
+        const held: Array<() => void> = [];
         interface CTimer { fn: () => void; ms: number; id: number; done: boolean; every: boolean }
         const timers: CTimer[] = [];
         let timerId = 0;
@@ -12907,11 +12914,16 @@ pending.push((async () => {
             document: {
                 readyState: 'complete', body: mkE('body'),
                 getElementById: (id: string) => byId.get(id) || null,
-                querySelector: (s: string) => s === '.input-group.skin .input-group-btn' ? grp : null,
+                querySelector: () => null,
                 createElement: (t: string) => mkE(t), addEventListener() { }, hidden: false
             },
             navigator: { mediaDevices: {
-                async getUserMedia(c: { audio: unknown; video: unknown }) { gumCalls.push(c); const t = mkTr(c.video ? 'video' : 'audio'); return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] }; },
+                async getUserMedia(c: { audio: unknown; video: unknown }) {
+                    gumCalls.push(c);
+                    if (holdGum) await new Promise<void>((res) => { held.push(res); });
+                    const t = mkTr(c.video ? 'video' : 'audio');
+                    return { getTracks: () => [t], getAudioTracks: () => t.kind === 'audio' ? [t] : [], getVideoTracks: () => t.kind === 'video' ? [t] : [] };
+                },
                 async enumerateDevices() { return [{ kind: 'videoinput' }, { kind: 'videoinput' }]; }
             } },
             WebSocket: FakeWs, RTCPeerConnection: FakePc, RTCRtpSender: function () { },
@@ -12928,7 +12940,10 @@ pending.push((async () => {
             defaultmapsettings: settings, application: app, ogarcopythelb: me,
             ogarioWS: { sendVoiceNow: () => { relayVoice++; return true; }, canSendVoice: () => true, send: () => { relayVoice++; } },
             lmMultiboxRingPlayer: (c: { slot: number }) => c.slot,
-            TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, WeakMap, Uint8Array, Uint16Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
+            /* the player allowed direct voice connections: a clan tag room may go direct, the untagged room never */
+            LM: { voice: { directAllowed: () => direct } },
+            legendmod: { _connectSeq: 1 },
+            TextEncoder, TextDecoder, Promise, Math, JSON, Date: FDate, Set, Map, WeakSet, WeakMap, Uint8Array, Uint16Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
             encodeURIComponent, decodeURIComponent, isFinite, console: { log() { }, warn() { }, error() { } }
         };
         win['window'] = win;
@@ -12937,7 +12952,7 @@ pending.push((async () => {
             rdc('LMexpress/engine/core/app/video-skins.js') + '\n' + rdc('LMexpress/modules/voice/camera-skins.js'), win);
         const cam = win['LmCameraSkins'] as {
             live: boolean; keyFor(c: unknown): string | null; element(k: string): FEl | null; isKey(k: string): boolean; toggle(): void; stop(): void; setHidden(n: string, h: boolean): void;
-            state(): { connected: boolean; sending: boolean; gaveUp: string | null; peers: number; shown: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
+            state(): { connected: boolean; sending: boolean; starting: boolean; gaveUp: string | null; peers: number; shown: string[]; room: string }; mesh: { mode: string; cameraOn: boolean; peers: Map<string, unknown> }
         } | undefined;
         const vsk = win['_lmVideoSkins'] as { draw(u: string, n: string, s: number): FEl | null } | undefined;
         const players = win['videoSkinPlayer'] as Record<string, FEl | undefined>;
@@ -12950,24 +12965,44 @@ pending.push((async () => {
             frame48(2, { epoch: 'c1', revision: rev, self, active: true, phase: 'active', trusted: true, peers: peers.map(([id, nick]) => ({ id, mode: 'speak', nick, video: true })) });
         const scopePass = Array.from(new TextEncoder().encode('lm-camera-skins/1'));
 
-        check('#245 camera skins: loading opens no socket and no camera; the skin field gets the camera button and the minimap the (hidden) camera row',
-            !!cam && !!vsk && FakeWs.all.length === 0 && gumCalls.length === 0 && !!byId.get('lm-cam-skin-btn') && grp.children[0] === byId.get('lm-cam-skin-btn') &&
+        const btn = byId.get('lm-cam-skin-btn');
+        check('#245 camera skins: loading opens no socket and no camera; the top HUD row (#target-panel-hud) gets the camera icon (an <a> like its other icons, tooltip and label) and the minimap the (hidden) camera row; the skin field gets none',
+            !!cam && !!vsk && FakeWs.all.length === 0 && gumCalls.length === 0 && !!btn && bar.children[bar.children.length - 1] === btn && btn.tagName === 'A' &&
+            btn.className === 'fa fa-video-camera' && btn.getAttribute('href') === '#' && btn.getAttribute('role') === 'button' && btn.title === 'lmx.cam.start' &&
+            btn.getAttribute('aria-label') === 'lmx.cam.start' && btn.getAttribute('aria-pressed') === 'false' && !/input-group\.skin/.test(rdc('LMexpress/modules/voice/camera-skins.js')) &&
             !!byId.get('lm-cam-row') && byId.get('lm-cam-row')!.style['display'] === 'none' && cam!.keyFor(bob) === null &&
             /\bcameraSkinsReceive: false,/.test(rdc('LMexpress/engine/core/settings/map-settings.js')),
-            JSON.stringify({ api: !!cam, ws: FakeWs.all.length, gum: gumCalls.length }));
+            JSON.stringify({ api: !!cam, ws: FakeWs.all.length, gum: gumCalls.length, cls: btn && btn.className }));
 
+        /* owner 2026-12-14 "make it no need tag to work": no clan tag, the server's untagged room, relay-only even
+         * though direct voice connections are allowed */
+        interface Bytes { buffer: ArrayBufferLike; byteOffset: number; byteLength: number }
+        const codec9 = win['lmPpv7Codec'] as { write9(s: string, t: string, r: string, m: string, p: string): Bytes };
+        const writeRoom = (s: string, t: string, r: string, m: string, p: string): Bytes => codec9.write9(s, t, r, m, p);
+        const bytesOf = (u: Bytes): string => JSON.stringify(Array.from(new Uint8Array(u.buffer, u.byteOffset, u.byteLength)));
         setting('cameraSkinsReceive', true);
-        const noTag = FakeWs.all.length === 0;
+        const w0 = FakeWs.all[0];
+        w0!.open();
+        const untaggedRoom = !!w0 && w0.sent[1] !== undefined && bytesOf(w0.sent[1]) === bytesOf(writeRoom('tok1', '', 'EU', ':ffa', ''));
+        const turnAsked0 = !!w0 && w0.sent.some((b) => is48(b, 6)) && !w0.sent.some((b) => is48(b, 1));
+        w0!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
+        const join0 = w0!.sent.find((b) => is48(b, 1));
+        check('#245 camera skins: with no clan tag the opt-in joins the server\'s untagged room (same server and party, empty tag), relay-only through TURN although direct voice is allowed; no camera',
+            untaggedRoom && turnAsked0 && !!join0 && join0[2] === 2 && join0[3] === 1 && gumCalls.length === 0 && relayVoice === 0,
+            JSON.stringify({ untaggedRoom, turnAsked0, join0: join0 && Array.from(join0.slice(0, 5)) }));
+
+        direct = false;
         me.clanTag = 'TAG';
         fire(1000);
-        const w1 = FakeWs.all[0];
+        const w1 = FakeWs.all[1];
         w1!.open();
         const ops1 = w1!.sent.map((b) => b[0]);
         const nickText = String.fromCharCode(...Array.from(new Uint16Array(w1!.sent[0]!.slice(1).buffer)));
-        check('#245 camera skins: receiving needs the opt-in and a clan tag; its own relay connection sends only nick, room and camera capability, asks the relay for TURN (relay-only without direct voice) and opens no camera',
-            noTag && !!w1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1) === '[10,9,48,48]' && nickText === 'Me' &&
+        check('#245 camera skins: a clan tag moves the receiver to the tag room; its own relay connection sends only nick, room and camera capability, asks the relay for TURN (relay-only without direct voice) and opens no camera',
+            !!w0 && w0.readyState === 3 && !!w1 && w1.url === 'wss://api.legendmod.ml/team-ws' && JSON.stringify(ops1) === '[10,9,48,48]' && nickText === 'Me' &&
+            bytesOf(w1.sent[1]!) === bytesOf(writeRoom('tok1', 'TAG', 'EU', ':ffa', '')) &&
             JSON.stringify(Array.from(w1.sent[2]!)) === '[48,7,1]' && is48(w1.sent[3]!, 6) && !w1.sent.some((b) => is48(b, 1)) && gumCalls.length === 0 && relayVoice === 0,
-            JSON.stringify({ noTag, ops1, nickText }));
+            JSON.stringify({ ops1, nickText }));
 
         w1!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
         const join = w1!.sent.find((b) => is48(b, 1));
@@ -13016,6 +13051,18 @@ pending.push((async () => {
         const el3 = players[Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '']!;
         if (el3) { el3.readyState = 4; el3.videoWidth = 320; for (const cb of el3.rvfc.splice(0)) cb(); }
         const backAgain = !!cam!.keyFor(bob);
+        /* CAM-R04: a paused element (not drawn) with a picture older than 2.5 s shows the ordinary skin; asking for it
+         * plays the element again, and its key comes back only with a new frame */
+        el3!.paused = true;
+        skew += 3000;
+        fire(1000);
+        const pausedOld = cam!.keyFor(bob);
+        const woke = !el3!.paused;
+        for (const cb of el3!.rvfc.splice(0)) cb();
+        const freshAgain = cam!.keyFor(bob);
+        check('#245 camera skins (CAM-R04): a paused stream element with an old picture is not shown; asking for it wakes the element and its key comes back with the next frame',
+            backAgain && pausedOld === null && woke && !!freshAgain && freshAgain.indexOf('lmcam:') === 0,
+            JSON.stringify({ backAgain, pausedOld, woke, freshAgain }));
         rBob.muted = true;
         rBob.emit('mute');
         const staleNull = cam!.keyFor(bob) === null;
@@ -13057,12 +13104,12 @@ pending.push((async () => {
         const offSent = w1!.sent.slice(sentBefore).some((b) => is48(b, 1) && b[2] === 0);
         check('#245 camera skins: at most 6 camera connections (the oldest joined); a later member of a full room leaves at once, stops its camera and does not come back to that room',
             peersKept === 5 && offSent && w1!.readyState === 3 && !cam!.state().sending && stopped.indexOf('video') >= 0 && !!cam!.state().gaveUp && cam!.keyFor(mine) === null &&
-            toasts.some((t) => t.indexOf('lmx.cam.full') >= 0) && (fire(1000), FakeWs.all.length === 1),
+            toasts.some((t) => t.indexOf('lmx.cam.full') >= 0) && (fire(1000), FakeWs.all.length === 2),
             JSON.stringify({ peersKept, offSent, sockets: FakeWs.all.length, st: cam!.state() }));
 
         app.partyToken = 'P2';
         fire(1000);
-        const w2 = FakeWs.all[1];
+        const w2 = FakeWs.all[2];
         w2!.open();
         w2!.recv(frame48(6, { urls: ['turns:relay.test:5349?transport=tcp'], username: '1:lm', credential: 'x', expiresAt: Date.now() + 3600000 }));
         w2!.recv(roster(1, 'p1_10', [['p1_10', 'Me']]));
@@ -13072,7 +13119,7 @@ pending.push((async () => {
         const stops0 = stopped.filter((k) => k === 'video').length;
         me.nick = 'Me2';
         fire(1000);
-        const w3 = FakeWs.all[2];
+        const w3 = FakeWs.all[3];
         check('#245 camera skins: another room (party, nick, tag or server) clears the refusal; a change while sending ends the publication and stops the camera (no restart), and the receiver joins the new room',
             !!w2 && sending2 && w2.readyState === 3 && w2.sent.some((b) => is48(b, 1) && b[2] === 0) && stopped.filter((k) => k === 'video').length === stops0 + 1 &&
             !cam!.state().sending && toasts.indexOf('lmx.cam.stoppedRoom') >= 0 && !!w3 && gumCalls.length === 2,
@@ -13083,12 +13130,86 @@ pending.push((async () => {
         const offClosed = w3!.readyState === 3 && live(1000) === 0 && cam!.keyFor(bob) === null && !cam!.live;
         setting('cameraSkinsReceive', true);
         fire(1000);
-        const w4 = FakeWs.all[3];
+        const w4 = FakeWs.all[4];
         w4!.open();
         for (const fn of winLs.get('pagehide') || []) fn({});
         check('#245 camera skins: turning the setting off and the page going away close the connection and every timer; no voice relay frame was ever sent',
             offClosed && !!w4 && w4.readyState === 3 && !cam!.state().connected && relayVoice === 0 && FakePc.all.every((pc) => pc.closed),
             JSON.stringify({ offClosed, w4: w4 && w4.readyState, open: FakePc.all.filter((pc) => !pc.closed).length, relayVoice }));
+
+        /* CAM-R03: after pagehide no tick, retry or socket comes back by itself; pageshow brings back receiving only */
+        const socketsHidden = FakeWs.all.length;
+        const ticksHidden = live(1000);
+        const firedHidden = fire(1000);
+        const stillNone = FakeWs.all.length === socketsHidden;
+        for (const fn of winLs.get('pageshow') || []) fn({ persisted: true });
+        const gumShown = gumCalls.length;
+        check('#245 camera skins (CAM-R03): a hidden page keeps no reconciler (no tick, no new socket); pageshow reconnects the receiver only, never the camera',
+            ticksHidden === 0 && firedHidden === 0 && stillNone && FakeWs.all.length === socketsHidden + 1 && !cam!.state().sending && live(1000) === 1,
+            JSON.stringify({ ticksHidden, firedHidden, stillNone, sockets: FakeWs.all.length - socketsHidden }));
+
+        /* CAM-R01: Stop while the browser still asks for the camera cancels the request: the stream granted later is
+         * stopped and never reaches the mesh */
+        const vStops = (): number => stopped.filter((k) => k === 'video').length;
+        const roomToasts = (): number => toasts.filter((t) => t === 'lmx.cam.stoppedRoom').length;
+        holdGum = true;
+        let stops1 = vStops();
+        cam!.toggle();
+        await flush();
+        const pending1 = gumCalls.length === gumShown + 1 && cam!.state().starting;
+        cam!.toggle();
+        held.shift()!();
+        await flush();
+        check('#245 camera skins (CAM-R01): Stop during the camera permission request cancels it; the late camera is stopped and not live in the mesh',
+            pending1 && !cam!.state().sending && !cam!.state().starting && !cam!.mesh.cameraOn && vStops() === stops1 + 1 && cam!.keyFor(mine) === null,
+            JSON.stringify({ pending1, st: cam!.state(), cameraOn: cam!.mesh.cameraOn, stops: vStops() - stops1 }));
+
+        /* CAM-R02: the press is bound to its room and game connection: a camera granted after a room change is stopped
+         * (no publication there, no second consent asked), and a new game connection ends a live camera */
+        stops1 = vStops();
+        let rt = roomToasts();
+        cam!.toggle();
+        await flush();
+        app.partyToken = 'P3';
+        held.shift()!();
+        await flush();
+        const lateRoom = !cam!.state().sending && !cam!.mesh.cameraOn && vStops() === stops1 + 1 && roomToasts() === rt + 1;
+        holdGum = false;
+        fire(1000);
+        cam!.toggle();
+        await flush();
+        const onAgain = cam!.state().sending && cam!.mesh.cameraOn;
+        stops1 = vStops();
+        rt = roomToasts();
+        (win['legendmod'] as { _connectSeq: number })._connectSeq = 2;
+        fire(1000);
+        check('#245 camera skins (CAM-R02): a camera granted after a room change is stopped, never published; a new game connection (same server) ends a live camera without a restart',
+            lateRoom && onAgain && !cam!.state().sending && !cam!.mesh.cameraOn && vStops() === stops1 + 1 && roomToasts() === rt + 1,
+            JSON.stringify({ lateRoom, onAgain, st: cam!.state() }));
+
+        /* no confirmation dialog (window.confirm missing): no camera */
+        const confirmFn = win['confirm'];
+        win['confirm'] = undefined;
+        const gumNoDlg = gumCalls.length;
+        cam!.toggle();
+        await flush();
+        const noDialog = gumCalls.length === gumNoDlg && !cam!.state().sending;
+        win['confirm'] = confirmFn;
+        check('#245 camera skins (CAM-R02): without a confirmation dialog the camera does not start (fail closed)', noDialog, JSON.stringify({ noDialog }));
+
+        /* Practice and Replay worlds: no live camera key on their cells */
+        cam!.toggle();
+        await flush();
+        const ownKeyNow = Object.keys(players).filter((k) => k.indexOf('lmcam:') === 0).pop() || '';
+        const ownElNow = ownKeyNow ? players[ownKeyNow] : null;
+        if (ownElNow) { ownElNow.readyState = 4; ownElNow.videoWidth = 320; for (const cb of ownElNow.rvfc.splice(0)) cb(); }
+        const liveKey = cam!.keyFor(mine);
+        win['LMPractice'] = { on: true };
+        const practiceKey = cam!.keyFor(mine);
+        win['LMPractice'] = undefined;
+        cam!.stop();
+        check('#245 camera skins (CAM-A04): Practice shows the ordinary skin on the own cells while the camera is live',
+            !!liveKey && practiceKey === null, JSON.stringify({ liveKey, practiceKey }));
         setting('cameraSkinsReceive', false);
     })());
     {
