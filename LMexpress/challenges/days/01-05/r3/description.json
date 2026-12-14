@@ -1,0 +1,52 @@
+{
+  "date": "01-05",
+  "revision": 3,
+  "apiVersion": 3,
+  "title": "Solo Against the World",
+  "introduction": "One player, one cell group, everyone else an opponent: earn up to 15 trophies in eligible official Agar.io FFA. Solo here means what your game can see: you control a single unit (no Multibox), you have no party token and no relay-listed party member, and you eat no mass of your own units. Ejected mass you eat does not end a life, but it is taken off the mass the Lone Wolf, Revenge and Last King goals read, so feeding earns nothing. Whether other players secretly cooperate with you can be neither proven nor ruled out, so no trial claims that you had no allies. An unknown loss, missing evidence or an interruption breaks an unfinished attempt; whole-life trials need an observed spawn and no gap in that life. A late world update (a stall) that loses nothing does not interrupt an attempt; its time is not counted. Completed sequences carry across eligible lives and servers on the UTC day. No Practice, Replay, bots or autoplay.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.party",
+    "observe.units",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Lone Wolf",
+      "instructions": "In three separate observed single-unit lives, start at 300 mass or less, grow to at least 3,000 mass and consume at least 1,000 enemy mass during that same life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Outnumbered",
+      "instructions": "Complete three non-overlapping clean attack sequences: consume at least eight enemy cells totaling at least 3,000 enemy mass within 90 seconds, without any hostile own-cell loss.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Revenge",
+      "instructions": "Complete two counterattacks: survive a committed hostile loss of at least 40% of your total mass to one identifiable enemy cell, consume that exact cell within 120 seconds and recover your previous mass within the same 120 seconds, with no further or unknown loss.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Army of One",
+      "instructions": "Complete three non-overlapping sequences consuming at least 5,000 enemy mass while you keep at least eight own cells on every committed update, with no hostile loss.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Last King",
+      "instructions": "In one observed single-unit life, climb from a confirmed position outside the top ten to first place with at least 20,000 mass, hold first place on a full ten-row leaderboard with at least 20,000 mass for five consecutive credited minutes, and consume at least 30,000 enemy mass in that life.",
+      "trophies": 5
+    }
+  ]
+}

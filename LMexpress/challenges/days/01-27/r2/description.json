@@ -1,0 +1,56 @@
+{
+  "date": "01-27",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Art of Defense",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 27 of each month by surviving danger. A threat is another player's cell at least twice the mass of one of your cells and within two combined radii of it (the distance between their centres is at most twice the sum of their radii), both placed on the map by its border; nothing is claimed about that player's intent. Your threatened fragment is the nearest of your cells when the threat begins; it survives when that same cell is still yours 10 seconds later. Each threatening cell counts once per trial, and the same cell threatens again only after it has moved clear (three combined radii) and 10 seconds have passed. Play alone, without multibox or a party; a lag gap or a missing observation ends every running attempt. No Practice, Replay, bots or autoplay. The original banner shows a small cluster of cells holding firm in the shadow of a giant.",
+  "capabilities": [
+    "combat.eats",
+    "consumption.own",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "observe.cell-deltas",
+    "observe.own-cells",
+    "observe.party",
+    "observe.source",
+    "observe.units",
+    "ownership",
+    "source.agario.live",
+    "world.cells",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Defensive Instinct",
+      "instructions": "Survive five threats from different cells: keep each threatened fragment for 10 seconds.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Protective Formation",
+      "instructions": "Three times, when a threat begins while you have exactly four cells, keep those same four cells for 20 seconds without a loss.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Fortress",
+      "instructions": "Keep at least eight of the same cells for 60 seconds while three different cells threaten them.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Counterdefense",
+      "instructions": "Five times, survive a threat and then eat that same threatening cell within 60 seconds.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Guardian Legend",
+      "instructions": "From at least eight cells and 10,000 mass, survive five threats from different cells and eat 5,000 enemy mass without losing a cell, then recombine naturally into one cell.",
+      "trophies": 5
+    }
+  ]
+}

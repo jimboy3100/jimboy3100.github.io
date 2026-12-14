@@ -1,0 +1,48 @@
+{
+  "date": "01-26",
+  "revision": 2,
+  "apiVersion": 3,
+  "title": "The Comeback King",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 26 of each month by falling and fighting your way back up the leaderboard. A fall starts with a confirmed hostile loss right after a fresh Top 10 rank: within 10 seconds other players must eat at least 25% of your mass and you must drop to 75% of it or less, and within 30 seconds you must be confirmed outside the ten listed rows. Losses to an unseen eater, ejecting or disconnecting never start a fall. Every return happens in the same life; ranks are fresh leaderboard ranks with at least ten listed rows. Completed comebacks carry across lives and servers. No Practice, Replay, bots or autoplay. The original banner shows a cell climbing back up a staircase of leaderboard rows.",
+  "capabilities": [
+    "combat.eats",
+    "lifecycle",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Second Chance",
+      "instructions": "Three times, fall from the Top 10 to outside the listed rows and return to the Top 10 in the same life.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Back in Business",
+      "instructions": "Three times, fall from the Top 10 to outside the listed rows and reach the Top 5 within three minutes of being confirmed outside.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Return",
+      "instructions": "Twice, fall from the Top 3 to outside the listed rows and return to the Top 3 within five minutes of being confirmed outside.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Unfinished Business",
+      "instructions": "While first, lose at least half your mass to other players within 10 seconds and drop to half of it or less, fall outside the listed rows, then take first place again in the same life.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Comeback Legend",
+      "instructions": "In one life, twice fall from the Top 3 to outside the listed rows and come back to first place, then hold first place for three consecutive minutes.",
+      "trophies": 5
+    }
+  ]
+}

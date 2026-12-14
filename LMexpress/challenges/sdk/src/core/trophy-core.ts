@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.11.1 (#143, #221, #223): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.12.0 (#143, #221, #223, #238): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 11, version: '1.11.1' });
+    const contract = Object.freeze({ major: 1 as const, minor: 12, version: '1.12.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -217,6 +217,27 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         const parsed: unknown = JSON.parse(text);
         return parsed as TrophyJson; /* JSON.parse of JSON.stringify output is JSON data */
     }
+    /* contract 1.12.0 (#238 DC-C05): the rows of the attempt running now (hooks.attempt), shown after the
+     * durable rows and never stored: each is checked here and is never done (so it never becomes a
+     * completed stage); an invalid row is left out, a throw shows none, and the rows never exceed
+     * limits.objectivesPerSlot with the durable ones. A display row never changes a mask, a
+     * checkpoint or the machine's fault state. */
+    function attemptRows<M>(fn: (machine: M, slot: TrophySlot) => readonly TrophyObjective[], machine: M, slot: TrophySlot, durable: readonly TrophyObjective[]): TrophyObjective[] {
+        let raw: unknown;
+        try { raw = fn(machine, slot); } catch (e) { return []; }
+        if (!Array.isArray(raw)) return [];
+        const list: readonly unknown[] = raw, out: TrophyObjective[] = [], ids = durable.map(r => r && r.id);
+        for (const x of list) {
+            if (durable.length + out.length >= limits.objectivesPerSlot) break;
+            if (!x || typeof x !== 'object') continue;
+            const o = x as Record<string, unknown>, id = o['id'], label = o['label'], current = o['current'], target = o['target'], unit = o['unit'];
+            if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,31}$/.test(id) || ids.indexOf(id) >= 0 || typeof label !== 'string' || !label.trim() || label.length > 80 ||
+                typeof current !== 'number' || !Number.isFinite(current) || typeof target !== 'number' || !Number.isFinite(target) || typeof unit !== 'string' || unit.length > 16) continue;
+            ids.push(id);
+            out.push(Object.freeze({ id, label, current: Math.max(0, current), target, done: false, unit }));
+        }
+        return out;
+    }
     /* The standard grouped-day wrapper (authoring.md "defineGroupedDay"): the January 1-3 candidates'
      * contract boundary, unchanged in behaviour (header validation, ordering, gaps, boundaries). */
     function defineGroupedDay<P extends object, F>(h: TrophyGroupedDayHooks<P, F>): TrophyGroupedDay {
@@ -282,7 +303,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     },
                     progress(slot: TrophySlot): readonly TrophyObjective[] {
                         if (failed) throw new Error('Evaluator faulted');
-                        return h.objectives(machine.snapshot(), slot);
+                        const rows = h.objectives(machine.snapshot(), slot);
+                        return h.attempt ? rows.concat(attemptRows(h.attempt, machine, slot, rows)) : rows;
                     },
                     resetContinuity: reset
                 });

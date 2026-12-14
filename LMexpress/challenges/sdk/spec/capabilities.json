@@ -1,6 +1,6 @@
 {
   "$schema": "./schemas/capability-registry.schema.json",
-  "contract": "1.11.1",
+  "contract": "1.12.0",
   "capabilities": [
     {
       "id": "observe.mode-competition",

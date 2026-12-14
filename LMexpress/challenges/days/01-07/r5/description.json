@@ -1,0 +1,52 @@
+{
+  "date": "01-07",
+  "revision": 5,
+  "apiVersion": 3,
+  "title": "Masters of Experimental",
+  "introduction": "Earn up to 15 trophies in official Agar.io Experimental (the 16-cell profile); no other mode counts. The protocol reports viruses and mothercells alike as spiked cells, so the trials use a spiked cell's committed mass instead of guessing its species: heavy means above 220 mass, small means 1 to 200. Only your earning life counts: a second local life (Multibox), an unknown loss or missing evidence ends an attempt. A short stall of your connection that loses no update does not end a running survival or first-place attempt, but the stalled time and the wait for the next leaderboard are not credited; a reconnect or another gap ends it, never the spiked cells you have already collected in that life. Completed records persist across eligible lives and servers on January 7 UTC. No Practice, Replay, bots or autoplay.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "consumption.own",
+    "lifecycle",
+    "observe.source",
+    "ownership",
+    "rank.fresh",
+    "source.agario.experimental",
+    "source.agario.live",
+    "world.interval",
+    "world.mass"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Mothercell Country",
+      "instructions": "Consume 10 heavy spiked cells, each above 220 mass, in one life observed from its spawn. A lag spike does not reset the count; only the eats seen are counted. This is a mass class, not proof of a mothercell.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Virus Collector",
+      "instructions": "Consume 30 small spiked cells, each of 1 to 200 mass, in one life observed from its spawn. A lag spike does not reset the count. The 201-220 mass band counts in neither collection trial.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "The Giant Devourer",
+      "instructions": "Consume a single spiked cell of at least 500 mass. Only a directly observed consumption of your own counts.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Controlled Chaos",
+      "instructions": "Reach 16 cells on an update in which you consume a spiked cell, having fewer than 16 just before. Then survive 120 consecutive credited seconds, never below 75% of the mass you had at that update. Merging is allowed; what caused the split is not inferred.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "King of Experimental",
+      "instructions": "Hold a fresh first place on a full ten-player leaderboard for five consecutive credited minutes, and consume at least five heavy spiked cells (above 220 mass) during that same first-place run.",
+      "trophies": 5
+    }
+  ]
+}

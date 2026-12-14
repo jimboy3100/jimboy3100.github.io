@@ -812,6 +812,12 @@ interface TrophyGroupedDayHooks<P extends object, F> {
     migrate?(from: Readonly<{ revision: number; schema: number; data: TrophyJson }>): P | undefined;
     project(frame: TrophyDayFrame): F;
     objectives(progress: P, slot: TrophySlot): readonly TrophyObjective[];
+    /** contract 1.12.0, optional: rows of the attempt running now (a hold's credited time, the actions or
+     * units of a run, a phase), read from the machine's continuity state and shown after the durable rows.
+     * Never stored and never a completed stage: the SDK makes each row not done, leaves an invalid row
+     * out, shows none when this throws and keeps the rows within limits.objectivesPerSlot. It must not
+     * change the machine. */
+    attempt?(machine: TrophyGroupedLegacyMachine<P, F>, slot: TrophySlot): readonly TrophyObjective[];
     settle?(machine: TrophyGroupedLegacyMachine<P, F>, complete: boolean): number;
 }
 interface TrophyGroupedLegacyMachine<P, F> {

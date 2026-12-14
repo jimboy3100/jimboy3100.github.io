@@ -28,7 +28,11 @@ const THIRD: readonly string[] = ['01-07', '01-08', '01-10', '01-11', '01-12', '
 /* revised three times: revision 4 (the #223 dt-burst review R-BURST: the update after a settled stall and the equal-time
  * updates of a burst of queued updates end no attempt) */
 const FOURTH: readonly string[] = ['01-07', '01-08', '01-10', '01-11', '01-14'];
-const REVISION = (category: string): number => FOURTH.indexOf(category) >= 0 ? 4 : THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1;
+/* revised once more by #238 (DC-C05: the running attempts shown after the durable rows; January 13 also DC-C04):
+ * every category but 3, 4 and 29 */
+const ATTEMPT: readonly string[] = PUBLISHED.filter(d => ['01-03', '01-04', '01-29'].indexOf(d) < 0);
+const REVISION = (category: string): number => (FOURTH.indexOf(category) >= 0 ? 4 : THIRD.indexOf(category) >= 0 ? 3 : REVISED.indexOf(category) >= 0 ? 2 : 1) +
+    (ATTEMPT.indexOf(category) >= 0 ? 1 : 0);
 let fail = 0;
 const check = (n: string, c: unknown, info?: unknown): void => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + JSON.stringify(info) + ']')); if (!c) fail++; };
 

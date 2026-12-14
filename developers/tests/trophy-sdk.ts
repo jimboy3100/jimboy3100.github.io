@@ -157,25 +157,29 @@ async function detachAll(att: TrophyAttachment, e: Env): Promise<void> { const p
 interface Probe { food: number; cells: number }
 /* revision, carry (#223 sdk-migrate): a later revision of the probe; carry is its hooks.migrate (none: an older
  * revision's progress starts from the initial state) */
-function probeDay(C: TrophySdkGlobal, requires: readonly TrophyCapabilityRequirement[], log: string[], o?: { date?: string; schema?: number; revision?: number; carry?: (from: Readonly<{ revision: number; schema: number; data: TrophyJson }>) => Probe | undefined; bomb?: boolean; migrate?: boolean; messages?: TrophyDayMessage[] }): TrophyGroupedDay {
-    const opt = o || {};
+function probeDay(C: TrophySdkGlobal, requires: readonly TrophyCapabilityRequirement[], log: string[], o?: { date?: string; schema?: number; revision?: number; carry?: (from: Readonly<{ revision: number; schema: number; data: TrophyJson }>) => Probe | undefined; bomb?: boolean; migrate?: boolean; messages?: TrophyDayMessage[]; attempt?: (streak: number, slot: TrophySlot) => readonly TrophyObjective[] }): TrophyGroupedDay {
+    const opt = o || {}, rows = opt.attempt;
     const base = C.authoring.defineGroupedDay<Probe, TrophyDayFrame>({
         date: opt.date || '06-15', revision: opt.revision || 1, schema: opt.schema || 1, capabilities: requires.map(r => r.id),
         ...(opt.carry ? { migrate: opt.carry } : {}),
+        /* contract 1.12.0: the running food streak as an attempt row */
+        ...(rows ? { attempt: (m: TrophyGroupedLegacyMachine<Probe, TrophyDayFrame>, s: TrophySlot) => rows((m as unknown as { streak(): number }).streak(), s) } : {}),
         create(initial) {
             const p: Probe = initial ? { food: initial.food, cells: initial.cells } : { food: 0, cells: 0 };
             let streak = 0;
-            return {
-                acceptMask(f) {
+            const machine = {
+                acceptMask(f: TrophyDayFrame): number {
                     for (const c of f.consumption || []) {
                         if (c.kind === 'eat' && c.target === 'virus' && opt.bomb) throw new Error('bomb');
                         if (c.kind === 'eat' && c.target === 'food') { p.food++; streak++; } else if (c.kind === 'eat' && c.target === 'cell') p.cells++;
                     }
                     return (p.food >= 3 ? 1 : 0) | (p.food >= 5 ? 2 : 0) | (streak >= 4 ? 4 : 0) | (p.cells >= 1 ? 8 : 0);
                 },
-                snapshot: () => ({ food: p.food, cells: p.cells }),
-                resetContinuity() { streak = 0; }
+                snapshot: (): Probe => ({ food: p.food, cells: p.cells }),
+                resetContinuity(): void { streak = 0; },
+                streak: (): number => streak
             };
+            return machine;
         },
         restore(raw) {
             const d = raw as Partial<Probe> | null;
@@ -335,8 +339,8 @@ function schemaTests(): void {
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id: string): string => { const c = (registry.capabilities as { id: string; revisions?: { since: string }[] }[]).find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.11.1 is one additive line (#223): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5',
-        Cv.contract.version === '1.11.1' && (registry as unknown as { contract: string }).contract === '1.11.1' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+    check('S2b contract 1.12.0 is one additive line (#223; #238: 1.12.0 adds the authoring hook attempt only): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5',
+        Cv.contract.version === '1.12.0' && (registry as unknown as { contract: string }).contract === '1.12.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
         since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
         famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false,
@@ -886,6 +890,30 @@ async function ledgerTests(): Promise<void> {
     try { const cp = C17.dispatcher(j2, off(j2), j1.create(null).checkpoint()).checkpoint(); r17 = cp.date + '/r' + cp.revision; } catch (e) { r17 = String((e as Error).message); }
     try { C17.dispatcher(j1, off(j1), j2.create(null).checkpoint()); back17 = 'accepted'; } catch (e) { back17 = String((e as Error).message); }
     check('L10e January 14: the r1 checkpoint reaches the r2 day (no "Incompatible checkpoint"; it checkpoints as r2); the r2 checkpoint is refused by r1', r17 === '01-14/r2' && back17 === 'Incompatible checkpoint', [r17, back17]);
+    /* #238 DC-C05, contract 1.12.0: hooks.attempt rows of the running attempt follow the durable rows, are never done
+     * (never a completed stage), never stored, an invalid atRow is left out, a throw shows none, the rows stay within
+     * limits.objectivesPerSlot, and none of it faults the machine or changes a mask */
+    const atRow = (id: string, current: number, done = false, unit = 'count'): TrophyObjective => ({ id, label: 'Current ' + id, current, target: 4, done, unit });
+    const attemptOf = (streak: number, s: TrophySlot): readonly TrophyObjective[] => {
+        if (s === 1) return [atRow('run', streak, streak >= 4)];
+        if (s === 2) throw new Error('display bug');
+        if (s === 3) return [atRow('Bad Id', 1), atRow('food', 1), { ...atRow('nan', 1), current: NaN }, atRow('ok', streak), ...Array.from({ length: 12 }, (_, i) => atRow('extra' + i, i))];
+        if (s === 4) return 'rows' as unknown as readonly TrophyObjective[];
+        return [];
+    };
+    const rA = await rig({ day: (C, log) => probeDay(C, PROBE_REQ, log, { attempt: attemptOf }) });
+    await rA.eat('food', 2);
+    const vA = rA.att.diagnostics().view, atS1 = vA ? (vA.slots[0] as TrophySlotView).progress.map(r => r.id + '=' + r.current + (r.done ? '!' : '')).join() : '';
+    const atS2 = vA ? (vA.slots[1] as TrophySlotView).progress.map(r => r.id).join() : '', atS3 = vA ? (vA.slots[2] as TrophySlotView).progress.map(r => r.id) : [];
+    const atS4 = vA ? (vA.slots[3] as TrophySlotView).progress.map(r => r.id).join() : '';
+    await rA.eat('food', 3);
+    const vB = rA.att.diagnostics().view, runB = vB ? (vB.slots[0] as TrophySlotView).progress.filter(r => r.id === 'run').map(r => r.current + (r.done ? '!' : '')).join() : '';
+    await detachAll(rA.att, rA.e);
+    const recA = rA.e.store.days.get(KEY), stagesA = recA ? recA.slots.map(s => s.stages.join('+')).join('|') : '';
+    check('AT1 contract 1.12.0 attempt rows: shown after the durable rows (slot 1 food 2 done, run 2); a throw shows none (slot 2); invalid, duplicate and surplus rows are left out within 8 rows (slot 3); a non-array shows none (slot 4); a row the day calls done is shown not done and never becomes a completed stage; no fault; the checkpoint holds only the durable progress',
+        atS1 === 'food=2!,run=2' && atS2 === 'food' && atS3.length === 8 && atS3[0] === 'food' && atS3[1] === 'ok' && atS3.indexOf('Bad Id') < 0 && atS3.indexOf('nan') < 0 && atS4 === 'food' && runB === '5' &&
+        !!recA && !!recA.group && JSON.stringify(recA.group.checkpoint.data) === '{"food":5,"cells":0}' && stagesA.indexOf('run') < 0 && stagesA.indexOf('extra') < 0 && stagesA.indexOf('food') >= 0 &&
+        rA.att.diagnostics().counters.faults === 0, [atS1, atS2, atS3, atS4, runB, stagesA, recA && recA.group, rA.att.diagnostics().counters]);
     const r11 = await rig({ prepare: e => { e.lease = 'held'; } }), r12 = await rig({ prepare: e => { e.storeFails = true; } });
     check('L11 another tab holds the lease: otherTab; the ledger cannot open: storage (nothing runs)', r11.att.diagnostics().state === 'otherTab' && r12.att.diagnostics().state === 'storage', [r11.att.diagnostics().state, r12.att.diagnostics().state]);
     const r13 = await rig({ descriptor: { contractMajor: 2 } });
@@ -1031,8 +1059,8 @@ async function candidateTests(): Promise<void> {
     const manifest = json('LMexpress/challenges/manifest.json') as { schemaVersion: number; days: { date: string; revision: number }[] };
     const descs = [0, 1].map(i => json('LMexpress/challenges/days/01-0' + (i + 1) + '/r1/description.json') as { date: string; revision: number; apiVersion: number; capabilities: string[]; trials: { slot: number }[] });
     const calendar = Array.from({ length: 31 }, (_, i) => '01-' + String(i + 1).padStart(2, '0'));
-    check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12 and the categories revised by the #223 reachability review, never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
-        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + (['01-07', '01-08', '01-10', '01-11', '01-14'].indexOf(d) >= 0 ? 4 : ['01-12', '01-15', '01-17', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-13', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1)).join() &&
+    check('K4 the 31 January categories are published once each in date order (revision 2 for January 11 and 12 and the categories revised by the #223 reachability review, one more for every category but 3, 4 and 29 since #238 (attempt rows), never January 12 revision 1, revision 1 otherwise); January 1 and 2 are API 3 descriptions listing their requirements, five trials',
+        manifest.schemaVersion === 1 && manifest.days.map(d => d.date + '/r' + d.revision).join() === calendar.map(d => d + '/r' + ((['01-03', '01-04', '01-29'].indexOf(d) < 0 ? 1 : 0) + (['01-07', '01-08', '01-10', '01-11', '01-14'].indexOf(d) >= 0 ? 4 : ['01-12', '01-15', '01-17', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 3 : ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06', '01-07', '01-08', '01-09', '01-10', '01-11', '01-12', '01-13', '01-14', '01-15', '01-16', '01-17', '01-19', '01-20', '01-21', '01-22', '01-23', '01-24', '01-25', '01-28', '01-30', '01-31'].indexOf(d) >= 0 ? 2 : 1))).join() &&
         descs.every((d, i) => d.date === '01-0' + (i + 1) && d.revision === 1 && d.apiVersion === 3 && d.trials.length === 5 &&
             [...d.capabilities].sort().join() === (days[i] as TrophyGroupedDay).requiredCapabilities.map(c => c.id).sort().join()) &&
         !manifest.days.some(d => d.date === '01-12' && d.revision === 1) &&
@@ -1058,6 +1086,37 @@ async function candidateTests(): Promise<void> {
         }
     }
     check('K4c every published day (31) gives progress rows the runtime accepts in all five slots (ids, labels, units, row count)', rowBad.length === 0 && manifest.days.length === 31, rowBad);
+    /* #238 DC-V02: the negative contract of every published day (31, 155 trials) from its actual day.js: the initial
+     * checkpoint round-trips; a frame with only a header (no evidence) credits nothing (mask 0, checkpoint unchanged) or
+     * faults; an ineligible or discontinuous frame credits nothing; a reversed clock faults; a checkpoint of another date, a
+     * newer revision, another envelope version or with an extra key is refused; the previous published revision's checkpoint
+     * is accepted (migrated or started fresh, never disabled) and the current one is refused by that previous revision */
+    const negBad: string[] = [];
+    for (const d of manifest.days) {
+        const C2 = core(), load = (rv: number): Promise<TrophyGroupedDay> => C2.loadDay(d.date, rv, async () => { new Function('DailyTrophies', read('LMexpress/challenges/days/' + d.date + '/r' + rv + '/day.js'))(C2); });
+        const g = await load(d.revision), tag = d.date + '/r' + d.revision + ' ';
+        const cp0 = g.create(null).checkpoint();
+        if (JSON.stringify(g.create(cp0).checkpoint()) !== JSON.stringify(cp0)) negBad.push(tag + 'round trip');
+        const hdr = (seq: number, at: number, more: object): TrophyDayMessage => Object.assign({ kind: 'frame', version: 1, stream: 'st', life: 'L1', localLife: 'L1', ownedLives: ['L1'], seq, at, eligible: true, continuity: true, spawnConfirmed: true }, more) as unknown as TrophyDayMessage;
+        for (const [name, more] of [['bare', {}], ['ineligible', { eligible: false }], ['discontinuous', { continuity: false }]] as const) {
+            const m = g.create(null);
+            let mask = -1;
+            try { mask = m.acceptMask(hdr(1, 1000, more)) | m.acceptMask(hdr(2, 2000, more)); } catch (e) { if (name !== 'bare') negBad.push(tag + name + ' threw'); continue; }
+            if (mask !== 0 || JSON.stringify(m.checkpoint().data) !== JSON.stringify(cp0.data)) negBad.push(tag + name + ' credited ' + mask);
+        }
+        const mr = g.create(null);
+        try { mr.acceptMask(hdr(1, 5000, { eligible: false })); mr.acceptMask(hdr(2, 4000, { eligible: false })); negBad.push(tag + 'reversed clock accepted'); } catch (e) { /* faulted, as required */ }
+        const refused = (cp: unknown): boolean => { try { g.create(cp as TrophyGroupCheckpoint); return false; } catch (e) { return true; } };
+        const data = cp0.data as Record<string, unknown>;
+        if (!refused({ ...cp0, date: '06-15' }) || !refused({ ...cp0, revision: d.revision + 1 }) || !refused({ ...cp0, version: 2 }) || !refused({ ...cp0, data: { ...data, zz238: 1 } })) negBad.push(tag + 'bad checkpoint accepted');
+        if (d.revision > 1 && fs.existsSync(path.join(root, 'LMexpress/challenges/days', d.date, 'r' + (d.revision - 1), 'day.js'))) {
+            const prev = await load(d.revision - 1);
+            try { const up = g.create(prev.create(null).checkpoint()).checkpoint(); if (up.revision !== d.revision) negBad.push(tag + 'previous checkpoint not migrated'); } catch (e) { negBad.push(tag + 'previous checkpoint disables the day'); }
+            if (!(() => { try { prev.create(cp0); return false; } catch (e) { return true; } })()) negBad.push(tag + 'previous revision accepted the newer checkpoint');
+        }
+    }
+    check('V02 every published day (31 days, 155 trials): initial checkpoint round trip; a header-only, ineligible or discontinuous frame credits nothing; a reversed clock faults; another date, a newer revision, another envelope or an extra key is refused; the previous revision\'s checkpoint migrates and the previous revision refuses the current one',
+        negBad.length === 0 && manifest.days.length === 31, negBad);
     /* the monthly cycle (#223, owner 2026-12-12): day N of every month plays category 01-N of the real manifest at its
      * published revision (12-13 -> 01-13 from 2026-12-13 00:00 UTC; 11 and 12 at revision 2); 29-31 only where the
      * month has them (02-29 a leap day; 02-30, 04-31 are no date); the UTC day changes exactly at midnight */
@@ -1067,14 +1126,14 @@ async function candidateTests(): Promise<void> {
     };
     const fileT = { readJson: async (p: string) => json(p), loadScript: async () => { throw new Error('no code'); } }, sig = new AbortController().signal;
     const cycle: string[] = [];
-    for (const [date, want] of [['12-13', '01-13/r2'], ['12-12', '01-12/r3'], ['11-11', '01-11/r4'], ['01-31', '01-31/r3'], ['02-01', '01-01/r2'], ['02-28', '01-28/r3'], ['02-29', '01-29/r1'], ['03-31', '01-31/r3'], ['04-30', '01-30/r3'], ['12-31', '01-31/r3']] as const) {
+    for (const [date, want] of [['12-13', '01-13/r3'], ['12-12', '01-12/r4'], ['11-11', '01-11/r5'], ['01-31', '01-31/r4'], ['02-01', '01-01/r3'], ['02-28', '01-28/r4'], ['02-29', '01-29/r1'], ['03-31', '01-31/r4'], ['04-30', '01-30/r4'], ['12-31', '01-31/r4']] as const) {
         const d = await S.readDay(fileT, date, sig);
         if (!d || d.date + '/r' + d.revision !== want || d.monthly !== true) cycle.push(date + ' -> ' + (d ? d.date + '/r' + d.revision : 'null'));
     }
     for (const date of ['02-30', '04-31', '06-31', '13-01']) { try { await S.readDay(fileT, date, sig); cycle.push(date + ' accepted'); } catch (e) { /* no such date */ } }
     const mid = Date.UTC(2026, 11, 13);
     if (S.today(new Date(mid - 1)) !== '12-12' || S.today(new Date(mid)) !== '12-13' || S.today(new Date(Date.UTC(2027, 0, 1) - 1)) !== '12-31' || S.today(new Date(Date.UTC(2027, 0, 1))) !== '01-01') cycle.push('utc midnight');
-    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13 at r2, 1 at r2, 7, 8, 10, 11 and 14 at r4, 12, 15, 17, 24, 25, 28, 30 and 31 at r3, February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
+    check('K4d the monthly cycle: day N of any month resolves category 01-N of the manifest at its revision (12-13 -> 01-13 at r3, 1 at r3, 7, 8, 10, 11 and 14 at r5, 12, 15, 17, 24, 25, 28, 30 and 31 at r4, 29 at r1 (#238), February, 29-31, year end); no category for a date a month lacks; the day changes at 00:00 UTC', cycle.length === 0, cycle);
     /* #234: the category's summary is the manifest entry's optional `summary`, read with the day (metadata only): the
      * same text every month (13th of any month, February 29 -> 01-29); a missing or invalid one is left out and never
      * refuses the day; the published revision and its description are read as released */
@@ -2862,8 +2921,8 @@ async function clanFfaRuleTests(): Promise<void> {
         !day.requiredCapabilities.some(r => r.id === 'observe.party' || r.id === 'party.ownership'));
     const manifest = json('LMexpress/challenges/manifest.json') as { days: { date: string; revision: number }[] };
     const menu = read('LMexpress/engine/core/app/app-menu-build.ts'), settingsSrc = read('LMexpress/engine/core/settings/map-settings.ts');
-    check('JAN6 R26 published (revision 1 with the owner approval of 2026-12-12, revision 2 since the #223 reachability review R6-1; these tests keep revision 1) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Gameplay > Team and clan (#226; it was in Chat)',
-        manifest.days.some(x => x.date === '01-06' && x.revision === 2) && /clanTrophyReports: false,/.test(settingsSrc) && /this\.addOptions\(\["clanTrophyReports"\], "clanGroup"\);/.test(menu) &&
+    check('JAN6 R26 published (revision 1 with the owner approval of 2026-12-12, revision 2 since the #223 reachability review R6-1, revision 3 since #238 (attempt rows); these tests keep revision 1) and still opt-in: clanTrophyReports defaults off and has its switch in Settings > Gameplay > Team and clan (#226; it was in Chat)',
+        manifest.days.some(x => x.date === '01-06' && x.revision === 3) && /clanTrophyReports: false,/.test(settingsSrc) && /this\.addOptions\(\["clanTrophyReports"\], "clanGroup"\);/.test(menu) &&
         /id: 'gameplay'[^\n]*'clanGroup'/.test(menu) && !/"agarToolTeam", "clanTrophyReports"/.test(menu));
 }
 
@@ -2876,7 +2935,7 @@ async function clanFfaNegotiationTests(): Promise<void> {
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
     check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa',
-        C.contract.version === '1.11.1' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
+        C.contract.version === '1.12.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0]!.id === 'observe.clan-ffa' && gone.missing[0]!.reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st: LmStatus = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };

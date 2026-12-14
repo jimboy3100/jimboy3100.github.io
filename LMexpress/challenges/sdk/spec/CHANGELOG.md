@@ -1,5 +1,18 @@
 # Daily Trophy SDK changelog
 
+## 1.12.0 (2026-12-14, #238)
+
+An addition to the authoring library only; no capability, family bit, message, schema or adapter changed (the Legend Mod
+adapter stays version 10, `supportedMinor` 11: negotiation requests min(12, 11)).
+
+- `defineGroupedDay` takes an optional `hooks.attempt(machine, slot)`: rows of the attempt running now (a hold's credited
+  seconds, the units or actions of a run, a phase), shown after the durable rows of `progress(slot)`. The SDK makes every
+  such row not done (it never becomes a completed stage), leaves out a row that breaks the row rule or repeats an id, shows
+  none when the hook throws or returns no array, and keeps all rows within `limits.objectivesPerSlot`. A display row never
+  faults the machine, changes a mask or reaches a checkpoint (`trophy-sdk.js` AT1).
+- Every published category but 3, 4 and 29 has a new revision using it (`../../INVENTORY.md` R-ATTEMPT); January 13 r3 also
+  keeps the hold of the same qualifying units when a surplus unit crosses the mass threshold (DC-C04).
+
 ## 1.11.1 (2026-12-12, #223)
 
 A fix; no capability, family bit, message, schema or adapter changed (the Legend Mod adapter stays version 10,

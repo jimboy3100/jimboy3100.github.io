@@ -1,0 +1,52 @@
+{
+  "date": "01-28",
+  "revision": 4,
+  "apiVersion": 3,
+  "title": "The Perfect Game",
+  "introduction": "Earn up to 15 trophies in eligible live official Agar.io FFA on UTC day 28 of each month by playing without a single loss. Clean means that no cell of yours is eaten by another player or by an eater out of view; a loss ends the clean run and the next one starts after it. A clean trial is confirmed only when the game has delivered every loss of that stretch of play, at your death or when the connection stalls; a disconnect, reset or mode change drops it unconfirmed. A short stall of the connection that the game settles complete is no break: the clean run and the clean life go on after it. A split capture is an enemy cell eaten within 2 seconds by a new cell of your server-confirmed split. Ranks are fresh leaderboard ranks with at least ten listed rows. No Practice, Replay, bots or autoplay. The original banner shows a flawless cell inside an unbroken ring.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "interference",
+    "lifecycle",
+    "merge.natural",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "split.confirmed",
+    "world.cells",
+    "world.interval"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "Clean Start",
+      "instructions": "Grow from a spawn of at most 300 mass to 3,000 mass without any loss.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "Flawless Hunter",
+      "instructions": "Eat 25 enemy cells of at least 100 mass in a row without any loss in between.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Perfect Control",
+      "instructions": "In one clean run, make five split captures and recombine naturally into one cell five times.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Unblemished",
+      "instructions": "In one clean run, consume 20,000 enemy mass and reach the Top 3.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "Perfect Legend",
+      "instructions": "From a spawn of at most 300 mass, without any loss and without a break the game cannot settle complete, reach 25,000 mass, consume 30,000 enemy mass, make 10 split captures and spend five minutes in total in first place.",
+      "trophies": 5
+    }
+  ]
+}

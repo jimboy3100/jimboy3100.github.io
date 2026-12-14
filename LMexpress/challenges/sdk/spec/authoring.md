@@ -65,6 +65,8 @@ Register it exactly once while the SDK loads that date and revision:
   (`DailyTrophiesBrowser.objectiveText`): `ms` and `seconds` as a clock time (`0:00 / 30:00`,
   `1:02:05 / 1:30:00` from an hour), every other unit (`count`, `mass`, `ratio`) as the whole number.
   A time objective must declare `ms` or `seconds`; as `count` it would show raw milliseconds.
+  Contract 1.12.0 (#238): with `defineGroupedDay`, `hooks.attempt` adds rows of the attempt running now after the
+  durable rows (below).
 - Determinism: the same messages from the same checkpoint give the same masks, checkpoints and
   progress on every adapter and machine.
 
@@ -92,6 +94,13 @@ Register it exactly once while the SDK loads that date and revision:
 - a frame that is not eligible or not continuous resets continuity and returns 0; otherwise
   `hooks.project(frame)` is accepted by the machine;
 - `checkpoint()` = `hooks.restore(snapshot())` inside the envelope (so an invalid snapshot throws);
+- `progress(slot)` = `hooks.objectives(snapshot(), slot)`, then (contract 1.12.0, #238, optional) the rows of
+  `hooks.attempt(machine, slot)`: the attempt running now (a hold's credited seconds, the units or actions of a run, a
+  phase), read from the machine's continuity state, which `resetContinuity` clears. They are display only: the SDK
+  makes every such row not done (never a completed stage), leaves out a row that breaks the row rule or repeats an id,
+  shows none when the hook throws or returns no array, and keeps all rows within `limits.objectivesPerSlot`; none of it
+  faults the machine, changes a mask or reaches a checkpoint. Return no row for a slot already achieved, restart a value
+  wherever the rules restart the attempt and show only what the rules would credit;
 - after any throw the machine stays faulted.
 
 The January 1 and 2 days (`days/01-01/r1/`, `days/01-02/r1/`) and the January 3 candidate

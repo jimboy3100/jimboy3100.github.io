@@ -1,0 +1,159 @@
+'use strict';
+const __cov = require('../../../../../developers/tests/lib/trophy-day-kit.js').coverage(); // #223: every slot completed by an executed scenario
+/* Mobile Legends (category 01-23 r3, #238 DC-C05: the running attempts of slots 3-5 are shown after the durable rows,
+ * never stored; the checks marked C05). Revision 2's checks (settled-stall review R23-1: a settled stall no longer ends
+ * the control run): positive and negative fixtures for all five trials, unchanged.
+ * Run from the repository root: node LMexpress/challenges/days/01-23/r3/tests.js */
+const fs = require('node:fs'), path = require('node:path');
+const read = p => fs.readFileSync(path.join(__dirname, p), 'utf8');
+async function run() {
+    const sdk = new Function(read('../../../sdk/src/core/trophy-core.js') + '\nreturn DailyTrophies;')();
+    const adapter = new Function('DailyTrophies', read('../../../sdk/adapters/legend-mod/legend-mod-adapter.js') + '\nreturn LMTrophyAdapter;')(sdk);
+    const day = await sdk.loadDay('01-23', 3, async () => new Function('DailyTrophies', read('day.js'))(__cov.proxy(sdk)));
+    const desc = JSON.parse(read('description.json'));
+    let passed = 0;
+    function eq(label, actual, expected) { if (actual !== expected) throw Error(label + ': ' + actual + ' != ' + expected); passed++; }
+    eq('Legend Mod negotiation', sdk.negotiate(day.requiredCapabilities, adapter.descriptor, adapter.mode).ok, true);
+    eq('description capability parity', JSON.stringify(day.requiredCapabilities.map(x => x.id)), JSON.stringify(desc.capabilities));
+    eq('description api 3, five trials', desc.apiVersion === 3 && desc.date === '01-23' && desc.revision === 3 && desc.trials.length === 5 &&
+        desc.trials.every((t, i) => t.slot === i + 1 && t.trophies === i + 1 && t.title && t.instructions), true);
+    eq('observe.input revision 2 required', day.requiredCapabilities.find(x => x.id === 'observe.input').minimumRevision, 2);
+
+    function driver(cp = null) {
+        const m = day.create(cp);
+        let seq = 0, at = 0, life = 0, next = 0, cells = [], stream = 1;
+        const local = () => 'life' + life;
+        const input = (action, device, extra = {}) => ({ action, life: local(), t: at, device, ...extra });
+        function frame({ inputs = [], combat = [], consumption = [], incomplete = [], births = 0, dt = 1000, skip = false, repeat = false, mutate = null, rank = null, listed = 10, fresh = true, newStream = false, cont = true } = {}) {
+            if (newStream) stream++;
+            if (skip) seq++;
+            if (!repeat) { seq++; at += dt; }
+            const l = local(), ins = typeof inputs === 'function' ? inputs() : inputs;
+            const msg = { kind: 'frame', version: 1, stream: 's' + stream, life: l, localLife: l, ownedLives: [l], seq, at, eligible: true, continuity: cont, spawnConfirmed: false,
+                world: { mass: cells.reduce((s, c) => s + c.mass, 0), count: cells.length, births, cells: cells.map(c => ({ id: c.id, mass: c.mass, owner: l })) },
+                combat, consumption, observed: { incomplete, inputs: ins },
+                rank: { owner: rank === null ? null : l, rank, fresh: rank === null ? false : fresh, population: listed, epoch: 1, listed: rank === null ? 0 : listed, outside: false } };
+            if (mutate) mutate(msg);
+            return m.acceptMask(msg);
+        }
+        const aim = (device = 'mouse') => () => [input('aim', device, { x: 0, y: 0 })];
+        // A new life whose first update carries an input of `device`; `settle` waits the 3 s with mouse aims.
+        function join(masses = [1000], device = 'mouse', settle = true) { life++; cells = masses.map(n => ({ id: 'c' + (++next), mass: n })); frame({ inputs: aim(device) }); if (settle) wait(3000); }
+        function wait(ms, opts = {}) { let left = ms; while (left > 0) { const step = Math.min(1000, left); left -= step; frame({ dt: step, inputs: aim(), ...opts }); } }
+        function capture(mass, idx = 0, opts = {}) { const e = cells[idx]; return frame({ combat: [{ kind: 'enemy', victim: 'v' + (++next), eater: e.id, victimOwner: 'r' + next, eaterOwner: local(), mass }], inputs: aim(), ...opts }); }
+        // A split intent of `device`, then the halves in the next update (dt after the intent).
+        function split(device = 'mouse', { dt = 200, virus = false } = {}) {
+            frame({ inputs: () => [input('split', device)] });
+            const born = cells.map(c => { const h = Math.floor(c.mass / 2); c.mass -= h; return { id: 'c' + (++next), mass: h }; });
+            cells.push(...born);
+            return frame({ dt, births: born.length, consumption: virus ? [{ kind: 'eat', target: 'virus', mass: 100 }] : [], inputs: aim() });
+        }
+        function merge(n = 1, opts = {}) {
+            const combat = [];
+            for (let i = 0; i < n; i++) { const v = cells.pop(); cells[0].mass += v.mass; combat.push({ kind: 'merge', victim: v.id, eater: cells[0].id, victimOwner: local(), eaterOwner: local(), mass: v.mass }); }
+            return frame({ combat, inputs: aim(), ...opts });
+        }
+        function loss() { const v = cells.pop(); return frame({ combat: [{ kind: 'loss', victim: v.id, eater: 'x' + (++next), victimOwner: local(), eaterOwner: 'r' + next, mass: v.mass }], inputs: aim() }); }
+        function boundary(reason, extra = {}) { seq++; const l = local(); return m.acceptMask({ kind: 'boundary', version: 1, stream: 's' + stream, life: l, localLife: l, ownedLives: [l], seq, at, reason, ...extra }); }
+        /* R23-1: the accounting settles the stall complete, then the late update (with the inputs made during the stall)
+         * arrives on a new stream with an unknown rank */
+        function stall(ms = 600, complete = true, opts = {}) { boundary('combat-settled', { complete }); return frame({ newStream: true, dt: ms, inputs: aim(), ...opts }); }
+        return { m, frame, boundary, stall, join, wait, capture, split, merge, loss, aim, input, cells: () => cells, setMass: n => { cells = [{ id: cells[0].id, mass: n }]; }, p: () => m.checkpoint().data };
+    }
+    let d;
+    // Slot 1: captures in a settled pointer run.
+    d = driver(); d.join(); for (let i = 0; i < 21; i++) d.capture(100); eq('Touch Master (capped)', d.p().touch, 20);
+    for (const dev of ['touch', 'pen']) { d = driver(); d.join([1000], dev, false); d.wait(3000, { inputs: d.aim(dev) }); d.capture(100, 0, { inputs: d.aim(dev) }); eq(dev + ' run', d.p().touch, 1); }
+    d = driver(); d.join([1000], 'mouse', false); d.wait(1000); d.capture(100); eq('2 s into the run', d.p().touch, 0); d.capture(100); eq('3 s into the run', d.p().touch, 1);
+    d = driver(); d.join(); d.capture(100, 0, { inputs: () => [d.input('split', 'keyboard'), d.input('aim', 'mouse')] }); eq('keyboard in the update', d.p().touch, 0); d.capture(100); eq('right after a keyboard split', d.p().touch, 0); d.wait(2000); d.capture(100); eq('3 s after', d.p().touch, 1);
+    d = driver(); d.join([1000], 'unknown', false); d.wait(4000, { inputs: d.aim('unknown') }); d.capture(100, 0, { inputs: d.aim('unknown') }); eq('unknown device starts no run', d.p().touch, 0);
+    d = driver(); d.join(); d.capture(100, 0, { inputs: () => [d.input('eject', 'unknown')] }); eq('unknown device ends no run', d.p().touch, 1);
+    d = driver(); d.join(); d.wait(9000, { inputs: [] }); d.capture(100, 0, { inputs: [] }); eq('10 s without a pointer', d.p().touch, 1);
+    d = driver(); d.join(); d.wait(9000, { inputs: [] }); d.frame({ dt: 1, inputs: [] }); d.capture(100, 0, { inputs: [] }); eq('10.001 s without a pointer ends the run', d.p().touch, 0);
+    d = driver(); d.join(); d.capture(100, 0, { inputs: () => [{ action: 'split', life: 'other', t: 0, device: 'keyboard' }, d.input('aim', 'mouse')] }); eq('another local life\'s keyboard', d.p().touch, 1);
+    d = driver(); d.join(); d.capture(100, 0, { incomplete: [{ family: 'observe.input', reason: 'overflow' }] }); eq('incomplete inputs', d.p().touch, 0); d.capture(100); eq('the run starts again', d.p().touch, 0);
+    d = driver(); d.join(); d.frame({ skip: true, inputs: d.aim() }); d.capture(100); eq('a gap restarts the run', d.p().touch, 0);
+    d = driver(); d.join(); d.frame({ dt: 2500, inputs: d.aim() }); d.capture(100); eq('a stall restarts the run', d.p().touch, 0);
+    d = driver(); d.join(); d.capture(100); eq('one', d.p().touch, 1); eq('duplicate seq', d.frame({ repeat: true, combat: [{ kind: 'enemy', victim: 'dup', eater: 'c1', victimOwner: 'r', eaterOwner: 'life1', mass: 100 }] }), 0); eq('still one', d.p().touch, 1);
+    eq('older seq ignored', d.capture(100, 0, { mutate: x => { x.seq = 1; } }), 0); eq('older seq not counted', d.p().touch, 1);
+    // Slot 2: captures by the cells of a pointer split, within 2 s of the split.
+    d = driver(); d.join([2000]); d.split(); d.capture(500, 1); eq('Mobile Reflexes', d.p().reflex, 1); eq('also a capture', d.p().touch, 1);
+    d = driver(); d.join([2000]); for (let i = 0; i < 10; i++) { d.split(); d.capture(500, 1); d.setMass(2000); d.wait(1000); } eq('ten', d.p().reflex, 10);
+    d = driver(); d.join([2000]); d.split(); d.capture(500, 0); eq('captured by the older half', d.p().reflex, 0);
+    d = driver(); d.join([2000]); d.split('unknown'); d.capture(500, 1); eq('unknown-device split', d.p().reflex, 0); eq('still a capture', d.p().touch, 1);
+    d = driver(); d.join([2000]); d.split('touch', { dt: 1000 }); d.capture(500, 1, { dt: 1000 }); eq('capture 2 s after the split', d.p().reflex, 1);
+    d = driver(); d.join([2000]); d.split('touch', { dt: 1000 }); d.capture(500, 1, { dt: 1001 }); eq('capture 2.001 s after', d.p().reflex, 0);
+    d = driver(); d.join([2000]); d.split('mouse', { dt: 1001 }); d.capture(500, 1, { dt: 100 }); eq('halves 1.001 s after the split', d.p().reflex, 0);
+    d = driver(); d.join([2000]); d.split('mouse', { virus: true }); d.capture(500, 1); eq('virus pop in the update', d.p().reflex, 0);
+    d = driver(); d.join([2000]); d.split('keyboard'); d.capture(500, 1); eq('keyboard split', d.p().reflex, 0);
+    // Slot 3: an observed arrival at four, then natural merges to one, no hostile loss.
+    function four(d) { d.join([4000]); d.split(); d.wait(1000); d.split(); d.wait(1000); }
+    d = driver(); four(d); d.merge(); d.wait(1000); d.merge(2); eq('Finger Control', d.p().finger, 1);
+    d = driver(); for (let i = 0; i < 3; i++) { four(d); d.merge(3); } eq('three', d.p().finger, 3);
+    d = driver(); four(d); d.merge(); d.loss(); d.merge(); eq('hostile loss', d.p().finger, 0);
+    d = driver(); four(d); d.merge(); d.split(); d.merge(5); eq('a split during', d.p().finger, 0);
+    d = driver(); four(d); d.cells().pop(); d.frame({ inputs: d.aim() }); d.merge(2); eq('a cell gone without a merge', d.p().finger, 0);
+    d = driver(); d.join([4000], 'mouse', false); d.split(); d.split(); d.merge(3); eq('arrival before the run settled', d.p().finger, 0);
+    d = driver(); four(d); d.merge(); d.frame({ inputs: () => [d.input('eject', 'keyboard')] }); d.merge(2); eq('keyboard during', d.p().finger, 0);
+    d = driver(); d.join([1000, 1000, 1000, 1000]); d.merge(3); eq('four seen first at the run start', d.p().finger, 0);
+    // Slot 4: 10,000 enemy mass in one run.
+    d = driver(); d.join(); for (let i = 0; i < 10; i++) d.capture(1000); eq('Pocket Predator', d.p().pocket, 1);
+    d = driver(); d.join(); for (let i = 0; i < 9; i++) d.capture(1000); d.capture(999); eq('9,999', d.p().pocket, 0);
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.frame({ inputs: () => [d.input('split', 'keyboard')] }); d.wait(3000); for (let i = 0; i < 5; i++) d.capture(1000); eq('two runs', d.p().pocket, 0);
+    // Slot 5: 20,000 mass and a fresh top three for three minutes.
+    function legend(d, ms, opts = {}) { d.join([20000]); d.frame({ rank: 2, inputs: d.aim() }); d.wait(ms, { rank: 3, ...opts }); }
+    d = driver(); legend(d, 180000); eq('Mobile Legend', d.p().legend, 1);
+    d = driver(); legend(d, 179000); eq('179 s', d.p().legend, 0);
+    d = driver(); legend(d, 90000); d.frame({ rank: 4, inputs: d.aim() }); d.wait(90000, { rank: 3 }); eq('a fresh rank four', d.p().legend, 0);
+    d = driver(); legend(d, 90000); d.wait(4000, { rank: null }); d.wait(86000, { rank: 3 }); eq('fresh top three rows 5 s apart', d.p().legend, 1);
+    d = driver(); legend(d, 90000); d.wait(5000, { rank: null }); d.wait(85000, { rank: 3 }); eq('fresh top three rows 6 s apart', d.p().legend, 0);
+    d = driver(); legend(d, 90000); d.setMass(19999); d.frame({ rank: 1, inputs: d.aim() }); d.setMass(20000); d.wait(90000, { rank: 1 }); eq('19,999 mass', d.p().legend, 0);
+    d = driver(); legend(d, 90000); d.frame({ rank: 1, inputs: () => [d.input('split', 'keyboard')] }); d.wait(90000, { rank: 1 }); eq('keyboard', d.p().legend, 0);
+    d = driver(); legend(d, 180000, { listed: 9 }); eq('nine listed', d.p().legend, 0);
+    // R23-1 (revision 2): a stall the accounting settled complete continues the control run; the stalled time is never credited to the streak.
+    d = driver(); d.join(); for (let i = 0; i < 10; i++) { d.capture(1000); if (i % 3 === 2) d.stall(300 + 1000 * i / 3); } eq('R23-1 Pocket Predator across three settled stalls', d.p().pocket, 1);
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.stall(600, false); d.wait(3000); for (let i = 0; i < 5; i++) d.capture(1000); eq('R23-1 an incomplete settlement ends the run', d.p().pocket, 0);
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.boundary('combat-settled', { complete: true }); d.frame({ newStream: true, cont: false, inputs: d.aim() }); d.wait(3000); for (let i = 0; i < 5; i++) d.capture(1000); eq('R23-1 an incomplete update right after a settled stall ends the run', d.p().pocket, 0);
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.boundary('gap'); d.frame({ newStream: true, inputs: d.aim() }); d.wait(3000); for (let i = 0; i < 5; i++) d.capture(1000); eq('R23-1 a gap the accounting did not settle ends the run', d.p().pocket, 0);
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.stall(600, true, { inputs: () => [d.input('split', 'keyboard')] }); d.wait(3000); for (let i = 0; i < 5; i++) d.capture(1000); eq('R23-1 a keyboard input in the late update ends the run', d.p().pocket, 0);
+    d = driver(); legend(d, 90000); d.stall(4000); d.wait(89000, { rank: 3 }); eq('R23-1 the stalled 4 s are not credited to the streak', d.p().legend, 0); d.wait(1000, { rank: 3 }); eq('R23-1 three minutes at the top across a settled stall', d.p().legend, 1);
+    d = driver(); legend(d, 90000); d.stall(2500); d.wait(3000, { rank: null }); d.wait(90000, { rank: 3 }); eq('R23-1 the rank wait after a stall (no board for 3 s) keeps the streak', d.p().legend, 1);
+    d = driver(); legend(d, 90000); d.stall(600); d.frame({ rank: 4, inputs: d.aim() }); d.wait(90000, { rank: 3 }); eq('R23-1 a fresh rank four after the stall ends the streak', d.p().legend, 0);
+    // Reload and faults.
+    d = driver(); d.join(); d.capture(100); d.capture(100); const cp = d.m.checkpoint();
+    d = driver(cp); eq('restored', d.p().touch, 2); d.join([1000], 'mouse', false); d.capture(100); eq('a restored machine starts a new run', d.p().touch, 2);
+    { const md = day.create({ ...cp, revision: 1 }).checkpoint(); eq('R23-1 an r1 checkpoint is migrated as it is', md.revision === 3 && md.data.touch === 2, true); }
+    { const md = day.create({ ...cp, revision: 2 }).checkpoint(); eq('C05 an r2 checkpoint is migrated as it is', md.revision === 3 && JSON.stringify(md.data) === JSON.stringify(cp.data), true); }
+    // C05 (revision 3): the running attempts after the durable rows (display only, never stored or a stage).
+    const rows = (x, s) => x.m.progress(s).map(r => r.id + '=' + r.current + '/' + r.target + (r.done ? '!' : '') + ':' + r.unit).join(',');
+    d = driver(); four(d); d.merge();
+    eq('C05 slot 3 in a four-to-one merge: one cell merged', rows(d, 3), 'finger=0/3:count,finger-merged=1/3:count');
+    d.wait(1000); eq('C05 slot 3 ... unchanged while waiting', rows(d, 3), 'finger=0/3:count,finger-merged=1/3:count');
+    d.split(); eq('C05 slot 3 a split ends the sequence', rows(d, 3), 'finger=0/3:count,finger-merged=0/3:count');
+    d = driver(); four(d); d.merge(); d.frame({ inputs: () => [d.input('eject', 'keyboard')] }); eq('C05 slot 3 a keyboard input (the run ends) resets it', rows(d, 3), 'finger=0/3:count,finger-merged=0/3:count');
+    d = driver(); for (let i = 0; i < 3; i++) { four(d); d.merge(3); } eq('C05 slot 3 completed: only the durable row', rows(d, 3), 'finger=3/3!:count');
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000);
+    eq('C05 slot 4 in a pointer run', rows(d, 4), 'pocket=0/1:count,pocket-run=5000/10000:mass');
+    eq('C05 the attempt rows are never stored (checkpoint keys unchanged)', Object.keys(d.p()).sort().join(), 'finger,legend,pocket,reflex,touch');
+    d.stall(); eq('C05 slot 4 a settled stall keeps the run', rows(d, 4), 'pocket=0/1:count,pocket-run=5000/10000:mass');
+    d.frame({ inputs: () => [d.input('split', 'keyboard')] }); eq('C05 slot 4 a keyboard split ends the run', rows(d, 4), 'pocket=0/1:count,pocket-run=0/10000:mass');
+    d = driver(); d.join(); for (let i = 0; i < 5; i++) d.capture(1000); d.frame({ skip: true, inputs: d.aim() }); eq('C05 slot 4 a gap ends the run', rows(d, 4), 'pocket=0/1:count,pocket-run=0/10000:mass');
+    d = driver(); d.join(); for (let i = 0; i < 10; i++) d.capture(1000); eq('C05 slot 4 completed: only the durable row', rows(d, 4), 'pocket=1/1!:count');
+    d = driver(); legend(d, 90000); eq('C05 slot 5 a 90 s streak', rows(d, 5), 'legend=0/1:count,legend-streak=90/180:seconds');
+    d.stall(4000); eq('C05 slot 5 the stalled 4 s are not counted', rows(d, 5), 'legend=0/1:count,legend-streak=90/180:seconds');
+    d.wait(1000, { rank: 3 }); eq('C05 slot 5 ... one second later', rows(d, 5), 'legend=0/1:count,legend-streak=91/180:seconds');
+    d.frame({ rank: 4, inputs: d.aim() }); eq('C05 slot 5 a fresh rank four ends the streak', rows(d, 5), 'legend=0/1:count,legend-streak=0/180:seconds');
+    d = driver(); legend(d, 90000); d.setMass(19999); d.frame({ rank: 1, inputs: d.aim() }); eq('C05 slot 5 under 20,000 mass ends the streak', rows(d, 5), 'legend=0/1:count,legend-streak=0/180:seconds');
+    d = driver(); legend(d, 180000); eq('C05 slot 5 completed: only the durable row', rows(d, 5), 'legend=1/1!:count');
+    d = driver(); d.join(); d.capture(100); eq('C05 slots 1 and 2 show only the durable row', rows(d, 1) + ';' + rows(d, 2), 'touch=1/20:count;reflex=0/10:count');
+    { const r2day = await sdk.loadDay('01-23', 2, async () => new Function('DailyTrophies', read('../r2/day.js'))(sdk));
+      let refused = false; try { r2day.create(day.create(null).checkpoint()); } catch (e) { refused = true; } eq('C05 revision 2 refuses a revision 3 checkpoint', refused, true); }
+    let rejected = 0;
+    for (const bad of [{ ...cp.data, legend: 2 }, { ...cp.data, x: 1 }, { ...cp.data, touch: -1 }, 'x']) { try { day.create({ ...cp, data: bad }); } catch (e) { rejected++; } }
+    eq('bad checkpoints rejected', rejected, 4);
+    let faulted = false; d = driver(); d.join(); try { d.frame({ mutate: x => { delete x.observed.inputs; } }); } catch (e) { faulted = true; } eq('missing inputs fault', faulted, true);
+    faulted = false; d = driver(); d.join(); try { d.frame({ inputs: () => [d.input('split', 'gamepad')] }); } catch (e) { faulted = true; } eq('an unknown device name faults', faulted, true);
+    faulted = false; d = driver(); d.join(); try { d.frame({ inputs: () => [d.input('jump', 'mouse')] }); } catch (e) { faulted = true; } eq('an unknown action faults', faulted, true);
+    console.log('Mobile Legends (01-23 r3): ' + passed + ' checks passed');
+}
+run().catch(e => { console.error(e); process.exitCode = 1; });

@@ -1,0 +1,49 @@
+{
+  "date": "01-01",
+  "revision": 3,
+  "apiVersion": 3,
+  "title": "The First Legend",
+  "introduction": "Earn 15 trophies by mastering growth, combat, recombination, recovery and leaderboard dominance during live Agar.io gameplay. Validated cumulative progress carries across servers and lives. The banner depicts ordinary Agar.io cells in a mathematically drawn arena; the five panels identify the five challenges. A late world update (a stall) that loses nothing does not interrupt an attempt; its time is not counted.",
+  "capabilities": [
+    "combat.accounting",
+    "combat.eats",
+    "lifecycle",
+    "merge.natural",
+    "ownership",
+    "rank.fresh",
+    "source.agario.live",
+    "world.cells"
+  ],
+  "trials": [
+    {
+      "slot": 1,
+      "title": "The Evolution",
+      "instructions": "Grow from 250 mass or less to 3,000 in two independent lives, consuming at least 1,000 enemy mass during each growth attempt. Consume 10,000 enemy mass and 30 enemy cells cumulatively.",
+      "trophies": 1
+    },
+    {
+      "slot": 2,
+      "title": "The Predator’s Code",
+      "instructions": "Consume 60 enemy cells of at least 100 mass, including eight of at least 1,000 and one of at least 3,000. Accumulate 25,000 qualifying enemy mass, five non-overlapping clean attack sequences (five cells, 2,000 qualifying mass, within 90 seconds, no hostile own-cell loss) and at least 2:1 combat efficiency. Only verified complete accounting segments contribute positive combat credits.",
+      "trophies": 2
+    },
+    {
+      "slot": 3,
+      "title": "Master of Fragmentation",
+      "instructions": "Complete three separate 16-to-one natural recombination cycles, in order, at starting masses of 3,000, 5,000 and 8,000 or more. Retain respectively 85%, 85% and 90% of actual initial mass. Consume respectively 300, 600 and 1,000 enemy mass while fragmented. Each cycle requires 15 confirmed own merges, no hostile loss and no new fragments. No fixed recombination deadline.",
+      "trophies": 3
+    },
+    {
+      "slot": 4,
+      "title": "Against All Odds",
+      "instructions": "Complete three independent recoveries in order. Minimum initial masses: 3,000, 5,000, 8,000. Within 15 seconds of the first hostile loss, lose at least 50%, 55%, 60% respectively to opponents and survive with at most the complementary remaining fraction. Recover to 110% of actual initial mass in the same life. At least 40% of net mass regained must be supported by confirmed enemy consumption. No voluntary loss or respawn qualifies.",
+      "trophies": 4
+    },
+    {
+      "slot": 5,
+      "title": "The Undisputed Legend",
+      "instructions": "Accumulate 30 minutes in the top ten, 15 minutes in the top three and 5 minutes in first place with at least 10,000 mass. Complete three independent climbs from confirmed rank outside the top ten to first place, one per life. Reach 20,000 mass and consume 75,000 enemy mass and 300 enemy cells cumulatively. Rank durations require fresh server evidence and at least ten reported leaderboard entries. No uninterrupted server-duration requirement.",
+      "trophies": 5
+    }
+  ]
+}
