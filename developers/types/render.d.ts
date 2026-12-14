@@ -995,7 +995,14 @@ interface LmPixiShadowParams {
 /* #233: the depth tested shadow and glow pass of a normal frame (_lmPixiShadowPass): its soft discs
  * (14 floats each, n of them), the virus picture quads (qn used) and their program, the multibox ring
  * read back (_lmMbRingPut) and the frame's circle-batch viruses */
-interface LmPixiShadowPass {
+/* the links of optional programs started without waiting (_lmVariantLink): the context generation
+ * (_lmGlGen) they are linked in, the links not handed to PixiJS yet (null: all are), a link failed */
+interface LmGlLinkSet {
+    gen: number; links: { gp: LmPixiWorldProgram; job: LmGlLinkJob }[] | null; fail: boolean;
+}
+/* (DLM-R10: prog, the soft disc program, and vProg link before the pass is ready, LmGlLinkSet) */
+interface LmPixiShadowPass extends LmGlLinkSet {
+    prog: LmPixiWorldProgram;
     O: LmPixiShadowParams; data: Float32Array; buf: LmPixiWorldBuffer<Float32Array>; geom: LmPixiWorldGeometry;
     mesh: LmPixiCellMesh; n: number; vir: LmPixiWorldContainer;
     quads: ({ mesh: LmPixiCellMesh; u: LmPixiWorldUniformGroup<{ u_box: Float32Array; u_z: number }> } | undefined)[]; qn: number;
@@ -1046,12 +1053,9 @@ interface LmPixiFxBatchState {
 }
 /* #222: variant shaders of a PixiJS WebGL2 context (made when first needed), the classic ones they
  * replace and whether a variant is on its mesh now */
-interface LmPixiSphere {
+interface LmPixiSphere extends LmGlLinkSet {
     cell: LmPixiCellShader; jelly: LmPixiCellShader | null; cell0: LmPixiCellShader; jelly0: LmPixiCellShader | null;
     cellOn: boolean; jellyOn: boolean;
-    /* the context generation (_lmGlGen) the programs are linked in; the links not handed to PixiJS
-     * yet (null: all are); a link failed (the mode declines) */
-    gen: number; links: { gp: LmPixiWorldProgram; job: LmGlLinkJob }[] | null; fail: boolean;
 }
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
  * after), par: asked with KHR_parallel_shader_compile, sort: the vertex source is not GLSL ES 3.00, so its
@@ -1118,6 +1122,8 @@ interface LmPixiCellState extends LmPixiTextState, LmPixiFxBatchState {
     vshPics?: Map<string, LmPixiVirusShadowPic> | null; vshSprites?: LmPixiSlotSprite[] | null; vshSpN?: number;
     /* #233: the depth tested shadow and glow pass (null: it cannot be made) */
     shPass?: LmPixiShadowPass | null;
+    /* DLM-R10: the context generation whose shadow pass programs failed to link (not built again in it) */
+    shBad?: number;
     liveEffectBudget?: LmLiveEffectBudget | null;
     liveRasterPins?: WeakSet<object>;
     liveRasterPinFrame?: number;
@@ -2094,9 +2100,9 @@ interface DrawRender {
     /* the nick printed on its ball (render-pixi-text.js) */
     _lm3dNick(e: LmTextEntry, cell: LmCell, offY: number, worldH: number, z: number): boolean;
     _lm3dNickFlush(P: LmPixiCellState): void;
-    _lmVariantLink(gl: WebGL2RenderingContext, S: LmPixiSphere, progs: LmPixiWorldProgram[]): boolean;
-    _lmVariantUnlink(S: LmPixiSphere, gl: WebGL2RenderingContext): void;
-    _lmVariantReady(P: LmPixiCellState, S: LmPixiSphere): number;
+    _lmVariantLink(gl: WebGL2RenderingContext, S: LmGlLinkSet, progs: LmPixiWorldProgram[]): boolean;
+    _lmVariantUnlink(S: LmGlLinkSet, gl: WebGL2RenderingContext): void;
+    _lmVariantReady(P: LmPixiCellState, S: LmGlLinkSet): number;
     /* the frame (_glSkinFrame) the packers write orientations in and the nicks are printed in (0:
      * none); why the last scene was classic; frames drawn 3D and classic; the one console note */
     _lm3dOnF?: number; _lm3dText?: number; _lm3dWhy?: string; _lm3dN?: { on: number; classic: number; ordered: number; made: number };
@@ -2162,6 +2168,10 @@ interface DrawRender {
     _lmPixiShadowMake(P: LmPixiCellState): LmPixiShadowPass | null;
     _lmPixiShadowNeed(): boolean;
     _lmPixiShadowReady(need: boolean): boolean;
+    /* DLM-R10: both programs of the pass linked and handed to PixiJS in this context generation (false:
+     * pending, lost, or failed: the pass retired for the generation) */
+    _lmPixiShadowLinked(P: LmPixiCellState, S: LmPixiShadowPass): boolean;
+    _lmPixiShadowRetire(P: LmPixiCellState, gen: number): void;
     _lmGlslVirusQuad(): LmGlslPair;
     _lmPixiShadowQuad(P: LmPixiCellState, S: LmPixiShadowPass, e: LmPixiVirusShadowPic, b: Float64Array, z: number): void;
     _lmPixiShadowNext(S: LmPixiShadowPass): number;
@@ -2627,6 +2637,8 @@ interface DrawRender {
     _lmGpuListOpen(): LmCell[];
     _lmGpuListClose(src: ArrayLike<LmCell | null | undefined>, n: number): void;
     _lmGpuListDrop(): void;
+    /* #256 PERF256-R02: empties the jelly count's candidates (_lmJCandC/_lmJCandI, the arrays kept) */
+    _lmJCandDrop(): void;
     /* the accepted bodies of cells in this frame, or null (walk cells) */
     _lmGpuListFor(cells: ArrayLike<LmCell | null | undefined>): LmCell[] | null;
     /* the GLSL of the jelly fill and band programs (shared with the PixiJS jelly meshes) */
