@@ -13,6 +13,7 @@ before a release. Each `.js` here is generated from the `.ts` next to it (`node 
 | `calibbench.js` | how the Full Map tiles' food calibration checks fall into frames | Node | its header: `node developers/bench/calibbench.js [--spect FILE] [--secs N] [--runs N]` |
 | `perf-budget.js`, `perf-budgets.json` | the budgets of `mbframe.js --check` and `netbench.js --check` | Node | [tests README](../tests/README.md#frame-start-with-several-connections-multibox--full-map) |
 | `pixi-mesh.js`, `pixi-mesh-page.js` | the game's jelly pack against a PixiJS custom mesh (prototype, not part of the game) | headless Chrome | [tests README](../tests/README.md#pixijs-custom-mesh-comparison-benchmark-prototype-not-part-of-the-game) |
+| `musicfx.js`, `musicfx-results.json` | Music FX (#243) end to end: Full Map and 6-player Multibox off / on / on / off, teardown, Director receive, phone layout; the station is a local stand-in (a synthesised WAV) | headless Chrome | its header: `node developers/bench/musicfx.js [--label NAME] [--out FILE] [--quick]`; [below](#music-fx-end-to-end-243-mfx-r05) |
 
 ## Comparing with an older version (the virtual monolith paths)
 
@@ -153,6 +154,22 @@ budgets, not FPS claims.
 
 Dated results kept for reference. They were taken on one machine and are not baselines: the gates read
 `perf-budgets.json`.
+
+### Music FX end to end (#243 MFX-R05)
+
+`musicfx-results.json`: one run of `node developers/bench/musicfx.js` on 2026-12-14 at bf8916cd1 (Chrome 158
+headless, PixiJS WebGL2, unthrottled frames, 1600x900 at DPR 1; i7-11800H, Windows 11; not an idle machine:
+other Chrome windows were open). Warm 2 s, measured 6 s per run, runs off, on, on, off; medians of the two
+runs of each side, frame ms (RAF intervals) and the heap after a forced collection:
+
+| scene | frames per run | off p50 / p95 / p99 / max | on p50 / p95 / p99 / max | settled heap MB off / on | Music FX draw p50 / p95 / max |
+|---|---|---|---|---|---|
+| b400-f10000-s16-fullmap-ids | 641-663 | 9.15 / 11.54 / 13.58 / 20.55 | 9.33 / 11.25 / 12.43 / 19.40 | 44.93 / 45.43 | 0.1 / 0.2 / 0.5 ms, 26 points |
+| b1000-f10000-s6 | 105-112 | 55.40 / 69.65 / 70.92 / 71.60 | 54.60 / 69.71 / 70.54 / 70.80 | 99.04 / 99.18 | 0.1-0.2 / 0.3 / 0.6 ms, 66-138 points |
+
+The differences are inside the spread of the runs of one side (the settled heap of the four Full Map runs in order: 43.96,
+45.18, 45.68, 45.90 MB; of the Multibox runs: 98.86, 99.13, 99.23, 99.22 MB). The phase-1 proof of concept (a separate PixiJS page with the live station) is superseded by
+this driver, which runs the real client and never reaches the station.
 
 ### PixiJS canvas backend against direct Canvas2D (#74 B6a)
 

@@ -112,7 +112,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
             'audit/inventory.ts', 'audit/network.ts', 'audit/perceptual.ts',
             'audit/reachability.ts', 'audit/references.ts',
             'bench/calibbench.ts', 'bench/mbframe.ts', 'bench/netbench.ts', 'bench/perf-budget.ts',
-            'bench/pixi-mesh.ts',
+            'bench/musicfx.ts', 'bench/pixi-mesh.ts',
             'physics-lab/measure-replay.ts', 'physics-lab/test.ts',
             ...globSources(DEV, NODE_GLOBS)
         ]),

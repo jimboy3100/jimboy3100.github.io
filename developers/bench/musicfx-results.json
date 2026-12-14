@@ -1,0 +1,1029 @@
+{
+ "at": "2026-12-14T04:56:40.449Z",
+ "sha": "bf8916cd1d6641fbc21686b7b922a065df0fbfa2",
+ "node": "v22.16.0",
+ "cpu": "11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz",
+ "threads": 16,
+ "memGB": 31.7,
+ "platform": "win32 10.0.26300",
+ "warmMs": 2000,
+ "measureMs": 6000,
+ "station": {
+  "nowPlaying": 7,
+  "audio": 7,
+  "audioBytes": 13891808,
+  "other": 0,
+  "audioAfterStop": 0
+ },
+ "chrome": "Chrome/158.0.8127.108",
+ "bootDesktop": {
+  "state": "off",
+  "sw": true,
+  "panel": true,
+  "isMobile": false,
+  "director": true,
+  "backend": "pixi"
+ },
+ "measure": {
+  "b400-f10000-s16-fullmap-ids": {
+   "rows": [
+    {
+     "musicFx": false,
+     "state": "off",
+     "backend": "pixi",
+     "frames": 647,
+     "fps": 107.7,
+     "frameMs": {
+      "n": 647,
+      "mean": 9.3,
+      "p50": 9.2,
+      "p95": 12.07,
+      "p99": 15.05,
+      "max": 27.5
+     },
+     "renderP95": 7.5,
+     "heapMB": {
+      "before": 112.3,
+      "after": 152.6
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 0,
+     "settledHeapMB": 43.96,
+     "mfx": {
+      "framesDrawn": 0,
+      "ownPoints": 0,
+      "drawMs": null,
+      "reads": 0,
+      "level": 0,
+      "packets": 0,
+      "perSec": 0,
+      "minGapMs": null,
+      "masks": []
+     }
+    },
+    {
+     "musicFx": true,
+     "state": "playing",
+     "backend": "pixi",
+     "frames": 641,
+     "fps": 106.75,
+     "frameMs": {
+      "n": 641,
+      "mean": 9.38,
+      "p50": 9.4,
+      "p95": 11.5,
+      "p99": 12.78,
+      "max": 23.2
+     },
+     "renderP95": 7.4,
+     "heapMB": {
+      "before": 134.8,
+      "after": 109.6
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 0,
+     "settledHeapMB": 45.18,
+     "mfx": {
+      "framesDrawn": 854,
+      "ownPoints": 26,
+      "drawMs": {
+       "n": 512,
+       "p50": 0.1,
+       "p95": 0.2,
+       "p99": 0.3,
+       "max": 0.5
+      },
+      "reads": 461,
+      "level": 0.452,
+      "packets": 33,
+      "perSec": 3.91,
+      "minGapMs": 231,
+      "masks": [
+       "01"
+      ]
+     }
+    },
+    {
+     "musicFx": true,
+     "state": "playing",
+     "backend": "pixi",
+     "frames": 660,
+     "fps": 109.99,
+     "frameMs": {
+      "n": 660,
+      "mean": 9.11,
+      "p50": 9.25,
+      "p95": 11,
+      "p99": 12.08,
+      "max": 15.6
+     },
+     "renderP95": 7.2,
+     "heapMB": {
+      "before": 94.8,
+      "after": 95.2
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 0,
+     "settledHeapMB": 45.68,
+     "mfx": {
+      "framesDrawn": 900,
+      "ownPoints": 26,
+      "drawMs": {
+       "n": 512,
+       "p50": 0.1,
+       "p95": 0.2,
+       "p99": 0.2,
+       "max": 0.3
+      },
+      "reads": 472,
+      "level": 0.474,
+      "packets": 34,
+      "perSec": 4.03,
+      "minGapMs": 234,
+      "masks": [
+       "01"
+      ]
+     }
+    },
+    {
+     "musicFx": false,
+     "state": "off",
+     "backend": "pixi",
+     "frames": 663,
+     "fps": 110.45,
+     "frameMs": {
+      "n": 663,
+      "mean": 9.07,
+      "p50": 9.1,
+      "p95": 11,
+      "p99": 12.1,
+      "max": 13.6
+     },
+     "renderP95": 6.99,
+     "heapMB": {
+      "before": 100.5,
+      "after": 90.1
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 0,
+     "settledHeapMB": 45.9,
+     "mfx": {
+      "framesDrawn": 0,
+      "ownPoints": 26,
+      "drawMs": null,
+      "reads": 0,
+      "level": 0,
+      "packets": 0,
+      "perSec": 0,
+      "minGapMs": null,
+      "masks": []
+     }
+    }
+   ],
+   "summary": {
+    "off": {
+     "p50": 9.15,
+     "p95": 11.535,
+     "p99": 13.575,
+     "max": 20.55,
+     "settledHeapMB": 44.93
+    },
+    "on": {
+     "p50": 9.325,
+     "p95": 11.25,
+     "p99": 12.43,
+     "max": 19.4,
+     "settledHeapMB": 45.43
+    }
+   }
+  },
+  "b1000-f10000-s6": {
+   "rows": [
+    {
+     "musicFx": false,
+     "state": "off",
+     "backend": "pixi",
+     "frames": 112,
+     "fps": 18.55,
+     "frameMs": {
+      "n": 112,
+      "mean": 53.97,
+      "p50": 52.9,
+      "p95": 69.9,
+      "p99": 70.54,
+      "max": 71.5
+     },
+     "renderP95": 41.8,
+     "heapMB": {
+      "before": 154.2,
+      "after": 177.4
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 5,
+     "settledHeapMB": 98.86,
+     "mfx": {
+      "framesDrawn": 0,
+      "ownPoints": 26,
+      "drawMs": null,
+      "reads": 0,
+      "level": 0,
+      "packets": 0,
+      "perSec": 0,
+      "minGapMs": null,
+      "masks": []
+     }
+    },
+    {
+     "musicFx": true,
+     "state": "playing",
+     "backend": "pixi",
+     "frames": 109,
+     "fps": 18.05,
+     "frameMs": {
+      "n": 109,
+      "mean": 55.57,
+      "p50": 54.5,
+      "p95": 69.76,
+      "p99": 70.58,
+      "max": 71
+     },
+     "renderP95": 42.1,
+     "heapMB": {
+      "before": 173.2,
+      "after": 194.5
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 5,
+     "settledHeapMB": 99.13,
+     "mfx": {
+      "framesDrawn": 171,
+      "ownPoints": 138,
+      "drawMs": {
+       "n": 512,
+       "p50": 0.1,
+       "p95": 0.3,
+       "p99": 0.4,
+       "max": 0.6
+      },
+      "reads": 239,
+      "level": 0.381,
+      "packets": 39,
+      "perSec": 3.85,
+      "minGapMs": 215,
+      "masks": [
+       "3f"
+      ]
+     }
+    },
+    {
+     "musicFx": true,
+     "state": "playing",
+     "backend": "pixi",
+     "frames": 108,
+     "fps": 17.97,
+     "frameMs": {
+      "n": 108,
+      "mean": 55.82,
+      "p50": 54.7,
+      "p95": 69.66,
+      "p99": 70.49,
+      "max": 70.6
+     },
+     "renderP95": 42.07,
+     "heapMB": {
+      "before": 177.5,
+      "after": 197.4
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 5,
+     "settledHeapMB": 99.23,
+     "mfx": {
+      "framesDrawn": 173,
+      "ownPoints": 66,
+      "drawMs": {
+       "n": 512,
+       "p50": 0.2,
+       "p95": 0.3,
+       "p99": 0.4,
+       "max": 0.6
+      },
+      "reads": 243,
+      "level": 0.244,
+      "packets": 40,
+      "perSec": 3.9,
+      "minGapMs": 201,
+      "masks": [
+       "3f"
+      ]
+     }
+    },
+    {
+     "musicFx": false,
+     "state": "off",
+     "backend": "pixi",
+     "frames": 105,
+     "fps": 17.45,
+     "frameMs": {
+      "n": 105,
+      "mean": 57.49,
+      "p50": 57.9,
+      "p95": 69.4,
+      "p99": 71.3,
+      "max": 71.7
+     },
+     "renderP95": 44.08,
+     "heapMB": {
+      "before": 167.6,
+      "after": 181.3
+     },
+     "errors": 0,
+     "own": 1,
+     "unitOwn": 5,
+     "settledHeapMB": 99.22,
+     "mfx": {
+      "framesDrawn": 0,
+      "ownPoints": 0,
+      "drawMs": null,
+      "reads": 0,
+      "level": 0,
+      "packets": 0,
+      "perSec": 0,
+      "minGapMs": null,
+      "masks": []
+     }
+    }
+   ],
+   "summary": {
+    "off": {
+     "p50": 55.4,
+     "p95": 69.65,
+     "p99": 70.92,
+     "max": 71.6,
+     "settledHeapMB": 99.04
+    },
+    "on": {
+     "p50": 54.6,
+     "p95": 69.71,
+     "p99": 70.535,
+     "max": 70.8,
+     "settledHeapMB": 99.18
+    }
+   }
+  }
+ },
+ "teardown": {
+  "state": "off",
+  "active": false,
+  "timers": {
+   "tick": false,
+   "sampler": false,
+   "retry": false,
+   "next": false,
+   "listening": false
+  },
+  "el": {
+   "paused": true,
+   "src": null,
+   "networkState": 0,
+   "readyState": 0
+  },
+  "ctx": "running",
+  "frames": 2188,
+  "sent": 156,
+  "framesLater": 2188,
+  "audioRequestsAfterStop": 0
+ },
+ "director": {
+  "auto": true,
+  "broadcast": true,
+  "enabled": true,
+  "play": false,
+  "spectating": true
+ },
+ "mate": {
+  "nick": "Bench",
+  "d": 0,
+  "size": 150
+ },
+ "directorReceive": {
+  "sent": 14,
+  "payloadsKnown": 64,
+  "samples": [
+   {
+    "remotePoints": 26,
+    "remotes": 1,
+    "fade": 1
+   },
+   {
+    "remotePoints": 26,
+    "remotes": 1,
+    "fade": 1
+   },
+   {
+    "remotePoints": 26,
+    "remotes": 1,
+    "fade": 1
+   }
+  ],
+  "drawMs": {
+   "n": 512,
+   "p50": 0.2,
+   "p95": 0.4,
+   "p99": 0.5,
+   "max": 0.7
+  },
+  "state": "off",
+  "fadeAt1300": 0.5005000000198683,
+  "remotesAt2400": 0,
+  "stationRequests": 0
+ },
+ "directorRun": {
+  "backend": "pixi",
+  "frames": 1338,
+  "fps": 95.57,
+  "frameMs": {
+   "n": 1338,
+   "mean": 10.47,
+   "p50": 10.5,
+   "p95": 12.8,
+   "p99": 14.3,
+   "max": 26.6
+  },
+  "renderP95": 7.7,
+  "heapMB": {
+   "before": 144.9,
+   "after": 131.1
+  },
+  "errors": 0,
+  "own": 0,
+  "unitOwn": 0
+ },
+ "bootPhone": {
+  "state": "off",
+  "sw": true,
+  "panel": true,
+  "isMobile": true,
+  "director": true,
+  "backend": "pixi"
+ },
+ "phone": {
+  "state": "playing",
+  "run": {
+   "backend": "pixi",
+   "frames": 760,
+   "fps": 126.61,
+   "frameMs": {
+    "n": 760,
+    "mean": 7.91,
+    "p50": 6.1,
+    "p95": 22.8,
+    "p99": 24.74,
+    "max": 27.6
+   },
+   "renderP95": 4.81,
+   "heapMB": {
+    "before": 48.2,
+    "after": 53.6
+   },
+   "errors": 0,
+   "own": 1,
+   "unitOwn": 0
+  },
+  "ownPoints": 28,
+  "framesDrawn": 1043,
+  "drawMs": {
+   "n": 512,
+   "p50": 0.1,
+   "p95": 0.2,
+   "p99": 0.3,
+   "max": 1.2
+  },
+  "backend": "pixi",
+  "afterOff": "off",
+  "teardown": {
+   "state": "off",
+   "active": false,
+   "timers": {
+    "tick": false,
+    "sampler": false,
+    "retry": false,
+    "next": false,
+    "listening": false
+   },
+   "el": {
+    "paused": true,
+    "src": null
+   }
+  }
+ },
+ "errors": {
+  "desktop": {
+   "exceptions": [],
+   "musicFxConsole": []
+  },
+  "phone": {
+   "exceptions": [],
+   "musicFxConsole": []
+  }
+ },
+ "hosts": {
+  "desktop": [
+   [
+    "www.legendmod.ml",
+    400
+   ],
+   [
+    "cdn.jsdelivr.net",
+    1
+   ],
+   [
+    "www.google.com",
+    1
+   ],
+   [
+    "fonts.googleapis.com",
+    1
+   ],
+   [
+    "cdnjs.cloudflare.com",
+    3
+   ],
+   [
+    "delt.io",
+    1
+   ],
+   [
+    "i.imgur.com",
+    8
+   ],
+   [
+    "configs-web.agario.miniclippt.com",
+    1
+   ],
+   [
+    "connect.facebook.net",
+    1
+   ],
+   [
+    "jimboy3100.github.io",
+    13
+   ],
+   [
+    "webbouncer-live-v8-0.agario.miniclippt.com",
+    2
+   ],
+   [
+    "fonts.gstatic.com",
+    4
+   ],
+   [
+    "",
+    26
+   ],
+   [
+    "accounts.google.com",
+    1
+   ],
+   [
+    "www.youtube-nocookie.com",
+    1
+   ],
+   [
+    "ffa.legendmod.ml:8080",
+    3
+   ],
+   [
+    "legendmod.ml",
+    12
+   ],
+   [
+    "expanding.land",
+    6
+   ],
+   [
+    "radio.enzonic.com",
+    12
+   ]
+  ],
+  "phone": [
+   [
+    "www.legendmod.ml",
+    382
+   ],
+   [
+    "cdn.jsdelivr.net",
+    1
+   ],
+   [
+    "www.google.com",
+    1
+   ],
+   [
+    "fonts.googleapis.com",
+    1
+   ],
+   [
+    "cdnjs.cloudflare.com",
+    3
+   ],
+   [
+    "delt.io",
+    1
+   ],
+   [
+    "i.imgur.com",
+    6
+   ],
+   [
+    "configs-web.agario.miniclippt.com",
+    1
+   ],
+   [
+    "connect.facebook.net",
+    1
+   ],
+   [
+    "jimboy3100.github.io",
+    7
+   ],
+   [
+    "webbouncer-live-v8-0.agario.miniclippt.com",
+    2
+   ],
+   [
+    "fonts.gstatic.com",
+    5
+   ],
+   [
+    "",
+    14
+   ],
+   [
+    "accounts.google.com",
+    1
+   ],
+   [
+    "legendmod.ml",
+    6
+   ],
+   [
+    "expanding.land",
+    3
+   ],
+   [
+    "radio.enzonic.com",
+    2
+   ]
+  ]
+ },
+ "guard": [
+  "offline guard (musicfx-desktop): on; refused 19 WebSocket(s) (api.legendmod.ml x11, chat.delt.io x5, ffa.legendmod.ml x3), blocked 34 request(s) (i.imgur.com x8, expanding.land x6, jimboy3100.github.io x6, www.legendmod.ml x3, ffa.legendmod.ml x3, webbouncer-live-v8-0.agario.miniclippt.com x2, www.google.com, delt.io, configs-web.agario.miniclippt.com, connect.facebook.net, accounts.google.com, www.youtube-nocookie.com); non-local sockets opened (page and workers): 0",
+  "offline guard (musicfx-phone): on; refused 11 WebSocket(s) (api.legendmod.ml x5, chat.delt.io x3, ffa.legendmod.ml x3), blocked 19 request(s) (i.imgur.com x6, expanding.land x3, jimboy3100.github.io x3, webbouncer-live-v8-0.agario.miniclippt.com x2, www.google.com, delt.io, configs-web.agario.miniclippt.com, connect.facebook.net, accounts.google.com); non-local sockets opened (page and workers): 0"
+ ],
+ "checks": [
+  {
+   "name": "b400-f10000-s16-fullmap-ids: effect drawn on own cells",
+   "ok": true,
+   "info": [
+    26,
+    26
+   ]
+  },
+  {
+   "name": "b400-f10000-s16-fullmap-ids: nothing drawn or sent while off",
+   "ok": true
+  },
+  {
+   "name": "b400-f10000-s16-fullmap-ids: packets 3.5-4.2/s, gap >= 200 ms",
+   "ok": true,
+   "info": [
+    {
+     "framesDrawn": 854,
+     "ownPoints": 26,
+     "drawMs": {
+      "n": 512,
+      "p50": 0.1,
+      "p95": 0.2,
+      "p99": 0.3,
+      "max": 0.5
+     },
+     "reads": 461,
+     "level": 0.452,
+     "packets": 33,
+     "perSec": 3.91,
+     "minGapMs": 231,
+     "masks": [
+      "01"
+     ]
+    },
+    {
+     "framesDrawn": 900,
+     "ownPoints": 26,
+     "drawMs": {
+      "n": 512,
+      "p50": 0.1,
+      "p95": 0.2,
+      "p99": 0.2,
+      "max": 0.3
+     },
+     "reads": 472,
+     "level": 0.474,
+     "packets": 34,
+     "perSec": 4.03,
+     "minGapMs": 234,
+     "masks": [
+      "01"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "b400-f10000-s16-fullmap-ids: no scene errors",
+   "ok": true
+  },
+  {
+   "name": "b1000-f10000-s6: effect drawn on own cells",
+   "ok": true,
+   "info": [
+    138,
+    66
+   ]
+  },
+  {
+   "name": "b1000-f10000-s6: nothing drawn or sent while off",
+   "ok": true
+  },
+  {
+   "name": "b1000-f10000-s6: packets 3.5-4.2/s, gap >= 200 ms",
+   "ok": true,
+   "info": [
+    {
+     "framesDrawn": 171,
+     "ownPoints": 138,
+     "drawMs": {
+      "n": 512,
+      "p50": 0.1,
+      "p95": 0.3,
+      "p99": 0.4,
+      "max": 0.6
+     },
+     "reads": 239,
+     "level": 0.381,
+     "packets": 39,
+     "perSec": 3.85,
+     "minGapMs": 215,
+     "masks": [
+      "3f"
+     ]
+    },
+    {
+     "framesDrawn": 173,
+     "ownPoints": 66,
+     "drawMs": {
+      "n": 512,
+      "p50": 0.2,
+      "p95": 0.3,
+      "p99": 0.4,
+      "max": 0.6
+     },
+     "reads": 243,
+     "level": 0.244,
+     "packets": 40,
+     "perSec": 3.9,
+     "minGapMs": 201,
+     "masks": [
+      "3f"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "b1000-f10000-s6: no scene errors",
+   "ok": true
+  },
+  {
+   "name": "b1000-f10000-s6: slot mask names the multibox players",
+   "ok": true,
+   "info": [
+    [
+     "3f"
+    ],
+    [
+     "3f"
+    ]
+   ]
+  },
+  {
+   "name": "teardown: state off, inactive, no timer or listener",
+   "ok": true,
+   "info": {
+    "state": "off",
+    "active": false,
+    "timers": {
+     "tick": false,
+     "sampler": false,
+     "retry": false,
+     "next": false,
+     "listening": false
+    },
+    "el": {
+     "paused": true,
+     "src": null,
+     "networkState": 0,
+     "readyState": 0
+    },
+    "ctx": "running",
+    "frames": 2188,
+    "sent": 156,
+    "framesLater": 2188,
+    "audioRequestsAfterStop": 0
+   }
+  },
+  {
+   "name": "teardown: element paused and emptied, no audio request after",
+   "ok": true,
+   "info": {
+    "paused": true,
+    "src": null,
+    "networkState": 0,
+    "readyState": 0
+   }
+  },
+  {
+   "name": "teardown: shared AudioContext not closed",
+   "ok": true,
+   "info": "running"
+  },
+  {
+   "name": "teardown: no drawing after off",
+   "ok": true
+  },
+  {
+   "name": "director: auto camera and broadcast on while spectating",
+   "ok": true,
+   "info": {
+    "auto": true,
+    "broadcast": true,
+    "enabled": true,
+    "play": false,
+    "spectating": true
+   }
+  },
+  {
+   "name": "director: a teammate cell in view",
+   "ok": true,
+   "info": {
+    "nick": "Bench",
+    "d": 0,
+    "size": 150
+   }
+  },
+  {
+   "name": "director: the teammate effect drawn with no audio opened",
+   "ok": true,
+   "info": {
+    "sent": 14,
+    "payloadsKnown": 64,
+    "samples": [
+     {
+      "remotePoints": 26,
+      "remotes": 1,
+      "fade": 1
+     },
+     {
+      "remotePoints": 26,
+      "remotes": 1,
+      "fade": 1
+     },
+     {
+      "remotePoints": 26,
+      "remotes": 1,
+      "fade": 1
+     }
+    ],
+    "drawMs": {
+     "n": 512,
+     "p50": 0.2,
+     "p95": 0.4,
+     "p99": 0.5,
+     "max": 0.7
+    },
+    "state": "off",
+    "fadeAt1300": 0.5005000000198683,
+    "remotesAt2400": 0,
+    "stationRequests": 0
+   }
+  },
+  {
+   "name": "director: faded after the packets stop, then gone",
+   "ok": true,
+   "info": {
+    "half": 0.5005000000198683,
+    "remotes": 0
+   }
+  },
+  {
+   "name": "director: no scene errors",
+   "ok": true,
+   "info": {
+    "backend": "pixi",
+    "frames": 1338,
+    "fps": 95.57,
+    "frameMs": {
+     "n": 1338,
+     "mean": 10.47,
+     "p50": 10.5,
+     "p95": 12.8,
+     "p99": 14.3,
+     "max": 26.6
+    },
+    "renderP95": 7.7,
+    "heapMB": {
+     "before": 144.9,
+     "after": 131.1
+    },
+    "errors": 0,
+    "own": 0,
+    "unitOwn": 0
+   }
+  },
+  {
+   "name": "phone: phone layout (isMobile)",
+   "ok": true
+  },
+  {
+   "name": "phone: effect drawn on own cells",
+   "ok": true,
+   "info": {
+    "ownPoints": 28,
+    "frames": 1043
+   }
+  },
+  {
+   "name": "phone: no scene errors",
+   "ok": true
+  },
+  {
+   "name": "phone: teardown on off",
+   "ok": true,
+   "info": {
+    "state": "off",
+    "active": false,
+    "timers": {
+     "tick": false,
+     "sampler": false,
+     "retry": false,
+     "next": false,
+     "listening": false
+    },
+    "el": {
+     "paused": true,
+     "src": null
+    }
+   }
+  },
+  {
+   "name": "desktop: no page exceptions or Music FX console errors",
+   "ok": true,
+   "info": {
+    "exceptions": [],
+    "console": []
+   }
+  },
+  {
+   "name": "phone: no page exceptions or Music FX console errors",
+   "ok": true,
+   "info": {
+    "exceptions": [],
+    "console": []
+   }
+  },
+  {
+   "name": "offline guard: no non-local socket",
+   "ok": true,
+   "info": [
+    "offline guard (musicfx-desktop): on; refused 19 WebSocket(s) (api.legendmod.ml x11, chat.delt.io x5, ffa.legendmod.ml x3), blocked 34 request(s) (i.imgur.com x8, expanding.land x6, jimboy3100.github.io x6, www.legendmod.ml x3, ffa.legendmod.ml x3, webbouncer-live-v8-0.agario.miniclippt.com x2, www.google.com, delt.io, configs-web.agario.miniclippt.com, connect.facebook.net, accounts.google.com, www.youtube-nocookie.com); non-local sockets opened (page and workers): 0",
+    "offline guard (musicfx-phone): on; refused 11 WebSocket(s) (api.legendmod.ml x5, chat.delt.io x3, ffa.legendmod.ml x3), blocked 19 request(s) (i.imgur.com x6, expanding.land x3, jimboy3100.github.io x3, webbouncer-live-v8-0.agario.miniclippt.com x2, www.google.com, delt.io, configs-web.agario.miniclippt.com, connect.facebook.net, accounts.google.com); non-local sockets opened (page and workers): 0"
+   ]
+  },
+  {
+   "name": "station: no request reached anything but the stand-in",
+   "ok": true,
+   "info": {
+    "nowPlaying": 7,
+    "audio": 7,
+    "audioBytes": 13891808,
+    "other": 0,
+    "audioAfterStop": 0
+   }
+  }
+ ],
+ "ok": true
+}

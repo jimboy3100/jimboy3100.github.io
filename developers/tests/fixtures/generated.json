@@ -1412,7 +1412,8 @@
         "developers/tools/release.js",
         "developers/physics-lab/measure-replay.js",
         "developers/physics-lab/test.js",
-        "developers/tools/app-extension.js"
+        "developers/tools/app-extension.js",
+        "developers/bench/musicfx.js"
       ],
       "inputs": [
         "developers/loader/build.ts",
@@ -1469,7 +1470,8 @@
         "developers/tools/release.ts",
         "developers/physics-lab/measure-replay.ts",
         "developers/physics-lab/test.ts",
-        "developers/tools/app-extension.ts"
+        "developers/tools/app-extension.ts",
+        "developers/bench/musicfx.ts"
       ],
       "check": [
         "developers/tools/build-node-typescript.js",
