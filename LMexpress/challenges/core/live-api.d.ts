@@ -137,7 +137,8 @@ interface LmLiveOwnCellV2 extends LmLiveEvidenceBaseV2 {
 /** The own row of a committed leaderboard packet of the main connection. rank: 1..listed when the
  * packet marks an own row; 0 when it lists `listed` rows and none is the player's (confirmed
  * outside the top `listed`; the exact rank is unknown). No packet, a cut packet or a stale one gives
- * no rank evidence at all: unknown is never "outside". */
+ * no rank evidence at all: unknown is never "outside". #238 DC-R08: rank 0 with listed 0 is a committed board
+ * that proves no rank (no rows, or the own row past them): the last listed rank ends (SDK board.unknown). */
 interface LmLiveRankV2 extends LmLiveEvidenceBaseV2 {
     readonly kind: 'rank';
     readonly rank: number;

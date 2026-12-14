@@ -11,14 +11,14 @@
 | `unpublished` | no grouped day is published for today's UTC date |
 | `unavailable` | today's day needs capabilities the adapter does not offer in this mode (`missing`) |
 | `tracking` | today's day runs |
-| `saveFailed` | tracking; the last ledger write failed and is retried (nothing new is shown as awarded) |
+| `saveFailed` | tracking; the last ledger write failed and is retried (nothing new is shown as awarded). Reason `final` (contract 1.13.0, #238 DC-R07): a group that ended (midnight, clock, scope change) with progress or awards its final writes could not save; it evaluates nothing |
 | `conflict` | another writer changed the day record; this attachment stopped tracking (no lost update) |
 | `otherTab` | another tab holds the scope's tracking lease |
 | `storage` | the ledger cannot be opened or read |
 | `corrupt` | the stored record is invalid; it is never overwritten (no destructive recovery) |
 | `faulted` | the day machine failed more than `limits.restartsMax` times, or its restore failed |
 | `incompatible` | the descriptor is invalid or its contract major is not 1 |
-| `detached` | `detach()` ran |
+| `detached` | `detach()` ran; reason `final` (contract 1.13.0): its group's final writes failed, the unsaved progress or awards are lost |
 
 `reason` adds a short machine-readable detail. Every state other than `tracking` and `saveFailed`
 means the day evaluates nothing; none of them affects the game.
@@ -77,4 +77,8 @@ same account keeps the scope.
 `detached`. Calling it again returns the same promise. Messages published after it are counted as
 late and dropped. It returns at once: the queued messages are delivered in the usual `budgetMs`
 slices, in order, then the one final save runs, then the lease is released. Ending a group at
-midnight, on a clock set back or on a scope change works the same way.
+midnight, on a clock set back or on a scope change works the same way. Contract 1.13.0 (#238 DC-R07): a
+final write that throws is tried again under the same lease, key, checkpoint, award ids and seq check,
+at most 3 more times 0.5, 1 and 2 s apart (the next date's or scope's activation follows it); a conflict still ends it at once. Still unsaved, the group
+ends `saveFailed` (reason `final`; after `detach()`: `detached`, reason `final`), never as a clean
+finish, and its unsaved awards are not announced.

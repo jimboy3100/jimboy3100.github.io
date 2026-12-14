@@ -262,7 +262,9 @@ the measurable FFA rules), with this adapter's certification on official capture
   A death publishes the packet's losses as a transaction with mass 0 in the life's stream, then
   `combat-settled` (when requested), then `life.end`.
 - A `rank` record and the `rank.time` that follows it become one `board` transaction (`flush()`
-  publishes a rank without a credited interval).
+  publishes a rank without a credited interval). A `rank` record with `listed` 0 (#238 DC-R08: a committed
+  board with no rows, or the own row past them, after a listed one of the life) is `board.unknown`: the
+  last board ends (`rank.fresh` not fresh, never `outside`) and no `board` transaction is published.
 - `at` is the record's commit time, never smaller than the previous message's.
 - Families are built only when the subscription requests them; status and lifecycle always.
 

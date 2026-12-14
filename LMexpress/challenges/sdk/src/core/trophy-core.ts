@@ -1,4 +1,4 @@
-/* Daily Trophy SDK core, contract 1.12.0 (#143, #221, #223, #238): window.DailyTrophies.
+/* Daily Trophy SDK core, contract 1.13.0 (#143, #221, #223, #238): window.DailyTrophies.
  *
  * Engine neutral by construction: it uses the ES2022 library and the public declarations
  * (sdk/spec/trophy-sdk.d.ts) only; no DOM, no storage API, no timer and no mod global. The host
@@ -18,7 +18,7 @@
  * Delivery to the day machine runs in bounded slices scheduled by the platform. */
 const DailyTrophies: TrophySdkGlobal = (function () {
     'use strict';
-    const contract = Object.freeze({ major: 1 as const, minor: 12, version: '1.12.0' });
+    const contract = Object.freeze({ major: 1 as const, minor: 13, version: '1.13.0' });
     const limits: TrophyLimits = Object.freeze({
         budgetMs: 4, queueMax: 1024, ownCellsMax: 16, combatMax: 4096, splitMax: 4096, cooperativeMax: 256, consumptionMax: 256,
         ownersMax: 64, deltasMax: 512, eatsMax: 256, inputsMax: 32, groupCheckpointChars: 20480, stagesPerSlot: 64, objectivesPerSlot: 8, callMs: 50, costMs: 250, restartsMax: 3, saveEveryMs: 5000
@@ -1513,6 +1513,12 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     segment++;
                     send({ kind: 'gap', reason: ev.reason }, ev.t);
                     return;
+                case 'board.unknown':
+                    /* contract 1.13.0 (#238 DC-R08): a committed board that proves no rank (no rows, or the own row past
+                     * them): the last board ends (rank not fresh, never outside); no board transaction, nothing else ends */
+                    if (ev.life !== life) return;
+                    held = null; lastBoard = null;
+                    return;
                 case 'board':
                     if (ev.life !== life) return;
                     held = Object.freeze({ rank: ev.rank, listed: ev.listed, t: ev.t });
@@ -1752,6 +1758,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
         cancelRetry: (() => void) | null;
         calls: number;
         cost: number;
+        /* contract 1.13.0 (#238 DC-R07): the group closed with progress or awards its final writes could not save */
+        lost: boolean;
     }
     const REASONS: readonly (TrophyIneligibleReason | '')[] = ['', 'idle', 'source', 'server', 'mode', 'practice', 'replay', 'assisted', 'spectating', 'account', 'unsupported'];
     let attachments = 0;
@@ -2061,6 +2069,8 @@ const DailyTrophies: TrophySdkGlobal = (function () {
             if (wall > lastWall) lastWall = wall;
             return false;
         }
+        /* contract 1.13.0 (#238 DC-R07): the attempts of a closing group's final write after a failed one */
+        const FINAL_TRIES = 3;
         function retry(g: Group): void {
             g.tries++;
             if (group === g && !g.closing) setState('saveFailed', 'write');
@@ -2085,14 +2095,31 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 }
                 if (!g.dead) { g.again = true; await save(g); }
                 if (g.saving) await g.saving;
+                /* contract 1.13.0 (#238 DC-R07): a final write that failed (the store threw: writeLoop kept the
+                 * record dirty and scheduled its retry) is tried again here, still under the old scope's lease,
+                 * with the same key, prepared checkpoint, award ids and seq check, at most FINAL_TRIES times
+                 * (0.5, 1, 2 s apart, off the caller's stack); a conflict ends it as before (dead). Still unsaved:
+                 * the group ends saveFailed (reason final) for its own date and scope, never a clean finish */
+                for (let n = 0; n < FINAL_TRIES && !g.dead && !!g.good && (g.dirty || g.pending !== 0); n++) {
+                    if (g.cancelRetry) { g.cancelRetry(); g.cancelRetry = null; }
+                    await new Promise<void>(function (resolve) { try { P.schedule(resolve, 500 * Math.pow(2, n)); } catch (e) { resolve(); } });
+                    if (g.dead) break;
+                    g.again = true;
+                    await save(g);
+                    if (g.saving) await g.saving;
+                }
+                if (!g.dead && !!g.good && (g.dirty || g.pending !== 0)) g.lost = true;
                 g.dead = true;
                 if (g.cancelRetry) { g.cancelRetry(); g.cancelRetry = null; }
                 if (g.disp) try { g.disp.stop(); } catch (e) { /* already faulted */ }
                 try { g.release(); } catch (e) { /* the lease is released by the platform anyway */ }
                 if (group === g) {
                     group = null;
+                    /* the state names the group's own date (set before the status-only subscription, which may
+                     * start the next date's activation at once) */
+                    if (g.lost) { lastDate = g.date; lastRevision = g.day.revision; setState('saveFailed', 'final'); }
                     if (!detached) subscribe([]);
-                    setState(next, why);
+                    if (!g.lost) setState(next, why);
                 }
             })();
             return g.closing;
@@ -2167,7 +2194,7 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                     scope, year: u.year, date: u.date, end: u.end, key: k, day, offers, ...shapeOf(demand), narrow: false,
                     store, release: lease, disp, record, awarded, pending: 0, good,
                     stages: ([0, 1, 2, 3, 4]).map(i => record ? (record.slots[i] as TrophyStoredSlot).stages.slice(0, limits.stagesPerSlot) : []),
-                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0
+                    restarts: 0, suspended: false, closing: null, drained: null, dead: false, dirty: false, lastSave: P.mono(), again: false, saving: null, tries: 0, cancelRetry: null, calls: 0, cost: 0, lost: false
                 };
                 daySeq = 0; frameSince = false; hdr = null; queue.length = 0; head = 0;
                 lastWall = P.wall();
@@ -2369,11 +2396,13 @@ const DailyTrophies: TrophySdkGlobal = (function () {
                 const g = group;
                 if (g) await finish(g, 'detached', '');
                 group = null;
+                /* contract 1.13.0 (#238 DC-R07): progress or awards the final writes could not save stay named */
+                const lost = !!g && g.lost;
                 issued.forEach((_, gen) => issued.set(gen, false));
                 const s = sub;
                 sub = null;
                 if (s) try { s.close(); } catch (e) { /* idempotent */ }
-                setState('detached', '');
+                setState('detached', lost ? 'final' : '');
                 readyResolve();
             })();
             return detaching;

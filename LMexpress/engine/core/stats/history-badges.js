@@ -1103,7 +1103,8 @@ function _lmDcStateText(state) {
         return lmT('modules.live.not.storage');
     if (state === 'unavailable' || state === 'incompatible')
         return lmT('modules.live.not.unsupported');
-    if (state === 'faulted')
+    /* loadFailed (live-game.js): the challenge scripts did not load; the next spawn after the backoff loads them again */
+    if (state === 'faulted' || state === 'loadFailed')
         return lmT('modules.daily.faulted');
     return '';
 }
@@ -1164,8 +1165,9 @@ function _lmDcToday(G, d, s) {
     }
     else {
         var why = d.reason && _lmDcReasons.indexOf(d.reason) >= 0 ? d.reason : '';
+        /* #251 DC-P03: else the state of a tracked day that runs nothing (its package or ledger failed) */
         // i18n-ok: only the reasons of _lmDcReasons, each a modules.live.not.* key of the packs
-        var whyText = why ? lmT('modules.live.not.' + why) : '';
+        var whyText = why ? lmT('modules.live.not.' + why) : d.reason !== 'saveFailed' ? _lmDcStateText(d.reason) : '';
         if (whyText)
             html += _lmDcNote(_lmG1e(whyText), 'warn');
         else if (done.length < 5)

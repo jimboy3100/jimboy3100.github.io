@@ -165,6 +165,8 @@ type TrophyObservation =
     | TrophyObservationHeader & Readonly<{ kind: 'world'; mass: number; count: number; intervalMs: number }>
     | TrophyObservationHeader & Readonly<{ kind: 'board'; rank: number; listed: number }>
     | TrophyObservationHeader & Readonly<{ kind: 'board.interval'; intervalMs: number; worst: number }>
+    /** contract 1.13.0 (#238 DC-R08): a committed leaderboard of this life that proves no rank (no rows, or the own row past them): the last board ends */
+    | TrophyObservationHeader & Readonly<{ kind: 'board.unknown' }>
     /** detail (only while wants() is true): one eat with a local cell or a virus involved. victim and
      * eater are cell incarnation numbers (never reused in the session; eater 0: not in view); roles: own
      * (a cell of the earning life), player (another player's cell), virus, unknown (the eater is not in

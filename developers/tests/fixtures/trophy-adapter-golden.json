@@ -19,11 +19,11 @@
     },
     "sdk-01-01": {
       "messages": 1267,
-      "sha256": "2082a83f500964d01bb7c8018fa8f39310d6162274fa4af1baf8a6956de029ff"
+      "sha256": "e1004d16d166640a0f768386ddc3942a84b7f330ad7248e10eb4a6230bf0babe"
     },
     "sdk-01-02": {
-      "messages": 4006,
-      "sha256": "0f6af3569187834066942807369ec3618fac1d4b005300dd126bc3f724ecb4a7"
+      "messages": 2372,
+      "sha256": "1a6a8c4bf738728e87a2a82da604a9038d890200fc329c1ea2c771cf1fe013a6"
     }
   }
 }

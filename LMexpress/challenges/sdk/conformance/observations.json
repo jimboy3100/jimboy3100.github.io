@@ -258,6 +258,37 @@
       ]
     },
     {
+      "id": "board-unknown",
+      "title": "Contract 1.13.0 (#238 DC-R08): board.unknown (a committed board that proves no rank) ends the last board: the next world transaction's rank is not fresh and never outside; a held board is published first; no board transaction of its own",
+      "capabilities": ["lifecycle","ownership","rank.fresh","rank.listed","world.mass"],
+      "steps": [
+        {"kind":"life.start","joined":false},
+        {"kind":"cells","packet":1,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":1,"mass":400,"count":1,"intervalMs":0},
+        {"kind":"board","rank":0,"listed":10},
+        {"@flush":true},
+        {"kind":"cells","packet":2,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":2,"mass":400,"count":1,"intervalMs":40},
+        {"kind":"board.unknown"},
+        {"kind":"cells","packet":3,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":3,"mass":400,"count":1,"intervalMs":40},
+        {"kind":"board","rank":2,"listed":10},
+        {"kind":"board.unknown"},
+        {"kind":"cells","packet":4,"cells":[1,400],"units":[],"remoteUnproven":false,"unexplained":false},
+        {"kind":"world","packet":4,"mass":400,"count":1,"intervalMs":40}
+      ],
+      "expect": [
+        {"kind":"status","session":"S","scope":"local","mode":"m","eligible":true,"reason":"","generation":"g","seq":1,"at":1000},
+        {"kind":"lifecycle","transition":"life.start","stream":"S.c1.e1.s2","life":"S.l1","spawnConfirmed":true,"generation":"g","seq":2,"at":1040},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":true,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":false,"population":0,"epoch":1,"listed":0,"outside":false},"generation":"g","seq":3,"at":1120},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":1,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"board","complete":true,"board":{"rank":0,"listed":10,"intervalMs":0,"worst":0},"generation":"g","seq":4,"at":1160},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":2,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":true,"population":11,"epoch":2,"listed":10,"outside":true},"generation":"g","seq":5,"at":1280},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":false,"population":0,"epoch":3,"listed":0,"outside":false},"generation":"g","seq":6,"at":1400},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":3,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"board","complete":true,"board":{"rank":2,"listed":10,"intervalMs":0,"worst":0},"generation":"g","seq":7,"at":1440},
+        {"kind":"transaction","session":"S","scope":"local","server":"S.c1","connection":1,"epoch":1,"packet":4,"stream":"S.c1.e1.s2","life":"S.l1","owners":{"local":"S.l1","units":[],"complete":true},"spawnConfirmed":false,"time":null,"source":"world","complete":true,"world":{"mass":400,"count":1},"rank":{"owner":null,"rank":null,"fresh":false,"population":0,"epoch":3,"listed":0,"outside":false},"generation":"g","seq":8,"at":1560}
+      ]
+    },
+    {
       "id": "reset",
       "title": "A new connection generation or world epoch is a reset (the old stream's tokens are void); a life joined running has no births",
       "capabilities": ["lifecycle","ownership","world.cells","world.mass"],

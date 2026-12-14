@@ -110,7 +110,7 @@ reuses). Every record has `t` (monotonic ms, `performance.now`), `conn` (connect
 | `loss` | `by`, `id`, `mass` | an own cell was consumed by a `cell`, a `virus`, an `ownUnit` or an `unknown` eater; not a death by itself |
 | `merge` | `id`, `mass`, `eater` | an own cell consumed another own cell |
 | `own.added` / `own.removed` | `id`, `mass` | own cells that appeared or left without an eat record; cause unknown (not a split, pop or merge) |
-| `rank` | `rank`, `listed` | the own row of a committed leaderboard packet: `1..listed`, or 0 = confirmed outside the listed top |
+| `rank` | `rank`, `listed` | the own row of a committed leaderboard packet: `1..listed`, or 0 = confirmed outside the listed top; rank 0 with `listed` 0 (#238 DC-R08): a committed board with no rows, or the own row past them, after a listed one of the life: no rank is known, the last one ends (once per change; never outside) |
 | `rank.time` | `ms`, `worst` | time between two listed rank observations of one life with no gap and a fresh world at both ends; compare `worst` with the threshold (top 1 time is also top 3 and top 10 time) |
 | `gap` | `reason` | `stall`, `fault`, `overflow`, `invalid`, `clock`: continuity broken |
 | `life.end` | `cause`, `mass` | `death`, `disconnect`, `reset`, `ineligible`, `rollover`, `stop`; once per life, after its other evidence |
@@ -224,7 +224,8 @@ cells, combat, splits or ranks, the collector also sends the adapter detail reco
 update (own cell incarnations, eat roles, Multibox units, P1 split sends; adapter README "Detail
 records"). While no day is tracked, the world update and
 the leaderboard pay one property check each. While one is, the work per update is proportional to
-the own cells and the eat records (at most 256 staged per update), evaluation runs later in 4 ms
+the own cells and the eat records (at most 256 staged per update, counted by what an eat stages: another player's
+ordinary eat stages nothing and fails nothing, #251 DC-P04), evaluation runs later in 4 ms
 slices from a queue of at most 1024 records (an overflow becomes one `gap`), an open Today view is told of a
 change at most every 500 ms (no game-screen HUD since 2026-12-12), and storage is asynchronous. Collector errors never reach the parser.
 
@@ -238,7 +239,12 @@ rollover in the game. Its evidence counts from then on, but trials that need a w
 began is ever invented. The next spawn of the main player is a confirmed one (on its first frame). A failed
 activation (`loadFailed`: a script of the SDK, adapter or package did not load) tracks nothing and is tried again
 through the same loader at the first spawn at least 5 minutes later; the spawns in between load nothing and wait
-for nothing (live-trophies.js G13, DC-V01). The engine announces a spawn once per life (`spawnAcked`, one
+for nothing (live-trophies.js G13, DC-V01). The same holds for a transient failure inside the SDK's activation
+(#251 DC-P01, DC-P02: the day package's download, the ledger's open or read, the lease request), after which no
+day runs in the attachment: the first spawn at least 5 minutes after it attaches again through the same loader (the
+old attachment detached first, one at a time); a package that did not register, missing capabilities, a corrupt
+record, another tab and a day machine's fault are not retried. Until then Today names the state (DC-P03:
+`faulted`, `storage`; never a counting slot) (live-trophies.js DC-P01, DC-P02). The engine announces a spawn once per life (`spawnAcked`, one
 `_lmLife` step), and a spawn during an activation in progress starts nothing new (one activation at a time).
 The profile's Daily Challenges window says it (#238 review): while this page tracks the day and the running life
 is a joined one (`LMLiveGame.live().joined`, `today().joined`), Today shows a note that trials needing a whole

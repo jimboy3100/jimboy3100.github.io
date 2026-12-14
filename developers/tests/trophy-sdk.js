@@ -377,7 +377,7 @@ function schemaTests() {
     /* #223: one additive version line; each addition keeps its minor and no family bit moves */
     const since = (id) => { const c = registry.capabilities.find(x => x.id === id); return c && c.revisions && c.revisions[0] ? c.revisions[0].since : ''; };
     const Cv = core(), famBits = Cv.families.join();
-    check('S2b contract 1.12.0 is one additive line (#223; #238: 1.12.0 adds the authoring hook attempt only): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5', Cv.contract.version === '1.12.0' && registry.contract === '1.12.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
+    check('S2b contract 1.13.0 is one additive line (#223; #238: 1.12.0 adds the authoring hook attempt only, 1.13.0 the observation board.unknown and the reason final of saveFailed): observe.clan-ffa since 1.4.0 keeps family bit 9; observe.mode-competition and source.agario.party-local since 1.5.0 take no family bit; observe.dyinglight 1.6.0 bit 10, observe.strategy-local 1.7.0 bit 11, assistance.none 1.8.0 view assistance and no bit; source.agario.experimental 1.9.0 and source.expandingland.live 1.10.0, no bit; competition needs an adapter of minor 5', Cv.contract.version === '1.13.0' && registry.contract === '1.13.0' && since('source.expandingland.live') === '1.10.0' && since('source.agario.experimental') === '1.9.0' && since('observe.clan-ffa') === '1.4.0' && since('observe.mode-competition') === '1.5.0' && since('source.agario.party-local') === '1.5.0' &&
         since('observe.dyinglight') === '1.6.0' && since('observe.strategy-local') === '1.7.0' && since('assistance.none') === '1.8.0' &&
         famBits === 'records,detail,source,units,own-cells,cell-deltas,consumption,input,party,clan-ffa,dyinglight,strategy-local' &&
         Cv.negotiate([{ id: 'observe.mode-competition', minimumRevision: 1 }], { adapterId: 'v', adapterVersion: '1', contractMajor: 1, supportedMinor: 4, capabilities: [{ id: 'observe.mode-competition', revision: 1, modes: ['agario.teams'] }, { id: 'ownership', revision: 1, modes: ['agario.teams'] }, { id: 'lifecycle', revision: 1, modes: ['agario.teams'] }, { id: 'source.agario.live', revision: 1, modes: ['agario.teams'] }], unavailable: [] }, 'agario.teams').ok === false, [Cv.contract, famBits]);
@@ -872,6 +872,74 @@ async function monthlyCycleTests() {
     await detachAll(leap.att, leap.e);
     check('M5 leap day runs category 29 and retains leap-date award key', store.awardMap.has('u|2028|02-29|1') && store.days.get('u|2028|02-29')?.group?.checkpoint.date === '01-29');
 }
+/* #238 DC-R07 (contract 1.13.0): a closing group's final write that throws is tried again (bounded) under the same
+ * lease and key; still failing, the group ends saveFailed / detached with reason final, never as a clean finish */
+async function finalWriteTests() {
+    /* the store throws the next n writes, then writes as before */
+    const failNext = (s, n) => { const write = s.write; let left = n; s.write = async (w) => { if (left > 0) {
+        left--;
+        throw new Error('QuotaExceededError');
+    } return write(w); }; };
+    const seen = (r) => { const out = [], on = r.e.P.onChange; r.e.P.onChange = () => { const d = r.att.diagnostics(); out.push(d.state + ':' + d.reason); on(); }; return out; };
+    /* detach: progress (no award yet) and an award pending after a failed write, the final write fails once */
+    const a = await rig();
+    await a.eat('food', 1);
+    a.e.store.mode = 'throw';
+    await a.eat('food', 2);
+    a.e.store.mode = 'ok';
+    const pendingA = a.e.announced.length;
+    failNext(a.e.store, 1);
+    const da1 = a.att.detach(), da2 = a.att.detach();
+    await a.e.flush(true);
+    await da1;
+    const recA = a.e.store.days.get(KEY);
+    check('R07a detach: a final write that fails once is tried again under the same key; the progress and the award are saved, the award is announced exactly once after its commit; detach stays one promise; a clean detached', da1 === da2 && pendingA === 0 && !!recA && !!recA.group && JSON.stringify(recA.group.checkpoint.data) === '{"food":3,"cells":0}' && a.e.store.awardMap.size === 1 &&
+        a.e.announced.map(x => x.slot).join() === '1' && a.att.diagnostics().state === 'detached' && a.att.diagnostics().reason === '' && !a.e.tasks.some(t => !t.off), [recA && recA.group, [...a.e.store.awardMap.keys()], a.e.announced, a.att.diagnostics().state, a.att.diagnostics().reason]);
+    /* detach: the store keeps failing */
+    const b = await rig();
+    b.e.store.mode = 'throw';
+    await b.eat('food', 3);
+    const db = b.att.detach();
+    await b.e.flush(true);
+    await db;
+    const triesB = b.e.tasks.length;
+    b.e.store.mode = 'ok';
+    await b.e.flush(true);
+    check('R07b detach: a final write that keeps failing ends detached with reason final (never a clean detach), nothing is written or announced, no retry stays scheduled', b.att.diagnostics().state === 'detached' && b.att.diagnostics().reason === 'final' && b.e.store.writes === 0 && b.e.store.awardMap.size === 0 && !b.e.announced.length &&
+        b.e.tasks.length === triesB && !b.e.tasks.some(t => !t.off), [b.att.diagnostics().state, b.att.diagnostics().reason, b.e.store.writes, b.e.announced]);
+    /* UTC midnight: the final write fails once, then the next date activates */
+    const c = await rig({ prepare: e => { e.wall = Date.UTC(2026, 5, 15, 23, 59, 59, 900); } });
+    await c.eat('food', 1);
+    failNext(c.e.store, 1);
+    c.e.wall = Date.UTC(2026, 5, 16, 0, 0, 0, 10);
+    await c.eat('food', 2);
+    await c.e.flush(true);
+    const recC = c.e.store.days.get(KEY);
+    check('R07c midnight: the old date\'s final write that fails once is saved on the retry; nothing after midnight counts; the next date activates', !!recC && !!recC.group && JSON.stringify(recC.group.checkpoint.data) === '{"food":1,"cells":0}' && c.att.diagnostics().state === 'unpublished' && c.att.diagnostics().date === '06-16', [recC && recC.group, c.att.diagnostics().state, c.att.diagnostics().date]);
+    await detachAll(c.att, c.e);
+    /* UTC midnight: the store keeps failing */
+    const d = await rig({ prepare: e => { e.wall = Date.UTC(2026, 5, 15, 23, 59, 59, 900); } });
+    const statesD = seen(d);
+    await d.eat('food', 1);
+    d.e.store.mode = 'throw';
+    d.e.wall = Date.UTC(2026, 5, 16, 0, 0, 0, 10);
+    await d.eat('food', 2);
+    await d.e.flush(true);
+    check('R07d midnight: a final write that keeps failing ends the old date saveFailed (reason final), not idle; the next date still activates (no deadlock)', statesD.indexOf('saveFailed:final') >= 0 && statesD.indexOf('idle:rollover') < 0 && d.att.diagnostics().state === 'unpublished' && d.att.diagnostics().date === '06-16' && d.e.store.writes === 0, [statesD, d.att.diagnostics().state]);
+    d.e.store.mode = 'ok';
+    await detachAll(d.att, d.e);
+    /* a scope change: the old scope's final write fails once */
+    const s = await rig();
+    await s.eat('food', 2);
+    failNext(s.e.store, 1);
+    s.f.status = Object.assign({}, s.f.status, { scope: 'v' });
+    s.f.publish(Object.assign({ kind: 'status', session: 's' }, s.f.status, s.f.header(s.f.gens[s.f.gens.length - 1])));
+    await s.e.flush(true);
+    await s.eat('food', 1);
+    await detachAll(s.att, s.e);
+    const recU = s.e.store.days.get(KEY), recV = s.e.store.days.get('v|2026|06-15');
+    check('R07e a scope change: the old scope\'s final write that fails once is saved on the retry under its own key; the new scope starts from zero', !!recU && !!recU.group && JSON.stringify(recU.group.checkpoint.data) === '{"food":2,"cells":0}' && !!recV && !!recV.group && JSON.stringify(recV.group.checkpoint.data) === '{"food":1,"cells":0}', [recU && recU.group, recV && recV.group]);
+}
 async function ledgerTests() {
     /* API 2 record and award of the same date */
     const s1 = memStore();
@@ -1008,6 +1076,7 @@ async function ledgerTests() {
     await r9.eat('food', 1);
     check('L9 detach is idempotent (same promise), saves, and every later message is late', d1 === d2 && r9.att.diagnostics().state === 'detached' && r9.att.diagnostics().counters.late === 1 &&
         !!(r9.e.store.days.get(KEY) || { group: null }).group, [r9.att.diagnostics().state, r9.att.diagnostics().counters]);
+    await finalWriteTests();
     /* a stored checkpoint the day refuses: faulted, record untouched */
     const s10 = memStore();
     s10.days.set(KEY, v2Record(2, null, { group: { api: 3, revision: 1, schema: 2, checkpoint: { version: 1, date: '06-15', revision: 1, schema: 2, data: { food: 1, cells: 0 } } } }));
@@ -1962,7 +2031,7 @@ async function noAdapterTests() {
     check('Z4 after detach an adapter\'s messages are late: nothing is accepted, recorded or scheduled', d4.state === 'detached' && d4.counters.late === 5 && d4.counters.accepted === 0 && !e4.store.writes && !e4.tasks.some(t => !t.off), d4.counters);
 }
 const OBSERVATIONS = SDK + 'conformance/observations.json';
-const HEADED = ['life.start', 'life.end', 'gap', 'eat', 'loss', 'merge', 'own.added', 'own.removed', 'world', 'board', 'board.interval'];
+const HEADED = ['life.start', 'life.end', 'gap', 'eat', 'loss', 'merge', 'own.added', 'own.removed', 'world', 'board', 'board.interval', 'board.unknown'];
 function observationCase(C, f, c) {
     const clock = { t: 1000 }, st = { ...f.status }, messages = [];
     const options = { version: 1, descriptor: storyDescriptor('observations'), session: f.session, mono: () => clock.t, status: () => ({ ...st }), ...f.options };
@@ -2213,7 +2282,9 @@ const goldenOf = (list) => ({ messages: list.length, sha256: crypto.createHash('
  * included. Re-recorded once for the overlapping split requests of #143 (one cell before, one new
  * cell: a confirmed split): the only messages that changed were one transaction of fuzz-2 and one
  * of fuzz-3 (each now carries that split) and D17's new steps; January 1 and 2 through the SDK
- * (sdk-01-01, sdk-01-02) were unchanged */
+ * (sdk-01-01, sdk-01-02) were unchanged. Re-recorded for contract 1.13.0 (#238 DC-R07): only sdk-01-01 and sdk-01-02
+ * changed (a closing group's failed final write is now tried again on the scheduler's timers before the next group
+ * activates, and saved when the store recovered); the adapter streams (existing, fuzz-1..3) were unchanged */
 async function equivalenceTests(existing) {
     const runs = { existing: goldenOf(existing) };
     let records = 0;
@@ -2242,6 +2313,8 @@ async function equivalenceTests(existing) {
         if (att)
             await detachAll(att, e);
         const d = att ? att.diagnostics() : null;
+        const ids = e.announced.map(a => a.id);
+        check('E2 ' + day.date + ' through the SDK with storage failures, midnights and scope changes: every announced award is stored and announced once (' + ids.length + ')', new Set(ids).size === ids.length && ids.every(id => e.store.awardMap.has(id)), ids);
         runs['sdk-' + day.date] = goldenOf(out.concat(log, [...e.store.days.values()].map(canon), [...e.store.awardMap.values()].map(canon), e.announced.map(canon), [canon(d)]));
     }
     if (process.argv.indexOf('--record-golden') >= 0) {
@@ -3411,7 +3484,7 @@ async function clanFfaNegotiationTests() {
     const gone = C.negotiate(day.requiredCapabilities, old, A.mode);
     const declared = C.negotiate(day.requiredCapabilities, { ...A.descriptor, unavailable: [...A.descriptor.unavailable, { id: 'observe.clan-ffa', reason: 'no relay' }] }, A.mode);
     const otherMode = C.negotiate(day.requiredCapabilities, A.descriptor, 'agario.party');
-    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa', C.contract.version === '1.12.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0].id === 'observe.clan-ffa' && gone.missing[0].reason === 'missing' &&
+    check('JAN6 N1 negotiation: Legend Mod (contract 1.4.0 and later) offers observe.clan-ffa and the day negotiates; a 1.3.0 adapter, a declared gap or another mode leaves it unavailable naming observe.clan-ffa', C.contract.version === '1.13.0' && ok.ok && !gone.ok && gone.missing.length === 1 && gone.missing[0].id === 'observe.clan-ffa' && gone.missing[0].reason === 'missing' &&
         !declared.ok && declared.missing.some(m => m.id === 'observe.clan-ffa' && m.reason === 'declared') && !otherMode.ok, [ok, gone, declared.missing]);
     /* the older days keep their plans: the family is requested only by a day requiring it */
     const st = { scope: 'local', mode: 'agario.ffa', eligible: true, reason: '' };

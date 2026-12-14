@@ -695,6 +695,27 @@ async function collectorTests() {
     await until(() => sink.slice(s0).filter(e => e['kind'] === 'rank').length >= 3);
     const rt = sink.slice(s0).find(e => e['kind'] === 'rank.time'), ranks = sink.slice(s0).filter(e => e['kind'] === 'rank');
     check('C8 rank 2 then 3: 500 ms at worst rank 3; then outside the listed 10, no time', !!rt && rt['ms'] === 500 && rt['worst'] === 3 && ranks[2]['rank'] === 0 && ranks[2]['listed'] === 10 && sink.slice(s0).filter(e => e['kind'] === 'rank.time').length === 1, kinds(sink, s0));
+    /* #238 DC-R08: a committed board with no rows (or the own row past them) proves no rank: one rank record of listed 0
+     * ends the last board (the adapter's board.unknown), once per change; the next listed board credits no time across it */
+    s0 = at();
+    p.conn.playerPosition = 2;
+    p.hooks().board(p.conn);
+    p.packet();
+    p.conn.leaderboard = [];
+    p.hooks().board(p.conn);
+    p.packet();
+    p.hooks().board(p.conn);
+    p.conn.leaderboard = new Array(3).fill({});
+    p.conn.playerPosition = 5;
+    p.hooks().board(p.conn);
+    p.conn.leaderboard = new Array(10).fill({});
+    p.conn.playerPosition = 2;
+    p.packet();
+    p.hooks().board(p.conn);
+    await until(() => sink.slice(s0).filter(e => e['kind'] === 'rank').length >= 3);
+    await quiet();
+    const r08 = sink.slice(s0).filter(e => e['kind'] === 'rank' || e['kind'] === 'rank.time').map(e => e['kind'] === 'rank' ? e['rank'] + '/' + e['listed'] : 'time');
+    check('C8b (#238 DC-R08) an empty board after a listed one: one rank 0/0 record (the last board ends), none for the next empty or cut board, and the next listed board credits no time across them', r08.join() === '2/10,0/0,2/10', r08);
     /* a multibox self-feed is marked, never a kill */
     s0 = at();
     p.packet(h => { h.eat(p.conn, 11, a, 700, { id: 700, targetSize: 40, size: 40, unit: true }); });
@@ -1440,6 +1461,125 @@ async function readinessTests() {
     const spawns = n.sink.slice(s0).filter(e => e['kind'] === 'frame').map(e => String(e['spawnConfirmed'])).join();
     check('DC-V01 (#238) a transient load failure: no reload within 5 minutes (nothing waits for it), the first spawn after them activates through the same loader; the life running then is joined (no confirmed spawn; the live view says joined), the next spawn a confirmed one (on its first frame only; no longer joined)', early && !!n.hooks() && n.game().reason() === '' && n.loads.filter(x => x === 'trophyAdapter').length === 2 && spawns === 'false,false,true,false' && joinedThen === true && joinedNext === false, [early, n.loads, n.game().reason(), spawns, joinedThen, joinedNext]);
     await n.game().stop();
+}
+/* #251 DC-P01, DC-P02, DC-P03: a transient failure inside the SDK's activation (the day package's download, the ledger's
+ * open) leaves no day running: Today names it; the first spawn after the loader's 5 min backoff attaches again through
+ * the same loader (one attachment at a time) and a legitimate award follows exactly once. A persistent failure stays
+ * bounded: one try per backoff, at a spawn only */
+async function activationRetryTests() {
+    const caps = ['consumption.own', 'lifecycle', 'world.mass'];
+    const awards = (p) => [...(p.idb.data.get('awards') || new Map()).keys()];
+    for (const kind of ['package', 'store']) {
+        const n = page([{ date: '06-15', revision: 1 }], 'none', caps);
+        n.ctx['lmTrophyFixtureAll'] = true;
+        const base = n.ctx['_lmLoader'];
+        let down = 1, opens = 0;
+        if (kind === 'package')
+            n.ctx['_lmLoader'] = { load(id, url) { if (id === 'trophyDay:06-15/r1' && down > 0) {
+                    down--;
+                    n.loads.push(id);
+                    return Promise.reject(new Error('503'));
+                } return base.load(id, url); } };
+        else {
+            const open = n.idb.open;
+            n.idb.open = (name) => {
+                opens++;
+                if (down <= 0)
+                    return open(name);
+                down--;
+                const r = new FakeReq();
+                timer(() => { r.error = new Error('blocked'); if (r.onerror)
+                    r.onerror(); }, 0);
+                return r;
+            };
+        }
+        const a = own(n, 61, 50);
+        n.conn.play = true;
+        n.conn._lmLife = 1;
+        n.game().spawn(n.conn);
+        await until(() => !!n.hooks());
+        await quiet();
+        const dayLoads = () => n.loads.filter(x => x === 'trophyDay:06-15/r1').length;
+        const firstLoads = dayLoads(), held = (await daily(n).today()).reason;
+        n.packet(h => { h.eat(n.conn, 61, a, 1500, { id: 1500, targetSize: 10, size: 10, isFood: true }); });
+        await quiet();
+        const noneWhileHeld = awards(n).length === 0;
+        const wall = n.ctx['__wall'];
+        n.setWall(wall + 299000);
+        n.conn._lmLife = 2;
+        n.game().spawn(n.conn);
+        await quiet();
+        const early = dayLoads() === firstLoads && (await daily(n).today()).reason === held;
+        n.setWall(wall + 301000);
+        n.conn._lmLife = 3;
+        n.game().spawn(n.conn);
+        await until(() => (kind === 'package' ? dayLoads() > firstLoads : opens > 1) && !!n.hooks());
+        await quiet();
+        n.packet();
+        n.packet();
+        n.packet(h => { h.eat(n.conn, 61, a, 1600, { id: 1600, targetSize: 10, size: 10, isFood: true }); });
+        await until(() => awards(n).length === 5);
+        await quiet();
+        n.packet(h => { h.eat(n.conn, 61, a, 1700, { id: 1700, targetSize: 10, size: 10, isFood: true }); });
+        await quiet();
+        const after = await daily(n).today();
+        check('DC-P0' + (kind === 'package' ? '1' : '2') + ' (#251) the ' + (kind === 'package' ? 'day package\'s download' : 'ledger\'s open') + ' fails once inside the SDK: Today names it (' + held + '), nothing counts, no retry within 5 min; the first spawn after them attaches again through the same loader and the next food awards all five exactly once; Today\'s reason clears', held === (kind === 'package' ? 'faulted' : 'storage') && noneWhileHeld && early && awards(n).length === 5 && after.reason === '' && n.game().reason() === '' && (kind === 'package' ? dayLoads() === firstLoads + 1 : true), [held, noneWhileHeld, early, awards(n), after.reason, n.game().reason(), n.loads]);
+        await n.game().stop();
+    }
+    /* a persistent package failure: one try per 5 min, at a spawn only */
+    const q = page([{ date: '06-15', revision: 1 }], 'none', caps);
+    const qbase = q.ctx['_lmLoader'];
+    q.ctx['_lmLoader'] = { load(id, url) { if (id === 'trophyDay:06-15/r1') {
+            q.loads.push(id);
+            return Promise.reject(new Error('503'));
+        } return qbase.load(id, url); } };
+    own(q, 62, 50);
+    q.conn.play = true;
+    q.conn._lmLife = 1;
+    q.game().spawn(q.conn);
+    await until(() => !!q.hooks());
+    await quiet();
+    const qWall = q.ctx['__wall'], qLoads = () => q.loads.filter(x => x === 'trophyDay:06-15/r1').length;
+    for (let i = 0; i < 6; i++) {
+        q.setWall(qWall + 60000 * (i + 1));
+        q.conn._lmLife = 2 + i;
+        q.game().spawn(q.conn);
+        await quiet();
+    }
+    for (let i = 0; i < 20; i++)
+        q.packet();
+    await quiet();
+    check('DC-P01 (#251) a persistent package failure is tried again once per 5 min backoff at a spawn only (2 tries in 6 min of spawns, none on packets); Today keeps naming it', qLoads() === 2 && (await daily(q).today()).reason === 'faulted', [q.loads, (await daily(q).today()).reason]);
+    await q.game().stop();
+    /* DC-P04: the update's staging ceiling (256 records with their detail) counts what an eat stages: another player's
+     * pellet eat at the full ceiling stages nothing and fails nothing; a capture that needs two records past it fails the
+     * update closed (overflow); the next update is valid again */
+    const s = page([{ date: '06-15', revision: 1 }], 'none', ['combat.eats', 'lifecycle', 'ownership', 'source.agario.live', 'world.mass']);
+    const sa = own(s, 71, 500);
+    s.conn.play = true;
+    s.conn._lmLife = 1;
+    s.game().spawn(s.conn);
+    await until(() => !!s.hooks() && s.loads.indexOf('trophyDay:06-15/r1') >= 0);
+    await quiet();
+    s.packet();
+    s.packet();
+    await quiet();
+    const sx = s.sink.length;
+    let vid = 3000;
+    const capture = (h) => { const id = vid++; h.eat(s.conn, 71, sa, id, { id, targetSize: 10, size: 10 }); };
+    const pellet = (h, id) => { h.eat(s.conn, 71, sa, id, { id, targetSize: 5, size: 5, isFood: true }); };
+    s.packet(h => { for (let i = 0; i < 128; i++)
+        capture(h); h.eat(s.conn, 9000, { id: 9000, targetSize: 50, size: 50 }, 9500, { id: 9500, targetSize: 5, size: 5, isFood: true }); });
+    s.packet(h => { for (let i = 0; i < 126; i++)
+        capture(h); pellet(h, 9600); pellet(h, 9601); capture(h); });
+    s.packet(h => { for (let i = 0; i < 127; i++)
+        capture(h); pellet(h, 9602); capture(h); });
+    s.packet(h => { capture(h); });
+    await quiet();
+    const seq = s.sink.slice(sx).map(m => m.kind === 'frame' ? 'frame:' + ((m.combat || []).length) : m.reason);
+    const frames = seq.filter(x => x.indexOf('frame:') === 0);
+    check('DC-P04 (#251) 128 captures (256 staged records) and another player\'s pellet eat: one complete update (128 enemy eats); 126 captures, 2 pellets and a capture (254 + 2): exactly the ceiling, complete (127); 127 captures, a pellet and a capture (255 + 2): that update fails closed (no frame of it); the next update is valid again', frames.join() === 'frame:128,frame:127,frame:1' && seq.some(x => /gap|overflow/.test(x)), seq);
+    await s.game().stop();
 }
 /* #238 DC-C03: observe.party's relay claims are the roster's current, fresh, living peers only */
 async function relayClaimTests() {
@@ -3315,6 +3455,7 @@ async function trophyDbCloseTests() {
     await teamsMultiboxTests();
     await rolloverDoneTests();
     await readinessTests();
+    await activationRetryTests();
     await relayClaimTests();
     await certificationTests();
     await profileTests();

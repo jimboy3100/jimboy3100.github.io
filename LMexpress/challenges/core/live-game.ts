@@ -42,6 +42,8 @@
     const BASE = 'https://www.legendmod.ml/';
     /* the gap threshold: 6 update intervals of this connection, at least 250 ms, at most 1 s */
     const GAP_MIN = 250, GAP_MAX = 1000, RANK_GAP = 3000, STAGE_MAX = 256;
+    /* a failed activation is tried again at a spawn this long after it (the loader's bounded backoff) */
+    const RETRY_MS = 300000;
     /* the Daily Trophy SDK's core and browser services (sdk/src/) and Legend Mod's adapter with its
      * offers (sdk/adapters/legend-mod/: the API 2 collector's and the API 3 translation's): loaded
      * only once today's day is published, before the runtime (LIVE.md "Activation and cost") */
@@ -91,6 +93,11 @@
         readonly wants?: () => boolean;
         readonly plan?: () => TrophyObservationPlan;
         readonly view: () => TrophyHudInput | null;
+        /* API 3 (#251 DC-P03): the SDK's state while no day runs in it ('' while one runs or nothing holds it) */
+        readonly held?: () => string;
+        /* API 3 (#251 DC-P01, DC-P02): when a retryable activation failure of the SDK (the day package's download, the
+         * ledger's open or read, the lease request) may be tried again through the same loader; 0 when there is none */
+        readonly retryAt?: () => number;
         readonly save: () => void;
         /* saves, ends the tracking and releases the lease */
         readonly stop: () => Promise<void>;
@@ -857,20 +864,24 @@
             if (!victim) { if (set && set.has(victimRaw)) txBad = 'invalid'; return; }
             if ((victim.spectator || 0) > 0) return; /* a spectator source's copy, not this world */
             if (txFam & (F_EATS | F_DELTAS)) famEat(set, eaterRaw, eater, victimRaw, victim);
-            if (staged.length + stagedX.length >= STAGE_MAX) { txBad = 'overflow'; return; }
+            /* #251 DC-P04: STAGE_MAX bounds the records this update stages together; an eat that stages none (another
+             * player's ordinary eat) never fails the update, and one that stages a record and its detail fits whole or
+             * the update fails closed (overflow) */
             const eaterOwn = !!(set && set.has(eaterRaw)) || !!(eater && eater.isPlayerCell);
             const victimOwn = !!(set && set.has(victimRaw)) || !!victim.isPlayerCell;
             if (!eaterOwn && !victimOwn) {
                 /* virus.remote: another player's cell ate a virus */
-                if (txDetail && eater && victim.isVirus && !victim.isFood && !victim.isEjected && playerCell(eater)) stageX(victim, 'virus', eater, 'player', massOf(victim));
+                if (txDetail && eater && victim.isVirus && !victim.isFood && !victim.isEjected && playerCell(eater)) {
+                    if (staged.length + stagedX.length + 1 > STAGE_MAX) { txBad = 'overflow'; return; }
+                    stageX(victim, 'virus', eater, 'player', massOf(victim));
+                }
                 return;
             }
+            const role = !txDetail ? null : victimOwn ? 'own' as const : victim.isVirus ? 'virus' as const : victim.isFood || victim.isEjected ? null : 'player' as const;
+            if (staged.length + stagedX.length + (role ? 2 : 1) > STAGE_MAX) { txBad = 'overflow'; return; }
             const mass = massOf(victim);
             if (!(mass >= 0)) { txBad = 'invalid'; return; }
-            if (txDetail) {
-                const role = victimOwn ? 'own' as const : victim.isVirus ? 'virus' as const : victim.isFood || victim.isEjected ? null : 'player' as const;
-                if (role) stageX(victim, role, eater, eaterOwn ? 'own' : !eater ? 'unknown' : playerCell(eater) ? 'player' : 'other', mass);
-            }
+            if (role) stageX(victim, role, eater, eaterOwn ? 'own' : !eater ? 'unknown' : playerCell(eater) ? 'player' : 'other', mass);
             const cId = life ? life.conn : connGen, lId = life ? life.id : 0, pk = packet + 1;
             if (victimOwn) explained.add(victimRaw);
             if (eaterOwn && victimOwn) staged.push({ t: txT, conn: cId, life: lId, epoch, packet: pk, kind: 'merge' as const, id: victimRaw, mass, eater: eaterRaw });
@@ -991,8 +1002,14 @@
             const l = life;
             if (conn !== W.legendmod || !act || !l || !conn.play || stale(conn, l) || ineligible(conn)) return;
             const listed = conn.leaderboard ? conn.leaderboard.length : 0, rank = conn.playerPosition > 0 ? Math.floor(conn.playerPosition) : 0;
-            if (!listed || rank > listed) return;
             const now = performance.now();
+            if (!listed || rank > listed) {
+                /* #238 DC-R08: a committed board with no rows, or one whose own row is past its rows, proves no rank (never
+                 * outside): the last listed rank and the time between boards end here (rank 0 of listed 0: the adapter's
+                 * board.unknown of SDK 1.13.0 ends the last board), once per change; world and combat evidence are not touched */
+                if (l.lastRankT) { l.lastRank = 0; l.lastRankT = 0; l.lastListed = 0; push(Object.assign(hdr(now, 0), { kind: 'rank' as const, rank: 0, listed: 0 })); }
+                return;
+            }
             push(Object.assign(hdr(now, 0), { kind: 'rank' as const, rank, listed }));
             /* credited only between two listed observations of this life, no gap between them, the
              * world fresh at both ends */
@@ -1166,17 +1183,24 @@
         deviceListen(meta.capabilities.indexOf('observe.input') >= 0);
         assistComplete = false; assistClean = false;
         let attachment: TrophyAttachment | null = null;
+        /* #251 DC-P01, DC-P02: the day package's download failed (not a package that did not register), and when a
+         * retryable activation failure was first seen (0: none) */
+        let fetchFailed = false, failedAt = 0;
+        const retryable = (d: Readonly<TrophyDiagnosticSnapshot>): boolean => !d.view &&
+            ((d.state === 'faulted' && d.reason === 'load' && fetchFailed) || (d.state === 'storage' && (d.reason === 'read' || d.reason === 'lease')));
         const handle = A.createLegendModAdapter({ session, mono: B.mono, status: () => statusNow(partyLocal), partyLocal, ...(assistOn ? { assistance } : {}) });
         const stagedRun = stageDay !== null && stageDay.date === meta.date && stageDay.revision === meta.revision;
         const platform = B.platform({
             session,
             ...(stagedRun ? { database: STAGE_DB } : {}),
             categoryDate: date => date === today.date ? meta.date : date,
-            resolveDay: date => date === meta.date ? DailyTrophies.loadDay(meta.date, meta.revision, () => load('trophyDay:' + meta.date + '/r' + meta.revision, dir + 'day.js')) : Promise.resolve(null),
+            resolveDay: date => date === meta.date ? DailyTrophies.loadDay(meta.date, meta.revision, () => load('trophyDay:' + meta.date + '/r' + meta.revision, dir + 'day.js')
+                .catch(function (e: unknown) { fetchFailed = true; throw e; })) : Promise.resolve(null),
             onAward: stagedRun ? function () { viewDirty = true; } : awarded,
             onChange() {
                 viewDirty = true;
                 const d = attachment ? attachment.diagnostics() : null;
+                if (d && !failedAt && retryable(d)) failedAt = Date.now();
                 if (d && (d.state === 'otherTab' || d.state === 'storage')) tell(d.state);
                 /* another writer changed today's record (a tab without Web Locks): tracking stopped and
                  * nothing was overwritten (sdk/spec/persistence.md); the player is told as for a lease */
@@ -1204,6 +1228,16 @@
                  * then names that state, so no view offers it as the next attainable trial */
                 const off = d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
                 return { date: v.date, status: d.state, slots: v.slots.map(s => ({ slot: s.slot, completed: s.completed, disabled: s.completed ? '' : off, progress: s.progress })) };
+            },
+            held() {
+                const d = at.diagnostics();
+                return d.view || d.state === 'tracking' || d.state === 'attaching' || d.state === 'idle' ? '' : d.state;
+            },
+            retryAt() {
+                const d = at.diagnostics();
+                if (!retryable(d)) return 0;
+                if (!failedAt) failedAt = Date.now();
+                return failedAt + RETRY_MS;
             },
             save() { /* the SDK saves on its own (at most every 5 s and at every boundary) */ },
             stop: () => at.detach()
@@ -1256,7 +1290,7 @@
                 async stop() { try { await tracker.stop(); } finally { release(); } }
             }, conn);
         } catch (e) {
-            if (g === gen) { reason = 'loadFailed'; retryAt = Date.now() + 300000; }
+            if (g === gen) { reason = 'loadFailed'; retryAt = Date.now() + RETRY_MS; }
         } finally {
             clearTimeout(timer);
             if (g === gen) { checking = false; cloudReleased(); }
@@ -1295,8 +1329,8 @@
      * next UTC day's category starts in the same game, without waiting for a respawn. Its first life is a joined
      * one (track(): startLife(conn, true)), so nothing before midnight counts for the new day and nothing is
      * carried over. One activation at a time, after the old attachment stopped (its lease is released first). */
-    function rollover(conn: LmConnection): void {
-        void deactivate('rollover').then(function () {
+    function rollover(conn: LmConnection, why = 'rollover'): void {
+        void deactivate(why).then(function () {
             if (act || checking || conn !== W.legendmod || !conn.play) return;
             const now = Date.now(), date = utcDate(now);
             if (closedDay === date || now < retryAt) return;
@@ -1312,7 +1346,13 @@
         const now = Date.now(), date = utcDate(now), scope = scopeOf();
         if (act) {
             const today = DailyTrophies.utcDay(now);
-            if (act.date === today.date && act.year === today.year && act.scope === scope) { startLife(conn, false); return; }
+            if (act.date === today.date && act.year === today.year && act.scope === scope) {
+                /* #251 DC-P01, DC-P02: a retryable activation failure of the SDK (no day runs in it) is tried again through
+                 * the same loader once its backoff passed, as a new attachment (the old one detached first, one at a time) */
+                const again = act.retryAt ? act.retryAt() : 0;
+                if (again && now >= again && !checking) { rollover(conn, 'retry'); return; }
+                startLife(conn, false); return;
+            }
             void deactivate(act.scope !== scope ? 'account' : 'rollover');
         }
         /* at most one activation at a time, one per UTC day once settled, a failed one again after 5 min */
@@ -1757,13 +1797,16 @@
         try { read = await store.read(L.key(scope, d.year, d.date)); } catch (e) { profileStore = null; throw e; }
         let day: LmDailyDescription | null = null;
         try { day = await describe(d.date); } catch (e) { day = null; }
-        const v = live();
+        const v = live(), a = act;
+        /* #251 DC-P03: today is tracked here but no day runs in the SDK (its package or ledger failed, another tab):
+         * Today names that state, never a counting slot */
+        const held = !v && a && a.held && stageDay === null && a.scope === scope && a.year === d.year && a.date === d.date ? a.held() : '';
         return Object.freeze({
             scope, year: d.year, date: d.date, resetAt: d.end, day, live: v ? v.slots : null, state: v ? v.state : '', joined: !!v && v.joined,
             awarded: Object.freeze(read.awarded.filter(s => s >= 1 && s <= 5).slice().sort()),
             /* #224: a tracked day that stopped (faulted, save failed, storage, another writer) keeps its reason;
              * live slot completion is this page's evaluation, awarded is the ledger's commit */
-            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (reason || (v ? v.state : '') || (day ? '' : 'unpublished')), epoch: ledgerEpoch
+            reason: v && (v.state === 'tracking' || v.state === 'attaching' || v.state === 'idle') ? '' : (reason || (v ? v.state : '') || held || (day ? '' : 'unpublished')), epoch: ledgerEpoch
         });
     }
     async function history(before: string | null, limit: number): Promise<LmDailyPage> {

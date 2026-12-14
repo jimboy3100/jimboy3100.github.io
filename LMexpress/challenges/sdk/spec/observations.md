@@ -80,6 +80,7 @@ or `world`) and every token of the old stream is void.
 | `world` | `mass`, `count`, `intervalMs` | the committed update: own mass and cells after it, eligible ms credited since the previous one of the life (0 at its first and after a gap) |
 | `board` | `rank`, `listed` | the own row of a committed leaderboard of this life: rank 1..listed, or 0 when it lists `listed` rows and none is the player's |
 | `board.interval` | `intervalMs`, `worst` | the credited time between this board and the previous listed one (consecutive, both listed, no gap); `worst` the worse rank |
+| `board.unknown` | none | contract 1.13.0 (#238 DC-R08): a committed leaderboard of this life that proves no rank (no rows, or the own row past them): the last board ends (`rank.fresh` not fresh, never `outside`); no `board` transaction |
 
 Detail observations (only while `wants()`), without a header:
 

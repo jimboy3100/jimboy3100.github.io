@@ -1,5 +1,19 @@
 # Daily Trophy SDK changelog
 
+## 1.13.0 (2026-12-14, #238, #251)
+
+Additions and fixes; no capability, family bit, message, schema or adapter version changed (the Legend Mod adapter stays
+version 10, `supportedMinor` 11: negotiation requests min(13, 11)).
+
+- DC-R07: a closing group's final write (`detach()`, UTC midnight, a clock set back, a scope change) that throws is tried
+  again under the same lease, key, prepared checkpoint, award ids and seq check, at most 3 more times 0.5, 1 and 2 s
+  apart; a conflict ends it at once as before. Still unsaved, the group ends `saveFailed` with reason `final`
+  (`detached` with reason `final` after `detach()`) instead of the clean state it reported before; nothing unsaved is
+  announced (`trophy-sdk.js` R07).
+- DC-R08: the observation `board.unknown` (a committed leaderboard of the life that proves no rank: no rows, or the
+  own row past them) ends the last board: `rank.fresh` is not fresh and never `outside` until the next listed board.
+  The Legend Mod adapter maps the collector's `rank` record with `listed` 0 to it; a `board` with `listed` 0 stays
+  malformed (`trophy-sdk.js` R08).
 ## 1.12.0 (2026-12-14, #238)
 
 An addition to the authoring library only; no capability, family bit, message, schema or adapter changed (the Legend Mod

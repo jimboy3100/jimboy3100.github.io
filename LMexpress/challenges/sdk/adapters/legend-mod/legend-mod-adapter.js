@@ -102,8 +102,9 @@ const LMTrophyAdapter = (function () {
                 case 'world':
                     B.observe({ kind: 'world', t, connection, epoch, life, packet, mass: ev.mass, count: ev.cells, intervalMs: ev.dt });
                     return;
+                /* #238 DC-R08: listed 0 is the collector's committed board that proves no rank (contract 1.13.0 board.unknown) */
                 case 'rank':
-                    B.observe({ kind: 'board', t, connection, epoch, life, packet, rank: ev.rank, listed: ev.listed });
+                    B.observe(ev.listed >= 1 ? { kind: 'board', t, connection, epoch, life, packet, rank: ev.rank, listed: ev.listed } : { kind: 'board.unknown', t, connection, epoch, life, packet });
                     return;
                 case 'rank.time':
                     B.observe({ kind: 'board.interval', t, connection, epoch, life, packet, intervalMs: ev.ms, worst: ev.worst });

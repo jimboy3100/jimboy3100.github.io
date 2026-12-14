@@ -12,7 +12,8 @@ that describe rules and tests hold for both revisions; the package tests of the 
 before it. The review round added one revision each to five categories, each fixing a finding of the table at the end
 (checkpoint migrated, budgets and thresholds unchanged): January 4 r3 (F1), January 13 r4 (DC-R04: the attempt rows of
 slot 4 follow the best group), January 15 r5 (F7), January 22 r4 (F10), January 23 r4 (F11). The follow-up review
-(7696447263) added January 23 r5 (DC-R06, F17: every interval of the pointer run is measured between actual send times).
+(7696447263) added January 23 r5 (DC-R06, F17: every interval of the pointer run is measured between actual send times). The deep review (7696685534) fixed no rule: its
+shared findings (DC-R07, DC-R08) are SDK and collector fixes (INVENTORY.md S-R07, C-R08); F18 and F19 record its two rule questions.
 
 ## What this matrix does and does not certify
 
@@ -299,6 +300,8 @@ change a trial's rules or thresholds is left to the owner (column "Disposition")
 | F13 | 01-27 all | No combat.accounting and the strict adjacency: every stall ends the holds and windows; the credited hostile sets are not checkpointed (after a reload the same hostile may count again, speculation); a threatened fragment merging naturally fails its survival (speculation) | reachability risk | owner: a settle hook changes the hold rules |
 | F14 | 01-31 | splitInteractions `loss`/`unknown-loss` are accepted but not counted (01-28 counts them); matters only if such a loss can come without a combat record | speculation | no defect: the collector builds split-interaction `loss`/`unknown-loss` from the same eat as the combat record when `combat.eats` is subscribed, and January 31 reads `combat.eats` |
 | F15 | 01-20/5 | Enemy mass of the whole life counts, captures before the circuit included; the text reads "complete a circuit, then ...", only the centre hold is ordered after the circuit | wording versus code | owner: wording versus code |
+| F18 | 01-09 (Teams captures) | (#238 DC-V03) The collector drops a Teams update in which the last own cell died, so a proven enemy capture in it does not count, nor the first otherwise complete frame after a settled gap (the day needs count >= 1 and adjacency) | policy question | owner: whether final-update and first-after-gap captures count; counting them needs an explicit final competition transaction, not a weaker adjacency |
+| F19 | 01-29 all | (#238 DC-V04) Active time floors each interval to whole ms (1,000 intervals of 40.9 ms credit 40,000 ms, not 40,900), and the Top 5 time requires the same rank and rank epoch at both ends (rank 3 to 4 resets one interval) | conservative accounting | owner: confirm whole-ms flooring and the same-epoch rule as intended, or a new revision with a fractional remainder |
 | F16 | 01-18 r1, 01-19 r2, 01-26 r1, 01-27 r1, 01-29 r1 | README or header text still says staged or not in the manifest | documentation | fixed: the READMEs of the released revisions (the `day.ts` headers of published packages stay as released) |
 
 DC-C01 (Day 15 settled stall and the helper latch), DC-C02 (midnight after a finished day), DC-C03 (relay claims of stale
