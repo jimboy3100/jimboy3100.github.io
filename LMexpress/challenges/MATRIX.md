@@ -308,3 +308,34 @@ DC-C01 (Day 15 settled stall and the helper latch), DC-C02 (midnight after a fin
 roster entries: Days 5, 12, 13, 14, 16, 17 and 27 read `observe.party`; AgarTool entries never claim), DC-R03 (a Multibox
 unit in a Teams life, F4) and DC-V01 (spawn and loading readiness; Today names a joined life) are the collector's items of
 #238 (`core/live-game.ts`), not in this matrix's scope.
+
+### Decided (reversible), #238 review 7707550332 (2026-12-14)
+
+Owner order 2026-12-14: an open policy question is not left waiting; the safe option is taken (keep the published rule,
+revision and awards; remove nothing) and stays reversible. None of these changes a day, a revision, a threshold or an
+award. Changing one means a new revision of that day (published packages are immutable) with checkpoint migration,
+fail-first tests against the previous revision and the retests the review lists.
+
+| # | Decision | How to change it |
+| --- | --- | --- |
+| F12 (DC-R02) | keep January 26 r2: a new pending fall ends the confirmed fall; every stall ends a pending fall and slot 5's hold | January 26 r3 keeping the confirmed fall until the next qualifying fall is confirmed; retest qualifying and non-qualifying next losses, continuity, timeouts and exactly-once returns |
+| F2 | keep: the clean sequence is one accounting segment; a settled stall ends it | a January 1/2 revision carrying the segment across a settled stall |
+| F3 | keep: the cohort is the two heaviest other members when it forms; a clan sample older than 2 s resets the clan attempts | a January 6 revision with another cohort choice or sample age |
+| F5 | keep: the Teams dominance hold restarts at every stall | a January 9 revision with a settle rule for the hold |
+| F6 | keep: no settle hook, strict adjacency | a January 16 revision with a settle hook |
+| F8 | keep: the observed spawn survives an ineligible stretch of the same life (documented and tested) | a January 10 revision |
+| F9 | keep: every stall empties the running recombination cycles | a January 18 revision with a settle hook |
+| F13 | keep: strict adjacency; the credited hostile sets are not checkpointed | a January 27 revision |
+| F15 | keep the code (enemy mass of the whole life counts) and the published text | a January 20 revision changing either |
+| F18 (DC-V03) | keep: a Teams capture in the update that kills the last own cell, or the first frame after a settled gap, does not count | a January 9 revision plus an explicit final competition transaction with proven team identity (never a weaker adjacency) |
+| F19 (DC-V04) | keep: whole-ms flooring per interval and the same rank and epoch at both ends of a Top 5 interval | a January 29 revision with a bounded fractional remainder |
+| AgarTool | keep: tagged AgarTool roster entries never claim a relay identity (DC-C03) | a collector change with its own relay-claim tests |
+| DC-V02 | bounded deferral: real-capture certification of the 155 trials is not automatable here (official sessions, real accounts and live servers are outside every automated run; no live probing). The "Live-certification limit" column of each row names what such a capture still has to confirm, per mode (FFA, Teams/BR, Experimental, Party, Expanding Land) | an authorized sanitized recording or owner-observed ordinary play per mode, replayed offline through `live-trophies.js` |
+
+DC-V04, the final observed facts (evidence, no change): the SDK's builder publishes a death's final transaction when the
+update that ended the life holds an own-cell record (`trophy-core.ts`, `record` on `life.end`). The collector stages a
+`loss` for every own cell eaten in view whatever the day requests, and an own cell eaten out of view fails the update
+closed (`core/live-game.ts` `eat`). So every non-competition day receives the death update with the families it
+requested before the life-end boundary, including the two that request no combat family (January 12 and 13:
+`live-trophies.js` DC-V04 runs January 13 r4's capabilities, a split sent in the death update reaches the day first).
+January 9 (Teams and Battle Royale) builds its frames from the competition pie and is F18 above.
