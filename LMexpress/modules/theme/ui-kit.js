@@ -8,8 +8,7 @@
  *
  * Exposes:
  *   LM.theme.uiKit()    — inject the stylesheet (idempotent)
- *   LM.theme.uiAccent() — recompute --lm-w-acc from current theme colours (and the opaque surface's
- *                         --lm-w-solid / -text / -text-dim / -icon / -hover: uiSolid)
+ *   LM.theme.uiAccent() — recompute --lm-w-acc from current theme colours
  *
  * Depends on: LM namespace, LM.utils.luminance (css-color.js)
  */
@@ -88,75 +87,6 @@
         }
         if (cs.getPropertyValue('--lm-w-acc').trim() !== acc)
             cs.setProperty('--lm-w-acc', acc);
-        uiSolid(cs, pc, tc, mc);
-    }
-    /* ---- uiSolid ------------------------------------------------------- */
-    /**
-     * Parse #rgb, #rgba, #rrggbb, #rrggbbaa, rgb() or rgba() into [r, g, b, alpha 0..1], else null.
-     * @param {string} c
-     * @returns {number[] | null}
-     */
-    function rgbaOf(c) {
-        var m = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(c);
-        if (m) {
-            var h = m[1] || '';
-            if (h.length <= 4)
-                h = h.replace(/(.)/g, '$1$1');
-            return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16), h.length === 8 ? parseInt(h.substr(6, 2), 16) / 255 : 1];
-        }
-        m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?\s*\)$/i.exec(c);
-        if (!m)
-            return null;
-        var a = m[4] === undefined ? 1 : +m[4] / (m[5] ? 100 : 1);
-        return [Math.min(255, +(m[1] || 0)), Math.min(255, +(m[2] || 0)), Math.min(255, +(m[3] || 0)), Math.max(0, Math.min(1, a))];
-    }
-    /** sRGB mix: w of a, the rest b. @param {number[]} a @param {number[]} b @param {number} w */
-    function mixRgb(a, b, w) {
-        return [0, 1, 2].map(function (i) { return Math.round((a[i] || 0) * w + (b[i] || 0) * (1 - w)); });
-    }
-    /** @param {number[]} v */
-    function rgbCss(v) { return 'rgb(' + v[0] + ', ' + v[1] + ', ' + v[2] + ')'; }
-    /**
-     * Owner 2026-12-14 (the Team Target actions read as grey text on a see-through panel with the menu's
-     * tab icons behind it): the colours of an opaque menu surface from the theme. --lm-w-solid is the
-     * panel colour at full opacity (a see-through one laid over black, or white when it is light, never the
-     * menu picture); --lm-w-text the menu text colour when it reaches 4.5:1 on it, else white or black,
-     * whichever reads better; --lm-w-text-dim that text dimmed (a disabled item): 4.5:1 when the text
-     * has room for it, else 70% of the text's contrast, never under 3:1;
-     * --lm-w-icon the accent when it reaches 3:1, else the text; --lm-w-hover a light tint of the text.
-     * Removed when the panel colour cannot be read (the CSS falls back to the theme variables).
-     * @param {CSSStyleDeclaration} cs @param {string} pc @param {string} tc @param {string} mc
-     */
-    function uiSolid(cs, pc, tc, mc) {
-        var names = ['--lm-w-solid', '--lm-w-text', '--lm-w-text-dim', '--lm-w-icon', '--lm-w-hover'];
-        var p = rgbaOf(pc);
-        if (!p) {
-            names.forEach(function (n) { if (cs.getPropertyValue(n))
-                cs.removeProperty(n); });
-            return;
-        }
-        var pa = p[3] === undefined ? 1 : p[3];
-        var bg = mixRgb(p, rgbLum(p) > 0.4 ? [255, 255, 255] : [0, 0, 0], pa), lb = rgbLum(bg);
-        /** @param {string} c @returns {number[] | null} the colour laid over the panel */
-        var on = function (c) { var v = rgbaOf(c); return v ? mixRgb(v, bg, v[3] === undefined ? 1 : v[3]) : null; };
-        var text = on(tc);
-        if (!text || ratio(rgbLum(text), lb) < 4.5)
-            text = ratio(1, lb) >= ratio(0, lb) ? [255, 255, 255] : [0, 0, 0];
-        /* dimmed: 4.5:1 where the text has room for it (from 6.4:1), else 70% of the text's contrast, never under 3:1 */
-        var lt = ratio(rgbLum(text), lb), want = Math.max(3, Math.min(4.5, lt * 0.7)), dim = text;
-        for (var w = 0.3; w < 1; w += 0.02) {
-            var d = mixRgb(text, bg, w);
-            if (ratio(rgbLum(d), lb) >= want) {
-                dim = d;
-                break;
-            }
-        }
-        var icon = on(mc);
-        if (!icon || ratio(rgbLum(icon), lb) < 3)
-            icon = text;
-        var vals = [bg, text, dim, icon, mixRgb(text, bg, 0.14)].map(rgbCss);
-        names.forEach(function (n, i) { var v = vals[i] || ''; if (cs.getPropertyValue(n).trim() !== v)
-            cs.setProperty(n, v); });
     }
     /* ---- uiKit --------------------------------------------------------- */
     function uiKit() {

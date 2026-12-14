@@ -1311,60 +1311,50 @@ input.hide-url::selection,input.stream-mode::selection{
 }
 /* #228 Team Target: the actions of the one entry (#lm-target-btn), a compact panel under the target box in the
  * theme of the minimap's open row (ui-kit.js variables); app-targeting.js keeps it out of the toolbar's band */
-/* owner 2026-12-14: in the look of the mod's other menus (the right-click team menus, menu.context-menu-default
- * below): their font, size, line height, item padding, hover and the accent icons, not the HUD's text (#target-hud's
- * font and 80% size, its text shadow) */
+/* owner 2026-12-14 (second request): in the look of the other HUDs (Team list, leaderboard): no panel of its own and
+ * no picture, it lies in #target-hud's HUD background (.hud: the theme's HUD colour); the HUD text colour (.hud,
+ * app-theme-apply.js), the HUD accent for the icons and the active item (hudMainColor, app-theme-apply.js), the
+ * Team list's 15px size */
 #lm-target-actions{
     display:none;
     width:max-content;
     min-width:180px;
     max-width:calc(100vw - 16px);
     margin:6px auto 0;
-    padding:4px 0;
+    padding:2px 0;
     box-sizing:border-box;
-    font-family:var(--lm-hud-font,'Ubuntu',sans-serif);
-    font-size:var(--lm-w-fs,12px);
-    font-weight:400;
-    font-style:normal;
+    font-size:15px;
     line-height:normal;
-    letter-spacing:normal;
-    text-shadow:none;
-    text-transform:none;
     text-align:left;
-    background:var(--lm-w-solid,var(--lm-pc,#00243e));
-    color:var(--lm-w-text,var(--lm-tc,#fff));
-    border:1px solid var(--lm-pc2,#002f52);
-    border-top:2px solid var(--lm-mc,#01d9cc);
-    border-radius:var(--lm-radius,6px);
-    box-shadow:0 8px 32px rgba(0,0,0,.5);
+    background:none;
+    color:inherit;
+    border:0;
+    box-shadow:none;
     pointer-events:auto
 }
-/* owner 2026-12-14 (grey text on a see-through panel, the menu's tab icons behind it): an opaque panel in the theme's
- * panel colour, no menu picture; the theme's text, accent icons and a dimmed text for a disabled item, each with a
- * minimum contrast on that panel (ui-kit.js uiSolid: --lm-w-solid, --lm-w-text, --lm-w-icon, --lm-w-text-dim) */
 #lm-target-actions a{
     display:block;
     color:inherit;
     text-decoration:none;
-    padding:6px 12px;
+    padding:3px 6px;
+    border-radius:var(--lm-radius-s,4px);
     white-space:nowrap
 }
 #lm-target-actions a>span[aria-hidden="true"]{
     display:inline-block;
-    width:16px;
-    margin-right:7px; /* with the space after it: the context menus' 10px */
+    width:18px;
+    margin-right:6px;
     text-align:center;
-    font-size:14px;
-    color:var(--lm-w-icon,var(--lm-w-acc,var(--lm-mc,#01d9cc)))
+    color:#01d9cc
 }
 #lm-target-actions a:hover,#lm-target-actions a:focus-visible{
-    background:var(--lm-w-hover,var(--lm-w-btn-h,rgba(255,255,255,.14)))
+    background:rgba(255,255,255,.1)
 }
 #lm-target-actions a.active{
-    color:var(--lm-w-icon,var(--lm-w-acc,var(--lm-mc,#01d9cc)))
+    color:#01d9cc
 }
-#lm-target-actions a[aria-disabled="true"],#lm-target-actions a[aria-disabled="true"]>span[aria-hidden="true"]{
-    color:var(--lm-w-text-dim,var(--lm-tc2,#8096a7));
+#lm-target-actions a[aria-disabled="true"]{
+    opacity:.5;
     cursor:default
 }
 #lm-target-actions a[aria-disabled="true"]:hover{
@@ -2002,6 +1992,8 @@ input.hide-url::selection,input.stream-mode::selection{
 .lm-chat-yt-wrap{position:relative;display:block;width:100%;aspect-ratio:16/9;min-height:200px;background:#000;border-radius:4px;overflow:hidden}
 .lm-chat-yt-wrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .lm-chat-yt-fallback{display:inline-block;margin-top:3px;color:#ff5b5b;text-decoration:underline;pointer-events:auto}
+/* owner 2026-12-14: the bar sits on the sector label's text, not above it: --lm-mm-band is the label's baseline,
+ * so the bar goes down by a fifth of its height (at most 5 px) to centre its icons on the label's letters */
 /* #199 the minimap toolbar. The shortcut bar (#shortcuts-hud: speaker, microphone, Mini Scripts, commands, icons,
  * YouTube) and the picture-in-picture button (hudhelpers.js) are on the sector label's line, the minimap's top
  * band, to the left of the label: app-minimap.js writes the band's height (--lm-mm-band) and the room the label
@@ -2015,7 +2007,7 @@ input.hide-url::selection,input.stream-mode::selection{
  * the phones draw the minimap at 0.5, 34 px were 17 px there) */
 @media (pointer:coarse){#minimap-hud{--lm-tb:max(calc(44px / var(--lm-mm-s,1)),var(--lm-mm-band,22px))}}
 .lm-shortcut-row{width:auto;height:var(--lm-tb,22px);padding:0;pointer-events:auto;position:absolute;right:0;z-index:2;box-sizing:border-box;gap:1px;font-size:calc(var(--lm-tb,22px) * .6);line-height:1;border-radius:var(--lm-radius-s,4px);--lm-tb-acc:var(--lm-hud-mc,#01d9cc)}
-#shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));background:transparent;border:0}
+#shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px) + min(5px, var(--lm-tb,22px) * .2));right:var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px));background:transparent;border:0}
 #minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,calc(var(--lm-mm-band,22px) * 2 + 4px)) + var(--lm-tb-w,26px) + 1px)}
 #minimap-hud.lm-mm-circle>#shortcuts-hud.lm-shortcut-row{background:var(--lm-hud-bg,rgba(0,0,0,.4))}
 #minimap-hud>.lm-tb-sub.lm-shortcut-row{top:auto;bottom:calc(100% + 2px + max(0px,var(--lm-tb,22px) - var(--lm-mm-band,22px)));right:var(--lm-tb-sx,0px);height:calc(var(--lm-tb,22px) + 5px);padding:1px;background:var(--lm-w-bg,var(--lm-pc,#00243e));color:var(--lm-tc,#fff);border:1px solid var(--lm-pc2,#002f52);border-top:2px solid var(--lm-mc,#01d9cc);box-shadow:0 4px 14px rgba(0,0,0,.4);--lm-tb-acc:var(--lm-w-acc,var(--lm-mc,#01d9cc))}
