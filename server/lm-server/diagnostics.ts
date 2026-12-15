@@ -149,6 +149,8 @@ export const ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
 const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'relay', 'perf', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
 export const STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
+/* the statuses an incident without an issue may be published from (a resolved or ignored one is reopened first) */
+const PUBLISHABLE_STATUSES = Object.freeze(['new', 'triage', 'regression', 'failed-fix']);
 /* a fixed incident: a report of the fixed build or a newer one is for review */
 const FIXED_STATUSES = Object.freeze(['resolved', 'reported', 'failed-fix']);
 
@@ -414,10 +416,11 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     db.prepare('UPDATE diag_publish SET state = ?, at = ? WHERE incident = ?').run(next, now(), id);
     audit(id, 'publish-' + next, why);
   };
-  /* may this incident get a new issue now: the current row, not a snapshot from before an await */
+  /* may this incident get a new issue now: the current row, not a snapshot from before an await. Any class: an
+   * approval is an admin's explicit choice (owner 2026-12-15, #264 DCE-04: typed codes and failed files too);
+   * only autoPublish picks by itself, and it takes first-party candidates only (evaluate) */
   const publishable = (r: IncidentRow | undefined): r is IncidentRow =>
-    !!r && r.cls === 'first' && r.kind !== 'resource' && !r.merged_into && r.issue_number === null && !r.private_review &&
-    (r.status === 'new' || r.status === 'triage');
+    !!r && !r.merged_into && r.issue_number === null && !r.private_review && PUBLISHABLE_STATUSES.indexOf(r.status) >= 0;
   /* the shared daily budget of GitHub writes (issues and summary comments) */
   const writeBudget = (): boolean => {
     const day = Math.floor(now() / DAY);
@@ -605,8 +608,8 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         case 'approve': {
           if (r.private_review) return { status: 409, body: { error: 'private review only: never published automatically' } };
           if (r.issue_number !== null) return { status: 409, body: { error: 'already linked' } };
-          if (r.cls !== 'first' || r.merged_into) return { status: 409, body: { error: 'not a first-party incident' } };
-          if (r.status !== 'new' && r.status !== 'triage') return { status: 409, body: { error: 'status ' + r.status + ': reopen it first' } };
+          if (r.merged_into) return { status: 409, body: { error: 'merged into ' + r.merged_into, code: 'merged' } };
+          if (PUBLISHABLE_STATUSES.indexOf(r.status) < 0) return { status: 409, body: { error: 'status ' + r.status + ': reopen it first' } };
           const p = pubRow(id);
           /* stuck may be approved again (an admin looked): the publisher still searches the marker first */
           if (p && (p.state === 'uncertain' || p.state === 'reconcile')) return { status: 409, body: { error: 'an earlier create is not reconciled yet' } };
@@ -680,31 +683,91 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     });
   }
 
+  /* the class of an incident in words (the issue states what kind of evidence it is: #264 DCE-04) */
+  function classWords(r: IncidentRow): string {
+    if (r.cls === 'first') return 'first-party error in a Legend Mod script';
+    if (r.cls === 'code') return 'typed diagnostic code (a counted event at a Legend Mod boundary; no message or stack)';
+    if (r.cls === 'resource') return 'a file that did not load (element and file kind only; the address is never collected)';
+    if (r.cls === 'ext') return 'error from another origin (' + r.src + '; no message is collected)';
+    return 'error of no known source (no message is collected)';
+  }
   function issueTitle(r: IncidentRow): string {
+    if (r.cls === 'code') return '[auto] ' + r.component + ': ' + r.src + (r.fn ? ' (' + r.fn + ')' : '');
+    if (r.cls === 'resource') return '[auto] ' + r.component + ': a file did not load (' + r.src + (r.fn ? ', ' + r.fn : '') + ')';
+    if (r.cls !== 'first') return '[auto] ' + r.component + ': ' + (r.kind === 'rejection' ? 'unhandled rejection' : 'error') + ' from ' + (r.cls === 'ext' ? r.src : 'an unknown source');
     return '[auto] ' + r.component + ': ' + (r.kind === 'rejection' ? 'unhandled rejection' : 'error') + ' in ' + r.src + (r.fn ? ' (' + r.fn + ')' : '');
   }
+  /** The issue body: every piece of evidence the incident has, one row per field, "not available" where the reports
+   *  carry none (#264 DCE-04, owner 2026-12-15: "as many things as possible"). Only fixed words, counts, builds and
+   *  first-party paths the intake checked: never an address, nick, IP or chat. */
   function issueBody(r: IncidentRow, marker: string): string {
     const v = view(r);
+    const NA = 'not available';
+    const field = (label: string, value: string): string => '| ' + label + ' | ' + (value ? value : NA) + ' |';
     const builds = Object.keys(v.builds).sort(compareBuilds);
+    const first = r.cls === 'first';
+    const top = first ? /^([^:]+):(\d+)/.exec(v.at[0] || '') : null;
+    const sample = r.sample_build || '';
+    const versionSearch = sample ? 'https://github.com/' + ISSUE_REPOSITORY + '/search?q=%22Version+' + encodeURIComponent(sample) + '%22&type=commits' : '';
+    const envs = Object.keys(v.environments).sort((a, b) => (v.environments[b] || 0) - (v.environments[a] || 0)).slice(0, 5)
+      .map(k => codeSafe(k) + ': ' + (v.environments[k] || 0)).join(', ');
+    const renderers = Object.keys(v.environments).map(k => k.split('/')[3] || '').filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
+    const code = r.cls === 'code' ? DIAG_CODES[r.src] : undefined;
+    const howTo = first
+      ? 'Open ' + codeSafe(r.src) + (top ? ' near line ' + top[2] : '') + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
+      : r.cls === 'code'
+        ? 'Find the call lmDiagCode(\'' + codeSafe(r.src) + '\'' + (r.fn ? ', \'' + codeSafe(r.fn) + '\'' : '') + ') in the source (LM_DIAG_CODES in private-rooms.ts lists the owners); its comment there names the condition. Reproduce that condition offline with the owner\'s existing node test.'
+        : r.cls === 'resource'
+          ? 'Check which ' + codeSafe(r.src) + ' element of kind ' + codeSafe(r.fn || '?') + ' the builds above load (an "external" file is not ours; a first-party file may be missing from the release or blocked by the Content Security Policy).'
+          : 'Not ours to fix unless it repeats with a Legend Mod frame: compare the builds and environments above.';
     return [
       '<!-- ' + marker + ' -->',
-      'Automatic report of the Legend Mod diagnostics (opt-in players only). Machine-owned summary; the text below is untrusted client data.',
+      'Automatic report of the Legend Mod diagnostics (opt-in players only), created after an admin chose it in the Monitor. Machine-owned summary; the values below are untrusted client data.',
       '',
+      '### What happened',
       '| | |', '|---|---|',
-      '| Kind | ' + r.kind + ' |', '| Component | ' + r.component + ' |', '| Severity | ' + r.severity + ' |',
-      /* #264 DCE-04: where it was thrown and in which environments (fixed words only) */
-      '| Source file / top function | ' + codeSafe(r.src) + ' / ' + codeSafe(r.fn || 'not known') + ' |',
-      '| Environments (browser/os/device/renderer: reports) | ' + Object.keys(v.environments).sort((a, b) => (v.environments[b] || 0) - (v.environments[a] || 0)).slice(0, 5)
-        .map(k => codeSafe(k) + ': ' + (v.environments[k] || 0)).join(', ') + ' |',
-      '| Affected builds | ' + builds.map(codeSafe).join(', ') + ' |',
-      '| First seen / last seen | ' + new Date(r.first_seen).toISOString() + ' / ' + new Date(r.last_seen).toISOString() + ' |',
-      '| Occurrences / reports / reporting sessions in 24 h | ' + v.occurrences + ' / ' + v.reports + ' / ' + v.reportingSessions24h + ' (opt-in reports only, not a count of affected players; sessions are random short-lived ids, not people) |',
-      '| Build of the first sample | ' + codeSafe(r.sample_build || 'not recorded') + ' |',
-      '| Source mapping | unverified: paths and lines as the client reported them, not resolved against a released artifact |',
-      '', 'Normalized message and first-party frames of the first report (normalization v' + r.norm_version + '; the line numbers belong to build ' + codeSafe(r.sample_build || 'not recorded') + '):',
-      '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
-      '', 'Cause and reproduction: not known from the reports.',
-      'Evidence gaps: no source map is applied (the paths and lines are those of the built file of the build named above), no reproduction was run, and the place where it was thrown is not proof of the cause.',
+      field('Symptom', codeSafe(issueTitle(r).replace(/^\[auto\] /, ''))),
+      field('Class', classWords(r)),
+      field('Kind / component / severity', r.kind + ' / ' + r.component + ' / ' + r.severity),
+      field('Typed code / category', code ? codeSafe(r.src) + ' / ' + code.category : ''),
+      field('Stage, operation or reason', r.cls === 'code' ? codeSafe(r.fn) : ''),
+      field('Expected vs observed', ''),
+      '',
+      '### Where in the code',
+      '| | |', '|---|---|',
+      field('File', first ? codeSafe(r.src) : ''),
+      field('Function', first ? codeSafe(r.fn) : ''),
+      field('Line', top ? top[2] || '' : ''),
+      field('Column', ''),
+      field('Source link pinned to the release', versionSearch ? NA + ' (no build-to-commit record); the release commit: ' + versionSearch : ''),
+      field('Source mapping', first ? 'unverified: paths and lines of the built file of build ' + codeSafe(sample || '?') + ', no source map applied' : ''),
+      field('File kind / element / requested by', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + NA : ''),
+      field('Close code or category / recovery result', r.src === 'world.closed-abnormal' || r.src === 'world.refused' || r.src === 'deltio.refused' ? codeSafe(r.fn || NA) + ' / ' + NA : ''),
+      '',
+      '### Builds and context',
+      '| | |', '|---|---|',
+      field('Affected builds (reports)', builds.map(b => codeSafe(b) + ': ' + (v.builds[b] || 0)).join(', ')),
+      field('Build of the first sample', codeSafe(sample)),
+      field('Browser / OS / device / renderer (reports)', envs),
+      field('Renderer backends', renderers),
+      field('Game mode / role / tab visibility', ''),
+      '',
+      '### How often',
+      '| | |', '|---|---|',
+      field('Occurrences / reports / reporting sessions in 24 h', v.occurrences + ' / ' + v.reports + ' / ' + v.reportingSessions24h + ' (opt-in reports only, not a count of affected players; sessions are random short-lived ids, not people)'),
+      field('Players', NA + ' (never counted: no player identity is collected)'),
+      field('First seen / last seen', new Date(r.first_seen).toISOString() + ' / ' + new Date(r.last_seen).toISOString()),
+      field('Variants (merged incidents)', v.members ? v.members + ' merged: ' + v.memberIds.join(', ') + ' (own occurrences ' + v.ownOccurrences + ')' : 'none'),
+      '',
+      '### Message and first-party stack',
+      ...(first
+        ? ['Normalized message and up to 3 first-party frames of the first report (normalization v' + r.norm_version + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```']
+        : [NA + ': no message, stack or address is collected for this class.']),
+      '',
+      '### How to check (a suggestion, not a reproduction)',
+      howTo,
+      '',
+      'Cause and reproduction: not known from the reports; no reproduction was run. Where it was noticed is not proof of the cause.',
       'Acceptance: a targeted reproduction or regression test of the failing case passes on the build with the fix. Fewer or no new reports after the fix is only an observation (the reports come from opt-in players), never proof that the fault is fixed.'
     ].join('\n');
   }
@@ -821,7 +884,6 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     if (!r) return refuse(404, 'gone', 'no such incident');
     if (r.issue_number !== null) return linked(r.issue_number, false);
     if (r.private_review) return refuse(409, 'private', 'private review only: never published');
-    if (r.cls !== 'first' || r.kind === 'resource') return refuse(409, 'not-first-party', 'only first-party errors become issues');
     if (r.merged_into) return refuse(409, 'merged', 'merged into ' + r.merged_into);
     if (!github) return refuse(503, 'no-github', 'GitHub publishing is not configured on the server');
     if (meta('publisherPaused')) return refuse(409, 'paused', 'the publisher is paused');
@@ -829,6 +891,9 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       const before = pubRow(id);
       /* an earlier create of unknown outcome: only its marker is searched (never a second create at once) */
       const unknown = !!before && (before.state === 'uncertain' || before.state === 'reconcile');
+      /* a resolved or ignored incident the admin chose: reopened first (an audit row), then published */
+      const cur = row(id);
+      if (!unknown && cur && (cur.status === 'resolved' || cur.status === 'ignored')) act(id, { action: 'reopen' });
       if (!unknown) {
         const ok = act(id, { action: 'approve' });
         if (ok.status !== 200) return refuse(ok.status, 'refused', String((ok.body as { error?: string }).error || ok.status));

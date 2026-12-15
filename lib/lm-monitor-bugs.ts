@@ -18,7 +18,7 @@
         id: string; kind: string; cls: string; src: string; fn: string; text: string;
         firstSeen: number; lastSeen: number; occurrences: number; reportingSessions24h: number; builds: Record<string, number>;
         status: string; component: string; issue?: number | null; publish?: string;
-        at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string;
+        at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
     }
     interface ListAnswer { incidents: Incident[] }
     const t = (key: string, english: string): string => C.translate('site.monitor.history.bugs.' + key, english);
@@ -237,15 +237,17 @@
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
-        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
-        button('lm-bugs-create').disabled = !!busy || !!n;
+        /* what cannot be published is said here and its button is off (owner 2026-12-15: every other incident can be) */
+        const blocked = i.privateReview ? t('err.private', 'It may hold private data, so it is never published.') : i.mergedInto ? t('err.merged', 'It is part of another incident: create the issue from that one.') : '';
+        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : blocked ? blocked : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
+        button('lm-bugs-create').disabled = !!busy || !!n || !!blocked;
         button('lm-bugs-delete').disabled = !!busy;
     }
     /* the service's refusals in plain words (its code; anything else with its own short text) */
     function refusal(answer: { error?: string; code?: string }, httpStatus: number): string {
         switch (answer.code) {
             case 'no-github': return t('err.noGithub', 'GitHub publishing is not set up on the server yet. Nothing was created.');
-            case 'not-first-party': return t('err.notFirstParty', 'Only errors in Legend Mod\'s own code can become GitHub issues.');
+            case 'merged': return t('err.merged', 'It is part of another incident: create the issue from that one.');
             case 'private': return t('err.private', 'It may hold private data, so it is never published.');
             case 'pending': return t('err.pending', 'GitHub has not confirmed an earlier create yet. Try again in a few minutes.');
             case 'busy': return t('err.busy', 'Another GitHub request is running. Try again in a moment.');

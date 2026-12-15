@@ -40,7 +40,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:135cfd00bb4b"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:12e76b96cde9"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -945,15 +945,17 @@
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
-        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
-        button('lm-bugs-create').disabled = !!busy || !!n;
+        /* what cannot be published is said here and its button is off (owner 2026-12-15: every other incident can be) */
+        const blocked = i.privateReview ? t('err.private', 'It may hold private data, so it is never published.') : i.mergedInto ? t('err.merged', 'It is part of another incident: create the issue from that one.') : '';
+        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : blocked ? blocked : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
+        button('lm-bugs-create').disabled = !!busy || !!n || !!blocked;
         button('lm-bugs-delete').disabled = !!busy;
     }
     /* the service's refusals in plain words (its code; anything else with its own short text) */
     function refusal(answer, httpStatus) {
         switch (answer.code) {
             case 'no-github': return t('err.noGithub', 'GitHub publishing is not set up on the server yet. Nothing was created.');
-            case 'not-first-party': return t('err.notFirstParty', 'Only errors in Legend Mod\'s own code can become GitHub issues.');
+            case 'merged': return t('err.merged', 'It is part of another incident: create the issue from that one.');
             case 'private': return t('err.private', 'It may hold private data, so it is never published.');
             case 'pending': return t('err.pending', 'GitHub has not confirmed an earlier create yet. Try again in a few minutes.');
             case 'busy': return t('err.busy', 'Another GitHub request is running. Try again in a moment.');

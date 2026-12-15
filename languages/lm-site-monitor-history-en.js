@@ -329,7 +329,6 @@
 "site.monitor.history.bugs.d.issue": "GitHub issue",
 "site.monitor.history.bugs.d.issueUnconfirmed": "Not confirmed by GitHub yet: Create GitHub issue checks again",
 "site.monitor.history.bugs.err.noGithub": "GitHub publishing is not set up on the server yet. Nothing was created.",
-"site.monitor.history.bugs.err.notFirstParty": "Only errors in Legend Mod's own code can become GitHub issues.",
 "site.monitor.history.bugs.err.private": "It may hold private data, so it is never published.",
 "site.monitor.history.bugs.err.pending": "GitHub has not confirmed an earlier create yet. Try again in a few minutes.",
 "site.monitor.history.bugs.err.busy": "Another GitHub request is running. Try again in a moment.",
@@ -358,6 +357,7 @@
 "site.monitor.history.bugs.d.oftenCounts": "{0} times in {1} reports; {2} reporting sessions in the last 24 h",
 "site.monitor.history.bugs.d.code": "Code location",
 "site.monitor.history.bugs.d.sampleBuild": "Build of the first sample",
-"site.monitor.history.bugs.d.envs": "Browser / system / device / renderer"
+"site.monitor.history.bugs.d.envs": "Browser / system / device / renderer",
+"site.monitor.history.bugs.err.merged": "It is part of another incident: create the issue from that one."
 }]);
 if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();

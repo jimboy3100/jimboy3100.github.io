@@ -781,14 +781,22 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         g.onUnauthorized();
         await answer(true, 200, { deleted: 'bbbb' });
         const signedOut = { hidden: byId('lm-bugs-detail').hidden, reloads: pend.length - loadsOut, posts: click('lm-bugs-delete'), text: act().text };
+        /* owner 2026-12-15: every listed incident can be created except one that truly cannot (private, merged): its button is off */
+        g.onAuthorized();
+        pend[pend.length - 1]!.res({ incidents: [Object.assign(inc('pppp', 5), { privateReview: true }), Object.assign(inc('cccc', 4), { kind: 'code', cls: 'code', src: 'render.fallback', fn: 'webgl2-failed' })] });
+        await flush();
+        rows()[0]!.click();
+        const privOff = byId('lm-bugs-create').disabled;
+        rows()[1]!.click();
+        const codeOn = !byId('lm-bugs-create').disabled;
         check('Bugs page actions: counts are incidents / without an issue / with an issue; nothing is sent before a row is chosen; a double click on Create GitHub issue sends one request to that incident\'s issue route (both buttons off meanwhile); a refusal shows in plain words with no reload; a created issue shows its number and reloads; a linked incident cannot be created again; Delete asks first (cancel sends nothing), sends delete, reloads and closes the details; an answer after a sign-out changes nothing',
             J(counts) === J(['2', '1', '1']) && before.hidden && before.posts === 0 && twice === 1 && /\/incidents\/aaaa\/issue$/.test(firstPost.url) && busyDisabled &&
             refused.reloads === 0 && refused.warn && /not set up on the server/.test(refused.text) && refused.enabled &&
             created.reloads === 1 && /#1234 created/.test(created.text) && !created.warn && linkedDisabled &&
             cancelled === 0 && confirms === 3 && del === 1 && /\/incidents\/aaaa$/.test(delPost.url) && J(JSON.parse(delPost.body)) === J({ action: 'delete' }) &&
             delReload === 1 && afterDel.hidden && afterDel.list === 'Deleted.' && afterDel.rows === 1 &&
-            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '',
-            JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut }));
+            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn,
+            JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn }));
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }
@@ -1096,7 +1104,9 @@ async function reviewChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const noGh = await create(a, null);
         const noGhQueued = pubOf(h, a);
         const codeAns = await create(code, gh);
+        const codeBody = (gh.issues[gh.issues.length - 1] || { body: '' }).body;
         const made = await create(a, gh);
+        const aBody = (gh.issues[gh.issues.length - 1] || { body: '' }).body;
         const again = await create(a, gh);
         gh.loseNextAnswer = true;
         const lost = await create(b, gh);
@@ -1112,17 +1122,18 @@ async function reviewChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         h.post([a]);
         const back = view(h, a);
         const relink = await create(a, gh);
-        check('Monitor Create GitHub issue: the key is needed (401); without a GitHub client a visible 503 (no-github) and nothing queued; a typed code is refused (not-first-party); a create answers with GitHub\'s number; again answers the linked one, no duplicate; a lost answer is pending, a later click finds it by its marker (no second issue)',
-            noKey === 401 && noGh.status === 503 && noGh.body['code'] === 'no-github' && noGhQueued === '' && codeAns.status === 409 && codeAns.body['code'] === 'not-first-party' &&
+        check('Monitor Create GitHub issue: the key is needed (401); without a GitHub client a visible 503 (no-github) and nothing queued; a typed code chosen by the admin becomes an issue whose body states its class, code and category and says not available for what is missing (owner 2026-12-15); a create answers with GitHub\'s number; again answers the linked one, no duplicate; a lost answer is pending, a later click finds it by its marker (no second issue)',
+            noKey === 401 && noGh.status === 503 && noGh.body['code'] === 'no-github' && noGhQueued === '' && codeAns.status === 200 && codeAns.body['created'] === true &&
+            /\| Typed code \/ category \| render\.fallback \/ errors \|/.test(codeBody) && /\| Class \| typed diagnostic code/.test(codeBody) && /\| Column \| not available \|/.test(codeBody) && /How to check \(a suggestion, not a reproduction\)/.test(codeBody) &&
             made.status === 200 && made.body['created'] === true && typeof made.body['issue'] === 'number' && again.status === 200 && again.body['created'] === false && again.body['issue'] === made.body['issue'] &&
-            lost.status === 502 && lost.body['code'] === 'pending' && found.status === 200 && found.body['created'] === false && issuesAfter === 2 &&
+            lost.status === 502 && lost.body['code'] === 'pending' && found.status === 200 && found.body['created'] === false && issuesAfter === 3 &&
             /* #264 DCE-04: the body names the file and function, the environments and the evidence gaps */
-            /Source file \/ top function \| LMexpress\/engine\/core\/app\/createa\.js \/ not known/.test((gh.issues[0] || { body: '' }).body) && /Environments .*chrome\/windows\/desktop\/webgl2: 1/.test((gh.issues[0] || { body: '' }).body) && /Evidence gaps: no source map/.test((gh.issues[0] || { body: '' }).body),
+            /\| File \| LMexpress\/engine\/core\/app\/createa\.js \|/.test(aBody) && /\| Browser \/ OS \/ device \/ renderer \(reports\) \| chrome\/windows\/desktop\/webgl2: 1 \|/.test(aBody) && /\| Build of the first sample \| 3\.500 \|/.test(aBody) && /Version\+3\.500/.test(aBody) && /no source map applied/.test(aBody),
             [noKey, noGh, noGhQueued, codeAns, made, again, lost, found, issuesAfter]);
         check('Monitor Delete: refused while a GitHub create is unconfirmed (409); removes the incident with its sessions and queue row, keeps its member (now its own), every other incident and an audit row; a second delete is 404; a new report collects it again (new, no issue) and a create then finds its earlier issue by its marker',
             delPending === 409 && del.status === 200 && delAgain === 404 && left.a === null && !!left.m && left.m.mergedInto === '' && !!left.other && left.sessions === 0 && left.publish === 0 &&
             left.audit.indexOf('delete') >= 0 && !!back && back.status === 'new' && back.issue === null && back.occurrences === 1 &&
-            relink.status === 200 && relink.body['created'] === false && relink.body['issue'] === made.body['issue'] && gh.issues.length === 2,
+            relink.status === 200 && relink.body['created'] === false && relink.body['issue'] === made.body['issue'] && gh.issues.length === 3,
             [delPending, del, delAgain, left, back, relink, gh.issues.length]);
     }
 }
