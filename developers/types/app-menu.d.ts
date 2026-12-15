@@ -109,6 +109,9 @@ interface LmApplication {
     _lmProfilesReloadT?: ReturnType<typeof setTimeout> | null;
     _lmFitProfiles(n: number, visibleRaw?: string | null, stage?: LmProfilePartitionStage): boolean;
     _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]): boolean;
+    /* the profile count's schema range (#253 ROOT-A11-07): n is a count the list may have; the most */
+    _lmProfileCountOk(n: number): boolean;
+    _lmProfileCountMax(): number;
     setProfileCount(): void;
     /* the markup of profile circle i in #skins (setMenu, an import, the profile count) */
     _lmProfileBoxHtml(i: number): string;
