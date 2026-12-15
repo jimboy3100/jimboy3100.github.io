@@ -515,6 +515,12 @@
             }
             if (!committed)
                 return;
+            /* #254 BGI-R29: the count and the list were stored here, so the gameplay save after it found no change
+             * and the other sites were never told: told once the whole change is stored (syncPushNow waits 1.2 s
+             * and takes one push for a slider drag) */
+            var lsSync = window.LM && window.LM.settings;
+            if (lsSync && typeof lsSync.syncPushNow === 'function')
+                lsSync.syncPushNow(false);
             var list = $('#skins');
             if (list.length) {
                 for (var i = n; i < old; i++)

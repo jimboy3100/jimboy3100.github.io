@@ -1753,9 +1753,11 @@
                     profilesHeldBy = null;
                 }
                 if (applyProfiles && app && typeof app._lmImportProfilesLive === 'function') {
-                    /* a pulled list (foreign: #240 review PACC-R03, the accounts given to profiles on this device are detached) */
+                    /* a pulled list (foreign: #240 review PACC-R03, the accounts given to profiles on this device are detached);
+                     * #254 BGI-R25: only when the list itself was written: a pull of other settings beside a list equal to this
+                     * device's (its count applied only) detached them too */
                     try {
-                        app._lmImportProfilesLive(false, false, true);
+                        app._lmImportProfilesLive(false, false, !!changedKeys['ogarioPlayerProfiles']);
                     }
                     catch (eProf) { }
                 }

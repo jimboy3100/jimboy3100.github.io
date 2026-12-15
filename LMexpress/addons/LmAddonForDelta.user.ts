@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.3
+// @version      1.10.4
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -98,7 +98,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
  * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
  * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
  * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-const LDA_VERSION = "1.10.3";
+const LDA_VERSION = "1.10.4";
 const LDA_HISTORY_MAX = 10;
 const LDA_FAV_MAX = 20;
 const LDA_NOTE_MAX = 120;
@@ -216,6 +216,7 @@ const LDA_T = {
     statsGaps: "gaps",
     statsPartial: "joined mid-life",
     statsStorage: "Stats could not be saved on this device (storage full or blocked).",
+    saveFailed: "Could not be saved on this device (storage full or blocked).",
     statsBad: "Saved stats were unreadable and were reset.",
     statsUnavailable: "Delta's spawn and death events are not available: stats are off.",
     end: { death: "death", connection: "connection ended", server: "server changed", stopped: "stopped" },
@@ -272,13 +273,17 @@ interface LdaLifeSummary {
 }
 interface LdaRecord { peak: number; ms: number; rank: number }
 interface LdaWeek { lives: number; deaths: number; ms: number; peak: number }
-interface LdaStats { v: 1; lives: LdaLifeSummary[]; records: Record<string, LdaRecord>; weeks: Record<string, LdaWeek> }
+/* cleared: when the stats were last cleared (in any tab); a life begun before it is not stored (#258 LDA-R07) */
+interface LdaStats { v: 1; lives: LdaLifeSummary[]; records: Record<string, LdaRecord>; weeks: Record<string, LdaWeek>; cleared?: number }
+/* "This session": totals of every life of the connection, not only of the 50 kept in the stats (#258 LDA-R18) */
+interface LdaSessionAgg { lives: number; deaths: number; peak: number; longest: number; rank: number; lb: number; avgSum: number; avgN: number }
 interface LdaTrial { slot: number; title: string; instructions: string; trophies: number }
 interface LdaDay { date: string; revision: number; title: string; introduction: string; summary: string; capabilities: string[]; trials: LdaTrial[] }
 interface LdaGap { id: string; reason: string; detail: string }
 interface LdaVideoLib { v: 1; fav: string[]; recent: string[] }
 interface LdaHistoryFilter { mode: string; region: string; days: number; fav: boolean }
-interface LdaObserverHooks { life(l: LdaLife): void; connected(key: string): void; ended(key: string): void }
+/* began / sampled: a life began, or its figures changed (the open Challenges view shows them) */
+interface LdaObserverHooks { life(l: LdaLife): void; connected(key: string): void; ended(key: string): void; began(): void; sampled(): void }
 interface LdaObserver { attach(): boolean; available(): boolean; life(): LdaLife | null; connection(): string; withhold(): void; stop(): void }
 interface LdaEnv {
     doc: Document;
@@ -302,7 +307,8 @@ interface LdaEnv {
     search(): void;
     cloud(kind: "upload" | "download"): void;
     session(): LmDeltaSession;
-    saveSession(): void;
+    /* false: the session could not be stored (the stored pair is left as it was) */
+    saveSession(): boolean;
     animatedSkins(): boolean | null;
     skinInput(which: "skinA" | "skinB"): HTMLInputElement | null;
     setInput(el: HTMLInputElement, value: string): void;
@@ -345,14 +351,19 @@ function ldaHistoryEntry(raw: unknown): LmDeltaSessionEntry | null {
     const note = ldaStr(r["note"], LDA_NOTE_MAX).trim();
     if (note) e.note = note;
     const at = ldaNum(r["at"]), c = ldaNum(r["confirmedAt"]), lc = ldaNum(r["lastConfirmedAt"]), en = ldaNum(r["endedAt"]);
-    const d = ldaNum(r["durationMs"]), vi = ldaNum(r["visits"]);
+    const d = ldaNum(r["durationMs"]), vi = ldaNum(r["visits"]), op = ldaNum(r["openAt"]);
     if (at !== undefined) e.at = at;
     if (c !== undefined) e.confirmedAt = c;
     if (lc !== undefined) e.lastConfirmedAt = lc;
-    /* a connection still open when the page went away ends at its last confirmation (openAt is not restored) */
+    /* a connection still open when the page went away ends at its last confirmation (openAt is not restored); its
+       time up to that confirmation counts, the unknown rest does not (#258 LDA-R28) */
+    let dur = d;
     if (en !== undefined) e.endedAt = en;
-    else if (c !== undefined) e.endedAt = lc !== undefined ? lc : c;
-    if (d !== undefined) e.durationMs = d;
+    else if (c !== undefined) {
+        e.endedAt = lc !== undefined ? lc : c;
+        if (op !== undefined && e.endedAt > op) dur = (dur || 0) + (e.endedAt - op);
+    }
+    if (dur !== undefined) e.durationMs = dur;
     if (vi !== undefined) e.visits = Math.floor(vi);
     const st = r["stats"];
     if (st && typeof st === "object") {
@@ -419,25 +430,42 @@ function ldaHistoryEnd(s: LmDeltaSession, key: string, now: number): boolean {
     ldaHistoryClose(c, now);
     return true;
 }
-function ldaHistoryLife(s: LmDeltaSession, key: string, how: LdaHow, peak: number): boolean {
-    const c = s.current;
-    if (!key || !c.server || c.openAt === undefined || ldaServerKey(c.server) !== key) return false;
+/* a life of the open connection; it also marks the connection as seen until now, so a page that goes away without
+   closing it keeps that time (#258 LDA-R28). A life that began before a Play click moved its session into the
+   history (another server) belongs to that history row (#258 LDA-R10) */
+function ldaHistoryLife(s: LmDeltaSession, key: string, how: LdaHow, peak: number, start: number, now: number): boolean {
+    if (!key) return false;
+    let c = s.current;
+    if (c.server && c.openAt !== undefined && ldaServerKey(c.server) === key) c.lastConfirmedAt = now;
+    else {
+        const h = s.history[0];
+        if (!h || !h.server || h.openAt !== undefined || h.endedAt === undefined || h.endedAt < start || ldaServerKey(h.server) !== key) return false;
+        c = h;
+    }
     const st = c.stats || (c.stats = { lives: 0, deaths: 0, peak: 0 });
     st.lives++;
     if (how === "death") st.deaths++;
     st.peak = Math.max(st.peak, Math.round(peak));
     return true;
 }
+/* the date filter goes by the last time a session was played: its start, its last connection, or now while open
+   (#258 LDA-R21) */
 function ldaHistoryFilter(list: LmDeltaSessionEntry[], f: LdaHistoryFilter, now: number): LmDeltaSessionEntry[] {
+    const last = (e: LmDeltaSessionEntry): number => e.openAt !== undefined ? now : Math.max(e.at !== undefined ? e.at : -1, e.lastConfirmedAt !== undefined ? e.lastConfirmedAt : -1);
     return list.filter(e => (!f.fav || !!e.fav) && (!f.mode || e.mode === f.mode) && (!f.region || e.region === f.region) &&
-        (!f.days || (e.at !== undefined && now - e.at <= f.days * 86400000)));
+        (!f.days || (last(e) >= 0 && now - last(e) <= f.days * 86400000)));
 }
-/* the export leaves out the nick and the clan tag (the team password) */
-function ldaHistoryExport(s: LmDeltaSession): string {
-    const keys = ["time", "at", "fav", "note", "confirmedAt", "lastConfirmedAt", "durationMs", "visits", "stats"] as const;
+/* the export leaves out the nick and the clan tag (the team password). An open connection is exported as it is
+   now: its time so far and "active" (#258 LDA-R20); nothing stored changes */
+function ldaHistoryExport(s: LmDeltaSession, now: number): string {
+    const keys = ["time", "at", "fav", "note", "confirmedAt", "lastConfirmedAt", "endedAt", "durationMs", "visits", "stats"] as const;
     const rows = (s.current.server ? [s.current] : []).concat(s.history).map(e => {
         const o: Record<string, unknown> = { server: e.server, region: e.region, mode: e.mode };
         for (const k of keys) if (e[k] !== undefined) o[k] = e[k];
+        if (e.openAt !== undefined) {
+            o["durationMs"] = (e.durationMs || 0) + Math.max(0, now - e.openAt);
+            o["active"] = true;
+        }
         return o;
     });
     return JSON.stringify({ kind: "legend-delta-history", v: 1, sessions: rows }, null, 2);
@@ -488,6 +516,8 @@ function ldaStatsLoad(raw: string | null): { stats: LdaStats; bad: boolean } {
             const v = weeks[k] as Record<string, unknown> | null;
             if (v && typeof v === "object") st.weeks[k] = { lives: Math.floor(ldaNum(v["lives"]) || 0), deaths: Math.floor(ldaNum(v["deaths"]) || 0), ms: ldaNum(v["ms"]) || 0, peak: ldaNum(v["peak"]) || 0 };
         }
+        const cleared = ldaNum(p["cleared"]);
+        if (cleared !== undefined) st.cleared = cleared;
         return { stats: st, bad: false };
     } catch (_) {
         return { stats: ldaStatsEmpty(), bad: true };
@@ -524,20 +554,23 @@ function ldaStatsRecord(st: LdaStats, l: LdaLife): LdaLifeSummary {
     for (const k of Object.keys(st.weeks)) if (keep.indexOf(k) < 0) delete st.weeks[k];
     return sum;
 }
-function ldaStatsSummary(lives: LdaLifeSummary[]): string {
-    if (!lives.length) return "";
-    let deaths = 0, peak = 0, longest = 0, rank = 0, lb = 0, avgSum = 0, avgN = 0;
-    for (const l of lives) {
-        if (l.how === "death") deaths++;
-        peak = Math.max(peak, l.peak);
-        if (ldaFullLife(l)) longest = Math.max(longest, l.ms);
-        if (l.rank > 0) rank = rank ? Math.min(rank, l.rank) : l.rank;
-        lb += l.lbMs;
-        if (l.avg > 0) { avgSum += l.avg; avgN++; }
-    }
-    return [LDA_T.lives + " " + lives.length, LDA_T.deaths + " " + deaths, LDA_T.peak + " " + ldaMass(peak),
-        LDA_T.avg + " " + (avgN ? ldaMass(avgSum / avgN) : "-"), LDA_T.longest + " " + ldaDur(longest),
-        LDA_T.rank + " " + (rank || "-"), LDA_T.lb + " " + ldaDur(lb)].join(" · ");
+function ldaSessionEmpty(): LdaSessionAgg { return { lives: 0, deaths: 0, peak: 0, longest: 0, rank: 0, lb: 0, avgSum: 0, avgN: 0 }; }
+function ldaSessionAdd(a: LdaSessionAgg, l: LdaLifeSummary): void {
+    a.lives++;
+    if (l.how === "death") a.deaths++;
+    a.peak = Math.max(a.peak, l.peak);
+    if (ldaFullLife(l)) a.longest = Math.max(a.longest, l.ms);
+    if (l.rank > 0) a.rank = a.rank ? Math.min(a.rank, l.rank) : l.rank;
+    a.lb += l.lbMs;
+    if (l.avg > 0) { a.avgSum += l.avg; a.avgN++; }
+}
+/* a mass of 0 was never observed (only samples with mass count): it shows as unknown (#258 LDA-R17) */
+function ldaMassOr(v: number): string { return v > 0 ? ldaMass(v) : "-"; }
+function ldaSessionText(a: LdaSessionAgg): string {
+    if (!a.lives) return "";
+    return [LDA_T.lives + " " + a.lives, LDA_T.deaths + " " + a.deaths, LDA_T.peak + " " + ldaMassOr(a.peak),
+        LDA_T.avg + " " + (a.avgN ? ldaMass(a.avgSum / a.avgN) : "-"), LDA_T.longest + " " + ldaDur(a.longest),
+        LDA_T.rank + " " + (a.rank || "-"), LDA_T.lb + " " + ldaDur(a.lb)].join(" · ");
 }
 
 /* ---- the shared local observation adapter (LDA-01/04/05, LDA-02 practice) ---- */
@@ -628,6 +661,7 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
             l.series.push(Math.round(mass));
             if (l.series.length > LDA_SERIES_MAX) { l.series = l.series.filter((_v, i) => i % 2 === 0); l.stride *= 2; }
         }
+        hooks.sampled();
     }
     function begin(partial: boolean): void {
         if (life && !life.end) return;
@@ -640,6 +674,7 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, sampling: () => boole
             sampler = env.setInterval(sample, LDA_SAMPLE_MS);
             sample();
         }
+        hooks.began();
     }
     function onSpawn(): void { begin(false); }
     function onDeath(): void {
@@ -853,14 +888,15 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     const store = env.store();
     const read = (k: string): string | null => { try { return store ? store.getItem(k) : null; } catch (_) { return null; } };
     const write = (k: string, v: string): boolean => { try { if (!store) return false; store.setItem(k, v); return true; } catch (_) { return false; } };
-    const drop = (k: string): void => { try { if (store) store.removeItem(k); } catch (_) { } };
     let tab: LdaTab = "team";
     let isOpen = false;
     const loaded = ldaStatsLoad(read(LDA_STATS_KEY));
     let stats = loaded.stats;
-    let statsBad = loaded.bad, statsSaveFailed = false;
+    let statsBad = loaded.bad, statsSaveFailed = false, historySaveFailed = false, videoSaveFailed = false;
     let statsOff = read(LDA_STATS_OFF_KEY) === "1";
-    const sessionLives: LdaLifeSummary[] = [];
+    /* this tab's switch when it could not be saved: it holds here, whatever the storage says (#258 LDA-R08) */
+    let offUnsaved: boolean | null = null, statsUnsaved = false;
+    let session = ldaSessionEmpty();
     const video = ldaVideoLoad(read(LDA_VIDEO_KEY));
     const videoFailed = new Set<string>();
     let preview: HTMLVideoElement | null = null, previewUrl = "", videoNote = "";
@@ -869,28 +905,59 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     const filter: LdaHistoryFilter = { mode: "", region: "", days: 0, fav: false };
     const chal: { state: "idle" | "loading" | "ready" | "none" | "error"; day: LdaDay | null; utcDay: number; gen: number } = { state: "idle", day: null, utcDay: -1, gen: 0 };
     const openChart = new Set<number>();
+    /* the open Challenges view's line of the life in progress, and its wake-up at the next UTC midnight */
+    let practiceEl: HTMLElement | null = null;
+    let dayTimer: unknown = null;
+
+    /* the recording switch as the device has it: another tab may have changed it (#258 LDA-R07) */
+    function off(): boolean {
+        if (offUnsaved !== null) return offUnsaved;
+        statsOff = read(LDA_STATS_OFF_KEY) === "1";
+        return statsOff;
+    }
+    /* the stats as stored now: another tab may have added lives or cleared them since this one read them; a life is
+       added to that, never to an old copy (#258 LDA-R06/R07). Unreadable storage keeps this tab's copy */
+    function statsNow(): LdaStats {
+        let raw: string | null;
+        try { if (!store) return stats; raw = store.getItem(LDA_STATS_KEY); } catch (_) { return stats; }
+        const s = ldaStatsLoad(raw);
+        return s.bad ? stats : s.stats;
+    }
+    function saveSession(): void { historySaveFailed = !env.saveSession(); }
 
     const observer = ldaObserver(env, {
         life(l: LdaLife): void {
             /* only a life recorded from its start to its end; the history keeps counting lives and deaths */
-            if (l.keep && !statsOff) {
-                sessionLives.unshift(ldaStatsRecord(stats, l));
-                if (sessionLives.length > LDA_LIVES_MAX) sessionLives.length = LDA_LIVES_MAX;
-                statsSaveFailed = !write(LDA_STATS_KEY, JSON.stringify(stats));
+            if (l.keep && !off()) {
+                /* after a failed save this tab's copy holds lives the storage lacks: it is kept and saved whole */
+                const cur = statsUnsaved ? stats : statsNow();
+                if (cur.cleared !== stats.cleared) session = ldaSessionEmpty();
+                stats = cur;
+                /* a life begun before the stats were cleared (in this tab or another) is not stored */
+                if (!(stats.cleared !== undefined && l.start < stats.cleared)) {
+                    ldaSessionAdd(session, ldaStatsRecord(stats, l));
+                    statsUnsaved = !write(LDA_STATS_KEY, JSON.stringify(stats));
+                    statsSaveFailed = statsUnsaved;
+                }
             }
-            if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0)) env.saveSession();
+            if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0, l.start, env.now())) saveSession();
             refresh(["stats", "challenges", "history"]);
         },
         connected(key: string): void {
-            sessionLives.length = 0;
-            if (ldaHistoryConfirm(env.session(), key, env.now())) env.saveSession();
+            session = ldaSessionEmpty();
+            if (ldaHistoryConfirm(env.session(), key, env.now())) saveSession();
             refresh(["history", "voice", "stats"]);
         },
         ended(key: string): void {
-            if (ldaHistoryEnd(env.session(), key, env.now())) env.saveSession();
+            if (ldaHistoryEnd(env.session(), key, env.now())) saveSession();
             refresh(["history", "voice"]);
+        },
+        began(): void { refresh(["challenges"]); },
+        sampled(): void {
+            const l = observer.life();
+            if (practiceEl && l && !l.end) practiceEl.textContent = practiceText(l);
         }
-    }, () => !statsOff);
+    }, () => !off());
 
     function byId(id: string): HTMLElement | null { return doc.getElementById(id); }
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -908,7 +975,10 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     }
     function clear(node: Node): void { while (node.firstChild) node.removeChild(node.firstChild); }
     function refresh(tabs: LdaTab[]): void { if (isOpen && tabs.indexOf(tab) >= 0) render(); }
-    function saveVideo(): void { write(LDA_VIDEO_KEY, JSON.stringify(video)); }
+    function saveVideo(): void { videoSaveFailed = !write(LDA_VIDEO_KEY, JSON.stringify(video)); }
+    function stopDayTimer(): void {
+        if (dayTimer !== null) { env.clearTimeout(dayTimer); dayTimer = null; }
+    }
 
     function ensureLauncher(): boolean {
         if (byId(ID.btn)) return true;
@@ -989,6 +1059,8 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         doc.removeEventListener("pointerdown", onDown, true);
         isOpen = false;
         releasePreview();
+        stopDayTimer();
+        practiceEl = null;
     }
     function open(t?: LdaTab): void {
         if (isOpen && !byId(ID.win)) reset();
@@ -1024,6 +1096,8 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         const body = byId(ID.body);
         if (!body) return;
         if (tab !== "skins") releasePreview();
+        if (tab !== "challenges") stopDayTimer();
+        practiceEl = null;
         clear(body);
         if (tab === "team") renderTeam(body);
         else if (tab === "voice") renderVoice(body);
@@ -1041,9 +1115,10 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     }
     function renderVoice(body: HTMLElement): void {
         add(body, el("p", "lm-cmp-p", LDA_T.voiceIntro));
-        const key = observer.connection() || ldaServerKey(env.token());
-        add(body, el("p", "lm-cmp-hint", key ? LDA_T.voiceRoom : LDA_T.voiceNoRoom));
-        btn(body, LDA_T.voiceOpen, () => env.open(ldaVoiceLink(key)));
+        const room = (): string => observer.connection() || ldaServerKey(env.token());
+        add(body, el("p", "lm-cmp-hint", room() ? LDA_T.voiceRoom : LDA_T.voiceNoRoom));
+        /* the room as it is at the press, not when the tab was drawn (#258 LDA-R29) */
+        btn(body, LDA_T.voiceOpen, () => env.open(ldaVoiceLink(room())));
         add(body, el("p", "lm-cmp-hint", LDA_T.voiceWhy));
     }
     function renderHistory(body: HTMLElement): void {
@@ -1062,8 +1137,12 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         };
         const uniq = (k: "mode" | "region"): Array<[string, string]> =>
             Array.from(new Set(all.map(e => e[k]).filter(Boolean))).sort().map(v => [v, v] as [string, string]);
-        select(LDA_T.allModes, [["", LDA_T.allModes] as [string, string]].concat(uniq("mode")), filter.mode, v => { filter.mode = v; });
-        select(LDA_T.allRegions, [["", LDA_T.allRegions] as [string, string]].concat(uniq("region")), filter.region, v => { filter.region = v; });
+        const modes = uniq("mode"), regions = uniq("region");
+        /* a mode or region no session has any more (removed, cleared) is no filter: the select shows what applies (#258 LDA-R27) */
+        if (filter.mode && !modes.some(([v]) => v === filter.mode)) filter.mode = "";
+        if (filter.region && !regions.some(([v]) => v === filter.region)) filter.region = "";
+        select(LDA_T.allModes, [["", LDA_T.allModes] as [string, string]].concat(modes), filter.mode, v => { filter.mode = v; });
+        select(LDA_T.allRegions, [["", LDA_T.allRegions] as [string, string]].concat(regions), filter.region, v => { filter.region = v; });
         select(LDA_T.anyDate, [["0", LDA_T.anyDate], ["1", LDA_T.day], ["7", LDA_T.week], ["30", LDA_T.month]], String(filter.days), v => { filter.days = Number(v) || 0; });
         const favLabel = add(bar, el("label", "lm-cmp-check"));
         const fav = add(favLabel, el("input"));
@@ -1071,19 +1150,20 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         fav.checked = filter.fav;
         add(favLabel, doc.createTextNode(" " + LDA_T.favsOnly));
         fav.addEventListener("change", () => { filter.fav = fav.checked; render(); });
+        if (historySaveFailed) add(body, el("p", "lm-cmp-warn", LDA_T.saveFailed));
         const list = ldaHistoryFilter(all, filter, env.now());
         if (!list.length) add(body, el("p", "lm-cmp-hint", LDA_T.historyEmpty));
         for (const e of list) historyRow(body, e, e === s.current);
         const tools = add(body, el("div", "lm-cmp-row"));
-        btn(tools, LDA_T.exportFile, () => env.download("legend-delta-history.json", ldaHistoryExport(env.session())));
-        btn(tools, LDA_T.clearHistory, () => { const ss = env.session(); ss.history = ss.history.filter(e => e.fav); env.saveSession(); render(); });
+        btn(tools, LDA_T.exportFile, () => env.download("legend-delta-history.json", ldaHistoryExport(env.session(), env.now())));
+        btn(tools, LDA_T.clearHistory, () => { const ss = env.session(); ss.history = ss.history.filter(e => e.fav); saveSession(); render(); });
+        /* every entry, the current session included: nothing of it comes back into the history later (#258 LDA-R23) */
         btn(tools, LDA_T.clearAll, () => {
             if (!env.confirm(LDA_T.clearAllConfirm)) return;
             const ss = env.session();
             ss.history = [];
-            delete ss.current.fav;
-            delete ss.current.note;
-            env.saveSession();
+            ss.current = ldaBlankEntry();
+            saveSession();
             render();
         });
     }
@@ -1092,10 +1172,12 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         const top = add(row, el("div", "lm-cmp-row"));
         const star = btn(top, e.fav ? "★" : "☆", () => {
             const s = env.session();
+            /* the current session's star counts too: it moves into the history later (#258 LDA-R25) */
+            const favs = s.history.filter(x => x.fav).length + (s.current.server && s.current.fav ? 1 : 0);
             if (e.fav) delete e.fav;
-            else if (s.history.filter(x => x.fav).length < LDA_FAV_MAX) e.fav = true;
+            else if (favs < LDA_FAV_MAX) e.fav = true;
             s.history = ldaHistoryCap(s.history);
-            env.saveSession();
+            saveSession();
             render();
         }, "lm-cmp-star");
         star.title = LDA_T.favourite;
@@ -1105,7 +1187,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         add(top, el("span", "lm-cmp-hint", [e.region, e.mode].filter(Boolean).join(" · ")));
         btn(top, LDA_T.rejoin, () => { close(); env.join(e.region, e.mode, e.server); });
         btn(top, LDA_T.share, () => env.share(e.server, e.region, e.mode));
-        if (!isCurrent) btn(top, LDA_T.remove, () => { const s = env.session(); s.history = s.history.filter(x => x !== e); env.saveSession(); render(); });
+        if (!isCurrent) btn(top, LDA_T.remove, () => { const s = env.session(); s.history = s.history.filter(x => x !== e); saveSession(); render(); });
         const facts: string[] = [];
         if (e.at !== undefined) facts.push(new Date(e.at).toLocaleString());
         else if (e.time) facts.push(e.time);
@@ -1121,12 +1203,15 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         note.placeholder = LDA_T.notePlaceholder;
         note.setAttribute("aria-label", LDA_T.notePlaceholder);
         note.value = e.note || "";
-        note.addEventListener("change", () => {
+        const keepNote = (): void => {
             const v = String(note.value || "").trim().slice(0, LDA_NOTE_MAX);
             if (v) e.note = v;
             else delete e.note;
-            env.saveSession();
-        });
+        };
+        /* what is typed is kept at once (in memory), so a redraw of the list does not lose it; it is stored on change
+           (#258 LDA-R26) */
+        note.addEventListener("input", keepNote);
+        note.addEventListener("change", () => { keepNote(); saveSession(); });
     }
     function loadChallenge(): void {
         const gen = ++chal.gen;
@@ -1146,11 +1231,14 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
             .then(() => { if (gen === chal.gen) refresh(["challenges"]); });
     }
     function renderChallenges(body: HTMLElement): void {
-        const today = Math.floor(env.now() / 86400000);
+        const now = env.now(), today = Math.floor(now / 86400000);
         if (chal.state === "idle" || (chal.utcDay !== today && chal.state !== "loading")) {
             chal.utcDay = today;
             loadChallenge();
         }
+        /* an open view turns to the next day by itself, one wake-up at UTC midnight (#258 LDA-R14) */
+        stopDayTimer();
+        dayTimer = env.setTimeout(() => { dayTimer = null; refresh(["challenges"]); }, (today + 1) * 86400000 - now + 1000);
         if (chal.state === "loading") add(body, el("p", "lm-cmp-hint", LDA_T.challengesLoading));
         else if (chal.state === "error") {
             add(body, el("p", "lm-cmp-warn", LDA_T.challengesError));
@@ -1175,10 +1263,15 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         add(body, el("p", "lm-cmp-hint", LDA_T.practiceHint));
         const l = observer.life();
         if (!observer.available()) add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
-        else if (l && !l.end) add(body, el("p", "lm-cmp-p", LDA_T.survival + " " + ldaDur(env.now() - l.start) + " · " + LDA_T.mass + " " + ldaMass(l.peak) + " · " + LDA_T.rank + " " + (l.rank || "-")));
+        /* the life in progress, kept current by its samples (#258 LDA-R13) */
+        else if (l && !l.end) practiceEl = add(body, el("p", "lm-cmp-p", practiceText(l)));
         else add(body, el("p", "lm-cmp-hint", LDA_T.noLife));
-        const ses = ldaStatsSummary(sessionLives);
+        const ses = ldaSessionText(session);
         if (ses) add(body, el("p", "lm-cmp-hint", LDA_T.statsSession + ": " + ses));
+    }
+    /* a life not recorded (recording off, or the stats cleared during it) has no observed mass (#258 LDA-R17) */
+    function practiceText(l: LdaLife): string {
+        return LDA_T.survival + " " + ldaDur(env.now() - l.start) + " · " + LDA_T.mass + " " + (l.keep && l.n ? ldaMass(l.peak) : "-") + " · " + LDA_T.rank + " " + (l.keep && l.rank ? l.rank : "-");
     }
     /* a preview's error counts only while that element is the current preview: releasing it (which empties its
        source) or an earlier preview of the same URL cannot mark the URL failed or stop the newer preview. A failed
@@ -1250,9 +1343,12 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
             render();
         });
         if (videoNote) add(body, el("p", "lm-cmp-warn", videoNote));
+        if (videoSaveFailed) add(body, el("p", "lm-cmp-warn", LDA_T.saveFailed));
         const urls = video.fav.concat(video.recent.filter(u => video.fav.indexOf(u) < 0));
-        /* failure marks only for URLs still in the library */
+        /* failure marks only for URLs still in the library; a preview whose URL left it (pushed out of the recent
+           list, or its star taken away) has no row and stops (#258 LDA-R12) */
         for (const u of Array.from(videoFailed)) if (urls.indexOf(u) < 0) videoFailed.delete(u);
+        if (previewUrl && urls.indexOf(previewUrl) < 0) releasePreview();
         if (!urls.length) add(body, el("p", "lm-cmp-hint", LDA_T.videoEmpty));
         for (const u of urls) videoRow(body, u);
         add(body, el("p", "lm-cmp-hint", LDA_T.videoCatalogue));
@@ -1314,8 +1410,8 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     }
     function lifeRow(body: HTMLElement, l: LdaLifeSummary): void {
         const row = add(body, el("div", "lm-cmp-item"));
-        const parts = [new Date(l.at).toLocaleString(), LDA_T.survival + " " + ldaDur(l.ms), l.mode || LDA_T.unknownMode, LDA_T.peak + " " + ldaMass(l.peak),
-            LDA_T.avg + " " + ldaMass(l.avg), LDA_T.rank + " " + (l.rank || "-"), LDA_T.lb + " " + ldaDur(l.lbMs), LDA_T.end[l.how]];
+        const parts = [new Date(l.at).toLocaleString(), LDA_T.survival + " " + ldaDur(l.ms), l.mode || LDA_T.unknownMode, LDA_T.peak + " " + ldaMassOr(l.peak),
+            LDA_T.avg + " " + ldaMassOr(l.avg), LDA_T.rank + " " + (l.rank || "-"), LDA_T.lb + " " + ldaDur(l.lbMs), LDA_T.end[l.how]];
         if (l.gaps) parts.push(l.gaps + " " + LDA_T.statsGaps);
         if (l.partial) parts.push(LDA_T.statsPartial);
         const top = add(row, el("div", "lm-cmp-row"));
@@ -1330,12 +1426,15 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         const lab = add(body, el("label", "lm-cmp-check"));
         const cb = add(lab, el("input"));
         cb.type = "checkbox";
-        cb.checked = !statsOff;
+        cb.checked = !off();
         add(lab, doc.createTextNode(" " + LDA_T.statsRecord));
+        /* a switch that could not be saved still holds in this tab, and the failure is shown (#258 LDA-R08) */
         cb.addEventListener("change", () => {
             statsOff = !cb.checked;
-            if (statsOff) { statsSaveFailed = !write(LDA_STATS_OFF_KEY, "1"); observer.withhold(); }
-            else drop(LDA_STATS_OFF_KEY);
+            const saved = write(LDA_STATS_OFF_KEY, statsOff ? "1" : "0");
+            statsSaveFailed = !saved;
+            offUnsaved = saved ? null : statsOff;
+            if (statsOff) observer.withhold();
             render();
         });
         if (!observer.available()) add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
@@ -1343,7 +1442,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         if (statsSaveFailed) add(body, el("p", "lm-cmp-warn", LDA_T.statsStorage));
         add(body, el("p", "lm-cmp-hint", LDA_T.statsActive));
         add(body, el("h4", "lm-cmp-h", LDA_T.statsSession));
-        add(body, el("p", "lm-cmp-p", ldaStatsSummary(sessionLives) || LDA_T.statsEmpty));
+        add(body, el("p", "lm-cmp-p", ldaSessionText(session) || LDA_T.statsEmpty));
         add(body, el("h4", "lm-cmp-h", LDA_T.statsRecords));
         const modes = Object.keys(stats.records).sort();
         if (!modes.length) add(body, el("p", "lm-cmp-hint", LDA_T.statsEmpty));
@@ -1363,15 +1462,19 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         for (const l of stats.lives.slice(0, 10)) lifeRow(body, l);
         const tools = add(body, el("div", "lm-cmp-row"));
         btn(tools, LDA_T.exportFile, () => env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)));
+        /* the clear is stored as empty stats with its time, so a life begun before it is not stored by any tab, and
+           a clear that could not be stored is shown (#258 LDA-R07/R08) */
         btn(tools, LDA_T.clearStats, () => {
             if (!env.confirm(LDA_T.clearStatsConfirm)) return;
             stats = ldaStatsEmpty();
-            sessionLives.length = 0;
+            stats.cleared = env.now();
+            session = ldaSessionEmpty();
             /* the life in progress began before the clear: it is not stored */
             observer.withhold();
             openChart.clear();
             statsBad = false;
-            drop(LDA_STATS_KEY);
+            statsUnsaved = !write(LDA_STATS_KEY, JSON.stringify(stats));
+            statsSaveFailed = statsUnsaved;
             render();
         });
     }
@@ -1386,11 +1489,15 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         isOpen: () => isOpen,
         play(): void {
             const k = observer.connection();
-            if (k && ldaHistoryConfirm(env.session(), k, env.now())) env.saveSession();
+            if (k && ldaHistoryConfirm(env.session(), k, env.now())) saveSession();
         },
+        /* a stopped Companion starts no further challenge read (#258 LDA-R19) */
         stop(): void {
             close();
             releasePreview();
+            stopDayTimer();
+            chal.gen++;
+            if (chal.state === "loading") chal.state = "idle";
             observer.stop();
         },
         observer
@@ -1409,11 +1516,6 @@ function lmReadSessionHistory(): LmDeltaSessionEntry[] {
         return [];
     }
 }
-function lmWriteSessionHistory(history: LmDeltaSessionEntry[]): void {
-    try {
-        localStorage.setItem("LM_Server_History", JSON.stringify(ldaHistoryCap(history)));
-    } catch (_) { }
-}
 /* the current session survives a reload (LM_Server_Current), so its time, note and favourite are not lost */
 function lmReadCurrentSession(): LmDeltaSessionEntry {
     try {
@@ -1423,11 +1525,26 @@ function lmReadCurrentSession(): LmDeltaSessionEntry {
     } catch (_) { }
     return ldaBlankEntry();
 }
-function lmSaveSession(): void {
-    lmWriteSessionHistory(win.LM_Session.history);
+/* the history and the current session are stored as a pair: when the second write fails, the history goes back to
+   what it was, so a reload finds the last pair that was stored whole (#258 LDA-R24) */
+function lmSaveSession(): boolean {
+    let prev: string | null;
+    try {
+        prev = localStorage.getItem("LM_Server_History");
+        localStorage.setItem("LM_Server_History", JSON.stringify(ldaHistoryCap(win.LM_Session.history)));
+    } catch (_) {
+        return false;
+    }
     try {
         localStorage.setItem("LM_Server_Current", JSON.stringify(win.LM_Session.current));
-    } catch (_) { }
+        return true;
+    } catch (_) {
+        try {
+            if (prev === null) localStorage.removeItem("LM_Server_History");
+            else localStorage.setItem("LM_Server_History", prev);
+        } catch (_e) { }
+        return false;
+    }
 }
 win.LM_Session = {
     current: lmReadCurrentSession(),
@@ -1483,11 +1600,24 @@ document.addEventListener('click', (e) => {
 }, true);
 
 win.rejoinLastServer = function () {
-    // Check if Delta app exists and get the real connected token, otherwise empty string
-    const realConnectedToken = win.app && win.app.server ? (win.app.server.serverToken || "") : "";
+    /* Delta's exported server has its address (ws) and connected, not serverToken: the last played server is the
+       current session (kept over a reload), compared by its key (#258 LDA-R22) */
+    const cur = win.LM_Session.current;
+    const srv = win.app ? win.app.server : undefined;
+    const onCurrent = !!cur.server && !!srv && srv.connected === true && ldaServerKey(srv.ws) === ldaServerKey(cur.server);
+    if (cur.server && !onCurrent) {
+        console.log(win.LOG_TAG + "Rejoining the last server: " + cur.server);
+        if (typeof win.startSovereignJoin === 'function') {
+            win.startSovereignJoin(cur.region, cur.mode, cur.server);
+        } else if (typeof startSovereignJoin === 'function') {
+            startSovereignJoin(cur.region, cur.mode, cur.server);
+        }
+        if (win.toastr) win.toastr.success("[LM] Session restored from history.");
+        return;
+    }
 
-    // Check against our stored session (Corrected structure to LM_Session.current.server)
-    if (realConnectedToken !== win.LM_Session.current.server) {
+    // No current session: the newest history entry becomes it
+    if (!onCurrent) {
         const history = win.LM_Session.history;
 
         if (history && history.length > 0) {

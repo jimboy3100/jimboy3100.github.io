@@ -1024,16 +1024,21 @@
                 }
                 catch (eTw) { }
             }
+            /* a slider change waiting for its save (400 ms): not saved over the reset; saved again when the reset
+             * is refused and nothing reloads (#265 MED-SETTINGS-RESET-PENDING: it was lost, also at pagehide) */
+            var pendingSave = this._lmSettingsSaveT != null;
             clearTimeout(this._lmSettingsSaveT);
             this._lmSettingsSaveT = null;
             /* lm-mobile-prefs: the phone settings of Settings > Mobile / Touch (LMmobile.js, #198) are reset
              * with the rest of the Settings tab; the edited control layouts (lm-mobile-layouts) stay */
             /* with cross-domain sync on, the reset is stamped as the newest change: the pull after the
              * reload must not bring back an older copy from another site (settings-io.js syncNoteReset) */
-            this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs'], function () {
+            var reset = this._lmResetStoredSettings(['ogarioSettings', 'lmPresetUndo', 'dyinglight1load', 'lm-mobile-prefs'], function () {
                 var ls = window.LM && window.LM.settings;
                 return ls && typeof ls.syncNoteReset === 'function' ? ls.syncNoteReset() : true;
             });
+            if (!reset && pendingSave)
+                this._lmSettingsSaveSoon();
         },
         setSettings(id, checked) {
             /* a gameplay setting's name: a key of LM_SETTINGS_DEFAULTS (map-settings.js). Declared here,

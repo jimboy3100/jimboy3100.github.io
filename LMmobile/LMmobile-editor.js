@@ -1267,12 +1267,21 @@
     }
     /* a named layout deleted (the dialog's ✕); #212: once saved, its row is the session's tombstone (tomb) */
     function deleteNamed(n) {
-        var row = own(store.named, n) ? JSON.stringify(store.named[n]) : '';
+        var had = own(store.named, n), prev = had ? store.named[n] : undefined, prevActive = store.active;
+        var row = had ? JSON.stringify(prev) : '';
         delete store.named[n];
         if (store.active === n)
             store.active = null;
-        if (save() && row)
-            tomb['N:' + n] = row;
+        if (save()) {
+            if (row)
+                tomb['N:' + n] = row;
+            return;
+        }
+        /* not stored (save told it): the layout stays, also as the active one (#264 DCE-11a: it was gone
+         * for the session and a later save stored the deletion) */
+        if (had && prev)
+            store.named[n] = prev;
+        store.active = prevActive;
     }
     function saveNamed(name) {
         var n = cleanName(name);

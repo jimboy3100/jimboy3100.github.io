@@ -85,19 +85,24 @@
                 return null;
             });
         }
+        /* a detector or translator that could not be made, or a detection or translation that failed: not
+         * kept, so the same text is asked again once they work (#265 MED-CHAT-TRANSLATION-RECOVERY: a
+         * repeated line stayed untranslated for the session); a real "no translation" stays kept */
+        var failed = false;
         var p = _lmDetector.then(function (det) {
-            if (!det) return null;
+            if (!det) { failed = true; return null; }
             return det.detect(text).then(function (res: ChatDetectionResult[] | null) {
                 var best = res && res[0];
                 var src = best && best.confidence >= 0.5 ? String(best.detectedLanguage || '').split('-')[0] : '';
                 if (!src || src === 'und' || src === dst) return null;
-                return _lmTrGet(src, dst);
+                return _lmTrGet(src, dst).then(function (tr) { if (!tr) failed = true; return tr; });
             });
         }).then(function (tr) {
             return tr ? tr.translate(text) : null;
         }).then(function (out) {
             return typeof out === 'string' && out && out !== text ? out : null;
-        }).catch(function () { return null; });
+        }).catch(function () { failed = true; return null; });
+        p.then(function () { if (failed && _lmTextTr.get(key) === p) _lmTextTr.delete(key); });
         _lmTextTr.set(key, p);
         if (_lmTextTr.size > TEXT_MAX) {
             var oldest = _lmTextTr.keys().next();

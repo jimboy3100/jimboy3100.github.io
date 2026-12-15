@@ -4493,6 +4493,45 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     const discardPendingOk = !busy() && C.tracks[0].stopped >= 1 && downloads === dPrevDl && toasts === dPrevToasts && !C.onstop;
     check('stopVideoClip(true): pending normal stop is cancelled cleanly on hide/dispose without saving or toasting ' +
         JSON.stringify({ busy: busy(), stopped: C.tracks[0].stopped, dl: downloads - dPrevDl, toasts: toasts - dPrevToasts, hasOnstop: !!C.onstop }), discardPendingOk);
+    /* #264 DCE-09b/c: a stop that asked for a save but saves nothing is told: a recorder that delivered no data says
+     * recEmpty, a recorder whose stop throws says recFailed (each with its typed code), both release the clip; a stop
+     * with data still saves; a discard stays silent (above) */
+    {
+        const J = (v) => JSON.stringify(v);
+        const said = [], codes = [];
+        const prevToast = cx['toast'];
+        cx['toast'] = (_kind, msg) => { toasts++; said.push(msg); };
+        cx['window'].lmDiagCode = (c, w) => { codes.push(c + ':' + (w || '')); };
+        const dl0 = downloads;
+        toggle(); /* D records */
+        const D = recs[recs.length - 1];
+        toggle(); /* D stopped normally, no data came */
+        D.state = 'inactive';
+        if (D.onstop)
+            D.onstop();
+        const empty = { said: said.slice(), busy: busy(), dl: downloads - dl0, stopped: D.tracks[0].stopped >= 1 };
+        toggle(); /* E records */
+        const E = recs[recs.length - 1];
+        E.stop = () => { throw new Error('stop failed'); };
+        toggle(); /* E's stop throws: no stop event will come */
+        const failed = { said: said.slice(empty.said.length), busy: busy(), stopped: E.tracks[0].stopped >= 1, noHandlers: !E.onstop && !E.onerror };
+        toggle(); /* F records, with data: still saved */
+        const F = recs[recs.length - 1];
+        toggle();
+        if (F.ondataavailable)
+            F.ondataavailable({ data: { size: 7 } });
+        F.state = 'inactive';
+        if (F.onstop)
+            F.onstop();
+        const saved = { said: said.slice(empty.said.length + failed.said.length), dl: downloads - dl0 };
+        check('#264 DCE-09b/c a clip stop that saves nothing is told: no data says recEmpty (replay.clip-empty), a throwing stop says recFailed (replay.clip-failed), both release the clip and its tracks; a clip with data is saved with recSaved', J(empty.said) === J(['recEmpty']) && !empty.busy && empty.dl === 0 && empty.stopped &&
+            J(failed.said) === J(['recFailed']) && !failed.busy && failed.stopped && failed.noHandlers &&
+            J(saved.said) === J(['recSaved']) && saved.dl === 1 && J(codes) === J(['replay.clip-empty:no-data', 'replay.clip-failed:stop']));
+        if (!(J(saved.said) === J(['recSaved'])))
+            console.log('  ' + JSON.stringify({ empty, failed, saved, codes }));
+        cx['toast'] = prevToast;
+        delete cx['window'].lmDiagCode;
+    }
     /* #146 RA-11-02/R1: presentedClipCanvas picks Pixi canvas only when bridge has opacity(0) and ready/non-lost, and stops clip cleanly when presented canvas switches or tracks end */
     let usePixi = true, pxLost = false;
     const mockPixiCanvas = new MockCanvasElement();

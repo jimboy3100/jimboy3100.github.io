@@ -611,11 +611,19 @@
         try { hash = String(window.location.hash || ''); } catch (e) { return; }
         var kind = hash === '#legend-export' ? 'export' : hash === '#legend-delete' ? 'delete' : '';
         if (!kind) return;
-        try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) { }
-        var go = function () { var M = window.LMLegendLegacy; if (M) M.dataLink(kind); };
+        /* LL-R32: the address loses the hash only once the request is handed over; a failed load says so and keeps
+         * it, so a reload tries again */
+        var go = function () {
+            var M = window.LMLegendLegacy;
+            if (!M) { failed(); return; }
+            try { window.history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) { }
+            M.dataLink(kind);
+        };
+        var failed = function () { try { if (window.toastr) window.toastr.error(_lmUE('legacy.failed')); } catch (e) { } };
         if (window.LMLegendLegacy) { go(); return; }
         var loader = window._lmLoader;
-        if (loader && typeof loader.load === 'function') loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(go, function () { /* nothing was done */ });
+        if (loader && typeof loader.load === 'function') loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(go, failed);
+        else failed();
     }
     /* 1..4 */
     function switchLeagueTab(tabType: unknown) {

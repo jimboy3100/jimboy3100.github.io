@@ -48,6 +48,12 @@
  *   the same sync, so an older page's unacknowledged award is not left waiting for another trigger.
  * - LL-R09: the export and the list keep the login they were asked with: a late answer for another login (or
  *   session) is not saved or shown.
+ * - LL-R22: the enrolment a hand-over makes covers the lives it hands over (at most ENROL_BACK_MS old).
+ * - LL-R26/R27: a confirmed withdrawal ends the login's enrolment here; with the switch off, a login still enrolled
+ *   is withdrawn at the module load, the tab or a stored life (also when the switch went off signed out, without
+ *   this script or by a settings import); on while signed out is a new enrolment of every login known here.
+ * - LL-R20: a failed queue write or an error is tried again like a failed send; each login has its own count.
+ * - LL-R30: an accepted batch reads an open tab's list again.
  * Tab: one ranked list, as the other tabs' rows (rank, avatar, nick, trophy points of this month); the own row is
  * marked, or added below the page. A row opens the details window: everything the store keeps of that player
  * (GET details), next to the own values when logged in. A failure shows in the tab or the window only; closing
@@ -63,7 +69,7 @@
     const QUEUE_MAX = 200, LIVES_PER_BATCH = 50, SYNC_DELAY_MS = 5000, TIMEOUT_MS = 15000, RETRY_MS = 30000, RETRIES = 4;
     const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, ACKED_MAX = 400, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;
     const AGARIO_MODES = ['ffa', 'teams', 'exp', 'party', 'br'];
-    const DAY_MS = 86400000;
+    const DAY_MS = 86400000, ENROL_BACK_MS = 60000;
     /* ---------------------------------------------------------------- pure parts (core: the tests use them) */
     function hash(s) {
         let h = 0x811c9dc5;
@@ -178,7 +184,9 @@
             const max = (rows, f) => rows.length ? rows.reduce((n, r) => Math.max(n, f(r)), 0) : null;
             s['games'] = sum(all, r => r.lives);
             s['gamesMonth'] = month.length ? sum(month, r => r.lives) : null;
-            s['play'] = sum(all, r => r.msTotal);
+            /* LL-R12: play time is the own player's time (his lives follow one another); a Multibox unit's lives run
+             * beside it, so they are not added to it */
+            s['play'] = sum(all.filter(r => r.kind !== 'multibox'), r => r.msTotal);
             s['peak'] = max(all, r => r.peak);
             s['peakMonth'] = max(month, r => r.peak);
             s['longest'] = max(all, r => r.longest);
@@ -202,22 +210,27 @@
     /* ---------------------------------------------------------------- the sync, made over an environment (the tests give a fake one) */
     function make(env) {
         let busy = false, again = false, failures = 0, timer = null, due = 0;
-        let state = 'off', lastOk = 0, epoch = 0;
+        let state = 'off', lastOk = 0, epoch = 0, failUser = '';
         /* per login and scope on this page: the award pass of the newest pages (once per page load) */
         const pass = new Map();
         const passAfter = new Map();
         /* the nick published per login on this page */
         const published = new Map();
         const enrolment = () => readEnrol(env.read(KEY_CONSENT));
-        /* when this login was enrolled (0: not sending); create enrols it (on by default) */
-        function since(login, create) {
+        /* when this login was enrolled (0: not sending); create enrols it (on by default), at `at` (LL-R22: the first
+         * lives handed over) or now. A login that withdrew before (its fresh mark, LL-R26) starts its awards there too:
+         * on again is a new enrolment */
+        function since(login, create, at) {
             if (!env.service || !login || !env.enabled())
                 return 0;
             const e = enrolment(), u = hash(login.user);
             if (e.deleted[u])
                 return 0;
             if (!e.users[u] && create) {
-                e.users[u] = env.now();
+                const t = at !== undefined && at > 0 ? at : env.now();
+                e.users[u] = t;
+                if (e.fresh[u])
+                    e.fresh[u] = t;
                 if (!env.write(KEY_CONSENT, e))
                     return 0;
             }
@@ -261,8 +274,12 @@
                 if (ep !== epoch)
                     return;
                 if (r && (r.status === 200 || r.status === 410)) {
+                    /* hidden: this login is no longer enrolled here (LL-R27: nothing more to withdraw); on again is a
+                     * new enrolment whose awards start then (the fresh mark, LL-R26) */
                     const x = enrolment();
                     delete x.hide[u];
+                    delete x.users[u];
+                    x.fresh[u] = env.now();
                     env.write(KEY_CONSENT, x);
                     hideState = '';
                     hideTries = 0;
@@ -275,12 +292,16 @@
                     hideState = 'failed';
             });
         }
-        /* a withdrawal of the current login left unconfirmed (a reload, a failure): sent again (the tab, Retry) */
+        /* with the switch off, the current login's profile is withdrawn when it was left unconfirmed (a reload, a
+         * failure: the tab, Retry) or never sent (LL-R27: the switch went off while signed out, on a page whose
+         * script did not load, or by a settings import): the module load, the tab and a stored life send it */
         function resume() {
             const login = env.login();
-            if (!login || !env.service || env.enabled() || hideState === 'pending' || !enrolment().hide[hash(login.user)])
+            if (!login || !env.service || env.enabled() || hideState === 'pending')
                 return;
-            withdraw(login, false);
+            const e = enrolment(), u = hash(login.user);
+            if (e.hide[u] || (e.users[u] && !e.deleted[u]))
+                withdraw(login, false);
         }
         /* the setting changed (Settings > "Show me in the Legend ranking"); false when the record could not be written */
         function setEnabled(on) {
@@ -297,8 +318,24 @@
                 return true;
             }
             hideState = '';
-            if (!login || !env.service)
+            if (!env.service)
                 return true;
+            if (!login) {
+                /* LL-R26: on while signed out is a new enrolment of every login known here (not a deleted one: its
+                 * fence stays until it turns the switch on itself): enrolled again, with its awards from then on, at
+                 * its next sync; a withdrawal of before is not sent any more */
+                const x = enrolment(), now = env.now();
+                let changed = false;
+                for (const k of Object.keys(x.users).concat(Object.keys(x.hide))) {
+                    if (x.deleted[k])
+                        continue;
+                    delete x.users[k];
+                    delete x.hide[k];
+                    x.fresh[k] = now;
+                    changed = true;
+                }
+                return changed ? env.write(KEY_CONSENT, x) : true;
+            }
             const e = enrolment(), u = hash(login.user), t = env.now();
             delete e.deleted[u];
             delete e.hide[u];
@@ -343,10 +380,25 @@
             const login = env.login();
             if (who !== undefined && !same(who, login))
                 return;
-            const from = since(login, true);
+            /* the switch off: nothing is queued; the profile of a login still enrolled here is withdrawn (LL-R27) */
+            if (!env.enabled()) {
+                resume();
+                return;
+            }
+            /* LL-R22: an enrolment made by this hand-over covers the lives it hands over (stored just now, at most
+             * ENROL_BACK_MS before), so the first life of a default-on player is not left out; older ones stay out */
+            const now = env.now();
+            let at = now;
+            if (games)
+                for (const g of games) {
+                    const t = Math.floor(+(g && g.t));
+                    if (t >= now - ENROL_BACK_MS && t < at)
+                        at = t;
+                }
+            const from = since(login, true, at);
             if (!login || !from || !games || !games.length)
                 return;
-            const u = hash(login.user), q = readQueue(env.read(KEY_QUEUE)), now = env.now();
+            const u = hash(login.user), q = readQueue(env.read(KEY_QUEUE));
             let n = 0;
             for (const g of games) {
                 const x = lifeOf(g, from, now);
@@ -448,8 +500,21 @@
             /* LL-R01: after every await, nothing more unless the same login is still enrolled in the same epoch */
             const valid = () => ep === epoch && same(login, env.login()) && !!since(login, false);
             let end = 'idle';
+            /* LL-R20: every failure is tried again by the same bounded backoff (a failed queue write and an error
+             * too); another login starts its own count */
+            const later = function () {
+                failures++;
+                state = 'retry';
+                if (failures <= RETRIES)
+                    soon(RETRY_MS * Math.pow(2, failures - 1));
+                return 'retry';
+            };
             try {
                 const u = hash(login.user);
+                if (u !== failUser) {
+                    failUser = u;
+                    failures = 0;
+                }
                 let q = readQueue(env.read(KEY_QUEUE));
                 let p = q.pending && q.pending.u === u ? q.pending : null;
                 if (!p) {
@@ -471,7 +536,7 @@
                     else {
                         q.pending = p;
                         if (!env.write(KEY_QUEUE, q))
-                            return (end = 'retry');
+                            return (end = later());
                     }
                 }
                 state = 'syncing';
@@ -520,19 +585,17 @@
                     const pp = pass.get(u + '|' + sent.scope);
                     if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (pp && pp.pages < AWARD_PASS_PAGES))
                         soon(SYNC_DELAY_MS);
+                    /* LL-R30: an open Legend tab shows the accepted batch (one read, no polling) */
+                    if (env.synced)
+                        env.synced();
                     return (end = 'done');
                 }
                 if (r && r.status === 410) {
                     fence(login);
                     return (end = 'deleted');
                 }
-                if (retryable(r)) {
-                    failures++;
-                    state = 'retry';
-                    if (failures <= RETRIES)
-                        soon(RETRY_MS * Math.pow(2, failures - 1));
-                    return (end = 'retry');
-                }
+                if (retryable(r))
+                    return (end = later());
                 if (r && r.status === 400) {
                     drop();
                     state = 'refused';
@@ -542,8 +605,7 @@
                 return (end = 'stop');
             }
             catch (e) {
-                state = 'retry';
-                return (end = 'retry');
+                return (end = later());
             }
             finally {
                 busy = false;
@@ -654,7 +716,10 @@
         request,
         daily: function () { const G = W.LMLiveGame; return G && G.daily ? G.daily : null; },
         timer: function (fn, ms) { return setTimeout(fn, ms); },
-        clear: function (h) { clearTimeout(h); }
+        clear: function (h) { clearTimeout(h); },
+        /* LL-R30: an open Legend tab reads its list again after an accepted batch */
+        synced: function () { if (viewParts && live(viewGen))
+            renderList(viewGen, viewParts.status, viewParts.list); }
     };
     const sync = make(env);
     /* a withdrawal a previous page left unconfirmed is sent again (LL-R07) */
@@ -663,7 +728,7 @@
     const T = function (k, v) { return typeof lmT === 'function' ? lmT(k, v) : k; };
     const GUEST_AVATAR = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
     const PAGE = 50;
-    let viewGen = 0, viewArea = null;
+    let viewGen = 0, viewArea = null, viewParts = null;
     function theme() { const L = W.LM; return L && L.theme && L.theme.getModalTheme ? L.theme.getModalTheme() : null; }
     function el(tag, cls, text) {
         const e = document.createElement(tag);
@@ -839,13 +904,16 @@
         area.appendChild(status);
         area.appendChild(cols);
         area.appendChild(list);
+        viewParts = { status, list };
+        /* the switch off: a withdrawal still owed is sent first (LL-R27), so the line below says how it stands */
+        sync.resume();
         renderList(g, status, list);
         /* an open tab brings this account's career up to date (a timer: nothing waits for it) */
         if (sync.enrolled() || (login() && enabled()))
             sync.soon(SYNC_DELAY_MS);
     }
     /* the window closed or another tab opened: late answers are dropped, the details window closes */
-    function close() { viewGen++; viewArea = null; closeDialog(); }
+    function close() { viewGen++; viewArea = null; viewParts = null; closeDialog(); }
     /* ---------------------------------------------------------------- the details window (one player, all the store has) */
     const DIALOG_ID = 'lm-legend-compare-modal';
     let dialogGen = 0;

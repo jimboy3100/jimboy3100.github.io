@@ -172,6 +172,11 @@
                 for (var si = clipStopping.length - 1; si >= 0; si--) {
                     if (clipStopping[si].rec === cap.rec) clipStopping.splice(si, 1);
                 }
+                /* #264 DCE-09c: a save was asked for and nothing will be saved: say so (a discard stays silent) */
+                if (!discard) {
+                    toast('warning', T('recFailed'));
+                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-failed', 'stop');
+                }
             }
             if (W && W.recClipB) ui();
         }
@@ -239,7 +244,13 @@
             }
             if (owns()) stopVideoClip(false);
             stream.getTracks().forEach(function (tr) { try { tr.stop(); } catch (er) { } });
-            if (!chunks.length) return;
+            /* #264 DCE-09b: a stop that saves (a discard clears this handler first) but the recorder gave no data: the
+             * player is told nothing was saved, instead of no file and no word */
+            if (!chunks.length) {
+                toast('warning', T('recEmpty'));
+                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('replay.clip-empty', 'no-data');
+                return;
+            }
             var ext = mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm';
             var blob = new Blob(chunks, { type: mime }), url = URL.createObjectURL(blob);
             var a = document.createElement('a');

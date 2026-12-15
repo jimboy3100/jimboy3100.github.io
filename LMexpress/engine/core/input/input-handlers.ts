@@ -660,6 +660,9 @@
             try { window.LMSmallTools['radialClose'](); } catch (e) { }
         }
         _lmReleaseHeldKeys();
+        /* a bare Shift / Ctrl / Alt pressed on a hotkey field is bound on its keyup: the keyup after Alt+Tab
+         * back to the page bound ALT to the field the focus had left (#265 MED-HOTKEY-CAPTURE-LIFETIME) */
+        hotkeysSetup._lmShiftPending = '';
         /* Mouse buttons held while focus leaves never get mouseup either: replay it. */
         Object.keys(_lmMouseHeld).forEach(function (which) {
             /* casts: _lmInitInputHandlers set onmouseup before it added this listener; the stand-in
@@ -823,8 +826,9 @@
         }
         if (_lmMT.tagName === 'INPUT' || _lmMT.tagName === 'TEXTAREA' || _lmMT.tagName === 'SELECT' || _lmMT.tagName === 'BUTTON' || _lmMT.isContentEditable === true) return;
         /* HUD icons are <a> links (fullscreen, targeting, rotate...): with a mouse button bound,
-         * clicking them also split or fed */
-        if (_lmMT.closest && _lmMT.closest('a, label, .switchery')) return;
+         * clicking them also split or fed; so did the icon or text inside a button (the camera
+         * row's Stop, #265 CRIT-INPUT-CONTROL-DESCENDANT) */
+        if (_lmMT.closest && _lmMT.closest('a, label, button, .switchery')) return;
         /* the chat box (its text, nicks, scrollbar rail), the chat input box, chat popups, and the
          * right-click tactical context menu: clicking there must not trigger MOUSE LEFT hotkeys */
         if (_lmMT.closest && _lmMT.closest('#chat-box, #message-box, #toast-container > .toast, .context-menu-default, .context-menu-blue')) return;

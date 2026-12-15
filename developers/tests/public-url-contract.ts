@@ -3276,7 +3276,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.3\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.4\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3430,11 +3430,11 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     };
     const ctx = vm.createContext({ URL, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64') });
     vm.runInContext(region, ctx);
-    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey, ldaStatsEmpty, ldaStatsRecord, ldaStatsSummary, ldaDur })', ctx) as {
+    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey, ldaStatsEmpty, ldaStatsRecord, ldaSessionEmpty, ldaSessionAdd, ldaSessionText, ldaDur })', ctx) as {
         ldaCreateCompanion(env: unknown): { ensure(): void; open(t?: string): void; close(): void; isOpen(): boolean; play(): void; stop(): void; observer: { connection(): string; available(): boolean } };
         ldaHistoryLoad(raw: string | null): Array<Record<string, unknown>>;
         ldaHistoryEntry(raw: unknown): Record<string, unknown> | null;
-        ldaHistoryExport(s: unknown): string;
+        ldaHistoryExport(s: unknown, now: number): string;
         ldaVideoCheck(u: string): string;
         ldaApplySkin(env: unknown, which: string, url: string): string;
         ldaVoiceLink(key: string): string;
@@ -3445,7 +3445,9 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
         ldaServerKey(v: unknown): string;
         ldaStatsEmpty(): { lives: Array<Record<string, unknown>>; records: Record<string, { peak: number; ms: number; rank: number }>; weeks: Record<string, { lives: number; deaths: number; ms: number }> };
         ldaStatsRecord(st: unknown, l: unknown): Record<string, unknown>;
-        ldaStatsSummary(lives: unknown[]): string;
+        ldaSessionEmpty(): unknown;
+        ldaSessionAdd(a: unknown, l: unknown): void;
+        ldaSessionText(a: unknown): string;
         ldaDur(ms: number): string;
     };
     const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -3461,7 +3463,8 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     const reopened = L.ldaHistoryEntry({ server: 'x', confirmedAt: 10, lastConfirmedAt: 50, openAt: 20 })!;
     assert.equal(reopened['endedAt'], 50, 'a connection open at a reload ends at its last confirmation');
     assert.equal(reopened['openAt'], undefined, 'an open span is not restored');
-    const exported = L.ldaHistoryExport({ current: { nick: 'Me', tag: 'SECRET', server: 'cur', region: 'EU', mode: ':ffa' }, history: loaded });
+    assert.equal(reopened['durationMs'], 30, 'its time up to the last confirmation counts (#258 LDA-R28)');
+    const exported = L.ldaHistoryExport({ current: { nick: 'Me', tag: 'SECRET', server: 'cur', region: 'EU', mode: ':ffa' }, history: loaded }, 0);
     assert(!exported.includes('SECRET') && !exported.includes('"nick"') && exported.includes('clan night'), 'the export leaves out the tag and the nick');
 
     /* ---- the fake page: Delta's server buttons, its app, storage, timers ---- */
@@ -3624,7 +3627,7 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     app.emit('death'); flush();
     assert.equal(livesStored(), n0 + 2, 'stored with the life whose save failed above (kept in memory), and none of the three left out');
     app.emit('spawn'); click(button('Clear stats')); unit.mass = 5000; tick(); app.emit('death'); flush();
-    assert(!stored.has('LM_Delta_Stats'), 'a life in progress at a clear does not bring the cleared stats back');
+    assert.equal(livesStored(), 0, 'a life in progress at a clear does not bring the cleared stats back');
     failStore = true; statsSwitch(false); failStore = false;
     assert(text().includes('Stats could not be saved on this device'), 'a failed preference save is shown');
     statsSwitch(true);
@@ -3669,7 +3672,9 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     assert.equal(st5.records[':ffa']!.ms, 10000, 'R04: an interrupted or joined life is no longest full life');
     assert.equal(Object.values(st5.weeks)[0]!.ms, 10000 + 4 * 60000, 'R04: the observed time of every life stays in the weekly time');
     assert.deepEqual(plain(st5.lives.map(x => x['ms'])), [60000, 60000, 60000, 60000, 10000], 'R04: the history keeps each observed duration');
-    assert(L.ldaStatsSummary(st5.lives).includes('Longest life ' + L.ldaDur(10000)), 'R04: the session summary uses full lives only');
+    const sum5 = L.ldaSessionEmpty();
+    for (const x of st5.lives) L.ldaSessionAdd(sum5, x);
+    assert(L.ldaSessionText(sum5).includes('Longest life ' + L.ldaDur(10000)), 'R04: the session summary uses full lives only');
     // the reviewer's case on the real observer: a life seen from its spawn, its app replaced while alive after 1 s
     const store5 = new Map<string, string>();
     const env5 = (appOf: () => unknown): Record<string, unknown> => Object.assign({}, env, { app: appOf, doc: fakedom.makeDoc(),
@@ -3863,6 +3868,321 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     assert(app.count() === 0 && server.count() === 0 && timers.size === 0 && doc.listenerCount() === 0, 'stop removes every listener and timer');
     assert.equal(lastLife()['how'], 'stopped');
     assert.equal(L.ldaServerKey('wss://ffa.legendmod.ml:8080/'), 'ffa.legendmod.ml:8080', 'a private server keys by host');
+});
+
+/* #258 LDA-R06..R31 (reviews 7721584386..7721817933): each reproduced finding on the Companion region, with
+   synthetic Delta APIs, a fake document and a storage map that two tabs can share. Every case runs and the failed
+   ones are listed together, so a run on an older add-on names each finding it fails. */
+checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', async () => {
+    const js = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
+    const region = js.slice(js.indexOf('// lm-delta-companion:start'), js.indexOf('// lm-delta-companion:end'));
+    const ctx = vm.createContext({ URL, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64') });
+    vm.runInContext(region, ctx);
+    type AnyFn = (...a: unknown[]) => unknown;
+    const fnOf = (name: string): AnyFn => {
+        const f = vm.runInContext('typeof ' + name + ' === "function" ? ' + name + ' : null', ctx) as AnyFn | null;
+        assert(f, name + ' exists');
+        return f;
+    };
+    type FE = ReturnType<typeof fakedom.makeEl>;
+    type Fn = (...a: unknown[]) => void;
+    interface Em { on(ev: string, fn: Fn): void; removeListener(ev: string, fn: Fn): void; emit(ev: string, ...a: unknown[]): void }
+    const emitter = (): Em => {
+        const ls = new Map<string, Fn[]>();
+        return {
+            on(ev, fn) { ls.set(ev, (ls.get(ev) || []).concat(fn)); },
+            removeListener(ev, fn) { ls.set(ev, (ls.get(ev) || []).filter(f => f !== fn)); },
+            emit(ev, ...a) { for (const f of (ls.get(ev) || []).slice()) f(...a); }
+        };
+    };
+    interface Comp { ensure(): void; open(t?: string): void; close(): void; stop(): void; observer: { life(): { lbMs: number } | null } }
+    const clock = { now: Date.UTC(2026, 11, 17, 12, 0, 0) };
+    const walk = (n: FE, out: FE[] = []): FE[] => { out.push(n); for (const ch of n.children) if ('tagName' in ch) walk(ch, out); return out; };
+    const fire = (e: FE | undefined, type: string): void => { assert(e, 'element for ' + type); for (const f of (e._ls[type] || []).slice()) f({ preventDefault() { }, stopPropagation() { }, target: e }); };
+    /* one tab: its own Delta app, document and timers; the storage map and the clock may be shared */
+    const tab = (store: Map<string, string>, o: { failSet?: (k: string) => boolean; fetchJson?: (u: string) => Promise<unknown>; saveSession?: () => boolean; token?: () => string; connected?: boolean } = {}) => {
+        const doc = fakedom.makeDoc();
+        const server = Object.assign(emitter(), { ws: 'wss://live-arena-tab1abc.agar.io:443', connected: o.connected !== false });
+        const unit = { mass: 0, cells: [] as unknown[] };
+        const app = Object.assign(emitter(), { server, unitManager: { activeUnit: unit } });
+        const timers = new Map<number, { fn: () => void; interval: boolean }>();
+        let tid = 0;
+        const fetches: string[] = [], opened: string[] = [];
+        const session = { current: { nick: '', tag: '', server: '', region: '', mode: '' } as Record<string, unknown>, history: [] as Array<Record<string, unknown>> };
+        const env = {
+            doc, now: () => clock.now, app: () => app,
+            store: () => ({
+                getItem: (k: string) => store.get(k) ?? null,
+                setItem: (k: string, v: string) => { if (o.failSet && o.failSet(k)) throw new Error('QuotaExceededError'); store.set(k, String(v)); },
+                removeItem: (k: string) => { if (o.failSet && o.failSet(k)) throw new Error('SecurityError'); store.delete(k); }
+            }),
+            rank: () => 0, mode: () => ':ffa', modeOf: (v: unknown) => (v === 1 ? ':ffa' : ''), token: o.token || (() => ''),
+            setTimeout: (fn: () => void) => { timers.set(++tid, { fn, interval: false }); return tid; },
+            clearTimeout: (id: number) => { timers.delete(id); },
+            setInterval: (fn: () => void) => { timers.set(++tid, { fn, interval: true }); return tid; },
+            clearInterval: (id: number) => { timers.delete(id); },
+            fetchJson: o.fetchJson || ((url: string) => { fetches.push(url); return Promise.resolve(JSON.parse(readRepo(url.replace('https://www.legendmod.ml/', ''))) as unknown); }),
+            open: (u: string) => { opened.push(u); }, join: () => { }, share: () => { }, search: () => { }, cloud: () => { },
+            session: () => session, saveSession: o.saveSession || (() => true), animatedSkins: () => true,
+            skinInput: () => null, setInput: () => { }, negotiate: () => null, download: () => { }, confirm: () => true
+        };
+        const c = (fnOf('ldaCreateCompanion')(env)) as Comp;
+        const all = (): FE[] => walk(doc.documentElement);
+        const tick = (): void => { for (const t of Array.from(timers.values())) if (t.interval) t.fn(); };
+        const flush = (): void => { for (const [id, t] of Array.from(timers)) if (!t.interval) { timers.delete(id); t.fn(); } };
+        return {
+            c, app, server, unit, session, fetches, opened, timers, doc,
+            all, tick, flush,
+            text: (): string => all().map(e => e.textContent).join('\n'),
+            button: (t: string): FE | undefined => all().find(e => e.tagName === 'BUTTON' && e.textContent === t),
+            rows: (): number => all().filter(e => e.className === 'lm-cmp-item').length,
+            intervals: (): number => Array.from(timers.values()).filter(t => t.interval).length,
+            /* one life: spawn, one sample at the given mass, a confirmed death */
+            life: (mass: number): void => {
+                unit.cells = [{}]; unit.mass = mass; app.emit('spawn');
+                clock.now += 1000; tick(); app.emit('death'); flush();
+            }
+        };
+    };
+    const settle = async (): Promise<void> => { for (let i = 0; i < 6; i++) await new Promise<void>(r => setImmediate(r)); };
+    const peaks = (store: Map<string, string>): number[] => (JSON.parse(store.get('LM_Delta_Stats') || '{"lives":[]}') as { lives: Array<{ peak: number }> }).lives.map(l => l.peak);
+    const plainOf = (v: unknown): unknown => JSON.parse(JSON.stringify(v)) as unknown;
+    const failed: string[] = [];
+    const sub = async (name: string, fn: () => void | Promise<void>): Promise<void> => {
+        try { await fn(); } catch (e) { failed.push(name + ': ' + (e instanceof Error ? e.message : String(e))); }
+    };
+
+    await sub('R06 two tabs keep both lives', () => {
+        const store = new Map<string, string>();
+        const a = tab(store), b = tab(store);
+        a.c.ensure(); b.c.ensure();
+        a.life(100); b.life(200);
+        assert.deepEqual(peaks(store), [200, 100], 'each tab adds its life to what is stored now');
+        a.c.stop(); b.c.stop();
+    });
+    await sub('R07 a clear in one tab holds in the other', () => {
+        const store = new Map<string, string>();
+        const a = tab(store), b = tab(store);
+        a.c.ensure(); b.c.ensure();
+        b.life(200);
+        b.unit.cells = [{}]; b.unit.mass = 300; b.app.emit('spawn');
+        clock.now += 1000;
+        a.c.open('stats'); fire(a.button('Clear stats'), 'click');
+        b.tick(); b.app.emit('death'); b.flush();
+        assert.deepEqual(peaks(store), [], 'the cleared stats do not come back, and a life begun before the clear is not stored');
+        b.life(400);
+        assert.deepEqual(peaks(store), [400], 'the next life is stored alone');
+        const box = a.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox')!;
+        box['checked'] = false; fire(box, 'change');
+        b.unit.mass = 500; b.app.emit('spawn');
+        assert.equal(b.intervals(), 0, 'recording off in one tab: the other samples nothing');
+        clock.now += 1000; b.app.emit('death'); b.flush();
+        assert.deepEqual(peaks(store), [400], 'and stores nothing');
+        a.c.stop(); b.c.stop();
+    });
+    await sub('R08 failed writes are shown', () => {
+        const store = new Map<string, string>();
+        let fail = false;
+        const a = tab(store, { failSet: () => fail, saveSession: () => !fail });
+        a.c.ensure(); a.life(400);
+        a.c.open('stats');
+        fail = true; fire(a.button('Clear stats'), 'click'); fail = false;
+        assert(a.text().includes('Stats could not be saved on this device'), 'a clear that could not be stored is not shown as done');
+        fail = true;
+        const box = a.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox')!;
+        box['checked'] = false; fire(box, 'change'); fail = false;
+        a.unit.mass = 100; a.app.emit('spawn');
+        assert.equal(a.intervals(), 0, 'recording off holds in this tab when it could not be saved');
+        clock.now += 1000; a.app.emit('death'); a.flush();
+        a.session.current = { nick: '', tag: '', server: 'tab1abc', region: 'EU', mode: ':ffa', at: clock.now };
+        a.c.open('history');
+        fail = true; fire(a.all().find(e => e.className === 'lm-cmp-star'), 'click'); fail = false;
+        assert(a.text().includes('Could not be saved on this device'), 'History shows a failed save');
+        a.c.open('skins');
+        a.all().find(e => e.tagName === 'INPUT' && e.type === 'url')!.value = 'https://i.imgur.com/vidfail1.webm';
+        fail = true; fire(a.button('Add'), 'click'); fail = false;
+        assert(a.text().includes('Could not be saved on this device'), 'Skins shows a failed save');
+        a.c.stop();
+    });
+    await sub('R10 a life ending after a Play click for another server stays with its server', () => {
+        const s = { current: { nick: '', tag: '', server: 'aaa', region: '', mode: '' } as Record<string, unknown>, history: [] as unknown[] };
+        fnOf('ldaHistoryConfirm')(s, 'aaa', 1000);
+        fnOf('ldaHistoryRetire')(s, 2000);
+        s.current = { nick: '', tag: '', server: 'bbb', region: '', mode: '' };
+        assert.equal(fnOf('ldaHistoryLife')(s, 'aaa', 'death', 300, 1500, 3000), true, 'the life of aaa counts for aaa');
+        assert.deepEqual(plainOf((s.history[0] as Record<string, unknown>)['stats']), { lives: 1, deaths: 1, peak: 300 });
+        assert.equal(fnOf('ldaHistoryLife')(s, 'aaa', 'death', 300, 2500, 3000), false, 'a life begun after the session moved does not');
+    });
+    await sub('R12 a preview pushed out of the library stops', () => {
+        const a = tab(new Map<string, string>());
+        a.c.open('skins');
+        const add = (u: string): void => { a.all().find(e => e.tagName === 'INPUT' && e.type === 'url')!.value = u; fire(a.button('Add'), 'click'); };
+        add('https://i.imgur.com/vidold00.webm');
+        fire(a.button('Preview'), 'click');
+        const v = a.all().find(e => e.tagName === 'VIDEO')!;
+        assert(v && (v._ls['error'] || []).length === 1, 'previewing');
+        for (let i = 1; i <= 10; i++) add('https://i.imgur.com/vidnew' + (i < 10 ? '0' : '') + i + '.webm');
+        assert(!a.text().includes('vidold00'), 'the oldest URL left the library');
+        assert(!a.all().some(e => e.tagName === 'VIDEO') && (v._ls['error'] || []).length === 0, 'its preview is released');
+        a.c.stop();
+    });
+    await sub('R13 the open Challenges view follows the life', async () => {
+        const store = new Map<string, string>();
+        const a = tab(store);
+        a.c.ensure(); a.c.open('challenges'); await settle();
+        assert(a.text().includes('Not playing.'));
+        a.unit.cells = [{}]; a.unit.mass = 100; a.app.emit('spawn');
+        assert(a.text().includes('Mass 100'), 'R13: a spawn shows the life');
+        clock.now += 1000; a.unit.mass = 900; a.tick();
+        assert(a.text().includes('Mass 900'), 'R13: a sample updates it');
+        clock.now += 1000; a.app.emit('death'); a.flush();
+        a.c.stop();
+    });
+    await sub('R17 a life not recorded claims no mass', async () => {
+        const a = tab(new Map<string, string>());
+        a.c.ensure();
+        a.c.open('stats');
+        const box = a.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox')!;
+        box['checked'] = false; fire(box, 'change');
+        a.c.open('challenges'); await settle();
+        a.app.emit('spawn');
+        assert(a.text().includes('Mass -') && !a.text().includes('Mass 0'), 'R17: with recording off no mass is claimed');
+        a.c.stop();
+    });
+    await sub('R14 the open Challenges view turns to the next UTC day', async () => {
+        const a = tab(new Map<string, string>());
+        a.c.open('challenges'); await settle();
+        assert.equal(a.fetches.length, 2);
+        clock.now += 86400000;
+        a.flush(); await settle();
+        assert(Number(a.fetches.length) === 4 && a.fetches[2]!.endsWith('manifest.json'), 'the next day is read without reopening');
+        a.c.stop();
+        assert.equal(a.timers.size, 0, 'stop leaves no wake-up');
+    });
+    await sub('R18 This session counts every life of the connection', () => {
+        const a = tab(new Map<string, string>());
+        a.c.ensure();
+        a.life(5000);
+        for (let i = 0; i < 50; i++) a.life(100);
+        a.c.open('stats');
+        const ses = a.all().find(e => e.tagName === 'P' && e.textContent.startsWith('Lives '));
+        assert(ses && ses.textContent.startsWith('Lives 51 ') && ses.textContent.includes('Peak mass 5k'), 'not only the last 50: ' + (ses ? ses.textContent : ''));
+        a.c.stop();
+    });
+    await sub('R19 a stopped Companion reads no further challenge file', async () => {
+        const fetches: string[] = [];
+        const d = deferred<unknown>();
+        const a = tab(new Map<string, string>(), { fetchJson: (u: string) => { fetches.push(u); return fetches.length === 1 ? d.promise : Promise.resolve({}); } });
+        a.c.open('challenges');
+        a.c.stop();
+        d.resolve(JSON.parse(readRepo('LMexpress/challenges/manifest.json')) as unknown);
+        await settle();
+        assert.equal(fetches.length, 1, 'the manifest answer after stop starts nothing');
+    });
+    await sub('R20 an open session is exported with its time so far', () => {
+        const s = { current: { nick: '', tag: '', server: 'x', region: '', mode: '', openAt: 1000, durationMs: 500, confirmedAt: 1000, lastConfirmedAt: 1000 }, history: [] };
+        const ex = JSON.parse(String(fnOf('ldaHistoryExport')(s, 6000))) as { sessions: Array<Record<string, unknown>> };
+        assert(ex.sessions[0]!['durationMs'] === 5500 && ex.sessions[0]!['active'] === true && s.current.durationMs === 500, 'R20: an open session is exported as it is now; nothing stored changes');
+    });
+    await sub('R21 the date filter goes by the last play', () => {
+        const day = 86400000, now = 10 * day;
+        const rows = fnOf('ldaHistoryFilter')([{ server: 'x', at: now - 3 * day, lastConfirmedAt: now - 3600000 }], { mode: '', region: '', days: 1, fav: false }, now) as unknown[];
+        assert.equal(rows.length, 1, 'R21: a session played again today is in the last 24 hours');
+    });
+    await sub('R28 an interrupted session keeps its observed time', () => {
+        const r = fnOf('ldaHistoryEntry')({ server: 'x', confirmedAt: 1000, lastConfirmedAt: 61000, openAt: 1000 }) as Record<string, unknown>;
+        assert.equal(r['durationMs'], 60000, 'R28: an interrupted session keeps its time to the last confirmation');
+        const s2 = { current: { nick: '', tag: '', server: 'aaa', region: '', mode: '' } as Record<string, unknown>, history: [] };
+        fnOf('ldaHistoryConfirm')(s2, 'aaa', 1000);
+        fnOf('ldaHistoryLife')(s2, 'aaa', 'death', 100, 1000, 61000);
+        assert.equal(s2.current['lastConfirmedAt'], 61000, 'R28: a life of the open connection marks it seen');
+    });
+    await sub('R22 Rejoin goes to the last played server', () => {
+        const src = js.slice(js.indexOf('win.rejoinLastServer = function'), js.indexOf('win.injectHistoryButton'));
+        const run = (current: Record<string, unknown>, history: Array<Record<string, unknown>>, server: Record<string, unknown>): { joins: string[]; current: Record<string, unknown> } => {
+            const joins: string[] = [];
+            const win: Record<string, unknown> = {
+                LM_Session: { current, history }, app: { server }, LOG_TAG: '',
+                startSovereignJoin: (_r: string, _m: string, s: string) => { joins.push(s); }, toastr: { success() { }, warning() { } }
+            };
+            const rc = vm.createContext({ win, console: { log() { } }, Date, ldaServerKey: fnOf('ldaServerKey'), ldaHistoryRetire: fnOf('ldaHistoryRetire'), lmSaveSession: () => true });
+            vm.runInContext(src, rc);
+            (win['rejoinLastServer'] as () => void)();
+            return { joins, current: (win['LM_Session'] as { current: Record<string, unknown> }).current };
+        };
+        const latest = { nick: '', tag: '', server: 'latest1', region: 'EU', mode: ':ffa' }, older = { nick: '', tag: '', server: 'older1', region: 'EU', mode: ':ffa' };
+        const r1 = run(Object.assign({}, latest), [older], { ws: '', connected: false });
+        assert(r1.joins.join() === 'latest1' && r1.current['server'] === 'latest1', 'disconnected after a reload: the current session');
+        assert.equal(run(Object.assign({}, latest), [], { ws: '', connected: false }).joins.join(), 'latest1', 'the current session alone is enough');
+        assert.equal(run(Object.assign({}, latest), [older], { ws: 'wss://live-arena-latest1.agar.io:443', connected: true }).joins.join(), 'older1', 'on it already: the one before, as before');
+    });
+    await sub('R27 the History filters', () => {
+        const a = tab(new Map<string, string>());
+        const cur = (): Record<string, unknown> => ({ nick: '', tag: '', server: 'curr1', region: 'EU', mode: ':ffa', at: clock.now });
+        a.session.current = cur();
+        a.session.history = [{ nick: '', tag: '', server: 'team1', region: 'EU', mode: ':teams', at: clock.now }];
+        a.c.open('history');
+        const modeSel = a.all().find(e => e.tagName === 'SELECT')!;
+        modeSel.value = ':teams'; fire(modeSel, 'change');
+        assert.equal(a.rows(), 1);
+        fire(a.button('Remove'), 'click');
+        assert.equal(a.rows(), 1, 'R27: the filter of a removed mode no longer hides the rest');
+        a.c.stop();
+    });
+    await sub('R26 a redraw keeps the typed note', () => {
+        const a = tab(new Map<string, string>());
+        a.session.current = { nick: '', tag: '', server: 'curr1', region: 'EU', mode: ':ffa', at: clock.now };
+        a.c.open('history');
+        const note = a.all().find(e => typeof e.className === 'string' && e.className.includes('lm-cmp-note'))!;
+        note.value = 'draft one'; fire(note, 'input');
+        a.c.open('history');
+        assert.equal(a.all().find(e => typeof e.className === 'string' && e.className.includes('lm-cmp-note'))!.value, 'draft one', 'R26: a redraw keeps the typed note');
+        a.c.stop();
+    });
+    await sub('R25 the current session\'s star counts', () => {
+        const a = tab(new Map<string, string>());
+        a.session.current = { nick: '', tag: '', server: 'curr1', region: 'EU', mode: ':ffa', at: clock.now };
+        a.session.history = Array.from({ length: 19 }, (_, i) => ({ nick: '', tag: '', server: 'fav' + i, region: 'EU', mode: ':ffa', fav: true }) as Record<string, unknown>)
+            .concat([{ nick: '', tag: '', server: 'cand1', region: 'EU', mode: ':ffa' }]);
+        a.c.open('history');
+        fire(a.all().find(e => e.className === 'lm-cmp-star'), 'click');
+        const stars = a.all().filter(e => e.className === 'lm-cmp-star');
+        fire(stars[stars.length - 1], 'click');
+        const favs = a.session.history.filter(e => e['fav']).length + (a.session.current['fav'] ? 1 : 0);
+        assert(favs === 20 && a.session.current['fav'] === true && !a.session.history.some(e => e['server'] === 'cand1' && e['fav']), 'R25: the current session\'s star counts toward the 20 (' + favs + ')');
+        a.c.stop();
+    });
+    await sub('R23 Clear all', () => {
+        const a = tab(new Map<string, string>());
+        a.session.current = { nick: '', tag: '', server: 'curr1', region: 'EU', mode: ':ffa', at: clock.now };
+        a.session.history = [{ nick: '', tag: '', server: 'old1', region: 'EU', mode: ':ffa' }];
+        a.c.open('history');
+        fire(a.button('Clear all'), 'click');
+        assert(a.session.current['server'] === '' && a.rows() === 0, 'R23: Clear all removes the current session too');
+        a.c.stop();
+    });
+    await sub('R24 a failed second write leaves the stored pair as it was', () => {
+        const src = js.slice(js.indexOf('function lmSaveSession()'), js.indexOf('win.LM_Session = {'));
+        const ls = new Map<string, string>([['LM_Server_History', '[]'], ['LM_Server_Current', '{"server":"latest1"}']]);
+        const win = { LM_Session: { current: { server: 'new1' }, history: [{ server: 'latest1' }] } };
+        const rc = vm.createContext({
+            win, JSON, ldaHistoryCap: fnOf('ldaHistoryCap'),
+            localStorage: { getItem: (k: string) => ls.get(k) ?? null, setItem: (k: string, v: string) => { if (k === 'LM_Server_Current') throw new Error('QuotaExceededError'); ls.set(k, v); }, removeItem: (k: string) => { ls.delete(k); } }
+        });
+        vm.runInContext(src, rc);
+        const ok = vm.runInContext('lmSaveSession()', rc) as unknown;
+        assert(ok === false && ls.get('LM_Server_History') === '[]', 'the history is not written without its current session');
+    });
+    await sub('R29 Voice uses the room at the press', () => {
+        let token = 'oldtok1';
+        const a = tab(new Map<string, string>(), { token: () => token, connected: false });
+        a.c.ensure(); a.c.open('voice');
+        token = 'newtok2';
+        fire(a.button('Open Legend Voice'), 'click');
+        assert.equal(a.opened[a.opened.length - 1], String(fnOf('ldaVoiceLink')('newtok2')));
+        a.c.stop();
+    });
+    assert.deepEqual(failed, [], 'every review case passes');
 });
 
 check('LMTiny\'s ad loader runs without googletag (an ad blocker) after its tries', () => {
