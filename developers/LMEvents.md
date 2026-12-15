@@ -75,7 +75,7 @@ events whose `context` is not `'live'`.
 | `isPlaying()` | true while you are alive in a game |
 | `getContext()` | `'live'`, `'practice'` or `'replay'`, as the events' `context` |
 | `getServerType()` | e.g. `'agario'`, `'expandingland'`, `'private'` (empty before the first connection) |
-| `sendChat(text)` | sends a chat line the same way the chat box does, with the same rate limits (and at most one per second from scripts). Returns false when it was not sent (not connected, too soon, empty text) |
+| `sendChat(text)` | sends a chat line through the chat box's own sender: the same routes (invites, team chat, AgarTool, "/fr" translation) and rate limits, without its warnings; one line (at most 200 characters), at most one per second from scripts. Returns false when it was not sent (not connected, too soon, empty text) |
 | `toast(text)` | shows a small notification; `text` is shown as plain text |
 
 ## Multibox players

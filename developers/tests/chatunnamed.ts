@@ -2361,7 +2361,7 @@ const msgText = (html: string): string | null => {
     };
     sObj['window'] = sObj;
     const sctx = vm.createContext(sObj);
-    vm.runInContext('application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';\nvar LM = legendmod;\n' +
+    vm.runInContext(sendTr + sendLineSrc + 'application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';\nvar LM = legendmod;\n' +
         'application.createView = function (n) { return new DataView(new ArrayBuffer(n)); };', sctx);
     vm.runInContext(lg.slice(from, to), sctx);
     const api = (sObj['LMEvents'] as { api: { sendChat(t: string): boolean } }).api;
@@ -2376,6 +2376,63 @@ const msgText = (html: string): string | null => {
     check('LMEvents sendChat: a chat 99 line that did not go out (relay closed) is not sent: false, no 2 s window, no echo kept; one that went out is',
         deltio === false && el === false && !elState.last && elState.echo === 0 && sent === true && !!appObj._lmLegendChatLast && (appObj._lmElSentChat || []).length === 1,
         JSON.stringify({ deltio, el, elState, sent, last: appObj._lmLegendChatLast, echo: appObj._lmElSentChat }));
+}
+
+/* #253 ROOT-A01-01: LMEvents.api.sendChat is the chat box's own sender (the real lmSendChatLine, quiet). It had its
+ * own copy that drifted: a script's "[tag]" invite went to public chat 99 and the relay, a line only chat 99 took
+ * left lastMessageSentTime unset, and AgarTool never got a script's line. Each case: the chat box, then the API. */
+{
+    const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
+    let now = 1e6, clan = '', relayOk = true;
+    const sent: string[] = [], warned: string[] = [];
+    const appObj: Record<string, unknown> & { lastMessageSentTime: number } = {
+        lastMessageSentTime: 0, lmLegendChatTooSoon: () => false, _lmRelayOpen: () => relayOk, socket: {},
+        sendChatMessage: (_t: number, m: string) => { if (relayOk) { sent.push('relay101:' + m); appObj.lastMessageSentTime = now; } return relayOk; },
+        buildChat99View: (m: string) => 'chat99:' + m
+    };
+    const conn: Record<string, unknown> = {
+        integrity: false, serverType: 'agario', isLegendWorld: false, socket: {}, isSocketOpen: () => true,
+        sendMessage: (v: string) => { sent.push(v); return true; },
+        chat: {
+            parseInvite: (t: string) => { const m = /^\[tag\](.+)$/.exec(t); return m ? { tag: 'tag', payload: m[1] } : null; },
+            sendInvite: (tag: string, p: string) => { sent.push('invite47:' + tag + ':' + p); return true; }
+        }
+    };
+    const sObj: Record<string, unknown> = {
+        console, Object, String, Math, WeakSet, Promise,
+        Date: class extends Date { static override now() { return now; } },
+        $: () => ({ val: () => clan }), _lmElTeamChat: () => false,
+        toastr: { warning: (t: string) => { warned.push(t); } }, _lmG1tag: (_a: unknown, t: string) => t,
+        LMAgarTool: { status: () => ({ ready: true, room: 'r' }), sendChat: (t: string) => { if (!clan) return false; sent.push('agartool:' + t); return true; } },
+        LM: conn, legendmod: conn, application: appObj
+    };
+    sObj['window'] = sObj;
+    const sctx = vm.createContext(sObj);
+    vm.runInContext(sendTr + sendLineSrc, sctx);
+    vm.runInContext(lg.slice(lg.indexOf('/* LMEvents: hooks for user scripts'), lg.indexOf('/* _lmHooks:')), sctx);
+    const api = (sObj['LMEvents'] as { api: { sendChat(t: string): boolean } }).api;
+    const box = appObj['lmSendChatLine'] as (v: string, q?: boolean) => boolean;
+    const one = (how: 'box' | 'api', line: string) => {
+        sent.length = 0; now += 5000; appObj.lastMessageSentTime = 0;
+        const ret = how === 'box' ? box.call(appObj, line) : api.sendChat(line);
+        return JSON.stringify({ ret, sent: sent.slice(), stamped: appObj.lastMessageSentTime === now });
+    };
+    const cases: Record<string, [string, string]> = {};
+    relayOk = true; clan = '';
+    cases['S1 invite, relay open'] = [one('box', '[tag]ABC'), one('api', '[tag]ABC')];
+    relayOk = false;
+    cases['S2 plain line, relay closed'] = [one('box', 'hello'), one('api', 'hello')];
+    clan = 'TAG';
+    cases['S3 clan tag, AgarTool ready'] = [one('box', 'hello'), one('api', 'hello')];
+    const differ = Object.keys(cases).filter((k) => cases[k]![0] !== cases[k]![1]);
+    /* refused by the chat box's 500 ms window: the box warns, a script's line is only false */
+    clan = ''; relayOk = true; now += 5000; appObj.lastMessageSentTime = now - 100; warned.length = 0;
+    const boxSoon = box.call(appObj, 'again'), boxWarned = warned.length;
+    now += 2000; appObj.lastMessageSentTime = now - 100; warned.length = 0;
+    const apiSoon = api.sendChat('again'), apiWarned = warned.length;
+    check('#253 ROOT-A01-01: LMEvents sendChat sends what the chat box sends (invite, chat 99 window stamp, AgarTool: 0/3 differ); refused in the 500 ms window without a warning',
+        differ.length === 0 && boxSoon === false && boxWarned === 1 && apiSoon === false && apiWarned === 0,
+        JSON.stringify({ differ, cases, boxSoon, boxWarned, apiSoon, apiWarned }));
 }
 
 /* a video slot (chat-media.js setytNurl) keeps the video id of a YouTube link: only watch?v= was read, so a share
@@ -4105,7 +4162,7 @@ async function scriptTranslatedLine(): Promise<void> {
     sObj['window'] = sObj;
     const sctx = vm.createContext(sObj);
     const lg = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'boot', 'lib-guard.js'), 'utf8').replace(/\r\n/g, '\n');
-    vm.runInContext(sendTr + 'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';\n' +
+    vm.runInContext(sendTr + sendLineSrc + 'application.sendChatMessage = function ' + scm.replace(/^sendChatMessage/, '') + ';\n' +
         'application.buildChat99View = function ' + fnFrom(src, '        buildChat99View(text) {').trim().replace(/^buildChat99View/, '') + ';', sctx);
     vm.runInContext(lg.slice(lg.indexOf('/* LMEvents: hooks for user scripts'), lg.indexOf('/* _lmHooks:')), sctx);
     const run = async (ms: number) => {

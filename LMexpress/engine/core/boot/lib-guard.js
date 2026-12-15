@@ -331,52 +331,28 @@
         isPlaying: function () { var o = lm(); return !!(o && o.play); },
         getContext: context,
         getServerType: function () { var o = lm(); return o ? String(o.serverType || '') : ''; },
-        /* same path and limits as typing into the chat box; false when it was not sent */
+        /* the chat box's own sender (application.lmSendChatLine, quiet: no warnings): invites, the 2 s and
+         * 500 ms windows, chat 99, relay or team chat, AgarTool, Agarbot.ovh and "/fr" translation, as typed.
+         * A script adds one line, an open game socket and one line per second; false when it was not sent */
         sendChat: function (text) {
             var app = window.application, o = lm();
             text = String(text == null ? '' : text).replace(/[\r\n\t]+/g, ' ').trim().slice(0, 200);
-            if (!text || !app || !o || typeof o.isSocketOpen !== 'function' || !o.isSocketOpen())
+            if (!text || !app || typeof app.lmSendChatLine !== 'function' || !o || typeof o.isSocketOpen !== 'function' || !o.isSocketOpen())
                 return false;
-            /* the windows; a wall clock set back since (a negative time) does not block until it caught up */
-            var evSince = Date.now() - _lmEvChatAt, sentSince = Date.now() - app.lastMessageSentTime;
-            if ((evSince >= 0 && evSince < 1000) || (sentSince >= 0 && sentSince < 500))
+            /* a wall clock set back since (a negative time) does not block until it caught up */
+            var evSince = Date.now() - _lmEvChatAt;
+            if (evSince >= 0 && evSince < 1000)
                 return false;
-            if (typeof app.lmLegendChatTooSoon === 'function' && app.lmLegendChatTooSoon())
-                return false;
-            _lmEvChatAt = Date.now();
-            var conn = o, chatApp = app;
-            var use99 = function () { return !conn.integrity && conn.serverType !== 'sigmally' && conn.serverType !== 'senpa' && $('#clantag').val() === '' && !_lmElTeamChat(conn); };
-            /* every copy of a line: chat 99 to the game server and the relay or team chat (sendChatMessage) */
-            var sendLine = function (line) {
-                var sent99 = false;
-                try {
-                    if (use99()) {
-                        /* only a line that went out counts, as the chat box's (enterChatMessage): delt.io takes
-                         * no chat 99 (sendMessage false), which answered true with the relay closed, and on
-                         * Expanding Land started the 2 s window and kept an echo that never comes */
-                        sent99 = conn.sendMessage(chatApp.buildChat99View(line)) !== false;
-                        if (sent99) {
-                            if (conn.isLegendWorld)
-                                chatApp._lmLegendChatLast = Date.now();
-                        }
-                        else if (conn.isLegendWorld && chatApp._lmElSentChat && chatApp._lmElSentChat.length) {
-                            var lastEcho = chatApp._lmElSentChat[chatApp._lmElSentChat.length - 1];
-                            if (lastEcho && lastEcho.text === line && !lastEcho.team)
-                                chatApp._lmElSentChat.pop();
-                        }
-                    }
-                    return !!chatApp.sendChatMessage(101, line) || sent99;
-                }
-                catch (e) {
-                    return sent99;
-                }
-            };
-            /* "/fr text" (application._lmSendTranslated): every copy is the translation, as the chat box's;
-             * chat 99 got the typed "/fr text" */
-            var trSent = typeof app._lmSendTranslated === 'function' ? app._lmSendTranslated(text, function () {
-                return use99() || _lmElTeamChat(conn) || chatApp._lmRelayOpen(chatApp.socket);
-            }, sendLine) : null;
-            return trSent !== null ? trSent : sendLine(text);
+            var sent = false;
+            try {
+                sent = !!app.lmSendChatLine(text, true);
+            }
+            catch (e) {
+                sent = false;
+            }
+            if (sent)
+                _lmEvChatAt = Date.now();
+            return sent;
         },
         toast: function (text) {
             text = String(text == null ? '' : text).slice(0, 300);

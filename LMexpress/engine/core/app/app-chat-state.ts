@@ -284,8 +284,10 @@
         /* the one sender of a chat line, typed into the chat box (enterChatMessage) or dictated
          * (modules/voice/voice-chat.js): invites, the 2 s and 500 ms windows, chat 99 with the stored
          * clan tag and Expanding Land's echo, relay or team chat, AgarTool and "/fr" translation.
-         * Warns and returns false when the line was not sent (the chat box then keeps its text). */
-        lmSendChatLine(value) {
+         * Warns and returns false when the line was not sent (the chat box then keeps its text); quiet
+         * (a script's line, LMEvents.api.sendChat) only returns false. */
+        lmSendChatLine(value, quiet?: boolean) {
+            var warn = function (key: string) { if (!quiet) toastr.warning(_lmG1tag('game1.tag.chat', key)); };
             /* Structured invites ([tag], [url], [yut], [discord], [srv]) route via Agile op 47
              * instead of public chat 99 / AgarTool / relay normal-chat fan-out */
             var _lmInv = window.LM && window.LM.chat && typeof window.LM.chat.parseInvite === 'function'
@@ -298,14 +300,14 @@
              * attempt and restarts its window even for dropped messages. Keep the
              * text and tell the user instead of sending a message that is lost. */
             if (this.lmLegendChatTooSoon()) {
-                toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown2s'));
+                warn('game1.chat.slowDown2s');
                 return false;
             }
             /* sendChatMessage drops messages within 500 ms of the previous one: keep
              * the text instead of clearing it (and do not send the opcode 99 copy). */
             var _lmSince = Date.now() - this.lastMessageSentTime;
             if (_lmSince >= 0 && _lmSince < 500) {
-                toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.slowDown'));
+                warn('game1.chat.slowDown');
                 return false;
             }
 
@@ -351,11 +353,11 @@
                 return !!((use99() && legendmod.isSocketOpen()) || (_lmElTeamChat(LM) && legendmod.isSocketOpen()) || app._lmRelayOpen(app.socket) || (_lmAt && _lmAt.ready && _lmAt.room) || (_lmOvh && _lmOvh.ready && _lmOvh.room));
             }, sendLine);
             if (_lmTrSent === false) {
-                toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                warn('game1.chat.notConnected');
                 return false;
             }
             if (_lmTrSent === null && !sendLine(value)) {
-                toastr.warning(_lmG1tag('game1.tag.chat', 'game1.chat.notConnected'));
+                warn('game1.chat.notConnected');
                 return false;
             }
             return true;
