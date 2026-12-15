@@ -54,9 +54,11 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
 /* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
 type LmDiagEvidenceValue = string | number | string[];
 type LmDiagEvidenceMap = Record<string, LmDiagEvidenceValue>;
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
+type LmDiagStateDtoMap = Record<string, string | number | boolean>;
+type LmDiagDecisionMap = Record<string, string | boolean>;
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
-interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; shape: string; n: number; sent: number }
+interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number }
 interface LmDiagState {
@@ -67,6 +69,14 @@ interface LmDiagState {
 interface LmDiagApi {
     enabled(): boolean;
     setEnabled(on: boolean): boolean;
+    /* #254 BGI-R10 / #264 DCE-R12: explicit user-switch intent without deprecated window.event */
+    withSwitchIntent?<T>(fn: () => T): T;
+    /* #264 DCE-15B / DCE-17B: ephemeral bounded causal transition ring */
+    op?(owner: string, stage: string, outcome: string): void;
+    /* #264 DCE-15C: evaluated setting/guard decision record (never unvalidated user values) */
+    decision?(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }): void;
+    /* #264 DCE-16A: allowlisted scalar state DTO captured at failure boundary */
+    stateDto?(subject?: string): LmDiagStateDtoMap;
     /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */
     setting(on: boolean, was: unknown): boolean;
 }

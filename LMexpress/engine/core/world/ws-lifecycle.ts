@@ -297,6 +297,9 @@
                 if (_lmCloseLastWorld) _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length) _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 (this as unknown as { _lmLastConnDiagEv?: Record<string, string | number | string[]> })._lmLastConnDiagEv = _lmConnEv;
+                if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                    window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed');
+                }
                 if (_lmOutdated) window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv);
                 else if (_closePhase !== 'active') window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv);
                 else if (_lmCc !== 1000) window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv);

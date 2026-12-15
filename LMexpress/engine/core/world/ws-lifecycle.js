@@ -343,6 +343,9 @@
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length)
                     _lmConnEv['trail'] = this._lmConnLog.slice(-16);
                 this._lmLastConnDiagEv = _lmConnEv;
+                if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                    window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed');
+                }
                 if (_lmOutdated)
                     window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv);
                 else if (_closePhase !== 'active')

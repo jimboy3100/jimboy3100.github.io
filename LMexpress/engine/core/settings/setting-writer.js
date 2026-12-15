@@ -54,24 +54,53 @@ function lmSettingSet(key, value, why, save) {
  * Returns { key, value, previous, same } (key: the one written, cellPhysicsMode for jellyPhisycs) or null. */
 function lmSettingWrite(key, value, mode) {
     var live = defaultmapsettings;
+    var noteDecision = function (reason, k, extra) {
+        try {
+            var d = window.lmDiag;
+            if (d && d.enabled && d.enabled() && typeof d.decision === 'function') {
+                d.decision('setting-writer', 'lmSettingWrite', 'blocked', reason, extra ? { settingKey: k, saved: extra.saved, effective: extra.effective, override: extra.override } : { settingKey: k });
+            }
+        }
+        catch (eD) { }
+    };
     if (mode !== 'load') {
         var c = lmSettingChoiceOf(key, value);
-        if (!c)
+        if (!c) {
+            noteDecision('invalid-legacy-choice', key);
             return null;
+        }
         key = c[0];
         value = c[1];
     }
     var v = lmSettingValue(key, value);
-    if (v === undefined || !Object.prototype.hasOwnProperty.call(live, key))
+    if (v === undefined || !Object.prototype.hasOwnProperty.call(live, key)) {
+        noteDecision(Object.prototype.hasOwnProperty.call(live, key) ? 'invalid-value' : 'unknown-key', key);
         return null;
-    if (mode === 'load' && lmSettingsHeldKeep(key, v))
+    }
+    if (mode === 'load' && lmSettingsHeldKeep(key, v)) {
+        var heldKeep = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
+        if (heldKeep)
+            noteDecision('override-active', key, {
+                saved: typeof heldKeep.user === 'boolean' ? heldKeep.user : String(heldKeep.user).slice(0, 24),
+                effective: typeof heldKeep.forced === 'boolean' ? heldKeep.forced : String(heldKeep.forced).slice(0, 24),
+                override: heldKeep.owner
+            });
         return null;
+    }
     var k = key, previous = live[key];
     live[key] = v;
     lmSettingMirror(k);
     lmSettingCopiesSync(defaultmapsettings, [k], true);
     if (mode === 'user')
         lmSettingsHeldChoice(k, v);
+    var heldAfter = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, k) ? _lmSettingsHeld[k] : undefined;
+    if (heldAfter && live[k] === heldAfter.forced && heldAfter.user !== heldAfter.forced) {
+        noteDecision('override-active', k, {
+            saved: typeof heldAfter.user === 'boolean' ? heldAfter.user : String(heldAfter.user).slice(0, 24),
+            effective: typeof heldAfter.forced === 'boolean' ? heldAfter.forced : String(heldAfter.forced).slice(0, 24),
+            override: heldAfter.owner
+        });
+    }
     return { key: k, value: v, previous: previous, same: previous === v };
 }
 /* #266 FX-SET-02/03: the old keys that are copies of a choice (older scripts and versions read them, on

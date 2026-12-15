@@ -1485,9 +1485,9 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
             list.shift();
     }
     /* the grouping must never throw out of an error handler */
-    function group(kind, msg, file, line, stack, tag, by) {
+    function group(kind, msg, file, line, stack, tag, by, errObj) {
         try {
-            lmNoteErrorGroup(kind, msg, file, line, stack, tag, Date.now(), by);
+            lmNoteErrorGroup(kind, msg, file, line, stack, tag, Date.now(), by, errObj);
         }
         catch (e) { }
     }
@@ -1503,12 +1503,12 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
         if (!e.message && target && target.tagName)
             group('resource', '', target.src || target.href || '', 0, '', target.tagName, lmDiagProducer(target));
         else
-            group('error', e.message, e.filename, e.lineno, err && err.stack, '');
+            group('error', e.message, e.filename, e.lineno, err && err.stack, '', undefined, err);
     }, true);
     window.addEventListener('unhandledrejection', function (e) {
         var r = e && e.reason; /* an Error or any other value (its message: undefined) */
         keep('unhandled promise: ' + (r && (r.message || r)));
-        group('rejection', r && typeof r === 'object' ? r.message : r, '', 0, r && typeof r === 'object' ? r.stack : '', '');
+        group('rejection', r && typeof r === 'object' ? r.message : r, '', 0, r && typeof r === 'object' ? r.stack : '', '', undefined, r);
     });
 })();
 /* #254 BGI-02/03: the same errors grouped, in memory only (nothing is sent from here). One group per
@@ -1537,7 +1537,27 @@ function lmNormalizeErrorText(msg) {
         .replace(/@/g, '?')
         .replace(/\s+/g, ' ').trim().slice(0, 160);
 }
-/* a script address as an origin class and a source: a first-party path (no query, safe characters only) or a fixed word */
+/* #264 DCE-R10: approved exception templates (exact sync with server SAFE_ERROR_TEMPLATES); unknown free-form strings
+ * (which can embed unquoted player nicks, DOM values, or tokens) fail closed to '[redacted]' */
+var LM_DIAG_MAX_FRAMES = 10;
+var LM_DIAG_ERR_TYPES = ['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'DOMException', 'Unknown'];
+var LM_SAFE_ERROR_PATTERNS = [
+    /^$/,
+    /^(?:error|rejected|Script error\.?|Out of memory|QuotaExceededError|WebGL context lost|Load failed|Failed to fetch|NetworkError when attempting to fetch resource)$/,
+    /^(?:[A-Za-z]+Error:\s*)?Cannot (?:read|set|delete|destructure) propert(?:y|ies)(?: of (?:undefined|null|[a-z]+)(?: \((?:reading|setting) `[A-Za-z_$][\w$]{0,40}`\))?)?$/,
+    /^(?:[A-Za-z]+Error:\s*)?(?:Maximum call stack size exceeded|Invalid array length|Assignment to constant variable|Unexpected end of JSON input|Unexpected token \?|ResizeObserver loop(?: completed with undelivered notifications| limit exceeded)?)$/,
+    /^(?:[A-Za-z]+Error:\s*)?\? is not (?:a function|a constructor|iterable|defined|an object|null|undefined)$/,
+    /^(?:[A-Za-z]+Error:\s*)?Failed to (?:execute|construct) \?(?: on \?)?$/,
+    /^token refresh failed$/
+];
+function lmSafeErrorText(norm) {
+    for (var i = 0; i < LM_SAFE_ERROR_PATTERNS.length; i++) {
+        if (LM_SAFE_ERROR_PATTERNS[i].test(norm))
+            return norm;
+    }
+    return '[redacted]';
+}
+/* a script address as an origin class and a source: only http/https with an allowlisted host gives cls='first' (#264 DCE-R09) */
 function lmErrorSource(file, pageHost) {
     var f = String(file == null ? '' : file);
     if (!f)
@@ -1550,27 +1570,79 @@ function lmErrorSource(file, pageHost) {
         return { cls: 'ext', src: 'extension' };
     if (/\.user\.js$|userscript/i.test(p))
         return { cls: 'ext', src: 'userscript' };
+    if (proto !== 'http' && proto !== 'https')
+        return { cls: 'ext', src: 'other-origin' };
     if (host !== pageHost.toLowerCase() && LM_FIRST_PARTY_HOSTS.indexOf(host) < 0)
         return { cls: 'ext', src: 'other-origin' };
     var clean = p.replace(/^\/+/, '');
     return /^[A-Za-z0-9._/-]{1,100}$/.test(clean) ? { cls: 'first', src: clean } : { cls: 'first', src: 'page' };
 }
-/* up to 5 first-party frames of a stack ("fn (url:line:col)" of Chrome, "fn@url:line:col" of Firefox/Safari) as "path:line:col fn"
- * (#264 DCE-02: the column too, where the browser gives it) */
-function lmErrorFrames(stack, pageHost) {
-    var out = [];
-    var lines = String(stack == null ? '' : stack).slice(0, 4000).split('\n');
-    for (var i = 0; i < lines.length && out.length < 5; i++) {
-        var m = /^\s*(?:at\s+)?([A-Za-z_$][\w$.<>]{0,60})?\s*[@(]?\s*([a-z][a-z0-9+.-]*:\/\/[^\s)]+?):(\d+)(?::(\d+))?\)?\s*$/i.exec(lines[i] || '');
-        if (!m)
+/* #264 DCE-R09 / DCE-15A: parse Chrome/V8 (`at fn (url)`, `at async fn`, `at new C`, `at fn [as alias]`, `at url`) and Firefox/Safari (`fn@url`, `@url`)
+ * without guessing `http` as a function; keep up to 10 first-party frames and report true pre-cap depth in totalFrames */
+function lmParseStackMeta(stack, pageHost) {
+    var out = [], totalFrames = 0;
+    var lines = String(stack == null ? '' : stack).slice(0, 8000).split('\n');
+    for (var i = 0; i < lines.length; i++) {
+        var ln = (lines[i] || '').trim();
+        if (!ln || ln.indexOf('://') < 0)
             continue;
-        var s = lmErrorSource(m[2], pageHost);
+        totalFrames++;
+        if (out.length >= LM_DIAG_MAX_FRAMES)
+            continue;
+        var mod = '', rawFn = '', url = '', lno = '', cno = '';
+        var ff = /^([A-Za-z_$][\w$.<>]{0,60})?@(https?:\/\/[^\s)]+?):(\d{1,7})(?::(\d{1,7}))?$/.exec(ln);
+        if (ff) {
+            rawFn = ff[1] || '';
+            url = ff[2] || '';
+            lno = ff[3] || '';
+            cno = ff[4] || '';
+        }
+        else {
+            var ch = /^(?:at\s+)?(?:(async|new|get|set)\s+)?(?:([A-Za-z_$][\w$.<>]{0,60})(?:\s+\[as\s+[^\]]{1,40}\])?\s+)?\(?(https?:\/\/[^\s)]+?):(\d{1,7})(?::(\d{1,7}))?\)?$/.exec(ln);
+            if (!ch)
+                continue;
+            mod = ch[1] || '';
+            rawFn = ch[2] || '';
+            url = ch[3] || '';
+            lno = ch[4] || '';
+            cno = ch[5] || '';
+        }
+        var s = lmErrorSource(url, pageHost);
         if (s.cls !== 'first')
             continue;
-        var fn = m[1] && m[1] !== 'at' ? m[1].replace(/[<>]/g, '') : '';
-        out.push(s.src + ':' + m[3] + (m[4] ? ':' + m[4] : '') + (fn ? ' ' + fn : ''));
+        var baseFn = rawFn ? rawFn.replace(/[<>]/g, '') : '';
+        var fn = baseFn ? (mod ? mod + '.' + baseFn : baseFn).slice(0, 60) : '';
+        out.push(s.src + ':' + lno + (cno ? ':' + cno : '') + (fn ? ' ' + fn : ''));
     }
-    return out;
+    return { frames: out, totalFrames: Math.min(200, totalFrames) };
+}
+function lmErrorFrames(stack, pageHost) {
+    return lmParseStackMeta(stack, pageHost).frames;
+}
+function lmErrorClass(err, stack) {
+    var raw = '';
+    if (err && typeof err === 'object' && typeof err.name === 'string')
+        raw = String(err.name);
+    else {
+        var hm = /^([A-Za-z]+Error|DOMException):/.exec(String(stack || ''));
+        if (hm && hm[1])
+            raw = hm[1];
+    }
+    return LM_DIAG_ERR_TYPES.indexOf(raw) >= 0 ? raw : (raw ? 'Error' : '');
+}
+function lmErrorCauses(err) {
+    var out = [];
+    var cur = err;
+    for (var i = 0; cur && typeof cur === 'object' && i < 2; i++) {
+        var nxt = cur.cause !== undefined ? cur.cause : (Array.isArray(cur.errors) && cur.errors.length ? cur.errors[0] : undefined);
+        if (!nxt || typeof nxt !== 'object')
+            break;
+        var c = lmErrorClass(nxt, '');
+        if (c)
+            out.push(c);
+        cur = nxt;
+    }
+    return out.length ? out : undefined;
 }
 /* #264 DCE-01: a new group when the store is full. Before, a full store stayed full for the page's life (a delivered
  * group was never retired), so after 50 signatures every new fault was only counted. Now a group whose counts are all
@@ -1781,6 +1853,140 @@ function lmErrorGroupSample(g, at, ev, ctx) {
     list.push(ns);
     return ns;
 }
+/* #264 DCE-15B / DCE-15C / DCE-16A / DCE-16B: bounded ephemeral causal ring (24 entries, cold lifecycle/decision boundaries only),
+ * evaluated blocking decision summary, and allowlisted failure-time state DTO (reads fixed primitives only; never dumps live objects). */
+var _lmDiagOps = [];
+var _lmDiagLastDecision = null;
+var LM_DIAG_OP_RE = /^[a-zA-Z0-9_.-]{1,28}:[a-z0-9_-]{1,24}:[a-z0-9_-]{1,20}$/;
+function lmDiagOp(owner, stage, outcome) {
+    try {
+        var o = String(owner || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 28);
+        var s = String(stage || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
+        var r = String(outcome || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
+        if (!o || !s || !r)
+            return;
+        var tok = o + ':' + s + ':' + r;
+        if (!LM_DIAG_OP_RE.test(tok))
+            return;
+        _lmDiagOps.push(tok);
+        if (_lmDiagOps.length > 24)
+            _lmDiagOps.shift();
+    }
+    catch (e) { }
+}
+var LM_DIAG_SAFE_SETTING_KEYS = ['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera'];
+function lmDiagDecision(owner, gate, result, reason, extra) {
+    try {
+        var d = {
+            owner: String(owner || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) || 'unknown',
+            gate: String(gate || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) || 'unknown',
+            result: /^(blocked|deferred|ignored-expected|not-ready|failed|completed|refused)$/.test(String(result)) ? String(result) : 'blocked',
+            reason: String(reason || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'unknown'
+        };
+        if (extra && typeof extra.settingKey === 'string' && LM_DIAG_SAFE_SETTING_KEYS.indexOf(extra.settingKey) >= 0) {
+            d['settingKey'] = extra.settingKey;
+            if (typeof extra.saved === 'boolean' || typeof extra.saved === 'string')
+                d['saved'] = typeof extra.saved === 'boolean' ? extra.saved : String(extra.saved).slice(0, 24);
+            if (typeof extra.effective === 'boolean' || typeof extra.effective === 'string')
+                d['effective'] = typeof extra.effective === 'boolean' ? extra.effective : String(extra.effective).slice(0, 24);
+            if (typeof extra.override === 'string' && /^[a-z0-9_-]{1,24}$/i.test(extra.override))
+                d['override'] = extra.override;
+        }
+        _lmDiagLastDecision = d;
+        lmDiagOp(String(d['owner']), String(d['gate']), String(d['result']));
+    }
+    catch (e) { }
+}
+function lmDiagBucketCount(n) {
+    var x = typeof n === 'number' && Number.isFinite(n) ? n : -1;
+    if (x < 0)
+        return 'unknown';
+    if (x === 0)
+        return '0';
+    if (x < 10)
+        return '1-9';
+    if (x < 100)
+        return '10-99';
+    if (x < 500)
+        return '100-499';
+    if (x < 2000)
+        return '500-1999';
+    return '2000+';
+}
+function lmDiagBucketMs(ms) {
+    if (!(ms >= 0) || !Number.isFinite(ms))
+        return 'unknown';
+    if (ms < 100)
+        return '0-99';
+    if (ms < 250)
+        return '100-249';
+    if (ms < 1000)
+        return '250-999';
+    if (ms < 3000)
+        return '1000-2999';
+    if (ms < 10000)
+        return '3000-9999';
+    return '10000+';
+}
+function lmDiagStateDto(subject) {
+    var dto = { subject: /^(main|world|relay|unit|spectator|fullmap|settings|loader|render)$/.test(String(subject || '')) ? String(subject) : 'main' };
+    try {
+        var lm = window.legendmod;
+        dto['mode'] = window._lmReplayQuiet ? 'replay' : (lm && typeof lm.serverType === 'string' && /^(agario|expandingland|deltio|senpa|garix|sigmally|room|replay|none)$/.test(lm.serverType) ? lm.serverType : (lm && lm.serverType ? 'other' : 'none'));
+        var isPlay = false, isSpec = false, sockState = 'none';
+        try {
+            isPlay = !!(lm && lm.play);
+        }
+        catch (e0) { }
+        try {
+            isSpec = !!(lm && lm.isSpectateEnabled === true);
+        }
+        catch (e1) { }
+        try {
+            var rs = lm && lm.socket ? lm.socket.readyState : (lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 1 : -1);
+            sockState = rs === 0 ? 'connecting' : rs === 1 ? 'open' : rs === 2 ? 'closing' : rs === 3 ? 'closed' : 'none';
+        }
+        catch (e2) { }
+        dto['life'] = isPlay ? 'playing' : isSpec ? 'spectating' : sockState === 'open' ? 'menu' : 'offline';
+        dto['sockState'] = sockState;
+        try {
+            var lw = lm ? Number(lm._lmLastWorldUpdate) : 0;
+            dto['worldAgeB'] = lw > 0 ? lmDiagBucketMs(Date.now() - lw) : 'none';
+        }
+        catch (e3) {
+            dto['worldAgeB'] = 'unknown';
+        }
+        try {
+            dto['cellsB'] = lm && Array.isArray(lm.cells) ? lmDiagBucketCount(lm.cells.length) : 'unknown';
+        }
+        catch (e4) {
+            dto['cellsB'] = 'unknown';
+        }
+        try {
+            dto['ownCellsB'] = lm && Array.isArray(lm.playerCells) ? lmDiagBucketCount(lm.playerCells.length) : 'unknown';
+        }
+        catch (e5) {
+            dto['ownCellsB'] = 'unknown';
+        }
+        dto['ren'] = lmDiagRenderer();
+        dto['vis'] = typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible';
+        dto['fullMap'] = window.lmSpecMode === 'full' ? 'active' : 'inactive';
+        try {
+            var spList = Array.isArray(window.spects) ? window.spects : null;
+            var mbCount = 0;
+            if (spList)
+                for (var si = 0; si < spList.length; si++)
+                    if (spList[si] && spList[si].player)
+                        mbCount++;
+            dto['mbUnitsB'] = lmDiagBucketCount(mbCount);
+        }
+        catch (e6) {
+            dto['mbUnitsB'] = 'unknown';
+        }
+    }
+    catch (e) { }
+    return dto;
+}
 /* every count of a group is done (a switch-off or switch-on: nothing of before is sent). #254 BGI-R32: `rearm` forces
  * the first post-enable recurrence to capture a fresh representative sample/context while keeping local `g.n` for Copy debug info */
 function lmErrorGroupSettled(g) {
@@ -1792,11 +1998,18 @@ function lmErrorGroupSettled(g) {
     g.evOtherSent = 0;
     delete g.evOtherCtx;
     delete g.alt;
+    delete g.ops;
+    delete g.state;
+    delete g.decision;
+    delete g.errType;
+    delete g.stackTotal;
+    delete g.cause;
     g.rearm = true;
 }
-function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
+function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by, errObj) {
     var store = window._lmErrorGroups;
     var host = String((window.location && location.host) || '');
+    var diagOn = typeof lmDiagState === 'undefined' || lmDiagState.on;
     /* #254 BGI-R06: an error repeated in a loop (the usual burst) has the same message, address and stack:
      * the last parse is reused, so a burst costs a string compare per error, not a stack parse */
     var raw = kind + '\u0000' + String(msg == null ? '' : msg).slice(0, 300) + '\u0000' + String(file == null ? '' : file).slice(0, 300) + '\u0000' + line +
@@ -1812,7 +2025,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
             return lg;
         }
     }
-    var cls, src, text, at = [], why = '';
+    var cls, src, text, at = [], why = '', stackTotal = 0;
     if (kind === 'resource') {
         cls = 'resource';
         var t = String(tag == null ? '' : tag).toLowerCase();
@@ -1823,7 +2036,9 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     }
     else {
         text = lmNormalizeErrorText(msg) || (kind === 'rejection' ? 'rejected' : 'error');
-        at = lmErrorFrames(stack, host);
+        var parsedStack = lmParseStackMeta(stack, host);
+        at = parsedStack.frames;
+        stackTotal = parsedStack.totalFrames;
         var s = lmErrorSource(file, host);
         if (s.cls === 'unknown' && at.length) {
             var top = (at[0] || '').split(':')[0] || '';
@@ -1840,14 +2055,47 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
-    var ctx = lmDiagCtx(by ? { by: by } : undefined);
+    /* #264 DCE-R11: while telemetry is OFF, avoid capturing heavy context/state/decision snapshots; keep bounded local count for Copy debug info */
+    var ctx = diagOn ? lmDiagCtx(by ? { by: by } : undefined) : undefined;
+    var errType = cls === 'first' ? lmErrorClass(errObj, stack) : '';
+    var cause = cls === 'first' ? lmErrorCauses(errObj) : undefined;
+    var ops = diagOn && _lmDiagOps.length ? _lmDiagOps.slice(-12) : undefined;
+    var stateDto = diagOn && cls === 'first' && typeof window.legendmod !== 'undefined' ? lmDiagStateDto('main') : undefined;
+    var decDto = diagOn && _lmDiagLastDecision ? _lmDiagLastDecision : undefined;
     if (g) {
         if (g.rearm) {
             /* #254 BGI-R32: replace pre-enablement sample and context on first recurrence in the new reporting session */
             g.rearm = false;
             g.at = at;
             g.build = String(window.OgVer || '');
-            g.ctx = ctx;
+            if (ctx)
+                g.ctx = ctx;
+            else
+                delete g.ctx;
+            if (errType)
+                g.errType = errType;
+            else
+                delete g.errType;
+            if (stackTotal)
+                g.stackTotal = stackTotal;
+            else
+                delete g.stackTotal;
+            if (cause)
+                g.cause = cause;
+            else
+                delete g.cause;
+            if (ops)
+                g.ops = ops;
+            else
+                delete g.ops;
+            if (stateDto)
+                g.state = stateDto;
+            else
+                delete g.state;
+            if (decDto)
+                g.decision = decDto;
+            else
+                delete g.decision;
             lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
             g.n++;
             g.last = now;
@@ -1855,7 +2103,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
                 lmDiagSoon();
             return g;
         }
-        /* #264 DCE-R02: another caller chain of the same fault is a sample of its own (it was lost here) */
+        /* #264 DCE-R02: another caller chain of the same fault is a sample of its own */
         var alt = lmErrorGroupSample(g, at, undefined, ctx);
         lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
         g.n++;
@@ -1866,8 +2114,20 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     if (why)
         g.why = why;
-    /* #264 DCE-02: the context of this first occurrence (a failed file's producer with it) */
-    g.ctx = ctx;
+    if (ctx)
+        g.ctx = ctx;
+    if (errType)
+        g.errType = errType;
+    if (stackTotal)
+        g.stackTotal = stackTotal;
+    if (cause)
+        g.cause = cause;
+    if (ops)
+        g.ops = ops;
+    if (stateDto)
+        g.state = stateDto;
+    if (decDto)
+        g.decision = decDto;
     if (!lmErrorGroupAdd(store, g))
         return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
@@ -1911,8 +2171,8 @@ function lmErrorWireOf(entries) {
         var frames = first ? sampleAt.filter(function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
-        }).slice(0, 5) : [];
-        var text = first ? g.text : '';
+        }).slice(0, typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10) : [];
+        var text = first ? lmSafeErrorText(g.text) : '';
         /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
         var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '');
@@ -1927,6 +2187,12 @@ function lmErrorWireOf(entries) {
         if (first) {
             inc.text = text;
             inc.at = frames;
+            if (g.errType && LM_DIAG_ERR_TYPES.indexOf(g.errType) >= 0)
+                inc.errType = g.errType;
+            if (typeof g.stackTotal === 'number' && g.stackTotal > frames.length)
+                inc.stackTotal = g.stackTotal;
+            if (g.cause && g.cause.length)
+                inc.cause = g.cause.slice(0, 2);
         }
         if (why)
             inc.why = why;
@@ -1936,6 +2202,12 @@ function lmErrorWireOf(entries) {
             inc.ev = ev;
         else if (evOther)
             inc.evOther = true;
+        if (g.ops && g.ops.length && !e.alt)
+            inc.ops = g.ops.slice(-12);
+        if (g.state && !e.alt)
+            inc.state = g.state;
+        if (g.decision && !e.alt)
+            inc.decision = g.decision;
         seen[key] = inc;
         out.push(inc);
     }
@@ -2152,10 +2424,12 @@ function lmDiagCode(code, why, extra, evidence) {
         var store = window._lmErrorGroups;
         if (!store)
             return;
+        var diagOn = typeof lmDiagState === 'undefined' || lmDiagState.on;
         var w = typeof why === 'string' && LM_DIAG_WHY.test(why) ? why : '';
         var key = 'code|code|' + code + (w ? '|' + w : ''), now = Date.now();
-        var ev = lmDiagEvidence(code, evidence);
-        var ctx = lmDiagCtx(extra);
+        /* #264 DCE-R11: while telemetry is OFF, count locally without reading heavy evidence, context, or state snapshots */
+        var ev = diagOn ? lmDiagEvidence(code, evidence) : undefined;
+        var ctx = diagOn ? lmDiagCtx(extra) : undefined;
         var g = store.byKey[key];
         /* #264 DCE-13 / DCE-R05 / DCE-R06 / #254 BGI-R32: each distinct episode shape keeps its own sample; missing
          * evidence stays missing instead of inheriting g.ev; post-enablement occurrence refreshes the group baseline */
@@ -2168,7 +2442,22 @@ function lmDiagCode(code, why, extra, evidence) {
                     g.ev = ev;
                 else
                     delete g.ev;
-                g.ctx = ctx;
+                if (ctx)
+                    g.ctx = ctx;
+                else
+                    delete g.ctx;
+                if (diagOn && _lmDiagOps.length)
+                    g.ops = _lmDiagOps.slice(-12);
+                else
+                    delete g.ops;
+                if (diagOn && typeof window.legendmod !== 'undefined' && /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code))
+                    g.state = lmDiagStateDto(code.split('.')[0]);
+                else
+                    delete g.state;
+                if (diagOn && _lmDiagLastDecision)
+                    g.decision = _lmDiagLastDecision;
+                else
+                    delete g.decision;
                 g.build = String(window.OgVer || '');
                 return;
             }
@@ -2186,7 +2475,14 @@ function lmDiagCode(code, why, extra, evidence) {
             ng.why = w;
         if (ev)
             ng.ev = ev;
-        ng.ctx = ctx;
+        if (ctx)
+            ng.ctx = ctx;
+        if (diagOn && _lmDiagOps.length)
+            ng.ops = _lmDiagOps.slice(-12);
+        if (diagOn && typeof window.legendmod !== 'undefined' && /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code))
+            ng.state = lmDiagStateDto(code.split('.')[0]);
+        if (diagOn && _lmDiagLastDecision)
+            ng.decision = _lmDiagLastDecision;
         lmErrorGroupAdd(store, ng);
     }
     catch (e) { }
@@ -2355,7 +2651,16 @@ function lmDiagBuild() {
     for (;;) {
         var incidents = lmErrorWireOf(parts);
         var body = JSON.stringify({ v: 1, batchId: id, session: st.session, build: build, env: env, incidents: incidents, dropped: dropped });
-        if (body.length <= LM_DIAG_MAX_BYTES || parts.length <= 1) {
+        if (body.length <= LM_DIAG_MAX_BYTES)
+            return { id: id, body: body, parts: parts, dropped: dropped };
+        if (parts.length <= 1) {
+            if (incidents[0]) {
+                var slim = incidents[0];
+                delete slim['ops'];
+                delete slim['state'];
+                delete slim['decision'];
+                body = JSON.stringify({ v: 1, batchId: id, session: st.session, build: build, env: env, incidents: [slim], dropped: dropped });
+            }
             if (body.length > LM_DIAG_MAX_BYTES)
                 return null;
             return { id: id, body: body, parts: parts, dropped: dropped };
@@ -2596,6 +2901,7 @@ function lmDiagSetEnabled(on) {
             lmErrorGroupSettled(g);
     }
     lmErrorGroupMemo.last = null;
+    _lmDiagLastDecision = null;
     st.session = lmDiagRandom(16);
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
     lmDiagSchedule(LM_DIAG_INTERVAL_MS);
@@ -2628,12 +2934,16 @@ function lmDiagStop() {
             lmErrorGroupSettled(g);
     }
     lmErrorGroupMemo.last = null;
+    _lmDiagLastDecision = null;
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }
-/* #254 BGI-R10: is the event being handled now the player's own use of the switch "Send anonymous error reports"
- * (its change or click, on the switch or its row)? A settings import, a sync pull, a settings history Restore or a
- * script writes the setting outside such an event. */
+/* #254 BGI-R10 / #264 DCE-R12: is the player themselves toggling "Send anonymous error reports"?
+ * Uses an explicit transient intent flag from the settings UI handler (`withSwitchIntent`), with `window.event`
+ * fallback only for direct synthetic click tests; never relies solely on deprecated `window.event`. */
+var lmDiagSwitchIntent = false;
 function lmDiagOwnSwitch() {
+    if (typeof lmDiagSwitchIntent !== 'undefined' && lmDiagSwitchIntent)
+        return true;
     try {
         var ev = typeof window.event === 'object' && window.event ? window.event : null;
         var tg = ev && ev.target instanceof Element ? ev.target : null;
@@ -2658,6 +2968,19 @@ function lmDiagSetting(on, was) {
 window.lmDiag = {
     enabled: function () { return lmDiagState.on; },
     setEnabled: lmDiagSetEnabled,
+    withSwitchIntent: function (fn) {
+        var prev = lmDiagSwitchIntent;
+        lmDiagSwitchIntent = true;
+        try {
+            return fn();
+        }
+        finally {
+            lmDiagSwitchIntent = prev;
+        }
+    },
+    op: lmDiagOp,
+    decision: lmDiagDecision,
+    stateDto: lmDiagStateDto,
     setting: lmDiagSetting
 };
 /* #254 BGI-R08: another tab of the site whose saved settings switch the reports off stops them in this page at once
@@ -2727,12 +3050,20 @@ function lmDebugReport() {
         /* fixed diagnostic counters and connection timing (profiler.js lmCounters.report) */
         if (window.lmCounters)
             lines.push('Counters: ' + JSON.stringify(lmCounters.report()));
+        /* #264 DCE-R11 / Additional #1: numeric telemetry health & bounded causal tail so developers distinguish "no bugs" from delivery failure */
+        var eg = window._lmErrorGroups;
+        var st = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
+        if (st)
+            lines.push('Diagnostics health: enabled=' + st.on + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', dropped=' + (eg ? eg.dropped : 0));
+        if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length)
+            lines.push('Recent causal ops (' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
+        if (typeof _lmDiagLastDecision !== 'undefined' && _lmDiagLastDecision)
+            lines.push('Last decision guard: ' + JSON.stringify(_lmDiagLastDecision));
         var errs = window._lmRecentErrors || [];
         lines.push('Last errors (' + errs.length + '):');
         for (var i = 0; i < errs.length; i++)
             lines.push('  ' + errs[i]);
         /* the same errors grouped (#254): the 15 most frequent */
-        var eg = window._lmErrorGroups;
         if (eg && eg.list.length) {
             lines.push('Error groups (' + eg.list.length + (eg.dropped ? ', ' + eg.dropped + ' more errors not grouped' : '') + '):');
             var top = eg.list.slice().sort(function (a, b) { return b.n - a.n; }).slice(0, 15);
@@ -2798,6 +3129,9 @@ function lmDebugReportMinimal() {
         }
         lines.push('Last errors: ' + num((window._lmRecentErrors || []).length) + ' (texts left out: the privacy filter was not available)');
         var eg = window._lmErrorGroups;
+        var stMin = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
+        if (stMin)
+            lines.push('Diagnostics health: enabled=' + stMin.on + ', sent=' + num(stMin.stats.sent) + ', refused=' + num(stMin.stats.refused) + ', lost=' + num(stMin.stats.lost) + ', retried=' + num(stMin.stats.retried) + ', dropped=' + num(eg ? eg.dropped : 0));
         if (eg && eg.list) {
             var occ = 0;
             for (var j = 0; j < eg.list.length; j++) {

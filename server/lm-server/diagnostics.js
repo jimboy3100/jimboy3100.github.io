@@ -58,6 +58,7 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.safeErrorText = safeErrorText;
 exports.cleanEvidence = cleanEvidence;
 exports.addEvidence = addEvidence;
 exports.addEvidenceOther = addEvidenceOther;
@@ -203,7 +204,103 @@ exports.ENV_VALUES = Object.freeze({
     renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
-const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'n']);
+const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'evOther', 'errType', 'stackTotal', 'cause', 'ops', 'state', 'decision', 'n']);
+const MAX_FRAMES = 10;
+const ERR_TYPES = Object.freeze(['Error', 'TypeError', 'RangeError', 'ReferenceError', 'SyntaxError', 'URIError', 'EvalError', 'DOMException', 'Unknown']);
+const SAFE_ERROR_TEMPLATES = Object.freeze([
+    /^$/,
+    /^(?:error|rejected|Script error\.?|Out of memory|QuotaExceededError|WebGL context lost|Load failed|Failed to fetch|NetworkError when attempting to fetch resource)$/,
+    /^(?:[A-Za-z]+Error:\s*)?Cannot (?:read|set|delete|destructure) propert(?:y|ies)(?: of (?:undefined|null|[a-z]+)(?: \((?:reading|setting) `[A-Za-z_$][\w$]{0,40}`\))?)?$/,
+    /^(?:[A-Za-z]+Error:\s*)?(?:Maximum call stack size exceeded|Invalid array length|Assignment to constant variable|Unexpected end of JSON input|Unexpected token \?|ResizeObserver loop(?: completed with undelivered notifications| limit exceeded)?)$/,
+    /^(?:[A-Za-z]+Error:\s*)?\? is not (?:a function|a constructor|iterable|defined|an object|null|undefined)$/,
+    /^(?:[A-Za-z]+Error:\s*)?Failed to (?:execute|construct) \?(?: on \?)?$/,
+    /^token refresh failed$/
+]);
+/** #264 DCE-R10: restrict accepted first-party exception messages to reviewed templates; unapproved strings fail closed. */
+function safeErrorText(norm) {
+    return SAFE_ERROR_TEMPLATES.some(re => re.test(norm)) ? norm : '[redacted]';
+}
+/* #264 DCE-R14: required evidence fields per code so partial snapshots (e.g. { obj:'tile' }) never claim 'complete'. */
+const REQUIRED_EVIDENCE = Object.freeze({
+    'fullmap.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
+    'multibox.reconnect-gave-up': ['obj', 'close', 'clean', 'phase', 'tries', 'next'],
+    'world.reconnect-gave-up': ['role', 'close', 'phase', 'tries', 'next'],
+    'world.refused': ['role', 'close', 'phase', 'tries', 'next'],
+    'world.closed-abnormal': ['role', 'close', 'phase', 'tries', 'next'],
+    'relay.primary-refused': ['role', 'close', 'ready', 'tries', 'next'],
+    'relay.agile-unready': ['role', 'close', 'ready', 'tries', 'next'],
+    'loader.boot-failed': ['kind', 'stage', 'req'],
+    'loader.boot-degraded': ['kind', 'stage', 'req'],
+    'loader.feature-failed': ['kind', 'stage', 'req'],
+    'render.fallback': ['from', 'to', 'cause'],
+    'render.context-lost': ['from', 'to', 'cause'],
+    'caught.render': ['from', 'to', 'cause'],
+    'perf.long-task': ['kind', 'ms', 'vis', 'ren'],
+    'world.stall': ['kind', 'ms', 'vis', 'ren'],
+    'world.packet-rejected': ['cause', 'op', 'server']
+});
+const STATE_DTO_SCHEMA = Object.freeze({
+    subject: ['main', 'world', 'relay', 'unit', 'spectator', 'fullmap', 'settings', 'loader', 'render'],
+    mode: ['agario', 'expandingland', 'deltio', 'senpa', 'garix', 'sigmally', 'room', 'replay', 'none', 'other'],
+    life: ['playing', 'spectating', 'menu', 'offline'],
+    sockState: ['connecting', 'open', 'closing', 'closed', 'none'],
+    worldAgeB: ['none', '0-99', '100-249', '250-999', '1000-2999', '3000-9999', '10000+', 'unknown'],
+    cellsB: ['0', '1-9', '10-99', '100-499', '500-1999', '2000+', 'unknown'],
+    ownCellsB: ['0', '1-9', '10-99', '100-499', '500-1999', '2000+', 'unknown'],
+    ren: ['webgl2', 'webgpu', 'canvas', 'other'],
+    vis: ['visible', 'hidden'],
+    fullMap: ['active', 'inactive'],
+    mbUnitsB: ['0', '1-9', '10-99', '100-499', '500-1999', '2000+', 'unknown']
+});
+const SAFE_SETTING_KEYS = Object.freeze(['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera']);
+const OP_TOKEN_RE = /^[a-zA-Z0-9_.-]{1,28}:[a-z0-9_-]{1,24}:[a-z0-9_-]{1,20}$/;
+function cleanStateDto(raw) {
+    if (!isRecord(raw))
+        return null;
+    const keys = Object.keys(raw);
+    if (!keys.length || keys.some(k => !Object.prototype.hasOwnProperty.call(STATE_DTO_SCHEMA, k)))
+        return null;
+    const out = {};
+    for (const k of Object.keys(STATE_DTO_SCHEMA)) {
+        if (!Object.prototype.hasOwnProperty.call(raw, k))
+            continue;
+        const v = raw[k], allowed = STATE_DTO_SCHEMA[k] || [];
+        if (typeof v !== 'string' || allowed.indexOf(v) < 0)
+            return null;
+        out[k] = v;
+    }
+    return Object.keys(out).length ? out : null;
+}
+function cleanDecisionDto(raw) {
+    if (!isRecord(raw))
+        return null;
+    const allowed = ['owner', 'gate', 'result', 'reason', 'settingKey', 'saved', 'effective', 'override'];
+    if (!onlyFields(raw, allowed))
+        return null;
+    const word = /^[A-Za-z0-9_.-]{1,32}$/, resRe = /^(blocked|deferred|ignored-expected|not-ready|failed|completed|refused)$/;
+    if (typeof raw['owner'] !== 'string' || !word.test(raw['owner']) || typeof raw['gate'] !== 'string' || !word.test(raw['gate']) ||
+        typeof raw['result'] !== 'string' || !resRe.test(raw['result']) || typeof raw['reason'] !== 'string' || !word.test(raw['reason']))
+        return null;
+    const out = { owner: raw['owner'], gate: raw['gate'], result: raw['result'], reason: raw['reason'] };
+    if (raw['settingKey'] !== undefined) {
+        if (typeof raw['settingKey'] !== 'string' || SAFE_SETTING_KEYS.indexOf(raw['settingKey']) < 0)
+            return null;
+        out['settingKey'] = raw['settingKey'];
+    }
+    for (const bKey of ['saved', 'effective']) {
+        if (raw[bKey] !== undefined) {
+            if (typeof raw[bKey] !== 'boolean' && (typeof raw[bKey] !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(raw[bKey])))
+                return null;
+            out[bKey] = raw[bKey];
+        }
+    }
+    if (raw['override'] !== undefined) {
+        if (typeof raw['override'] !== 'string' || !/^[A-Za-z0-9_-]{1,24}$/.test(raw['override']))
+            return null;
+        out['override'] = raw['override'];
+    }
+    return out;
+}
 const EV_COUNT = Object.freeze({ min: 0, max: 99 });
 const EV_SECONDS = Object.freeze({ min: 0, max: 86400 });
 const EV_MS = Object.freeze({ min: 0, max: 300000 });
@@ -578,7 +675,7 @@ async function locateFrames(github, sha, frames) {
     const maps = {};
     let registry;
     const out = [];
-    for (const f of frames.slice(0, 5)) {
+    for (const f of frames.slice(0, MAX_FRAMES)) {
         const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
         if (!m)
             continue;
@@ -730,7 +827,7 @@ function validateBatch(body) {
             return 'cls';
         if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_COUNT)
             return 'n';
-        if (typeof src !== 'string' || typeof text !== 'string' || text.length > 160 || !Array.isArray(at) || at.length > 5)
+        if (typeof src !== 'string' || typeof text !== 'string' || text.length > 160 || !Array.isArray(at) || at.length > MAX_FRAMES)
             return 'incident value';
         /* the source must fit its class: a first-party path, or a fixed word */
         if ((kind === 'resource') !== (cls === 'resource'))
@@ -768,7 +865,7 @@ function validateBatch(body) {
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
         const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
-        /* #264 DCE-13 / DCE-R07: a registered code's evidence or explicit overflow flag, field by field against its schema */
+        /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16: registered evidence, stack depth/cause, causal ops, state DTO & blocking decision */
         let ev = null;
         if (raw['ev'] !== undefined) {
             ev = cls === 'code' ? cleanEvidence(src, raw['ev']) : null;
@@ -778,11 +875,62 @@ function validateBatch(body) {
         const evOther = raw['evOther'] !== undefined;
         if (evOther && (raw['evOther'] !== true || cls !== 'code' || !exports.EVIDENCE[src] || raw['ev'] !== undefined))
             return 'evOther';
-        const inc = { kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], ctx, n };
+        let errType = '', stackTotal = 0;
+        if (raw['errType'] !== undefined) {
+            if (cls !== 'first' || typeof raw['errType'] !== 'string' || ERR_TYPES.indexOf(raw['errType']) < 0)
+                return 'errType';
+            errType = raw['errType'];
+        }
+        if (raw['stackTotal'] !== undefined) {
+            if (cls !== 'first' || typeof raw['stackTotal'] !== 'number' || !Number.isInteger(raw['stackTotal']) || raw['stackTotal'] < frames.length || raw['stackTotal'] > 200)
+                return 'stackTotal';
+            stackTotal = raw['stackTotal'];
+        }
+        let cause;
+        if (raw['cause'] !== undefined) {
+            if (cls !== 'first' || !Array.isArray(raw['cause']) || raw['cause'].length < 1 || raw['cause'].length > 2 || raw['cause'].some(c => typeof c !== 'string' || ERR_TYPES.indexOf(c) < 0))
+                return 'cause';
+            cause = raw['cause'];
+        }
+        let ops;
+        if (raw['ops'] !== undefined) {
+            if (!Array.isArray(raw['ops']) || raw['ops'].length < 1 || raw['ops'].length > 12 || raw['ops'].some(o => typeof o !== 'string' || !OP_TOKEN_RE.test(o)))
+                return 'ops';
+            ops = raw['ops'];
+        }
+        let stateDto = null;
+        if (raw['state'] !== undefined) {
+            stateDto = cleanStateDto(raw['state']);
+            if (!stateDto)
+                return 'state';
+        }
+        let decDto = null;
+        if (raw['decision'] !== undefined) {
+            decDto = cleanDecisionDto(raw['decision']);
+            if (!decDto)
+                return 'decision';
+        }
+        const norm = keep ? normalizeText(text) : '';
+        const safeTxt = keep ? safeErrorText(norm) : '';
+        const inc = { kind, cls, src, fn, text: safeTxt, at: keep ? frames : [], ctx, n };
+        if (keep && looksPrivate(text))
+            inc.privateFlag = true;
         if (ev)
             inc.ev = ev;
         if (evOther)
             inc.evOther = true;
+        if (errType)
+            inc.errType = errType;
+        if (stackTotal)
+            inc.stackTotal = stackTotal;
+        if (cause)
+            inc.cause = cause;
+        if (ops)
+            inc.ops = ops;
+        if (stateDto)
+            inc.state = stateDto;
+        if (decDto)
+            inc.decision = decDto;
         incidents.push(inc);
     }
     return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
@@ -878,6 +1026,9 @@ function ensureSchema(db) {
     /* #264 DCE-13: the distinct evidence samples of a registered code (addEvidence) */
     if (cols.indexOf('evidence') < 0)
         db.exec("ALTER TABLE diag_incidents ADD COLUMN evidence TEXT NOT NULL DEFAULT '{}'");
+    /* #264 DCE-15 / DCE-16: bounded metadata (errType, stackTotal, cause, ops, state DTO, blocking decision) */
+    if (cols.indexOf('meta_json') < 0)
+        db.exec("ALTER TABLE diag_incidents ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'");
     db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 function inTransaction(db, fn) {
@@ -1045,7 +1196,7 @@ function createDiagnostics(db, opts) {
         try {
             const parsed = JSON.parse(r.sample_at);
             if (Array.isArray(parsed))
-                frames = parsed.slice(0, 5);
+                frames = parsed.slice(0, MAX_FRAMES);
         }
         catch (e) {
             frames = [];
@@ -1074,7 +1225,7 @@ function createDiagnostics(db, opts) {
     }
     function cachedPlacesFor(entry, frames) {
         const out = [];
-        for (const f of frames.slice(0, 5)) {
+        for (const f of frames.slice(0, MAX_FRAMES)) {
             const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
             if (!m)
                 continue;
@@ -1121,10 +1272,13 @@ function createDiagnostics(db, opts) {
                     }
                     const first = inc.cls === 'first';
                     db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
-            component, private_review, sample_build, sample_ctx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build, inc.ctx);
+            component, private_review, sample_build, sample_ctx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && (inc.privateFlag || looksPrivate(inc.text)) ? 1 : 0, b.build, inc.ctx);
                     r = row(id);
                     if (!r)
                         continue;
+                }
+                else if (inc.cls === 'first' && (inc.privateFlag || looksPrivate(inc.text)) && !r.private_review) {
+                    db.prepare('UPDATE diag_incidents SET private_review = 1 WHERE id = ?').run(id);
                 }
                 const firstInBatch = !seenReport.has(id);
                 seenReport.add(id);
@@ -1139,11 +1293,35 @@ function createDiagnostics(db, opts) {
                 const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)
                     db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
-                /* #264 DCE-13 / DCE-R07: registered code evidence per distinct shape, or explicit 5th+ shape overflow */
+                /* #264 DCE-13 / DCE-R07 / DCE-15 / DCE-16: registered code evidence + bounded errType/stackTotal/cause/ops/state/decision metadata */
                 if (inc.ev)
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
                 else if (inc.evOther && exports.EVIDENCE[inc.src])
                     db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidenceOther(r.evidence, inc.n), id);
+                if (inc.errType || inc.stackTotal || inc.cause || inc.ops || inc.state || inc.decision) {
+                    let metaObj = {};
+                    try {
+                        const p = JSON.parse(r.meta_json || '{}');
+                        if (isRecord(p))
+                            metaObj = p;
+                    }
+                    catch (e) {
+                        metaObj = {};
+                    }
+                    if (inc.errType)
+                        metaObj['errType'] = inc.errType;
+                    if (inc.stackTotal)
+                        metaObj['stackTotal'] = inc.stackTotal;
+                    if (inc.cause)
+                        metaObj['cause'] = inc.cause;
+                    if (inc.ops)
+                        metaObj['ops'] = inc.ops;
+                    if (inc.state)
+                        metaObj['state'] = inc.state;
+                    if (inc.decision)
+                        metaObj['decision'] = inc.decision;
+                    db.prepare('UPDATE diag_incidents SET meta_json = ? WHERE id = ?').run(JSON.stringify(metaObj), id);
+                }
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
                 const c = canonicalOf(r);
                 let status = c.status, regressionBuild = c.regression_build;
@@ -1216,32 +1394,94 @@ function createDiagnostics(db, opts) {
             reasons.push(sessions24h + ' of ' + sessionsNeeded + ' reporting sessions in 24 h');
         return { candidate: reasons.length === 0, sessions24h, reasons };
     }
-    function evidenceView(r) {
-        const st = parseEvidence(r.evidence);
-        const counted = st.samples.reduce((a, s) => a + s.n, 0) + st.other;
+    function sampleSatisfiesContract(src, ev) {
+        const req = REQUIRED_EVIDENCE[src];
+        if (!req)
+            return true;
+        return req.every(k => ev[k] !== undefined);
+    }
+    function evidenceView(r, fam = []) {
+        const allRows = [r, ...fam];
+        const mergedSamples = [];
+        let other = 0, totalOccurrences = 0;
+        for (const item of allRows) {
+            totalOccurrences += item.occurrences;
+            const st = parseEvidence(item.evidence);
+            other += st.other;
+            for (const s of st.samples) {
+                const shape = evidenceShape(s.ev);
+                const existing = mergedSamples.find(x => evidenceShape(x.ev) === shape);
+                if (existing) {
+                    existing.n += s.n;
+                    if (s.last >= existing.last) {
+                        existing.ev = s.ev;
+                        existing.build = s.build;
+                        existing.last = s.last;
+                    }
+                    existing.first = Math.min(existing.first, s.first);
+                }
+                else if (mergedSamples.length < EVIDENCE_MAX) {
+                    mergedSamples.push({ ev: s.ev, n: s.n, build: s.build, first: s.first, last: s.last });
+                }
+                else {
+                    other += s.n;
+                }
+            }
+        }
+        const counted = mergedSamples.reduce((a, s) => a + s.n, 0) + other;
+        const missing = Math.max(0, totalOccurrences - counted);
+        const incomplete = mergedSamples.reduce((a, s) => a + (sampleSatisfiesContract(r.src, s.ev) ? 0 : s.n), 0);
         const registered = r.cls === 'code' && !!exports.EVIDENCE[r.src];
         return {
-            evidence: st.samples, evidenceOther: st.other, evidenceMissing: Math.max(0, r.occurrences - counted),
-            evidenceState: !registered ? '' : (!st.samples.length && !st.other) ? 'symptom-only' : counted < r.occurrences ? 'partial' : 'complete'
+            evidence: mergedSamples, evidenceOther: other, evidenceMissing: missing, evidenceIncomplete: incomplete,
+            evidenceState: !registered ? '' : (!mergedSamples.length && !other) ? 'symptom-only' : (missing > 0 || incomplete > 0) ? 'partial' : 'complete'
         };
+    }
+    function parseIncidentMeta(json) {
+        let errType = '', stackTotal = 0, cause = [], ops = [], stateDto = null, decision = null;
+        try {
+            const p = JSON.parse(json || '{}');
+            if (isRecord(p)) {
+                if (typeof p['errType'] === 'string')
+                    errType = p['errType'];
+                if (typeof p['stackTotal'] === 'number')
+                    stackTotal = p['stackTotal'];
+                if (Array.isArray(p['cause']))
+                    cause = p['cause'].filter((x) => typeof x === 'string').slice(0, 2);
+                if (Array.isArray(p['ops']))
+                    ops = p['ops'].filter((x) => typeof x === 'string').slice(0, 12);
+                if (isRecord(p['state']))
+                    stateDto = p['state'];
+                if (isRecord(p['decision']))
+                    decision = p['decision'];
+            }
+        }
+        catch (e) { /* invalid meta json */ }
+        return { errType, stackTotal, cause, ops, stateDto, decision };
     }
     function view(r, t = now()) {
         const ev = evaluate(r, t);
         const pub = pubRow(r.id);
-        /* a canonical shows its family's totals: its own evidence and every member's (#254 BGI-R03) */
+        /* a canonical shows its family's totals: its own evidence and every member's (#254 BGI-R03, #264 DCE-R14) */
         const fam = r.merged_into ? [] : members(r.id);
         let occurrences = r.occurrences, reports = r.reports, firstSeen = r.first_seen, lastSeen = r.last_seen;
-        const builds = parseMap(r.builds), envs = parseMap(r.envs);
+        const builds = parseMap(r.builds), envs = parseMap(r.envs), ctxs = parseMap(r.ctxs);
+        const variants = parseVariants(r.variants);
         for (const m of fam) {
             occurrences += m.occurrences;
             reports += m.reports;
             firstSeen = Math.min(firstSeen, m.first_seen);
             lastSeen = Math.max(lastSeen, m.last_seen);
-            const mb = parseMap(m.builds), me = parseMap(m.envs);
+            const mb = parseMap(m.builds), me = parseMap(m.envs), mc = parseMap(m.ctxs);
             for (const k of Object.keys(mb))
                 builds[k] = (builds[k] || 0) + (mb[k] || 0);
             for (const k of Object.keys(me))
                 envs[k] = (envs[k] || 0) + (me[k] || 0);
+            for (const k of Object.keys(mc))
+                ctxs[k] = (ctxs[k] || 0) + (mc[k] || 0);
+            for (const mv of parseVariants(m.variants))
+                if (variants.length < VARIANTS_MAX)
+                    variants.push(mv);
         }
         const at = JSON.parse(r.sample_at);
         const cached = r.sample_build ? releaseCache.get(r.sample_build) : undefined;
@@ -1252,13 +1492,30 @@ function createDiagnostics(db, opts) {
             : r.cls !== 'first' ? 'not-applicable'
                 : !releaseCommit ? 'unverified'
                     : places.some(p => !!p.module) || (at[0] && !BUNDLE_FILE.test((at[0] || '').split(':')[0] || '')) ? 'verified' : 'unverified';
+        const metaInfo = parseIncidentMeta(r.meta_json);
+        const evView = evidenceView(r, fam);
+        const dec = metaInfo.decision;
+        const differential = dec && dec['saved'] !== undefined && dec['effective'] !== undefined && dec['saved'] !== dec['effective']
+            ? 'setting divergence: ' + String(dec['settingKey'] || '?') + ' saved=' + String(dec['saved']) + ' vs effective=' + String(dec['effective']) + (dec['override'] ? ' (override: ' + String(dec['override']) + ')' : '')
+            : variants.length > 0 && variants[0] && variants[0].build && r.sample_build && variants[0].build !== r.sample_build
+                ? 'cross-build variants: primary build ' + r.sample_build + ' vs variant build ' + variants[0].build
+                : 'unavailable (no paired healthy baseline)';
+        const quality = {
+            message: r.cls !== 'first' ? 'omitted-class' : r.text === '[redacted]' ? 'redacted' : r.text ? 'observed' : 'missing',
+            stack: r.cls !== 'first' ? 'unsupported' : !at.length ? 'missing' : metaInfo.stackTotal > at.length ? 'truncated' : 'observed',
+            evidence: !evView.evidenceState ? 'not-applicable' : evView.evidenceState === 'complete' ? 'observed' : evView.evidenceState,
+            stateDto: metaInfo.stateDto ? 'observed' : 'missing',
+            decision: dec ? 'observed' : 'missing',
+            sourceMap: sourceMapping
+        };
         return {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at,
-            sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
+            sampleBuild: r.sample_build, releaseCommit, places, sourceMapping, sampleContext: r.sample_ctx || '', contexts: ctxs, variants,
+            errType: metaInfo.errType, stackTotal: metaInfo.stackTotal, cause: metaInfo.cause, ops: metaInfo.ops, stateDto: metaInfo.stateDto, decision: dec,
+            quality, differential,
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
-            /* #264 DCE-13: the registered call site, the evidence samples (their counts and the occurrences that came without
-             * any: reports of older builds) and whether the evidence is complete for the code's contract */
-            producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evidenceView(r),
+            /* #264 DCE-13 / DCE-R14: the registered call site, family evidence samples and completeness contract */
+            producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evView,
             normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
             ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
             reportingSessions24h: ev.sessions24h, builds, environments: envs, status: r.status,
@@ -1466,12 +1723,22 @@ function createDiagnostics(db, opts) {
         const evidenceRows = v.evidenceState ? [
             '',
             '### Evidence of the failure (per distinct episode)',
-            'Evidence: ' + (v.evidenceState === 'complete' ? 'complete for this code\'s contract' : v.evidenceState === 'partial' ? 'partial: ' + v.evidenceMissing + ' occurrence(s) came from builds that sent no evidence' : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
+            'Evidence: ' + (v.evidenceState === 'complete' ? 'complete for this code\'s contract'
+                : v.evidenceState === 'partial' ? 'partial (' + (v.evidenceMissing ? v.evidenceMissing + ' missing' : '') + (v.evidenceMissing && v.evidenceIncomplete ? ', ' : '') + (v.evidenceIncomplete ? v.evidenceIncomplete + ' missing required contract fields' : '') + ')'
+                    : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
             '```',
             ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev))),
             ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
             '```'
         ] : [];
+        const dossierRows = [
+            ...(v.errType ? [field('Exception class / cause chain', codeSafe(v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : ''))] : []),
+            ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')))] : []),
+            ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')))] : []),
+            ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto[k]).join(', ')))] : []),
+            field('Evidence quality matrix', 'msg=' + v.quality.message + ', stack=' + v.quality.stack + ', evidence=' + v.quality.evidence + ', state=' + v.quality.stateDto + ', decision=' + v.quality.decision + ', map=' + v.quality.sourceMap),
+            field('Healthy-vs-failed differential', codeSafe(v.differential))
+        ];
         const howTo = first
             ? 'Open ' + (place0 && place0.module ? codeSafe(place0.module.replace(/:(\d+):\d+$/, '')) + ' near line ' + codeSafe(place0.module.split(':')[1] || '') + (place0.ts ? ' (its source: ' + codeSafe(place0.ts) + ')' : '')
                 : codeSafe(r.src) + (top ? ' near line ' + top[2] : '')) + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
@@ -1511,6 +1778,7 @@ function createDiagnostics(db, opts) {
                 : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(r.src) ? 'WebSocket close 1006 is an abnormal closure (network drop, proxy, or remote abort) and is not proof of server refusal; client telemetry cannot observe server internals'
                     : first && !pin ? 'Release commit not resolved; lines refer to the built file of build ' + codeSafe(sample || '?') + ' and TypeScript line mapping is unavailable'
                         : first ? 'Exact cause must be verified offline; first-party frame lines follow classic build output (no TS line map)' : 'Counted boundary event; full runtime state outside registered schema fields is unavailable'),
+            ...dossierRows,
             ...evidenceRows,
             '',
             '### Builds and context',
@@ -1533,7 +1801,7 @@ function createDiagnostics(db, opts) {
             '',
             '### Message and first-party stack',
             ...(first
-                ? ['Normalized message and up to 5 first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
+                ? ['Normalized message and up to ' + MAX_FRAMES + ' first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + (v.stackTotal && v.stackTotal > v.at.length ? '; total stack frames: ' + v.stackTotal : '') + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
                     ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => {
                             const pl = places.find(p => p.frame === f);
                             const link = linkOf(f);
@@ -1825,6 +2093,13 @@ function createDiagnostics(db, opts) {
             let incidents = 0;
             for (const d of dead)
                 incidents += Number(db.prepare('DELETE FROM diag_incidents WHERE id = ? OR merged_into = ?').run(d.id, d.id).changes);
+            /* #264 DCE-R16: linked incidents retain dedup/regression mapping past 90d while raw samples/stacks/evidence expire */
+            const linkedOld = db.prepare(`SELECT id FROM diag_incidents WHERE issue_number IS NOT NULL AND last_seen < ?
+        AND (sample_at <> '[]' OR sample_ctx <> '' OR ctxs <> '{}' OR variants <> '[]' OR evidence <> '{}' OR meta_json <> '{}')`).all(cutoff);
+            for (const l of linkedOld) {
+                db.prepare("UPDATE diag_incidents SET sample_at = '[]', sample_ctx = '', ctxs = '{}', variants = '[]', evidence = '{}', meta_json = '{}' WHERE id = ?").run(l.id);
+                audit(l.id, 'redacted-retention', '90d sample content expired; issue mapping kept');
+            }
             db.prepare('DELETE FROM diag_sessions WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
             db.prepare('DELETE FROM diag_publish WHERE incident NOT IN (SELECT id FROM diag_incidents)').run();
             db.prepare("DELETE FROM diag_publish WHERE state = 'cancelled' AND at < ?").run(cutoff);
@@ -1899,10 +2174,11 @@ function createDiagnostics(db, opts) {
             const rows = db.prepare(`SELECT * FROM diag_incidents WHERE (? = '' OR status = ?) AND (? = '' OR component = ?) AND (? = '' OR severity = ?)
         AND (? = '' OR kind = ?) AND last_seen >= ?
         ORDER BY (status IN ('regression', 'failed-fix')) DESC, last_seen DESC LIMIT ?`).all(status, status, component, component, severity, severity, kind, kind, since, LIST_SCAN_MAX).map(r => view(r));
-            /* actionable first: regressions and failed fixes, candidates, then the most reporting sessions (never the raw count first) */
+            /* actionable first: regressions and failed fixes, candidates, high severity, then reporting sessions (#264 DCE-R13) */
             const flagged = (s) => Number(s === 'regression' || s === 'failed-fix');
+            const sevRank = (s) => s === 'high' ? 2 : s === 'normal' ? 1 : 0;
             rows.sort((a, b) => flagged(b.status) - flagged(a.status) || Number(b.candidate) - Number(a.candidate) ||
-                b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
+                sevRank(b.severity) - sevRank(a.severity) || b.reportingSessions24h - a.reportingSessions24h || b.lastSeen - a.lastSeen);
             return { status: 200, body: { summary: summary(), incidents: rows.slice(0, limit) } };
         }
         const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})$/.exec(req.path);

@@ -635,9 +635,10 @@
                     var _fl = window.legendmod;
                     if (_fl && _fl._lmLastWorldUpdate && !document.hidden && _fl.isSocketOpen && _fl.isSocketOpen()) {
                         var _gap = Date.now() - _fl._lmLastWorldUpdate;
-                        /* Short stall tracker: log stalls 200ms–3s that repeat */
+                        /* Short stall tracker: log stalls 200ms–3s that repeat; reset when a newer committed world update advances (_lmLastWorldUpdate) */
                         if (_gap > 200 && _gap <= 3000 && !drawRender._lmStallLogged) {
                             drawRender._lmStallLogged = Date.now();
+                            drawRender._lmStallLastWorldAt = _fl._lmLastWorldUpdate;
                             drawRender._lmStallCount = (drawRender._lmStallCount || 0) + 1;
                             /* #264 DCE-03 / DCE-14: world update gap + measured rate/queue/renderer + active freeze summary (zero new profiling) */
                             if (typeof window.lmDiagCode === 'function') {
@@ -662,7 +663,7 @@
                                     serverType: _fl.serverType
                                 });
                             }
-                        } else if (_gap < 100 && drawRender._lmStallLogged) {
+                        } else if (drawRender._lmStallLogged && (_gap < 100 || (_gap <= 200 && _fl._lmLastWorldUpdate > (drawRender._lmStallLastWorldAt || 0)))) {
                             drawRender._lmStallLogged = 0;
                         }
                         /* Major freeze: >3 s */

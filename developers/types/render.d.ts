@@ -2981,6 +2981,7 @@ interface DrawRender {
     RMB?: boolean;
     /* world/ws-client.js: the stall / freeze reports were logged */
     _lmStallLogged?: number;
+    _lmStallLastWorldAt?: number;
     _lmFreezeLogged?: number;
     /* world/proto-account.js: the last pong round trip (ms), approximate, performance.now() of it */
     ping?: number;

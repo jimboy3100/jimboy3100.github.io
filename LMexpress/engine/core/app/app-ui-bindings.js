@@ -647,7 +647,13 @@
             });
             $(document).on("change", "#og-options input[type='checkbox']", /** @this {HTMLElement} */ function () {
                 var template = $(this);
-                app.setSettings(template.attr("id"), template.prop("checked"));
+                var optId = template.attr("id"), optVal = template.prop("checked");
+                if (optId === 'errorReports' && window.lmDiag && typeof window.lmDiag.withSwitchIntent === 'function') {
+                    window.lmDiag.withSwitchIntent(function () { app.setSettings(optId, optVal); });
+                }
+                else {
+                    app.setSettings(optId, optVal);
+                }
             });
             $(document).on("change", ".js-switch-vanilla", /** @this {HTMLElement} */ function () {
                 var template = $(this);

@@ -18,15 +18,18 @@
     interface Incident {
         id: string; kind: string; cls: string; src: string; fn: string; text: string;
         firstSeen: number; lastSeen: number; occurrences: number; reportingSessions24h: number; builds: Record<string, number>;
-        status: string; component: string; issue?: number | null; publish?: string;
+        status: string; component: string; severity?: string; candidate?: boolean; issue?: number | null; publish?: string;
         at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
         sampleContext?: string; expected?: string; observed?: string;
         releaseCommit?: string; sourceMapping?: string;
+        errType?: string; stackTotal?: number; cause?: string[]; ops?: string[];
+        stateDto?: Record<string, string>; decision?: Record<string, string | boolean>;
+        quality?: Record<string, string>; differential?: string;
         places?: Array<{ frame: string; module: string; ts: string }>;
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
-        /* #264 DCE-13: a code's registered call site and its evidence per distinct episode (the issue body shows the same) */
-        producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceOther?: number;
+        /* #264 DCE-13 / DCE-R14: a code's registered call site and family-aggregated evidence */
+        producer?: string; evidenceState?: string; evidenceMissing?: number; evidenceIncomplete?: number; evidenceOther?: number;
         evidence?: Array<{ ev: Record<string, string | number | string[]>; n: number; build: string; first: number; last: number }>;
     }
     /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
@@ -174,8 +177,10 @@
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation) return;
             const incidents = (raw as ListAnswer).incidents, sum = (raw as ListAnswer).summary;
-            /* without an issue first, then the newest */
-            list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(!issueOf(b)) - Number(!issueOf(a)) || b.lastSeen - a.lastSeen);
+            /* #264 DCE-R13: preserve server triage priority (regressions/failed-fixes -> candidates -> high severity -> without an issue -> sessions -> recency) */
+            const prio = (x: Incident): number => (x.status === 'regression' || x.status === 'failed-fix') ? 3 : x.candidate ? 2 : x.severity === 'high' ? 1 : 0;
+            list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) =>
+                prio(b) - prio(a) || Number(!issueOf(b)) - Number(!issueOf(a)) || (b.reportingSessions24h || 0) - (a.reportingSessions24h || 0) || b.lastSeen - a.lastSeen);
             const count = (v: unknown): number => typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : -1;
             totals = { all: count(sum && sum.incidents), linked: count(sum && sum.linked) };
             if (totals.all < list.length || totals.linked > totals.all) totals = { all: -1, linked: -1 };
@@ -194,6 +199,15 @@
         el('lm-bugs-noissue').textContent = fmt(all - linked);
         el('lm-bugs-issue').textContent = fmt(linked);
         const body = el('lm-bugs-rows');
+        /* #264 DCE-R17: remember focused row inside the table before redraw so keyboard focus is preserved */
+        let focusId = '';
+        try {
+            const actEl = typeof document !== 'undefined' ? (document as { activeElement?: unknown }).activeElement as HTMLElement | null | undefined : null;
+            if (actEl && typeof body.contains === 'function' && body.contains(actEl)) {
+                const trAct = typeof actEl.closest === 'function' ? actEl.closest('tr') : actEl;
+                if (trAct && typeof trAct.getAttribute === 'function') focusId = trAct.getAttribute('data-id') || '';
+            }
+        } catch (eF) { }
         body.replaceChildren();
         if (!list.length) {
             const tr = make('tr');
@@ -202,14 +216,19 @@
             tr.appendChild(td);
             body.appendChild(tr);
         }
+        let restoreEl: HTMLElement | null = null;
         for (const i of list) {
             const tr = make('tr');
             tr.tabIndex = 0;
+            tr.setAttribute('data-id', i.id);
+            tr.setAttribute('role', 'button');
+            tr.setAttribute('aria-expanded', i.id === selected ? 'true' : 'false');
             if (i.id === selected) tr.classList.add('lm-bugs-selected');
+            if (focusId && i.id === focusId) restoreEl = tr;
             const cells: Array<[string, string]> = [[statusWord(i), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
                 [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells) tr.appendChild(make('td', text, cls));
-            /* a click shows the details; a second click on the same row closes them */
+            /* a click or Enter/Space toggles details; fetch full release-mapped incident on selection */
             const pick = (): void => {
                 selected = selected === i.id ? '' : i.id;
                 if (!busy) actStatus('', false);
@@ -230,9 +249,16 @@
                 }
             };
             tr.addEventListener('click', pick);
-            tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
+            tr.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    if (e.key === ' ' && typeof e.preventDefault === 'function') e.preventDefault();
+                    pick();
+                }
+            });
             body.appendChild(tr);
         }
+        if (focusId && !restoreEl && body.children.length && list.length) restoreEl = body.children[0] as HTMLElement;
+        if (restoreEl && typeof restoreEl.focus === 'function') restoreEl.focus();
         showDetail();
     }
     function line(dl: HTMLElement, label: string, value: string | HTMLElement): void {
@@ -283,7 +309,7 @@
         const top = first ? /^([^:]+):(\d+)(?::(\d+))?(?: (.+))?$/.exec((i.at || [])[0] || '') : null;
         line(dl, t('d.file', 'File / function / line:column'), top ? top[1] + ' / ' + (top[4] || NA) + ' / ' + top[2] + ':' + (top[3] || '?') : first ? i.src + ' / ' + NA : NA);
         const stack = make('div');
-        for (const f of (first ? (i.at || []) : []).slice(0, 5)) {
+        for (const f of (first ? (i.at || []) : []).slice(0, 10)) {
             const pl = places.find((p) => p.frame === f);
             const rowEl = make('div');
             const lnk = pin ? blobLink(pin, f.split(' ')[0] || '', f) : null;
@@ -302,7 +328,11 @@
             }
             stack.appendChild(rowEl);
         }
+        if (first && i.stackTotal && i.stackTotal > (i.at || []).length) {
+            stack.appendChild(make('div', t('d.stackMore', 'Showing {0} of {1} frames').replace('{0}', fmt((i.at || []).length)).replace('{1}', fmt(i.stackTotal))));
+        }
         line(dl, t('d.stack', 'First-party stack'), stack.children.length ? stack : NA);
+        if (i.errType) line(dl, t('d.errType', 'Exception class'), i.errType + (i.cause && i.cause.length ? ' (cause: ' + i.cause.join(' -> ') + ')' : ''));
         if (first && place0 && place0.module) line(dl, t('d.mapping', 'Mapped module location'), place0.module + (place0.ts ? ' (' + place0.ts + '; TS line ' + NA + ')' : ''));
         if (first) {
             const other = make('div');
@@ -360,10 +390,24 @@
             const prodLink = pin && prodPath ? blobLink(pin, prodPath, i.producer) : null;
             line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), prodLink || i.producer);
         }
+        if (i.ops && i.ops.length) line(dl, t('d.ops', 'Causal operation chain'), i.ops.join(' -> '));
+        if (i.decision) {
+            const dec = i.decision;
+            line(dl, t('d.decision', 'Blocking guard / setting'), String(dec['owner'] || '') + '.' + String(dec['gate'] || '') + ' => ' + String(dec['result'] || '') + ' (' + String(dec['reason'] || '') + ')' +
+                (dec['settingKey'] ? '; ' + String(dec['settingKey']) + ' saved=' + String(dec['saved']) + ' effective=' + String(dec['effective']) + (dec['override'] ? ' override=' + String(dec['override']) : '') : ''));
+        }
+        if (i.stateDto) {
+            const stBox = make('details');
+            stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state snapshot')));
+            stBox.appendChild(make('div', Object.keys(i.stateDto).map((k) => k + '=' + i.stateDto![k]).join(', ')));
+            line(dl, t('d.stateDto', 'Failure-time state snapshot'), stBox);
+        }
         if (i.evidenceState) {
             const evBox = make('div');
+            const partialReason = [i.evidenceMissing ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing)) : '',
+                i.evidenceIncomplete ? t('d.evIncomplete', '{0} missing required fields').replace('{0}', fmt(i.evidenceIncomplete)) : ''].filter(Boolean).join('; ');
             const summaryTxt = i.evidenceState === 'complete' ? t('d.evComplete', 'Complete') : i.evidenceState === 'partial'
-                ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0))
+                ? (partialReason || t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0)))
                 : t('d.evNone', 'Symptom only: these versions sent no evidence');
             evBox.appendChild(make('div', summaryTxt + (i.evidenceOther ? ' (+' + fmt(i.evidenceOther) + ' overflow shapes)' : '')));
             const samples = (i.evidence || []).slice(0, 6);
@@ -379,6 +423,10 @@
             }
             line(dl, t('d.evidence', 'Evidence per episode'), evBox);
         }
+        if (i.quality) {
+            line(dl, t('d.quality', 'Evidence quality'), Object.keys(i.quality).map((k) => k + '=' + i.quality![k]).join(', '));
+        }
+        if (i.differential) line(dl, t('d.differential', 'Healthy vs failed comparison'), i.differential);
         const unknowns = i.src === 'perf.long-task' ? t('d.unkLongTask', 'Browser Long Tasks API exposes duration and visibility only (no JS function name without a trace).')
             : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(i.src) ? t('d.unkWs', 'Close code 1006 is abnormal closure (not proof of server refusal); server internals are not visible.')
             : first && !pin ? t('d.unkBuild', 'Release commit unverified; classic build emits built .js line numbers only (no TS line map).')

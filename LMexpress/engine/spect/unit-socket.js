@@ -639,6 +639,9 @@
             ep.trail.push(phase);
             if (ep.trail.length > 24)
                 ep.trail.shift();
+            if (typeof window !== 'undefined' && window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                window.lmDiag.op(this.player ? 'mb-unit' : 'fullmap-tile', phase, refused ? 'refused' : 'failed');
+            }
             const c = close ? close.code : -1;
             ep.close = refused ? 'none' : c < 0 ? 'unknown' : c === 1000 ? 'normal' : c === 1001 ? 'away' : c === 1006 ? 'abnormal' : c === 1008 ? 'policy' : c === 1009 ? 'too-big'
                 : c === 1011 ? 'server-error' : c === 1012 ? 'restart' : c === 1013 ? 'try-later' : c >= 4000 && c <= 4999 ? 'app' : 'other';

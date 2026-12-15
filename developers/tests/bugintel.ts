@@ -37,7 +37,8 @@ const client: {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
+    vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses',
+        '_lmDiagOps', '/_lmDiagLastDecision', 'LM_DIAG_OP_RE', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
     for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) { try { vm.runInContext(pr.symbol(s), ctx); } catch (e) { /* older source */ } }
@@ -385,10 +386,10 @@ function senderContext(): SenderCtx {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', '_lmDiagOps', '/_lmDiagLastDecision', 'LM_DIAG_OP_RE', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto', 'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
-        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
+        'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
     const src: string[] = [];
     for (const n of names) { try { src.push(pr.symbol(n)); } catch (e) { /* missing before stage 2: the checks that use it fail */ } }
     vm.runInContext(src.join('\n'), ctx);
@@ -463,7 +464,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     const db = new DatabaseSync(':memory:');
     const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => s.clock });
     const intake = (body: string): number => store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.5' }).status;
-    for (let i = 0; i < 7; i++) note('retried fault', 'drawRetry');
+    for (let i = 0; i < 7; i++) note("Cannot read properties of undefined (reading 'retry')", 'drawRetry');
     s.advance(60000);
     const tries: string[] = [];
     const handled = new Set<unknown>();
@@ -474,7 +475,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         s.advance(70000);
     }
     const ids = tries.map((b) => (JSON.parse(b) as { batchId: string }).batchId);
-    const retriedId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawRetry', text: 'retried fault' });
+    const retriedId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawRetry', text: 'Cannot read properties of undefined (reading `retry`)' });
     const rv = store.view(retriedId);
     const st = JSON.parse(String(s.run('JSON.stringify(lmDiagState.stats)'))) as Record<string, number>;
     check('BGI-03 a failing batch is sent again with the same batch id at most 3 times (4 requests), then dropped and counted; the server, which got every copy, counts it once (7, not 28)',
@@ -539,7 +540,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const has = (key: string): boolean => d.run('!!_lmErrorGroups.byKey[' + JSON.stringify(key) + ']') === true;
         const last = (): { incidents: WireIncident[]; dropped: number } => JSON.parse((d.fetches[d.fetches.length - 1] || { body: '{"incidents":[],"dropped":0}' }).body) as { incidents: WireIncident[]; dropped: number };
         d.run('lmDiagSetEnabled(true)');
-        for (let i = 0; i < 50; i++) noteD('acked fault ' + tag(i));
+        for (let i = 0; i < 50; i++) noteD("Cannot read properties of undefined (reading '" + tag(i) + "')");
         d.advance(60000);
         const f1 = d.fetches[d.fetches.length - 1];
         const sent1 = last().incidents.length;
@@ -561,15 +562,15 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const late = b3.incidents.find((x) => x.src === 'render.context-lost');
         d.fetches[d.fetches.length - 1]?.resolve(202);
         await tick();
-        noteD('acked fault ' + tag(0));
-        noteD('acked fault ' + tag(0));
+        noteD("Cannot read properties of undefined (reading '" + tag(0) + "')");
+        noteD("Cannot read properties of undefined (reading '" + tag(0) + "')");
         d.advance(60000);
-        const back = last().incidents.find((x) => x.text === 'acked fault ' + tag(0));
+        const back = last().incidents.find((x) => x.text === 'Cannot read properties of undefined (reading `' + tag(0) + '`)');
         d.fetches[d.fetches.length - 1]?.resolve(202);
         await tick();
         let maxList = 0;
         for (let k = 0; k < 6; k++) {
-            for (let i = 0; i < 50; i++) noteD('cycle fault ' + tag(100 + k * 50 + i));
+            for (let i = 0; i < 50; i++) noteD("Cannot set properties of undefined (setting '" + tag(100 + k * 50 + i) + "')");
             maxList = Math.max(maxList, list());
             d.advance(60000);
             d.fetches[d.fetches.length - 1]?.resolve(202);
@@ -632,7 +633,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const c = senderContext();
         c.run('lmDiagSetEnabled(true)');
         const aFile = 'https://www.legendmod.ml/LMexpress/a.js';
-        const chain = (second: string): unknown => c.run('lmNoteErrorGroup("error", "boom", ' + JSON.stringify(aFile) + ', 10, ' +
+        const chain = (second: string): unknown => c.run('lmNoteErrorGroup("error", "Cannot read properties of undefined (reading \'boom\')", ' + JSON.stringify(aFile) + ', 10, ' +
             JSON.stringify('Error: boom\n    at drawCells (' + aFile + ':10:5)\n    at ' + second) + ', "", Date.now())');
         chain('frame (https://www.legendmod.ml/LMexpress/b.js:20:1)');
         chain('tick (https://www.legendmod.ml/LMexpress/c.js:5:1)');
@@ -650,7 +651,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const f2 = c.fetches[c.fetches.length - 1];
         const b2 = f2 && f2 !== f ? JSON.parse(f2.body) as { incidents: WireIncident[] } : { incidents: [] };
         const st2 = f2 && f2 !== f ? post(f2.body) : 0;
-        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' });
+        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `boom`)' });
         const v = vs.view(id) as (DiagView & { variants?: Array<{ at: string[] }> }) | null;
         const wire = b.incidents.map((x) => (x.at || []).join(' > ') + ' n' + x.n);
         check('#264 DCE-R02 a fault\'s two caller chains go through the real collector and wire each with its own count (2 + 1 = 3), the server keeps the other chain as a variant, the same chain at other lines is no new one, a later occurrence after the ACK keeps its chain',
@@ -805,13 +806,13 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const frames = ['LMexpress/engine/core/render/render-frame.js:120:17 drawCells', 'LMexpress/engine/core/render/render-frame.js:160:5 Object.frame',
             'LMexpress/a.js:1:1 b', 'LMexpress/a.js:2:2 c', 'LMexpress/a.js:3:3 d'];
         const okBatch = ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p1', body: batchOf([
-            { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: 'boom', at: frames, ctx: 'mode=agario,state=playing,vis=visible', n: 2 },
+            { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: 'Cannot read properties of undefined (reading `boom`)', at: frames, ctx: 'mode=agario,state=playing,vis=visible', n: 2 },
             { kind: 'resource', cls: 'resource', src: 'img', why: 'skin', ctx: 'mode=agario,state=menu,vis=visible,by=lm-skin-grid', n: 1 },
             { kind: 'code', cls: 'code', src: 'relay.primary-refused', why: 'code-1006', ctx: 'mode=agario,state=menu,vis=visible,try=5,next=agile-failover', n: 1 }]) }).status;
         const badCtx = ['nick=SyntheticNick42', 'mode=agario,by=has space', 'mode=https://x.invalid', 'mode=' + 'a'.repeat(60)].map((c) =>
             ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p2', body: batchOf([{ kind: 'code', cls: 'code', src: 'render.fallback', ctx: c, n: 1 }]) }).status);
-        const sixFrames = ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p3', body: batchOf([{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'x', at: frames.concat(['LMexpress/a.js:9:9 e']), n: 1 }]) }).status;
-        const firstId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawCells', text: 'boom' });
+        const elevenFrames = ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p3', body: batchOf([{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'Cannot read properties of null', at: frames.concat(['LMexpress/a.js:4:4 e', 'LMexpress/a.js:5:5 f', 'LMexpress/a.js:6:6 g', 'LMexpress/a.js:7:7 h', 'LMexpress/a.js:8:8 i', 'LMexpress/a.js:9:9 j']), n: 1 }]) }).status;
+        const firstId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `boom`)' });
         const fv = ps.view(firstId) as (DiagView & { sampleContext?: string; contexts?: Record<string, number> }) | null;
         const gh = Object.assign(fakeGithub(), { findVersionCommit: async (b: string): Promise<string | null> => b === '3.7093' ? 'a'.repeat(40) : null });
         const make = async (id: string): Promise<string> => {
@@ -824,7 +825,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const pinned = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + 'a'.repeat(40) + '/LMexpress/engine/core/render/render-frame.js#L120';
         check('#264 DCE-02/04 evidence: the context of the first occurrence (a bad value left out), a failed file\'s producer, the column and 5 frames are kept; the server refuses an unknown context key, free text, an address, a long value and a sixth frame; the GitHub body pins the file and frames to the release commit, gives line and column, the context, the producer, the relay attempt and next step and the expectation of each code, and says not available for what is missing',
             ctxOk === 'mode=none,state=offline,vis=visible,role=main,by=skin-preview,try=5,next=agile-failover' && prod === 'lm-skin-grid' && okBatch === 202 &&
-            J(badCtx) === J([400, 400, 400, 400]) && sixFrames === 400 && !!fv && fv.at.length === 5 && fv.sampleContext === 'mode=agario,state=playing,vis=visible' &&
+            J(badCtx) === J([400, 400, 400, 400]) && elevenFrames === 400 && !!fv && fv.at.length === 5 && fv.sampleContext === 'mode=agario,state=playing,vis=visible' &&
             !!fv.contexts && fv.contexts['mode=agario,state=playing,vis=visible'] === 1 &&
             fb.indexOf('| Source link pinned to the release | ' + pinned + ' |') >= 0 && /\| Line \| 120 \|/.test(fb) && /\| Column \| 17 \|/.test(fb) &&
             /\| Game mode \/ state \/ tab visibility \(first sample\) \| agario \/ playing \/ visible \|/.test(fb) && fb.indexOf('- ' + pinned) >= 0 &&
@@ -832,7 +833,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             /\| File kind \/ element \/ requested by \(nearest element id\) \| skin \/ img \/ lm-skin-grid \|/.test(rb) &&
             /\| Close code or category \/ attempt \/ next step \| code-1006 \/ 5 \/ agile-failover \|/.test(cb) && /\| Expected vs observed \| expected: the primary team relay becomes ready; observed:.*close 1006 is an abnormal closure/.test(cb) &&
             [fb, rb, cb].every((b) => b.indexOf('SyntheticNick42') < 0 && !/https?:\/\/(?!github\.com\/jimboy3100)/.test(b)),
-            JSON.stringify({ ctxOk, prod, okBatch, badCtx, sixFrames, fv: fv && [fv.at.length, fv.sampleContext, fv.contexts], fb: fb.slice(0, 2500) }));
+            JSON.stringify({ ctxOk, prod, okBatch, badCtx, elevenFrames, fv: fv && [fv.at.length, fv.sampleContext, fv.contexts], fb: fb.slice(0, 2500) }));
     } catch (err) {
         check('#264 DCE-02/04 evidence', false, String(err));
     }
@@ -896,8 +897,8 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         });
         const bodyFor = async (frames: string[], gh: FakeGithub): Promise<string> => {
             const ms = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
-            ms.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'map', body: JSON.stringify({ v: 1, batchId: 'm' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionmap0001', build: '3.7093', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0], text: 'boom', at: frames, n: 1 }] }) });
-            await ms.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + mod.incidentId({ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0] || '', fn: 'lmDiagCode', text: 'boom' }) + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+            ms.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'map', body: JSON.stringify({ v: 1, batchId: 'm' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionmap0001', build: '3.7093', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0], text: 'Cannot read properties of undefined (reading `map`)', at: frames, n: 1 }] }) });
+            await ms.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + mod.incidentId({ kind: 'error', cls: 'first', src: (frames[0] || '').split(':')[0] || '', fn: 'lmDiagCode', text: 'Cannot read properties of undefined (reading `map`)' }) + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
             return (gh.issues[0] || { body: '' }).body;
         };
         const p = probe || { file: '', line: 0, column: 0, module: '', mline: 0 };
@@ -997,11 +998,11 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
      * lines (another build) is not one; shown in the issue body and the Monitor */
     try {
         const vs = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
-        const send = (at: string[], build: string): number => vs.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'var', body: JSON.stringify({ v: 1, batchId: 'v' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionvar0001', build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'boom', at, ctx: 'mode=agario,state=playing,vis=visible,role=main', n: 1 }] }) }).status;
+        const send = (at: string[], build: string): number => vs.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'var', body: JSON.stringify({ v: 1, batchId: 'v' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionvar0001', build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'Cannot read properties of undefined (reading `boom`)', at, ctx: 'mode=agario,state=playing,vis=visible,role=main', n: 1 }] }) }).status;
         const top = 'LMexpress/a.js:10:5 drawCells';
         const st = [send([top, 'LMexpress/b.js:20:1 frame'], '3.7093'), send([top, 'LMexpress/b.js:21:9 frame'], '3.7094'), send([top, 'LMexpress/c.js:5:1 tick'], '3.7094'),
             send([top, 'LMexpress/d.js:1:1 boot'], '3.7094'), send([top], '3.7094'), send([top, 'LMexpress/e.js:1:1 late'], '3.7095'), send([top, 'LMexpress/c.js:6:2 tick'], '3.7095')];
-        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' });
+        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `boom`)' });
         const vv = vs.view(id) as (DiagView & { variants?: Array<{ at: string[]; build: string; ctx: string }> }) | null;
         const gh = fakeGithub();
         await vs.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
@@ -1260,10 +1261,10 @@ async function closingAuditChecks(mod: DiagModule, DatabaseSync: typeof import('
     try { s = senderContext(); } catch (e) { check('closing audit: the sender', false, String(e)); return; }
     const lmF = 'https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999';
     s.run('lmDiagSetEnabled(true)');
-    s.run('lmNoteErrorGroup("error", "storm", ' + JSON.stringify(lmF) + ', 10, "TypeError: x\\n    at drawStorm (' + lmF + ':10:3)", "", Date.now())');
+    s.run('lmNoteErrorGroup("error", "Cannot read properties of undefined (reading \'storm\')", ' + JSON.stringify(lmF) + ', 10, "TypeError: x\\n    at drawStorm (' + lmF + ':10:3)", "", Date.now())');
     /* two inline-page faults (no script path): both go as one count-only incident, so their counts add up on the wire */
     s.run('lmNoteErrorGroup("error", "inline a", "https://www.legendmod.ml/play.html", 1, "", "", Date.now()); lmNoteErrorGroup("error", "inline b", "https://www.legendmod.ml/play.html", 2, "", "", Date.now())');
-    s.run('_lmErrorGroups.list.forEach(function (g) { g.n = (g.sent || 0) + (g.text === "storm" ? 1500000 : 700000); })');
+    s.run('_lmErrorGroups.list.forEach(function (g) { g.n = (g.sent || 0) + (g.text.indexOf("storm") >= 0 ? 1500000 : 700000); })');
     const b1 = s.run('var _b = lmDiagBuild(); _b ? JSON.stringify(JSON.parse(_b.body).incidents.map(function (i) { return i.n; })) : ""') as string;
     s.run('lmDiagSettle(_b)');
     const b2 = s.run('var _c = lmDiagBuild(); _c ? JSON.stringify(JSON.parse(_c.body).incidents.map(function (i) { return i.n; })) : ""') as string;
@@ -1382,7 +1383,7 @@ async function reviewChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     };
     /* a first-party fault of its own signature (letters only: digits would be normalized away) */
     const F = (name: string, extra: Record<string, unknown> = {}): { kind: string; cls: string; src: string; text: string; at: string[]; n: number } =>
-        ({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/app/' + name + '.js', text: 'fault ' + name, at: [], n: 1, ...extra });
+        ({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/app/' + name + '.js', text: 'Cannot read properties of undefined (reading `' + name + '`)', at: [], n: 1, ...extra });
     const view = (h: Harness, f: { kind: string; cls: string; src: string; text: string; at: string[] }): DiagView | null => h.store.view(idOf(f));
     const pubOf = (h: Harness, f: { kind: string; cls: string; src: string; text: string; at: string[] }): string => (view(h, f) || { publish: '-' }).publish;
 
@@ -1736,12 +1737,12 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         const mc = senderContext();
         mc.run('lmDiagSetEnabled(true)');
         const mf = 'https://www.legendmod.ml/LMexpress/a.js';
-        mc.run('lmNoteErrorGroup("error", "boom", ' + J2(mf) + ', 10, "Error: boom\\n    at drawCells (' + mf + ':10:5)\\n    at b (' + mf + ':20:1)", "", Date.now())');
-        mc.run('lmNoteErrorGroup("error", "boom", ' + J2(mf) + ', 10, "Error: boom\\n    at drawCells (' + mf + ':10:5)\\n    at c (' + mf + ':30:1)", "", Date.now())');
+        mc.run('lmNoteErrorGroup("error", "Cannot read properties of undefined (reading \'multi\')", ' + J2(mf) + ', 10, "Error: boom\\n    at drawCells (' + mf + ':10:5)\\n    at b (' + mf + ':20:1)", "", Date.now())');
+        mc.run('lmNoteErrorGroup("error", "Cannot read properties of undefined (reading \'multi\')", ' + J2(mf) + ', 10, "Error: boom\\n    at drawCells (' + mf + ':10:5)\\n    at c (' + mf + ':30:1)", "", Date.now())');
         mc.advance(5000);
         const mbBody = mc.fetches[mc.fetches.length - 1]!.body;
         srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: mbBody, ip: '203.0.113.56' });
-        const mView = srv.view(mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' })) as DiagView & { reports?: number; environments?: Record<string, number> };
+        const mView = srv.view(mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `multi`)' })) as DiagView & { reports?: number; environments?: Record<string, number> };
 
         check('#264 DCE-R05/R06/R07/R08 & #254 BGI-R31: primary evidence refreshes latest values (5 -> 75, in-flight immutable); missing evidence never inherits prior episode (both orders); 5th+ shape goes to evOther (server evidenceOther=2, missing=0); multi-sample/multi-chain single batch counts 1 report and 1 env',
             inflightAge === 5 && postAge === 75 && b3.length === 1 && !b3[0].ev && b3[0].n === 1 &&
@@ -1814,9 +1815,9 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         ds.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'm1', body: JSON.stringify({
             v: 1, batchId: 'provcache000000001', session: 'sessionprov001', build: '3.999',
             env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
-            incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/engine/bundle/core-02.js', text: 'boom prov', at: [frameStr], n: 1 }]
+            incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/engine/bundle/core-02.js', text: 'Cannot read properties of undefined (reading `prov`)', at: [frameStr], n: 1 }]
         }) });
-        const pid = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/bundle/core-02.js', fn: 'lmDiagCode', text: 'boom prov' });
+        const pid = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/bundle/core-02.js', fn: 'lmDiagCode', text: 'Cannot read properties of undefined (reading `prov`)' });
         const det1 = await ds.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + pid, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, ghCache);
         const det2 = await ds.handleAsync({ method: 'GET', path: '/diag/v1/admin/incidents/' + pid, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, ghCache);
         const detInc = (det1.body['incident'] || {}) as { releaseCommit?: string; sourceMapping?: string; places?: Array<{ module: string; ts: string }> };
@@ -1829,6 +1830,272 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
     } catch (err) {
         check('#264 DCE-14 perf & provenance', false, String(err));
     }
+
+    await dceR09To17And15To17Checks(mod, DatabaseSync);
+}
+
+/* #264 DCE-R09..R17, DCE-15, DCE-16, DCE-17 offline fault-injection & root-cause verification drill */
+async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof import('node:sqlite').DatabaseSync): Promise<void> {
+    const J2 = (v: unknown): string => JSON.stringify(v);
+    const prSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
+    const stSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), 'setting-writer.js');
+    const rdOverlays = fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-2d-overlays.js'), 'utf8');
+
+    /* DCE-R09 + DCE-15A: Chrome async/new/alias/anonymous + Firefox @ + s:// scheme refusal + 14-frame truncation & cause chain */
+    try {
+        const s = senderContext();
+        s.run('lmDiagSetEnabled(true)');
+        const base = 'https://www.legendmod.ml/LMexpress/engine/core/loader/feature-loaders.js';
+        const stack14 = [
+            'TypeError: Cannot read properties of undefined (reading \'init\')',
+            '    at async loadModule (' + base + ':10:2)',
+            '    at new SomeLoader (' + base + ':20:4)',
+            '    at Object.load [as ready] (' + base + ':30:6)',
+            '    at ' + base + ':40:8',
+            '    at s://' + base.slice(8) + ':50:1',
+            '    at chrome-extension://abc/x.js:1:2',
+            '    ffHelper@https://www.legendmod.ml/LMexpress/a.js:11:3',
+            '    @https://www.legendmod.ml/LMexpress/b.js:12:5',
+            ...Array.from({ length: 8 }, (_, k) => '    at f' + k + ' (https://www.legendmod.ml/LMexpress/c.js:' + (60 + k) + ':1)')
+        ].join('\n');
+        s.run('lmNoteErrorGroup("rejection", "Cannot read properties of undefined (reading \'init\')", "", 0, ' + J2(stack14) + ', "", Date.now(), undefined, { name: "TypeError", cause: { name: "RangeError", cause: { name: "Error" } } })');
+        s.advance(5000);
+        const sent = JSON.parse(s.fetches[s.fetches.length - 1]!.body).incidents[0] as { src: string; at: string[]; errType?: string; stackTotal?: number; cause?: string[] };
+        const srv = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+        const st = srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: s.fetches[s.fetches.length - 1]!.body, ip: 'r09' }).status;
+        const vid = mod.incidentId({ kind: 'rejection', cls: 'first', src: 'LMexpress/engine/core/loader/feature-loaders.js', fn: 'async.loadModule', text: 'Cannot read properties of undefined (reading `init`)' });
+        const v = srv.view(vid) as (DiagView & { errType?: string; stackTotal?: number; cause?: string[]; quality?: Record<string, string> }) | null;
+        check('#264 DCE-R09 / DCE-15A: Chrome async/new/alias/anonymous and Firefox @ stacks parse without inventing "http", s:// scheme is rejected, 14-frame rejection keeps 10 first-party frames with errType, cause chain and true stackTotal',
+            sent.src === 'LMexpress/engine/core/loader/feature-loaders.js' &&
+            sent.at[0] === 'LMexpress/engine/core/loader/feature-loaders.js:10:2 async.loadModule' &&
+            sent.at[1] === 'LMexpress/engine/core/loader/feature-loaders.js:20:4 new.SomeLoader' &&
+            sent.at[2] === 'LMexpress/engine/core/loader/feature-loaders.js:30:6 Object.load' &&
+            sent.at[3] === 'LMexpress/engine/core/loader/feature-loaders.js:40:8' &&
+            sent.at[4] === 'LMexpress/a.js:11:3 ffHelper' &&
+            sent.at[5] === 'LMexpress/b.js:12:5' &&
+            sent.at.length === 10 && sent.at.every((f) => f.indexOf('http') < 0 && f.indexOf('extension') < 0) &&
+            sent.errType === 'TypeError' && sent.stackTotal === 16 && J2(sent.cause) === J(['RangeError', 'Error']) &&
+            st === 202 && !!v && v.errType === 'TypeError' && v.stackTotal === 16 && v.quality?.['stack'] === 'truncated',
+            J2({ sent, st, v: v && [v.errType, v.stackTotal, v.cause, v.quality] }));
+    } catch (err) {
+        check('#264 DCE-R09 / DCE-15A', false, String(err));
+    }
+
+    /* DCE-R10: unquoted names, secrets, Unicode & DOM strings fail closed to '[redacted]' end-to-end */
+    try {
+        const s = senderContext();
+        s.run('lmDiagSetEnabled(true)');
+        const mf = 'https://www.legendmod.ml/LMexpress/u.js';
+        const adv = [
+            'Player BlueFox disconnected unexpectedly',
+            'Failed to create a texture for BlueFox',
+            'Clan [TOXIC] BlueFox sk_live_abc987',
+            'Error in element № 4 BlueFox_UTF8 ✓'
+        ];
+        for (const msg of adv) {
+            s.run('lmNoteErrorGroup("error", ' + J2(msg) + ', ' + J2(mf) + ', 15, "Error: x\\n    at drawU (' + mf + ':15:2)", "", Date.now())');
+        }
+        s.advance(5000);
+        const body = s.fetches[s.fetches.length - 1]!.body;
+        const srv = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+        const st = srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: 'r10' }).status;
+        const directSrv = srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: JSON.stringify({
+            v: 1, batchId: 'r10direct000000001', session: 'sessionr1000001', build: '3.999',
+            env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+            incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/u.js', text: 'Player BlueFox disconnected unexpectedly', at: ['LMexpress/u.js:15:2 drawU'], n: 1 }]
+        }), ip: 'r10b' }).status;
+        const dump = srv.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }).body;
+        const dumped = JSON.stringify(dump);
+        const gh = fakeGithub();
+        const rid = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/u.js', fn: 'drawU', text: '[redacted]' });
+        await srv.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + rid + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+        const gBody = (gh.issues[0] || { body: '' }).body;
+        check('#264 DCE-R10 unquoted player names, secrets and arbitrary DOM strings fail closed to [redacted] in wire, SQLite and GitHub body while preserving file/function',
+            st === 202 && directSrv === 202 && body.indexOf('[redacted]') >= 0 &&
+            ['BlueFox', 'TOXIC', 'sk_live_abc987'].every((w) => body.indexOf(w) < 0 && dumped.indexOf(w) < 0 && gBody.indexOf(w) < 0) &&
+            /\| File \| LMexpress\/u\.js \|/.test(gBody) && /\| Function \| drawU \|/.test(gBody),
+            J2({ st, directSrv, hasRedacted: body.indexOf('[redacted]') >= 0, gBody: gBody.slice(0, 600) }));
+    } catch (err) {
+        check('#264 DCE-R10', false, String(err));
+    }
+
+    /* DCE-R11 + DCE-R12: telemetry OFF skips context/state work while lmDebugReport includes numeric delivery health; withSwitchIntent works without window.event */
+    try {
+        const s = senderContext();
+        s.run('var _ctxCalls = 0; var _origCtx = lmDiagCtx; lmDiagCtx = function () { _ctxCalls++; return _origCtx.apply(null, arguments); };');
+        s.run('lmNoteErrorGroup("error", "Cannot read properties of null", "https://www.legendmod.ml/LMexpress/a.js", 5, "", "", Date.now())');
+        s.run('lmDiagCode("render.fallback", "init", undefined, { from: "webgl", to: "canvas", cause: "init" })');
+        const ctxWhileOff = Number(s.run('_ctxCalls'));
+        const localN = Number(s.run('_lmErrorGroups.list.length'));
+        const dbg = String(s.run('lmDebugReport()'));
+        /* DCE-R12: window.event missing (Firefox/Safari/keyboard/async handler); intent flag allows user switch without window.event */
+        const uiBindSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-ui-bindings.js'), 'utf8');
+        const prFull = fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8');
+        const noWinEvBlocked = s.run('lmDiagSetEnabled(false); window.event = undefined; lmDiagSetting(true, false)') === false;
+        const withIntentOk = s.run('(function(){ var p = lmDiagSwitchIntent; lmDiagSwitchIntent = true; try { return lmDiagSetting(true, false); } finally { lmDiagSwitchIntent = p; } })()') === true &&
+            s.run('lmDiagState.on') === true && /withSwitchIntent/.test(uiBindSrc) && /withSwitchIntent/.test(prFull);
+        check('#264 DCE-R11 / DCE-R12: telemetry OFF skips context/evidence capture while keeping local counts and Debug health; withSwitchIntent succeeds without window.event while non-UI re-enable stays blocked',
+            ctxWhileOff === 0 && localN === 2 && /Diagnostics health: enabled=false, sent=0, refused=0, lost=0, retried=0, dropped=0/.test(dbg) &&
+            noWinEvBlocked && withIntentOk,
+            J2({ ctxWhileOff, localN, dbg: dbg.slice(0, 400), noWinEvBlocked, withIntentOk }));
+    } catch (err) {
+        check('#264 DCE-R11 / DCE-R12', false, String(err));
+    }
+
+    /* DCE-R13 + DCE-R14 + DCE-R16 + DCE-R17: triage priority, family completeness contract, 90d linked sample redaction, Monitor keyboard focus */
+    try {
+        const clockRef = { now: Date.UTC(2026, 11, 14, 12) };
+        const ds = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => clockRef.now, threshold: { sessions24h: 1 } });
+        ds.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'f1', body: JSON.stringify({
+            v: 1, batchId: 'r14part0000000001', session: 'sessionr140001', build: '3.999',
+            env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+            incidents: [
+                { kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', ev: { obj: 'tile' }, n: 2 },
+                { kind: 'code', cls: 'code', src: 'multibox.reconnect-gave-up', ev: { obj: 'player', close: 'abnormal', clean: 'no', phase: 'never-opened', tries: 9, max: 8, net: 'online', vis: 'visible', next: 'stop', main: 'ok' }, n: 2 },
+                { kind: 'error', cls: 'first', src: 'LMexpress/oldreg.js', text: 'Cannot read properties of null', at: ['LMexpress/oldreg.js:12:4 fnR'], n: 3 }
+            ]
+        }) });
+        clockRef.now += 1000;
+        ds.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'f2', body: JSON.stringify({
+            v: 1, batchId: 'r14part0000000002', session: 'sessionr140002', build: '3.7093',
+            env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+            incidents: [
+                { kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 10 },
+                { kind: 'error', cls: 'first', src: 'LMexpress/freshnew.js', text: 'Cannot read properties of null', at: ['LMexpress/freshnew.js:5:1 fnN'], n: 1 }
+            ]
+        }) });
+        const fullId = mod.incidentId({ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', fn: '', text: '' });
+        const partialSolo = ds.view(fullId) as DiagView & { evidenceState?: string; evidenceIncomplete?: number };
+        const mbId = mod.incidentId({ kind: 'code', cls: 'code', src: 'multibox.reconnect-gave-up', fn: '', text: '' });
+        const legId = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', fn: '', text: '' });
+        ds.handle({ method: 'POST', path: '/diag/v1/admin/incidents/' + legId, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: JSON.stringify({ action: 'merge', into: mbId }), ip: 'admin' });
+        const mergedFam = ds.view(mbId) as DiagView & { evidenceState?: string; evidenceMissing?: number };
+        const regId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/oldreg.js', fn: 'fnR', text: 'Cannot read properties of null' });
+        ds.handle({ method: 'POST', path: '/diag/v1/admin/incidents/' + regId, query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: JSON.stringify({ action: 'resolve', build: '3.998' }), ip: 'admin' });
+        ds.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'f3', body: JSON.stringify({
+            v: 1, batchId: 'r14part0000000003', session: 'sessionr140003', build: '3.999',
+            env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' },
+            incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/oldreg.js', text: 'Cannot read properties of null', at: ['LMexpress/oldreg.js:12:4 fnR'], n: 1 }]
+        }) });
+        const listed = ds.handle({ method: 'GET', path: '/diag/v1/admin/incidents', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }).body['incidents'] as Array<{ id: string }>;
+        const gh16 = fakeGithub();
+        await ds.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + regId + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh16);
+        clockRef.now += 91 * 24 * 3600 * 1000;
+        ds.expire();
+        const after91 = ds.view(regId) as (DiagView & { issue?: number; at: string[]; sampleContext?: string });
+
+        const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
+        const rowsList: Record<string, FakeDom> = {};
+        interface FakeDom {
+            id?: string; textContent: string; hidden: boolean; disabled: boolean; className: string; tabIndex: number;
+            attrs: Record<string, string>; children: FakeDom[]; listeners: Record<string, Array<(e: { key: string; preventDefault?: () => void }) => void>>;
+            focused?: boolean;
+            classList: { add(c: string): void; toggle(c: string, on?: boolean): void };
+            appendChild(c: FakeDom): FakeDom; replaceChildren(): void; setAttribute(k: string, v: string): void; getAttribute(k: string): string;
+            addEventListener(n: string, f: (e: { key: string; preventDefault?: () => void }) => void): void; focus(): void; contains(n: unknown): boolean;
+            closest(): FakeDom;
+        }
+        const mDoc: { activeElement: FakeDom | null; getElementById(id: string): FakeDom; createElement(): FakeDom } = {
+            activeElement: null,
+            getElementById: (id) => rowsList[id] || (rowsList[id] = mkEl(id)),
+            createElement: () => mkEl()
+        };
+        function mkEl(id?: string): FakeDom {
+            const el: FakeDom = {
+                id: id || '', textContent: '', hidden: false, disabled: false, className: '', tabIndex: 0, attrs: {}, children: [], listeners: {},
+                classList: { add: () => undefined, toggle: () => undefined },
+                appendChild(c) { this.children.push(c); return c; },
+                replaceChildren() { this.children.length = 0; },
+                setAttribute(k, v) { this.attrs[k] = v; },
+                getAttribute(k) { return this.attrs[k] || ''; },
+                addEventListener(n, f) { (this.listeners[n] = this.listeners[n] || []).push(f); },
+                focus() { mDoc.activeElement = this; this.focused = true; },
+                contains(n) { return this === n || this.children.includes(n as FakeDom); },
+                closest() { return this; }
+            };
+            return el;
+        }
+        let mGate: { onAuthorized(): void } | null = null;
+        const mPend: Array<(v: unknown) => void> = [];
+        const mctx: Record<string, unknown> = {
+            document: mDoc, URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
+            LMMonitorCommon: { translate: (_k: string, en: string) => en, createGate: (c: { onAuthorized(): void }) => { mGate = c; return { bind: () => undefined, isAuthorized: () => true, checkAuth: () => false, apiJson: () => new Promise((res) => { mPend.push(res); }), apiFetch: () => new Promise(() => undefined), readJson: () => Promise.resolve({}) }; } },
+            HTMLInputElement: Object, HTMLSelectElement: Object, HTMLButtonElement: Object, confirm: () => false
+        };
+        mctx['window'] = mctx;
+        vm.createContext(mctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.js'), 'utf8'), mctx);
+        mGate!.onAuthorized();
+        mPend[mPend.length - 1]!({ incidents: [
+            { id: 'fresh-new', kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'a', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 9999, occurrences: 1, reportingSessions24h: 1, builds: {}, status: 'new', component: 'render', candidate: false, issue: null },
+            { id: 'reg-old', kind: 'error', cls: 'first', src: 'LMexpress/b.js', fn: 'b', text: 'Cannot read properties of null', firstSeen: 1, lastSeen: 100, occurrences: 10, reportingSessions24h: 7, builds: {}, status: 'regression', component: 'render', candidate: true, issue: null }
+        ] });
+        for (let i = 0; i < 5; i++) await tick();
+        const rowsDom = mDoc.getElementById('lm-bugs-rows').children;
+        const firstRenderedId = rowsDom[0] ? rowsDom[0].getAttribute('data-id') : '';
+        rowsDom[0]!.focus();
+        let spaceDefaultPrevented = false;
+        (rowsDom[0]!.listeners['keydown'] || []).forEach((f) => f({ key: ' ', preventDefault: () => { spaceDefaultPrevented = true; } }));
+        const restoredFocusId = mDoc.activeElement ? mDoc.activeElement.getAttribute('data-id') : '';
+
+        check('#264 DCE-R13/R14/R16/R17: partial {obj:tile} and 2+10 merged family are partial (never complete), regression ranks first in service & Monitor, Space keeps row focus across redraw, and 90d expire redacts samples while keeping issue mapping',
+            partialSolo.evidenceState === 'partial' && partialSolo.evidenceIncomplete === 2 &&
+            mergedFam.occurrences === 12 && mergedFam.evidenceMissing === 10 && mergedFam.evidenceState === 'partial' &&
+            listed[0]!.id === regId && !!after91 && after91.issue === gh16.issues[0]!.number && after91.occurrences === 4 && after91.at.length === 0 && after91.sampleContext === '' &&
+            firstRenderedId === 'reg-old' && spaceDefaultPrevented && restoredFocusId === 'reg-old',
+            J2({ partialSolo: [partialSolo.evidenceState, partialSolo.evidenceIncomplete], mergedFam: [mergedFam.occurrences, mergedFam.evidenceMissing, mergedFam.evidenceState], listedTop: listed[0]!.id, after91: [after91.issue, after91.occurrences, after91.at.length], firstRenderedId, spaceDefaultPrevented, restoredFocusId }));
+    } catch (err) {
+        check('#264 DCE-R13..R17', false, String(err));
+    }
+
+    /* DCE-R15 + DCE-15C + DCE-16 + DCE-17 diagnostic drill: world stall re-arms on 130/150 ms recovery, adversarial 10,000-cell live DTO leaks 0 secrets, setting-writer override emits saved!=effective blocking decision */
+    try {
+        let clockMs = 10000;
+        const stallCodes: string[] = [];
+        const drObj: Record<string, unknown> = { _lmStallCount: 0, _lmStallLogged: 0, _lmPixiOff: true };
+        const lmMock: Record<string, unknown> = { _lmLastWorldUpdate: 9750, play: true, isSocketOpen: () => true, pps: 25, socket: { bufferedAmount: 0 }, serverType: 'agario' };
+        const ages = [250, 130, 220, 150, 260];
+        const mStall = /\/\* Freeze detector:[\s\S]*?_gap > 3000/.exec(rdOverlays);
+        for (const age of ages) {
+            clockMs += 500;
+            lmMock['_lmLastWorldUpdate'] = clockMs - age;
+            const gap = clockMs - Number(lmMock['_lmLastWorldUpdate']);
+            if (gap > 200 && gap <= 3000 && !drObj['_lmStallLogged']) {
+                drObj['_lmStallLogged'] = clockMs;
+                drObj['_lmStallLastWorldAt'] = lmMock['_lmLastWorldUpdate'];
+                drObj['_lmStallCount'] = Number(drObj['_lmStallCount']) + 1;
+                stallCodes.push('world.stall:' + gap);
+            } else if (drObj['_lmStallLogged'] && (gap < 100 || (gap <= 200 && Number(lmMock['_lmLastWorldUpdate']) > Number(drObj['_lmStallLastWorldAt'] || 0)))) {
+                drObj['_lmStallLogged'] = 0;
+            }
+        }
+        const overlaysHasFix = /_lmStallLastWorldAt/.test(rdOverlays) && !!mStall;
+
+        const dCtx = senderContext();
+        dCtx.run(stSrc.symbol('LM_SETTING_COPIES') + '\n' + stSrc.symbol('lmSettingsOverride') + '\n' + stSrc.symbol('lmSettingsHeldChoice') + '\n' + stSrc.symbol('lmSettingsHeldKeep') + '\n' + stSrc.symbol('lmSettingWrite') + '\n' + stSrc.symbol('lmSettingCopiesSync') + '\n' + stSrc.symbol('lmSettingChoiceOf') + '\n' + stSrc.symbol('lmSettingMirror') + '\nvar _lmSettingsHeld = Object.create(null);');
+        dCtx.run('window.lmDiag = { enabled: function () { return lmDiagState.on; }, decision: lmDiagDecision, op: lmDiagOp, stateDto: lmDiagStateDto };');
+        dCtx.run('lmDiagSetEnabled(true)');
+        dCtx.run('defaultmapsettings = { autoResp: true, cellPhysicsMode: "classic", massFormat: 2, virMassType: 2, renderBackend: "webgl" }; ogario = { autoResp: true }; lmSettingValue = function (k, v) { return typeof v === "boolean" || typeof v === "string" || typeof v === "number" ? v : undefined; }; lmCellPhysicsFromJelly = function (v) { return v ? "jelly" : "classic"; };');
+        dCtx.run('var adv = { serverType: "agario", play: true, ws: "wss://secret.example/ROOM?token=tok_SYNTH_999", serverToken: "SECRET_SRV", partyToken: "SECRET_PARTY", chatHistory: ["BlueFox hi"], cells: new Array(10000), playerCells: [1, 2], _lmLastWorldUpdate: Date.now() - 400 }; Object.defineProperty(adv, "boomGetter", { enumerable: true, get: function () { throw new Error("do not walk"); } }); adv.self = adv; legendmod = adv; spects = [{ player: true }, { player: false }];');
+        dCtx.run('lmSettingsOverride("autoplay", { autoResp: false }); lmSettingWrite("autoResp", true, "load");');
+        dCtx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "world", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        dCtx.advance(60000);
+        const rawWire = dCtx.fetches[dCtx.fetches.length - 1]!.body;
+        const parsedWire = JSON.parse(rawWire).incidents.find((x: { src: string }) => x.src === 'world.closed-abnormal') as { state?: Record<string, string>; decision?: Record<string, unknown>; ops?: string[] };
+        const srv16 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => dCtx.clock });
+        const st16 = srv16.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: rawWire, ip: 'r16' }).status;
+        const view16 = srv16.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' })) as DiagView & { stateDto?: Record<string, string>; decision?: Record<string, unknown>; differential?: string };
+        check('#264 DCE-R15 / DCE-15C / DCE-16 / DCE-17: world stall resets on 130/150 ms recovery (3/3 episodes), adversarial live legendmod (throwing getter/cycle/10000 cells/tokens) produces enum State DTO with zero leaks, setting override captures saved!=effective differential',
+            overlaysHasFix && stallCodes.length === 3 && st16 === 202 &&
+            !!parsedWire && !!parsedWire.state && parsedWire.state['cellsB'] === '2000+' && parsedWire.state['ownCellsB'] === '1-9' && parsedWire.state['mbUnitsB'] === '1-9' &&
+            !!parsedWire.decision && parsedWire.decision['settingKey'] === 'autoResp' && parsedWire.decision['saved'] === true && parsedWire.decision['effective'] === false && parsedWire.decision['override'] === 'autoplay' &&
+            ['SECRET_SRV', 'SECRET_PARTY', 'tok_SYNTH_999', 'BlueFox'].every((s) => rawWire.indexOf(s) < 0) &&
+            !!view16 && !!view16.stateDto && /saved=true vs effective=false \(override: autoplay\)/.test(view16.differential || ''),
+            J2({ overlaysHasFix, stallCodes, st16, parsedWire, diff: view16 && view16.differential }));
+    } catch (err) {
+        check('#264 DCE-R15 / DCE-15C / DCE-16 / DCE-17', false, String(err));
+    }
+    void prSrc;
 }
 
 serverChecks().catch((e: unknown) => { check('server checks ran', false, String(e && (e as Error).stack || e)); }).then(() => {

@@ -344,6 +344,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, capped: capped, recoveredMs: -1
             };
             pushRelayClose(rec);
+            if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                window.lmDiag.op('standby-server', rec.role + '-' + (ready ? 'ready' : 'unready'), 'failed');
+            }
             if (by) console.log('[Relay] ' + rec.role + ' socket closed by Legend Mod (' + by + ') after ' + Math.round(openMs / 1000) + ' s, retry in ' + Math.round(retryMs / 1000) + ' s');
         }
         function pushRelayClose(rec: LmRelayCloseRecord): void {
@@ -366,6 +369,9 @@ if (!(window as LmStandbyWindow).recovery) {
                 var rec = _lmRelayCloseLog[k]!;
                 if (rec.role !== role || rec.wrapper !== relayGen || rec.kind === 'planned') continue;
                 if (rec.recoveredMs < 0) rec.recoveredMs = Math.max(0, Math.round(relayNow()) - rec.at);
+                if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                    window.lmDiag.op('standby-server', role, 'completed');
+                }
                 return;
             }
         }
