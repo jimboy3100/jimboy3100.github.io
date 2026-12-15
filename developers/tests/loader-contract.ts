@@ -6895,6 +6895,50 @@ function verifyModAnniversary(): void {
         vm.runInContext('closeLcHistoryBanner()', lcCtx);
         assert.equal(lcLog.join(), 'owner hide,add,owner restore,remove #lcHistoryBanner', 'the LC banner: the menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, none shown by itself');
     }
+    /* Nick characters (nicks/nicknamechars.js, the whole script): it hides the menu panels through their owner, flags
+     * its window _lmEsc and focuses its close button; another key leaves it open, Escape closes it (closecustomskinsIframe:
+     * its key listener goes, the window is removed, the panels come back through their owner, the focus goes back to
+     * what had it before) */
+    {
+        const ncLog: string[] = [];
+        class NcElement { id = ''; style: Record<string, string> = { display: 'block' }; _lmEsc?: boolean; focus() { ncLog.push('focus ' + this.id); } }
+        const ncEl = (id: string): NcElement => Object.assign(new NcElement(), { id });
+        const before = ncEl('nick'), ncWin = ncEl('legendchars'), ncClose = ncEl('close');
+        let ncOpen = false;
+        type NcKey = { key: string; keyCode: number; ctrlKey?: boolean; _lmEscTaken?: boolean; prevented?: boolean; preventDefault(): void; stopPropagation(): void };
+        const ncKeys: Array<(e: NcKey) => void> = [];
+        const ncCtx: Record<string, unknown> = {
+            HTMLElement: NcElement, String, lmT: (k: string) => k,
+            document: {
+                activeElement: before, body: { contains: (e: unknown) => e === before },
+                getElementById: (id: string) => (id === 'legendchars' && ncOpen ? ncWin : null),
+                querySelector: (s: string) => (s === '#legendchars .close' && ncOpen ? ncClose : null)
+            },
+            $: (sel: string) => ({
+                append(html: string) { if (/id="legendchars"/.test(html)) ncOpen = true; ncLog.push('add'); },
+                remove() { if (sel === '#legendchars') ncOpen = false; ncLog.push('remove ' + sel); },
+                hide() { ncLog.push('hide'); }, show() { ncLog.push('show'); }
+            }),
+            lmMenuPanelsHide() { ncLog.push('owner hide'); }, lmMenuPanelsRestore() { ncLog.push('owner restore'); },
+            addEventListener(t: string, fn: (e: NcKey) => void, cap?: boolean) { if (t === 'keydown' && cap) ncKeys.push(fn); },
+            removeEventListener(t: string, fn: (e: NcKey) => void, cap?: boolean) { const i = ncKeys.indexOf(fn); if (t === 'keydown' && cap && i >= 0) ncKeys.splice(i, 1); }
+        };
+        ncCtx['window'] = ncCtx;
+        vm.createContext(ncCtx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'nicks/nicknamechars.js'), 'utf8'), ncCtx);
+        const press = (key: string, keyCode: number): NcKey => {
+            const e: NcKey = { key, keyCode, preventDefault() { e.prevented = true; }, stopPropagation() { } };
+            for (const fn of ncKeys.slice()) fn(e);
+            return e;
+        };
+        const other = press('a', 65);
+        const openAfterOther = ncOpen && ncKeys.length === 1 && !other.prevented;
+        const esc = press('Escape', 27);
+        assert.ok(openAfterOther && ncWin._lmEsc === true && esc._lmEscTaken === true && esc.prevented === true && !ncOpen && ncKeys.length === 0,
+            'Nick characters: _lmEsc window, another key leaves it open, Escape closes it and removes its key listener');
+        assert.equal(ncLog.join(), 'owner hide,add,focus close,remove #legendchars,owner restore,focus nick',
+            'Nick characters: menu panels through lmMenuPanelsHide / lmMenuPanelsRestore, the close button focused, the focus back on close');
+    }
     /* #233 DLM-03: User Scripts and the Admin tools hide the menu panels through their owner and give back only
      * the ones that were shown (they showed all four: a skins panel turned off in the settings, the experience
      * bar of a logged-out player); a window still open in the menu's place keeps them hidden */
