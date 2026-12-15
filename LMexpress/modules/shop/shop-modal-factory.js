@@ -23,7 +23,7 @@
  *   // modal is already appended to document.body
  *   // calling modal.remove() cleans up
  *
- * Load order: after _namespace.js (needs window.LM).
+ * Load order: after _namespace.js (needs window.LM); a modal needs LM.ui.createModalOverlay (theme/modal-chrome.js).
  */
 (function () {
     'use strict';
@@ -65,13 +65,12 @@
     function createModal(id, opts) {
         opts = opts || {};
         var t = opts.theme || (typeof getShopTheme === 'function' ? getShopTheme() : {});
-        /* Remove any existing modal with this id */
-        var old = document.getElementById(id);
-        if (old)
-            old.remove();
-        var modal = document.createElement('div');
-        modal.id = id;
-        modal.className = 'lm-modal-overlay';
+        /* made by the windows' owner (modal-chrome.js createModalOverlay, #266 FX-UI-18): an open modal of this id
+         * closes through the one close route first (the shop's other windows need it as well) */
+        var ui = LM.ui;
+        if (!ui || typeof ui.createModalOverlay !== 'function')
+            throw new Error('shop-modal-factory.js: theme/modal-chrome.js loads first');
+        var modal = ui.createModalOverlay(id);
         /* Overlay style */
         var bg = opts.overlayBg || OVERLAY_DEFAULTS.background;
         var blur = opts.backdropFilter || OVERLAY_DEFAULTS.backdropFilter;

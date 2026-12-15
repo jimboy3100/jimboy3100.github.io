@@ -72,6 +72,9 @@ interface LmUi {
     /* #232 ARCH-R01: every window of the id through that route (dispose), also one a retired window's close callback
      * opened again under the id; one window per id. Returns how many were taken off */
     disposeModalOverlays?: (id: string, why?: string) => number;
+    /* #266 FX-UI-21: fn runs (once per batch of changes) when an .lm-modal-overlay leaves the page or its style,
+     * class or hidden changes; returns the end of the watch */
+    watchOverlays?: (fn: () => void) => () => void;
     createStoreHeader?: (opts: LmShopStoreHeaderOptions) => HTMLDivElement;
     /* restore() once the soft purchase is no longer pending (or after 30 s) */
     restoreWhenPurchaseSettled?: (purchaseId: unknown, restore: () => void) => void;

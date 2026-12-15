@@ -1978,10 +1978,11 @@ const msgText = (html) => {
     /* C01 / C02: the compact leaderboard (fitLeaderboard, applyLbCompact and the tap setup; uiRel: the #219
      * interface scale, 1 here without window.lmUiScale) */
     {
-        const rows = (n) => Array.from({ length: n }, () => ({ style: { display: '' }, classList: { contains: () => false } }));
-        const pos = { rows: rows(20), querySelectorAll() { return this.rows; } };
-        const dta = { rows: rows(20), querySelectorAll() { return this.rows; } };
-        let observed = null, tap = null;
+        const rows = (n) => Array.from({ length: n }, () => ({ tagName: 'SPAN', style: { display: '' }, classList: { contains: () => false } }));
+        /* a column: writing its HTML makes 20 new rows, all shown */
+        const column = () => ({ rows: rows(20), get children() { return this.rows; }, set innerHTML(_v) { this.rows = rows(20); } });
+        const pos = column(), dta = column();
+        let observers = 0, tap = null;
         const lb = {
             _lmExpanded: 0, style: mkStyle(), dataset: {}, classList: { add() { }, remove() { } },
             querySelector: (s) => (s === '#leaderboard-positions' ? pos : s === '#leaderboard-data' ? dta : null),
@@ -1992,26 +1993,28 @@ const msgText = (html) => {
         const prefs = { lbCompact: true };
         const ctx = {
             prefs, _lmmTouchOnly: true, Element: class {
-            },
+            }, Math, Number, Array,
             MutationObserver: class {
-                constructor(f) { observed = f; }
+                constructor() { observers++; }
                 observe() { }
             },
             document: { getElementById: (id) => (id === 'leaderboard-hud' ? lb : null), body: { classList: { contains: () => false } } }
         };
         ctx['window'] = ctx;
         vm.createContext(ctx);
+        /* #266 FX-UI-09: the leaderboard's writer (the real app-hud.js members) applies the row limit after each write */
+        const app = vm.runInContext('({' + mainAst.through('application/displayLeaderboard', '_lmLbApplyRows') + '})', ctx);
+        Object.assign(app, { leaderboardPositionsHUD: pos, leaderboardDataHUD: dta });
+        ctx['application'] = app;
         const m5 = mob.slice(mob.indexOf('/* M5: Tap leaderboard'), mob.indexOf('/* ═══', mob.indexOf('/* M5: Tap leaderboard')));
         vm.runInContext(helpers + ['function uiRel(', 'function fitLeaderboard(', 'function applyLbCompact(', 'function hudTaps('].map((h) => fnFrom(mob, h)).join('\n') +
             (mob.indexOf('function lbRows(') >= 0 ? '\n' + fnFrom(mob, 'function lbRows(') : '') + '\n' + m5, ctx);
         const shown = (list) => list.filter((r) => r.style.display !== 'none').length;
         const start = [shown(pos.rows), shown(dta.rows)].join('/');
-        /* a ghost list: the core writes only the mass/sector column again, every row shown */
-        dta.rows = rows(20);
-        if (observed)
-            observed();
+        /* a ghost list: the core writes only the mass/sector column again (new HTML, every row shown) */
+        app.displayLeaderboardData('<span>new</span>');
         const afterData = [shown(pos.rows), shown(dta.rows)].join('/');
-        check('#146 LM-C01: the phone\'s compact leaderboard hides its mass/sector rows again at once when the core rewrites that column (5/5, not 5/20 until the 5 s poll)', start === '5/5' && afterData === '5/5', start + ' then ' + afterData);
+        check('#146 LM-C01, #266 FX-UI-09: the phone\'s compact leaderboard keeps 5/5 rows when the core rewrites the mass/sector column (its writer applies the limit; no observer of the leaderboard)', start === '5/5' && afterData === '5/5' && observers === 0, start + ' then ' + afterData + ', observers ' + observers);
         const run = (code) => vm.runInContext(code, ctx);
         const touch = () => tap({ target: null, stopPropagation() { } });
         touch();

@@ -4481,8 +4481,11 @@ async function runRest(): Promise<void> {
     /* #232 ARCH-05: the real modal-chrome.js close route (closeModalOverlay and its closing set) made in a test context;
      * the league files need it (they close their windows through it) */
     const mcRouteAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
-    const mcRouteSrc = 'var ' + mcRouteAst.symbol('closingOverlays').replace(/^var\s+/, '') + ';\n' + mcRouteAst.symbol('closeModalOverlay') + '\ncloseModalOverlay';
-    const realCloseRoute = (ctx: vm.Context): unknown => vm.runInContext(mcRouteSrc, ctx, { filename: 'modal-chrome.js#closeModalOverlay' });
+    /* #266 FX-UI-18: with the one maker of the windows (createModalOverlay: replacement by id through that route) */
+    const mcMakeSrc = ['closingOverlays', 'MODAL_RETIRE_MAX', 'reopenedDuring', 'lastClosingMet', 'closeModalOverlay', 'disposeModalOverlays',
+        'LmOverlayWatch', 'overlayWatch', 'createModalOverlay'].map((s) => mcRouteAst.symbol('/' + s)).join('\n');
+    const realWindowRoute = (ctx: vm.Context): Record<string, unknown> => vm.runInContext('(function () { function ensureModalCSS() { }\nvar modalCloseRouted = false;\n' +
+        mcMakeSrc + '\nreturn { ensureModalCSS: ensureModalCSS, closeModalOverlay: closeModalOverlay, createModalOverlay: createModalOverlay }; })()', ctx, { filename: 'modal-chrome.js#createModalOverlay' }) as Record<string, unknown>;
 
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
@@ -4510,7 +4513,7 @@ async function runRest(): Promise<void> {
         type LeagueRender = (tab: number, d: object) => void;
         const lm = lCtx['LM'] as { theme?: object, ui?: object, leagues?: { renderLeaguesContent?: LeagueRender, _renderLastWeekContent?: (d: object) => void } };
         lm.theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
-        lm.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(lCtx) };
+        lm.ui = realWindowRoute(lCtx);
         for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), lCtx, { filename: f + '.js' });
         const bad = 'http:x"onerror="alert(1)"', named = '<img src=x onerror=alert(2)>';
         const lg = lm.leagues || {};
@@ -4691,7 +4694,7 @@ async function runRest(): Promise<void> {
             const fire = (type: string, detail: unknown) => { (listeners[type] || []).forEach((f) => f({ detail })); };
             const LMx = ctx['LM'] as { theme?: object, ui?: object, leagues?: Record<string, LgFn> };
             /* trapFocus: counted, its release too (#227 R05) */
-            LMx.theme = theme; LMx.ui = { ensureModalCSS() { }, trapFocus: () => { h.traps++; return () => { h.released++; }; }, closeModalOverlay: realCloseRoute(ctx) };
+            LMx.theme = theme; LMx.ui = { ...realWindowRoute(ctx), trapFocus: () => { h.traps++; return () => { h.released++; }; } };
             if (!skipLoad) for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), ctx, { filename: f + '.js' });
             /* #232 ARCH-06: a reply is committed by the real proto-account.js _lmCommitLeaguesSnapshot, then announced */
             const commitHost = vm.runInContext('({' + commitSrc + '})', ctx) as { _lmCommitLeaguesSnapshot: (d: unknown, t: number) => void };
@@ -4943,7 +4946,7 @@ async function runRest(): Promise<void> {
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) {
                 try { vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' }); } catch (err) { errs.push(f); }
             }
-            e.LMx.theme = theme; e.LMx.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(e.ctx) };
+            e.LMx.theme = theme; e.LMx.ui = realWindowRoute(e.ctx);
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' });
             const lgs = e.LMx.leagues || {};
             check('#227 L7-01: leagues-core/views/modal loaded before modal-chrome.js throw and register on the next load (not marked loaded empty)',
@@ -6377,12 +6380,14 @@ async function runRest(): Promise<void> {
 
     /* #146 LM-SOFT-POPUP-01: the popup queue (modules/ui/popup-queue.js, the real script) waited for any
      * .lm-modal-overlay in the page, also one hidden by style and left there, and its observer saw only added or
-     * removed nodes: a hidden overlay held every queued popup back for good */
+     * removed nodes: a hidden overlay held every queued popup back for good.
+     * #266 FX-UI-21: the windows' owner (modal-chrome.js LM.ui.watchOverlays) tells the waiting queue; the queue has
+     * no observer of the page of its own, and the watch ends once nothing waits. */
     {
         type Ov = { hidden: boolean; shown: boolean; getClientRects(): unknown[] };
         const overlay: Ov = { hidden: false, shown: true, getClientRects() { return this.shown ? [{}] : []; } };
         let observed: (() => void) | null = null;
-        let observeOpts: Record<string, unknown> | null = null;
+        let ownObservers = 0, watchEnded = 0;
         let opened = 0;
         const pCtx: Record<string, unknown> = {
             console, Promise, Number, String, Object, Array,
@@ -6394,7 +6399,8 @@ async function runRest(): Promise<void> {
             },
             CustomEvent: function () { },
             getComputedStyle: () => ({ visibility: 'visible' }),
-            MutationObserver: function (fn: () => void) { observed = fn; return { observe(_t: unknown, o: Record<string, unknown>) { observeOpts = o; }, disconnect() { } }; },
+            MutationObserver: function () { ownObservers++; return { observe() { }, disconnect() { } }; },
+            LM: { ui: { watchOverlays(fn: () => void) { observed = fn; return () => { watchEnded++; }; } } },
             setTimeout: () => 0
         };
         pCtx['window'] = pCtx;
@@ -6408,9 +6414,9 @@ async function runRest(): Promise<void> {
         overlay.shown = false;
         if (observed) (observed as () => void)();
         for (let i = 0; i < 5; i++) await Promise.resolve();
-        check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes',
-            heldByVisible && opened === 1 && !!observeOpts && (observeOpts as Record<string, unknown>)['attributes'] === true,
-            { heldByVisible, opened, observeOpts });
+        check('popup queue (#146 LM-SOFT-POPUP-01, #266 FX-UI-21): a visible LM modal holds a queued popup back; once it is hidden (not removed) the windows\' owner tells the queue and the popup opens; no page observer of its own',
+            heldByVisible && opened === 1 && ownObservers === 0,
+            { heldByVisible, opened, ownObservers, watchEnded });
     }
 
     /* ═══ 19. #146 LM-ENC-01/02: the real shop-uploader.js encoder loader (bounded, the page's module /

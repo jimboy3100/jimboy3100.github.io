@@ -3649,7 +3649,6 @@
             }
         }, { passive: false });
         /* ── HUD scale mode (menu open) ── */
-        var hudSaveT = 0;
         /** @param {number} delta */
         function hudPinch(delta) {
             var step = delta * 0.003;
@@ -3666,31 +3665,16 @@
                 var st = Number(defaultSettings.hudScale);
                 if (step > 0 && isFinite(st) && st > ns)
                     ns = st;
-                defaultSettings.hudScale = ns;
-                if (typeof ogario !== 'undefined')
-                    ogario.hudScale = ns;
-                /* the Theme > HUD scale path: the in-game HUD follows (only the menu did) and the value
-                 * is saved (it was lost on reload unless another theme change saved it) */
+                /* the Theme > HUD scale owner (Settings.setHudScale(value), #266 FX-UI-14): it writes the value, the
+                 * slider and its label (the scale drawn on this screen: a stored 1.1 above a 0.9 top is drawn at
+                 * 0.9), the in-game HUD follows, the menu fit is queued and the theme is saved 600 ms after the
+                 * last step (nothing changed: no save) */
                 var S = window.Settings;
                 if (S && typeof S.setHudScale === 'function')
-                    S.setHudScale(); /* queues the menu fit */
+                    S.setHudScale(ns);
                 else if (window.lmMenuFit && window.lmMenuFit.queue)
                     window.lmMenuFit.queue(); /* once per frame while pinching */
-                /* the Theme tab's HUD scale range input; shown: a number, the DOM turns it into text (the
-                 * cast). They and the label show the scale drawn on this screen: a stored 1.1 above a 0.9
-                 * top is drawn at 0.9 (it showed 110%); the stored value stays */
                 var shown = Math.min(ns, hi);
-                var sl = mmAsType(document.getElementById('hudScale-slider'), window.HTMLInputElement), sv = document.getElementById('hudScale-value');
-                if (sl)
-                    sl.value = /** @type {string} */ /** @type {unknown} */ ((shown));
-                if (sv)
-                    sv.textContent = String(Math.round(shown * 100) / 100);
-                /* nothing changed: no save (a save queued by an earlier step stays) */
-                if (ns !== st) {
-                    clearTimeout(hudSaveT);
-                    hudSaveT = setTimeout(function () { if (S && typeof S.saveThemeSettings === 'function')
-                        S.saveThemeSettings(); }, 600);
-                }
                 zP.textContent = '🔍 ' + T('misc.mobile.hudZoom', [Math.round(shown * 100)]);
             }
         }
@@ -4622,25 +4606,14 @@
         /* Compact leaderboard (Settings > Mobile / Touch): 5 rows, a tap shows 10, then all, then 5 again.
          * The names (#leaderboard-positions) and the mass/sector column (#leaderboard-data) hide the
          * same rows. Your own rows stay: your place when you are lower down and the player / bot
-         * count (class "me"; they were hidden from the 6th row on). */
+         * count (class "me"; they were hidden from the 6th row on). The leaderboard's writer applies the limit
+         * after each write (application._lmLbSetRows, app-hud.js, #266 FX-UI-09). */
         /** @param {LmMobileLeaderboard} lb */
         function lbRows(lb) {
-            var pos = lb.querySelector('#leaderboard-positions');
-            var dta = lb.querySelector('#leaderboard-data');
-            /* the rows are spans */
-            var posRows = pos ? pos.querySelectorAll(':scope > span') : [];
-            var dtaRows = dta ? dta.querySelectorAll(':scope > span') : [];
-            var rowCount = posRows.length;
-            var compactOn = prefs.lbCompact && lb._lmExpanded < 2;
-            var visibleCount = lb._lmExpanded === 1 ? 10 : 5;
-            for (var ri = 0; ri < rowCount; ri++) {
-                var hide = compactOn && ri >= visibleCount && !posRows[ri].classList.contains('me');
-                var dsp = hide ? 'none' : '';
-                if (posRows[ri].style.display !== dsp)
-                    posRows[ri].style.display = dsp;
-                if (ri < dtaRows.length && dtaRows[ri].style.display !== dsp)
-                    dtaRows[ri].style.display = dsp;
-            }
+            var app = window.application;
+            if (!app || typeof app._lmLbSetRows !== 'function')
+                return;
+            app._lmLbSetRows(prefs.lbCompact && lb._lmExpanded < 2 ? (lb._lmExpanded === 1 ? 10 : 5) : 0);
         }
         /* the compact leaderboard preference, from one place (its switch, a preset, the stored preferences read again, the start):
          * with it on a tap on the leaderboard changes its rows, so the leaderboard takes taps then */
@@ -4684,15 +4657,8 @@
                     return;
                 lb._lmExpanded = 0;
                 applyLbCompact();
-                /* #146 LM-C01: the core writes a column again with every row shown (app-hud.js
-                 * displayLeaderboard; a ghost list rewrites only the mass/sector column, which leaves the
-                 * box's size alone, so no ResizeObserver pass came): its rows are hidden again before the
-                 * next paint, not at the 5 s poll. Row styles are no childList change, so no loop. */
-                if (typeof MutationObserver !== 'undefined')
-                    new MutationObserver(function () {
-                        if (prefs.lbCompact)
-                            lbRows(mmNeed(lb));
-                    }).observe(lb, { childList: true, subtree: true });
+                /* #146 LM-C01: a write of a column (displayLeaderboard, a ghost list's mass/sector column) keeps the
+                 * limit: its writer applies it (#266 FX-UI-09; an observer hid the rows again after each write) */
                 lb.addEventListener('touchstart', function (e) {
                     if (!prefs.lbCompact)
                         return;

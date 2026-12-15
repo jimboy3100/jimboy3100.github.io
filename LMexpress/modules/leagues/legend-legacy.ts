@@ -845,7 +845,8 @@
         const L = W.LM, t = theme();
         if (L && L.ui && typeof L.ui.ensureModalCSS === 'function') L.ui.ensureModalCSS();
         if (typeof W._ensureLeagueCSS === 'function') W._ensureLeagueCSS();
-        const modal = el('div', 'lm-modal-overlay');
+        /* made by the windows' owner (modal-chrome.js, #266 FX-UI-18) where it is on the page */
+        const modal = L && L.ui && typeof L.ui.createModalOverlay === 'function' ? L.ui.createModalOverlay(DIALOG_ID, 1000001) : el('div', 'lm-modal-overlay');
         modal.id = DIALOG_ID;
         modal.style.zIndex = '1000001';
         const box = el('div', 'lm-modal-container lm-lg-box');

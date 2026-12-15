@@ -562,8 +562,13 @@
                         n.style.cssText = css;
                     return n;
                 };
+                /* made by the windows' owner where it is on the page (modal-chrome.js createModalOverlay, #266 FX-UI-18):
+                 * its close route (the backdrop, a replacement, the account reset) answers no through _lmCloseCallback */
+                var mkUi = W.LM && W.LM.ui;
+                var dlg = ov = mkUi && typeof mkUi.createModalOverlay === 'function' ? mkUi.createModalOverlay('lm-dl-ask', 999990) : mk('div', null, null, '');
+                dlg.className = 'lm-modal-overlay lm-dl-ask';
                 /* i18n-ok: CSS */
-                var dlg = ov = mk('div', 'lm-modal-overlay lm-dl-ask', null, 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999990;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)');
+                dlg.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:999990;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)';
                 ov.id = 'lm-dl-ask';
                 ov.setAttribute('role', 'dialog');
                 ov.setAttribute('aria-modal', 'true');
@@ -638,6 +643,7 @@
                     asking = null;
                     if (unkey)
                         unkey();
+                    delete dlg._lmCloseCallback;
                     /* ov is made before end can be called (askEnd = end below) */
                     if (dlg.parentNode)
                         dlg.parentNode.removeChild(dlg);
@@ -662,6 +668,7 @@
                 ok.addEventListener('click', function () { end(true); });
                 ov.addEventListener('click', onBack);
                 ov._lmEsc = true;
+                dlg._lmCloseCallback = function () { end(false); };
                 ['keydown', 'keyup', 'keypress'].forEach(function (t) { dlg.addEventListener(t, keep); });
                 if (escCtl) {
                     var ctl = escCtl;

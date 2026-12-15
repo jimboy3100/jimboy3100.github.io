@@ -255,9 +255,9 @@
      * with two of them open one Esc closed both, or only the one underneath. A window asks here
      * whether the Esc (e) is its own: yes when no newer open window that closes on Esc is in front
      * of it (or it is not tracked here), and only one window takes the same key press. */
-    /* An .lm-modal-overlay closes on Esc too: modal-chrome.js closes every one of them, also those built
-     * without its createModalOverlay (Leaderboards, the weekly results, shop-modal-factory.js), which
-     * carry no _lmEsc: with such an overlay in front, Esc closed a window hidden under it instead. */
+    /* An .lm-modal-overlay closes on Esc too: modal-chrome.js closes every one of them (all made by its
+     * createModalOverlay since #266 FX-UI-18; the class is kept as the test for a window of an older
+     * script): with such an overlay in front, Esc closed a window hidden under it instead. */
     /** @param {WsEl} el */
     function escOverlay(el: WsEl) { return !!el.classList && el.classList.contains('lm-modal-overlay'); }
     /** @param {WsEl} el */

@@ -35,12 +35,13 @@
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
     /* Canonical owners (modal-chrome.js loads before leagues-modal.js in lm_extended_ui.js); #227 L7-01: the
      * loaded flag only after them */
-    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.closeModalOverlay)
+    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.closeModalOverlay || !LM.ui.createModalOverlay)
         throw new Error('leagues-modal.js: theme/modal-chrome.js loads first');
     window._lmLeaguesModalLoaded = true;
     var getTheme = LM.theme.getModalTheme;
     var injectStyles = LM.ui.ensureModalCSS;
     var closeOverlay = LM.ui.closeModalOverlay;
+    var createOverlay = LM.ui.createModalOverlay;
     var _lmUR = window._lmUR;
     var _lmUE = window._lmUE;
     /* the answer of a sent request is waited for this long (from the real send, #227 L3-02) */
@@ -791,7 +792,9 @@
         injectStyles();
         window._ensureLeagueCSS();
         var t = getTheme();
-        closeLeagueWindow('lm-leagues-modal');
+        /* the window (#266 FX-UI-18: made by the windows' owner, which closes an open one of the id through its close
+         * callback first, once) */
+        var modal = createOverlay('lm-leagues-modal');
         /* the Country tab's flag: the player's (unknown: none) */
         var appUser = (window.application && window.application.user) || {};
         var tabCountry = window._normalizeLeagueCountryCode(appUser['country'] || appUser['countryCode']);
@@ -800,9 +803,6 @@
             var active = openTab === n;
             return `<button type="button" id="lm-tab-${n}" class="lm-tab-btn ${active ? 'active' : ''}" aria-pressed="${active}" onclick="window.switchLeagueTab(${n});" style="background: ${active ? t.b1 : 'rgba(255,255,255,0.06)'}; color: ${active ? t.btc : t.tc2}; border: 1px solid ${active ? t.mc : 'rgba(255,255,255,0.1)'};">${label} <span data-i18n="${key}">${_lmUE(key)}</span></button>`;
         }
-        var modal = document.createElement('div');
-        modal.id = 'lm-leagues-modal';
-        modal.className = 'lm-modal-overlay';
         /* #227 L6-03: the shared window surface and title bar (modal-chrome.js), not inline theme snapshots */
         modal.innerHTML = `
             <div class="lm-modal-container lm-lg-box">

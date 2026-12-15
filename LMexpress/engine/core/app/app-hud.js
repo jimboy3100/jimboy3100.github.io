@@ -21,6 +21,7 @@
             if (this.leaderboardPositionsHUD._lmHtml !== position) {
                 this.leaderboardPositionsHUD.innerHTML = position;
                 this.leaderboardPositionsHUD._lmHtml = position;
+                this._lmLbApplyRows();
             }
             this.displayLeaderboardData(data);
         },
@@ -33,6 +34,42 @@
             if (this.leaderboardDataHUD._lmHtml !== data) {
                 this.leaderboardDataHUD.innerHTML = data;
                 this.leaderboardDataHUD._lmHtml = data;
+                this._lmLbApplyRows();
+            }
+        },
+        /* #266 FX-UI-09: the compact leaderboard's row limit (LMmobile, Settings > Mobile / Touch: 5, then 10 after
+         * a tap, 0: every row), applied by the writer of the rows right after each write: the names
+         * (#leaderboard-positions) and the mass/sector column (#leaderboard-data) show the same rows; your own rows
+         * (class "me": your place lower down, the player / bot count) stay. A tap shows more (no row is out of reach).
+         * An observer of the leaderboard hid the rows again after every write. */
+        _lmLbSetRows(limit) {
+            var n = Math.max(0, Math.floor(Number(limit) || 0));
+            if (this._lmLbRowLimit === n)
+                return;
+            this._lmLbRowLimit = n;
+            this._lmLbApplyRows();
+        },
+        _lmLbApplyRows() {
+            var pos = this.leaderboardPositionsHUD, dta = this.leaderboardDataHUD, limit = this._lmLbRowLimit || 0;
+            if (!pos)
+                return;
+            /* nothing limited and nothing hidden before: the rows were just written, as they are */
+            if (!limit && !this._lmLbRowsHid)
+                return;
+            this._lmLbRowsHid = !!limit;
+            /* the rows are the columns' span children */
+            var spans = function (el) {
+                return el ? Array.prototype.filter.call(el.children, function (c) { return c.tagName === 'SPAN'; }) : [];
+            };
+            var posRows = spans(pos), dtaRows = spans(dta);
+            for (var ri = 0; ri < posRows.length; ri++) {
+                var row = posRows[ri];
+                var dsp = limit && ri >= limit && !row.classList.contains('me') ? 'none' : '';
+                if (row.style.display !== dsp)
+                    row.style.display = dsp;
+                var d = dtaRows[ri];
+                if (d && d.style.display !== dsp)
+                    d.style.display = dsp;
             }
         },
         /* the 'm:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */

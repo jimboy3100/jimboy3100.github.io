@@ -468,7 +468,9 @@
             return 200 * Math.max(1, (this.canvasWidth || 0) / 1080, (this.canvasHeight || 0) / 1920);
         },
         getZoom() {
-            var zv = Number(LM.zoomValue);
+            /* the player's zoom times the camera's transient multiplier (the held precision zoom, #266 FX-UI-32) */
+            var zv = Number(LM.zoomValue), mul = Number(LM._lmZoomMul);
+            if (Number.isFinite(zv) && mul > 0 && Number.isFinite(mul)) zv *= mul;
             var z = Number.isFinite(zv) ? Math.min(40, Math.max(0.01, zv)) : 1;
             return Math.max(this.canvasWidth / 1080, this.canvasHeight / 1920) * z;
         },

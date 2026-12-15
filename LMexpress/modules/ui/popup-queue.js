@@ -31,7 +31,7 @@
  *   _lmConfigPopupObserver, _lmConfigPopupMutationScheduled, plus all
  *   functions listed above.
  *
- * Depends on: LM namespace (_namespace.js),
+ * Depends on: LM namespace (_namespace.js), LM.ui.watchOverlays (theme/modal-chrome.js, before it in the list),
  *             optional window.getAgarPopupPriority (for configured priority lookup)
  */
 (function () {
@@ -139,37 +139,22 @@
      * A configured popup should not suddenly appear over an unrelated LM
      * dialog the user is already using.
      *
-     * Rather than continuously polling, observe DOM changes only while a
-     * configured popup is waiting.
+     * While a configured popup is waiting, the windows' owner (modal-chrome.js
+     * LM.ui.watchOverlays, #266 FX-UI-21) says when one of its windows left or
+     * was hidden, and the queue asks again. _lmConfigPopupObserver keeps the
+     * watch (its disconnect() ends it).
      */
     function _lmEnsureConfigPopupObserver() {
-        if (window._lmConfigPopupObserver ||
-            typeof MutationObserver === 'undefined' ||
-            !document.body) {
+        var ui = window.LM && window.LM.ui;
+        if (window._lmConfigPopupObserver || !ui || typeof ui.watchOverlays !== 'function') {
             return;
         }
-        var observer = new MutationObserver(function () {
-            if (window._lmConfigPopupObserver !== observer || window._lmConfigPopupMutationScheduled) {
-                return;
+        var end = ui.watchOverlays(function () {
+            if (typeof window._lmPumpConfigPopupQueue === 'function') {
+                window._lmPumpConfigPopupQueue();
             }
-            window._lmConfigPopupMutationScheduled = true;
-            Promise.resolve().then(function () {
-                if (window._lmConfigPopupObserver !== observer)
-                    return;
-                window._lmConfigPopupMutationScheduled = false;
-                if (typeof window._lmPumpConfigPopupQueue === 'function') {
-                    window._lmPumpConfigPopupQueue();
-                }
-            });
         });
-        /* an overlay hidden (style, class or the hidden attribute) and not removed frees the queue too */
-        observer.observe(document.body, {
-            childList: true,
-            subtree: true,
-            attributes: true,
-            attributeFilter: ['style', 'class', 'hidden']
-        });
-        window._lmConfigPopupObserver = observer;
+        window._lmConfigPopupObserver = { disconnect: end };
     }
     function _lmStopConfigPopupObserverIfIdle() {
         if (window._lmConfigPopupActive ||
@@ -185,7 +170,6 @@
             }
         }
         window._lmConfigPopupObserver = null;
-        window._lmConfigPopupMutationScheduled = false;
     }
     /* ---- find existing entry by dedupe key ----------------------------- */
     /** @param {unknown} dedupeKey */

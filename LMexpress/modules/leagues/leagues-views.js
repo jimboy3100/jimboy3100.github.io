@@ -25,9 +25,9 @@
     var LM = Object.assign(window.LM = window.LM || {}, { leagues: window.LM.leagues || {} });
     /* Canonical owners (modal-chrome.js loads before leagues-views.js in lm_extended_ui.js); #227 L7-01: the
      * loaded flag only after them */
-    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.closeModalOverlay)
+    if (!LM.theme || !LM.theme.getModalTheme || !LM.ui || !LM.ui.ensureModalCSS || !LM.ui.createModalOverlay)
         throw new Error('leagues-views.js: theme/modal-chrome.js loads first');
-    var closeOverlay = LM.ui.closeModalOverlay;
+    var createOverlay = LM.ui.createModalOverlay;
     window._lmLeaguesViewsLoaded = true;
     var getTheme = LM.theme.getModalTheme;
     var injectStyles = LM.ui.ensureModalCSS;
@@ -57,12 +57,9 @@
         injectStyles();
         window._ensureLeagueCSS();
         var t = getTheme();
-        /* an open one closes through the one close route (modal-chrome.js, #232 ARCH-05): its close callback once */
-        closeOverlay(document.getElementById(id), 'owner', true);
-        var modal = document.createElement('div');
-        modal.id = id;
-        modal.className = 'lm-modal-overlay';
-        modal.style.zIndex = '1000000';
+        /* made by the windows' owner (#266 FX-UI-18): an open one of the id closes through the one close route
+         * (modal-chrome.js, #232 ARCH-05), its close callback once */
+        var modal = createOverlay(id, 1000000);
         /* #227 L6-02/03: the shared surface; the body scrolls in the window's own height (no 420px cap) */
         modal.innerHTML =
             '<div class="lm-modal-container lm-lg-box" style="width:520px;">' +

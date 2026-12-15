@@ -2127,7 +2127,8 @@ interface Window {
     /* modules/ui/popup-queue.js */
     _lmConfigPopupActive?: LmConfigPopupQueued | null;
     _lmConfigPopupMutationScheduled?: boolean;
-    _lmConfigPopupObserver?: MutationObserver | null;
+    /* the watch of the windows while a popup waits (#266 FX-UI-21: LM.ui.watchOverlays; disconnect() ends it) */
+    _lmConfigPopupObserver?: { disconnect(): void } | null;
     /* the popups waiting their turn (set when the file loads, kept when it was set before) */
     _lmConfigPopupQueue: LmConfigPopupQueued[];
     _lmConfigPopupSequence: number;

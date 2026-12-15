@@ -3863,8 +3863,11 @@ async function runRest() {
     /* #232 ARCH-05: the real modal-chrome.js close route (closeModalOverlay and its closing set) made in a test context;
      * the league files need it (they close their windows through it) */
     const mcRouteAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
-    const mcRouteSrc = 'var ' + mcRouteAst.symbol('closingOverlays').replace(/^var\s+/, '') + ';\n' + mcRouteAst.symbol('closeModalOverlay') + '\ncloseModalOverlay';
-    const realCloseRoute = (ctx) => vm.runInContext(mcRouteSrc, ctx, { filename: 'modal-chrome.js#closeModalOverlay' });
+    /* #266 FX-UI-18: with the one maker of the windows (createModalOverlay: replacement by id through that route) */
+    const mcMakeSrc = ['closingOverlays', 'MODAL_RETIRE_MAX', 'reopenedDuring', 'lastClosingMet', 'closeModalOverlay', 'disposeModalOverlays',
+        'LmOverlayWatch', 'overlayWatch', 'createModalOverlay'].map((s) => mcRouteAst.symbol('/' + s)).join('\n');
+    const realWindowRoute = (ctx) => vm.runInContext('(function () { function ensureModalCSS() { }\nvar modalCloseRouted = false;\n' +
+        mcMakeSrc + '\nreturn { ensureModalCSS: ensureModalCSS, closeModalOverlay: closeModalOverlay, createModalOverlay: createModalOverlay }; })()', ctx, { filename: 'modal-chrome.js#createModalOverlay' });
     /* ═══ 18. the Leagues window next to the shop (profile buttons): its rows come from the game server's
      * answer (opcode 131). The avatar normaliser keeps a quote in a host name (the URL parser's
      * new URL('http:x"a').href is http://x"a/), so the real leagues-modal.js escapes the URL for the src
@@ -3890,7 +3893,7 @@ async function runRest() {
         vm.runInContext(rd('LMexpress/modules/utils/html-escape.js'), lCtx, { filename: 'html-escape.js' });
         const lm = lCtx['LM'];
         lm.theme = { getModalTheme: () => ({ tc: '#fff', tc2: '#ccc', b1: '#111', b2: '#222', btc: '#fff', mc: '#0f0', pc: '#000', pc2: '#000' }) };
-        lm.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(lCtx) };
+        lm.ui = realWindowRoute(lCtx);
         for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
             vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), lCtx, { filename: f + '.js' });
         const bad = 'http:x"onerror="alert(1)"', named = '<img src=x onerror=alert(2)>';
@@ -4105,7 +4108,7 @@ async function runRest() {
             const LMx = ctx['LM'];
             /* trapFocus: counted, its release too (#227 R05) */
             LMx.theme = theme;
-            LMx.ui = { ensureModalCSS() { }, trapFocus: () => { h.traps++; return () => { h.released++; }; }, closeModalOverlay: realCloseRoute(ctx) };
+            LMx.ui = { ...realWindowRoute(ctx), trapFocus: () => { h.traps++; return () => { h.released++; }; } };
             if (!skipLoad)
                 for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
                     vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), ctx, { filename: f + '.js' });
@@ -4350,7 +4353,7 @@ async function runRest() {
                 }
             }
             e.LMx.theme = theme;
-            e.LMx.ui = { ensureModalCSS() { }, closeModalOverlay: realCloseRoute(e.ctx) };
+            e.LMx.ui = realWindowRoute(e.ctx);
             for (const f of ['leagues-core', 'leagues-views', 'leagues-modal'])
                 vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), e.ctx, { filename: f + '.js' });
             const lgs = e.LMx.leagues || {};
@@ -5872,11 +5875,13 @@ async function runRest() {
     }
     /* #146 LM-SOFT-POPUP-01: the popup queue (modules/ui/popup-queue.js, the real script) waited for any
      * .lm-modal-overlay in the page, also one hidden by style and left there, and its observer saw only added or
-     * removed nodes: a hidden overlay held every queued popup back for good */
+     * removed nodes: a hidden overlay held every queued popup back for good.
+     * #266 FX-UI-21: the windows' owner (modal-chrome.js LM.ui.watchOverlays) tells the waiting queue; the queue has
+     * no observer of the page of its own, and the watch ends once nothing waits. */
     {
         const overlay = { hidden: false, shown: true, getClientRects() { return this.shown ? [{}] : []; } };
         let observed = null;
-        let observeOpts = null;
+        let ownObservers = 0, watchEnded = 0;
         let opened = 0;
         const pCtx = {
             console, Promise, Number, String, Object, Array,
@@ -5888,7 +5893,8 @@ async function runRest() {
             },
             CustomEvent: function () { },
             getComputedStyle: () => ({ visibility: 'visible' }),
-            MutationObserver: function (fn) { observed = fn; return { observe(_t, o) { observeOpts = o; }, disconnect() { } }; },
+            MutationObserver: function () { ownObservers++; return { observe() { }, disconnect() { } }; },
+            LM: { ui: { watchOverlays(fn) { observed = fn; return () => { watchEnded++; }; } } },
             setTimeout: () => 0
         };
         pCtx['window'] = pCtx;
@@ -5904,7 +5910,7 @@ async function runRest() {
             observed();
         for (let i = 0; i < 5; i++)
             await Promise.resolve();
-        check('popup queue (#146 LM-SOFT-POPUP-01): a visible LM modal holds a queued popup back; once it is hidden (not removed) the popup opens, and the observer watches style/class changes', heldByVisible && opened === 1 && !!observeOpts && observeOpts['attributes'] === true, { heldByVisible, opened, observeOpts });
+        check('popup queue (#146 LM-SOFT-POPUP-01, #266 FX-UI-21): a visible LM modal holds a queued popup back; once it is hidden (not removed) the windows\' owner tells the queue and the popup opens; no page observer of its own', heldByVisible && opened === 1 && ownObservers === 0, { heldByVisible, opened, ownObservers, watchEnded });
     }
     /* ═══ 19. #146 LM-ENC-01/02: the real shop-uploader.js encoder loader (bounded, the page's module /
      * require given back) and PNG8 check, and the upload preflight of the real app-skin-upload.js ═══ */

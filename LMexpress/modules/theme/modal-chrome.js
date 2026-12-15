@@ -304,6 +304,70 @@
         lastClosingMet = met;
         return n;
     }
+    /* #266 FX-UI-21: who waits for the windows to leave (the config popup queue: no popup over a window the player
+     * uses) is told by the owner of those windows. Every .lm-modal-overlay is made by createModalOverlay (#266
+     * FX-UI-18) and is a child of <body>: while someone waits, one observer sees <body>'s children leave and these
+     * windows' style, class or hidden change (a window hidden, not removed, frees the wait too); the waiting code
+     * asks again, once per batch of changes (a microtask). Nothing runs while nobody waits. The queue had its own
+     * observer of every attribute in the whole page for it. */
+    class LmOverlayWatch {
+        constructor() {
+            this.fns = [];
+            this.mo = null;
+            this.queued = false;
+        }
+        /* fn runs after a change; the returned function ends the watch (idempotent) */
+        watch(fn) {
+            this.fns.push(fn);
+            this.start();
+            var done = false;
+            return () => {
+                if (done)
+                    return;
+                done = true;
+                var i = this.fns.indexOf(fn);
+                if (i >= 0)
+                    this.fns.splice(i, 1);
+                if (!this.fns.length && this.mo) {
+                    this.mo.disconnect();
+                    this.mo = null;
+                    this.queued = false;
+                }
+            };
+        }
+        adopt(el) {
+            if (this.mo)
+                this.mo.observe(el, { attributes: true, attributeFilter: ['style', 'class', 'hidden'] });
+        }
+        start() {
+            if (this.mo || typeof MutationObserver !== 'function' || !document.body)
+                return;
+            var mo = this.mo = new MutationObserver(() => { this.changed(); });
+            mo.observe(document.body, { childList: true });
+            var open = document.body.children;
+            for (var i = 0; i < open.length; i++)
+                if (open[i].classList.contains('lm-modal-overlay'))
+                    this.adopt(open[i]);
+        }
+        changed() {
+            if (this.queued)
+                return;
+            this.queued = true;
+            Promise.resolve().then(() => {
+                if (!this.queued)
+                    return;
+                this.queued = false;
+                this.fns.slice().forEach(function (f) { try {
+                    f();
+                }
+                catch (e) {
+                    console.error('[LM MODAL] watcher failed:', e);
+                } });
+            });
+        }
+    }
+    var overlayWatch = new LmOverlayWatch();
+    LM.ui.watchOverlays = function (fn) { return overlayWatch.watch(fn); };
     /**
      * Create a fresh modal overlay by id, closing any prior instance through its close route and
      * ensuring shared styles are active.
@@ -337,6 +401,7 @@
         modal._lmEsc = true;
         if (Number(zIndex) > 999992)
             modal._lmEscTop = true;
+        overlayWatch.adopt(modal);
         modal.addEventListener('click', function (e) {
             if (e.target !== modal)
                 return;
@@ -502,7 +567,7 @@
      * 2. the windows that listen (LmWindowControl.listen / opened), the stack picking the one in front
      *    (LMWinStack.escFor), in the order they started listening;
      * 3. the windows with their own front rule (stack: false: a press inside them, or their own test);
-     * 4. the .lm-modal-overlay windows (createModalOverlay, the Leaderboards, the shop modals made without it): the
+     * 4. the .lm-modal-overlay windows (all made by createModalOverlay, #266 FX-UI-18): the
      *    one in front closes, the press goes on to the game as before.
      * One press closes one window. A mouse or gamepad button bound to "Close window" is one press (press(): no key
      * event, nothing reaches the game's key handler). The windows each had a listener, the order they were added in

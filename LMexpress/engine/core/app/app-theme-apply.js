@@ -255,7 +255,29 @@
                  * the notification list is a window (menu theme, lmUiKit in LMexpress.js) */
                 '#lm-notif-bell,#lm-dir-bc,#lm-pr-hud,#lm-radial,#lm-shot-chip{font-family:var(--lm-hud-font,Ubuntu)!important;font-weight:var(--lm-hud-fw,700)}');
         },
-        setHudScale() {
+        setHudScale(value) {
+            /* #266 FX-UI-14: a new value from outside the Theme slider (the phone pinch, in steps finer than the
+             * slider's): the one writer of hudScale, the slider and its label (the scale shown on this screen), and
+             * the Theme tab's save 600 ms after the last change. The pinch wrote them, and saved on its own timer. */
+            if (typeof value === 'number' && isFinite(value)) {
+                var prev = defaultSettings.hudScale;
+                defaultSettings.hudScale = value;
+                if (typeof ogario !== 'undefined' && ogario)
+                    ogario.hudScale = value;
+                var shownNow = _lmHudScaleNow();
+                $('#hudScale-slider').val(shownNow);
+                $('#hudScale-value').text(Math.round(shownNow * 100) / 100);
+                if (value !== prev) {
+                    if (typeof this._lmThemeSaveSoon === 'function')
+                        this._lmThemeSaveSoon();
+                    else {
+                        try {
+                            this.saveThemeSettings();
+                        }
+                        catch (e) { }
+                    }
+                }
+            }
             /* Issue #8: a value saved on a bigger screen is shown at most at this screen's slider
              * top, so the HUD does not overflow. Only the shown scale is limited: hudScale keeps
              * the player's value (it was overwritten, and the next theme save lost it on every screen). */

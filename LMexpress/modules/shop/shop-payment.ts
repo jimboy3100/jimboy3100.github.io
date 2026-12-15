@@ -119,29 +119,17 @@
         onAgree: () => void
     ) {
         if (closeActiveRisk) closeActiveRisk();
-        var old =
-            document.getElementById(
-                'iap-beta-risk-modal'
-            );
-
-        if (old) {
-            old.remove();
-        }
+        var payUi = window.LM && window.LM.ui;
+        if (!payUi || typeof payUi.createModalOverlay !== 'function') throw new Error('shop-payment.js: theme/modal-chrome.js loads first');
 
         var t =
             getShopTheme();
         if (typeof window.lmUiKit === 'function') window.lmUiKit();
 
-        var modal =
-            document.createElement(
-                'div'
-            );
-
-        modal.id =
-            'iap-beta-risk-modal';
-
-        modal.className =
-            'lm-modal-overlay';
+        /* made by the windows' owner (modal-chrome.js, #266 FX-UI-18): an open one of the id closes through the one
+         * close route (its close callback below) first */
+        var modal: HTMLDivElement & { _lmCloseCallback?: (why: string) => void } =
+            payUi.createModalOverlay('iap-beta-risk-modal');
 
         modal.setAttribute(
             'role',
@@ -319,12 +307,11 @@
             )) as HTMLButtonElement);
 
         var consumed = false;
-        var removalObserver: MutationObserver | null = null;
         function removeModal() {
             consumed = true;
+            if (modal._lmCloseCallback === removeModal) delete modal._lmCloseCallback;
             if (escCtl) escCtl.closed();
             if (closeActiveRisk === removeModal) closeActiveRisk = null;
-            if (removalObserver) { removalObserver.disconnect(); removalObserver = null; }
             document.removeEventListener(
                 'keydown',
                 onKeyDown,
@@ -386,8 +373,7 @@
         }
         /* the Hotkeys window's "Close window" key (#233) answers no: the shared window controller on the close route
          * while it is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19), its own rule (the current one) */
-        var payUi = window.LM && window.LM.ui;
-        var escCtl = payUi && typeof payUi.windowControl === 'function' ? payUi.windowControl({
+        var escCtl = typeof payUi.windowControl === 'function' ? payUi.windowControl({
             root: function () { return modal; }, shown: currentRisk, close: function (e?: KeyboardEvent) { disagree(e); }, stack: false
         }) : null;
 
@@ -445,12 +431,9 @@
         if (escCtl) escCtl.listen();
 
         closeActiveRisk = removeModal;
-        if (typeof MutationObserver === 'function') {
-            removalObserver = new MutationObserver(function () {
-                if (!modal.isConnected || document.getElementById('iap-beta-risk-modal') !== modal) removeModal();
-            });
-            removalObserver.observe(document.body, { childList: true });
-        }
+        /* any close of the route (the backdrop, a replacement, the account reset) releases the listeners once: no
+         * observer of the page for a removal (#266 FX-UI-18) */
+        modal._lmCloseCallback = removeModal;
         checkbox.focus();
     }
 

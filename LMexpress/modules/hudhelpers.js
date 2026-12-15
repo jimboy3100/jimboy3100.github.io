@@ -1045,7 +1045,7 @@
     var _wasOn = false;
     /** @param {HhRender | null | undefined} render @param {CanvasRenderingContext2D | null | undefined} ctx @param {LmConnection | null | undefined} LM */
     function frame(render, ctx, LM) {
-        if (_precisionSaved !== null)
+        if (_precisionOn)
             precisionCheck();
         var s = S();
         if (!anyOn(s)) {
@@ -1094,39 +1094,33 @@
             hideEdges();
     }
     /* ───────────────────────── 5. zoom hotkeys ───────────────────────── */
-    /* Precision zoom: while the key is held the zoom is the zoom to return to times
-     * _precisionMultiplier. The zoom to return to is always the current zoom divided by it, so a
-     * wheel zoom while held is kept on release.
+    /* Precision zoom: while the key is held the camera zooms in 2.5 times (at most to the zoom limit 40), as a
+     * transient multiplier the camera applies (LM._lmZoomMul, drawRender.getZoom; #266 FX-UI-32). The player's
+     * zoom (LM.zoomValue) is never changed by it: the wheel, Reset zoom or a Director bookmark while held keep
+     * their value on release. It multiplied the zoom and divided it back on release ("P1 fix #64": a wheel zoom
+     * kept), and a Reset zoom while held came back divided (0.4).
      * Held for one connection and unit: a reconnect, server switch or unit switch releases it. */
-    /** @type {number | null} */
-    var _precisionSaved = null; /* not null while held (the zoom when it was pressed) */
-    var _precisionMultiplier = 1;
+    var _precisionOn = false;
     var _precisionSock = /** @type {WebSocket | null} */ (null), _precisionUnit = 0;
     /** @param {number} z */
     function clampZoom(z) { return Math.min(40, Math.max(0.01, z > 0 && Number.isFinite(z) ? z : 1)); }
-    /** @param {LmConnection} LM */
-    function precisionBase(LM) { return clampZoom(LM.zoomValue / _precisionMultiplier); }
     /** @param {unknown} down */
     function precisionZoom(down) {
         var LM = window.legendmod;
         if (!LM)
             return;
         if (down) {
-            if (_precisionSaved !== null || !(LM.zoomValue > 0))
+            if (_precisionOn || !(LM.zoomValue > 0))
                 return;
-            _precisionSaved = clampZoom(LM.zoomValue);
-            _precisionMultiplier = Math.min(_precisionSaved * 2.5, 40) / _precisionSaved;
+            var z = clampZoom(LM.zoomValue);
+            _precisionOn = true;
+            LM._lmZoomMul = Math.min(z * 2.5, 40) / z;
             _precisionSock = LM.socket || null;
             _precisionUnit = /** @type {number} */ (window.multiboxPlayerEnabled) | 0;
-            LM.zoomValue = _precisionSaved * _precisionMultiplier;
         }
-        else if (_precisionSaved !== null) {
-            /* P1 fix #64: preserve any wheel zoom adjustments made during precision mode.
-             * Instead of restoring the absolute saved value, divide by the multiplier
-             * so manual wheel changes are kept. */
-            LM.zoomValue = precisionBase(LM);
-            _precisionSaved = null;
-            _precisionMultiplier = 1;
+        else if (_precisionOn) {
+            _precisionOn = false;
+            LM._lmZoomMul = 1;
             _precisionSock = null;
         }
     }
@@ -1137,8 +1131,7 @@
             if (LM)
                 precisionZoom(false);
             else {
-                _precisionSaved = null;
-                _precisionMultiplier = 1;
+                _precisionOn = false;
                 _precisionSock = null;
             }
         }

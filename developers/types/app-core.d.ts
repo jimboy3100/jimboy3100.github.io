@@ -366,6 +366,11 @@ interface LmApplication {
     leaderboardPositionsHUD: LmLbHud | null;
     leaderboardDataHUD: LmLbHud | null;
     displayLeaderboardData(data: string): void;
+    /* #266 FX-UI-09: the compact leaderboard's row limit (0: every row), applied by the rows' writer */
+    _lmLbSetRows(limit: number): void;
+    _lmLbApplyRows(): void;
+    _lmLbRowLimit?: number;
+    _lmLbRowsHid?: boolean;
     /* the stats line: the HTML and element last written, the 250 ms / 1 s timers (null: off) */
     _statsHUDLastHTML?: string | null;
     _statsHUDLastEl?: HTMLElement;

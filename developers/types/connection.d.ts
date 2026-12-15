@@ -1447,6 +1447,9 @@ interface LmConnection {
     viruses: LmCell[];
     xsupportprotoversion: string;
     zoomValue: number;
+    /* #266 FX-UI-32: the camera's transient zoom multiplier (the held precision zoom, hudhelpers.js; 1 or unset:
+     * none), applied by drawRender.getZoom; the player's zoom (zoomValue) stays */
+    _lmZoomMul?: number;
     /* LMexpress/engine/core/world/ws-actions.ts */
     _lmSpawnRetrySeq?: number | undefined;
     /* Sigmally two-command spectator transition: pending until 19 queues; incomplete after refusal.

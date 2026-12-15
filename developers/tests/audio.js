@@ -1295,6 +1295,22 @@ let duckA06Run = Promise.resolve();
         check('hudhelpers ensureEdgeCanvas re-attaches detached/reparented canvas and handles null 2D context', nullCtxNoThrow && attachedA && reparentedB, JSON.stringify({ nullCtxNoThrow, attachedA, reparentedB }));
     }
 }
+/* #266 FX-UI-32: the real hudhelpers.js precision zoom is a transient camera multiplier: the player's zoom is not
+ * changed by the hold, so a Reset zoom (1) or a wheel zoom while held stays on release (it came back divided: 0.4) */
+{
+    const conn = { zoomValue: 2, socket: {} };
+    const zCtx = { console, document: { addEventListener() { }, getElementById: () => null, querySelector: () => null, head: { appendChild() { } }, body: { appendChild() { } },
+            createElement: () => ({ style: {}, setAttribute() { }, appendChild() { }, addEventListener() { }, classList: { add() { }, remove() { }, toggle() { } } }) }, performance: { now: () => 0 }, setTimeout: () => 0, clearTimeout() { }, addEventListener() { }, legendmod: conn };
+    zCtx['window'] = zCtx;
+    vm.createContext(zCtx);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'hudhelpers.js'), 'utf8'), zCtx, { filename: 'hudhelpers.js' });
+    const pz = zCtx['LMHudHelpers'].precisionZoom;
+    pz(true);
+    const held = { zoom: conn['zoomValue'], mul: conn['_lmZoomMul'] };
+    conn['zoomValue'] = 1; /* Reset zoom while held */
+    pz(false);
+    check('#266 FX-UI-32: precision zoom held is a camera multiplier (2.5x, the zoom stays 2); a Reset zoom while held stays 1 on release', held.zoom === 2 && held.mul === 2.5 && conn['zoomValue'] === 1 && conn['_lmZoomMul'] === 1, JSON.stringify({ held, after: conn['zoomValue'], mul: conn['_lmZoomMul'] }));
+}
 /* #146 B65: the real hudhelpers.js PiP: an exit that settles after a newer PiP opened leaves that
  * newer stream, its video and the button alone */
 let pipRun = Promise.resolve();

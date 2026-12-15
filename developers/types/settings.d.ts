@@ -158,7 +158,9 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     setHudColors(): void;
     setHudTransparency(): void;
     setHudFont(): void;
-    setHudScale(): void;
+    /* value (#266 FX-UI-14): a new hudScale from outside the Theme slider (the phone pinch): written, shown on the
+     * slider and saved here */
+    setHudScale(value?: number): void;
     setChat(): void;
     setChatColors(): void;
     setGameFilter(): void;
