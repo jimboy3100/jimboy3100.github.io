@@ -1416,6 +1416,64 @@ const p1Lobby = (c: SwapCtx): { n: number } => {
     }
 }
 
+/* Merge rings and split prediction with multibox units (render-2d-guides.js, the real _lmUnitSplit and
+ * markSplitPrediction): a unit counts as split only with more than one own living cell (two units of one
+ * cell each are no split, a removed cell and a Full Map tile, player false, never count); the prediction
+ * keeps the spawn order and marks at most 16 - count cells of mass 35 or more as splitting. */
+{
+    const fns = ['function getActiveSpect(', 'function lmUnitCellsInto('].map((m) => block(v4, m));
+    const meths = ['        _lmUnitSplit() {', '        markSplitPrediction(owner) {'].map((m) => block(v4, m));
+    if (fns.concat(meths).some((f) => !f)) check('merge ring and split prediction code found', false);
+    else {
+        interface SplitCell { size: number; spectator?: number; removed?: boolean; _lmNoSplit?: boolean }
+        interface SplitUnit { number: number; player: boolean; own: SplitCell[]; getOwnPlayerCells(): SplitCell[] }
+        interface SplitOwner { playerCellIDs: number[]; _lmSplitOrd?: number[] }
+        interface SplitCtx extends vm.Context {
+            window: SplitCtx;
+            spects: SplitUnit[];
+            legendmod: { indexedCells: Record<number, SplitCell> };
+            R: { _lmUnitSplit(): boolean; markSplitPrediction(owner: SplitOwner): void };
+        }
+        const ctx = { console, Math } as unknown as SplitCtx;
+        ctx.window = ctx;
+        vm.createContext(ctx);
+        const unit = (n: number, player: boolean, own: SplitCell[]): SplitUnit => ({ number: n, player, own, getOwnPlayerCells() { return this.own; } });
+        const u2 = unit(2, true, [{ size: 100, spectator: 2 }]), u3 = unit(3, true, [{ size: 100, spectator: 3 }]);
+        ctx.spects = [u2, u3];
+        ctx.legendmod = { indexedCells: {} };
+        vm.runInContext('var spects = window.spects, LM = window.legendmod;\n' + fns.join('\n') + '\nwindow.R = {\n' + meths.join(',\n') + ' };', ctx);
+        const oneEach = ctx.R._lmUnitSplit();
+        u3.own.push({ size: 80, spectator: 3 });
+        const u3Split = ctx.R._lmUnitSplit();
+        (u3.own[1] as SplitCell).removed = true;
+        const removed = ctx.R._lmUnitSplit();
+        ctx.spects = [u2, unit(4, false, [{ size: 100, spectator: 4 }, { size: 100, spectator: 4 }])];
+        vm.runInContext('spects = window.spects;', ctx);
+        const tile = ctx.R._lmUnitSplit();
+        check('merge rings with multibox units (_lmUnitSplit): two units of one cell each no, a unit of two cells yes, its removed cell no, a Full Map tile of two cells no',
+            !oneEach && u3Split && !removed && !tile, [oneEach, u3Split, removed, tile].join());
+        /* 14 own cells, the first below mass 35: two split (16 - 14), in spawn order */
+        for (let id = 1; id <= 15; id++) ctx.legendmod.indexedCells[id] = { size: id === 1 ? 50 : 100 };
+        const owner: SplitOwner = { playerCellIDs: [] };
+        const marks = (): string => Object.keys(ctx.legendmod.indexedCells).filter((id) => (ctx.legendmod.indexedCells[Number(id)] as SplitCell)._lmNoSplit === false).join(',');
+        for (let id = 1; id <= 14; id++) owner.playerCellIDs.push(id);
+        ctx.R.markSplitPrediction(owner);
+        const first = marks();
+        /* the list read in another order with a new cell: the spawn order stays, the new cell is last; one splits */
+        owner.playerCellIDs = [15].concat(owner.playerCellIDs.slice().reverse());
+        ctx.R.markSplitPrediction(owner);
+        const second = marks(), ord = (owner._lmSplitOrd || []).join(',');
+        /* cells 1 and 2 gone: three split (16 - 13) */
+        owner.playerCellIDs = owner.playerCellIDs.filter((id) => id > 2);
+        delete ctx.legendmod.indexedCells[1]; delete ctx.legendmod.indexedCells[2];
+        ctx.R.markSplitPrediction(owner);
+        const third = marks();
+        check('split prediction (markSplitPrediction): 14 cells: 2 and 3 split (1 is below mass 35); a new cell and another order: only 2, the spawn order kept; cells 1 and 2 gone: 3, 4 and 5',
+            first === '2,3' && second === '2' && ord === '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15' && third === '3,4,5',
+            [first, second, ord, third].join(' / '));
+    }
+}
+
 /* quick respawn (Y, the pad's Y and the phone button: application.quickResp) with multibox units
  * open: only the player you control spawns again (a dead unit: its respawn(); the dead main
  * player: Play), the units stay. It reconnected the main socket, a connection-level flush that
