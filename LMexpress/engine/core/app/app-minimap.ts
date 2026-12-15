@@ -881,7 +881,8 @@
             var st = this._lmMd;
             if (!st || !st.mode || st.menu || !st.el || ev.currentTarget !== st.el) return;
             var cv = st.el, now = Date.now();
-            if (ev.type === 'pointercancel') { st.cur = null; return; }
+            /* only the drawing pointer's cancel drops the draft (#265 CRIT-MMD-POINTER) */
+            if (ev.type === 'pointercancel') { if (st.cur && st.cur.id === ev.pointerId) st.cur = null; return; }
             var rect = cv.getBoundingClientRect(), W = Settings.lmMiniMapW(), T = Settings.lmMiniMapTop();
             if (!(rect.width > 0) || !(rect.height > 0) || !(W > 18)) return;
             /* the map's corner is drawMiniMap's translate(9.5, top + 9.5); a point is kept on the map */

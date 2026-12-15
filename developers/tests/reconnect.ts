@@ -16514,6 +16514,16 @@ pending.push((async () => {
             const noStroke = finished === 0;
             check('minimap drawings: draw mode leaves the pointer to the open menu (the canvas took the menu\'s taps over it and a drag there drew), takes it again when the menu hides, and the menu shown mid-stroke drops it',
                 inMenu && playing && menuAgain && noStroke, JSON.stringify({ inMenu, playing, menuAgain, noStroke, pe: css.props['pointer-events'] || '', stopped, finished }));
+            /* #265 CRIT-MMD-POINTER: the cancel of a pointer that no longer draws (a second touch took the draft
+             * over) leaves the draft alone; the drawing pointer's own cancel drops it */
+            menu = false; menuHook();
+            down();
+            mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 6, clientX: 50, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
+            mb._lmMdPointer({ type: 'pointercancel', pointerId: 5, currentTarget: cv });
+            const keptOther = !!mb._lmMd!.cur && (mb._lmMd!.cur as { id: number }).id === 6;
+            mb._lmMdPointer({ type: 'pointercancel', pointerId: 6, currentTarget: cv });
+            check('#265 CRIT-MMD-POINTER: a cancel of a pointer that no longer draws keeps the draft; the drawing pointer\'s cancel drops it',
+                keptOther && mb._lmMd!.cur === null, JSON.stringify({ keptOther }));
         }
     }
 

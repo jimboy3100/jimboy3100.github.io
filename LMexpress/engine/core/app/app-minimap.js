@@ -995,8 +995,10 @@
             if (!st || !st.mode || st.menu || !st.el || ev.currentTarget !== st.el)
                 return;
             var cv = st.el, now = Date.now();
+            /* only the drawing pointer's cancel drops the draft (#265 CRIT-MMD-POINTER) */
             if (ev.type === 'pointercancel') {
-                st.cur = null;
+                if (st.cur && st.cur.id === ev.pointerId)
+                    st.cur = null;
                 return;
             }
             var rect = cv.getBoundingClientRect(), W = Settings.lmMiniMapW(), T = Settings.lmMiniMapTop();
