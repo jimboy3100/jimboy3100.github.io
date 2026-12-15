@@ -8709,8 +8709,8 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
      * the 10 min wait is over the check tries again on its own; on Expanding Land no such click is offered */
     {
         type Timer = { f: () => void; ms: number; done?: boolean };
-        const sceneOf = () => {
-            const s = scene([acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
+        const sceneOf = (more?: Array<Record<string, unknown>>) => {
+            const s = scene([acc('old', 2, Date.now() - 1000)].concat(more || []), { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
             const timers: Timer[] = [];
             s.ctx['setTimeout'] = (f: () => void, ms: number) => { timers.push({ f, ms }); return timers.length; };
             const fire = (ms: number) => { for (const t of timers.slice()) if (t.ms === ms && !t.done) { t.done = true; t.f(); } };
@@ -8763,6 +8763,58 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         check('owner report 2026-12-15: a bound saved account signs in on its own: Google not asked yet (loading, busy) is asked again within the 20 s bound and signs in, never asked: no 10 min wait and the 5 min check resumes it; a refusal by Google: the badge says one click signs in (the click calls it), retried on its own after the wait; none offered on Expanding Land',
             okA && okB && heldC && waitC && againC && elC && okUi,
             JSON.stringify({ okA, calls, sentA: ua.sent, holdA: ua._lmPaccHold, okB, callsB, heldB, resumedB: ub.resumed, heldC, failAtC, waitC, againC, elC, okUi }));
+
+        /* #240 review 7720642920 PACC-R19: Google ready late, its request still open when the run's 20 s are over.
+         * The run waits for Google's own answer (bounded: 16 s more), so a late token is saved (no 10 min wait; the
+         * held unit signs in at the next check) and a refusal at Google's deadline is one; the next account's refresh
+         * starts only after it and a late answer of the old request changes nothing; a request never answered ends
+         * the run after the grace without a retry wait. Before: the run ended at 20 s with a 10 min wait */
+        type GisCb = (t: string | null, w?: boolean) => void;
+        type AccX = { failAt?: number; busy?: boolean; token?: string };
+        const accX = (s: ReturnType<typeof scene>, id: string) => s.fn<Fn<[string], AccX | null>>('lmMbAccById')(id) || {};
+        /* D: not asked twice (loading), then asked; 20 s over with it open; Google answers late with the token */
+        const d = sceneOf();
+        let callsD = 0, answerD: GisCb | null = null;
+        d.s.ctx['_lmGisRefresh'] = (cb: GisCb) => { callsD++; if (callsD < 3) cb(null, true); else answerD = cb; };
+        const ud = d.s.unit(2, 2);
+        d.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(ud);
+        d.fire(1000); d.fire(1000);
+        d.fire(20000);
+        const openD = callsD === 3 && !!accX(d.s, 'g:old').busy && !accX(d.s, 'g:old').failAt;
+        const lateD = answerD as GisCb | null;
+        if (lateD) lateD('jwt.old');
+        const savedD = !accX(d.s, 'g:old').busy && !accX(d.s, 'g:old').failAt && accX(d.s, 'g:old').token === 'jwt.old';
+        const r0 = ud.resumed;
+        d.s.fn<Fn<[], void>>('lmMbAccDue')();
+        const okD = openD && savedD && (ud.sent.join() === 'jwt.old' || ud.resumed === r0 + 1);
+        /* E: the same, Google refuses at its deadline; another account's refresh queued meanwhile */
+        const e = sceneOf([acc('two', 3, Date.now() - 1000)]);
+        const cbsE: GisCb[] = [], hintsE: string[] = [];
+        e.s.ctx['_lmGisRefresh'] = (cb: GisCb, hint?: string) => { cbsE.push(cb); hintsE.push(String(hint)); };
+        const ue = e.s.unit(2, 2);
+        e.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(ue);
+        let twoOk: boolean | null = null;
+        e.s.fn<Fn<[unknown, (ok: boolean) => void], void>>('lmMbAccRefresh')(e.s.fn<Fn<[string], unknown>>('lmMbAccById')('g:two'), (ok: boolean) => { twoOk = ok; });
+        e.fire(20000);
+        const queuedE = hintsE.length === 1 && !accX(e.s, 'g:old').failAt;
+        cbsE[0]!(null);
+        const refusedE = !!accX(e.s, 'g:old').failAt && hintsE.length === 2 && hintsE[1] === 'two@example.com';
+        cbsE[0]!('jwt.old');
+        const lateIgnoredE = twoOk === null && accX(e.s, 'g:old').token !== 'jwt.old';
+        if (cbsE[1]) cbsE[1]('jwt.two');
+        const okE = queuedE && refusedE && lateIgnoredE && twoOk === true;
+        /* F: asked, never answered: the run ends after the grace, no retry wait, nothing asked again */
+        const f = sceneOf();
+        let callsF = 0;
+        f.s.ctx['_lmGisRefresh'] = () => { callsF++; };
+        f.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(f.s.unit(2, 2));
+        f.fire(20000);
+        const stillF = !!accX(f.s, 'g:old').busy;
+        f.fire(16000);
+        const okF = stillF && !accX(f.s, 'g:old').busy && !accX(f.s, 'g:old').failAt && callsF === 1;
+        check('#240 review 7720642920 PACC-R19: a saved Google account\'s refresh whose request is still open at the run\'s 20 s waits for Google\'s own answer (bounded): a late token is saved with no 10 min wait and the held unit signs in at the next check, a refusal at Google\'s deadline is one, the next queued account starts only after it and a late answer of the old request changes nothing, a request never answered ends after the grace with no retry wait',
+            okD && okE && okF,
+            JSON.stringify({ openD, savedD, sentD: ud.sent, resumedD: ud.resumed - r0, callsD, queuedE, refusedE, lateIgnoredE, twoOk, hintsE, stillF, okF, callsF }));
     }
 
     /* #240 review 7711057366 (PACC-R13, R14, R15, R17), synthetic accounts and fake providers only */
@@ -8827,7 +8879,26 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
          * connecting, none as a guest; agar.io's rule unchanged */
         s.lm['serverType'] = 'expandingland';
         s.ctx['_lwAuth'] = { provider: 'discord', state: 'logged_in' };
+        s.lm['loginConfirmed'] = true;
         const elIn = view(0);
+        /* #240 review 7720642920 PACC-R18: _lwAuth.state survives a logout and a retry: signed in only with this
+         * socket's confirmation (loginConfirmed) and no retry running. A kept logged_in during a retry or with the
+         * token sent is connecting; refused (no confirmation, nothing sent) inactive; confirmed again signed in; a
+         * new game connection (loginConfirmed and accessTokenSent reset) inactive, then connecting once sent */
+        s.lm['loginConfirmed'] = false; s.ctx['_lwAuthRetrying'] = true;
+        const elRetry = view(0).state;
+        s.ctx['_lwAuthRetrying'] = false; s.lm['accessTokenSent'] = true;
+        const elSent = view(0).state;
+        s.lm['accessTokenSent'] = false;
+        const elRefused = view(0).state;
+        s.lm['loginConfirmed'] = true; s.lm['accessTokenSent'] = true;
+        const elFresh = view(0).state;
+        s.lm['loginConfirmed'] = false; s.lm['accessTokenSent'] = false;
+        const elNewConn = view(0).state;
+        s.lm['accessTokenSent'] = true;
+        const elNewSent = view(0).state;
+        const okR18 = elRetry === 'connecting' && elSent === 'connecting' && elRefused === 'inactive' && elFresh === 'signedIn' && elNewConn === 'inactive' && elNewSent === 'connecting';
+        s.lm['accessTokenSent'] = false;
         (s.ctx['_lwAuth'] as Record<string, unknown>)['state'] = 'waiting_server';
         const elWait = view(0).state;
         s.ctx['_lwAuth'] = { provider: null, state: 'idle' };
@@ -8836,10 +8907,10 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         m['context'] = 'google';
         s.lm['loginConfirmed'] = true;
         const agIn = view(0).state;
-        const okR17 = elIn.state === 'signedIn' && elIn.provider === 'discord' && elWait === 'connecting' && elNone === 'guest' && agIn === 'signedIn';
-        check('#240 review 7711057366 PACC-R13/R14/R15/R17: the badge names the account this connection sent (A -> B -> Guest, the old account freed), a cached token of an account given to another profile is not sent and an account is recorded only after its send; an Automatic refresh or popup answered after the profile was given a choice sends nothing and decides again (also the popup\'s end); P1 on Expanding Land shows its own confirmed login',
+        const okR17 = elIn.state === 'signedIn' && elIn.provider === 'discord' && elWait === 'connecting' && elNone === 'guest' && agIn === 'signedIn' && okR18;
+        check('#240 review 7711057366 PACC-R13/R14/R15/R17: the badge names the account this connection sent (A -> B -> Guest, the old account freed), a cached token of an account given to another profile is not sent and an account is recorded only after its send; an Automatic refresh or popup answered after the profile was given a choice sends nothing and decides again (also the popup\'s end); P1 on Expanding Land shows its own confirmed login (PACC-R18: this socket\'s confirmation, a kept login state during a retry or with the token sent is connecting)',
             okR13 && okR14 && okR15 && okR17,
-            JSON.stringify({ withA, withB, aFree, bUser, guestOk, cNotSent, u3: u3.sent, dNotKept, eNotSent, u6: { sent: u6.sent, resumed: u6.resumed }, popupRedecided, endRedecides, elIn: { s: elIn.state, p: elIn.provider }, elWait, elNone, agIn }));
+            JSON.stringify({ withA, withB, aFree, bUser, guestOk, cNotSent, u3: u3.sent, dNotKept, eNotSent, u6: { sent: u6.sent, resumed: u6.resumed }, popupRedecided, endRedecides, elIn: { s: elIn.state, p: elIn.provider }, elWait, elNone, agIn, elRetry, elSent, elRefused, elFresh, elNewConn, elNewSent }));
     }
 }
 
