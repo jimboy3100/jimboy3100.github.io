@@ -5871,6 +5871,8 @@ if (groups.on()) {
             'window.legendmod1 = Cell;',
             'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, _lmElGameOverCancel() {}, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
             'function _lmFoodFeeds() { return false; } function lmFoodAdd() {} function lmFoodTouch() {} function lmMbWorldPacket() {}',
+            /* the slot profile (mb-players.js, a required core file the page loads before unit-profile.js): none here */
+            'function lmMbProfileIdx() { return -1; }',
             'function lmUnitCellId(id, n) { return id + n * 4294967296; }',
             'function lmMbLookPut() { return null; } function lmMbApplyLook() {} function lmMbRawNote() {}',
             'function lmMbCellColor() { return null; } function lmTimeAlive() {} function lmPreloadUnitSkin() {} function loadMultiCellSkin() {} function lmMbPlayerEvent() {}',

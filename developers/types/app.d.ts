@@ -1270,6 +1270,8 @@ interface LmApplication {
     _lmMmSectorsErr?: boolean;
     /* the pixel ratio the minimap was last sized at (drawMiniMap; the sectors canvas follows it) */
     _lmMmK?: number;
+    /* the minimap projection drawMiniMap draws with (lmCoords.minimapFrame), kept between frames */
+    _lmMmFr?: LmMinimapFrame;
     currentSector: string;
     pi2: number;
     /* the camera position drawMiniMap and the teamboard last used */

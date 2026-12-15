@@ -138,15 +138,16 @@
             var tg = e.target;
             if (tg && typeof tg.closest === 'function' && tg.closest('button, a, input, select, textarea'))
                 return;
-            /* inverse of drawMiniMap's projection: px = 9.5 + (x + r) * n, py = miniMapTop + 9.5 + (y + l) * n
-             * (r/l = mapOffsetX/Y on Expanding Land) */
+            /* inverse of drawMiniMap's projection (lmCoords.minimapFrame / minimapToDisplay): px = 9.5 + (x + r) * n,
+             * py = miniMapTop + 9.5 + (y + l) * n (r/l = mapOffsetX/Y on Expanding Land) */
             var mW = Settings.lmMiniMapW(), mT = Settings.lmMiniMapTop();
-            var n = (mW - 18) / LM.mapSize;
+            var fr = { r: 0, l: 0, n: 0 }, at = { x: 0, y: 0 };
+            lmCoords.minimapFrame(LM, ogario, mW - 18, fr);
             /* in the minimap's CSS px (drawMiniMap's units), not its backing store's (at the pixel ratio) */
             var px = (e.clientX - rect.left) * mW / rect.width;
             var py = (e.clientY - rect.top) * (mW + mT) / rect.height;
-            var wx = (px - 9.5) / n - ogario.mapOffsetX;
-            var wy = (py - mT - 9.5) / n - ogario.mapOffsetY;
+            lmCoords.minimapToDisplay(fr, px - 9.5, py - mT - 9.5, at);
+            var wx = at.x, wy = at.y;
             if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(LM.viewX) || !Number.isFinite(LM.viewY))
                 return;
             LM._worldSpecPanX = wx - LM.viewX;
@@ -215,25 +216,12 @@
                 /* Resize clears the canvas already */
                 if (!_lmMmSet)
                     this.miniMapCtx.clearRect(0, 0, t, s);
-                //var n = o / ogario.mapSize;
-                const n = (LM.mapSize > 0) ? (o / LM.mapSize) : 0;
-                /*
-                 * setMapOffset() already derives normal private-server
-                 * translation from the actual border packet.
-                 *
-                 * Only Expanding Land omits LM.mapOffset. Never infer the
-                 * coordinate system from the player’s current position,
-                 * because that can change the minimap projection when the
-                 * player crosses the map midpoint.
-                 */
-                const r = ogario.mapOffsetX +
-                    (LM.isLegendWorld
-                        ? 0
-                        : LM.mapOffset);
-                const l = ogario.mapOffsetY +
-                    (LM.isLegendWorld
-                        ? 0
-                        : LM.mapOffset);
+                /* the projection (#267: lmCoords.minimapFrame, the one minimap frame): n = o / mapSize, r / l the
+                 * offsets setMapOffset() derives from the border packet (Expanding Land omits LM.mapOffset).
+                 * Never inferred from the player's position: that changed the projection at the map's midpoint. */
+                const _lmMmF = this._lmMmFr || (this._lmMmFr = { r: 0, l: 0, n: 0 });
+                lmCoords.minimapFrame(LM, ogario, o, _lmMmF);
+                const n = _lmMmF.n, r = _lmMmF.r, l = _lmMmF.l;
                 this.drawSelectedCell(this.miniMapCtx);
                 this.w = ogario.playerX;
                 this.u = ogario.playerY;
@@ -902,12 +890,8 @@
         },
         /* the minimap projection of drawMiniMap: [r, l, n] (offsets and scale), null without a map */
         _lmMdFrame() {
-            var n = (Settings.lmMiniMapW() - 18) / LM.mapSize;
-            if (!ogario.mapOffsetFixed || !(LM.mapSize > 0) || !(n > 0) || !Number.isFinite(n))
-                return null;
-            var off = LM.isLegendWorld ? 0 : (LM.mapOffset || 0);
-            var r = ogario.mapOffsetX + off, l = ogario.mapOffsetY + off;
-            return Number.isFinite(r) && Number.isFinite(l) ? [r, l, n] : null;
+            var f = { r: 0, l: 0, n: 0 };
+            return lmCoords.minimapFrame(LM, ogario, Settings.lmMiniMapW() - 18, f) ? [f.r, f.l, f.n] : null;
         },
         /* a minimap point (CSS px from the map's corner, drawMiniMap's translated frame) in world units
          * (integers, as lmTeamWorldXY sends a position), and back */

@@ -175,8 +175,8 @@ window.lmMbSlotOf = lmMbSlotOf;
  * @param {number | null} unit a unit's connection number; 0 / null: the main player
  * @param {LmMbUnit} [sp] the unit that asks (selectPlayer): the number must still be its own */
 function lmSetMbUnit(unit, sp) {
-    var prev = +(window.multiboxPlayerEnabled) || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-    var prevSlot = reg ? reg.activeSlot || 1 : (prev ? 2 : 1);
+    var prev = +(window.multiboxPlayerEnabled) || 0, reg = lmMbPlayers;
+    var prevSlot = reg.activeSlot || 1;
     var takes = /** @param {LmMbUnit | null} s */ function (s) { return lmMbUnitValid(s) && lmMbStatus(s, true) !== 'offline'; };
     unit = +(unit) || 0;
     if (unit) {
@@ -187,12 +187,10 @@ function lmSetMbUnit(unit, sp) {
     window.multiboxPlayerEnabled = unit || null;
     /** @type {PlayerSlotId} */
     var slot = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
-    if (reg)
-        reg._activeSlot = slot;
+    reg._activeSlot = slot;
     if (unit === prev)
         return;
-    if (reg)
-        reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    reg.focusSeq = (+reg.focusSeq || 0) + 1;
     /* #225 3C: a focus switch, timed to the first queued aim of the player switched to (with a role timing capture on) */
     if (window.clientProfiler && window.clientProfiler.netOn) {
         try {
@@ -204,7 +202,7 @@ function lmSetMbUnit(unit, sp) {
      * that change; Quick Respawn's refresh of a unit, application.quickResp, takes the latest) */
     var left = prev ? getActiveSpect(prev) : null;
     if (left)
-        left._lmCtlSeq = reg ? reg.focusSeq : 1;
+        left._lmCtlSeq = reg.focusSeq;
     /* "Move to last target" (lmMbInactiveMode): the player switched to drops its point; this turn
      * in control takes it again from its own aims, one of an earlier turn is never reused */
     var to = unit ? getActiveSpect(unit) : window.legendmod;
@@ -258,7 +256,7 @@ function lmEffectiveAutoRespawn() {
             }
         }
     }
-    if (!hasMb && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.count === 'function') {
+    if (!hasMb) {
         hasMb = lmMbPlayers.count() > 1;
     }
     return hasMb ? ms.mbAutoRespawn === true : true;

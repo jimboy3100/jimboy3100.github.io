@@ -837,14 +837,19 @@
         if (stateMode === 'preview' && curProj) applyPrivacyMasks(true, curProj.output);
     }
 
+    /* the recorded camera and the map border (lmCoords.recordedCamera / mapBounds), kept between calls */
+    var recCam: LmRecCamera = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, zoom: 1 };
+    var mapB: LmMapBounds = { minX: 0 as DisplayCoord, maxX: 0 as DisplayCoord, minY: 0 as DisplayCoord, maxY: 0 as DisplayCoord };
     function restoreRuntimeState(shouldPause: boolean, skipTransport?: boolean): void {
         window._lmReplayCineCam = null;
         applyPrivacyMasks(false, null);
-        var dr = window.drawRender;
-        if (dr && Number.isFinite(dr._lmRecCamX) && Number.isFinite(dr._lmRecCamY)) {
-            dr.camX = dr._lmRecCamX as number;
-            dr.camY = dr._lmRecCamY as number;
-            if (dr._lmRecScale && dr._lmRecScale > 0) dr.scale = dr._lmRecScale;
+        /* the camera back on the recorded one (#267: lmCoords.recordedCamera, its zoom the drawn one when the
+         * recording has none) */
+        var dr = window.drawRender, rc = recCam;
+        if (dr && lmCoords.recordedCamera(rc)) {
+            dr.camX = rc.x;
+            dr.camY = rc.y;
+            if (dr._lmRecScale && dr._lmRecScale > 0) dr.scale = rc.zoom;
         }
         var bak = savedStateBackup;
         savedStateBackup = null;
@@ -1027,15 +1032,12 @@
     }
 
     function computeCameraStateForTime(proj: RsCineProject, srcMs: number): { x: number; y: number; zoom: number; active: boolean; cut: boolean; clamped: boolean } {
-        var lg = window.legendmod, dr = window.drawRender;
+        var lg = window.legendmod;
         if (!proj.cameraTrack.length) return { x: 0, y: 0, zoom: 1, active: false, cut: false, clamped: false };
-        var rx = dr && Number.isFinite(dr._lmRecCamX) ? (dr._lmRecCamX as number) : (dr && Number.isFinite(dr.camX) ? dr.camX : (lg && Number.isFinite(lg.viewX) ? lg.viewX : 0));
-        var ry = dr && Number.isFinite(dr._lmRecCamY) ? (dr._lmRecCamY as number) : (dr && Number.isFinite(dr.camY) ? dr.camY : (lg && Number.isFinite(lg.viewY) ? lg.viewY : 0));
-        var rz = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1);
-        var fb = { x: rx, y: ry, zoom: rz };
-        var bnd = lg && Number.isFinite(lg.mapMinX) && Number.isFinite(lg.mapMaxX) && lg.mapMaxX > lg.mapMinX
-            ? { minX: lg.mapMinX, maxX: lg.mapMaxX, minY: lg.mapMinY, maxY: lg.mapMaxY }
-            : null;
+        /* the fallback: the recorded camera (lmCoords.recordedCamera); the bounds: the map border (lmCoords.mapBounds) */
+        lmCoords.recordedCamera(recCam);
+        var fb = { x: recCam.x as number, y: recCam.y as number, zoom: recCam.zoom };
+        var bnd = lg && lmCoords.mapBounds(lg, mapB) ? { minX: mapB.minX as number, maxX: mapB.maxX as number, minY: mapB.minY as number, maxY: mapB.maxY as number } : null;
         var resolveCell = function (cellId: number, followNick?: string): { x: number; y: number } | null {
             var cells = lg && lg.indexedCells;
             if (!cells) return null;
@@ -1053,13 +1055,12 @@
     }
 
     function hasOutOfBoundsCamKey(proj: RsCineProject): boolean {
-        var lg = window.legendmod;
-        if (!lg || !Number.isFinite(lg.mapMinX) || !Number.isFinite(lg.mapMaxX) || lg.mapMaxX <= lg.mapMinX ||
-            !Number.isFinite(lg.mapMinY) || !Number.isFinite(lg.mapMaxY) || lg.mapMaxY <= lg.mapMinY) return false;
+        var lg = window.legendmod, b = mapB;
+        if (!lg || !lmCoords.mapBounds(lg, b)) return false;
         for (var i = 0; i < proj.cameraTrack.length; i++) {
             var k = proj.cameraTrack[i];
             if (k.followCellId || k.followCam) continue;
-            if (k.x < lg.mapMinX || k.x > lg.mapMaxX || k.y < lg.mapMinY || k.y > lg.mapMaxY) return true;
+            if (k.x < b.minX || k.x > b.maxX || k.y < b.minY || k.y > b.maxY) return true;
         }
         return false;
     }
@@ -1809,10 +1810,10 @@
             var p = ensureProject(); if (!p) return;
             if (p.cameraTrack.length >= MAX_CAM_KEYS) { toast('warning', T('cineMaxCam')); return; }
             var camMode = selCamMode.value === 'track' || selCamMode.value === 'recorded' ? selCamMode.value : 'fixed';
-            var cur = core.tAt(core.shownPos()), dr = window.drawRender, lgCam = window.legendmod;
-            var camX = dr && Number.isFinite(dr._lmRecCamX) ? (dr._lmRecCamX as number) : (dr && Number.isFinite(dr.camX) ? dr.camX : 0);
-            var camY = dr && Number.isFinite(dr._lmRecCamY) ? (dr._lmRecCamY as number) : (dr && Number.isFinite(dr.camY) ? dr.camY : 0);
-            var camZ = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && dr.scale > 0 ? dr.scale : 1);
+            var cur = core.tAt(core.shownPos()), lgCam = window.legendmod;
+            /* the key at the recorded camera (lmCoords.recordedCamera) */
+            lmCoords.recordedCamera(recCam);
+            var camX = recCam.x as number, camY = recCam.y as number, camZ = recCam.zoom;
             var camEntry: RsCineCameraKey = {
                 sourceMs: Math.round(cur),
                 x: Math.round(camX),
