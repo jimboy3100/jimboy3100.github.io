@@ -738,6 +738,19 @@
             if (loadedName !== null && own(store.named, loadedName))
                 store.active = loadedName;
             if (save()) {
+                /* #270 LAYOUT-03: kept only once the store wrote it (lmStore.flush); a refused write stays staged (the
+                 * store retries it) and the editor stays open with the edits: Save again, or Cancel */
+                var flushed = true;
+                try {
+                    flushed = !W.lmStore || W.lmStore.flush() === true;
+                }
+                catch (eF) {
+                    flushed = false;
+                }
+                if (!flushed) {
+                    toast('error', T('misc.editor.saveFailed'));
+                    return;
+                }
                 toast('success', T(orient === 'portrait' ? 'misc.editor.savedPortrait' : 'misc.editor.savedLandscape'));
             }
             else {
@@ -749,6 +762,9 @@
             }
         }
         loadedName = null;
+        /* #270 LAYOUT-04: a resize callback still waiting belongs to this session: a reopened editor never gets it */
+        clearTimeout(resizeT);
+        resizeT = 0;
         W.removeEventListener('resize', onResize);
         W.removeEventListener('blur', clearDragState);
         W.removeEventListener('pagehide', clearDragState);
@@ -789,6 +805,7 @@
         clearTimeout(resizeT);
         /* after LMmobile.js has placed its groups for the new size */
         resizeT = setTimeout(function () {
+            resizeT = 0;
             if (!ov)
                 return;
             /* P1 fix #79: cancel any active drag — the starting coordinates

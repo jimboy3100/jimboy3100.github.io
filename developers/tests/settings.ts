@@ -398,7 +398,7 @@ interface SettingsCtx extends vm.Context {
     confirm?: () => boolean;
     application?: ProfileAppObj | AppMenuObj | Record<string, unknown>;
     box?: unknown;
-    drawRender?: { resizeCanvas?(): void; _lmPixi?: { renderer: Record<string, unknown>; aa?: boolean; aaGot?: boolean } | null } | undefined;
+    drawRender?: { resizeCanvas?(): void; _lmPixi?: { renderer: Record<string, unknown>; backend?: string; aa?: boolean; aaGot?: boolean } | null } | undefined;
     Event?: unknown;
     lmSoundVolume(k: string): number;
     _lmVideoVol(v: number): number;
@@ -2275,6 +2275,11 @@ app2.setSettings('glAntialias', true);
 check('anti-aliasing refused by the GPU: on warns that it is not there (no reload), off needs nothing', J(aaR) === J(['refused', false]) && J(aaOff) === J(['', false]) && J(sToasts) === J([['warning', 'pkg.hor9w.aaRefused']]), { aaR, aaOff, sToasts });
 ctx.drawRender = { _lmPixi: { renderer: {}, aa: false, aaGot: false } };
 check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
+/* #270 GFX-02: the canvas backend has no GPU context: no reload notice, the setting stays for a GPU backend */
+ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true } };
+S.glAntialias = true; sToasts.length = 0;
+app2.setSettings('glAntialias', false);
+check('#270 GFX-02: anti-aliasing changed on the canvas backend: not applicable, no GPU reload notice', ctx.lmGlAAState() === '' && !ctx.lmGlAAPending() && sToasts.length === 0 && (S.glAntialias as boolean) === false, { sToasts });
 S.glAntialias = true;
 let asked = 0, rejectHandled = false;
 ctx.Notification = { permission: 'default', requestPermission() { asked++; return { then(ok, bad) { rejectHandled = typeof bad === 'function'; ok('denied'); } }; } };
@@ -5639,6 +5644,34 @@ if (groups.on()) {
     const got = vm.runInContext('[drag === null, panel.style.opacity, refreshed].join(",")', rCtx) as string;
     check('HUD editor: a resize or rotation mid-drag ends the box drag (its start was measured in the old viewport)', got === 'true,,1', got);
 }
+/* #270 LAYOUT-01/02/03: the real saveDraft / done of hudeditor-ui.js. Done with an unchanged draft whose layout cannot be
+ * chosen stays open (it closed as if kept); Save stores the layout with its choice (activate); a store that refuses the
+ * staged write (flush false) is no "saved" and the editor stays open */
+if (groups.on()) {
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    let src = '';
+    try { src = ['stored', 'saveDraft', 'done'].map((n) => hs.symbol(n)).join('\n'); } catch (e) { src = ['saveDraft', 'done'].map((n) => hs.symbol(n)).join('\n'); }
+    const doneRun = (o: { dirty: boolean; apply: boolean; flush: boolean; name: string }): string => {
+        const c: Record<string, unknown> = {};
+        vm.createContext(c);
+        vm.runInContext('var log = [], closed = null, draft = { team: { lock: true } }, curName = "A", baseSig = "", nameIn = { value: ' + J(o.name) + ' };\n' +
+            'var W = { lmStore: { flush: function () { log.push("flush"); return ' + o.flush + '; } } };\n' +
+            'var core = { cleanName: function (n) { return String(n || "").trim(); }, cleanComps: function (c) { return c; } };\n' +
+            'var HE = { saveLayout: function (n, c, act) { log.push("save:" + n + ":" + !!act); return n; }, applyLayout: function (n) { log.push("apply:" + n); return ' + o.apply + '; } };\n' +
+            'function heUiNeed(v) { return v; } function dirty() { return ' + o.dirty + '; } function sig() { return "s"; } function fillLayouts() { }\n' +
+            'function t(k) { return k; } function toast(k) { log.push("toast:" + k); } function close(kept) { closed = kept; }\n' + src + '\ndone();', c, { filename: 'hudeditor-ui.js#done' });
+        return vm.runInContext('log.join(",") + "|closed=" + closed', c) as string;
+    };
+    const lr = {
+        unchangedRefused: doneRun({ dirty: false, apply: false, flush: true, name: 'A' }),
+        savedNotWritten: doneRun({ dirty: true, apply: true, flush: false, name: 'B' }),
+        saved: doneRun({ dirty: true, apply: true, flush: true, name: 'B' })
+    };
+    check('#270 LAYOUT-01/02/03 HUD editor: Done with a layout that cannot be chosen stays open with a warning; Save stores the layout with its choice; a store that refuses the write stays open (no "saved")',
+        lr.unchangedRefused === 'apply:A,toast:warning|closed=null' &&
+        lr.savedNotWritten === 'save:B:true,apply:B,flush,toast:warning|closed=null' &&
+        lr.saved === 'save:B:true,apply:B,flush,toast:success|closed=true', J(lr));
+}
 
 /* the touch controls editor's Save (the real close of LMmobile-editor.js): a refused write keeps the editor open with the
  * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
@@ -5648,19 +5681,20 @@ if (groups.on()) {
     const edJs2 = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
     const es = sourceAst.symbols(edJs2, 'LMmobile-editor.js');
     const L = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, N = { landscape: null, portrait: null };
-    type EdClose = { active: unknown; current: string; open: boolean; removed: number; work: boolean; loaded: unknown };
-    const closeRun = (keep: boolean, saveOk: boolean): EdClose => {
+    type EdClose = { active: unknown; current: string; open: boolean; removed: number; work: boolean; loaded: unknown; toasts: string; resizeT: number; cleared: number };
+    const closeRun = (keep: boolean, saveOk: boolean, flushOk?: boolean): EdClose => {
         const c: Record<string, unknown> = {};
         vm.createContext(c);
         vm.runInContext('var editing = true, ORIENTS = ["landscape", "portrait"], orient = "landscape", loadedName = "B", saveOk = ' + saveOk + ', removed = 0;\n' +
+            'var toasts = [], resizeT = 7, cleared = 0; function clearTimeout(t) { if (t === 7) cleared++; }\n' +
             'var store = { current: { landscape: null, portrait: null }, named: { A: ' + J(N) + ', B: ' + J(N) + ' }, active: "A" }, work = { landscape: ' + J(L) + ', portrait: null };\n' +
             'var ov = { parentNode: { removeChild: function () { removed++; } } }, bar = {}, layDlg = null, px = {}, sel = null, drag = null;\n' +
             'function cleanLayout(l) { return l ? JSON.parse(JSON.stringify(l)) : null; } function edNeed(v) { return v; } function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }\n' +
-            'function save() { return saveOk; } function toast() { } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
-            'var W = { removeEventListener: function () { } }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
+            'function save() { return saveOk; } function toast(k, m) { toasts.push(k + ":" + m); } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
+            'var W = { removeEventListener: function () { }' + (flushOk === undefined ? '' : ', lmStore: { flush: function () { return ' + flushOk + '; } }') + ' }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
             'var H = { controls: function () { return {}; }, syncMultibox: function () { }, reposition: function () { } };\n' + es.symbol('/close') +
             '\nclose(' + keep + ');', c, { filename: 'LMmobile-editor.js#close' });
-        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName })', c) as EdClose;
+        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName, toasts: toasts.join(), resizeT: resizeT, cleared: cleared })', c) as EdClose;
     };
     const r = { saved: closeRun(true, true), refused: closeRun(true, false), cancel: closeRun(false, true) };
     const loadSets = /loadedName = n;/.test(es.symbol('/showLayouts'));
@@ -5668,6 +5702,12 @@ if (groups.on()) {
         r.saved.active === 'B' && r.saved.current === J(L) && r.saved.open === false && r.saved.loaded === null &&
         r.refused.active === 'A' && r.refused.current === 'null' && r.refused.open === true && r.refused.removed === 0 && r.refused.work === true &&
         r.cancel.active === 'A' && r.cancel.open === false && r.cancel.loaded === null && loadSets, J({ r, loadSets }));
+    /* #270 LAYOUT-03 / LAYOUT-04: a staged write the store refuses (flush false) is no "saved": the editor stays open with an
+     * error; a written one closes; a close retires the waiting resize callback (a reopened editor never gets it) */
+    const fl = { refused: closeRun(true, true, false), written: closeRun(true, true, true) };
+    check('#270 LAYOUT-03/04: touch controls editor Save with a store that refuses the write stays open with an error (no "saved"); a written one closes; close clears the waiting resize callback',
+        fl.refused.open === true && /^error:misc\.editor\.saveFailed$/.test(fl.refused.toasts) && fl.written.open === false && /^success:/.test(fl.written.toasts) &&
+        r.cancel.cleared === 1 && r.cancel.resizeT === 0 && fl.written.resizeT === 0, J(fl));
 }
 
 /* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
@@ -6194,6 +6234,25 @@ if (groups.on()) {
         delete twCtx['toastr']; delete twCtx['lmT'];
         check('#211 item 3: Theme Workshop Keep with blocked storage (the stored theme unread) gives the Theme tab\'s reason, not "storage full"; another refused save keeps the storage-full text',
             /game1\.storage\.themePaused/.test(wBlocked) && !/saveFailed/.test(wBlocked) && /modules\.themeworkshop\.saveFailed/.test(wFull) && !/themePaused/.test(wFull), J({ wBlocked, wFull }));
+    }
+    /* #270 THEME-01: Keep is kept only once the store wrote it: a staged write the store refuses (flush false) warns
+     * instead of "kept"; a store that writes says kept */
+    {
+        const said: string[] = [], hadStore = twCtx['lmStore'];
+        let flushOk = false, flushes = 0;
+        twCtx['toastr'] = { warning(m: string) { said.push('w:' + m); }, success(m: string) { said.push('s:' + m); }, info() { }, error() { } };
+        twCtx['lmT'] = (k: string) => k;
+        const realStore = (hadStore || twCtx['localStorage']) as Storage;
+        twCtx['lmStore'] = { getItem: (k: string) => realStore.getItem(k), setItem: (k: string, v: string) => realStore.setItem(k, v), removeItem: (k: string) => realStore.removeItem(k), flush() { flushes++; return flushOk; } };
+        twApi.preview({ theme: { mainColor: '#555555' } }, 'PvFlush', 15000); twApi.keep();
+        const refused = said.join(' | ');
+        said.length = 0; flushOk = true;
+        twApi.preview({ theme: { mainColor: '#565656' } }, 'PvFlush', 15000); twApi.keep();
+        const written = said.join(' | ');
+        if (hadStore === undefined) delete twCtx['lmStore']; else twCtx['lmStore'] = hadStore;
+        delete twCtx['toastr']; delete twCtx['lmT'];
+        check('#270 THEME-01: Theme Workshop Keep with a store that refuses the write warns (not "kept"); a written one says kept',
+            /^w:/.test(refused) && !/s:/.test(refused) && /^s:/.test(written) && flushes >= 2, J({ refused, written, flushes }));
     }
 
     /* a theme's hudLayout goes through the real HUD layout owner (hudeditor.js over the same storage). #211 TH-R05:
@@ -7375,6 +7434,15 @@ if (groups.on()) {
         muted.emit('playerDied', { active: true });
         const mutedOk = muted.buzz.length === 0 && muted.prefs['hapticDeath'] === false && muted.prefs['hapticSplit'] === true &&
             vibRun({ touchOnly: true, coarse: true, fine: false, saved: { muteVibration: true, hapticDeath: true } }).prefs['hapticDeath'] === true;
+        /* #270 MOB-01: one on/off policy in readPrefs: an imported "false" (or 0) is off, "true" (or 1) on, any other value keeps
+         * the default (a wrong value turned optional controls on) */
+        {
+            const mp = vibRun({ touchOnly: true, coarse: true, fine: false, saved: { targetMode: 'false', swipeSplit: 'true', respawnBtn: 0, zoomBtns: 1, freeSpecBtn: 'yes', lbCompact: {}, quickCmds: true } }).prefs;
+            const mobOk = mp['targetMode'] === false && mp['swipeSplit'] === true && mp['respawnBtn'] === false && mp['zoomBtns'] === true &&
+                mp['freeSpecBtn'] === false && mp['lbCompact'] === false && mp['quickCmds'] === true;
+            check('#270 MOB-01: mobile on/off preferences read "false"/0 as off, "true"/1 as on, any other value as the default', mobOk,
+                J({ targetMode: mp['targetMode'], swipeSplit: mp['swipeSplit'], respawnBtn: mp['respawnBtn'], zoomBtns: mp['zoomBtns'], freeSpecBtn: mp['freeSpecBtn'], lbCompact: mp['lbCompact'] }));
+        }
         /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
          * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
         const iosCase = (between: (r: VibRun) => void) => {
@@ -9820,7 +9888,7 @@ if (groups.on()) {
             lsWritable(k: string) { const rd = lsU.lsRead(k); return rd.ok && rd.value === null; } };
         const HK = 'lmHudLayouts', MK = 'lm-mobile-layouts';
         /* the HUD layouts */
-        type HeT = { saveLayout(n: string, c: unknown): string; deleteLayout(n: string): boolean; applyLayout(n: string, quiet?: boolean): boolean;
+        type HeT = { saveLayout(n: string, c: unknown, activate?: boolean): string; deleteLayout(n: string): boolean; applyLayout(n: string, quiet?: boolean): boolean;
             setPrefs(p: unknown): boolean; _internal: { load(): unknown } };
         const heJs = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8');
         const heTab = (): HeT => { const x = tab(); vm.runInContext(heJs, x.t); const he = x.t['LMHudEditor'] as HeT; he._internal.load(); return he; };
@@ -9878,6 +9946,15 @@ if (groups.on()) {
             failGet = true; const w2 = A.saveLayout('A', X1); failGet = false; const readKept = mem.get(HK) === before && w2 === '';
             A.saveLayout('A', X1); const o = hs();
             hr['refused'] = writeKept && readKept && o.c['A'] === J(X1) && o.c['B'] === J(X2) && o.names.length === 3; }
+        heStart();
+        /* #270 LAYOUT-02: the editor's Save stores a layout and its choice in one write, or neither (a refused write
+         * keeps the stored and in-memory active layout and list) */
+        { const A = heTab(); const before = mem.get(HK);
+            failSet = true; const w1 = A.saveLayout('B', X1, true); failSet = false;
+            const mine = A._internal.load() as { active: string; list: Array<{ name: string; c: unknown }> };
+            const refusedKept = w1 === '' && mem.get(HK) === before && mine.active === 'A' && J(mine.list[1]!.c) === J(HE0.list[1]!.c);
+            const w2 = A.saveLayout('New', X2, true); const o = hs();
+            hr['atomicSaveActive'] = refusedKept && w2 === 'New' && o.active === 'New' && o.c['New'] === J(X2); }
         heStart();
         { const A = heTab(); let same = true;
             for (const f of [() => A.saveLayout('A', X1), () => A.saveLayout('New', X2), () => A.applyLayout('New', true), () => A.deleteLayout('B'), () => A.setPrefs({ snap: false, grid: 8 })]) {

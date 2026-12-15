@@ -2032,7 +2032,7 @@ interface DrawRender {
     _lmPixiBackendOf(P: LmPixiState): LmPixiBackendKind;
     /* the step of _lmPixiChain the next candidate is made for (_lmPixiFail moves it) */
     _lmPixiStep?: number;
-    _lmPixiCreate(P: LmPixiInitState, X: LmPixiApi, aa: boolean, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
+    _lmPixiCreate(P: LmPixiInitState, X: LmPixiApi, stale: () => boolean): Promise<LmPixiInitRenderer | null> | null;
     _lmPixiInitBegin(P: LmPixiInitState, R: LmPixiInitRenderer | null): void;
     _lmPixiBackendBad(P: LmPixiInitState, R: LmPixiInitRenderer): string;
     _lmPixiCtxGone(P: LmPixiInitState): boolean;

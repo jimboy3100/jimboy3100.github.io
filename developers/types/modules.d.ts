@@ -1130,7 +1130,7 @@ type HeApi = {
     /* #211 TH-R05: a saved layout shown without being chosen or stored ('' / null: none) */
     showLayout(name: string | null | undefined): boolean;
     shownLayout(): string;
-    saveLayout(name: unknown, c: unknown): string;
+    saveLayout(name: unknown, c: unknown, activate?: boolean): string;
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
     usable(id: string): boolean;

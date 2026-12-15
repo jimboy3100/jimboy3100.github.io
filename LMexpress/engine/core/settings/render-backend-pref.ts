@@ -106,11 +106,14 @@ function lmRenderBackendMenu(app: LmApplication): void {
  * asked for, P.aaGot what the browser gave (getContextAttributes; a GPU or browser can refuse MSAA;
  * render-pixi-init.js). 'reload': the setting differs from the context (or there is none yet), only
  * a reload applies it; 'refused': on and asked for, but the context has none (a reload does not
- * help); '': applied */
+ * help); '': applied, or not applicable: the canvas backend has no GPU context (#270 GFX-02: the setting
+ * is kept for a GPU backend later, nothing to reload). WebGPU reports no context attributes: what was
+ * asked counts. */
 function lmGlAAState() {
     /** @type {DrawRender | undefined} */
     var dr: DrawRender | undefined = window.drawRender;
     var P = dr && dr._lmPixi && dr._lmPixi.renderer ? dr._lmPixi : null;
+    if (P && P['backend'] === 'canvas') return '';
     var asked = P ? P.aa : undefined;
     if (typeof asked !== 'boolean') return 'reload';
     var want = defaultmapsettings.glAntialias !== false;
