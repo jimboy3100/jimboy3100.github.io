@@ -10586,7 +10586,9 @@ if (groups.on()) {
         const ls = {
             getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k]! : null; },
             setItem(k: string, v: string): void { if (k === 'lmStore' && refuse()) throw new Error('QuotaExceededError'); mem[k] = String(v); },
-            removeItem(k: string): void { delete mem[k]; }
+            removeItem(k: string): void { delete mem[k]; },
+            get length(): number { return Object.keys(mem).length; },
+            key(i: number): string | null { return Object.keys(mem)[i] ?? null; }
         };
         const c: Record<string, unknown> = { localStorage: ls };
         c['window'] = c;
@@ -10638,18 +10640,21 @@ if (groups.on()) {
     const GROUP4: Record<string, string> = {
         lmMbProfileSlots: '{"v":1,"slots":[0,1]}', 'lm-director': '{"zoom":2}', lmPracticeStore: '{"v":1,"best":{}}', lmMatchHistory: '[{"m":1}]',
         _lmSyncMeta: '{"updatedAt":5}', prefix: '!!', lmLastRoom: 'ABCD', scale_setting: '1.2', gamemode: ':teams', showTK: 'true',
-        note3: 'a note', Userscripttexture2: 'console.log(1)', pic1urlimg: 'https://i.imgur.com/a.png'
+        note3: 'a note', Userscripttexture2: 'console.log(1)', pic1urlimg: 'https://i.imgur.com/a.png', isActualUsingSpecialEffectsSkin: 'spfx_a',
+        'lmPluginSettings.myPlugin': '{"size":3}'
     };
     const OUT4: Record<string, string> = { languagemod: '4', discwebhook1: 'https://discord.com/api/webhooks/1/x', pic1dataimg: 'data:image/png;base64,AAAA' };
     const p6 = page(Object.assign({}, GROUP4, OUT4), () => false);
     const sMem: Record<string, string> = { lmSessionStats: '{"g":2}', lmUpdateNoticeShown: 'major 7' };
     p6.c['sessionStorage'] = { getItem: (k: string) => (Object.prototype.hasOwnProperty.call(sMem, k) ? sMem[k]! : null), setItem: (k: string, v: string) => { sMem[k] = String(v); }, removeItem: (k: string) => { delete sMem[k]; } };
     const st6 = p6.c['lmStore'] as { getItem(k: string): string | null; session: { getItem(k: string): string | null } };
+    const st6Any = p6.c['lmStore'] as { isSection(k: string): boolean };
     const read4 = Object.keys(GROUP4).every((k) => st6.getItem(k) === GROUP4[k]) && Object.keys(OUT4).every((k) => st6.getItem(k) === OUT4[k] && p6.mem[k] === OUT4[k]);
     const d6 = docOf(p6.mem), bag6 = (d6['legendSettings'] || {}) as Record<string, unknown>;
     const moved4 = read4 && Object.keys(GROUP4).every((k) => !(k in p6.mem)) && J(d6['lm-director']) === '{"zoom":2}' && d6['prefix'] === '!!' &&
         bag6['previousMode'] === ':teams' && bag6['showToken'] === 'true' && bag6['note3'] === 'a note' && bag6['Userscripttexture2'] === 'console.log(1)' &&
-        !('languagemod' in d6) && !('discwebhook1' in bag6) && !('pic1dataimg' in bag6) &&
+        !('languagemod' in d6) && !('discwebhook1' in bag6) && !('pic1dataimg' in bag6) && J(((d6['lmPluginSettings'] || {}) as Record<string, unknown>)['myPlugin']) === '{"size":3}' &&
+        !st6Any.isSection('lmPluginSettings.__proto__') && !st6Any.isSection('lmPluginSettings.') &&
         st6.session.getItem('lmSessionStats') === '{"g":2}' && st6.session.getItem('lmUpdateNoticeShown') === 'major 7' && !('lmSessionStats' in sMem) &&
         J((JSON.parse(sMem['lmStoreSession'] || '{}') as Record<string, unknown>)['lmSessionStats']) === '{"g":2}';
     const cases = { moved, damaged, rolledBack, wrote, refusedSel, moved3, moved4 };

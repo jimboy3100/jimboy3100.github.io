@@ -123,8 +123,18 @@
         lmLastPrivateServer: { kind: 'text' },
         lmSkipStatsByAutoResp: { kind: 'text' },
         lm_session_id: { kind: 'text' },
-        scale_setting: { kind: 'text' }
+        scale_setting: { kind: 'text' },
+        /* the device's other choices: the Shop special effect (shopscript.js, team-panels.js), the newest skin seen
+         * (skin-discovery.js), the admin clan symbol (admin.js), the legacy Premium check (premium.js) and the delt.io
+         * client fingerprint (deltio.js) */
+        isActualUsingSpecialEffectsSkin: { kind: 'text' },
+        lm_lastSeenMaxGameplayId: { kind: 'text' },
+        AdminClanSymbol: { kind: 'text' },
+        lmLegacyCheck: { kind: 'text' },
+        lmDeltioFp: { kind: 'text' }
     };
+    /* key families: each plugin's settings (plugins.js, 'lmPluginSettings.' + its id) in the lmPluginSettings bag */
+    var LM_STORE_FAMILIES: LmStoreFamily[] = [{ prefix: 'lmPluginSettings.', kind: 'json', bag: 'lmPluginSettings' }];
     /* phase 3.4: the Legend Mod part of the export (settings-io.js), in its legendSettings bag under its export name (the
      * Discord webhooks are secrets and stay outside; the image data of the chat media slots too, *dataimg) */
     (function () {
@@ -160,6 +170,8 @@
         private readonly docKey: string;
         private readonly area: () => Storage | null;
         private readonly specs: Record<string, LmStoreSpec>;
+        /* key families (a prefix): each key of one is a section in the family's bag, under the rest of its name */
+        private readonly families: LmStoreFamily[];
         /* the sections in the document: their text (json: JSON text, text: the string itself) */
         private texts: Record<string, string> = Object.create(null);
         /* the sections the document owns (moved in, or written here): their old key is not read again */
@@ -181,13 +193,38 @@
         session: LmStoreApi | null = null;
         /* the size limits (characters), the one rule export, import and sync check a section and a document against */
         readonly limits = { section: LM_STORE_SECTION_MAX, doc: LM_STORE_DOC_MAX };
-        constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>) {
+        constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>, families?: LmStoreFamily[]) {
             this.docKey = docKey;
             this.area = area;
             this.specs = specs;
+            this.families = families || [];
+        }
+        /* the section's spec: registered, or made from its family (a name that would change the bag's prototype is none) */
+        private spec(k: string): LmStoreSpec | null {
+            if (lmStoreOwn(this.specs, k)) return this.specs[k]!;
+            for (var i = 0; i < this.families.length; i++) {
+                var f = this.families[i]!, name = k.slice(f.prefix.length);
+                if (k.indexOf(f.prefix) === 0 && name && name !== '__proto__' && name !== 'constructor' && name !== 'prototype') return { kind: f.kind, bag: f.bag, name: name };
+            }
+            return null;
+        }
+        /* every section key: the registered ones, the family keys this tab holds and those in doc (or, as old keys, in ls) */
+        private sectionKeys(doc: Record<string, unknown> | null, ls: Storage | null): string[] {
+            var out = Object.keys(this.specs), seen: Record<string, 1> = Object.create(null);
+            out.forEach(function (x) { seen[x] = 1; });
+            var add = (x: string) => { if (!seen[x] && this.spec(x)) { seen[x] = 1; out.push(x); } };
+            for (var t in this.texts) add(t);
+            for (var i = 0; i < this.families.length; i++) {
+                var f = this.families[i]!, bag = doc ? doc[f.bag] : null;
+                if (lmStoreRec(bag)) Object.keys(bag).forEach(function (n) { add(f.prefix + n); });
+                if (ls && typeof ls.length === 'number' && typeof ls.key === 'function') {
+                    for (var j = 0; j < ls.length; j++) { var lk = ls.key(j); if (typeof lk === 'string' && lk.indexOf(f.prefix) === 0) add(lk); }
+                }
+            }
+            return out;
         }
         get blocked(): boolean { this.load(); return this.broken; }
-        isSection(k: string): boolean { return lmStoreOwn(this.specs, k); }
+        isSection(k: string): boolean { return this.spec(k) !== null; }
         rule(k: string, fit: (v: unknown) => boolean): void { this.rules[k] = fit; }
         on(k: string, fn: (text: string | null) => void): () => void {
             var list = this.listeners[k] || (this.listeners[k] = []);
@@ -201,11 +238,11 @@
         }
         /* the section's value inside a parsed document (a legendSettings one in its bag) */
         private pick(doc: Record<string, unknown>, k: string): { has: boolean, v: unknown } {
-            var sp = this.specs[k]!, bag: unknown = sp.bag ? doc[sp.bag] : doc, name = sp.name || k;
+            var sp = this.spec(k)!, bag: unknown = sp.bag ? doc[sp.bag] : doc, name = sp.name || k;
             return lmStoreRec(bag) && lmStoreOwn(bag, name) ? { has: true, v: bag[name] } : { has: false, v: undefined };
         }
         private put(doc: Record<string, unknown>, k: string, text: string | undefined): void {
-            var sp = this.specs[k]!, name = sp.name || k, bag: Record<string, unknown> = doc;
+            var sp = this.spec(k)!, name = sp.name || k, bag: Record<string, unknown> = doc;
             if (sp.bag) {
                 var b = doc[sp.bag];
                 if (!lmStoreRec(b)) { if (text === undefined) return; b = doc[sp.bag] = {}; }
@@ -216,7 +253,7 @@
         }
         /* a value read from a document as the section's text, or null when it does not fit its kind */
         private textOf(k: string, v: unknown): string | null {
-            if (this.specs[k]!.kind === 'text') return typeof v === 'string' ? v : null;
+            if (this.spec(k)!.kind === 'text') return typeof v === 'string' ? v : null;
             try { return v === undefined ? null : JSON.stringify(v); } catch (e) { return null; }
         }
         private setText(k: string, text: string | undefined): void {
@@ -234,7 +271,9 @@
         private adopt(doc: Record<string, unknown>, all: boolean): string[] {
             var meta = doc['_lmStore'], list = lmStoreRec(meta) && Array.isArray(meta['owned']) ? meta['owned'] : [], changed: string[] = [];
             for (var i = 0; i < list.length; i++) if (typeof list[i] === 'string' && this.isSection(list[i])) this.owned[list[i]] = 1;
-            for (var k in this.specs) {
+            var allKeys = this.sectionKeys(doc, null);
+            for (var ki = 0; ki < allKeys.length; ki++) {
+                var k = allKeys[ki]!;
                 if (!all && lmStoreOwn(this.dirty, k)) continue;
                 var p = this.pick(doc, k), t = p.has ? this.textOf(k, p.v) : null;
                 var before = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
@@ -291,14 +330,14 @@
         migrate(): boolean {
             var ls: Storage;
             try { ls = this.store(); } catch (e) { return false; }
-            var keys = Object.keys(this.specs).filter((k) => !lmStoreOwn(this.owned, k)), done = true;
+            var keys = this.sectionKeys(null, ls).filter((k) => !lmStoreOwn(this.owned, k)), done = true;
             while (keys.length) {
                 var batch: string[] = [], size = 0;
                 while (keys.length && size < LM_STORE_MIGRATE_BATCH) {
                     var k = keys.shift()!, raw: string | null;
                     try { raw = ls.getItem(k); } catch (e) { return false; }
                     var text: string | null = raw;
-                    if (raw !== null && this.specs[k]!.kind === 'json') {
+                    if (raw !== null && this.spec(k)!.kind === 'json') {
                         try { text = JSON.stringify(JSON.parse(raw)); } catch (e) { text = null; }
                         /* not JSON: left for its owner's recovery, the section keeps reading it */
                         if (text === null) { done = false; continue; }
@@ -363,7 +402,7 @@
             for (i = 0; i < keys.length; i++) {
                 k = keys[i]!;
                 var p = this.pick(back, k), t = p.has ? this.textOf(k, p.v) : null, want = lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
-                if (t !== want && !(t !== null && want !== null && this.specs[k]!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
+                if (t !== want && !(t !== null && want !== null && this.spec(k)!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
             }
             this.dirty = Object.create(null);
             var ls = this.store();
@@ -398,7 +437,7 @@
             if (!this.isSection(k)) { this.store().setItem(k, value); return; }
             this.load();
             if (this.broken) throw lmStoreRefuse('the stored document could not be read');
-            var text = String(value), sp = this.specs[k]!, v: unknown = text;
+            var text = String(value), sp = this.spec(k)!, v: unknown = text;
             if (sp.kind === 'json') v = JSON.parse(text);
             if (lmStoreOwn(this.rules, k) && !this.rules[k]!(v)) throw lmStoreRefuse(k + ' does not fit its section');
             var had = lmStoreOwn(this.texts, k) ? this.texts[k]!.length : 0;
@@ -419,10 +458,10 @@
         }
         /* typed: the section's value (JSON parsed; untrusted, the owner checks it), null when none or unreadable */
         get(k: string): unknown {
-            try { var t = this.getItem(k); return t === null ? null : this.isSection(k) && this.specs[k]!.kind === 'text' ? t : JSON.parse(t); } catch (e) { return null; }
+            try { var t = this.getItem(k); return t === null ? null : this.isSection(k) && this.spec(k)!.kind === 'text' ? t : JSON.parse(t); } catch (e) { return null; }
         }
         set(k: string, v: unknown): boolean {
-            try { this.setItem(k, typeof v === 'string' && this.isSection(k) && this.specs[k]!.kind === 'text' ? v : JSON.stringify(v)); return true; } catch (e) { return false; }
+            try { this.setItem(k, typeof v === 'string' && this.isSection(k) && this.spec(k)!.kind === 'text' ? v : JSON.stringify(v)); return true; } catch (e) { return false; }
         }
     }
     /* #269: the one copy of the rules that export, import and sync check the document's sections with. The page
@@ -498,7 +537,7 @@
     }
     if (!window.LmStore) window.LmStore = LmStoreDoc;
     if (!window.lmStore) {
-        window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS);
+        window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS, LM_STORE_FAMILIES);
         window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, LM_STORE_SESSION_SECTIONS);
     }
     if (!window.lmUtil) {

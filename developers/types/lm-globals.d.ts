@@ -82,7 +82,9 @@ interface LmStoreApi {
     migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */
     flush(): boolean;                                   /* writes the changed sections now; false when refused (they stay to write) */
 }
-interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>): LmStoreApi; }
+/* a key family of the document: every key starting with prefix is a section in bag, under the rest of its name */
+interface LmStoreFamily { prefix: string; kind: 'json' | 'text'; bag: string; }
+interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>, families?: LmStoreFamily[]): LmStoreApi; }
 /* #269 window.lmStoreRules (modules/utils/_namespace.js): the one copy of the section rules of export, import and sync */
 interface LmStoreRules {
     readonly shapes: Readonly<Record<string, 'dict' | 'object' | 'array'>>; /* the JSON shape of a synced section */

@@ -40,7 +40,7 @@
         var maxId = _getMaxGameplayId(skins);
         if (maxId > 0) {
             try {
-                localStorage.setItem(_LM_SEEN_KEY, String(maxId));
+                (window.lmStore || window.localStorage).setItem(_LM_SEEN_KEY, String(maxId));
             }
             catch (e) { }
         }
@@ -50,7 +50,7 @@
     function getNewestSkins(skins, limit) {
         var threshold = 0;
         try {
-            threshold = Number(localStorage.getItem(_LM_SEEN_KEY)) || 0;
+            threshold = Number((window.lmStore || window.localStorage).getItem(_LM_SEEN_KEY)) || 0;
         }
         catch (e) { }
         var seen = threshold > 0;
@@ -84,7 +84,7 @@
             }
             list.length = keep;
             try {
-                localStorage.setItem(_LM_SEEN_KEY, String(cutoff));
+                (window.lmStore || window.localStorage).setItem(_LM_SEEN_KEY, String(cutoff));
             }
             catch (e) { }
         }

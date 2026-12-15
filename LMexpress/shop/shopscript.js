@@ -157,7 +157,7 @@ function loadSpecialEffectSkin(_e) {
     }
     /* kept for the next start; a blocked or full storage keeps this session's choice */
     try {
-        localStorage.setItem('isActualUsingSpecialEffectsSkin', pick);
+        (window.lmStore || window.localStorage).setItem('isActualUsingSpecialEffectsSkin', pick);
     }
     catch (e) { }
     /* (pick passed _lmIsSpfxIdValid: letters, digits, _ and ; only, nothing to escape for the toast) */
@@ -179,7 +179,7 @@ function _lmShopStop() {
         return;
     }
     try {
-        localStorage.removeItem('isActualUsingSpecialEffectsSkin');
+        (window.lmStore || window.localStorage).removeItem('isActualUsingSpecialEffectsSkin');
     }
     catch (e) { }
     if (had)

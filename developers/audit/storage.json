@@ -57,7 +57,9 @@
       "key": "AdminClanSymbol",
       "owner": "LMexpress/modules/admin/admin.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "AdminPassword",
@@ -316,7 +318,8 @@
       "owner": "LMexpress/engine/core/ui/team-panels.ts",
       "domain": "account",
       "export": "extras",
-      "note": "Shop equipment (#209): the chosen special effect, exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12); the use right is checked again when it is read"
+      "note": "#269 a section of lmStore; Shop equipment (#209): the chosen special effect, exported with the settings (LM_EXPORT_KEYS, owner decision #212 2026-12-12); the use right is checked again when it is read",
+      "in": "lmStore"
     },
     {
       "key": "lang",
@@ -491,7 +494,9 @@
       "key": "lm_lastSeenMaxGameplayId",
       "owner": "LMexpress/modules/shop/skin-discovery.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lm_monitor_auth",
@@ -903,7 +908,8 @@
       "owner": "LMexpress/engine/core/protocols/deltio.ts",
       "domain": "device",
       "export": "no",
-      "note": "delt.io connection fingerprint of this browser (Delta's format, sent as the socket subprotocol); never exported, imported or synced"
+      "note": "#269 a section of lmStore; delt.io connection fingerprint of this browser (Delta's format, sent as the socket subprotocol); never exported, imported or synced",
+      "in": "lmStore"
     },
     {
       "key": "lmDiagConsent",
@@ -924,7 +930,9 @@
       "key": "lmLegacyCheck",
       "owner": "LMexpress/modules/boot/premium.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "in": "lmStore",
+      "note": "#269 a section of lmStore"
     },
     {
       "key": "lmMatchHistory",
@@ -1927,8 +1935,9 @@
       "domain": "feature",
       "export": "no",
       "owner": "LMexpress/modules/plugins.ts",
-      "note": "per plugin settings",
-      "sample": "lmPluginSettings."
+      "note": "#269 sections of lmStore (the key family lmPluginSettings.<id>, in its lmPluginSettings bag); per plugin settings",
+      "sample": "lmPluginSettings.",
+      "in": "lmStore"
     }
   ],
   "dynamicAccess": {
@@ -2644,10 +2653,9 @@
       "lmReplayStudio",
       "lmSkinStudio"
     ],
-    "sections": 68,
+    "sections": 73,
     "sessionSections": 3,
     "outside": {
-      "AdminClanSymbol": "an admin tool choice read with the admin password key",
       "AdminPassword": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "agarioEncodedUID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
       "agarioID": "account data of the login owners (other pages read it too): device-only, never exported or synced",
@@ -2668,14 +2676,12 @@
       "fnp": "retired: only removed by the cleanup, never written",
       "fnp2": "retired: only removed by the cleanup, never written",
       "getLatestID": "agar.io's own key or a protocol key written for it: not ours to move",
-      "isActualUsingSpecialEffectsSkin": "the Shop special effect, written by shopscript.js, which can run without the store; checked again when read",
       "languagemod": "read before the store loads by the public loaders, the boot screen and lm-i18n.js of the public pages, and mirrored to the extension storage",
       "legendmod_discord": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "legendmod_discord_profile": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "legendmod_discord_session": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "lm-launch-url": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
       "lm-loader-owner": "written by the public loaders (userscript, extension, boot screen) before any Legend Mod script and its store run",
-      "lm_lastSeenMaxGameplayId": "the shop's newest-skin mark, read by shop pages that load no store",
       "lm_monitor_auth": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "lm_monitor_key": "a secret or account credential: device-only, never exported or synced, kept out of the document",
       "LM_OVERLORD_VAULT_FINAL": "a public add-on userscript reads and writes it by name",
@@ -2704,9 +2710,7 @@
       "LMgamepad": "retired: only removed by the cleanup, never written",
       "lmGamepadPending": "retired: only removed by the cleanup, never written",
       "lmHkMouseMoved": "retired: only removed by the cleanup, never written",
-      "lmDeltioFp": "the delt.io client fingerprint kept with its protocol code (Delta's join code, owner 2026-12-15)",
       "lmDiagConsent": "a retired opt-in its owner removes at load",
-      "lmLegacyCheck": "the one-time legacy Premium check date, read with the licence keys it guards",
       "lmMbAccounts": "Multibox login accounts (credentials): device-only",
       "lmMbProfileAcc": "Multibox account choice per profile (credentials): device-only",
       "lmMonTagHashes": "a secret or account credential: device-only, never exported or synced, kept out of the document",
@@ -2769,8 +2773,10 @@
       "userid": "account data read with the login keys",
       "userlastname": "account data of the login owners (other pages read it too): device-only, never exported or synced",
       "<key>.lmBroken": "the raw copy of a damaged value (#212 recovery), kept beside the document so a damaged document can be copied too",
-      "lmPluginSettings.<id>": "per plugin settings under a name made at run time (the store registers fixed sections)",
       "lmDeltaAuth": "a secret (the Delta sign-in token): device-only, never exported or synced, kept out of the document"
-    }
+    },
+    "families": [
+      "lmPluginSettings."
+    ]
   }
 }
