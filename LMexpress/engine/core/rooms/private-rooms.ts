@@ -1424,19 +1424,76 @@ function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap
  * decision/operation/state attribution so unrelated subsystems never cross-contaminate and off-mode drops history. */
 var _lmDiagOps: string[] = [];
 var _lmDiagOpsByOp: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
+var _lmDiagOpMeta: Record<string, Array<{ tok: string; at: number; gen: number; ep?: number }>> = Object.create(null) as Record<string, Array<{ tok: string; at: number; gen: number; ep?: number }>>;
 var _lmDiagLastDecision: LmDiagDecisionMap | null = null;
 var _lmDiagDecisionsByOp: Record<string, LmDiagDecisionMap> = Object.create(null) as Record<string, LmDiagDecisionMap>;
+var _lmDiagDecisionMeta: Record<string, { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }> = Object.create(null) as Record<string, { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number }>;
+var LM_DIAG_CAUSAL_TTL_MS = 120000;
+var LM_DIAG_DECISION_AGE_BUCKETS = ['0-99', '100-249', '250-999', '1000-2999', '3000-9999', '10000+'];
 var LM_DIAG_OP_OWNERS = ['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'mb-unit', 'fullmap-tile', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'standby-server', 'unit-socket', 'render-pixi', 'feature-loaders', 'voice-core', 'replaystudio', 'action-policy', 'boot-screen', 'storage'];
-var LM_DIAG_OP_STAGES = ['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'spectateready'];
+var LM_DIAG_OP_STAGES = ['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'mediaacquire', 'featureload', 'clipsave', 'conntransition', 'spectateready'];
 var LM_DIAG_OP_OUTCOMES = ['ok', 'started', 'completed', 'refused', 'blocked', 'failed', 'timeout', 'cancelled', 'deferred', 'ignored-expected', 'not-ready', 'stale', 'lost', 'closed', 'connecting', 'reconnect-wait', 'gave-up', 'outdated'];
 var LM_DIAG_DECISION_OWNERS = ['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'render-pixi', 'voice-core', 'replaystudio', 'feature-loaders', 'action-policy'];
 var LM_DIAG_DECISION_GATES = ['lmSettingWrite', 'state-table', 'canSplit', 'canFeed', 'canRespawn', 'spawnReady', 'pixiFail', 'mediaAcquire', 'featureLoad', 'clipSave', 'connTransition', 'spectateReady'];
 var LM_DIAG_DECISION_RESULTS = ['blocked', 'deferred', 'ignored-expected', 'not-ready', 'failed', 'completed', 'refused'];
 var LM_DIAG_DECISION_REASONS = ['invalid-legacy-choice', 'invalid-value', 'unknown-key', 'override-active', 'illegal-step', 'stale-generation', 'socket-not-open', 'not-playing', 'no-owned-cells', 'missing-key', 'send-failed', 'permission-denied', 'quota-exceeded', 'timeout', 'unsupported', 'busy', 'replay-quiet', 'setting-disabled', 'library', 'init', 'sigmally-incomplete', 'unknown'];
 var LM_DIAG_DECISION_OVERRIDES = ['autoplay', 'replayCinematic', 'themeworkshop', 'dyinglight', 'mbPreset', 'none'];
-var LM_DIAG_DECISION_ENUM_VALS = ['classic', 'jelly', 'webgl', 'webgpu', 'canvas', 'auto', 'exact', 'short', 'on', 'off', 'default', '0', '1', '2', '3'];
+var LM_DIAG_DECISION_ENUM_VALS = ['classic', 'jelly', 'liquid', 'webgl', 'webgpu', 'canvas', 'auto', 'exact', 'short', 'on', 'off', 'default', '0', '1', '2', '3'];
 var LM_DIAG_OP_RE = /^[a-zA-Z0-9_.-]{1,28}:[a-z0-9_-]{1,24}:[a-z0-9_-]{1,20}$/;
 var LM_DIAG_SAFE_SETTING_KEYS = ['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera'];
+/* #264 DCE-R22: per-owner stage/gate allowlists and per-setting permitted value matrix */
+var LM_DIAG_DECISION_OWNER_GATES: Record<string, string[]> = {
+    'setting-writer': ['lmSettingWrite'],
+    'lib-guard': ['state-table'],
+    'world': ['state-table', 'connTransition'],
+    'multibox': ['state-table', 'connTransition'],
+    'fullmap': ['state-table', 'connTransition'],
+    'ws-lifecycle': ['connTransition'],
+    'ws-actions': ['canSplit', 'canFeed', 'spectateReady'],
+    'ws-spawn': ['spawnReady', 'canRespawn'],
+    'app-respawn': ['canRespawn', 'spawnReady'],
+    'render-pixi': ['pixiFail'],
+    'voice-core': ['mediaAcquire'],
+    'replaystudio': ['clipSave'],
+    'feature-loaders': ['featureLoad'],
+    'action-policy': ['canSplit', 'canFeed', 'canRespawn', 'spectateReady']
+};
+var LM_DIAG_OP_OWNER_STAGES: Record<string, string[]> = {
+    'setting-writer': ['lmsettingwrite', 'save', 'load', 'flush'],
+    'lib-guard': ['state-table', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'world': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'multibox': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'fullmap': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'mb-unit': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'fullmap-tile': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'unit-socket': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'ws-lifecycle': ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'connect', 'open', 'opened', 'close', 'retry', 'give-up', 'conntransition'],
+    'standby-server': ['primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'connect', 'open', 'close', 'retry', 'failover'],
+    'ws-actions': ['cansplit', 'canfeed', 'spectateready', 'split', 'feed', 'spectate'],
+    'action-policy': ['cansplit', 'canfeed', 'canrespawn', 'spectateready', 'split', 'feed', 'spectate'],
+    'ws-spawn': ['spawnready', 'canrespawn', 'spawn', 'respawn', 'init', 'ready'],
+    'app-respawn': ['canrespawn', 'spawnready', 'spawn', 'respawn', 'init', 'ready'],
+    'render-pixi': ['pixifail', 'init', 'fallback', 'context-lost', 'ready'],
+    'feature-loaders': ['featureload', 'load', 'ready'],
+    'boot-screen': ['init', 'load', 'ready', 'stop'],
+    'voice-core': ['mediaacquire', 'init', 'open', 'close', 'stop'],
+    'replaystudio': ['clipsave', 'save', 'flush', 'load', 'stop'],
+    'storage': ['flush', 'load', 'save']
+};
+var LM_DIAG_SETTING_ALLOWED: Record<string, Array<boolean | string>> = {
+    errorReports: [true, false, 'on', 'off'],
+    autoResp: [true, false, 'on', 'off'],
+    mbAutoRespawn: [true, false, 'on', 'off'],
+    showMiniMap: [true, false, 'on', 'off'],
+    showMiniMapTrail: [true, false, 'on', 'off'],
+    disableChat: [true, false, 'on', 'off'],
+    highDPI: [true, false, 'on', 'off'],
+    webgl2Acceleration: [true, false, 'on', 'off'],
+    legendRanking: [true, false, 'on', 'off', 'default', '0', '1', '2', '3'],
+    voiceCamera: [true, false, 'on', 'off'],
+    cellPhysicsMode: ['classic', 'jelly', 'liquid'],
+    renderBackend: ['auto', 'webgl', 'webgpu', 'canvas']
+};
 /* #264 DCE-R18b: attribute decisions and causal ops to the exact operation (not broad subsystem) so split/feed/spawn/reconnect stay separate */
 function lmDiagOpKeyOf(key: string, gateOrStage?: string): string {
     var k = String(key || '').toLowerCase(), g = String(gateOrStage || '').toLowerCase();
@@ -1459,38 +1516,48 @@ function lmDiagOpKeyOf(key: string, gateOrStage?: string): string {
     if (k === 'ws-lifecycle' || /^(world\.|caught\.connect|deltio\.)/.test(k) || /\/(ws-lifecycle|ws-client|proto-arena)\.js$/.test(k)) return 'world.connection';
     return 'other';
 }
-function lmDiagOp(owner: string, stage: string, outcome: string): void {
+function lmDiagOp(owner: string, stage: string, outcome: string, expectedGen?: number, ep?: number): void {
     try {
-        if (typeof lmDiagState !== 'undefined' && !lmDiagState.on) return;
+        if (typeof lmDiagState !== 'undefined' && (!lmDiagState.on || (expectedGen !== undefined && expectedGen !== lmDiagState.gen))) return;
         var o = String(owner || '').trim();
         var s = String(stage || '').toLowerCase().trim();
         var r = String(outcome || '').toLowerCase().trim();
-        if (LM_DIAG_OP_OWNERS.indexOf(o) < 0 || LM_DIAG_OP_STAGES.indexOf(s) < 0 || LM_DIAG_OP_OUTCOMES.indexOf(r) < 0) return;
+        var allowedStages = Object.prototype.hasOwnProperty.call(LM_DIAG_OP_OWNER_STAGES, o) ? LM_DIAG_OP_OWNER_STAGES[o] : undefined;
+        if (LM_DIAG_OP_OWNERS.indexOf(o) < 0 || LM_DIAG_OP_STAGES.indexOf(s) < 0 || LM_DIAG_OP_OUTCOMES.indexOf(r) < 0 || !allowedStages || allowedStages.indexOf(s) < 0) return;
         var tok = o + ':' + s + ':' + r;
         if (!LM_DIAG_OP_RE.test(tok)) return;
         _lmDiagOps.push(tok);
         if (_lmDiagOps.length > 24) _lmDiagOps.shift();
         var opKey = lmDiagOpKeyOf(o, s);
+        var now = Date.now(), genNow = typeof lmDiagState !== 'undefined' ? lmDiagState.gen : 0;
+        var metaList = _lmDiagOpMeta[opKey] || (_lmDiagOpMeta[opKey] = []);
+        var item: { tok: string; at: number; gen: number; ep?: number } = { tok: tok, at: now, gen: genNow };
+        if (ep !== undefined) item.ep = ep;
+        metaList.push(item);
+        if (metaList.length > 12) metaList.shift();
         var opList = _lmDiagOpsByOp[opKey] || (_lmDiagOpsByOp[opKey] = []);
         opList.push(tok);
         if (opList.length > 12) opList.shift();
     } catch (e) { }
 }
-function lmDiagDecision(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }): void {
+function lmDiagDecision(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }, expectedGen?: number, ep?: number): void {
     try {
-        if (typeof lmDiagState !== 'undefined' && !lmDiagState.on) return;
+        if (typeof lmDiagState !== 'undefined' && (!lmDiagState.on || (expectedGen !== undefined && expectedGen !== lmDiagState.gen))) return;
         var o = String(owner || '').trim(), g = String(gate || '').trim();
         var res = String(result || '').trim(), why = String(reason || '').toLowerCase().trim();
-        if (LM_DIAG_DECISION_OWNERS.indexOf(o) < 0 || LM_DIAG_DECISION_GATES.indexOf(g) < 0) return;
+        var allowedGates = Object.prototype.hasOwnProperty.call(LM_DIAG_DECISION_OWNER_GATES, o) ? LM_DIAG_DECISION_OWNER_GATES[o] : undefined;
+        if (LM_DIAG_DECISION_OWNERS.indexOf(o) < 0 || LM_DIAG_DECISION_GATES.indexOf(g) < 0 || !allowedGates || allowedGates.indexOf(g) < 0) return;
         if (LM_DIAG_DECISION_RESULTS.indexOf(res) < 0) res = 'blocked';
         if (LM_DIAG_DECISION_REASONS.indexOf(why) < 0) why = 'unknown';
         var d: LmDiagDecisionMap = { owner: o, gate: g, result: res, reason: why };
         if (extra && typeof extra.settingKey === 'string' && LM_DIAG_SAFE_SETTING_KEYS.indexOf(extra.settingKey) >= 0) {
             d['settingKey'] = extra.settingKey;
+            var perSetting = Object.prototype.hasOwnProperty.call(LM_DIAG_SETTING_ALLOWED, extra.settingKey) ? LM_DIAG_SETTING_ALLOWED[extra.settingKey] : undefined;
             var cleanSettingVal = function (val: unknown): boolean | string | undefined {
-                if (typeof val === 'boolean') return val;
-                var sv = String(val == null ? '' : val);
-                return LM_DIAG_DECISION_ENUM_VALS.indexOf(sv) >= 0 ? sv : undefined;
+                var norm: boolean | string | undefined = typeof val === 'boolean' ? val : (typeof val === 'string' || typeof val === 'number' ? String(val) : undefined);
+                if (norm === undefined) return undefined;
+                if (typeof norm === 'string' && LM_DIAG_DECISION_ENUM_VALS.indexOf(norm) < 0) return undefined;
+                return perSetting && perSetting.indexOf(norm) >= 0 ? norm : undefined;
             };
             var sv = cleanSettingVal(extra.saved), ev = cleanSettingVal(extra.effective);
             if (sv !== undefined) d['saved'] = sv;
@@ -1498,20 +1565,49 @@ function lmDiagDecision(owner: string, gate: string, result: string, reason: str
             if (typeof extra.override === 'string' && LM_DIAG_DECISION_OVERRIDES.indexOf(extra.override) >= 0) d['override'] = extra.override;
         }
         var opKey = lmDiagOpKeyOf(o, g);
+        var now = Date.now(), genNow = typeof lmDiagState !== 'undefined' ? lmDiagState.gen : 0;
         _lmDiagLastDecision = d;
         _lmDiagDecisionsByOp[opKey] = d;
-        lmDiagOp(o, g.toLowerCase(), res);
+        var dMeta: { dec: LmDiagDecisionMap; at: number; gen: number; ep?: number } = { dec: d, at: now, gen: genNow };
+        if (ep !== undefined) dMeta.ep = ep;
+        _lmDiagDecisionMeta[opKey] = dMeta;
+        lmDiagOp(o, g.toLowerCase(), res, expectedGen, ep);
     } catch (e) { }
 }
-function lmDiagCaptureCoherent(opKey: string, subject: string, includeState: boolean, errObj?: unknown, stack?: unknown, cls?: string): {
+function lmDiagCaptureCoherent(opKey: string, subject: string, includeState: boolean, errObj?: unknown, stack?: unknown, cls?: string, ep?: number): {
     ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[];
 } {
     var out: { ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[] } = {};
     if (typeof lmDiagState === 'undefined' || !lmDiagState.on) return out;
-    var opOps = typeof _lmDiagOpsByOp !== 'undefined' ? _lmDiagOpsByOp[opKey] : undefined;
-    if (opOps && opOps.length) out.ops = opOps.slice(-12);
-    var opDec = typeof _lmDiagDecisionsByOp !== 'undefined' ? _lmDiagDecisionsByOp[opKey] : undefined;
-    if (opDec) out.decision = opDec;
+    var now = Date.now(), genNow = lmDiagState.gen;
+    var fresh = function (at: number, gen: number): boolean { return gen === genNow && at <= now + 5000 && (now - at) <= LM_DIAG_CAUSAL_TTL_MS; };
+    var metaList = typeof _lmDiagOpMeta !== 'undefined' ? _lmDiagOpMeta[opKey] : undefined;
+    if (metaList && metaList.length) {
+        var keptMeta = metaList.filter(function (m) { return !!m && fresh(m.at, m.gen); });
+        _lmDiagOpMeta[opKey] = keptMeta;
+        _lmDiagOpsByOp[opKey] = keptMeta.map(function (m) { return m.tok; });
+        var scoped = ep === undefined ? keptMeta : keptMeta.filter(function (m) { return m.ep === ep; });
+        if (scoped.length) out.ops = scoped.slice(-12).map(function (m) { return m.tok; });
+    } else {
+        var opOps = typeof _lmDiagOpsByOp !== 'undefined' ? _lmDiagOpsByOp[opKey] : undefined;
+        if (opOps && opOps.length) out.ops = opOps.slice(-12);
+    }
+    var dMeta = typeof _lmDiagDecisionMeta !== 'undefined' ? _lmDiagDecisionMeta[opKey] : undefined;
+    if (dMeta) {
+        if (!fresh(dMeta.at, dMeta.gen)) {
+            delete _lmDiagDecisionMeta[opKey];
+            delete _lmDiagDecisionsByOp[opKey];
+        } else if (ep === undefined || dMeta.ep === ep) {
+            var cloned: LmDiagDecisionMap = {};
+            for (var dk in dMeta.dec) if (Object.prototype.hasOwnProperty.call(dMeta.dec, dk)) cloned[dk] = dMeta.dec[dk]!;
+            var age = lmDiagBucketMs(Math.max(0, now - dMeta.at));
+            if (LM_DIAG_DECISION_AGE_BUCKETS.indexOf(age) >= 0) cloned['ageB'] = age;
+            out.decision = cloned;
+        }
+    } else if (ep === undefined) {
+        var opDec = typeof _lmDiagDecisionsByOp !== 'undefined' ? _lmDiagDecisionsByOp[opKey] : undefined;
+        if (opDec) out.decision = opDec;
+    }
     if (includeState && typeof window.legendmod !== 'undefined') out.state = lmDiagStateDto(subject);
     if (cls === 'first') {
         var et = lmErrorClass(errObj, stack);
@@ -1528,6 +1624,8 @@ function lmDiagClearCausalBuffers(): void {
     _lmDiagLastDecision = null;
     for (var dk in _lmDiagOpsByOp) delete _lmDiagOpsByOp[dk];
     for (var ok in _lmDiagDecisionsByOp) delete _lmDiagDecisionsByOp[ok];
+    for (var mk in _lmDiagOpMeta) delete _lmDiagOpMeta[mk];
+    for (var dmk in _lmDiagDecisionMeta) delete _lmDiagDecisionMeta[dmk];
 }
 function lmDiagBucketCount(n: unknown): string {
     var x = typeof n === 'number' && Number.isFinite(n) ? n : -1;
@@ -2384,6 +2482,7 @@ window.lmDiag = {
     },
     op: lmDiagOp,
     decision: lmDiagDecision,
+    gen: function () { return lmDiagState.gen; },
     stateDto: lmDiagStateDto,
     exportReport: function (directCopy?: boolean) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting

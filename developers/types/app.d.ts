@@ -71,10 +71,11 @@ interface LmDiagApi {
     setEnabled(on: boolean): boolean;
     /* #254 BGI-R10 / #264 DCE-R12: explicit user-switch intent without deprecated window.event */
     withSwitchIntent?<T>(fn: () => T): T;
-    /* #264 DCE-15B / DCE-17B: ephemeral bounded causal transition ring */
-    op?(owner: string, stage: string, outcome: string): void;
-    /* #264 DCE-15C: evaluated setting/guard decision record (never unvalidated user values) */
-    decision?(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }): void;
+    /* #264 DCE-15B / DCE-17B / DCE-R18: ephemeral bounded causal transition ring with generation/episode isolation */
+    op?(owner: string, stage: string, outcome: string, expectedGen?: number, ep?: number): void;
+    /* #264 DCE-15C / DCE-R18: evaluated setting/guard decision record (never unvalidated user values) */
+    decision?(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }, expectedGen?: number, ep?: number): void;
+    gen?(): number;
     /* #264 DCE-16A: allowlisted scalar state DTO captured at failure boundary */
     stateDto?(subject?: string): LmDiagStateDtoMap;
     /* #264 DCE-16C / DCE-17A: local reviewed debug dossier export (optional UI preview) */

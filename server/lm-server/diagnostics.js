@@ -261,10 +261,64 @@ const DECISION_GATES = Object.freeze(['lmSettingWrite', 'state-table', 'canSplit
 const DECISION_RESULTS = Object.freeze(['blocked', 'deferred', 'ignored-expected', 'not-ready', 'failed', 'completed', 'refused']);
 const DECISION_REASONS = Object.freeze(['invalid-legacy-choice', 'invalid-value', 'unknown-key', 'override-active', 'illegal-step', 'stale-generation', 'socket-not-open', 'not-playing', 'no-owned-cells', 'missing-key', 'send-failed', 'permission-denied', 'quota-exceeded', 'timeout', 'unsupported', 'busy', 'replay-quiet', 'setting-disabled', 'library', 'init', 'sigmally-incomplete', 'unknown']);
 const DECISION_OVERRIDES = Object.freeze(['autoplay', 'replayCinematic', 'themeworkshop', 'dyinglight', 'mbPreset', 'none']);
-const DECISION_ENUM_VALS = Object.freeze(['classic', 'jelly', 'webgl', 'webgpu', 'canvas', 'auto', 'exact', 'short', 'on', 'off', 'default', '0', '1', '2', '3']);
+const DECISION_ENUM_VALS = Object.freeze(['classic', 'jelly', 'liquid', 'webgl', 'webgpu', 'canvas', 'auto', 'exact', 'short', 'on', 'off', 'default', '0', '1', '2', '3']);
+const DECISION_AGE_BUCKETS = Object.freeze(['0-99', '100-249', '250-999', '1000-2999', '3000-9999', '10000+']);
 const OP_OWNERS = Object.freeze(['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'mb-unit', 'fullmap-tile', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'standby-server', 'unit-socket', 'render-pixi', 'feature-loaders', 'voice-core', 'replaystudio', 'action-policy', 'boot-screen', 'storage']);
-const OP_STAGES = Object.freeze(['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'spectateready']);
+const OP_STAGES = Object.freeze(['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'mediaacquire', 'featureload', 'clipsave', 'conntransition', 'spectateready']);
 const OP_OUTCOMES = Object.freeze(['ok', 'started', 'completed', 'refused', 'blocked', 'failed', 'timeout', 'cancelled', 'deferred', 'ignored-expected', 'not-ready', 'stale', 'lost', 'closed', 'connecting', 'reconnect-wait', 'gave-up', 'outdated']);
+/* #264 DCE-R22: per-owner stage/gate allowlists and per-setting permitted value matrix */
+const DECISION_OWNER_GATES = Object.freeze({
+    'setting-writer': ['lmSettingWrite'],
+    'lib-guard': ['state-table'],
+    'world': ['state-table', 'connTransition'],
+    'multibox': ['state-table', 'connTransition'],
+    'fullmap': ['state-table', 'connTransition'],
+    'ws-lifecycle': ['connTransition'],
+    'ws-actions': ['canSplit', 'canFeed', 'spectateReady'],
+    'ws-spawn': ['spawnReady', 'canRespawn'],
+    'app-respawn': ['canRespawn', 'spawnReady'],
+    'render-pixi': ['pixiFail'],
+    'voice-core': ['mediaAcquire'],
+    'replaystudio': ['clipSave'],
+    'feature-loaders': ['featureLoad'],
+    'action-policy': ['canSplit', 'canFeed', 'canRespawn', 'spectateReady']
+});
+const OP_OWNER_STAGES = Object.freeze({
+    'setting-writer': ['lmsettingwrite', 'save', 'load', 'flush'],
+    'lib-guard': ['state-table', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'world': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'multibox': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'fullmap': ['state-table', 'conntransition', 'connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready'],
+    'mb-unit': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'fullmap-tile': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'unit-socket': ['not-created', 'never-opened', 'opened', 'hello', 'world', 'connect', 'connecting', 'open', 'close', 'retry', 'give-up', 'failover'],
+    'ws-lifecycle': ['connecting', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'connect', 'open', 'opened', 'close', 'retry', 'give-up', 'conntransition'],
+    'standby-server': ['primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'connect', 'open', 'close', 'retry', 'failover'],
+    'ws-actions': ['cansplit', 'canfeed', 'spectateready', 'split', 'feed', 'spectate'],
+    'action-policy': ['cansplit', 'canfeed', 'canrespawn', 'spectateready', 'split', 'feed', 'spectate'],
+    'ws-spawn': ['spawnready', 'canrespawn', 'spawn', 'respawn', 'init', 'ready'],
+    'app-respawn': ['canrespawn', 'spawnready', 'spawn', 'respawn', 'init', 'ready'],
+    'render-pixi': ['pixifail', 'init', 'fallback', 'context-lost', 'ready'],
+    'feature-loaders': ['featureload', 'load', 'ready'],
+    'boot-screen': ['init', 'load', 'ready', 'stop'],
+    'voice-core': ['mediaacquire', 'init', 'open', 'close', 'stop'],
+    'replaystudio': ['clipsave', 'save', 'flush', 'load', 'stop'],
+    'storage': ['flush', 'load', 'save']
+});
+const SETTING_ALLOWED_VALUES = Object.freeze({
+    errorReports: [true, false, 'on', 'off'],
+    autoResp: [true, false, 'on', 'off'],
+    mbAutoRespawn: [true, false, 'on', 'off'],
+    showMiniMap: [true, false, 'on', 'off'],
+    showMiniMapTrail: [true, false, 'on', 'off'],
+    disableChat: [true, false, 'on', 'off'],
+    highDPI: [true, false, 'on', 'off'],
+    webgl2Acceleration: [true, false, 'on', 'off'],
+    legendRanking: [true, false, 'on', 'off', 'default', '0', '1', '2', '3'],
+    voiceCamera: [true, false, 'on', 'off'],
+    cellPhysicsMode: ['classic', 'jelly', 'liquid'],
+    renderBackend: ['auto', 'webgl', 'webgpu', 'canvas']
+});
 const OP_TOKEN_RE = /^[a-zA-Z0-9_.-]{1,28}:[a-z0-9_-]{1,24}:[a-z0-9_-]{1,20}$/;
 function cleanOpToken(tok) {
     if (typeof tok !== 'string' || !OP_TOKEN_RE.test(tok))
@@ -272,7 +326,9 @@ function cleanOpToken(tok) {
     const parts = tok.split(':');
     if (parts.length !== 3)
         return null;
-    if (OP_OWNERS.indexOf(parts[0] || '') < 0 || OP_STAGES.indexOf(parts[1] || '') < 0 || OP_OUTCOMES.indexOf(parts[2] || '') < 0)
+    const owner = parts[0] || '', stage = parts[1] || '', outcome = parts[2] || '';
+    const allowedStages = Object.prototype.hasOwnProperty.call(OP_OWNER_STAGES, owner) ? OP_OWNER_STAGES[owner] : undefined;
+    if (OP_OWNERS.indexOf(owner) < 0 || OP_STAGES.indexOf(stage) < 0 || OP_OUTCOMES.indexOf(outcome) < 0 || !allowedStages || allowedStages.indexOf(stage) < 0)
         return null;
     return tok;
 }
@@ -296,24 +352,33 @@ function cleanStateDto(raw) {
 function cleanDecisionDto(raw) {
     if (!isRecord(raw))
         return null;
-    const allowed = ['owner', 'gate', 'result', 'reason', 'settingKey', 'saved', 'effective', 'override'];
+    const allowed = ['owner', 'gate', 'result', 'reason', 'settingKey', 'saved', 'effective', 'override', 'ageB'];
     if (!onlyFields(raw, allowed))
         return null;
-    if (typeof raw['owner'] !== 'string' || DECISION_OWNERS.indexOf(raw['owner']) < 0 ||
-        typeof raw['gate'] !== 'string' || DECISION_GATES.indexOf(raw['gate']) < 0 ||
-        typeof raw['result'] !== 'string' || DECISION_RESULTS.indexOf(raw['result']) < 0 ||
-        typeof raw['reason'] !== 'string' || DECISION_REASONS.indexOf(raw['reason']) < 0)
+    const owner = raw['owner'], gate = raw['gate'], result = raw['result'], reason = raw['reason'];
+    if (typeof owner !== 'string' || typeof gate !== 'string' || typeof result !== 'string' || typeof reason !== 'string')
         return null;
-    const out = { owner: raw['owner'], gate: raw['gate'], result: raw['result'], reason: raw['reason'] };
+    const allowedGates = Object.prototype.hasOwnProperty.call(DECISION_OWNER_GATES, owner) ? DECISION_OWNER_GATES[owner] : undefined;
+    if (DECISION_OWNERS.indexOf(owner) < 0 || DECISION_GATES.indexOf(gate) < 0 || !allowedGates || allowedGates.indexOf(gate) < 0 ||
+        DECISION_RESULTS.indexOf(result) < 0 || DECISION_REASONS.indexOf(reason) < 0)
+        return null;
+    const out = { owner, gate, result, reason };
+    let perSetting;
     if (raw['settingKey'] !== undefined) {
         if (typeof raw['settingKey'] !== 'string' || SAFE_SETTING_KEYS.indexOf(raw['settingKey']) < 0)
             return null;
         out['settingKey'] = raw['settingKey'];
+        perSetting = SETTING_ALLOWED_VALUES[raw['settingKey']];
+    }
+    else if (raw['saved'] !== undefined || raw['effective'] !== undefined) {
+        return null;
     }
     for (const bKey of ['saved', 'effective']) {
         if (raw[bKey] !== undefined) {
             const bv = raw[bKey];
             if (typeof bv !== 'boolean' && (typeof bv !== 'string' || DECISION_ENUM_VALS.indexOf(bv) < 0))
+                return null;
+            if (perSetting && perSetting.indexOf(bv) < 0)
                 return null;
             out[bKey] = bv;
         }
@@ -322,6 +387,11 @@ function cleanDecisionDto(raw) {
         if (typeof raw['override'] !== 'string' || DECISION_OVERRIDES.indexOf(raw['override']) < 0)
             return null;
         out['override'] = raw['override'];
+    }
+    if (raw['ageB'] !== undefined) {
+        if (typeof raw['ageB'] !== 'string' || DECISION_AGE_BUCKETS.indexOf(raw['ageB']) < 0)
+            return null;
+        out['ageB'] = raw['ageB'];
     }
     return out;
 }
@@ -1811,7 +1881,7 @@ function createDiagnostics(db, opts) {
             ...(v.metaBuild && v.metaBuild !== sample ? [field('Snapshot metadata provenance', 'Captured on build ' + codeSafe(v.metaBuild) + (v.metaAt && v.metaAt[0] ? ' (' + codeSafe(v.metaAt[0]) + ')' : '') + '; first-sample stack above is from build ' + codeSafe(sample || '?'))] : []),
             ...(v.errType ? [field('Exception class / cause chain', codeSafe(v.errType) + (v.cause && v.cause.length ? ' (cause: ' + v.cause.map(codeSafe).join(' -> ') + ')' : '') + metaTag)] : []),
             ...(v.ops && v.ops.length ? [field('Causal operation chain (ephemeral local ops)', codeSafe(v.ops.join(' -> ')) + metaTag)] : []),
-            ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
+            ...(v.decision ? [field('Blocking decision / setting gate', codeSafe(String(v.decision['owner'] || '') + '.' + String(v.decision['gate'] || '') + ' => ' + String(v.decision['result'] || '') + ' (' + String(v.decision['reason'] || '') + ')' + (v.decision['ageB'] ? ' [' + String(v.decision['ageB']) + ' ms ago]' : '') + (v.decision['settingKey'] ? '; setting ' + String(v.decision['settingKey']) + ' saved=' + String(v.decision['saved']) + ' effective=' + String(v.decision['effective']) + (v.decision['override'] ? ' override=' + String(v.decision['override']) : '') : '')) + metaTag)] : []),
             ...(v.stateDto ? [field('Failure-time state DTO (allowlisted enums/buckets)', codeSafe(Object.keys(v.stateDto).map(k => k + '=' + v.stateDto[k]).join(', ')) + metaTag)] : []),
             field('Evidence quality matrix', 'msg=' + v.quality.message + ', stack=' + v.quality.stack + ', evidence=' + v.quality.evidence + ', state=' + v.quality.stateDto + ', decision=' + v.quality.decision + ', map=' + v.quality.sourceMap),
             field('Healthy-vs-failed differential', codeSafe(v.differential))

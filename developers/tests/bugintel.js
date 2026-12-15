@@ -37,9 +37,9 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses',
-        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp',
-        'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
-        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
+        'LM_DIAG_CAUSAL_TTL_MS', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
@@ -336,9 +336,9 @@ function senderContext() {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
-        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp',
-        'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
-        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
+        'LM_DIAG_CAUSAL_TTL_MS', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
@@ -2199,6 +2199,63 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (err) {
         check('#264 DCE-R18b / DCE-R21b / DCE-R20b', false, String(err));
+    }
+    /* DCE-R18 & DCE-R22 complete closure: relative elapsed ageB, TTL expiry (>120s), interleaved episode isolation,
+     * stale-generation rejection, cross-tab withdrawal wipe, 3-owner chain + healthy control, and strict per-owner/per-setting tuple matrix */
+    try {
+        const sCtx = senderContext();
+        sCtx.run('legendmod = { serverType: "agario", play: true, playerCells: [1], isSocketOpen: function () { return true; } };');
+        sCtx.run('lmDiagSetEnabled(true);');
+        /* 1. Healthy control: no blocked decision -> capture keeps decision undefined */
+        const healthySnap = sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.feed", "main", true))');
+        const healthyObj = JSON.parse(healthySnap);
+        /* 2. Two interleaved episodes on the same op (ep 1 vs ep 2) + elapsed ageB */
+        sCtx.run('lmDiagDecision("ws-spawn", "spawnReady", "not-ready", "socket-not-open", undefined, undefined, 1);');
+        sCtx.advance(400);
+        sCtx.run('lmDiagOp("ws-spawn", "spawn", "started", undefined, 2);');
+        const ep2Snap = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false, undefined, undefined, undefined, 2))'));
+        const ep1Snap = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false, undefined, undefined, undefined, 1))'));
+        /* 3. Three-owner ordered transitions across relay/world/spawn */
+        sCtx.run('lmDiagOp("standby-server", "agile-ready", "completed"); lmDiagOp("ws-lifecycle", "open", "completed"); lmDiagOp("ws-spawn", "spawn", "completed");');
+        const threeOwnersOk = sCtx.run('_lmDiagOps.slice(-3).join("|")');
+        /* 4. TTL expiry (>120s) drops stale causal ops and decision */
+        sCtx.advance(125000);
+        const expiredSnap = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false))'));
+        /* 5. Stale generation callback + cross-tab withdrawal wipe */
+        sCtx.run('var _oldGen = lmDiagState.gen; lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: false }) }); lmDiagSetEnabled(true);');
+        sCtx.run('lmDiagDecision("ws-actions", "canSplit", "blocked", "no-owned-cells", undefined, _oldGen); lmDiagOp("ws-actions", "split", "blocked", _oldGen);');
+        const staleGenSnap = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.split", "main", false))'));
+        /* 6. Client drops mismatched owner->gate, owner->stage, and per-setting invalid values, accepts valid cellPhysicsMode='liquid' */
+        sCtx.run('lmDiagClearCausalBuffers(); lmDiagDecision("ws-actions", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic" }); lmDiagOp("setting-writer", "split", "ok");');
+        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "webgl", effective: "classic" });');
+        const invalidPhysicsDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false))'));
+        const badSplitOp = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.split", "main", false))'));
+        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic", override: "autoplay" });');
+        const validLiquidDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false))'));
+        /* Server DCE-R22 per-owner / per-setting / ageB matrix */
+        const srv22 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => sCtx.clock });
+        const post22 = (inc, idx) => srv22.handle({
+            method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'r22x' + idx,
+            body: JSON.stringify({ v: 2, batchId: 'r22matrix0000000' + String(idx).padStart(7, '0'), session: 'sessionr22matrix1', build: '3.7100', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [inc] })
+        }).status;
+        const stBadOwnerGate = post22({ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'ws-actions', gate: 'lmSettingWrite', result: 'blocked', reason: 'override-active', settingKey: 'autoResp', saved: true }, n: 1 }, 1);
+        const stBadOwnerStage = post22({ kind: 'code', cls: 'code', src: 'settings.save-failed', ops: ['setting-writer:split:ok'], n: 1 }, 2);
+        const stBadSettingVal = post22({ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'setting-writer', gate: 'lmSettingWrite', result: 'blocked', reason: 'override-active', settingKey: 'cellPhysicsMode', saved: 'webgl', effective: 'classic' }, n: 1 }, 3);
+        const stBadAgeB = post22({ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'setting-writer', gate: 'lmSettingWrite', result: 'blocked', reason: 'no-owned-cells', ageB: '50ms' }, n: 1 }, 4);
+        const stGoodLiquid = post22({ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'setting-writer', gate: 'lmSettingWrite', result: 'blocked', reason: 'override-active', settingKey: 'cellPhysicsMode', saved: 'liquid', effective: 'classic', override: 'autoplay', ageB: '250-999' }, n: 1 }, 5);
+        check('#264 DCE-R18 / DCE-R22 complete closure: elapsed ageB, >120s TTL expiry, interleaved ep isolation, stale-gen + cross-tab withdrawal wipe, 3-owner chain + healthy control, and per-owner/per-setting matrix validation', !healthyObj.decision && !healthyObj.ops &&
+            !ep2Snap.decision && ep2Snap.ops?.length === 1 && ep2Snap.ops[0] === 'ws-spawn:spawn:started' &&
+            !!ep1Snap.decision && ep1Snap.decision['ageB'] === '250-999' && ep1Snap.decision['gate'] === 'spawnReady' &&
+            threeOwnersOk === 'standby-server:agile-ready:completed|ws-lifecycle:open:completed|ws-spawn:spawn:completed' &&
+            !expiredSnap.decision && !expiredSnap.ops &&
+            !staleGenSnap.decision && !staleGenSnap.ops &&
+            !badSplitOp.decision && !badSplitOp.ops &&
+            !!invalidPhysicsDec.decision && invalidPhysicsDec.decision['saved'] === undefined && invalidPhysicsDec.decision['effective'] === 'classic' &&
+            !!validLiquidDec.decision && validLiquidDec.decision['saved'] === 'liquid' && validLiquidDec.decision['ageB'] === '0-99' &&
+            stBadOwnerGate === 400 && stBadOwnerStage === 400 && stBadSettingVal === 400 && stBadAgeB === 400 && stGoodLiquid === 202, J2({ healthyObj, ep2Snap, ep1Snap, threeOwnersOk, expiredSnap, staleGenSnap, invalidPhysicsDec, validLiquidDec, statuses: [stBadOwnerGate, stBadOwnerStage, stBadSettingVal, stBadAgeB, stGoodLiquid] }));
+    }
+    catch (err) {
+        check('#264 DCE-R18 / DCE-R22 complete closure', false, String(err));
     }
     void prSrc;
 }
