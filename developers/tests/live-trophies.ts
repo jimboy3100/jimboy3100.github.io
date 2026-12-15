@@ -2731,11 +2731,10 @@ function sourceTests(): void {
         ['official', 'expandingland'].every(d => hideRules[0]!.indexOf(dom(d) + '#user-stats > :not(#lm-daily-challenges)') >= 0) &&
         /this\.serverType = r\.type;[\s\S]{0,600}setAttribute\('data-account-domain', r\.domain \|\| ''\)/.test(wsc), hideRules);
     /* owner 2026-12-15 ("as not logged in I see logged in things on the Profiles tab"): the states one after another, each
-     * selector of the rule applied to the menu's attributes. Logged out: the Premium line, the top account block and all
-     * of the panel after it (level bar, quests, Leagues / Claim All, rewards and timers, potions) hide, Daily Challenges
+     * selector of the rule applied to the menu's attributes. Logged out: ONLY the top account block hides (owner 12-13,
+     * reconfirmed 12-15: the Premium line, level bar, quests, Leagues / Claim All, rewards and potions stay), Daily Challenges
      * stays; a login shows everything again (never stuck hidden); another server hides nothing */
-    const HIDE = ['#profile > #lm-premium-mark', '#profile .agario-profile-panel:not(#exp-bar) > :not(:first-child)',
-        '#profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats)', '#profile #user-stats > :not(#lm-daily-challenges)'];
+    const HIDE = ['#profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats)', '#profile #user-stats > :not(#lm-daily-challenges)'];
     const hiddenIn = (li: string | null, d: string): string[] => {
         const out: string[] = [];
         for (const sel of (hideRules[0] || '').slice(0, (hideRules[0] || '').indexOf('{')).split(',')) {
@@ -2749,7 +2748,7 @@ function sourceTests(): void {
         ['logged out again (attribute removed)', null, 'official', true], ['logged in on Expanding Land', '1', 'expandingland', false],
         ['logged out on Expanding Land', '0', 'expandingland', true], ['another server', '0', '', false]];
     const stepRes = steps.map(([name, li, d, hide]) => { const h = hiddenIn(li, d); return { name, ok: hide ? h.length === HIDE.length && HIDE.every(x => h.indexOf(x) >= 0) : !h.length, h }; });
-    check('S7e owner 12-15: logged out on agar.io / Expanding Land no account data shows (Premium line, top block, level bar, quests, Leagues / Claim All, rewards, potions), only Daily Challenges; logged in, or on another server, all of it shows',
+    check('S7e owner 12-13/12-15: logged out on agar.io / Expanding Land only the top account block hides (Daily Challenges stays; the Premium line, level bar, quests, Leagues / Claim All, rewards and potions stay); logged in, or on another server, nothing hides',
         stepRes.every(s => s.ok), stepRes.filter(s => !s.ok));
     /* owner 12-15: the logout of a join to a server without accounts kept the old account's user object (name, coins, level,
      * quests), shown again as logged in; it clears the account data as a plain logout and a domain crossing do, and only

@@ -106,15 +106,24 @@
             if (importMode) {
                 if (!this._lmMbSlotsLoad(importMode.adoptSlots, slotsValue) && importMode.adoptSlots) this.mbSlots = Array.isArray(previousSlots) ? previousSlots : [];
             } else this._lmMbSlotsLoad(false, slotsValue);
-            if (!ogario.play && profiles[this.selectedProfile]) {
-                ogarcopythelb.nick = profiles[this.selectedProfile].nick;
-                //changed
-                ogarcopythelb.clanTag = profiles[this.selectedProfile].clanTag;
-                //ogarcopythelb.clanTag = profiles[this.selectedProfile].clanTag + "@";
-                ogarcopythelb.skinURL = profiles[this.selectedProfile].skinURL;
-                ogarcopythelb.color = profiles[this.selectedProfile].color;
-            }
+            this._lmProfileIdentity();
             return true;
+        },
+        /* P1's identity (ogarcopythelb: nick, clan tag, skin, colour) is the selected profile's while P1 does
+         * not play: at load, and at every choice of a profile (setProfile). It was taken from the profile
+         * boxes only by Play, Spectate or Join (setPlayerSettings), so a profile picked in the menu became
+         * P1's only then (owner report 2026-12-15). Nothing is sent, opened or spawned here. A living P1 keeps
+         * the identity it spawned with, as setPlayerSettings does; with keepUnits so does a dead P1 while a
+         * Multibox player of ours lives (its identity is the team relay's owner data, sendPlayerUpdate) until
+         * the next Play. */
+        _lmProfileIdentity(keepUnits?: boolean) {
+            var p = profiles[this.selectedProfile];
+            if (!p || ogario.play) return;
+            if (keepUnits && typeof lmDeathScope === 'function' && lmDeathScope(0) === 'unit') return;
+            ogarcopythelb.nick = p.nick;
+            ogarcopythelb.clanTag = p.clanTag;
+            ogarcopythelb.skinURL = p.skinURL;
+            ogarcopythelb.color = p.color;
         },
         /** @param {string} key @param {unknown} fallback @returns {unknown} */
         _lmReadProfileValue(key: string, fallback: unknown): unknown {
@@ -443,6 +452,8 @@
                 $('#color').val(profiles[this.selectedProfile].color);
                 $('.skin').colorpicker('setValue', profiles[this.selectedProfile].color);
             }
+            /* the profile shown is P1's at once, not only after the next Spectate or Play */
+            this._lmProfileIdentity(true);
 
             $('#skins a').removeClass('selected');
             $('#skins a[data-profile=\'' + this.selectedProfile + '\']').addClass('selected');
