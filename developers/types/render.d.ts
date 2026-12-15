@@ -2722,6 +2722,8 @@ interface DrawRender {
     _lmCamJ?: { size: number; target: number; zoom: number; w: number; h: number; on: boolean } | null;
     /* the multibox camera, null: only the player you control */
     getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
+    /* the largest valid camera scale (setScale's glide and getMultiboxFrame's fit, #253 ROOT-A09-06) */
+    _lmScaleCap(): number;
     getZoom(): number;
     /* the screen cull of a cell (the Canvas2D cell pass, the GL jelly batch): this frame part, and
      * whether nothing of the cell reaches that screen */
@@ -2826,6 +2828,8 @@ interface DrawRender {
     _lmViewT?: number;
     /* the next setView snaps the camera onto its target (set by _lmResumeCam on a tab return) */
     _lmCamSnap?: boolean;
+    /* World Spectate's pan point kept on the map circle (setView through lmCoords.mapCircleClamp), kept between frames */
+    _lmPanPt?: { x: number; y: number };
     _skinHalf: boolean;
     /* the 2-frame sheet switch fade (1 outside a switch) and whether the second frame is shown now or within 2 s */
     _skinFade: number;

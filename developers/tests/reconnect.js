@@ -4087,7 +4087,7 @@ groups.on() && (() => {
         g['LM'] = lm;
         vm.createContext(g);
         const wsDir = 'LMexpress/engine/core/world/';
-        vm.runInContext(block(rg, 'function lmSendViewBytes(') + '\n' + block(rg, 'function lmSendCipherSequence(') + '\n' +
+        vm.runInContext(testHelpers.actionPolicySource() + block(rg, 'function lmSendViewBytes(') + '\n' + block(rg, 'function lmSendCipherSequence(') + '\n' +
             _lmReadSource(wsDir + 'ws-actions.js') + '\n' + _lmReadSource(wsDir + 'ws-spawn.js') + '\n' + _lmReadSource('LMexpress/engine/core/protocols/agario.js'), g);
         let aim = true;
         Object.assign(lm, {
@@ -5763,6 +5763,7 @@ groups.on() && (() => {
         const dr = { getMultiboxFrame: () => null, setScale() { } };
         ctx['drawRender'] = dr;
         vm.createContext(ctx);
+        testHelpers.loadCoordSpaces(ctx);
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
             .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
@@ -8372,7 +8373,7 @@ groups.on() && (() => {
         legendmod: LM, spects: [], _lmHooks: { has: (n) => n === 'mapFlip', emit: (n, d) => { emits.push(n + (d.conn === LM ? ':' : '?') + +d.x + +d.y); } }
     };
     const wantEmits = [];
-    const flipper = new Function('window', 'lmMbCameraHoldFlip', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});')(flipWin, api.holdFlip);
+    const flipper = new Function('window', 'lmMbCameraHoldFlip', 'lmCoords', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});')(flipWin, api.holdFlip, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', { window: flipWin }));
     const B0 = { x: -750, y: -650, size: 100, minX: -895, maxX: -645, minY: -780, maxY: -595, mainSeq: 4, slotEpoch: 6 };
     const same = (a, b) => !!a && a.x === b.x && a.y === b.y && a.size === b.size && a.minX === b.minX && a.maxX === b.maxX && a.minY === b.minY && a.maxY === b.maxY;
     const pairBad = [];
@@ -10154,7 +10155,7 @@ groups.on() && (function miniMapConnectionViews() {
         let cur = node('A');
         const nA = cur;
         const LMw = { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
-        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
+        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', 'lmCoords', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 }, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', {}));
         S.miniMap = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 200, height: 220 }) };
         S._lmMmSpecPE();
         const n = (m) => Object.keys(m.on).reduce((a, k) => a + m.on[k].length, 0);
@@ -20774,7 +20775,7 @@ groups.on() && (() => {
         b5Ctx['lmActiveUnit'] = () => ({ target: lm5, sock: lm5['socket'], gen: 1, life: 1, lifeGen: 1, focus: 1, alive: true, transport: 'main' });
         b5Ctx['window'] = b5Ctx;
         vm.createContext(b5Ctx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
         vm.runInContext(rd('LMexpress/engine/core/boot/core-init.js'), b5Ctx);
         const coreApi = b5Ctx['core'];
         const actObj = lm5;
@@ -20794,8 +20795,9 @@ groups.on() && (() => {
         };
         uCtx['window'] = uCtx;
         vm.createContext(uCtx);
+        testHelpers.loadActionPolicy(uCtx);
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
+        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', '_lmMultiSplit', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
             '_lmAimForAct', '_lmAimLined', '_lmAimHeld']
             .map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n');
         const unit = vm.runInContext('({' + protoMethods + '})', uCtx);
@@ -21162,6 +21164,7 @@ groups.on() && (() => {
         pdCtx['legendmod'] = pdCtx['LM'] = pdLm;
         pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx);
+        testHelpers.loadActionPolicy(pdCtx);
         vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
         const lma = pdLm;
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
@@ -21903,7 +21906,7 @@ groups.on() && (() => {
         sCtx['legendmod'] = lmS;
         sCtx['window'] = sCtx;
         vm.createContext(sCtx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
         const S = lmS;
         S.sendAction = (op) => { sent.push(op); return true; };
         const flush = () => { while (timers.length)
@@ -21947,7 +21950,7 @@ groups.on() && (() => {
         ctx['legendmod'] = c;
         ctx['window'] = ctx;
         vm.createContext(ctx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
         const flush = () => { while (timers.length)
             timers.shift()(); };
         const normal = (op) => { sends.push(op); return true; };
@@ -22072,10 +22075,11 @@ groups.on() && (() => {
      * crazy split's intentional hold (no new aim packet, the action goes) */
     {
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
+        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', '_lmMultiSplit', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
         const uCtx = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
         uCtx['window'] = uCtx;
         vm.createContext(uCtx);
+        testHelpers.loadActionPolicy(uCtx);
         /* the target the server holds (sendPosition's record): this socket, connection, life and key; none; another life */
         const sock = {};
         const held0 = {
@@ -22113,6 +22117,23 @@ groups.on() && (() => {
          * player's (ws-aim-auth.js heldAim): none sent, one of the previous life or of a replaced socket sends no action */
         const heldNone = runAll(true, 2, true, held0['none']), heldOldLife = runAll(true, 2, true, held0['oldLife']), heldOldSock = runAll(true, 2, true, held0['oldSocket']);
         check('#253 MB-A01: a unit\'s crazy split hold acts only on the target its own socket, connection and life sent (P1\'s rule); none, an older life or socket: no action, no aim packet', heldNone === 'false,false,false|' && heldOldLife === 'false,false,false|' && heldOldSock === 'false,false,false|' && held === 'true,true,true|17,21,28', JSON.stringify({ heldNone, heldOldLife, heldOldSock, held }));
+        /* #253 MB-A02: the aim send's synchronous callback replaces the socket, the connection, the life or the
+         * focus (switched to another player): the split or feed is not sent, as the main player's (sendPosition
+         * forAction); before, the unit's boolean let it go on the new socket, life or after the switch */
+        const swapIn = (change) => {
+            const out = [];
+            const u = mkUnit(true, 2, out);
+            const send = u.sendPosition;
+            u.sendPosition = (x) => { const r = send(x); change(u); return r; };
+            uCtx['lmMbPlayers'] = { focusSeq: 5 };
+            const r = [u.sendSplit(), u.sendEject()].join();
+            delete uCtx['lmMbPlayers'];
+            return r + '|' + out.join();
+        };
+        const mbA02 = [swapIn((u) => { u['socket'] = {}; }), swapIn((u) => { u['connectionGeneration'] = Number(u['connectionGeneration']) + 1; }),
+            swapIn((u) => { u['_lmLife'] = u['_lmCentreLife'] = Number(u['_lmLife']) + 1; }),
+            swapIn((u) => { u['protocolKey'] = Number(u['protocolKey']) + 1; }), swapIn(() => { uCtx['lmMbPlayers'].focusSeq++; }), swapIn(() => { })];
+        check('#253 MB-A02: a unit\'s split or feed goes only while its socket, connection, life, key and the focus stay those of the aim it just sent (P1\'s rule); unchanged: both go', mbA02.slice(0, 5).every((r) => r === 'false,false|16:1000,16:1000') && mbA02[5] === 'true,true|16:1000,17,16:1000,21', JSON.stringify(mbA02));
     }
     /* LM-B50 main: actual position and action senders, not a boolean aim mock. */
     {
@@ -22162,6 +22183,7 @@ groups.on() && (() => {
             };
             c['window'] = c;
             vm.createContext(c);
+            testHelpers.loadActionPolicy(c);
             vm.runInContext(aimSrc, c);
             vm.runInContext(actSrc, c);
             const action = (name) => lm[name].call(lm);
@@ -24138,6 +24160,7 @@ if (groups.on()) {
         let drawOk = false, drawInfo = null, r08Ok = false, r08Info = null, tt1525 = { ok: false, info: 'not run' };
         try {
             vm.createContext(hc);
+            testHelpers.loadCoordSpaces(hc);
             vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };

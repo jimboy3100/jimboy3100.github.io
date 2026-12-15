@@ -179,58 +179,25 @@
                 this.cursorY = this.lineSplitTarget.y;
                 return;
             }
-            var canvasWidth = Number.isFinite(this.canvasWidth)
-                ? this.canvasWidth
-                : 0;
-            var canvasHeight = Number.isFinite(this.canvasHeight)
-                ? this.canvasHeight
-                : 0;
-            var halfWidth = canvasWidth * 0.5;
-            var halfHeight = canvasHeight * 0.5;
-            var clientX = Number.isFinite(this.clientX)
-                ? this.clientX
-                : halfWidth;
-            var clientY = Number.isFinite(this.clientY)
-                ? this.clientY
-                : halfHeight;
-            var screenDX = clientX -
-                halfWidth;
-            var screenDY = clientY -
-                halfHeight;
-            var viewScale = Number.isFinite(this.viewScale) &&
-                Math.abs(this.viewScale) > 0.000001
-                ? this.viewScale
-                : 1;
             /*
              * Aim at what is under the mouse on screen: the centre the frame was
              * drawn around (drawRender.camX/Y). viewX is where the camera is
              * heading; with multibox it was at times a different point (the
              * middle of both players while the camera showed one of them), and
-             * the controlled player went off course.
-             */
-            var screenCam = window.drawRender;
-            var viewX = screenCam &&
-                Number.isFinite(screenCam.camX)
-                ? screenCam.camX
-                : Number.isFinite(this.viewX)
-                    ? this.viewX
-                    : 0;
-            var viewY = screenCam &&
-                Number.isFinite(screenCam.camY)
-                ? screenCam.camY
-                : Number.isFinite(this.viewY)
-                    ? this.viewY
-                    : 0;
-            /*
+             * the controlled player went off course. The inverse of the one
+             * camera projection (lmCoords.screenToDisplay, #253 ROOT-A09-01:
+             * lmWorldToScreen is its forward step; each had its own copy of the
+             * camera, scale and viewport fallbacks). No mouse yet: the screen
+             * centre. One record per client, filled again on each call.
+             *
              * Calculate the ordinary cursor every time so key release can
              * return to normal movement immediately.
              */
-            var normalCursorX = screenDX /
-                viewScale +
-                viewX;
-            var normalCursorY = screenDY /
-                viewScale +
-                viewY;
+            var pick = lmCoords.screenToDisplay(this, this.clientX, this.clientY, this._lmCursorPick || (this._lmCursorPick = { x: 0, y: 0, dx: 0, dy: 0 }));
+            var screenDX = pick.dx;
+            var screenDY = pick.dy;
+            var normalCursorX = pick.x;
+            var normalCursorY = pick.y;
             if (!this.scanTrickHeld) {
                 this.scanTrickActive =
                     false;

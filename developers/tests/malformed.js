@@ -1783,6 +1783,7 @@ let fmInflateProbe = () => Promise.resolve();
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(sourcePaths.readStateTable(), ctx);
+        testHelpers.loadActionPolicy(ctx);
         vm.runInContext([
             'var spects = window.spects = [];',
             'var defaultmapsettings = window.defaultmapsettings = { shortMass: false, virMassShots: false };',
@@ -4220,7 +4221,7 @@ let fmInflateProbe = () => Promise.resolve();
         g['lmPieceSound'] = () => { };
         P.calculatePlayerMassAndPosition();
         const fin = (v) => typeof v === 'number' && v > 0 && v < Infinity;
-        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + '}); })', g)(P);
+        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + ',\n' + code.symbol('_lmScaleCap') + '}); })', g)(P);
         Object.assign(cam, { scale: 1, _lmFrameF: 1, getZoom: () => 1 });
         Object.assign(P, { autoZoom: true, play: true });
         const target = cam.getTargetScale(P['playerSize'], false);

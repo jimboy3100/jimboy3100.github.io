@@ -577,6 +577,8 @@ interface Spect {
     sendEject(): boolean;
     sendSplit(): boolean;
     _usesMultiSplitOpcodes(): boolean;
+    /* a double / triple / quad split (count 2 / 3 / 4, #253 MB-A03) */
+    _lmMultiSplit(count: number): boolean;
     sendDoubleSplit(): boolean;
     sendTripleSplit(): boolean;
     sendQuadSplit(): boolean;
