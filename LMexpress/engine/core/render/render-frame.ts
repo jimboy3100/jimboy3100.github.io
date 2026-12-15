@@ -1124,8 +1124,6 @@
         /* renderFrame's phase under the cells: virus ranges, waves, calMinMax, helpers, food, the
          * Expanding Land debris and the ghost cells (_pxU as in _lmFrameMapLines). */
         _lmFrameUnderCells(this: DrawRender2D, _pxU) {
-            //this.drawCommander(this.ctx);  // disabled — spawn effects unwanted
-            //this.drawCommander2(this.ctx); // disabled — spawn effects unwanted
             if (defaultmapsettings.virusesRange) {
                 /* LM.viruses is only filled when a virus is created while
                  * the option is on: when it is switched on, add the

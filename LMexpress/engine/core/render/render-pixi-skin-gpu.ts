@@ -74,7 +74,7 @@
                 }
                 if (pendJob) {
                     /* still wanted: a draw asked for it in this frame (_lmSkinPurge) */
-                    pendJob.seen = this._glSkinFrame || 0;
+                    pendJob.seen = this._lmGlAge || 0;
                     if (own) pendJob.own = true;
                     if (typeof sourceNode === 'string' && !pend.keys[sourceNode]) {
                         pend.keys[sourceNode] = pendJob;
@@ -168,7 +168,7 @@
         /* no draw asked for this skin in the last 60 frames (off screen, a disconnect, dropped
          * from the skin cache): it would take a layer another skin may still need */
         _lmSkinStale(job) {
-            return (this._glSkinFrame || 0) - job.seen > 60;
+            return (this._lmGlAge || 0) - job.seen > 60;
         },
         /* stale queued skins: bitmap closed at once, no layer taken; a draw that asks for one
          * again queues it again */
@@ -230,7 +230,7 @@
                      * same budget (they are never read back) */
                     var quiet = self._lmSkinQuietWait(q);
                     if (quiet && !hasVideo) return;
-                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
+                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._lmGlAge || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
                 } finally {
                     /* the queue read again: its owner may have replaced it */
                     if ((self._lmSkinReady || []).length) self._lmScheduleSkinUploads();
@@ -514,6 +514,9 @@
         /* Start of every frame: PixiJS loaded, adopted, let go, or its layers start empty
          * (_lmPixiTick, render-pixi-init.js) */
         _lmGlFrameStart(now) {
+            /* the frame age (#253 A4-R02): one per rendered frame, however often the scene gate is
+             * asked in it (_glSkinFrame stays the attempt identity) */
+            this._lmGlAge = (this._lmGlAge || 0) + 1;
             if (this._lmPixiTick) this._lmPixiTick(now);
         },
         /* src (size x size) into the layer; copy: src is a CPU canvas (copied onto a GPU canvas
@@ -711,7 +714,7 @@
          * (>= 0 also when the second array could still be made: the upload that takes the layer
          * makes it, #74 PX-SKIN-BANK-RESIDENCY) */
         _lmSkinLayerFree(peek) {
-            var st = this._lmSkinLayers(), frame = this._glSkinFrame || 0, map = this.glSkinMap;
+            var st = this._lmSkinLayers(), frame = this._lmGlAge || 0, map = this.glSkinMap;
             /* every layer taken: the layers of the skins our players are assigned count as drawn
              * in this frame (application._lmActiveSkinKeys), so an off-screen unit keeps its skin */
             if (st.next >= st.max && map && typeof application !== 'undefined' && application && application._lmActiveSkinKeys) {
@@ -725,7 +728,7 @@
             if (layer < 0 && peek) return st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankCan() ? st.max : -1;
             if (layer < 0 && st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankAdd()) {
                 lmSkinLayersGrow(st, this.glSkinMaxLayers || 128);
-                layer = lmSkinLayerPick(st, this._glSkinFrame || 0);
+                layer = lmSkinLayerPick(st, this._lmGlAge || 0);
             }
             return layer;
         },
@@ -779,7 +782,7 @@
         },
         /* a layer is drawn in this frame: it is not reused before the frame after next */
         _lmSkinLayerUsed(layer) {
-            lmSkinLayerTouch(this._glSkinLayers, layer, this._glSkinFrame || 0);
+            lmSkinLayerTouch(this._glSkinLayers, layer, this._lmGlAge || 0);
         },
         /* The skin layer of the Dying Light virus picture (_lmDlVirus) for a virus of the cell
          * batch or the jelly batch, uploaded like a skin when it is not there yet, or -1 (not
@@ -804,7 +807,7 @@
          * the upload succeeded */
         _lmSkinLayerStore(layer, node, keys) {
             var owner = { node: typeof WeakRef === 'function' ? new WeakRef(node) : node, keys: keys.slice() };
-            var old = lmSkinLayerTake(this._lmSkinLayers(), layer, owner, this._glSkinFrame || 0);
+            var old = lmSkinLayerTake(this._lmSkinLayers(), layer, owner, this._lmGlAge || 0);
             if (!old) return;
             var map = this.glSkinMap;
             if (map) {
@@ -948,7 +951,7 @@
                 /* (#74 freshness) the same serial, but the net playback count changed (or fell) since
                  * the upload: the picture moved on, refresh it. Read once per element and frame; an
                  * unknown count on either side keeps the layer */
-                var f = this._glSkinFrame || 0;
+                var f = this._lmGlAge || 0;
                 if (e.qFrame !== f) {
                     e.qFrame = f;
                     e.qSeen = this._lmPixiVideoQuality(v);
@@ -970,7 +973,7 @@
                 };
                 (this._lmSkinReady || (this._lmSkinReady = [])).push(j);
             }
-            j.seen = this._glSkinFrame || 0;
+            j.seen = this._lmGlAge || 0;
             j.wall = at;
             j.src = src; j.w = w; j.h = h; j.cover = cover;
             this._lmScheduleSkinUploads();
@@ -1034,7 +1037,7 @@
                 e.clock = clock; e.clockEpoch = epoch; e.frameKind = kind; e.stamp = stamp;
                 e.quality = quality;
                 /* a count read earlier this frame is stale once this picture is taken */
-                if (e.qFrame === (this._glSkinFrame || 0) && e.qSeen !== quality) { e.qFrame = -1; e.qSeen = null; }
+                if (e.qFrame === (this._lmGlAge || 0) && e.qSeen !== quality) { e.qFrame = -1; e.qSeen = null; }
                 e.uploadedAt = lmClockMs();
                 e.retryAt = 0;
             } catch (err) {

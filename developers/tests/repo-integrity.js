@@ -342,6 +342,14 @@ let ownershipFiles = 0;
             assert(has([...o.files, 'LMexpress/engine/core/world/zz-ownership-probe.ts'], /core\/world\/\*\* gate sourceLanguage evidence ts-source does not hold for 1 file\(s\): LMexpress\/engine\/core\/world\/zz-ownership-probe\.ts/), 'a new .ts outside typescript.sources.json is not reported');
             assert(has(without('LMexpress/engine/senpa_module.js'), /^record LMexpress\/engine\/senpa_module\.js matches no file/), 'a removed file of a path record is not reported');
             assert(has(without('LMexpress/engine/anti.js'), /anti\.\?s gate sourceLanguage evidence ts-source does not hold/), 'a removed generated output is not reported');
+            /* #253 A7-02: a file counts as verified by its feature's tests only while every test the
+             * feature names exists; a path that merely matches the feature's glob is not verified */
+            const verif = (files, p) => {
+                const f = A.checkOwnership(files, o.ledger, o.ev).files.find(x => x.path === p);
+                return f ? f.gates['verification'] : undefined;
+            };
+            const vp = 'LMexpress/modules/replaystudio.ts';
+            assert(verif(o.files, vp) === 'pass' && verif(without('developers/tests/replaystudio.js'), vp) === 'outstanding', 'the verification gate of ' + vp + ' holds without the replaystudio test (' + verif(without('developers/tests/replaystudio.js'), vp) + ')');
         }
     }
     catch (e) {
