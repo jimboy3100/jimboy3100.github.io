@@ -278,11 +278,11 @@
             $('#menu-footer a[href="https://jimboy3100.github.io"]').first()
                 .append('<small class="lm-ogver"> · ' + (typeof window.OgVer === 'number' ? window.OgVer.toFixed(3) : esc(window.OgVer)) + '</small>');
             try {
-                var seenVer = localStorage.getItem('lmLastSeenOgVer');
+                var seenVer = window.lmStore.getItem('lmLastSeenOgVer');
                 if (seenVer && seenVer !== String(window.OgVer) && window.toastr) {
                     toastr.info('<b>' + _lmxE('lmx.ex.updatedTitle', [String(window.OgVer)]) + '</b><br>' + (window.lmT ? window.lmT('lmx.ex.updatedNews') : 'lmx.ex.updatedNews'), '', { timeOut: 14000, extendedTimeOut: 4000 });
                 }
-                localStorage.setItem('lmLastSeenOgVer', String(window.OgVer));
+                window.lmStore.setItem('lmLastSeenOgVer', String(window.OgVer));
             } catch (e) { }
         }
 

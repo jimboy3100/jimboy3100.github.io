@@ -63,6 +63,25 @@
 /* lmUtil.lsRead: ok false when the storage could not be read (value null then), else the stored text
  * or null for a key that is not there (#212) */
 interface LmStorageRead { ok: boolean; value: string | null; }
+/* #269 window.lmStore (modules/utils/_namespace.js): the one stored document. A section: json (a JSON value) or
+ * text (a string); bag and name: where the export document keeps it (a legendSettings value: bag 'legendSettings') */
+interface LmStoreSpec { kind: 'json' | 'text'; bag?: string; name?: string; }
+interface LmStoreApi {
+    readonly blocked: boolean;                          /* the stored document could not be read: sections read and write as a blocked storage */
+    session: LmStoreApi | null;                         /* the session-only part (sessionStorage 'lmStoreSession'); null on itself */
+    isSection(k: string): boolean;                      /* k is a section of the document (any other key passes through to the storage) */
+    getItem(k: string): string | null;                  /* as localStorage: the text, null when none; throws when unreadable */
+    setItem(k: string, value: string): void;            /* as localStorage; throws (QuotaExceededError) when refused: kind, rule or size */
+    removeItem(k: string): void;
+    get(k: string): unknown;                            /* the parsed value (untrusted), null when none or unreadable */
+    set(k: string, v: unknown): boolean;                /* false when refused */
+    rule(k: string, fit: (v: unknown) => boolean): void; /* the owner's check of the section's whole value */
+    on(k: string, fn: (text: string | null) => void): () => void; /* another tab changed the section; returns the unsubscribe */
+    load(): void;
+    migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */
+    flush(): boolean;                                   /* writes the changed sections now; false when refused (they stay to write) */
+}
+interface LmStoreCtor { new (docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>): LmStoreApi; }
 interface LmUtilsBase {
     lsGet(k: string): string | null;                    /* localStorage, null when missing or blocked */
     lsSet(k: string, v: string): boolean;               /* false when the write failed */
@@ -226,7 +245,9 @@ interface Window {
     _lmInputHoldFocus?: (command: string) => number; /* input-handlers: current player focus, or -1 for a view hold */
     lmWinGet(name: string): unknown;
     lmWinSet(name: string, value: unknown): void;
-    lmUtil: LmUtilsBase;                          /* LMexpress/modules/utils/_namespace.js: the shared small helpers (LmUtilsBase) */
+    lmStore: LmStoreApi;                          /* LMexpress/modules/utils/_namespace.js: the one stored document (#269) */
+    LmStore: LmStoreCtor;                         /* its class (the session part and the tests make their own) */
+    lmUtil: LmUtilsBase;                        /* LMexpress/modules/utils/_namespace.js: the shared small helpers (LmUtilsBase) */
     legendmod: LmConnection;                      /* engine/core/world/world-state.js + ws-client.js */
     application: LmApplication;                   /* engine/core/app/app-core.js (developers/types/app.d.ts) */
     lmMbPlayers: LmMbPlayers;                     /* engine/core/multibox/mb-players.js */
