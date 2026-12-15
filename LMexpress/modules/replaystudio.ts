@@ -1979,6 +1979,8 @@
      * P1 fix: save a backup of overwritten entries so they can be restored after replay. */
     /** @type {Record<string, string | undefined> | null} the original URLs (undefined: there was none) */
     var skinBackup: Record<string, string | undefined> | null = null;
+    /* #253 ROOT-A14-01: the URL the replay wrote per name; a name the live owners changed since keeps their value */
+    var skinWritten: Record<string, string> = Object.create(null);
     function applySkins(spec: RsSpec) {
         var app = window.application;
         if (!app || !app.customSkinsMap || typeof spec[4] !== 'string') return;
@@ -1993,7 +1995,7 @@
                 /* only save the original the first time (subsequent replays shouldn't clobber it) */
                 /* skinBackup: set just above */
                 if (!Object.prototype.hasOwnProperty.call(skinBackup, k)) rsNeed(skinBackup)[k] = app.customSkinsMap[k];
-                app.customSkinsMap[k] = u;
+                app.customSkinsMap[k] = skinWritten[k] = u;
             });
         } catch (e) { }
     }
@@ -2003,11 +2005,13 @@
         if (app && app.customSkinsMap) {
             /* skinBackup: checked at the top */
             Object.keys(skinBackup).forEach(function (k) {
+                if (app.customSkinsMap[k] !== skinWritten[k]) return;
                 if (rsNeed(skinBackup)[k] === undefined) delete app.customSkinsMap[k];
                 else app.customSkinsMap[k] = /** @type {Record<string, string>} */ ((skinBackup) as Record<string, string>)[k]; /* undefined: checked just above */
             });
         }
         skinBackup = null;
+        skinWritten = Object.create(null);
     }
 
     /* ------------------------------------------------------------------ */
