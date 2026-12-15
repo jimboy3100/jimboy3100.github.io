@@ -1757,7 +1757,7 @@ interface Window {
     _lmBootPremiumLoaded?: boolean;
     _lmLegacyPremiumCheck?: (ls: Storage) => boolean;
     _lmLegacyPremiumToast?: (tries: number) => void;
-    /* the premium licence (localStorage proLicenceUID; also boot/init.js): null when none */
+    /* the premium licence (localStorage proLicenceUID, owned by boot/premium.js): null when none */
     proLicenceUID?: string | null;
     /* modules/boot/version.js */
     _lmBootVersionLoaded?: boolean;

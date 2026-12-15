@@ -463,7 +463,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         eviction: cut4('function lmRecCanEvict(', '/* called every MiB of recorded packets'),
         /* the Join box value replayfunctions names the recording after (missing in older cores) */
         tbv: cut4('function _lmTokenBoxValue(id) {', '/* The Private list entries') || '',
-        death: cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {')
+        death: cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {'),
+        /* P1's life owner (app-life-events.js _lmP1LifeTo, _lmP1Life, _lmP1LifeEnd: #266 FX-BOOT-10) that
+         * onPlayerSpawn and onPlayerDeath write through. A core whose death has no life owner needs none. */
+        life: ((): string | null => {
+            if (!/\._lmP1LifeTo\(/.test(cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {') || '')) return '/* no P1 life owner */';
+            return cut4('        _lmP1LifeTo(next, step) {\n', '        onPlayerSpawn() {\n');
+        })()
     };
     check('game replay hooks found in ogario.v4.js', Object.values(coreSrc).every(Boolean));
     /* the main client's connect() (realConnect below) */
@@ -1022,7 +1028,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.ogario = l; /* the game's ogario is its protocol object (window.legendmod) */
             const noop = (): void => { };
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: (tgt, k) => (typeof k === 'string' && k in tgt ? Reflect.get(tgt, k) : noop) });
-            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
+            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [coreSrc.life, sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
             Object.assign(g.application, app, {
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x: unknown) => x, escapeHTML: (x: unknown) => String(x), addChatUser: noop, isChatUserMuted: () => false,
@@ -2585,7 +2591,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.window = g;
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: () => noop });
             vm.createContext(g);
-            const app = vm.runInContext('with (__env) { ({' + coreSrc.death!.replace(/,\s*$/, '') + '}) }', g) as {
+            const app = vm.runInContext('with (__env) { ({' + coreSrc.life! + coreSrc.death!.replace(/,\s*$/, '') + '}) }', g) as {
                 _lmLifeStartAt?: number;
                 _lmDeathOf?: unknown;
                 onPlayerDeath(): void;

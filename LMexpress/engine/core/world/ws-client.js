@@ -554,16 +554,16 @@
             this.ws = t;
             this.integrity = r.official; // 2026 JIMBOY3100 (agar.io / miniclippt.com host names only)
             this._lmElTokenHost = r.el;
+            /* delt.io: nothing automatic there (owner 2026-12-15): autoplay is switched off here, before
+             * serverType is 'deltio', while window.autoPlay still reads the switch (on delt.io it reads false, the
+             * switch stayed on and came back on the next server, AP249-F10); off stays off after it, no auto-resume */
+            if (r.type === 'deltio' && this === window.legendmod && window.autoPlay === true && typeof lmSetAutoPlay === 'function')
+                lmSetAutoPlay(false);
             /* set before the quick buttons follow the server: the Purchase button reads it */
             this.serverType = r.type;
             /* bots button and panel: shown on agar.io only; Purchase on delt.io only (every server switch passes here) */
             if (this === window.legendmod)
                 application.displayPartyBots();
-            /* delt.io: nothing automatic there (owner 2026-12-15): autoplay is switched off here, while
-             * window.autoPlay still reads the switch (on delt.io it reads false, the switch stayed on and
-             * came back on the next server, AP249-F10); off stays off after it, no auto-resume */
-            if (r.type === 'deltio' && this === window.legendmod && window.autoPlay === true && typeof lmSetAutoPlay === 'function')
-                lmSetAutoPlay(false);
             /* the menu's account domain (#helloContainer[data-account-domain]: official, expandingland or empty):
              * logged out on agar.io or Expanding Land, the servers with accounts and levels, the Profile tab hides
              * the account part of the profile panel (ogario.v3.css, owner 2026-12-13) */
