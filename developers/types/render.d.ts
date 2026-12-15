@@ -2523,6 +2523,8 @@ interface DrawRender {
     _lmSkinMips(layer: number): void;
     /* #214: the first skins of arr read back once; false: the array keeps no pictures */
     _lmSkinVerify(gl: WebGL2RenderingContext, arr: LmSkinArray, layer: number, src: LmSkinNode, viaPut: boolean): boolean;
+    /* #268: arr sampled from its base level from now on (its mip levels could not be proven) */
+    _lmSkinMipsOff(gl: WebGL2RenderingContext, arr: LmSkinArray): void;
     _lmSkinSrcTexels(src: LmSkinNode, at: number, n: number): Uint8ClampedArray | null;
     _lmSkinTexelsOpaque(px: ArrayLike<number>): boolean;
     _lmSkinTexelsSame(got: ArrayLike<number>, want: ArrayLike<number>): boolean;
