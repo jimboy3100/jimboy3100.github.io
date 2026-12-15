@@ -58,8 +58,8 @@ function tokenize(text: string, code: Set<string>, all: Set<string> | null, rang
         while ((m = re.exec(text))) {
             if (all) all.add(m[0]);
             if (ranges && ranges.length) {
-                while (ri < ranges.length && ranges[ri][1] <= m.index) ri++;
-                if (ri < ranges.length && ranges[ri][0] <= m.index) continue;
+                while (ri < ranges.length && ranges[ri]![1] <= m.index) ri++;
+                if (ri < ranges.length && ranges[ri]![0] <= m.index) continue;
             }
             code.add(m[0]);
         }
@@ -80,12 +80,12 @@ function named(p: string, tokens: Set<string>): boolean {
     const parts = s.split(/[^A-Za-z0-9_$-]+/).filter(Boolean);
     return parts.length > 1 && parts.every((x) => tokens.has(x)) && parts.some((x) => x.length >= 3);
 }
-function lowerBound(arr: readonly string[], s: string): number { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < s) lo = m + 1; else hi = m; } return lo; }
+function lowerBound(arr: readonly string[], s: string): number { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m]! < s) lo = m + 1; else hi = m; } return lo; }
 function patternFiles(sorted: readonly string[], pt: { prefix: string; suffix: string }): string[] {
     const out: string[] = [];
     if (!pt.prefix && !pt.suffix) return out; /* '' + anything: no information */
-    for (let i = lowerBound(sorted, pt.prefix); i < sorted.length && sorted[i].startsWith(pt.prefix); i++) {
-        if (patternMatches(pt, sorted[i])) out.push(sorted[i]);
+    for (let i = lowerBound(sorted, pt.prefix); i < sorted.length && sorted[i]!.startsWith(pt.prefix); i++) {
+        if (patternMatches(pt, sorted[i]!)) out.push(sorted[i]!);
     }
     return out;
 }

@@ -376,7 +376,7 @@ function plan(name: string): PlannedConn[] {
 function parseArgs(argv: string[]): NetBenchOptions {
     const o: NetBenchOptions = { runs: 3, profiler: false, warm: 150, ticks: 500, scenarios: Object.keys(SCENARIOS).join(','), json: '', child: '', root: '', loop: false, check: false, budget: 0, budgets: '0,2,3,4', render: 4, cpu: 1, model: 0, budgetFile: '', injectMs: 0, profile: false, strictBudget: false, acceptance: false };
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i], v = argv[i + 1];
+        const a = argv[i]!, v = argv[i + 1]!;
         if (a === '--runs') { o.runs = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; } else if (a === '--ticks') { o.ticks = +v; i++; }
         else if (a === '--scenarios') { o.scenarios = v; i++; } else if (a === '--json') { o.json = v; i++; }
         else if (a === '--check') o.check = true; else if (a === '--profiler') o.profiler = true; else if (a === '--loop') o.loop = true; else if (a === '--budget') { o.budget = +v; i++; } else if (a === '--budgets') { o.budgets = v; i++; }
@@ -554,7 +554,7 @@ function wire(inner: Buffer, key: number): ArrayBuffer {
     const out = Buffer.alloc(5 + 1 + ext.length + len);
     out.writeUInt8(255, 0); out.writeUInt32LE(len, 1); out.writeUInt8(Math.min(len, 15) << 4, 5);
     Buffer.from(ext).copy(out, 6); inner.copy(out, 6 + ext.length);
-    for (let i = 0; i < out.length; i++) out[i] ^= (key >>> (i % 4 * 8)) & 255;
+    for (let i = 0; i < out.length; i++) out[i]! ^= (key >>> (i % 4 * 8)) & 255;
     const ab = new ArrayBuffer(out.length);
     new Uint8Array(ab).set(out);
     return ab;
@@ -575,7 +575,7 @@ function stream(seed: number, cx: number, cy: number, own: number, ticks: number
     for (let t = 0; t < ticks; t++) {
         if (t === 0) { out.push(body([], bodies.concat(food, vir, mine), [])); bodies.concat(mine).forEach((b) => { b.named = true; }); continue; }
         const eats: [number, number][] = [], recs: RecCell[] = [], removes: number[] = [];
-        for (let k = 0; k < 3 && food.length; k++) { const f = food.splice((rnd() * food.length) | 0, 1)[0]; eats.push([bodies[(rnd() * bodies.length) | 0].id, f.id]); }
+        for (let k = 0; k < 3 && food.length; k++) { const f = food.splice((rnd() * food.length) | 0, 1)[0]!; eats.push([bodies[(rnd() * bodies.length) | 0]!.id, f.id]); }
         for (let k = 0; k < 3; k++) { const f = newFood(); food.push(f); recs.push(f); }
         for (let k = 0; k < 2; k++) removes.push(bodies.shift()!.id);
         for (let k = 0; k < 2; k++) bodies.push(newBody());
@@ -591,10 +591,10 @@ function stream(seed: number, cx: number, cy: number, own: number, ticks: number
 
 /* ---------------------------------------------------------------- one run (child) */
 function quantiles(a: readonly number[]): QuantileStats {
-    const s = Float64Array.from(a).sort(), q = (p: number): number => s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * p) - 1)] : 0;
+    const s = Float64Array.from(a).sort(), q = (p: number): number => s.length ? s[Math.min(s.length - 1, Math.ceil(s.length * p) - 1)]! : 0;
     let sum = 0;
     for (const v of s) sum += v;
-    return { n: s.length, mean: s.length ? sum / s.length : 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: s.length ? s[s.length - 1] : 0, sum };
+    return { n: s.length, mean: s.length ? sum / s.length : 0, p50: q(0.5), p95: q(0.95), p99: q(0.99), max: s.length ? s[s.length - 1]! : 0, sum };
 }
 interface BenchConn { sp: SpectInstance; role: RoleName; packets: ArrayBuffer[] }
 /* the connections of scenario o.child, each with its seeded workload on the wire (runChild, profileChild) */
@@ -605,7 +605,7 @@ function buildConns(o: NetBenchOptions): { env: ReturnType<typeof makeEnv>; conn
     const conns: BenchConn[] = [];
     const total = o.warm + o.ticks;
     for (let k = 0; k < cs.length; k++) {
-        const { player, tile, role, cx, cy, own } = cs[k];
+        const { player, tile, role, cx, cy, own } = cs[k]!;
         const st = stream(17 + k, cx, cy, own, total);
         const sp = Object.create(api.Spect.prototype) as SpectInstance;
         (sp as unknown as SpectProto).resetConnectionState();
@@ -639,7 +639,7 @@ function runChild(o: NetBenchOptions, gcRec?: { start(): void; stop(): void }): 
         let sum = 0;
         for (const c of conns) {
             const t0 = realPerf.now();
-            c.sp.onmessage({ data: c.packets[t], at: clock.t });
+            c.sp.onmessage({ data: c.packets[t]!, at: clock.t });
             if (measure) perfBudget.spin(o.injectMs);
             const dt = realPerf.now() - t0;
             sum += dt;
@@ -649,7 +649,7 @@ function runChild(o: NetBenchOptions, gcRec?: { start(): void; stop(): void }): 
     }
     if (gcRec) gcRec.stop();
     for (const c of conns) errs += c.sp._lmDecodeErrors || 0;
-    conns.forEach((c, k) => { bad += (c.sp._lmBadUpdates ?? 0) - bad0[k]; });
+    conns.forEach((c, k) => { bad += (c.sp._lmBadUpdates ?? 0) - bad0[k]!; });
     const res: ChildRes = { scenario: o.child, conns: conns.length, ticks: o.ticks, errors: errs, consoleErrors: env.errors, roles: {}, burst: quantiles(burstOff), burstOn: quantiles(burstOn), hasNet,
         cells: LM.cells.length, foodMulti: LM.foodMulti.length, msPerSimSecond: 0, overheadPct: null, worldChecked: env.worldChecked, badUpdates: bad };
     for (const k of Object.keys(roles) as RoleName[]) if (roles[k].length) res.roles[k] = quantiles(roles[k]);
@@ -749,8 +749,8 @@ function acceptChild(o: NetBenchOptions): AcceptChildRes {
     for (let t = 0; t < total; t++) {
         env.clock.t += 40;
         conns.forEach((c, k) => {
-            const m: AcceptEvent = { data: c.packets[t], at: env.clock.t };
-            src[k].watch.offer(t, m);
+            const m: AcceptEvent = { data: c.packets[t]!, at: env.clock.t };
+            src[k]!.watch.offer(t, m);
             c.sp.onmessage(m);
         });
     }
@@ -851,7 +851,7 @@ function profilerNetFailures(root: string): string[] | null {
     /* per-capture baselines: a same-generation gap is exact; a new generation, a role change and a reset give none */
     const gapN = (r: string): number => { const g = (R().roles[r] || {})['gap'] as PNetRow | null; return g ? g.n : 0; };
     net.apply(unit, clock.t); clock.t += 40; net.apply(unit, clock.t);
-    const g1 = (R().roles['unit']['gap'] as PNetRow).max;
+    const g1 = (R().roles['unit']!['gap'] as PNetRow).max;
     unit.connectionGeneration = 2; clock.t += 40; net.apply(unit, clock.t);
     const nGen = gapN('unit');
     unit.number = 2; clock.t += 40; net.apply(unit, clock.t);
@@ -905,7 +905,7 @@ function profilerNetFailures(root: string): string[] | null {
     want('applyToSubmit: the accepted world (+47) to the first submission after it (+50) only', !!a2s && a2s.n === 1 && a2s.max === 3, a2s);
     const tile: PNetSrc = { tile: 4, connectionGeneration: 1 };
     net.receive(tile); net.receive(tile, true);
-    want('the receipt of a quarantined tile is counted apart', R().roles['tile']['received'] === 1 && R().roles['tile']['quarantined'] === 1, R().roles['tile']);
+    want('the receipt of a quarantined tile is counted apart', R().roles['tile']!['received'] === 1 && R().roles['tile']!['quarantined'] === 1, R().roles['tile']);
     /* the input split and the committed-aim token */
     net.reset();
     const sockA = { readyState: 1 }, me: PNetSrc = { player: true, number: 2, connectionGeneration: 3, socket: sockA, _lmLife: 1 }, mbp = { focusSeq: 0 };
@@ -982,7 +982,7 @@ function profilerGpuFailures(root: string): string[] | null {
     const gpu = new Function('window', 'performance', 'return ' + body.slice(A.indexOf('(')).replace(/,$/, '') + ';')(W, perf) as PGpu;
     const P = W['clientProfiler'] = { netOn: false, net, gpuOn: 0, gpu };
     const want = (what: string, c: boolean, got?: unknown): void => { if (!c) f.push(what + (got === undefined ? '' : ': ' + JSON.stringify(got))); };
-    const R = (): PGpuReport => gpu.report(), rows = (): (PNetRow | null)[] => ['grid', 'ghost', 'stage'].map((k) => R().scopes[k]);
+    const R = (): PGpuReport => gpu.report(), rows = (): (PNetRow | null)[] => ['grid', 'ghost', 'stage'].map((k) => R().scopes[k]!);
     /* one scope: issued, ended and its result (ns) on generation g */
     const scope = (label: string, ns: number, g = 1): number => { const i = gpu.issue(label, g); if (i >= 0) { gpu.ended(i, gpu.issueId(i)); gpu.result(i, ns, g, gpu.issueId(i)); } return i; };
     want('off: issue -1, not on, every row null, not-started, partial and never complete', scope('stage', 1e6) === -1 && !R().on && rows().every((r) => r === null) &&
@@ -998,10 +998,10 @@ function profilerGpuFailures(root: string): string[] | null {
     const ninth = gpu.issue('ghost', 1);
     want('ring: 8 slots issued, the 9th -1 and skippedFull 1, 8 pending', held.every((i) => i >= 0) && new Set(held).size === 8 && ninth === -1 && R().counters['skippedFull'] === 1 && gpu.pending() === 8, [held, ninth, R().counters]);
     /* stale: another context generation, a new role timing capture (net.reset; the next frame moves the epoch) */
-    gpu.result(held[0], 1e6, 2, gpu.issueId(held[0]));
+    gpu.result(held[0]!, 1e6, 2, gpu.issueId(held[0]!));
     const sGen = R().counters['stale'];
-    net.reset(); gpu.result(held[1], 1e6, 1, gpu.issueId(held[1]));
-    gpu.frame(); gpu.result(held[2], 1e6, 1, gpu.issueId(held[2]));
+    net.reset(); gpu.result(held[1]!, 1e6, 1, gpu.issueId(held[1]!));
+    gpu.frame(); gpu.result(held[2]!, 1e6, 1, gpu.issueId(held[2]!));
     want('stale: another context generation, the role timing epoch moved, before and after the next frame; never counted (ghost null)', sGen === 1 && R().counters['stale'] === 3 && R().scopes['ghost'] === null && R().epoch === 2, [sGen, R().counters, R().epoch]);
     clock.t += 1001; gpu.frame();
     want('a slot older than 1 s: timeout (5), freed', R().counters['timeout'] === 5 && gpu.pending() === 0, R().counters);
@@ -1118,7 +1118,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         const q = R()['tileQDepth'] as PNetRow & { p95: number };
         want('tileQDepth (messages): p50 3, p95 9, exact integers', !!q && q.p50 === 3 && q.p95 === 9, q);
         const u = R()['units'] as Record<string, string>, h = R()['histogram'] as Record<string, unknown>;
-        want('units: ms by default, tileQDepth messages, outBuffered KiB; histogram 8 buckets per octave', !!u && u['default'] === 'ms' && /messages/.test(u['tileQDepth']) && u['outBuffered'] === 'KiB' && !!h && h['bucketsPerOctave'] === 8, [u, h]);
+        want('units: ms by default, tileQDepth messages, outBuffered KiB; histogram 8 buckets per octave', !!u && u['default'] === 'ms' && /messages/.test(u['tileQDepth']!) && u['outBuffered'] === 'KiB' && !!h && h['bucketsPerOctave'] === 8, [u, h]);
         /* a value at a bucket's edge: the percentile is a sample, never above the max */
         net.reset();
         for (const v of [0, 0.004, 0.01, 1, 1.0905, 2]) net.tickEntry(v);
@@ -1356,7 +1356,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         want('two renderer states: P1\'s late 9 ms Stage result is never credited to P2\'s Grid in the reused slot', a === 0 && b === 0 && R().scopes['grid'] === null && R().scopes['stage'] === null, [a, b, R().scopes]);
         /* a lost context: P2's queries forgotten (lost), nothing deleted on the dead context */
         lost = true; const nDel = deleted.length; P2['frameN'] = 5; D._lmTimerBegin(P2, 'stage');
-        want('context loss: the pending slot dropped (lost), no query deleted, no throw', R().counters['lost'] >= 1 && deleted.length === nDel && !P2['timerQ'], [R().counters, deleted.length]);
+        want('context loss: the pending slot dropped (lost), no query deleted, no throw', R().counters['lost']! >= 1 && deleted.length === nDel && !P2['timerQ'], [R().counters, deleted.length]);
         lost = false; g.reset();
         return true;
     });
@@ -1512,7 +1512,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         const el0 = st['eligibleMs'];
         doc.hidden = true; net.rafBreak(); ts += 5000; doc.hidden = false; net.rafBreak();
         frame(0); frame(1000 / 144);
-        const el1 = (F()['stalls'] as Record<string, number>)['eligibleMs'];
+        const el1 = (F()['stalls'] as Record<string, number>)['eligibleMs']!;
         net.rafOut(net.rafIn(ts += 1000 / 144, 0), 2); frame(1000 / 144, -1); net.rafFail(); frame(1000 / 60, 0, 60); frame(1000 / 60, 0, 60);
         const f2 = F(), oc = f2['outcomes'] as Record<string, number>, si2 = f2['submitInterval'] as PNetRow, cap = (f2['budgets'] as typeof b).find((x) => x.kind === 'fpsCap');
         want('a hidden page: no foreground time (eligible + one 6.944 ms interval); a hold: no submission interval across it (n 103 + 2)', Math.abs(el1 - (el0 as number) - 1000 / 144) < 0.01 && si2.n === 105, [el0, el1, si2]);
@@ -1571,7 +1571,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         frames(2100);
         const i0 = inc()[0], a = i0 ? an(0) : {};
         want('sealed 2 s after: 1 incident, a 5 s pre window, not truncated, no timer left', !!i0 && i0['preMs'] === 5000 && i0['partial'] === false && !(i0['truncated'] as Record<string, boolean>)['frames'] &&
-            !(i0['truncated'] as Record<string, boolean>)['events'] && tm.size === 0 && (i0['sizes'] as Record<string, number>)['frames'] > 400, i0 && [i0['preMs'], i0['truncated'], i0['sizes'], tm.size]);
+            !(i0['truncated'] as Record<string, boolean>)['events'] && tm.size === 0 && (i0['sizes'] as Record<string, number>)['frames']! > 400, i0 && [i0['preMs'], i0['truncated'], i0['sizes'], tm.size]);
         const lg = a['largest'] as Record<string, unknown> | null;
         want('analysis: stall 600, measured 447 (2 + 400 + 45 merged), unattributed 153; largest socket.main 400 (0.667), high; the apply not counted; tick 50',
             a['stallMs'] === 600 && a['measuredMs'] === 447 && a['unattributedMs'] === 153 && !!lg && lg['name'] === 'socket.main' && lg['ms'] === 400 && lg['share'] === 0.667 && a['confidence'] === 'high' &&
@@ -1598,7 +1598,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         const big = inc(), s0 = big.map((b) => b['stallMs']);
         const tr = big.find((b) => b['stallMs'] === 900);
         want('stress: kept the 2 largest stalls (900, 600), dropped 1; the 900 one capped at 2048 frames and 8192 events, truncated', big.length === 2 && s0.indexOf(900) >= 0 && s0.indexOf(600) >= 0 && Z.report()['dropped'] === 1 &&
-            !!tr && (tr['sizes'] as Record<string, number>)['frames'] <= 2048 && (tr['sizes'] as Record<string, number>)['events'] <= 8192 && (tr['truncated'] as Record<string, boolean>)['events'] === true, [s0, Z.report()['dropped'], tr && tr['sizes'], tr && tr['truncated']]);
+            !!tr && (tr['sizes'] as Record<string, number>)['frames']! <= 2048 && (tr['sizes'] as Record<string, number>)['events']! <= 8192 && (tr['truncated'] as Record<string, boolean>)['events'] === true, [s0, Z.report()['dropped'], tr && tr['sizes'], tr && tr['truncated']]);
         want('a truncated incident is at most low confidence', !!tr && ['low', 'none'].indexOf((tr['analysis'] as Record<string, string>)['confidence']!) >= 0, tr && (tr['analysis'] as Record<string, unknown>)['confidence']);
         /* hidden: no trigger; mark by hand around the largest gap of the last 5 s */
         Z.reset(); frames(1000);
@@ -1754,7 +1754,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         /* the tile: 10 messages of 2 ms, 5 updates of 1 ms */
         for (let k = 0; k < 10; k++) msg(tile, 2);
         for (let k = 0; k < 5; k++) upd(tile, 1);
-        vals['mbHandoffGaps'] += 6; vals['mbHandoffs'] += 30; vals['tileQShed'] += 10; vals['tileQRenewals'] += 2;
+        vals['mbHandoffGaps']! += 6; vals['mbHandoffs']! += 30; vals['tileQShed']! += 10; vals['tileQRenewals']! += 2;
         /* the real net tick: entries of rank 0 (1 ms), 2 (P2, 3 ms) and 200 (a tile): their waits 0, 1 and 4 */
         const ntFile = path.join(root, 'LMexpress', 'engine', 'spect', 'net-tick.js');
         let ticked = false;
@@ -1789,7 +1789,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
         const d = S()['duplicates'] as Record<string, unknown>;
         want('duplicates: 5 cells of 3 connections (eligible: agar.io ids), 1 shared id, 2 copies (ratio 0.4), 1 hidden twin', d['available'] === true && d['eligible'] === true && d['cells'] === 5 && d['sources'] === 3 && d['sharedIds'] === 1 && d['copies'] === 2 &&
             d['ratio'] === 0.4 && d['hidden'] === 1, d);
-        net.stop(); vals['mbHandoffGaps'] += 50;
+        net.stop(); vals['mbHandoffGaps']! += 50;
         want('stopped: the counter deltas are frozen (gaps 6)', ((S()['handoffs'] as Record<string, number>)['gaps']) === 6, S()['handoffs']);
         net.reset();
         want('a reset clears the slots and the counters (no capture: null)', Object.keys(S()['slots'] as object).length === 0 && (S()['handoffs'] as Record<string, unknown>)['gaps'] === null, S()['handoffs']);
@@ -2054,7 +2054,7 @@ function profiler225Failures(root: string): [string, string[] | null][] {
             one.values['heap.usedBytesBeforeGc'] === null && one.values['tileQ.depth'] === 2 && one.values['cumulative.tileQueued'] === 150 && one.playing === true && one.conn === 'idle', [one.values, one.playing, one.conn]);
         const cmp = R.compare(), keys = cmp['keys'] as Record<string, { verdict: string; floors: number[] }>;
         want('verdicts: glText potentialLeak (its floor rises), skins and cells boundedRetention / stable as they are, food stable, the queued total cumulative (not a leak); potentialLeaks lists only glText',
-            keys['cumulative.tileQueued'].verdict === 'cumulative' && keys['cache.glText'].verdict === 'potentialLeak' && keys['cache.skins'].verdict === 'stable' && keys['world.cells'].verdict === 'boundedRetention' && keys['world.food'].verdict === 'stable' &&
+            keys['cumulative.tileQueued']!.verdict === 'cumulative' && keys['cache.glText']!.verdict === 'potentialLeak' && keys['cache.skins']!.verdict === 'stable' && keys['world.cells']!.verdict === 'boundedRetention' && keys['world.food']!.verdict === 'stable' &&
             JSON.stringify(cmp['potentialLeaks']) === '["cache.glText"]' && cmp['schema'] === 'lm-resources' && cmp['version'] === 1,
             [keys['cache.glText'], keys['world.cells'], cmp['potentialLeaks']]);
         for (let i = 0; i < 30; i++) R.snapshot('x' + i);
@@ -2569,7 +2569,7 @@ function profileTop(p: inspector.Profiler.Profile): { sampledMs: number; roles: 
     const samples = p.samples || [], deltas = p.timeDeltas || [];
     let sampled = 0;
     for (let i = 0; i < samples.length; i++) {
-        const n = byId.get(samples[i]), us = deltas[i + 1] ?? 0;
+        const n = byId.get(samples[i]!), us = deltas[i + 1] ?? 0;
         if (!n) continue;
         const r = role(n.id), cf = n.callFrame;
         const fn = cf.functionName || '(anonymous)', loc = cf.lineNumber < 0 ? '-' : (cf.url ? path.basename(cf.url) : 'body') + ':' + (cf.lineNumber + 1), key = fn + '\t' + loc;
@@ -2596,14 +2596,14 @@ function profileChild(o: NetBenchOptions): void {
     const { clock } = env;
     for (let t = 0; t < o.warm; t++) {
         clock.t += 40;
-        for (const c of conns) c.sp.onmessage({ data: c.packets[t], at: clock.t });
+        for (const c of conns) c.sp.onmessage({ data: c.packets[t]!, at: clock.t });
     }
     const s = new inspector.Session();
     s.connect();
     s.post('Profiler.enable', () => s.post('Profiler.setSamplingInterval', { interval: 100 }, () => s.post('Profiler.start', () => {
         for (let t = o.warm; t < total; t++) {
             clock.t += 40;
-            for (const c of conns) PROF_ROLE[c.role](c.sp, { data: c.packets[t], at: clock.t });
+            for (const c of conns) PROF_ROLE[c.role](c.sp, { data: c.packets[t]!, at: clock.t });
         }
         s.post('Profiler.stop', (err, res) => {
             s.disconnect();
@@ -2674,7 +2674,7 @@ function runLoop(o: NetBenchOptions): LoopRes {
         task.key = key; task.seq = seq++;
         let i = ready.length;
         ready.push(task);
-        while (i > 0 && ((ready[i - 1].key ?? 0) > key)) { ready[i] = ready[i - 1]; i--; }
+        while (i > 0 && ((ready[i - 1]!.key ?? 0) > key)) { ready[i] = ready[i - 1]!; i--; }
         ready[i] = task;
     };
     interface FakePort1 { onmessage: ((ev: { data: number }) => void) | null }
@@ -2688,7 +2688,7 @@ function runLoop(o: NetBenchOptions): LoopRes {
     const conns: { sp: SpectInstance; sock: { readyState: number; send(): void; close(): void; onmessage?: (m: { data: ArrayBuffer; at: number }) => void }; role: RoleName; packets: ArrayBuffer[]; src: AcceptSource | null }[] = [];
     const protoMsg = Spect.prototype.onmessage;
     for (let k = 0; k < cs.length; k++) {
-        const { player, tile, role, cx, cy, own } = cs[k];
+        const { player, tile, role, cx, cy, own } = cs[k]!;
         const st = stream(17 + k, cx, cy, own, total);
         const sp = Object.create(Spect.prototype) as SpectInstance;
         (sp as unknown as SpectProto).resetConnectionState();
@@ -2725,15 +2725,15 @@ function runLoop(o: NetBenchOptions): LoopRes {
     const rec = (name: keyof typeof m, t: number, v: number): void => { if (t >= warmT) m[name].push(v); };
     while (ei < ev.length || ready.length || input.length) {
         /* the task boundary: what arrived or fell due is queued */
-        while (ei < ev.length && ev[ei].t <= S.t) {
-            const e = ev[ei++];
+        while (ei < ev.length && ev[ei]!.t <= S.t) {
+            const e = ev[ei++]!;
             if (e.kind === 'input') input.push(e);
             else if (e.kind === 'msg' && e.c.src) {
                 /* --acceptance: offered at its arrival, before the socket's handler */
-                const m: AcceptEvent = { data: e.c.packets[e.r], at: e.t };
+                const m: AcceptEvent = { data: e.c.packets[e.r]!, at: e.t };
                 e.c.src.watch.offer(e.r, m);
                 enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage(m) });
-            } else if (e.kind === 'msg') enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage({ data: e.c.packets[e.r], at: e.t }) });
+            } else if (e.kind === 'msg') enqueue(e.t, { kind: 'msg', cost: 0, fn: () => e.c.sock.onmessage && e.c.sock.onmessage({ data: e.c.packets[e.r]!, at: e.t }) });
             else if (e.kind === 'vsync') {
                 if (framePending) { if (e.t >= warmT) dropped++; continue; }
                 framePending = true;
@@ -2746,7 +2746,7 @@ function runLoop(o: NetBenchOptions): LoopRes {
         let task: { kind?: string; cost: number; fn: () => void };
         if (input.length) { const e = input.shift()!; task = { cost: 0.02, fn: () => rec('inputDelay', e.t, S.t - e.t) }; }
         else if (ready.length) task = ready.shift()!;
-        else { S.t = ev[ei].t; continue; }
+        else { S.t = ev[ei]!.t; continue; }
         S.base = S.t; S.real = realPerf.now(); S.acc = 0; S.inTask = true; clock.t = T0 + Math.floor(S.t);
         task.fn();
         const dt = spent() + task.cost;
@@ -2801,12 +2801,12 @@ function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[
         (o.acceptance ? '; acceptance ledger on: the numbers are probe-only' : ''));
     console.log('scenario  budget |    input p95 p99 max  |   cursor p95 p99 max  |    frame p95 p99 max  | main lag p95 p99 max  | tile lag p50 p95 max  | drop | busy/s | q late renewed slice p99 max peakKB | drain ms, debt');
     for (const s of list) for (const b of budgets) {
-        const runs = raw[s + ' ' + b], med = (get: (x: LoopRes) => number): number => median(runs.map(get));
+        const runs = raw[s + ' ' + b]!, med = (get: (x: LoopRes) => number): number => median(runs.map(get));
         const lq = (k: RoleName, q: 'p50' | 'p95' | 'p99' | 'max'): number => med((x) => x.lag[k]?.[q] ?? NaN);
         const mkM = (k: 'inputDelay' | 'cursorLate' | 'frameDelay' | 'loopLag') => ({ p95: med((x) => x.m[k].p95), p99: med((x) => x.m[k].p99), max: med((x) => x.m[k].max) });
         const mkL = (k: RoleName) => ({ p50: lq(k, 'p50'), p95: lq(k, 'p95'), p99: lq(k, 'p99'), max: lq(k, 'max') });
         const row: LoopRow = {
-            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0].q,
+            scenario: s, budget: b, errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), q: runs[0]!.q,
             inputDelay: mkM('inputDelay'), cursorLate: mkM('cursorLate'), frameDelay: mkM('frameDelay'), loopLag: mkM('loopLag'),
             main: mkL('main'), unit: mkL('unit'), spect: mkL('spect'), tile: mkL('tile'),
             dropped: med((x) => x.dropped), busy: med((x) => x.busyMsPerSec), drainMs: med((x) => x.drainMs), queueDebt: med((x) => x.queueDebt), worldChecked: runs.every((x) => x.worldChecked === true),
@@ -2827,7 +2827,7 @@ function loopMain(o: NetBenchOptions, list: readonly string[]): { rows: LoopRow[
 }
 
 /* ---------------------------------------------------------------- driver */
-function median(a: readonly number[]): number { const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]; }
+function median(a: readonly number[]): number { const s = a.slice().sort((x, y) => x - y); return s[(s.length - 1) >> 1]!; }
 /* the median of values that must all be there: NaN when one is not finite (never a 0 for a missing one) */
 function medianAll(a: readonly number[]): number { return a.length && a.every(Number.isFinite) ? median(a) : NaN; }
 /* the update rounds of warm + ticks counted from warm with the role timing off (odd t): each role's
@@ -2936,12 +2936,12 @@ function wireIdentityFailures(): string[] {
     for (const [s, total] of sets) {
         const cs = plan(s);
         for (let k = 0; k < cs.length; k++) {
-            const c = cs[k], st = stream(17 + k, c.cx, c.cy, c.own, total);
+            const c = cs[k]!, st = stream(17 + k, c.cx, c.cy, c.own, total);
             st.packets.forEach((inner, t) => {
                 const len = inner.length, w = new Uint8Array(wire(inner, KEY));
                 const want = len >= 15 ? new Array<number>(Math.floor((len - 15) / 255)).fill(255).concat([(len - 15) % 255]) : [];
-                let good = len >= 15 && w.length === 6 + want.length + len && (w[0] ^ kb(0)) === 255 && (w[5] ^ kb(5)) === 0xf0;
-                for (let i = 0; good && i < want.length; i++) good = (w[6 + i] ^ kb(6 + i)) === want[i];
+                let good = len >= 15 && w.length === 6 + want.length + len && (w[0]! ^ kb(0)) === 255 && (w[5]! ^ kb(5)) === 0xf0;
+                for (let i = 0; good && i < want.length; i++) good = (w[6 + i]! ^ kb(6 + i)) === want[i];
                 if (!good) out.push(s + ' connection ' + (k + 1) + ' packet ' + t + ' (' + len + ' bytes)');
             });
         }
@@ -3052,10 +3052,10 @@ function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: n
     console.log('scenario   conns  role   n/run   mean   p50    p95    p99    max   | round p50  p95    p99    max   | ms/s    | net on +%  | errors');
     for (const s of list) {
         /* every run's evidence, before its medians */
-        const runs = raw[s], med = (get: (x: ChildRes) => number): number => medianAll(runs.map(get)), runFails = runs.flatMap((x, i) => plainRunFailures(x, s, o, i + 1));
-        const row: PlainRow = { scenario: s, conns: runs[0].conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
-            overheadPct: runs[0].hasNet ? med((x) => x.overheadPct ?? NaN) : null,
-            errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), net: runs[0].net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
+        const runs = raw[s]!, med = (get: (x: ChildRes) => number): number => medianAll(runs.map(get)), runFails = runs.flatMap((x, i) => plainRunFailures(x, s, o, i + 1));
+        const row: PlainRow = { scenario: s, conns: runs[0]!.conns, roles: {}, burst: { p50: 0, p95: 0, p99: 0, max: 0 }, msPerSimSecond: med((x) => x.msPerSimSecond),
+            overheadPct: runs[0]!.hasNet ? med((x) => x.overheadPct ?? NaN) : null,
+            errors: runs.reduce((n, x) => n + x.errors, 0), badUpdates: runs.reduce((n, x) => n + x.badUpdates, 0), consoleErrors: runs.flatMap((x, i) => x.consoleErrors.map((e) => 'run ' + (i + 1) + ': ' + e)), net: runs[0]!.net || null, gc: perfBudget.meanGc(runs.map((x) => x.gc)),
             tileApplyMean: null, worldChecked: runs.every((x) => x.worldChecked === true),
             runEvidence: runs.map((x, i): PlainRunEvidence => ({ run: i + 1, errors: x.errors, badUpdates: x.badUpdates, roles: roleCounts(x.roles), gcPresent: perfBudget.gcComplete(x.gc), worldChecked: x.worldChecked === true, tileApply: tileApplyOf(x) })) };
         /* the tiles' apply step: the median over the runs only when every run timed it whole (none skipped) */
@@ -3086,7 +3086,7 @@ function plainMain(o: NetBenchOptions, list: readonly string[], calibrationMs: n
         console.log('   gc per run (measured rounds): ' + row.gc.minor + ' minor, ' + row.gc.major + ' major, ' + row.gc.ms.toFixed(1) + ' ms');
         const nr = row.net && row.net.roles;
         if (nr) console.log('   clientProfiler.net (run 1, on rounds): ' + Object.keys(nr).map((k) => {
-            const { cb, apply, shift, lz4, check } = nr[k];
+            const { cb, apply, shift, lz4, check } = nr[k]!;
             return k + ' ' + (cb ? cb.n : 0) + ' msgs / ' + (apply ? apply.n : 0) + ' applied, cb p95 ' + (cb ? cb.p95 : 0) +
                 (shift ? ', mean shift ' + shift.mean + ' lz4 ' + (lz4 ? lz4.mean : 0) + ' check ' + (check ? check.mean : 0) + ' apply ' + (apply ? apply.mean : 0) : '');
         }).join('; '));

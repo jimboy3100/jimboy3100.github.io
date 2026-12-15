@@ -69,23 +69,23 @@ const og = show('ogario/ogario.v4.js');
     });
     /* English comment after each var: the English meaning, used for vars English never had */
     const comments: Record<string, string> = {};
-    packs['el'].src.split('\n').forEach((line) => {
+    packs['el']!.src.split('\n').forEach((line) => {
         const m = line.match(/^\s*var\s+([A-Za-z0-9_]+)\s*=.*?\/\/\s*(.+?)\s*"?\s*$/);
-        if (m) comments[m[1]] = m[2];
+        if (m) comments[m[1]!] = m[2]!;
     });
-    const order = Object.keys(packs['en'].vals);
-    I.CODES.forEach((code) => Object.keys(packs[code].vals).forEach((n) => { if (order.indexOf(n) < 0) order.push(n); }));
+    const order = Object.keys(packs['en']!.vals);
+    I.CODES.forEach((code) => Object.keys(packs[code]!.vals).forEach((n) => { if (order.indexOf(n) < 0) order.push(n); }));
     const used: Record<string, number> = {};
     const res: Record<string, LegacyRow> = {};
     order.forEach((name) => {
-        let en = packs['en'].vals[name] as string | undefined;
+        let en = packs['en']!.vals[name] as string | undefined;
         if (en == null) en = comments[name] || name;
         let key = name === 'translator' ? 'pack.translator' : 'pack.' + I.slug(en, name);
         if (used[key]) { let i = 2; while (used[key + i]) i++; key = key + i; }
         used[key] = 1;
         const row: LegacyRow = { global: name };
         I.CODES.forEach((code) => {
-            const v = packs[code].vals[name];
+            const v = packs[code]!.vals[name];
             row[code] = typeof v === 'string' ? v : '';
         });
         if (!row['en']) row['en'] = en;
@@ -113,12 +113,12 @@ const og = show('ogario/ogario.v4.js');
     const fallbacks: Record<string, string> = {};
     const re = /textLanguage(?:\.([\w$]+)|\[['"]([^'"]+)['"]\])\s*=\s*textLanguage(?:\.[\w$]+|\[['"][^'"]+['"]\])\s*\|\|\s*(?:\/\*[\s\S]*?\*\/\s*)?'((?:[^'\\]|\\.)*)'/g;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(og))) fallbacks[m[1] || m[2]] = String(vm.runInNewContext("'" + m[3] + "'"));
-    const en = displayText['en'];
+    while ((m = re.exec(og))) fallbacks[m[1] || m[2]!] = String(vm.runInNewContext("'" + m[3] + "'"));
+    const en = displayText['en']!;
     const keys = Object.keys(en);
     Object.keys(fallbacks).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); });
-    Object.keys(displayText['pl']).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); });
-    Object.keys(labelSets).forEach((code) => Object.keys(labelSets[code]).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); }));
+    Object.keys(displayText['pl']!).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); });
+    Object.keys(labelSets).forEach((code) => Object.keys(labelSets[code]!).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); }));
     /* English for keys only a translated set had: the modules' own fallbacks, e.g. L('lmNotifTitle', 'Notifications') */
     const modEn: Record<string, string> = {};
     const files = ['ogario/hotkeysCommand.js'].concat(execSync('git ls-tree --name-only ' + REV + ' ogario/modules/', { cwd: ROOT }).toString().split('\n').filter((f) => /\.js$/.test(f)));
@@ -129,19 +129,19 @@ const og = show('ogario/ogario.v4.js');
         let mm: RegExpExecArray | null;
         if (f !== 'ogario/ogario.v4.js') {
             const r = /['"]([A-Za-z][\w-]*)['"]\s*[,:]\s*'((?:[^'\\\n]|\\.)+)'/g;
-            while ((mm = r.exec(s))) if (!modEn[mm[1]]) { try { modEn[mm[1]] = String(vm.runInNewContext("'" + mm[2] + "'")); } catch (e) { } }
+            while ((mm = r.exec(s))) if (!modEn[mm[1]!]) { try { modEn[mm[1]!] = String(vm.runInNewContext("'" + mm[2] + "'")); } catch (e) { } }
         }
         /* (textLanguage['k']) || 'English' and textLanguage.k || 'English' */
         const r2 = /textLanguage(?:\.([\w$]+)|\[['"]([^'"]+)['"]\])\)?\s*\|\|\s*'((?:[^'\\\n]|\\.)+)'/g;
-        while ((mm = r2.exec(s))) { const k = mm[1] || mm[2]; if (!modEn2[k]) { try { modEn2[k] = String(vm.runInNewContext("'" + mm[3] + "'")); } catch (e) { } } }
+        while ((mm = r2.exec(s))) { const k = mm[1] || mm[2]!; if (!modEn2[k]) { try { modEn2[k] = String(vm.runInNewContext("'" + mm[3] + "'")); } catch (e) { } } }
     });
     /* page_* keys the Polish set had: agar.io's own English (LMexpress/i18n.js) */
     {
         const c: AgarioI18nCtx = { window: { navigator: { language: 'en' } }, navigator: {} };
         vm.createContext(c);
-        vm.runInContext(show('LMexpress/i18n.js').split('i18n_lang=(window')[0], c);
+        vm.runInContext(show('LMexpress/i18n.js').split('i18n_lang=(window')[0]!, c);
         const dict = c.i18n_dict ? c.i18n_dict.en : {};
-        Object.keys(dict).forEach((k) => { if (!modEn2[k]) modEn2[k] = dict[k]; });
+        Object.keys(dict).forEach((k) => { if (!modEn2[k]) modEn2[k] = dict[k]!; });
     }
     /* labels only the translated sets had (their features use other texts now): English from the Greek */
     Object.assign(modEn2, {
@@ -167,8 +167,8 @@ const og = show('ogario/ogario.v4.js');
         const comm = /^comm\d+$/.test(k);
         I.CODES.forEach((code) => {
             if (code === 'en') return;
-            let v = '';
-            if (code === 'pl') v = displayText['pl'][k];
+            let v: string | undefined = '';
+            if (code === 'pl') v = displayText['pl']![k];
             else if (labelSets[code]) v = labelSets[code][k];
             /* quick chat commands are sent to teammates: they stayed English (except Polish) on purpose */
             if (comm && code !== 'pl') v = String(row['en']);
@@ -188,14 +188,14 @@ const og = show('ogario/ogario.v4.js');
     const src = show('LMexpress/i18n.js');
     const c: AgarioI18nCtx = { window: { navigator: { language: 'en' } }, navigator: {} };
     vm.createContext(c);
-    vm.runInContext(src.split('i18n_lang=(window')[0], c);
+    vm.runInContext(src.split('i18n_lang=(window')[0]!, c);
     const dict = c.i18n_dict ? c.i18n_dict.en : {};
     const res: Record<string, LegacyRow> = {};
     Object.keys(dict).forEach((k) => {
         const row = blank();
         row['en'] = dict[k];
         /* the settings labels translated some of agar.io's page keys (setLang copied Polish over them) */
-        const s = out['settings']['settings.' + k];
+        const s = out['settings']!['settings.' + k];
         if (s) I.CODES.forEach((code) => { if (code !== 'en' && s[code] && s[code] !== s['en']) row[code] = s[code]; });
         res['agario.' + k] = row;
     });
@@ -203,6 +203,6 @@ const og = show('ogario/ogario.v4.js');
 }
 
 Object.keys(out).forEach((area) => {
-    I.writeArea(area, out[area]);
-    console.log(area + '.json', Object.keys(out[area]).length, 'keys');
+    I.writeArea(area, out[area]!);
+    console.log(area + '.json', Object.keys(out[area]!).length, 'keys');
 });

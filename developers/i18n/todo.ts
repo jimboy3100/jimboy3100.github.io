@@ -32,8 +32,8 @@ function wanted(key: string, e: TranslationEntry, code: LanguageCode): boolean {
 if (!lang) {
     Object.keys(all).forEach((a) => {
         const counts: Record<string, number> = {};
-        Object.keys(all[a]).forEach((k) => I.CODES.forEach((c) => { if (wanted(k, all[a][k], c)) counts[c] = (counts[c] || 0) + 1; }));
-        console.log(a.padEnd(12), Object.keys(all[a]).length + ' keys', JSON.stringify(counts));
+        Object.keys(all[a]!).forEach((k) => I.CODES.forEach((c) => { if (wanted(k, all[a]![k]!, c)) counts[c] = (counts[c] || 0) + 1; }));
+        console.log(a.padEnd(12), Object.keys(all[a]!).length + ' keys', JSON.stringify(counts));
     });
     process.exit(0);
 }
@@ -41,7 +41,7 @@ if ((I.CODES as readonly unknown[]).indexOf(lang) < 0) { console.error('unknown 
 const res: Record<string, string> = {};
 Object.keys(all).forEach((a) => {
     if (area && a !== area) return;
-    Object.keys(all[a]).forEach((k) => { if (wanted(k, all[a][k], lang as LanguageCode)) res[k] = all[a][k].en; });
+    Object.keys(all[a]!).forEach((k) => { if (wanted(k, all[a]![k]!, lang as LanguageCode)) res[k] = all[a]![k]!.en; });
 });
 const text = JSON.stringify(res, null, 2) + '\n';
 const out = opt('--out');

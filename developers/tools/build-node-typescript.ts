@@ -204,7 +204,7 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         adopted: Object.freeze(['noPropertyAccessFromIndexSignature'] as const)
     }
 ]);
-const SOURCES = PROJECTS[0].sources;
+const SOURCES = PROJECTS[0]!.sources;
 const OUTPUTS = SOURCES.map(rel => 'developers/' + toJsOutput(rel));
 
 function sameSet(a: readonly string[], b: readonly string[]): boolean {
@@ -214,7 +214,7 @@ function sameSet(a: readonly string[], b: readonly string[]): boolean {
 function projectOutputs(proj: NodeTsProject): string[] {
     return proj.sources.map(rel => proj.outPrefix + toJsOutput(rel));
 }
-function validateConfig(ts: TsCompiler, parsed: import('typescript').ParsedCommandLine, proj: NodeTsProject = PROJECTS[0]): void {
+function validateConfig(ts: TsCompiler, parsed: import('typescript').ParsedCommandLine, proj: NodeTsProject = PROJECTS[0]!): void {
     const o = parsed.options;
     const compiled = parsed.fileNames.filter(p => !/\.d\.ts$/.test(p));
     if (!sameSet(compiled.map(p => slash(path.relative(proj.baseDir, p))), proj.sources))
@@ -243,13 +243,13 @@ function validateConfig(ts: TsCompiler, parsed: import('typescript').ParsedComma
     if (parsed.projectReferences && parsed.projectReferences.length)
         throw new Error('Node generator project must not reference another project');
 }
-function validateOwners(fixture: GeneratedFixture, globMatcher: GlobMatcher, proj: NodeTsProject = PROJECTS[0]): void {
+function validateOwners(fixture: GeneratedFixture, globMatcher: GlobMatcher, proj: NodeTsProject = PROJECTS[0]!): void {
     const outputs = projectOutputs(proj);
     const owners = fixture.generators.filter(g => g.id === proj.owner);
-    if (owners.length !== 1 || !sameSet(owners[0].outputs, outputs))
+    if (owners.length !== 1 || !sameSet(owners[0]!.outputs, outputs))
         throw new Error('Node generator output ownership missing or inconsistent');
     for (const source of proj.sources) {
-        if (!owners[0].inputs.includes(proj.outPrefix + source))
+        if (!owners[0]!.inputs.includes(proj.outPrefix + source))
             throw new Error('Missing Node generator input: ' + source);
     }
     for (const other of fixture.generators) {
@@ -308,7 +308,7 @@ function syncFixtureText(text: string, projects: readonly NodeTsProject[]): stri
     for (const proj of projects) {
         const owners = fixture.generators.filter(g => g.id === proj.owner);
         if (owners.length !== 1) continue;   // validateOwners reports it
-        const g = owners[0];
+        const g = owners[0]!;
         const outputs = syncList(g.outputs, projectOutputs(proj), () => true);
         const inputs = syncList(g.inputs, proj.sources.map(s => proj.outPrefix + s),
             p => p.startsWith(proj.outPrefix) && inGlobDomain(proj, p.slice(proj.outPrefix.length)));
@@ -520,7 +520,7 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject, inventory: ReadonlyMa
         hash(path.join(DEV, 'tools/build-node-typescript.js')), hash(path.join(DEV, 'tools/build-typescript.js')),
         read(proj.config), optionsText(parsed.options), [...parsed.fileNames].map(f => slash(path.relative(ROOT, f))).sort(),
         program.getSourceFiles().filter(sf => sf.isDeclarationFile).map(sf => [slash(path.resolve(sf.fileName)), sha256(sf.text)])
-            .sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)]));
+            .sort((a, b) => a[0]! < b[0]! ? -1 : a[0]! > b[0]! ? 1 : 0)]));
     const cache = cacheFile && opts.scope !== 'all' ? readNodeCache(cacheFile, key) : null;
     if (!cache && opts.changed) {
         const changed = opts.changed.paths;
@@ -566,7 +566,7 @@ function buildProject(ts: TsCompiler, proj: NodeTsProject, inventory: ReadonlyMa
         }
         if (bom || !sourceFiles || sourceFiles.length !== 1)
             throw new Error('Unexpected Node emit shape: ' + name);
-        const rel = slash(path.relative(proj.baseDir, sourceFiles[0].fileName));
+        const rel = slash(path.relative(proj.baseDir, sourceFiles[0]!.fileName));
         const source = proj.outPrefix + rel;
         const output = toJsOutput(source);
         if (!proj.sources.includes(rel) || path.resolve(name) !== path.join(proj.cacheDir, toJsOutput(rel)) ||
@@ -657,7 +657,7 @@ function build(ts: TsCompiler, tools: Toolchain | null = null, opts: NodeBuildOp
 }
 function main(argv: string[]): void {
     const extra = argv.slice(1);
-    if (!['--check', '--write'].includes(argv[0]) || !(extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
+    if (!['--check', '--write'].includes(argv[0]!) || !(extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
         (argv[0] === '--write' && extra.length === 2 && extra[0] === '--changed')))
         throw new Error('Usage: build-node-typescript.js --check [--all] | --write [--all | --changed <git-ref>]');
     const tools = toolchain();
@@ -668,7 +668,7 @@ function main(argv: string[]): void {
     }
     const ts = classic.loadCompiler();
     const opts: NodeBuildOptions = extra[0] === '--all' ? { scope: 'all' }
-        : extra[0] === '--changed' ? { changed: { ref: extra[1], paths: classic.changedSince(extra[1]) } } : {};
+        : extra[0] === '--changed' ? { changed: { ref: extra[1]!, paths: classic.changedSince(extra[1]!) } } : {};
     const { products, stale: inventory, before, modes } = build(ts, tools, opts);
     const ledger = nodeLedgerProduct(products);
     classic.assertSameSnapshot(before, new Map([...before.keys()].map(p => [p, hash(p)])));

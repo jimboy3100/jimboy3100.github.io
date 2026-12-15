@@ -78,7 +78,7 @@ function keys(): Set<string> {
     if (knownKeys) return knownKeys;
     const set = new Set<string>();
     const all = I.readAll();
-    Object.keys(all).forEach((a) => Object.keys(all[a]).forEach((k) => set.add(k)));
+    Object.keys(all).forEach((a) => Object.keys(all[a]!).forEach((k) => set.add(k)));
     knownKeys = set;
     return set;
 }
@@ -142,7 +142,7 @@ function jsLiterals(src: string): JsLiteral[] {
             }
             if (src[j] === '/') {
                 j++;
-                while (j < n && /[a-z]/i.test(src[j])) j++;
+                while (j < n && /[a-z]/i.test(src[j]!)) j++;
                 code += '/R/';
                 i = j;
                 continue;
@@ -201,16 +201,16 @@ function htmlParts(
         if (text.trim() && !translated() && !inHead()) onText(text, last);
         last = re.lastIndex;
         if (m[0].indexOf('<!') === 0) continue;
-        const close = m[1] === '/', tag = m[2].toLowerCase(), attrs = m[3] || '';
+        const close = m[1] === '/', tag = m[2]!.toLowerCase(), attrs = m[3] || '';
         if (close) {
-            for (let k = stack.length - 1; k >= 0; k--) if (stack[k].tag === tag) { stack.length = k; break; }
+            for (let k = stack.length - 1; k >= 0; k--) if (stack[k]!.tag === tag) { stack.length = k; break; }
             continue;
         }
         const has = (a: string): boolean => new RegExp('\\s' + a + '\\s*=', 'i').test(attrs);
         const attrRe = /\s([^\s=>\/]+)(?:\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
         let am: RegExpExecArray | null;
         const found: Record<string, string> = {};
-        while ((am = attrRe.exec(attrs))) found[am[1].toLowerCase()] = am[3] != null ? am[3] : am[4] != null ? am[4] : am[5];
+        while ((am = attrRe.exec(attrs))) found[am[1]!.toLowerCase()] = am[3] != null ? am[3] : am[4] != null ? am[4] : am[5]!;
         if (!inHead() && !stack.some((e) => e.html)) { /* the attributes inside data-i18n-html are part of its pack text */
             ATTRS.forEach((a) => {
                 if (found[a] == null || has('data-i18n-' + a)) return;
@@ -260,7 +260,7 @@ function statementCtx(ctx: string): string {
 }
 function lineOf(pos: number, cache: number[]): number {
     let lo = 0, hi = cache.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cache[mid] <= pos) lo = mid; else hi = mid - 1; }
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (cache[mid]! <= pos) lo = mid; else hi = mid - 1; }
     return lo + 1;
 }
 function lineStarts(src: string): number[] {
@@ -314,7 +314,7 @@ function scanJs(src: string, offset: number, _base: null, findings: RawFinding[]
             return;
         }
         /* .attr("title", "Text") / setAttribute("placeholder", ...): the attribute name was a literal too */
-        const attrSink = /\.\s*(attr|setAttribute)\s*\(\s*"S"\s*,\s*$/.test(ctx) && li > 0 && /^(title|placeholder|data-original-title|aria-label|alt|value)$/.test(lits[li - 1].raw);
+        const attrSink = /\.\s*(attr|setAttribute)\s*\(\s*"S"\s*,\s*$/.test(ctx) && li > 0 && /^(title|placeholder|data-original-title|aria-label|alt|value)$/.test(lits[li - 1]!.raw);
         /* A first object field on a new line loses its opening brace in statementCtx. */
         const fieldSink = /[{,]\s*(?:label|title|text|desc|description|tooltip|placeholder|message|msg|hint|caption|help|note|heading|header|subtitle|name)\s*:\s*$/.test(ctx);
         if (!attrSink && !fieldSink && !SINK.test(stmt)) return;
@@ -377,10 +377,10 @@ function groups(): Record<string, string[]> {
     const res: Record<string, string[]> = {};
     Object.keys(g).forEach((name) => {
         let files: string[] = [];
-        g[name].forEach((spec) => {
+        g[name]!.forEach((spec) => {
             /* "dir/*.js", "dir/**.html" (recursive) or a file */
             const m = /^(.*?)\/?\*(\*)?(\.[a-z]+)$/.exec(spec);
-            if (m) files = files.concat(listFiles(m[1], new RegExp('\\' + m[3] + '$', 'i'), !!m[2]));
+            if (m) files = files.concat(listFiles(m[1]!, new RegExp('\\' + m[3] + '$', 'i'), !!m[2]));
             else if (fs.existsSync(path.join(I.ROOT, spec))) files.push(spec);
         });
         const skip = (config.skip || []).map((s) => new RegExp(s));
@@ -409,7 +409,7 @@ if (require.main === module) {
         let total = 0;
         Object.keys(g).forEach((name) => {
             let sum = 0;
-            const rows: [string, number][] = g[name].map((f) => { const n = scanFile(f).length; sum += n; return [f, n]; });
+            const rows: [string, number][] = g[name]!.map((f) => { const n = scanFile(f).length; sum += n; return [f, n]; });
             total += sum;
             console.log('\n' + name + ': ' + sum);
             rows.filter((r) => r[1]).sort((a, b) => b[1] - a[1]).forEach((r) => console.log('  ' + String(r[1]).padStart(5) + '  ' + r[0]));

@@ -63,7 +63,7 @@ function readAll(): TranslationAreas {
 
 function serializeArea(obj: Record<string, Record<string, unknown>>): string {
     const o: Record<string, Record<string, unknown>> = {};
-    Object.keys(obj).forEach((k) => { o[k] = orderEntry(obj[k]); });
+    Object.keys(obj).forEach((k) => { o[k] = orderEntry(obj[k]!); });
     return JSON.stringify(o, null, 2) + '\n';
 }
 

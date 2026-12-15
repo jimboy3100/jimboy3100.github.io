@@ -43,7 +43,7 @@ function duplicateGroups(inv: { files: readonly DupInputFile[] }): DupGroup[] {
         const redundant = g.size * (count - 1);
         groups.push({ blob: g.blob, size: g.size, count, redundant, paths: g.paths });
     }
-    return groups.sort((a, b) => b.redundant - a.redundant || a.paths[0].localeCompare(b.paths[0]));
+    return groups.sort((a, b) => b.redundant - a.redundant || a.paths[0]!.localeCompare(b.paths[0]!));
 }
 
 /* same file, same name below two different folders (e.g. vanillaskins/x.png = lowresskins/x.png) */
@@ -52,9 +52,9 @@ function folderPairs(groups: readonly DupGroup[]): FolderPair[] {
     for (const g of groups) {
         for (let i = 0; i < g.paths.length; i++) {
             for (let j = i + 1; j < g.paths.length; j++) {
-                const a = g.paths[i], b = g.paths[j];
+                const a = g.paths[i]!, b = g.paths[j]!;
                 const ra = a.split('/'), rb = b.split('/');
-                const da = ra.length > 1 ? ra[0] : '.', db = rb.length > 1 ? rb[0] : '.';
+                const da = ra.length > 1 ? ra[0]! : '.', db = rb.length > 1 ? rb[0]! : '.';
                 const sameName = ra.slice(1).join('/') === rb.slice(1).join('/');
                 const key = (da < db ? da + ' = ' + db : db + ' = ' + da) + (sameName ? ' (same path)' : '');
                 let p = pairs.get(key);
@@ -73,7 +73,7 @@ if (require.main === module) {
     const { inventory } = require('./inventory') as InventoryMod;
     const args = process.argv.slice(2);
     const ti = args.indexOf('--top');
-    const top = ti >= 0 ? +args[ti + 1] : 20;
+    const top = ti >= 0 ? +args[ti + 1]! : 20;
     const repo = args.find((a, i) => a[0] !== '-' && args[i - 1] !== '--top') || path.resolve(__dirname, '..', '..');
     const groups = duplicateGroups(inventory(repo));
     const waste = groups.reduce((a, g) => a + g.redundant, 0);

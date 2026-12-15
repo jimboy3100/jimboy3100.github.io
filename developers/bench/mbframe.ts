@@ -281,7 +281,7 @@ const SCALE_SCENES = ['single', '2P', '3P', '4P', '5P', '6P', 'single+FM', '2P+F
 function parseArgs(argv: string[]): ParsedArgs {
     const o: ParsedArgs = { frames: 600, warm: 240, runs: 3, scenes: '', src: '', spect: '', json: '', child: '', skipHidden: false, food: false, check: false, budgetFile: '', injectMs: 0, phases: false, verdicts: '', against: '', strictBudget: false, scale: false };
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i], v = argv[i + 1];
+        const a = argv[i]!, v = argv[i + 1]!;
         if (a === '--frames') { o.frames = +v; i++; } else if (a === '--warm') { o.warm = +v; i++; }
         else if (a === '--runs') { o.runs = +v; i++; } else if (a === '--scenes') { o.scenes = v; i++; }
         else if (a === '--src') { o.src = v; i++; } else if (a === '--spect') { o.spect = v; i++; }
@@ -381,7 +381,7 @@ function rng(seed: number): () => number {
 }
 /* --food: the pellets, the eats and the tiles' stall / recover turns (see the header) */
 function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legendmod'], views: readonly number[][], clock: { t: number }, units: number) {
-    const F = api.food, rnd = rng(777), nConn = views.length, inV = (v: readonly number[], x: number, y: number): boolean => x > v[0] && x < v[2] && y > v[1] && y < v[3];
+    const F = api.food, rnd = rng(777), nConn = views.length, inV = (v: readonly number[], x: number, y: number): boolean => x > v[0]! && x < v[2]! && y > v[1]! && y < v[3]!;
     if (!F) throw new Error('no food list in this source');
     const S = { steady: [] as number[], turn: [] as number[], sweep: [] as number[], stalls: 0, measure: false };
     F.wrapSweep((orig) => function (spects, now) { const a = realPerf.now(); orig(spects, now); if (S.measure) S.sweep.push(realPerf.now() - a); });
@@ -398,15 +398,15 @@ function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legend
     const drop = (c: MbCell, k: number, eaten: boolean): void => { F.remove(c, eaten); c.removed = true; if (k === 0) LM.food.splice(LM.food.indexOf(c), 1); else F.untrack(c); };
     const H = 7071;
     for (let i = 0; i < 6000; i++) pel.push({ i, x: Math.round((rnd() - 0.5) * 2 * H), y: Math.round((rnd() - 0.5) * 2 * H), alive: true, copies: new Array<MbCell | null>(nConn).fill(null) });
-    for (const p of pel) for (let k = 0; k < nConn; k++) if (inV(views[k], p.x, p.y)) copy(p, k);
+    for (const p of pel) for (let k = 0; k < nConn; k++) if (inV(views[k]!, p.x, p.y)) copy(p, k);
     const sps = W.spects, tiles = sps.filter((sp) => sp.number > units && sp.player === false).map((sp) => sp.number);
     const stalled = new Set<number>();
     /* which connections are stalled at time t (ms since the start; the tiles only) */
     function want(t: number): Set<number> {
         const out = new Set<number>(), n = tiles.length, cyc = Math.floor(t / 3000), ph = t % 3000;
         if (!n || t < 1000) return out;
-        if (ph < 1500) out.add(tiles[cyc % n]);
-        else if (ph < 2700) { if (cyc % 4 === 3) tiles.forEach((k) => out.add(k)); else for (let j = 0; j < 3; j++) out.add(tiles[(cyc * 3 + j) % n]); }
+        if (ph < 1500) out.add(tiles[cyc % n]!);
+        else if (ph < 2700) { if (cyc % 4 === 3) tiles.forEach((k) => out.add(k)); else for (let j = 0; j < 3; j++) out.add(tiles[(cyc * 3 + j) % n]!); }
         return out;
     }
     return {
@@ -422,7 +422,7 @@ function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legend
                 stalled.delete(k); sp(k)._lmStallAt = 0; turn = true;
                 for (const p of pel) {
                     const c = p.copies[k];
-                    if (c && !p.alive) { drop(c, k, false); p.copies[k] = null; } else if (!c && p.alive && inV(views[k], p.x, p.y)) copy(p, k);
+                    if (c && !p.alive) { drop(c, k, false); p.copies[k] = null; } else if (!c && p.alive && inV(views[k]!, p.x, p.y)) copy(p, k);
                 }
             }
             return turn;
@@ -432,16 +432,16 @@ function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legend
         packet(k: number): void {
             if (k !== 0) return;
             for (let e = 0; e < 2 && LM.food.length; e++) {
-                const c = LM.food[(rnd() * LM.food.length) | 0], p = pel[c._lmRawId];
+                const c = LM.food[(rnd() * LM.food.length) | 0]!, p = pel[c._lmRawId]!;
                 drop(c, 0, true); p.copies[0] = null; p.alive = false;
                 for (let j = 1; j < nConn; j++) if (p.copies[j] && !stalled.has(j)) { drop(p.copies[j]!, j, true); p.copies[j] = null; }
             }
             /* and 2 new ones in its view (the density stays), sent to the connections not stalled */
-            const v = views[0];
+            const v = views[0]!;
             for (let e = 0; e < 2; e++) {
-                const p: Pellet = { i: pel.length, x: Math.round(v[0] + rnd() * (v[2] - v[0])), y: Math.round(v[1] + rnd() * (v[3] - v[1])), alive: true, copies: new Array<MbCell | null>(nConn).fill(null) };
+                const p: Pellet = { i: pel.length, x: Math.round(v[0]! + rnd() * (v[2]! - v[0]!)), y: Math.round(v[1]! + rnd() * (v[3]! - v[1]!)), alive: true, copies: new Array<MbCell | null>(nConn).fill(null) };
                 pel.push(p);
-                for (let j = 0; j < nConn; j++) if (!stalled.has(j) && inV(views[j], p.x, p.y)) copy(p, j);
+                for (let j = 0; j < nConn; j++) if (!stalled.has(j) && inV(views[j]!, p.x, p.y)) copy(p, j);
             }
         },
         frame(ms: number, turn: boolean): void { (turn ? S.turn : S.steady).push(ms); },
@@ -463,12 +463,12 @@ function foodWorld(api: LoadedMbApi, W: MbWorldWindow, LM: MbWorldWindow['legend
     };
 }
 function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void }): FoodChildResult | BodyChildResult {
-    const sc = SCENES[name];
+    const sc = SCENES[name]!;
     const factory = load(o.src || _lmResolvePath('ogario/ogario.v4.js'), o.spect || _lmResolvePath('ogario/spect.js'), o.phases);
     /* --phases: the running part (i), when it started (last), the grid builds' ms and each part's ms of one frame */
     const ph = { i: 0, last: 0, grid: 0, acc: new Float64Array(HIDE_PHASES.length) };
-    const phMark = (i: number): void => { const t = realPerf.now(); ph.acc[ph.i] += t - ph.last; ph.last = t; ph.i = i; };
-    const phWrap = (fn: () => void) => function (): void { const a = realPerf.now(); fn(); const g = realPerf.now() - a; ph.grid += g; ph.acc[ph.i] -= g; };
+    const phMark = (i: number): void => { const t = realPerf.now(); ph.acc[ph.i]! += t - ph.last; ph.last = t; ph.i = i; };
+    const phWrap = (fn: () => void) => function (): void { const a = realPerf.now(); fn(); const g = realPerf.now() - a; ph.grid += g; ph.acc[ph.i]! -= g; };
     const clock = { t: T0 };
     class SimDate extends Date {
         constructor(...args: (number | string | Date)[]) {
@@ -503,27 +503,27 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
     }
     const nConn = views.length;
     for (let k = 1; k < nConn; k++) {
-        const v = views[k], player = k <= sc.units;
+        const v = views[k]!, player = k <= sc.units;
         W.spects.push({ number: k, player, active: player ? true : undefined, time: clock.t, isSocketOpen: () => true, _lmFeedOk: () => true, _lmCoverageOk: () => true,
             transformReady: () => true, _lmStallAt: 0, connectionGeneration: 1, _lmWorldStamp(this: BenchSpect) { return this._lmStallAt || clock.t - 8; },
-            _lmServerViewDisplay(out: number[]) { out[0] = v[0]; out[1] = v[1]; out[2] = v[2]; out[3] = v[3]; return out; } });
+            _lmServerViewDisplay(out: number[]) { out[0] = v[0]!; out[1] = v[1]!; out[2] = v[2]!; out[3] = v[3]!; return out; } });
     }
-    Object.assign(LM, { srvViewMinX: views[0][0], srvViewMinY: views[0][1], srvViewMaxX: views[0][2], srvViewMaxY: views[0][3] });
+    Object.assign(LM, { srvViewMinX: views[0]![0], srvViewMinY: views[0]![1], srvViewMaxX: views[0]![2], srvViewMaxY: views[0]![3] });
     /* entities: 1500 over the map, 400 round the players; each moves on a circle */
     interface SimEntity { x0: number; y0: number; r: number; virus: boolean; own: number; A: number; w: number; ph: number; copies: MbCell[]; }
     const rnd = rng(4242), ents: SimEntity[] = [];
     const ent = (x: number, y: number, r: number, virus: boolean, own: number): number => ents.push({ x0: x, y0: y, r, virus, own, A: virus ? 0 : 40 + rnd() * 200, w: (0.3 + rnd()) * 2 * Math.PI / 4000, ph: rnd() * 6.3, copies: [] });
     for (let i = 0; i < 1500; i++) ent((rnd() - 0.5) * 2 * (HALF - 400), (rnd() - 0.5) * 2 * (HALF - 400), Math.round(rnd() < 0.8 ? 32 + rnd() * 60 : 92 + rnd() * 300), rnd() < 0.06, -1);
     for (let i = 0; i < 400; i++) ent(c0.x + (rnd() - 0.5) * 5000, c0.y + (rnd() - 0.5) * 3000, Math.round(32 + rnd() * 120), rnd() < 0.05, -1);
-    for (let k = sc.spectating ? 1 : 0; k <= sc.units; k++) for (let p = 0; p < 3; p++) ent(views[k][0] + VIEW_W / 2 + 150 * p, views[k][1] + VIEW_H / 2, 120 - 15 * p, false, k);
+    for (let k = sc.spectating ? 1 : 0; k <= sc.units; k++) for (let p = 0; p < 3; p++) ent(views[k]![0]! + VIEW_W / 2 + 150 * p, views[k]![1]! + VIEW_H / 2, 120 - 15 * p, false, k);
     const pos = (e: SimEntity, t: number, out: { x: number; y: number }): { x: number; y: number } => { const a = e.ph + e.w * (t - T0); out.x = e.x0 + e.A * Math.cos(a); out.y = e.y0 + e.A * Math.sin(a); return out; };
-    const inV = (v: readonly number[], x: number, y: number): boolean => x > v[0] && x < v[2] && y > v[1] && y < v[3];
+    const inV = (v: readonly number[], x: number, y: number): boolean => x > v[0]! && x < v[2]! && y > v[1]! && y < v[3]!;
     let id = 1;
     const P = { x: 0, y: 0 };
     for (const e of ents) {
         pos(e, clock.t, P);
         for (let k = 0; k < nConn; k++) {
-            if (!inV(views[k], P.x, P.y)) continue;
+            if (!inV(views[k]!, P.x, P.y)) continue;
             const c = new W.legendmod1(id++, P.x, P.y, e.r, '#33aa66', false, !!e.virus, false, false, false);
             c.targetX = c.startX = P.x; c.targetY = c.startY = P.y; c.targetSize = c.startSize = c.size = e.r;
             c.updateTime = clock.t; c.spectator = k; c._lmSrvName = e.virus ? '' : 'E' + (e.own >= 0 ? 'own' + e.own : ents.indexOf(e) % 300);
@@ -562,13 +562,13 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         const t1 = T0 + Math.round((f + 1) * frameMs);
         if (f === o.warm && gcRec) gcRec.start();
         const turn = food ? food.churn(t1) : false;
-        for (let k = 0; k < nConn; k++) while (nextPkt[k] <= t1) { clock.t = nextPkt[k]; if (!(food && food.stalled(k))) packet(k, nextPkt[k]); nextPkt[k] += 40; }
+        for (let k = 0; k < nConn; k++) while (nextPkt[k]! <= t1) { clock.t = nextPkt[k]!; if (!(food && food.stalled(k))) packet(k, nextPkt[k]!); nextPkt[k]! += 40; }
         clock.t = t1;
         if (food && api.food) { if (f === o.warm) food.settle(); const z = realPerf.now(); api.food.draw(); if (f >= o.warm) { perfBudget.spin(o.injectMs); food.frame(realPerf.now() - z, turn); } }
         const cells = LM.cells;
         const a = realPerf.now();
         LM.time = clock.t;
-        for (let i = 0; i < cells.length; i++) { if (!cells[i] || (o.skipHidden && cells[i].invisible)) continue; cells[i].moveCell(); }
+        for (let i = 0; i < cells.length; i++) { if (!cells[i] || (o.skipHidden && cells[i]!.invisible)) continue; cells[i]!.moveCell(); }
         const b = realPerf.now();
         LM.camMinX = c0.x - 1920; LM.camMaxX = c0.x + 1920; LM.camMinY = c0.y - 1080; LM.camMaxY = c0.y + 1080;
         LM.sortCells();
@@ -577,8 +577,8 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         api.hide();
         if (o.phases) {
             const e = realPerf.now();
-            ph.acc[ph.i] += e - ph.last;
-            if (f >= o.warm) { for (let k = 0; k < tPh.length; k++) tPh[k].push(ph.acc[k]); tGrid.push(ph.grid); }
+            ph.acc[ph.i]! += e - ph.last;
+            if (f >= o.warm) { for (let k = 0; k < tPh.length; k++) tPh[k]!.push(ph.acc[k]!); tGrid.push(ph.grid); }
         }
         if (f >= o.warm && !food) perfBudget.spin(o.injectMs);
         const d = realPerf.now();
@@ -596,7 +596,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         if (o.verdicts) verdicts.push(verdictHash(LM));
     }
     if (gcRec) gcRec.stop();
-    const q = (a: readonly number[], p: number): number => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+    const q = (a: readonly number[], p: number): number => { const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]!; };
     const F = o.frames;
     if (food) return Object.assign({ scene: name, conn: nConn }, food.result(q));
     const mean = (a: readonly number[]): number => a.reduce((s, v) => s + v, 0) / Math.max(1, a.length);
@@ -604,7 +604,7 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
         move: [q(tMove, 0.5), q(tMove, 0.95)], sort: [q(tSort, 0.5), q(tSort, 0.95)], hide: [q(tHide, 0.5), q(tHide, 0.95)], total: [q(tTotal, 0.5), q(tTotal, 0.95)], hideMean: mean(tHide) };
     if (o.phases) {
         const phases: Record<string, [number, number, number]> = {};
-        HIDE_PHASES.forEach((p, k) => { phases[p] = [q(tPh[k], 0.5), q(tPh[k], 0.95), mean(tPh[k])]; });
+        HIDE_PHASES.forEach((p, k) => { phases[p] = [q(tPh[k]!, 0.5), q(tPh[k]!, 0.95), mean(tPh[k]!)]; });
         phases['grid'] = [q(tGrid, 0.5), q(tGrid, 0.95), mean(tGrid)];
         res.phases = phases;
     }
@@ -616,13 +616,13 @@ function run(o: ParsedArgs, name: string, gcRec?: { start(): void; stop(): void 
  * timed run's hide; the ratio shows the markers neither inflate it nor miss a part) */
 function phaseSummary(prs: BodyChildResult[], rs: BodyChildResult[], plainHideMean: number, median: (a: number[]) => number) {
     const names = HIDE_PHASES.concat('grid'), phases: Record<string, [number, number, number]> = {};
-    for (const p of names) { const m = (i: number): number => median(prs.map((r) => r.phases ? r.phases[p][i] : 0)); phases[p] = [m(0), m(1), m(2)]; }
-    const sums = prs.map((r) => names.reduce((s, p) => s + (r.phases ? r.phases[p][2] : 0), 0)), phaseSumMean = median(sums.slice());
+    for (const p of names) { const m = (i: number): number => median(prs.map((r) => r.phases ? r.phases[p]![i]! : 0)); phases[p] = [m(0), m(1), m(2)]; }
+    const sums = prs.map((r) => names.reduce((s, p) => s + (r.phases ? r.phases[p]![2] : 0), 0)), phaseSumMean = median(sums.slice());
     /* the ratio: the median of each timed run against the plain run next to it (the machine's load drifts less within a pair) */
-    const meanSum = names.reduce((s, p) => s + phases[p][2], 0), phaseRatio = median(sums.map((v, k) => v / rs[k].hideMean)), f = (v: number): string => v.toFixed(3);
-    const lines = names.map((p) => '  ' + p.padEnd(6) + ' ms p50/p95/mean  ' + f(phases[p][0]) + '/' + f(phases[p][1]) + '/' + f(phases[p][2]) +
-        '  (' + (100 * phases[p][2] / Math.max(1e-9, meanSum)).toFixed(1) + '% of the sum)');
-    if (prs.length && prs[0].conn === 1) lines.push('  (no other connection: lmMbFrameHide returns early, all its time is in feed)');
+    const meanSum = names.reduce((s, p) => s + phases[p]![2], 0), phaseRatio = median(sums.map((v, k) => v / rs[k]!.hideMean)), f = (v: number): string => v.toFixed(3);
+    const lines = names.map((p) => '  ' + p.padEnd(6) + ' ms p50/p95/mean  ' + f(phases[p]![0]) + '/' + f(phases[p]![1]) + '/' + f(phases[p]![2]) +
+        '  (' + (100 * phases[p]![2] / Math.max(1e-9, meanSum)).toFixed(1) + '% of the sum)');
+    if (prs.length && prs[0]!.conn === 1) lines.push('  (no other connection: lmMbFrameHide returns early, all its time is in feed)');
     lines.push('  sum of phase means ' + f(phaseSumMean) + ' ms; hide mean, plain runs ' + f(plainHideMean) + ' ms; ratio X/Y (median of the run pairs) = ' + phaseRatio.toFixed(3) +
         ' (within 10%: ' + (Math.abs(phaseRatio - 1) <= 0.1 ? 'yes' : 'no') + ')');
     return { json: { phases, phaseSumMean, plainHideMean, phaseRatio }, lines };
@@ -637,7 +637,7 @@ function verdictsMain(o: ParsedArgs, names: string[]): void {
         if (o.spect) args.push('--spect', o.spect);
         const runs: string[] = [];
         for (let r = 0; r < o.runs; r++) runs.push((JSON.parse(cp.execFileSync(process.execPath, args, { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult).verdicts || '');
-        const hashes = runs[0].match(/.{8}/g) || [];
+        const hashes = runs[0]!.match(/.{8}/g) || [];
         if (hashes.length !== o.warm + o.frames) fails.push(name + ': ' + hashes.length + ' hashes, want ' + (o.warm + o.frames));
         runs.forEach((v, r) => { if (v !== runs[0]) fails.push(name + ': run ' + (r + 1) + ' differs from run 1 (not deterministic)'); });
         scenes[name] = hashes;
@@ -647,7 +647,7 @@ function verdictsMain(o: ParsedArgs, names: string[]): void {
         const base = JSON.parse(fs.readFileSync(o.against, 'utf8')) as { frames: number; warm: number; scenes: Record<string, string[]> };
         if (base.frames !== o.frames || base.warm !== o.warm) fails.push('--against: ' + base.warm + '+' + base.frames + ' frames there, ' + o.warm + '+' + o.frames + ' here');
         for (const name of names) {
-            const a = base.scenes[name], b = scenes[name];
+            const a = base.scenes[name], b = scenes[name]!;
             if (!a) { fails.push(name + ': not in ' + o.against); continue; }
             let f = 0;
             while (f < a.length && f < b.length && a[f] === b[f]) f++;
@@ -739,14 +739,14 @@ function main(): void {
         if (o.food) {
             const rs: FoodChildResult[] = [];
             for (let r = 0; r < o.runs; r++) rs.push(JSON.parse(cp.execFileSync(process.execPath, childArgs(name), { encoding: 'utf8', maxBuffer: 1 << 24 })) as FoodChildResult);
-            const med = (get: (x: FoodChildResult) => number[]): number[] => [0, 1, 2].map((i) => rs.map((x) => get(x)[i]).sort((x, y) => x - y)[rs.length >> 1]);
-            const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
+            const med = (get: (x: FoodChildResult) => number[]): number[] => [0, 1, 2].map((i) => rs.map((x) => get(x)[i]!).sort((x, y) => x - y)[rs.length >> 1]!);
+            const x = rs[0]!, gc = perfBudget.meanGc(rs.map((r) => r.gc));
             rs.forEach((r) => { if (r.gc) perfBudget.addGc(gcAll, r.gc); });
-            runEvidence('food ' + name, rs, (i) => rs[i].steady.concat(rs[i].turn, rs[i].sweep, rs[i].all));
+            runEvidence('food ' + name, rs, (i) => rs[i]!.steady.concat(rs[i]!.turn, rs[i]!.sweep, rs[i]!.all));
             const row = { scene: name, conn: x.conn, pellets: x.pellets, stalls: x.stalls, turns: x.turns, sweeps: x.sweeps,
                 steady: med((r) => r.steady), turn: med((r) => r.turn), sweep: med((r) => r.sweep), all: med((r) => r.all), gc };
             results.push(row);
-            budgetRows.push({ name: 'food ' + name, metrics: { steadyP50: row.steady[0], steadyP95: row.steady[1], allP99: row.all[1], gcMsPerFrame: gc.ms / o.frames } });
+            budgetRows.push({ name: 'food ' + name, metrics: { steadyP50: row.steady[0]!, steadyP95: row.steady[1]!, allP99: row.all[1]!, gcMsPerFrame: gc.ms / o.frames } });
             const g = (a: readonly number[]): string => a.map((v) => v.toFixed(3)).join('/');
             console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  drawn pellets ' + String(row.pellets).padStart(5) + '  stalls ' + row.stalls + '  | lmFoodDrawList ms p50/p95/max: steady ' + g(row.steady) +
                 '  transition (' + row.turns + ' frames) ' + g(row.turn) + '  all p50/p99/max ' + g(row.all) + '  | _lmFoodStaleSweep ' + row.sweeps + ' calls, ms ' + g(row.sweep) + gcText(gc));
@@ -756,22 +756,22 @@ function main(): void {
         const rs: BodyChildResult[] = [], prs: BodyChildResult[] = [];
         const child = (phases: boolean): BodyChildResult => JSON.parse(cp.execFileSync(process.execPath, childArgs(name, phases), { encoding: 'utf8', maxBuffer: 1 << 24 })) as BodyChildResult;
         for (let r = 0; r < o.runs; r++) { rs.push(child(false)); if (o.phases) prs.push(child(true)); }
-        const median = (a: number[]): number => a.sort((x, y) => x - y)[a.length >> 1];
-        const med = (get: (x: BodyChildResult) => [number, number], i: number): number => median(rs.map((x) => get(x)[i]));
-        const x = rs[0], gc = perfBudget.meanGc(rs.map((r) => r.gc));
+        const median = (a: number[]): number => a.sort((x, y) => x - y)[a.length >> 1]!;
+        const med = (get: (x: BodyChildResult) => [number, number], i: number): number => median(rs.map((x) => get(x)[i]!));
+        const x = rs[0]!, gc = perfBudget.meanGc(rs.map((r) => r.gc));
         rs.forEach((r) => { if (r.gc) perfBudget.addGc(gcAll, r.gc); });
-        runEvidence(name, rs, (i) => rs[i].move.concat(rs[i].sort, rs[i].hide, rs[i].total, [rs[i].hideMean]));
+        runEvidence(name, rs, (i) => rs[i]!.move.concat(rs[i]!.sort, rs[i]!.hide, rs[i]!.total, [rs[i]!.hideMean]));
         const row = { scene: name, conn: x.conn, n: Math.round(x.n), vis: Math.round(x.vis), hid: Math.round(x.hid), cam: Math.round(x.cam), camVis: Math.round(x.camVis),
             move: [med((r) => r.move, 0), med((r) => r.move, 1)], sort: [med((r) => r.sort, 0), med((r) => r.sort, 1)], hide: [med((r) => r.hide, 0), med((r) => r.hide, 1)],
             total: [med((r) => r.total, 0), med((r) => r.total, 1)], hideMean: median(rs.map((r) => r.hideMean)), gc };
         const ps = o.phases ? phaseSummary(prs, rs, row.hideMean, median) : null;
         results.push(ps ? Object.assign(row, ps.json) : row);
-        budgetRows.push({ name, metrics: { frameP50: row.total[0], frameP95: row.total[1], hideP50: row.hide[0], hideP95: row.hide[1], gcMsPerFrame: gc.ms / o.frames } });
+        budgetRows.push({ name, metrics: { frameP50: row.total[0]!, frameP95: row.total[1]!, hideP50: row.hide[0]!, hideP95: row.hide[1]!, gcMsPerFrame: gc.ms / o.frames } });
         const f = (v: number): string => v.toFixed(3);
         console.log(name.padEnd(10) + ' conn ' + String(row.conn).padStart(2) + '  n ' + String(row.n).padStart(5) + '  vis ' + String(row.vis).padStart(5) +
             '  hid ' + String(row.hid).padStart(5) + '  cam ' + String(row.cam).padStart(4) + ' (vis ' + row.camVis + ')  n/vis ' + (row.n / Math.max(1, row.vis)).toFixed(2) +
-            '  | ms p50/p95  move ' + f(row.move[0]) + '/' + f(row.move[1]) + '  sort ' + f(row.sort[0]) + '/' + f(row.sort[1]) + '  hide ' + f(row.hide[0]) + '/' + f(row.hide[1]) +
-            '  frame ' + f(row.total[0]) + '/' + f(row.total[1]) + gcText(gc));
+            '  | ms p50/p95  move ' + f(row.move[0]!) + '/' + f(row.move[1]!) + '  sort ' + f(row.sort[0]!) + '/' + f(row.sort[1]!) + '  hide ' + f(row.hide[0]!) + '/' + f(row.hide[1]!) +
+            '  frame ' + f(row.total[0]!) + '/' + f(row.total[1]!) + gcText(gc));
         if (ps) for (const line of ps.lines) console.log(line);
     }
     gcAll.ms = Math.round(gcAll.ms * 1000) / 1000;

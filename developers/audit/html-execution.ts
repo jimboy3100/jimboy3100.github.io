@@ -34,16 +34,16 @@ function decodeForDetection(v: string): string {
 function readOpen(source: string, at: number): OpenTag | null {
     const m = /^<([a-z][\w:-]*)/i.exec(source.slice(at, at + 128));
     if (!m) return null;
-    const name = m[1].toLowerCase(), attrs: Attr[] = [];
+    const name = m[1]!.toLowerCase(), attrs: Attr[] = [];
     let p = at + m[0].length;
-    const ws = (): void => { while (p < source.length && /[\t\n\f\r ]/.test(source[p])) p++; };
+    const ws = (): void => { while (p < source.length && /[\t\n\f\r ]/.test(source[p]!)) p++; };
     while (p < source.length) {
         ws();
         if (source[p] === '>') return { name, attrs, end: p + 1, complete: true };
         if (source[p] === '/' && source[p + 1] === '>') return { name, attrs, end: p + 2, complete: true };
         if (p >= source.length) break;
         const start = p;
-        while (p < source.length && !/[\t\n\f\r />=]/.test(source[p])) p++;
+        while (p < source.length && !/[\t\n\f\r />=]/.test(source[p]!)) p++;
         if (p === start) { p++; continue; }
         const attrName = source.slice(start, p).toLowerCase();
         ws();
@@ -57,7 +57,7 @@ function readOpen(source: string, at: number): OpenTag | null {
                 value = source.slice(p + 1, end); p = end + 1;
             } else {
                 const begin = p;
-                while (p < source.length && !/[\t\n\f\r >]/.test(source[p])) p++;
+                while (p < source.length && !/[\t\n\f\r >]/.test(source[p]!)) p++;
                 value = source.slice(begin, p);
             }
         }
@@ -83,7 +83,7 @@ function scanHtmlExecution(source: string): ExecutionSite[] {
     for (let i = 0; i < source.length; i++) if (source.charCodeAt(i) === 10) lines.push(i + 1);
     function lineAt(at: number): number {
         let lo = 0, hi = lines.length;
-        while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (lines[mid] <= at) lo = mid; else hi = mid; }
+        while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (lines[mid]! <= at) lo = mid; else hi = mid; }
         return lo + 1;
     }
     let p = 0, templateDepth = 0, noscriptDepth = 0;
@@ -107,7 +107,7 @@ function scanHtmlExecution(source: string): ExecutionSite[] {
         }
         const close = /^<\/([a-z][\w:-]*)\s*>/i.exec(source.slice(at, at + 128));
         if (close) {
-            const n = close[1].toLowerCase();
+            const n = close[1]!.toLowerCase();
             if (n === 'template') templateDepth = Math.max(0, templateDepth - 1);
             if (n === 'noscript') noscriptDepth = Math.max(0, noscriptDepth - 1);
             p = at + close[0].length; continue;

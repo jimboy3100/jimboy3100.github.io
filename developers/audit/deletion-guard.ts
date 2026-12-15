@@ -214,7 +214,7 @@ function sitemapPages(xml: string, doc: PublicUrlsDoc): string[] {
     const out: string[] = [];
     for (const l of xml.match(/<loc>[^<]+<\/loc>/g) || []) {
         const u = /^(?:https?:)?\/\/([^/]+)(\/[^?#]*)?/i.exec(l.replace(/<\/?loc>/g, '').trim());
-        if (!u || !hosts.has(u[1].toLowerCase())) continue;
+        if (!u || !hosts.has(u[1]!.toLowerCase())) continue;
         let p = (u[2] || '/').replace(/^\/+/, '');
         try { p = decodeURIComponent(p); } catch (e) { /* keep the raw path */ }
         if (p === '' || p.endsWith('/')) p += 'index.html';

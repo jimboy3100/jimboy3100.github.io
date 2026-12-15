@@ -103,9 +103,9 @@ function extractUserHeader(text: string, name: string): string {
         if (lines[i] === '// ==UserScript==') starts.push(i);
         if (lines[i] === '// ==/UserScript==') ends.push(i);
     }
-    if (starts.length !== 1 || starts[0] !== 0 || ends.length !== 1 || ends[0] < 1 || ends[0] === lines.length - 1)
+    if (starts.length !== 1 || starts[0] !== 0 || ends.length !== 1 || ends[0]! < 1 || ends[0] === lines.length - 1)
         throw new Error(name + ': invalid userscript metadata header');
-    return lines.slice(0, ends[0] + 1).join('\n') + '\n';
+    return lines.slice(0, ends[0]! + 1).join('\n') + '\n';
 }
 
 const CORE_OWNER = 'LMexpress/engine/core/loader/feature-loaders.js';
@@ -221,10 +221,10 @@ function coreInventory(engine: string, read: LoaderReader): string {
     const body = marked(engine, 'lm-core-modules', rel).body;
     const match = /^    var MODULES = \[\n([\s\S]*)\n    \];$/.exec(body);
     if (!match) throw new Error(rel + ': malformed MODULES array');
-    const lines = match[1].split('\n'), rows = lines.map((line, i): CoreModuleRow => {
+    const lines = match[1]!.split('\n'), rows = lines.map((line, i): CoreModuleRow => {
         const m = /^        \['(_lmCore_[a-z0-9_]+)', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\](,?)$/.exec(line);
         if (!m || (i < lines.length - 1 && !m[3])) throw new Error(rel + ': invalid MODULES row ' + (i + 1));
-        return [m[1], m[2]];
+        return [m[1]!, m[2]!];
     });
     if (new Set(rows.map((r) => r[0])).size !== rows.length || new Set(rows.map((r) => r[1])).size !== rows.length)
         throw new Error(rel + ': duplicate flag or path');
@@ -240,19 +240,19 @@ function coreInventory(engine: string, read: LoaderReader): string {
         /* a core module's own tag, or a file of the core bundle (developers/tools/build-core-bundle.js) whose
          * data-lm-core="flag:path ..." names its modules in order */
         const scripts = [...html.matchAll(/<script\b([^>]*?)\bsrc\s*=\s*(['"])(.*?)\2[^>]*>/gi)]
-            .filter((m) => /\/LMexpress\/engine\/(?:core|bundle)\//.test(m[3]));
+            .filter((m) => /\/LMexpress\/engine\/(?:core|bundle)\//.test(m[3]!));
         const actual = scripts.flatMap((m) => {
             if (/\s(?:async|defer)(?:\s|=|>)/i.test(m[0])) throw new Error(page + ': asynchronous core script');
             const bundled = /\sdata-lm-core="([^"]*)"/.exec(m[0]);
-            if (/\/LMexpress\/engine\/bundle\//.test(m[3])) {
+            if (/\/LMexpress\/engine\/bundle\//.test(m[3]!)) {
                 if (!bundled) throw new Error(page + ': core bundle file without data-lm-core: ' + m[3]);
-                return bundled[1].split(/\s+/).map((item) => {
+                return bundled[1]!.split(/\s+/).map((item) => {
                     const at = item.indexOf(':'), row = rows.find((r) => r[1] === item.slice(at + 1));
                     if (!row || row[0] !== item.slice(0, at)) throw new Error(page + ': core bundle entry ' + item + ' differs from MODULES');
                     return row[1];
                 });
             }
-            return [m[3].split('/LMexpress/engine/core/')[1].split(/[?#]/)[0]];
+            return [m[3]!.split('/LMexpress/engine/core/')[1]!.split(/[?#]/)[0]];
         });
         if (JSON.stringify(actual) !== JSON.stringify(rows.map((r) => r[1])))
             throw new Error(page + ': core script order differs from MODULES');
@@ -269,8 +269,8 @@ function buildCore(read: LoaderReader = readRepo): LoaderProducts {
     }
     const engine = 'LMexpress/engine/ogario.v4.js', main = 'LMexpress/LMexpress.js', master = 'LMexpress/engine/ogario.v4.master.js';
     const fail = marked(src, 'lm-required-failure', CORE_OWNER).body;
-    out[main] = inject(out[main], 'lm-required-failure', fail, main);
-    out[engine] = inject(out[engine], 'lm-required-failure', fail, engine);
+    out[main] = inject(out[main]!, 'lm-required-failure', fail, main);
+    out[engine] = inject(out[engine]!, 'lm-required-failure', fail, engine);
     out[master] = inject(norm(read(master)), 'lm-required-failure', fail, master);
     out[CORE_OWNER] = inject(inject(src, 'lm-required-failure', fail, CORE_OWNER),
         'lm-required-core', coreInventory(out[engine], read), CORE_OWNER);
@@ -335,7 +335,7 @@ function apply(files: LoaderProducts, check: boolean): string[] {
         if (norm(old) === files[rel]) continue;
         stale.push(rel);
         /* keep the file's own line endings */
-        if (!check) fs.writeFileSync(file, /\r\n/.test(old) ? files[rel].replace(/\n/g, '\r\n') : files[rel]);
+        if (!check) fs.writeFileSync(file, /\r\n/.test(old) ? files[rel]!.replace(/\n/g, '\r\n') : files[rel]!);
     }
     return stale;
 }

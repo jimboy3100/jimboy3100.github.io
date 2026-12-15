@@ -137,7 +137,7 @@ function md(meta: BenchMeta, rows: readonly BenchRow[]): string {
 }
 
 async function main(argv: string[]): Promise<number> {
-    const opt = (n: string, d: string): string => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : d; };
+    const opt = (n: string, d: string): string => { const i = argv.indexOf(n); return i >= 0 && i + 1 < argv.length ? argv[i + 1]! : d; };
     const pixiFile = findPixi(opt('--pixi', ''));
     if (!pixiFile) { console.log('pixi-mesh: pixi.min.js of PixiJS 7 not found; give --pixi FILE (npm pack pixi.js@7.4.3 into a temporary folder)'); return 2; }
     const label = opt('--label', stamp());
@@ -164,7 +164,7 @@ async function main(argv: string[]): Promise<number> {
         if (x.images) {
             fs.mkdirSync(imgDir, { recursive: true });
             const imgs = x.images;
-            Object.keys(imgs).forEach((k) => fs.writeFileSync(path.join(imgDir, r.name + '-' + k + '.png'), Buffer.from(imgs[k].split(',')[1], 'base64')));
+            Object.keys(imgs).forEach((k) => fs.writeFileSync(path.join(imgDir, r.name + '-' + k + '.png'), Buffer.from(imgs[k]!.split(',')[1]!, 'base64')));
             delete x.images;
         }
         return { name: r.name, extra: x, lmBench: { fps: r.fps, renderMs: r.renderMs, stages: r.stages, counts: r.counts } };
