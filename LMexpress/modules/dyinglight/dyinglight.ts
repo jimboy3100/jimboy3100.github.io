@@ -131,8 +131,10 @@
     function opts() {
         /** @type {Partial<LmSettingsValues>} */
         var s: Partial<LmSettingsValues> = typeof defaultmapsettings === 'object' && defaultmapsettings ? defaultmapsettings : {};
-        var it = s.dyingLightIntensity || 'immersive', v = Number(s.dyingLightVolume);
-        var vol = Math.round((Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1) * 100);
+        /* the schema's choices, range and defaults (#253 Workstream D: lmSetting; this file loads after the core) */
+        var di = lmSetting('dyingLightIntensity'), dv = lmSetting('dyingLightVolume');
+        var it = di ? String(di.orDefault(s.dyingLightIntensity)) : 'immersive';
+        var vol = Math.round((dv ? Number(dv.orDefault(s.dyingLightVolume)) : 1) * 100);
         var optEl = /** @param {string} k @param {string} t */ function (k: string, t: string) { return '<option value="' + k + '"' + (it === k ? ' selected' : '') + '>' + xE(t) + '</option>'; };
         var chk = /** @param {LmDlOptKey} k @param {string} t */ function (k: LmDlOptKey, t: string) {
             return '<label style="margin:0;font-weight:400;cursor:pointer"><input type="checkbox" data-lm-dl-opt="' + k + '"' + (s[k] !== false ? ' checked' : '') +

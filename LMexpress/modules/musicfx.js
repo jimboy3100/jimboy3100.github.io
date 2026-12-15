@@ -184,8 +184,16 @@
     function app() { return root.application || null; }
     function sess() { return typeof lmSessionType === 'function' ? lmSessionType() : 'live'; }
     function T(k, v) { return typeof lmT === 'function' ? lmT(k, v) : k; }
+    /* a setting's live value as the schema takes it, else its default (#253 Workstream D: lmSetting, the one
+     * definition of the choices, ranges and defaults; this file loads after the core) */
+    function val(k) {
+        var s = S(), d = lmSetting(k);
+        if (!d)
+            throw new Error('musicfx: no setting ' + k);
+        return d.orDefault(s ? s[k] : undefined);
+    }
     function colorHex() {
-        var s = S(), c = s ? String(s.musicFxColor || 'pink') : 'pink';
+        var c = String(val('musicFxColor'));
         if (c === 'team') {
             var oc = typeof ogarcopythelb !== 'undefined' && ogarcopythelb ? String(ogarcopythelb.color || '') : '';
             return /^#[0-9a-fA-F]{6}$/.test(oc) ? oc.slice(1).toLowerCase() : COLORS['cyan'];
@@ -193,11 +201,9 @@
         return COLORS[c] || COLORS['pink'];
     }
     function ownLook() {
-        var s = S();
-        own.style = s && STYLE_CH[String(s.musicFxStyle)] ? String(s.musicFxStyle) : 'spectrum';
+        own.style = String(val('musicFxStyle'));
         own.color = '#' + colorHex();
-        var it = s ? Number(s.musicFxIntensity) : 0.7;
-        own.intensity = it >= 0.2 && it <= 1 ? it : 0.7;
+        own.intensity = Number(val('musicFxIntensity'));
     }
     function enabled() { var s = S(); return !!(s && s.musicFx); }
     function showOthers() { var s = S(); return !s || s.musicFxShowOthers !== false; }
@@ -220,10 +226,7 @@
         var s = S();
         if (!s || s.musicFxMuted)
             return 0;
-        var v = Number(s.musicFxVolume), m = Number(s.volMaster);
-        v = v >= 0 && v <= 1 ? v : 0.5;
-        m = m >= 0 && m <= 1 ? m : 1;
-        return v * m;
+        return Number(val('musicFxVolume')) * Number(val('volMaster'));
     }
     function applyVolume() {
         if (A.gain) {

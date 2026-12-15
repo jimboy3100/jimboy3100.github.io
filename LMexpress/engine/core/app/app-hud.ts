@@ -262,7 +262,8 @@
         },
         /* "HUD background blur": frosted-glass panels (leaderboard, minimap, stats, team...) */
         applyHudBlur() {
-            var px = Math.max(0, Math.min(8, +defaultmapsettings.hudBlur || 0));
+            /* the schema's range and default (#253 Workstream D: lmSetting) */
+            var hb = lmSetting('hudBlur'), px = hb ? Number(hb.orDefault(defaultmapsettings.hudBlur)) : 0;
             var st = document.getElementById('lm-hud-blur');
             /* the style found in the page has a parent */
             if (!px) { if (st) /** @type {Node} */ ((st.parentNode) as Node).removeChild(st); return; }
