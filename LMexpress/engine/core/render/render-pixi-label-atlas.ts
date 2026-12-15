@@ -1284,7 +1284,7 @@
             else cell._lmMkAt = this._glSkinFrame;
             var ms = defaultmapsettings, c = this._lmMarkCtx();
             c._sn = 0;
-            var deform = this._lmMarkAt(cell, c);
+            this._lmMarkAt(cell, c);
             try {
                 if (which < 2) {
                     /* the rule and size of cell.draw (eat pulse included) */
@@ -1293,15 +1293,9 @@
                     if (cell._eatPulseTime) y *= this._lmEatPulseK(cell, Date.now());
                 }
                 if (which === 0) {
-                    if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
-                        /* drawn with the moved cell centre, as cell.draw */
-                        c.dx = 0;
-                        c.dy = 0;
-                        /* y: set above (which < 2) */
-                        this._lmGlFgMoved(cell, c, ((y) as number));
-                    } else {
-                        this._lmGlFg(cell, c, ((y) as number));
-                    }
+                    /* (the map deformation: moved by _lmMarkAt's dx / dy, as cell.draw, #266 FX-RENDER-07) */
+                    /* y: set above (which < 2) */
+                    this._lmGlFg(cell, c, ((y) as number));
                     /* the cell's multibox ring over them, as in Canvas2D (the ring pass left it out) */
                     this._lmGlRingOne(cell);
                     return;
@@ -1320,26 +1314,14 @@
                 cell.setDrawing();
                 cell.setDrawingScale();
                 if (defaultSettings.textAlpha != 1) c.globalAlpha *= defaultSettings.textAlpha;
-                if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
-                    /* drawn with the moved cell centre there (it is rounded to whole units) */
-                    c.dx = 0;
-                    c.dy = 0;
-                    this._lmGlChatMoved(cell, c, ce);
-                } else {
-                    cell.lmChatBubble(c, ce, true, false);
-                }
+                cell.lmChatBubble(c, ce, true, false);
             } catch (e) {
                 /* a mark failing must not stop the labels of the other cells */
             }
         },
-        /* the chat bubble of _lmGlMarks with the Expanding Land map deformation (no jelly): its
-         * closure lives here, so _lmGlMarks allocates no closure context per call */
-        _lmGlChatMoved(cell, c, ce: LmChatBubbleLine | null) {
-            this.withLegendWorldDeformedCellRenderState(cell, function () { cell.lmChatBubble(c, ce, true, false); });
-        },
         /* _lmMarkCtx set up for a mark of this cell: its depth, the frame alpha and the Expanding
-         * Land map deformation (cell.draw is moved with jelly, else drawn at the moved centre by
-         * drawLegendWorldDeformedCanvasCell). Returns whether that deformation is on. */
+         * Land map deformation (dx / dy: the cell moved to its render point as a rigid body, as
+         * drawLegendWorldDeformedCanvasCell moves cell.draw). Returns whether that deformation is on. */
         _lmMarkAt(cell, c) {
             c.z = cell._webglZ || 0.5;
             c.globalAlpha = this.ctx ? this.ctx.globalAlpha : 1;
@@ -1363,7 +1345,7 @@
         _lmGlMerge(cell) {
             cell._lmMgAt = this._glSkinFrame;
             var ms = defaultmapsettings, c = this._lmMarkCtx();
-            var deform = this._lmMarkAt(cell, c);
+            this._lmMarkAt(cell, c);
             try {
                 /* MB-R02: a unit whose profile chose no skin has none (as Cell.draw): not its nick's */
                 var lab = cell.lmLabels(cell.size, (ms.hideTeammatesNames && lmSkinsShown() && !cell.isEjected && !(cell._lmProfileSkin && !cell.skin))
@@ -1374,21 +1356,10 @@
                 if ((lab & 2) && cell.setNick(cell.targetNick)) cell.layoutNick();
                 if (!cell.setMass(cell.size)) return;
                 if (defaultSettings.textAlpha != 1) c.globalAlpha *= defaultSettings.textAlpha;
-                if (deform && !(ms.jellyPhisycs || ms.cellPhysicsMode === 'liquid')) {
-                    /* drawn with the moved cell centre there */
-                    c.dx = 0;
-                    c.dy = 0;
-                    this._lmGlMergeMoved(cell, c);
-                } else {
-                    cell.drawMerge(c);
-                }
+                cell.drawMerge(c);
             } catch (e) {
                 /* a timer failing must not stop the labels of the other cells */
             }
-        },
-        /* the timer of _lmGlMerge with the Expanding Land map deformation (no jelly) */
-        _lmGlMergeMoved(cell, c) {
-            this.withLegendWorldDeformedCellRenderState(cell, function () { cell.drawMerge(c); });
         },
         /* The FB friend badge and special effect of _lmGlMarks 0, drawn on the mark context c
          * as the WebGL branch of cell.draw draws them (badge with the skin alpha, then
@@ -1424,24 +1395,6 @@
             c.chk = false;
             c.filter = 'none';
             c._sn = 0;
-        },
-        /* _lmGlFg with the Expanding Land map deformation (no jelly), with one function made
-         * once instead of a closure per call */
-        _lmGlFgMoved(cell, c, y) {
-            this._lmFgMvCell = cell;
-            this._lmFgMvCtx = c;
-            this._lmFgMvY = y;
-            try {
-                this.withLegendWorldDeformedCellRenderState(cell, this._lmFgMvFn || this._lmFgMvMake());
-            } finally {
-                this._lmFgMvCell = this._lmFgMvCtx = null;
-            }
-        },
-        /* (in its own method, as _lmMarkCtxMake: no closure context per _lmGlFgMoved call) */
-        _lmFgMvMake() {
-            var r = this;
-            /* called only inside _lmGlFgMoved, which sets the cell and context around it */
-            return this._lmFgMvFn = function () { r._lmGlFg(((r._lmFgMvCell) as LmCell), ((r._lmFgMvCtx) as LmMarkCtx), r._lmFgMvY); };
         },
         /* true when the GL text pass drew this cell's FB badge and special effect */
         _lmGlFgDone(cell) {
@@ -1753,22 +1706,9 @@
                     cell.isVirus
                 ) {
                     /*
-                     * IMPORTANT:
-                     *
-                     * Do NOT use cell.mass here.
-                     *
-                     * The legacy setMass() may already have converted cell.mass
-                     * from raw virus mass into the Virus Shots counter.
-                     *
-                     * Reusing cell.mass and applying the formula again causes:
-                     *
-                     *     normal virus:
-                     *         raw mass 100
-                     *         -> shots 7
-                     *         -> shots AGAIN = 13   WRONG
-                     *
-                     * Always reconstruct the RAW virus mass from its size first,
-                     * exactly as the original Virus Shots implementation did.
+                     * The raw virus mass from its current size (cell.mass is the raw mass too,
+                     * #266 FX-RENDER-19, but only setMass() of the Canvas text pass refreshes
+                     * it, which a GPU cell skips), then the Virus Shots counter shown.
                      */
                     var rawVirusMass =
                         ~~(

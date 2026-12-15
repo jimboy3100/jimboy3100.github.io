@@ -367,6 +367,8 @@ interface irenderfromagario {
             var _lmMuAge = Date.now() - this._lmMassAt;
             var _lmMuDue = !(_lmMuMs > 0 && this._lmMassAt > 0 && _lmMuAge >= 0 && _lmMuAge < _lmMuMs);
             this.redrawMass = _lmMuDue;
+            /* the number shown: the mass, or a virus's shots left (Virus Shots) */
+            var shownMass = this.mass;
             if (this.isVirus) {
                 if (this.mass <= 200) {
                     this.virusColor = defaultSettings.virusColor;
@@ -375,12 +377,12 @@ interface irenderfromagario {
                     this.virusColor = defaultSettings.mVirusColor;
                     this.virusStroke = defaultSettings.mVirusStrokeColor;
                 }
+                /* this.mass stays the raw mass (#266 FX-RENDER-19): Virus Shots ("shots left") is
+                 * only the text shown (massTxt below), so no reader converts it twice */
                 var rawVirusMass = this.mass;
                 var _vmt = defaultmapsettings.virMassType;
-                if ((_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200) {
-                    this.mass = ~~((200 - rawVirusMass) / 14);
-                }
-                // Compare raw masses tracked here (this.mass may be "shots left").
+                var virusShown = (_vmt === 2 || (_vmt === undefined && this.virMassShots)) && rawVirusMass < 200
+                    ? ~~((200 - rawVirusMass) / 14) : rawVirusMass;
                 // setMass runs every frame with the
                 // interpolated size, so play at most once per 300 ms per virus.
                 if (defaultmapsettings.virusSound && this._virusSoundMass && rawVirusMass < this._virusSoundMass) {
@@ -399,9 +401,9 @@ interface irenderfromagario {
                     }
                 }
                 this._virusSoundMass = rawVirusMass;
-                this.massTxt = this.mass.toString();
+                shownMass = virusShown;
             }
-            this.massTxt = this.mass.toString();
+            this.massTxt = shownMass.toString();
 
             /* HUD helpers: Mass format auto and relative enemy mass (LMexpress/modules/hudhelpers.js);
              * the ratio changes with your own mass, so redraw whenever the text changes. Exact and
@@ -410,8 +412,8 @@ interface irenderfromagario {
                 this.massTxt = window.LMHudHelpers.massText(this.mass, this);
                 return true;
             }
-            if (this.shortMass && this.mass >= 1000) {
-                this.kMass = Math.round(this.mass / 100) / 10;
+            if (this.shortMass && shownMass >= 1000) {
+                this.kMass = Math.round(shownMass / 100) / 10;
                 this.massTxt = this.kMass + 'k';
             }
             return true;

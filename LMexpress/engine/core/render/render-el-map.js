@@ -1338,77 +1338,13 @@
         },
         /*
          * ================================================================
-         * SYNCHRONOUS DRAW-ONLY CELL STATE
-         * ================================================================
-         *
-         * Temporarily expose deformed render coordinates ONLY while the
-         * synchronous Cell.draw() call executes. Restored in finally{}.
-         *
-         * Does NOT alter movement, network, collision, quadtree, or
-         * server truth. Jelly bypasses this completely.
-         */
-        withLegendWorldDeformedCellRenderState(cell, callback, ctx, cellMoved) {
-            if (!cell || typeof callback !== 'function')
-                return;
-            var jellyActive = !!(typeof defaultmapsettings !== 'undefined' &&
-                defaultmapsettings &&
-                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid'));
-            if (jellyActive ||
-                !this.isLegendWorldMapDeformationVisible()) {
-                return ctx
-                    ? /** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ ((callback)).call(cell, ctx, cellMoved)
-                    : /** @type {() => unknown} */ ((callback))();
-            }
-            var oldX = cell.x;
-            var oldY = cell.y;
-            var oldTargetX = cell.targetX;
-            var oldTargetY = cell.targetY;
-            var centerPoint = this.getLegendWorldMapRenderPoint(oldX, oldY, this._elMapPointA);
-            var nx = centerPoint ? centerPoint.x : NaN;
-            var ny = centerPoint ? centerPoint.y : NaN;
-            if (!Number.isFinite(nx) || !Number.isFinite(ny)) {
-                return ctx
-                    ? /** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ ((callback)).call(cell, ctx, cellMoved)
-                    : /** @type {() => unknown} */ ((callback))();
-            }
-            var hasTarget = Number.isFinite(Number(oldTargetX)) &&
-                Number.isFinite(Number(oldTargetY));
-            var tx = oldTargetX;
-            var ty = oldTargetY;
-            if (hasTarget) {
-                var targetPoint = this.getLegendWorldMapRenderPoint(oldTargetX, oldTargetY, this._elMapPointB);
-                if (targetPoint && Number.isFinite(targetPoint.x) && Number.isFinite(targetPoint.y)) {
-                    tx = targetPoint.x;
-                    ty = targetPoint.y;
-                }
-                else {
-                    hasTarget = false;
-                }
-            }
-            try {
-                cell.x = nx;
-                cell.y = ny;
-                if (hasTarget) {
-                    cell.targetX = tx;
-                    cell.targetY = ty;
-                }
-                return ctx
-                    ? /** @type {(this: LmCell, renderCtx: CanvasRenderingContext2D, moved?: boolean) => unknown} */ ((callback)).call(cell, ctx, cellMoved)
-                    : /** @type {() => unknown} */ ((callback))();
-            }
-            finally {
-                cell.x = oldX;
-                cell.y = oldY;
-                cell.targetX = oldTargetX;
-                cell.targetY = oldTargetY;
-            }
-        },
-        /*
-         * ================================================================
          * CANVAS CELL DRAW WRAPPER
          * ================================================================
          * Supports cell.draw(ctx), cell.draw(ctx, true), etc.
-         * Jelly remains untouched.
+         * The cell is drawn at its render point (the map deformation at its centre) by moving
+         * the context, whatever the physics: the cell keeps its world x / y / targetX / targetY
+         * (#266 FX-RENDER-07: they were overwritten with the render point for the call and put
+         * back after it). The GL marks take the same move (_lmMarkAt: dx / dy).
          */
         drawLegendWorldDeformedCanvasCell(cell, ctx, cellMoved) {
             if (!cell || !ctx)
@@ -1421,34 +1357,23 @@
             if (!this.isLegendWorldMapDeformationVisible()) {
                 return cell.draw(ctx, cellMoved);
             }
-            if (typeof defaultmapsettings !== 'undefined' &&
-                defaultmapsettings &&
-                (defaultmapsettings.jellyPhisycs || defaultmapsettings.cellPhysicsMode === 'liquid')) {
-                /* Jelly points are absolute world coordinates: move the cell
-                 * as a rigid body instead of rewriting cell.x/y. */
-                var _jPt = this.getLegendWorldMapRenderPoint(cell.x, cell.y, this._elMapPointA);
-                var _jDx = _jPt.x - cell.x;
-                var _jDy = _jPt.y - cell.y;
-                if (!Number.isFinite(_jDx) || !Number.isFinite(_jDy) ||
-                    (_jDx === 0 && _jDy === 0)) {
-                    return cell.draw(ctx, cellMoved);
-                }
-                ctx.save();
-                try {
-                    ctx.translate(_jDx, _jDy);
-                    return cell.draw(ctx, cellMoved);
-                }
-                finally {
-                    ctx.restore();
-                }
+            /* moved as a rigid body to its render point (jelly points are absolute world
+             * coordinates, so their cells were always moved this way) */
+            var _jPt = this.getLegendWorldMapRenderPoint(cell.x, cell.y, this._elMapPointA);
+            var _jDx = _jPt.x - cell.x;
+            var _jDy = _jPt.y - cell.y;
+            if (!Number.isFinite(_jDx) || !Number.isFinite(_jDy) ||
+                (_jDx === 0 && _jDy === 0)) {
+                return cell.draw(ctx, cellMoved);
             }
-            return this._elDeformedCellDraw(cell, ctx, cellMoved);
-        },
-        /* the moved-centre draw of drawLegendWorldDeformedCanvasCell: its closure lives here, so
-         * the paths above allocate nothing per cell per frame (a closure there made the slower
-         * tiers allocate its variables' context on every call) */
-        _elDeformedCellDraw(cell, ctx, cellMoved) {
-            return this.withLegendWorldDeformedCellRenderState(cell, cell.draw, ctx, cellMoved);
+            ctx.save();
+            try {
+                ctx.translate(_jDx, _jDy);
+                return cell.draw(ctx, cellMoved);
+            }
+            finally {
+                ctx.restore();
+            }
         },
         /*
          * ================================================================

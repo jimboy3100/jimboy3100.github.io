@@ -2336,6 +2336,22 @@ S.autoHideFood = false;
     check('teams pie: drawn by resizeCanvas, also when its opcode 50 came before the canvas had a size, and drawn again at the new size (#266 FX-RENDER-22)',
         pw1 === 200 && !!R.pieChart && R.pieChart.width === 120, pw1 + ',' + (R.pieChart && R.pieChart.width));
 }
+{
+    /* #266 FX-RENDER-07: an Expanding Land map deformation without jelly draws the cell at its render
+     * point by moving the context; the cell keeps its world x / y / targetX / targetY during the draw */
+    const dctx = vm.createContext({ defaultmapsettings: { jellyPhisycs: false, cellPhysicsMode: 'classic' }, Number });
+    const D = vm.runInContext('({\n' + mainAst.symbol('drawLegendWorldDeformedCanvasCell') + ',\n_elMapPointA: { x: 0, y: 0 },' +
+        'isLegendWorldMapDeformationVisible() { return true; },' +
+        'getLegendWorldMapRenderPoint(x, y, o) { o.x = x * 1.01; o.y = y * 1.01; return o; } })', dctx) as
+        { drawLegendWorldDeformedCanvasCell(c: unknown, x: unknown, m?: boolean): unknown };
+    const seen: string[] = [];
+    const cell = { x: 1000, y: -500, targetX: 1010, targetY: -510, draw(this: { x: number; y: number; targetX: number; targetY: number }) { seen.push([this.x, this.y, this.targetX, this.targetY].join()); } };
+    const moves: string[] = [];
+    const ctx2 = { save() { moves.push('save'); }, restore() { moves.push('restore'); }, translate(x: number, y: number) { moves.push(x.toFixed(2) + ',' + y.toFixed(2)); } };
+    D.drawLegendWorldDeformedCanvasCell(cell, ctx2);
+    check('Expanding Land deformation (no jelly): the cell is drawn at its render point by moving the context, its world x / y / target unchanged (#266 FX-RENDER-07)',
+        seen.join('|') === '1000,-500,1010,-510' && moves.join('|') === 'save|10.00,-5.00|restore', seen.join('|') + ' / ' + moves.join('|'));
+}
 ctx.keyBlind = {}; ctx.hotkeys = { Q: 'hk-scanTrick' };
 const holds: string[] = [];
 ctx.hotkeysCommand = { 'hk-scanTrick': { keyDown() { holds.push('down'); }, keyUp() { holds.push('up'); } }, 'hk-other': { keyDown() { }, keyUp() { holds.push('other up'); } } };
