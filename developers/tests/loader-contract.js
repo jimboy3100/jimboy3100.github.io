@@ -6534,7 +6534,12 @@ function verifyCloseWindowKey() {
     assert.ok(cmd && cmd.defaultKey === 'ESC' && cmd.label === 'settings.hk-closeWindow' && cmd.desc === 'settings.hk-closeWindowDesc' && hk()['ESC'] === 'hk-closeWindow', 'hk-closeWindow: a command of the Hotkeys window, label and description, default ESC');
     vm.runInContext(rd('LMexpress/modules/winstack.js'), ctx, { filename: 'winstack.js' });
     const ws = ctx['LMWinStack'];
-    vm.runInContext(sourceAst.symbols(rd('LMexpress/modules/userscripts/userscripts.js'), 'userscripts.js').symbol('_lmUsCloseKey') + '\nwindow.addEventListener("keydown", _lmUsCloseKey, true);', ctx);
+    /* User Scripts asks the shared window controller (modal-chrome.js LM.ui.windowControl, #253 RC-11) at its first
+     * press and keeps it in its module variable usCtl: the real class, the real handler with its scope */
+    vm.runInContext('var LM = window.LM = window.LM || {}; LM.ui = LM.ui || {};\n' + sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js').symbol('LmWindowControl') +
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', ctx);
+    const usSyms = sourceAst.symbols(rd('LMexpress/modules/userscripts/userscripts.js'), 'userscripts.js');
+    vm.runInContext(usSyms.symbol('/usCtl') + '\n' + usSyms.symbol('_lmUsCloseKey') + '\nwindow.addEventListener("keydown", _lmUsCloseKey, true);', ctx);
     const miEsc = sourceAst.symbols(rd('LMexpress/utils/legendhelper.js'), 'legendhelper.js').symbol('onEsc');
     vm.runInContext(/^var /.test(miEsc) ? miEsc : 'var ' + miEsc, ctx);
     const miFn = ctx['onEsc'];
@@ -6672,9 +6677,12 @@ function verifyCloseWindowKey() {
     const tabs = [press('Tab', 9, miBtn), press('Tab', 9)];
     assert.deepEqual(tabs, ['', 'mod info'], 'bound to Tab: Tab on a button inside the window closes nothing (the focus moves), Tab on the page closes it');
     hs.setHotkey('ESC', 'hk-closeWindow');
+    /* asked directly (closeKey(e, true)) or through the shared window controller (#253 RC-11: windowControl({ plainEsc: true }),
+     * which passes it on to LMWinStack.closeKey) */
+    assert.match(rd('LMexpress/modules/theme/modal-chrome.js'), /plain = !!this\.o\.plainEsc;[\s\S]*?ws\.closeKey\(e, plain\)/, 'the window controller asks the close key with its plainEsc');
     for (const rel of ['LMexpress/modules/director.js', 'LMexpress/modules/practice.js', 'LMexpress/modules/themeworkshop.js', 'LMexpress/modules/userscripts/userscripts.js', 'LMexpress/utils/legendhelper.js', 'nicks/nicknamechars.js']) {
         const src = rd(rel);
-        assert.ok(/closeKey\(e, true\)/.test(src) && !/closeKey\(e\)[^\n]*e\.ctrlKey \|\| e\.altKey/.test(src) && !/e\._lmEscTaken \|\| e\.ctrlKey/.test(src), rel + ': the close key asked with plainEsc (the modifier rule only for the Escape default), no own modifier refusal of a bound combination');
+        assert.ok((/closeKey\(e, true\)/.test(src) || /windowControl\(\{[\s\S]{0,600}?plainEsc: true/.test(src)) && !/closeKey\(e\)[^\n]*e\.ctrlKey \|\| e\.altKey/.test(src) && !/e\._lmEscTaken \|\| e\.ctrlKey/.test(src), rel + ': the close key asked with plainEsc (the modifier rule only for the Escape default), no own modifier refusal of a bound combination');
     }
     /* a hotkey map saved before the command: Escape, also before the known list and over a command that never ran on it */
     vm.runInContext('hotkeys = { W: "hk-feed" }', ctx);
