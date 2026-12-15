@@ -167,8 +167,9 @@ function repeatSendingSpecialSkins() {
                 (window.tempAnimatedCoolArray && window.tempAnimatedCoolArray.includes(temp)));
         if (!entitled)
             return;
-        if (application && application.lastSentNick === "")
-            application.lastSentNick = nick;
+        /* application.lastSentNick is the relay's sent-nick cache (sendPlayerData) and is not written here: set to the
+         * typed nick without a send, the next sendPlayerNick skipped that nick as already sent (#253 ROOT-A01-08). The
+         * effect owner finds the nick itself (ogarcopythelb.nick, then #nick) */
         if (application && typeof application.setLocalSpecialEffect === "function") {
             application.setLocalSpecialEffect(temp);
         }
