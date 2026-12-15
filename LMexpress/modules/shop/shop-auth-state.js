@@ -115,7 +115,7 @@
         var chooseLabel = $('#legendChooseFileBtn');
         var fileInput = $('#legendUploadInputModal');
         var skinNameInput = $('#legendSkinNameModal');
-        var skinColorInput = $('#legendSkinColorModal');
+        var skinColorInput = $('#legendSkinColorModal, #legendSkinColorHex');
         var isLoggedIn = checkUserLoggedIn();
         var hasUID = checkUserUID();
         var hasConnection = !!(window.legendmod &&
