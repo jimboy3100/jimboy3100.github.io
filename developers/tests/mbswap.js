@@ -4489,6 +4489,28 @@ const p1Lobby = (c) => {
             maxStep(t1, at[0]) <= STEP && maxStep(t2, at[1]) <= STEP &&
             t1[t1.length - 1] === 0 && Math.abs(t2[t2.length - 1] - LEVEL) < EPS && r.maxFrames() <= 1, JSON.stringify({ at, step1: maxStep(t1, at[0]), step2: maxStep(t2, at[1]), frames: r.maxFrames() }));
     }
+    /* #265 MED-VID-SLOT-LIFE: the controlled P2 is replaced in its slot by a unit that has not drawn yet. With the same skin
+     * its sound has the grace a death of the same unit has (the last draw of that slot, at most PAUSE_IDLE 3 s), then it
+     * fades; with another skin it fades at the next tick. Nothing is inherited past that bound */
+    {
+        const graceOf = (newSkin) => {
+            const r = vsRig({ syncPlay: true });
+            r.own = ownOf(2, 'u1', 'u2');
+            r.draws = [['u1', 'A', 1], ['u2', 'B', 2]];
+            r.run(1200);
+            r.own = ownOf(2, 'u1', newSkin);
+            r.draws = [['u1', 'A', 1]];
+            const v2 = r.videos.get('u2');
+            r.run(500);
+            const at500 = v2.volume;
+            r.run(500);
+            const at1000 = v2.volume;
+            r.run(3000);
+            return { at500, at1000, at4000: v2.volume };
+        };
+        const same = graceOf('u2'), other = graceOf('u3');
+        check('#265 MED-VID-SLOT-LIFE video skins: a controlled slot taken by a new unit with the same skin keeps its sound only for the last draw\'s grace (3 s, as a death of the same unit), then silent; with another skin silent at once', Math.abs(same.at500 - LEVEL) < EPS && Math.abs(same.at1000 - LEVEL) < EPS && same.at4000 === 0 && other.at500 < LEVEL && other.at1000 === 0 && other.at4000 === 0, JSON.stringify({ same, other }));
+    }
     /* muted (master 0): a switch makes nothing audible, the playing one goes to 0; a hidden tab: no frames, the volume set at the tick */
     {
         let muted = false;

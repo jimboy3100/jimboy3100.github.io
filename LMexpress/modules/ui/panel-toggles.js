@@ -277,12 +277,18 @@
                 dropGesture(gestures[0]);
             lastOwn = g;
         }
-        if (outRow)
-            closeAll();
-        if (outTarget)
-            closeTarget();
+        /* #265 CRIT-HUD-DISMISS-ISOLATION: the game press is taken before the closes run, so a close that throws (the
+         * actions' HUD refresh) cannot let it reach the game; a row's failed close still closes the actions */
         if (surface)
             swallow(e);
+        try {
+            if (outRow)
+                closeAll();
+        }
+        finally {
+            if (outTarget)
+                closeTarget();
+        }
     }
     /** @param {KeyboardEvent} e */
     function onKey(e) {

@@ -23451,7 +23451,7 @@ pending.push((async () => {
     }
     /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
      * minimap toolbar's one dismissal (the real modules/ui/panel-toggles.js), with its listeners bound once while open */
-    scen('#257 outside click / tap / Escape / mode change / a hide from code (TT-R22: LM.ui.closePanels) closes #lm-target-actions only: selection, targeting and private minimap kept; inside and the opener work; the closing game press is swallowed; listeners once, gone after', () => {
+    scen('#257 outside click / tap / Escape / mode change / a hide from code (TT-R22: LM.ui.closePanels) closes #lm-target-actions only: selection, targeting and private minimap kept; inside and the opener work; the closing game press is swallowed (#265 CRIT-HUD-DISMISS-ISOLATION: also when the HUD refresh throws); listeners once, gone after', () => {
         const s = make();
         type Ev = { type: string; target: unknown; key: string | undefined; pointerId?: number; cancelable: boolean; prevented: boolean; stopped: boolean; preventDefault(): void; stopImmediatePropagation(): void };
         const mkEv = (type: string, target: unknown, key?: string): Ev => ({ type, target, key, cancelable: true, prevented: false, stopped: false,
@@ -23511,6 +23511,19 @@ pending.push((async () => {
         app.toggleTargetMenu();
         const onChat = fire('pointerdown', mkEv('pointerdown', chatInput));
         const chatClose = closed() && kept() && !onChat.stopped && counts() === '00000000';
+        /* #265 CRIT-HUD-DISMISS-ISOLATION: the actions' HUD refresh throws while a game press closes them: that press is
+         * still taken (it reached the game: not prevented, not stopped), the actions are closed and the error is not hidden */
+        app.toggleTargetMenu();
+        const realSync = app._lmTargetHudSync;
+        app._lmTargetHudSync = () => { throw new Error('hud refresh failed (test)'); };
+        const failEv = mkEv('pointerdown', canvas);
+        let failThrew = false;
+        try { fire('pointerdown', failEv); } catch (eF) { failThrew = true; }
+        app._lmTargetHudSync = realSync;
+        const failTaken = failEv.stopped && failEv.prevented && !app._lmTargetMenuOpen && failThrew;
+        app._lmTargetHudSync();
+        const afterFail = fire('pointerdown', mkEv('pointerdown', canvas));
+        const failRecovered = closed() && kept() && !afterFail.stopped && counts() === '00000000';
         /* Escape: closed and taken; not from a text field */
         app.toggleTargetMenu();
         const escField = fire('keydown', mkEv('keydown', chatInput, 'Escape'));
@@ -23531,8 +23544,8 @@ pending.push((async () => {
         (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = false;
         app._lmTargetHudSync();
         const prefClose = !app._lmTargetMenuOpen && counts() === '00000000';
-        const info = { idle, opened, once, insideOk, openerCloses, gameClose, nextFree, chatClose, fieldKeeps, escClose, modeClose, hideClose, prefClose, counts: counts() };
-        return { ok: idle && opened && once && insideOk && openerCloses && gameClose && nextFree && chatClose && fieldKeeps && escClose && modeClose && hideClose && prefClose, info };
+        const info = { idle, opened, once, insideOk, openerCloses, gameClose, nextFree, chatClose, failTaken, failRecovered, fieldKeeps, escClose, modeClose, hideClose, prefClose, counts: counts() };
+        return { ok: idle && opened && once && insideOk && openerCloses && gameClose && nextFree && chatClose && failTaken && failRecovered && fieldKeeps && escClose && modeClose && hideClose && prefClose, info };
     });
 }
 
