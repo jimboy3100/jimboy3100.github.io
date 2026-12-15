@@ -21164,7 +21164,8 @@ groups.on() && (() => {
             buttons: Array.from({ length: 16 }, (_v, i) => ({ pressed: down.indexOf(i) >= 0, value: down.indexOf(i) >= 0 ? 1 : 0 }))
         });
         const gpSrc = rd('LMexpress/engine/gamepad.js');
-        const runPads = (padsNow: Pad[], frames: number): { log: string[]; ev: string[] } => {
+        const settingModel = testHelpers.realSettingModel();
+        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting): { log: string[]; ev: string[]; gp: unknown } => {
             const log: string[] = [], ev: string[] = [];
             let menu = false, raf: (() => void) | null = null;
             const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
@@ -21175,6 +21176,8 @@ groups.on() && (() => {
                 console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
                 /* the real window.lmUtil over the saved map of this check's localStorage */
                 lmUtil: testHelpers.realLmUtil({ getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { } }), _lmG1e: (s: string) => s,
+                /* the real settings model (the tuning values' ranges and defaults, #253 Workstream D) */
+                lmSetting: model || settingModel.lmSetting,
                 navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
                 MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
                 requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
@@ -21195,7 +21198,7 @@ groups.on() && (() => {
             vm.createContext(ctx);
             vm.runInContext(gpSrc, ctx);
             for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
-            return { log, ev };
+            return { log, ev, gp: ctx['LMGamepad'] };
         };
         /* B52: pad 0 moves (left stick), pad 1 zooms (right stick Y): both apply in the same frame */
         const twoPads = runPads([mkPad(0, [1, 0, 0, 0], []), mkPad(1, [0, 0, 0, 1], [])], 1);
@@ -21210,6 +21213,19 @@ groups.on() && (() => {
         check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)',
             withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown',
             JSON.stringify({ withStart, control: control.log }));
+        /* #253 Workstream D: the tuning values' ranges and defaults are the settings model's (lmSetting), not a copy in
+         * gamepad.js: a model with another dead zone default and trigger range is what LMGamepad.OPTS and getOpts give */
+        const moved = (k: string) => {
+            const s = settingModel.lmSetting(k);
+            if (!s || (k !== 'gamepadDeadzone' && k !== 'gamepadTrigger')) return s;
+            return { key: s.key, def: k === 'gamepadDeadzone' ? 0.3 : s.def, range: k === 'gamepadTrigger' ? [0.2, 0.9, 0.05] as const : s.range, fit: (v: unknown) => s.fit(v) };
+        };
+        const gpm = runPads([], 0, moved).gp as { OPTS: Record<string, unknown>; getOpts(): Record<string, unknown> };
+        const real = runPads([], 0).gp as { OPTS: Record<string, unknown> };
+        check('#253 D gamepad: LMGamepad.OPTS and the dead zone default come from the settings model (lmSetting), no copied ranges or defaults',
+            JSON.stringify(gpm.OPTS['gamepadTrigger']) === '[0.2,0.9,0.5]' && JSON.stringify(gpm.OPTS['gamepadDeadzone']) === '[0.05,0.5,0.3]' && gpm.getOpts()['gamepadDeadzone'] === 0.3 &&
+            JSON.stringify(real.OPTS) === JSON.stringify({ gamepadDeadzone: [0.05, 0.5, 0.2], gamepadMoveRange: [0.15, 1, 0.45], gamepadMoveCurve: [0.5, 3, 1], gamepadZoomSens: [0.2, 4, 1], gamepadTrigger: [0.1, 0.95, 0.5], gamepadInvertX: false, gamepadInvertY: false, gamepadInvertZoom: false, gamepadVibrate: false }),
+            JSON.stringify({ moved: gpm.OPTS, dz: gpm.getOpts()['gamepadDeadzone'], real: real.OPTS }));
     }
 
     /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;

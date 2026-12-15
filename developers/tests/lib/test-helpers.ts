@@ -12,6 +12,8 @@
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
+ *   realSettingModel()              lmSetting / lmSettingValue of the real engine/core/settings/map-settings.js
+ *                                   (LM_SETTINGS_SCHEMA, the defaults) run in a context of its own
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 import fs = require('fs');
@@ -163,6 +165,24 @@ function realLmUtil(storage?: LmStorageLike | null | (() => unknown), over?: Par
     return Object.assign(win.lmUtil, over);
 }
 
+/* the settings model of the real engine/core/settings/map-settings.js (#253 Workstream D): lmSetting(key) (the
+ * schema's range, menu and shipped default, fit) and lmSettingValue, for a harness that runs a script reading a
+ * setting's definition (engine/gamepad.js) without the whole page. The file runs once per call in a context of
+ * its own with the few page values its top level reads. */
+interface LmSettingModelReal {
+    lmSetting(key: string): { key: string; def: unknown; range: readonly [number, number, number] | null; fit(v: unknown): unknown } | null;
+    lmSettingValue(key: string, value: unknown): unknown;
+}
+function realSettingModel(): LmSettingModelReal {
+    const root = path.join(__dirname, '..', '..', '..');
+    const win: Record<string, unknown> = { navigator: { language: 'en' }, displayText: {}, defaultSettings: { mainColor: '#01d9cc' } };
+    win['window'] = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), ctx, { filename: 'map-settings.js' });
+    if (typeof win['lmSetting'] !== 'function') throw new Error('map-settings.js set no lmSetting');
+    return { lmSetting: win['lmSetting'] as LmSettingModelReal['lmSetting'], lmSettingValue: win['lmSettingValue'] as LmSettingModelReal['lmSettingValue'] };
+}
+
 /* fail loudly if a top-level async Promise chain never settles before Node drains its event loop */
 function finishPromise(p: Promise<unknown>, onDone: () => void, label = 'async checks'): void {
     let settled = false;
@@ -212,5 +232,5 @@ function scenarioGroups(names: readonly string[], argv: readonly string[] = proc
     };
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, realSettingModel, finishPromise, scenarioGroups };
 export = api;

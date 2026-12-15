@@ -499,8 +499,9 @@ interface LmApplication {
     _lmLbFit(): void;
     buildHotkeysControls(): void;
     /* id: the container selector; name: the setting; callback: the application method (app-menu.d.ts
-     * LmAppCallback) run on a change (min / max / step: the schema's range wins) */
-    addSliderBox(id: string, name: LmSettingKey, min: number, max: number, step: number | string, callback?: LmAppCallback): void;
+     * LmAppCallback) run on a change. The range and step are the schema's (lmSetting); the old form with
+     * min, max, step before the callback is still taken (used only for a name without a schema range) */
+    addSliderBox(id: string, name: LmSettingKey, minOrCallback?: number | LmAppCallback, max?: number, step?: number | string, callback?: LmAppCallback): void;
     /* app-menu.js: refreshes the Settings items that depend on another setting (set once the
      * Settings tab is built) */
     _lmDepRefresh?: () => void;

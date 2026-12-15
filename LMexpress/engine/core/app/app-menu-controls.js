@@ -209,8 +209,15 @@
             if (sel.value !== v)
                 sel.value = v;
         },
-        addSliderBox(id, name, min, max, step, callback) {
-            /* the range and step come from the settings schema, not from the call */
+        /* addSliderBox(id, name[, callback]): the range and step are the setting's in the schema (lmSetting). The old
+         * form addSliderBox(id, name, min, max, step[, callback]) still works for scripts: its min / max / step are
+         * used only for a name without a range in the schema */
+        addSliderBox(id, name, minOrCallback, max, step, callback) {
+            var min;
+            if (typeof minOrCallback === 'string')
+                callback = minOrCallback;
+            else
+                min = minOrCallback;
             var _lmDef = lmSetting(name), _lmRule = _lmDef ? _lmDef.range : null;
             if (_lmRule) {
                 min = _lmRule[0];

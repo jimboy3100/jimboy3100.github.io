@@ -198,8 +198,13 @@
             var v = String(def.saved());
             if (sel.value !== v) sel.value = v;
         },
-        addSliderBox(id, name, min, max, step, callback) {
-            /* the range and step come from the settings schema, not from the call */
+        /* addSliderBox(id, name[, callback]): the range and step are the setting's in the schema (lmSetting). The old
+         * form addSliderBox(id, name, min, max, step[, callback]) still works for scripts: its min / max / step are
+         * used only for a name without a range in the schema */
+        addSliderBox(id: string, name: LmSettingKey, minOrCallback?: number | LmAppCallback, max?: number, step?: number | string, callback?: LmAppCallback) {
+            var min: number | undefined;
+            if (typeof minOrCallback === 'string') callback = minOrCallback;
+            else min = minOrCallback;
             var _lmDef = lmSetting(name), _lmRule = _lmDef ? _lmDef.range : null;
             if (_lmRule) { min = _lmRule[0]; max = _lmRule[1]; step = _lmRule[2] > 0 ? _lmRule[2] : 'any'; }
             $(id).append('<div class=\"slider-box\"><div class=\"box-label\"><span class=\"value-label\" data-lm-key=\"' + this.escapeHTML(name) + '\">' + this.escapeHTML(this._lmMenuText(name)) + ': </span><span id=\"' + this.escapeHTML(name) + '-value\" class=\"value\"></span></div><input id=\"' + this.escapeHTML(name) + '-slider\" type=\"range\" min=\"' + Number(min) + '\" max=\"' + Number(max) + '\" step=\"' + (step === 'any' ? 'any' : Number(step)) + '\"></div>');

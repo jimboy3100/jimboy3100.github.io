@@ -318,7 +318,7 @@ interface AppMenuObj extends AppSaveObj {
     _lmPresetUndoSync(): void;
     _lmLoadOptSounds(): void;
     _lmChoiceSync(name: string): void;
-    addSliderBox(sel: string, name: string, min: number, max: number, step: number, cb?: string): void;
+    addSliderBox(sel: string, name: string, minOrCb?: number | string, max?: number, step?: number, cb?: string): void;
     escapeHTML?(s: unknown): string;
     setProfileCount(): void;
     _lmKnobSync?: boolean;
@@ -557,7 +557,7 @@ check('zero where the range allows it', V('lineSplitHold', 0) === 0 && V('zoomSp
 check('#233 Camera smoothness: default 1 (today\'s glide), 0 (no glide) to 10, steps of 0.1, out of range fitted, text and NaN refused, a slider in the zoom group',
     D['cameraSmoothness'] === 1 && V('cameraSmoothness', 0) === 0 && V('cameraSmoothness', 10) === 10 && V('cameraSmoothness', 2.34) === 2.3 &&
     V('cameraSmoothness', -3) === 0 && V('cameraSmoothness', 50) === 10 && V('cameraSmoothness', NaN) === undefined && V('cameraSmoothness', 'smooth') === undefined &&
-    main.includes('this.addSliderBox(".zoomGroup", "cameraSmoothness", 0, 10, 0.1);'));
+    main.includes('this.addSliderBox(".zoomGroup", "cameraSmoothness");'));
 check('NaN, Infinity, -Infinity refused (the default stays)', [NaN, Infinity, -Infinity].every((x) => V('animation', x) === undefined && V('volMaster', x) === undefined));
 check('numeric strings from old saves converted and fitted, other strings refused', V('fpsLimit', '60') === 60 && V('fpsLimit', ' 65 ') === 70 && V('fpsLimit', '') === undefined && V('fpsLimit', '6O') === undefined && V('fpsLimit', true) === undefined);
 const SCAN_OLD = ['scanTrick', 'scanTrickRounded', 'scanTrickOnlyWhileLMB', 'scanTrickDirections', 'scanTrickDistance', 'scanTrickRoundedDistance', 'scanTrickStatus'];
@@ -569,7 +569,7 @@ check('free text kept, unknown keys refused', V('messageSound', 'a,b') === 'a,b'
 /* #240 (owner 2026-12-14): as many slots as profiles, so the limit reaches 54 (used up to the profile count, lmMbCapacity) */
 check('maximum Multibox players 2-54 (the players Add Player may open): an old 3, 4 or 6 stays as it was, 9 and 54 are valid, 60 is 54, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 9 && V('multiboxAmount', 54) === 54 && V('multiboxAmount', 60) === 54 && V('multiboxAmount', 1) === 2);
 check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-54 step 1', D.multiboxAmount === 2 && J(SCH['multiboxAmount'].range) === J([2, 54, 1]) &&
-    main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);'));
+    main.includes('this.addSliderBox(".multiBox", "multiboxAmount");'));
 
 // ── S1 the import path
 const impLoop = mainAst.block('_impS');
@@ -1597,7 +1597,7 @@ if (groups.on()) {
         };
         return w;
     };
-    const slSrc = main.slice(main.lastIndexOf('        addSliderBox(', main.indexOf('/* the range and step come from the settings schema, not from the call */')), main.indexOf('        setLang() {'));
+    const slSrc = main.slice(main.indexOf('        /* addSliderBox(id, name[, callback]): the range and step'), main.indexOf('        setLang() {'));
     const A3 = vm.runInContext('({\n' + ss + slSrc + '\n})', ctx) as AppMenuObj;
     let saves = 0, feeds = 0, counts = 0, timer: (() => void) | null = null;
     A3.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { saves++; return app.saveSettings.call(this, o, n); };
@@ -1627,7 +1627,8 @@ if (groups.on()) {
                 lastHtml.indexOf('data-lm-key="leaderboardlimit">' + want + ': </span>') > 0 && !/undefined/.test(lastHtml) && !!want, lastHtml.slice(0, 160));
         }
         A3.addSliderBox('.macroGroup', 'macroFeeding', 1, 160, 1, '_lmTestFeedCb');
-        A3.addSliderBox('.profiles', 'profileNumber', 10, 54, 1, 'setProfileCount');
+        /* #253 D: the menu's form (id, name, callback): the range from the schema, the callback still runs (the old form above stays for scripts) */
+        A3.addSliderBox('.profiles', 'profileNumber', 'setProfileCount');
         const sl = fakeQ('#macroFeeding-slider');
         saves = 0;
         sl.val(4); sl.trigger('input');

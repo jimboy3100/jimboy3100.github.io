@@ -648,7 +648,7 @@
             /* the merge timer is in Merging, the potions in Macros (#226) */
             this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType");
-            this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
+            this.addSliderBox(".massGroup", "massUpdateInterval");
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
@@ -667,19 +667,19 @@
             this.addChoiceBox(".soundsGroup", "audioPack");
             this.addChoiceBox(".soundsGroup", "audioListener");
             this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
-            this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volGameplay", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volNotifications", 0, 1, 0.01);
+            this.addSliderBox(".soundsGroup", "volMaster");
+            this.addSliderBox(".soundsGroup", "volChat");
+            this.addSliderBox(".soundsGroup", "volCommands");
+            this.addSliderBox(".soundsGroup", "volGameplay");
+            this.addSliderBox(".soundsGroup", "volNotifications");
             /* Music FX (#243, experimental, off): its switch (a click starts or stops the radio), the look, the radio's
              * own volume and mute, the teammates' effects; the panel (Play / Stop, the track and its artist's
              * channel, the station) is filled by modules/musicfx.js */
             this.addOptions(["musicFx", "musicFxMuted", "musicFxShowOthers"], "musicFxGroup");
             this.addChoiceBox(".musicFxGroup", "musicFxStyle");
             this.addChoiceBox(".musicFxGroup", "musicFxColor");
-            this.addSliderBox(".musicFxGroup", "musicFxIntensity", 0.2, 1, 0.05);
-            this.addSliderBox(".musicFxGroup", "musicFxVolume", 0, 1, 0.05);
+            this.addSliderBox(".musicFxGroup", "musicFxIntensity");
+            this.addSliderBox(".musicFxGroup", "musicFxVolume");
             $(".musicFxGroup").append('<div id="lm-musicfx-panel"></div>');
             if (window.LMMusicFx && typeof window.LMMusicFx.mount === 'function') window.LMMusicFx.mount();
             /* no "Rotate Map" switch: it only started the old map orientation server (SLGconnect), long
@@ -728,10 +728,10 @@
             this.addOptions(["mobileVibration"], "vibrationGroup");
             /* Line split section; its key is set in Hotkeys ("Line split"). */
             this.addOptions([], "lineSplitGroup");
-            this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);
-            this.addSliderBox(".lineSplitGroup", "lineSplitHold", 0, 3000, 100);
+            this.addSliderBox(".lineSplitGroup", "lineSplitCount");
+            this.addSliderBox(".lineSplitGroup", "lineSplitHold");
             /* Starburst (its key is set in Hotkeys, "Starburst") */
-            this.addSliderBox(".lineSplitGroup", "starburstSpokes", 2, 4, 1);
+            this.addSliderBox(".lineSplitGroup", "starburstSpokes");
             var _lmSplitHelp = document.createElement('div');
             _lmSplitHelp.className = 'line-split-help';
             _lmSplitHelp.style.cssText = 'margin-top:8px;padding:8px 10px;font-size:11px;line-height:1.45;opacity:.82;border-left:3px solid #ff2fd6;background:rgba(0,0,0,.18);';
@@ -745,7 +745,7 @@
              * shake and particles, the Expanding Land entrance spin, the small tools' flash) */
             /* HEX colour fields (off by default): a text field in every in-game colour picker (app-theme-controls.js) */
             this.addOptions(["reducedMotion", "hexColorFields"], "accessibilityGroup");
-            this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
+            this.addSliderBox(".accessibilityGroup", "a11yTextScale");
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
             /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */
             this.addOptions(["potionsDrinker", "autobrewing", "autoOpenFullPotions", "autoSkipBrewTokens"], "macroGroup");
@@ -778,23 +778,23 @@
                 $("#options").remove();
                 $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
             }
-            this.addSliderBox(".animationGroup", "animation", 5, 200, 1);
-            this.addSliderBox(".animationGroup", "fpsLimit", 0, 240, 10);
+            this.addSliderBox(".animationGroup", "animation");
+            this.addSliderBox(".animationGroup", "fpsLimit");
             /* one choice for the mass text ("Short mass" was a second switch for the same) */
             this.addChoiceBox(".massGroup", "massFormat");
-            this.addSliderBox(".hudGroup", "hudBlur", 0, 8, 1, "applyHudBlur");
+            this.addSliderBox(".hudGroup", "hudBlur", "applyHudBlur");
             this.applyHudBlur();
 
-            this.addSliderBox(".zoomGroup", "zoomSpeedValue2", -0.90, 0.90, 0.01);
-            this.addSliderBox(".zoomGroup", "cameraSmoothness", 0, 10, 0.1);
-            this.addSliderBox(".skinsGroup", "videoSkinSoundLevel", 0, 1, 0.01);
-            this.addSliderBox(".boardGroup", "leaderboardlimit", 10, 30, 5);
-            this.addSliderBox(".boardGroup", "teamboardlimit", 5, 40, 5);
+            this.addSliderBox(".zoomGroup", "zoomSpeedValue2");
+            this.addSliderBox(".zoomGroup", "cameraSmoothness");
+            this.addSliderBox(".skinsGroup", "videoSkinSoundLevel");
+            this.addSliderBox(".boardGroup", "leaderboardlimit");
+            this.addSliderBox(".boardGroup", "teamboardlimit");
 
-            this.addSliderBox(".profiles", "profileNumber", 10, 54, 1, "setProfileCount");
-            this.addSliderBox(".macroGroup", "macroFeeding", 1, 160, 1);
-            this.addSliderBox(".macroGroup", "macroSplitDelay", 20, 120, 1);
-            this.addSliderBox(".macroGroup", "macroPopSplitDelay", 100, 400, 10);
+            this.addSliderBox(".profiles", "profileNumber", "setProfileCount");
+            this.addSliderBox(".macroGroup", "macroFeeding");
+            this.addSliderBox(".macroGroup", "macroSplitDelay");
+            this.addSliderBox(".macroGroup", "macroPopSplitDelay");
             /* no Hotkeys, mouse or gamepad controls here: they are only in the Hotkeys window (the
              * gamepad dead zone only in the Gamepad window) */
             /* Options that do something only while another option is on, or only on some servers.
@@ -948,11 +948,11 @@
             })(this);
             /* how many players Add Player may open (it opens nothing itself); #240: up to 54, used up to
              * the profile count (lmMbCapacity) */
-            this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);
+            this.addSliderBox(".multiBox", "multiboxAmount");
             /* the saved multibox accounts: list, add, remove (spect/mb-login.js lmMbAccRender fills it) */
             if (!document.getElementById('lm-mb-accounts')) $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');
             if (typeof window.lmMbAccRender === 'function') window.lmMbAccRender();
-            //this.addSliderBox(".massGroup", "hideSizes", 0, 37, 1);
+            //this.addSliderBox(".massGroup", "hideSizes");
             $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage['exportImport']) + "</button>");
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage['restoreSettings']) + "</a></div>");
             /* Bug reports: copy versions, browser, GPU, server and the last errors to the
