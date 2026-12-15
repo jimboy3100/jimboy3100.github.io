@@ -1560,7 +1560,7 @@ interface LmTeamFramesApi {
     _test?: object;
 }
 /* an Agarbot.ovh player in our room (modules/ovh.js): t when its place last changed, seen when it was last listed */
-interface LmOvhMember extends LmTeamFrameVoter { id: string; color: string; t: number; seen: number; lastTime: number | string | null }
+interface LmOvhMember extends LmTeamFrameVoter { id: string; color: string; t: number; seen: number; lastTime: number | string | null; massUnknown?: boolean }
 /* window.LMOvh (modules/ovh.js): the Agarbot.ovh team */
 interface LmOvhApi {
     sync(): void;
