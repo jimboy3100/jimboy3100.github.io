@@ -31,7 +31,7 @@
             /* an imported or damaged profile count (0, -1, "x") emptied the list and the
              * selected-profile maths (% 0) threw at every start: keep it in the slider range */
             var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ ((/** @type {unknown} */ (((defaultmapsettings.profileNumber)) as unknown)) as string), 10);
-            lmSettingSet('profileNumber', isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15, 'load', false);
+            lmSettingSet('profileNumber', /** @type {number} */ ((lmSetting('profileNumber')!.orDefault(_lmPn)) as number), 'load', false);
             /** @type {{raw: string | null, list: LmPlayerProfile[]} | null} */
             var loaded: { raw: string | null, list: LmPlayerProfile[] } | null = null;
             try { loaded = this._lmReadProfileList('ogarioPlayerProfiles'); }
@@ -66,7 +66,7 @@
             if (!loaded || this._lmFitProfiles(defaultmapsettings.profileNumber, loaded.raw) === false) {
                 if (importMode) { profiles = previousProfiles; return false; }
                 // Keep a playable session without persisting an incomplete partition.
-                var count = profiles.length >= 10 && profiles.length <= 54 ? profiles.length : defaultmapsettings.profileNumber;
+                var count = this._lmProfileCountOk(profiles.length) ? profiles.length : defaultmapsettings.profileNumber;
                 profiles = profiles.slice(0, count);
                 while (profiles.length < count) profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
                 /* with its copy in ogario (lmSettingWrite) */
@@ -170,7 +170,7 @@
                 app._lmProfilesReloadT = null;
                 try {
                     var n = app._lmReadProfileList('ogarioPlayerProfiles').list.length;
-                    if (n >= 10 && n <= 54 && n !== defaultmapsettings.profileNumber) {
+                    if (app._lmProfileCountOk(n) && n !== defaultmapsettings.profileNumber) {
                         lmSettingSet('profileNumber', n, 'load', false);
                         $('#profileNumber-slider').val(n);
                         $('#profileNumber-value').text(n);
@@ -347,6 +347,17 @@
                 if ($box && typeof $box.attr === 'function') $box.attr('title', name);
             }
         },
+        /* The profile count's range, the schema's (LM_SETTINGS_SCHEMA profileNumber through lmSetting, map-settings.js;
+         * it was repeated here as 10 and 54, #253 ROOT-A11-07): whether n is a count the list may have, and the most */
+        /** @param {number} n @returns {boolean} */
+        _lmProfileCountOk(n: number): boolean {
+            var r = lmSetting('profileNumber')!.range!;
+            return n >= r[0] && n <= r[1];
+        },
+        /** @returns {number} */
+        _lmProfileCountMax(): number {
+            return lmSetting('profileNumber')!.range![1];
+        },
         /* Profile count slider: the list changes at
          * once (it changed only on the next load). The typed nick/skin are kept first; a selected
          * profile that is cut off gives way to the first one, as at loading, and is selected again
@@ -356,7 +367,7 @@
             if (this._lmImportProfilesPending) return;
             var n = defaultmapsettings.profileNumber;
             if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
-            if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
+            if (!this._lmProfileCountOk(n) || n !== Math.floor(n)) return;
             /* one transaction of the partition, the selection and the stored count, also for an
              * import or a batch of settings (a preset's Undo) (#80 BJ7.1): their stored count may
              * be the imported one already (an equal record is not written again), and the slots and
@@ -1005,7 +1016,7 @@
             if (typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return;
             msg = _lmG1tag('game2.tag.multibox', k < n ? 'game1.hud.mbAskPick' : 'game1.hud.mbAskNone', [slot]);
             if (k >= n) {
-                msg += '<br>' + (n < 54 ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
+                msg += '<br>' + (n < this._lmProfileCountMax() ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
                     _lmTH('game1.hud.mbAskNew', 'New profile') + '</button>' : '') +
                     '<button type="button" class="btn btn-xs lm-mb-ask-plain" style="margin:4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
                     _lmTH('game1.hud.mbAskPlain', 'Default look') + '</button>';
@@ -1022,7 +1033,7 @@
                         app._lmMbAskEnd(true);
                         return;
                     }
-                    if (m >= 54) return;
+                    if (m >= app._lmProfileCountMax()) return;
                     lmSettingSet('profileNumber', m + 1, 'add player');
                     $('#profileNumber-slider').val(m + 1);
                     $('#profileNumber-value').text(m + 1);
