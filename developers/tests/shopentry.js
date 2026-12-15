@@ -3426,6 +3426,49 @@ async function runRest() {
         check('#236 review 7711084186 ECO-R13: no record of an unfinished brew is dropped for room: at capacity a returning account (A, B, C0, C5) tries its unchanged brew no more, a ninth account uses no token and gets no record, a full row still opens, empty-account churn takes no place, and an expired brew frees its place for one try', r10.cTried > 0 && r10.cTried < 10 && r10.returnsTried === '' && r10.overflowAgain === '' && !r10.overflowHeld && r10.fullOpens === '1' && r10.churnKept &&
             r10.afterExpiry === '2' && r10.afterExpiryDup === '', r10);
     }
+    /* #264 DCE-09a: the real rewards.js reminder bell. Its click shows and announces only what was stored: a write the
+     * storage refuses (enable or disable) or a refused read keeps the stored state on the bell and shows the storage
+     * notice instead of remindOn / remindOff; a normal click stores and announces */
+    {
+        const J = (v) => JSON.stringify(v);
+        const bell = (mode, stored) => {
+            const store = new Map();
+            if (stored !== null)
+                store.set('lmClaimRemind', stored);
+            const ls = {
+                getItem: (k) => { if (mode === 'noRead')
+                    throw new Error('denied'); return store.has(k) ? store.get(k) : null; },
+                setItem: (k, v) => { if (mode !== 'ok')
+                    throw new Error('denied'); store.set(k, String(v)); }
+            };
+            let handler = null;
+            const jq = new Proxy(function () { }, {
+                get: (_t, k) => (k === 'length' ? 0 : k === 'on' ? (_ev, sel, fn) => { if (sel === '#lm-claim-remind')
+                    handler = fn; return jq; } : () => jq),
+                apply: () => jq
+            });
+            const toasts = [];
+            const bctx = vm.createContext({
+                console: { log() { }, warn() { } }, Date, Math, Array, Object, String, $: jq, localStorage: ls,
+                document: { getElementById: () => null, createElement: () => ({}), addEventListener() { }, hidden: false },
+                setInterval: () => 0, setTimeout: () => 0, _lmUE: (k) => k, _lmUR: (k) => k, lmT: (k) => k,
+                lmUtil: testHelpers.realLmUtil(ls),
+                toastr: { success: (m) => toasts.push('success:' + m), info: (m) => toasts.push('info:' + m), warning: (m) => toasts.push('warning:' + m) },
+                LM: { economy: {} }
+            });
+            bctx['window'] = bctx;
+            vm.runInContext(rd('LMexpress/modules/economy/rewards.js'), bctx, { filename: 'rewards.js' });
+            const el = { textContent: '' };
+            if (handler)
+                handler.call(el, { preventDefault() { } });
+            return { icon: el.textContent === '🔔' ? 'on' : el.textContent === '🔕' ? 'off' : '?', toasts, stored: store.has('lmClaimRemind') ? store.get('lmClaimRemind') : null };
+        };
+        const r = { enable: bell('ok', null), enableRefused: bell('noWrite', '0'), disableRefused: bell('noWrite', '1'), readRefused: bell('noRead', null) };
+        check('#264 DCE-09a the reward reminder bell shows and announces only what was stored: a normal click stores and says remindOn; a refused write (enable or disable) or a refused read keeps the stored state on the bell and shows the storage notice, never remindOn / remindOff', r.enable.icon === 'on' && r.enable.stored === '1' && J(r.enable.toasts) === J(['info:remindOn']) &&
+            r.enableRefused.icon === 'off' && r.enableRefused.stored === '0' && J(r.enableRefused.toasts) === J(['warning:modules.smalltools.storageFull']) &&
+            r.disableRefused.icon === 'on' && r.disableRefused.stored === '1' && J(r.disableRefused.toasts) === J(['warning:modules.smalltools.storageFull']) &&
+            r.readRefused.icon === 'off' && J(r.readRefused.toasts) === J(['warning:modules.smalltools.storageFull']), r);
+    }
     /* #146 LM-ECON-02/03: the real rewards.js. Claim All with a claimable fake-user gift: no application
      * (claimGifts gives undefined) sends nothing, keeps the gift and shows no success; a sent claim keeps the
      * gift until the server answers and is not sent twice meanwhile; the Claim All label shows ready for

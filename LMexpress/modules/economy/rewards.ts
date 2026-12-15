@@ -225,10 +225,16 @@
     };
     $(document).off('click.lmClaimRemind').on('click.lmClaimRemind', '#lm-claim-remind', /** @this {HTMLElement} @param {Event} e */ function (this: HTMLElement, e: Event) {
         e.preventDefault();
-        var on = false;
-        try { on = localStorage.getItem('lmClaimRemind') !== '1'; localStorage.setItem('lmClaimRemind', on ? '1' : '0'); } catch (er) { }
-        this.textContent = on ? '\uD83D\uDD14' : '\uD83D\uDD15';
-        if (window.toastr) toastr.info(on ? _lmUE('remindOn') : _lmUE('remindOff'));
+        /* #264 DCE-09a: the bell and the notice follow what is stored (the reminder reads lmUtil.lsGet): a write the
+         * storage refused shows the stored state and the storage notice, never a success it did not have */
+        var on = window.lmUtil.lsGet('lmClaimRemind') !== '1', saved = false;
+        try { localStorage.setItem('lmClaimRemind', on ? '1' : '0'); saved = localStorage.getItem('lmClaimRemind') === (on ? '1' : '0'); } catch (er) { saved = false; }
+        var eff = saved ? on : window.lmUtil.lsGet('lmClaimRemind') === '1';
+        this.textContent = eff ? '\uD83D\uDD14' : '\uD83D\uDD15';
+        if (window.toastr) {
+            if (saved) toastr.info(on ? _lmUE('remindOn') : _lmUE('remindOff'));
+            else toastr.warning(lmT('modules.smalltools.storageFull'));
+        }
     });
     setInterval(function () { if (!document.hidden) window._lmUpdateClaimLabel(false); }, 30000);
     setTimeout(function () { window._lmUpdateClaimLabel(false); }, 4000);

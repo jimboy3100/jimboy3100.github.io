@@ -605,7 +605,8 @@ async function senderChecks(mod, DatabaseSync) {
             'deltio.refused': 'LMexpress/engine/core/protocols/deltio.ts', 'deltio.captcha': 'LMexpress/engine/core/protocols/deltio.ts',
             'login.failed': 'LMexpress/engine/master/master-oauth.ts', 'shop.purchase-failed': 'LMexpress/engine/core/world/proto-skins.ts',
             'caught.render': 'LMexpress/engine/core/render/render-2d-overlays.ts', 'caught.connect': 'LMexpress/engine/core/world/ws-client.ts',
-            'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts'
+            'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts',
+            'replay.clip-empty': 'LMexpress/modules/replaystudio/replaystudio-ui.ts', 'replay.clip-failed': 'LMexpress/modules/replaystudio/replaystudio-ui.ts'
         };
         const missing = Object.keys(owners).filter((c) => !new RegExp('lmDiagCode\\([\'"]' + c.replace(/\./g, '\\.') + '[\'"]').test(fs.readFileSync(path.join(root, owners[c] || ''), 'utf8')));
         const named = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
