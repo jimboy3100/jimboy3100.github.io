@@ -1016,20 +1016,16 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                             if (_lmReplayCss)
                                 style.filter = _lmReplayCss;
                         }
-                        /* _lmDlFb: undefined on the WebGL path, which skips this block */
-                        var node = null, _lmSkinKey = null, _lmDlFb = false;
+                        var node = null, _lmSkinKey = null;
                         var pxSkin = (style);
                         var prepared = this.removed && pxSkin._lmRemovedSkinLook ? pxSkin._lmRemovedSkinLook(this) : null;
                         if (lmSkinsShown() && !this.isEjected) {
                             if (prepared) {
                                 _lmSkinKey = prepared.key;
                                 node = prepared.node;
-                                _lmDlFb = prepared.fallback;
                             }
                             else {
-                                var _lmOwnKey = this.lmPaintNormalSkinKey();
-                                _lmSkinKey = lmWorldSkinKey(this, _lmOwnKey);
-                                _lmDlFb = _lmSkinKey !== _lmOwnKey;
+                                _lmSkinKey = lmWorldSkinKey(this, this.lmPaintNormalSkinKey());
                                 node = _lmSkinKey ? application.getCachedSkin(application.customSkinsCache, _lmSkinKey) : null;
                             }
                         }
@@ -1942,12 +1938,6 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                     var _fgN = _wasWebGL && _onFg ? drawRender._lmFgFor(style) : null;
                     if (!_wasWebGL || _fgN) {
                         var _tc = _fgN || style;
-                        if (_fgN) {
-                            /* MB-R02: a profile skin set by the owner prevents nick-based
-                             * resolution from overwriting it (matches the Canvas2D main guard). */
-                            node = lmSkinsShown() && !this.isEjected && !(this._lmProfileSkin && !this.skin)
-                                ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null;
-                        }
                         var _txtReady = false, _nickDone = false;
                         if (defaultmapsettings.noNames && !defaultmapsettings.showMass || cellMoved || this._lmDrawNoText) {
                             //return;
@@ -1961,7 +1951,7 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                                     _tc.globalAlpha *= defaultSettings.textAlpha;
                                 }
                                 _txtReady = true;
-                                if (!(defaultmapsettings.noNames || recursive && defaultmapsettings.autoHideNames || this.isPlayerCell && defaultmapsettings.hideMyName || node && !_lmDlFb && defaultmapsettings.hideTeammatesNames)) {
+                                if (!(defaultmapsettings.noNames || recursive && defaultmapsettings.autoHideNames || this.isPlayerCell && defaultmapsettings.hideMyName || this.lmTeamNickHidden())) {
                                     if (this.setNick(this.targetNick)) {
                                         this.drawNick(_tc);
                                         _nickDone = true;
@@ -1990,10 +1980,7 @@ function lmAccessoryPaint(style, img, name, a, x, y, w, h) {
                         /* the GL text pass drew the bubble (_lmGlMarks) */
                         if (_glMk)
                             _chatCe = null;
-                        /* MB-R02: a profile skin set by the owner prevents nick-based
-                         * resolution from overwriting it (matches the Canvas2D main guard). */
-                        var _lab = _mergeOn && !cellMoved ? this.lmLabels(y, (defaultmapsettings.hideTeammatesNames && lmSkinsShown() && !this.isEjected && !(this._lmProfileSkin && !this.skin))
-                            ? application.getCustomSkin(this.targetNick, this.color, this.skin, false, !!(this.isPlayerCell || this.isPlayerCellMulti)) : null) : 0;
+                        var _lab = _mergeOn && !cellMoved ? this.lmLabels(y) : 0;
                         if (!(_lab & 1))
                             _mergeOn = false;
                         if (_chatCe || _mergeOn) {

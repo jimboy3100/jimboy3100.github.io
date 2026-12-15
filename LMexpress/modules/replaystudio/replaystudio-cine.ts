@@ -771,6 +771,7 @@
         dst.push(prev);
         curProj = parsed;
         saveProject();
+        syncPrivacyMasks();
         paint();
     }
 
@@ -799,30 +800,39 @@
     /* The settings forced while a preview or an export runs (names and chat hidden, the 60 fps
      * export's fps limit lifted) go through the session override layer (setting-writer.js, STATE-10):
      * a save meanwhile (a hotkey toggle, the settings window, pagehide) stores the player's values,
-     * not the forced ones, and clearing gives them back. */
+     * not the forced ones, and clearing gives them back. #270 SET-01: the privacy masks are a locked hold: a
+     * setting write meanwhile (the No names or Hide chat hotkey, the settings window, a sync pull) is kept as the
+     * player's value under it and comes back at the end, the mask stays in effect. SET-02: the mask is exactly
+     * the one the project asks for now (applied again when a flag or Undo changes it during a preview): a key or
+     * style no longer asked for is released. */
     var CINE_OVERRIDE_OWNER = 'replayCinematic';
     function applyPrivacyMasks(on: boolean, cfg: RsCineOutputConfig | null): void {
         if (on && cfg) {
             captureRuntimeBackup();
-            var forced: Partial<LmSettingsValues> = {};
-            if (cfg.hideNames) forced.noNames = true;
-            if (cfg.hideChat) forced.hideChat = true;
-            if (typeof lmSettingsOverride === 'function') lmSettingsOverride(CINE_OVERRIDE_OWNER, forced);
-            if (cfg.hideHud || cfg.hideChat) {
+            var forced: Partial<LmSettingsValues> = {}, release: LmSettingKey[] = [];
+            if (cfg.hideNames) forced.noNames = true; else release.push('noNames');
+            if (cfg.hideChat) forced.hideChat = true; else release.push('hideChat');
+            if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER, release);
+            if (typeof lmSettingsOverride === 'function') lmSettingsOverride(CINE_OVERRIDE_OWNER, forced, true);
+            var rules: string[] = [];
+            if (cfg.hideHud) rules.push('#overlays-hud{opacity:0!important;pointer-events:none!important;}');
+            if (cfg.hideChat) rules.push('#chat-box,#toast-container{opacity:0!important;pointer-events:none!important;}');
+            if (rules.length) {
                 if (!privacyCssEl) {
                     privacyCssEl = document.createElement('style');
                     privacyCssEl.id = 'lm-cine-privacy-css';
                     document.head.appendChild(privacyCssEl);
                 }
-                var rules: string[] = [];
-                if (cfg.hideHud) rules.push('#overlays-hud{opacity:0!important;pointer-events:none!important;}');
-                if (cfg.hideChat) rules.push('#chat-box,#toast-container{opacity:0!important;pointer-events:none!important;}');
                 privacyCssEl.textContent = rules.join('');
-            }
+            } else if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
         } else {
             if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
             if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
         }
+    }
+    /* SET-02: a running preview follows a privacy flag changed meanwhile (an export locks the flags) */
+    function syncPrivacyMasks(): void {
+        if (stateMode === 'preview' && curProj) applyPrivacyMasks(true, curProj.output);
     }
 
     function restoreRuntimeState(shouldPause: boolean, skipTransport?: boolean): void {
@@ -1666,7 +1676,7 @@
             cb.addEventListener('change', function () {
                 if (!canEnterCinematic().ok || activeExport) return;
                 var p = ensureProject(); if (!p) return;
-                pushUndo(); setFn(p, cb.checked); saveProject(); paint();
+                pushUndo(); setFn(p, cb.checked); saveProject(); syncPrivacyMasks(); paint();
             });
             lb.appendChild(cb); lb.appendChild(document.createTextNode(lbl));
             rowPriv.appendChild(lb);
