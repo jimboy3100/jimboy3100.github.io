@@ -30,8 +30,8 @@ window.lmApplyLanguagePack = function () {
         $("#LanguageAuthorPanel").text(Languageletter34 + ': ');
         $("#LanguageAuthor").text(translator);
     }
-    /* #253 UI5-01: the two clicks of #MAINBTBtn (the old Rounded / Square HUD button, gone: Theme > HUD Rounded corners
-     * took it) are gone: they clicked nothing */
+    /* #266 FX-OTHER-17: the two clicks of #MAINBTBtn (a toggle and its undo, to force a redraw) went: no page or
+     * script makes that button any more (Theme > HUD Rounded corners took it), so they did nothing */
     if (languagemod != 6) {
         $('#region').replace("North America", Premadeletter134).replace("South America", Premadeletter135).replace("Europe", Premadeletter136).replace("Russia", Premadeletter137).replace("Turkey", Premadeletter138).replace("East Asia", Premadeletter139).replace("China", Premadeletter139a).replace("Oceania", Premadeletter140).replace(" -- Select a Region -- ", Premadeletter140a);
     }
