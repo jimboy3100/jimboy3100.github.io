@@ -1553,6 +1553,23 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('change selection then close: joining a live server ends the replay once (' + e.log.join(' ') + ')', e.g._lmEvReplayOn === false && e.log.join() === 'replayStart,replayStop:left');
         }
         {
+            /* #253 ROOT-A14-01: a skin the live owners store during a replay (a teammate's new skin) under a
+             * name the recording also maps is kept when the replay ends; the names only the replay wrote
+             * get their earlier value back (or go) */
+            const e = driverEnv();
+            const k = e.add('wss://e.example/skins', small, { bob: 'https://rec.example/bob.png', ann: 'https://rec.example/ann.png', cid: 'https://rec.example/cid.png' });
+            e.start(k, 0, true);
+            e.advance(200);
+            const map = e.g.application.customSkinsMap;
+            const during = map['bob'] === 'https://rec.example/bob.png' && map['ann'] === 'https://rec.example/ann.png';
+            map['bob'] = 'https://live2.example/bob.png';
+            map['ann'] = 'https://live2.example/ann.png';
+            e.RS.close();
+            e.advance(2000);
+            const after = e.g.application.customSkinsMap;
+            check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + ')', during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after));
+        }
+        {
             /* #142: Replay cursor & split overlay routes via PixiJS FX layer 3 without allocating lm-rs-overlay DOM canvas,
              * removes any stale DOM overlay once PixiJS takes over, and falls back to DOM canvas when _lmPixiCtxFor returns null */
             const e = driverEnv();

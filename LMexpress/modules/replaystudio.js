@@ -2512,6 +2512,8 @@
      * P1 fix: save a backup of overwritten entries so they can be restored after replay. */
     /** @type {Record<string, string | undefined> | null} the original URLs (undefined: there was none) */
     var skinBackup = null;
+    /* #253 ROOT-A14-01: the URL the replay wrote per name; a name the live owners changed since keeps their value */
+    var skinWritten = Object.create(null);
     function applySkins(spec) {
         var app = window.application;
         if (!app || !app.customSkinsMap || typeof spec[4] !== 'string')
@@ -2531,7 +2533,7 @@
                 /* skinBackup: set just above */
                 if (!Object.prototype.hasOwnProperty.call(skinBackup, k))
                     rsNeed(skinBackup)[k] = app.customSkinsMap[k];
-                app.customSkinsMap[k] = u;
+                app.customSkinsMap[k] = skinWritten[k] = u;
             });
         }
         catch (e) { }
@@ -2543,6 +2545,8 @@
         if (app && app.customSkinsMap) {
             /* skinBackup: checked at the top */
             Object.keys(skinBackup).forEach(function (k) {
+                if (app.customSkinsMap[k] !== skinWritten[k])
+                    return;
                 if (rsNeed(skinBackup)[k] === undefined)
                     delete app.customSkinsMap[k];
                 else
@@ -2550,6 +2554,7 @@
             });
         }
         skinBackup = null;
+        skinWritten = Object.create(null);
     }
     /* ------------------------------------------------------------------ */
     /* Overlays: recorded cursor and split moments                         */
