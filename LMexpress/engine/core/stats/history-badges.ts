@@ -1120,6 +1120,15 @@ function _lmDcPaint(gen: number, keep?: boolean) {
         }); }
         if (tab === 'today') return _lmDcTodayRead(G).then(function (r) {
             if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope) return;
+            /* #251 DC-251-R10: reads of two UTC days (or years) are never one view, even after the bounded re-read: the
+             * window keeps a view of that same day or says loading, and is not current (shownEpoch -1), so the 15 s clock
+             * reads it again (a same-day award difference is shown as read, above) */
+            if (r[0].year !== r[1].year || r[0].date !== r[1].date) {
+                var prev = v.today;
+                if (!keep || !prev || prev.scope !== r[0].scope || prev.year !== r[0].year || prev.date !== r[0].date) { el.innerHTML = '<p role="status">' + _lmDcE('loading') + '</p>'; v.today = r[0]; }
+                v.shownEpoch = -1;
+                return;
+            }
             /* MED-DC-LEDGER-EPOCH: the older of the two reads' start epochs, so an award committed during either read
              * reads the view again (the 15 s clock compares it) */
             v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.shownEpoch = Math.min(r[1].epoch, typeof r[0].epoch === 'number' ? r[0].epoch : r[1].epoch);
