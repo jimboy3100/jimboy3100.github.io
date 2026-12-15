@@ -4,6 +4,29 @@
  * Extracted from LMexpress/engine/ogario.v4.js (L658-L1294).
  */
 window.OgVer = 3.710;
+/* A page of an older release running this release's scripts (owner report 2026-12-16): the loaders on agar.io run
+ * their saved play.html when the download takes longer than 400 ms, and its ?v= addresses get this release's files
+ * from the server, so the menu was the old page's markup with the new styles (one Play As Guest button, no Login And
+ * Play, the Google / Facebook panel always shown). Such a page is loaded again once, past the saved copy
+ * (lmx-boot-retry, the loaders' bypass); once per release and tab, so a page that stays old does not loop. */
+(function () {
+    try {
+        /* the page's release: the ?v= of its core script tags (play.html's bundle files, data-lm-core) */
+        var cs = document.querySelector('script[data-lm-core][src*="?v="]');
+        var m = /[?&]v=(\d+(?:\.\d+)?)(?:&|$)/.exec(cs && cs.src || '');
+        var ver = Number(window.OgVer);
+        if (!m || !(Number(m[1]) < ver))
+            return;
+        var key = 'lm-stale-page-reload';
+        if (sessionStorage.getItem(key) === String(ver))
+            return;
+        sessionStorage.setItem(key, String(ver));
+        sessionStorage.setItem('lmx-boot-retry', '1');
+        console.warn('[LM] The page is release ' + m[1] + ', its scripts ' + ver + ': loading the page again');
+        location.reload();
+    }
+    catch (e) { }
+})();
 /* Failed soft purchases (boost, potion skip, timed event) only logged to the console, so the
  * player saw "Purchase request sent..." and nothing after it. Same result codes as the potion
  * handler: 2 = not enough currency, 3 = not available. */

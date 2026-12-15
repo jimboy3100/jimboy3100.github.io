@@ -578,433 +578,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         console.log('[LW AUTH] User manually clicked Logout button');
         window._isUserManualLogout = true;
     }, true);
-    /*
-     * Clear account-domain runtime data without replacing the shared user
-     * object. This runs on a plain logout, when crossing between official Agar.io and
-     * Expanding Land and when leaving them for a server without accounts (both log out).
-     * Same-domain reconnects keep their current account state.
-     */
-    /** @param {unknown} [previousDomain] */
-    window._clearAccountDomainRuntime = function (previousDomain) {
-        if (window.legendmod) {
-            window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
-        }
-        /* the account identity first (#266 FX-SHOP-03): this reset is its one clearer on a logout, a domain switch
-         * and a join of a server without accounts, so a failing later step cannot leave the old UIDs in place (the
-         * logout wrapper cleared them a second time before calling this for that) */
-        window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
-        try {
-            localStorage.removeItem("agarioUID");
-        }
-        catch (e) { }
-        try {
-            localStorage.removeItem("agarioEncodedUID");
-        }
-        catch (e) { }
-        var uuidField = 
-        /** @type {HTMLInputElement | null} */ (document.getElementById('UserProfileUUID1'));
-        if (uuidField)
-            uuidField.value = '';
-        window._lastAllTimeScore = 0;
-        window._lastAllTimeScoreExact = undefined;
-        window.serverEquippedSkinId = undefined;
-        window._lmSkinEquipId = null;
-        window._lmSkinEquipTime = 0;
-        window._lmLastSkinMismatchLogAt = 0;
-        window.UserVanillaSkin = null;
-        ['equippedSkinId', 'equippedSkinImage'].forEach(function (cacheKey) {
-            try {
-                localStorage.removeItem(cacheKey);
-            }
-            catch (e) { }
-        });
-        if (Array.isArray(window._lmPendingLeagueRequests))
-            window._lmPendingLeagueRequests.length = 0;
-        window.lastLeaguesPassUpdate = null;
-        window._lmUserGifts = null;
-        var prevGiftPend = window._lmGiftClaimPending;
-        if (prevGiftPend) {
-            var lmAuth = window.legendmod;
-            var authSock = lmAuth ? lmAuth.socket : null;
-            var authSeq = lmAuth ? (lmAuth._connectSeq || 0) : 0;
-            var pendSameSock = prevGiftPend.sock !== undefined
-                ? (!!authSock && prevGiftPend.sock === authSock && (prevGiftPend.seq || 0) === authSeq)
-                : !!authSock;
-            if (pendSameSock) {
-                /* Retain a PII-free same-socket tombstone until opcode 101 drains the FIFO head or the socket changes. */
-                var tomb = {
-                    from: undefined,
-                    at: prevGiftPend.at,
-                    sock: prevGiftPend.sock !== undefined ? prevGiftPend.sock : authSock,
-                    seq: prevGiftPend.sock !== undefined ? (prevGiftPend.seq || 0) : authSeq,
-                    ownerCurrent: function () { return false; }
-                };
-                if (typeof prevGiftPend.epoch === 'number')
-                    tomb.epoch = prevGiftPend.epoch;
-                window._lmGiftClaimPending = tomb;
-            }
-            else {
-                window._lmGiftClaimPending = null;
-            }
-        }
-        else {
-            window._lmGiftClaimPending = null;
-        }
-        /** @param {Record<string, unknown> | null | undefined} object any object of the account record */
-        function clearObject(object) {
-            if (!object || typeof object !== 'object') {
-                return;
-            }
-            Object.keys(object).forEach(function (key) {
-                delete object[key];
-            });
-        }
-        /** @param {Record<string, unknown>} owner @param {string} key @param {boolean} arrayFallback */
-        function clearCollection(owner, key, arrayFallback) {
-            if (!owner || typeof owner !== 'object') {
-                return;
-            }
-            var value = owner[key];
-            if (Array.isArray(value)) {
-                value.length = 0;
-                return;
-            }
-            if (value && typeof value === 'object') {
-                clearObject(value);
-                return;
-            }
-            owner[key] = arrayFallback ? [] : {};
-        }
-        /** @param {Record<string, unknown> | null | undefined} user the account record (the page's user object) */
-        function resetUser(user) {
-            if (!user || typeof user !== 'object') {
-                return;
-            }
-            [
-                'coins',
-                'dna',
-                'trophy',
-                'trophies',
-                'xp',
-                'level',
-                'mass',
-                'massConsumed',
-                'gamesPlayed',
-                'highestMass',
-                'highestPosition'
-            ].forEach(function (key) {
-                if (key in user) {
-                    user[key] = 0;
-                }
-            });
-            [
-                'userId',
-                'socialId',
-                'sessionId',
-                'userSessionId',
-                'displayName',
-                'name',
-                'skinId',
-                'selectedSkin',
-                'equippedSkin',
-                'avatarUrl',
-                'countryCode',
-                /* #227 L2-06: the aliases user-info.js fills next to avatarUrl / countryCode, which the
-                 * Leagues window reads first: cleared with them, not left from the old account */
-                'picture',
-                'country',
-                'leagueName'
-            ].forEach(function (key) {
-                if (key in user) {
-                    user[key] = '';
-                }
-            });
-            [
-                'authenticated',
-                'loggedIn'
-            ].forEach(function (key) {
-                if (key in user) {
-                    user[key] = false;
-                }
-            });
-            [
-                ['wallet', false],
-                ['userWallet', false],
-                ['userWalletItems', true],
-                ['inventory', false],
-                ['skins', false],
-                ['ownedSkins', true],
-                ['unapprovedSkins', true],
-                ['skinPieces', false],
-                ['potions', false],
-                ['potionsStatus', false],
-                ['skipBrew', false],
-                ['boosts', false],
-                ['rushBoosts', false],
-                ['quests', true],
-                ['activeQuests', true],
-                ['rewards', true],
-                ['timedEvents', true],
-                ['actionCounters', true],
-                ['statistics', false],
-                ['stats', false],
-                ['friends', true],
-                ['friendList', true]
-            ].forEach(function (entry) {
-                /* entry: [key, arrayFallback] */
-                var key = /** @type {string} */ (entry[0]);
-                if (key in user) {
-                    clearCollection(user, key, /** @type {boolean} */ (entry[1]));
-                }
-            });
-        }
-        var applicationUser = window.application &&
-            window.application.user;
-        var legendUser = window.legendmod &&
-            window.legendmod.user;
-        resetUser(applicationUser);
-        if (legendUser && legendUser !== applicationUser) {
-            resetUser(legendUser);
-        }
-        if (window.application &&
-            'userInfo' in window.application) {
-            window.application.userInfo = null;
-        }
-        if (window.legendmod &&
-            'userInfo' in window.legendmod) {
-            window.legendmod.userInfo = null;
-        }
-        window.lmIdentitySet({ lastLeaguesResponse: null }, 'account reset');
-        window.currentLeaguesResponse =
-            null;
-        window.lastWeekLeaguesResponse =
-            null;
-        /*
-         * Never retain a resolved leaderboard identity after an account or
-         * domain reset.
-         */
-        window._leagueCurrentUserIdentity =
-            null;
-        window._lmLeaguesResetAt = 0; /* the old account's "Resets in" (_lmNoteLeaguesReset, private-rooms.js) */
-        window._leaguesRequestType =
-            0;
-        if (Array.isArray(window.agarioFriends)) {
-            window.agarioFriends.length = 0;
-        }
-        else {
-            window.agarioFriends = [];
-        }
-        if (window.ogario) {
-            window.ogario.friendsCache = null;
-            if (Array.isArray(window.ogario.friendList)) {
-                window.ogario.friendList.length = 0;
-            }
-            if (Array.isArray(window.ogario.fbOnline)) {
-                window.ogario.fbOnline.length = 0;
-            }
-        }
-        [
-            '_dealSoftTimeout',
-            '_dealBundleTimeout',
-            '_boostTimeout',
-            '_rewardLinkTimeout',
-            '_adRewardTimeout',
-            '_leagueTimeout',
-            '_leaguesTimeout',
-            '_leagueRequestTimeout',
-            '_friendTimeout',
-            '_friendsTimeout',
-            '_friendListTimeout',
-            '_friendRequestTimeout',
-            '_friendsFallbackTimeout',
-            '_shopLoginCheckInterval'
-        ].forEach(function (timerName) {
-            var timer = window[timerName];
-            if (timer) {
-                clearTimeout(timer);
-                clearInterval(timer);
-                window[timerName] = null;
-            }
-        });
-        /* the pending custom skin deletes were the old account's (skin-equip.js, #146 LM-SHOP-OP-02) */
-        var skinDelTimers = window._lmSkinDeleteTimers;
-        if (skinDelTimers) {
-            for (var delId in skinDelTimers)
-                clearTimeout(skinDelTimers[delId]);
-        }
-        window._lmSkinDeleteTimers = null;
-        window._pendingShopTab = null;
-        /* agar.io's promotion offer was the old account's (promo-capture.js, shop-promo.js) */
-        window._lmOfficialPromotion = null;
-        /* agar.io's offers component (#mainui-offers, bundle_end.js) keeps the last promo_badge_create
-         * until another one comes: its badge, and the promoCallback the Daily Deal (daily-deals.js)
-         * opens when _lmOfficialPromotion is empty, were the old account's offer. promoId 0 lets the
-         * next account's offer of the same id in again. */
-        var offersHost = document.getElementById('mainui-offers');
-        var offersVm = offersHost && offersHost.__vue__;
-        if (offersVm && 'promoCallback' in offersVm) {
-            offersVm.promoId = 0;
-            offersVm.promoConfig = null;
-            offersVm.promoDelegate = null;
-            offersVm.promoSystem = null;
-            offersVm.promoCallback = null;
-        }
-        /* the shop's encoded upload image (shop-auth-state.js) belonged to the old account: drop it and
-         * any encoding still running, or the next account's Upload & Buy sent it */
-        window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
-        if (window.LM && window.LM.shop && typeof window.LM.shop.setProcessedSkinBuffer === 'function') {
-            window.LM.shop.setProcessedSkinBuffer(null);
-        }
-        /* #227 R05: the four league windows close through their own close owner first (leagues-modal.js): their
-         * focus traps are released, their timers and disposers run and the focus goes back, before the generic
-         * removal below (which removed them with their keydown listener still held) */
-        try {
-            var leaguesApi = window.LM && window.LM.leagues;
-            if (leaguesApi && typeof leaguesApi.closeLeaguesModal === 'function')
-                leaguesApi.closeLeaguesModal();
-        }
-        catch (leaguesCloseError) { }
-        [
-            'lm-friends-modal',
-            'lm-potion-selector-modal',
-            'lm-leagues-modal',
-            'league-modal',
-            'leaguesModal',
-            'specialShopModal',
-            /* these showed the old account's balances, results and stats after a logout */
-            'lm-main-shop-modal',
-            'lm-premium-potions-modal',
-            'lm-xp-boost-modal',
-            'lm-mass-boost-modal',
-            'lm-rush-boost-modal',
-            'lm-potions-help-modal',
-            'lm-lastweek-modal',
-            'lm-prizes-modal',
-            'lm-stats-modal',
-            /* the shop's Buy confirmations: one left open bought with the next account */
-            'skin-confirm-modal',
-            'deal-buy-confirm-modal',
-            'iap-beta-risk-modal'
-        ].forEach(function (id) {
-            var element = document.getElementById(id);
-            if (!element)
-                return;
-            /* #232 ARCH-05: through the windows' one close route (modal-chrome.js): a close callback runs once,
-             * the window is taken off the page in any case (dispose); the plain removal only without that owner.
-             * ARCH-R01: by id, so a window that a close callback opens again under the id goes too (none is left
-             * showing the old account) */
-            var ui = window.LM && window.LM.ui;
-            if (ui && typeof ui.disposeModalOverlays === 'function') {
-                ui.disposeModalOverlays(id, 'reset');
-            }
-            else if (ui && typeof ui.closeModalOverlay === 'function') {
-                ui.closeModalOverlay(element, 'reset', true);
-            }
-            else if (element.parentNode) {
-                element.parentNode.removeChild(element);
-            }
-        });
-        [
-            'coins',
-            'dna',
-            'dealsCoinsCount',
-            'dealsDnaCount',
-            'coinsCountModal',
-            'dnaCountModal'
-        ].forEach(function (id) {
-            var element = document.getElementById(id);
-            if (element) {
-                element.textContent = '0';
-            }
-        });
-        if (typeof window._lmRefreshIdentityUI === 'function') {
-            window._lmRefreshIdentityUI();
-        }
-        /*
-         * The existing logout implementation may still need the current
-         * provider context while it runs. Clear provider identity after the
-         * synchronous logout chain finishes, but before the delayed 500 ms
-         * cross-domain continuation opens the destination connection.
-         */
-        var resetMaster = window.master;
-        var resetAuthGeneration = resetMaster && resetMaster.authGeneration;
-        var resetContext = resetMaster && resetMaster.context;
-        var resetAccessToken = resetMaster && resetMaster.accessToken;
-        var resetToken = resetMaster && resetMaster.token;
-        var resetFacebookUser = window.facebookUser;
-        var resetAttemptId = window._lwAuth && window._lwAuth.attemptId;
-        setTimeout(function () {
-            if (window.loggedIn || window.master !== resetMaster ||
-                (window._lwAuth && window._lwAuth.attemptId !== resetAttemptId))
-                return;
-            if (resetMaster) {
-                var generation = resetMaster.authGeneration;
-                /* master.logout() advances authGeneration once and clears context
-                 * and accessToken. A subsequent login must own its own identity. */
-                if (generation !== resetAuthGeneration &&
-                    !(typeof resetAuthGeneration === 'number' && generation === resetAuthGeneration + 1 &&
-                        !resetMaster.context && !resetMaster.accessToken))
-                    return;
-                if ('context' in resetMaster && (resetMaster.context === resetContext || !resetMaster.context)) {
-                    resetMaster.context = null;
-                }
-                if ('accessToken' in resetMaster && resetMaster.accessToken === resetAccessToken) {
-                    resetMaster.accessToken = null;
-                }
-                if ('token' in resetMaster && resetMaster.token === resetToken) {
-                    resetMaster.token = null;
-                }
-            }
-            if ('facebookUser' in window && (window.facebookUser === resetFacebookUser || window.facebookUser == null)) {
-                window.facebookUser = null;
-                if ('fbLoggedIn' in window)
-                    window.fbLoggedIn = false;
-            }
-        }, 0);
-        /* The previous account's timed events, quests, boosts and friends stayed on screen (and
-         * its daily-quest timer could still fire) after a logout or account switch. The next
-         * login rebuilds all of these from the server. */
-        try {
-            window._lmTimedEventState = Object.create(null);
-            window.hourlyBonusFinalTimer = 0;
-            if (window.coinsTimer) {
-                clearTimeout(window.coinsTimer);
-                window.coinsTimer = null;
-            }
-            if (window.dailyQuestTimer) {
-                clearTimeout(window.dailyQuestTimer);
-                window.dailyQuestTimer = null;
-            }
-            window._lmActiveQuests = []; /* an array, as in displayActiveQuests */
-            window._lmDailyChallenges = null; /* Expanding Land daily challenges (102 type 220) */
-            window._lmServerMatchHistory = null; /* server match history of that account (102 type 1081) */
-            if (window._lmMatchHistoryRefreshOpen)
-                window._lmMatchHistoryRefreshOpen();
-            window._lmActiveBoosts = Object.create(null);
-            if (window._lmBoostTicker) {
-                clearInterval(window._lmBoostTicker);
-                window._lmBoostTicker = null;
-            }
-            if (window._lmQuestTicker) {
-                clearInterval(window._lmQuestTicker);
-                window._lmQuestTicker = null;
-            }
-            window.lmIdentitySet({ _friendListData: null }, 'account reset');
-            $('#quest-active, #xp-active, #mass-active').empty();
-            document.dispatchEvent(new CustomEvent('lm-timed-events-updated'));
-        }
-        catch (lmClearErr) {
-        }
-        try {
-            document.dispatchEvent(new CustomEvent('accountDomainRuntimeReset', {
-                detail: {
-                    previousDomain: previousDomain || null
-                }
-            }));
-        }
-        catch (error) {
-        }
-    };
     /* A real login session: a social token/provider. window.loggedIn, loginConfirmed and
      * the UIDs do not count, a server-sent profile sets them on a guest connection too
      * (Expanding Land re-sends it, e.g. after opcode 204 or a potion open). */
@@ -1119,20 +692,6 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             if (slc)
                 slc.style.display = '';
             console.log('[LW AUTH] Logout — all login state cleared');
-            /* Clear LM level on logout — it must come from server, not localStorage. The agar.io level and XP
-             * too: the account reset zeroes the user's level, so the profile sync (getOfficialAgarXpState) fell
-             * back to agarioLEVEL and the guest's XP bar showed the old account's level again */
-            window.lmIdentitySet({ LMscore: 0, agarioLEVEL: 0, agarioXP: 0, agarioNextXP: 0 }, 'logout');
-            try {
-                localStorage.removeItem('LMscore');
-            }
-            catch (e) { }
-            if (typeof window.updateLegendXpPanel === 'function') {
-                window.updateLegendXpPanel();
-            }
-            /* Login-response data of the account that logged out. */
-            delete window._lmHasVIPSubscription;
-            window._lmLoginHasLeaguesInfo = undefined;
             if (_origLogout) {
                 window._lmQuietLogout = _lmQuietLogout;
                 try {
@@ -1648,4 +1207,447 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
         }
     })();
 }
+(function () {
+    /*
+     * Clear account-domain runtime data without replacing the shared user
+     * object. On every host (outside the block of Legend Mod's own sites above): agar.io's logout
+     * (master-oauth.js) runs it too (owner 2026-12-16: logged out, the Profiles tab kept the old account's
+     * level, rewards and potions). This runs on a plain logout, when crossing between official Agar.io and
+     * Expanding Land and when leaving them for a server without accounts (both log out).
+     * Same-domain reconnects keep their current account state.
+     */
+    /** @param {unknown} [previousDomain] */
+    window._clearAccountDomainRuntime = function (previousDomain) {
+        if (window.legendmod) {
+            window.legendmod._lmAccountResponseEpoch = (window.legendmod._lmAccountResponseEpoch || 0) + 1;
+        }
+        /* the account identity first (#266 FX-SHOP-03): this reset is its one clearer on a logout, a domain switch
+         * and a join of a server without accounts, so a failing later step cannot leave the old UIDs in place (the
+         * logout wrapper cleared them a second time before calling this for that) */
+        window.lmIdentitySet({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'account reset');
+        try {
+            localStorage.removeItem("agarioUID");
+        }
+        catch (e) { }
+        try {
+            localStorage.removeItem("agarioEncodedUID");
+        }
+        catch (e) { }
+        /* the level, XP and Legend XP must come from the next account's server, not this one: zeroed before the profile
+         * sync below (getOfficialAgarXpState falls back to agarioLEVEL once the user's level is cleared, so the guest's
+         * XP bar showed the old account's level again); and the old account's login-response data goes */
+        window.lmIdentitySet({ LMscore: 0, agarioLEVEL: 0, agarioXP: 0, agarioNextXP: 0 }, 'account reset');
+        try {
+            localStorage.removeItem('LMscore');
+        }
+        catch (e) { }
+        if (typeof window.updateLegendXpPanel === 'function')
+            window.updateLegendXpPanel();
+        delete window._lmHasVIPSubscription;
+        window._lmLoginHasLeaguesInfo = undefined;
+        var uuidField = 
+        /** @type {HTMLInputElement | null} */ (document.getElementById('UserProfileUUID1'));
+        if (uuidField)
+            uuidField.value = '';
+        window._lastAllTimeScore = 0;
+        window._lastAllTimeScoreExact = undefined;
+        window.serverEquippedSkinId = undefined;
+        window._lmSkinEquipId = null;
+        window._lmSkinEquipTime = 0;
+        window._lmLastSkinMismatchLogAt = 0;
+        window.UserVanillaSkin = null;
+        ['equippedSkinId', 'equippedSkinImage'].forEach(function (cacheKey) {
+            try {
+                localStorage.removeItem(cacheKey);
+            }
+            catch (e) { }
+        });
+        if (Array.isArray(window._lmPendingLeagueRequests))
+            window._lmPendingLeagueRequests.length = 0;
+        window.lastLeaguesPassUpdate = null;
+        window._lmUserGifts = null;
+        var prevGiftPend = window._lmGiftClaimPending;
+        if (prevGiftPend) {
+            var lmAuth = window.legendmod;
+            var authSock = lmAuth ? lmAuth.socket : null;
+            var authSeq = lmAuth ? (lmAuth._connectSeq || 0) : 0;
+            var pendSameSock = prevGiftPend.sock !== undefined
+                ? (!!authSock && prevGiftPend.sock === authSock && (prevGiftPend.seq || 0) === authSeq)
+                : !!authSock;
+            if (pendSameSock) {
+                /* Retain a PII-free same-socket tombstone until opcode 101 drains the FIFO head or the socket changes. */
+                var tomb = {
+                    from: undefined,
+                    at: prevGiftPend.at,
+                    sock: prevGiftPend.sock !== undefined ? prevGiftPend.sock : authSock,
+                    seq: prevGiftPend.sock !== undefined ? (prevGiftPend.seq || 0) : authSeq,
+                    ownerCurrent: function () { return false; }
+                };
+                if (typeof prevGiftPend.epoch === 'number')
+                    tomb.epoch = prevGiftPend.epoch;
+                window._lmGiftClaimPending = tomb;
+            }
+            else {
+                window._lmGiftClaimPending = null;
+            }
+        }
+        else {
+            window._lmGiftClaimPending = null;
+        }
+        /** @param {Record<string, unknown> | null | undefined} object any object of the account record */
+        function clearObject(object) {
+            if (!object || typeof object !== 'object') {
+                return;
+            }
+            Object.keys(object).forEach(function (key) {
+                delete object[key];
+            });
+        }
+        /** @param {Record<string, unknown>} owner @param {string} key @param {boolean} arrayFallback */
+        function clearCollection(owner, key, arrayFallback) {
+            if (!owner || typeof owner !== 'object') {
+                return;
+            }
+            var value = owner[key];
+            if (Array.isArray(value)) {
+                value.length = 0;
+                return;
+            }
+            if (value && typeof value === 'object') {
+                clearObject(value);
+                return;
+            }
+            owner[key] = arrayFallback ? [] : {};
+        }
+        /** @param {Record<string, unknown> | null | undefined} user the account record (the page's user object) */
+        function resetUser(user) {
+            if (!user || typeof user !== 'object') {
+                return;
+            }
+            [
+                'coins',
+                'dna',
+                'trophy',
+                'trophies',
+                'xp',
+                'level',
+                'mass',
+                'massConsumed',
+                'gamesPlayed',
+                'highestMass',
+                'highestPosition'
+            ].forEach(function (key) {
+                if (key in user) {
+                    user[key] = 0;
+                }
+            });
+            [
+                'userId',
+                'socialId',
+                'sessionId',
+                'userSessionId',
+                'displayName',
+                'name',
+                'skinId',
+                'selectedSkin',
+                'equippedSkin',
+                'avatarUrl',
+                'countryCode',
+                /* #227 L2-06: the aliases user-info.js fills next to avatarUrl / countryCode, which the
+                 * Leagues window reads first: cleared with them, not left from the old account */
+                'picture',
+                'country',
+                'leagueName'
+            ].forEach(function (key) {
+                if (key in user) {
+                    user[key] = '';
+                }
+            });
+            [
+                'authenticated',
+                'loggedIn'
+            ].forEach(function (key) {
+                if (key in user) {
+                    user[key] = false;
+                }
+            });
+            [
+                ['wallet', false],
+                ['userWallet', false],
+                ['userWalletItems', true],
+                ['inventory', false],
+                ['skins', false],
+                ['ownedSkins', true],
+                ['unapprovedSkins', true],
+                ['skinPieces', false],
+                ['potions', false],
+                ['potionsStatus', false],
+                ['skipBrew', false],
+                ['boosts', false],
+                ['rushBoosts', false],
+                ['quests', true],
+                ['activeQuests', true],
+                ['rewards', true],
+                ['timedEvents', true],
+                ['actionCounters', true],
+                ['statistics', false],
+                ['stats', false],
+                ['friends', true],
+                ['friendList', true]
+            ].forEach(function (entry) {
+                /* entry: [key, arrayFallback] */
+                var key = /** @type {string} */ (entry[0]);
+                if (key in user) {
+                    clearCollection(user, key, /** @type {boolean} */ (entry[1]));
+                }
+            });
+        }
+        var applicationUser = window.application &&
+            window.application.user;
+        var legendUser = window.legendmod &&
+            window.legendmod.user;
+        resetUser(applicationUser);
+        if (legendUser && legendUser !== applicationUser) {
+            resetUser(legendUser);
+        }
+        if (window.application &&
+            'userInfo' in window.application) {
+            window.application.userInfo = null;
+        }
+        if (window.legendmod &&
+            'userInfo' in window.legendmod) {
+            window.legendmod.userInfo = null;
+        }
+        window.lmIdentitySet({ lastLeaguesResponse: null }, 'account reset');
+        window.currentLeaguesResponse =
+            null;
+        window.lastWeekLeaguesResponse =
+            null;
+        /*
+         * Never retain a resolved leaderboard identity after an account or
+         * domain reset.
+         */
+        window._leagueCurrentUserIdentity =
+            null;
+        window._lmLeaguesResetAt = 0; /* the old account's "Resets in" (_lmNoteLeaguesReset, private-rooms.js) */
+        window._leaguesRequestType =
+            0;
+        if (Array.isArray(window.agarioFriends)) {
+            window.agarioFriends.length = 0;
+        }
+        else {
+            window.agarioFriends = [];
+        }
+        if (window.ogario) {
+            window.ogario.friendsCache = null;
+            if (Array.isArray(window.ogario.friendList)) {
+                window.ogario.friendList.length = 0;
+            }
+            if (Array.isArray(window.ogario.fbOnline)) {
+                window.ogario.fbOnline.length = 0;
+            }
+        }
+        [
+            '_dealSoftTimeout',
+            '_dealBundleTimeout',
+            '_boostTimeout',
+            '_rewardLinkTimeout',
+            '_adRewardTimeout',
+            '_leagueTimeout',
+            '_leaguesTimeout',
+            '_leagueRequestTimeout',
+            '_friendTimeout',
+            '_friendsTimeout',
+            '_friendListTimeout',
+            '_friendRequestTimeout',
+            '_friendsFallbackTimeout',
+            '_shopLoginCheckInterval'
+        ].forEach(function (timerName) {
+            var timer = window[timerName];
+            if (timer) {
+                clearTimeout(timer);
+                clearInterval(timer);
+                window[timerName] = null;
+            }
+        });
+        /* the pending custom skin deletes were the old account's (skin-equip.js, #146 LM-SHOP-OP-02) */
+        var skinDelTimers = window._lmSkinDeleteTimers;
+        if (skinDelTimers) {
+            for (var delId in skinDelTimers)
+                clearTimeout(skinDelTimers[delId]);
+        }
+        window._lmSkinDeleteTimers = null;
+        window._pendingShopTab = null;
+        /* agar.io's promotion offer was the old account's (promo-capture.js, shop-promo.js) */
+        window._lmOfficialPromotion = null;
+        /* agar.io's offers component (#mainui-offers, bundle_end.js) keeps the last promo_badge_create
+         * until another one comes: its badge, and the promoCallback the Daily Deal (daily-deals.js)
+         * opens when _lmOfficialPromotion is empty, were the old account's offer. promoId 0 lets the
+         * next account's offer of the same id in again. */
+        var offersHost = document.getElementById('mainui-offers');
+        var offersVm = offersHost && offersHost.__vue__;
+        if (offersVm && 'promoCallback' in offersVm) {
+            offersVm.promoId = 0;
+            offersVm.promoConfig = null;
+            offersVm.promoDelegate = null;
+            offersVm.promoSystem = null;
+            offersVm.promoCallback = null;
+        }
+        /* the shop's encoded upload image (shop-auth-state.js) belonged to the old account: drop it and
+         * any encoding still running, or the next account's Upload & Buy sent it */
+        window._lmSkinEncodeJobId = (window._lmSkinEncodeJobId || 0) + 1;
+        if (window.LM && window.LM.shop && typeof window.LM.shop.setProcessedSkinBuffer === 'function') {
+            window.LM.shop.setProcessedSkinBuffer(null);
+        }
+        /* #227 R05: the four league windows close through their own close owner first (leagues-modal.js): their
+         * focus traps are released, their timers and disposers run and the focus goes back, before the generic
+         * removal below (which removed them with their keydown listener still held) */
+        try {
+            var leaguesApi = window.LM && window.LM.leagues;
+            if (leaguesApi && typeof leaguesApi.closeLeaguesModal === 'function')
+                leaguesApi.closeLeaguesModal();
+        }
+        catch (leaguesCloseError) { }
+        [
+            'lm-friends-modal',
+            'lm-potion-selector-modal',
+            'lm-leagues-modal',
+            'league-modal',
+            'leaguesModal',
+            'specialShopModal',
+            /* these showed the old account's balances, results and stats after a logout */
+            'lm-main-shop-modal',
+            'lm-premium-potions-modal',
+            'lm-xp-boost-modal',
+            'lm-mass-boost-modal',
+            'lm-rush-boost-modal',
+            'lm-potions-help-modal',
+            'lm-lastweek-modal',
+            'lm-prizes-modal',
+            'lm-stats-modal',
+            /* the shop's Buy confirmations: one left open bought with the next account */
+            'skin-confirm-modal',
+            'deal-buy-confirm-modal',
+            'iap-beta-risk-modal'
+        ].forEach(function (id) {
+            var element = document.getElementById(id);
+            if (!element)
+                return;
+            /* #232 ARCH-05: through the windows' one close route (modal-chrome.js): a close callback runs once,
+             * the window is taken off the page in any case (dispose); the plain removal only without that owner.
+             * ARCH-R01: by id, so a window that a close callback opens again under the id goes too (none is left
+             * showing the old account) */
+            var ui = window.LM && window.LM.ui;
+            if (ui && typeof ui.disposeModalOverlays === 'function') {
+                ui.disposeModalOverlays(id, 'reset');
+            }
+            else if (ui && typeof ui.closeModalOverlay === 'function') {
+                ui.closeModalOverlay(element, 'reset', true);
+            }
+            else if (element.parentNode) {
+                element.parentNode.removeChild(element);
+            }
+        });
+        [
+            'coins',
+            'dna',
+            'dealsCoinsCount',
+            'dealsDnaCount',
+            'coinsCountModal',
+            'dnaCountModal'
+        ].forEach(function (id) {
+            var element = document.getElementById(id);
+            if (element) {
+                element.textContent = '0';
+            }
+        });
+        if (typeof window._lmRefreshIdentityUI === 'function') {
+            window._lmRefreshIdentityUI();
+        }
+        /*
+         * The existing logout implementation may still need the current
+         * provider context while it runs. Clear provider identity after the
+         * synchronous logout chain finishes, but before the delayed 500 ms
+         * cross-domain continuation opens the destination connection.
+         */
+        var resetMaster = window.master;
+        var resetAuthGeneration = resetMaster && resetMaster.authGeneration;
+        var resetContext = resetMaster && resetMaster.context;
+        var resetAccessToken = resetMaster && resetMaster.accessToken;
+        var resetToken = resetMaster && resetMaster.token;
+        var resetFacebookUser = window.facebookUser;
+        var resetAttemptId = window._lwAuth && window._lwAuth.attemptId;
+        setTimeout(function () {
+            if (window.loggedIn || window.master !== resetMaster ||
+                (window._lwAuth && window._lwAuth.attemptId !== resetAttemptId))
+                return;
+            if (resetMaster) {
+                var generation = resetMaster.authGeneration;
+                /* master.logout() advances authGeneration once and clears context
+                 * and accessToken. A subsequent login must own its own identity. */
+                if (generation !== resetAuthGeneration &&
+                    !(typeof resetAuthGeneration === 'number' && generation === resetAuthGeneration + 1 &&
+                        !resetMaster.context && !resetMaster.accessToken))
+                    return;
+                if ('context' in resetMaster && (resetMaster.context === resetContext || !resetMaster.context)) {
+                    resetMaster.context = null;
+                }
+                if ('accessToken' in resetMaster && resetMaster.accessToken === resetAccessToken) {
+                    resetMaster.accessToken = null;
+                }
+                if ('token' in resetMaster && resetMaster.token === resetToken) {
+                    resetMaster.token = null;
+                }
+            }
+            if ('facebookUser' in window && (window.facebookUser === resetFacebookUser || window.facebookUser == null)) {
+                window.facebookUser = null;
+                if ('fbLoggedIn' in window)
+                    window.fbLoggedIn = false;
+            }
+        }, 0);
+        /* The previous account's timed events, quests, boosts and friends stayed on screen (and
+         * its daily-quest timer could still fire) after a logout or account switch. The next
+         * login rebuilds all of these from the server. */
+        try {
+            window._lmTimedEventState = Object.create(null);
+            window.hourlyBonusFinalTimer = 0;
+            if (window.coinsTimer) {
+                clearTimeout(window.coinsTimer);
+                window.coinsTimer = null;
+            }
+            if (window.dailyQuestTimer) {
+                clearTimeout(window.dailyQuestTimer);
+                window.dailyQuestTimer = null;
+            }
+            window._lmActiveQuests = []; /* an array, as in displayActiveQuests */
+            window._lmDailyChallenges = null; /* Expanding Land daily challenges (102 type 220) */
+            window._lmServerMatchHistory = null; /* server match history of that account (102 type 1081) */
+            if (window._lmMatchHistoryRefreshOpen)
+                window._lmMatchHistoryRefreshOpen();
+            window._lmActiveBoosts = Object.create(null);
+            if (window._lmBoostTicker) {
+                clearInterval(window._lmBoostTicker);
+                window._lmBoostTicker = null;
+            }
+            if (window._lmQuestTicker) {
+                clearInterval(window._lmQuestTicker);
+                window._lmQuestTicker = null;
+            }
+            window.lmIdentitySet({ _friendListData: null }, 'account reset');
+            $('#quest-active, #xp-active, #mass-active').empty();
+            document.dispatchEvent(new CustomEvent('lm-timed-events-updated'));
+        }
+        catch (lmClearErr) {
+        }
+        try {
+            document.dispatchEvent(new CustomEvent('accountDomainRuntimeReset', {
+                detail: {
+                    previousDomain: previousDomain || null
+                }
+            }));
+        }
+        catch (error) {
+        }
+    };
+})();
 window._lmCore_agar_auth = true;

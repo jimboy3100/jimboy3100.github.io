@@ -1638,7 +1638,8 @@ groups.on() && (() => {
     {
         const authJs = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8').replace(/\r\n/g, '\n');
         const piece = (from: string) => { const a = authJs.indexOf(from), b = authJs.indexOf('\n    };', a); if (a < 0 || b < 0) throw new Error('agar-auth.js: ' + from + ' not found'); return authJs.slice(a, b + '\n    };'.length); };
-        const wrapSrc = piece('    window._lmHasLoginSession = function') + '\n' + piece('    var _origLogout = window.logout;');
+        /* with the account reset the wrapper runs (its level / XP clear moved into it, owner 2026-12-16) */
+        const wrapSrc = piece('    window._clearAccountDomainRuntime = function') + '\n' + piece('    window._lmHasLoginSession = function') + '\n' + piece('    var _origLogout = window.logout;');
         const h = createMasterHarness();
         h.m.region = 'EU-London'; h.m.gameMode = ':ffa'; h.m.context = 'facebook'; h.m.accessToken = 'refused-fb'; h.s.loggedIn = true;
         /* the account's agar.io level and XP (the profile sync falls back to them for a guest) */
