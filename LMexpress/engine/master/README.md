@@ -36,8 +36,8 @@ translations and before the engine core. `thelegendmodproject()` (`core/boot/cor
   `master-oauth.js` needs the config and client flags and no page boot failure (`LM.boot`, or
   `window._lmBootStatus` failed or stalled).
 - `ogario.v4.master.js` is a no-op when the three flags are set (the static pages). A page that loads
-  only the bootloader gets the missing end of the list from the bootloader's own folder (its `?v=`
-  kept), in order (`async = false`). It loads nothing and marks the page boot failed when a later
+  only the bootloader gets the missing end of the list from the bootloader's own folder (plain
+  URLs), in order (`async = false`). It loads nothing and marks the page boot failed when a later
   file registered before an earlier one or a page tag already requested a missing file; a file that
   fails to load or register marks it failed too (`LM.boot.requiredFailed` = `master/<file>`). When the
   modules are ready, or the page failed, it starts `thelegendmodproject()` if

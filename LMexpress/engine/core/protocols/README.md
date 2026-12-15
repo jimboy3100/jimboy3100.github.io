@@ -78,7 +78,7 @@ order, the same in `play.html` and the `lm-core-modules` list of
 - Garix, Sigmally, Senpa and delt.io: the socket itself, `connect(conn, url, seq)` (called by `LM.connect` after its
   resets, seq its `_connectSeq`): it binds the socket through `conn._lmConnBind` / `_lmConnAdopt` and ends
   with `conn._lmConnAfterSocket(true)`; Senpa loads its WASM module once through `window._lmLoader.load`
-  with `?v=OgVer` (ARCH-A8). The other families have no connect step (`LM._finishConnect`).
+  by its plain URL (ARCH-A8). The other families have no connect step (`LM._finishConnect`).
 - For each family, the three socket steps of the main connection: `onOpen(conn)` (the handshake and the
   keepalive, called by `LM.onOpen` in `../world/ws-client.js`), `onMessage(conn, message)` (one socket
   message, called by `LM.onMessage` in `../world/ws-receive.js`) and `onClose(conn)` (stop its keepalives,

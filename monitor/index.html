@@ -7,7 +7,7 @@
     <title>Legend Mod — Player Monitor</title>
     <link rel="icon" type="image/gif" href="/LMexpress/assets/icons/icon32croped.ico.gif">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/flag-icon-css/3.5.0/css/flag-icon.min.css">
-    <link rel="stylesheet" href="/css/website/monitor-fonts.css?v=df68dab5421d">
+    <link rel="stylesheet" href="/css/website/monitor-fonts.css">
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -388,13 +388,13 @@
         .lm-monitor .ip-pop-link {display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--lmweb-link);text-decoration:none;}
         .lm-monitor .ip-pop-link:hover {text-decoration:underline;}
     </style>
-    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor:e52490a01531"></script>
-    <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
-    <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
-    <script src="/lib/lm-public-monitor.js?v=cbb7be8ba100"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js" data-areas="site-monitor" charset="utf-8"></script>
+    <link rel="stylesheet" href="/css/website/public-site.css">
+    <link rel="stylesheet" href="/css/website/public-monitor.css">
+    <script src="/lib/lm-public-site.js"></script>
+    <script src="/lib/lm-public-monitor.js"></script>
 </head>
 <body class="lm-monitor">
     <main id="main-content" style="display:none;">
@@ -1442,7 +1442,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 const init = { credentials: 'same-origin', cache: 'force-cache' };
                 if (controller)
                     init.signal = controller.signal;
-                const response = await fetch('/monitor/geo-cities.json?v=1', init);
+                const response = await fetch('/monitor/geo-cities.json', init);
                 if (!response.ok)
                     throw Error('Public city reference data unavailable');
                 const value = await response.json();

@@ -23,7 +23,7 @@
             window.lmUtil.lsSet(varName, val);
             /* once per session, through the one feature loader (feature-loaders.js) */
             var L = window._lmLoader;
-            if (slot === 1 && L && L.load) L.load('discordSip', 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js?v=' + (window.OgVer || ''));
+            if (slot === 1 && L && L.load) L.load('discordSip', 'https://www.legendmod.ml/LMexpress/utils/DiscordSIP.user.js');
         } else if (val === '') {
             window.lmWinSet(varName, val);
             window.lmUtil.lsSet(varName, val);

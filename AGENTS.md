@@ -157,7 +157,7 @@ Every change to a `.ts` source:
 | Translations | `node developers/i18n/scan.js --strict` |
 | Deleting or moving files | `repo-integrity.js` and the audit in [developers/REPOSITORY.md](developers/REPOSITORY.md#public-url-and-deletion-safety-gate) |
 | Third-party files (`LMexpress/vendor/`, `lib/jquery-*`, CDN scripts of the game pages) | `repo-integrity.js` (`lib/README.md`); CDN scripts of any page (`developers/audit/vendor.json`): `thirdparty.js`; the Content Security Policy of the pages: `csp.js` |
-| Version strings of a release (`window.OgVer`, the `?v=` of `play.html`, content-hash vendor refs, `VERSION.txt`, the extension version) | `release-identity.js` |
+| Version strings of a release (`window.OgVer`, `VERSION.txt`, the extension version); no first-party URL carries a `?v=` query (owner rule 2026-12-16) | `release-identity.js` |
 | Credentials, `.env` and key files | `secrets.js` |
 
 Other areas (hotkeys, HUD, phones, feature modules) have no node test: build, type check and, for a release,
@@ -165,7 +165,7 @@ the page probes of `smoke.js`.
 
 Chrome tests (`glbatch.js`, `smoke.js`, `run.js`) are for releases, not for each change. The release order is the
 checklist of [developers/RELEASE.md](developers/RELEASE.md): `node developers/tools/release.js --gate` runs its
-steps in order and stops at the first failure, `--bump <version>` writes the new `OgVer` and its `?v=` before the
+steps in order and stops at the first failure, `--bump <version>` writes the new `OgVer` (no `?v=` anywhere) before the
 `Version <version>` commit, `--changelog` regenerates the changelog after it (each with `--dry`; nothing is
 committed or pushed); the extension and bots archives are built by the scripts of `developers/tools/packaging/`.
 

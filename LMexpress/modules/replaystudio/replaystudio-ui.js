@@ -863,7 +863,7 @@
                 cineLoading = true;
                 W.cv.textContent = TF('mhLoading');
                 var Ldr = window._lmLoader;
-                var url = 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-cine.js?v=' + (window.OgVer || '');
+                var url = 'https://www.legendmod.ml/LMexpress/modules/replaystudio/replaystudio-cine.js';
                 (Ldr && Ldr.load ? Ldr.load('replayStudioCine', url) : Promise.reject(new Error('no loader'))).then(function () {
                     cineLoading = false;
                     var rsAfter = window.LMReplayStudio;

@@ -940,7 +940,7 @@
             return;
         uiLoading = true;
         var L = W._lmLoader;
-        (L && L.load ? L.load('hudEditorUI', 'https://www.legendmod.ml/LMexpress/modules/hudeditor-ui.js?v=' + (W.OgVer || '')) : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
+        (L && L.load ? L.load('hudEditorUI', 'https://www.legendmod.ml/LMexpress/modules/hudeditor-ui.js') : Promise.reject(new Error('[LM] no feature loader'))).then(function () {
             uiLoading = false;
             var q = uiQueue.splice(0);
             if (W.LMHudEditorUI)

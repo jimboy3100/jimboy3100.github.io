@@ -1659,7 +1659,7 @@
         var init = { cache: 'no-cache', credentials: 'omit' };
         if (ctl)
             init.signal = ctl.signal;
-        W.fetch(CATALOGUE_URL + '?v=' + encodeURIComponent(W.OgVer || ''), init)
+        W.fetch(CATALOGUE_URL, init)
             .then(function (r) { if (!r.ok)
             throw new Error('HTTP ' + r.status); return r.text(); })
             .then(function (t) {

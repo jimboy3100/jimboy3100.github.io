@@ -1,13 +1,13 @@
-/* Content-derived versions for direct public-site CSS and JS references.
- * Keep generated icon CSS and picture markup under their existing generators.
- * Translation versions include every language bundle used by that page.
+/* Plain public-site CSS and JS references: no URL carries a ?v= version query (owner rule 2026-12-16; GitHub
+ * Pages serves every file with max-age=600, so a plain URL refreshes within about 10 minutes). Each listed
+ * reference must appear exactly once and is written without a query; the i18n loader tag carries no
+ * data-bundle-versions. It also verifies the local font snapshot and builds the public project page knowledge.
  */
 'use strict';
 import fs = require('node:fs');
 import path = require('node:path');
 import crypto = require('node:crypto');
 import childProcess = require('node:child_process');
-import i18nLib = require('../i18n/lib');
 import publication = require('../tools/publish-snapshot');
 const { createHash } = crypto;
 
@@ -24,7 +24,6 @@ interface FontManifest {
 const root = path.resolve(__dirname, '../..');
 const read = (file: string): string => fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
 type Reader = (file: string) => string;
-const contentVersion = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 12);
 // Validate the local font snapshot before generating links to it.
 function verifyFonts(): void {
     const fontDir = 'css/website/fonts/';
@@ -104,34 +103,28 @@ const bridgePages = [
     'terms.html',
     'themes/index.html',
 ];
-function bridgeStamper(readFile: Reader = read): (page: string, original: string) => string {
-    const version = contentVersion(readFile('lib/lm-theme-bridge.js'));
-    const re = /(<script\b[^>]*\bsrc=")(https:\/\/www\.legendmod\.ml\/lib\/lm-theme-bridge\.js|\/lib\/lm-theme-bridge\.js)(?:\?v=[a-zA-Z0-9-]+)?("[^>]*>)/g;
-    return (page: string, original: string): string => {
-        const matches = [...original.matchAll(re)];
-        if (matches.length !== 1) throw Error(page + ': expected one lm-theme-bridge.js reference');
-        return original.replace(re, '$1$2?v=' + version + '$3');
-    };
+/* the page with its one lm-theme-bridge.js reference without a query */
+function plainBridge(page: string, original: string): string {
+    const re = /(<script\b[^>]*\bsrc=")(https:\/\/www\.legendmod\.ml\/lib\/lm-theme-bridge\.js|\/lib\/lm-theme-bridge\.js)(?:\?[^"#]*)?("[^>]*>)/g;
+    const matches = [...original.matchAll(re)];
+    if (matches.length !== 1) throw Error(page + ': expected one lm-theme-bridge.js reference');
+    return original.replace(re, '$1$2$3');
 }
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/* the page with each listed asset reference carrying the content hash of that asset: the text and the
- * number of references */
-function assetVersions(page: string, html: string, readFile: Reader = read): { text: string; count: number } {
-    if (!Object.hasOwn(pages, page)) throw Error(page + ': not a versioned public page');
+/* the page with each listed asset reference without a query: the text and the number of references */
+function plainAssets(page: string, html: string): { text: string; count: number } {
+    if (!Object.hasOwn(pages, page)) throw Error(page + ': not a listed public page');
     const files = pages[page]!;
     let next = html;
     for (const file of files) {
-        const version = contentVersion(readFile(file));
         const attr = file.endsWith('.css') ? 'href' : 'src';
-        const re = new RegExp('\\b' + attr + '="/' + escaped(file) + '(?:\\?v=[a-zA-Z0-9-]+)?"', 'g');
+        const re = new RegExp('\\b' + attr + '="/' + escaped(file) + '(?:\\?[^"#]*)?"', 'g');
         const matches = [...next.matchAll(re)];
         if (matches.length !== 1) throw Error(page + ': expected one reference to ' + file);
-        next = next.replace(re, attr + '="/' + file + '?v=' + version + '"');
+        next = next.replace(re, attr + '="/' + file + '"');
     }
     return { text: next, count: files.length };
 }
-// Shared runtime revision and independent area revisions avoid page-specific cache keys.
-const { CODES } = i18nLib;
 // Public document and utility pages only; authentication and gameplay are excluded.
 const translationPages = [
     '404.html',
@@ -190,39 +183,19 @@ const translationPages = [
     'themes/index.html',
     'voice/index.html',
 ];
-/* the i18n loader tag stamper: the runtime's content hash and the bundle version of every area the page loads */
-function translationStamper(readFile: Reader = read): (page: string, original: string) => string {
-    const translationRuntimeVersion = contentVersion(readFile('lib/lm-i18n.js'));
-    const areaVersions = new Map<string, string>();
-    function areaVersion(bundle: string): string {
-        const cached = areaVersions.get(bundle);
-        if (cached !== undefined) return cached;
-        const hash = createHash('sha256');
-        for (const code of CODES) {
-            const file = 'languages/lm-' + (bundle === 'mod' ? '' : bundle + '-') + code + '.js';
-            hash.update(file + '\0' + readFile(file) + '\0');
-        }
-        const val = hash.digest('hex').slice(0, 12);
-        areaVersions.set(bundle, val);
-        return val;
+/* the page with its one i18n loader tag without a query and without data-bundle-versions */
+function plainTranslationLoader(page: string, original: string): string {
+    const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?[^"#]*)?"[^>]*>/g;
+    const matches = [...original.matchAll(re)];
+    if (matches.length !== 1) throw Error(page + ': expected one i18n loader');
+    const tag = matches[0]![0];
+    const areas = /\bdata-areas="([^"]+)"/.exec(tag);
+    if (!areas) throw Error(page + ': missing translation areas');
+    for (const bundle of areas[1]!.split(/\s+/).filter(Boolean)) {
+        if (!/^(mod|site(?:-[a-z0-9-]+)?)$/.test(bundle)) throw Error('Invalid area: ' + bundle);
     }
-    return (page: string, original: string): string => {
-        const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?v=[a-zA-Z0-9-]+)?"[^>]*>/g;
-        const matches = [...original.matchAll(re)];
-        if (matches.length !== 1) throw Error(page + ': expected one i18n loader');
-        const tag = matches[0]![0];
-        const areas = /\bdata-areas="([^"]+)"/.exec(tag);
-        if (!areas) throw Error(page + ': missing translation areas');
-        const bundles = [...new Set(['site', ...areas[1]!.split(/\s+/).filter(Boolean)])].sort();
-        for (const bundle of bundles) {
-            if (!/^(mod|site(?:-[a-z0-9-]+)?)$/.test(bundle)) throw Error('Invalid area: ' + bundle);
-        }
-        const revisions = bundles.map(bundle => bundle + ':' + areaVersion(bundle)).join(' ');
-        const versionedTag = tag.replace(/(\/lib\/lm-i18n\.js)(?:\?v=[a-zA-Z0-9-]+)?"/, '$1?v=' + translationRuntimeVersion + '"')
-            .replace(/\sdata-bundle-versions="[^"]*"/g, '')
-            .replace(/>$/, ' data-bundle-versions="' + revisions + '">');
-        return original.replace(tag, versionedTag);
-    };
+    const plainTag = tag.replace(/(\/lib\/lm-i18n\.js)(?:\?[^"#]*)?"/, '$1"').replace(/\sdata-bundle-versions="[^"]*"/g, '');
+    return original.replace(tag, plainTag);
 }
 
 /* Public project page knowledge. Deliberately only editorial HTML, not private,
@@ -434,21 +407,19 @@ function main(argv: readonly string[]): void {
         fs.writeFileSync(file, next);
     };
     for (const page of Object.keys(pages)) {
-        const original = read(page), stamped = assetVersions(page, original);
-        count += stamped.count;
-        update(path.join(root, page), page, original, stamped.text, 'stale public asset versions');
+        const original = read(page), plain = plainAssets(page, original);
+        count += plain.count;
+        update(path.join(root, page), page, original, plain.text, 'a public asset reference carries a query (no ?v=)');
     }
-    const updateTranslations = translationStamper();
     for (const page of translationPages) {
         const original = read(page);
         count++;
-        update(path.join(root, page), page, original, updateTranslations(page, original), 'stale translation bundle version');
+        update(path.join(root, page), page, original, plainTranslationLoader(page, original), 'the i18n loader carries a query or data-bundle-versions (no ?v=)');
     }
-    const updateBridge = bridgeStamper();
     for (const page of bridgePages) {
         const original = read(page);
         count++;
-        update(path.join(root, page), page, original, updateBridge(page, original), 'stale lm-theme-bridge version');
+        update(path.join(root, page), page, original, plainBridge(page, original), 'the lm-theme-bridge.js reference carries a query (no ?v=)');
     }
     // Optional companion repository. Never write into another checkout implicitly.
     const helpArg = argv.indexOf('--help-root');
@@ -464,24 +435,23 @@ function main(argv: readonly string[]): void {
             let next = original;
             for (const rel of ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js']) {
                 const prefix = 'https://www.legendmod.ml/';
-                const version = contentVersion(read(rel));
-                const re = new RegExp(escaped(prefix + rel) + '(?:\\?v=[a-zA-Z0-9-]+)?(?=")', 'g');
+                const re = new RegExp(escaped(prefix + rel) + '(?:\\?[^"#]*)?(?=")', 'g');
                 if ([...next.matchAll(re)].length !== 1) throw Error(page + ': missing or duplicate shared resource ' + rel);
-                next = next.replace(re, prefix + rel + '?v=' + version);
+                next = next.replace(re, prefix + rel);
                 count++;
             }
-            next = updateTranslations('Help/' + page, next);
+            next = plainTranslationLoader('Help/' + page, next);
             count++;
             if (next !== original) {
-                if (check) throw Error('Help/' + page + ': stale shared resource versions');
+                if (check) throw Error('Help/' + page + ': a shared resource reference carries a query (no ?v=)');
                 fs.writeFileSync(file, next);
             }
         }
     }
     projectKnowledge(check,argv);
-    console.log('Public asset versions: ' + count + ' references' + (check ? ' verified' : ' updated'));
+    console.log('Public asset references: ' + count + ' without a query' + (check ? ' (verified)' : ' (written)'));
 }
 
-const api = { pages, translationPages, bridgePages, contentVersion, assetVersions, translationStamper, bridgeStamper, extractProjectPage, projectKnowledge, projectRecordsHash, reusableProjectRecords };
+const api = { pages, translationPages, bridgePages, plainAssets, plainTranslationLoader, plainBridge, extractProjectPage, projectKnowledge, projectRecordsHash, reusableProjectRecords };
 export = api;
 if (require.main === module) main(process.argv.slice(2));

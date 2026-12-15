@@ -2722,7 +2722,7 @@ async function profileTests() {
     open();
     await quiet();
     check('P6 the profile stats get one Daily Challenges entry (a button replacing the Badges button and the trophy line), filled through live-game.js (its spawn loader\'s id and address)', dom.host.kids.length === 1 && !!first && dom.host.kids[0] === first && first.type === 'button' && /modules\.daily\.title/.test(first.kids[0] ? first.kids[0].innerHTML : '') &&
-        text() === entryText(0, 0, 0, 0, 0) && urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + ver && !o.fetches.length && !o.hooks() && !writes.length, [dom.host.kids.length, !!first && first.type, first && first.kids[0] ? first.kids[0].innerHTML : '', urls[0], ver, o.fetches, !!o.hooks(), text(), writes]);
+        text() === entryText(0, 0, 0, 0, 0) && urls[0] === 'liveGame https://www.legendmod.ml/LMexpress/challenges/core/live-game.js' && !o.fetches.length && !o.hooks() && !writes.length, [dom.host.kids.length, !!first && first.type, first && first.kids[0] ? first.kids[0].innerHTML : '', urls[0], ver, o.fetches, !!o.hooks(), text(), writes]);
     /* the window: its History tab for the current scope only; a read of a scope that is no longer current is dropped */
     o.ctx['loggedIn'] = true;
     o.ctx['agarioUID'] = 'u1';
@@ -3120,7 +3120,7 @@ function sourceTests() {
     const fl = fs.readFileSync(path.join(root, 'LMexpress/engine/core/loader/feature-loaders.ts'), 'utf8');
     const ui = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-ui-bindings.ts'), 'utf8');
     const show = ui.indexOf("$('#user-stats').show();"), call = ui.indexOf('window._lmLiveTrophiesProfile();', show);
-    check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + v())") > 0 && /var v = function \(\) \{ return window\.OgVer \|\| ''; \}/.test(fl) &&
+    check('S7 the Profile line loads live-game.js as the spawn loader does and is read only when the profile stats open', fl.indexOf("L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js')") > 0 && fl.indexOf('live-game.js?v=') < 0 &&
         show > 0 && call > show && call - show < 300);
     const ui2 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/account/user-info.ts'), 'utf8');
     const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);

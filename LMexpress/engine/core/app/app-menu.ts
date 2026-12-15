@@ -918,7 +918,7 @@
                             var _lmLegOn = !!checked, _lmLeg = window.LMLegendLegacy;
                             if (_lmLeg) _lmLeg.setEnabled(_lmLegOn);
                             else if (window._lmLoader && typeof window._lmLoader.load === 'function') {
-                                window._lmLoader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
+                                window._lmLoader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js').then(function () {
                                     var M = window.LMLegendLegacy;
                                     if (M && defaultmapsettings.legendRanking === _lmLegOn) M.setEnabled(_lmLegOn);
                                 }, function () { /* a failed load: nothing was sending either */ });

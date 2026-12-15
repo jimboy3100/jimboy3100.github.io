@@ -156,7 +156,7 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
     /* #209 SHOP-R05: a window of its own on <body>, not inside the menu (#overlays): it hid with
      * the menu. Its backdrop is its own (inside it), no other window's is touched */
     $('body').append('<div class="modal fade in" id="LMShop" data-lm-open="' + _lmShopThisOpen + '" role="dialog" aria-modal="true" aria-labelledby="lm-shop-title" style="display: block;">' +
-        '<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/LMexpress/css/specialeffects.css?v=' + encodeURIComponent(String(window.OgVer || '')) + '">' +
+        '<link rel="stylesheet" type="text/css" href="https://www.legendmod.ml/LMexpress/css/specialeffects.css">' +
         '<style>' +
         /* #209 SHOP-R01: the windows' theme (ui-kit, modal-chrome): Themes' menu picture over the panel
          * colour, the fading header, the theme's text, buttons, corners, font scale and scrollbars */
@@ -346,7 +346,7 @@ if (!(_lmShopReqTag && _lmShopReqTag.id === 'lm-shop-script' && _lmShopReqTag.ha
             }
         }
         var L = window._lmLoader;
-        var url = 'https://www.legendmod.ml/LMexpress/shop/shopscript.js?v=' + encodeURIComponent(String(window.OgVer || ''));
+        var url = 'https://www.legendmod.ml/LMexpress/shop/shopscript.js';
         var p = L && typeof L.load === 'function' ? L.load('lmShopScript', url) : Promise.reject(new Error('[LM SHOP] no feature loader'));
         var current = function () { return shopEl.isConnected && openId === window._lmShopOpenId; };
         p.then(function () {

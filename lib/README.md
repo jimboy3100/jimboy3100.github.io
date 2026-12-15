@@ -44,10 +44,10 @@ the game's own scripts are under `LMexpress/`). Each is registered in `developer
 the same code between the page's `<!-- name:start -->` and `<!-- name:end -->` markers. Never edit either copy by
 hand. A page uses a script in one of two ways:
 
-- **src**: `<script src="/lib/....js?v=<hash>">`. The hash follows the file content;
-  `node developers/website/build-public-versions.cjs` restamps it, and its `--check` (generator `public-versions`)
-  fails on a stale one. `lib/lm-theme-bridge.js` is the exception: the pages load it from its absolute address
-  `https://www.legendmod.ml/lib/lm-theme-bridge.js`, without a hash, as the other sites do.
+- **src**: `<script src="/lib/....js">`, a plain URL without a `?v=` query (owner rule 2026-12-16);
+  `node developers/website/build-public-versions.cjs` keeps the listed references plain, and its `--check`
+  (generator `public-versions`) fails on a query. `lib/lm-theme-bridge.js` is loaded from its absolute address
+  `https://www.legendmod.ml/lib/lm-theme-bridge.js`, as the other sites do.
 - **region**: the page carries the code inline in the named region and no page loads the `.js` file, which is the
   reference copy the region must equal.
 

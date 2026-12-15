@@ -8,8 +8,6 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 const fs = require("node:fs");
 const path = require("node:path");
-const crypto = require("node:crypto");
-const { createHash } = crypto;
 const root = path.resolve(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 const check = process.argv.includes('--check');
@@ -77,12 +75,12 @@ function output(file, next) {
 }
 const cssText = css.join('\n') + '\n';
 output('css/website/public-icons.css', cssText);
-const version = createHash('sha256').update(cssText).digest('hex').slice(0, 12);
+/* a plain URL: no ?v= version query on any URL (owner rule 2026-12-16) */
 const homePath = 'index.html', home = read(homePath);
-const link = /<link rel="stylesheet" href="\/css\/website\/public-icons\.css(?:\?v=[a-f0-9]{12})?">/g;
+const link = /<link rel="stylesheet" href="\/css\/website\/public-icons\.css(?:\?[^"#]*)?">/g;
 if ([...home.matchAll(link)].length !== 1)
     throw Error('Expected exactly one homepage icon stylesheet');
-output(homePath, home.replace(link, '<link rel="stylesheet" href="/css/website/public-icons.css?v=' + version + '">'));
+output(homePath, home.replace(link, '<link rel="stylesheet" href="/css/website/public-icons.css">'));
 const clanPath = 'Lc/Lc.html', clan = read(clanPath);
 const start = clan.indexOf('<svg xmlns="http://www.w3.org/2000/svg" class="lc-icon-defs"');
 const end = clan.indexOf('</svg>', start) + '</svg>'.length;

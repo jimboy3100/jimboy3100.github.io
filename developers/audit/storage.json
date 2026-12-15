@@ -1962,6 +1962,7 @@
     }
   ],
   "dynamicAccess": {
+    "changelog.html": "release notes prose written by developers/tools/changelog-releases.js: code names in the text (setItem(null) of the 3.710 notes), no storage call",
     "LMexpress/LMexpress.user.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
     "LMexpress/extension/content.js": "the extension loader's helpers over its 'lmx-' / lmExpress keys",
     "LMexpress/addons/LMTiny.user.ts": "userscript helper over its own keys",

@@ -1027,7 +1027,7 @@ function LmModAnniversaryCelebration(now: number) {
     }
     var L = window._lmLoader;
     if (!L || typeof L.load !== 'function') return;
-    L.load('modAnniversary', 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js?v=' + (window.OgVer || '')).catch(function (e) {
+    L.load('modAnniversary', 'https://www.legendmod.ml/LMexpress/utils/ModAnniversary/ModAnniversaryBanner.js').catch(function (e) {
         console.warn('[LM] anniversary banner not loaded', e);
     });
 }
@@ -1035,7 +1035,7 @@ function LmModAnniversaryCelebration(now: number) {
 function LcCelebration() {
     /* once per boot (PreLcCelebration); L.script is in every loader's bootstrap */
     var L = window._lmLoader;
-    if (L && L.script) L.script('https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js?v=' + (window.OgVer || ''), false);
+    if (L && L.script) L.script('https://www.legendmod.ml/LMexpress/utils/LcHistory/LcHistoryBanner.js', false);
     defaultSettings.checkonetimeLc2 = true;
 }
 var stylesLegendModConsole1 = [

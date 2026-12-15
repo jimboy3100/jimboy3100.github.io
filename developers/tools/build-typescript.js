@@ -948,7 +948,7 @@ function publishProducts(products, before) {
  * sha256 of the source and of the output of every classic product, compatibility mirror and inline region
  * (build-node-typescript.js: of every Node product); --check fails when the ledger differs from what --write
  * records. Hashes are of LF-normalized text, so a CRLF working copy hashes like the LF index. A region row
- * hashes the script body between its markers only: other generators rewrite the rest of the page (?v=).
+ * hashes the script body between its markers only: other generators rewrite the rest of the page.
  * Each builder writes its own rows ("builder") and keeps the other's, one row per line. */
 const LEDGER = 'developers/tests/fixtures/generated-hashes.json';
 function lfSha256(text) {

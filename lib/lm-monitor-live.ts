@@ -260,7 +260,7 @@
             const work = (async () => {
                 const init: RequestInit = { credentials: 'same-origin', cache: 'force-cache' };
                 if (controller) init.signal = controller.signal;
-                const response = await fetch('/monitor/geo-cities.json?v=1', init);
+                const response = await fetch('/monitor/geo-cities.json', init);
                 if (!response.ok)
                     throw Error('Public city reference data unavailable');
                 const value: unknown = await response.json();

@@ -684,7 +684,7 @@
             return;
         }
         /* a failed download is loaded again by the next open or Retry (L.load reinjects only a failed script) */
-        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(run, failed);
+        loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js').then(run, failed);
     }
     /* the privacy page's links to the own Legend data (privacy.html: play.html#legend-export, #legend-delete): Legend
      * Legacy loads and does it once the login is there (legend-legacy.js dataLink); the address loses the hash */
@@ -724,7 +724,7 @@
         }
         var loader = window._lmLoader;
         if (loader && typeof loader.load === 'function')
-            loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(go, failed);
+            loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js').then(go, failed);
         else
             failed();
     }

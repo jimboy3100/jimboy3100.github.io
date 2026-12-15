@@ -8,7 +8,6 @@
 (function () {
     var $ = window.jQuery;
     var base = 'https://www.legendmod.ml/LMexpress/vendor/';
-    var ver = window.OgVer ? '?v=' + window.OgVer : '';
     var loading = Object.create(null);
     var settled = Object.create(null);
     function loadOwn(file, done) {
@@ -50,7 +49,7 @@
         }
         try {
             s = document.createElement('script');
-            s.src = base + file + (file === 'bootstrap-3.4.1.min.js' ? '?v=61a984c5b092' : ver);
+            s.src = base + file;
             s.charset = 'utf-8';
             s.async = false;
             s.onload = s.onerror = function (e) { finish(!!e && (e).type === 'load'); };

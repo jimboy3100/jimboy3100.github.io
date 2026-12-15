@@ -1443,6 +1443,6 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.setDeathMenuAt = setDeathMenuAt;
     /* #266 FX-MB-20: the rewrite of a registry kept from an older copy of this file (activeSlot as a plain
      * field) is gone: one version of this file runs on a page (play.html core bundle core-01 and its
-     * fallback carry the same ?v=), and a second run of it keeps the registry with its getter */
+     * fallback load the same file), and a second run of it keeps the registry with its getter */
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

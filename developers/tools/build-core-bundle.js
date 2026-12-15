@@ -251,9 +251,6 @@ function render(read) {
     const terser = loadTerser();
     const parts = plan(ts, read);
     const page = read(PAGE);
-    const ver = /\/LMexpress\/LMexpress\.js(\?v=[^"]*)"/.exec(page);
-    if (!ver)
-        throw new Error(PAGE + ': no LMexpress.js tag with ?v=');
     const files = new Map();
     const lines = [
         START,
@@ -267,7 +264,7 @@ function render(read) {
             /* a separate module keeps its own tag after the region and the fallback (feature-loaders.js checks every flag) */
             if (parts.slice(parts.indexOf(part)).some(p => p.kind === 'bundle'))
                 throw new Error(CORE + part.modules[0].path + ' reads document.currentScript and is not the last core module: it cannot stay a separate tag between bundle files');
-            if (!new RegExp('<script src="https://www\\.legendmod\\.ml/' + (CORE + part.modules[0].path).replace(/[.]/g, '\\.') + '\\?').test(page.slice(page.indexOf(END))))
+            if (!new RegExp('<script src="https://www\\.legendmod\\.ml/' + (CORE + part.modules[0].path).replace(/[.]/g, '\\.') + '"').test(page.slice(page.indexOf(END))))
                 throw new Error(PAGE + ': the tag of ' + CORE + part.modules[0].path + ' must follow the lm-core-bundle region');
             continue;
         }
@@ -293,22 +290,22 @@ function render(read) {
         const map = typeof out.map === 'string' ? JSON.parse(out.map) : out.map;
         map['file'] = name;
         files.set(OUT_DIR + name + '.map', JSON.stringify(map) + '\n');
-        lines.push('    <script src="https://www.legendmod.ml/' + OUT_DIR + name + ver[1] + '" charset="utf-8" data-optional data-lm-core="' +
+        lines.push('    <script src="https://www.legendmod.ml/' + OUT_DIR + name + '" charset="utf-8" data-optional data-lm-core="' +
             part.modules.map(m => m.flag + ':' + m.path).join(' ') + '"></script>');
     }
-    /* the modules LMexpress.js adds at the end of the page (L.add, the same URL: its folder + modules/ + path + its ?v=):
+    /* the modules LMexpress.js adds at the end of the page (L.add, the same URL: its folder + modules/ + path, no query):
      * requested now instead of when LMexpress.js runs; they still run where LMexpress.js adds them */
     const lmx = read(LMX), list = /var MODULES[^=]*=\s*\[([\s\S]*?)\];/.exec(lmx);
     if (!list)
         throw new Error(LMX + ': no MODULES list');
-    if (!page.includes('<script src="https://www.legendmod.ml/LMexpress/LMexpress.js' + ver[1] + '">'))
+    if (!page.includes('<script src="https://www.legendmod.ml/LMexpress/LMexpress.js">'))
         throw new Error(PAGE + ': LMexpress.js is not loaded from https://www.legendmod.ml/LMexpress/');
     const preload = [...(list[1] || '').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/^\s*'([a-z0-9_\/-]+\.js)',?\s*$/gim)].map(m => m[1] || '');
     if (!preload.length)
         throw new Error(LMX + ': no plain MODULES entries');
     lines.push('    <!-- the modules LMexpress.js adds (its MODULES list), requested here so that they download with the engine -->');
     for (const p of preload)
-        lines.push('    <link rel="preload" as="script" href="https://www.legendmod.ml/LMexpress/modules/' + p + ver[1] + '">');
+        lines.push('    <link rel="preload" as="script" href="https://www.legendmod.ml/LMexpress/modules/' + p + '">');
     lines.push('    ' + END);
     return { files, region: lines.join('\n'), parts };
 }

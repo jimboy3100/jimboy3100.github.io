@@ -1,93 +1,73 @@
-/* Release identity check: the version strings of one release agree with each other.
- * - every non-hash www.legendmod.ml ?v= of play.html equals window.OgVer of
- *   LMexpress/engine/core/stats/history-badges.ts (as the runtime writes it: String(OgVer));
- * - every content-hash vendor ref (?v= and 12 hex digits) of play.html and
- *   LMexpress/engine/core/boot/lib-guard.ts equals sha256[0:12] of the file's LF bytes (as GitHub Pages
- *   serves it);
- * - OgVer is not lower than the latest "Version 3.xxx" commit (skipped in a shallow clone or without git);
+/* Release identity check: the version strings of one release agree with each other, and no first-party URL
+ * carries a ?v= version query (owner rule 2026-12-16: GitHub Pages serves every file with max-age=600, so a
+ * plain URL refreshes within about 10 minutes; no other cache-busting scheme).
+ * - window.OgVer of LMexpress/engine/core/stats/history-badges.ts is one number, not lower than the latest
+ *   "Version 3.xxx" commit (that comparison is skipped in a shallow clone or without git);
  * - VERSION.txt equals pageVersion of developers/loader/userscript.ts and extension-content.ts;
  * - the version of LMexpress/extension/manifest.json equals knowledge/extension.json .version;
- * - every legendmod.ml (or jimboy3100.github.io) script URL that LMexpress/**.ts loads through _lmLoader.load / .script (L.load, L.script) or assigns to
- *   a .src carries ?v=, unless it is a pinned vendor name (LMexpress/vendor/<name>-<version>...js) or
- *   fixtures/release-identity-allowlist.json lists its file and URL with a reason; a listed load that is
- *   gone (or now versioned) fails too, so the list only shrinks.
- * A built-in self-test on in-memory pages and sources first proves that a stale play.html ?v=, a lower
- * OgVer, a stale vendor hash and an extra unversioned load fail.
+ * - no tracked page (*.html) or stylesheet (*.css) has a www.legendmod.ml / jimboy3100.github.io URL, or a
+ *   relative src / href / srcset / url(), with ?v=; third-party URLs (a YouTube watch?v=, a CDN) keep theirs;
+ * - no tracked TypeScript source (developers/tests and the release tool, which report the rule, aside) has a
+ *   string with a first-party URL and ?v=, or a string that starts with '?v=' (a version query appended at
+ *   runtime: '?v=' + window.OgVer).
+ * A built-in self-test on in-memory pages and sources first proves that a first-party ?v= (absolute, relative,
+ * appended at runtime), a lower OgVer and disagreeing loader or extension versions fail, and that a third-party
+ * ?v= passes.
  * node developers/tests/release-identity.js */
 'use strict';
 import cp = require('node:child_process');
-import crypto = require('node:crypto');
 import fs = require('node:fs');
 import path = require('node:path');
 import type tsApi = require('typescript');
 import sourceAst = require('./lib/source-ast');
 
 interface SourceText { file: string; text: string }
-interface AllowEntry { file: string; url: string; reason: string }
 interface Inputs {
-    play: string;
-    libGuard: string;
     historyBadges: string;
     versionTxt: string;
     userscript: string;
     extensionContent: string;
     manifest: string;
     knowledgeExtension: string;
+    /* the pages and stylesheets, and the TypeScript sources */
+    pages: SourceText[];
     sources: SourceText[];
-    allowlist: unknown;
     /* the number of the latest "Version 3.xxx" commit, or null when the history is not there */
     latestRelease: string | null;
-    /* sha256[0:12] of the LF bytes of a repository file, or null when it is missing */
-    fileHash(rel: string): string | null;
 }
-interface ScriptSite { file: string; line: number; url: string; versioned: boolean }
 interface Report {
     errors: string[];
     ogVer: string;
-    pageRefs: number;
-    hashRefs: number;
-    versionedLoads: number;
-    allowed: number;
+    pages: number;
+    sources: number;
 }
 
-const PLAY = 'play.html';
-const LIB_GUARD = 'LMexpress/engine/core/boot/lib-guard.ts';
 const HISTORY_BADGES = 'LMexpress/engine/core/stats/history-badges.ts';
 const VERSION_TXT = 'VERSION.txt';
 const USERSCRIPT = 'developers/loader/userscript.ts';
 const EXTENSION_CONTENT = 'developers/loader/extension-content.ts';
 const MANIFEST = 'LMexpress/extension/manifest.json';
 const KNOWLEDGE_EXTENSION = 'knowledge/extension.json';
-const ALLOWLIST = 'developers/tests/fixtures/release-identity-allowlist.json';
-const SOURCE_DIR = 'LMexpress';
+/* sources that name the rule in their messages: they report a ?v= they find, they add none */
+const SOURCE_EXCEPTIONS = new Set(['developers/tools/release.ts']);
 
-const SITE_URL = /(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/([^"'\s?#<>()]+)\?v=([^"'&#\s<>()]+)/gi;
-const HASH = /^[0-9a-f]{12}$/;
-const HASH_QUERY = /\?v=[0-9a-f]{12}(?![0-9a-z])/gi;
-/* the site under either of its names (jimboy3100.github.io serves the same files) */
-const LEGEND_SCRIPT = /^(?:https?:)?\/\/(?:(?:www\.)?legendmod\.ml|jimboy3100\.github\.io)\/[^?#]*\.js(?:[?#]|$)/i;
-/* a vendor file whose name carries its version (pixi-8.23.0.min.js): its URL changes with its version */
-const PINNED_VENDOR = /\/LMexpress\/vendor\/[^/?#]*\d+\.\d+[^/?#]*\.js(?:[?#]|$)/i;
+/* a first-party URL (the site under either of its names) with a ?v= query */
+const FIRST_PARTY_QUERY = /(?:https?:)?\/\/(?:www\.)?(?:legendmod\.ml|jimboy3100\.github\.io)\/[^"'\s?#<>()]*\?v=/gi;
+/* a relative src / href / srcset value, or a CSS url(), with a ?v= query */
+const RELATIVE_QUERY = /\b(?:src|href|srcset)\s*=\s*["'](?![a-z][a-z0-9+.-]*:|\/\/)[^"'?#\s]*\?v=|\burl\(\s*["']?(?![a-z][a-z0-9+.-]*:|\/\/)[^"')?#\s]*\?v=/gi;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
 const lineAt = (text: string, index: number): number => text.slice(0, index).split('\n').length;
-const stripQuery = (url: string): string => url.replace(/[?#].*$/, '');
 
-/* sha256[0:12] of the bytes GitHub Pages serves: a CRLF checkout (core.autocrlf) is read with LF line ends */
-function contentHash12(bytes: Buffer): string {
-    const lf = Buffer.from(bytes.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
-    return crypto.createHash('sha256').update(lf).digest('hex').slice(0, 12);
-}
-
-/* window.OgVer as the runtime writes it into a ?v= ('?v=' + window.OgVer) */
+/* window.OgVer, the number of the release */
 function readOgVer(text: string, errors: string[]): string {
     const all = [...text.matchAll(/window\.OgVer\s*=\s*(\d+(?:\.\d+)?)\s*;/g)];
     if (all.length !== 1) {
         errors.push(HISTORY_BADGES + ': expected one `window.OgVer = <number>;`, found ' + all.length);
         return '';
     }
-    return String(Number(all[0][1]));
+    return String(Number(all[0]![1]));
 }
 
 function readPageVersion(file: string, text: string, errors: string[]): string {
@@ -96,7 +76,7 @@ function readPageVersion(file: string, text: string, errors: string[]): string {
         errors.push(file + ': expected one `pageVersion = <number>;`, found ' + all.length);
         return '';
     }
-    return all[0][1];
+    return all[0]![1]!;
 }
 
 function readJsonVersion(file: string, text: string, errors: string[]): string {
@@ -110,112 +90,41 @@ function readJsonVersion(file: string, text: string, errors: string[]): string {
     return '';
 }
 
-/* the content-hash refs of a file: every ?v=<12 hex> must be one this check resolves to a file */
-function checkHashRefs(file: string, refs: Array<{ rel: string; hash: string; line: number }>, text: string, inputs: Inputs, errors: string[]): void {
-    const seen = (text.match(HASH_QUERY) || []).length;
-    if (seen !== refs.length) {
-        errors.push(file + ': ' + seen + ' content-hash ?v= found but ' + refs.length + ' resolved to a file (a new form of vendor URL? extend release-identity.ts)');
-    }
-    for (const r of refs) {
-        const want = inputs.fileHash(r.rel);
-        if (want === null) errors.push(file + ':' + r.line + ': ?v=' + r.hash + ' names ' + r.rel + ', which does not exist');
-        else if (want !== r.hash) errors.push(file + ':' + r.line + ': stale content hash ?v=' + r.hash + ' for ' + r.rel + ' (its LF sha256[0:12] is ' + want + ')');
-    }
-}
-
-function pageRefs(text: string): Array<{ rel: string; v: string; line: number }> {
-    const out: Array<{ rel: string; v: string; line: number }> = [];
-    for (const m of text.matchAll(SITE_URL)) out.push({ rel: m[1], v: m[2], line: lineAt(text, m.index || 0) });
-    return out;
-}
-
-function stringParts(ts: typeof tsApi, node: tsApi.Node): string[] {
-    const out: string[] = [];
-    const visit = (n: tsApi.Node): void => {
-        if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) out.push(n.text);
-        else if (ts.isTemplateExpression(n)) {
-            out.push(n.head.text);
-            for (const s of n.templateSpans) out.push(s.literal.text);
+/* every first-party ?v= of a page or stylesheet */
+function pageQueries(page: SourceText, errors: string[]): void {
+    for (const re of [FIRST_PARTY_QUERY, RELATIVE_QUERY]) {
+        for (const m of page.text.matchAll(re)) {
+            errors.push(page.file + ':' + lineAt(page.text, m.index || 0) + ': ' + m[0] + ' (no first-party URL carries a ?v= version query)');
         }
-        ts.forEachChild(n, visit);
-    };
-    visit(node);
-    return out;
+    }
 }
 
-/* _lmLoader.load(...) / L.load(...) / L.script(...) calls and x.src = ... assignments that name a legendmod.ml script */
-function scriptSites(ts: typeof tsApi, src: SourceText): ScriptSite[] {
+/* every string of a source with a first-party URL and ?v=, or that starts with '?v=' (appended at runtime) */
+function sourceQueries(ts: typeof tsApi, src: SourceText, errors: string[]): void {
     const sf = sourceAst.scanAst(ts, src.text, src.file);
-    const sites: ScriptSite[] = [];
-    const isLoader = (o: tsApi.Expression): boolean =>
-        (ts.isIdentifier(o) && (o.text === 'L' || o.text === '_lmLoader')) ||
-        (ts.isPropertyAccessExpression(o) && o.name.text === '_lmLoader');
     const visit = (n: tsApi.Node): void => {
-        let parts: tsApi.Node[] = [];
-        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && (n.expression.name.text === 'load' || n.expression.name.text === 'script') && isLoader(n.expression.expression)) {
-            parts = n.arguments.slice();
-        } else if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-            ts.isPropertyAccessExpression(n.left) && n.left.name.text === 'src') {
-            parts = [n.right];
+        const texts: string[] = [];
+        if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n)) texts.push(n.text);
+        else if (ts.isTemplateExpression(n)) {
+            texts.push(n.head.text);
+            for (const s of n.templateSpans) texts.push(s.literal.text);
         }
-        for (const p of parts) {
-            const strings = stringParts(ts, p);
-            const url = strings.find(s => LEGEND_SCRIPT.test(s));
-            if (url === undefined) continue;
-            sites.push({
-                file: src.file,
-                line: sf.getLineAndCharacterOfPosition(p.getStart(sf)).line + 1,
-                url: stripQuery(url),
-                versioned: strings.some(s => s.includes('?v='))
-            });
+        for (const t of texts) {
+            FIRST_PARTY_QUERY.lastIndex = 0;
+            RELATIVE_QUERY.lastIndex = 0;
+            if (t.startsWith('?v=') || FIRST_PARTY_QUERY.test(t) || RELATIVE_QUERY.test(t)) {
+                const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+                errors.push(src.file + ':' + line + ': ' + JSON.stringify(t.slice(0, 120)) + ' (no first-party URL carries a ?v= version query)');
+            }
         }
         ts.forEachChild(n, visit);
     };
     visit(sf);
-    return sites;
-}
-
-function readAllowlist(raw: unknown, errors: string[]): AllowEntry[] {
-    if (!isObj(raw) || !Array.isArray(raw['entries'])) {
-        errors.push(ALLOWLIST + ': expected { "about": ..., "entries": [ { "file", "url", "reason" } ] }');
-        return [];
-    }
-    const out: AllowEntry[] = [];
-    const keys = new Set<string>();
-    raw['entries'].forEach((e: unknown, i: number) => {
-        if (!isObj(e) || !isStr(e['file']) || !isStr(e['url']) || !isStr(e['reason'])) {
-            errors.push(ALLOWLIST + ': entry ' + i + ' needs a file, a url and a reason');
-            return;
-        }
-        const key = e['file'] + ' ' + stripQuery(e['url']);
-        if (keys.has(key)) errors.push(ALLOWLIST + ': duplicate entry ' + key);
-        keys.add(key);
-        out.push({ file: e['file'], url: stripQuery(e['url']), reason: e['reason'] });
-    });
-    return out;
 }
 
 function checkIdentity(ts: typeof tsApi, inputs: Inputs): Report {
     const errors: string[] = [];
     const ogVer = readOgVer(inputs.historyBadges, errors);
-
-    /* play.html: the release ?v= and the content-hash vendor refs */
-    let pageCount = 0;
-    const playHashes: Array<{ rel: string; hash: string; line: number }> = [];
-    for (const r of pageRefs(inputs.play)) {
-        if (HASH.test(r.v)) { playHashes.push({ rel: r.rel, hash: r.v, line: r.line }); continue; }
-        pageCount++;
-        if (ogVer && r.v !== ogVer) errors.push(PLAY + ':' + r.line + ': ' + r.rel + '?v=' + r.v + ' is not the release ?v=' + ogVer + ' (window.OgVer of ' + HISTORY_BADGES + ')');
-    }
-    if (pageCount === 0) errors.push(PLAY + ': no www.legendmod.ml URL with a release ?v= found');
-    checkHashRefs(PLAY, playHashes, inputs.play, inputs, errors);
-    /* lib-guard: var base = '<url>'; ... file === '<name>' ? '?v=<hash>' : ver */
-    const guardHashes: Array<{ rel: string; hash: string; line: number }> = [];
-    const base = /\bvar\s+base\s*=\s*'(?:https?:)?\/\/(?:www\.)?legendmod\.ml\/([^']*)'/.exec(inputs.libGuard);
-    for (const m of inputs.libGuard.matchAll(/'([^'?#/]+)'\s*\?\s*'\?v=([0-9a-f]{12})'/g)) {
-        if (base) guardHashes.push({ rel: base[1] + m[1], hash: m[2], line: lineAt(inputs.libGuard, m.index || 0) });
-    }
-    checkHashRefs(LIB_GUARD, guardHashes, inputs.libGuard, inputs, errors);
 
     /* OgVer never goes below the released build number (LMEvents @minVersion compares numbers) */
     if (ogVer && inputs.latestRelease !== null && Number(ogVer) < Number(inputs.latestRelease)) {
@@ -235,68 +144,46 @@ function checkIdentity(ts: typeof tsApi, inputs: Inputs): Report {
     const kv = readJsonVersion(KNOWLEDGE_EXTENSION, inputs.knowledgeExtension, errors);
     if (mv && kv && mv !== kv) errors.push(KNOWLEDGE_EXTENSION + ': version ' + kv + ' is not the extension manifest version ' + mv + ' (' + MANIFEST + ')');
 
-    /* runtime script loads carry ?v= */
-    const allow = readAllowlist(inputs.allowlist, errors);
-    const used = new Set<string>();
-    let versionedLoads = 0;
-    for (const src of inputs.sources) {
-        for (const s of scriptSites(ts, src)) {
-            if (s.versioned) { versionedLoads++; continue; }
-            if (PINNED_VENDOR.test(s.url)) continue;
-            const key = s.file + ' ' + s.url;
-            if (allow.some(a => a.file + ' ' + a.url === key)) { used.add(key); continue; }
-            errors.push(s.file + ':' + s.line + ': ' + s.url + ' is loaded without ?v= (add \'?v=\' + window.OgVer, or list it with a reason in ' + ALLOWLIST + ')');
-        }
-    }
-    for (const a of allow) {
-        if (!used.has(a.file + ' ' + a.url)) errors.push(ALLOWLIST + ': ' + a.file + ' no longer loads ' + a.url + ' without ?v=: remove the entry');
-    }
-    return { errors, ogVer, pageRefs: pageCount, hashRefs: playHashes.length + guardHashes.length, versionedLoads, allowed: allow.length };
+    /* no first-party ?v= */
+    for (const page of inputs.pages) pageQueries(page, errors);
+    for (const src of inputs.sources) sourceQueries(ts, src, errors);
+    return { errors, ogVer, pages: inputs.pages.length, sources: inputs.sources.length };
 }
 
 /* ---- self-test on in-memory pages and sources ---- */
 
 function selfTest(ts: typeof tsApi): string[] {
     const problems: string[] = [];
-    const vendorRel = 'LMexpress/vendor/b.min.js';
-    const vendorBytes = Buffer.from('b();\r\nc();\r\n', 'latin1');
-    const hash = contentHash12(vendorBytes);
-    if (hash !== contentHash12(Buffer.from('b();\nc();\n', 'latin1'))) problems.push('self-test: the content hash of a CRLF copy differs from its LF bytes');
-    const vendorTag = '<script src="https://www.legendmod.ml/' + vendorRel + '?v=' + hash + '"></script>\n';
-    const loads = "var L = window._lmLoader;\n" +
-        "L.load('a', 'https://www.legendmod.ml/LMexpress/a.js?v=' + v());\n" +
-        "L.load('old', 'https://www.legendmod.ml/LMexpress/old.js');\n" +
-        "s.src = 'https://www.legendmod.ml/LMexpress/vendor/pixi-8.23.0.min.js';\n" +
-        "img.src = 'https://www.legendmod.ml/LMexpress/assets/icons/x.png';\n";
     const base = (): Inputs => ({
-        play: '<script src="https://www.legendmod.ml/LMexpress/a.js?v=3.71"></script>\n' + vendorTag +
-            '<link rel="stylesheet" href="https://www.legendmod.ml/css/a.css?v=3.71">\n',
-        libGuard: "var base = 'https://www.legendmod.ml/LMexpress/vendor/';\n" +
-            "s.src = base + file + (file === 'b.min.js' ? '?v=" + hash + "' : ver);\n",
         historyBadges: 'window.OgVer = 3.71;\n',
         versionTxt: '2\n',
         userscript: 'var pageVersion = 2;\n',
         extensionContent: 'const pageVersion = 2;\n',
         manifest: '{ "version": "1.9.1" }',
         knowledgeExtension: '{ "version": "1.9.1" }',
-        sources: [{ file: 'LMexpress/x.ts', text: loads }],
-        allowlist: { about: 'fixture', entries: [{ file: 'LMexpress/x.ts', url: 'https://www.legendmod.ml/LMexpress/old.js', reason: 'fixture' }] },
-        latestRelease: '3.709',
-        fileHash: (rel: string) => (rel === vendorRel ? hash : null)
+        pages: [{
+            file: 'play.html',
+            text: '<script src="https://www.legendmod.ml/LMexpress/a.js"></script>\n<link rel="stylesheet" href="/css/a.css">\n' +
+                '<a href="https://www.youtube.com/watch?v=abc">video</a>\n<script src="https://cdn.example.test/lib.js?v=40035"></script>\n'
+        }, { file: 'css/a.css', text: '.x { background: url(/img/a.png); }\n' }],
+        sources: [{
+            file: 'LMexpress/x.ts',
+            text: "var L = window._lmLoader;\nL.load('a', 'https://www.legendmod.ml/LMexpress/a.js');\n" +
+                "link.href = 'https://www.youtube.com/watch?v=' + id;\n"
+        }],
+        latestRelease: '3.709'
     });
     const clean = checkIdentity(ts, base());
     if (clean.errors.length) problems.push('self-test: the clean fixture fails: ' + clean.errors.join('; '));
     const cases: Array<[string, (i: Inputs) => void, string]> = [
-        ['a play.html URL left at an older ?v=', i => { i.play = i.play.replace('a.js?v=3.71', 'a.js?v=3.709'); }, 'is not the release ?v=3.71'],
-        ['a lower OgVer', i => { i.historyBadges = 'window.OgVer = 3.708;\n'; i.play = i.play.split('?v=3.71').join('?v=3.708'); }, 'lower than the latest "Version 3.709"'],
-        ['a stale vendor hash', i => { i.fileHash = rel => (rel === vendorRel ? contentHash12(Buffer.from('b(2);\n')) : null); }, 'stale content hash ?v=' + hash],
-        ['an unresolved content-hash ref', i => { i.libGuard += "x = 'https://cdn.test/q.js?v=" + hash + "';\n"; }, 'resolved to a file'],
-        ['an extra unversioned load', i => { i.sources[0].text += "L.load('new', 'https://www.legendmod.ml/LMexpress/new.js');\n"; }, 'LMexpress/new.js is loaded without ?v='],
-        ['an extra unversioned L.script', i => { i.sources[0].text += "L.script('https://www.legendmod.ml/LMexpress/z.js', false);\n"; }, 'LMexpress/z.js is loaded without ?v='],
-        ['an extra unversioned script.src', i => { i.sources.push({ file: 'LMexpress/y.ts', text: "script.src = 'https://legendmod.ml/LMexpress/y.js';\n" }); }, 'LMexpress/y.js is loaded without ?v='],
-        ['an unversioned load from jimboy3100.github.io', i => { i.sources[0].text += "L.load('gh', 'https://jimboy3100.github.io/LMexpress/gh.js');\n"; }, 'LMexpress/gh.js is loaded without ?v='],
-        ['an allowlist entry whose load is versioned now', i => { i.sources[0].text = i.sources[0].text.replace("old.js'", "old.js?v=' + v()"); }, 'remove the entry'],
-        ['an allowlist entry without a reason', i => { i.allowlist = { entries: [{ file: 'LMexpress/x.ts', url: 'https://www.legendmod.ml/LMexpress/old.js' }] }; }, 'needs a file, a url and a reason'],
+        ['a play.html URL with ?v=', i => { i.pages[0]!.text = i.pages[0]!.text.replace('a.js"', 'a.js?v=3.71"'); }, 'play.html:1: https://www.legendmod.ml/LMexpress/a.js?v='],
+        ['a relative href with ?v=', i => { i.pages[0]!.text = i.pages[0]!.text.replace('a.css"', 'a.css?v=0123456789ab"'); }, 'play.html:2: href="/css/a.css?v='],
+        ['a jimboy3100.github.io URL with ?v=', i => { i.pages[0]!.text += '<script src="//jimboy3100.github.io/b.js?v=1"></script>\n'; }, '//jimboy3100.github.io/b.js?v='],
+        ['a CSS url() with ?v=', i => { i.pages[1]!.text = '.x { background: url(/img/a.png?v=2); }\n'; }, 'css/a.css:1: url(/img/a.png?v='],
+        ['a version query appended at runtime', i => { i.sources[0]!.text += "L.load('b', 'https://www.legendmod.ml/LMexpress/b.js?v=' + window.OgVer);\n"; }, 'LMexpress/x.ts:4:'],
+        ['a bare ?v= appended at runtime', i => { i.sources[0]!.text += "s.src = base + file + '?v=' + ver;\n"; }, 'LMexpress/x.ts:4: "?v="'],
+        ['a first-party ?v= in a template', i => { i.sources[0]!.text += 'u = `https://legendmod.ml/c.js?v=${v}`;\n'; }, 'LMexpress/x.ts:4:'],
+        ['a lower OgVer', i => { i.historyBadges = 'window.OgVer = 3.708;\n'; }, 'lower than the latest "Version 3.709"'],
         ['VERSION.txt ahead of a loader pageVersion', i => { i.versionTxt = '3\n'; }, 'is not VERSION.txt (3)'],
         ['a stale knowledge/extension.json version', i => { i.knowledgeExtension = '{ "version": "1.9.0" }'; }, 'is not the extension manifest version 1.9.1']
     ];
@@ -308,22 +195,28 @@ function selfTest(ts: typeof tsApi): string[] {
     }
     const noHistory = base();
     noHistory.latestRelease = null;
-    noHistory.historyBadges = 'window.OgVer = 3.71;\n';
     if (checkIdentity(ts, noHistory).errors.length) problems.push('self-test: without the Git history the release comparison is not skipped');
     return problems;
 }
 
 /* ---- the repository ---- */
 
-function listSources(root: string, rel: string, out: SourceText[]): void {
-    for (const ent of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
-        const child = rel + '/' + ent.name;
-        if (ent.isDirectory()) {
-            if (ent.name !== 'node_modules' && !ent.name.startsWith('.')) listSources(root, child, out);
-        } else if (/\.ts$/.test(ent.name) && !/\.d\.ts$/.test(ent.name)) {
-            const text = fs.readFileSync(path.join(root, child), 'utf8');
-            if ((text.includes('legendmod.ml') || text.includes('jimboy3100.github.io')) && /\.load\s*\(|\.script\s*\(|\.src\s*=/.test(text)) out.push({ file: child, text: text.replace(/\r\n/g, '\n') });
-        }
+/* the tracked files (git ls-files), or a walk of the checkout without git */
+function trackedFiles(root: string): string[] {
+    try {
+        return cp.execFileSync('git', ['-C', root, 'ls-files', '-z'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 })
+            .split('\0').filter(Boolean);
+    } catch (e) {
+        const out: string[] = [];
+        const walk = (rel: string): void => {
+            for (const ent of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
+                const child = rel ? rel + '/' + ent.name : ent.name;
+                if (ent.isDirectory()) { if (ent.name !== 'node_modules' && !ent.name.startsWith('.')) walk(child); }
+                else if (ent.isFile()) out.push(child);
+            }
+        };
+        walk('');
+        return out;
     }
 }
 
@@ -335,7 +228,7 @@ function latestRelease(root: string): { version: string | null; note: string } {
         /* --grep matches any line of the message: the first commit whose subject is the release */
         const subjects = git(['log', '-n', '50', '--format=%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]']).split('\n');
         const m = subjects.map(s => /^Version (\d+\.\d+)\b/.exec(s.trim())).find(x => x !== null);
-        return m ? { version: m[1], note: 'latest "Version ' + m[1] + '" commit' } : { version: null, note: 'skipped: no "Version 3.xxx" commit' };
+        return m ? { version: m[1]!, note: 'latest "Version ' + m[1] + '" commit' } : { version: null, note: 'skipped: no "Version 3.xxx" commit' };
     } catch (e) {
         return { version: null, note: 'skipped: no Git history' };
     }
@@ -343,24 +236,22 @@ function latestRelease(root: string): { version: string | null; note: string } {
 
 function repoInputs(root: string, release: string | null): Inputs {
     const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
-    const sources: SourceText[] = [];
-    listSources(root, SOURCE_DIR, sources);
+    const exists = (rel: string): boolean => { try { return fs.statSync(path.join(root, rel)).isFile(); } catch (e) { return false; } };
+    const files = trackedFiles(root).filter(exists);
+    const pages = files.filter(f => /\.(?:html?|css)$/i.test(f)).map(file => ({ file, text: read(file) }));
+    const sources = files.filter(f => /\.[cm]?ts$/.test(f) && !/\.d\.[cm]?ts$/.test(f) && !f.startsWith('developers/tests/') && !SOURCE_EXCEPTIONS.has(f))
+        .map(file => ({ file, text: read(file) }))
+        .filter(s => s.text.includes('?v='));
     return {
-        play: read(PLAY),
-        libGuard: read(LIB_GUARD),
         historyBadges: read(HISTORY_BADGES),
         versionTxt: read(VERSION_TXT),
         userscript: read(USERSCRIPT),
         extensionContent: read(EXTENSION_CONTENT),
         manifest: read(MANIFEST),
         knowledgeExtension: read(KNOWLEDGE_EXTENSION),
+        pages,
         sources,
-        allowlist: JSON.parse(read(ALLOWLIST)) as unknown,
-        latestRelease: release,
-        fileHash: (rel: string) => {
-            const file = path.join(root, rel);
-            return fs.existsSync(file) && fs.statSync(file).isFile() ? contentHash12(fs.readFileSync(file)) : null;
-        }
+        latestRelease: release
     };
 }
 
@@ -375,6 +266,5 @@ if (problems.length || report.errors.length) {
     console.log('release-identity: ' + (problems.length + report.errors.length) + ' problem(s)');
     process.exit(1);
 }
-console.log('release-identity: OK (OgVer ' + report.ogVer + ': ' + report.pageRefs + ' play.html refs; ' + report.hashRefs +
-    ' content-hash vendor refs; OgVer vs release ' + release.note + '; pageVersion and extension version agree; ' +
-    report.versionedLoads + ' versioned script loads, ' + report.allowed + ' allowlisted; self-test passed)');
+console.log('release-identity: OK (OgVer ' + report.ogVer + '; no first-party ?v= in ' + report.pages + ' pages and stylesheets and ' +
+    report.sources + ' sources that name ?v=; OgVer vs release ' + release.note + '; pageVersion and extension version agree; self-test passed)');

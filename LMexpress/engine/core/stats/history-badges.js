@@ -815,7 +815,7 @@ function _lmDcGame() {
         return Promise.resolve(G);
     if (!L || !L.load)
         return Promise.reject(new Error('Loader missing'));
-    return L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js?v=' + (window.OgVer || '')).then(function () {
+    return L.load('liveGame', 'https://www.legendmod.ml/LMexpress/challenges/core/live-game.js').then(function () {
         var g = window.LMLiveGame;
         if (!g)
             throw new Error('Runtime missing');
