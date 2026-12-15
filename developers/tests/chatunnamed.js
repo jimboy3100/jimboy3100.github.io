@@ -1660,6 +1660,26 @@ const msgText = (html) => {
     b.app.displayChatMessage('12:34', 101, 2, 'Alice: hello in rgb');
     check('chat toast: CSS rgb colour preserved', b.toasts[2].includes('color:rgb(12, 34, 56)'));
 }
+/* #266 FX-UI-23: the legacy OGARio relay server's notices are decided where the command line comes in (observers of
+ * the chat box and the popups rewrote them after display): its line shows Legend Mod's notice; "old version" adds the
+ * error popup to its popup, the welcome shows no popup */
+{
+    const b = boot();
+    const errors = [];
+    b.ctx['Premadeletter0'] = 'Update <Legend Mod>';
+    b.ctx.toastr['error'] = (h) => { errors.push(h); };
+    b.app.displayChatMessage('12:34', 102, 2, 'Srv: You are using an old version of OGARio by szymy');
+    b.app.displayChatMessage('12:34', 102, 2, 'Srv: Welcome! You are connected to the OGARio by szymy server. Have a nice mass!');
+    const lines = b.box.slice(-2);
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    const t0 = b.toasts.length;
+    b.app.displayChatMessage('12:35', 102, 2, 'Srv: Welcome! You are connected to the OGARio by szymy server.');
+    const welcomeToasts = b.toasts.length - t0;
+    b.app.displayChatMessage('12:35', 102, 2, 'Srv: You are using an old version of OGARio by szymy, update');
+    const res = { lines: lines.map((l) => l.includes('<span class="command-text">Update &lt;Legend Mod&gt;</span>')), welcomeToasts, oldToasts: b.toasts.length - t0 - welcomeToasts, errors };
+    check('#266 FX-UI-23: OGARio server notices at receive: both lines show the Legend Mod notice; the welcome makes no popup, "old version" its popup and the error popup', JSON.stringify(res) === JSON.stringify({ lines: [true, true], welcomeToasts: 0, oldToasts: 1, errors: ['Update <Legend Mod>'] }), JSON.stringify(res));
+}
 /* Chat source provenance must come from the input path, not a nick or numeric sender ID. */
 {
     const b = boot();

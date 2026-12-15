@@ -66,6 +66,17 @@
                 if (d && d.style.display !== dsp) d.style.display = dsp;
             }
         },
+        /* #266 FX-UI-10: the phone's full stats line, opened and folded by a tap on the phone stats (LMmobile) or the
+         * multibox button: one owner of that state. <html> carries lm-stats-open, which the phone stylesheet reads
+         * (folded: hidden; open: shown above the teamboard); displayStats builds the line at once. The two tap
+         * handlers each wrote an inline !important display and z-index, and displayStats read that inline display.
+         * open: the state wanted (none: the other one). Returns it. */
+        _lmStatsToggle(open) {
+            this._lmStatsOpen = open === undefined ? !this._lmStatsOpen : !!open;
+            if (document.documentElement) document.documentElement.classList.toggle('lm-stats-open', this._lmStatsOpen);
+            this.displayStats();
+            return this._lmStatsOpen;
+        },
         /* the 'm:ss' time alive of a player for the stats line (lmTimeAlive; n: its own-cell count) */
         _lmAliveText(p, n) {
             /* n undefined: lmTimeAlive only reads it */
@@ -83,13 +94,13 @@
                     }, 250);
                 }
                 /* A phone hides this line (LMmobile's phone stylesheet, #lm-mobile-css[data-lm-phone],
-                 * display:none!important) until its stats are tapped, which sets an inline display:block
-                 * and calls displayStats at once: no build or write while it is folded away, unless the
+                 * display:none!important) until its stats are tapped (_lmStatsToggle, below: <html> gets
+                 * lm-stats-open) and displayStats runs at once: no build or write while it is folded away, unless the
                  * HUD editor is open (it measures the line). The multibox roster box is still painted (its
                  * phone toggle). A touch laptop gets #lm-mobile-css without the phone HUD: its desktop
                  * line stays shown and keeps updating. */
                 var statsEd = window.LMHudEditor;
-                if (this.statsHUD && this.statsHUD.style.getPropertyValue('display') !== 'block' && document.querySelector('#lm-mobile-css[data-lm-phone]')
+                if (this.statsHUD && !this._lmStatsOpen && document.querySelector('#lm-mobile-css[data-lm-phone]')
                     && !(statsEd && typeof statsEd.isEditing === 'function' && statsEd.isEditing())) {
                     if (legendmod.multiBoxPlayerExists || this._lmMbRosterEl) this._lmMbRosterPaint(legendmod.multiBoxPlayerExists ? this._lmMbRosterHtml() : '');
                     return;

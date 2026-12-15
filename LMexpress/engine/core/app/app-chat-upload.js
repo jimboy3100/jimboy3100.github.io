@@ -1025,7 +1025,14 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span></div>';
+                        /* #266 FX-UI-23: the legacy OGARio relay server's own notices, decided where the line comes in
+                         * (observers of the chat box and the popups rewrote them after display): "old version" shows
+                         * Legend Mod's notice in its line and, with its popup, as an error popup; the server's welcome
+                         * shows that notice in its line and no popup */
+                        var _lmOgOld = rawText.indexOf('You are using an old version of OGARio by') !== -1;
+                        var _lmOgHi = !_lmOgOld && rawText.indexOf('Welcome! You are connected to the OGARio') !== -1;
+                        var _lmCmdShown = _lmOgOld || rawText.indexOf('Welcome! You are connected to the OGARio by szymy server. Have a nice mass!') !== -1 ? this.escapeHTML(String(Premadeletter0)) : n;
+                        var _lmCmdRowHtml = '<div class=\"message command\"' + _lmRpA + '><span class=\"command-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"command-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + _lmCmdShown + '</span></div>';
                         /* Directional team alerts: a teammate's command sounds from its side (its relay position,
                          * _lmTeammateAlertPos; the centre when it is not known or the setting is off) */
                         var _lmAlertPos = plId != null && plId != this.playerID && _lmChatSource !== 'replay' && typeof this._lmTeammateAlertPos === 'function' ? this._lmTeammateAlertPos(plId) : null;
@@ -1052,7 +1059,8 @@
                                 }, 200) : 0),
                                 void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         defaultmapsettings.hideChat || ((function (to) { if (_lmRep)
-                            _lmRep.toast = to && to[0] ? to[0] : null; })(window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
+                            _lmRep.toast = to && to[0] ? to[0] : null; })(!_lmOgHi && window.toastr && typeof window.toastr.warning === 'function' ? toastr.warning(_lmIdTag + '<span class=\"command-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"command-text\">' + n + '</span>' + r, '', { lmPrivate: 'chat' }) : null),
+                            (_lmOgOld && window.toastr && typeof window.toastr.error === 'function' && toastr.error(Premadeletter0)),
                             defaultmapsettings.chatSounds && this.playSound(this.commandSound, _lmAlertX, _lmAlertY, { teamAlert: true }));
                         window._lmTrimChatToasts && window._lmTrimChatToasts();
                     }

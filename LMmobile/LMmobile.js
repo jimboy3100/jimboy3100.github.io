@@ -243,8 +243,11 @@
         'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:top left!important;' +
         'pointer-events:none!important}' +
         '#stats-hud{position:fixed!important;left:4px!important;' +
-        'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:bottom left!important;' +
-        'display:none!important}' +
+        'transform:scale(calc(0.75 * var(--lm-ui-scale,1)))!important;transform-origin:bottom left!important}' +
+        /* folded until the phone stats are tapped (application._lmStatsToggle, #266 FX-UI-10); open: above the
+         * teamboard (#top5-hud), which sits over its top rows */
+        'html:not(.lm-stats-open) #stats-hud{display:none!important}' +
+        'html.lm-stats-open #stats-hud{z-index:100!important}' +
         /* replay bar: taller for a thumb and above the buttons (!important beats its inline bottom) */
         '#lm-replay-bar{height:26px!important;bottom:64px!important}' +
         /* ── Compact mobile stats overlay ── */
@@ -4153,20 +4156,10 @@
                 mStats.appendChild(dot);
                 mStats.addEventListener('touchstart', function (e) {
                     e.preventDefault();
-                    var orig = document.getElementById('stats-hud');
-                    if (orig) {
-                        var expanded = orig.style.getPropertyValue('display') !== 'block';
-                        orig.style.setProperty('display', expanded ? 'block' : 'none', 'important');
-                        /* the expanded stats (and the multibox roster in it) above the teamboard
-                         * (#top5-hud), which sits over their top rows */
-                        if (expanded)
-                            orig.style.setProperty('z-index', '100', 'important');
-                        else
-                            orig.style.removeProperty('z-index');
-                        var app = window.application;
-                        if (app && typeof app.displayStats === 'function')
-                            app.displayStats();
-                    }
+                    /* the full stats line (and the multibox roster in it) opens or folds: its owner (app-hud.js) */
+                    var app = window.application;
+                    if (app && typeof app._lmStatsToggle === 'function')
+                        app._lmStatsToggle();
                 }, { passive: false });
                 /* position #lm-stats below the teamboard (#top5-hud) when it is
                  * visible, otherwise at the CSS default (top:4px).  Also respect

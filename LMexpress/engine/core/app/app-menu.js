@@ -1251,8 +1251,9 @@
                         this.setTargetingHUD();
                         break;
                     case 'showTime':
-                        /* Show once when enabled from the settings checkbox (not on every
-                         * 1 s tick, which would undo "Hide All"). */
+                        /* Show once when enabled from the settings checkbox (not on every 1 s tick). The setting
+                         * writes only the box's own display: Show Everything off, Show/hide HUD and the phone
+                         * stylesheet hide over it with their classes (#266 FX-UI-31), so a show here undoes none */
                         if (defaultmapsettings.showTime)
                             $('#time-hud').show();
                         this.displayTime();
@@ -1360,7 +1361,8 @@
                         this.displayPartyBots();
                         break;*/
                     case 'showStats':
-                        /* the same value again would show the stats HUD that Hide all (Alt+H) hid */
+                        /* the same value again: nothing to do (a change's effects only; the HUD hides of Show
+                         * Everything, Show/hide HUD and the phone are classes over this display, #266 FX-UI-31) */
                         if (_lmSame)
                             break;
                         this.displayStats();

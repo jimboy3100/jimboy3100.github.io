@@ -737,13 +737,10 @@
                 return;
             }
             var statsOff = typeof defaultmapsettings !== 'undefined' && defaultmapsettings.showStats === false;
-            var orig = document.getElementById('stats-hud');
-            if (!statsOff && orig) {
-                var next = orig.style.getPropertyValue('display') !== 'block';
-                orig.style.setProperty('display', next ? 'block' : 'none', 'important');
-                if (next) orig.style.setProperty('z-index', '100', 'important');
-                else orig.style.removeProperty('z-index');
-                if (typeof app.displayStats === 'function') app.displayStats();
+            /* the phone's full stats line opens or folds through its owner (app-hud.js _lmStatsToggle, #266 FX-UI-10);
+             * a touch laptop shows its desktop line anyway (it was hidden by this tap): the roster below */
+            if (!statsOff && document.getElementById('stats-hud') && document.querySelector('#lm-mobile-css[data-lm-phone]') && typeof app._lmStatsToggle === 'function') {
+                app._lmStatsToggle();
                 return;
             }
             app._lmMbMobileRoster = !app._lmMbMobileRoster;

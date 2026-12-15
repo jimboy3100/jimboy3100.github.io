@@ -371,6 +371,9 @@ interface LmApplication {
     _lmLbApplyRows(): void;
     _lmLbRowLimit?: number;
     _lmLbRowsHid?: boolean;
+    /* #266 FX-UI-10: the phone's full stats line open (<html>.lm-stats-open) */
+    _lmStatsOpen?: boolean;
+    _lmStatsToggle(open?: boolean): boolean;
     /* the stats line: the HTML and element last written, the 250 ms / 1 s timers (null: off) */
     _statsHUDLastHTML?: string | null;
     _statsHUDLastEl?: HTMLElement;

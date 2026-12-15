@@ -515,80 +515,11 @@ function embPassword() {
         $('#clantag').css('background-color', '#ff6347');
     }
 }
-/* The OGARio server's own notices: "old version" becomes Legend Mod's notice, its welcome toast
- * goes. A MutationObserver on the added nodes (DOMNodeInserted / DOMSubtreeModified are no longer
- * fired since Chrome 127): only the toast or command line that holds the text changes, not every
- * command line. MSGCOMMANDS / MSGNICK of the chat lines are set by chat-embeds.js (initEmbedObserver). */
-function appendLMhiFbPs() {
-    /* the observer is kept on the function: a second call adds no second one */
-    var self = /** @type {{ _obs?: MutationObserver }} the public function, typed () => void */ /** @type {unknown} */ ((appendLMhiFbPs));
-    if (self._obs || typeof MutationObserver !== 'function')
-        return;
-    if (!document.body) {
-        document.addEventListener('DOMContentLoaded', appendLMhiFbPs);
-        return;
-    }
-    var OLD = 'You are using an old version of OGARio by';
-    /** @param {Element} el @param {string} sel @returns {Element[]} el itself and its descendants that match */
-    var within = function (el, sel) {
-        var r = Array.prototype.slice.call(el.querySelectorAll(sel));
-        if (el.matches(sel))
-            r.unshift(el);
-        return r;
-    };
-    /** @param {Element} el */
-    var seen = function (el) {
-        within(el, '.toast.toast-warning').forEach(function (t) {
-            MSGCOMMANDS2 = t.innerHTML;
-            if (MSGCOMMANDS2.includes(OLD)) {
-                if (window.toastr)
-                    toastr.error(Premadeletter0);
-            }
-            else if (MSGCOMMANDS2.includes('Welcome! You are connected to the OGARio')) {
-                t.remove();
-            }
-        });
-        within(el, '.command-text').forEach(function (c) {
-            var text = c.textContent || '';
-            if (text.includes(OLD) || text.includes('Welcome! You are connected to the OGARio by szymy server. Have a nice mass!'))
-                c.textContent = Premadeletter0;
-        });
-    };
-    var obs = self._obs = new MutationObserver(function (list) {
-        for (var i = 0; i < list.length; i++) {
-            for (var n = list[i].addedNodes, k = 0; k < n.length; k++)
-                if (n[k].nodeType === 1)
-                    seen(/** @type {Element} */ (n[k]));
-        }
-    });
-    /* only the chat box and the toast container (it watched the whole page): both are children of
-     * the body, made later (app-menu) or again (toastr removes an empty container and makes a new
-     * one with its toast already in it); the body's own children say when */
-    /** @type {Element | null} */
-    var box = null;
-    /** @type {Element | null} */
-    var tc = null;
-    /** @param {boolean} added made after the start: what it holds is new as well */
-    var attach = function (added) {
-        var b = document.getElementById('chat-box'), t = document.getElementById('toast-container');
-        if (b && b !== box) {
-            box = b;
-            obs.observe(b, { childList: true, subtree: true });
-            if (added)
-                seen(b);
-        }
-        if (t && t !== tc) {
-            tc = t;
-            obs.observe(t, { childList: true, subtree: true });
-            if (added)
-                seen(t);
-        }
-    };
-    attach(false);
-    new MutationObserver(function () { attach(true); }).observe(document.body, { childList: true });
-}
+/* The OGARio server's own notices ("old version" becomes Legend Mod's notice, its welcome popup goes) are decided
+ * where a command line is received (application.displayChatMessage, #266 FX-UI-23); observers of the chat box and
+ * the popups rewrote them after display. Kept for scripts that call it: does nothing. */
+function appendLMhiFbPs() { }
 window.appendLMhiFbPs = appendLMhiFbPs;
-appendLMhiFbPs();
 /* ═══════════════════════════════════════════════════════════════════════════════
  * §11b  SERVER BROWSER
  *       A dropdown under the server token box (#server-info) that lists the
