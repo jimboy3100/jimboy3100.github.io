@@ -429,7 +429,7 @@
     }
     function open() {
         var LM = window.LM, ui = LM && LM.ui;
-        if (!ui || typeof ui.createModalOverlay !== 'function')
+        if (!ui || typeof ui.createModalOverlay !== 'function' || typeof ui.el !== 'function')
             return;
         var prevModal = document.getElementById('lm-obs-modal');
         if (prevModal && prevModal.parentNode)
@@ -458,15 +458,8 @@
         box.appendChild(head);
         box.appendChild(body);
         ov.appendChild(box);
-        /** @param {string} tag @param {string} [css] @param {string} [text] */
-        var mk = function (tag, css, text) {
-            var e = document.createElement(tag);
-            if (css)
-                e.style.cssText = css;
-            if (text !== undefined)
-                e.textContent = text;
-            return e;
-        };
+        /* the one element builder, LM.ui.el (theme/ui-kit.js, as createModalOverlay above) */
+        var mk = ui.el;
         body.appendChild(mk('p', 'margin:0 0 8px;opacity:.85;', t('intro')));
         /* state and the three actions: always here */
         var st = mk('div', 'margin:0 0 8px;font-weight:700;');

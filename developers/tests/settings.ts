@@ -3198,7 +3198,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/obs-stats.js'), 'utf8'), vm.createContext(g), { filename: 'obs-stats.js' });
     type ObsLine = { label: string; value: string };
     type ObsApi = {
-        start(): boolean; stop(why?: string): void; clear(): void; running(): boolean; status(): string;
+        open(): void; start(): boolean; stop(why?: string): void; clear(): void; running(): boolean; status(): string;
         _pure: { parseFields(s: unknown): string[]; buildSnapshot(r: Record<string, unknown>): Record<string, unknown>; formatLines(s: Record<string, unknown>, f: string[], o: boolean): ObsLine[] };
         _test: { session(): { writes: number; timer: boolean; text: string } | null; events: string[] };
     };
@@ -3306,6 +3306,22 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     g['open'] = () => null;
     check('obs: a blocked pop-up starts nothing and says so', O.start() === false && O.status() === 'blocked' && nListeners() === 0 && timers.length === 0);
     g['open'] = savedOpen;
+    /* its settings window takes its elements from the one element builder, LM.ui.el (theme/ui-kit.js) */
+    {
+        const pdoc = mkDoc(), mkNode = pdoc.createElement;
+        const elTags: string[] = [];
+        pdoc.createElement = (tag: string) => Object.assign(mkNode(tag), { addEventListener() { }, remove() { } });
+        g['document'] = Object.assign(pdoc, { createTextNode: (s: string) => Object.assign(mkNode('#text'), { textContent: s }), getElementById: () => null });
+        g['LM'] = {
+            ui: {
+                createModalOverlay: () => pdoc.createElement('div'),
+                el: (tag: string, css?: string | null, txt?: string | null) => { elTags.push(tag); const e = pdoc.createElement(tag); if (css) e.style['cssText'] = css; if (txt != null) e.textContent = txt; return e; }
+            }
+        };
+        O.open();
+        check('obs: the settings window is built with LM.ui.el (no copy of the element builder)', elTags[0] === 'p' && elTags.indexOf('select') > 0 && elTags.indexOf('details') > 0 && text(pdoc.body).indexOf('pkg.obs.intro') >= 0, J(elTags));
+        delete g['document']; delete g['LM'];
+    }
 }
 
 // ── S11 #243 Music FX (LMexpress/modules/musicfx.js, run in a vm with fakes and a synchronous promise): nothing
