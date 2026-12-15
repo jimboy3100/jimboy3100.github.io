@@ -15272,6 +15272,30 @@ groups.on() && (function teamRelayTransports(): void {
         check('#246 V246-R20: the listen retry budget (6) belongs to the room session: exhausted in room A, an explicit join of room B starts a whole budget again (bounded at 6), an explicit Listen press after it ended does too; a reconnect\'s automatic resume keeps the count (no endless retry)',
             Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), JSON.stringify({ r20, schedA, schedB, schedC, error: els.get('vp-error')!.textContent, mode: pm.mode }));
 
+        /* V246-R21 (review 7751735492): a socket that stays open but refuses every ping (send buffer full) is no
+         * connection: the refused ping arms the deadline one keepalive later (35 s), so a lasting refusal enters the
+         * bounded reconnect; a transient one recovers with the next ping's pong (no reconnect) */
+        const r21: Record<string, boolean> = {};
+        const wT21 = joinAs('TAG', true);
+        wT21.recv(pong(1));
+        wT21.bufferedAmount = 1e9;
+        fire(25000);
+        wT21.bufferedAmount = 0;
+        fire(25000);
+        wT21.recv(pong(2));
+        r21['transientKept'] = fire(35000) === 0 && pageApi!.connected() && wT21.readyState === 1 && lastWs() === wT21;
+        wT21.bufferedAmount = 1e9;
+        fire(25000);
+        fire(25000);
+        r21['lastingEnds'] = fire(35000) === 1 && wT21.readyState === 3 && !pageApi!.connected() && statusIs('stReconnecting');
+        nextOneShot();
+        const wN21 = lastWs();
+        wN21.open();
+        r21['reconnected'] = wN21 !== wT21 && pageApi!.connected();
+        click('vp-leave-room');
+        check('#246 V246-R21: a socket that refuses every ping is no connection: the refused ping arms the deadline one keepalive later and a lasting refusal enters the bounded reconnect; a transient refusal recovers with the next pong',
+            Object.keys(r21).length === 3 && Object.values(r21).every(Boolean), JSON.stringify({ r21, status: els.get('vp-status')!.textContent }));
+
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
         const wJ = joinAs('TAG', true);
@@ -16125,6 +16149,45 @@ groups.on() && (function teamRelayTransports(): void {
         const nsOn = FakeWs.all.length === socksN + 1;
         check('#270 VIS-06 camera skins: No skins on closes the receiving connection and its timers (the receive opt-in kept, no camera started), off again reconnects',
             nsOff && nsOn, JSON.stringify({ nsOff, nsOn, ws: wN.readyState }));
+        /* #245 A04 (review 7751740098): Practice and Replay draw no camera, so receiving is suspended there too (the
+         * relay connection and its membership end at the next tick, no reconnect while there, no camera asked for);
+         * back in live play the receiver joins the same room again by itself */
+        const a04: Record<string, boolean> = {};
+        const gumA04 = gumCalls.length;
+        for (const [k, on] of [['LMPractice', { on: true }], ['_lmEvReplayOn', true]] as Array<[string, unknown]>) {
+            const wA = await openJoin([['p1_30', 'Me2']]);
+            const upA = cam!.state().connected;
+            win[k] = on;
+            fire(1000);
+            const socksA = FakeWs.all.length;
+            fire(1000);
+            a04[k + ':suspended'] = upA && wA.readyState === 3 && !cam!.state().connected && FakeWs.all.length === socksA && live(1000) === 1;
+            win[k] = undefined;
+            fire(1000);
+            a04[k + ':resumed'] = FakeWs.all.length === socksA + 1;
+        }
+        a04['noCamera'] = gumCalls.length === gumA04 && !cam!.state().sending;
+        check('#245 camera skins (A04): entering Practice or a replay ends receiving at the next tick (connection closed, no reconnect there, no camera); back in live play receiving reconnects by itself',
+            Object.keys(a04).length === 5 && Object.values(a04).every(Boolean), JSON.stringify(a04));
+        /* the camera relay's keepalive (as V246-R21): a socket that refuses every ping is no connection; a transient
+         * refusal recovers with the next pong */
+        const wK = await openJoin([['p1_31', 'Me2']]);
+        wK.recv(new Uint8Array([247, 1, 0, 0, 0]));
+        wK.bufferedAmount = 1e9;
+        fire(25000);
+        wK.bufferedAmount = 0;
+        fire(25000);
+        wK.recv(new Uint8Array([247, 2, 0, 0, 0]));
+        const kTransient = fire(35000) === 0 && cam!.state().connected && wK.readyState === 1;
+        wK.bufferedAmount = 1e9;
+        fire(25000);
+        fire(25000);
+        const kLasting = fire(35000) === 1 && wK.readyState === 3 && !cam!.state().connected;
+        const socksK = FakeWs.all.length;
+        newestOneShot();
+        const kBack = FakeWs.all.length === socksK + 1;
+        check('#245 camera skins: the relay keepalive ends a connection that refuses every ping (deadline one keepalive later) and reconnects the receiver; a transient refusal recovers with the next pong',
+            kTransient && kLasting && kBack, JSON.stringify({ kTransient, kLasting, kBack, st: cam!.state() }));
         app.partyToken = 'P4';
         fire(1000);
         const hidCleared = cam!.state().hidden.length === 0;
