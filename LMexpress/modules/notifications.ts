@@ -379,6 +379,9 @@
          * here may lack items another tab (or the read refused at load) has, so they stay; the new
          * items wait for the next save */
         var wrote = diskOk || !ls || typeof ls.getItem !== 'function';
+        /* the list here is the stored one (read just now, or no storage to read): only then does it bound
+         * the read mark below (#265 CRIT-NOTIF-READMARK: a refused read kept an empty list) */
+        var listKnown = wrote;
         if (wrote && payload !== rawDisk) {
             var historyResult = writeHistory(STORE_KEY, payload);
             wrote = historyResult === 'ok';
@@ -415,7 +418,7 @@
             });
             if (dirtyCat) mergedPrefs.cat = curPrefs.cat;
             if (dirtyType) mergedPrefs.type = curPrefs.type;
-            var maxValidId = Math.max(0, state.nextId - 1);
+            var maxValidId = listKnown ? Math.max(0, state.nextId - 1) : Infinity;
             if (didCompact) {
                 mergedPrefs.readId = Math.min(maxValidId, curPrefs.readId);
             } else if (dirtyRead) {
@@ -779,7 +782,11 @@
             var d = root.document;
             if (!d || !d.body) return;
             if (!enabled()) {
-                if (this.bell) { this.bell.parentNode && this.bell.parentNode.removeChild(this.bell); this.bell = null; this.count = null; }
+                if (this.bell) {
+                    this.bell.parentNode && this.bell.parentNode.removeChild(this.bell); this.bell = null; this.count = null;
+                    /* turned off: its open panel closes with the bell (#265 MED-NOTIF-DISABLE-PANEL) */
+                    if (this.panel && this.panel.style.display !== 'none') this.close();
+                }
                 return;
             }
             if (!this.bell) {

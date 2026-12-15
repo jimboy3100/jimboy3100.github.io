@@ -914,6 +914,50 @@ let duckA06Run = Promise.resolve();
     mtB._core.saveNow();
     const mtUnreadAfterNew = mkTab().unread();
     check('#146 NEW-01: concurrent ID reassignment preserves read watermark on Mark All Read while leaving subsequent alerts unread', mtUnreadAfter === 0 && mtUnreadAfterNew === 1, JSON.stringify({ mtUnreadAfter, mtUnreadAfterNew }));
+    /* #265 CRIT-NOTIF-READMARK: a save while the stored list cannot be read (its list here is not the stored
+     * one) keeps the stored read mark; once the list reads again only the new item is unread (before: a mute
+     * change wrote read mark 0, and all 4 read as unread) */
+    {
+        const rs = {
+            lmNotifications: JSON.stringify({ nextId: 4, items: [1, 2, 3].map((id) => ({ id, t: id, ty: 'info', c: 'other', m: 'n' + id })) }),
+            lmNotificationPrefs: JSON.stringify({ readId: 3, muted: {} })
+        };
+        let refuseList = true;
+        const c = {
+            console, defaultmapsettings: { notificationCentre: false },
+            lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
+            localStorage: {
+                getItem: (k) => { if (refuseList && k === 'lmNotifications')
+                    throw new Error('refused'); return rs[k] ?? null; },
+                setItem: (k, v) => { rs[k] = String(v); }
+            },
+            setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+        };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+        const rt = c['LMNotifications'];
+        rt.setMuted('other', true);
+        const stored = JSON.parse(rs['lmNotificationPrefs']);
+        refuseList = false;
+        rt.record('info', 'four');
+        rt._core.saveNow();
+        const unreadAfter = rt.unread();
+        check('#265 CRIT-NOTIF-READMARK: a save while the stored list cannot be read keeps the stored read mark (mute still saved); after recovery only the new item is unread', stored.readId === 3 && stored.muted['other'] === true && unreadAfter === 1, JSON.stringify({ stored, unreadAfter }));
+    }
+    /* #265 MED-NOTIF-DISABLE-PANEL: the Notification Centre turned off while its panel is open closes the
+     * panel with the bell (the real ui.sync / ui.close) */
+    {
+        const nJs = fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8').replace(/\r\n/g, '\n');
+        const grab = (name) => { const at = nJs.indexOf('        ' + name + ': function () {'); return at < 0 ? '' : nJs.slice(at, nJs.indexOf('\n        },\n', at) + 11); };
+        let removed = 0, saves = 0;
+        const root = { document: { body: {} }, removeEventListener() { } };
+        const uiObj = new Function('root', 'enabled', 'saveNow', 'onEsc', 'return ({' + grab('sync') + grab('close') + '});')(root, () => false, () => { saves++; }, () => { });
+        uiObj.bell = { parentNode: { removeChild() { removed++; } } };
+        uiObj.panel = { style: { display: '' } };
+        uiObj.sync();
+        check('#265 MED-NOTIF-DISABLE-PANEL: turned off with its panel open, the bell goes and the panel closes', removed === 1 && uiObj.bell === null && uiObj.panel.style.display === 'none' && saves === 1, JSON.stringify({ removed, display: uiObj.panel.style.display, saves }));
+    }
     /* #179 A06-Q01 / Q02: non-quota storage refusal (SecurityError) never evicts committed history, QuotaExceededError truncates cleanly, unchanged history skips redundant write */
     {
         const qStore = {};
