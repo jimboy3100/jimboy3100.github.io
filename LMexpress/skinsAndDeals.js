@@ -90,22 +90,26 @@
         }
     }
     catch (e) { }
-    var head = document.head || document.documentElement;
+    /* #253 ROOT-A10-05: the batch goes through the one script loader, window._lmLoader.add (the lm-loader
+     * bootstrap every public Legend Mod loader installs before this file can run): ordered scripts, a module whose
+     * flag is set skipped. Without a Legend Mod loader on the page nothing is added */
+    var L = window._lmLoader;
+    if (!L || typeof L.add !== 'function') {
+        if (window.console)
+            console.warn('[Legend Mod] skinsAndDeals.js: no Legend Mod loader on this page, the shop was not loaded');
+        return;
+    }
     var waiting = 0;
     var settled = function () { if (--waiting <= 0)
         LM.shop._lmBatchPending = false; };
-    for (var m = 0; m < SHOP_MODULES.length; m++) {
-        var entry = SHOP_MODULES[m];
-        if (window[entry[1]])
+    var added = L.add(base, SHOP_MODULES, ver);
+    for (var p in added) {
+        var s = added[p];
+        if (!s)
             continue;
-        var s = document.createElement('script');
-        s.async = false;
-        s.type = 'text/javascript';
-        s.src = base + entry[0] + ver;
         s.onload = settled;
         s.onerror = settled;
         waiting++;
-        head.appendChild(s);
     }
     if (waiting)
         LM.shop._lmBatchPending = true;

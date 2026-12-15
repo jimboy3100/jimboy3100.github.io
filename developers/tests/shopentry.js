@@ -49,6 +49,12 @@ function check(name, ok, info) {
     };
     sdCtx['window'] = sdCtx;
     vm.createContext(sdCtx);
+    /* #253 ROOT-A10-05: the batch goes through the one loader, the lm-loader bootstrap of the public loaders (run as built) */
+    const flSrc = rd('LMexpress/engine/core/loader/feature-loaders.js');
+    const bootA = flSrc.indexOf('/* lm-loader bootstrap (begin)'), bootB = flSrc.indexOf('/* lm-loader bootstrap (end) */');
+    if (bootA < 0 || bootB < 0)
+        throw new Error('feature-loaders.js: no lm-loader bootstrap region');
+    vm.runInContext(flSrc.slice(bootA, bootB), sdCtx);
     const sdSrc = rd('LMexpress/skinsAndDeals.js');
     vm.runInContext(sdSrc, sdCtx);
     const first = appended.length;
