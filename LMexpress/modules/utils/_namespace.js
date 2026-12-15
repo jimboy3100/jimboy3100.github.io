@@ -190,6 +190,9 @@
             /* old keys removed once the batch that holds their section is written and verified */
             this.pendingOld = Object.create(null);
             this.rules = Object.create(null);
+            /* #265: the owners' merges (merge()) and each section's text as this tab last read or wrote it in the document */
+            this.mergers = Object.create(null);
+            this.synced = Object.create(null);
             this.listeners = Object.create(null);
             this.loaded = false;
             this.broken = false;
@@ -246,6 +249,11 @@
         get blocked() { this.load(); return this.broken; }
         isSection(k) { return this.spec(k) !== null; }
         rule(k, fit) { this.rules[k] = fit; }
+        /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: a json section of records another tab adds to (the games, the tracks). A flush
+         * finds the section changed in the document since this tab last read it (another tab wrote it while this one
+         * had changes): it writes fn(mine, theirs, base) instead of its own value, so both tabs' records stay. Without
+         * a merge the section is written whole, as before (settings, profiles: the last write wins) */
+        merge(k, fn) { this.mergers[k] = fn; }
         on(k, fn) {
             var list = this.listeners[k] || (this.listeners[k] = []);
             list.push(fn);
@@ -328,6 +336,7 @@
                 if (!all && lmStoreOwn(this.dirty, k))
                     continue;
                 var p = this.pick(doc, k), t = p.has ? this.textOf(k, p.v) : null;
+                this.synced[k] = t;
                 var before = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
                 if (t === before)
                     continue;
@@ -517,8 +526,11 @@
             if (base === false && !this.resetDoc)
                 return false;
             base = base || {};
+            var merged = [];
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
+                if (this.mergeIn(base, k))
+                    merged.push(k);
                 this.put(base, k, lmStoreOwn(this.texts, k) ? this.texts[k] : undefined);
             }
             try {
@@ -552,8 +564,34 @@
                 catch (e) { }
             }
             this.pendingOld = Object.create(null);
-            this.adopt(back, false).forEach((c) => this.emit(c));
+            var told = this.adopt(back, false);
+            merged.forEach(function (m) { if (told.indexOf(m) < 0)
+                told.push(m); });
+            told.forEach((c) => this.emit(c));
             return true;
+        }
+        /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value:
+         * the merged value becomes this tab's (true). A merge that throws or gives a value the section refuses
+         * (its rule, its size) leaves this tab's value, as before */
+        mergeIn(doc, k) {
+            var fn = this.mergers[k];
+            if (!fn || !lmStoreOwn(this.texts, k) || this.spec(k).kind !== 'json')
+                return false;
+            var p = this.pick(doc, k), theirs = p.has ? this.textOf(k, p.v) : null, was = lmStoreOwn(this.synced, k) ? this.synced[k] : null;
+            if (theirs === null || theirs === was)
+                return false;
+            try {
+                var v = fn(JSON.parse(this.texts[k]), JSON.parse(theirs), was === null ? null : JSON.parse(was)), text = JSON.stringify(v);
+                if (typeof text !== 'string' || text.length > LM_STORE_SECTION_MAX || (lmStoreOwn(this.rules, k) && !this.rules[k](v)))
+                    return false;
+                if (text === this.texts[k])
+                    return false;
+                this.setText(k, text);
+                return true;
+            }
+            catch (e) {
+                return false;
+            }
         }
         failed() {
             if (this.warned)

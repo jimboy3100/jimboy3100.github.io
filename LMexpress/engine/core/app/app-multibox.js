@@ -308,7 +308,7 @@
                     lmMbPlayers.selectPlayer(sp, 'chosen');
                     return true;
                 }
-                sp._lmWantFocusAt = Date.now();
+                sp._lmWantFocusAt = lmMbWantNow();
                 if (sp.active !== true || sp.openSecond === false)
                     sp._lmFocusOnSpawn = true;
                 else

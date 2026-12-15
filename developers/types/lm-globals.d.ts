@@ -77,6 +77,9 @@ interface LmStoreApi {
     get(k: string): unknown;                            /* the parsed value (untrusted), null when none or unreadable */
     set(k: string, v: unknown): boolean;                /* false when refused */
     rule(k: string, fit: (v: unknown) => boolean): void; /* the owner's check of the section's whole value */
+    /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: the owner's merge of a json section another tab wrote while this tab changed it:
+     * (mine, theirs, base: the value this tab last read or wrote, null when none) => the value to write */
+    merge(k: string, fn: (mine: unknown, theirs: unknown, base: unknown) => unknown): void;
     on(k: string, fn: (text: string | null) => void): () => void; /* another tab changed the section; returns the unsubscribe */
     load(): void;
     migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */

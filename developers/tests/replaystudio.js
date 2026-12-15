@@ -4377,6 +4377,67 @@ const directLmStore = (ls) => ({
     check('#265 CRIT-17/18 with the store (#269): a refused write hands nothing over (' + refusedHand + ', stored ' + refusedStored + '); a confirmed flush hands the life over once (pagehide: ' +
         afterPagehide + ', then ' + JSON.stringify(handed) + ', stored ' + stored().join() + ')', refusedHand === '[]' && refusedStored === '' && afterPagehide === '[[2]]' && storedPagehide === '2' &&
         JSON.stringify(handed) === '[[2],[3,4]]' && stored().join() === '2,3,4');
+    /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: a second tab on the same storage. Both read the document, both record a
+     * life, one flushes, the other gets the storage event while its section is changed, then flushes: both lives stay
+     * stored once and each tab hands over its own (both orders; a refused flush of the second tab, then its recovery) */
+    const winEvents2 = {};
+    const timers2 = [];
+    const handlers2 = {};
+    const handed2 = [];
+    const an2 = Object.assign({}, an, {
+        setTimeout: (f) => { timers2.push(f); return timers2.length; },
+        addEventListener: (type, f) => { (winEvents2[type] = winEvents2[type] || []).push(f); },
+        LMEvents: { on: (type, f) => { handlers2[type] = f; }, off() { } },
+        LMLegendLegacy: { lives: (list) => { handed2.push(list.map(g => g.slot || 0)); } }
+    });
+    an2['window'] = an2;
+    delete an2['lmStore'];
+    delete an2['LmStore'];
+    delete an2['lmUtil'];
+    delete an2['_lmAnalyticsLoaded'];
+    vm.createContext(an2);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an2);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an2);
+    an2['lmStore'].getItem('lmAnalyticsGames');
+    const storageTo = (ev) => (ev['storage'] || []).forEach((f) => f({ key: 'lmStore', newValue: store['lmStore'] || null }));
+    const flush2 = () => { while (timers2.length)
+        timers2.shift()(); };
+    const death2 = (slot) => handlers2['playerDied']({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
+    const sorted = () => stored().slice().sort((a, b) => a - b).join();
+    handed.length = 0;
+    /* A first: A writes 5, B (its section changed, 6 waiting in the store) gets the event, then writes */
+    unitDeath(5);
+    death2(6);
+    flush();
+    storageTo(winEvents2);
+    flush2();
+    const aFirst = sorted();
+    /* B first, then A gets the event and writes */
+    storageTo(winEvents);
+    unitDeath(7);
+    death2(8);
+    flush2();
+    storageTo(winEvents);
+    flush();
+    const bFirst = sorted();
+    /* B's write refused while A writes 9; B recovers on its next flush (pagehide) with 10 kept */
+    storageTo(winEvents2);
+    unitDeath(9);
+    refuse = true;
+    death2(10);
+    flush2();
+    refuse = false;
+    flush();
+    storageTo(winEvents2);
+    (winEvents2['pagehide'] || []).forEach((f) => f());
+    const recovered = sorted();
+    /* the merge itself: one identity once, a record this tab read and pruned stays out */
+    const mergeGames = (an2['lmStore'].mergers || {})['lmAnalyticsGames'];
+    const rec = (t, slot) => ({ src: 'lm', t, ms: 1000, peak: 500, slot });
+    const m = (mergeGames ? mergeGames({ v: 1, games: [rec(2000, 3), rec(3000, 4)] }, { v: 1, games: [rec(1000, 2), rec(2000, 3), rec(3000, 4), rec(4000, 5)] }, { v: 1, games: [rec(1000, 2), rec(2000, 3)] }) : { games: [] });
+    check('#265 CRIT-ANALYTICS-CONCURRENT-LOSS two tabs: both tabs\' lives stay stored once (A first: ' + aFirst + ', B first: ' + bFirst + ', after a refused write: ' + recovered +
+        '), each tab hands over only its own (A ' + JSON.stringify(handed) + ', B ' + JSON.stringify(handed2) + '); the merge keeps one identity once and leaves out a pruned one (' + m.games.map(g => g.slot).join() + ')', aFirst === '2,3,4,5,6' && bFirst === '2,3,4,5,6,7,8' && recovered === '2,3,4,5,6,7,8,9,10' &&
+        JSON.stringify(handed) === '[[5],[7],[9]]' && JSON.stringify(handed2) === '[[6],[8],[10]]' && m.games.map(g => g.slot).join() === '3,4,5');
 }
 /* #270 STAT-01: the real saveGoals of analytics.js says whether the objectives were stored, and the Add button keeps the
  * typed target (returns before it clears the field) when they were not */

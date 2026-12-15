@@ -906,7 +906,34 @@
         if (!hand.length) return;
         if (!storeConfirmed()) { unconfirmedGames = hand.slice(-UNSAVED_GAMES); return; }
         unconfirmedGames = [];
-        legacyHand(hand);
+        /* #265: only the lives the stored list holds now (a merge with another tab's records keeps the newest MAX_GAMES) */
+        var kept: Record<string, 1> = Object.create(null);
+        parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES).forEach(function (g) { kept[gameId(g)] = 1; });
+        hand = hand.filter(function (g) { return kept[gameId(g)] === 1; });
+        if (hand.length) legacyHand(hand);
+    }
+    /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: a record's identity (a life: its source, death time, slot, length and peak;
+     * a track: its death time, map and path length) */
+    function gameId(g: AnGame): string { return [g.src, g.t, g.slot || 1, g.ms, g.peak].join('|'); }
+    function trackId(r: AnTrack): string { return [r.t, r.map, r.p.length].join('|'); }
+    /* the games and tracks sections when another tab wrote them while this tab had new records (lmStore.merge): this
+     * tab's list, plus the other tab's records that this tab never read (base: what it last read or wrote). A record
+     * this tab read and no longer has (pruned to the cap) stays out; one identity is kept once; the newest cap stay */
+    function storeMerge<R extends { t: number }>(field: string, clean: (r: unknown) => R | null, cap: number, id: (r: R) => string) {
+        return function (mine: unknown, theirs: unknown, base: unknown): unknown {
+            var out = parseStore(mine, field, clean, cap), seen: Record<string, 1> = Object.create(null);
+            out.forEach(function (r) { seen[id(r)] = 1; });
+            parseStore(base, field, clean, Infinity).forEach(function (r) { seen[id(r)] = 1; });
+            parseStore(theirs, field, clean, Infinity).forEach(function (r) { var k = id(r); if (!seen[k]) { seen[k] = 1; out.push(r); } });
+            out.sort(function (a, b) { return a.t - b.t; });
+            var o: Record<string, unknown> = { v: SCHEMA };
+            o[field] = out.length > cap ? out.slice(out.length - cap) : out;
+            return o;
+        };
+    }
+    if (window.lmStore && typeof window.lmStore.merge === 'function') {
+        window.lmStore.merge(KEY_GAMES, storeMerge('games', sanitizeGame, MAX_GAMES, gameId));
+        window.lmStore.merge(KEY_TRACKS, storeMerge('tracks', sanitizeTrack, MAX_TRACKS, trackId));
     }
     /* #265 CRIT-16: the Legend Mod login when a life ended (its user and session; memory only, never stored with the
      * record or exported, no token): a life is career data of that login only, also when it is stored later */
