@@ -256,7 +256,7 @@
             /* #208: a new life of the object, also under the same id: its accessories start at rest
              * (the state object is kept; cell-model.js lmAccessoryFrame starts it again) */
             if (this._lmAcc) { this._lmAcc.id = -1; this._lmAcc.f = -1; }
-            /* #222: a new life of the object starts its ball upright (render-pixi-cells.js _lm3dRoll) */
+            /* #222, #252: a new life of the object starts its ball at its own seeded turn with no roll (render-pixi-cells.js _lm3dRoll, _lm3dSeed) */
             if (this._lm3d) { this._lm3d.id = -1; this._lm3d.f = -1; }
             this.id = id;
 

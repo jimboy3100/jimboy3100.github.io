@@ -498,8 +498,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   frames, a coordinate flip (Rotate Map: `_lmCoordRev`, `vnr`), a Replay Studio start, seek or stop
   (`window._lmReplayEpoch`), time going back or a jump over 10000 units/s. Camera, zoom and map rotation
   never turn it. #252: `q` is the roll since the life began; each life starts at its own turn (`_lm3dSeed`:
-  a uniform unit quaternion from an integer hash of the cell id alone, no random number, so Multibox copies
-  and replays agree), and the ball shows the roll after it (`_lm3dShow`, `px, py, pz`); a split piece takes
+  a uniform unit quaternion from an integer hash of the cell id XOR the world key `_lm3dWorld`, an FNV-1a hash
+  of the server address; no random number, so Multibox copies and Full Map sources of one server agree, and a
+  replay uses its own fixed address. Two runs of a server at the same address are one world: the same id
+  there starts at the same turn, a known limit, L3D-R11/R19), and the ball shows the roll after it (`_lm3dShow`, `px, py, pz`); a split piece takes
   its parent's start and roll. Lighting (`lm3dShade`, in linear light, from the view normal so it never
   rolls): wrapped Lambert (n.L + 0.3) / 1.3 from the upper left (-0.3815, -0.5220, -0.7629, shared with
   the CPU light of the jelly bands, the Expanding Land relief and the arena border), hemispheric ambient

@@ -288,7 +288,7 @@ function ogarbasicassembly(id, e, s, size, color, isFood, isVirus, isPlayer, sho
                 this._lmAcc.id = -1;
                 this._lmAcc.f = -1;
             }
-            /* #222: a new life of the object starts its ball upright (render-pixi-cells.js _lm3dRoll) */
+            /* #222, #252: a new life of the object starts its ball at its own seeded turn with no roll (render-pixi-cells.js _lm3dRoll, _lm3dSeed) */
             if (this._lm3d) {
                 this._lm3d.id = -1;
                 this._lm3d.f = -1;

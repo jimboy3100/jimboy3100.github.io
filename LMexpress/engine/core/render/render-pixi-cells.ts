@@ -3824,7 +3824,8 @@
              * body drawn; 'aborted': the scene was given up after its 3D bodies were set up, #252
              * L3D-I01) */
             var why = !defaultmapsettings.graphics3d ? 'off' : on ? '' : this._lm3dWhyF !== f ? 'backend' : this._lm3dWhy || 'idle';
-            /* (#252 L3D-I02: the passes apart: food is lit by its own pass, before the cell scene) */
+            /* (#252 L3D-I02: the passes apart: food is lit by its own pass, before the cell scene; food: some food
+             * list of this frame was drawn by the 3D food program, L3D-R18) */
             return { want: !!defaultmapsettings.graphics3d, on: on, why: why, frames: N ? N.on : 0, classic: N ? N.classic : 0,
                 ordered: N ? N.ordered : 0, attempts: N ? N.made : 0, food: !!defaultmapsettings.graphics3d && this._lm3dFoodF === f };
         },
@@ -4059,9 +4060,9 @@
          * tab, a held frame) or a jump faster than a split flies (a teleport) turn nothing: the ball
          * continues from its new place. No relation to a split parent is guessed. #252 3D-01: q is the
          * roll since the life began (a new life: none); the ball shows the roll applied to the life's
-         * own starting turn (a: _lm3dSeed, a well spread unit quaternion from the cell id alone, so
-         * every observation of that cell, Multibox copies and replays included, starts alike and no
-         * random number is drawn), kept composed in p (x, y, z; w >= 0: _lm3dShow). State: one object
+         * own starting turn (a: _lm3dSeed, a well spread unit quaternion from the cell id and the
+         * world key of the server address, so every observation of that cell on one server, Multibox
+         * copies and Full Map sources included, starts alike and no random number is drawn), kept composed in p (x, y, z; w >= 0: _lm3dShow). State: one object
          * per cell object, made at its first 3D frame. */
         _lm3dRoll(cell: LmCell): LmRoll3d {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
@@ -4115,9 +4116,11 @@
             this._lm3dShow(st);
             return st;
         },
-        /* #252 3D-01: the starting turn of a life (st.a*) from its cell id: three uniform numbers of an
-         * integer hash (lowbias32) of the id, Shoemake's uniform unit quaternion of them, w >= 0. The
-         * same id always gives the same turn (no random number: replays and Multibox copies agree);
+        /* #252 3D-01: the starting turn of a life (st.a*) from its cell id and its world: three uniform
+         * numbers of an integer hash (lowbias32) of the id XOR the world key (_lm3dWorld, L3D-R11),
+         * Shoemake's uniform unit quaternion of them, w >= 0. The same id on the same server address always
+         * gives the same turn (no random number: replays and Multibox copies agree; two runs of a server at
+         * one address are one world, a known limit);
          * neighbouring ids give unrelated turns. An id that is not a finite number starts upright */
         _lm3dSeed(st: LmRoll3d, id: CellId | number): void {
             var n = +id;
