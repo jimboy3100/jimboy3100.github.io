@@ -7555,7 +7555,8 @@ function teamFramesCtx(lm) {
         LM: {}, document: mdoc, Element: MEl, HTMLElement: MEl, performance: { now: () => 0 }, innerWidth: 800, innerHeight: 600,
         setTimeout: () => 1, clearTimeout() { }, addEventListener() { }, removeEventListener() { },
         LMEvents: { api: { getContext: () => 'live' }, on() { }, off() { } }, _lmxT: (k) => k,
-        defaultmapsettings: { showChat: true, streamMode: false }, lmSettingSet: () => true, toastr: { remove() { } }, $: () => ({ foggy() { return this; } })
+        defaultmapsettings: { showChat: true, streamMode: false }, lmSettingSet: () => true, toastr: { remove() { } }, $: () => ({ foggy() { return this; } }),
+        lmUtil: testHelpers.realLmUtil() /* the real window.lmUtil (its lifecycle scopes), first on every page */
     };
     ctxM['window'] = ctxM;
     vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'ui', 'mini-scripts.js'), 'utf8'), vm.createContext(ctxM));

@@ -13296,9 +13296,12 @@ if (groups.on()) {
     const game = body.appendChild(new FEl('CANVAS', 'canvas'));
     const hud = body.appendChild(new FEl('DIV', 'overlays-hud'));
     let cb = null;
+    /* the real window.lmUtil (the mode's lifecycle scope), its timers as inert as this check's */
+    const nsWin = {};
+    testHelpers.loadNamespace(vm.createContext({ window: nsWin, setTimeout: () => 0, clearTimeout() { } }));
     const sc = {
         D: { body, documentElement: html, getElementById: (id) => find(html, id) },
-        W: { drawRender: { canvas: game }, addEventListener() { }, removeEventListener() { } },
+        W: { drawRender: { canvas: game }, addEventListener() { }, removeEventListener() { }, lmUtil: nsWin.lmUtil },
         MutationObserver: class {
             constructor(f) { cb = f; }
             observe() { }

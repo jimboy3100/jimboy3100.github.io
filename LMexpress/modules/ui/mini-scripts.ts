@@ -627,27 +627,22 @@
         setTimer: function (fn: () => void, ms: number) { return window.setTimeout(fn, ms); },
         clearTimer: function (id: unknown) { window.clearTimeout(id as number); },
         attach: function (r: LmMiniDiagRecorder) {
-            var E = window.LMEvents, offs: Array<() => void> = [];
+            /* the recorder's listeners: one lifecycle scope (#267), disposed by the detach */
+            var E = window.LMEvents, s = window.lmUtil.scope('miniScripts.diag');
             wallStart = Date.now();
-            var onDisc = function () { r.onDisconnect(); };
-            var onReady = function () { r.onReady(); };
             var onCtx = function () { r.onContextChange(); };
-            var onVis = function () { r.onVisibility(); };
-            var onHide = function () { r.onPagehide(); };
             try {
-                if (E && typeof E.on === 'function') {
-                    E.on('disconnect', onDisc); offs.push(function () { E.off('disconnect', onDisc); });
-                    E.on('connectionReady', onReady); offs.push(function () { E.off('connectionReady', onReady); });
-                    E.on('serverChange', onCtx); offs.push(function () { E.off('serverChange', onCtx); });
-                    E.on('replayStart', onCtx); offs.push(function () { E.off('replayStart', onCtx); });
-                }
-                document.addEventListener('visibilitychange', onVis); offs.push(function () { document.removeEventListener('visibilitychange', onVis); });
-                window.addEventListener('pagehide', onHide); offs.push(function () { window.removeEventListener('pagehide', onHide); });
+                s.event(E, 'disconnect', function () { r.onDisconnect(); });
+                s.event(E, 'connectionReady', function () { r.onReady(); });
+                s.event(E, 'serverChange', onCtx);
+                s.event(E, 'replayStart', onCtx);
+                s.listen(document, 'visibilitychange', function () { r.onVisibility(); });
+                s.listen(window, 'pagehide', function () { r.onPagehide(); });
             } catch (e) {
-                while (offs.length) { try { offs.pop()!(); } catch (e2) { } }
+                s.dispose();
                 throw e;
             }
-            return function () { while (offs.length) { try { offs.pop()!(); } catch (e) { } } };
+            return function () { s.dispose(); };
         },
         changed: function () { syncStreamerControls(); if (view === 'diagnostics') paintSoon(); }
     });
@@ -669,17 +664,14 @@
                 h.accept(obs);
             });
             if (!offBoards) return null;
+            /* the history's subscriptions: one lifecycle scope (#267), disposed by the detach */
+            var s = window.lmUtil.scope('miniScripts.history');
             var onCtx = function () { h.reset(); };
-            var onVis = function () { if (document.hidden) h.gap(); };
-            E.on('serverChange', onCtx);
-            E.on('replayStart', onCtx);
-            document.addEventListener('visibilitychange', onVis);
-            return function () {
-                offBoards!();
-                E.off('serverChange', onCtx);
-                E.off('replayStart', onCtx);
-                document.removeEventListener('visibilitychange', onVis);
-            };
+            s.add(offBoards);
+            s.event(E, 'serverChange', onCtx);
+            s.event(E, 'replayStart', onCtx);
+            s.listen(document, 'visibilitychange', function () { if (document.hidden) h.gap(); });
+            return function () { s.dispose(); };
         },
         changed: function () { syncStreamerControls(); if (view === 'history') paintSoon(); }
     });

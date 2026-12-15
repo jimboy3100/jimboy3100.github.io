@@ -687,20 +687,21 @@
          * with the menu open (a capture of the game behind it), the menu stays hidden. */
         /* the menu owner's menuVisibility hook (app-menu-visibility.js, #266 FX-UI-01): it reports the menu's effective
          * visibility once per change, MC's nick dialog included (an #overlays observer of its own missed that) */
-        var menuOn = function (d) { if (d.visible)
-            shotOff(); };
-        var menuOff = function () { if (W._lmHooks)
-            W._lmHooks.off('menuVisibility', menuOn); };
-        if (W._lmHooks)
-            W._lmHooks.on('menuVisibility', menuOn);
+        /* the mode's observer, hook, idle timer and page listeners: one lifecycle scope (#267), disposed by shotOff */
+        var sc = W.lmUtil.scope('smallTools.shot');
+        var obs = mo;
+        if (obs)
+            sc.add(function () { obs.disconnect(); });
+        sc.hook(W._lmHooks, 'menuVisibility', function (d) { if (d.visible)
+            shotOff(); });
         if (noMotion())
             chip.style.transition = 'none';
-        var idleT = 0;
-        var wake = function () { chip.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(function () { chip.classList.add('idle'); }, 2500); };
-        W.addEventListener('mousemove', wake, true);
-        W.addEventListener('touchstart', wake, { capture: true, passive: true });
-        W.addEventListener('keydown', shotKey, true);
-        shot = { h: h, chip: chip, mo: mo, menuOff: menuOff, wake: wake, idleT: function () { clearTimeout(idleT); } };
+        var idleOff = function () { };
+        var wake = function () { chip.classList.remove('idle'); idleOff(); idleOff = sc.timeout(function () { chip.classList.add('idle'); }, 2500); };
+        sc.listen(W, 'mousemove', wake, true);
+        sc.listen(W, 'touchstart', wake, { capture: true, passive: true });
+        sc.listen(W, 'keydown', shotKey, true);
+        shot = { h: h, chip: chip, scope: sc };
         wake();
     }
     function shotOff() {
@@ -709,14 +710,7 @@
         var s = shot;
         shot = null;
         s.h.hidden.forEach(function (n) { n.classList.remove('lm-shot-hide'); });
-        if (s.mo)
-            s.mo.disconnect();
-        s.menuOff();
-        s.idleT();
-        W.removeEventListener('mousemove', s.wake, true);
-        /* passive: ignored by removeEventListener (the options match the addEventListener call) */
-        W.removeEventListener('touchstart', s.wake, /** @type {EventListenerOptions} */ ({ capture: true, passive: true }));
-        W.removeEventListener('keydown', shotKey, true);
+        s.scope.dispose();
         if (s.chip.parentNode)
             s.chip.parentNode.removeChild(s.chip);
         D.body.classList.remove('lm-shot-on');

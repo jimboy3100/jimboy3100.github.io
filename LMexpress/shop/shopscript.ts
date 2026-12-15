@@ -13,8 +13,9 @@
  *   per open, from the moment the window is in the page. The marks follow the effect in use however it
  *   changes (the hook localSpfxChange of application.setLocalSpecialEffect) while the window is open.
  * - One close path (window._lmShopClose): it removes only this window and what it added. */
-type LmShopState = { openId: number, shop: HTMLElement | null, selected: string, offs: Array<() => void>, back: HTMLElement | null };
-var _lmShopS: LmShopState = { openId: 0, shop: null, selected: '', offs: [], back: null };
+/* scope: what an open window listens to (#267: one lifecycle scope, disposed by the close) */
+type LmShopState = { openId: number, shop: HTMLElement | null, selected: string, scope: LmFeatureScope | null, back: HTMLElement | null };
+var _lmShopS: LmShopState = { openId: 0, shop: null, selected: '', scope: null, back: null };
 /* the effect in use: the application's own state once it holds one (the stored choice is only
  * read back by team-panels.js after the page starts) */
 function _lmShopEquipped(): string {
@@ -175,9 +176,9 @@ function startSpecialEffectSkin() { _lmShopRender(); }
  * windows' backdrops and the body's classes are theirs) */
 function _lmShopCloseNow() {
     var S = _lmShopS, shop = S.shop || document.getElementById('LMShop');
-    var offs = S.offs;
-    S.offs = [];
-    offs.forEach(function (f) { try { f(); } catch (e) { console.warn('[LM SHOP] cleanup failed:', e); } });
+    var sc = S.scope;
+    S.scope = null;
+    if (sc) sc.dispose();
     /* shop.js's own listeners of this open (Esc on window) */
     if (shop) { try { shop.dispatchEvent(new Event('lm-shop-close')); } catch (e) { } }
     var back = S.back;
@@ -281,11 +282,7 @@ window._lmShopInit = function (openId: number) {
     });
     /* the effect in use changed elsewhere (team-panels.js: an entitlement lost, the start's restore; a script):
      * the marks and the buttons follow while the window is open (review R3) */
-    if (window._lmHooks) {
-        var onSpfx = function () { _lmShopRender(); };
-        window._lmHooks.on('localSpfxChange', onSpfx);
-        S.offs.push(function () { window._lmHooks.off('localSpfxChange', onSpfx); });
-    }
+    (S.scope = window.lmUtil.scope('shop.window')).hook(window._lmHooks, 'localSpfxChange', function () { _lmShopRender(); });
     var first = shop.querySelector('#nav a[href].active') as HTMLElement | null || shop.querySelector('#nav a[href]') as HTMLElement | null;
     if (first) show(first);
     _lmShopRender();

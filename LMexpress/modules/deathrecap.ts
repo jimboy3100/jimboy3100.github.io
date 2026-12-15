@@ -228,7 +228,7 @@
     var R = makeRing(CAP);
     var EV = /** @type {DrEvent[]} */ ((new Array(EV_CAP)) as DrEvent[]), evHead = 0, evLen = 0;
     for (var _i = 0; _i < EV_CAP; _i++) EV[_i] = { type: '', t: 0, t2: 0, a: 0, peak: 0, low: 0, nick: null, near: null, v: false };
-    var timer = /** @type {number | null} */ ((null) as number | null), listening = false, prevCells = 0, recSlot = /** @type {string | null} */ ((null) as string | null), lastAlive = 0;
+    var timer = /** @type {number | null} */ ((null) as number | null), listening: LmFeatureScope | null = null,prevCells = 0, recSlot = /** @type {string | null} */ ((null) as string | null), lastAlive = 0;
     /** @type {DrRecap | null} */
     var recap: DrRecap | null = null;       /* last recap of the main player: { steps, spark, deathAt, slot, player } */
     /** @type {DrRecap | null} */
@@ -661,19 +661,18 @@
         var o = opts(), on = o.recap, E = window.LMEvents;
         window._lmDROn = on;
         if (on && !listening && E) {
-            E.on('spawn', onSpawn); E.on('death', onDeath);
-            E.on('playerDied', onPlayerDied); E.on('playerSpawned', onPlayerStart); E.on('multiboxSwap', onPlayerStart);
+            /* its listeners are one lifecycle scope (#267): the option off disposes them together */
+            var s = listening = window.lmUtil.scope('deathRecap');
+            s.event(E, 'spawn', onSpawn); s.event(E, 'death', onDeath);
+            s.event(E, 'playerDied', onPlayerDied); s.event(E, 'playerSpawned', onPlayerStart); s.event(E, 'multiboxSwap', onPlayerStart);
             /* P1 fix: listen for server changes to flush stale buffers and prevent
              * cross-server killer attribution bleed */
-            E.on('serverChange', onServerChange);
-            listening = true; start();
+            s.event(E, 'serverChange', onServerChange);
+            start();
         }
         else if (!on && listening) {
-            if (E) {
-                E.off('spawn', onSpawn); E.off('death', onDeath); E.off('serverChange', onServerChange);
-                E.off('playerDied', onPlayerDied); E.off('playerSpawned', onPlayerStart); E.off('multiboxSwap', onPlayerStart);
-            }
-            listening = false;
+            listening.dispose();
+            listening = null;
             stopTimer(); resetState(false);
         }
     }
