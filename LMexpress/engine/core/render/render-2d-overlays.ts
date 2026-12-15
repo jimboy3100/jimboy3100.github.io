@@ -595,6 +595,8 @@
                     }
                 }
             } catch (renderError) {
+                /* #264 DCE-03: a frame that threw and was survived (a count; the error's text stays local) */
+                if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.render', 'frame');
                 if (!drawRender._lastRenderErrorLog || Date.now() - drawRender._lastRenderErrorLog > 5000) {
                     drawRender._lastRenderErrorLog = Date.now();
                     console.error('[LM RENDER] Frame failed:', renderError);
@@ -626,6 +628,8 @@
                         if (_gap > 200 && _gap <= 3000 && !drawRender._lmStallLogged) {
                             drawRender._lmStallLogged = Date.now();
                             drawRender._lmStallCount = (drawRender._lmStallCount || 0) + 1;
+                            /* #264 DCE-03: once per stall, by whether the player was in a life */
+                            if (typeof window.lmDiagCode === 'function') window.lmDiagCode('world.stall', _fl.play ? 'playing' : 'idle');
                             /* Only log every 3rd short stall to avoid console spam */
                             if (drawRender._lmStallCount % 3 === 1) {
                                 console.warn('[LM STALL] No world update for ' + _gap + ' ms (#' + drawRender._lmStallCount + ')', {

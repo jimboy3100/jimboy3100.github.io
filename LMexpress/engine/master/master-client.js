@@ -1083,6 +1083,9 @@
          * The token goes first, so agar-auth's own guest reconnect does not run: the caller reconnects. */
         _lmRefusedLogout() {
             var lm = window.legendmod;
+            /* #264 DCE-03: the game server refused the login (a count only) */
+            if (typeof window.lmDiagCode === "function")
+                window.lmDiagCode("login.failed", "server-refused");
             this.accessToken = null;
             if (lm) {
                 lm.accessTokenSent = false;

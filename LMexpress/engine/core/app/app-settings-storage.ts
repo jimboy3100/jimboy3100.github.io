@@ -25,6 +25,8 @@
             var _lmStoredKeys = settings ? Object.keys(settings) : [];
             /* #212: JSON that is no settings object (the defaults replace it at the next save): one raw copy first */
             if (rawSettings !== null && !settings) { try { window.lmUtil.lsKeepBroken('ogarioSettings', window.localStorage.getItem('ogarioSettings')); } catch (eKeep) { } }
+            /* #264 DCE-03: a saved settings value that is no settings object, and a failed migration below (counts only) */
+            if (rawSettings !== null && !settings && typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'broken-save');
             /* the old second video volume (folded into the level) and the settings that became one
              * choice (lmFoldLegacySettings): the save is rewritten, so it is folded once */
             /* the old Game stats position: a place other than the top goes once into the HUD layout */
@@ -59,6 +61,7 @@
                     _lmMigrationSaved = false;
                     this._lmSettingsReadBlocked = true;
                     console.warn('[LM] Gameplay migration unavailable; persistence paused.');
+                    if (typeof window.lmDiagCode === 'function') window.lmDiagCode('caught.settings', 'migration');
                 }
             }
             if (_lmMigrationSaved) {

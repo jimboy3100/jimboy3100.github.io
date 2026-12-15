@@ -252,6 +252,8 @@
                     this._lmShopHookLater('shopSkinsChanged', 500);
                     this._lmShopHookLater('shopDealsChanged', 500);
                 } else {
+                    /* #264 DCE-03: a purchase the server refused for another reason than missing coins (2) */
+                    if (spResult !== 2 && typeof window.lmDiagCode === 'function') window.lmDiagCode('shop.purchase-failed', 'server');
                     var handledFailure =
                         false;
 

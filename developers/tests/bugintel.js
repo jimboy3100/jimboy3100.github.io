@@ -39,7 +39,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01); absent in older sources */
-    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd']) {
+    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -331,7 +331,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
@@ -574,6 +574,48 @@ async function senderChecks(mod, DatabaseSync) {
     ].map((inc) => intake(JSON.stringify({ v: 1, batchId: 'c' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessioncodes1', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [inc] })));
     check('BGI-02 typed codes: one list and category per code on client and server; a connection or download code is not counted offline; the server accepts a code batch from the client (component from its own map, dashboard only, never a candidate) and refuses an unknown code, a code with text or a frame, and a mixed kind/class', same && Object.keys(clientCodes).length >= 12 && accepted === 202 && !!cv && cv.occurrences === 1 && cv.component === 'world' && !cv.candidate &&
         cv.reasons.some((r) => /typed diagnostic code \(connection\)/.test(r)) && cBody.indexOf('loader.feature-failed') < 0 && badCodes.every((c) => c === 400), [same, Object.keys(clientCodes).length, accepted, cv, badCodes, cBody.slice(0, 300)]);
+    /* #264 DCE-02/03: a code's reason and a resource's kind are fixed words, part of the incident's identity, checked on
+     * both sides; the address of a failed file never leaves; every new code is called at its owner */
+    try {
+        const e = senderContext();
+        e.run('lmDiagSetEnabled(true)');
+        e.run('lmNoteErrorGroup("resource", "", "https://www.legendmod.ml/LMexpress/skins/SyntheticNick42.png?token=tok_SYNTH", 0, "", "IMG", Date.now())');
+        e.run('lmNoteErrorGroup("resource", "", "https://cdn.example.invalid/ROOMSECRET9.png", 0, "", "IMG", Date.now())');
+        e.run('lmNoteErrorGroup("resource", "", "https://www.legendmod.ml/LMexpress/fonts/x.woff2", 0, "", "LINK", Date.now())');
+        e.run('lmDiagCode("world.closed-abnormal", "dropped"); lmDiagCode("world.closed-abnormal", "dropped"); lmDiagCode("world.closed-abnormal", "timeout"); lmDiagCode("world.refused", "Bad Why!")');
+        e.advance(60000);
+        const eb = e.fetches[e.fetches.length - 1];
+        const body = eb ? eb.body : '';
+        const inc = body ? JSON.parse(body).incidents : [];
+        const got = inc.map((x) => x.src + ':' + (x.why || '') + ':' + x.n).sort();
+        const res2 = body ? intake(body) : 0;
+        const dropped = mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' });
+        const dv = store.view(dropped);
+        const sameRes = J([...(mod.RESOURCE_CATEGORIES || [])]) === J(JSON.parse(String(e.run('JSON.stringify(LM_RESOURCE_CATEGORIES)'))));
+        const bad = [
+            { kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'x', why: 'dropped', n: 1 },
+            { kind: 'resource', cls: 'resource', src: 'img', why: 'not-a-kind', n: 1 },
+            { kind: 'code', cls: 'code', src: 'world.refused', why: 'Has Space', n: 1 },
+            { kind: 'code', cls: 'code', src: 'world.refused', why: 'https://x.invalid/a', n: 1 }
+        ].map((b) => intake(JSON.stringify({ v: 1, batchId: 'w' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionwhy0001', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [b] })));
+        const owners = {
+            'world.refused': 'LMexpress/engine/core/world/ws-lifecycle.ts', 'world.closed-abnormal': 'LMexpress/engine/core/world/ws-lifecycle.ts',
+            'world.packet-rejected': 'LMexpress/engine/core/world/ws-packet-guard.ts', 'world.stall': 'LMexpress/engine/core/render/render-2d-overlays.ts',
+            'deltio.refused': 'LMexpress/engine/core/protocols/deltio.ts', 'deltio.captcha': 'LMexpress/engine/core/protocols/deltio.ts',
+            'login.failed': 'LMexpress/engine/master/master-oauth.ts', 'shop.purchase-failed': 'LMexpress/engine/core/world/proto-skins.ts',
+            'caught.render': 'LMexpress/engine/core/render/render-2d-overlays.ts', 'caught.connect': 'LMexpress/engine/core/world/ws-client.ts',
+            'caught.settings': 'LMexpress/engine/core/app/app-settings-storage.ts'
+        };
+        const missing = Object.keys(owners).filter((c) => !new RegExp('lmDiagCode\\([\'"]' + c.replace(/\./g, '\\.') + '[\'"]').test(fs.readFileSync(path.join(root, owners[c] || ''), 'utf8')));
+        const named = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
+        const unnamed = Object.keys(mod.DIAG_CODES || {}).filter((c) => named.indexOf("case '" + c + "'") < 0);
+        check('#264 DCE-02/03 a code\'s reason and a resource\'s kind are fixed words (an invalid reason is dropped), separate incidents on the server, one kind list on both sides; no address of a failed file is sent; reasons on other classes, unknown kinds and free text are refused; every new code is called at its owner and named on the Bugs page', res2 === 202 && J(got) === J(['img:external:1', 'img:skin:1', 'link:font:1', 'world.closed-abnormal:dropped:2', 'world.closed-abnormal:timeout:1', 'world.refused::1']) &&
+            !!dv && dv.occurrences === 2 && dv.fn === 'dropped' && body.indexOf('SyntheticNick42') < 0 && body.indexOf('ROOMSECRET9') < 0 && body.indexOf('tok_SYNTH') < 0 &&
+            sameRes && bad.every((c) => c === 400) && missing.length === 0 && unnamed.length === 0, JSON.stringify({ res2, got, dv: dv && [dv.occurrences, dv.fn], sameRes, bad, missing, unnamed }));
+    }
+    catch (err) {
+        check('#264 DCE-02/03 reasons, resource kinds and the new codes', false, String(err));
+    }
     /* the Monitor's Bugs view signs in with the monitor key (its hash only); a wrong key never signs the Monitor out */
     const crypto = require('crypto');
     const mon = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: '', monitorKeySha256: crypto.createHash('sha256').update('monitor-key-x').digest('hex'), now: () => s.clock });
@@ -713,12 +755,20 @@ async function senderChecks(mod, DatabaseSync) {
         g.onUnauthorized();
         await answer(true, 200, { deleted: 'bbbb' });
         const signedOut = { hidden: byId('lm-bugs-detail').hidden, reloads: pend.length - loadsOut, posts: click('lm-bugs-delete'), text: act().text };
+        /* owner 2026-12-15: every listed incident can be created except one that truly cannot (private, merged): its button is off */
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [Object.assign(inc('pppp', 5), { privateReview: true }), Object.assign(inc('cccc', 4), { kind: 'code', cls: 'code', src: 'render.fallback', fn: 'webgl2-failed' })] });
+        await flush();
+        rows()[0].click();
+        const privOff = byId('lm-bugs-create').disabled;
+        rows()[1].click();
+        const codeOn = !byId('lm-bugs-create').disabled;
         check('Bugs page actions: counts are incidents / without an issue / with an issue; nothing is sent before a row is chosen; a double click on Create GitHub issue sends one request to that incident\'s issue route (both buttons off meanwhile); a refusal shows in plain words with no reload; a created issue shows its number and reloads; a linked incident cannot be created again; Delete asks first (cancel sends nothing), sends delete, reloads and closes the details; an answer after a sign-out changes nothing', J(counts) === J(['2', '1', '1']) && before.hidden && before.posts === 0 && twice === 1 && /\/incidents\/aaaa\/issue$/.test(firstPost.url) && busyDisabled &&
             refused.reloads === 0 && refused.warn && /not set up on the server/.test(refused.text) && refused.enabled &&
             created.reloads === 1 && /#1234 created/.test(created.text) && !created.warn && linkedDisabled &&
             cancelled === 0 && confirms === 3 && del === 1 && /\/incidents\/aaaa$/.test(delPost.url) && J(JSON.parse(delPost.body)) === J({ action: 'delete' }) &&
             delReload === 1 && afterDel.hidden && afterDel.list === 'Deleted.' && afterDel.rows === 1 &&
-            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '', JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut }));
+            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn, JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn }));
     }
     catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
@@ -1010,7 +1060,9 @@ async function reviewChecks(mod, DatabaseSync, idOf) {
         const noGh = await create(a, null);
         const noGhQueued = pubOf(h, a);
         const codeAns = await create(code, gh);
+        const codeBody = (gh.issues[gh.issues.length - 1] || { body: '' }).body;
         const made = await create(a, gh);
+        const aBody = (gh.issues[gh.issues.length - 1] || { body: '' }).body;
         const again = await create(a, gh);
         gh.loseNextAnswer = true;
         const lost = await create(b, gh);
@@ -1026,12 +1078,15 @@ async function reviewChecks(mod, DatabaseSync, idOf) {
         h.post([a]);
         const back = view(h, a);
         const relink = await create(a, gh);
-        check('Monitor Create GitHub issue: the key is needed (401); without a GitHub client a visible 503 (no-github) and nothing queued; a typed code is refused (not-first-party); a create answers with GitHub\'s number; again answers the linked one, no duplicate; a lost answer is pending, a later click finds it by its marker (no second issue)', noKey === 401 && noGh.status === 503 && noGh.body['code'] === 'no-github' && noGhQueued === '' && codeAns.status === 409 && codeAns.body['code'] === 'not-first-party' &&
+        check('Monitor Create GitHub issue: the key is needed (401); without a GitHub client a visible 503 (no-github) and nothing queued; a typed code chosen by the admin becomes an issue whose body states its class, code and category and says not available for what is missing (owner 2026-12-15); a create answers with GitHub\'s number; again answers the linked one, no duplicate; a lost answer is pending, a later click finds it by its marker (no second issue)', noKey === 401 && noGh.status === 503 && noGh.body['code'] === 'no-github' && noGhQueued === '' && codeAns.status === 200 && codeAns.body['created'] === true &&
+            /\| Typed code \/ category \| render\.fallback \/ errors \|/.test(codeBody) && /\| Class \| typed diagnostic code/.test(codeBody) && /\| Column \| not available \|/.test(codeBody) && /How to check \(a suggestion, not a reproduction\)/.test(codeBody) &&
             made.status === 200 && made.body['created'] === true && typeof made.body['issue'] === 'number' && again.status === 200 && again.body['created'] === false && again.body['issue'] === made.body['issue'] &&
-            lost.status === 502 && lost.body['code'] === 'pending' && found.status === 200 && found.body['created'] === false && issuesAfter === 2, [noKey, noGh, noGhQueued, codeAns, made, again, lost, found, issuesAfter]);
+            lost.status === 502 && lost.body['code'] === 'pending' && found.status === 200 && found.body['created'] === false && issuesAfter === 3 &&
+            /* #264 DCE-04: the body names the file and function, the environments and the evidence gaps */
+            /\| File \| LMexpress\/engine\/core\/app\/createa\.js \|/.test(aBody) && /\| Browser \/ OS \/ device \/ renderer \(reports\) \| chrome\/windows\/desktop\/webgl2: 1 \|/.test(aBody) && /\| Build of the first sample \| 3\.500 \|/.test(aBody) && /Version\+3\.500/.test(aBody) && /no source map applied/.test(aBody), [noKey, noGh, noGhQueued, codeAns, made, again, lost, found, issuesAfter]);
         check('Monitor Delete: refused while a GitHub create is unconfirmed (409); removes the incident with its sessions and queue row, keeps its member (now its own), every other incident and an audit row; a second delete is 404; a new report collects it again (new, no issue) and a create then finds its earlier issue by its marker', delPending === 409 && del.status === 200 && delAgain === 404 && left.a === null && !!left.m && left.m.mergedInto === '' && !!left.other && left.sessions === 0 && left.publish === 0 &&
             left.audit.indexOf('delete') >= 0 && !!back && back.status === 'new' && back.issue === null && back.occurrences === 1 &&
-            relink.status === 200 && relink.body['created'] === false && relink.body['issue'] === made.body['issue'] && gh.issues.length === 2, [delPending, del, delAgain, left, back, relink, gh.issues.length]);
+            relink.status === 200 && relink.body['created'] === false && relink.body['issue'] === made.body['issue'] && gh.issues.length === 3, [delPending, del, delAgain, left, back, relink, gh.issues.length]);
     }
 }
 serverChecks().catch((e) => { check('server checks ran', false, String(e && e.stack || e)); }).then(() => {

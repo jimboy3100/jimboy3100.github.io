@@ -40,7 +40,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:77ba96b116e3"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:12e76b96cde9"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -776,14 +776,28 @@
             case 'relay.primary-refused': return t('what.relay.primary-refused', 'The team server refused the connection');
             case 'relay.agile-unready': return t('what.relay.agile-unready', 'The team connection was not ready');
             case 'perf.long-task': return t('what.perf.long-task', 'The game froze for a moment');
+            case 'world.refused': return t('what.world.refused', 'The game server closed the connection before the game started');
+            case 'world.closed-abnormal': return t('what.world.closed-abnormal', 'The game connection broke while playing');
+            case 'world.packet-rejected': return t('what.world.packet-rejected', 'A game message was malformed and skipped');
+            case 'world.stall': return t('what.world.stall', 'The game world stopped updating for a moment');
+            case 'deltio.refused': return t('what.deltio.refused', 'A delt.io server refused the game');
+            case 'deltio.captcha': return t('what.deltio.captcha', 'A delt.io server asked for a captcha');
+            case 'login.failed': return t('what.login.failed', 'A login failed');
+            case 'shop.purchase-failed': return t('what.shop.purchase-failed', 'A purchase failed');
+            case 'caught.render': return t('what.caught.render', 'Drawing a frame failed and was skipped');
+            case 'caught.connect': return t('what.caught.connect', 'A game connection could not be opened');
+            case 'caught.settings': return t('what.caught.settings', 'Saved settings could not be read');
+            case 'replay.clip-empty': return t('what.replay.clip-empty', 'A video clip recorded nothing');
+            case 'replay.clip-failed': return t('what.replay.clip-failed', 'A video clip could not be saved');
             default: return code;
         }
     }
     function what(i) {
+        /* #264 DCE-02: the code's reason or the file's kind (a fixed word of the client, kept as fn) */
         if (i.cls === 'code')
-            return codeText(i.src);
+            return codeText(i.src) + (i.fn ? ' (' + i.fn + ')' : '');
         if (i.kind === 'resource')
-            return t('what.resource', 'A file did not load') + ' (' + i.src + ')';
+            return t('what.resource', 'A file did not load') + ' (' + i.src + (i.fn ? ', ' + i.fn : '') + ')';
         if (i.cls === 'ext')
             return t('what.ext', 'Error from an extension or another site') + ': ' + (i.text || '—');
         return t('what.error', 'Error') + ': ' + (i.text || '—');
@@ -911,23 +925,37 @@
         dl.replaceChildren();
         line(dl, t('d.what', 'What happened'), what(i));
         line(dl, t('d.where', 'Where'), where(i.component) + (i.cls === 'first' ? ' (' + (i.src.split('/').pop() || i.src) + ')' : ''));
-        line(dl, t('d.often', 'How often'), t('d.oftenValue', '{0} times, by {1} players in the last 24 h')
-            .replace('{0}', fmt(i.occurrences)).replace('{1}', fmt(i.reportingSessions24h)));
+        /* #264 DCE-04: occurrences, reports and reporting sessions are different counts (sessions are random
+         * short-lived ids of the last 24 h, not players) */
+        line(dl, t('d.often', 'How often'), t('d.oftenCounts', '{0} times in {1} reports; {2} reporting sessions in the last 24 h')
+            .replace('{0}', fmt(i.occurrences)).replace('{1}', fmt(i.reports || 0)).replace('{2}', fmt(i.reportingSessions24h)));
         line(dl, t('d.seen', 'First / last seen'), when(i.firstSeen) + ' / ' + when(i.lastSeen));
         const builds = i.builds || {};
         line(dl, t('d.version', 'Game version'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5).join(', ') || '—');
+        /* the code location as the client reported it (built file, line, function), the build of that sample and the
+         * environments (fixed words); no source map is applied */
+        if (i.cls === 'first') {
+            line(dl, t('d.code', 'Code location'), (i.at || []).slice(0, 3).join(' · ') || i.src);
+            if (i.sampleBuild)
+                line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild);
+        }
+        const envs = i.environments || {};
+        line(dl, t('d.envs', 'Browser / system / device / renderer'), Object.keys(envs).sort((a, b) => (envs[b] || 0) - (envs[a] || 0)).slice(0, 3)
+            .map((k) => k + ' (' + fmt(envs[k] || 0) + ')').join(', ') || '—');
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
-        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
-        button('lm-bugs-create').disabled = !!busy || !!n;
+        /* what cannot be published is said here and its button is off (owner 2026-12-15: every other incident can be) */
+        const blocked = i.privateReview ? t('err.private', 'It may hold private data, so it is never published.') : i.mergedInto ? t('err.merged', 'It is part of another incident: create the issue from that one.') : '';
+        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : blocked ? blocked : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
+        button('lm-bugs-create').disabled = !!busy || !!n || !!blocked;
         button('lm-bugs-delete').disabled = !!busy;
     }
     /* the service's refusals in plain words (its code; anything else with its own short text) */
     function refusal(answer, httpStatus) {
         switch (answer.code) {
             case 'no-github': return t('err.noGithub', 'GitHub publishing is not set up on the server yet. Nothing was created.');
-            case 'not-first-party': return t('err.notFirstParty', 'Only errors in Legend Mod\'s own code can become GitHub issues.');
+            case 'merged': return t('err.merged', 'It is part of another incident: create the issue from that one.');
             case 'private': return t('err.private', 'It may hold private data, so it is never published.');
             case 'pending': return t('err.pending', 'GitHub has not confirmed an earlier create yet. Try again in a few minutes.');
             case 'busy': return t('err.busy', 'Another GitHub request is running. Try again in a moment.');
