@@ -11151,6 +11151,103 @@ if (groups.on()) {
     const cases = { firstKept, sameNoWrite, replaced, quotaOk, coreKept, noCopy };
     check('#212 raw backup: a malformed stored value is copied once (<key>.lmBroken, original bytes, cut at 65536) before the save replaces it; a second one replaces the copy, the same text writes nothing, a full storage for the copy does not stop the save; readLocalStorageJSON copies before it removes', Object.values(cases).every(Boolean), J({ cases, b1, b2: b2 && { n: b2.n, len: (b2.raw || '').length } }));
 }
+/* #269 the one stored document (lmStore, utils/_namespace.js), the real class over one storage: the migration moves
+ * each old key into its section (a legendSettings one into its bag) and removes it only once written and read back;
+ * an old value that is not JSON stays for its owner; a refused or unverified batch is rolled back (the old keys stay
+ * and are read); a value its rule refuses or over the size limit is refused alone; writes wait for the batch; two
+ * tabs keep each other's sections; a document that cannot be parsed is kept once as lmStore.lmBroken. */
+if (groups.on()) {
+    const mem = {};
+    let refuseDoc = false, dropOnWrite = '';
+    const ls = {
+        getItem(k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+        setItem(k, v) {
+            if (k === 'lmStore' && refuseDoc)
+                throw new Error('QuotaExceededError');
+            mem[k] = k === 'lmStore' && dropOnWrite ? String(v).replace(dropOnWrite, '"zz":1') : String(v);
+        },
+        removeItem(k) { delete mem[k]; }
+    };
+    const sctx = { localStorage: ls };
+    sctx['window'] = sctx;
+    vm.createContext(sctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), sctx, { filename: '_namespace.js' });
+    const Ctor = sctx['LmStore'];
+    const specs = { A: { kind: 'json' }, B: { kind: 'text' }, gm: { kind: 'text', bag: 'legendSettings', name: 'previousMode' }, D: { kind: 'json' } };
+    const make = () => new Ctor('lmStore', () => ls, specs);
+    const reset = (o) => { for (const k of Object.keys(mem))
+        delete mem[k]; Object.assign(mem, o); };
+    const doc = () => JSON.parse(mem['lmStore'] || 'null');
+    /* the move: A, B and gm in their sections, their old keys gone; D (not JSON) stays and is read as it is */
+    reset({ A: '{"x": 1}', B: 'plain', gm: ':party', D: '{bad', other: 'keep' });
+    const s1 = make();
+    s1.load();
+    const d1 = doc() || {};
+    const moved = J(d1['A']) === '{"x":1}' && d1['B'] === 'plain' && J(d1['legendSettings']) === '{"previousMode":":party"}' &&
+        !('A' in mem) && !('B' in mem) && !('gm' in mem) && mem['D'] === '{bad' && mem['other'] === 'keep' &&
+        s1.getItem('A') === '{"x":1}' && s1.getItem('gm') === ':party' && s1.getItem('D') === '{bad' && s1.getItem('other') === 'keep';
+    /* rollback: a storage that refuses the document keeps every old key, and they are read */
+    reset({ A: '{"x":2}', B: 'b2' });
+    refuseDoc = true;
+    const s2 = make();
+    s2.load();
+    const refused = mem['A'] === '{"x":2}' && mem['B'] === 'b2' && !('lmStore' in mem) && s2.getItem('A') === '{"x":2}' && s2.getItem('B') === 'b2';
+    refuseDoc = false;
+    /* rollback: a document that does not read back as written (a section lost) removes nothing */
+    reset({ A: '{"x":3}', B: 'b3' });
+    dropOnWrite = '"B":"b3"';
+    const s3 = make();
+    s3.load();
+    const unverified = mem['A'] === '{"x":3}' && mem['B'] === 'b3' && s3.getItem('B') === 'b3';
+    dropOnWrite = '';
+    /* per section: a value its rule refuses, or one over the size limit, is refused alone; writes wait for the batch */
+    reset({});
+    const s4 = make();
+    s4.load();
+    s4.rule('A', (v) => !!v && typeof v === 'object' && v.ok === true);
+    s4.setItem('B', 'kept');
+    s4.setItem('A', '{"ok":true}');
+    const waited = (doc() || {})['B'] === undefined;
+    s4.flush();
+    let ruleRefused = false, sizeRefused = false;
+    try {
+        s4.setItem('A', '{"ok":false}');
+    }
+    catch (e) {
+        ruleRefused = e.name === 'QuotaExceededError';
+    }
+    try {
+        s4.setItem('B', 'x'.repeat(1000001));
+    }
+    catch (e) {
+        sizeRefused = e.name === 'QuotaExceededError';
+    }
+    s4.flush();
+    const isolated = ruleRefused && sizeRefused && waited && s4.getItem('A') === '{"ok":true}' && (doc() || {})['B'] === 'kept';
+    /* two tabs: each writes its own section, neither loses the other's */
+    const t1 = make(), t2 = make();
+    t1.load();
+    t2.load();
+    t1.setItem('A', '{"ok":1}');
+    t2.setItem('B', 'tab2');
+    t1.flush();
+    t2.flush();
+    const tabs = J((doc() || {})['A']) === '{"ok":1}' && (doc() || {})['B'] === 'tab2';
+    /* a document that cannot be parsed: its raw copy is kept, then it is replaced */
+    reset({ lmStore: '{"A":' });
+    const s5 = make();
+    s5.load();
+    s5.setItem('B', 'new');
+    s5.flush();
+    const brokenKept = JSON.parse(mem['lmStore.lmBroken'] || '{}').raw === '{"A":' && (doc() || {})['B'] === 'new';
+    /* the page's store (window.lmStore, LM_STORE_SECTIONS): the version last seen moves in; other keys pass through */
+    reset({ lmLastSeenOgVer: '3.7', ogarioSettings: '{}' });
+    const page = sctx['lmStore'];
+    const pageMoved = page.getItem('lmLastSeenOgVer') === '3.7' && !('lmLastSeenOgVer' in mem) && (doc() || {})['lmLastSeenOgVer'] === '3.7' &&
+        page.getItem('ogarioSettings') === '{}' && mem['ogarioSettings'] === '{}';
+    const cases = { moved, refused, unverified, isolated, tabs, brokenKept, pageMoved };
+    check('#269 lmStore: migration moves and verifies before removing (legendSettings bag), a refused or unverified batch rolls back to the old keys, a section is refused alone (rule, size), writes are batched, two tabs keep each other\'s sections, an unparsable document is kept once', Object.values(cases).every(Boolean), J(cases));
+}
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs
  * (extension chrome.storage, userscript GM storage, cookies) of developers/audit/storage.json stay true */
 if (groups.on()) {
