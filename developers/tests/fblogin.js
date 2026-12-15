@@ -546,6 +546,79 @@ const ok = (token, expiresIn) => ({ status: 'connected', authResponse: { accessT
     call(o, 'facebookLogin');
     check('    ... only an optional script failed: master-oauth.js runs as usual (FB.init, the popup opens)', o.fb.inits.length === 1 && o.fb.logins.length === 1 && !unavailable(o), JSON.stringify({ inits: o.fb.inits.length, toasts: o.toasts }));
 }
+/* 9b. (owner 2026-12-16) Logged out on agar.io, the Profiles tab kept the old account's level, XP, Claim All, rewards
+ * and potions: the account reset (agar-auth.js _clearAccountDomainRuntime) and the logout wrapper that runs it were
+ * defined for Legend Mod's own sites only. The reset is defined on every host now and agar.io's logout
+ * (master-oauth.js) runs it once; a server switch (which ran it already) does not run it again; on the own sites
+ * the wrapper keeps running it (not master-oauth.js). */
+{
+    const resets = (p) => { const r = []; p.s['_clearAccountDomainRuntime'] = (d) => { r.push(String(d)); }; return r; };
+    const a = page({ fb: 'before', stored: { loginIntent: '1', context: 'facebook', userInfo: {} } }), ra = resets(a);
+    a.s['_isUserManualLogout'] = true;
+    call(a, 'logout');
+    a.s['_isUserManualLogout'] = false;
+    const b = page({ fb: 'before' }), rb = resets(b);
+    b.s['_isChangingToPrivateServer'] = true;
+    call(b, 'logout');
+    const c = page({ fb: 'before', host: 'www.legendmod.ml' }), rc = resets(c);
+    c.s['legendModFromWebsite'] = true;
+    call(c, 'logout');
+    check('9b. agar.io: a logout runs the account reset once (the old account\'s level, rewards, potions cleared), a server switch\'s logout not again (its flag spent), the own sites\' wrapper keeps it', ra.join() === 'logout' && hello(a) === '0' && rb.length === 0 && b.s['_isChangingToPrivateServer'] === false && rc.length === 0, JSON.stringify({ ra, rb, flag: b.s['_isChangingToPrivateServer'], rc }));
+    /* the real reset of agar-auth.js on agar.io: defined (it was not), and it empties the account the Profiles tab shows */
+    const authSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'agar-config', 'agar-auth.js'), 'utf8');
+    const ids = {};
+    const user = { level: 101, xp: 408237, coins: 5, potions: { 1: { id: 'common' } }, rewards: [1], quests: [1], displayName: 'Old' };
+    const w = {
+        legendmod: { user }, application: { user },
+        lmIdentitySet: (o) => { Object.assign(ids, o); return Object.keys(o); }
+    };
+    const docStub = { getElementById: () => null, dispatchEvent() { return true; } };
+    const lsStub = { getItem: () => null, setItem() { }, removeItem() { } };
+    const jq = () => ({ empty() { return this; } });
+    let defined = false, rerr = '';
+    try {
+        Reflect.apply(new Function('window', 'location', 'document', 'localStorage', '$', 'CustomEvent', 'setTimeout', 'console', authSrc), undefined, [w, { hostname: 'agar.io' }, docStub, lsStub, jq, class {
+                constructor(type) {
+                    this.type = type;
+                }
+            }, () => 0, { log() { }, warn() { } }]);
+        defined = typeof w['_clearAccountDomainRuntime'] === 'function';
+        if (defined)
+            w['_clearAccountDomainRuntime']('logout');
+    }
+    catch (e) {
+        rerr = String(e);
+    }
+    const pots = user['potions'];
+    check('    ... agar-auth.js defines the reset on agar.io too, and it empties the old account: level, XP, coins, potions, rewards, quests, the identity\'s level', defined && !rerr && user['level'] === 0 && user['xp'] === 0 && user['coins'] === 0 && Object.keys(pots).length === 0 &&
+        user['rewards'].length === 0 && user['quests'].length === 0 && user['displayName'] === '' && ids['agarioLEVEL'] === 0 && ids['agarioUID'] === '', JSON.stringify({ defined, rerr, user, ids }));
+}
+/* 9c. (owner 2026-12-16) The menu showed Play As Guest alone, no Login And Play, the Google / Facebook panel always
+ * shown: the loaders on agar.io ran their saved play.html of the release before (the single Play button of #240)
+ * while its ?v= addresses brought this release's scripts and styles. The first core script (history-badges.js,
+ * window.OgVer) loads such a page again once, past the saved copy (lmx-boot-retry); once per release and tab;
+ * not for a page of this release or a newer one. */
+{
+    const hbSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'stats', 'history-badges.js'), 'utf8');
+    const a0 = hbSrc.indexOf('window.OgVer = '), a1 = hbSrc.indexOf('\n})();', a0);
+    const cut = a0 >= 0 && a1 > a0 ? hbSrc.slice(a0, a1 + 6) : '';
+    /* the old code has no such check: nothing to run (the test fails below, not with an error) */
+    const head = cut.indexOf('lm-stale-page-reload') >= 0 ? cut : '';
+    const ogVer = Number((/window\.OgVer = ([\d.]+);/.exec(hbSrc) || ['', '0'])[1]);
+    const run = (pageV, ss) => {
+        let reloads = 0;
+        const w = {};
+        Reflect.apply(new Function('window', 'document', 'sessionStorage', 'location', 'console', head), undefined, [w,
+            { querySelector: (q) => (q === 'script[data-lm-core][src*="?v="]' && pageV ? { src: 'https://www.legendmod.ml/LMexpress/engine/bundle/core-01.js?v=' + pageV } : null) },
+            { getItem: (k) => ss.get(k) ?? null, setItem: (k, v) => { ss.set(k, String(v)); } },
+            { reload: () => { reloads++; } }, { warn() { } }]);
+        return reloads;
+    };
+    const older = (ogVer - 0.0007).toFixed(4), ss = new Map();
+    const r1 = run(older, ss), retry = ss.get('lmx-boot-retry'), r2 = run(older, ss);
+    const same = run(String(ogVer), new Map()), newer = run((ogVer + 0.01).toFixed(3), new Map()), none = run('', new Map());
+    check('9c. a saved page of an older release running this release\'s scripts: loaded again once past the saved copy; not twice, not for this release, a newer page or no ?v=', !!head && r1 === 1 && retry === '1' && r2 === 0 && same === 0 && newer === 0 && none === 0, JSON.stringify({ head: !!head, ogVer, older, r1, retry, r2, same, newer, none }));
+}
 /* 10. (#130) The UID ban list: the real modules/server/snez-api.js, modules/admin/ban-system.js and
  * LMexpress/bannedUID.js against a stub page (a small element tree, localStorage, toasts) and a stub
  * XMLHttpRequest the checks answer: one list loader with one request at a time and a request generation;
