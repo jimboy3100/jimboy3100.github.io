@@ -142,6 +142,8 @@ interface LmHotkeysSetup {
     /* the stored hotkeys and chat commands not read yet (loadHotkeys): their saves are refused */
     _lmHotkeysLoadPending?: boolean;
     _lmCommitBindings(): boolean;
+    /* the stored chat commands (load and import) into the running ones, over the defaults */
+    _lmCommandsMerge(stored: Readonly<Record<string, unknown>>): void;
     /* #212: the hotkeys' rows (a command's keys, the free spectate key) and the stored map with this tab's
      * changed rows put over it (map-settings.js lmBagText); knownRaw: the stored ogarioHotkeysKnown */
     _lmHotkeyRows(map: Readonly<Record<string, string>>): Record<string, string>;
@@ -217,12 +219,6 @@ type LmOldMouseControl = [
     number,
     string
 ];
-
-/* The key and mouse events the input handlers mark as handled: the capture listener replays a
- * keyup / mouseup another layer kept from document.onkeyup / window.onmouseup only when the handler
- * did not see it (input-handlers.js) */
-interface KeyboardEvent { _lmKeyupDone?: boolean; }
-interface MouseEvent { _lmMouseupDone?: boolean; }
 
 /* input-handlers.js: the main menu fit (window.lmMenuFit.plan / .state for LMmobile and tests).
  * LmMenuFitInput: the window (vw, vh), margin, the menu's width, the wanted scale (hudScale), the

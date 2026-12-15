@@ -117,7 +117,7 @@ export const KINDS = Object.freeze(['manual', 'multibox', 'assisted']);
 export const METRICS = Object.freeze(['trophies', 'days', 'peak', 'life']);
 export const PERIODS = Object.freeze(['month', 'year', 'all']);
 /* the version of the database layout (career_meta 'schema'); the batch format stays SCHEMA_VERSION */
-export const STORE_VERSION = 3;
+export const STORE_VERSION = 4;
 /* the newest months with Daily Challenges awards whose collections the details answer */
 export const DETAIL_MONTHS = 60;
 const RESULTS_SHOWN = 48;
@@ -363,6 +363,8 @@ export function ensureSchema(db: SqlDb): void {
   if (cols.indexOf('ranked') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN ranked INTEGER NOT NULL DEFAULT 1');
   if (cols.indexOf('friends') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN friends INTEGER NOT NULL DEFAULT 0');
   if (cols.indexOf('hide') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN hide INTEGER NOT NULL DEFAULT 0');
+  /* version 3 -> 4 (#259 LL-R35): when the account withdrew from the ranking (0: never, or enrolled again since) */
+  if (cols.indexOf('withdrawn') < 0) db.exec('ALTER TABLE career_profiles ADD COLUMN withdrawn INTEGER NOT NULL DEFAULT 0');
   db.prepare("INSERT INTO career_meta(name, value) VALUES ('schema', ?) ON CONFLICT(name) DO UPDATE SET value = MAX(value, excluded.value)").run(STORE_VERSION);
 }
 
@@ -385,8 +387,8 @@ function sameKey(given: string, key: string): boolean {
 interface StatRow { lives: number; ms_total: number; peak: number; longest: number }
 interface DcRow { trophies: number; trials: number; days: number }
 interface RankRow { public_id: string; nick: string; value: number }
-interface Profile { acct: string; public_id: string; public: number; nick: string; ranked: number; friends: number; hide: number }
-const PROFILE_COLS = 'acct, public_id, public, nick, ranked, friends, hide';
+interface Profile { acct: string; public_id: string; public: number; nick: string; ranked: number; friends: number; hide: number; withdrawn: number }
+const PROFILE_COLS = 'acct, public_id, public, nick, ranked, friends, hide, withdrawn';
 /** the category names of a hide mask */
 export function hiddenOf(mask: number): string[] {
   return Object.keys(HIDE_BITS).filter(k => (mask & (HIDE_BITS[k] as number)) !== 0);
@@ -501,6 +503,11 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
       if (tomb && Number(tomb.active) && !b.enrol) return { status: 410, body: { error: 'deleted', deleted: true } };
       if (tomb && Number(tomb.active)) db.prepare('UPDATE career_deleted SET active = 0 WHERE acct = ?').run(acct);
       const fence = tomb ? Number(tomb.at) : 0;
+      /* #259 LL-R35: the account withdrew from the ranking (on any device): nothing more is taken until it enrols
+       * again, and that enrolment ends the withdrawal (the devices then publish again) */
+      const prof = profileOf(acct, false);
+      if (prof && Number(prof.withdrawn) && !b.enrol) return { status: 409, body: { error: 'withdrawn', withdrawn: true } };
+      if (prof && Number(prof.withdrawn)) db.prepare('UPDATE career_profiles SET withdrawn = 0 WHERE acct = ?').run(acct);
       let cov = coverage(acct, b.ns);
       if (b.scope) {
         const h = scopeHash(b.scope);
@@ -616,10 +623,13 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     }
     return inTransaction(db, () => {
       const old = profileOf(acct, true) as Profile;
+      /* #259 LL-R35: a withdrawal is the account's, not one device's: no publication (another device's automatic one
+       * after its sync, a reload) brings the profile back; only an explicit enrolment (a sync with enrol) ends it */
+      if (j['public'] && Number(old.withdrawn)) return { status: 409, body: { error: 'withdrawn', withdrawn: true } };
       const ranked = typeof j['ranked'] === 'boolean' ? (j['ranked'] ? 1 : 0) : Number(old.ranked);
       const friends = typeof j['friends'] === 'boolean' ? (j['friends'] ? 1 : 0) : Number(old.friends);
-      db.prepare('UPDATE career_profiles SET public = ?, nick = ?, ranked = ?, friends = ?, hide = ?, updated = ? WHERE acct = ?')
-        .run(j['public'] ? 1 : 0, nick, ranked, friends, hide === null ? Number(old.hide) : hide, now(), acct);
+      db.prepare('UPDATE career_profiles SET public = ?, nick = ?, ranked = ?, friends = ?, hide = ?, withdrawn = ?, updated = ? WHERE acct = ?')
+        .run(j['public'] ? 1 : 0, nick, ranked, friends, hide === null ? Number(old.hide) : hide, j['public'] ? 0 : now(), now(), acct);
       cache.clear();
       return { status: 200, body: choicesOf(profileOf(acct, false)) };
     });
@@ -786,7 +796,7 @@ export function createCareer(db: SqlDb, opts: CareerOptions) {
     const self = req.query.get('self') === '1';
     const viewer = acct ? profileOf(acct, false) : null;
     /* the asker without a profile yet (records synced, never published): its own records all the same */
-    const target: Profile | null = self ? (viewer || (acct ? { acct, public_id: '', public: 0, nick: '', ranked: 0, friends: 0, hide: 0 } : null)) : byPublicId(req.query.get('id') || '');
+    const target: Profile | null = self ? (viewer || (acct ? { acct, public_id: '', public: 0, nick: '', ranked: 0, friends: 0, hide: 0, withdrawn: 0 } : null)) : byPublicId(req.query.get('id') || '');
     const access = target ? (self ? 'self' : accessOf(target, viewer)) : '';
     if (!target || !access) return { status: 404, body: { error: 'not found' } };
     const a = target.acct, mine = access === 'self', mask = mine ? 0 : Number(target.hide);

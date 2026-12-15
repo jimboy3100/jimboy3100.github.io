@@ -548,11 +548,9 @@
                 return;
             }
             this.setAutoResp();
-            /* the death callers run showMenu(300) right after this: see showMenu */
-            this._lmAutoRespAt = Date.now();
+            /* the death callers run showMenu(300) right after this: the menu owner puts it off */
             var bg = !!(mbUnits && mbUnits.length);
-            if (!bg)
-                $('#overlays').stop().hide();
+            this._lmMenuAwaitRespawn(!bg);
             this._lmBackgroundPlayDispatch = bg;
             this._lmAutoRespDispatch = true;
             try {

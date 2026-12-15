@@ -1001,7 +1001,7 @@ interface LmConnection {
     _questActivationSent?: Record<string, number | boolean> | undefined;
     freeCoinTimeLeft(): number;
     updateEvents(event: ({ eventId?: string; nextAvailableInSeconds?: string | number; } | null | undefined)[] | null | undefined): void;
-    updateWalletInfo(items: { type?: number; productId: string; amount: number; }[]): void;
+    updateWalletInfo(items: { type?: number; productId: string; amount: number; }[], questRuns?: boolean): void;
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
     lmUnitEcoExpire(s: LmUnitEconomy, now: number): void;
@@ -1132,8 +1132,6 @@ interface LmConnection {
     playerRawServerColor?: string | null | undefined;
     /* LMexpress/engine/core/world/profiler.ts */
     _generateGarixFingerprint: () => Promise<void>;
-    /* LMexpress/engine/core/world/proto-account.ts */
-    _lmLoginQuestActive?: boolean | undefined;
     /* LMexpress/engine/core/world/proto-arena.ts */
     _lmKillerMultiAt?: number | undefined;
     _lmWuBadN?: number | undefined;
