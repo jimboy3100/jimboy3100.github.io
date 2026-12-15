@@ -1969,6 +1969,8 @@
     }
   ],
   "dynamicAccess": {
+    "changelog.html": "release notes text only (the Version 3.710 notes quote setItem(null)); the page reads no storage",
+    "releases/v3710.html": "release notes text only (quotes setItem(null)); the page reads no storage",
     "LMexpress/LMexpress.user.js": "the loader's own helpers over 'lmx-' + name keys (listed above)",
     "LMexpress/extension/content.js": "the extension loader's helpers over its 'lmx-' / lmExpress keys",
     "LMexpress/addons/LMTiny.user.ts": "userscript helper over its own keys",
