@@ -82,7 +82,7 @@ function repoEol(): Map<string, { index: string; attr: string }> {
         const out = cp.execFileSync('git', ['-C', root, 'ls-files', '-z', '--eol'], { maxBuffer: 64 * 1024 * 1024 }).toString('utf8');
         for (const line of out.split('\0')) {
             const m = /^i\/(\S*)\s+w\/\S*\s+attr\/(.*?)\s*\t(.+)$/.exec(line);
-            if (m) map.set(m[3], { index: m[1], attr: m[2] });
+            if (m) map.set(m[3]!, { index: m[1]!, attr: m[2]! });
         }
     } catch (_e) { /* no git: every file is judged by its bytes */ }
     eolCache = map;
@@ -107,7 +107,7 @@ const crcTable = new Uint32Array(256).map((_, n) => {
 });
 function crc32(buf: Buffer): number {
     let c = 0xffffffff;
-    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    for (let i = 0; i < buf.length; i++) c = crcTable[(c ^ buf[i]!) & 0xff]! ^ (c >>> 8);
     return (c ^ 0xffffffff) >>> 0;
 }
 /* DOS date and time of an entry, read in UTC so the bytes do not follow the builder's time zone */

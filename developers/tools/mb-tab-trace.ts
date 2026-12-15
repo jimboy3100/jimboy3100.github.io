@@ -337,7 +337,7 @@
         if (timer !== null) w.clearTimeout(timer);
         let restoreFailures = 0;
         for (let i = changes.length - 1; i >= 0; i--) {
-            try { changes[i](); } catch (_) { restoreFailures++; }
+            try { changes[i]!(); } catch (_) { restoreFailures++; }
         }
         changes.length = 0;
         names.clear();
@@ -487,7 +487,7 @@
             const count = kind === 'circle' ? n : (that._lmJellyU && that._lmJellyU.draws);
             if (!(typeof count === 'number' && count > 0)) return;
             for (let i = 0; i < Math.min(cells.length, limits.scan); i++) {
-                const c = cells[i], row = current.map.get(c);
+                const c = cells[i]!, row = current.map.get(c);
                 if (!row || !c._webglRendered || c.removed || c.invisible) continue;
                 const index = kind === 'circle' ? c._webglCellIdx : c._lmJellyI;
                 if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= count) continue;

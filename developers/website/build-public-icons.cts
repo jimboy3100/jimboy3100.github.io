@@ -21,16 +21,16 @@ const check = process.argv.includes('--check');
 const sprite = read('LMexpress/assets/icons/public-icons.svg');
 const symbols = new Map<string, PublicIcon>();
 for (const m of sprite.matchAll(/<symbol id="lm-icon-([a-z0-9-]+)" viewBox="([^"]+)">(<path\b[^>]*\/>|<path\b[^>]*><\/path>)<\/symbol>/g)) {
-    if (symbols.has(m[1])) throw Error('Duplicate icon ' + m[1]);
-    const box = m[2].split(/\s+/).map(Number);
-    if (box.length !== 4 || box.some(n => !Number.isFinite(n)) || box[2] <= 0 || box[3] <= 0) throw Error('Invalid viewBox ' + m[1]);
-    symbols.set(m[1], { viewBox: m[2], body: m[3], ratio: box[2] / box[3] });
+    if (symbols.has(m[1]!)) throw Error('Duplicate icon ' + m[1]);
+    const box = m[2]!.split(/\s+/).map(Number);
+    if (box.length !== 4 || box.some(n => !Number.isFinite(n)) || box[2]! <= 0 || box[3]! <= 0) throw Error('Invalid viewBox ' + m[1]);
+    symbols.set(m[1]!, { viewBox: m[2]!, body: m[3]!, ratio: box[2]! / box[3]! });
 }
 if (symbols.size !== (sprite.match(/<symbol\b/g) || []).length) throw Error('Invalid symbol source');
 const icons = new Set<string>();
 function collect(html: string): void {
     for (const m of html.matchAll(/<i\b[^>]*class="([^"]+)"[^>]*>/g)) {
-        const classes = m[1].split(/\s+/);
+        const classes = m[1]!.split(/\s+/);
         if (!classes.some(c => ['fas', 'fab', 'far', 'fa'].includes(c))) continue;
         for (const c of classes) {
             if (!c.startsWith('fa-') || /^fa-\d+x$/.test(c)) continue;
@@ -79,8 +79,8 @@ const start = clan.indexOf('<svg xmlns="http://www.w3.org/2000/svg" class="lc-ic
 const end = clan.indexOf('</svg>', start) + '</svg>'.length;
 if (start < 0 || end < start) throw Error('Clan sprite not found');
 const clanIcons = new Set<string>();
-for (const m of (clan.slice(0, start) + clan.slice(end)).matchAll(/#lc-icon-([a-z0-9-]+)/g)) clanIcons.add(m[1]);
-const existingOrder = [...clan.slice(start, end).matchAll(/<symbol id="lc-icon-([a-z0-9-]+)"/g)].map(m => m[1]);
+for (const m of (clan.slice(0, start) + clan.slice(end)).matchAll(/#lc-icon-([a-z0-9-]+)/g)) clanIcons.add(m[1]!);
+const existingOrder = [...clan.slice(start, end).matchAll(/<symbol id="lc-icon-([a-z0-9-]+)"/g)].map(m => m[1]!);
 const order = [...new Set([...existingOrder, ...[...clanIcons].sort()])];
 const lines = ['<svg xmlns="http://www.w3.org/2000/svg" class="lc-icon-defs" aria-hidden="true" focusable="false">', '<!-- Font Awesome Free 5.15.4 by Fonticons, Inc. Icons: CC BY 4.0 https://fontawesome.com/license/free -->', '<!-- Generated from LMexpress/assets/icons/public-icons.svg; run developers/website/build-public-icons.cjs. -->'];
 for (const name of order) {

@@ -593,8 +593,9 @@
             var lg = typeof window !== 'undefined' ? window.legendmod : null;
             var dr = typeof window !== 'undefined' ? window.drawRender : null;
             var halfW = 0;
-            if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
-                halfW = (lg.camMaxX - lg.camMinX) * 0.5;
+            /* the visible box, not the processing box calMinMax grows by the server views (#253 ROOT-A09-07) */
+            if (lg && typeof lg.screenMaxX === 'number' && typeof lg.screenMinX === 'number') {
+                halfW = (lg.screenMaxX - lg.screenMinX) * 0.5;
             }
             if (!(halfW > 0) && dr && dr.canvasWidth && dr.scale) {
                 halfW = (dr.canvasWidth / dr.scale) * 0.5;

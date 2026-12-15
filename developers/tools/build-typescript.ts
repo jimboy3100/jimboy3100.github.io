@@ -394,7 +394,7 @@ function checkSourceConfig(rows: SourceRow[]): void {
     const fixture = JSON.parse(fs.readFileSync(path.join(DEV, 'tests/fixtures/generated.json'), 'utf8')) as GeneratedFixture;
     const generators = fixture.generators.filter(g => g.id === 'native-typescript-classic');
     if (generators.length !== 1) throw new Error('one native TS generator entry required');
-    const g = generators[0];
+    const g = generators[0]!;
     const expected = rows.map(r => r.output).sort();
     if (JSON.stringify([...g.outputs].sort()) !== JSON.stringify(expected)) {
         throw new Error('generated.json outputs do not match TS manifest');
@@ -475,7 +475,7 @@ function buildSnapshot(rows: SourceRow[]): Map<string, string | null> {
         // Inventory validates completion flags on every declared core module.
         const engineText = fs.readFileSync(path.join(ROOT, 'LMexpress/engine/ogario.v4.js'), 'utf8');
         for (const m of engineText.matchAll(/\['_lmCore_[a-z0-9_]+', '([a-z0-9_-]+\/[a-z0-9_-]+\.js)'\]/g))
-            files.add(path.join(ROOT, 'LMexpress/engine/core', m[1]));
+            files.add(path.join(ROOT, 'LMexpress/engine/core', m[1]!));
     }
     for (const file of config.files) files.add(path.resolve(DEV, file));
     const probesConfigFile = path.join(DEV, 'tsconfig.probes.json');
@@ -506,14 +506,14 @@ function userHeader(text: string, name: string): string {
     const lines = text.split('\n'), starts: number[] = [], ends: number[] = [];
     for (let i = 0; i < lines.length; i++) {
         /* trailing blanks are kept as they are (old blocks such as AgarPacketSniffer's end their lines with one) */
-        const line = lines[i].replace(/[ \t]+$/, '');
+        const line = lines[i]!.replace(/[ \t]+$/, '');
         if (line === '// ==UserScript==') starts.push(i);
         if (line === '// ==/UserScript==') ends.push(i);
     }
-    if (starts.length !== 1 || starts[0] !== 0 || ends.length !== 1 || ends[0] < 1 || ends[0] === lines.length - 1) {
+    if (starts.length !== 1 || starts[0] !== 0 || ends.length !== 1 || ends[0]! < 1 || ends[0] === lines.length - 1) {
         throw new Error(name + ': invalid userscript metadata header');
     }
-    return lines.slice(0, ends[0] + 1).join('\n') + '\n';
+    return lines.slice(0, ends[0]! + 1).join('\n') + '\n';
 }
 
 function emitArtifact(row: SourceRow, source: string, code: string): string {
@@ -876,8 +876,8 @@ function composeInlinePages(regions: readonly InlineClassicRegion[], products: r
             b: redirectMarker(html, region.end, output) + region.end.length
         })).sort((x, y) => x.a - y.a);
         for (let i = 0; i < spans.length; i++) {
-            const span = spans[i];
-            if (span.b <= span.a + span.region.start.length || (i > 0 && spans[i - 1].b > span.a)) {
+            const span = spans[i]!;
+            if (span.b <= span.a + span.region.start.length || (i > 0 && spans[i - 1]!.b > span.a)) {
                 throw new Error(output + ': overlapping or reversed inline regions');
             }
         }
@@ -896,7 +896,7 @@ function composeInlinePages(regions: readonly InlineClassicRegion[], products: r
                 throw new Error(output + ': invalid composed region order');
             }
         }
-        result.push({ source: group[0].source, output, bytes: html });
+        result.push({ source: group[0]!.source, output, bytes: html });
     }
     return result;
 }
@@ -914,7 +914,7 @@ function validateInlineRegionGroups(rows: readonly SourceRow[], fixture: Generat
             throw new Error('Partial inline region registration in group: ' + group.id);
         }
         if (owners.length !== 1) throw new Error('Exactly one inline region ownership entry required: ' + group.id);
-        const owner = owners[0];
+        const owner = owners[0]!;
         const expected = [...new Set(active.map(r => r.output))].sort();
         if (JSON.stringify([...owner.outputs].sort()) !== JSON.stringify(expected)) {
             throw new Error('Inline region outputs mismatch: ' + group.id);
@@ -1368,13 +1368,13 @@ function catalogMetadata(ts: TsCompiler, p: string, text: string): CatalogMetada
             text.split('\n').forEach((line,i)=>{
                 const mark=/^\s*(\x60{3,}|~{3,})(.*)$/.exec(line);
                 if(mark){
-                    if(!fence)fence=mark[1];
-                    else if(mark[1][0]===fence[0]&&mark[1].length>=fence.length&&!mark[2].trim())fence='';
+                    if(!fence)fence=mark[1]!;
+                    else if(mark[1]![0]===fence[0]&&mark[1]!.length>=fence.length&&!mark[2]!.trim())fence='';
                     return;
                 }
                 if(fence)return;
                 const h=/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-                if(h)add(h[1],i+1);
+                if(h)add(h[1]!,i+1);
             });
         }else{
             // Preserve offsets and line numbers while omitting non-editorial raw-text elements.
@@ -1386,7 +1386,7 @@ function catalogMetadata(ts: TsCompiler, p: string, text: string): CatalogMetada
                 const next=m.index;
                 for(let i=at;i<next;i++)if(clean.charCodeAt(i)===10)line++;
                 at=next;
-                add(m[2],line);
+                add(m[2]!,line);
             }
         }
         metadata.headingCount=count;
@@ -1423,7 +1423,7 @@ function validCatalogMetadata(r: CatalogRecord): boolean {
     if(r.headings!==undefined&&(!Array.isArray(r.headings)||r.headings.length>catalogHeadingLimit||
         r.headings.some(h=>!Array.isArray(h)||h.length!==2||typeof h[0]!=='string'||catalogSafeHeading(h[0])!==h[0]||!line(h[1]))))return false;
     if(r.dataKeys!==undefined&&(!Array.isArray(r.dataKeys)||r.dataKeys.length>catalogDataKeys.size||
-        r.dataKeys.some((k,i)=>!catalogDataKeys.has(k)||(i>0&&r.dataKeys![i-1]>=k))))return false;
+        r.dataKeys.some((k,i)=>!catalogDataKeys.has(k)||(i>0&&r.dataKeys![i-1]!>=k))))return false;
     return count(r.symbolCount,r.symbols?.length||0,catalogSymbolLimit)&&
         count(r.headingCount,r.headings?.length||0,catalogHeadingLimit)&&r.metadataSha256===catalogMetadataHash(r);
 }
@@ -1561,7 +1561,7 @@ function main(argv: string[]): void {
     const extra = argv.slice(1);
     const scopeArgs = mode === '--write' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all') ||
         (extra.length === 2 && extra[0] === '--changed')) : mode === '--check' ? (extra.length === 0 || (extra.length === 1 && extra[0] === '--all')) : true;
-    if (!['--check', '--write', '--parity'].includes(mode) || (mode === '--parity' && argv.length < 2) || !scopeArgs) {
+    if (!['--check', '--write', '--parity'].includes(mode!) || (mode === '--parity' && argv.length < 2) || !scopeArgs) {
         throw new Error('Usage: build-typescript.js --check [--all] | --write [--all | --changed <git-ref>] | --parity <baseline-ref> [output.js ...]');
     }
     const ts = loadCompiler();
@@ -1570,11 +1570,11 @@ function main(argv: string[]): void {
     const before = mode === '--parity' ? null : buildSnapshot(rows);
     const tc = require('./typecheck.js') as TypecheckMod;
     const scope: BuildScope = mode === '--parity' || extra[0] === '--all' ? { kind: 'all' }
-        : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1], changed: changedSince(extra[1]) } : { kind: 'cache' };
+        : extra[0] === '--changed' ? { kind: 'changed', ref: extra[1]!, changed: changedSince(extra[1]!) } : { kind: 'cache' };
     const { products, allProducts: withLedger, stats } = classicProducts(ts, rows, scope, mode === '--parity' ? null : CLASSIC_CACHE);
     const allProducts = mode === '--parity' ? withLedger.filter(p => p.output !== LEDGER && p.output !== SOURCE_KNOWLEDGE) : withLedger;
     if (mode === '--parity') {
-        const sha = gitCommit(argv[1]);
+        const sha = gitCommit(argv[1]!);
         const wanted = argv.slice(2);
         if (new Set(wanted).size !== wanted.length) throw new Error('duplicate parity output');
         const known = new Set(products.map(p => p.output));

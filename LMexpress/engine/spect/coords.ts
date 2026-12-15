@@ -57,8 +57,11 @@ function lmWorldToRaw(world: number, c: number, s: number, d: number, k: number)
 var LmCoordSpaces = class LmCoordSpaces {
     /* the frame camera lmViewCamera fills, kept between calls (the projection runs per frame: no allocation) */
     private readonly cam: LmViewCamera;
+    /* the clamped point of the pan methods (per frame: no allocation) */
+    private readonly panPt: { x: number, y: number };
     constructor() {
         this.cam = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, scale: 1, w: 0 as ScreenPx, h: 0 as ScreenPx };
+        this.panPt = { x: 0, y: 0 };
     }
     /** #266 FX-MB-19: the one border rule of every connection (the main client's _lmBorderValid, a unit's or
      * tile's _lmAcceptBorder and setMapOffset): four finite numbers with max at least 1 above min on both
@@ -186,6 +189,41 @@ var LmCoordSpaces = class LmCoordSpaces {
         out.x = cx + dx * rad / dist;
         out.y = cy + dy * rad / dist;
         return true;
+    }
+    /*
+     * A1-07: World Spectate's pan (LM._worldSpecPanX / Y: the camera's offset from the centre it pans around, in
+     * the drawn frame). Its value is set here only: setView's mouse pan (panBy), the director's camera and the
+     * minimap click (panTo), Rotate Map's turn (panFlip). A mode change (Spectate, Free Spectate, a spawn, a new
+     * session or server: ws-actions, world-session, ws-client) sets it back to 0 together with the mode.
+     */
+    /** the mouse pan of one frame: the pan moved by (dx, dy), then kept on the map circle around (cx, cy), the
+     * centre it pans around @param {LmConnection} LM @param {number} dx @param {number} dy @param {number} cx
+     * @param {number} cy */
+    panBy(LM: LmConnection, dx: number, dy: number, cx: number, cy: number): void {
+        LM._worldSpecPanX += dx;
+        LM._worldSpecPanY += dy;
+        if (this.mapCircleClamp(LM, cx + LM._worldSpecPanX, cy + LM._worldSpecPanY, this.panPt)) {
+            LM._worldSpecPanX = this.panPt.x - cx;
+            LM._worldSpecPanY = this.panPt.y - cy;
+        }
+    }
+    /** the camera to the drawn point (x, y): the pan from (cx, cy) to it; clamp: the point is kept on the map
+     * circle first (the minimap click; the director's camera is taken as it is) @param {LmConnection} LM
+     * @param {number} x @param {number} y @param {number} cx @param {number} cy @param {boolean} clamp */
+    panTo(LM: LmConnection, x: number, y: number, cx: number, cy: number, clamp: boolean): void {
+        LM._worldSpecPanX = x - cx;
+        LM._worldSpecPanY = y - cy;
+        if (clamp && this.mapCircleClamp(LM, x, y, this.panPt)) {
+            LM._worldSpecPanX = this.panPt.x - cx;
+            LM._worldSpecPanY = this.panPt.y - cy;
+        }
+    }
+    /** Rotate Map turned the map on x (fx) and / or y (fy): the pan is a vector, so only its sign turns there
+     * (translate(view + pan) = translate(view) - pan: the camera stays on the same place) @param {LmConnection} LM
+     * @param {boolean} fx @param {boolean} fy */
+    panFlip(LM: LmConnection, fx: boolean, fy: boolean): void {
+        if (fx && Number.isFinite(LM._worldSpecPanX)) LM._worldSpecPanX = -LM._worldSpecPanX;
+        if (fy && Number.isFinite(LM._worldSpecPanY)) LM._worldSpecPanY = -LM._worldSpecPanY;
     }
 };
 var lmCoords = new LmCoordSpaces();

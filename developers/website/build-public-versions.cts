@@ -38,7 +38,7 @@ function verifyFonts(): void {
         if (hash !== item.sha256 || !item.file.includes(hash.slice(0, 16)) || data.length !== item.bytes || data.subarray(0, 4).toString() !== 'wOF2') throw Error('Invalid font asset: ' + item.file);
         fontNames.add(item.file);
     }
-    const cssFonts = new Set([...fontCSS.matchAll(/url\(\/css\/website\/fonts\/([^)]*)\)/g)].map(m => m[1]));
+    const cssFonts = new Set([...fontCSS.matchAll(/url\(\/css\/website\/fonts\/([^)]*)\)/g)].map(m => m[1]!));
     if (cssFonts.size !== fontNames.size || [...cssFonts].some(name => !fontNames.has(name)) || /url\(https?:/i.test(fontCSS)) throw Error('Font CSS and manifest differ');
     for (const item of manifest.licenses) {
         if (!/^(inter|roboto-mono|crimson-text|playfair-display|rock-salt|neuton|oswald|amatic-sc|open-sans)-(OFL|LICENSE)\.txt$/.test(item.file) || createHash('sha256').update(read(fontDir + item.file)).digest('hex') !== item.sha256) throw Error('Invalid font license: ' + item.file);
@@ -118,7 +118,7 @@ const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * number of references */
 function assetVersions(page: string, html: string, readFile: Reader = read): { text: string; count: number } {
     if (!Object.hasOwn(pages, page)) throw Error(page + ': not a versioned public page');
-    const files = pages[page];
+    const files = pages[page]!;
     let next = html;
     for (const file of files) {
         const version = contentVersion(readFile(file));
@@ -210,10 +210,10 @@ function translationStamper(readFile: Reader = read): (page: string, original: s
         const re = /<script\b[^>]*\bsrc="(?:https:\/\/www\.legendmod\.ml)?\/lib\/lm-i18n\.js(?:\?v=[a-zA-Z0-9-]+)?"[^>]*>/g;
         const matches = [...original.matchAll(re)];
         if (matches.length !== 1) throw Error(page + ': expected one i18n loader');
-        const tag = matches[0][0];
+        const tag = matches[0]![0];
         const areas = /\bdata-areas="([^"]+)"/.exec(tag);
         if (!areas) throw Error(page + ': missing translation areas');
-        const bundles = [...new Set(['site', ...areas[1].split(/\s+/).filter(Boolean)])].sort();
+        const bundles = [...new Set(['site', ...areas[1]!.split(/\s+/).filter(Boolean)])].sort();
         for (const bundle of bundles) {
             if (!/^(mod|site(?:-[a-z0-9-]+)?)$/.test(bundle)) throw Error('Invalid area: ' + bundle);
         }

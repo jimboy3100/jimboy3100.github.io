@@ -49,7 +49,7 @@ interface HtmlEdit {
 
 const args = process.argv.slice(2);
 const file = args.find((a) => a.indexOf('--') !== 0 && /\.html?$/i.test(a));
-const opt = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1] : d; };
+const opt = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 && args[i + 1] ? args[i + 1]! : d; };
 if (!file) { console.error('usage: node html-extract.js <page.html> [--area site-<page>] [--dry]'); process.exit(1); }
 /* index.html -> index, nicks/index.html -> nicks, skins/skins3.html -> skins-skins3 */
 const relPage = path.relative(I.ROOT, path.resolve(I.ROOT, file)).split(path.sep).join('/');
@@ -73,21 +73,21 @@ function parse(src: string): HtmlElementNode {
     const stack: HtmlElementNode[] = [root];
     const re = /<!--[\s\S]*?-->|<![^>]*>|<(\/?)([a-zA-Z][\w-]*)((?:\s+[^\s=>\/]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>/g;
     let last = 0, m: RegExpExecArray | null;
-    const top = (): HtmlElementNode => stack[stack.length - 1];
+    const top = (): HtmlElementNode => stack[stack.length - 1]!;
     while ((m = re.exec(src))) {
         if (m.index > last) top().children.push({ text: src.slice(last, m.index), start: last, end: m.index });
         last = re.lastIndex;
         if (m[0].indexOf('<!') === 0) continue;
-        const tag = m[2].toLowerCase();
+        const tag = m[2]!.toLowerCase();
         if (m[1]) {
-            for (let k = stack.length - 1; k > 0; k--) if (stack[k].tag === tag) { stack[k].closeStart = m.index; stack.length = k; break; }
+            for (let k = stack.length - 1; k > 0; k--) if (stack[k]!.tag === tag) { stack[k]!.closeStart = m.index; stack.length = k; break; }
             continue;
         }
         const attrs: Record<string, string> = {};
         const ar = /\s([^\s=>\/]+)(?:\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
         let am: RegExpExecArray | null;
-        while ((am = ar.exec(m[3] || ''))) attrs[am[1].toLowerCase()] = am[3] != null ? am[3] : am[4] != null ? am[4] : (am[5] != null ? am[5] : '');
-        const el: HtmlElementNode = { tag, attrs, openStart: m.index, nameEnd: m.index + 1 + m[2].length, openEnd: re.lastIndex, children: [], parent: top() };
+        while ((am = ar.exec(m[3] || ''))) attrs[am[1]!.toLowerCase()] = am[3] != null ? am[3] : am[4] != null ? am[4] : (am[5] != null ? am[5] : '');
+        const el: HtmlElementNode = { tag, attrs, openStart: m.index, nameEnd: m.index + 1 + m[2]!.length, openEnd: re.lastIndex, children: [], parent: top() };
         top().children.push(el);
         if (tag === 'script' || tag === 'style' || tag === 'textarea') {
             const endRe = new RegExp('</' + tag + '\\s*>', 'ig');
@@ -107,10 +107,10 @@ function parse(src: string): HtmlElementNode {
 const all = I.readAll();
 const byEnglish: Record<string, string> = {};
 /* only keys the page loads: the shared site texts (site.json) and its own area */
-Object.keys(all).forEach((a) => { if (a === 'site' || a === area) Object.keys(all[a]).forEach((k) => { if (!byEnglish[all[a][k].en]) byEnglish[all[a][k].en] = k; }); });
+Object.keys(all).forEach((a) => { if (a === 'site' || a === area) Object.keys(all[a]!).forEach((k) => { if (!byEnglish[all[a]![k]!.en]) byEnglish[all[a]![k]!.en] = k; }); });
 const data: Record<string, Record<string, unknown>> = (all[area] || {}) as Record<string, Record<string, unknown>>;
 const used = new Set<string>();
-Object.keys(all).forEach((a) => Object.keys(all[a]).forEach((k) => used.add(k)));
+Object.keys(all).forEach((a) => Object.keys(all[a]!).forEach((k) => used.add(k)));
 const added: Record<string, string> = {};
 function keyFor(en: string): string {
     if (byEnglish[en]) return byEnglish[en];

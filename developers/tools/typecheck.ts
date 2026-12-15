@@ -108,7 +108,7 @@ function freezeArgAst(ts: TsCompiler, n: import('typescript').Expression | undef
         ts.isIdentifier(n.expression.expression) &&
         n.expression.expression.text === 'Object' &&
         n.expression.name.text === 'freeze' && n.arguments.length === 1
-        ? n.arguments[0] : null;
+        ? n.arguments[0]! : null;
 }
 function sortedUniqueMembers(a: string[], label: string): string[] {
     if (!a.length || new Set(a).size !== a.length) throw new Error(label + ': empty or duplicate members');
@@ -126,7 +126,7 @@ function unionOf(file: string, name: string, opt: ExtractOpt | null): string[] {
         }), name);
     }
     const m = new RegExp('type ' + name + ' = ([^;]+);').exec(fs.readFileSync(path.join(DEV, 'types', file), 'utf8'));
-    return m ? (m[1].match(/'[^']*'/g) || []).map((s) => s.slice(1, -1)).sort() : [];
+    return m ? (m[1]!.match(/'[^']*'/g) || []).map((s) => s.slice(1, -1)).sort() : [];
 }
 function arrayAfter(file: string, marker: string, opt: ExtractOpt | null): string[] {
     if (opt && opt.ts) {
@@ -142,7 +142,7 @@ function arrayAfter(file: string, marker: string, opt: ExtractOpt | null): strin
     }
     const s = fs.readFileSync(path.join(ROOT, file), 'utf8'), i = s.indexOf(marker);
     const m = i < 0 ? null : /\[([^\]]*)\]/.exec(s.slice(i));
-    return m ? (m[1].match(/'[^']*'/g) || []).map((x) => x.slice(1, -1)).sort() : [];
+    return m ? (m[1]!.match(/'[^']*'/g) || []).map((x) => x.slice(1, -1)).sort() : [];
 }
 /* the contract checks: a list of problems (empty: ok) */
 function contracts(readFn?: (rel: string) => string): string[] {
@@ -271,7 +271,7 @@ function devDeps(dev: string = DEV): string[] {
         if (pin !== locked[n]) {
             problems.push('devdeps: ' + n + ' is ' + String(pin) + ' in package.json but ' + String(locked[n]) +
                 ' in package-lock.json (cd developers && npm install --package-lock-only)');
-        } else if (/^\d+\.\d+\.\d+$/.test(pin) && at !== pin) {
+        } else if (/^\d+\.\d+\.\d+$/.test(pin!) && at !== pin) {
             problems.push('devdeps: package-lock.json locks ' + n + ' ' + String(at) + ', package.json pins ' + pin);
         }
     }
@@ -298,7 +298,7 @@ function pixiPin(pin: string, root: string): string[] {
     let ver: string | null = null;
     try {
         const m = /_lmPixiVer:\s*'([^']*)'/.exec(fs.readFileSync(path.join(root, 'LMexpress/engine/core/render/render-pixi-init.ts'), 'utf8'));
-        ver = m ? m[1] : null;
+        ver = m ? m[1]! : null;
     } catch (_) { ver = null; }
     if (ver !== pin) problems.push('devdeps: package.json pins pixi.js ' + pin + ' but render-pixi-init.ts _lmPixiVer is ' + String(ver));
     return problems;
@@ -318,7 +318,7 @@ function findTsc(): { tsc: TscSpec | null; want: string; found: string[] } {
         try {
             const out = cp.execSync('tsc --version', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
             const m = /Version (\S+)/.exec(out);
-            return m ? { cmd: 'tsc', pre: [], shell: true, v: m[1], where: 'tsc on the PATH' } : null;
+            return m ? { cmd: 'tsc', pre: [], shell: true, v: m[1]!, where: 'tsc on the PATH' } : null;
         } catch (e) { return null; }
     };
     for (const next of [() => pkg(DEV), () => { const m = mainCheckoutDev(); return m ? pkg(m) : null; }, onPath]) {
@@ -569,7 +569,7 @@ function anyFlowProgram(ts: TsCompiler, config: string = CONFIG, host?: import('
         ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, ' ')); }
     });
     if (!parsed) throw new Error('any-flow: ' + config + ' not read');
-    if (parsed.errors.length) throw new Error('any-flow: ' + ts.flattenDiagnosticMessageText(parsed.errors[0].messageText, ' '));
+    if (parsed.errors.length) throw new Error('any-flow: ' + ts.flattenDiagnosticMessageText(parsed.errors[0]!.messageText, ' '));
     const options: import('typescript').CompilerOptions = { ...parsed.options, ...extra, noEmit: true, incremental: false };
     delete options.tsBuildInfoFile;
     const roots = parsed.fileNames.filter((f) => !DECLARATION_ROOT.test(f));
@@ -639,7 +639,7 @@ function countAnyFlow(ts: TsCompiler, program: import('typescript').Program, fil
                     if (names === null || names.some((name) => !checker.getPropertyOfType(ap, name))) {
                         const owner = anyIndexOwner(ts, checker, ap);
                         if (owner) {
-                            c[ANY_INDEX_OWNERS[owner]]++;
+                            c[ANY_INDEX_OWNERS[owner]!]++;
                             const label = ANY_INDEX_LABEL[owner] || owner;
                             owners[label] = (owners[label] || 0) + 1;
                             if (names === null && owner === 'Window') {
@@ -666,7 +666,7 @@ function compareAnyFlow(current: AnyFlowFiles, baseline: AnyFlowFiles): { rises:
     for (const name of Object.keys(current).sort()) {
         const base = baseline[name] || zeroCounts();
         for (const k of ANYFLOW_KINDS) {
-            const now = current[name][k], was = base[k];
+            const now = current[name]![k], was = base[k];
             if (now > was) rises.push(name + ': ' + k + ' ' + now + ' > baseline ' + was);
             else if (now < was) falls.push(name + ': ' + k + ' ' + now + ' < baseline ' + was);
         }
@@ -735,7 +735,7 @@ function anyFlowContract(ts: TsCompiler, base: AnyFlowProgram, current: AnyFlowF
     const counted = countAnyFlow(ts, candidate, [file]).files;
     const { rises } = compareAnyFlow(counted, { [name]: current[name] || zeroCounts() });
     const want = [name + ': window ', name + ': anyReceiver '];
-    if (rises.length !== want.length || !want.every((w, i) => rises[i].startsWith(w))) {
+    if (rises.length !== want.length || !want.every((w, i) => rises[i]!.startsWith(w))) {
         return ['any-flow contract: appending window.__lmNoSuch.x to ' + name + ' gave ' +
             (rises.length ? rises.join('; ') : 'no rise') + ' (expected window and anyReceiver to rise, naming the file)'];
     }
@@ -851,9 +851,9 @@ function anyFlow(): AnyFlowReport {
     const base = anyFlowProgram(ts, CONFIG, undefined, undefined, strictLib);
     const probes = anyFlowProgram(ts, PROBES_CONFIG, undefined, undefined, strictLib);
     const result = countAnyFlow(ts, base.program, base.roots);
-    const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]) : ['any-flow: no implementation roots'];
-    if (base.roots.length) problems.push(...typedWindowContract(ts, base, base.roots[0]));
-    if (base.roots.length) problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]));
+    const problems = base.roots.length ? anyFlowContract(ts, base, result.files, base.roots[0]!) : ['any-flow: no implementation roots'];
+    if (base.roots.length) problems.push(...typedWindowContract(ts, base, base.roots[0]!));
+    if (base.roots.length) problems.push(...dynamicWindowContract(ts, base, result.dynamic, base.roots[0]!));
     const windowIndex = windowIndexContract(ts, allConfigs(), new Map([[CONFIG, base], [PROBES_CONFIG, probes]]));
     problems.push(...windowIndex.problems);
     problems.push(...ownDeclarationProblems(ts, base.program), ...ownDeclarationProblems(ts, probes.program)

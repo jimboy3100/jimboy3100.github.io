@@ -133,14 +133,8 @@
             var wx = (px - 9.5) / n - ogario.mapOffsetX;
             var wy = (py - mT - 9.5) / n - ogario.mapOffsetY;
             if (!Number.isFinite(wx) || !Number.isFinite(wy) || !Number.isFinite(LM.viewX) || !Number.isFinite(LM.viewY)) return;
-            LM._worldSpecPanX = wx - LM.viewX;
-            LM._worldSpecPanY = wy - LM.viewY;
-            /* the World Spectate camera's circular clamp (lmCoords.mapCircleClamp, #253 ROOT-A09-04) */
-            var on = { x: 0, y: 0 };
-            if (lmCoords.mapCircleClamp(LM, wx, wy, on)) {
-                LM._worldSpecPanX = on.x - LM.viewX;
-                LM._worldSpecPanY = on.y - LM.viewY;
-            }
+            /* the World Spectate camera there, kept on the map circle (lmCoords.panTo, #253 ROOT-A09-04, A1-07) */
+            lmCoords.panTo(LM, wx, wy, LM.viewX, LM.viewY, true);
         },
         drawMiniMap() {
             this._lmMmSpecPE();

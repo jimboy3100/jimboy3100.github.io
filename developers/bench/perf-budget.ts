@@ -170,7 +170,7 @@ export function checkBudgetTable(bench: string, rows: readonly BudgetRow[], cali
             if (isTable(found)) lim = found;
         }
         for (const m of Object.keys(r.metrics)) {
-            const ms = r.metrics[m], raw = strict ? (Object.hasOwn(lim, m) ? lim[m] : undefined) : lim[m];
+            const ms = r.metrics[m]!, raw = strict ? (Object.hasOwn(lim, m) ? lim[m] : undefined) : lim[m];
             const limit = typeof raw === 'number' && (!strict || (Number.isFinite(raw) && raw >= 0)) ? raw : null;
             const valid = Number.isFinite(ms) && ms >= 0;
             const ratio = calOk ? ms / calibrationMs : NaN, value = strict ? ratio : Math.round(ratio * 1e5) / 1e5;

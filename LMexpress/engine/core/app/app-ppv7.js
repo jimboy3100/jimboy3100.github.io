@@ -3070,10 +3070,7 @@
              * (translate(view + pan) = translate(view) - pan): the spectate view stays
              * on the same place.
              */
-            if (xFlipped && Number.isFinite(legendmod._worldSpecPanX))
-                legendmod._worldSpecPanX = -legendmod._worldSpecPanX;
-            if (yFlipped && Number.isFinite(legendmod._worldSpecPanY))
-                legendmod._worldSpecPanY = -legendmod._worldSpecPanY;
+            lmCoords.panFlip(legendmod, xFlipped, yFlipped);
             /*
              * 5b. What is sent between frames: the cursor (getCursorPosition, each
              * frame), a running line split's locked target, and each placed unit's

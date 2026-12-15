@@ -367,7 +367,7 @@ if (flag('--changed')) {
     pick = [...hit];
 }
 const looseNote = loose.length ? '; no feature tests selected for ' + loose.length + ' changed file(s) (listed above)' : '';
-const testsOf = (n: string): string[] => features[n].tests.concat(flag('--chrome') ? features[n].chrome || [] : []);
+const testsOf = (n: string): string[] => features[n]!.tests.concat(flag('--chrome') ? features[n]!.chrome || [] : []);
 const list: string[] = [];
 const rank = (t: string, tier: Tier): void => { if (list.indexOf(t) === -1) { list.push(t); tierOf.set(t, tier); } };
 if (flag('--changed')) {
@@ -382,7 +382,7 @@ if (flag('--changed')) {
 }
 /* the page probes (--chrome only): those of the planned features and a changed probe, sorted as run.js runs them */
 const probeList = flag('--chrome')
-    ? [...new Set(pick.flatMap((n) => features[n].probes || []).concat([...changedProbes]))].sort()
+    ? [...new Set(pick.flatMap((n) => features[n]!.probes || []).concat([...changedProbes]))].sort()
     : [];
 const missing = list.filter((t) => !testPath(t));
 if (missing.length) { console.log('missing test file(s) in developers/tests: ' + missing.join(', ') + ' (fix developers/tests/fixtures/features.json)'); process.exit(1); }
@@ -452,7 +452,7 @@ if (flag('--dry') || (flag('--changed') && !execute)) {
     if (flag('--changed') && !execute) {
         const changedTests = [...direct];
         const named = extra.filter(t => t !== 'repo-integrity');
-        const area = pick.filter(n => n !== ALWAYS).flatMap(n => features[n].tests);
+        const area = pick.filter(n => n !== ALWAYS).flatMap(n => features[n]!.tests);
         const preferred = [...new Set(changedTests.length ? changedTests : named.length ? named : area)];
         if (preferred.length) console.log((changedTests.length ? 'Direct changed test owners: ' : named.length ? 'Filename-reference candidates (inspect relevance): ' : 'Area candidates (inspect relevance): ') + preferred.slice(0, 3).join(', ') + (preferred.length > 3 ? ' (+' + (preferred.length - 3) + ' more)' : ''));
         if (extra.includes('repo-integrity')) console.log('If removing/moving a file, run the required public-URL and deletion safety gate (developers/REPOSITORY.md).');

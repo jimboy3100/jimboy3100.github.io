@@ -3236,6 +3236,22 @@ if (groups.on()) {
             const strMenu = legacy('fpsLimit', 'my.fps2', [['0', 'my.off'], ['60', 'my.60'], ['-5', 'my.bad'], ['x', 'my.bad2']]);
             check('#253 RECHECK-253-01/03 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu and for number strings',
                 oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60' && strMenu === 'my.fps2,0=my.off,60=my.60', [oldMenu, noMenu, strMenu]);
+            /* #253 RECHECK-253-04: mixed number strings and numbers: the first of two equal values is kept with its text;
+             * blank, malformed, off-range, off-step and padded duplicates are left out; a change writes the number */
+            const mixMenu = legacy('massFormat', 'my.mf', [['1', 'my.one'], [3, 'my.auto'], ['2', 'my.two'], [2, 'my.dup'], ['', 'my.blank'], ['x', 'my.bad'], ['9', 'my.off'], ['1.5', 'my.step'], [' 2 ', 'my.space']]);
+            page.kids.length = 0;
+            let changeFn: ((this: { value: string }) => void) | null = null;
+            const wasOn = ctx.$;
+            const writes: unknown[] = [];
+            ctx.$ = ((x: string) => { const w = (wasOn as unknown as (s: string) => Record<string, unknown>)(x); w['on'] = (_e: string, f: (this: { value: string }) => void) => { changeFn = f; return w; }; return w; }) as unknown as typeof ctx.$;
+            try {
+                const b2 = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as { addChoiceBox(...a: unknown[]): void; setSettings?: (k: string, v: unknown) => void };
+                b2.setSettings = (k, v) => { writes.push(k + '=' + typeof v + ':' + String(v)); };
+                b2.addChoiceBox('.massGroup', 'massFormat', 'my.mf', [['1', 'my.one'], ['3', 'my.auto']]);
+            } finally { ctx.$ = wasOn; }
+            if (changeFn) (changeFn as (this: { value: string }) => void).call({ value: '3' });
+            check('#253 RECHECK-253-04 dropdown: mixed equal choices of the older addChoiceBox give one option each (the first label), invalid ones none, and a change writes the number',
+                mixMenu === 'my.mf,1=my.one,3=my.auto,2=my.two' && writes.join() === 'massFormat=number:3', [mixMenu, writes]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
@@ -11355,6 +11371,36 @@ if (groups.on()) {
         check('#253 ROOT-A11-01: Settings.lmThemeApply writes an imported theme value fitted (lmThemeWrite, with its ogario copy; the import kept the raw one), leaves a refused one out, applies the theme once and quietly',
             typeof apply === 'function' && fitted !== 401 && fit === ['miniMapWidth', fitted, fitted, true, 1, true, true].join() && asIs === 'mainColor,#123456',
             [fit, asIs, fitted]);
+    }
+    /* #253 ROOT-A11-05: a colour picker not made yet (its panel not shown, data-lm-lazy) is not made by a shown value
+     * (showThemeControl): its box takes the value and the colour's own setter runs, as the picker's change would; a
+     * made picker gets the value through the plugin as before */
+    {
+        const keep$ = tw['$'];
+        const calls: string[] = [];
+        let lazyAttr = true;
+        tw['$'] = (sel: unknown) => {
+            const o = jqT(sel);
+            if (String(sel) === '#theme .miniMapSectorsColor-picker') {
+                o['length'] = 1;
+                o['each'] = (fn: (this: { hasAttribute(n: string): boolean }) => void) => { fn.call({ hasAttribute: (n: string) => lazyAttr && n === 'data-lm-lazy' }); return o; };
+                o['colorpicker'] = (m: string, v: string) => { calls.push('picker:' + m + ':' + v); return o; };
+                o['data'] = (k: string) => (k === 'lmThemeCb' ? '_lmT1105' : undefined);
+                o['find'] = () => ({ val: (v: string) => { calls.push('box:' + v); } });
+            }
+            return o;
+        };
+        S['_lmT1105'] = () => { calls.push('setter'); };
+        const wasC = ds['miniMapSectorsColor'];
+        ds['miniMapSectorsColor'] = '#abcdef';
+        (S['showThemeControl'] as (k: string) => void).call(S, 'miniMapSectorsColor');
+        const lazyRun = calls.join();
+        calls.length = 0; lazyAttr = false;
+        (S['showThemeControl'] as (k: string) => void).call(S, 'miniMapSectorsColor');
+        const madeRun = calls.join();
+        tw['$'] = keep$; delete S['_lmT1105']; ds['miniMapSectorsColor'] = wasC;
+        check('#253 ROOT-A11-05: a shown theme value does not make a lazy colour picker (its box takes the value, its colour setter runs); a made picker gets setValue',
+            lazyRun === 'box:#abcdef,setter' && madeRun === 'picker:setValue:#abcdef', [lazyRun, madeRun]);
     }
     /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
      * observer of the html style did it before) */

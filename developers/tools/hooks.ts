@@ -193,7 +193,7 @@ function ogVerChange(root: string): OgVerChange | null {
     const files: string[] = [], from = new Set<string>(), to = new Set<string>();
     for (const rel of stagedPaths(root, 'OgVer')) {
         if (!/\.(?:[cm]?[jt]s|html?)$/i.test(rel)) continue;
-        const valueOf = (text: string | null): string | null => { const m = text === null ? null : OGVER_LITERAL.exec(text); return m ? m[2] : null; };
+        const valueOf = (text: string | null): string | null => { const m = text === null ? null : OGVER_LITERAL.exec(text); return m ? m[2]! : null; };
         const before = head ? valueOf(atHead(root, rel)) : null;
         const after = valueOf(staged(root, rel));
         if (before === after) continue;
@@ -260,7 +260,7 @@ async function pool<T, R>(items: readonly T[], width: number, fn: (item: T) => P
     const results: R[] = new Array<R>(items.length);
     let next = 0;
     const worker = async (): Promise<void> => {
-        while (next < items.length) { const i = next++; results[i] = await fn(items[i]); }
+        while (next < items.length) { const i = next++; results[i] = await fn(items[i]!); }
     };
     await Promise.all(Array.from({ length: Math.min(width, items.length) }, worker));
     return results;
@@ -399,7 +399,7 @@ function prePushRefs(root: string, stdin: string): PushTarget | string | null {
     }
     if (!refs.length) return null;
     const distinct = [...new Set(bases)];
-    const base = distinct.length === 1 ? distinct[0] : git(root, ['merge-base', '--octopus', ...distinct]).out.trim() || distinct[0];
+    const base = distinct.length === 1 ? distinct[0]! : git(root, ['merge-base', '--octopus', ...distinct]).out.trim() || distinct[0]!;
     return { base, sha: head, refs };
 }
 
@@ -465,7 +465,7 @@ async function runPrePush(root: string, target: PushTarget, full: boolean): Prom
     const results = [classicPairStep(root, changed, { what: 'pushed', read: show(target.sha), before: show(target.base) }),
         ...(await pool(poolSteps, 4, (s) => toolStep(root, s.name, s.script, s.args)))];
     if (full) {
-        const verify = steps[steps.length - 1];
+        const verify = steps[steps.length - 1]!;
         if (results.every((r) => r.ok)) {
             const v = await toolStep(root, verify.name, verify.script, verify.args);
             if (!v.ok) v.out += '\n(developers/tests/out/verify-last.json has the whole run)';
@@ -513,8 +513,8 @@ async function rebuildAfter(root: string, what: string): Promise<number> {
     const warnings: string[] = [];
     const rewritten = new Set<string>();
     for (const [name, script] of [['Node', 'developers/tools/build-node-typescript.js'], ['classic', 'developers/tools/build-typescript.js'], ['core bundle', 'developers/tools/build-core-bundle.js']]) {
-        if (!fs.existsSync(path.join(root, script))) continue;
-        const r = await runNode(root, [path.join(root, script), '--write', ...scope]);
+        if (!fs.existsSync(path.join(root, script!))) continue;
+        const r = await runNode(root, [path.join(root, script!), '--write', ...scope]);
         for (const m of r.out.matchAll(/^generated: (.+)$/gm)) rewritten.add((m[1] || '').trim());
         const last = r.out.trim().split('\n').slice(-1)[0] || '';
         if (r.status === 0) console.log('ok   ' + name + ' build (' + r.ms + ' ms): ' + last);

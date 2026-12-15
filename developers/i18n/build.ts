@@ -60,14 +60,14 @@ function build(): LanguageProducts {
     const aliases: TextDictionary = {};
     Object.keys(all).forEach((area) => {
         const b = I.isSiteArea(area) ? area : 'mod';
-        if (!bundles[b]) { bundles[b] = {}; I.CODES.forEach((c) => { bundles[b][c] = {}; }); }
-        Object.keys(all[area]).forEach((key) => {
-            const e = all[area][key];
+        if (!bundles[b]) { bundles[b] = {}; I.CODES.forEach((c) => { bundles[b]![c] = {}; }); }
+        Object.keys(all[area]!).forEach((key) => {
+            const e = all[area]![key]!;
             if (e['global']) aliases[e['global'] as string] = key; /* canonical legacy global name; checked by i18n tests */
             I.CODES.forEach((c) => {
                 const v = e[c];
                 /* English keeps empty texts that are empty on purpose; other languages fall back to it */
-                if (typeof v === 'string' && (v !== '' || c === 'en')) bundles[b][c][key] = v;
+                if (typeof v === 'string' && (v !== '' || c === 'en')) bundles[b]![c]![key] = v;
             });
         });
     });
@@ -75,8 +75,8 @@ function build(): LanguageProducts {
         I.CODES.forEach((c) => {
             const name = 'lm-' + (b === 'mod' ? '' : b + '-') + c + '.js';
             files['languages/' + name] = HEADER +
-                '/* ' + I.PACK_NAMES[c] + ' (' + c + ', languagemod ' + (I.CODES.indexOf(c) + 1) + '): ' + Object.keys(bundles[b][c]).length + ' texts */\n' +
-                '(window._lmI18nQueue = window._lmI18nQueue || []).push([' + JSON.stringify(c) + ', ' + JSON.stringify(b) + ', ' + safe(dictLines(bundles[b][c])) + ']);\n' +
+                '/* ' + I.PACK_NAMES[c] + ' (' + c + ', languagemod ' + (I.CODES.indexOf(c) + 1) + '): ' + Object.keys(bundles[b]![c]!).length + ' texts */\n' +
+                '(window._lmI18nQueue = window._lmI18nQueue || []).push([' + JSON.stringify(c) + ', ' + JSON.stringify(b) + ', ' + safe(dictLines(bundles[b]![c]!)) + ']);\n' +
                 'if (window.LMi18n && window.LMi18n._drain) window.LMi18n._drain();\n';
         });
     });
@@ -90,11 +90,11 @@ function build(): LanguageProducts {
     const variants: Record<string, string[]> = {};
     Object.keys(all).forEach((area) => {
         if (I.isSiteArea(area)) return;
-        Object.keys(all[area]).forEach((key) => {
+        Object.keys(all[area]!).forEach((key) => {
             if (!/^settings\.comm\d+$/.test(key)) return;
             const list: string[] = [];
             I.CODES.forEach((c) => {
-                const v = all[area][key][c];
+                const v = all[area]![key]![c];
                 if (typeof v === 'string' && v !== '' && list.indexOf(v) < 0) list.push(v);
             });
             if (list.length) variants[key] = list;
@@ -178,7 +178,7 @@ function bootLoadingRow(all: TranslationAreas, key = 'boot.loading'): Readonly<R
     const rows: unknown[] = [];
     for (const area of Object.keys(all)) {
         if (Object.prototype.hasOwnProperty.call(all[area], key)) {
-            rows.push(all[area][key]);
+            rows.push(all[area]![key]);
         }
     }
     if (rows.length !== 1) {
@@ -235,13 +235,13 @@ function run(check: boolean): { files: LanguageProducts; stale: string[] } {
     Object.keys(files).sort().forEach((rel) => {
         const file = path.join(I.ROOT, rel);
         const old = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
-        if (old !== null && norm(old) === norm(files[rel])) return;
+        if (old !== null && norm(old) === norm(files[rel]!)) return;
         stale.push(rel);
         if (!check) {
             fs.mkdirSync(path.dirname(file), { recursive: true });
             /* keep the line endings the file has in this checkout */
             const crlf = old !== null ? /\r\n/.test(old) : false;
-            fs.writeFileSync(file, crlf ? norm(files[rel]).replace(/\n/g, '\r\n') : norm(files[rel]));
+            fs.writeFileSync(file, crlf ? norm(files[rel]!).replace(/\n/g, '\r\n') : norm(files[rel]!));
         }
     });
     return { files, stale };

@@ -272,7 +272,8 @@ function boot(lang?: string) {
             removed.join() === 'chat,cmd,#chat-box .message' && clearedAll === 0 && cc.chatHistory.length === 0,
             JSON.stringify({ removed, clearedAll }));
     }
-    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
+    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100,
+        screenMinX: -100, screenMaxX: 100, screenMinY: -100, screenMaxY: 100 };
     const owner = {}, otherOwner = {};
     const voice = { speakingSince: 1000 };
     const win = { legendmod: lm, voiceStarted: true, LM: { voice }, multiboxPlayerEnabled: 0, _lmReplayQuiet: 0 };
@@ -298,6 +299,12 @@ function boot(lang?: string) {
     check('own split: select largest visible live piece, ignoring same-nick enemies and stale ownership', anchors.get('Me') === bigger);
     fn(map, anchors, [a, { ...bigger, invisible: true }, offscreen]);
     check('hidden and offscreen pieces do not take a visible bubble', anchors.get('Me') === a);
+    /* #253 ROOT-A09-07: a piece centred in the processing box (grown by the server view) but off screen does not
+     * win over a smaller one on screen */
+    lm.camMaxX = 400;
+    fn(map, anchors, [a, c(2, 120, { isPlayerCell: true, x: 300 })]);
+    lm.camMaxX = 100;
+    check('#253 ROOT-A09-07 the bubble prefers a piece on screen (visible box), not one only inside the grown processing box', anchors.get('Me') === a);
     fn(map, anchors, [multi, multiSplit, proxy]);
     check('multibox: current owner and visible proxy share one bubble', anchors.get('Me') === proxy);
     fn(map, anchors, [multi, multiSplit, multiOther]);
