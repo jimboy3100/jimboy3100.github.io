@@ -3186,8 +3186,10 @@ if (groups.on()) {
             };
             const oldMenu = legacy('cellPhysicsMode', 'my.title', [['classic', 'my.a'], ['bogus', 'my.b'], ['liquid', 'my.c']]);
             const noMenu = legacy('fpsLimit', 'my.fps', [[0, 'my.off'], [60, 'my.60'], [-5, 'my.bad']]);
-            check('#253 RECHECK-253-01 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu',
-                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60', [oldMenu, noMenu]);
+            /* #253 RECHECK-253-03: a numeric setting's choices given as number strings (as an <option> value) are its numbers */
+            const strMenu = legacy('fpsLimit', 'my.fps2', [['0', 'my.off'], ['60', 'my.60'], ['-5', 'my.bad'], ['x', 'my.bad2']]);
+            check('#253 RECHECK-253-01/03 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu and for number strings',
+                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60' && strMenu === 'my.fps2,0=my.off,60=my.60', [oldMenu, noMenu, strMenu]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
@@ -11799,6 +11801,31 @@ if (groups.on()) {
     } catch (e) { info = String(e); }
     check('#254 BGI-R10: once the error reports are off, an import, a sync pull, a history Restore or a script that writes them on is refused (the setting and its switch stay off, nothing starts); only the player\'s own switch turns them on again; off works from anywhere',
         ok, J(info));
+}
+{
+    /* #270 combination: a settings sync pull, a history Restore or a settings profile (setSettings, not the import's own
+     * list) changes the skins panel, a quick panel or the skin URL eye: the screen follows; the same value again runs nothing */
+    let calls: string[] = [], info: unknown = null;
+    try {
+        const dms: Record<string, unknown> = { showSkinsPanel: true, showQuickMenu: true, showQuickBots: false, hideSkinUrl: false };
+        const sc: Record<string, unknown> = { console, defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { showSkinsPanel: true, showQuickMenu: true, showQuickBots: false, hideSkinUrl: false },
+            lmSettingWrite: (k: string, v: unknown) => { const prev = dms[k]; dms[k] = v; return { key: k, value: v, previous: prev, same: prev === v }; } };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        const a = vm.runInContext('({' + mainAst.symbol('setSettings') + '})', sc) as { setSettings(id: string, v: unknown): void } & Record<string, unknown>;
+        Object.assign(a, { _lmOptionUi() { }, saveSettings: () => undefined,
+            setShowSkinsPanel: () => { calls.push('skins=' + String(dms['showSkinsPanel'])); },
+            applyQuickPanels: () => { calls.push('quick=' + String(dms['showQuickMenu']) + ',' + String(dms['showQuickBots'])); },
+            setHideSkinUrl: () => { calls.push('url=' + String(dms['hideSkinUrl'])); } });
+        a.setSettings('showSkinsPanel', false);
+        a.setSettings('showQuickMenu', false);
+        a.setSettings('showQuickBots', true);
+        a.setSettings('hideSkinUrl', true);
+        a.setSettings('hideSkinUrl', true);
+        info = calls;
+    } catch (e) { info = String(e); calls = []; }
+    check('#270 sync pull / Restore / profile x panels: setSettings shows the skins panel, the quick panels and the skin URL eye as the flag changed (once per change)',
+        J(calls) === J(['skins=false', 'quick=false,false', 'quick=false,true', 'url=true']), J(info));
 }
 if (groups.on()) {
     /* #254 BGI-R21: the profile view names coins and DNA only while each is known (an economy message before the wallet

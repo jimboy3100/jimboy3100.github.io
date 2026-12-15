@@ -183,8 +183,15 @@
             var def = lmSetting(name);
             if (!def || document.getElementById(name))
                 return;
+            /* a pair's value is kept when the setting takes it unchanged; a numeric setting's value may come as its
+             * number string ("60", as an <option> value: #253 RECHECK-253-03, it was left out) */
             var d = def, menu = Array.isArray(oldChoices)
-                ? oldChoices.filter(function (c) { return Array.isArray(c) && d.fit(c[0]) === c[0]; }).map(function (c) { return [String(c[0]), String(c[1])]; })
+                ? oldChoices.filter(function (c) {
+                    if (!Array.isArray(c))
+                        return false;
+                    var f = d.fit(c[0]);
+                    return f !== undefined && (f === c[0] || (typeof f === 'number' && typeof c[0] === 'string' && f === Number(c[0])));
+                }).map(function (c) { return [String(d.fit(c[0])), String(c[1])]; })
                 : def.menuEntries();
             if (!menu || !menu.length)
                 return;

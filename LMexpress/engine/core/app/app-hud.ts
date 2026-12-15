@@ -511,11 +511,15 @@
             /* #255 R37: a place whose frame is not verified (AgarTool / Agarbot.ovh, _lmNoDot: no minimap dot, no Team
              * Target place) gives no sector either; the row and its mass stay */
             if (p._lmNoDot) return '';
+            /* #270: Expanding Land's raw centred coordinates (a negative one, or a teammate the minimap marked _elRawCoords)
+             * are local ones, as the minimap, the arrows and Team Target take them (_lmTargetLocal): his row showed a
+             * sector half a map off (or A1) */
+            var sec = this.calculateMapSector(p.x, p.y, !!legendmod.isLegendWorld && (p.x < 0 || p.y < 0 || !!p._elRawCoords));
             /* no lbgpi: undefined >= 0 is false */
-            if (((p.lbgpi as number) >= 0) || !LM.integrity) return cell(this.calculateMapSector(p.x, p.y));
-            if (this.calculateMapSector(p.x, p.y) === "C3" || legendmod.gameMode === ":party") return cell(this.calculateMapSector(p.x, p.y));
+            if (((p.lbgpi as number) >= 0) || !LM.integrity) return cell(sec);
+            if (sec === "C3" || legendmod.gameMode === ":party") return cell(sec);
             /* temporary socket 3 */
-            if (p.lbgpi === -2) return cell(p.temp === true ? 'Temp. Socket' : this.calculateMapSector(p.x, p.y));
+            if (p.lbgpi === -2) return cell(p.temp === true ? 'Temp. Socket' : sec);
             return '';
         },
         /* Legend Voice, show who is speaking: a small mark after a teammate's nick while voice-room.js

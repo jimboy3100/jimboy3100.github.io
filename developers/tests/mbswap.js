@@ -8060,6 +8060,29 @@ if (groups.on()) {
     fxCtx['window'] = fxCtx;
     vm.createContext(fxCtx);
     vm.runInContext(fxSrc, fxCtx);
+    {
+        /* #270 combination: Expanding Land's death cinematic x No colors / No skins: its pieces have the grey and no skin
+         * the cells had while playing (lmBodyColorOverride, lmSkinsShown); with both off, the cell's colour and skin */
+        const fxMs = fxCtx['defaultmapsettings'];
+        Object.assign(fxCtx, {
+            application: { getCustomSkin: () => ({ naturalWidth: 10, width: 10 }) },
+            lmBodyColorOverride: () => (fxMs['noColors'] ? '#808080' : null),
+            lmSkinsShown: () => !fxMs['noSkins']
+        });
+        const snap = fxCtx['_elScreenSnapshotForCell'];
+        const cell = { id: 1, x: 0, y: 0, size: 50, color: '#ff0000', targetNick: 'me', skin: '', isPlayerCell: true };
+        const view = { scale: 1, camX: 0, camY: 0, canvasWidth: 100, canvasHeight: 100 };
+        fxMs['noColors'] = true;
+        fxMs['noSkins'] = true;
+        const hidden = snap(cell, view);
+        fxMs['noColors'] = false;
+        fxMs['noSkins'] = false;
+        const shown = snap(cell, view);
+        check('#270 EL death cinematic x No colors / No skins: the pieces are grey without a skin as the cells were; with both off, their colour and skin', !!hidden && hidden.color === '#808080' && hidden.skinNode === null && !!shown && shown.color === '#ff0000' && shown.skinNode !== null, JSON.stringify({ hidden: hidden && { c: hidden.color, s: !!hidden.skinNode }, shown: shown && { c: shown.color, s: !!shown.skinNode } }));
+        delete fxCtx['application'];
+        delete fxCtx['lmBodyColorOverride'];
+        delete fxCtx['lmSkinsShown'];
+    }
     fxCtx['_elDeathVisual'] = { active: true, startTime: 100, duration: 1500 };
     fxCtx['_screenShakeStart'] = 100;
     fxCtx['_elDeathUiLockedUntil'] = Date.now() + 2000;

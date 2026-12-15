@@ -764,7 +764,7 @@ declare var cimg2: HTMLImageElement, cimg5: HTMLImageElement, cimg6: HTMLImageEl
 type LmElCell = Pick<LmCell,
     'id' | 'x' | 'y' | 'size' | 'color' | 'targetNick' | 'skin' |
     'removed' | 'isFood' | 'isEjected' | 'isVirus' | 'invisible' |
-    'isPlayerCell' | 'isPlayerCellMulti'>;
+    'isPlayerCell' | 'isPlayerCellMulti' | 'spectator'>;
 /* Only the writable visual timestamp is required from the indexed surviving eater. */
 interface LmElPulseTarget { _eatPulseTime: number; }
 /* The connection fields the Expanding Land death cinematic (render-pixi-deathfx.js) and the team

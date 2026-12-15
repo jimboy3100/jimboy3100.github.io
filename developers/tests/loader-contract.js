@@ -4325,7 +4325,8 @@ function verifyHudToggles() {
     /* what the player sees: the box's own display, unless the page class hides it through the injected style */
     const hiddenByAll = () => (styles[0] ? (styles[0].textContent.match(/#[\w-]+/g) || []).map((s) => s.slice(1)) : []);
     const seen = (id) => el(id).display === 'block' && !(htmlCls.has('lm-hide-everything') && hiddenByAll().indexOf(id) >= 0);
-    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud', 'images-hud'];
+    /* lm-stats: the phone's stats line (LMmobile.js), shown in place of the stats box: hidden with it (#270, it stayed) */
+    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud', 'images-hud', 'lm-stats'];
     huds.forEach(el);
     el('shortcuts-hud').display = 'none';
     el('target-hud').display = 'none';
