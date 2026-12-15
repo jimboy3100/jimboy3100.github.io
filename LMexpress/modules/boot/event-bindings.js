@@ -147,6 +147,13 @@
         if (cancel)
             cancel();
     }
+    /* a running server search ends through its owner (server/server-search.js LM.server.search, #253 A6-05);
+     * window.searching is only set by it, so without it nothing runs */
+    function stopServerSearch() {
+        var search = window.LM && window.LM.server && window.LM.server.search;
+        if (search)
+            search.stop();
+    }
     function bindSearchHandlers() {
         $('#searchInput').bind('paste', /** @param {{ originalEvent: { clipboardData: DataTransfer } }} e jQuery's event (a paste always has clipboardData) */ function (e) {
             if (!window.searching) {
@@ -222,9 +229,8 @@
                 client.connect();
             }
             else {
-                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                clearInterval(window.timerId);
-                window.searching = false;
+                /* the running server search ends (its owner: server/server-search.js, #253 A6-05) */
+                stopServerSearch();
                 toastr.error(esc(window.Premadeletter32) + '!').css('width', '210px');
             }
         });
@@ -236,11 +242,8 @@
             /* closing the HUD cancels the relay search too: its fallback started a server search with
              * server hops after the HUD was gone (#146 LM-SEARCH-01) */
             cancelRelaySearch();
-            if (window.searching) {
-                clearInterval(window.timerId);
-                window.searching = false;
-                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-            }
+            if (window.searching)
+                stopServerSearch();
             callUi('hideSearchHud');
             callUi('showMenu');
         });

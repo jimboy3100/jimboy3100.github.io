@@ -22,6 +22,8 @@
  * bound before spect.js's assignments to the same members (TypeScript 5.4 otherwise takes such an
  * assignment as the member's declaration and stops on an internal assertion). */
 type LmMbUnit = Spect;
+/* #253 ROOT-A02-06: P1's life identity (mb-players.js p1Mark): its socket, connection generation and life */
+interface LmP1LifeMark { socket: WebSocket | null; gen: number; life: number; }
 /* #253 ROOT-A02-09: the events of a unit's lifecycle (lmMbPlayers.unitTable rows, unitTo / unitSync /
  * unitCan, Spect#_lmUnitSync), typed as P1's LmConnWhy so a misspelt event fails the type check
  * instead of being refused at run time. The last three have no row: they change nothing. */
@@ -200,9 +202,9 @@ interface LmMbPlayersCore {
     /* #118, #120: the Play pressed for the dead P1 (a user's choice, application._lmMbFocus; the menu's Play, application.onPlay;
      * its auto-respawn, application.autoResp; written by noteP1Play): its socket, connection generation (_connectSeq), life
      * and time; switchRecoverable sends no second one for it within 15 s */
-    _lmP1Play?: { socket: WebSocket | null; gen: number; life: number; at: number } | null;
+    _lmP1Play?: (LmP1LifeMark & { at: number }) | null;
     /* #186 MB-R01 / R10: pending Tab/roster choice of dead P1 while a living unit keeps control until P1 spawns */
-    _lmP1Focus?: { socket: WebSocket | null; gen: number; life: number; nextLife: number; selSeq: number; at: number } | null;
+    _lmP1Focus?: (LmP1LifeMark & { nextLife: number; selSeq: number; at: number }) | null;
     /* ordered and revision made again from slots (attach / release / releaseAll) */
     _rebuild(): void;
     get(slot: number): LmConnection | LmMbUnit | null;

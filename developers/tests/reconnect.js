@@ -68,6 +68,8 @@ const methods = [
     srcAst.members('LM/onClose', 'replayfunctions'),
     /* connect() ends the map event of the server before with it */
     srcAst.members('_lmResetMapEvent'),
+    /* the main connection's one exit core.disconnect and Practice use (#253 A6-08) */
+    srcAst.members('_lmLeave'),
     srcAst.members('LM/closeConnection', 'isSocketOpen')
 ].join(',\n');
 /* the body of the file-level window.addEventListener('online', ...) of ogario.v4.js */
@@ -1766,8 +1768,16 @@ groups.on() && (() => {
      * and dropped the player into an arena). The same supersede as core.connect (master._lmSupersede). */
     {
         const prSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'practice.js'), 'utf8').replace(/\r\n/g, '\n');
-        const cancel = sourceAst.symbols(prSrc, 'practice.js').members('if(window.master&&typeof window.master._lmSupersede===\'function\')', 'if(tok)');
-        const practiceStart = (h) => new Function('l', 'window', 'document', cancel)(h.s.legendmod, h.s, { getElementById: () => null });
+        /* since #253 A6-08 that block is the main connection's one exit, ws-close.js LM._lmLeave(true): the real method on h's page */
+        const leaveAt = prSrc.lastIndexOf('try', prSrc.indexOf('l._lmLeave(true)')), cancel = prSrc.slice(leaveAt, prSrc.indexOf('if (tok)', leaveAt));
+        if (leaveAt < 0 || !/_lmBotsStop/.test(cancel))
+            throw new Error('practice.js: the exit block of start() not found');
+        const leaveSrc = srcAst.members('_lmLeave');
+        const practiceStart = (h) => {
+            const l = h.s.legendmod;
+            l['_lmLeave'] = new Function('window', 'application', 'return ({' + leaveSrc + '})._lmLeave;')(h.s, undefined);
+            new Function('l', 'window', 'document', cancel)(l, h.s, { getElementById: () => null });
+        };
         const settle = (h) => {
             for (let i = 0; i < 5; i++) {
                 h.advance(60000);
