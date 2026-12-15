@@ -372,13 +372,14 @@ async function clientChecks() {
     const A = { user: 'a1', auth: 'google:tokA', session: '1:0' }, B = { user: 'b2', auth: 'google:tokB', session: '1:0' };
     function device(service, ledger = null, first = A, shared = null) {
         const ls = shared || new Map(), timers = [], fns = [], sent = [];
-        let who = first, on = true, disabled = 0, saves = 0;
+        let who = first, on = true, disabled = 0, saves = 0, synced = 0, failKey = '';
         let hold = null;
         let reply = null;
         const env = {
             service, now: () => clock, login: () => who, enabled: () => on, disable: () => { on = false; disabled++; }, nick: () => (who ? 'Nick' + who.user : ''), save: () => { saves++; return true; },
             read: (k) => ls.has(k) ? JSON.parse(ls.get(k)) : null,
-            write: (k, v) => { ls.set(k, JSON.stringify(v)); return true; },
+            write: (k, v) => { if (k === failKey)
+                return false; ls.set(k, JSON.stringify(v)); return true; }, synced: () => { synced++; },
             request: (m, p, b, w) => {
                 sent.push({ path: p, body: b ? JSON.parse(b) : null, user: w ? w.user : '' });
                 const answer = () => (reply ? reply(m, p, b, w) : ask(m, p, b, w));
@@ -397,7 +398,7 @@ async function clientChecks() {
             await new Promise((r) => { setImmediate(r); }); };
         const syncs = () => sent.filter(x => x.path === 'sync');
         return {
-            s, ls, timers, sent, syncs, fire, get disabled() { return disabled; }, get saves() { return saves; }, set on(v) { on = v; },
+            s, ls, timers, sent, syncs, fire, get disabled() { return disabled; }, get saves() { return saves; }, get synced() { return synced; }, set failKey(k) { failKey = k; }, set on(v) { on = v; },
             set who(l) { who = l; }, set reply(f) { reply = f; }, set hold(h) { hold = h; }
         };
     }
@@ -412,7 +413,7 @@ async function clientChecks() {
     offSetting.s.lives([game(clock + 1)]);
     const offRun = await offSetting.s.sync();
     const d1 = device('https://career.test/');
-    d1.s.lives([game(clock - 1000)]);
+    d1.s.lives([game(clock - 120000)]);
     const queuedBefore = d1.s.status().queued;
     clock += 1000;
     d1.s.lives([game(clock - 5000), game(clock + 10, { mk: 'ffa', slot: 3 }), game(clock + 20, { mk: 'teams', ap: 1 }), game(clock + 30, { mk: 'el' }),
@@ -655,6 +656,91 @@ async function clientChecks() {
     xDev.who = A;
     const xOk = await xDev.s.data('export');
     check('LL-R09 an export answered after the login changed is not saved (cancelled); the same login\'s export is saved', xEnd === 'cancelled' && xOk === 'exported' && xDev.saves === 1, [xEnd, xOk, xDev.saves]);
+    /* LL-R22: the first life of a default-on player (stored 250 ms before its hand-over enrols him) is queued */
+    const L1 = { user: 'l11', auth: 'google:tokL', session: '1:0' };
+    const lDev = device('https://career.test/', null, L1);
+    lDev.s.lives([game(clock - 250)]);
+    const lFirst = lDev.s.status().queued;
+    lDev.s.lives([game(clock - 90000)]);
+    check('LL-R22 the first life of a default-on player, stored just before the hand-over that enrols him, is queued (not left out); a life older than the enrolment stays out', lFirst === 1 && lDev.s.status().queued === 1, [lFirst, lDev.s.status().queued]);
+    /* LL-R26: off (withdrawn), signed out, on again, signed in: a new enrolment, awards only from then on */
+    const M = { user: 'm12', auth: 'google:tokM', session: '1:0' };
+    const mAwards = [{ id: 'agario:u12|2028|03-01|1', year: 2028, date: '03-01', slot: 1, trophies: 1, at: clock - 100, revision: 1 }];
+    const mDev = device('https://career.test/', ledger(mAwards, 'agario:u12'), M);
+    const m1 = await mDev.s.sync();
+    mDev.on = false;
+    mDev.s.setEnabled(false);
+    await tick();
+    const mHidden = ask('GET', 'me?ns=agario', null, M).body.profile.public === false;
+    mDev.who = null;
+    mAwards.push({ id: 'agario:u12|2028|03-01|2', year: 2028, date: '03-01', slot: 2, trophies: 2, at: clock + 10, revision: 1 });
+    clock += 1000;
+    mDev.on = true;
+    const mOn = mDev.s.setEnabled(true);
+    clock += 1000;
+    mDev.who = { user: 'm12', auth: 'google:tokM', session: '2:0' };
+    mAwards.push({ id: 'agario:u12|2028|03-01|3', year: 2028, date: '03-01', slot: 3, trophies: 3, at: clock + 10, revision: 1 });
+    const m2 = await mDev.s.sync();
+    const mSent = mDev.syncs().map(x => (x.body.awards || []).map(a => a[2]));
+    const mPublic = ask('GET', 'me?ns=agario', null, M).body.profile.public;
+    check('LL-R26 the switch on again while signed out is a new enrolment of the login: signed in again, the award committed while it was off is not sent, the one committed after is (and the profile is published again)', m1 === 'done' && mHidden && mOn === true && m2 === 'done' && J(mSent) === J([[1], [3]]) && mPublic === true, [m1, mHidden, m2, mSent, mPublic]);
+    /* LL-R27: the switch went off while signed out (or without this script): the login's profile is withdrawn once it is back */
+    const N = { user: 'n13', auth: 'google:tokN', session: '1:0' };
+    const nDev = device('https://career.test/', null, N);
+    nDev.s.lives([game(clock + 11)]);
+    await nDev.s.sync();
+    const nWasPublic = ask('GET', 'me?ns=agario', null, N).body.profile.public;
+    nDev.who = null;
+    nDev.on = false;
+    nDev.s.setEnabled(false);
+    nDev.who = N;
+    nDev.s.lives([game(clock + 12)], N);
+    await tick();
+    const nPublic = ask('GET', 'me?ns=agario', null, N).body.profile.public;
+    const P = { user: 'p14', auth: 'google:tokP', session: '1:0' };
+    const pDev = device('https://career.test/', null, P);
+    pDev.s.lives([game(clock + 13)]);
+    await pDev.s.sync();
+    const pReload = device('https://career.test/', null, P, pDev.ls);
+    pReload.on = false; /* switched off on a page whose script never loaded */
+    if (pReload.s.resume)
+        pReload.s.resume();
+    await tick();
+    const pPublic = ask('GET', 'me?ns=agario', null, P).body.profile.public;
+    if (pReload.s.resume)
+        pReload.s.resume();
+    await tick();
+    const pPosts = pReload.sent.filter(x => x.path === 'profile').length;
+    check('LL-R27 a profile is withdrawn also when the switch went off while signed out (at the next stored life of that login) or on a page without this script (at its next load); confirmed once, nothing more is sent', nWasPublic === true && nPublic === false && nDev.s.status().queued === 0 && pPublic === false && pPosts === 1, [nWasPublic, nPublic, pPublic, pPosts]);
+    /* LL-R20: a failed queue write is tried again (no burst); another login starts its own count */
+    const Q = { user: 'q15', auth: 'google:tokQ', session: '1:0' }, Q2 = { user: 'q16', auth: 'google:tokQ2', session: '1:0' };
+    const qDev = device('https://career.test/', null, Q);
+    qDev.s.lives([game(clock + 14)]);
+    qDev.timers.length = 0;
+    qDev.failKey = 'lmLegacyQueue';
+    await qDev.fire(); /* the stored life's timer: its queue write fails */
+    const qRun = qDev.s.status().state, qTimers = qDev.timers.slice();
+    qDev.failKey = '';
+    qDev.reply = () => null;
+    for (let i = 0; i < 4; i++)
+        await qDev.fire();
+    qDev.who = Q2;
+    qDev.s.lives([game(clock + 15)]);
+    qDev.timers.length = 0;
+    await qDev.fire();
+    const q2Run = qDev.s.status().state, q2Timers = qDev.timers.slice();
+    qDev.reply = null;
+    check('LL-R20 a batch whose queue write fails is tried again after 30 s (not left for another trigger); a login after another login\'s failures starts its own backoff', qRun === 'retry' && J(qTimers) === J([core.RETRY_MS]) && q2Run === 'retry' && J(q2Timers) === J([core.RETRY_MS]), [qRun, qTimers, q2Run, q2Timers]);
+    /* LL-R30: an accepted batch tells the open tab (it reads its list again); an idle sync does not */
+    const R = { user: 'r17', auth: 'google:tokR', session: '1:0' };
+    const rDev = device('https://career.test/', null, R);
+    rDev.s.lives([game(clock + 16)]);
+    const rDone = await rDev.s.sync(), rIdle = await rDev.s.sync();
+    check('LL-R30 an accepted batch refreshes an open Legend tab once; a sync with nothing to send does not', rDone === 'done' && rIdle === 'idle' && rDev.synced === 1, [rDone, rIdle, rDev.synced]);
+    /* LL-R12: play time is the own player's: a Multibox unit's lives (beside it) are not added */
+    const rec = (kind, lives, ms) => ({ ns: 'agario', period: 'all', mode: 'ffa', kind, lives, msTotal: ms, peak: 100, longest: ms });
+    const r12 = core.summaryOf({ firstSeen: 1, lastActive: 1, rank: null, challenges: null, records: [rec('manual', 1, 3600000), rec('multibox', 5, 18000000)], titles: [], results: [] });
+    check('LL-R12 play time counts the own player\'s lives only (1 h), not the five Multibox units beside them (not 6 h); games still count every life', r12['play'] === 3600000 && r12['games'] === 6, r12);
     /* the details window's values: a value never recorded or hidden is n/a (null), never 0 */
     const det = ask('GET', 'details?self=1', null, A).body;
     const sum = core.summaryOf(det), none = core.summaryOf(null);

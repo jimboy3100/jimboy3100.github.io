@@ -4968,6 +4968,30 @@ async function runRest(): Promise<void> {
                 { loadsBefore, loads, failedHtml, both, back, sends: s.h.sends, opened, closed });
         }
 
+        /* #259 LL-R32: the privacy page's data link (play.html#legend-export) keeps its hash when Legend Legacy cannot
+         * load and says so; once loaded, the request is handed over and the address loses the hash */
+        {
+            type Then = { then(ok: () => void, bad: (e: unknown) => void): void };
+            const run = (loads: boolean) => {
+                const out = { replaced: 0, toasts: [] as string[], links: [] as string[] };
+                const extra: Record<string, unknown> = {
+                    location: { hostname: 'www.legendmod.ml', hash: '#legend-export', pathname: '/play.html', search: '' },
+                    history: { replaceState: () => { out.replaced++; } },
+                    toastr: { error: (m: string) => { out.toasts.push(m); } }
+                };
+                const ctxRef: { c: Record<string, unknown> | null } = { c: null };
+                extra['_lmLoader'] = { load: (): Then => ({ then: (ok, bad) => { if (!loads) { bad(new Error('offline')); return; } if (ctxRef.c) ctxRef.c['LMLegendLegacy'] = { dataLink: (k: string) => { out.links.push(k); } }; ok(); } }) };
+                const s = harness(extra, true);
+                ctxRef.c = s.ctx;
+                for (const f of ['leagues-core', 'leagues-views', 'leagues-modal']) vm.runInContext(rd('LMexpress/modules/leagues/' + f + '.js'), s.ctx, { filename: f + '.js' });
+                return out;
+            };
+            const fail = run(false), ok = run(true);
+            check('#259 LL-R32 a privacy data link whose Legend script cannot load says so and keeps the hash (a reload tries again); a loaded one is handed over once and the hash is removed',
+                fail.replaced === 0 && fail.toasts.length === 1 && fail.toasts[0]!.indexOf('legacy.failed') === 0 && fail.links.length === 0 &&
+                ok.replaced === 1 && ok.toasts.length === 0 && JSON.stringify(ok.links) === '["export"]', { fail, ok });
+        }
+
         /* R02: conflicting rows of one id (the player's or another's) are drawn without a medal and as unverified, and the
          * list says it may be incomplete; an exact copy, a tie and one nickname on two ids are ordinary rows; unreadable
          * rows mixed with valid ones mark the board partial in this week and last week */
