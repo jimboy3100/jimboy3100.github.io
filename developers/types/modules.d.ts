@@ -926,7 +926,8 @@ interface LmLegacyDetails {
 }
 /* GET /career/v1/rankings */
 interface LmLegacyRanking {
-    readonly rows: ReadonlyArray<{ readonly rank: number; readonly id: string; readonly nick: string; readonly value: number }>;
+    /* Array, not ReadonlyArray: Array.isArray narrows a ReadonlyArray to any[] */
+    readonly rows: Array<{ readonly rank: number; readonly id: string; readonly nick: string; readonly value: number }>;
     readonly own: { readonly public: boolean; readonly value: number; readonly rank: number | null; readonly id?: string | null; readonly nick?: string | null } | null;
     readonly total: number;
     readonly updated: number;

@@ -20,7 +20,7 @@ const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x
 function mapReady(h:Health|null):boolean {
  if(!h||h.reason!==''||h.planned!==15||h.covering!==15||h.contributing!==15||h.missing!==0||!Array.isArray(h.perTile)||h.perTile.length!==15)return false;
  const seen=new Set<number>();
- for(const t of h.perTile){
+ for(const t of h.perTile as readonly Tile[]){
   if(!Number.isInteger(t.tile)||t.tile<0||t.tile>=15||seen.has(t.tile)||t.covers!==true||t.contributes!==true||!finite(t.worldAge)||t.worldAge>1000||!finite(t.camAge)||t.camAge>3000)return false;
   seen.add(t.tile);
  }
