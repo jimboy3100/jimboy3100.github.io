@@ -55,6 +55,12 @@
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e" defer></script>
 <script src="/lib/lm-web-analytics.js" defer></script>
+    <style>
+        /* the whole page is centred: headings, text and the lists (markers inside the centred lines) */
+        article[aria-labelledby="save-title"] section { text-align: center; }
+        article[aria-labelledby="save-title"] section p { margin-left: auto; margin-right: auto; }
+        article[aria-labelledby="save-title"] section ul { list-style-position: inside; padding-left: 0; }
+    </style>
 </head>
 <body class="lm-web-doc lm-web-polished">
 <nav class="nav lm-doc-nav" aria-label="Legend Mod">
