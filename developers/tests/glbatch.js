@@ -7876,6 +7876,44 @@ function legend3dChecks(check) {
     ms['graphics3d'] = true;
     const worldSrc = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-world.js'), 'utf8');
     check('#222 food (stage 5): the food meshes and translucent runs take the 3D food program only while the 3D programs draw (on, linked, not failed); the classic shader is kept to go back to', fOn && fLinking && fFail && fOff && /Fd\.mesh\.shader = f3 \? Fd\.sh3 : Fd\.sh0;/.test(worldSrc) && /var shs = f3 && P\.foodSh3 \? P\.foodSh3 : P\.foodSh;/.test(worldSrc), JSON.stringify({ fOn, fLinking, fFail, fOff }));
+    /* #252 L3D-R18: lm3dState().food says that some food list of the frame was drawn by the 3D food program. The real
+     * drawPixiFood and _lmPixiFoodRuns of render-pixi-world.js: a translucent list Canvas2D draws instead (no AlphaFilter
+     * here) leaves it false; an opaque list drawn sets it; a declined list after a drawn one does not take it back */
+    {
+        const wsb = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
+        wsb['window'] = wsb;
+        vm.createContext(wsb);
+        vm.runInContext(worldSrc, wsb, { filename: 'render-pixi-world.js' });
+        class StubShader {
+            constructor(o) {
+                this.o = o;
+            }
+        }
+        wsb['PIXI'] = { Shader: StubShader };
+        const W = wsb['drawRender'];
+        const Fd = { S: { n: 1, data: new Float32Array(7) }, mesh: { shader: { id: 'classic-food' }, visible: false }, geom: { instanceCount: 0 }, buf: { data: null, update: () => { } } };
+        const FP = { food: [Fd], foodU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0], u_pad: 0, u_px: 0 }, update: () => { } }, canvas: { width: 1600 }, foodProg: { id: 'food2d' } };
+        let tl = { tr: true, cols: [[1, 1, 1, 0.5]] };
+        Object.assign(W, { _lmPixi: FP, scale: 1, camX: 0, camY: 0, canvasWidth: 1600, canvasHeight: 900, _lmFoodMain: true, _jellyFrameId: 41,
+            _lmPixiActive: () => true, _lmFoodPrep: () => tl, _lmFoodFill: () => false, _lm3dFoodProg: () => fprog });
+        const declined = W.drawPixiFood([1]);
+        const stampDeclined = W._lm3dFoodF;
+        tl = { tr: false, cols: [[1, 1, 1, 1]] };
+        const drawn = W.drawPixiFood([1]);
+        const stampDrawn = W._lm3dFoodF;
+        tl = { tr: true, cols: [[1, 1, 1, 0.5]] };
+        const declinedAfter = W.drawPixiFood([1]);
+        const stampKept = W._lm3dFoodF;
+        const f0 = dr._jellyFrameId;
+        dr._jellyFrameId = 41;
+        R._lm3dFoodF = stampDeclined;
+        const stDeclined = R.lm3dState().food;
+        R._lm3dFoodF = stampKept;
+        const stKept = R.lm3dState().food;
+        dr._jellyFrameId = f0;
+        check('#252 L3D-R18: lm3dState().food is true only when a food list of the frame was drawn by the 3D food program: a translucent list Canvas2D draws instead (more than 32 colours or no AlphaFilter) does not count, an opaque list drawn does, a list declined after it does not take it back', declined === false && stampDeclined === undefined && stDeclined === false && drawn === true && stampDrawn === 41 && Fd.mesh.shader instanceof StubShader &&
+            declinedAfter === false && stampKept === 41 && stKept === true, JSON.stringify({ declined, stampDeclined, stDeclined, drawn, stampDrawn, declinedAfter, stampKept, stKept }));
+    }
     /* the nick printed on its ball */
     const atlas = { code: [5] };
     R._lmTextAtlas = atlas;
