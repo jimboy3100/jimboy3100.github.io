@@ -3001,6 +3001,42 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     }
 }
 
+/* Owner report 2026-12-15: a profile chosen in the menu (setProfile: the arrows, a circle, the slot menu)
+ * is P1's identity (ogarcopythelb: nick, tag, skin, colour) at once while P1 does not play, as at load;
+ * it was taken only by the next Spectate or Play (setPlayerSettings). A living P1, and a dead P1 while a
+ * Multibox player of ours lives, keep theirs; nothing is sent, opened or spawned. */
+{
+    const setProfileSrc = block(v4, '        setProfile(allocated) {'), identSrc = block(v4, '        _lmProfileIdentity(keepUnits) {');
+    if (!setProfileSrc || !identSrc) check('profile pick: setProfile and _lmProfileIdentity found', false);
+    else {
+        const jq = (): Record<string, unknown> => { const o: Record<string, unknown> = {}; for (const k of ['val', 'colorpicker', 'removeClass', 'addClass']) o[k] = () => o; return o; };
+        const pctx: Record<string, unknown> = {
+            $: jq, ogario: { play: false }, unitLives: false, sends: 0,
+            profiles: [0, 1, 2, 3].map((i) => ({ nick: 'n' + i, clanTag: 't' + i, skinURL: 's' + i, color: '#00000' + i })),
+            ogarcopythelb: { nick: 'n0', clanTag: 't0', skinURL: 's0', color: '#000000' }
+        };
+        pctx['lmDeathScope'] = () => (pctx['unitLives'] ? 'unit' : 'all');
+        vm.createContext(pctx);
+        vm.runInContext('var application = { selectedProfile: 0, setSkinPreview() { }, _lmProfileLabels() { }, ensureMbSlots() { }, _lmPublishMbAllocation() { },\n' +
+            ' setPlayerSettings() { sends++; }, sendPlayerUpdate() { sends++; }, connect() { sends++; },\n' + setProfileSrc + ',\n' + identSrc + ' };', pctx);
+        const pApp = pctx['application'] as { selectedProfile: number; setProfile(): void };
+        const own = (): string => { const o = pctx['ogarcopythelb'] as Record<string, string>; return [o['nick'], o['clanTag'], o['skinURL'], o['color']].join(','); };
+        pApp.selectedProfile = 2; pApp.setProfile();
+        const menu = own();
+        (pctx['ogario'] as { play: boolean }).play = true;
+        pApp.selectedProfile = 3; pApp.setProfile();
+        const alive = own();
+        (pctx['ogario'] as { play: boolean }).play = false; pctx['unitLives'] = true;
+        pApp.setProfile();
+        const unit = own();
+        pctx['unitLives'] = false;
+        pApp.setProfile();
+        check('profile pick (owner 2026-12-15): the chosen profile is P1\'s nick, tag, skin and colour at once in the menu; a living P1 or a living Multibox player keeps the old one; nothing sent or opened',
+            menu === 'n2,t2,s2,#000002' && alive === menu && unit === menu && own() === 'n3,t3,s3,#000003' && pctx['sends'] === 0,
+            JSON.stringify({ menu, alive, unit, last: own(), sends: pctx['sends'] }));
+    }
+}
+
 /* #146 LM-B02: the switch keys with no unit start multibox (application._lmMbStartResult, the real
  * addBox of the scene). Only a unit opened hides the menu (true); P2's profile question keeps the menu
  * it showed (true, nothing opened); a start refused (a server or room without units, no addBox, the
