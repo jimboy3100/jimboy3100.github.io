@@ -17956,7 +17956,13 @@ pending.push((async () => {
     const og = { play: false, playerColor: '#ff0000' };
     const oc = { nick: 'Me', clanTag: 'T', skinURL: 'https://skin.example/me.png', color: '#00ff00' };
     const win = {};
-    const codec = { write20: (_id, nick, skin) => ({ buffer: { op: 20, nick, skin } }) };
+    /* #253 A1-03: each frame's arguments and what P1's life, colour and profile were while it was made */
+    const frames = [], during = [];
+    const codec = { write20: (id, nick, skin, custom, color) => {
+            frames.push([id, nick, skin, custom, color].join('|'));
+            during.push(og.play + '/' + og.playerColor + '/' + String(oc['nick']) + '/' + String(oc['skinURL']));
+            return { buffer: { op: 20, nick, skin } };
+        } };
     const methods = ['isSocketOpen', 'sendBuffer', 'sendPlayerState', 'sendPlayerJoin', 'sendPlayerData', 'sendServerToken', 'sendServerJoin', 'sendPlayerUpdate']
         .map((n) => ppv7.symbol('application/' + n)).join(',\n');
     const app = Object.assign(new Function('window', 'ogario', 'ogarcopythelb', 'lmPpv7Codec', 'return ({' + methods + '});')(win, og, oc, codec), {
@@ -18011,7 +18017,11 @@ pending.push((async () => {
     const sentOk = ops20.length === 2 && !!first && first.nick === 'Fake ★' && /iconfake1\.png$/.test(String(first.skin)) && !first.agile &&
         !!last && last.nick === 'Me' && last.skin === 'https://skin.example/me.png' && last.agile === true;
     const restored = oc['nick'] === 'Me' && oc['skinURL'] === 'https://skin.example/me.png' && og.play === false && og.playerColor === '#ff0000' &&
-        oc['nickBefore'] === null && oc['skinURLBefore'] === null;
+        !('nickBefore' in oc) && !('skinURLBefore' in oc);
+    /* #253 A1-03: the same two frames as before (report with colour 'true', our own with our colour), made while P1's
+     * life, colour and profile stay as they are (the report rewrote them for the call) */
+    const fakeFramesOk = frames.join(';') === '7|Fake ★|' + String(first && first.skin) + '|#00ff00|true;7|Me|https://skin.example/me.png|#00ff00|#ff0000' &&
+        during.every((d) => d === 'false/#ff0000/Me/https://skin.example/me.png');
     const toldOk = toasts.length === 1 && toasts[0] === 'success lmx.ex.fakeReportSent:Fake ★';
     /* nothing sent, a warning why */
     const quiet = (fn, want, key) => {
@@ -18037,6 +18047,7 @@ pending.push((async () => {
     win['LMPractice'] = { on: true };
     const practice = quiet(() => report.fakeSkinReport('Fake'), 'practice', 'lmx.ex.fakeReportPractice');
     check('Report as fake: the report button is a click listener reaching Leader11 (no inline onclick); on the team relay it sends the reported nick with the fake icon, then our own nick and skin again, restores the profile and shows "reported"; an empty nick, no relay, no relay ID or the practice arena send nothing and warn why', noInline && prevented && sentOk && restored && toldOk && empty && offline && noId && practice, JSON.stringify({ noInline, prevented, sentOk, ops20, restored, toldOk, toasts, empty, offline, noId, practice }));
+    check('#253 A1-03: the fake report and its restore are explicit records: the same two opcode 20 frames, P1\'s life, colour and profile never rewritten during the call', fakeFramesOk, JSON.stringify({ frames, during }));
 })();
 /* #141 item 12: teammates see our multibox players (app-ppv7.js sendPlayerPosition, _lmTeamUnitsOut,
  * readMessage, updateTeamPlayerPosition, _lmTeamUnitsIn and _lmTeamUnitsTick, the real code; the real

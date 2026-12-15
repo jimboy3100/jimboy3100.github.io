@@ -1431,7 +1431,10 @@
         },
         /** @param {boolean} [onRequest] Delta's update request (opcode 1): to Delta's socket too. Otherwise (a spawn,
          * a metadata change) to the Agile relay only: Delta got its player info 20 only on its request on 2026-11-23 (#230) */
-        sendPlayerUpdate(onRequest?: boolean) {
+        /* record (#253 A1-03): an explicit identity to announce, the fake report of ui/leaderboard-skins.js
+         * and its restore: its nick, skin and player colour go out as given, whatever P1's life, colour
+         * and profile are (the report rewrote them for the call before); the relay gates stay */
+        sendPlayerUpdate(onRequest?: boolean, record?: LmPlayerUpdateRecord) {
             if (window.LMPractice && window.LMPractice.on) return false; /* practice arena: nothing for the team relay */
             var sock = this.socket;
             var relayReady = !(typeof this._lmRelayOpen === 'function' && sock && (sock as { isFake?: boolean }).isFake === true && !this._lmRelayOpen(sock));
@@ -1444,18 +1447,18 @@
                     window.ogarioWS
                 ) ||
                 !relayReady ||
-                (!secondaryOnly && (!ogario.play || !ogario.playerColor)) ||
+                (!record && !secondaryOnly && (!ogario.play || !ogario.playerColor)) ||
                 !this.playerID
             ) {
                 return false;
             }
 
-            var nick =
+            var nick = record ? record.nick :
                 String(
                     ogarcopythelb.nick || ""
                 );
 
-            var skinURL =
+            var skinURL = record ? record.skinURL :
                 String(
                     ogarcopythelb.skinURL || ""
                 );
@@ -1465,7 +1468,7 @@
                     ogarcopythelb.color || ""
                 );
 
-            var playerColor =
+            var playerColor = record ? record.playerColor :
                 String(
                     ogario.play ? ogario.playerColor || "" : ""
                 );
