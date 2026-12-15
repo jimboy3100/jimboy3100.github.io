@@ -304,6 +304,9 @@ interface LmApplication {
     _lmTargetActionsPlace(): void;
     /* the target box below the team list and the leaderboard where it would meet them (a narrow screen), if it then fits */
     _lmTargetBoxPlace(): void;
+    /* #257 TT-R28: the phone's event banner below the target box as drawn (--lm-ph-tgb; '' none set) */
+    _lmTargetBannerRoom(): void;
+    _lmTgBannerTop?: string;
     _lmTgResizeBound?: boolean;
     /* select: a selection (#257 TT-R29: no report of a death), not a relay's report */
     _lmTargetFeed(tp: LmTeamMate | null | undefined, select?: boolean): void;

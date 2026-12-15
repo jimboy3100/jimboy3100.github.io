@@ -275,7 +275,8 @@ function lmApUnitTick(u) {
     if (!w || (w === st.worldAt && st.gen === u.connectionGeneration && st.life === u._lmLife && st.epoch === _apEpoch))
         return true;
     /* AP249-F05 (LM-R01): the units' decisions of one 40 ms window stay within _AP_UNIT_BUDGET_MS. A
-     * new socket or life decides at once; otherwise a unit whose turn it is not keeps its last aim (the
+     * new socket or life decides at once while the window has spent less than _AP_UNIT_FRESH_MS (AP249-F08,
+     * _apUnitTurn); otherwise a unit whose turn it is not keeps its last aim (the
      * server holds it, as between two world updates) and decides at its turn on the newest view: no
      * queue, no catch-up */
     var fresh = st.gen !== u.connectionGeneration || st.life !== u._lmLife;
