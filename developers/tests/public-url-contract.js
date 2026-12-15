@@ -895,6 +895,13 @@ check('shared monitor helpers preserve pagination and duration boundaries', () =
     assert.equal(api.record([1]), null);
     assert.equal(api.record(null), null);
     assert.equal(api.record('x'), null);
+    // the IP popover's formatters of both pages
+    assert.equal(api.popoverTime(0), '—');
+    assert.equal(api.popoverDuration(59), '0m');
+    assert.equal(api.popoverDuration(3720), '1h 2m');
+    assert.equal(api.popoverRow('<IP>', '<b>1</b>'), '<div class="ip-pop-row"><span class="k">&lt;IP&gt;</span><span class="v"><b>1</b></span></div>');
+    assert.equal(api.popoverFlag('gr'), '<span class="flag-icon flag-icon-gr"></span>');
+    assert.equal(api.popoverFlag('un'), '🌐');
     const server = api.parseServer('live-arena-demo.agar.io&r=EU&m=:ffa');
     assert.equal(server.id, 'demo');
     assert.equal(server.region, 'EU');

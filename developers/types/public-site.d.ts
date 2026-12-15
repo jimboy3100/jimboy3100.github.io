@@ -221,6 +221,10 @@ interface LmMonitorCommonApi {
     record(value: unknown): Record<string, unknown> | null;
     escape(value: unknown): string;
     csvCell(value: string | number | null): string;
+    popoverTime(ts?: number): string;
+    popoverDuration(secs?: number): string;
+    popoverRow(label: string, valueHtml: string): string;
+    popoverFlag(cc: string): string;
     countryCode(value: unknown): string;
     parseServer(raw: string | null | undefined): LmMonitorServerParts;
     timeAgo(unix: number, kind: LmMonitorPageKind): string;
