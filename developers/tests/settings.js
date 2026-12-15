@@ -4221,6 +4221,94 @@ if (groups.on()) {
         curSess = 'live';
         doc.hidden = false;
         check('mfx: a replay draws and samples none of it but still watches the playing radio (a hidden stall retries, healthy media plays on); back in a live game, hidden or shown, the own effect is active and drawn again; a stop in a replay ends all (MFX-R19)', Object.keys(r19).length === 10 && Object.values(r19).every(Boolean), J({ r19, st: M.state() }));
+        /* #243 review 7730756430 MFX-R20: "no analysis" (silence for 6 s) only from reads with no gap: a silent read,
+         * then time nobody read (a hidden tab, a replay) or a suspended context, then one more silent read is no
+         * evidence; a short quiet part is not either; 7 s of silence read all along still ends it (control) */
+        const r20 = {};
+        const quiet = () => { binLevel = 0; run(200); };
+        M.start();
+        run(1000);
+        quiet();
+        doc.hidden = true;
+        vis()?.();
+        binLevel = 200;
+        run(10000);
+        binLevel = 0;
+        doc.hidden = false;
+        vis()?.();
+        run(400);
+        r20['hiddenGap'] = M.state() === 'playing';
+        binLevel = 200;
+        run(500);
+        quiet();
+        curSess = 'replay';
+        run(10000);
+        curSess = 'live';
+        run(400);
+        r20['replayGap'] = M.state() === 'playing';
+        binLevel = 200;
+        run(500);
+        quiet();
+        ctxA.state = 'suspended';
+        run(10000);
+        ctxA.state = 'running';
+        run(400);
+        r20['suspendedGap'] = M.state() === 'playing';
+        binLevel = 200;
+        run(500);
+        binLevel = 0;
+        run(3000);
+        binLevel = 200;
+        run(500);
+        binLevel = 0;
+        run(3000);
+        binLevel = 200;
+        run(500);
+        r20['shortQuiet'] = M.state() === 'playing';
+        binLevel = 0;
+        run(7000);
+        binLevel = 200;
+        r20['sustained'] = M.state() === 'nocors' && timers.length === 0 && noListener();
+        check('mfx: "no analysis" needs 6 s of silence read without a gap: a hidden tab, a replay or a suspended context between two silent reads, or short quiet parts, keep the radio playing; 7 s of silence read all along still stops it (MFX-R20)', Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), J({ r20, st: M.state() }));
+        /* MFX-R21: a station request that never answers fails at its 8 s deadline by itself (no AbortController, or
+         * one whose abort is never answered); its late answer plays nothing; a stop with a request out leaves no timer */
+        const r21 = {};
+        fetchMode = 'defer';
+        deferredFetches.length = 0;
+        M.start();
+        run(7900);
+        r21['waits'] = M.state() === 'loading';
+        run(200);
+        r21['deadline'] = M.state() === 'retry' && T17().retry;
+        const playsLate = elR.plays;
+        /* the next request still out, if any (the old code made no retry) */
+        const nextFetch = (st, v) => { const d = deferredFetches.shift(); if (d)
+            SP.settle(d, st, v); };
+        nextFetch('ok', { ok: true, json: () => SP.resolve(np('late')) });
+        r21['lateIgnored'] = M.state() === 'retry' && elR.plays === playsLate;
+        run(2100);
+        nextFetch('ok', { ok: true, json: () => SP.resolve(np('ontime')) });
+        r21['retryPlays'] = M.state() === 'playing';
+        run(9000);
+        r21['noLateDeadline'] = M.state() === 'playing';
+        M.stop();
+        M.start();
+        M.stop();
+        r21['stopOwnsDeadline'] = M.state() === 'off' && timers.length === 0;
+        let aborts = 0;
+        g['AbortController'] = function () { this.signal = {}; this.abort = () => { aborts++; }; };
+        deferredFetches.length = 0;
+        M.start();
+        run(8100);
+        const retries = timers.filter((x) => !x.every).length;
+        nextFetch('err', new Error('aborted'));
+        r21['abortOnce'] = aborts >= 1 && M.state() === 'retry' && timers.filter((x) => !x.every).length === retries;
+        M.stop();
+        delete g['AbortController'];
+        deferredFetches.length = 0;
+        fetchMode = 'ok';
+        r21['stopped'] = M.state() === 'off' && timers.length === 0 && noListener();
+        check('mfx: a station request that never answers fails at its 8 s deadline with or without an AbortController, its late answer or error changes nothing, the retry plays, and a stop with a request out leaves no timer (MFX-R21)', Object.keys(r21).length === 8 && Object.values(r21).every(Boolean), J({ r21, st: M.state(), aborts }));
     }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
