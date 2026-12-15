@@ -102,18 +102,21 @@
                 if (!sent)
                     return false;
             }
-            /* Replay Studio & split hooks fire only after the packet actually went out on the wire. */
+            /* Replay Studio & split hooks fire only after the packet actually went out on the wire.
+             * What went out: a split of that many pieces or a feed, as a unit's sendAction reads it
+             * (lmActionPolicy.actionKind, #253 MB-A07) */
+            var kind = lmActionPolicy.actionKind(action);
             if (window._lmRecLive && this === window.legendmod) {
-                if (action === 17 || (action >= 26 && action <= 28))
-                    window._lmRecEv('p', action === 17 ? 1 : action === 28 ? 2 : action === 26 ? 3 : 4);
-                else if (action === 21 && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) {
+                if (kind > 0)
+                    window._lmRecEv('p', kind);
+                else if (kind < 0 && !(Date.now() - (this._lmRecFeedAt || 0) < 250)) {
                     this._lmRecFeedAt = Date.now();
                     window._lmRecEv('f', 0);
                 }
             }
-            if (action === 17 || (action >= 26 && action <= 28))
+            if (kind > 0)
                 this._lmSplitSent();
-            else if (action === 21)
+            else if (kind < 0)
                 this._lmEjectSent();
             return true;
         },
@@ -383,12 +386,15 @@
                 ok = this.sendAction(17);
             }
             /* "split" for scripts and the Analytics coach: emit only after the split went out. */
-            if (ok && this.play && window.LMEvents._has('split'))
-                window.LMEvents.emit('split', { time: Date.now(), count: 1, before: before });
+            if (ok && this.play)
+                lmActionPolicy.emitSplit(1, before);
             return ok;
         },
-        // Multi-protocol split macros for Imsolo/Agar2/Garix (opcodes 0x1A, 0x1B, 0x1C)
-        sendDoubleSplit() {
+        /* A double / triple / quad split (count 2 / 3 / 4), the units' rule (#253 MB-A03): Senpa's split
+         * opcode 22 with the count; the atomic opcode of the servers that have one (lmActionPolicy.multiSplitOp: Imsolo,
+         * Agar2, Garix, private: 28 / 26 / 27); elsewhere count single splits, stopping at the first that
+         * fails. One 'split' event for all pieces of an atomic split, each single split its own. */
+        _lmMultiSplit(count) {
             var before = this.playerCells ? this.playerCells.length : 0;
             if (this.serverType === 'senpa') {
                 if (!aimForAct(this))
@@ -397,89 +403,42 @@
                 var spDV = new DataView(spBuf);
                 spDV.setUint8(0, 22);
                 spDV.setUint8(1, 0);
-                spDV.setUint8(2, 2);
+                spDV.setUint8(2, count);
                 if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV))
                     return false;
                 if (window._lmRecLive && this === window.legendmod)
-                    window._lmRecEv('p', 2);
+                    window._lmRecEv('p', count);
                 this._lmSplitSent();
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 2, before: before });
+                if (this.play)
+                    lmActionPolicy.emitSplit(count, before);
                 return true;
             }
-            if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
+            var op = lmActionPolicy.multiSplitOp(this.serverType, count);
+            if (op) {
                 if (!aimForAct(this))
                     return false;
-                if (!this.sendAction(28))
-                    return false; // 0x1C
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 2, before: before });
+                if (!this.sendAction(op))
+                    return false;
+                if (this.play)
+                    lmActionPolicy.emitSplit(count, before);
                 return true;
             }
-            return this.sendSplit() && this.sendSplit(); // fallback: stop cleanly if a split fails
+            for (var i = 0; i < count; i++)
+                if (!this.sendSplit())
+                    return false; // fallback: stop cleanly if a split fails
+            return true;
+        },
+        sendDoubleSplit() {
+            return this._lmMultiSplit(2);
         },
         sendTripleSplit() {
-            var before = this.playerCells ? this.playerCells.length : 0;
-            if (this.serverType === 'senpa') {
-                if (!aimForAct(this))
-                    return false;
-                var spBuf = new ArrayBuffer(3);
-                var spDV = new DataView(spBuf);
-                spDV.setUint8(0, 22);
-                spDV.setUint8(1, 0);
-                spDV.setUint8(2, 3);
-                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV))
-                    return false;
-                if (window._lmRecLive && this === window.legendmod)
-                    window._lmRecEv('p', 3);
-                this._lmSplitSent();
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 3, before: before });
-                return true;
-            }
-            if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                if (!aimForAct(this))
-                    return false;
-                if (!this.sendAction(26))
-                    return false; // 0x1A
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 3, before: before });
-                return true;
-            }
-            return this.sendSplit() && this.sendSplit() && this.sendSplit(); // fallback
+            return this._lmMultiSplit(3);
         },
         sendQuadSplit() {
-            var before = this.playerCells ? this.playerCells.length : 0;
-            if (this.serverType === 'senpa') {
-                if (!aimForAct(this))
-                    return false;
-                var spBuf = new ArrayBuffer(3);
-                var spDV = new DataView(spBuf);
-                spDV.setUint8(0, 22);
-                spDV.setUint8(1, 0);
-                spDV.setUint8(2, 4);
-                if (!this._senpaCanSend() || !lmSendViewBytes(this.socket, spDV))
-                    return false;
-                if (window._lmRecLive && this === window.legendmod)
-                    window._lmRecEv('p', 4);
-                this._lmSplitSent();
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 4, before: before });
-                return true;
-            }
-            if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
-                if (!aimForAct(this))
-                    return false;
-                if (!this.sendAction(27))
-                    return false; // 0x1B
-                if (this.play && window.LMEvents._has('split'))
-                    window.LMEvents.emit('split', { time: Date.now(), count: 4, before: before });
-                return true;
-            }
-            return this.sendSplit() && this.sendSplit() && this.sendSplit() && this.sendSplit(); // fallback
+            return this._lmMultiSplit(4);
         },
         sendPlayerFreeze() {
-            if (this.serverType === 'imsolo' || this.serverType === 'agar2' || this.serverType === 'garix' || this.serverType === 'private') {
+            if (lmActionPolicy.multiSplitOp(this.serverType, 2) !== 0) {
                 return this.sendAction(32); // 0x20 — player freeze toggle
             }
             return false;

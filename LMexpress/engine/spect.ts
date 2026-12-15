@@ -1341,7 +1341,7 @@ class Spect {
                 }
             }
         }
-        this.GhostFix()
+        this.detectOrientation()
     }
 
     /* opcode 85, the v2 captcha */

@@ -11,6 +11,10 @@
  *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
  *   loadNamespace(ctx)              modules/utils/_namespace.js run in a vm context, as the first file of
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
+ *   actionPolicySource() / loadActionPolicy(ctx)  the manual action policy (runtime-globals.js
+ *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
+ *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
+ *                                   LmCoordSpaces, lmCoords), the same way
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  * const { codeBlock } = require('./lib/test-helpers.js'); */
@@ -161,6 +165,32 @@ function sccs(g, order) {
 function loadNamespace(ctx) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'modules', 'utils', '_namespace.js'), 'utf8'), ctx);
 }
+/* the manual action policy of the main player and the Multibox units (engine/core/boot/runtime-globals.js:
+ * class LmActionPolicy and its one instance, lmActionPolicy, #253 RC-05) run in the vm context ctx, for a
+ * harness that runs the real send code of either (sendPosition, sendCursor, the splits, the act router) */
+function actionPolicySource() {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cls = codeBlock(src, 'class LmActionPolicy {'), inst = 'var lmActionPolicy = new LmActionPolicy();';
+    if (!cls || src.indexOf(inst) < 0)
+        throw new Error('runtime-globals.js: class LmActionPolicy / lmActionPolicy not found');
+    return cls + '\n' + inst + '\n';
+}
+function loadActionPolicy(ctx) {
+    vm.runInContext(actionPolicySource(), ctx);
+}
+/* the coordinate-space converter (engine/spect/coords.js: class LmCoordSpaces and its one instance,
+ * lmCoords, #253 RC-06) for a harness that runs the real camera, cursor, map-circle, Rotate Map or
+ * connection-transform code; the old global wrappers (lmMainCentre ...) are cut by the harness itself */
+function coordSpacesSource() {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'engine', 'spect', 'coords.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cls = codeBlock(src, 'var LmCoordSpaces = class LmCoordSpaces {'), inst = 'var lmCoords = new LmCoordSpaces();';
+    if (!cls || src.indexOf(inst) < 0)
+        throw new Error('coords.js: class LmCoordSpaces / lmCoords not found');
+    return cls + ';\n' + inst + '\n';
+}
+function loadCoordSpaces(ctx) {
+    vm.runInContext(coordSpacesSource(), ctx);
+}
 /* window.lmUtil of the real modules/utils/_namespace.js, run in a context of its own, for a harness that
  * stands in for the page around real module code: a helper added to _namespace.js reaches every such
  * harness, so a module that starts calling it does not meet a stub without it. Every storage helper
@@ -237,5 +267,5 @@ function scenarioGroups(names, argv = process.argv) {
         partial: want.length < names.length
     };
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, finishPromise, scenarioGroups };
 module.exports = api;

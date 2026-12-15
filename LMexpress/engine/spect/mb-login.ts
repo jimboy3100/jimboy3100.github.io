@@ -43,7 +43,9 @@ function lmMbLoginDone(req: LmMbLoginReq | null | undefined): boolean {
     if (!lmMbLoginOwns(req)) return false;
     /* its socket or slot changed since (a reconnect, a removal): the wait ends, nothing sent */
     if (!req.unit._lmPendBound()) { req.unit._lmLoginEnd(false); return false; }
-    window.MultiPending = null;
+    /* the wait and its 60 s timer end through their owner (#266 FX-MB-11); _lmPendBound stays true, so
+     * the token below is still this socket's */
+    req.unit._lmLoginRelease();
     /* lifecycle: the login wait ends with the token sent (its login answer spawns it) */
     req.unit._lmUnitSync('login end');
     /* the click that signs a saved Google account in again (lmMbAccAskClick) */
@@ -73,8 +75,6 @@ window.lmMbLoginCancelled = lmMbLoginCancelled;
 function MultiTokenReady(spector: Spect | null | undefined, fromLogin?: boolean) {
     if (!spector) return;
     if (fromLogin && !spector._lmPendBound()) return;
-    /* the popup answered for this socket: its 60 s wait has nothing left to release */
-    if (fromLogin && spector._multiPendingTimer) { clearTimeout(spector._multiPendingTimer); spector._multiPendingTimer = null; }
     /* #240 review PACC-R15: the popup was an Automatic request; the profile this unit plays was given Guest or
      * an account meanwhile: that choice decides this socket's login now (lmMbPaccLogin), not the popup's
      * account (kept in the bank only) */
