@@ -773,6 +773,17 @@
     /* a refused theme save: the reason the Theme tab gives. Settings._lmThemeReadBlocked: the stored theme was not
      * read at the start (blocked storage), so nothing is saved this visit; else the storage is full (#211 item 3:
      * Keep with blocked storage said "browser storage full") */
+    /* #270 THEME-01: an explicit Keep or preset is kept only once the store wrote it (lmStore.flush, as the
+     * profiles and Hotkeys Save do); a refused write stays staged and is retried by the store */
+    function stored() {
+        try {
+            var s = W.lmStore;
+            return !s || s.flush() === true;
+        }
+        catch (e) {
+            return false;
+        }
+    }
     function saveFailedText() {
         var St = W.Settings;
         return St && St._lmThemeReadBlocked && typeof W.lmT === 'function' ? W.lmT('game1.storage.themePaused') : tx('saveFailed');
@@ -866,6 +877,8 @@
         catch (e) {
             ok = false;
         }
+        if (ok && !stored())
+            ok = false;
         toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : saveFailedText()));
         return true;
     }
@@ -1111,6 +1124,8 @@
                     ok = false;
             }
             if (!keepLayout(p.layout))
+                ok = false;
+            if (ok && !stored())
                 ok = false;
             if (!quiet)
                 toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : saveFailedText()));

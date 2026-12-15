@@ -8192,6 +8192,73 @@ if (groups.on()) {
         const uns = mkChain('webgl', true), unsStep = uns._lmPixiFailStep({ libOk: true, unsupported: true }) + ':' + uns._lmPixiKind();
         const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
         check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page', chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+        /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
+         * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */
+        {
+            const mapS = { glAntialias: true };
+            const cc = { defaultmapsettings: mapS, window: { innerWidth: 10, innerHeight: 10 } };
+            vm.createContext(cc);
+            const crSrc = '({ _lmPixiInitBegin() {}, _lmPixiBackendOf(P) { return P.kind; }, ' + testHelpers.needBlock(piSrc, '_lmPixiCreate(P, X, stale) {', 'render-pixi-init.js') + '})';
+            const cr = vm.runInContext(crSrc, cc);
+            /* the adapter answers later (a thenable held until adapter() is called) */
+            let adapter = () => { };
+            const inits = [];
+            class Gpu {
+                init(o) { inits.push(o.antialias); return Promise.resolve(); }
+            }
+            const Pg = { kind: 'webgpu', canvas: {} };
+            cr._lmPixiCreate(Pg, { WebGPURenderer: Gpu, isWebGPUSupported: () => ({ then(f) { adapter = (ok) => { f(ok); }; return Promise.resolve(); } }) }, () => false);
+            mapS['glAntialias'] = false;
+            adapter(true);
+            const ctxAttrs = [];
+            class Wgl {
+                init() { return Promise.resolve(); }
+            }
+            const Pw = { kind: 'webgl', canvas: { getContext(_k, a) { ctxAttrs.push(a.antialias); return {}; } } };
+            mapS['glAntialias'] = true;
+            cr._lmPixiCreate(Pw, { WebGLRenderer: Wgl }, () => false);
+            check('#270 GFX-03: anti-aliasing changed while the WebGPU adapter loads is the one the context gets and P.aa records; WebGL2 reads it when its context is made', JSON.stringify(inits) === '[false]' && Pg['aa'] === false && JSON.stringify(ctxAttrs) === '[true]' && Pw['aa'] === true, JSON.stringify({ inits, Pg: Pg['aa'], ctxAttrs, Pw: Pw['aa'] }));
+        }
+        /* #270 SESSION-01: the real lmWorldDom('token') (runtime-globals.js) the map size reads is the current server's token,
+         * never a draft typed in the Join box and not joined (a typed replay^ key changed the map geometry) */
+        {
+            const rgJs = fs.readFileSync('LMexpress/engine/core/boot/runtime-globals.js', 'utf8').replace(/\r\n/g, '\n');
+            const box = { _lmTyped: true, _lmWrote: 'live.example:443', _lmHeld: null, value: 'replay^abcdefg' };
+            const rc = { document: { getElementById: (id) => (id === 'server-token' ? box : null), activeElement: null }, window: {} };
+            rc['$'] = (sel) => ({ val: () => (sel === '#server-token' ? box['value'] : '') });
+            vm.createContext(rc);
+            vm.runInContext(testHelpers.needBlock(rgJs, 'function lmWorldDom(op, noSp) {', 'runtime-globals.js') + '\n' +
+                testHelpers.needBlock(rgJs, 'function _lmTokenBoxValue(id) {', 'runtime-globals.js'), rc);
+            const typed = vm.runInContext('lmWorldDom("token")', rc);
+            box['_lmTyped'] = false;
+            box['value'] = 'replay^hijklmn';
+            const joined = vm.runInContext('lmWorldDom("token")', rc);
+            check('#270 SESSION-01: lmWorldDom("token") gives the current server while a typed draft waits in the Join box; the joined value after', typed === 'live.example:443' && joined === 'replay^hijklmn', JSON.stringify({ typed, joined }));
+        }
+        /* #270 SESSION-02: the real getRegionCode (master-client.js): a country lookup that fails after the player joined a server
+         * or picked a region meanwhile (a newer connection generation) does nothing (no checkRegion, no region write) */
+        {
+            const mcJs = fs.readFileSync('LMexpress/engine/master/master-client.js', 'utf8').replace(/\r\n/g, '\n');
+            let opts = null;
+            const done = [];
+            const mc = { localStorage: { getItem: () => null, removeItem() { } }, master: { master_url_http: 'https://m.test' } };
+            mc['window'] = mc;
+            mc['$'] = Object.assign((_s) => ({ val: () => 'EU' }), { ajax: (_u, o) => { opts = o; return {}; } });
+            vm.createContext(mc);
+            const o = vm.runInContext('({' + testHelpers.needBlock(mcJs, '        getRegionCode() {', 'master-client.js').trim() + '})', mc);
+            const self = { connectionGeneration: 1, checkRegion() { done.push('checkRegion'); }, setRegion() { done.push('setRegion'); }, checkPartyHash: () => true, reconnect() { done.push('reconnect'); } };
+            o.getRegionCode.call(self);
+            self.connectionGeneration = 2;
+            if (opts)
+                opts.error.call({});
+            const stale = done.join();
+            self.connectionGeneration = 1;
+            done.length = 0;
+            o.getRegionCode.call(self);
+            if (opts)
+                opts.error.call({});
+            check('#270 SESSION-02: a stale failed country lookup changes no region UI or storage; a current one checks and sets the region', stale === '' && done.join() === 'checkRegion,setRegion', JSON.stringify({ stale, current: done.join() }));
+        }
     }
 }
 /* #186 R08 / R09 / R10 / R11 follow-up regression coverage */
