@@ -399,7 +399,12 @@
 	}
 
 	function hookKeys(): void {
+		/* Standalone Tiny keeps its historical shortcuts. When full Legend Mod is
+		 * active, its configurable hotkey dispatcher owns the keyboard exclusively;
+		 * hard-coded Tiny V/B/E/etc must not act beside user-defined bindings. */
+		var legendOwnsKeys = function() { return !!(window._lmInputHandlersBound && window.hotkeysSetup); };
 		$(document).on('keyup', function(e: TinyKeyEv) {
+			if (legendOwnsKeys()) { _tinyReleaseHeldKeys(); return; }
 			var key = e.which || e.keyCode;
 			keysHold[key] = false;
 			if(key == 69) { // key E
@@ -410,6 +415,7 @@
 		});
 
 		$(document).on('keydown', function(e: TinyKeyEv) {
+			if (legendOwnsKeys()) { _tinyReleaseHeldKeys(); return; }
 			var key = e.which || e.keyCode;
 			var spKeys = e.ctrlKey || e.altKey || e.shiftKey;
 			var ae = document.activeElement as HTMLElement | null;

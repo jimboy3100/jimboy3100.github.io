@@ -16,8 +16,8 @@
          * the defaults over them, so it is refused (as when they could not be read) */
         _lmHotkeysLoadPending: true,
         defaultMessageKey: 'ENTER',
-        /* the free spectate key (hotkeys['spec-freeSpectate'], its own row): Q, like agar.io */
-        defaultFreeSpectateKey: 'Q',
+        /* F8 does not overlap Double Split (Q) or any other shipped default. */
+        defaultFreeSpectateKey: 'F8',
         inputClassName: 'custom-key-in form-control input-sm',
         loadDefaultHotkeys() {
             hotkeys = {};
@@ -28,6 +28,7 @@
                 }
             }
             hotkeys['spec-messageKey'] = this.defaultMessageKey;
+            /* Compatibility only: the executing key is F8 -> hk-freeSpectate. */
             hotkeys['spec-freeSpectate'] = this.defaultFreeSpectateKey;
             /*for (var t in hotkeys = {}, hotkeysCommand) hotkeysCommand.hasOwnProperty(t) && (hotkeys[hotkeysCommand[t].defaultKey] = t);
             hotkeys['spec-messageKey'] = this.defaultMessageKey;*/
@@ -83,6 +84,13 @@
             if (!this._lmCommandsReadBlocked && typeof lmBagLoad === 'function') {
                 lmBagLoad('ogarioCommands', cmdRead.raw, lmBagRows(chatCommand), storedCommands && typeof storedCommands === 'object' && !Array.isArray(storedCommands) ? storedCommands : null);
             }
+            /* A prior release allowed spec-freeSpectate to overlap Q/another action and
+             * handled it at window.onkeydown. Convert that preference into one ordinary
+             * command without stealing an existing gameplay key. A cleared old choice stays
+             * cleared, while a conflict falls back to unused F8 (or remains unbound).
+             * Save after the bag baseline so the merge recognizes the migrated row. */
+            var legacy = !Array.isArray(known) || known.indexOf('hk-freeSpectate') === -1;
+            if (this.normalizeFreeSpectate(legacy) && !this._lmHotkeysReadBlocked) this.queueSave();
         },
         /*
          * getPressedKey() used to store '-' and ';' as the raw
@@ -100,6 +108,34 @@
                     chatCommand[commId] = v;
                 }
             }
+        },
+        /* One physical key -> one command. The spec-freeSpectate field is a legacy
+         * compatibility mirror, not a second dispatched hotkey. Old saved aliases have
+         * priority only during upgrade/import, before hk-freeSpectate existed.
+         * Do not take a key another command owns, even if an old alias asks for it. */
+        normalizeFreeSpectate(legacy?: boolean): boolean {
+            if (!hotkeys || typeof hotkeys !== 'object') return false;
+            var before = JSON.stringify(hotkeys);
+            var own = function (k: string) { return Object.prototype.hasOwnProperty.call(hotkeys, k); };
+            var prior = own('spec-freeSpectate') && typeof hotkeys['spec-freeSpectate'] === 'string'
+                ? hotkeys['spec-freeSpectate'] : null;
+            var current = Object.keys(hotkeys).filter(function (k) { return k !== 'spec-freeSpectate' && hotkeys[k] === 'hk-freeSpectate'; });
+            var wanted = legacy && prior !== null ? prior : (current[0] || '');
+            if (legacy && prior === null && !current.length) wanted = this.defaultFreeSpectateKey;
+            /* The former row accepted only unmodified keyboard keys. Preserve that
+             * contract; a corrupt import must not reserve mouse or browser shortcuts. */
+            if (wanted && (this.isMouseKey(wanted) || /^(CTRL|ALT|META)(\+|$)/.test(wanted))) wanted = '';
+            if (wanted && own(wanted) && hotkeys[wanted] !== 'hk-freeSpectate') {
+                wanted = !own(this.defaultFreeSpectateKey) ? this.defaultFreeSpectateKey : '';
+            }
+            /* A modern binding left alone must keep its original insertion order:
+             * lmBagText fast-path compares JSON bytes to avoid needless writes. */
+            if (!(current.length === 1 && current[0] === wanted)) {
+                current.forEach(function (k) { delete hotkeys[k]; });
+                if (wanted) hotkeys[wanted] = 'hk-freeSpectate';
+            }
+            hotkeys['spec-freeSpectate'] = wanted;
+            return JSON.stringify(hotkeys) !== before;
         },
         migrateBrowserSpecificHotkeys() {
             /** @type {Record<string, string>} */
@@ -300,7 +336,7 @@
                 return false;
             }
         },
-        /* #212: the hotkeys' rows: each command's keys (sorted) and the free spectate key; the chat
+        /* #212: the hotkeys' rows: each command's keys (sorted) and the Free Spectate legacy mirror; the chat
          * key (spec-messageKey) follows hk-chatMessage (syncMessageKey), so it has none */
         _lmHotkeyRows(map) {
             var lists = Object.create(null) as Record<string, string[]>, rows = Object.create(null) as Record<string, string>;
@@ -348,6 +384,16 @@
             var mine = this._lmHotkeyRows(out), kept = false, r: string;
             for (r in mine) if (mine[r] !== rows[r]) kept = true;
             for (r in rows) if (!own(mine, r)) kept = true;
+            /* Other tabs can change command bindings while this tab changes another.
+             * Keep the old-version mirror equal to the surviving canonical binding. */
+            out['spec-freeSpectate'] = Object.keys(out).filter(function (k) { return k !== 'spec-freeSpectate' && out[k] === 'hk-freeSpectate'; })[0] || '';
+            /* An unchanged map keeps its original serialized order. The merge's
+             * command-row loop may append F8 after the compatibility fields,
+             * despite identical bindings. Do not rewrite storage on every Save. */
+            if (Object.keys(out).length === Object.keys(stored).length &&
+                Object.keys(out).every(function (key) { return own(stored, key) && stored[key] === out[key]; })) {
+                return { text: JSON.stringify(stored), kept: kept, gone: null };
+            }
             return { text: JSON.stringify(out), kept: kept, gone: null };
         },
         saveHotkeys() {
@@ -449,7 +495,7 @@
         _lmHkCats: [
             { id: 'gameplay', key: 'settings.catGameplay', icon: 'ogicon-pacman', ids: ['hk-feed', 'hk-macroFeed', 'hk-macroFeedPerm', 'hk-split', 'hk-doubleSplit', 'hk-tripleSplit', 'hk-popSplit', 'hk-split16',
                 'hk-crazyDoubleSplit', 'hk-lineSplit', 'hk-starburst', 'hk-pause', 'hk-dance', 'hk-scanTrick', 'hk-limitposition', 'hk-quickResp', 'hk-autoResp', 'hk-Autoplay'] },
-            { id: 'multibox', key: 'pkg.hk.catMultibox', icon: 'ogicon-users', ids: ['hk-multiboxswap', 'hk-multiboxFollowMouse', 'hk-middleMultiView', 'hk-multiboxOff', 'spec-freeSpectate',
+            { id: 'multibox', key: 'pkg.hk.catMultibox', icon: 'ogicon-users', ids: ['hk-multiboxswap', 'hk-multiboxFollowMouse', 'hk-middleMultiView', 'hk-multiboxOff', 'hk-freeSpectate',
                 'hk-specNextTop', 'hk-showSpectator', 'hk-ingameSpectatorMode', 'hk-GhostCellsInfo'] },
             { id: 'graphics', key: 'pkg.hk.catGraphics', icon: 'ogicon-display', ids: ['hk-toggleSkins', 'hk-showSkins', 'hk-toggleCells', 'hk-showFood', 'hk-showMass', 'hk-showNames', 'hk-showOppColors',
                 'hk-hideBots', 'hk-showSplitRange', 'hk-showSplitInd', 'hk-showTeammatesInd', 'hk-showGrid', 'hk-showBgSectors', 'hk-customMapTexture', 'hk-toggleDeath', 'hk-toggleAutoZoom',
@@ -528,10 +574,8 @@
                         var commandText = _lmG1e(chatCommand[replaceHk]);
                         $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"><input id=\"' + replaceHk + '\" class=\"command-in form-control input-sm\" value=\"' + commandText + '\" maxlength=\"80\" /></div>' + defaultCell(currentCommand.defaultKey) + '<div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
                     } else $('#hotkeys-cfg').append(rowOpen + '<div class=\"key-label\"' + (currentCommand.desc ? ' title=\"' + _lmG1e(currentCommand.desc) + '\"' : '') + '>' + currentCommand.label + '</div>' + defaultCell(currentCommand.defaultKey) + '<div class=\"custom-key\"><input id=\"' + command + '\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" value=\"' + text + '\" /></div></div>');
-                    /* free spectate has its own row under Double split (Q by default for both): its
-                     * key is no command key (hotkeys['spec-freeSpectate'], setFreeSpectateKey), so it
-                     * may share a key with a command; it acts only while spectating (spectateBlind) */
-                    if (command === 'hk-doubleSplit') $('#hotkeys-cfg').append('<div class=\"row\" data-lm-hk-cat=\"' + setup._lmHkCatOf('spec-freeSpectate') + '\"><div class=\"key-label\" data-i18n=\"settings.hk-freeSpectate\">' + _lmTH('settings.hk-freeSpectate', '') + '</div>' + defaultCell(setup.defaultFreeSpectateKey) + '<div class=\"custom-key\"><input id=\"spec-freeSpectate\" class=\"custom-key-in form-control input-sm\" placeholder=\" \" /></div></div>');
+                    /* Free Spectate appears as the ordinary hk-freeSpectate command row.
+                     * There is no independently assignable spec-freeSpectate control. */
                 }
             /* the instructions that were the footer, as tooltips of the two headings (built just below) */
             var showHelp = function () {
@@ -840,10 +884,7 @@
         /* every key of a command: a row holds one key and the mouse buttons of its command (the
          * old mouse settings gave a command a key and a button), the key first */
         keysOf(id) {
-            if (id === 'spec-freeSpectate') {
-                var free = this.freeSpectateKey();
-                return free ? [free] : [];
-            }
+            if (id === 'spec-freeSpectate') id = 'hk-freeSpectate'; /* legacy API only */
             var keys = /** @type {string[]} */ (([]) as string[]), mouse = /** @type {string[]} */ (([]) as string[]);
             for (var k in hotkeys) {
                 /* '' is no key (older saves have it): a mouse button showed as " / MOUSE RIGHT" */
@@ -889,6 +930,11 @@
                     if (_lmKc && _lmKc.level === 'warn' && window.toastr) toastr.warning(lmT('game2.hkBrowserWarn', [_lmG1e(key), _lmG1e(_lmKc.what)]));
                 }
                 if (id === 'spec-freeSpectate') { this.setFreeSpectateKey(key); return; }
+                if (id === 'hk-freeSpectate' && key !== 'DEL' && (this.isMouseKey(key) || /^(CTRL|ALT|META)(\+|$)/.test(key))) {
+                    this.showKeys(id);
+                    if (window.toastr) toastr.warning(lmT('settings.hk-freeSpectateKeysOnly'));
+                    return;
+                }
                 /* a gamepad button ('PAD A', pressed on the pad while the field has the focus):
                  * the button goes to this command, its other button is free (one per command,
                  * like the mouse buttons); the command that had the button loses it */
@@ -948,34 +994,17 @@
                 }
                 /* also when the chat key was taken by another command or deleted */
                 this.syncMessageKey();
+                this.normalizeFreeSpectate(false);
                 this.queueSave();
             }
         },
-        /*
-         * The free spectate key: hotkeys['spec-freeSpectate'], a key name and no command, so the
-         * key may run a command too (Double split on Q while playing, free spectate on Q while
-         * spectating). Missing (saves from before the row): Q; '' (the row cleared): none.
-         */
+        /* Legacy public helpers, backed by the one normal command binding. Older scripts
+         * may still call these; they must never create a second active key. */
         freeSpectateKey() {
-            var key = hotkeys && hotkeys['spec-freeSpectate'];
-            return typeof key === 'string' ? key : this.defaultFreeSpectateKey;
+            return this.keysOf('hk-freeSpectate').filter(function (k) { return k.indexOf('MOUSE ') !== 0; })[0] || '';
         },
-        /* the row's key: it takes nothing from the command on that key and that command keeps it.
-         * Keyboard keys only, without Ctrl, Alt or Cmd: spectateBlind gets no mouse buttons and
-         * leaves those combinations to their own hotkeys (gamepad buttons never reach this row:
-         * gamepad.js binds only hk- fields). DEL clears it. */
         setFreeSpectateKey(key) {
-            var id = 'spec-freeSpectate';
-            if (key !== 'DEL' && (!key || this.isMouseKey(key) || /^(CTRL|ALT|META)(\+|$)/.test(key))) {
-                this.showKeys(id);
-                if (window.toastr) toastr.warning(lmT('settings.hk-freeSpectateKeysOnly'));
-                return;
-            }
-            hotkeys[id] = key === 'DEL' ? '' : key;
-            this.showKeys(id);
-            this.lastPressedKey = key === 'DEL' ? '' : key;
-            this.lastKeyId = key === 'DEL' ? '' : id;
-            this.queueSave();
+            this.setHotkey(key, 'hk-freeSpectate');
         },
         /*
          * spec-messageKey is the key that may run its command while typing in

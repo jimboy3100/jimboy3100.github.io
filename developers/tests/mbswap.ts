@@ -1293,83 +1293,93 @@ if (groups.on()) {
         refused === false && R.selectCount === n0 + 2 && u.respawns === 0 && sel1 === true && sel2 === true && r1 === 0 && r2 === 0,
         [refused, R.selectCount - n0, sel1, sel2, r1, r2].join('/'));
 }
-/* Q free spectate (spectateBlind) while the main player is dead and a unit has the focus: Q
- * double splits the unit and must not also toggle free spectate on the main connection */
+/* Free Spectate: one canonical command; Q stays Double Split by default.
+ * Old conflicting saved aliases migrate without commandeering Q/V or installing
+ * another window listener. No live server is needed for this input contract. */
 if (groups.on()) {
-    const fns = ['function getActiveSpect(', 'function lmMbSlotOf(', 'function lmMultiboxControlledPlayer(', '    function spectateBlind() {'].map((m) => block(v4, m));
-    if (fns.some((f) => !f)) check('Q free spectate code found', false);
+    const setup = read(_lmResolvePath('LMexpress/engine/core/input/hotkeys-setup.js'));
+    const commands = read(_lmResolvePath('LMexpress/engine/hotkeysCommand.ts'));
+    const handler = block(v4, '    function spectateBlind() {');
+    const normalize = block(setup, '        normalizeFreeSpectate(legacy) {');
+    const freeAction = block(commands, "            'hk-freeSpectate': {");
+    const keysOf = block(setup, '        keysOf(id) {');
+    const freeKey = block(setup, '        freeSpectateKey() {');
+    const isMouseKey = block(setup, '        isMouseKey(key) {');
+    if (!handler || !normalize || !freeAction || !keysOf || !freeKey || !isMouseKey) check('Free Spectate canonical code found', false);
     else {
         const sent: string[] = [];
-        interface BlindCtx extends vm.Context {
-            window: BlindCtx;
-            legendmod?: { play: boolean };
-            core?: { specialOn(): void };
-            multiboxPlayerEnabled?: number | null;
-            onkeydown?: (e: { keyCode: number; target: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) => void;
-            hotkeys?: Record<string, string>;
+        interface FreeCtx extends vm.Context {
+            window: FreeCtx;
+            hotkeys: Record<string, string>;
+            hotkeysSetup: {
+                normalizeFreeSpectate(legacy?: boolean): boolean;
+                freeSpectateKey(): string;
+            };
+            legendmod: { play: boolean };
+            core: { specialOn(): void };
+            focusSlot: number;
+            onkeydown?: (e: {keyCode:number}) => void;
+            action?: { 'hk-freeSpectate': { keyDown(): void } };
         }
-        const ctx: BlindCtx = { console, window: null as unknown as BlindCtx };
+        const ctx: FreeCtx = {
+            console, hotkeys: {}, focusSlot: 1,
+            legendmod: { play: false }, core: { specialOn() { sent.push('free'); } },
+            hotkeysSetup: null as unknown as FreeCtx['hotkeysSetup'],
+            window: null as unknown as FreeCtx
+        };
         ctx.window = ctx;
         vm.createContext(ctx);
-        vm.runInContext('var spects = window.spects = [{ number: 1 }];\n' + fns.join('\n') + '\nspectateBlind();', ctx);
-        ctx.legendmod = { play: false };
-        ctx.core = { specialOn() { sent.push('spectate'); } };
-        const q = { keyCode: 81, target: { tagName: 'CANVAS' } };
-        ctx.multiboxPlayerEnabled = 1;
-        ctx.onkeydown!(q);
-        check('main dead, unit 1 has the focus: Q sends no free spectate', sent.length === 0, sent.join());
-        ctx.multiboxPlayerEnabled = null;
-        ctx.onkeydown!(q);
-        check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
-        /* the free spectate key is the "Free spectate" row's in the Hotkeys window
-         * (hotkeys['spec-freeSpectate'], the real hotkeysSetup.freeSpectateKey and getPressedKey):
-         * Q by default and for saves without it, none when cleared, whatever command its key runs
-         * while playing (Double split no longer moves it); never while a <select> has the focus */
-        const hsDefault = /\n        defaultFreeSpectateKey: '([^']*)',/.exec(v4);
-        const hsFns = ['        getPressedKey(key) {', '        freeSpectateKey() {'].map((m) => block(v4, m));
-        if (!hsDefault || hsFns.some((f) => !f)) check('hotkeysSetup free spectate key code found', false);
-        else {
-            check('the free spectate row defaults to Q', hsDefault[1] === 'Q', hsDefault[1]);
-            vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: ' + JSON.stringify(hsDefault[1]) + ',\n' + hsFns.join(',\n') + ' };', ctx);
-            const press = (code: number, o?: { target?: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } | null): void =>
-                ctx.onkeydown!(Object.assign({ keyCode: code, target: { tagName: 'CANVAS' } }, o || {}));
-            /* each case: [hotkeys, what Q / E / SHIFT give] */
-            const cases: Array<[string, Record<string, string>, string]> = [
-                ['defaults (Q on Double split and free spectate)', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
-                ['old save without the free spectate entry', { Q: 'hk-doubleSplit' }, 'Q'],
-                ['old save, Double split moved to E, Q on feed', { E: 'hk-doubleSplit', Q: 'hk-feed' }, 'Q'],
-                ['Double split rebound to E, the row left on Q', { E: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
-                ['Double split only on MOUSE 4 / ALT+Q / nothing', { 'MOUSE 4': 'hk-doubleSplit', 'ALT+Q': 'hk-doubleSplit' }, 'Q'],
-                ['the row rebound to E, Double split on Q', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'E' }, 'E'],
-                ['the row on SHIFT', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'SHIFT' }, 'SHIFT'],
-                ['the row cleared', { Q: 'hk-doubleSplit', 'spec-freeSpectate': '' }, '']
-            ];
-            for (const [name, hk, want] of cases) {
-                ctx.hotkeys = hk;
-                const got: string[] = [];
-                for (const [k, code] of [['Q', 81], ['E', 69], ['SHIFT', 16]] as const) {
-                    sent.length = 0;
-                    press(code, k === 'SHIFT' ? { shiftKey: true } : null);
-                    if (sent.length) got.push(k);
-                }
-                check(name + ': ' + (want ? 'only ' + want : 'no key') + ' toggles free spectate', got.join() === want, got.join());
-            }
-            ctx.hotkeys = { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' };
-            sent.length = 0;
-            press(81, { target: { tagName: 'SELECT' } });
-            check('a focused <select>: its key picks an option, no free spectate', sent.length === 0, sent.join());
-            press(81, { repeat: true }); press(81, { altKey: true }); press(81, { ctrlKey: true });
-            check('auto-repeat, ALT+Q, CTRL+Q: no free spectate', sent.length === 0, sent.join());
-            /* Q shared with Double split: while playing the window handler sends no free spectate
-             * (document.onkeydown runs Double split) */
-            ctx.legendmod.play = true;
-            press(81);
-            check('Q shared with Double split, playing: no free spectate', sent.length === 0, sent.join());
-            ctx.legendmod.play = false;
-            press(81);
-            check('    ... spectating: Q toggles free spectate', sent.length === 1, sent.join());
+        ctx['lmMultiboxControlledPlayer'] = () => ctx.focusSlot;
+        ctx['lmT'] = (x: string) => x;
+        vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: "F8", ' +
+            [normalize, keysOf, freeKey, isMouseKey].join(', ') + ' };' +
+            'window.action = { ' + freeAction + ' };' + handler + 'spectateBlind();', ctx);
+        const cases: Array<[string, Record<string,string>, boolean, string]> = [
+            ['legacy Q cannot steal Double Split', { Q:'hk-doubleSplit', 'spec-freeSpectate':'Q' }, true, 'F8'],
+            ['legacy V cannot steal Show Spectator', { V:'hk-showSpectator', 'spec-freeSpectate':'V' }, true, 'F8'],
+            ['nonconflicting legacy choice E is preserved', { Q:'hk-doubleSplit', 'spec-freeSpectate':'E' }, true, 'E'],
+            ['cleared legacy preference remains cleared', { Q:'hk-doubleSplit', 'spec-freeSpectate':'' }, true, ''],
+            ['default for a pre-alias save is unoccupied F8', { Q:'hk-doubleSplit' }, true, 'F8'],
+            ['F8 already taken means no key is stolen', { Q:'hk-doubleSplit', F8:'hk-showSpectator', 'spec-freeSpectate':'Q' }, true, ''],
+            ['modern canonical choice wins over stale alias', { V:'hk-freeSpectate', 'spec-freeSpectate':'Q' }, false, 'V'],
+            ['modern unbound preference does not resurrect old alias', { Q:'hk-doubleSplit', 'spec-freeSpectate':'Q' }, false, '']
+        ];
+        for (const [label, keys, legacy, want] of cases) {
+            const beforeQ = keys['Q'], beforeV = keys['V'];
+            ctx.hotkeys = keys;
+            ctx.hotkeysSetup.normalizeFreeSpectate(legacy);
+            const real = Object.keys(ctx.hotkeys).filter(k => ctx.hotkeys[k] === 'hk-freeSpectate');
+            check(label, real.join() === want && ctx.hotkeys['spec-freeSpectate'] === want &&
+                ctx.hotkeys['Q'] === beforeQ && (!beforeV || ctx.hotkeys['V'] === beforeV),
+                JSON.stringify({ real, mirror:ctx.hotkeys['spec-freeSpectate'], q:ctx.hotkeys['Q'], v:ctx.hotkeys['V'] }));
         }
+        check('Free Spectate has unique F8 default (Double Split remains Q)',
+            commands.indexOf("defaultKey: 'F8'") >= 0 && ctx.hotkeysSetup.freeSpectateKey() === '', 'defaults');
+        ctx.hotkeys = { Q:'hk-doubleSplit', F8:'hk-freeSpectate', 'spec-freeSpectate':'F8' };
+        ctx.legendmod.play = false;
+        ctx.focusSlot = 1;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        check('free spectate command fires for dead main P1', sent.length === 1, sent.join());
+        ctx.legendmod.play = true;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        ctx.legendmod.play = false;
+        ctx.focusSlot = 2;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        check('command does not affect a live P1 or a focused Multibox unit', sent.length === 1, sent.join());
+        ctx.onkeydown!({ keyCode:81 });
+        ctx.onkeydown!({ keyCode:86 });
+        ctx.onkeydown!({ keyCode:119 });
+        check('legacy window handler never dispatches Q/V/F8 or duplicates the command', sent.length === 1, sent.join());
     }
+}
+
+/* LM Tiny is standalone but can also be installed beside full Legend Mod: its old V
+ * skin-panel shortcut must stop when the canonical LM hotkey controller is bound. */
+if (groups.on()) {
+    const tiny = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress/addons/LMTiny.user.ts'), 'utf8');
+    const guards = tiny.match(/if \(legendOwnsKeys\(\)\)/g) || [];
+    check('Tiny yields V and its other fixed keys to the real hotkey owner without losing standalone keys',
+        tiny.indexOf('window._lmInputHandlersBound && window.hotkeysSetup') >= 0 && guards.length === 2);
 }
 
 /* Sticky cell + the right mouse button (drawRender.drawRMB) with a multibox unit in control: the aim is

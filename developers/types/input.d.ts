@@ -24,8 +24,9 @@ interface LmHotkeyCommand {
 declare let hotkeysCommand: Record<string, LmHotkeyCommand>;
 /* key name ('W', 'CTRL+E', 'MOUSE WHEEL', ...) -> command id ('hk-feed'). 'spec-messageKey': the key
  * of hk-chatMessage ('' when unbound), the one key that may run while typing in #message
- * (syncMessageKey). 'spec-freeSpectate': the free spectate key of its own row (missing: Q, '': none;
- * freeSpectateKey), shared with any command. Stored as ogarioHotkeys; window.hotkeys is the same object. */
+ * (syncMessageKey). 'spec-freeSpectate' is an old-version read-only compatibility
+ * mirror of the canonical hk-freeSpectate key, never an additional dispatched action.
+ * Stored as ogarioHotkeys; window.hotkeys is the same object. */
 declare let hotkeys: Record<string, string>;
 /* key name -> the game took its keydown and its keyup has not come yet (input-handlers.js) */
 declare let keyBlind: Record<string, boolean>;
@@ -123,7 +124,7 @@ interface Window {
 }
 
 /* #248: one category of the Hotkeys tab (hotkeys-setup.js _lmHkCats): its id, the pack key of its name, its
- * icon class and the command ids (and the free spectate row, the gamepad block) it holds */
+ * icon class and the command ids (including Free Spectate and the gamepad block) it holds */
 interface LmHotkeyCategory {
     id: string;
     key: string;
@@ -146,14 +147,14 @@ interface LmHotkeysSetup {
     _lmCommitBindings(): boolean;
     /* the stored chat commands (load and import) into the running ones, over the defaults */
     _lmCommandsMerge(stored: Readonly<Record<string, unknown>>): void;
-    /* #212: the hotkeys' rows (a command's keys, the free spectate key) and the stored map with this tab's
+    /* #212: the hotkeys' rows (each command's keys) and the stored map with this tab's
      * changed rows put over it (map-settings.js lmBagText); knownRaw: the stored ogarioHotkeysKnown */
     _lmHotkeyRows(map: Readonly<Record<string, string>>): Record<string, string>;
     _lmHotkeyMerge(stored: Record<string, unknown> | null, seen: LmBagSeen, rows: Record<string, string>, knownRaw: string | null): LmBagWrite;
     /* a pad button changed in this window: saveHotkeys commits the pad map */
     _lmPadDirty: boolean;
     defaultMessageKey: string;
-    /* 'Q': hotkeys['spec-freeSpectate'] of the defaults and of saves without it */
+    /* unique keyboard default of hk-freeSpectate, independent of Double Split (Q) */
     defaultFreeSpectateKey: string;
     /* the exact className of the key fields (found by it, never by one class) */
     inputClassName: string;
@@ -168,6 +169,8 @@ interface LmHotkeysSetup {
     loadDefaultHotkeys(): void;
     loadHotkeys(): void;
     migrateBrowserSpecificHotkeys(): void;
+    /* migrate the legacy alias without commandeering another action's key */
+    normalizeFreeSpectate(legacy?: boolean): boolean;
     addMissingDefaultHotkeys(known?: unknown): void;
     /* returns how many mouse buttons were bound */
     migrateMouseControls(): number;
