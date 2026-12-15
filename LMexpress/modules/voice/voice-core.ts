@@ -69,6 +69,9 @@ interface LmVoiceMeshOptions {
     onError: (msg: string) => void;
     onMicEnded?: () => void;
     onListenFailed?: () => void;
+    /* V246-R14: a speaking membership the relay did not confirm in time, already retired by the core (reset, OFF asked);
+     * called before onUpdate, so the controller ends (or steps back from) the intent that asked for it */
+    onSpeakFailed?: () => void;
     speakingEnabled?: () => boolean;
     onSpeaking?: (speakers: LmVoiceSpeaker[], changed: boolean) => void;
     /* the network quality sink of the speaking poll's report (Legend Mod's profiler capture); null: none */
@@ -708,6 +711,7 @@ var LmVoiceCoreLib = (function () {
         private onMicEndedFn: (() => void) | undefined;
         // A listen join that failed (not sent or not confirmed): the controller's bounded retry.
         private onListenFailedFn: (() => void) | undefined;
+        private onSpeakFailedFn: (() => void) | undefined;
         private qualityNetFn: (() => LmClientNet | null) | undefined;
         private onVideoFn: ((peerId: string, track: MediaStreamTrack | null) => void) | undefined;
         private videoMaxKbps: number;
@@ -737,6 +741,7 @@ var LmVoiceCoreLib = (function () {
             this.onErrorFn = opts.onError;
             this.onMicEndedFn = opts.onMicEnded;
             this.onListenFailedFn = opts.onListenFailed;
+            this.onSpeakFailedFn = opts.onSpeakFailed;
             this.speakingEnabledFn = opts.speakingEnabled || function () { return false; };
             this.onSpeakingFn = opts.onSpeaking;
             this.qualityNetFn = opts.qualityNet;
@@ -1232,6 +1237,7 @@ var LmVoiceCoreLib = (function () {
                 self.reset();
                 // The server may have accepted the join without its roster reaching us: retire it.
                 self.requestOff(0);
+                if (wasSpeaking && self.onSpeakFailedFn) self.onSpeakFailedFn();
                 self.onUpdateFn();
                 if (wasSpeaking) self.onErrorFn(tr('signalFailed'));
                 else if (self.onListenFailedFn) self.onListenFailedFn();

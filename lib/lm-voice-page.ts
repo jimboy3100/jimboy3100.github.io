@@ -79,6 +79,9 @@ interface Window {
     // keepalive's pong) and, while voice is on, the relay confirmed the membership: only then the budget starts over.
     var stableUp = false;
     var heard = false;
+    // V246-R14: a speaking membership on this connection that the relay never confirmed (the core retired it): this
+    // connection starts the budget over only once a later membership is confirmed on it
+    var joinFailed = false;
     var keepTimer: ReturnType<typeof setInterval> | null = null;
     var pongTimer: ReturnType<typeof setTimeout> | null = null;
     var pingSeq = 0;
@@ -151,7 +154,7 @@ interface Window {
         isRelayOnly: relayOnly,
         isBlockedNick: function () { return false; },
         onUpdate: function () {
-            if (mesh.mode !== 'off' && mesh.membershipConfirmed) listenRetries = 0;
+            if (mesh.mode !== 'off' && mesh.membershipConfirmed) { listenRetries = 0; joinFailed = false; }
             checkStable();
             turnRenewal.sync();
             render();
@@ -161,6 +164,7 @@ interface Window {
         onListenFailed: function () {
             if (want === 'listen') scheduleListenRetry();
         },
+        onSpeakFailed: speakFailed,
         speakingEnabled: function () { return true; },
         // who speaks is read per participant (mesh.peerSpeaking): two people of one nick stay apart
         onSpeaking: function () {
@@ -253,16 +257,19 @@ interface Window {
     // V246-R13: the voice phases kept apart (voicePhase); only these start the budget over: 'idle' (no voice wanted),
     // 'waiting' (Listen waits for a speaker: no transport failure) and 'confirmed'. 'pending' (the browser's microphone
     // permission or the relay's TURN reply still awaited) and 'unconfirmed' (a membership sent, not confirmed) wait
-    // until they end (render checks again); neither starts a retry of its own.
+    // until they end (render checks again); neither starts a retry of its own. V246-R14: neither does a connection whose
+    // speaking membership the relay never confirmed (joinFailed), until a membership is confirmed on it.
+    // V246-R15: one phase decision for the status and the budget: a pending microphone comes first, also while a
+    // confirmed listen goes on (the status shows the upgrade being asked for; listening stays meanwhile).
     function checkStable(): void {
-        if (!stableUp || !heard || !connected) return;
+        if (!stableUp || !heard || !connected || joinFailed) return;
         var phase = voicePhase();
         if (phase === 'pending' || phase === 'unconfirmed') return;
         reconnects = 0;
     }
     function voicePhase(): 'idle' | 'waiting' | 'pending' | 'unconfirmed' | 'confirmed' {
-        if (mesh.mode !== 'off') return mesh.membershipConfirmed ? 'confirmed' : 'unconfirmed';
         if (speakPending() || turnWait) return 'pending';
+        if (mesh.mode !== 'off') return mesh.membershipConfirmed ? 'confirmed' : 'unconfirmed';
         return want === 'listen' ? 'waiting' : 'idle';
     }
 
@@ -309,6 +316,7 @@ interface Window {
         if (stableTimer !== null) { clearTimeout(stableTimer); stableTimer = null; }
         stableUp = false;
         heard = false;
+        joinFailed = false;
     }
 
     function startKeepalive(gen: number): void {
@@ -405,19 +413,26 @@ interface Window {
         if (turnWait) { clearTimeout(turnWait.timer); turnWait = null; }
     }
 
+    // V246-R16: a join that could not get the relay's TURN server (the request not sent, or no reply in time) ends its
+    // intent, except a microphone upgrade: the listening the user had stays chosen (a confirmed listen goes on, a
+    // waiting listener keeps waiting), so the next reconnect brings back listening, never the microphone.
+    function turnFailed(kind: Want): void {
+        want = kind === 'speak' && (mesh.mode === 'listen' || speakFrom === 'listen') ? 'listen' : 'off';
+    }
+
     // A relay-only join needs the relay's TURN server: asked once, the join resumes on the reply.
     function turnReady(kind: Want): boolean {
         if (!relayOnly() || core.isActiveServerTurn(serverTurn)) return true;
         clearTurnWait();
         if (!send(core.encodeTurnRequestFrame())) {
+            turnFailed(kind);
             showError(t('relayUnavailable'));
-            want = 'off';
             return false;
         }
         var timer = setTimeout(function () {
             if (!turnWait || turnWait.timer !== timer) return;
             turnWait = null;
-            want = 'off';
+            turnFailed(kind);
             showError(t(trusted() ? 'needTurnRelay' : 'publicNeedsTurn'));
         }, TURN_WAIT_MS);
         turnWait = { kind: kind, timer: timer };
@@ -473,6 +488,17 @@ interface Window {
         want = mesh.mode === 'listen' || speakFrom === 'listen' ? 'listen' : 'off';
         if (want === 'listen' && mesh.mode === 'off') startListen();
         render();
+    }
+
+    // V246-R14: the relay never confirmed the speaking membership (the core already retired it and shows the failure):
+    // the attempt ends here, with no intent kept for a later reconnect: a listener before the press listens again, any
+    // other side stays off until a new press. A confirmed microphone that a reconnect brings back is unaffected.
+    function speakFailed(): void {
+        if (want !== 'speak') return;
+        joinFailed = true;
+        endMicAction();
+        want = speakFrom === 'listen' ? 'listen' : 'off';
+        if (want === 'listen') startListen();
     }
 
     function pressMic(): void {
@@ -689,12 +715,13 @@ interface Window {
         var inRoom = !!room;
         var key = statusKey;
         if (connected) {
-            if (turnWait) key = 'stTurn';
-            else if (mesh.mode === 'speak') key = mesh.membershipConfirmed ? 'stSpeaking' : 'stJoining';
-            else if (mesh.mode === 'listen') key = mesh.membershipConfirmed ? 'stListening' : 'stJoining';
-            // V246-R13: the browser still asks for the microphone (no voice is claimed before the relay confirms it)
-            else if (micPending) key = 'stMicAsk';
-            else if (want === 'listen') key = 'stWaitSpeaker';
+            // V246-R13/R15: the status follows the same phase as the budget (checkStable); a pending microphone (the
+            // browser still asks, or the TURN reply is awaited) shows first, also over a confirmed listen
+            var phase = voicePhase();
+            if (phase === 'pending') key = turnWait ? 'stTurn' : 'stMicAsk';
+            else if (phase === 'confirmed') key = mesh.mode === 'speak' ? 'stSpeaking' : 'stListening';
+            else if (phase === 'unconfirmed') key = 'stJoining';
+            else if (phase === 'waiting') key = 'stWaitSpeaker';
             else key = 'stConnected';
         }
         setText('vp-status', t(key));
