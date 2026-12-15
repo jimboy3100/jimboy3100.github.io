@@ -60,6 +60,7 @@
             d.rx241 = false;
             d.keyFailed = false;
             d.keyReady = false;
+            this._lmLastConnDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
             d.worldApplied = false;
             d.worldShown = false;
             d.playMarked = false;
@@ -342,16 +343,18 @@
                     _lmConnEv['worldAgeS'] = Math.max(0, Math.min(86400, Math.round((_lmNowMs - _lmCloseLastWorld) / 1000)));
                 if (Array.isArray(this._lmConnLog) && this._lmConnLog.length)
                     _lmConnEv['trail'] = this._lmConnLog.slice(-16);
+                var _lmDiagEp = this._lmLastConnDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
                 this._lmLastConnDiagEv = _lmConnEv;
+                this._lmLastConnDiagEp = _lmDiagEp;
                 if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
-                    window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed');
+                    window.lmDiag.op('ws-lifecycle', _closePhase, _lmOutdated ? 'refused' : _lmCc === 1000 ? 'completed' : 'failed', undefined, _lmDiagEp || undefined);
                 }
                 if (_lmOutdated)
-                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv);
+                    window.lmDiagCode('world.refused', 'outdated', undefined, _lmConnEv, _lmDiagEp || undefined);
                 else if (_closePhase !== 'active')
-                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv);
+                    window.lmDiagCode('world.refused', _closePhase === 'connecting' || _closePhase === 'pre-241' ? _closePhase : 'pre-world', undefined, _lmConnEv, _lmDiagEp || undefined);
                 else if (_lmCc !== 1000)
-                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv);
+                    window.lmDiagCode('world.closed-abnormal', _lmCc === 1006 ? 'dropped' : _lmCc === 4408 ? 'timeout' : _lmCc === 4413 ? 'overflow' : _lmCc >= 4000 ? 'server' : 'other', undefined, _lmConnEv, _lmDiagEp || undefined);
             }
             if (_lmRoomWs && typeof window._lmRoomOnClose === 'function') {
                 try {
@@ -578,10 +581,11 @@
                     }
                     /* #254 / #264 DCE-14: main connection gave up with event-time close/trail evidence (not counted offline) */
                     if (o === window.legendmod && s === 'gave-up' && typeof window.lmDiagCode === 'function') {
-                        var gaveEv = Object.assign({}, o._lmLastConnDiagEv || {
+                        var _oDiag = o;
+                        var gaveEv = Object.assign({}, _oDiag._lmLastConnDiagEv || {
                             phase: 'connecting', close: 'unknown', clean: 'unknown', origin: 'unknown', world: 'no', tries: 0, max: 8
                         }, { next: 'stop', trail: log.slice(-16) });
-                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv);
+                        window.lmDiagCode('world.reconnect-gave-up', undefined, undefined, gaveEv, _oDiag._lmLastConnDiagEp || undefined);
                     }
                     if (o === window.legendmod && (s === 'practice' || s === 'replay' || (s === 'idle' && w === 'disconnect')) && window._lmHooks) {
                         window._lmHooks.emit('playCancelled', { conn: window.legendmod, why: w });

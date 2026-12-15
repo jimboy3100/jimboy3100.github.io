@@ -13,7 +13,8 @@
 /** @template {LmSettingKey} K @param {K} key @param {unknown} value @param {string} why @param {boolean} [save] */
 function lmSettingSet(key, value, why, save) {
     /* the load, a repair and a rollback are not the player's choice (no override records them) */
-    var w = lmSettingWrite(key, value, why === 'load' || why === 'repair' || why === 'revert' ? 'repair' : 'user');
+    var _sDiag = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+    var w = lmSettingWrite(key, value, why === 'load' || why === 'repair' || why === 'revert' ? 'repair' : 'user', _sDiag || undefined);
     if (!w) {
         try {
             console.warn('[LM] setting ' + key + ': value refused (' + why + ')');
@@ -23,11 +24,17 @@ function lmSettingSet(key, value, why, save) {
     }
     if (save === false)
         return true;
+    var _swWin = window;
+    var _prevEp = _swWin._lmActiveSettingEp;
+    _swWin._lmActiveSettingEp = _sDiag;
     try {
         return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false;
     }
     catch (e) {
         return false;
+    }
+    finally {
+        _swWin._lmActiveSettingEp = _prevEp;
     }
 }
 /* #232 ARCH-01: the one validated write of a gameplay setting, which every writer shares: lmSettingSet,
@@ -52,13 +59,14 @@ function lmSettingSet(key, value, why, save) {
  *             is the player's value, also when it equals the forced one (lmSettingsHeldChoice).
  * The override itself is lmSettingsOverride (its owner forces a value, the player's stays under it).
  * Returns { key, value, previous, same } (key: the one written, cellPhysicsMode for jellyPhisycs) or null. */
-function lmSettingWrite(key, value, mode) {
+function lmSettingWrite(key, value, mode, diagEp) {
     var live = defaultmapsettings;
     var noteDecision = function (reason, k, extra) {
         try {
             var d = window.lmDiag;
             if (d && d.enabled && d.enabled() && typeof d.decision === 'function') {
-                d.decision('setting-writer', 'lmSettingWrite', 'blocked', reason, extra ? { settingKey: k, saved: extra.saved, effective: extra.effective, override: extra.override } : { settingKey: k });
+                var _wEp = diagEp !== undefined ? diagEp : (typeof d.ep === 'function' ? d.ep() : 0);
+                d.decision('setting-writer', 'lmSettingWrite', 'blocked', reason, extra ? { settingKey: k, saved: extra.saved, effective: extra.effective, override: extra.override } : { settingKey: k }, undefined, _wEp || undefined);
             }
         }
         catch (eD) { }

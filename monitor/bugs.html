@@ -1270,7 +1270,9 @@
         }
         if (i.stateDto) {
             const stBox = make('details');
-            stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state snapshot') + metaTag));
+            const stSummaryTag = i.stateDto['scope'] === 'main-summary' && /^(unit|spectator|fullmap|relay)$/.test(String(i.stateDto['subject'] || ''))
+                ? ' [main-summary]' : '';
+            stBox.appendChild(make('summary', t('d.stateDto', 'Failure-time state snapshot') + metaTag + stSummaryTag));
             stBox.appendChild(make('div', Object.keys(i.stateDto).map((k) => k + '=' + i.stateDto[k]).join(', ')));
             line(dl, t('d.stateDto', 'Failure-time state snapshot'), stBox);
         }

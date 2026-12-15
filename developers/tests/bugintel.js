@@ -37,8 +37,8 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses',
-        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
-        'LM_DIAG_CAUSAL_TTL_MS', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
+        'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
@@ -336,8 +336,8 @@ function senderContext() {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'LM_DIAG_V1_RECONNECT_KEYS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
-        '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
-        'LM_DIAG_CAUSAL_TTL_MS', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        '_lmDiagNextEp', '_lmDiagOps', '/_lmDiagOpsByOp', '/_lmDiagOpMeta', '/_lmDiagLastDecision', '/_lmDiagDecisionsByOp', '/_lmDiagDecisionMeta',
+        'LM_DIAG_CAUSAL_TTL_MS', 'lmDiagBeginEp', 'LM_DIAG_DECISION_AGE_BUCKETS', 'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
         'LM_DIAG_OP_RE', 'lmDiagOpKeyOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'LM_DIAG_DECISION_OWNER_GATES', 'LM_DIAG_OP_OWNER_STAGES', 'LM_DIAG_SETTING_ALLOWED', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
         'lmDiagHealthySnap',
         'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
@@ -2260,12 +2260,12 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const overlaysHasFix = /_lmStallLastWorldAt/.test(rdOverlays) && !!mStall;
         const dCtx = senderContext();
         dCtx.run(stSrc.symbol('LM_SETTING_COPIES') + '\n' + stSrc.symbol('lmSettingsOverride') + '\n' + stSrc.symbol('lmSettingsHeldChoice') + '\n' + stSrc.symbol('lmSettingsHeldKeep') + '\n' + stSrc.symbol('lmSettingWrite') + '\n' + stSrc.symbol('lmSettingCopiesSync') + '\n' + stSrc.symbol('lmSettingChoiceOf') + '\n' + stSrc.symbol('lmSettingMirror') + '\nvar _lmSettingsHeld = Object.create(null);');
-        dCtx.run('window.lmDiag = { enabled: function () { return lmDiagState.on; }, decision: lmDiagDecision, op: lmDiagOp, stateDto: lmDiagStateDto };');
+        dCtx.run('window.lmDiag = { enabled: function () { return lmDiagState.on; }, decision: lmDiagDecision, op: lmDiagOp, ep: lmDiagBeginEp, bucketMs: lmDiagBucketMs, stateDto: lmDiagStateDto };');
         dCtx.run('lmDiagSetEnabled(true)');
         dCtx.run('defaultmapsettings = { autoResp: true, cellPhysicsMode: "classic", massFormat: 2, virMassType: 2, renderBackend: "webgl" }; ogario = { autoResp: true }; lmSettingValue = function (k, v) { return typeof v === "boolean" || typeof v === "string" || typeof v === "number" ? v : undefined; }; lmCellPhysicsFromJelly = function (v) { return v ? "jelly" : "classic"; };');
         dCtx.run('var adv = { serverType: "agario", play: true, ws: "wss://secret.example/ROOM?token=tok_SYNTH_999", serverToken: "SECRET_SRV", partyToken: "SECRET_PARTY", chatHistory: ["BlueFox hi"], cells: new Array(10000), playerCells: [1, 2], _lmLastWorldUpdate: Date.now() - 400 }; Object.defineProperty(adv, "boomGetter", { enumerable: true, get: function () { throw new Error("do not walk"); } }); adv.self = adv; legendmod = adv; spects = [{ player: true }, { player: false }];');
-        dCtx.run('lmSettingsOverride("autoplay", { autoResp: false }); lmSettingWrite("autoResp", true, "load");');
-        dCtx.run('lmDiagCode("settings.save-failed", "refused", undefined, { stage: "write", outcome: "refused", obj: "settings" });');
+        dCtx.run('var _epSet = lmDiagBeginEp(); lmSettingsOverride("autoplay", { autoResp: false }); lmSettingWrite("autoResp", true, "load", _epSet);');
+        dCtx.run('lmDiagCode("settings.save-failed", "refused", undefined, { stage: "write", outcome: "refused", obj: "settings" }, _epSet);');
         dCtx.run('lmDiagCode("render.context-lost", undefined, undefined, { from: "webgl", to: "canvas2d", cause: "context-lost", vis: "visible" });');
         dCtx.advance(60000);
         const rawWire = dCtx.fetches[dCtx.fetches.length - 1].body;
@@ -2304,8 +2304,8 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const downParsed = JSON.parse(fDown.body);
         fDown.resolve(202);
         await tick();
-        /* DCE-R20: coherent refresh updates state alongside ev when episode repeats */
-        wCtx.run('legendmod.playerCells = new Array(20); lmDiagOp("ws-lifecycle", "retry", "connecting"); lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 2, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        /* DCE-R20: coherent refresh updates state alongside ev when episode repeats (paired verified episode ep) */
+        wCtx.run('var _ep20 = lmDiagBeginEp(); legendmod.playerCells = new Array(20); lmDiagOp("ws-lifecycle", "retry", "connecting", undefined, _ep20); lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 2, net: "online", vis: "visible", ren: "webgl2", next: "retry" }, _ep20);');
         /* reset schemaCap=2 to inspect full coherent v2 payload */
         wCtx.run('lmDiagState.schemaCap = 2;');
         wCtx.advance(60000);
@@ -2337,12 +2337,13 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         const opCtx = senderContext();
         opCtx.run('legendmod = { serverType: "agario", play: true, playerCells: [], isSocketOpen: function () { return true; } };');
         opCtx.run('lmDiagSetEnabled(true);');
-        opCtx.run('lmDiagDecision("ws-actions", "canSplit", "not-ready", "no-owned-cells");');
-        opCtx.run('lmDiagOp("ws-lifecycle", "retry", "connecting");');
-        opCtx.run('lmDiagCode("world.reconnect-gave-up", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "world", tries: 5, max: 5, next: "stop", main: "ok" });');
+        opCtx.run('var _epSplit = lmDiagBeginEp(); var _epRec = lmDiagBeginEp();');
+        opCtx.run('lmDiagDecision("ws-actions", "canSplit", "not-ready", "no-owned-cells", undefined, undefined, _epSplit);');
+        opCtx.run('lmDiagOp("ws-lifecycle", "retry", "connecting", undefined, _epRec);');
+        opCtx.run('lmDiagCode("world.reconnect-gave-up", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "world", tries: 5, max: 5, next: "stop", main: "ok" }, _epRec);');
         opCtx.run('lmDiagCode("login.failed", "server-refused");');
         const wsActFile = 'https://www.legendmod.ml/LMexpress/engine/core/world/ws-actions.js?v=3999';
-        opCtx.run('lmNoteErrorGroup("error", "split crash", ' + JSON.stringify(wsActFile) + ', 10, "TypeError: x\\n    at canSplit (' + wsActFile + ':10:3)", "", Date.now());');
+        opCtx.run('lmNoteErrorGroup("error", "split crash", ' + JSON.stringify(wsActFile) + ', 10, "TypeError: x\\n    at canSplit (' + wsActFile + ':10:3)", "", Date.now(), undefined, undefined, _epSplit);');
         opCtx.advance(60000);
         const opBody = JSON.parse(opCtx.fetches[opCtx.fetches.length - 1].body);
         const recInc = opBody.incidents.find((x) => x.src === 'world.reconnect-gave-up');
@@ -2472,12 +2473,12 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
         sCtx.run('lmDiagDecision("ws-actions", "canSplit", "blocked", "no-owned-cells", undefined, _oldGen); lmDiagOp("ws-actions", "split", "blocked", _oldGen);');
         const staleGenSnap = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.split", "main", false))'));
         /* 6. Client drops mismatched owner->gate, owner->stage, and per-setting invalid values, accepts valid cellPhysicsMode='liquid' */
-        sCtx.run('lmDiagClearCausalBuffers(); lmDiagDecision("ws-actions", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic" }); lmDiagOp("setting-writer", "split", "ok");');
-        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "webgl", effective: "classic" });');
-        const invalidPhysicsDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false))'));
-        const badSplitOp = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.split", "main", false))'));
-        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic", override: "autoplay" });');
-        const validLiquidDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false))'));
+        sCtx.run('lmDiagClearCausalBuffers(); var _epBad = lmDiagBeginEp(); var _epGood = lmDiagBeginEp(); lmDiagDecision("ws-actions", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic" }, undefined, _epBad); lmDiagOp("setting-writer", "split", "ok", undefined, _epBad);');
+        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "webgl", effective: "classic" }, undefined, _epBad);');
+        const invalidPhysicsDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false, undefined, undefined, undefined, _epBad))'));
+        const badSplitOp = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("world.action.split", "main", false, undefined, undefined, undefined, _epBad))'));
+        sCtx.run('lmDiagDecision("setting-writer", "lmSettingWrite", "blocked", "override-active", { settingKey: "cellPhysicsMode", saved: "liquid", effective: "classic", override: "autoplay" }, undefined, _epGood);');
+        const validLiquidDec = JSON.parse(sCtx.run('JSON.stringify(lmDiagCaptureCoherent("setting.write", "settings", false, undefined, undefined, undefined, _epGood))'));
         /* Server DCE-R22 per-owner / per-setting / ageB matrix */
         const srv22 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => sCtx.clock });
         const post22 = (inc, idx) => srv22.handle({
@@ -2502,6 +2503,67 @@ async function dceR09To17And15To17Checks(mod, DatabaseSync) {
     }
     catch (err) {
         check('#264 DCE-R18 / DCE-R22 complete closure', false, String(err));
+    }
+    /* DCE-R23 + DCE-R24 + DCE-R25: un-episoded calls preserve absence, affected-owner state DTO vs main-summary, and representative ctx isolation */
+    try {
+        /* DCE-R23: exact Comment #29 interleaved probe + production lmDiagCode/lmNoteErrorGroup without episode must NOT attach episode-1 ops/decisions */
+        const c29Ctx = senderContext();
+        c29Ctx.run('document = { querySelector: function () { return { value: "EU" }; }, visibilityState: "visible" }; LMSmallTools = { redactReport: function (t) { return t; } }; legendmod = { serverType: "agario", play: true, playerCells: [1], isSocketOpen: function () { return true; } };');
+        c29Ctx.run('lmDiagSetEnabled(true);');
+        c29Ctx.run('lmDiagOp("ws-spawn", "spawn", "started", undefined, 1); lmDiagOp("ws-spawn", "spawn", "completed", undefined, 2); lmDiagDecision("ws-spawn", "spawnReady", "not-ready", "socket-not-open", undefined, undefined, 1);');
+        const unattributedSnap = JSON.parse(c29Ctx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false))'));
+        const ep2OnlySnap = JSON.parse(c29Ctx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false, undefined, undefined, undefined, 2))'));
+        const ep1OnlySnap = JSON.parse(c29Ctx.run('JSON.stringify(lmDiagCaptureCoherent("world.spawn", "world", false, undefined, undefined, undefined, 1))'));
+        c29Ctx.run('lmDiagOp("ws-lifecycle", "connecting", "refused", undefined, 10); lmDiagCode("world.refused", "connecting");');
+        c29Ctx.run('var _ep11 = lmDiagBeginEp(); lmDiagOp("ws-lifecycle", "pre-241", "refused", undefined, _ep11); lmDiagCode("world.refused", "pre-241", undefined, undefined, _ep11);');
+        const spFile = 'https://www.legendmod.ml/LMexpress/engine/core/world/ws-spawn.js?v=3999';
+        c29Ctx.run('lmNoteErrorGroup("error", "Cannot read properties of null", ' + JSON.stringify(spFile) + ', 44, "TypeError: x\\n    at spawn (' + spFile + ':44:2)", "", Date.now());');
+        c29Ctx.advance(60000);
+        const c29Body = JSON.parse(c29Ctx.fetches[c29Ctx.fetches.length - 1].body);
+        const unEpCode = c29Body.incidents.find((x) => x.src === 'world.refused' && x.why === 'connecting');
+        const ep11Code = c29Body.incidents.find((x) => x.src === 'world.refused' && x.why === 'pre-241');
+        const unEpErr = c29Body.incidents.find((x) => /ws-spawn\.js$/.test(x.src));
+        const dbgWording = String(c29Ctx.run('lmDebugReport()'));
+        /* DCE-R24: secondary multibox / fullmap DTO explicitly reports main-summary unless owner supplies bounded affected-owner state */
+        const r24Ctx = senderContext();
+        r24Ctx.run('legendmod = { serverType: "agario", play: true, playerCells: [1, 2], isSocketOpen: function () { return true; } };');
+        r24Ctx.run('lmDiagSetEnabled(true);');
+        r24Ctx.run('var _epMain = lmDiagBeginEp(); lmDiagCode("multibox.reconnect-gave-up", undefined, undefined, { obj: "player", close: "abnormal", clean: "no", phase: "never-opened", tries: 9, max: 8, next: "stop" }, _epMain);');
+        r24Ctx.run('var _epOwn = lmDiagBeginEp(); lmDiagCode("fullmap.reconnect-gave-up", undefined, undefined, { obj: "tile", close: "policy", clean: "no", phase: "never-opened", tries: 9, max: 8, next: "slow-retry" }, _epOwn, { subject: "fullmap", life: "offline", sockState: "closed", worldAgeB: "10000+" });');
+        r24Ctx.advance(60000);
+        const r24Wire = r24Ctx.fetches[r24Ctx.fetches.length - 1].body;
+        const r24Inc = JSON.parse(r24Wire);
+        const mbSummary = r24Inc.incidents.find((x) => x.src === 'multibox.reconnect-gave-up');
+        const fmOwner = r24Inc.incidents.find((x) => x.src === 'fullmap.reconnect-gave-up');
+        const srv24 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => r24Ctx.clock });
+        const st24 = srv24.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: r24Wire, ip: 'r24' }).status;
+        const mbView = srv24.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'multibox.reconnect-gave-up', fn: '', text: '' }));
+        const fmView = srv24.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', fn: '', text: '' }));
+        /* DCE-R25: missing alt / noEv / evOther representative ctx must NOT inherit primary g.ctx */
+        const r25Ctx = senderContext();
+        r25Ctx.run('lmDiagSetEnabled(true);');
+        const wire25 = JSON.parse(r25Ctx.run('JSON.stringify(lmErrorWireOf([' +
+            '{ g: { key: "k1", kind: "code", cls: "code", src: "world.refused", text: "", at: [], build: "3.99", first: 1, last: 2, n: 3, ctx: "mode=agario,state=playing,vis=visible,role=main", ev: { close: "abnormal" }, noEvCtx: undefined, evOtherCtx: undefined }, n: 1 },' +
+            '{ g: { key: "k1", kind: "code", cls: "code", src: "world.refused", text: "", at: [], build: "3.99", first: 1, last: 2, n: 3, ctx: "mode=agario,state=playing,vis=visible,role=main", ev: { close: "abnormal" } }, alt: { at: [], ev: { close: "policy" }, shape: "policy", n: 1, sent: 0 }, n: 1 },' +
+            '{ g: { key: "k1", kind: "code", cls: "code", src: "world.refused", text: "", at: [], build: "3.99", first: 1, last: 2, n: 3, ctx: "mode=agario,state=playing,vis=visible,role=main", ev: { close: "abnormal" } }, noEv: true, n: 1 },' +
+            '{ g: { key: "k1", kind: "code", cls: "code", src: "world.refused", text: "", at: [], build: "3.99", first: 1, last: 2, n: 3, ctx: "mode=agario,state=playing,vis=visible,role=main", ev: { close: "abnormal" } }, evOther: true, n: 1 }' +
+            ']))'));
+        check('#264 DCE-R23 / DCE-R24 / DCE-R25: un-episoded capture preserves missing decision/ops, secondary subject marks main-summary vs affected-owner state, and representative ctx never falls back to g.ctx', !unattributedSnap.ops && !unattributedSnap.decision &&
+            ep2OnlySnap.ops?.length === 1 && ep2OnlySnap.ops[0] === 'ws-spawn:spawn:completed' && !ep2OnlySnap.decision &&
+            ep1OnlySnap.decision?.['reason'] === 'socket-not-open' &&
+            !!unEpCode && !unEpCode.ops && !unEpCode.decision &&
+            !!ep11Code && ep11Code.ops?.length === 1 && ep11Code.ops[0] === 'ws-lifecycle:pre-241:refused' &&
+            !!unEpErr && !unEpErr.ops && !unEpErr.decision &&
+            /Recent operations \(unattributed temporal log/.test(dbgWording) && !/Recent causal ops/.test(dbgWording) &&
+            /Baseline context \(not same-operation control\):/.test(dbgWording) &&
+            st24 === 202 &&
+            mbSummary?.state?.['subject'] === 'unit' && mbSummary.state['scope'] === 'main-summary' && mbView?.quality?.['stateDto'] === 'main-summary' &&
+            fmOwner?.state?.['subject'] === 'fullmap' && fmOwner.state['scope'] === 'affected-owner' && fmOwner.state['life'] === 'offline' && fmView?.quality?.['stateDto'] === 'observed' &&
+            wire25.length === 4 && wire25[0].ctx === 'mode=agario,state=playing,vis=visible,role=main' &&
+            wire25[1].ctx === undefined && wire25[2].ctx === undefined && wire25[3].ctx === undefined, J2({ unattributedSnap, ep2OnlySnap, unEpCode, ep11Code, unEpErr, mbSummary, fmOwner, mbQ: mbView?.quality, fmQ: fmView?.quality, wire25Ctxs: wire25.map((w) => w.ctx) }));
+    }
+    catch (err) {
+        check('#264 DCE-R23 / DCE-R24 / DCE-R25', false, String(err));
     }
     void prSrc;
 }

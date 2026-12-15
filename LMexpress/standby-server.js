@@ -360,7 +360,7 @@ if (!window.recovery) {
             catch (e) { }
         }
         /* #230 DR-01: one close record (_lmRelayCloseLog, at most 20); Legend Mod's own close is also one console line */
-        function noteRelayClose(so, isAlt, ev, openMs, ready, retryMs, capped) {
+        function noteRelayClose(so, isAlt, ev, openMs, ready, retryMs, capped, skipDiagOp) {
             var by = so._lmCloseBy || '';
             so._lmCloseBy = '';
             var code = ev && typeof ev.code === 'number' ? ev.code : 0;
@@ -371,8 +371,8 @@ if (!window.recovery) {
                 code: code, clean: clean, openMs: openMs, ready: ready, retryMs: retryMs, capped: capped, recoveredMs: -1
             };
             pushRelayClose(rec);
-            if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
-                window.lmDiag.op('standby-server', rec.role + '-' + (ready ? 'ready' : 'unready'), 'failed');
+            if (!skipDiagOp && window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                window.lmDiag.op('standby-server', rec.role + '-' + (ready ? 'ready' : 'unready'), 'failed', undefined, so._lmDiagEp || undefined);
             }
             if (by)
                 console.log('[Relay] ' + rec.role + ' socket closed by Legend Mod (' + by + ') after ' + Math.round(openMs / 1000) + ' s, retry in ' + Math.round(retryMs / 1000) + ' s');
@@ -393,7 +393,7 @@ if (!window.recovery) {
             });
         }
         /* the role's socket of this wrapper has its ID again: the time since that wrapper's last unplanned close of the role */
-        function noteRelayReady(isAlt) {
+        function noteRelayReady(isAlt, ep) {
             var role = isAlt ? 'agile' : 'primary';
             for (var k = _lmRelayCloseLog.length - 1; k >= 0; k--) {
                 var rec = _lmRelayCloseLog[k];
@@ -402,7 +402,7 @@ if (!window.recovery) {
                 if (rec.recoveredMs < 0)
                     rec.recoveredMs = Math.max(0, Math.round(relayNow()) - rec.at);
                 if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
-                    window.lmDiag.op('standby-server', role, 'completed');
+                    window.lmDiag.op('standby-server', role, 'completed', undefined, ep || undefined);
                 }
                 return;
             }
@@ -1379,7 +1379,7 @@ if (!window.recovery) {
                         this._lmProtoReady = true;
                         clearProtoTimer(this);
                         if (isAltSock || this === self.sockets[0])
-                            noteRelayReady(isAltSock);
+                            noteRelayReady(isAltSock, this._lmDiagEp);
                         if (!isAltSock && this === self.sockets[0])
                             primaryRefusedRun = 0;
                         if (!isAltSock && this === self.sockets[0]) {
@@ -2344,6 +2344,7 @@ if (!window.recovery) {
                 so._lmMetaMirrorSeq = -1;
                 so._lmSpfxNickSent = false;
                 so._lmConnGen = ++_lmRelaySockSeq;
+                so._lmDiagEp = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
                 if (so._lmConnGen > maxInnerGen)
                     maxInnerGen = so._lmConnGen;
                 so._lmProtoTimer = null;
@@ -2531,6 +2532,7 @@ if (!window.recovery) {
                         _lmDelay = Math.max(_lmDelay, 300000);
                     /* #254 / #264 DCE-14: relay close diagnostics captured BEFORE noteRelayClose clears so._lmCloseBy */
                     var _lmDiagBy = so._lmCloseBy || '';
+                    var _lmDiagEmittedOp = false;
                     if (typeof window.lmDiagCode === 'function' && ((!isAlt && primaryRefusedRun === 5) || (isAlt && !wasReady))) {
                         var _lmRCode = ev && typeof ev.code === 'number' ? ev.code : -1;
                         var _lmRClose = _lmRCode < 0 ? 'unknown' : _lmRCode === 1000 ? 'normal' : _lmRCode === 1001 ? 'away' : _lmRCode === 1006 ? 'abnormal' : _lmRCode === 1008 ? 'policy'
@@ -2551,12 +2553,19 @@ if (!window.recovery) {
                             openS: _lmROpenS, retryS: _lmRRetryS, net: _lmRNet, vis: _lmRVis,
                             next: (!isAlt && primaryRefusedRun === 5) ? (altUrl ? 'agile-failover' : 'retry-5min') : 'retry-backoff'
                         };
+                        var _lmRelayEp = so._lmDiagEp || (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0);
+                        so._lmDiagEp = _lmRelayEp;
+                        if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.op === 'function') {
+                            window.lmDiag.op('standby-server', (isAlt ? 'agile' : 'primary') + '-' + (wasReady ? 'ready' : 'unready'), 'failed', undefined, _lmRelayEp || undefined);
+                            _lmDiagEmittedOp = true;
+                        }
+                        var _lmROwner = { subject: 'relay', sockState: so.readyState === 0 ? 'connecting' : so.readyState === 1 ? 'open' : so.readyState === 2 ? 'closing' : 'closed' };
                         if (!isAlt && primaryRefusedRun === 5)
-                            window.lmDiagCode('relay.primary-refused', _lmDiagWhy, { 'try': String(primaryRefusedRun), next: altUrl ? 'agile-failover' : 'retry-5min' }, _lmREv);
+                            window.lmDiagCode('relay.primary-refused', _lmDiagWhy, { 'try': String(primaryRefusedRun), next: altUrl ? 'agile-failover' : 'retry-5min' }, _lmREv, _lmRelayEp || undefined, _lmROwner);
                         else if (isAlt && !wasReady)
-                            window.lmDiagCode('relay.agile-unready', _lmDiagWhy, { next: 'retry-' + Math.round(_lmDelay / 1000) + 's' }, _lmREv);
+                            window.lmDiagCode('relay.agile-unready', _lmDiagWhy, { next: 'retry-' + Math.round(_lmDelay / 1000) + 's' }, _lmREv, _lmRelayEp || undefined, _lmROwner);
                     }
-                    noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped);
+                    noteRelayClose(so, isAlt, ev, so._lmOpenedAt ? Math.round(relayNow() - so._lmOpenedAt) : -1, wasReady, _lmDelay, capped, _lmDiagEmittedOp);
                     if (so._lmRetryTimer !== null)
                         clearTimeout(so._lmRetryTimer);
                     so._lmRetryTimer = setTimeout(function () {

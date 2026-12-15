@@ -55,6 +55,7 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
 type LmDiagEvidenceValue = string | number | string[];
 type LmDiagEvidenceMap = Record<string, LmDiagEvidenceValue>;
 type LmDiagStateDtoMap = Record<string, string | number | boolean>;
+type LmDiagOwnerState = { subject?: string; scope?: 'affected-owner' | 'main-summary'; life?: string; sockState?: string; worldAgeB?: string; cellsB?: string; ownCellsB?: string };
 type LmDiagDecisionMap = Record<string, string | boolean>;
 interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: LmDiagEvidenceMap; errType?: string; stackTotal?: number; cause?: string[]; ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; alt?: LmErrorSample[]; noEv?: number; noEvSent?: number; noEvCtx?: string; evOther?: number; evOtherSent?: number; evOtherCtx?: string; rearm?: boolean }
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
@@ -76,8 +77,10 @@ interface LmDiagApi {
     /* #264 DCE-15C / DCE-R18: evaluated setting/guard decision record (never unvalidated user values) */
     decision?(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }, expectedGen?: number, ep?: number): void;
     gen?(): number;
+    ep?(): number;
+    bucketMs?(ms: number): string;
     /* #264 DCE-16A: allowlisted scalar state DTO captured at failure boundary */
-    stateDto?(subject?: string): LmDiagStateDtoMap;
+    stateDto?(subject?: string, ownerState?: LmDiagOwnerState): LmDiagStateDtoMap;
     /* #264 DCE-16C / DCE-17A: local reviewed debug dossier export (optional UI preview) */
     exportReport?(directCopy?: boolean): void;
     /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */
@@ -1692,7 +1695,7 @@ interface Window {
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
     /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
-    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap) => void;
+    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: LmDiagEvidenceMap, ep?: number, ownerState?: LmDiagOwnerState) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;

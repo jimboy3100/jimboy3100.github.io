@@ -12,10 +12,14 @@
 /** @template {LmSettingKey} K @param {K} key @param {unknown} value @param {string} why @param {boolean} [save] */
 function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: string, save?: boolean): boolean {
     /* the load, a repair and a rollback are not the player's choice (no override records them) */
-    var w = lmSettingWrite(key, value, why === 'load' || why === 'repair' || why === 'revert' ? 'repair' : 'user');
+    var _sDiag = window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.ep === 'function' ? window.lmDiag.ep() : 0;
+    var w = lmSettingWrite(key, value, why === 'load' || why === 'repair' || why === 'revert' ? 'repair' : 'user', _sDiag || undefined);
     if (!w) { try { console.warn('[LM] setting ' + key + ': value refused (' + why + ')'); } catch (e) { } return false; }
     if (save === false) return true;
-    try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; }
+    var _swWin = window as unknown as { _lmActiveSettingEp?: number | undefined };
+    var _prevEp = _swWin._lmActiveSettingEp;
+    _swWin._lmActiveSettingEp = _sDiag;
+    try { return window.application.saveSettings(defaultmapsettings, 'ogarioSettings') !== false; } catch (e) { return false; } finally { _swWin._lmActiveSettingEp = _prevEp; }
 }
 /* #232 ARCH-01: the one validated write of a gameplay setting, which every writer shares: lmSettingSet,
  * application.setSettings (the switches, sliders, lists and text boxes, presets and their Undo, the import,
@@ -39,13 +43,14 @@ function lmSettingSet<K extends LmSettingKey>(key: K, value: unknown, why: strin
  *             is the player's value, also when it equals the forced one (lmSettingsHeldChoice).
  * The override itself is lmSettingsOverride (its owner forces a value, the player's stays under it).
  * Returns { key, value, previous, same } (key: the one written, cellPhysicsMode for jellyPhisycs) or null. */
-function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode): LmSettingWriteResult | null {
+function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode, diagEp?: number): LmSettingWriteResult | null {
     var live = defaultmapsettings as LmSettingsByName;
     var noteDecision = function (reason: string, k: string, extra?: { saved: boolean | string; effective: boolean | string; override: string }) {
         try {
             var d = window.lmDiag;
             if (d && d.enabled && d.enabled() && typeof d.decision === 'function') {
-                d.decision('setting-writer', 'lmSettingWrite', 'blocked', reason, extra ? { settingKey: k, saved: extra.saved, effective: extra.effective, override: extra.override } : { settingKey: k });
+                var _wEp = diagEp !== undefined ? diagEp : (typeof d.ep === 'function' ? d.ep() : 0);
+                d.decision('setting-writer', 'lmSettingWrite', 'blocked', reason, extra ? { settingKey: k, saved: extra.saved, effective: extra.effective, override: extra.override } : { settingKey: k }, undefined, _wEp || undefined);
             }
         } catch (eD) { }
     };
