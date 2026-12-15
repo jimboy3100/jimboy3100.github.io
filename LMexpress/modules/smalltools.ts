@@ -223,8 +223,14 @@
         var hold = typeof c.keyUp === 'function';
         if (hold && heldElsewhere(id)) return;
         try { c.keyDown(); } catch (e) { console.warn('[LM tools] ' + id, e); }
-        /* a keyUp gone by then threw into the empty catch; the test skips it (the same no-op) */
-        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { if (c.keyUp) c.keyUp(); } catch (e) { } } }, 250);
+        /* the release through the input owner (#266 FX-INPUT-02: no keyUp while an input holds it); a keyUp gone by
+         * then threw into the empty catch; the test skips it (the same no-op) */
+        if (hold) setTimeout(function () {
+            try {
+                if (typeof W._lmCommandUp === 'function') W._lmCommandUp(id);
+                else if (!heldElsewhere(id) && c.keyUp) c.keyUp();
+            } catch (e) { }
+        }, 250);
     }
 
     var styleDone = false;
