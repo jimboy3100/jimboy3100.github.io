@@ -668,7 +668,9 @@
         snapCb = mk('input');
         snapCb.type = 'checkbox';
         snapCb.checked = prefs().snap;
-        snapCb.addEventListener('change', function () { HE.setPrefs({ snap: heUiNeed(snapCb).checked }); });
+        /* a refused save is told, as the layout saves are (#264 DCE-11b: Snap and Grid were not stored, silently) */
+        snapCb.addEventListener('change', function () { if (!HE.setPrefs({ snap: heUiNeed(snapCb).checked }))
+            toast('warning', t('saveFail')); });
         lab.appendChild(snapCb);
         lab.appendChild(D.createTextNode(t('snap')));
         r3.appendChild(lab);
@@ -676,7 +678,8 @@
         gridSel = mk('select', 'lm-he-gridsel');
         core.GRIDS.forEach(function (g) { var o = mk('option', null, g ? g + ' px' : t('off')); o.value = String(g); heUiNeed(gridSel).appendChild(o); });
         gridSel.value = String(prefs().grid);
-        gridSel.addEventListener('change', function () { HE.setPrefs({ grid: Number(heUiNeed(gridSel).value) }); showGrid(); });
+        gridSel.addEventListener('change', function () { if (!HE.setPrefs({ grid: Number(heUiNeed(gridSel).value) }))
+            toast('warning', t('saveFail')); showGrid(); });
         r3.appendChild(gridSel);
         body.appendChild(r3);
         listEl = mk('div', 'lm-he-list');

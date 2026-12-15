@@ -4762,46 +4762,59 @@
             else
                 drawerInsert(el);
         }
-        var edLoading = false, edQueue = [], edFail = [];
+        var edLoading = false, edDirect = false, edTimer = 0, edWait = [];
         /** @param {() => void} [cb] @param {() => void} [onFail] a failed download (the next call loads again)
          * #253 A3-04: one load at a time through the shared feature loader (window._lmLoader.load: one script,
          * its 20 s deadline, a failed one loaded again by the next call); a script that ran without its export
-         * (LMMobileEditor.ready) is a failure, not a success; at most 8 requests wait (the oldest goes: a tap
-         * repeated while it loads is one request). Without the shared loader (an older direct entry) the
-         * script is added here, bounded by the same 20 s: its waiting callers fail then, and no second script
-         * is added while it is still on its way. */
+         * (LMMobileEditor.ready) is a failure, not a success; at most 8 requests wait, each with its success and
+         * failure together (the oldest goes: a tap repeated while it loads is one request). Without the shared
+         * loader (an older direct entry) the script is added here and every waiting request is bounded by 20 s:
+         * its callers fail then, and no second script is added while it is still on its way. ROOT-REVIEW-03: a
+         * request made after that deadline, while the script is still on its way, gets a 20 s deadline of its own;
+         * a late load or error serves only the requests still waiting, never the expired ones. */
         function loadEditor(cb, onFail) {
             if (window.LMMobileEditor && window.LMMobileEditor.ready) {
                 if (cb)
                     cb();
                 return;
             }
-            if (cb) {
-                edQueue.push(cb);
-                if (edQueue.length > 8)
-                    edQueue.shift();
+            /* the waiting callers settle: the success ones only when the editor is there */
+            var settle = function (loaded) {
+                if (edTimer) {
+                    clearTimeout(edTimer);
+                    edTimer = 0;
+                }
+                var ok = loaded && !!(window.LMMobileEditor && window.LMMobileEditor.ready), w = edWait;
+                edWait = [];
+                w.forEach(function (r) { var f = ok ? r.ok : r.fail; if (f) {
+                    try {
+                        f();
+                    }
+                    catch (e) { }
+                } });
+            };
+            /* the deadline of the requests waiting for the direct script (one at a time, made again for later ones) */
+            var bound = function () {
+                if (edDirect && !edTimer && edWait.length)
+                    edTimer = setTimeout(function () { edTimer = 0; settle(false); }, 20000);
+            };
+            if (cb || onFail) {
+                var req = {};
+                if (cb)
+                    req.ok = cb;
+                if (onFail)
+                    req.fail = onFail;
+                edWait.push(req);
+                if (edWait.length > 8)
+                    edWait.shift();
             }
-            if (onFail) {
-                edFail.push(onFail);
-                if (edFail.length > 8)
-                    edFail.shift();
-            }
-            if (edLoading)
+            if (edLoading) {
+                bound();
                 return;
+            }
             edLoading = true;
             var url = /\/LMmobile\.js(\?|$)/.test(_lmmSrc) ? _lmmSrc.replace(/\/LMmobile\.js/, '/LMmobile-editor.js')
                 : 'https://www.legendmod.ml/LMmobile/LMmobile-editor.js?v=' + (window.OgVer || '');
-            /* the waiting callers settle: the success ones only when the editor is there */
-            var settle = function (loaded) {
-                var ok = loaded && !!(window.LMMobileEditor && window.LMMobileEditor.ready);
-                var q = ok ? edQueue : edFail;
-                edQueue = [];
-                edFail = [];
-                q.forEach(function (f) { try {
-                    f();
-                }
-                catch (e) { } });
-            };
             var L = window._lmLoader;
             if (L && L.load) {
                 L.load('mobileEditor', url).then(function () { edLoading = false; settle(true); }, function () { edLoading = false; settle(false); });
@@ -4810,16 +4823,15 @@
             var s = mk('script');
             s.src = url;
             s.charset = 'utf-8';
+            edDirect = true;
             /* its callers fail at the deadline; the script stays on its way (the ones asking after that wait for it) */
-            var deadline = setTimeout(function () { settle(false); }, 20000);
+            bound();
             s.onload = function () {
-                clearTimeout(deadline);
-                edLoading = false;
+                edLoading = edDirect = false;
                 settle(true);
             };
             s.onerror = function () {
-                clearTimeout(deadline);
-                edLoading = false;
+                edLoading = edDirect = false;
                 if (s.parentNode)
                     s.parentNode.removeChild(s);
                 settle(false);
@@ -5007,7 +5019,14 @@
         var _powerSaverActive = false;
         var _powerSaverScaleApplied = false;
         var _savedCanvasScale = null;
+        /* the Quality choice when the cap was put on: one the player makes meanwhile stays (#265 MED-MOBILE-QUALITY-01:
+         * Low chosen under the cap is 0.75 too, and the end of Power Saver put the old High back) */
+        var _savedQuality = null;
         var _webBatteryLow = false;
+        function qualityChoice() {
+            var q = document.getElementById('quality');
+            return q ? String(q.value) : '';
+        }
         function shouldUsePowerSaver() {
             if (prefs.powerSaver === 'on')
                 return true;
@@ -5040,15 +5059,18 @@
                     if (active && !_powerSaverScaleApplied) {
                         var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
                         _savedCanvasScale = cur;
+                        _savedQuality = qualityChoice();
                         _powerSaverScaleApplied = true;
                         if (cur > 0.75)
                             application.setCanvasScale(0.75);
                     }
                     else if (!active && _powerSaverScaleApplied) {
                         var restore = _savedCanvasScale;
+                        var sameQuality = _savedQuality === qualityChoice();
                         _savedCanvasScale = null;
+                        _savedQuality = null;
                         _powerSaverScaleApplied = false;
-                        if (restore !== null && application.canvasScale === 0.75 && restore > 0.75) {
+                        if (restore !== null && sameQuality && application.canvasScale === 0.75 && restore > 0.75) {
                             application.setCanvasScale(restore);
                         }
                     }

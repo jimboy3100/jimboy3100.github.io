@@ -392,6 +392,14 @@
         entry.updated = t;
         return true;
     }
+    /* the version a history row's button names (id:place:time): null when the history changed since the row was
+     * drawn (another tab updated or restored the theme), so no other version is previewed or restored
+     * (#264 DCE-10a); the window is drawn again */
+    /** @param {TwEntry} entry @param {string[]} key */
+    function histAt(entry: TwEntry, key: string[]): TwVersion | null {
+        var h = entry && entry.history && entry.history[+key[1]];
+        return h && String(h.t) === key[2] ? h : null;
+    }
     /* version i of the history becomes the theme; the replaced body goes into the history */
     /** @param {TwEntry} entry @param {number} i @param {number} t */
     function restoreVersion(entry: TwEntry, i: number, t: number) {
@@ -1226,9 +1234,10 @@
                 e.history.forEach(function (v, i) {
                     var r = $('<div></div>').appendTo(h);
                     $('<span></span>').text(when(v.t)).appendTo(r);
-                    btn(tx('preview'), 'hpv', e.id + ':' + i).appendTo(r);
+                    /* the version's time too: another tab's change of the history moves the places (histAt) */
+                    btn(tx('preview'), 'hpv', e.id + ':' + i + ':' + v.t).appendTo(r);
                     btn(tx('compare'), 'cmp', 'h:' + e.id + ':' + i).appendTo(r);
-                    btn(tx('restore'), 'hrestore', e.id + ':' + i).appendTo(r);
+                    btn(tx('restore'), 'hrestore', e.id + ':' + i + ':' + v.t).appendTo(r);
                 });
             }
         });
@@ -1472,12 +1481,13 @@
         } else if (a === 'hist' && e) {
             openHist[e.id] = !openHist[e.id];
         } else if (a === 'hpv' && e) {
-            var hv = e.history[+key[1]];
+            var hv = histAt(e, key);
             if (hv) requestPreview(hv.body, tx('versionOf', e.name, when(hv.t)));
+            else render();
             return;
         } else if (a === 'hrestore' && e) {
-            var t0 = e.history[+key[1]] && e.history[+key[1]].t;
-            if (restoreVersion(e, +key[1], now)) save(tx('restored', e.name, when(t0)));
+            var hr = histAt(e, key);
+            if (hr && restoreVersion(e, +key[1], now)) save(tx('restored', e.name, when(hr.t)));
         } else if (a === 'cmp') {
             cmpA = 'cur';
             cmpB = id;

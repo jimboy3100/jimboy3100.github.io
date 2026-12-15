@@ -67,7 +67,7 @@
     var live: LmGpLive | null = null;       // elements the live loop updates on the current tab
     var testPad = -1;      // pad index shown on the Test tab
     /** @type {{ until: number, left: number, right: number } | null} */
-    var measure: { until: number, left: number, right: number } | null = null;    // { until, left, right } while measuring drift
+    var measure: { until: number, left: number, right: number, pad: number } | null = null;    // { until, left, right, pad } while measuring drift
 
     /** @returns {LmGamepad | null} */
     function G(): LmGamepad | null {
@@ -279,7 +279,7 @@
         use.style.display = 'none';
         mb.addEventListener('click', function () {
             if (!g.pads().length) { res.textContent = t('noPad'); return; }
-            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0 };
+            measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: testPad };
             use.style.display = 'none';
             res.textContent = t('measuring');
         });
@@ -370,6 +370,14 @@
                 var txt = gp2.BUTTON_NAMES[i] + (v > 0 && v < 1 ? ' ' + v.toFixed(2) : '');
                 if (lvChips[i].textContent !== txt) lvChips[i].textContent = txt;
             });
+            /* #264 DCE-12a: the drift of the one pad measured: another pad chosen (or put in its place) measures
+             * again from its start; no pad left ends it (a suggestion mixed two pads, or came from none) */
+            if (measure && !pad) {
+                measure = null;
+                lv.res.textContent = t('noPad');
+            } else if (measure && pad && pad.index !== measure.pad) {
+                measure = { until: Date.now() + MEASURE_MS, left: 0, right: 0, pad: pad.index };
+            }
             if (measure) {
                 if (pad) {
                     measure.left = Math.max(measure.left, Math.sqrt(ax(0) * ax(0) + ax(1) * ax(1)));

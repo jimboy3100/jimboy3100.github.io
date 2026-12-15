@@ -1059,8 +1059,9 @@ interface LmPixiSphere extends LmGlLinkSet {
 }
 /* #201: a program link that does not wait (_lmRawGlLinkStart): its shaders until it is done (null
  * after), par: asked with KHR_parallel_shader_compile, sort: the vertex source is not GLSL ES 3.00, so its
- * attributes are bound in name order and the program linked again before PixiJS takes it (#225) */
-interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean; sort: boolean }
+ * attributes are bound in name order and the program linked again before PixiJS takes it (#225), gone:
+ * its program and shaders are deleted (_lmRawGlLinkFree, or a failed _lmRawGlLinkPoll: DLM-R12) */
+interface LmGlLinkJob { prog: WebGLProgram; vs: WebGLShader | null; fs: WebGLShader | null; par: boolean; sort: boolean; gone?: boolean }
 /* #225: PixiJS's WebGL program build as the warm-up uses it (GlShaderSystem: _getProgramData builds a
  * program's data and keeps it by the program's key in _programDataHash) */
 interface LmPixiProgramBuild { _getProgramData(program: LmPixiWorldProgram): unknown; _programDataHash?: Record<string, unknown> | null }
@@ -2008,6 +2009,7 @@ interface DrawRender {
     _lmPixiWarmStart(P: LmPixiInitState): void; _lmPixiWarmSys(P: LmPixiInitState): LmPixiProgramBuild | null;
     _lmPixiWarmProgs(P: LmPixiInitState): LmPixiWorldProgram[]; _lmPixiWarmFill(P: LmPixiInitState, gl: WebGL2RenderingContext): void;
     _lmPixiWarmStep(P: LmPixiInitState): void; _lmPixiWarmEnd(P: LmPixiInitState): void;
+    _lmPixiWarmOptional(P: LmPixiInitState): LmPixiWorldProgram[]; _lmPixiWarmDrop(P: LmPixiInitState, progs: LmPixiWorldProgram[]): void;
     _lmPxArenaReset(A: LmPixiTextArena): void;
     _lmPxRunDraw(r: LmPixiRunRenderer, D: LmPixiInitRun): void;
     _lmPxSettle(P: LmPixiInitState): void; _lmPxVisDefer(m: LmPixiInitPart): void;

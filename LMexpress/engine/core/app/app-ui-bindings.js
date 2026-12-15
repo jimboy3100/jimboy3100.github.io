@@ -211,8 +211,13 @@
                 /* the profile typed into: switching profile within the 300 ms showed this skin
                  * on the newly selected profile */
                 const idx = app.selectedProfile;
+                /* #265 MED-PROFILE-PREVIEW / #254 BGI-R28: the profile typed into; a list an import or a sync pull
+                 * loaded within the 300 ms has other profiles there, whose previews stay */
+                const prof = typeof profiles !== 'undefined' && profiles ? profiles[idx] : undefined;
                 clearTimeout(_lmSkinInputT);
                 var show = function () {
+                    if (typeof profiles === 'undefined' || !profiles || profiles[idx] !== prof)
+                        return;
                     if (idx === app.selectedProfile)
                         app.setSkinPreview(value, `skin-preview`);
                     app.setSkinPreview(value, `profile-` + idx);
@@ -225,6 +230,8 @@
             $(document).on(`click`, '.skin .example-url a', /** @this {HTMLAnchorElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 $(`#skin`).val(this.href).click();
+                /* the profile keeps it (#254 BGI-R26: only typing saved the field; a reload brought the old skin back) */
+                app.saveProfileFields();
             });
             $(document).on(`click`, `#overlays`, () => {
                 if (!$(`.skin:hover`).length && !$('.skin-switch:hover').length) {

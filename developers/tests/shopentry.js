@@ -1989,7 +1989,8 @@ async function runRest() {
             const LIVE = 'https://configs.test/v15/2/GameConfiguration.json', OLD = 'https://configs.test/v15/1/GameConfiguration.json';
             const mk = (mark, extra) => ({ gameConfig: Object.assign({
                     'Gameplay - XP to Level': [{ level: 1, xpToNextLevel: mark }, { level: 2, xpToNextLevel: mark }],
-                    'Gameplay - Free Skins': [{ id: mark + '-free' }]
+                    'Gameplay - Free Skins': [{ id: mark + '-free' }],
+                    'Gameplay - Equippable Skins': [{ productId: mark + '-skin', gameplayId: mark + '-skin' }]
                 }, extra || {}) });
             const events = [];
             const c = {
@@ -2031,6 +2032,23 @@ async function runRest() {
             init(live);
             init(old);
             const lateOk = c.LMAgarGameConfiguration === live && xp() === 'live' && idxFree() === 'live-free' && c.GameConfiguration === old;
+            /* ROOT-A14-06 (review 7720726168): a skin published while an older catalog is browsed joins the live catalog
+             * (proto-skins.js inserts into getAgarConfigSection's section and drops the index), the browsed one is
+             * untouched, and the rebuilt index finds it */
+            const ps = rd('LMexpress/engine/core/world/proto-skins.js');
+            const writerSrc = /getAgarConfigSection\('Gameplay - Equippable Skins'\)/.test(ps) && !/GameConfiguration\.gameConfig/.test(ps) &&
+                /window\._agarConfigIndex = null/.test(ps);
+            const liveSkins = c.getAgarConfigSection('Gameplay - Equippable Skins');
+            const pub = { liveRow: false, oldRow: false, indexed: false };
+            if (Array.isArray(liveSkins)) {
+                liveSkins.unshift({ productId: 'custom_x', gameplayId: 'custom_x', type: 'CUSTOM' });
+                c['_agarConfigIndex'] = null;
+                const ix = c.getAgarConfigIndex();
+                pub.liveRow = live.gameConfig['Gameplay - Equippable Skins'].length === 2;
+                pub.oldRow = old.gameConfig['Gameplay - Equippable Skins'].length === 1;
+                pub.indexed = !!(ix && ix.gameplaySkinByProductId && ix.gameplaySkinByProductId['custom_x']);
+            }
+            const publishOk = writerSrc && pub.liveRow && pub.oldRow && pub.indexed;
             /* back to the live URL: the Shop's fresh live load becomes the canonical configuration */
             const live2 = mk('live2');
             c._lmShopConfigUrlChosen = false;
@@ -2039,7 +2057,7 @@ async function runRest() {
             c.GameConfiguration = live2;
             const back = { xp: xp(), index: idxFree(), canonical: c.LMAgarGameConfiguration === live2, free: c.FreeSkins && c.FreeSkins[0] && c.FreeSkins[0].id };
             const backOk = back.xp === 'live2' && back.index === 'live2-free' && back.canonical && back.free === 'live2-free';
-            check('#253 A1-01: a browsed library version stays the Shop view only: XP / live-only section / index / derived globals and LMAgarGameConfiguration stay live; switching back adopts the fresh live load', boot && browseOk && lateOk && backOk, { boot, browsing, lateOk, back });
+            check('#253 A1-01: a browsed library version stays the Shop view only: XP / live-only section / index / derived globals and LMAgarGameConfiguration stay live; a skin published meanwhile joins the live catalog and its rebuilt index, not the browsed one (ROOT-A14-06); switching back adopts the fresh live load', boot && browseOk && lateOk && publishOk && backOk, { boot, browsing, lateOk, writerSrc, pub, back });
         }
     }
     /* ═══ 14. DUP-01: LM.skins.resolveSkinAssetUrl is an adapter onto LM.shop.resolveSkinAssetUrl, and
