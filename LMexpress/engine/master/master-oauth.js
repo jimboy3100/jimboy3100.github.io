@@ -714,7 +714,7 @@
                         if (window.loggedIn || pendingRefresh)
                             return;
                         $("#helloContainer").attr("data-logged-in", "0");
-                        toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Sign in with Google again from your profile badge.")));
+                        toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
                     };
                     startupOpen = true;
                     startupTimer = setTimeout(function () {
