@@ -107,12 +107,14 @@
         "apps/android/legendmod-android/app/src/main/assets/extension/writer.js",
         "apps/ios/LegendMod/Resources/extension/content.js",
         "apps/ios/LegendMod/Resources/extension/texts.js",
-        "apps/ios/LegendMod/Resources/extension/writer.js"
+        "apps/ios/LegendMod/Resources/extension/writer.js",
+        "apps/ios/LegendMod/Resources/extension/vanilla_controls.js"
       ],
       "inputs": [
         "LMexpress/extension/content.js",
         "LMexpress/extension/texts.js",
         "LMexpress/extension/writer.js",
+        "apps/android/legendmod-android/app/src/main/assets/extension/vanilla_controls.js",
         "developers/tools/app-extension.ts",
         "developers/tools/app-extension.js"
       ],
@@ -120,7 +122,7 @@
         "developers/tools/app-extension.js",
         "--check"
       ],
-      "fix": "run: node developers/tools/app-extension.js to sync apps/android and apps/ios bundled extension scripts from LMexpress/extension"
+      "fix": "run: node developers/tools/app-extension.js to sync apps/android and apps/ios bundled extension scripts from LMexpress/extension (and apps/ios/.../vanilla_controls.js from the Android copy)"
     },
     {
       "id": "extension-zip",

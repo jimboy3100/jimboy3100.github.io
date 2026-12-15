@@ -2148,3 +2148,4 @@ apps/android/legendmod-android/app/src/main/assets/extension/writer.js text eol=
 apps/ios/LegendMod/Resources/extension/content.js text eol=lf
 apps/ios/LegendMod/Resources/extension/texts.js text eol=lf
 apps/ios/LegendMod/Resources/extension/writer.js text eol=lf
+apps/ios/LegendMod/Resources/extension/vanilla_controls.js text eol=lf
