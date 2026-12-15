@@ -983,6 +983,24 @@
             console.log("[Master] logout() blocked — reconnecting");
             return;
         }
+        /* The account's data goes through its one reset (agar-auth.js _clearAccountDomainRuntime: user, level, XP,
+         * rewards, quests, potions, leagues). On Legend Mod's own sites agar-auth.js's logout wrapper runs it before
+         * this; on agar.io that wrapper is not installed, so this logout runs it, once (owner 2026-12-16: logged
+         * out, the Profiles tab still showed the old account's level, Claim All, rewards and potions). A server
+         * switch (ws-client.js _isChangingToPrivateServer) ran it already; its flag is spent here, as the wrapper
+         * does. Before authGeneration moves: the reset's deferred provider clear expects this logout's one step. */
+        if (!window.legendModFromWebsite) {
+            var switchReset = !!window._isChangingToPrivateServer;
+            window._isChangingToPrivateServer = false;
+            if (!switchReset && typeof window._clearAccountDomainRuntime === "function") {
+                try {
+                    window._clearAccountDomainRuntime("logout");
+                }
+                catch (e) {
+                    console.warn("[Master] Account reset on logout failed:", e);
+                }
+            }
+        }
         /* Invalidate in-flight OAuth/profile callbacks and UI state immediately at logout start. */
         if (typeof master !== "undefined" && master) {
             master.authGeneration = (master.authGeneration || 0) + 1;
