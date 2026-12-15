@@ -7418,7 +7418,7 @@ if (groups.on()) {
     const mapSet = fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8');
     const saves = (boot.match(/savePrefs\(\)/g) || []).length;
     const keep = {
-        save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?localStorage\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
+        save: saves >= 25 && /function savePrefs\(\): boolean \{\s*var saved = false;\s*try \{\s*if \(prefsUnread\) \{[^\n]*\}[^]*?lmBagText\(PREF_KEY, [^]*?\(window\.lmStore \|\| localStorage\)\.setItem\(PREF_KEY, JSON\.stringify\(prefs\)\);/.test(boot),
         reset: /_lmResetStoredSettings\(\[[^\]]*'lm-mobile-prefs'\][,)]/.test(appMenu),
         exp: /\{ key: 'lm-mobile-prefs', type: 'o' \}/.test(mapSet) && /\{ key: 'lm-mobile-layouts', type: 'o'(?:, entries: lmTouchLayoutsFit)? \}/.test(mapSet),
         imp: /changed\('lm-mobile-prefs'\) && MH/.test(appMenu) && /MH\.reloadPrefs\(\)/.test(appMenu),
@@ -9253,33 +9253,53 @@ if (groups.on()) {
     blocked = false;
     const helperOk = blockedRead && J(U.lsRead('x')) === J({ ok: true, value: null }) && U.lsWritable('x') === true;
     const syms = (f) => sourceAst.symbols(fs.readFileSync(path.join(root, f), 'utf8'), path.basename(f));
+    /* #269: a page load is a new page store (window.lmStore) over the same storage (the last page's batch written
+     * first); a section's stored text is in the document, any other key's in its own key */
+    const nsSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8');
+    const pageStore = () => uctx['lmStore'];
+    const reload = () => { try {
+        pageStore().flush();
+    }
+    catch (e) { } uctx['lmStore'] = undefined; vm.runInContext(nsSrc, uctx, { filename: '_namespace.js' }); };
+    const docNow = () => { pageStore().flush(); return JSON.parse(mem['lmStore'] || '{}'); };
+    const stored = (k) => { const d = docNow(); return Object.prototype.hasOwnProperty.call(d, k) ? J(d[k]) : mem[k]; };
+    const drop = (k) => { const d = docNow(); delete mem[k]; if (Object.prototype.hasOwnProperty.call(d, k)) {
+        delete d[k];
+        mem['lmStore'] = J(d);
+    } };
     /* one owner: its code with stubs, the stored key, an old value, its load and save, and its runtime value */
     const survive = (key, oldText, run) => {
         Object.keys(mem).forEach((k) => delete mem[k]);
         mem[key] = oldText;
+        /* (an owner that reads at its start, LMmobile.js readPrefs, read through the page store already: the load that
+         * fails is the first read of a new page's store, which reads the storage) */
         const o = run('a');
+        reload();
         blocked = true;
         o.load();
         blocked = false;
         o.set('session change');
         o.save();
-        const kept = mem[key] === oldText;
+        const kept = J(JSON.parse(stored(key) || 'null')) === J(JSON.parse(oldText));
+        reload();
         const o2 = run('b');
         o2.load();
         const old = JSON.parse(oldText);
         const loaded = J(o2.value()) === J(old && !Array.isArray(old) && old.map ? old.map : old);
         o2.save();
+        reload();
         const o3 = run('c');
         o3.load();
-        const reloaded = J(o3.value()) === J(o2.value()) && J(JSON.parse(mem[key])) === J(JSON.parse(oldText));
-        delete mem[key];
+        const reloaded = J(o3.value()) === J(o2.value()) && J(JSON.parse(stored(key) || 'null')) === J(JSON.parse(oldText));
+        drop(key);
         const o4 = run('d');
+        reload();
         blocked = true;
         o4.load();
         blocked = false;
         o4.set('fresh');
         o4.save();
-        const freshWritten = typeof mem[key] === 'string';
+        const freshWritten = typeof stored(key) === 'string';
         return { kept, loaded, reloaded, freshWritten };
     };
     const results = {};
@@ -9311,7 +9331,7 @@ if (groups.on()) {
         results['gamepad'] = survive('lmGamepad', J({ v: 1, map: { 0: 'hk-split', 3: '' } }), () => {
             const c = { window: uctx, JSON, Object, map: null,
                 cleanConfig: (v) => ({ v: 1, map: v && typeof v === 'object' && v.map ? v.map : { 0: 'default' } }),
-                storage: () => ls };
+                storage: () => uctx['lmStore'] };
             vm.createContext(c);
             vm.runInContext(code, c);
             const g = c;
@@ -11305,8 +11325,18 @@ if (groups.on()) {
     app.selectedProfile = 4;
     const refusedSel = commit._lmCommitProfileSelection.call(app) === false && failedTold === 1 && p4.st.getItem('ogarioSelectedProfile') === '2' &&
         J(docOf(p4.mem)['ogarioSelectedProfile']) === '2';
-    const cases = { moved, damaged, rolledBack, wrote, refusedSel };
-    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back', Object.values(cases).every(Boolean), J(cases));
+    /* phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move the same way */
+    const GROUP3 = {
+        lmHudLayouts: '{"v":1,"list":[]}', lmHudAdopt: '{"minimap":{"x":1}}', 'lm-mobile-layouts': '{"named":{}}', 'lm-mobile-prefs': '{"penAim":true}',
+        lmGamepad: '{"map":{"0":"split"}}', lmRadialMenu: '{"v":1,"items":["hk-split"]}', lmSmallTools: '{"shot":{"hud":true}}',
+        lmReplayStudioPos: '{"x":10,"y":20}', lmVoiceDirectConsent: '1', lmLegacyConsent: '{"enrol":{}}'
+    };
+    const p5 = page(GROUP3, () => false);
+    const read3 = Object.keys(GROUP3).every((k) => p5.st.getItem(k) === (k === 'lmVoiceDirectConsent' ? '1' : JSON.stringify(JSON.parse(GROUP3[k]))));
+    const d5 = docOf(p5.mem);
+    const moved3 = read3 && Object.keys(GROUP3).every((k) => !(k in p5.mem) && J(d5[k]) === (k === 'lmVoiceDirectConsent' ? '"1"' : J(JSON.parse(GROUP3[k]))));
+    const cases = { moved, damaged, rolledBack, wrote, refusedSel, moved3 };
+    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back; phase 3.3: the HUD layouts, phone controls, gamepad, add-on windows and consents move too', Object.values(cases).every(Boolean), J(cases));
 }
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs
  * (extension chrome.storage, userscript GM storage, cookies) of developers/audit/storage.json stay true */

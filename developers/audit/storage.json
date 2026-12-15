@@ -453,7 +453,7 @@
         "LMexpress/engine/core/settings/map-settings.ts#LM_TOUCH_MAX_NAMED"
       ],
       "recovery": "lmBroken",
-      "note": "touch controls layouts (cleanStore; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); touch controls layouts (cleanStore; a failed read blocks the save, #212)"
     },
     {
       "key": "lm-mobile-prefs",
@@ -467,7 +467,7 @@
         "PREF_DEFAULTS"
       ],
       "recovery": "lmBroken",
-      "note": "touch controls preferences (readPrefs: each value checked; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); touch controls preferences (readPrefs: each value checked; a failed read blocks the save, #212)"
     },
     {
       "key": "lm_lastSeenMaxGameplayId",
@@ -565,7 +565,7 @@
         "readEnrol"
       ],
       "recovery": "validate",
-      "note": "#259 Legend Legacy: per login on this device (a hash of the login): when it was enrolled (on by default, the setting legendRanking), its re-enrolment time and pending enrol, and the deletion fence"
+      "note": "#269 a section of lmStore (moved in from its old key); #259 Legend Legacy: per login on this device (a hash of the login): when it was enrolled (on by default, the setting legendRanking), its re-enrolment time and pending enrol, and the deletion fence"
     },
     {
       "key": "lmLegacyQueue",
@@ -772,7 +772,7 @@
         "cleanAction"
       ],
       "recovery": "lmBroken",
-      "note": "gamepad button map {v:1,map} (cleanConfig; a failed read blocks the save, #212)"
+      "note": "#269 a section of lmStore (moved in from its old key); gamepad button map {v:1,map} (cleanConfig; a failed read blocks the save, #212)"
     },
     {
       "key": "LMgamepad",
@@ -806,7 +806,7 @@
         "lmHudAdopt"
       ],
       "recovery": "meta",
-      "note": "theme adoption state"
+      "note": "#269 a section of lmStore (moved in from its old key); theme adoption state"
     },
     {
       "key": "lmHudLayouts",
@@ -820,7 +820,8 @@
         "cleanStore",
         "MAX_LAYOUTS"
       ],
-      "recovery": "lmBroken"
+      "recovery": "lmBroken",
+      "note": "#269 a section of lmStore (moved in from its old key)"
     },
     {
       "key": "lmLab",
@@ -1061,7 +1062,8 @@
         "radialItems",
         "cleanRadial"
       ],
-      "recovery": "lmBroken"
+      "recovery": "lmBroken",
+      "note": "#269 a section of lmStore (moved in from its old key)"
     },
     {
       "key": "lmRecentParties",
@@ -1105,7 +1107,8 @@
       "key": "lmReplayStudioPos",
       "owner": "LMexpress/modules/replaystudio/replaystudio-ui.ts",
       "domain": "device",
-      "export": "no"
+      "export": "no",
+      "note": "#269 a section of lmStore (moved in from its old key)"
     },
     {
       "key": "lmRoomOwnerKeys",
@@ -1270,7 +1273,8 @@
         "saveShotOpts",
         "cleanShotOpts"
       ],
-      "recovery": "lmBroken"
+      "recovery": "lmBroken",
+      "note": "#269 a section of lmStore (moved in from its old key)"
     },
     {
       "key": "lmThemeWorkshop",
@@ -1300,7 +1304,7 @@
       "owner": "LMexpress/modules/voice/voice-room.ts",
       "domain": "device",
       "export": "no",
-      "note": "consent and microphone lease: device and session only"
+      "note": "#269 a section of lmStore (moved in from its old key); consent and microphone lease: device and session only"
     },
     {
       "key": "lmVoiceMicLease",

@@ -421,7 +421,7 @@
                     try {
                         if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function')
                             window.LMHudEditor.adoptPending();
-                        if (window.localStorage.getItem('lmHudAdopt') !== null)
+                        if ((window.lmStore || window.localStorage).getItem('lmHudAdopt') !== null)
                             throw new Error('Pending HUD placement');
                     }
                     catch (eHa) {

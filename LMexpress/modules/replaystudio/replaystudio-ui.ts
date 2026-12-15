@@ -409,7 +409,7 @@
             drag = null;
             try { handle.releasePointerCapture(e.pointerId); } catch (er) { }
             var r = rsNeed(W).getBoundingClientRect();
-            try { window.localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (er) { }
+            try { (window.lmStore || window.localStorage).setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) })); } catch (er) { }
         };
         handle.addEventListener('pointerup', end);
         handle.addEventListener('pointercancel', end);

@@ -247,7 +247,7 @@
                  * with those too). The configuration of the phone controls, the gamepad and the add-on
                  * windows (LM_EXPORT_KEYS) goes with them as well. */
                 if (options['ogarioSettings']) {
-                    Object.assign(options, lmExportExtras(window.localStorage, true));
+                    Object.assign(options, lmExportExtras(window.lmStore || window.localStorage, true));
                 }
                 options = JSON.stringify(options);
                 $('#export-settings').val(options);

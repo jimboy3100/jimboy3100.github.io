@@ -1137,7 +1137,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
     }
     if (e) {
         try {
-            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY);
+            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : (window.lmStore || window.localStorage).getItem(LM_HUD_ADOPT_KEY);
             /* a refused read throws (strict: the caller pauses the save); damaged text is replaced, as
              * the editor drops it (hudeditor.js adoptPending): it paused the gameplay or theme save
              * of the session and refused an import of an older export */
@@ -1146,7 +1146,7 @@ function lmHudAdoptOld(s: LmStoredSettings | null | undefined, theme?: boolean, 
             if (!q || typeof q !== 'object' || Array.isArray(q)) q = {};
             q[id] = e;
             if (transaction) transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));
-            else window.localStorage.setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
+            else (window.lmStore || window.localStorage).setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
         } catch (eQ) { if (strict || transaction) throw eQ; }
         if (!transaction && window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') { try { window.LMHudEditor.adoptPending(); } catch (eA) { } }
     }
@@ -1741,7 +1741,7 @@ function lmExportPick(e: LmExportKey, v: unknown): unknown {
 }
 /* the registered keys found in storage ls, as { key: value } */
 /** @param {Storage} ls @param {boolean} [strict] @returns {Record<string, unknown>} */
-function lmExportExtras(ls: Storage, strict?: boolean): Record<string, unknown> {
+function lmExportExtras(ls: Pick<Storage, 'getItem'>, strict?: boolean): Record<string, unknown> {
     /** @type {Record<string, unknown>} */
     var out: Record<string, unknown> = {};
     LM_EXPORT_KEYS.forEach(function (e) {
@@ -1775,7 +1775,7 @@ function lmImportExtras(src: LmStoredSettings, set: (key: string, text: string) 
             if (e.only) {
                 var cur = null;
                 // Read failures must abort the owning transaction, not erase unexported fields.
-                var raw = get ? get(e.key) : window.localStorage.getItem(e.key);
+                var raw = get ? get(e.key) : (window.lmStore || window.localStorage).getItem(e.key);
                 try { cur = JSON.parse(raw || 'null'); } catch (err) { }
                 v = Object.assign(lmExportFits(e, cur) ? cur : {}, lmExportPick(e, v));
             }

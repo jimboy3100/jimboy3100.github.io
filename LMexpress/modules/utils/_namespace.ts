@@ -71,7 +71,21 @@
         ogarioPlayerProfiles: { kind: 'json' },
         ogarioPlayerProfilesExtra: { kind: 'json' },
         ogarioSelectedProfile: { kind: 'json' },
-        ogarioSelectedOldProfile: { kind: 'json' }
+        ogarioSelectedOldProfile: { kind: 'json' },
+        /* phase 3.3: the HUD layouts (hudeditor.js; lmHudAdopt: map-settings.js lmHudAdoptOld), the phone controls
+         * (LMmobile.js, LMmobile-editor.js), the gamepad (gamepad.js), the add-on windows (smalltools.js: the radial
+         * menu and the screenshot options; replaystudio-ui.js: the window's place) and the consents (voice-room.js,
+         * legend-legacy.js) */
+        lmHudLayouts: { kind: 'json' },
+        lmHudAdopt: { kind: 'json' },
+        'lm-mobile-layouts': { kind: 'json' },
+        'lm-mobile-prefs': { kind: 'json' },
+        lmGamepad: { kind: 'json' },
+        lmRadialMenu: { kind: 'json' },
+        lmSmallTools: { kind: 'json' },
+        lmReplayStudioPos: { kind: 'json' },
+        lmVoiceDirectConsent: { kind: 'text' },
+        lmLegacyConsent: { kind: 'json' }
     };
     var lmStoreOwn = function (o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); };
     var lmStoreRec = function (v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); };
@@ -169,17 +183,23 @@
         }
         load(): void {
             if (this.loaded) return;
-            this.loaded = true;
             var doc = this.readDoc();
             if (doc === false) {
-                /* a document that cannot be parsed is replaced only once its raw copy is kept (#212 lmBroken);
-                 * a storage that cannot be read, or a copy that cannot be kept, pauses every section */
-                var kept = false;
-                try { var raw = this.store().getItem(this.docKey); kept = raw !== null && !!window.lmUtil && window.lmUtil.lsKeepBroken(this.docKey, raw); } catch (e) { }
-                if (!kept) { this.broken = true; return; }
+                /* a document that cannot be parsed is replaced only once its raw copy is kept (#212 lmBroken); a copy
+                 * that cannot be kept pauses every section. A storage that cannot be read pauses them only while it
+                 * cannot: the next access reads it again (a refused read, #212: nothing unread is ever replaced) */
+                var kept = false, readable = false;
+                try { var raw = this.store().getItem(this.docKey); readable = true; kept = raw !== null && !!window.lmUtil && window.lmUtil.lsKeepBroken(this.docKey, raw); } catch (e) { }
+                this.broken = true;
+                if (!readable) return;
+                this.loaded = true;
+                if (!kept) return;
+                this.broken = false;
                 this.resetDoc = true;
                 doc = null;
             }
+            this.loaded = true;
+            this.broken = false;
             if (doc) this.adopt(doc, true);
             var self = this;
             if (typeof window.addEventListener === 'function') {

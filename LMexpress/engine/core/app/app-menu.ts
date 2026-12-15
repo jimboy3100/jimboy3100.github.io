@@ -345,7 +345,7 @@
                 if (_impHudStaged) {
                     try {
                         if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function') window.LMHudEditor.adoptPending();
-                        if (window.localStorage.getItem('lmHudAdopt') !== null) throw new Error('Pending HUD placement');
+                        if ((window.lmStore || window.localStorage).getItem('lmHudAdopt') !== null) throw new Error('Pending HUD placement');
                     } catch (eHa) {
                         if (_impFailed.indexOf('lmHudAdopt') === -1) _impFailed.push('lmHudAdopt');
                         if (_impNeed.indexOf('lmHudAdopt') === -1) _impNeed.push('lmHudAdopt');

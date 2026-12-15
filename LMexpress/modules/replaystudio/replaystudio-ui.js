@@ -552,7 +552,7 @@
             catch (er) { }
             var r = rsNeed(W).getBoundingClientRect();
             try {
-                window.localStorage.setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }));
+                (window.lmStore || window.localStorage).setItem(POS_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }));
             }
             catch (er) { }
         };
