@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Expanding Land - IO Games Mod | Free Bots, Macros, Auto-Respawn
 // @namespace    https://expanding.land/
-// @version      2.3
+// @version      2.4
 // @description  The ultimate IO games toolkit. Auto-fill nicknames, rapid eject, quad split, freeze cell, auto-respawn, FPS counter — works on Agar.io, MooMoo.io, Diep.io, Surviv.io, and more. Includes FREE 50 bots for Expanding Land (1024 real players limit per area). Custom skin uploader & auto coin collector for Agar.io. Best agario mod alternative.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -171,15 +171,163 @@
     }
 
     // ── Rapid Eject (key E) ──
+
+    /* One configurable owner for standalone toolkit shortcuts. No gameplay action
+     * is selected by a literal key in the event handler. Target-game output keys
+     * are separate, user-selectable defaults (other games may use other keys). */
+    const IO_KEY_STORE = 'io_toolkit_hotkeys_v1';
+    const IO_DEFAULT_KEYS: Record<string,string> = {
+        rapid:'E', quad:'T', freeze:'S', respawn:'R', fps:'F', panel:'H',
+        fill:'CTRL+BACKQUOTE', set:'CTRL+SHIFT+BACKQUOTE'
+    };
+    const IO_DEFAULT_OUTPUT: Record<string,string> = { feed:'W', split:'SPACE', spawn:'ENTER' };
+    const IO_LABELS: Record<string,string> = {
+        rapid:'Rapid eject', quad:'Quad split', freeze:'Freeze cell',
+        respawn:'Toggle auto respawn', fps:'Toggle FPS', panel:'Toggle panel',
+        fill:'Fill nickname', set:'Set nickname'
+    };
+    const IO_OUTPUT_LABELS: Record<string,string> = {
+        feed:'Game eject input', split:'Game split input', spawn:'Game spawn input'
+    };
+    function ioValidKey(k: unknown, output: boolean): k is string {
+        if (typeof k !== 'string' || k.length > 32) return false;
+        if (k === '') return true;
+        if (!/^(?:(?:CTRL|ALT|SHIFT)\+)*(?:[A-Z0-9]|BACKQUOTE|SPACE|ENTER|BACKSPACE|ESC|COMMA|PERIOD|BRACKETLEFT|BRACKETRIGHT|F(?:[1-9]|1[0-2]))$/.test(k)) return false;
+        const parts = k.split('+'), mods = parts.slice(0,-1);
+        if (output && mods.length) return false;
+        if (new Set(mods).size !== mods.length) return false;
+        return !/^(?:CTRL\+(?:W|T|N|TAB)|ALT\+F4|ALT\+TAB)$/.test(k);
+    }
+    function ioLoadKeys(def: Record<string,string>, bag: unknown, output: boolean): Record<string,string> {
+        const input = bag && typeof bag === 'object' && !Array.isArray(bag) ? bag as Record<string,unknown> : {};
+        const result: Record<string,string> = {}, used = new Set<string>();
+        Object.keys(def).forEach(id => {
+            const candidate = Object.prototype.hasOwnProperty.call(input,id) ? input[id] : def[id];
+            let key = ioValidKey(candidate,output) ? candidate : def[id];
+            if (!output && key && used.has(key)) key = !used.has(def[id]) ? def[id] : '';
+            if (!output && key) used.add(key);
+            result[id] = key;
+        });
+        return result;
+    }
+    const ioSaved = (() => {
+        try {
+            const data = JSON.parse(safeLsGet(IO_KEY_STORE));
+            return data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string,unknown> : {};
+        } catch (_e) { return {}; }
+    })();
+    const ioKeys = ioLoadKeys(IO_DEFAULT_KEYS, ioSaved['keys'], false);
+    const ioOutput = ioLoadKeys(IO_DEFAULT_OUTPUT, ioSaved['output'], true);
+    function ioSaveKeys(): boolean {
+        return safeLsSet(IO_KEY_STORE, JSON.stringify({v:1,keys:ioKeys,output:ioOutput}));
+    }
+    function ioEventKey(e: KeyboardEvent): string {
+        if (e.isComposing || e.key === 'Process') return '';
+        const code = e.code || '';
+        let base = /^Key[A-Z]$/.test(code) ? code.slice(3) :
+            /^Digit[0-9]$/.test(code) ? code.slice(5) : '';
+        const special: Record<string,string> = {
+            Backquote:'BACKQUOTE', Space:'SPACE', Enter:'ENTER', Backspace:'BACKSPACE',
+            Escape:'ESC', Comma:'COMMA', Period:'PERIOD',
+            BracketLeft:'BRACKETLEFT', BracketRight:'BRACKETRIGHT'
+        };
+        base = base || special[code] || (/^F(?:[1-9]|1[0-2])$/.test(code) ? code : '');
+        if (!base && /^[a-z0-9]$/i.test(e.key)) base = e.key.toUpperCase();
+        if (!base) return '';
+        return [e.ctrlKey?'CTRL':'',e.altKey?'ALT':'',e.shiftKey?'SHIFT':'',base].filter(Boolean).join('+');
+    }
+    function ioEmitGameKey(kind: string): void {
+        const key = ioOutput[kind] || '';
+        const codes: Record<string,number> = {SPACE:32,ENTER:13,BACKSPACE:8,ESC:27,BACKQUOTE:192,COMMA:188,PERIOD:190};
+        const code = /^[A-Z0-9]$/.test(key) ? key.charCodeAt(0) : codes[key];
+        if (!code) return;
+        const label = key === 'SPACE' ? ' ' : key === 'ENTER' ? 'Enter' : key.toLowerCase();
+        const down = new KeyboardEvent('keydown',{key:label,keyCode:code,which:code});
+        const up = new KeyboardEvent('keyup',{key:label,keyCode:code,which:code});
+        /* dispatchEvent invokes registered window.onkeydown/onkeyup handlers too.
+         * Calling those properties manually would execute the same action twice. */
+        window.dispatchEvent(down); window.dispatchEvent(up);
+    }
+    function ioFullModActive(): boolean {
+        return !!(window._lmInputHandlersBound && window.hotkeysSetup);
+    }
+    function ioRefreshBindings(): void {
+        const el = document.getElementById('io-panel');
+        if (!el) return;
+        el.querySelectorAll('[data-io-action]').forEach(n => {
+            const id = n.getAttribute('data-io-action') || '';
+            const output = n.getAttribute('data-io-output') === '1';
+            const key = (output ? ioOutput : ioKeys)[id] || '';
+            if (n instanceof HTMLInputElement) n.value = key || 'Unassigned';
+            else n.textContent = '['+(key || 'None')+']';
+        });
+    }
+    function ioBindingEditor(panel: HTMLElement): void {
+        const details = document.createElement('details');
+        details.style.cssText = 'margin:8px 0;padding:6px;border:1px solid #475569;border-radius:6px;';
+        const title = document.createElement('summary');
+        title.textContent = 'Configure hotkeys'; title.style.cursor = 'pointer';
+        details.appendChild(title);
+        const status = document.createElement('div');
+        status.style.cssText = 'font-size:10px;color:#eab308;';
+        function row(id: string, output: boolean): void {
+            const line = document.createElement('div');
+            line.style.cssText = 'display:flex;align-items:center;gap:4px;padding-top:4px;';
+            const label = document.createElement('label');
+            label.textContent = (output ? IO_OUTPUT_LABELS : IO_LABELS)[id];
+            label.style.cssText = 'flex:1;min-width:0;';
+            const inp = document.createElement('input');
+            inp.readOnly = true; inp.title = 'Press a key to assign; use Clear to unbind';
+            inp.setAttribute('data-io-action',id);
+            inp.setAttribute('data-io-output',output?'1':'0');
+            inp.style.cssText = 'width:100px;box-sizing:border-box;font-size:11px;padding:2px;';
+            inp.id = 'io-key-'+id; label.htmlFor = inp.id;
+            function change(next: string): void {
+                const map = output ? ioOutput : ioKeys;
+                if (!ioValidKey(next,output)) { status.textContent = 'Unsupported key'; return; }
+                if (!output && next) {
+                    const other = Object.keys(map).find(k => k!==id && map[k]===next);
+                    if (other) { status.textContent = 'Already assigned to '+IO_LABELS[other]; return; }
+                }
+                const prev = map[id]; map[id] = next;
+                if (!ioSaveKeys()) { map[id]=prev; status.textContent='Saving failed'; return; }
+                status.textContent = ''; ioRefreshBindings(); inp.blur();
+            }
+            inp.addEventListener('keydown',e => {
+                e.preventDefault(); e.stopImmediatePropagation();
+                if (!e.repeat) { const key = ioEventKey(e); if (key) change(key); }
+            });
+            inp.addEventListener('keyup',e => {e.preventDefault();e.stopImmediatePropagation();});
+            const clear = document.createElement('button');
+            clear.type = 'button'; clear.textContent = 'x'; clear.title = 'Clear binding';
+            clear.addEventListener('click',() => change(''));
+            line.appendChild(label);line.appendChild(inp);line.appendChild(clear);
+            details.appendChild(line);
+        }
+        Object.keys(IO_DEFAULT_KEYS).forEach(id => row(id,false));
+        Object.keys(IO_DEFAULT_OUTPUT).forEach(id => row(id,true));
+        details.appendChild(status);
+        const reset = document.createElement('button');
+        reset.type='button';reset.textContent='Restore defaults';
+        reset.addEventListener('click',() => {
+            const a={...ioKeys}, b={...ioOutput};
+            Object.assign(ioKeys,IO_DEFAULT_KEYS);Object.assign(ioOutput,IO_DEFAULT_OUTPUT);
+            if (!ioSaveKeys()) {
+                Object.assign(ioKeys,a);Object.assign(ioOutput,b);
+                status.textContent='Saving failed';
+            } else status.textContent='';
+            ioRefreshBindings();
+        });
+        details.appendChild(reset);panel.appendChild(details);
+        ioRefreshBindings();
+    }
+
     let ejectorLoop: ReturnType<typeof setInterval> | null = null;
     function startRapidEject(): void {
         if (ejectorLoop) return;
         ejectorLoop = setInterval(function() {
-            window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 87, key: 'w', which: 87 }));
-            window.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 87, key: 'w', which: 87 }));
-            // Also try onkeydown for games that use it
-            if (window.onkeydown) (window.onkeydown as unknown as (ev: { keyCode: number }) => void)({ keyCode: 87 });
-            if (window.onkeyup) (window.onkeyup as unknown as (ev: { keyCode: number }) => void)({ keyCode: 87 });
+            if (ioFullModActive()) { stopRapidEject(); return; }
+            ioEmitGameKey('feed');
         }, 25);
     }
     function stopRapidEject(): void {
@@ -195,10 +343,8 @@
         stopQuadSplit();
         let count = 0;
         const id = setInterval(function() {
-            window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 32, key: ' ', which: 32 }));
-            window.dispatchEvent(new KeyboardEvent('keyup', { keyCode: 32, key: ' ', which: 32 }));
-            if (window.onkeydown) (window.onkeydown as unknown as (ev: { keyCode: number }) => void)({ keyCode: 32 });
-            if (window.onkeyup) (window.onkeyup as unknown as (ev: { keyCode: number }) => void)({ keyCode: 32 });
+            if (ioFullModActive()) { stopQuadSplit(); return; }
+            ioEmitGameKey('split');
             if (++count >= 4) stopQuadSplit();
         }, 50);
         quadSplitTimer = id;
@@ -234,6 +380,7 @@
         autoRespawn = !autoRespawn;
         if (autoRespawn) {
             respawnLoop = setInterval(function() {
+                if (ioFullModActive()) return;
                 // Try clicking play buttons
                 const btns = document.querySelectorAll(
                     '[data-btn="play"], .btn-play, .play-btn, #play-btn, ' +
@@ -245,7 +392,7 @@
                     if (el && el.offsetParent !== null) el.click();
                 });
                 // Also try Enter key
-                window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 13, key: 'Enter', which: 13 }));
+                ioEmitGameKey('spawn');
             }, 1500);
         } else {
             if (respawnLoop) clearInterval(respawnLoop);
@@ -386,7 +533,7 @@
         panel.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
                 <div style="color:#a855f7; font-weight:700; font-size:13px;">
-                    ⚡ IO Toolkit v2.2
+                    ⚡ IO Toolkit v2.4
                     <span style="color:#475569; font-weight:400; font-size:10px;"> by Expanding Land</span>
                 </div>
                 <button id="io-panel-close" style="
@@ -395,16 +542,16 @@
                 " title="Close panel">✕</button>
             </div>
             <div style="color:#475569; margin-bottom:4px;">── Macros ──</div>
-            <div><span style="color:#6366f1">[E]</span> Rapid Eject: <span id="io-re" style="color:#94a3b8">hold</span></div>
-            <div><span style="color:#6366f1">[T]</span> Quad Split (4×)</div>
-            <div><span style="color:#6366f1">[S]</span> Freeze Cell: <span id="io-fc" style="color:#ef4444">OFF</span></div>
-            <div><span style="color:#6366f1">[R]</span> Auto-Respawn: <span id="io-ar" style="color:#ef4444">OFF</span></div>
-            <div><span style="color:#6366f1">[F]</span> FPS Counter: <span id="io-fp" style="color:#22c55e">ON</span></div>
+            <div><span data-io-action="rapid" style="color:#6366f1">[E]</span> Rapid Eject: <span id="io-re" style="color:#94a3b8">hold</span></div>
+            <div><span data-io-action="quad" style="color:#6366f1">[T]</span> Quad Split (4×)</div>
+            <div><span data-io-action="freeze" style="color:#6366f1">[S]</span> Freeze Cell: <span id="io-fc" style="color:#ef4444">OFF</span></div>
+            <div><span data-io-action="respawn" style="color:#6366f1">[R]</span> Auto-Respawn: <span id="io-ar" style="color:#ef4444">OFF</span></div>
+            <div><span data-io-action="fps" style="color:#6366f1">[F]</span> FPS Counter: <span id="io-fp" style="color:#22c55e">ON</span></div>
             <div style="color:#475569; margin:4px 0;">── Nickname ──</div>
-            <div><span style="color:#6366f1">[Ctrl+\`]</span> Fill name</div>
-            <div><span style="color:#6366f1">[Ctrl+Shift+\`]</span> Set name</div>
+            <div><span data-io-action="fill" style="color:#6366f1">[Ctrl+\`]</span> Fill name</div>
+            <div><span data-io-action="set" style="color:#6366f1">[Ctrl+Shift+\`]</span> Set name</div>
             <div style="color:#475569; margin:4px 0;">── Other ──</div>
-            <div><span style="color:#6366f1">[H]</span> Hide/Show Panel</div>
+            <div><span data-io-action="panel" style="color:#6366f1">[H]</span> Hide/Show Panel</div>
             <div style="margin-top:8px; display:flex; gap:6px;">
                 <a href="https://www.mediafire.com/file/gc6nuy6j6z1o8ou/ExpandingLand-Bots.exe/file" target="_blank" style="
                     display:block; text-align:center; padding:6px 0; border-radius:8px;
@@ -428,12 +575,26 @@
             </div>
         `;
 
+        ioBindingEditor(panel);
+        // Keep a visible way to reopen the panel even if its key is unbound.
+        if (!document.getElementById('io-panel-show') && document.body) {
+            const show = document.createElement('button');
+            show.type = 'button'; show.id = 'io-panel-show'; show.textContent = 'IO';
+            show.title = 'Open IO Toolkit controls';
+            show.style.cssText = 'display:none;position:fixed;top:8px;right:8px;z-index:999998;';
+            document.body.appendChild(show);
+            show.addEventListener('click',() => {
+                panelVisible = true; panel.style.display = ''; show.style.display = 'none';
+            });
+        }
         // Close button handler
         const closeBtn = panel.querySelector('#io-panel-close');
         if (closeBtn) {
             closeBtn.addEventListener('click', function() {
                 panel.style.display = 'none';
                 panelVisible = false;
+                const show = document.getElementById('io-panel-show');
+                if (show) show.style.display = 'block';
             });
         }
     }
@@ -449,79 +610,58 @@
     }
 
     // ── Keyboard Handler ──
-    let keysHeld: Record<number, boolean> = {};
+    let keysHeld: Record<string,boolean> = {};
+    let rapidHeld = '';
     function releaseToolkitInputs(): void {
-        keysHeld = {};
-        stopRapidEject();
-        stopQuadSplit();
+        keysHeld = {}; rapidHeld = '';
+        stopRapidEject(); stopQuadSplit();
     }
     const onElVisibilityChange = function(): void {
         if (document.hidden) {
-            releaseToolkitInputs();
-            stopFPSLoop();
+            releaseToolkitInputs(); stopFPSLoop();
         } else {
-            lastFpsTime = performance.now();
-            frames = 0;
+            lastFpsTime = performance.now(); frames = 0;
             if (showFPS) startFPSLoop();
         }
     };
     const onElKeyDown = function(e: KeyboardEvent): void {
-        const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
-        const code = e.keyCode || e.which;
+        /* Only real key presses, and never alongside the primary Legend Mod. */
+        if (ioFullModActive() || e.isTrusted === false) {
+            if (ioFullModActive()) releaseToolkitInputs();
+            return;
+        }
         const target = e.target as HTMLElement | null;
-        const inInput = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable));
-
-        // Ctrl + ` = fill nickname
-        if (e.ctrlKey && e.code === 'Backquote' && !e.shiftKey) {
-            e.preventDefault();
-            fillNickname();
-            return;
-        }
-        // Ctrl + Shift + ` = set nickname
-        if (e.ctrlKey && e.shiftKey && e.code === 'Backquote') {
-            e.preventDefault();
-            const newName = prompt('Set IO nickname (saved across all games):');
-            if (newName !== null) {
-                saveName(newName);
-                fillNickname();
+        if (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable)) return;
+        const key = ioEventKey(e), held = e.code || key;
+        if (!key || e.repeat || keysHeld[held]) return;
+        const action = Object.keys(ioKeys).find(id => ioKeys[id] === key);
+        if (!action) return;
+        keysHeld[held] = true; e.preventDefault();
+        switch(action) {
+            case 'fill': fillNickname(); break;
+            case 'set': {
+                const name = prompt('Set IO nickname (saved across all games):');
+                if (name !== null) { saveName(name); fillNickname(); }
+                break;
             }
-            return;
-        }
-
-        if (inInput || e.ctrlKey || e.metaKey || e.altKey) return; // Don't hijack typing or browser shortcuts
-
-        if (!keysHeld[code]) {
-            switch(key) {
-                case 'e': // Rapid eject
-                    startRapidEject();
-                    break;
-                case 't': // Quad split
-                    quadSplit();
-                    break;
-                case 's': // Freeze
-                    toggleFreeze();
-                    break;
-                case 'r': // Auto-respawn
-                    toggleAutoRespawn();
-                    break;
-                case 'f': // FPS
-                    showFPS = !showFPS;
-                    syncFPSDisplay();
-                    updatePanel();
-                    break;
-                case 'h': // Hide/show panel (also reopens if closed)
-                    panelVisible = !panelVisible;
-                    const p = document.getElementById('io-panel');
-                    if (p) p.style.display = panelVisible ? 'block' : 'none';
-                    break;
+            case 'rapid': rapidHeld = held; startRapidEject(); break;
+            case 'quad': quadSplit(); break;
+            case 'freeze': toggleFreeze(); break;
+            case 'respawn': toggleAutoRespawn(); break;
+            case 'fps': showFPS = !showFPS; syncFPSDisplay(); updatePanel(); break;
+            case 'panel': {
+                panelVisible = !panelVisible;
+                const p = document.getElementById('io-panel'), show = document.getElementById('io-panel-show');
+                if (p) p.style.display = panelVisible ? '' : 'none';
+                if (show) show.style.display = panelVisible ? 'none' : 'block';
+                break;
             }
         }
-        keysHeld[code] = true;
     };
     const onElKeyUp = function(e: KeyboardEvent): void {
-        const code = e.keyCode || e.which;
-        keysHeld[code] = false;
-        if (typeof e.key === 'string' && e.key.toLowerCase() === 'e') stopRapidEject();
+        const held = e.code || ioEventKey(e);
+        delete keysHeld[held];
+        if (rapidHeld && rapidHeld === held) { rapidHeld = ''; stopRapidEject(); }
     };
     window.addEventListener('blur', releaseToolkitInputs);
     document.addEventListener('visibilitychange', onElVisibilityChange);
