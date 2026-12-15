@@ -1837,19 +1837,21 @@ function lmMbAccRender() {
         if (!document.getElementById('lm-mb-acc-style')) {
             var st = document.createElement('style');
             st.id = 'lm-mb-acc-style';
-            st.textContent = '#lm-mb-accounts{margin:8px 0}#lm-mb-accounts .lm-mb-acc-title{font-weight:bold}#lm-mb-accounts .lm-mb-acc-hint{font-size:11px;opacity:.75;margin:2px 0 4px}' +
+            /* a Settings row's look (owner 2026-12-15, ogario.v3.css #og-options): the name in the row's 12px, the sides of
+             * the rows; secondary text in the theme's second text colour (menuTextColor2), not faded */
+            st.textContent = '#lm-mb-accounts{padding-top:6px;padding-bottom:6px;font-size:12px}#lm-mb-accounts .lm-mb-acc-hint{color:var(--lm-tc2,#8096a7);margin:2px 0 4px}' +
                 '#lm-mb-accounts .lm-mb-acc-row{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}#lm-mb-accounts .lm-mb-acc-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-                '#lm-mb-accounts .lm-mb-acc-state{opacity:.75;white-space:nowrap}#lm-mb-accounts .lm-mb-acc-add{display:flex;gap:6px;margin-top:4px}#lm-mb-accounts .lm-mb-acc-add .btn{flex:1}';
+                '#lm-mb-accounts .lm-mb-acc-state{color:var(--lm-tc2,#8096a7);white-space:nowrap}#lm-mb-accounts .lm-mb-acc-add{display:flex;gap:6px;margin-top:4px}#lm-mb-accounts .lm-mb-acc-add .btn{flex:1}';
             document.head.appendChild(st);
         }
         var head = document.createElement('div');
         head.className = 'lm-mb-acc-title';
         head.setAttribute('data-i18n', 'game2.mbAcc.title');
         head.textContent = lmT('game2.mbAcc.title');
-        var hint = document.createElement('div');
-        hint.className = 'lm-mb-acc-hint';
-        hint.setAttribute('data-i18n', 'game2.mbAcc.hint');
-        hint.textContent = lmT('game2.mbAcc.hint');
+        /* its note is the heading's tooltip (owner 2026-12-15: Settings notes are tooltips); focusable for the keyboard */
+        head.setAttribute('data-i18n-title', 'game2.mbAcc.hint');
+        head.title = lmT('game2.mbAcc.hint');
+        head.tabIndex = 0;
         var rows = document.createElement('div');
         rows.className = 'lm-mb-acc-list';
         var add = document.createElement('div');
@@ -1866,7 +1868,6 @@ function lmMbAccRender() {
         addBtn('google', 'game2.mbAcc.addGoogle');
         addBtn('facebook', 'game2.mbAcc.addFacebook');
         box.appendChild(head);
-        box.appendChild(hint);
         box.appendChild(rows);
         box.appendChild(add);
         box.addEventListener('click', function (ev) {
