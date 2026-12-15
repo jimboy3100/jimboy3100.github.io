@@ -200,7 +200,8 @@ function lmWorldStepPhase(prof, name, t) {
  */
 function lmWorldChatLookup(map, now, myNick) {
     map.clear();
-    if (!defaultmapsettings.showChat)
+    /* #270 CHAT-03: Disable chat also takes the bubbles of lines that came before it (the history stays) */
+    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat)
         return;
     var app = window.application;
     var lastSentNick = app.lastSentNick;

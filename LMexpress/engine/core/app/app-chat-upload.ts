@@ -831,8 +831,10 @@
                         /* scroll only if the reader is already at the bottom (it pulled readers back down) */
                         var _lmBoxEl = document.getElementById('chat-box');
                         var _lmAtBottom = !_lmBoxEl || (_lmBoxEl.scrollHeight - _lmBoxEl.scrollTop - _lmBoxEl.clientHeight < 40);
-                        /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n */
-                        var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
+                        /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n.
+                         * #270 CHAT-01: only a chat on screen (Hide chat hides the chat box as well as the popups):
+                         * a line kept in the hidden chat box does not start its video */
+                        var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && !defaultmapsettings.hideChat && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
                         /* #266 FX-CHAT-01: the shown line (its chat box row or popup) goes to the chat owner once
                          * (chat-embeds.js lineShown: MSGCOMMANDS / MSGNICK, the chat box translation); its Legend

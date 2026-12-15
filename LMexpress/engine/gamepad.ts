@@ -229,6 +229,10 @@
         return { text: JSON.stringify({ v: 1, map: out }), kept: kept, gone: null };
     }
 
+    /* the one JSON store (lmStore) writes in batches: its flush says whether the write was kept */
+    function flushed(ls: LmStoreApi | Storage): boolean {
+        return ls !== window.lmStore || !window.lmStore || window.lmStore.flush() !== false;
+    }
     /* false when the storage is full or blocked, or its earlier read failed (the change still applies
      * until a reload) */
     /** @returns {boolean} */
@@ -244,8 +248,14 @@
                 var m = map, rows = lmBagRows(m);
                 var w = lmBagText(STORE_KEY, ls.getItem(STORE_KEY), cfg, rows, function (stored, seen) { return mergeMap(stored, seen, m, rows); });
                 if (w.text !== null) ls.setItem(STORE_KEY, w.text);
+                /* #270 INPUT-03: kept only once the batched store wrote it (as the keys' save, #269): a refused write
+                 * leaves the Hotkeys window's pad change to save (and say so) */
+                if (!flushed(ls)) return false;
                 lmBagNote(STORE_KEY, w.text, rows, w.kept, null);
-            } else ls.setItem(STORE_KEY, JSON.stringify(cfg));
+            } else {
+                ls.setItem(STORE_KEY, JSON.stringify(cfg));
+                if (!flushed(ls)) return false;
+            }
             return true;
         } catch (e) { return false; }
     }
@@ -848,6 +858,12 @@
             if (want) E.on('playerDied', onDeath); else E.off('playerDied', onDeath);
             deathOn = want;
         } catch (e) { }
+    }
+
+    /* #270 INPUT-01: Vibrate on death set from Settings, an import, a history Restore or a profile (setSettings'
+     * settingApplied), not only from the Gamepad window: the death listener follows it */
+    if (window._lmHooks && typeof window._lmHooks.on === 'function') {
+        window._lmHooks.on('settingApplied', function (d) { if (d && d.key === 'gamepadVibrate') watchDeath(); });
     }
 
     /* a pad already connected when this file loaded (no polling: gamepadconnected starts the

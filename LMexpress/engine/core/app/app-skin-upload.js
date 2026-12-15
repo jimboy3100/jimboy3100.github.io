@@ -1148,19 +1148,27 @@
                             var _lmMmOff = !defaultmapsettings.showMiniMap;
                             /* the same while it is hidden (no layout read): Alt+H screenshot mode
                              * (smalltools.js, it draws the minimap itself for a capture), the HUD box
-                             * hidden (setShowHUD without that module) or a HUD layout's hide while the
-                             * editor is closed. The trail is kept drawing: it gathers its points there. */
-                            if (!_lmMmOff && !defaultmapsettings.showMiniMapTrail) {
+                             * hidden (setShowHUD without that module), Show Everything off (#270 MM-01) or a
+                             * HUD layout's hide while the editor is closed */
+                            var _lmMmHid = false;
+                            if (!_lmMmOff) {
                                 var _lmOvHud = document.getElementById('overlays-hud'), _lmHed = window.LMHudEditor, _lmHee = null;
-                                _lmMmOff = document.body.classList.contains('lm-shot-on') || !!(_lmOvHud && _lmOvHud.style.display === 'none')
+                                _lmMmHid = defaultmapsettings.showEverything === false || document.body.classList.contains('lm-shot-on') || !!(_lmOvHud && _lmOvHud.style.display === 'none')
                                     || !!(_lmHed && typeof _lmHed.isEditing === 'function' && typeof _lmHed.entry === 'function' && !_lmHed.isEditing() && (_lmHee = _lmHed.entry('minimap')) && _lmHee.hide);
                             }
-                            if (_lmMmOff) {
+                            if (_lmMmOff || _lmMmHid) {
                                 if (ogario.mapOffsetFixed) {
                                     var _lmSecP = typeof window.lmPlayerPoint === 'function' ? window.lmPlayerPoint(false, false, app._lmSecPt || (app._lmSecPt = {})) : null; /* the controlled player, not the camera (a centred multibox frame) */
                                     app.currentSector = app.calculateMapSector(_lmSecP ? _lmSecP.x : ogario.playerX, _lmSecP ? _lmSecP.y : ogario.playerY, true);
                                 }
-                                return;
+                                /* #270 MM-01: a hidden minimap with its trail on is drawn only at the trail's pace (a point each
+                                 * LM_MINIMAP_TRAIL_MS, gathered by the draw), not 30 times a second */
+                                if (_lmMmOff || !defaultmapsettings.showMiniMapTrail)
+                                    return;
+                                var _lmHidNow = Date.now(), _lmHidLast = app._lmMmHidDrawT || 0;
+                                if (_lmHidNow - _lmHidLast < LM_MINIMAP_TRAIL_MS && _lmHidNow >= _lmHidLast)
+                                    return;
+                                app._lmMmHidDrawT = _lmHidNow;
                             }
                             app.drawMiniMap();
                         }, 33));

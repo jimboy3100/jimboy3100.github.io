@@ -743,6 +743,9 @@ function lmMbMiniMapTrailStep(p, slot, b, m) {
     }
     /* (or the clock set back: no point for as long as it went back) */
     var tick = m.now - e.t >= LM_MINIMAP_TRAIL_MS || m.now < e.t;
+    /* #270 MM-02: a gap in the points (a hidden tab, the minimap off) starts the trail again, as for P1 */
+    if (e.t && m.now - e.t > 4 * LM_MINIMAP_TRAIL_MS)
+        e.pts.length = 0;
     if (tick)
         e.t = m.now;
     /* (live: b is set) */

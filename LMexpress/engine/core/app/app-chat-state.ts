@@ -57,17 +57,32 @@
                 toastr.error(textLanguage[info + 'B']);
             }
         },
+        /* #270 CHAT-02: Disable chat hides the chat while it is on and gives back the Hide chat choice the player had
+         * before it (kept in memory: after a reload it ends shown, as before); the Hide chat key pressed meanwhile is
+         * that choice, and the chat stays hidden until Disable chat goes off */
         setDisableChat() {
-            lmSettingSet('hideChat', defaultmapsettings.disableChat, 'disableChat', false);
+            if (defaultmapsettings.disableChat) {
+                if (this._lmHideChatPref == null) this._lmHideChatPref = !!defaultmapsettings.hideChat;
+                lmSettingSet('hideChat', true, 'disableChat', false);
+            } else {
+                var was = this._lmHideChatPref;
+                this._lmHideChatPref = null;
+                lmSettingSet('hideChat', was === true, 'disableChat', false);
+            }
             this.setHideChat();
         },
         hideChat() {
+            if (defaultmapsettings.disableChat) {
+                this._lmHideChatPref = !this._lmHideChatPref;
+                this.displayChatInfo(!this._lmHideChatPref, 'hideChatMsg');
+                return;
+            }
             lmSettingSet('hideChat', !defaultmapsettings.hideChat, 'hotkey', false);
             this.setHideChat();
             this.displayChatInfo(!defaultmapsettings.hideChat, 'hideChatMsg');
         },
         setHideChat() {
-            if (defaultmapsettings.hideChat) {
+            if (defaultmapsettings.hideChat || defaultmapsettings.disableChat) {
                 $('#message-box').hide();
                 if (typeof this._lmDisposeChatMedia === 'function') {
                     this._lmDisposeChatMedia(document.getElementById('toast-container'));
@@ -77,7 +92,7 @@
             this.setShowChatBox();
         },
         setShowChatBox() {
-            if (!defaultmapsettings.hideChat && defaultmapsettings.showChatBox) {
+            if (!defaultmapsettings.hideChat && !defaultmapsettings.disableChat && defaultmapsettings.showChatBox) {
                 $('#chat-box').show();
             } else {
                 if (typeof this._lmDisposeChatMedia === 'function') {

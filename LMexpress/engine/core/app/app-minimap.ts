@@ -443,6 +443,9 @@
                         } else {
                             /* (or the clock set back: no point for as long as it went back) */
                             var _lmTrNow = Date.now(), _lmTrLast = this._lmTrailT || 0, _lmTrTick = _lmTrNow - _lmTrLast >= LM_MINIMAP_TRAIL_MS || _lmTrNow < _lmTrLast;
+                            /* #270 MM-02: no point for a while (a hidden tab, the minimap off): the trail starts again, it does not
+                             * join the places before and after the gap (another life may have played in between) */
+                            if (_lmTrLast && _lmTrNow - _lmTrLast > 4 * LM_MINIMAP_TRAIL_MS) _lmTr.length = 0;
                             if (_lmTrTick) this._lmTrailT = _lmTrNow;
                             lmMiniMapTrail(this.miniMapCtx, _lmTr, _lmTrX, _lmTrY, _lmTrTick, LM.mapSize, r, l, n,
                                 _lmTrMb ? lmMbSlotColor(1) : defaultSettings.miniMapMyCellColor);
@@ -488,8 +491,11 @@
                             /* a null colour (none received yet) leaves fillStyle as it was */
                             /* #228 Show selected teammate only: the selected teammate's other players (units) stay too */
                             var _tmShowId: unknown = this.targetID;
-                            if (_lmTl === 1 && this.privateMiniMap && this.targetID && (_lmTeam[c] as LmTeamUnit)._lmTeamOwner === this.targetID) _tmShowId = _lmTeam[c].id;
-                            var _tmDrawn = _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, this.privateMiniMap, _tmShowId, /** @type {string} */ ((_lmTeam[c].color) as string));
+                            /* #270 HUD-01: the filter belongs to Targeting: with Targeting off (its HUD and this switch's button
+                             * gone) every teammate shows; the choice and the selection are kept for when it is on again */
+                            var _tmPriv = this.privateMiniMap && !!defaultmapsettings.showTargeting;
+                            if (_lmTl === 1 && _tmPriv && this.targetID && (_lmTeam[c] as LmTeamUnit)._lmTeamOwner === this.targetID) _tmShowId = _lmTeam[c].id;
+                            var _tmDrawn = _lmTeam[c].drawPosition(this.miniMapCtx, _tmMargin, n, _tmPriv, _tmShowId, /** @type {string} */ ((_lmTeam[c].color) as string));
                             /* #257 TT-R02: the selected teammate's dot gets its ring (his own record only, not his other players);
                              * TT-R16: only around a dot that was drawn (not one culled off the minimap) */
                             if (_tmDrawn && _lmTl === 0 && this.targetID && _lmTeam[c].id === this.targetID) this._lmTargetMiniRing(this.miniMapCtx, _lmTeam[c] as LmTeamMate, _tmMargin, n);
@@ -863,6 +869,7 @@
             cv.addEventListener('pointermove', ptr);
             cv.addEventListener('pointerup', ptr);
             cv.addEventListener('pointercancel', ptr);
+            cv.addEventListener('lostpointercapture', ptr);
             /* the minimap's touches and presses are the drawing's: not the phone minimap's tap to
              * enlarge, the joystick or a mouse-button command (window.onmousedown) */
             var own = function (ev: Event): void {
@@ -879,8 +886,8 @@
             var st = this._lmMd;
             if (!st || !st.mode || st.menu || !st.el || ev.currentTarget !== st.el) return;
             var cv = st.el, now = Date.now();
-            /* only the drawing pointer's cancel drops the draft (#265 CRIT-MMD-POINTER) */
-            if (ev.type === 'pointercancel') { if (st.cur && st.cur.id === ev.pointerId) st.cur = null; return; }
+            /* only the drawing pointer's cancel (or its lost capture) drops the draft (#265 CRIT-MMD-POINTER) */
+            if (ev.type === 'pointercancel' || ev.type === 'lostpointercapture') { if (st.cur && st.cur.id === ev.pointerId) st.cur = null; return; }
             var rect = cv.getBoundingClientRect(), W = Settings.lmMiniMapW(), T = Settings.lmMiniMapTop();
             if (!(rect.width > 0) || !(rect.height > 0) || !(W > 18)) return;
             /* the map's corner is drawMiniMap's translate(9.5, top + 9.5); a point is kept on the map */
@@ -889,16 +896,28 @@
             var y = Math.max(0, Math.min(o, (ev.clientY - rect.top) * (W + T) / rect.height - T - 9.5));
             if (!Number.isFinite(x) || !Number.isFinite(y)) return;
             var c = st.cur;
+            /* #270 MM-03: the projection the draft's points were taken in (map frame, minimap size and top, connection) */
+            var fr = this._lmMdFrame(), lmc = window.legendmod;
+            var basis = fr ? fr.join() + '|' + W + '|' + T + '|' + ((lmc && lmc._connectSeq) || 0) : '';
             if (ev.type === 'pointerdown') {
-                if (ev.button > 0 || !this._lmMdFrame()) return;
+                /* #270 MM-04: one drawing pointer: another one (a second finger) is left alone while it still draws */
+                if (c && c.id !== ev.pointerId && (typeof cv.hasPointerCapture !== 'function' || cv.hasPointerCapture(c.id))) return;
+                if (ev.button > 0 || !fr) return;
                 ev.stopPropagation();
                 if (ev.cancelable) ev.preventDefault();
                 try { cv.setPointerCapture(ev.pointerId); } catch (eCap) { }
-                st.cur = { pts: [x, y], minD: 2, t0: now, moved: false, held: false, id: ev.pointerId };
+                st.cur = { pts: [x, y], minD: 2, t0: now, moved: false, held: false, id: ev.pointerId, basis: basis };
                 return;
             }
             if (!c || c.id !== ev.pointerId) return;
             ev.stopPropagation();
+            /* #270 MM-03: the minimap resized or turned, another map or connection mid-stroke: the draft goes (its points
+             * would mix two projections) */
+            if (c.basis !== undefined && c.basis !== basis) {
+                st.cur = null;
+                if (ev.type === 'pointerup') { try { cv.releasePointerCapture(ev.pointerId); } catch (eRel0) { } }
+                return;
+            }
             var p = c.pts, dx = x - p[0]!, dy = y - p[1]!;
             /* a press held still for 450 ms then moved or let go is a circle; moved sooner, a stroke */
             if (!c.moved && !c.held && dx * dx + dy * dy > 16) {
@@ -923,9 +942,10 @@
                 }
             }
             if (ev.type === 'pointerup') {
-                try { cv.releasePointerCapture(ev.pointerId); } catch (eRel) { }
                 if (!c.moved && now - c.t0 >= 450) c.held = true;
+                /* finished first: the capture's release (lostpointercapture) then finds no draft of it */
                 this._lmMdFinish();
+                try { cv.releasePointerCapture(ev.pointerId); } catch (eRel) { }
             }
         },
         /* the draft (minimap px) as a stroke: held still first, a circle (radius at least 6 px);

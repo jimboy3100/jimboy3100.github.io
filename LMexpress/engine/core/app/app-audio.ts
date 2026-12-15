@@ -924,12 +924,31 @@
             if (!(opts && opts.bypassScheduler) && !acq) return true;
             var rel = acq ? acq.release : null;
             var epochAt = st.epoch;
+            /* #270 AUD-04: the nodes made so far, and the one cleanup that retires them: also when the graph fails
+             * half built (before or after its start) */
+            var osc: OscillatorNode | null = null;
+            var gainNode: GainNode | null = null;
+            var filter: BiquadFilterNode | null = null;
+            var panner: StereoPannerNode | PannerNode | null = null;
+            var cleaned = false;
+            var stopHandle: (() => void) | null = null;
+            var cleanup = function () {
+                if (cleaned) return;
+                cleaned = true;
+                if (rel) rel();
+                if (stopHandle && st.unmanagedStops) {
+                    var uIdx = st.unmanagedStops.indexOf(stopHandle);
+                    if (uIdx !== -1) st.unmanagedStops.splice(uIdx, 1);
+                }
+                if (osc) try { osc.disconnect(); } catch (e1) { }
+                if (filter) try { filter.disconnect(); } catch (e2) { }
+                if (gainNode) try { gainNode.disconnect(); } catch (e3) { }
+                if (panner) try { panner.disconnect(); } catch (e4) { }
+            };
             try {
                 var now = ctx.currentTime;
-                var osc = ctx.createOscillator();
-                var gainNode = ctx.createGain();
-                var filter: BiquadFilterNode | null = null;
-                var panner: StereoPannerNode | PannerNode | null = null;
+                osc = ctx.createOscillator();
+                gainNode = ctx.createGain();
                 osc.type = spec.wave as OscillatorType;
                 osc.frequency.setValueAtTime(spec.f0, now);
                 osc.frequency.exponentialRampToValueAtTime(Math.max(20, spec.f1), now + Math.max(0.015, spec.dur * 0.85));
@@ -970,23 +989,9 @@
                     }
                     gainNode.connect(ctx.destination);
                 }
-                var cleaned = false;
-                var stopHandle: (() => void) | null = null;
-                var cleanup = function () {
-                    if (cleaned) return;
-                    cleaned = true;
-                    if (rel) rel();
-                    if (stopHandle && st.unmanagedStops) {
-                        var uIdx = st.unmanagedStops.indexOf(stopHandle);
-                        if (uIdx !== -1) st.unmanagedStops.splice(uIdx, 1);
-                    }
-                    try { osc.disconnect(); } catch (e1) { }
-                    if (filter) try { filter.disconnect(); } catch (e2) { }
-                    try { gainNode.disconnect(); } catch (e3) { }
-                    if (panner) try { panner.disconnect(); } catch (e4) { }
-                };
+                var startedOsc = osc;
                 stopHandle = function () {
-                    try { osc.stop(); } catch (eS) { }
+                    try { startedOsc.stop(); } catch (eS) { }
                     cleanup();
                 };
                 if (acq) {
@@ -1006,7 +1011,8 @@
                 if (epochAt !== st.epoch) cleanup();
                 return true;
             } catch (e) {
-                if (rel) rel();
+                if (osc) { try { osc.onended = null; osc.stop(); } catch (eSt) { } }
+                cleanup();
                 return false;
             }
         },
@@ -1015,6 +1021,12 @@
             if (!win || win._lmSwapAudioBound || !win.LMEvents || typeof win.LMEvents.on !== 'function') return;
             win._lmSwapAudioBound = true;
             var self = this;
+            /* #270 AUD-01: a mixer volume saved (Settings > Sounds, an import, a profile, a Restore) reaches the
+             * sounds already playing (a slider is announced when it rests, as for Music FX and Dying Light) */
+            var E = window.LMEvents;
+            if (E && typeof E.on === 'function') E.on('settingsChange', function (d) {
+                if (d && typeof d.key === 'string' && /^vol(Master|Chat|Commands|Gameplay|Notifications)$/.test(d.key) && self._lmAudioMixChanged) self._lmAudioMixChanged(d.key);
+            });
             win.LMEvents.on('multiboxSwap', function (d) {
                 if (!defaultmapsettings.playerSwapSound || window._lmReplayQuiet || !d || d.unit === d.previous) return;
                 if (self._lmEnsureAudioCtx) self._lmEnsureAudioCtx(false);
@@ -1023,6 +1035,30 @@
                 var wy = pos && isFinite(pos.y) ? pos.y : undefined;
                 if (self._lmPlayAudioCue) void self._lmPlayAudioCue('swap', wx, wy, { channel: 'notifications', family: 'swap', priority: 60, cooldownMs: 120, dedupKey: 'swap' });
             });
+        },
+        /* #270 AUD-01: a mixer volume changed while sounds play. Every channel at 0 (Master 0): every ordinary
+         * sound stops now, the session's one stop (synthesized cues, pooled and classic elements). Else a classic
+         * element playing takes its channel's new volume, or stops when its channel is at 0 (its pan and
+         * distance gain stay in its Web Audio route) */
+        _lmAudioMixChanged(_key) {
+            var st = this._lmAudioState(), self = this, mix = window.LMNotifications;
+            var volOf = function (ch: LmSoundChannel): number {
+                var v = 1;
+                try { v = mix && mix.soundVolume ? mix.soundVolume(ch) : lmSoundVolume(self._lmSoundVolKeys[ch] || ''); } catch (e) { }
+                return typeof v === 'number' && isFinite(v) ? v : 1;
+            };
+            if (!(volOf('chat') > 0) && !(volOf('commands') > 0) && !(volOf('gameplay') > 0) && !(volOf('notifications') > 0)) {
+                if (this._lmResetAudioSession) this._lmResetAudioSession();
+                return;
+            }
+            var list = st.classicMedia;
+            for (var i = list ? list.length - 1 : -1; i >= 0; i--) {
+                var el = list[i] as HTMLAudioElement & { _lmClassicDone?: (() => void) | null };
+                var v = volOf(this._lmSoundChannel(el));
+                if (v > 0) { try { if (el.volume !== v) el.volume = v; } catch (eV) { } continue; }
+                try { el.pause(); } catch (eP) { }
+                if (el._lmClassicDone) { try { el._lmClassicDone(); } catch (eD) { } }
+            }
         },
         _lmResetAudioSession() {
             var st = this._lmAudioState();
