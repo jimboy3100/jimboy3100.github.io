@@ -2681,6 +2681,9 @@ interface DrawRender {
     _glJellyVertexCount: number;
     _lmJellySkinRes: LmJellySkinResult;
     _lmVirusHex: string[];
+    /* #253 A4-D02: the look of one pack (_lmPackLook), kept between packs */
+    _lmPackLk?: LmPackLook;
+    _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
     glJellyDrawBands: Int32Array;
     glJellyDrawCapacity: number;
@@ -2998,4 +3001,16 @@ interface DrawRender {
     /* #125 NET-04: the jitter of the main connection's last round trips (ms, null below two) and their count */
     pingJitter?: number | null;
     pingSamples?: number;
+}
+
+/* #253 A4-D02: the look of one cell or jelly pack (drawRender._lmPackLook): half the cell contour width (0: off),
+ * the virus stroke width, spike size and ratio, glow size (0: Virus glow off), the unit quad's extra radius and the glow colour [r, g, b, 1] */
+interface LmPackLook {
+    contour: number;
+    stroke: number;
+    spikesSize: number;
+    spikesRatio: number;
+    glow: number;
+    extraRadius: number;
+    glowRGB: number[];
 }

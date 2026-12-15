@@ -1054,6 +1054,23 @@ ${add(`                    if (lm3dVir) {
             return ((defaultmapsettings.transparentSkins && !(cell.isPlayerCell && !defaultmapsettings.myTransparentSkin)) ||
                 (cell.isPlayerCell && defaultmapsettings.myTransparentSkin)) && defaultSettings.skinsAlpha < 0.99;
         },
+        /* #253 A4-D02: the look of one pack, the one read of its settings for the cell and the jelly batch (both read
+         * the cell contour and the virus stroke, glow and glow colour; the cell batch also the spikes and the quad's
+         * extra radius). One record kept on the renderer, filled again at each pack (no allocation per frame). */
+        _lmPackLook() {
+            var L = this._lmPackLk || (this._lmPackLk = { contour: 0, stroke: 0, spikesSize: 0, spikesRatio: 0.46, glow: 0, extraRadius: 2, glowRGB: [0, 0, 0] });
+            /* Cell contours: half the Canvas2D line width (20) of the stroke that replaces the body fill of every
+             * cell but viruses (0: off) */
+            L.contour = defaultmapsettings.cellContours ? 10 : 0;
+            L.stroke = Math.max(0, Number(defaultSettings.virusStrokeSize) || 0);
+            L.spikesSize = Math.max(0, Number(defaultSettings.virusSpikesSize) || 0);
+            L.spikesRatio = Math.max(0.001, Number(defaultSettings.virusSpikesRatio) || 0.46);
+            L.glow = defaultmapsettings.virusGlow ? Math.max(0, Number(defaultSettings.virusGlowSize) || 0) : 0;
+            /* the unit quad must include the complete outer glow */
+            L.extraRadius = Math.max(2, L.stroke * 0.5 + L.glow + 2);
+            L.glowRGB = this.parseWebGLOverlayColor(defaultSettings.virusGlowColor, defaultSettings.virusStrokeColor || '#33ff33');
+            return L;
+        },
         /* A virus of the cell or the jelly batch (setMass() does not run for GPU viruses): its
          * mass, the "Virus shot sound" check and per-virus state as setMass(), the normal /
          * mother virus colours; returns its body and stroke colour ([0], [1] of an array kept for it). */
@@ -1181,22 +1198,13 @@ ${add(`                    if (lm3dVir) {
              * VIRUS VISUAL CONSTANTS
              * ========================================================
              */
-            var virusStroke = Math.max(0, Number(defaultSettings
-                .virusStrokeSize) ||
-                0);
-            var virusGlow = defaultmapsettings
-                .virusGlow
-                ? Math.max(0, Number(defaultSettings
-                    .virusGlowSize) ||
-                    0)
-                : 0;
-            var glowRGB = this.parseWebGLOverlayColor(defaultSettings
-                .virusGlowColor, defaultSettings
-                .virusStrokeColor ||
-                '#33ff33');
-            /* Cell contours: half the Canvas2D line width (20) of the stroke that
-             * replaces the body fill of every cell but viruses (0: off) */
-            var jellyContour = defaultmapsettings.cellContours ? 10 : 0;
+            /* the same read as the cell batch's (_lmPackLook, #253 A4-D02) */
+            var _jLook = this._lmPackLook();
+            var virusStroke = _jLook.stroke;
+            var virusGlow = _jLook.glow;
+            var glowRGB = _jLook.glowRGB;
+            /* Cell contours: half the Canvas2D line width (0: off) */
+            var jellyContour = _jLook.contour;
             /* Expanding Land deformation: the cull pad of the Canvas pass (see _lmDeformCullPad) */
             var _jellyCullPad = this._lmDeformCullPad();
             /* The screen cull of the Canvas2D cell pass (_lmCellOffScreen: the body, rings and
@@ -1834,28 +1842,14 @@ ${add(`                    if (lm3dVir) {
              * UNIFIED CELL + VIRUS GPU CONSTANTS
              * ============================================================
              */
-            var _virusStrokeWidth = Math.max(0, Number(defaultSettings
-                .virusStrokeSize) || 0);
-            var _virusSpikesSize = Math.max(0, Number(defaultSettings
-                .virusSpikesSize) || 0);
-            var _virusSpikesRatio = Math.max(0.001, Number(defaultSettings
-                .virusSpikesRatio) || 0.46);
-            var _virusGlowSize = defaultmapsettings
-                .virusGlow
-                ? Math.max(0, Number(defaultSettings
-                    .virusGlowSize) || 0)
-                : 0;
-            /*
-             * The unit quad must include the complete outer glow.
-             */
-            var _virusExtraRadius = Math.max(2, _virusStrokeWidth *
-                0.5 +
-                _virusGlowSize +
-                2);
-            var _virusGlowRGB = this.parseWebGLOverlayColor(defaultSettings
-                .virusGlowColor, defaultSettings
-                .virusStrokeColor ||
-                '#33ff33');
+            /* the look, read as the jelly batch reads it (_lmPackLook, #253 A4-D02) */
+            var _packLook = this._lmPackLook();
+            var _virusStrokeWidth = _packLook.stroke;
+            var _virusSpikesSize = _packLook.spikesSize;
+            var _virusSpikesRatio = _packLook.spikesRatio;
+            var _virusGlowSize = _packLook.glow;
+            var _virusExtraRadius = _packLook.extraRadius;
+            var _virusGlowRGB = _packLook.glowRGB;
             /*
              * One time sample for the complete GPU batch.
              *
@@ -2362,7 +2356,7 @@ ${add(`                    if (lm3dVir) {
                     _pxPack['packSlot'] = true;
                 return this._lmAbortCellBatch(cellsArray);
             }
-            var _contourHW = defaultmapsettings.cellContours ? 10 : 0;
+            var _contourHW = _packLook.contour;
             var U = this._lmCellU || (this._lmCellU = { viewScale: 1, virusExtraRadius: 0, virusStrokeWidth: 0, virusSpikesOn: 0, virusSpikesRatio: 0, virusSpikesSize: 0, virusGlowOn: 0, virusGlowSize: 0, virusGlowRGB: [0, 0, 0], contour: [0, 0] });
             U.viewScale = viewScale;
             U.virusExtraRadius = _virusExtraRadius;
