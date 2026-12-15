@@ -23899,7 +23899,7 @@ if (groups.on()) {
      * from the camera's fallback; TT-R23 every close gives the keys back; TT-R24 the actions stay on the screen and only a
      * row beside them is in their way; TT-R13 raw coordinates are decided where positions are taken; TT-R16 the ring keeps
      * the canvas state and a culled dot says so; TT-R17 the arrow's sector follows the map */
-    scen('#257 TT-R13 / R14 / R16 / R17 / R19 / R23 / R24 / R29 / R30 / R32, #255 R19 / R21: a leave takes his row at once, selection no death report, first-record death, metadata rename, silent teammate expires, failed write retried, no camera mass, closes blur, actions on screen, raw frame at the position, ring state, sector refresh', () => {
+    scen('#257 TT-R13 / R14 / R16 / R17 / R19 / R23 / R24 / R29 / R30 / R32, #255 R19 / R21: a leave takes his row at once, selection no death report, first-record death, metadata rename, silent teammate expires, failed write retried, no camera mass, closes blur, actions on screen, TT-R34 / R35 phone event banner on the screen and its failed write retried, raw frame at the position, ring state, sector refresh', () => {
         const clock = { now: 900000 };
         const s = make(clock);
         type StApp = TgApp & { top5: unknown[]; displayTop5(): void; _lmTgSet(sel: string, what: string, v: string): boolean; _lmTargetMyMass(): number; toggleTargetMenu(): void;
@@ -23988,6 +23988,35 @@ if (groups.on()) {
         const apart = place(rect(0, 230, 80, 390), [rect(230, 210, 320, 300)], 600);
         app._lmTargetMenuOpen = false;
         const r24 = { noRoom: noRoom['marginTop'] + '/' + noRoom['maxHeight'] + '/' + noRoom['overflowY'], apart: apart['marginTop'] || '' };
+        /* #257 TT-R34 (review 7742558315): the phone's event banner below the target box only when it fits on the screen
+         * (a box ending at 348 of 360 put a 20 px banner at 352-372), else above the box, else the column's own value.
+         * TT-R35: a CSS write that threw is written again by the next sync (the value was kept before the write) */
+        const bodyVars: Record<string, string> = {};
+        let failWrite = false, writes = 0;
+        const bodyEl = { style: { setProperty: (k: string, v: string) => { writes++; if (failWrite) { failWrite = false; throw new Error('write failed'); } bodyVars[k] = v; }, removeProperty: (k: string) => { writes++; delete bodyVars[k]; } } };
+        let hudBox = rect(250, 24, 490, 112), bannerBox: ReturnType<typeof rect> | null = rect(300, 0, 440, 20);
+        const keepDoc = s.g['document'], keepCs = s.g['getComputedStyle'];
+        s.g['innerHeight'] = 360;
+        s.g['getComputedStyle'] = () => ({ marginTop: '0px', getPropertyValue: (k: string) => (k === '--lm-ph-t0' ? '24px' : '') });
+        s.g['document'] = { body: bodyEl, documentElement: { clientHeight: 360 }, getElementById: (id: string) => (id === 'target-hud' ? { getClientRects: () => [1], getBoundingClientRect: () => hudBox }
+            : id === 'lm-event-banner' && bannerBox ? { getClientRects: () => [1], getBoundingClientRect: () => bannerBox } : null) };
+        const roomApp = app as unknown as { _lmTargetBannerRoom(): void };
+        roomApp._lmTargetBannerRoom();
+        const fits = bodyVars['--lm-ph-tgb'];
+        hudBox = rect(250, 24, 490, 348);
+        roomApp._lmTargetBannerRoom();
+        const tall = bodyVars['--lm-ph-tgb'];
+        hudBox = rect(250, 10, 490, 348);
+        roomApp._lmTargetBannerRoom();
+        const noSpace = bodyVars['--lm-ph-tgb'] === undefined ? 'none' : bodyVars['--lm-ph-tgb'];
+        bannerBox = null;
+        hudBox = rect(250, 24, 490, 300);
+        failWrite = true;
+        let r35Threw = false;
+        try { roomApp._lmTargetBannerRoom(); } catch (e) { r35Threw = true; }
+        roomApp._lmTargetBannerRoom();
+        s.g['document'] = keepDoc; s.g['getComputedStyle'] = keepCs;
+        const r34 = { fits, tall, noSpace, retried: bodyVars['--lm-ph-tgb'], r35Threw, writes };
         /* TT-R13: Expanding Land raw coordinates are known from the position taken, whether the minimap draws or not */
         s.world['isLegendWorld'] = true;
         const rc = s.cell(43, 'C') as TgMate & { _elRawCoords?: boolean };
@@ -24036,9 +24065,10 @@ if (groups.on()) {
         (app as unknown as Record<string, unknown>)['_lmTeamUnits'] = [unit23];
         app.readMessage(new DataView(Uint8Array.from([16, 46, 0, 1, 32, 0x11, 0x22, 0x33, 0, 0]).buffer));
         const r23 = String(unit23.color);
-        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r13, r16, r17, r19rm, r23 };
+        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r34, r13, r16, r17, r19rm, r23 };
         return {
-            ok: r19rm === '1/1' && r23 === String(owner23.color) && r23 === '#112233' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
+            ok: r34.fits === '116px' && r34.tall === '2px' && r34.noSpace === 'none' && r34.r35Threw && r34.retried === '304px' &&
+                r19rm === '1/1' && r23 === String(owner23.color) && r23 === '#112233' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
                 r32.threw && r32.again === true && r32.shown === true && r19 === 0 && r19Ready === 800 && r23Toggle === 1 && r23Pref === 2 &&
                 r24.noRoom === '-226px/116px/auto' && r24.apart === '' && r13 && r16.ringState === '4/#123456' && r16.culled === false && r16.drawn === true &&
                 / \[B2\]$/.test(l1) && l2 === l1 && / \[C3\]$/.test(l3),
@@ -24229,8 +24259,56 @@ if (groups.on()) {
             const narrow = { textMax: textMax.slice(), textX: textX.slice(), labels: labels.slice() };
             const iT = narrow.labels.indexOf(label), iD = narrow.labels.indexOf(distText);
             const narrowOk = iT >= 0 && iD >= 0 && narrow.textMax[iT] === 224 && narrow.textMax[iD] === 224 && narrow.textX[iT] === 120 && narrow.textX[iD] === 120;
-            r08Ok = geoOk && narrowOk;
-            r08Info = { geo, narrow, narrowOk };
+            /* #257 TT-R33 (review 7742558315): on a 740 x 360 landscape phone the arrow and its label lay under the 4x / 16x
+             * buttons at the right edge. With the phone controls' boxes (LMmobile menuAvoid; the soft HUD boxes not avoided)
+             * the arrow keeps its direction and neither it nor its label meets a control, on the right, left and diagonal
+             * rays, landscape and portrait, HUD scale 1 and 2; the boxes are read at most once a second */
+            s5['mbOffscreenArrows'] = false; conn.multiBoxPlayerExists = false; distText = 'Distance: 4791 [B2]';
+            let avoidRects: Array<{ left: number; top: number; right: number; bottom: number; soft: boolean }> = [], avoidCalls = 0;
+            hc['_lmMobileHost'] = { menuAvoid: () => { avoidCalls++; return avoidRects.map((q) => Object.assign({}, q)); } };
+            const r33: Record<string, unknown> = {};
+            let r33Ok = true;
+            const ctl = (name: string, W: number, H: number, k: number, rects: typeof avoidRects, dx: number, dy: number): void => {
+                render.canvasWidth = W; render.canvasHeight = H; conn.canvasWidth = W; conn.canvasHeight = H; hc['innerWidth'] = W; hc['innerHeight'] = H;
+                hc['lmUiScale'] = () => k; perfNow += 1000; avoidRects = rects;
+                tgtPt = { x: render.camX + dx, y: render.camY + dy };
+                frame();
+                const ts = 2 * (arcs[0] ?? NaN), reach = 1.05 * ts + 2.5 * k;
+                const p = tr[tr.length - 1] || [NaN, NaN], want = Math.atan2(dy, dx);
+                const hit = (l: number, t: number, r: number, b: number): boolean => rects.some((q) => !q.soft && l < q.right && r > q.left && t < q.bottom && b > q.top);
+                const arrowHit = hit(p[0]! - reach, p[1]! - reach, p[0]! + reach, p[1]! + reach);
+                /* each label line: centred on its x, 7 px a character (the fake measureText), the font's height */
+                const fs = parseFloat(font.split(' ')[1] || '13');
+                const labelHit = labels.some((str, j) => hit(textX[j]! - Math.min(str.length * 7, textMax[j] ?? Infinity) / 2, textY[j]! - fs / 2, textX[j]! + Math.min(str.length * 7, textMax[j] ?? Infinity) / 2, textY[j]! + fs / 2));
+                const dirOk = rot.length === 1 && Math.abs(rot[0]! - want) < 1e-9 && Math.abs(Math.atan2(p[1]! - H / 2, p[0]! - W / 2) - want) < 1e-6;
+                const onScreen = p[0]! > 0 && p[0]! < W && p[1]! > 0 && p[1]! < H;
+                r33[name] = { p, arrowHit, labelHit, dirOk, onScreen, labels: labels.length };
+                if (arrowHit || labelHit || !dirOk || !onScreen || labels.length !== 2) r33Ok = false;
+            };
+            /* boxes as LMmobile draws them at 740 x 360: 4x / 16x above the minimap, Split / Feed beside it, the left row */
+            const land = [{ left: 600, top: 150, right: 640, bottom: 190, soft: false }, { left: 650, top: 150, right: 690, bottom: 190, soft: false },
+                { left: 520, top: 260, right: 580, bottom: 320, soft: false }, { left: 520, top: 196, right: 580, bottom: 250, soft: false },
+                { left: 2, top: 316, right: 42, bottom: 356, soft: false }, { left: 50, top: 316, right: 90, bottom: 356, soft: false },
+                { left: 630, top: 260, right: 740, bottom: 360, soft: true }];
+            ctl('land right k1', 740, 360, 1, [{ left: 690, top: 160, right: 736, bottom: 200, soft: false }], 2000, 0);
+            ctl('land right-down k1', 740, 360, 1, land.concat([{ left: 690, top: 150, right: 736, bottom: 190, soft: false }]), 2000, 300);
+            ctl('land right-down k2', 740, 360, 2, land.concat([{ left: 690, top: 150, right: 736, bottom: 190, soft: false }]), 2000, 300);
+            ctl('land down-right k1', 740, 360, 1, land, 900, 2000);
+            ctl('land left-down k1', 740, 360, 1, land, -2000, 2000);
+            ctl('land left k2', 740, 360, 2, [{ left: 0, top: 160, right: 44, bottom: 200, soft: false }], -2000, 0);
+            ctl('portrait down k1', 360, 740, 1, [{ left: 150, top: 690, right: 210, bottom: 736, soft: false }, { left: 290, top: 600, right: 350, bottom: 660, soft: false }], 0, 2000);
+            /* the soft HUD box (the minimap) is not avoided: the arrow keeps its edge place there */
+            const softCalls0 = avoidCalls;
+            ctl('soft only', 740, 360, 1, [{ left: 600, top: 140, right: 740, bottom: 220, soft: true }], 2000, 0);
+            const softAt = r33['soft only'] as { p: number[] };
+            const softOk = softAt.p[0]! > 690;
+            /* read at most once a second: three frames in 300 ms, one read */
+            const calls0 = avoidCalls;
+            frame(); perfNow += 100; frame(); perfNow += 200; frame();
+            const throttleOk = avoidCalls === calls0 && softCalls0 > 0;
+            hc['_lmMobileHost'] = undefined;
+            r08Ok = geoOk && narrowOk && r33Ok && softOk && throttleOk;
+            r08Info = { geo, narrow, narrowOk, r33, r33Ok, softOk, throttleOk, avoidCalls };
             distText = ''; hc['lmUiScale'] = undefined; s5['mbOffscreenArrows'] = false; conn.multiBoxPlayerExists = false;
             render.canvasWidth = 800; render.canvasHeight = 600; conn.canvasWidth = 800; conn.canvasHeight = 600; hc['innerWidth'] = 800; hc['innerHeight'] = 600;
             drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
@@ -24240,7 +24318,7 @@ if (groups.on()) {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
         check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom; in view (TT-R01) one reticle on the reported point instead (no label, no arrow; the arrow kept until 24 px inside), nothing with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
-        check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen', r08Ok, JSON.stringify(r08Info));
+        check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen; TT-R33 the arrow and its label off the phone touch controls (direction kept, right/left/diagonal, landscape/portrait, scale 1 and 2; soft HUD boxes not avoided; the boxes read at most once a second)', r08Ok, JSON.stringify(r08Info));
         check('#257 TT-R15 / TT-R25 (real hudhelpers frame): no teammate arrow to an unverified-frame (_lmNoDot) or never-observed place, also for the selected teammate whose cue is withheld (it got an ordinary arrow); the Team Target label follows Settings\' HUD text size (19.5 px at 1.5, 13 px at 1), the arrow keeps the HUD scale',
             tt1525.ok, JSON.stringify(tt1525.info));
     }

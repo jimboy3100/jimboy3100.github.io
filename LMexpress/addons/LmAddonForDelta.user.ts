@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Legend Delta agar.io
 // @namespace    Legend addon for Delta mod agar.io
-// @version      1.10.5
+// @version      1.10.6
 // @description  Agar.io PC addon for Delta (deltio / delt.io) and LegendMod. Discord webhook invites, Play auto-post, rich embeds, server join URLs, SNEZ broadcaster, Legend Companion toolbar (team, voice, server history with favourites and notes, daily challenges, personal stats, video skins), server history & instant rejoin, cloud save/load, themes, skins, custom skin URLs, clan tags, macro & feed coordination, party play, bot reduction helpers, UI enhancements. Works with Legend, Ogario style play, Agar.io desktop, Discord, YouTube.
 // @author       Jimboy3100
 // @icon         https://www.legendmod.ml/LMexpress/assets/icons/icon48.png
@@ -98,7 +98,7 @@ function lmDeltaPresence(doc: Document, app: LmDeltaApp | null | undefined, coun
  * history, stats and the challenge practice figures. Its 1 s sampler runs only while a life is observed and
  * writes no DOM. The only new network reads are the challenge metadata, fetched when that tab is opened. Texts
  * are English: the add-on runs on Delta's page without Legend Mod's translation runtime. */
-const LDA_VERSION = "1.10.5";
+const LDA_VERSION = "1.10.6";
 const LDA_HISTORY_MAX = 10;
 const LDA_FAV_MAX = 20;
 const LDA_NOTE_MAX = 120;
@@ -270,6 +270,8 @@ interface LdaLife {
     keep: boolean;
     /* the recording generation the life began under; another one (a switch or a clear in any tab) ends its keep */
     gen: number;
+    /* the stats' clear revision when the life began: a later clear in any tab drops it (#258 LDA-R36) */
+    rev: number;
 }
 interface LdaLifeSummary {
     at: number; ms: number; mode: string; peak: number; avg: number; rank: number; lbMs: number; how: LdaHow; gaps: number;
@@ -277,8 +279,10 @@ interface LdaLifeSummary {
 }
 interface LdaRecord { peak: number; ms: number; rank: number }
 interface LdaWeek { lives: number; deaths: number; ms: number; peak: number }
-/* cleared: when the stats were last cleared (in any tab); a life begun before it is not stored (#258 LDA-R07) */
-interface LdaStats { v: 1; lives: LdaLifeSummary[]; records: Record<string, LdaRecord>; weeks: Record<string, LdaWeek>; cleared?: number }
+/* cleared: when the stats were last cleared (in any tab; kept for older versions of this add-on, #258 LDA-R07); rev:
+   how many clears the stats have had, the boundary a life is checked against: a clock set back cannot move it
+   (#258 LDA-R36) */
+interface LdaStats { v: 1; lives: LdaLifeSummary[]; records: Record<string, LdaRecord>; weeks: Record<string, LdaWeek>; cleared?: number; rev?: number }
 /* "This session": totals of every life of the connection, not only of the 50 kept in the stats (#258 LDA-R18) */
 interface LdaSessionAgg { lives: number; deaths: number; peak: number; longest: number; rank: number; lb: number; avgSum: number; avgN: number }
 interface LdaTrial { slot: number; title: string; instructions: string; trophies: number }
@@ -522,6 +526,8 @@ function ldaStatsLoad(raw: string | null): { stats: LdaStats; bad: boolean } {
         }
         const cleared = ldaNum(p["cleared"]);
         if (cleared !== undefined) st.cleared = cleared;
+        const rev = ldaNum(p["rev"]);
+        if (rev !== undefined && Number.isSafeInteger(rev) && rev > 0) st.rev = rev;
         return { stats: st, bad: false };
     } catch (_) {
         return { stats: ldaStatsEmpty(), bad: true };
@@ -579,8 +585,8 @@ function ldaSessionText(a: LdaSessionAgg): string {
 }
 
 /* ---- the shared local observation adapter (LDA-01/04/05, LDA-02 practice) ---- */
-/* recording: the device's recording generation, -1 while recording is off */
-function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, recording: () => number): LdaObserver {
+/* recording: the device's recording generation, -1 while recording is off; clearRev: the stored stats' clear revision */
+function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, recording: () => number, clearRev: () => number): LdaObserver {
     let app: LmDeltaApp | undefined;
     let ok = false;
     let life: LdaLife | null = null;
@@ -678,9 +684,9 @@ function ldaObserver(env: LdaEnv, hooks: LdaObserverHooks, recording: () => numb
         if (life && !life.end) return;
         if (life) resolveDeath();
         if (life) finish("connection");
-        const gen = recording(), keep = gen >= 0;
+        const gen = recording(), keep = gen >= 0, rev = keep ? clearRev() : 0;
         lbAt = 0;
-        life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep, gen };
+        life = { start: env.now(), end: 0, how: "", mode: mode || env.mode(), key, peak: 0, sum: 0, n: 0, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial, keep, gen, rev };
         if (keep) {
             sampler = env.setInterval(sample, LDA_SAMPLE_MS);
             sample();
@@ -906,10 +912,9 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
        written (#258 LDA-R33/R34) */
     let stats = loaded.stats, durable = ldaStatsCopy(loaded.stats);
     let statsBad = loaded.bad, statsSaveFailed = false, historySaveFailed = false, videoSaveFailed = false;
-    let statsOff = read(LDA_STATS_OFF_KEY) === "1";
-    /* this tab's switch, generation and clear when they could not be saved: they hold here, whatever the storage says
-       (#258 LDA-R08) */
-    let offUnsaved: boolean | null = null, genUnsaved: number | null = null, clearUnsaved: number | null = null;
+    /* this tab's recording state and clear when they could not be saved: they hold here, whatever the storage says
+       (#258 LDA-R08). clearUnsaved: the clear revision this tab's clear gives the stats */
+    let recUnsaved: { g: number; off: boolean } | null = null, clearUnsaved: number | null = null;
     /* the finished lives this tab could not save yet (bounded): each retry adds them to the stats stored then, and a
        later clear in any tab drops those begun before it (#258 LDA-R34) */
     let pending: LdaLife[] = [];
@@ -926,22 +931,37 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
     let practiceEl: HTMLElement | null = null;
     let dayTimer: unknown = null;
 
-    /* the recording switch as the device has it: another tab may have changed it (#258 LDA-R07) */
-    function off(): boolean {
-        if (offUnsaved !== null) return offUnsaved;
-        statsOff = read(LDA_STATS_OFF_KEY) === "1";
-        return statsOff;
+    /* the recording state as the device has it: the switch and its generation in one stored value, so a write stores
+       both or neither (#258 LDA-R07/R32/R35). An older version's values (a bare generation, the switch in its own
+       key) are read when there is no such value */
+    function recStored(): { g: number; off: boolean } {
+        const raw = read(LDA_STATS_GEN_KEY);
+        if (raw && raw.charAt(0) === "{") {
+            try {
+                const p = JSON.parse(raw) as { g?: unknown; off?: unknown } | null;
+                if (p && typeof p.g === "number" && Number.isSafeInteger(p.g) && p.g >= 0 && typeof p.off === "boolean") return { g: p.g, off: p.off };
+            } catch (_) { /* not ours: read as an older version's below */ }
+        }
+        const v = Number(raw);
+        return { g: Number.isSafeInteger(v) && v >= 0 ? v : 0, off: read(LDA_STATS_OFF_KEY) === "1" };
     }
-    /* the recording generation as the device has it (#258 LDA-R32) */
-    function gen(): number {
-        if (genUnsaved !== null) return genUnsaved;
-        const v = Number(read(LDA_STATS_GEN_KEY));
-        return Number.isSafeInteger(v) && v >= 0 ? v : 0;
+    function rec(): { g: number; off: boolean } { return recUnsaved || recStored(); }
+    function off(): boolean { return rec().off; }
+    function gen(): number { return rec().g; }
+    /* a switch change or a clear: the next generation, never below the stored one (another tab's newer change is not
+       rolled back). Not stored: it holds in this tab only, is shown as not saved and is written again with the next
+       change or save. True when stored */
+    function setRec(isOff: boolean): boolean {
+        const d = recStored();
+        const next = { g: Math.max(d.g, recUnsaved ? recUnsaved.g : 0) + 1, off: isOff };
+        if (!write(LDA_STATS_GEN_KEY, JSON.stringify(next))) { recUnsaved = next; return false; }
+        recUnsaved = null;
+        /* for an older version of this add-on in another tab (it reads the switch here; best effort) */
+        write(LDA_STATS_OFF_KEY, isOff ? "1" : "0");
+        return true;
     }
-    function nextGen(): void {
-        const n = gen() + 1;
-        genUnsaved = write(LDA_STATS_GEN_KEY, String(n)) ? null : n;
-    }
+    /* the clear revision a life begins under: the stored one, or this tab's clear not stored yet */
+    function clearRev(): number { return Math.max(statsNow().rev || 0, clearUnsaved || 0); }
     /* the stats as stored now: another tab may have added lives or cleared them since this one read them; a life is
        added to that, never to an old copy (#258 LDA-R06/R07). Unreadable storage keeps the last stored copy */
     function statsNow(): LdaStats {
@@ -957,19 +977,25 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
        What another tab cleared stays cleared: an unsaved life begun before that clear is dropped (#258 LDA-R33/R34) */
     function statsSync(save: boolean): void {
         let cur = statsNow();
-        if (clearUnsaved !== null && !(cur.cleared !== undefined && cur.cleared >= clearUnsaved)) {
+        /* this tab's clear, unless the stored stats have had as many clears since (another tab's) */
+        if (clearUnsaved !== null && (cur.rev || 0) < clearUnsaved) {
             cur = ldaStatsEmpty();
-            cur.cleared = clearUnsaved;
+            cur.rev = clearUnsaved;
+            cur.cleared = env.now();
         }
-        const cl = cur.cleared;
-        if (cl !== stats.cleared) { session = ldaSessionEmpty(); openChart.clear(); }
-        if (cl !== undefined) pending = pending.filter(l => l.start >= cl);
+        const rv = cur.rev || 0;
+        if (rv !== (stats.rev || 0)) { session = ldaSessionEmpty(); openChart.clear(); }
+        /* a life begun before a clear of any tab is dropped, by the clear revision, not the clock (#258 LDA-R36) */
+        pending = pending.filter(l => l.rev >= rv);
         const dirty = pending.length > 0 || clearUnsaved !== null;
         for (const l of pending) ldaStatsRecord(cur, l);
         stats = cur;
-        if (!dirty || !save) return;
+        if (!save) return;
+        /* a recording change that could not be stored is written again (#258 LDA-R35) */
+        if (recUnsaved && !setRec(recUnsaved.off)) statsSaveFailed = true;
+        if (!dirty) return;
         const ok = write(LDA_STATS_KEY, JSON.stringify(cur));
-        statsSaveFailed = !ok;
+        statsSaveFailed = !ok || recUnsaved !== null;
         if (ok) { pending = []; clearUnsaved = null; durable = ldaStatsCopy(cur); }
     }
     function saveSession(): void { historySaveFailed = !env.saveSession(); }
@@ -983,7 +1009,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
                 if (pending.length > LDA_LIVES_MAX) pending.splice(0, pending.length - LDA_LIVES_MAX);
                 statsSync(true);
                 /* a life begun before the stats were cleared (in this tab or another) is not stored */
-                if (!(stats.cleared !== undefined && l.start < stats.cleared)) ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
+                if (l.rev >= (stats.rev || 0)) ldaSessionAdd(session, ldaStatsRecord(ldaStatsEmpty(), l));
             }
             if (ldaHistoryLife(env.session(), l.key, l.how || "stopped", l.keep ? l.peak : 0, l.start, env.now())) saveSession();
             refresh(["stats", "challenges", "history"]);
@@ -1002,7 +1028,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
             const l = observer.life();
             if (practiceEl && l && !l.end) practiceEl.textContent = practiceText(l);
         }
-    }, () => off() ? -1 : gen());
+    }, () => off() ? -1 : gen(), clearRev);
 
     function byId(id: string): HTMLElement | null { return doc.getElementById(id); }
     function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -1099,9 +1125,16 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         if (t && ((w && w.contains(t)) || (b && b.contains(t)))) return;
         close();
     }
+    /* another tab changed the stats or the recording switch (a clear, a life, on/off): the open Stats view shows it at
+       once; listened to only while the window is open (#258 LDA-R37) */
+    function onStorage(e: Event): void {
+        const k = (e as StorageEvent).key;
+        if (k === null || k === LDA_STATS_KEY || k === LDA_STATS_GEN_KEY || k === LDA_STATS_OFF_KEY) refresh(["stats"]);
+    }
     function reset(): void {
         doc.removeEventListener("keydown", onKey, true);
         doc.removeEventListener("pointerdown", onDown, true);
+        if (doc.defaultView) doc.defaultView.removeEventListener("storage", onStorage);
         isOpen = false;
         releasePreview();
         stopDayTimer();
@@ -1116,6 +1149,7 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
             isOpen = true;
             doc.addEventListener("keydown", onKey, true);
             doc.addEventListener("pointerdown", onDown, true);
+            if (doc.defaultView) doc.defaultView.addEventListener("storage", onStorage);
         }
         show(t || tab);
         const b = byId("lm-cmp-tab-" + tab);
@@ -1477,13 +1511,11 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         add(lab, doc.createTextNode(" " + LDA_T.statsRecord));
         /* a switch that could not be saved still holds in this tab, and the failure is shown (#258 LDA-R08) */
         cb.addEventListener("change", () => {
-            statsOff = !cb.checked;
-            const saved = write(LDA_STATS_OFF_KEY, statsOff ? "1" : "0");
-            statsSaveFailed = !saved;
-            offUnsaved = saved ? null : statsOff;
-            /* a life running across the change is not stored, in any tab (#258 LDA-R32) */
-            nextGen();
-            if (statsOff) observer.withhold();
+            const isOff = !cb.checked;
+            /* the switch and the next generation in one write: a life running across the change is not stored, in any
+               tab (#258 LDA-R32); a failed write changes nothing stored and is shown (#258 LDA-R35) */
+            statsSaveFailed = !setRec(isOff);
+            if (isOff || statsSaveFailed) observer.withhold();
             render();
         });
         if (!observer.available()) add(body, el("p", "lm-cmp-warn", LDA_T.statsUnavailable));
@@ -1510,16 +1542,17 @@ function ldaCreateCompanion(env: LdaEnv): LdaCompanion {
         if (!stats.lives.length) add(body, el("p", "lm-cmp-hint", LDA_T.statsEmpty));
         for (const l of stats.lives.slice(0, 10)) lifeRow(body, l);
         const tools = add(body, el("div", "lm-cmp-row"));
-        btn(tools, LDA_T.exportFile, () => { statsSync(false); env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)); });
+        btn(tools, LDA_T.exportFile, () => { statsSync(false); env.download("legend-delta-stats.json", JSON.stringify(stats, null, 2)); render(); });
         /* the clear is stored as empty stats with its time, so a life begun before it is not stored by any tab, and
            a clear that could not be stored is shown (#258 LDA-R07/R08) */
         btn(tools, LDA_T.clearStats, () => {
             if (!env.confirm(LDA_T.clearStatsConfirm)) return;
             pending = [];
-            clearUnsaved = env.now();
+            /* the next clear revision: higher than the stored one and than this tab's own clear not stored yet */
+            clearUnsaved = Math.max(statsNow().rev || 0, clearUnsaved || 0) + 1;
             session = ldaSessionEmpty();
             /* the life in progress began before the clear: it is not stored */
-            nextGen();
+            setRec(off());
             observer.withhold();
             openChart.clear();
             statsBad = false;

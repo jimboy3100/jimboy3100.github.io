@@ -765,11 +765,97 @@
         }
         return shared ? Math.max(inset, margin + size + 16 + labelHalf + TGT_GAP + tip) : inset;
     }
+    /* #257 TT-R33: the phone's touch controls (LMmobile's menuAvoid: each control's drawn box; the HUD boxes beside them,
+     * marked soft, are not avoided). The arrow and its label lay under the 4x / 16x buttons at the right edge of a
+     * landscape phone. Read at most every TGT_AVOID_MS while the arrow shows (a rotation, a control turned on or off),
+     * never per frame; none without the phone controls. */
+    var TGT_AVOID_MS = 1000, _tgtAvoid = [], _tgtAvoidAt = -Infinity;
+    /** @param {number} now */
+    function targetAvoid(now) {
+        if (now - _tgtAvoidAt < TGT_AVOID_MS && now >= _tgtAvoidAt)
+            return _tgtAvoid;
+        _tgtAvoidAt = now;
+        _tgtAvoid.length = 0;
+        var host = window._lmMobileHost;
+        if (host && typeof host.menuAvoid === 'function') {
+            var all = host.menuAvoid();
+            for (var i = 0; i < all.length; i++)
+                if (!all[i].soft)
+                    _tgtAvoid.push(all[i]);
+        }
+        return _tgtAvoid;
+    }
+    /** #257 TT-R33: the arrow's point moved in along its ray (the direction kept) until a box (ex, ey half its size) at
+     * (ox, oy) from it is just outside every control's box: the ray's entry into that box grown by the half sizes. No
+     * move for a box the screen centre's own box is in. True when it moved.
+     * @param {number} cx @param {number} cy @param {{ x: number, y: number }} out @param {LmMenuFitRect[]} rects
+     * @param {number} ox @param {number} oy @param {number} ex @param {number} ey */
+    function targetClear(cx, cy, out, rects, ox, oy, ex, ey) {
+        var moved = false, bx = cx + ox, by = cy + oy;
+        for (var i = 0; i < rects.length; i++) {
+            var q = rects[i], l = q.left - ex, t = q.top - ey, r = q.right + ex, b = q.bottom + ey;
+            var px = out.x + ox, py = out.y + oy;
+            if (!(px > l && px < r && py > t && py < b) || (bx > l && bx < r && by > t && by < b))
+                continue;
+            var dx = out.x - cx, dy = out.y - cy, len = Math.sqrt(dx * dx + dy * dy);
+            /* the ray's entry into the box: the later of the two sides it crosses first, a px before it */
+            var tx = dx > 0 ? (l - bx) / dx : dx < 0 ? (r - bx) / dx : -Infinity;
+            var ty = dy > 0 ? (t - by) / dy : dy < 0 ? (b - by) / dy : -Infinity;
+            var te = Math.max(tx, ty) - 1 / (len || 1);
+            if (!(te > 0 && te < 1))
+                continue;
+            out.x = cx + dx * te;
+            out.y = cy + dy * te;
+            moved = true;
+        }
+        return moved;
+    }
+    var _tgtFontH = 0;
     /** @param {CanvasRenderingContext2D} ctx @param {number} cx @param {number} cy @param {number} W @param {number} H
-     *  @param {number} size @param {number} margin @param {string} color @param {string} font @param {number} k the HUD scale (size is scaled already) */
-    function drawTargetEdge(ctx, cx, cy, W, H, size, margin, color, font, k) {
+     *  @param {number} size @param {number} margin @param {string} color @param {string} font @param {number} k the HUD scale (size is scaled already)
+     *  @param {LmMenuFitRect[]} avoid the touch controls' boxes (targetAvoid) */
+    function drawTargetEdge(ctx, cx, cy, W, H, size, margin, color, font, k, avoid) {
         edgePoint(cx, cy, _tgt.x, _tgt.y, W, H, margin, _edge);
-        var x = _edge.x, y = _edge.y, a = _edge.a, r = size * 0.5;
+        var a = _edge.a, r = size * 0.5;
+        var app = window.application, label = targetLabel(app ? app.targetNick : '');
+        /* the distance line: the same string while the distance is unchanged (application._lmTargetDistLabel) */
+        var dist = app && typeof app._lmTargetDistLabel === 'function' ? app._lmTargetDistLabel() : '';
+        /* the widths once per text and font (measureText makes an object), the label kept on the screen */
+        var lineH = 0, maxW = 1, half = 0;
+        if (label || dist) {
+            ctx.font = font;
+            if (_tgtLabelFont !== font) {
+                _tgtLabelFont = font;
+                _tgtLabelW = label ? ctx.measureText(label).width : 0;
+                var fm = /([\d.]+)px/.exec(font);
+                _tgtFontH = fm ? +fm[1] : 13;
+            }
+            if (dist !== _tgtDist || _tgtDistFont !== font) {
+                _tgtDist = dist;
+                _tgtDistFont = font;
+                _tgtDistW = dist ? ctx.measureText(dist).width : 0;
+            }
+            /* the nick over the distance: a line apart, the pair centred where the nick alone was */
+            lineH = (label && dist) ? 14 * k : 0;
+            /* #257 TT-R08: no line wider than the screen less a pad each side (a long distance line at HUD scale 2 on a
+             * narrow phone): fillText's maxWidth narrows that line, so the pair always fits and stays centred on it */
+            maxW = Math.max(1, W - 8 * k);
+            /* inward past the reticle, by half its width more along the direction: never over the arrow at a side edge */
+            half = Math.min(Math.max(_tgtLabelW, _tgtDistW), maxW) / 2 + 4 * k;
+        }
+        var lox = -Math.cos(a) * (size + r * 2.2 + 8 * k + half), loy = -Math.sin(a) * (size + r * 2.2 + 12 * k + lineH / 2);
+        /* #257 TT-R33: the arrow (its reach: the chevron's tip, the reticle's back at 1.05 size, the halo, a gap) and its
+         * label off the touch controls, both moved in along the ray; bounded passes (each one only moves inward) */
+        if (avoid.length) {
+            var reach = 1.05 * size + 2.5 * k + TGT_GAP;
+            for (var pass = 0; pass <= 2 * avoid.length; pass++) {
+                var m1 = targetClear(cx, cy, _edge, avoid, 0, 0, reach, reach);
+                var m2 = half > 0 && targetClear(cx, cy, _edge, avoid, lox, loy, half, lineH / 2 + _tgtFontH / 2 + 2);
+                if (!m1 && !m2)
+                    break;
+            }
+        }
+        var x = _edge.x, y = _edge.y;
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(a);
@@ -793,30 +879,9 @@
         ctx.fillStyle = color;
         ctx.fill();
         ctx.restore();
-        var app = window.application, label = targetLabel(app ? app.targetNick : '');
-        /* the distance line: the same string while the distance is unchanged (application._lmTargetDistLabel) */
-        var dist = app && typeof app._lmTargetDistLabel === 'function' ? app._lmTargetDistLabel() : '';
         if (!label && !dist)
             return;
-        /* the widths once per text and font (measureText makes an object), the label kept on the screen */
-        ctx.font = font;
-        if (_tgtLabelFont !== font) {
-            _tgtLabelFont = font;
-            _tgtLabelW = label ? ctx.measureText(label).width : 0;
-        }
-        if (dist !== _tgtDist || _tgtDistFont !== font) {
-            _tgtDist = dist;
-            _tgtDistFont = font;
-            _tgtDistW = dist ? ctx.measureText(dist).width : 0;
-        }
-        /* the nick over the distance: a line apart, the pair centred where the nick alone was */
-        var lineH = (label && dist) ? 14 * k : 0;
-        /* #257 TT-R08: no line wider than the screen less a pad each side (a long distance line at HUD scale 2 on a
-         * narrow phone): fillText's maxWidth narrows that line, so the pair always fits and stays centred on it */
-        var maxW = Math.max(1, W - 8 * k);
-        /* inward past the reticle, by half its width more along the direction: never over the arrow at a side edge */
-        var half = Math.min(Math.max(_tgtLabelW, _tgtDistW), maxW) / 2 + 4 * k;
-        var lx = x - Math.cos(a) * (size + r * 2.2 + 8 * k + half), ly = y - Math.sin(a) * (size + r * 2.2 + 12 * k + lineH / 2);
+        var lx = x + lox, ly = y + loy;
         var edgeY = 10 * k + lineH / 2;
         if (2 * half >= W)
             lx = W / 2;
@@ -1021,7 +1086,7 @@
          * screen the reticle instead (#257 TT-R01): one cue, never both */
         if (tgt === TGT_EDGE) {
             var tk = targetScale(now), ts = (size + 3) * tk;
-            drawTargetEdge(ctx, cx, cy, W, H, ts, targetInset(cx, cy, W, H, size, margin, ts, tk, small), targetColor(), targetFont(small, tk), tk);
+            drawTargetEdge(ctx, cx, cy, W, H, ts, targetInset(cx, cy, W, H, size, margin, ts, tk, small), targetColor(), targetFont(small, tk), tk, targetAvoid(now));
         }
         else if (tgt === TGT_VIEW) {
             var vk = targetScale(now);

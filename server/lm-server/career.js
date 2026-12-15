@@ -536,21 +536,23 @@ function createCareer(db, opts) {
             const tomb = db.prepare('SELECT at, active FROM career_deleted WHERE acct = ?').get(acct);
             if (tomb && Number(tomb.active) && !b.enrol)
                 return { status: 410, body: { error: 'deleted', deleted: true } };
-            if (tomb && Number(tomb.active))
-                db.prepare('UPDATE career_deleted SET active = 0 WHERE acct = ?').run(acct);
             const fence = tomb ? Number(tomb.at) : 0;
             /* #259 LL-R35: the account withdrew from the ranking (on any device): nothing more is taken until it enrols
              * again, and that enrolment ends the withdrawal (the devices then publish again) */
             const prof = profileOf(acct, false);
             if (prof && Number(prof.withdrawn) && !b.enrol)
                 return { status: 409, body: { error: 'withdrawn', withdrawn: true } };
+            let cov = coverage(acct, b.ns);
+            /* #259 LL-R38: the batch is checked before an enrolment ends a deletion or a withdrawal (the answer commits what
+             * was written before it: a refused enrolment ended both) */
+            const h = b.scope ? scopeHash(b.scope) : '';
+            if (b.scope && cov && cov.scope_hash && cov.scope_hash !== h)
+                return { status: 409, body: { error: 'another game account is bound to this career' } };
+            if (tomb && Number(tomb.active))
+                db.prepare('UPDATE career_deleted SET active = 0 WHERE acct = ?').run(acct);
             if (prof && Number(prof.withdrawn))
                 db.prepare('UPDATE career_profiles SET withdrawn = 0 WHERE acct = ?').run(acct);
-            let cov = coverage(acct, b.ns);
             if (b.scope) {
-                const h = scopeHash(b.scope);
-                if (cov && cov.scope_hash && cov.scope_hash !== h)
-                    return { status: 409, body: { error: 'another game account is bound to this career' } };
                 if (!cov)
                     db.prepare('INSERT INTO career_coverage(acct, ns, since, scope_hash, updated) VALUES (?, ?, ?, ?, ?)').run(acct, b.ns, t0, h, t0);
                 else if (!cov.scope_hash)
