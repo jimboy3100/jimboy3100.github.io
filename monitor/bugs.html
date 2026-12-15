@@ -40,7 +40,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:3284885b4114"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:a60b11912d22"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -951,6 +951,15 @@
         for (const f of (first ? (i.at || []) : []).slice(0, 5))
             stack.appendChild(make('div', f));
         line(dl, t('d.stack', 'First-party stack'), stack.children.length ? stack : NA);
+        if (first) {
+            const other = make('div');
+            for (const v of (i.variants || []).slice(0, 3)) {
+                other.appendChild(make('div', v.build + (v.ctx ? ' (' + v.ctx + ')' : '') + ':'));
+                for (const f of v.at.slice(0, 5))
+                    other.appendChild(make('div', '  ' + f));
+            }
+            line(dl, t('d.variants', 'Other caller chains'), other.children.length ? other : NA);
+        }
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
         if (i.sampleBuild && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(i.sampleBuild)) {
             const a = make('a', t('d.releaseLink', 'Find the release commit "Version {0}"').replace('{0}', i.sampleBuild));

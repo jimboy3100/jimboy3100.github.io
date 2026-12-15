@@ -819,6 +819,51 @@ async function senderChecks(mod, DatabaseSync) {
     catch (err) {
         check('#264 DCE-03 startup and invariants', false, String(err));
     }
+    /* #264 DCE-02: representative variants: other caller chains of the same fault, at most 3; the same chain at other
+     * lines (another build) is not one; shown in the issue body and the Monitor */
+    try {
+        const vs = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+        const send = (at, build) => vs.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'var', body: JSON.stringify({ v: 1, batchId: 'v' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionvar0001', build, env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' }, incidents: [{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'boom', at, ctx: 'mode=agario,state=playing,vis=visible,role=main', n: 1 }] }) }).status;
+        const top = 'LMexpress/a.js:10:5 drawCells';
+        const st = [send([top, 'LMexpress/b.js:20:1 frame'], '3.7093'), send([top, 'LMexpress/b.js:21:9 frame'], '3.7094'), send([top, 'LMexpress/c.js:5:1 tick'], '3.7094'),
+            send([top, 'LMexpress/d.js:1:1 boot'], '3.7094'), send([top], '3.7094'), send([top, 'LMexpress/e.js:1:1 late'], '3.7095'), send([top, 'LMexpress/c.js:6:2 tick'], '3.7095')];
+        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' });
+        const vv = vs.view(id);
+        const gh = fakeGithub();
+        await vs.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+        const body = (gh.issues[0] || { body: '' }).body;
+        const monitor = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
+        check('#264 DCE-02 variants: other caller chains of a first-party fault are kept (at most 3, with the build and context that brought each); the same chain at other lines is not a new one; one incident; the issue body and the Monitor list them', st.every((x) => x === 202) && !!vv && vv.occurrences === 7 && J((vv.variants || []).map((x) => x.at.join(' > ') + ' @' + x.build)) ===
+            J(['LMexpress/a.js:10:5 drawCells > LMexpress/c.js:5:1 tick @3.7094', 'LMexpress/a.js:10:5 drawCells > LMexpress/d.js:1:1 boot @3.7094', 'LMexpress/a.js:10:5 drawCells @3.7094']) &&
+            body.indexOf('Other caller chains seen (3 of at most 3;') >= 0 && body.indexOf('# build 3.7094, mode=agario,state=playing,vis=visible,role=main') >= 0 &&
+            /t\('d\.variants'/.test(monitor), JSON.stringify({ st, variants: vv && vv.variants, body: body.slice(-900) }));
+    }
+    catch (err) {
+        check('#264 DCE-02 variants', false, String(err));
+    }
+    /* #264 DCE-05/06: no recursive diagnostics: a failed, refused or throwing send adds no error group and no code */
+    try {
+        const nr = senderContext();
+        nr.run('lmDiagSetEnabled(true); lmDiagCode("render.fallback", "webgl-init")');
+        nr.advance(60000);
+        const before = Number(nr.run('_lmErrorGroups.list.length'));
+        const f1 = nr.fetches[nr.fetches.length - 1];
+        if (f1)
+            f1.resolve(500);
+        await tick();
+        nr.advance(30000);
+        const f2 = nr.fetches[nr.fetches.length - 1];
+        if (f2)
+            f2.resolve(400);
+        await tick();
+        nr.run('fetch = function () { throw new Error("blocked by the browser"); }; lmDiagCode("render.fallback", "webgl-init")');
+        nr.advance(61000);
+        const after = Number(nr.run('_lmErrorGroups.list.length')), dropped = Number(nr.run('_lmErrorGroups.dropped'));
+        check('#264 DCE-05/06 no recursive diagnostics: a send answered 500 (retried), refused 400 or throwing adds no error group, code or dropped count of its own', before === 1 && after === 1 && dropped === 0 && !!f1 && !!f2 && f1 !== f2, JSON.stringify({ before, after, dropped, fetches: nr.fetches.length }));
+    }
+    catch (err) {
+        check('#264 DCE-05/06 no recursive diagnostics', false, String(err));
+    }
     /* the Monitor's Bugs view signs in with the monitor key (its hash only); a wrong key never signs the Monitor out */
     const crypto = require('crypto');
     const mon = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: '', monitorKeySha256: crypto.createHash('sha256').update('monitor-key-x').digest('hex'), now: () => s.clock });

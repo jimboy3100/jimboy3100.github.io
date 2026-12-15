@@ -62,6 +62,7 @@ exports.sourceMapAt = sourceMapAt;
 exports.mapBundleFrame = mapBundleFrame;
 exports.tsSourceOf = tsSourceOf;
 exports.locateFrames = locateFrames;
+exports.addVariant = addVariant;
 exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
 exports.validateBatch = validateBatch;
@@ -349,6 +350,38 @@ async function locateFrames(github, sha, frames) {
     }
     return out;
 }
+const VARIANTS_MAX = 3;
+/* a stack's shape without its lines and columns (they change with every build: not a new variant) */
+const stackShape = (at) => at.map(f => f.replace(/:\d+(?::\d+)?/, '')).join('|');
+function parseVariants(json) {
+    try {
+        const v = JSON.parse(json || '[]');
+        return Array.isArray(v) ? v.filter((x) => isRecord(x) && Array.isArray(x['at']) && typeof x['build'] === 'string' && typeof x['ctx'] === 'string').slice(0, VARIANTS_MAX) : [];
+    }
+    catch (e) {
+        return [];
+    }
+}
+/** The variants after a report with these frames: one more (at most VARIANTS_MAX) when its shape is new, else the same. */
+function addVariant(json, sampleAt, at, build, ctx) {
+    if (!at.length)
+        return null;
+    const list = parseVariants(json);
+    let sample = [];
+    try {
+        const s = JSON.parse(sampleAt || '[]');
+        if (Array.isArray(s))
+            sample = s.filter((x) => typeof x === 'string');
+    }
+    catch (e) {
+        sample = [];
+    }
+    const shape = stackShape(at);
+    if (list.length >= VARIANTS_MAX || shape === stackShape(sample) || list.some(v => stackShape(v.at) === shape))
+        return null;
+    list.push({ at: at.slice(0, 5), build, ctx });
+    return JSON.stringify(list);
+}
 /** The text of a message without anything volatile or private (the same rules as the client, applied again:
  *  the client is not trusted). */
 function normalizeText(raw) {
@@ -559,6 +592,9 @@ function ensureSchema(db) {
         db.exec("ALTER TABLE diag_incidents ADD COLUMN sample_ctx TEXT NOT NULL DEFAULT ''");
     if (cols.indexOf('ctxs') < 0)
         db.exec("ALTER TABLE diag_incidents ADD COLUMN ctxs TEXT NOT NULL DEFAULT '{}'");
+    /* #264 DCE-02: up to VARIANTS_MAX other caller chains of a first-party incident (representative variants) */
+    if (cols.indexOf('variants') < 0)
+        db.exec("ALTER TABLE diag_incidents ADD COLUMN variants TEXT NOT NULL DEFAULT '[]'");
     db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 function inTransaction(db, fn) {
@@ -708,6 +744,10 @@ function createDiagnostics(db, opts) {
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
                 db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
                     .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), inc.ctx ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
+                /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
+                const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
+                if (variants !== null)
+                    db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
                 const c = canonicalOf(r);
                 let status = c.status, regressionBuild = c.regression_build;
@@ -793,7 +833,7 @@ function createDiagnostics(db, opts) {
         }
         return {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at),
-            sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs),
+            sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
             ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
@@ -1057,7 +1097,10 @@ function createDiagnostics(db, opts) {
                             /* a core bundle frame: its module place through the bundle's map of that release, and the module's .ts file */
                             return '- ' + link + (pl && pl.module ? ' -> module ' + linkOf(pl.module) + ' (' + codeSafe(pl.module) + ')' : BUNDLE_FILE.test(f.split(':')[0] || '') ? ' -> module ' + NA : '') +
                                 (pl && pl.ts ? ' -> TypeScript file ' + fileLink(pl.ts) : '');
-                        }).filter(x => x !== '')] : [])]
+                        }).filter(x => x !== '')] : []),
+                    /* #264 DCE-02: other caller chains of the same fault (up to 3; the same chain at other lines is not one) */
+                    ...(v.variants.length ? ['', 'Other caller chains seen (' + v.variants.length + ' of at most ' + VARIANTS_MAX + '; build and context of the report that brought each):',
+                        ...v.variants.flatMap(x => ['```', '# build ' + codeSafe(x.build) + (x.ctx ? ', ' + codeSafe(x.ctx) : ''), ...x.at.map(codeSafe), '```'])] : ['', 'Other caller chains seen: none'])]
                 : [NA + ': no message, stack or address is collected for this class.']),
             '',
             '### How to check (a suggestion, not a reproduction)',

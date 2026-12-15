@@ -21,6 +21,8 @@
         status: string; component: string; issue?: number | null; publish?: string;
         at?: string[]; reports?: number; environments?: Record<string, number>; sampleBuild?: string; privateReview?: boolean; mergedInto?: string;
         sampleContext?: string; expected?: string; observed?: string;
+        /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
+        variants?: Array<{ at: string[]; build: string; ctx: string }>;
     }
     interface ListAnswer { incidents: Incident[] }
     const t = (key: string, english: string): string => C.translate('site.monitor.history.bugs.' + key, english);
@@ -244,6 +246,14 @@
         const stack = make('div');
         for (const f of (first ? (i.at || []) : []).slice(0, 5)) stack.appendChild(make('div', f));
         line(dl, t('d.stack', 'First-party stack'), stack.children.length ? stack : NA);
+        if (first) {
+            const other = make('div');
+            for (const v of (i.variants || []).slice(0, 3)) {
+                other.appendChild(make('div', v.build + (v.ctx ? ' (' + v.ctx + ')' : '') + ':'));
+                for (const f of v.at.slice(0, 5)) other.appendChild(make('div', '  ' + f));
+            }
+            line(dl, t('d.variants', 'Other caller chains'), other.children.length ? other : NA);
+        }
         line(dl, t('d.sampleBuild', 'Build of the first sample'), i.sampleBuild || NA);
         if (i.sampleBuild && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(i.sampleBuild)) {
             const a = make('a', t('d.releaseLink', 'Find the release commit "Version {0}"').replace('{0}', i.sampleBuild));
