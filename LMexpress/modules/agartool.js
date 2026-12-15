@@ -677,11 +677,13 @@
                 return; /* our own echo (dropOwnEcho) */
             if (ogOnList(m.og, relay, route))
                 return; /* on the relay too: shown from there */
-            /* perhaps the same player as a row of another network (its name and place in either frame, team-frames.js
-             * twinOf; owner report 2026-12-14). #255 R09 (reviews 7711121540, 7715915028): a name and a place are no
-             * identity (the ids above are), so that player keeps his own row, marked (_lmTwinOf) and with no minimap
-             * dot (the row he matches draws one there), looked at again on every sync */
-            var tw = f ? f.twinOf(m, list, [KEY, OVH_KEY], now) : null;
+            /* the same player as a row of another network by its name and place in either frame (team-frames.js
+             * twinOf; owner report 2026-12-14, and again in #255: "why are you showing it twice for each?"): shown from
+             * there, once, no row and no dot here. Not an identity (the ids above are): looked at again on every sync,
+             * so the player gets his own row as soon as the match ends; a player whose ids name another relay row
+             * never reaches this */
+            if (f && f.twinOf(m, list, [KEY, OVH_KEY], now))
+                return;
             var key = KEY + m.id;
             want[key] = true;
             var idx = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(key) : null;
@@ -694,7 +696,6 @@
                 p.setColor('', '');
                 list.push(p);
             }
-            p._lmTwinOf = tw ? tw.id : null;
             if (p.nick !== m.nick) {
                 p.nick = m.nick;
                 p.skinID = m.nick;
@@ -723,7 +724,7 @@
                 }
                 /* owner report 2026-12-14: while its frame is not known the place may be mirrored, so the minimap
                  * draws no dot there; the team list row stays */
-                p._lmNoDot = !!tw || !(f && f.verified(m));
+                p._lmNoDot = !(f && f.verified(m));
                 p.setPosition(xy[0], xy[1]);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;

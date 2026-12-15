@@ -439,8 +439,9 @@
      * (claims: a second player of that name there, another id, keeps his own row; a claim its player renews on each
      * sync lapses CLAIM_MS after the last one: the network ticks once a second).
      * #255 R09 (reviews 7711121540, 7715915028): even so the row found is a guess, not the player's identity (that is
-     * only an id: AgarTool's ogIds, agartool.js ogOnList). The callers keep the player's own row, mark it (_lmTwinOf)
-     * and draw no minimap dot for it, and ask again on every sync: nothing is hidden or remembered by name and place */
+     * only an id: AgarTool's ogIds, agartool.js ogOnList). The callers show that player from the row found, once (the
+     * owner's order in #255: one row per teammate), and ask again on every sync: nothing is remembered by name and
+     * place, so he gets his own row as soon as the match ends */
     var TWIN_TOL = 600, TWIN_FAR_MS = 3000, CLAIM_MAX = 600, CLAIM_MS = 1500;
     var claims = Object.create(null), claimN = 0;
     /** @param {Voter} p @param {string} key network prefix and row id @param {number} now */

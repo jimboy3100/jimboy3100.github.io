@@ -321,22 +321,21 @@
     function syncTeam() {
         var a = app();
         if (!a || !Array.isArray(a.teamPlayers)) return;
-        var list = a.teamPlayers, f = frames(), shown = /** @type {Record<string, number | string>} */ (({}) as Record<string, number | string>), i;
-        /* a nick a relay or AgarTool teammate has. PR #247 review 7696502941: the networks share no player id, so a
-         * nick is all that links them; that is ambiguous by design, not an identity */
+        var list = a.teamPlayers, f = frames(), shown = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), i;
+        /* a nick a relay or AgarTool teammate has: shown from there. PR #247 review 7696502941: the networks share
+         * no player id, so a nick is all that links them; that is ambiguous by design, not an identity */
         for (i = 0; i < list.length; i++) {
             var other = list[i]!;
-            if (other.nick && !(typeof other.id === 'string' && other.id.indexOf(KEY) === 0)) shown[other.nick] = other.id;
+            if (other.nick && !(typeof other.id === 'string' && other.id.indexOf(KEY) === 0)) shown[other.nick] = true;
         }
         var want = /** @type {Record<string, boolean>} */ (({}) as Record<string, boolean>), now = Date.now();
         S.members.forEach(function (m) {
             if (!m.nick || now - m.seen > FORGET_MS || S.echo.has(m.id)) return;
-            /* owner report 2026-12-14 (relay teammates two and three times on the list): perhaps the same player as a
-             * relay or AgarTool row by its name and place in either frame (team-frames.js twinOf), the nick alone without
-             * team-frames.js. #255 R09 (reviews 7711121540, 7715915028): no identity, so he keeps his own row, marked
-             * (_lmTwinOf) and with no minimap dot (the row he matches draws one there), looked at again on every tick */
-            var tw = f ? f.twinOf(m, list, [KEY], now) : null;
-            var twId: number | string | null = f ? (tw ? tw.id : null) : (Object.prototype.hasOwnProperty.call(shown, m.nick) ? shown[m.nick]! : null);
+            /* owner report 2026-12-14 (relay teammates two and three times on the list), again in #255 ("why are you
+             * showing it twice for each?"): the same player as a relay or AgarTool row by its name and place in either
+             * frame (team-frames.js twinOf), the nick alone without team-frames.js: shown from there, once, no row and no
+             * dot here. Looked at again on every tick, so he gets his own row as soon as the match ends */
+            if (f ? f.twinOf(m, list, [KEY], now) : shown[m.nick]) return;
             var key = KEY + m.id;
             want[key] = true;
             var idx = typeof a.checkPlayerID === 'function' ? a.checkPlayerID(key) : null;
@@ -348,14 +347,13 @@
                 p.setColor(m.color, '');
                 list.push(p);
             }
-            p._lmTwinOf = twId;
             if (p.nick !== m.nick) { p.nick = m.nick; p.skinID = m.nick; }
             if (m.color && p.color !== m.color) p.setColor(m.color, '');
             if (m.alive && m.hasPos && now - m.t <= STALE_MS) {
                 if (f) f.toLocal(m, m.x, m.y, xy); else { xy[0] = m.x; xy[1] = m.y; }
                 /* owner report 2026-12-14: no minimap dot at a guessed (perhaps mirrored) place while the frame is
                  * not known; the team list row stays */
-                p._lmNoDot = twId !== null || !(f && f.verified(m));
+                p._lmNoDot = !(f && f.verified(m));
                 p.setPosition(xy[0]!, xy[1]!);
                 p.mass = m.mass > 0 ? m.mass : 1; /* the team list drops mass 0 */
                 p.alive = true;

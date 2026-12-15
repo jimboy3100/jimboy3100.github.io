@@ -899,13 +899,10 @@ const msgText = (html) => {
         msg([0xc9].concat(str('d3'), str('D3'), str(''), str(''), [1], le(300, 4), le(200, 4), le(1700, 4), str('{}')));
         ticks[0]();
         const far = rows('D3');
-        const twinRow = (id) => { const r = app.teamPlayers.find((p) => p.id === id); return r ? String(r._lmTwinOf) + '/' + r._lmNoDot : '-'; };
-        const d1Mark = twinRow('at:d1'), d3Mark = twinRow('at:d3');
         delete ctx['LMTeamFrames'];
         app.teamPlayers.length = 0;
-        /* #255 R09 (reviews 7711121540, 7715915028): a name and a place are no identity (the ids are: the failover check
-         * below), so the matching AgarTool player keeps his row, marked as perhaps the relay teammate and with no dot */
-        check('AgarTool: a relay teammate\'s possible copy under another id with no relay id (direct and mirrored) keeps its own row, marked as perhaps that teammate (_lmTwinOf) with no minimap dot (#255 R09: it was hidden by name and place); an AgarTool-only player is one row with no minimap dot while its frame is not known; a player of that nick far away is unmarked', direct === '141,at:d1' && mirrored === '141,at:d1' && d1Mark === '141/true' && solo === 'at:o1' && !!soloRow && soloRow._lmNoDot === true && soloRow.alive && far === '141,at:d1,at:d3' && d3Mark === 'null/true', JSON.stringify({ direct, mirrored, d1Mark, solo, soloRow, far, d3Mark }));
+        /* #255 (the owner: "why are you showing it twice for each?"): the copy is one row, the relay's */
+        check('AgarTool: a relay teammate\'s copy under another id (direct and mirrored) is one row, the relay\'s; an AgarTool-only player is one row with no minimap dot while its frame is not known; two players of one nick far apart are two rows', direct === '141' && mirrored === '141' && solo === 'at:o1' && !!soloRow && soloRow._lmNoDot === true && soloRow.alive && far === '141,at:d3', JSON.stringify({ direct, mirrored, solo, soloRow, far }));
     }
     /* owner report 2026-12-14 ("Socket down, alternative socket open"; a Legend Mod teammate twice, the second row
      * without a sector), the culprit without team-frames.js: our list keys the teammate by its Agile id (we failed over)
@@ -6971,9 +6968,7 @@ function teamFramesCtx(lm) {
     O._test.tick();
     const pal = app.teamPlayers.find((p) => p.id === 'ovh:p1');
     const ids = app.teamPlayers.map((p) => String(p.id)).sort().join();
-    const mark = (id) => { const r = app.teamPlayers.find((p) => p.id === id); return r ? String(r._lmTwinOf) + '/' + r._lmNoDot : '-'; };
-    const p2Mark = mark('ovh:p2');
-    check('Agarbot.ovh: its players become teammates (ours and another room left out); #255 R09: one whose nick and place a relay teammate has keeps his row, marked as perhaps that teammate, with no minimap dot (it was hidden)', !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1,ovh:p2' && p2Mark === '5/true', JSON.stringify({ ids, pal, p2Mark }));
+    check('Agarbot.ovh: its players become teammates (ours, another room and a nick and place a relay teammate has left out)', !!pal && pal._lmOvh === true && pal.alive && pal.x === 500 && pal.y === 600 && pal.mass === 100 && ids === '5,ovh:p1', JSON.stringify({ ids, pal }));
     /* owner report 2026-12-14 (our player three times on the team list, its copies mirrored with Rotate Map on): our own
      * place given back under an id that is not our sid is no teammate, with Rotate Map off and on (vnr 3: our raw frame
      * goes out, y mirrored), and that id stays out once it moves or dies; a real teammate is still shown */
@@ -7014,17 +7009,18 @@ function teamFramesCtx(lm) {
         O._test.tick();
         check('Agarbot.ovh: our own place given back under another id is no teammate (Rotate Map off and on) and stays out while it moves or dies; a real teammate stays; #255 R09: once away from our places for 5 s it is a player again (not held for the whole connection), our sid never', offOk && onOk && stickyOk && recovered, JSON.stringify({ offOk, onOk, stickyOk, recovered, rawSent, ids: app.teamPlayers.map((p) => p.id) }));
     }
-    /* PR #247 review 7696502941: a nick is all that links the networks (no shared id). #255 R09: so the Agarbot.ovh Twin
-     * is never hidden by it: unmarked once the relay's Twin leaves, marked again when it is back */
+    /* PR #247 review 7696502941: a nick is all that links the networks (no shared id), so the relay's Twin hides the
+     * Agarbot.ovh Twin; once the relay's one leaves, the Agarbot.ovh one is shown, and hidden again when it is back
+     * (nothing remembered: looked at again on every tick) */
     const relayTwin = app.teamPlayers.splice(app.teamPlayers.findIndex((p) => p.id === 5), 1)[0];
     /* a new place of his (the 6 s step above made his last one stale) */
     srv('42' + JSON.stringify(['updatePos', { p2: { name: 'Twin', isalive: true, x: 2, y: 1, size: 100, lasttime: 11, room } }]));
     O._test.tick();
-    const twinAlone = mark('ovh:p2');
+    const twinShown = app.teamPlayers.some((p) => p.id === 'ovh:p2' && p.alive);
     app.teamPlayers.push(relayTwin);
     O._test.tick();
-    const twinBack = mark('ovh:p2');
-    check('Agarbot.ovh: a player whose nick and place a relay teammate has keeps his row: unmarked (his own dot rules) once that teammate leaves the list, marked again when it is back (#255 R09: it was hidden)', twinAlone.indexOf('null/') === 0 && twinBack === '5/true' && app.teamPlayers.some((p) => p.id === 5), JSON.stringify({ twinAlone, twinBack, ids: app.teamPlayers.map((p) => p.id) }));
+    const twinHidden = !app.teamPlayers.some((p) => p.id === 'ovh:p2') && app.teamPlayers.some((p) => p.id === 5);
+    check('Agarbot.ovh: a player whose nick a relay teammate has is shown once that teammate leaves the list, and hidden again when it is back', twinShown && twinHidden, JSON.stringify(app.teamPlayers.map((p) => p.id)));
     /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies mirrored): a relay teammate's
      * Agarbot.ovh copy at the mirrored place (Rotate Map off and on) is one row, the relay's; another player of that nick
      * far away in every orientation is its own row; a frame not known yet draws no minimap dot, the row stays */
@@ -7043,9 +7039,8 @@ function teamFramesCtx(lm) {
         srv('42' + JSON.stringify(['updatePos', { s2: { name: 'schAman', isalive: true, x: 200, y: 100, size: 185, lasttime: 8, room } }]));
         O._test.tick();
         const far = rows(), s2 = app.teamPlayers.find((p) => p.id === 'ovh:s2');
-        const s1Mark = mark('ovh:s1'), s2Mark = mark('ovh:s2');
         app.teamPlayers.splice(app.teamPlayers.indexOf(sch), 1);
-        check('Agarbot.ovh: a relay teammate\'s possible copy (mirrored, Rotate Map off and on) keeps its own row, marked as perhaps that teammate with no minimap dot (#255 R09: it was hidden by name and place); another player of that nick far away is its own row, unmarked, with no minimap dot while its frame is not known', mirrored === '6,ovh:s1' && rotated === '6,ovh:s1' && s1Mark === '6/true' && far === '6,ovh:s1,ovh:s2' && s2Mark === 'null/true' && !!s2 && s2._lmNoDot === true, JSON.stringify({ mirrored, rotated, s1Mark, far, s2Mark, s2 }));
+        check('Agarbot.ovh: a relay teammate\'s copy (mirrored, Rotate Map off and on) is one row, the relay\'s; another player of that nick far away is its own row, with no minimap dot while its frame is not known', mirrored === '6' && rotated === '6' && far === '6,ovh:s2' && !!s2 && s2._lmNoDot === true, JSON.stringify({ mirrored, rotated, far, s2 }));
     }
     srv('42' + JSON.stringify(['chatmsg', { name: 'Pal', color: '#00ff00', text: 'hi team', srv: room }]));
     const chatIn = shown.length === 1 && shown[0][0] === 'ovh:p1' && shown[0][1] === 'Pal: hi team';

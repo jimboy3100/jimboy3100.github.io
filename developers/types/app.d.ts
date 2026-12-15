@@ -590,9 +590,6 @@ interface LmTeamMateExtra {
      * position record (at most 3 s) no Multibox block of his is taken (_lmTeamSendOf): one sent before the death that
      * comes later (another route) revives nothing */
     _lmTeamDeadAt?: number;
-    /* #255 R09: an AgarTool or Agarbot.ovh player whose name and place match this team list row (team-frames.js twinOf):
-     * perhaps the same player, not proven. Its own row stays, with no minimap dot (the row it matches draws one) */
-    _lmTwinOf?: number | string | null;
 }
 /* #255: one block of a teammate (version 1 or 2): gen its send, sure whether that send is proven (both bound to the
  * same plain position record of the route, _lmTeamSendOf) or only inferred (a version 2 block right behind the
