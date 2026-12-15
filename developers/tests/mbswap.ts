@@ -9564,6 +9564,26 @@ if (groups.on()) {
     check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it',
         flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
 }
+/* #266 FX-MB-09: a focus choice's 25 s grace runs on the monotonic clock: a wall clock set forward or back during
+ * it neither ends it nor keeps it longer; the writers stamp with the same clock */
+{
+    let wall = 1.7e12, mono = 5000;
+    const gctx: Record<string, unknown> = { console, Math, Number, String, Object, Array, Map, Set, WeakMap, Error, Date: { now: () => wall }, performance: { now: () => mono } };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8'), gctx);
+    const grace = gctx['lmMbWantGrace'] as (p: unknown) => boolean;
+    const stamp = typeof gctx['lmMbWantNow'] === 'function' ? (gctx['lmMbWantNow'] as () => number)() : wall;
+    const u = { _lmWantFocusAt: stamp };
+    wall += 3600000; mono += 1000;
+    const forward = grace(u);
+    wall -= 7200000; mono += 1000;
+    const back = grace(u);
+    mono += 24000;
+    const over = grace(u);
+    check('#266 FX-MB-09: a focus choice keeps its grace when the wall clock jumps an hour forward or back, and ends 25 s after the choice',
+        forward && back && !over, JSON.stringify({ forward, back, over }));
+}
 
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');

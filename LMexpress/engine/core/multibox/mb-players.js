@@ -337,16 +337,20 @@ function lmMbFocusLater(sp) {
 /* how long a unit the player chose keeps its claim on the focus while it spawns again or its place
  * is found (its _lmWantFocusAt) */
 var LM_MB_WANT_FOCUS_MS = 25000;
-/** #266 FX-MB-09: is the focus choice of p (its _lmWantFocusAt, the Date.now() of the choice) still in
- * its grace? A stamp from before a wall clock set back (a negative age) is over: it lasted the whole
- * jump. The one test of that grace: lmMbPendingUnit, lmMbAutoFocusOk, Spect#_lmAdoptOwn and
- * Spect#beforecalculation. Nothing allocated.
- * @param {LmConnection | LmMbUnit | null | undefined} p @param {number} [now] Date.now() @returns {boolean} */
+/* #266 FX-MB-09: the clock of a focus choice (_lmWantFocusAt and its grace): monotonic, performance.now(), so
+ * a wall clock set back or forward neither ends a grace early nor makes one last; Date.now() where there is none */
+function lmMbWantNow() {
+    return typeof performance === 'object' && performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
+/** #266 FX-MB-09: is the focus choice of p (its _lmWantFocusAt, the lmMbWantNow() of the choice) still in
+ * its grace? A negative age (a stamp of another clock) is over. The one test of that grace:
+ * lmMbPendingUnit, lmMbAutoFocusOk, Spect#_lmAdoptOwn and Spect#beforecalculation. Nothing allocated.
+ * @param {LmConnection | LmMbUnit | null | undefined} p @param {number} [now] lmMbWantNow() @returns {boolean} */
 function lmMbWantGrace(p, now) {
     var at = p ? +(p._lmWantFocusAt || 0) : 0;
     if (!at)
         return false;
-    var age = (now === undefined ? Date.now() : now) - at;
+    var age = (now === undefined ? lmMbWantNow() : now) - at;
     return age >= 0 && age < LM_MB_WANT_FOCUS_MS;
 }
 /** @type {LmMbUnit[]} */
@@ -356,7 +360,7 @@ var _lmMbPendList = [];
  * _lmFocusOnSpawn or _lmFocusWait), null when none. At most one: a new choice ends the others.
  * @returns {LmMbUnit | null} */
 function lmMbPendingUnit() {
-    var u = lmMbUnits(_lmMbPendList), f = +(window.multiboxPlayerEnabled) || 0, now = Date.now();
+    var u = lmMbUnits(_lmMbPendList), f = +(window.multiboxPlayerEnabled) || 0, now = lmMbWantNow();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
         /* its grace is over (lmMbWantGrace) */

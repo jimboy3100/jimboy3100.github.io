@@ -2061,7 +2061,7 @@ class Spect {
             connectionGeneration: this.connectionGeneration,
             life: +this._lmLife || 0
         };
-        this._lmWantFocusAt = Date.now();
+        this._lmWantFocusAt = lmMbWantNow();
         this._lmFocusOnSpawn = true;
         /* asked for: its socket's hello / login answer spawns it also with Background auto-respawn
          * off; that connection attempt only (_lmIdleReq, by connection generation: the one being
