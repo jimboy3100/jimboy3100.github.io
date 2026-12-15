@@ -103,7 +103,7 @@ class January23 {
                 if (i.action === 'split') splitTimes.push(i.t);
             }
         }
-        for (const g of o.incomplete) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 23 family gap'); if (g.family === 'observe.input') inputsKnown = false; }
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 23 family gap'); if (g.family === 'observe.input') inputsKnown = false; }
         for (const e of combat) {
             if (!A.identity(e.victim) || !A.identity(e.eater) || e.victim === e.eater || victims.has(e.victim) || !validMass(e.mass) || e.mass <= 0) throw Error('Invalid January 23 combat');
             victims.add(e.victim);

@@ -66,7 +66,7 @@ class January22 {
             if (c.owner !== f.localLife) unsafe = true;
             ids.add(c.id);
         }
-        for (const g of o.incomplete) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 22 family gap'); if (g.family === 'observe.consumption') known = false; }
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 22 family gap'); if (g.family === 'observe.consumption') known = false; }
         for (const e of o.eats) {
             if (!A.identity(e.victim) || (e.eater !== null && !A.identity(e.eater)) || !validMass(e.mass) || (e.eaterMass !== null && !validMass(e.eaterMass))) throw Error('Invalid January 22 observed eat');
             if (e.eater !== null && e.eaterMass !== null && e.eaterMass > 0) eaterMass.set(e.victim + '\n' + e.eater, e.eaterMass);

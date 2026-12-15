@@ -107,7 +107,7 @@ class January24 {
             if (!A.identity(c.id) || (c.change !== 'add' && c.change !== 'update' && c.change !== 'removed' && c.change !== 'eaten') ||
                 (c.mass !== undefined && !validMass(c.mass))) throw Error('Invalid January 24 cell delta');
         }
-        for (const g of o.incomplete) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 24 family gap'); if (g.family === 'observe.cell-deltas') deltasKnown = false; }
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 24 family gap'); if (g.family === 'observe.cell-deltas') deltasKnown = false; }
         this.dirty = true;
         // R24-2: the update right after a settled stall's boundary (no message between them) continues the watches
         const resumed = this.settled && this.prevAt !== null && f.seq === this.lastSeq + 2;

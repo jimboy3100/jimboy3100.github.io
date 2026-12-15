@@ -108,7 +108,7 @@ class January20 {
             if (!A.identity(c.id) || !finite(c.x) || !finite(c.y) || !validMass(c.mass)) throw Error('Invalid January 20 own cell');
             mx += c.x * c.mass; my += c.y * c.mass; sum += c.mass;
         }
-        for (const g of o.incomplete) {
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) {
             if (!g || typeof g.family !== 'string') throw Error('Invalid January 20 family gap');
             if (g.family === 'observe.own-cells' || g.family === 'observe.consumption' || g.family === 'observe.source') known = false;
         }

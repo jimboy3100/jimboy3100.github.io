@@ -77,7 +77,7 @@ class January24 {
             if (!A.identity(c.id) || (c.change !== 'add' && c.change !== 'update' && c.change !== 'removed' && c.change !== 'eaten') ||
                 (c.mass !== undefined && !validMass(c.mass))) throw Error('Invalid January 24 cell delta');
         }
-        for (const g of o.incomplete) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 24 family gap'); if (g.family === 'observe.cell-deltas') deltasKnown = false; }
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) { if (!g || typeof g.family !== 'string') throw Error('Invalid January 24 family gap'); if (g.family === 'observe.cell-deltas') deltasKnown = false; }
         if (f.life !== this.life) { this.resetContinuity(); this.life = f.life; this.slain = 0; }
         if (unsafe || w.count === 0 || (this.prevAt !== null && f.at - this.prevAt > MAX_GAP_MS)) this.resetContinuity();
         if (unsafe || w.count === 0) return mask(this.p);

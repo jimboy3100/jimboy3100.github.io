@@ -125,7 +125,7 @@ class January19 {
                 if (i.action === 'eject') ejectSent = true;
             }
         }
-        for (const g of o.incomplete) if (!g || typeof g.family !== 'string') throw Error('Invalid January 19 family gap'); else if (g.family === 'observe.input') inputsKnown = false;
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) if (!g || typeof g.family !== 'string') throw Error('Invalid January 19 family gap'); else if (g.family === 'observe.input') inputsKnown = false;
         this.dirty = true;
         // R19-1: only the update right after a settled stall's boundary (no message between them) continues
         if (this.settled && f.seq !== this.lastSeq + 2) this.drop();

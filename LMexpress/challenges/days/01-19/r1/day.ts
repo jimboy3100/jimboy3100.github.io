@@ -89,7 +89,7 @@ class January19 {
                 if (i.action === 'eject') ejectSent = true;
             }
         }
-        for (const g of o.incomplete) if (!g || typeof g.family !== 'string') throw Error('Invalid January 19 family gap'); else if (g.family === 'observe.input') inputsKnown = false;
+        for (const g of o.incomplete as readonly TrophyFamilyGap[]) if (!g || typeof g.family !== 'string') throw Error('Invalid January 19 family gap'); else if (g.family === 'observe.input') inputsKnown = false;
         if (f.life !== this.life) { this.resetContinuity(); this.life = f.life; this.lifeFood = 0; }
         if (unsafe) { this.resetContinuity(); return mask(this.p); }
         const alive = w.count > 0;
