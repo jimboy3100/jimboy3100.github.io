@@ -399,10 +399,12 @@
             var base = this.readDoc();
             if (base === false && !this.resetDoc) return false;
             base = base || {};
-            var merged: string[] = [];
+            var merged: string[] = [], held: string[] = [];
             for (var i = 0; i < keys.length; i++) {
-                var k = keys[i]!;
-                if (this.mergeIn(base, k)) merged.push(k);
+                var k = keys[i]!, how = this.mergeIn(base, k);
+                /* an unresolved conflict: the document keeps the other tab's newer section, this tab's stays to write */
+                if (how === 2) { held.push(k); continue; }
+                if (how === 1) merged.push(k);
                 this.put(base, k, lmStoreOwn(this.texts, k) ? this.texts[k] : undefined);
             }
             try { this.writeDoc(base); } catch (e) { this.failed(); return false; }
@@ -412,33 +414,36 @@
             if (!back) { this.failed(); return false; }
             for (i = 0; i < keys.length; i++) {
                 k = keys[i]!;
+                if (held.indexOf(k) >= 0) continue;
                 var p = this.pick(back, k), t = p.has ? this.textOf(k, p.v) : null, want = lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
                 if (t !== want && !(t !== null && want !== null && this.spec(k)!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
             }
             this.dirty = Object.create(null);
             var ls = this.store();
-            for (k in this.pendingOld) { try { ls.removeItem(k); } catch (e) { } }
-            this.pendingOld = Object.create(null);
+            for (k in this.pendingOld) { if (held.indexOf(k) < 0) { try { ls.removeItem(k); } catch (e) { } delete this.pendingOld[k]; } }
+            held.forEach((h) => { this.dirty[h] = 1; });
             var told = this.adopt(back, false);
             merged.forEach(function (m) { if (told.indexOf(m) < 0) told.push(m); });
             told.forEach((c) => this.emit(c));
-            return true;
+            if (held.length) { try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.merge-conflict'); } catch (e) { } }
+            return !held.length;
         }
-        /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value:
-         * the merged value becomes this tab's (true). A merge that throws or gives a value the section refuses
-         * (its rule, its size) leaves this tab's value, as before */
-        private mergeIn(doc: Record<string, unknown>, k: string): boolean {
+        /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.
+         * 0: no conflict (this tab's value is written); 1: merged (the merged value becomes this tab's); 2: unresolved
+         * (the merge throws or gives a value the section refuses, its rule or its size): the newer stored section stays
+         * and this tab's value is not acknowledged as written */
+        private mergeIn(doc: Record<string, unknown>, k: string): 0 | 1 | 2 {
             var fn = this.mergers[k];
-            if (!fn || !lmStoreOwn(this.texts, k) || this.spec(k)!.kind !== 'json') return false;
+            if (!fn || !lmStoreOwn(this.texts, k) || this.spec(k)!.kind !== 'json') return 0;
             var p = this.pick(doc, k), theirs = p.has ? this.textOf(k, p.v) : null, was = lmStoreOwn(this.synced, k) ? this.synced[k]! : null;
-            if (theirs === null || theirs === was) return false;
+            if (theirs === null || theirs === was) return 0;
             try {
                 var v = fn(JSON.parse(this.texts[k]!), JSON.parse(theirs), was === null ? null : JSON.parse(was)), text = JSON.stringify(v);
-                if (typeof text !== 'string' || text.length > LM_STORE_SECTION_MAX || (lmStoreOwn(this.rules, k) && !this.rules[k]!(v))) return false;
-                if (text === this.texts[k]) return false;
+                if (typeof text !== 'string' || text.length > LM_STORE_SECTION_MAX || (lmStoreOwn(this.rules, k) && !this.rules[k]!(v))) return 2;
+                if (text === this.texts[k]) return 0;
                 this.setText(k, text);
-                return true;
-            } catch (e) { return false; }
+                return 1;
+            } catch (e) { return 2; }
         }
         private failed(): void {
             if (this.warned) return;
