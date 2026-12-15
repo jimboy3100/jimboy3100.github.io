@@ -850,6 +850,10 @@ function createDiagnostics(db, opts) {
             addMeta('batches', 1);
             addMeta('clientDropped', b.dropped);
             let stored = 0, overflow = 0;
+            /* #254 BGI-R31: one batch is one report of each incident it names, however many entries (caller chains, evidence
+             * shapes) it sends for it: reports and environments count once per incident, a context once per incident and
+             * context; occurrences, variants and evidence still count per entry */
+            const counted = new Set();
             for (const inc of b.incidents) {
                 addMeta('events', inc.n);
                 const id = incidentId(inc);
@@ -868,8 +872,12 @@ function createDiagnostics(db, opts) {
                         continue;
                 }
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
-                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
-                    .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), inc.ctx ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
+                const report = !counted.has(id), ctxKey = id + '\u0000' + inc.ctx, ctxReport = !!inc.ctx && !counted.has(ctxKey);
+                counted.add(id);
+                if (ctxReport)
+                    counted.add(ctxKey);
+                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + ?, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
+                    .run(t, inc.n, report ? 1 : 0, bump(r.builds, b.build, inc.n), report ? bump(r.envs, b.env, 1) : r.envs, ctxReport ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
                 /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
                 const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)

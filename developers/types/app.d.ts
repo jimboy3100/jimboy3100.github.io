@@ -52,7 +52,7 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
  * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
  * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
 /* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: Record<string, string | number>; alt?: LmErrorSample[] }
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: Record<string, string | number>; alt?: LmErrorSample[]; rebase?: boolean }
 /* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
 interface LmErrorSample { at: string[]; ev?: Record<string, string | number>; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */

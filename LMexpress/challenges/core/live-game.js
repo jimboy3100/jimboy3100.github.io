@@ -1693,6 +1693,7 @@
         competitionDay = false;
         experimentalDay = false;
         landDay = false;
+        const before = reason;
         const controller = new AbortController();
         const timer = setTimeout(function () { controller.abort(); }, 15000);
         const date = utcDate(now);
@@ -1791,8 +1792,22 @@
             if (g === gen) {
                 checking = false;
                 cloudReleased();
+                if (reason !== before)
+                    hostChanged();
             }
         }
+    }
+    /* #251 DC-251-R11: this activation ended with a reason of this page alone (no day runs: a failed load, an unpublished
+     * or unsupported day, another tab, storage; or tracking began): an open Today window compares it and reads Today again
+     * (history-badges.ts _lmDailyProgress, which does nothing while the window is closed: no read then). Off the caller's stack */
+    function hostChanged() {
+        void Promise.resolve().then(function () {
+            try {
+                if (typeof W._lmDailyProgress === 'function')
+                    W._lmDailyProgress();
+            }
+            catch (e) { /* a view never reaches the game */ }
+        });
     }
     /* API 3, another tab tracks: off the SDK's callback stack, and only while activation g is still
      * the tracked one, the collector is uninstalled and the attachment detached (deactivate); the

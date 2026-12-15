@@ -40,7 +40,7 @@ const client: {
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01); absent in older sources */
-    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) { try { vm.runInContext(pr.symbol(s), ctx); } catch (e) { /* older source */ } }
+    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRebase', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) { try { vm.runInContext(pr.symbol(s), ctx); } catch (e) { /* older source */ } }
     /* the memo of the last error (#254 BGI-R06); absent in older sources */
     try { vm.runInContext(pr.symbol('lmErrorGroupMemo'), ctx); } catch (e) { /* older source */ }
     const note = (kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag = ''): Group | null =>
@@ -385,7 +385,7 @@ function senderContext(): SenderCtx {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRebase', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
@@ -524,6 +524,33 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
     } catch (e) {
         check('BGI-R08 another tab\'s switch-off', false, String(e));
     }
+    /* #254 BGI-CLOSE-02 (review 7742443221): since #269 the other tab's save arrives through the one stored document: the
+     * real lmStore (modules/utils/_namespace.js) turns that tab's storage event into the ogarioSettings section's text,
+     * which private-rooms.js hands to lmDiagOtherTab (its lmStore.on registration): the reports in this page stop */
+    try {
+        const mem = new Map<string, string>();
+        const ls = { getItem: (k: string) => mem.has(k) ? mem.get(k) as string : null, setItem: (k: string, v: string) => { mem.set(k, String(v)); }, removeItem: (k: string) => { mem.delete(k); },
+            key: (i: number) => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+        const storageFns: Array<(e: object) => void> = [];
+        const sctx: Record<string, unknown> = { localStorage: ls, sessionStorage: ls, document: { addEventListener() { return undefined; }, visibilityState: 'visible' }, setTimeout, clearTimeout,
+            addEventListener: (n: string, f: (e: object) => void) => { if (n === 'storage') storageFns.push(f); } };
+        sctx['window'] = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), sctx, { filename: '_namespace.js' });
+        const store = sctx['lmStore'] as { on(k: string, f: (t: string | null) => void): void; getItem(k: string): string | null };
+        const o = senderContext();
+        o.run('lmDiagSetEnabled(true)');
+        store.on('ogarioSettings', (t) => { o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: ' + JSON.stringify(t) + ' })'); });
+        store.getItem('ogarioSettings');
+        const doc = { ogarioSettings: { errorReports: false, showMass: true } };
+        storageFns.forEach((f) => f({ key: 'lmStore', newValue: JSON.stringify(doc), storageArea: ls }));
+        const prSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8');
+        check('#254 BGI-CLOSE-02 another tab\'s switch-off through the real lmStore document (#269): its storage event gives the settings section to the lmStore.on listener private-rooms.js registers, and this page\'s reports stop',
+            storageFns.length === 1 && o.run('lmDiagState.on') === false && /window\.lmStore\.on\('ogarioSettings', function \(text\) \{ lmDiagOtherTab\(\{ key: 'ogarioSettings', newValue: text \}\); \}\)/.test(prSrc),
+            JSON.stringify({ handlers: storageFns.length, on: o.run('lmDiagState.on') }));
+    } catch (e) {
+        check('#254 BGI-CLOSE-02 lmStore path', false, String(e));
+    }
 
     /* #264 DCE-01: the 50-group store never starves. 50 groups delivered, then a new code: it gets a group and is sent
      * (before, a delivered group was never retired: the store stayed full and every later fault was only counted).
@@ -653,6 +680,14 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' });
         const v = vs.view(id) as (DiagView & { variants?: Array<{ at: string[] }> }) | null;
         const wire = b.incidents.map((x) => (x.at || []).join(' > ') + ' n' + x.n);
+        /* #254 BGI-R31 (review 7742443221): the first batch's two chains are one report (not two); the second batch adds
+         * one; the same batch again changes nothing; one reporting session */
+        const repost = f ? post(f.body) : 0;
+        const vAgain = vs.view(id) as DiagView | null;
+        check('#254 BGI-R31 one batch with two caller chains of one fault counts one report (occurrences 3, reports 1, the environment once), the next batch one more (occurrences 4, reports 2), the same batch id again nothing; one reporting session',
+            !!v && v.reports === 2 && v.ownReports === 2 && v.reportingSessions24h === 1 && J(Object.values((v as DiagView & { environments: Record<string, number> }).environments)) === J([2]) &&
+            repost === 202 && !!vAgain && vAgain.reports === 2 && vAgain.occurrences === 4,
+            JSON.stringify({ reports: v && v.reports, own: v && v.ownReports, sessions: v && v.reportingSessions24h, envs: v && (v as DiagView & { environments?: unknown }).environments, repost, again: vAgain && vAgain.reports }));
         check('#264 DCE-R02 a fault\'s two caller chains go through the real collector and wire each with its own count (2 + 1 = 3), the server keeps the other chain as a variant, the same chain at other lines is no new one, a later occurrence after the ACK keeps its chain',
             st1 === 202 && st2 === 202 && J(wire) === J(['LMexpress/a.js:10:5 drawCells > LMexpress/b.js:20:1 frame n1', 'LMexpress/a.js:10:5 drawCells > LMexpress/c.js:6:2 tick n2']) &&
             b2.incidents.length === 1 && J((b2.incidents[0] || { at: [] }).at) === J(['LMexpress/a.js:10:5 drawCells', 'LMexpress/c.js:7:3 tick']) && (b2.incidents[0] || { n: 0 }).n === 1 &&
@@ -660,6 +695,49 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             JSON.stringify({ st1, st2, wire, b2: b2.incidents, occ: v && v.occurrences, variants: v && v.variants }));
     } catch (e) {
         check('#264 DCE-R02 caller chains end to end', false, String(e));
+    }
+
+    /* #254 BGI-R32 (review 7742443221): a fault seen while reporting was off, then the same fault (the same caller chain at
+     * other lines) after switching on: its one batch entry carries the frames and context of the occurrence after the
+     * switch, never the earlier ones; again after off and on (another line); a code's evidence likewise; no earlier count */
+    try {
+        const c = senderContext();
+        const aFile = 'https://www.legendmod.ml/LMexpress/a.js';
+        const fault = (line: number, second: string): unknown => c.run('lmNoteErrorGroup("error", "boom", ' + JSON.stringify(aFile) + ', ' + line + ', ' +
+            JSON.stringify('Error: boom\n    at drawCells (' + aFile + ':' + line + ':5)\n    at ' + second) + ', "", Date.now())');
+        const ev = (o: string): unknown => c.run('lmDiagCode("fullmap.reconnect-gave-up", "", undefined, { obj: ' + JSON.stringify(o) + ' })');
+        fault(10, 'frame (https://www.legendmod.ml/LMexpress/b.js:20:1)');
+        fault(10, 'tick (https://www.legendmod.ml/LMexpress/c.js:5:1)');
+        ev('tile');
+        c.run('lmDiagSetEnabled(true)');
+        fault(30, 'frame (https://www.legendmod.ml/LMexpress/b.js:25:1)');
+        c.advance(60000);
+        const f1 = c.fetches[c.fetches.length - 1];
+        const b1 = f1 ? JSON.parse(f1.body) as { incidents: WireIncident[] } : { incidents: [] };
+        f1?.resolve(202);
+        await tick();
+        c.run('lmDiagSetEnabled(false)');
+        c.run('lmDiagSetEnabled(true)');
+        fault(40, 'frame (https://www.legendmod.ml/LMexpress/b.js:26:1)');
+        c.advance(60000);
+        const f2 = c.fetches[c.fetches.length - 1];
+        const b2 = f2 && f2 !== f1 ? JSON.parse(f2.body) as { incidents: WireIncident[] } : { incidents: [] };
+        const one = (b: { incidents: WireIncident[] }): string => J(b.incidents.map((x) => ({ at: x.at || [], n: x.n })));
+        check('#254 BGI-R32 the first occurrence after switching on of the same caller chain carries its own frames (lines 30 and 25), not the ones seen while off (lines 10 and 20), and counts 1; after off and on again the next one carries line 40; nothing of before is sent',
+            one(b1) === J([{ at: ['LMexpress/a.js:30:5 drawCells', 'LMexpress/b.js:25:1 frame'], n: 1 }]) && one(b2) === J([{ at: ['LMexpress/a.js:40:5 drawCells', 'LMexpress/b.js:26:1 frame'], n: 1 }]),
+            JSON.stringify({ b1: b1.incidents, b2: b2.incidents }));
+        /* the code's evidence seen while off ('tile') is not sent with a later episode that has none */
+        c.run('lmDiagSetEnabled(false)');
+        ev('tile');
+        c.run('lmDiagSetEnabled(true)');
+        c.run('lmDiagCode("fullmap.reconnect-gave-up")');
+        c.advance(60000);
+        const f3 = c.fetches[c.fetches.length - 1];
+        const b3 = f3 && f3 !== f2 ? JSON.parse(f3.body) as { incidents: Array<WireIncident & { ev?: Record<string, unknown> }> } : { incidents: [] };
+        check('#254 BGI-R32 a code\'s evidence seen while off is not sent with the first episode after switching on (it has none): one entry, no evidence, count 1',
+            J(b3.incidents.map((x) => ({ ev: x.ev, n: x.n }))) === J([{ n: 1 }]), JSON.stringify(b3.incidents));
+    } catch (e) {
+        check('#254 BGI-R32 fresh evidence after the switch', false, String(e));
     }
 
     /* #264 DCE-13 (owner escalation 7731245713): a Full Map reconnect give-up's evidence travels end to end: the
