@@ -1671,18 +1671,19 @@
             off();
     }
     /* ═══ Enable / loop ═══ */
-    var listening = false;
+    /* #267: what the Director listens to while it is on (Rotate Map's turn, the pointer), in its feature scope:
+     * one dispose() at disable takes it all back */
+    var on = null;
     function ensureEnabled() {
         if (st.enabled)
             return;
         st.enabled = api.enabled = true;
         hookLb(true);
-        if (!listening) {
-            listening = true;
-            if (W._lmHooks)
-                W._lmHooks.on('mapFlip', onMapFlip);
-            W.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-            W.addEventListener('pointerdown', onPointerDown, true);
+        if (!on) {
+            on = W.lmUtil.scope('director');
+            on.hook(W._lmHooks, 'mapFlip', onMapFlip);
+            on.listen(W, 'pointermove', onPointerMove, { passive: true, capture: true });
+            on.listen(W, 'pointerdown', onPointerDown, true);
         }
         if (!st.raf)
             st.raf = raf(loop);
@@ -1700,12 +1701,10 @@
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         hookLb(false);
         clearHistory(); /* boards are not seen while off: on again, the history starts fresh */
-        if (listening) {
-            listening = false;
-            if (W._lmHooks)
-                W._lmHooks.off('mapFlip', onMapFlip);
-            W.removeEventListener('pointermove', onPointerMove, { capture: true });
-            W.removeEventListener('pointerdown', onPointerDown, true);
+        if (on) {
+            var s = on;
+            on = null;
+            s.dispose();
         }
         bcSync(false);
         if (ui.open)

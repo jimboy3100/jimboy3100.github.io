@@ -999,7 +999,7 @@ function verifyFeatureScope() {
     let nextId = 1;
     const win = {};
     testHelpers.loadNamespace(vm.createContext({
-        window: win, console: { warn() { } },
+        window: win, console: { warn() { } }, AbortController,
         setTimeout: (fn) => { timers.set(nextId, fn); return nextId++; }, clearTimeout: (id) => { timers.delete(id); },
         setInterval: (fn) => { timers.set(nextId, fn); return nextId++; }, clearInterval: (id) => { timers.delete(id); }
     }));
@@ -1032,7 +1032,17 @@ function verifyFeatureScope() {
     assert(same && forgotten && order.join() === 'early,rm:resize,throws,off:spawn,late' && subs.size === 0 && page['resize'] === 0 && !page['blur'] &&
         timers.size === 0 && s.disposed && fresh !== s && !fresh.disposed, '#267 feature scope: one live scope per id; dispose undoes the steps last first, past a throwing one; a run timer is forgotten; nothing starts after dispose: ' +
         JSON.stringify({ same, forgotten, order, subs: subs.size, page, timers: timers.size }));
-    console.log('PASS #267 feature scope: one dispose undoes timers, page / LMEvents listeners and other steps (last first, each alone), nothing after it');
+    /* a request held by a scope: dispose aborts the ones still in flight, done() lets one go, abort() ends one alone; after dispose one is aborted at once */
+    const rs = win.lmUtil.scope('demo.req'), r1 = rs.request(), r2 = rs.request(), r3 = rs.request();
+    r2.done();
+    r3.abort();
+    const held = () => rs.size;
+    const r3Alone = r3.signal.aborted && !r1.signal.aborted && held() === 1;
+    rs.dispose();
+    const rLate = rs.request();
+    assert(r3Alone && r1.signal.aborted && !r2.signal.aborted && held() === 0 && rLate.signal.aborted, '#267 feature scope requests: dispose aborts the requests in flight, done() lets one go, abort() ends one alone: ' +
+        JSON.stringify({ r3Alone, r1: r1.signal.aborted, r2: r2.signal.aborted, size: rs.size, late: rLate.signal.aborted }));
+    console.log('PASS #267 feature scope: one dispose undoes timers, page / LMEvents listeners, requests and other steps (last first, each alone), nothing after it');
 }
 /* Update notice: version.js, formerly a separate test process. */
 function verifyUpdateNotice() {

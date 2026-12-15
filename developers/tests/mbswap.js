@@ -9880,6 +9880,28 @@ if (groups.on()) {
     const over = grace(u);
     check('#266 FX-MB-09: a focus choice keeps its grace when the wall clock jumps an hour forward or back, and ends 25 s after the choice', forward && back && !over, JSON.stringify({ forward, back, over }));
 }
+/* #266 FX-MB-10-R01: the death menu latch's release listeners are one set per page: a second run of mb-players.js
+ * (the registry is kept) adds none, and a press in the menu still ends the current latch */
+{
+    const added = [];
+    const doc = { addEventListener(type, fn) { added.push([type, fn]); } };
+    const gctx = { console, Math, Number, String, Object, Array, Map, Set, WeakMap, Error, Date, performance: { now: () => 1 }, document: doc, spects: [] };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8');
+    vm.runInContext(src, gctx);
+    const reg1 = gctx['lmMbPlayers'];
+    reg1.setDeathMenuAt(1000);
+    reg1.setDeathMenuAt(1500);
+    const first = added.length;
+    vm.runInContext(src, gctx);
+    const reg2 = gctx['lmMbPlayers'];
+    reg2.setDeathMenuAt(2000);
+    const fns = new Set(added.map((a) => a[1]));
+    const types = added.map((a) => a[0]).sort().join();
+    added[0][1]({ target: { closest: () => ({}) } });
+    check('#266 FX-MB-10-R01: one set of death-menu release listeners per page (a second run of mb-players.js adds none); a press in the menu ends the current latch', reg1 === reg2 && first === 5 && added.length === 5 && fns.size === 1 && types === 'focusin,input,keydown,mousedown,touchstart' && gctx['_lmMbDeathMenuAt'] === 0, JSON.stringify({ same: reg1 === reg2, first, total: added.length, fns: fns.size, latch: gctx['_lmMbDeathMenuAt'] }));
+}
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

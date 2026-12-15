@@ -868,6 +868,24 @@
             H.on(name, fn);
             return this.undoer(this.keep(function () { H.off(name, fn); }));
         }
+        /* a request held by the scope: its signal (null where the browser has no AbortController) is aborted by
+         * abort() or by dispose(); done() lets it go without aborting it (it answered). A scope already disposed
+         * gives one aborted at once. */
+        request() {
+            var ac = typeof AbortController === 'function' ? new AbortController() : null;
+            var stop = function () { if (ac) {
+                try {
+                    ac.abort();
+                }
+                catch (e) { }
+            } };
+            if (this.done) {
+                stop();
+                return { signal: ac ? ac.signal : null, abort: function () { }, done: function () { } };
+            }
+            var e = this.keep(stop), self = this;
+            return { signal: ac ? ac.signal : null, abort: this.undoer(e), done: function () { self.forget(e); } };
+        }
         dispose() {
             if (this.done)
                 return;

@@ -2146,6 +2146,8 @@ let mfxRun: Promise<void> = Promise.resolve();
         /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
         lmSetting: testHelpers.realSettingModel().lmSetting
     });
+    /* the feature scopes (utils/_namespace.js lmUtil.scope: an attempt's timers and request), as on the page */
+    if (!g['lmUtil']) testHelpers.loadNamespace(g);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     type Mfx = { start(): boolean; stop(): void; state(): string; _test: { timers(): { sampler: boolean } } };
     const M = g['LMMusicFx'] as Mfx;

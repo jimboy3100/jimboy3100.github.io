@@ -1148,17 +1148,18 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS). #266 FX-MB-10: the latch
      * owns its release too: the player using that menu first (a key, a press, a typed nick, a focus in
      * #overlays, .ogario-menu or #helloContainer) ends it, through one capture listener per event type,
-     * added at the first latch (spect.js terminate added them for its own latch only) */
-    var menuUse: ((e: Event) => void) | null = null;
+     * added at the first latch (spect.js terminate added them for its own latch only). The listener is kept
+     * on the registry (reg._menuUse), which a second run of this file keeps too: one set per page, never a
+     * second one (#266 FX-MB-10-R01); it ends the latch through the registry's current writer */
     function setDeathMenuAt(at: number): void {
         window._lmMbDeathMenuAt = +at || 0;
-        if (!window._lmMbDeathMenuAt || menuUse || typeof document === 'undefined' || !document || !document.addEventListener) return;
-        menuUse = function (e: Event) {
+        if (!window._lmMbDeathMenuAt || reg._menuUse || typeof document === 'undefined' || !document || !document.addEventListener) return;
+        var use = reg._menuUse = function (e: Event) {
             var /** @type {Partial<Element> | null | undefined} */ t: Partial<Element> | null | undefined = e && e.target as Partial<Element> | null;
-            if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer')) setDeathMenuAt(0);
+            if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer')) reg.setDeathMenuAt(0);
         };
         ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
-            document.addEventListener(type, menuUse!, { capture: true, passive: true });
+            document.addEventListener(type, use, { capture: true, passive: true });
         });
     }
     var /** @type {ReturnType<typeof setInterval> | null} */ watch: ReturnType<typeof setInterval> | null = null, /** @type {boolean[]} by invariant id (0: the drift) */ warned: boolean[] = [];
