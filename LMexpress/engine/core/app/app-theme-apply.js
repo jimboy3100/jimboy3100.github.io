@@ -215,7 +215,7 @@
                 '.colorpicker-element .input-group-addon i,.colorpicker-element .add-on i{border-radius:calc(var(--lm-radius) * 5)!important}' +
                 '.agario-profile-picture{border-radius:calc(var(--lm-radius) * 3.2)!important}' +
                 '#menu-footer{border-radius:0 0 ' + R + ' ' + R + '!important}' + // i18n-ok: CSS
-                '#leaderboard-hud,#top5-hud,#target-hud{border-radius:' + R15 + '!important}' + // i18n-ok: CSS
+                '#leaderboard-hud,#dropDown,#dropDown2,#top5-hud,#target-hud{border-radius:' + R15 + '!important}' + // i18n-ok: CSS
                 '#minimap-hud{border-radius:0 0 ' + R15 + ' ' + R15 + '!important}'));
         },
         setHudColors() {

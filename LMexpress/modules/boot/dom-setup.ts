@@ -231,35 +231,28 @@
             '<button type="button" id="lm-mini-streamer" class="btn-link" data-placement="left" aria-pressed="false" aria-label="' + _lmxE('lmx.mini.streamer.offTip') + '" data-toggle="tooltip" data-original-title="' + _lmxE('lmx.mini.streamer.offTip') + '"><i class="fa fa-eye-slash" aria-hidden="true"></i></button></div>'
         );
 
-        /* #263 the server toolbar below the leaderboard: one icon row (Find, Copy, Recent, Favourites, Server,
-         * Change server), one popover list (event-bindings.js); the copy, join back and bot name actions keep
-         * their ids and handlers inside it. Look in ogario.v3.css */
         var mc = window.legmaincolor;
-        var saBtn = function (id: string, icon: string, key: string, pop: string) {
-            var tip = _lmxE(key);
-            return '<button type="button" id="' + id + '" class="btn-link"' + (pop ? ' data-sa-pop="' + pop + '" aria-haspopup="true" aria-expanded="false" aria-controls="lm-sa-pop"' : '') +
-                ' data-toggle="tooltip" data-placement="bottom" data-original-title="' + tip + '" aria-label="' + tip + '"><i class="fa ' + icon + '" aria-hidden="true"></i></button>';
-        };
-        var saItem = function (id: string, key: string, hint?: string) {
-            return '<button type="button" id="' + id + '" role="menuitem"' + (hint ? ' title="' + _lmxE(hint) + '"' : '') + '>' + _lmxE(key) + '</button>';
-        };
         $('#leaderboard-hud').append(
-            '<div id="leaderboard-menu" class="lm-sa-row" role="toolbar" aria-label="' + _lmxE('game2.sbBrowseTitle') + '" style="pointer-events: auto; color: ' + esc(mc) + ';">' +
-            saBtn('searchShortcut', 'fa-search', 'pack.joinServerBackspace', '') +
-            saBtn('lm-sa-copy', 'fa-clipboard', 'pack.copy', 'copy') +
-            saBtn('lm-sa-recent', 'fa-history', 'game2.sbTabRecent', 'recent') +
-            saBtn('lm-sa-favs', 'fa-star', 'game2.sbTabFavs', 'favs') +
-            saBtn('lm-sa-info', 'fa-info-circle', 'game2.sbServer', 'info') +
-            saBtn('reconnectBtn', 'fa-refresh', 'pack.changeServer', '') +
-            '<div id="lm-sa-pop" class="lm-sa-pop lm-w" role="menu" hidden>' +
-            '<div data-sa-sec="copy" hidden>' + saItem('copySIPBtn', 'pack.copyTokenSip') + saItem('copySIPandPass', 'pack.copyTokenSipPassword') +
-            saItem('copyLBBtn', 'pack.copyLeaderboardL') + saItem('copySIPPassLB', 'pack.copyTokenSipPassword2') + '</div>' +
-            '<div data-sa-sec="recent" hidden>' + saItem('lastIPBtn', 'lmx.ex.joinBack', 'lmx.ex.joinBackHint') + '<div class="lm-sa-list"></div>' +
-            '<button type="button" role="menuitem" data-sa-act="browse">' + _lmxE('game2.sbBrowse') + '</button></div>' +
-            '<div data-sa-sec="favs" hidden><button type="button" id="lm-sa-star" role="menuitem" data-sa-act="star"></button><div class="lm-sa-list"></div></div>' +
-            '<div data-sa-sec="info" hidden><div class="lm-sa-list"></div>' + saItem('checkServerBots', 'lmx.ex.botNames', 'lmx.ex.botNamesHint') + '</div></div>' +
+            '<div id="leaderboard-menu" style="pointer-events: auto;">' +
+            '<a id="searchShortcut" class="btn btn-info" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.joinServerBackspace') + '" style="width: 33.3%;text-shadow: 0.3px 0.3px #000000;font-size: small;margin-top: 0px;border-top-color: rgb(141, 201, 64);border-bottom-style: none;border-left-style: none;border: none;margin-top: 0px; background-color: transparent;color: ' + esc(mc) + ' ; " title=""><i class="fa fa-search fa-lg"></i></a>' +
+            '<a id="copySIPBtn" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 33.3%;text-shadow: 0.3px 0.3px #000000;font-size: small;margin-top: 0px;/* border: none; */border-left-style: none;border-right-style: none;border-bottom-style: none;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyTokenSip') + '">' + _lmxE('pack.copy') + '</a>' +
+            '<a id="reconnectBtn" class="btn btn-info" title="" data-toggle="tooltip" data-placement="bottom" data-original-title="' + _lmxE('pack.changeServer') + '" style="background-color: transparent;color: ' + esc(mc) + ' ;width: 33.3%; text-shadow: 0.3px 0.3px #000000; font-size: small; margin-top: 0px; border: none;"><i class="fa fa-refresh fa-lg"></i></a>' + // i18n-ok: CSS
+            '<div id="dropDown3" class="hud" style="position: absolute; pointer-events: auto; width: 33%; height: 60px; left: 0px; padding: 0px; border-radius: 0px;">' +
+            '<a id="checkServerBots" data-disabled="true" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="width: 100%;text-shadow: 0.3px 0.3px #000000;font-size: small;margin-top: 0px;border-top-color: rgb(141, 201, 64);border-bottom-style: none;border-left-style: none;border: none;margin-top: 0px; background-color: transparent;color: ' + esc(mc) + ' ;" data-toggle="tooltip" data-html="true" data-placement="left" data-original-title="<p style=&quot;margin-top:3px; margin-bottom:0px; margin-right: 2px;&quot; align=&quot;center&quot;><span class=&quot;hud-main-color&quot; style=&quot;position:absolute; left: 15px;&quot;></span>  ' + _lmxE('lmx.ex.botNames') + '</p><hr style=&quot;margin-top:5px; margin-bottom:10px; border-color:darkslategray;&quot;/><p class=&quot;&quot; style=&quot;margin-bottom:3px; font-weight:normal;&quot; align=&quot;justify&quot;>   ' + _lmxE('lmx.ex.botNamesHint') + '</p>"><i class="fa fa-exclamation fa-lg"></i></a><br>' + // i18n-ok: attribute markup
+            '<a id="lastIPBtn" data-disabled="true" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="width: 100%;text-shadow: 0.3px 0.3px #000000;font-size: small;margin-top: 0px;border-top-color: rgb(141, 201, 64);border-bottom-style: none;border-left-style: none;border: none;margin-top: 0px; background-color: transparent;color: ' + esc(mc) + ' ;" data-toggle="tooltip" data-html="true" data-placement="left" data-original-title="<p style=&quot;margin-top:3px; margin-bottom:0px; margin-right: 2px;&quot; align=&quot;center&quot;><span class=&quot;hud-main-color&quot; style=&quot;position:absolute; left: 15px;&quot;></span>' + _lmxE('lmx.ex.joinBack') + '</p><hr style=&quot;margin-top:5px; margin-bottom:10px; border-color:darkslategray;&quot;/><p class=&quot;&quot; style=&quot;margin-bottom:3px; font-weight:normal;&quot; align=&quot;justify&quot;>' + _lmxE('lmx.ex.joinBackHint') + '</p>"><i class="fa fa-arrow-circle-down fa-lg"></i></a></div>' + // i18n-ok: attribute markup
+            '<div id="dropDown2" class="hud" style="position: absolute; pointer-events: auto; width: 33%; height: 90px; left: 67px; padding: 0px; border-radius: 0px;">' +
+            '<a id="copySIPandPass" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 100%;text-shadow: rgb(0, 0, 0) 0.3px 0.3px;font-size: small;margin-top: 0px;display: block;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyTokenSipPassword') + '">' + _lmxE('pack.tkPw') + '</a>' +
+            '<a id="copyLBBtn" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 100%;text-shadow: rgb(0, 0, 0) 0.3px 0.3px;font-size: small;margin-top: 0px;display: block;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyLeaderboardL') + '">' + _lmxE('pack.board') + '</a>' +
+            '<a id="copySIPPassLB" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 100%;text-shadow: rgb(0, 0, 0) 0.3px 0.3px;font-size: small;margin-top: 0px;display: block;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyTokenSipPassword2') + '">' + _lmxE('pack.tkAll') + '</a></div>' +
+            '<div id="dropDown" class="hud" style="position: absolute; pointer-events: auto; width: 33%; height: 30px; left: 67px; padding: -30px; border-radius: 0px;">' +
+            '<a id="copyLBBtn2" href="javascript:void(0);" class="btn btn-sm btn-copy-leaderboard btn-info" style="background-color: transparent;color: ' + esc(mc) + ' ; width: 100%;text-shadow: rgb(0, 0, 0) 0.3px 0.3px;font-size: small;margin-top: 0px;display: block;border: none; user-drag: none; user-select: none; -moz-user-select: none; -webkit-user-drag: none; -webkit-user-select: none; -ms-user-select: none;" data-toggle="tooltip" data-placement="left" data-original-title="' + _lmxE('pack.copyLeaderboardL') + '">' + _lmxE('pack.board') + '</a></div>' +
             '<input id="tempCopy" style="display: none;" value=""></div>'
         );
+
+        /* the menus appended just above */
+        ($('#dropDown')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+        ($('#dropDown2')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
+        ($('#dropDown3')[0] as HTMLElement).style.setProperty('display', 'none', 'important');
 
         if (window.legendModFromWebsite) {
             $('#leaderboard-menu').hide();

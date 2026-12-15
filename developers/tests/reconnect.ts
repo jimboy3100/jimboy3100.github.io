@@ -8932,59 +8932,6 @@ pending.push((async () => {
     check('123 closed Browse window: no element, timer or listener of its own (one 1 s tick, the load-time document listeners)',
         env.doc.getElementById('lm-sbv') === null && env.intervals.size === 1 && env.doc.listenerCount() === listenersAtLoad && listenersAtLoad === 2,
         env.intervals.size + ' ' + env.doc.listenerCount());
-
-    /* #263 the leaderboard's server toolbar: LMServerBrowser.quick() reads the finder's store and current arena only
-     * (no findServer, no socket): 10 recent arenas newest first, the current one marked and not joinable, an
-     * arena the last scan did not find not joinable, the round trip with its difference to the median of past
-     * visits, the server's friend count; favCurrent() stars and unstars the current arena in the one store, never
-     * on Party */
-    {
-        type QRow = { host: string; text: string; title: string; join: boolean; current: boolean };
-        const Q = B as unknown as { quick(): { recent: QRow[]; favs: QRow[]; info: { text: string; title: string }[]; canFav: boolean; fav: boolean }; favCurrent(): boolean };
-        const recentRaw = [{ k: 'agario:arena-b.agar.io', r: 'EU-London', m: ':ffa', t: 3000 }, { k: 'agario:arena-c.agar.io', r: 'EU-London', m: ':ffa', t: 2999 }]
-            .concat(Array.from({ length: 12 }, (_x, i) => ({ k: 'agario:q' + i + '.agar.io', r: 'EU-London', m: ':ffa', t: 2000 - i })));
-        store.setItem('lmServerBrowser', JSON.stringify({ v: 1, favs: [], recent: recentRaw, hist: { 'agario:arena-b.agar.io': [{ t: 1, o: 'ok', rtt: 40 }, { t: 2, o: 'ok', rtt: 60 }] } }));
-        H.prefsReset();
-        env.ctx['drawRender'] = { ping: 80, pingAt: 1e15 };
-        (lm as unknown as { friends: number }).friends = 2;
-        H.tick();
-        const reqBefore = requests.length, sockBefore = sockets.length;
-        const q = Q.quick();
-        const rb = q.recent[0], rq = q.recent.find((r) => r.host === 'q0.agar.io');
-        const rttLine = q.info.find((l) => l.text.indexOf('game2.sbColRtt') === 0);
-        check('263 toolbar lists: 10 recent arenas newest first, the current one marked and not joinable, one the scan never found not joinable; the round trip with its difference to the past median (+30), the server\'s friend count',
-            q.recent.length === 10 && !!rb && rb.host === 'arena-b.agar.io' && rb.current && !rb.join && !!rq && !rq.join && rq.title.indexOf('game2.sbNotListed') >= 0 &&
-            !!rttLine && rttLine.text === 'game2.sbColRtt: game2.sbMs(80) (+30)' && rttLine.title === 'game2.sbRttMedian(50,2)' &&
-            q.info.some((l) => l.text === 'game2.friends: 2') && q.canFav && !q.fav && q.favs.length === 0,
-            JSON.stringify([q.recent.map((r) => r.host + (r.join ? '+' : '-')), q.info]));
-        const starred = Q.favCurrent(), q2 = Q.quick();
-        const saved = H.prefsSanitize(JSON.parse(store.getItem('lmServerBrowser') || '{}'));
-        const unstarred = Q.favCurrent(), q3 = Q.quick();
-        let quiet = requests.length === reqBefore && sockets.length === sockBefore;
-        master.gameMode = ':party';
-        H.tick();
-        const reqParty = requests.length, sockParty = sockets.length;
-        const party = Q.quick(), partyStar = Q.favCurrent();
-        quiet = quiet && requests.length === reqParty && sockets.length === sockParty;
-        master.gameMode = ':ffa';
-        H.tick();
-        check('263 toolbar star: the current arena starred (saved in lmServerBrowser, listed ★ in Favourites) and unstarred again; on Party none; no findServer request or socket',
-            starred && q2.fav && q2.favs.length === 1 && q2.favs[0].host === 'arena-b.agar.io' && q2.favs[0].text.indexOf('★ ') === 0 &&
-            saved.favs.length === 1 && saved.favs[0].k === 'agario:arena-b.agar.io' && unstarred && !q3.fav && q3.favs.length === 0 &&
-            !party.canFav && !partyStar && H.prefsLoad().favs.length === 0 && quiet,
-            JSON.stringify([starred, q2.favs, unstarred, party.canFav, partyStar, quiet]));
-
-        /* the row and its one list (dom-setup.js, event-bindings.js): six icons with a tip and a label, no hover-only
-         * dropdowns left; the list closes on an outside press and the Close window key and gives the focus back */
-        const ds = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'boot', 'dom-setup.js'), 'utf8');
-        const eb = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'boot', 'event-bindings.js'), 'utf8');
-        const lp = fs.readFileSync(path.join(root, 'LMexpress', 'utils', 'LanguagePackHandler.js'), 'utf8');
-        const icons = ['searchShortcut', 'lm-sa-copy', 'lm-sa-recent', 'lm-sa-favs', 'lm-sa-info', 'reconnectBtn'].every((id) => ds.indexOf("saBtn('" + id + "'") >= 0);
-        const items = ['copySIPBtn', 'copySIPandPass', 'copyLBBtn', 'copySIPPassLB', 'lastIPBtn', 'checkServerBots'].every((id) => ds.indexOf("saItem('" + id + "'") >= 0);
-        check('263 toolbar: one icon row (6 icons with tip and aria-label), the copy, join back and bot name items kept by id in its one list; no dropDown menus or hover bindings; outside press, Close window key and focus return',
-            icons && items && /aria-label="' \+ tip/.test(ds) && !/dropDown/.test(ds + eb + lp) && !/mouseenter|mouseleave/.test(eb) &&
-            /addEventListener\('pointerdown', saOutside, true\)/.test(eb) && /closeKey\(e\)/.test(eb) && /saClose\(true\)/.test(eb) && /sb\.join\(host\)/.test(eb));
-    }
 })();
 
 /* #125 NET-04: the native ping's round trips (world/native-proto.js lmNativePingSent / lmNativePongRtt /

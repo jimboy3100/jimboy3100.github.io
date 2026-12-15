@@ -22,192 +22,21 @@
             fn();
     }
     var esc = function (s) { var e = LM.utils && LM.utils.escapeHtml; return typeof e === "function" ? e(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); }; /* owner: utils/html-escape.js */
-    /* ---- #263 the server toolbar below the leaderboard (dom-setup.js): one popover list at a time ----
-     * A row icon opens its list (Copy, Recent, Favourites, Server) and closes it again; a pick, a click outside or
-     * the Hotkeys window's Close window key (Escape) closes it, the key gives the focus back to its icon. Its lists
-     * are read when it opens from LMServerBrowser.quick() (the finder's saved store and current arena: no request,
-     * no timer). Joins go through LMServerBrowser.join (its confirmation and rules); the copy items keep their
-     * handlers below (Streamer Mode blocks the token, password and room link ones). */
-    var saKind = '';
-    var saOwner = null;
-    function saPop() { return document.getElementById('lm-sa-pop'); }
-    function saRows(box, rows) {
-        if (!box)
-            return;
-        box.textContent = '';
-        rows.forEach(function (r) {
-            var b = document.createElement('button');
-            b.type = 'button';
-            b.setAttribute('role', 'menuitem');
-            b.textContent = r.text;
-            b.title = r.title;
-            if (r.current)
-                b.className = 'lm-sa-cur';
-            if (r.join)
-                b.setAttribute('data-sa-join', r.host);
-            else
-                b.disabled = true;
-            box.appendChild(b);
-        });
-    }
-    function saFill(kind, pop) {
-        var sb = window.LMServerBrowser;
-        var q = sb && typeof sb.quick === 'function' ? sb.quick() : null;
-        var sec = pop.querySelector('[data-sa-sec="' + kind + '"]');
-        var list = sec ? sec.querySelector('.lm-sa-list') : null;
-        if (kind === 'copy') {
-            /* the password items only with a password typed (#clantag), as the old Copy menu */
-            var pass = $('#clantag').val() !== '';
-            ['copySIPandPass', 'copySIPPassLB'].forEach(function (id) { var b = document.getElementById(id); if (b)
-                b.hidden = !pass; });
-        }
-        else if (kind === 'recent') {
-            saRows(list, q ? q.recent : []);
-        }
-        else if (kind === 'favs') {
-            var star = document.getElementById('lm-sa-star');
-            if (star) {
-                star.textContent = (q && q.fav ? '★ ' : '☆ ') + xT(q && q.fav ? 'game2.sbFavRemove' : 'game2.sbFavAdd');
-                star.disabled = !q || !q.canFav;
-            }
-            saRows(list, q ? q.favs : []);
-        }
-        else if (kind === 'info' && list) {
-            var box = list;
-            box.textContent = '';
-            (q ? q.info : [{ text: xT('game2.unknown'), title: '' }]).forEach(function (l) {
-                var d = document.createElement('div');
-                d.className = 'lm-sa-line';
-                d.textContent = l.text;
-                if (l.title)
-                    d.title = l.title;
-                box.appendChild(d);
-            });
-        }
-    }
-    function saPlace(pop) {
-        /* below the row; above it when the leaderboard sits low (a HUD layout) and there is more room there */
-        pop.classList.remove('lm-sa-up');
-        var r = pop.getBoundingClientRect(), vh = window.innerHeight || 600;
-        var row = pop.parentElement ? pop.parentElement.getBoundingClientRect() : null;
-        if (row && r.bottom > vh - 4 && row.top > vh - row.bottom)
-            pop.classList.add('lm-sa-up');
-    }
-    function saClose(refocus) {
-        var pop = saPop(), owner = saOwner;
-        if (!saKind)
-            return;
-        saKind = '';
-        saOwner = null;
-        document.removeEventListener('pointerdown', saOutside, true);
-        window.removeEventListener('keydown', saKey, true);
-        if (pop) {
-            pop.hidden = true;
-            Array.prototype.forEach.call(pop.querySelectorAll('[data-sa-sec]'), function (s) { s.hidden = true; });
-        }
-        if (owner) {
-            owner.setAttribute('aria-expanded', 'false');
-            if (refocus && owner.getClientRects().length) {
-                try {
-                    owner.focus();
-                }
-                catch (e) { }
-            }
-        }
-    }
-    function saOutside(e) {
-        var t = e.target instanceof Node ? e.target : null;
-        var menu = document.getElementById('leaderboard-menu');
-        if (!t || !menu || !menu.contains(t))
-            saClose(false);
-    }
-    function saKey(e) {
-        var ws = window.LMWinStack;
-        if (!saKind || !(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        saClose(true);
-    }
-    function saOpen(btn, byKey) {
-        var kind = btn.getAttribute('data-sa-pop') || '';
-        var pop = saPop();
-        var again = saKind === kind;
-        saClose(false);
-        if (again || !pop || !kind)
-            return;
-        var sec = pop.querySelector('[data-sa-sec="' + kind + '"]');
-        if (!sec)
-            return;
-        if (typeof $(btn).tooltip === 'function') {
-            try {
-                $(btn).tooltip('hide');
-            }
-            catch (e) { }
-        }
-        saFill(kind, pop);
-        sec.hidden = false;
-        pop.hidden = false;
-        saPlace(pop);
-        saKind = kind;
-        saOwner = btn;
-        btn.setAttribute('aria-expanded', 'true');
-        document.addEventListener('pointerdown', saOutside, true);
-        window.addEventListener('keydown', saKey, true);
-        if (byKey) {
-            var first = sec.querySelector('button:not([disabled]):not([hidden])');
-            if (first) {
-                try {
-                    first.focus();
-                }
-                catch (e) { }
-            }
-        }
-    }
-    function bindServerToolbar() {
-        var menu = document.getElementById('leaderboard-menu');
-        var found = saPop();
-        if (!menu || !found)
-            return;
-        var pop = found;
-        Array.prototype.forEach.call(menu.querySelectorAll('[data-sa-pop]'), function (b) {
-            b.addEventListener('click', function (e) {
-                e.preventDefault();
-                saOpen(b, e.detail === 0);
-                /* a pointer click gives the focus back to the game (Space must not press it again) */
-                if (e.detail > 0) {
-                    try {
-                        b.blur();
-                    }
-                    catch (e2) { }
-                }
-            });
-        });
-        /* the list's clicks are not the game's (no split, feed or spectator pick through it) */
-        ['mousedown', 'contextmenu', 'wheel'].forEach(function (n) { pop.addEventListener(n, function (e) { e.stopPropagation(); }); });
-        /* after an item's own handler (the copy and join back items keep theirs): join, star, browse, then close */
-        pop.addEventListener('click', function (e) {
-            var t = e.target instanceof Element ? e.target.closest('button') : null;
-            if (!t || !pop.contains(t) || t.disabled)
-                return;
-            var sb = window.LMServerBrowser;
-            var act = t.getAttribute('data-sa-act');
-            var host = t.getAttribute('data-sa-join');
-            if (act === 'star') {
-                if (sb && typeof sb.favCurrent === 'function')
-                    sb.favCurrent();
-                saFill('favs', pop);
-                return;
-            }
-            saClose(e.detail === 0);
-            if (host && sb)
-                sb.join(host);
-            else if (act === 'browse' && sb)
-                sb.open();
-        });
-    }
     function bindLeaderboardCopyAndServerButtons() {
-        bindServerToolbar();
+        $('#copySIPBtn').mouseenter(function () {
+            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.token'));
+            if ($('#clantag').val() !== '')
+                $('#dropDown2')[0].style.setProperty('display', 'block', 'important');
+            else
+                $('#dropDown')[0].style.setProperty('display', 'block', 'important');
+        });
+        $('#leaderboard-menu').mouseleave(function () {
+            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown3')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.copy'));
+        });
         var copyLb = function () {
             if (window.application && typeof window.application.copyLb === 'function')
                 window.application.copyLb();
@@ -215,6 +44,7 @@
                 window.copy($('#leaderboard-positions').text());
         };
         $('#copyLBBtn').click(copyLb);
+        $('#copyLBBtn2').click(copyLb);
         $('#lastIPBtn').click(function () {
             window.lastIP = window.lmUtil.lsGet('lastIP'); /* null when the storage is blocked */
             if (window.lastIP) {
@@ -298,6 +128,11 @@
         });
         $('#message').click(function () { $('#message').focus(); });
         $('#reconnectBtn').click(function () { $('#server-reconnect').click(); });
+        $('#reconnectBtn').mouseenter(function () {
+            $('#dropDown')[0].style.setProperty('display', 'none', 'important');
+            $('#dropDown2')[0].style.setProperty('display', 'none', 'important');
+            $('#copySIPBtn').text(xT('pack.copy'));
+        });
     }
     /* the relay search the search button started and has not settled: its cancel (one at a time) */
     var pendingRelaySearch = null;
@@ -403,6 +238,11 @@
             }
             callUi('hideSearchHud');
             callUi('showMenu');
+        });
+        $('#searchShortcut').mouseenter(function () {
+            $('#dropDown').hide();
+            $('#dropDown3').show(100);
+            $('#copySIPBtn').text(xT('pack.copy'));
         });
         $('#searchHud').css('pointer-events', 'auto');
         $('#searchShortcut').click(function () {

@@ -812,6 +812,13 @@
       "export": "no"
     },
     {
+      "key": "lmDeltioFp",
+      "owner": "LMexpress/engine/core/protocols/deltio.ts",
+      "domain": "device",
+      "export": "no",
+      "note": "delt.io connection fingerprint of this browser (Delta's format, sent as the socket subprotocol); never exported, imported or synced"
+    },
+    {
       "key": "lmDiagConsent",
       "owner": "LMexpress/engine/core/rooms/private-rooms.ts",
       "domain": "device",

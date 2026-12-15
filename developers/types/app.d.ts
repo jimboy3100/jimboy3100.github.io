@@ -1552,17 +1552,8 @@ interface LmServerBrowserApi {
     /* #123: the Browse servers window (built when opened, removed when closed) */
     open(): void;
     close(): void;
-    /* #263: the leaderboard toolbar's lists and current arena; star or unstar the current arena */
-    quick(): LmSbQuick;
-    favCurrent(): boolean;
     helpers: Record<string, unknown>;
 }
-/* #263: one arena of the toolbar's Recent or Favourites list (join: the finder may join it now) and one line of
- * its server info (title: its tooltip, '' for none) */
-interface LmSbQuickRow { host: string; text: string; title: string; join: boolean; current: boolean }
-interface LmSbQuickLine { text: string; title: string }
-/* recent: at most 10, newest first; favs: in saved order; canFav / fav: the current arena can be starred / is */
-interface LmSbQuick { recent: LmSbQuickRow[]; favs: LmSbQuickRow[]; info: LmSbQuickLine[]; canFav: boolean; fav: boolean }
 interface Window {
     /* ui/gui-context-chat.js: the Battle Royale lobby fill (filling, stop, reset: true when it ran)
      * and the Bots panel's calls of other files */
