@@ -1361,6 +1361,71 @@ async function readinessTests(): Promise<void> {
         early && !!n.hooks() && n.game().reason() === '' && n.loads.filter(x => x === 'trophyAdapter').length === 2 && spawns === 'false,false,true,false' && joinedThen === true && joinedNext === false,
         [early, n.loads, n.game().reason(), spawns, joinedThen, joinedNext]);
     await n.game().stop();
+    /* #251 DC-251-R11 (review 7742500440): the Daily Challenges window (history-badges.js, built) open on the published
+     * Today, no day running yet (next offered). The activation's load fails before any attachment (the outer catch): the
+     * open Today shows every unfinished trial held and the failure without being reopened (its own 15 s clock never runs
+     * here); no reload within the 5 min backoff; the first spawn after it tracks (next again) and the food awards all five
+     * exactly once. Closed, the window reads nothing on a later failure (no new paint) */
+    {
+        const r = page([{ date: '06-15', revision: 1 }], 'none', ['consumption.own', 'lifecycle', 'world.mass']);
+        r.ctx['lmTrophyFixtureAll'] = true;
+        const rbase = r.ctx['_lmLoader'] as { load(id: string, url: string): Promise<void> };
+        let rdown = false;
+        r.ctx['_lmLoader'] = { load(id: string, url: string) { if (id === 'trophyAdapter' && rdown) { r.loads.push(id); return Promise.reject(new Error('503')); } return rbase.load(id, url); } };
+        const rdom = fakeDom(), rdoc = r.ctx['document'] as Record<string, unknown>;
+        rdoc['getElementById'] = rdom.el;
+        r.ctx['location'] = { hostname: 'x' };
+        r.ctx['addEventListener'] = () => undefined;
+        r.ctx['localStorage'] = { getItem: () => null, setItem: () => undefined, removeItem: () => undefined };
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/stats/history-badges.js'), 'utf8'), r.ctx, { filename: 'history-badges.js' });
+        rdom.add('lm-daily-modal');
+        const rb = rdom.add('lm-daily-body');
+        const heldN = (): number => (rb.innerHTML.match(/modules\.daily\.held/g) || []).length;
+        const nextShown = (): boolean => /lm-dc-chip lm-dc-next/.test(rb.innerHTML);
+        const failShown = (): boolean => /modules\.daily\.faulted/.test(rb.innerHTML);
+        const adapterLoads = (): number => r.loads.filter(x => x === 'trophyAdapter').length;
+        const awards = (): string[] => [...(r.idb.data.get('awards') || new Map()).keys()];
+        vm.runInContext("_lmDailyOpen('today')", r.ctx);
+        await until(() => nextShown(), 5000);
+        const before = nextShown() && heldN() === 0 && !failShown();
+        rdown = true;
+        const a = own(r, 63, 50);
+        r.conn.play = true; r.conn._lmLife = 1;
+        r.game().spawn(r.conn);
+        await until(() => r.game().reason() === 'loadFailed', 5000);
+        await until(() => heldN() === 5, 3000);
+        const held = heldN() === 5 && !nextShown() && failShown() && !r.hooks();
+        const loads0 = adapterLoads(), wall = r.ctx['__wall'] as number;
+        r.setWall(wall + 299000); r.conn._lmLife = 2; r.game().spawn(r.conn);
+        await quiet();
+        const noEarly = adapterLoads() === loads0 && heldN() === 5 && r.game().reason() === 'loadFailed';
+        rdown = false;
+        r.setWall(wall + 301000); r.conn._lmLife = 3; r.game().spawn(r.conn);
+        await until(() => !!r.hooks() && !!daily(r).live(), 5000);
+        await until(() => nextShown() && heldN() === 0, 3000);
+        const back = nextShown() && heldN() === 0 && !failShown() && r.game().reason() === '';
+        await quiet();
+        r.packet(); r.packet();
+        r.packet(h => { h.eat(r.conn, 63, a, 1800, { id: 1800, targetSize: 10, size: 10, isFood: true }); });
+        await until(() => awards().length === 5, 5000);
+        await quiet();
+        r.packet(h => { h.eat(r.conn, 63, a, 1900, { id: 1900, targetSize: 10, size: 10, isFood: true }); });
+        await quiet();
+        const once = awards().length === 5;
+        /* closed: a later failure paints nothing (no Today or totals read for a closed window) */
+        await r.game().stop();
+        vm.runInContext('_lmDcClose()', r.ctx);
+        const gen0 = vm.runInContext('_lmDcGen', r.ctx) as number;
+        rdown = true;
+        r.setWall(wall + 700000); r.conn._lmLife = 4; r.game().spawn(r.conn);
+        await until(() => r.game().reason() === 'loadFailed', 5000);
+        await quiet();
+        const closedQuiet = vm.runInContext('_lmDcGen', r.ctx) === gen0 && r.game().reason() === 'loadFailed';
+        check('DC-251-R11 (#251) an open published Today and a load failure before any attachment: the open view shows all five held and the failure without reopening; no retry within the 5 min backoff; the first spawn after it tracks (next again) and the food awards all five exactly once; a closed window reads nothing on a later failure',
+            before && held && noEarly && back && once && closedQuiet,
+            { before, held, noEarly, back, once, closedQuiet, awards: awards(), reason: r.game().reason(), body: rb.innerHTML.slice(0, 300) });
+        await r.game().stop();
+    }
 }
 /* #251 DC-P01, DC-P02, DC-P03: a transient failure inside the SDK's activation (the day package's download, the ledger's
  * open) leaves no day running: Today names it; the first spawn after the loader's 5 min backoff attaches again through
@@ -2592,7 +2657,7 @@ async function profileTests(): Promise<void> {
         const calls = { today: 0, fresh: 0, cached: 0 };
         let todays: object[] = [], sums: object[] = [];
         const nextOf = (list: object[]): object => (list.length > 1 ? list.shift() as object : list[0] as object);
-        const Gv = { daily: Object.assign({}, (G as { daily: object }).daily, {
+        const Gv = { reason: () => 'mode', daily: Object.assign({}, (G as { daily: object }).daily, {
             scope: () => 'agario:u1', epoch: () => 5, live: () => null,
             today: () => { calls.today++; return Promise.resolve(nextOf(todays)); },
             summary: (fresh?: boolean) => { if (fresh) calls.fresh++; else calls.cached++; return Promise.resolve(nextOf(sums)); }
