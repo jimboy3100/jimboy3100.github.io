@@ -1752,11 +1752,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             const during = map['bob'] === 'https://rec.example/bob.png' && map['ann'] === 'https://rec.example/ann.png';
             map['bob'] = 'https://live2.example/bob.png';
             map['ann'] = 'https://live2.example/ann.png';
+            let cfgRefreshes = 0;
+            (e.g.application as unknown as { _lmRefreshConfigSkins(): void })._lmRefreshConfigSkins = () => { cfgRefreshes++; };
             e.RS.close();
             e.advance(2000);
             const after = e.g.application.customSkinsMap;
-            check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + ')',
-                during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after));
+            check('#253 ROOT-A14-01: live skin writes during a replay survive its end (bob ' + after['bob'] + ', ann ' + after['ann'] + '); untouched names are restored (cid ' + after['cid'] + '); #270 RP-02: the config skins are refreshed once after the restore (' + cfgRefreshes + ')',
+                during && after['bob'] === 'https://live2.example/bob.png' && after['ann'] === 'https://live2.example/ann.png' && !('cid' in after) && cfgRefreshes === 1);
         }
         {
             /* #142: Replay cursor & split overlay routes via PixiJS FX layer 3 without allocating lm-rs-overlay DOM canvas,
@@ -4527,6 +4529,21 @@ const directLmStore = (ls: AnStorage) => ({
         '), each tab hands over only its own (A ' + JSON.stringify(handed) + ', B ' + JSON.stringify(handed2) + '); the merge keeps one identity once and leaves out a pruned one (' + m.games.map(g => g.slot).join() + ')',
         aFirst === '2,3,4,5,6' && bFirst === '2,3,4,5,6,7,8' && recovered === '2,3,4,5,6,7,8,9,10' &&
         JSON.stringify(handed) === '[[5],[7],[9]]' && JSON.stringify(handed2) === '[[6],[8],[10]]' && m.games.map(g => g.slot).join() === '3,4,5');
+    /* #265 (review 7748083105): a merge that cannot resolve the conflict (it throws) leaves the other tab's newer section
+     * stored and acknowledges nothing; once it can merge again, both tabs' lives are stored and B hands its own over */
+    const store2 = an2['lmStore'] as { merge(k: string, fn: (m: unknown, t: unknown, b: unknown) => unknown): void, flush(): boolean };
+    handed.length = 0; handed2.length = 0;
+    store2.merge('lmAnalyticsGames', () => { throw new Error('unresolved'); });
+    unitDeath(11); death2(12);
+    /* B writes before the storage event of A's write reaches it */
+    flush();
+    flush2();
+    const heldFlush = store2.flush(), heldStored = sorted(), heldHand = JSON.stringify(handed2);
+    if (mergeGames) store2.merge('lmAnalyticsGames', mergeGames);
+    (winEvents2['pagehide'] || []).forEach((f) => f());
+    check('#265 unresolved merge: the newer stored section stays (' + heldStored + '), the flush is not confirmed (' + heldFlush + '), B hands nothing over (' + heldHand +
+        '); merged later: ' + sorted() + ', B ' + JSON.stringify(handed2),
+        heldFlush === false && heldStored === '2,3,4,5,6,7,8,9,10,11' && heldHand === '[]' && sorted() === '2,3,4,5,6,7,8,9,10,11,12' && JSON.stringify(handed2) === '[[12]]');
 }
 /* #270 STAT-01: the real saveGoals of analytics.js says whether the objectives were stored, and the Add button keeps the
  * typed target (returns before it clears the field) when they were not */

@@ -410,6 +410,8 @@
     var _lmHeldByCode = {};
     var _lmKeyPress = {};
     var _lmMousePress = {};
+    /* #272 HK-272-R01: the press of an add-on's button (the lm-command event below), by the command it runs */
+    var _lmAddonPress = {};
     function _lmPressNew() { return { focus: _lmFocusNow(), epoch: window._lmFeedInputEpoch || 0 }; }
     /* The holds a change of the player you control ends (application._lmFocusInputEnd): a key, mouse or
      * pad button still down from before the change starts nothing on the player switched to, so it does
@@ -728,6 +730,11 @@
             catch (e) { }
         });
         _lmMousePress = {};
+        /* an add-on button's hold ends with the keys and mouse buttons; its late up event releases nothing again */
+        Object.keys(_lmAddonPress).forEach(function (cmd) { delete _lmAddonPress[cmd]; try {
+            _lmCommandUp(cmd);
+        }
+        catch (e) { } });
     }
     window.spectateBlind = spectateBlind;
     window._lmMenuFitPlan = _lmMenuFitPlan;
@@ -775,6 +782,9 @@
             if (mp && mp.cmd === command && _lmFeedPressValid(command, mp.epoch) && (f < 0 || mp.focus === f))
                 return true;
         }
+        var ap = Object.prototype.hasOwnProperty.call(_lmAddonPress, command) ? _lmAddonPress[command] : undefined;
+        if (ap && _lmFeedPressValid(command, ap.epoch) && (f < 0 || ap.focus === f))
+            return true;
         try {
             if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command, f))
                 return true;
@@ -888,19 +898,28 @@
             }
             /* #272: an add-on's button (the neo gamepad's touch buttons, a sandboxed userscript) runs a Hotkeys command by
              * its id, not by a key: the document event lm-command, detail 'hk-split:down' / 'hk-split:up' (a string crosses
-             * the userscript sandbox). A command this version does not have does nothing; its release is the one release
-             * of a hold (_lmCommandUp: a key or button still holding it keeps it) */
+             * the userscript sandbox). A command this version does not have does nothing. Its press is recorded as a key's
+             * (_lmAddonPress: _lmInputHeld counts it, _lmReleaseHeldInputs ends it with the keys on a focus loss, the menu,
+             * a replay or a server change); its release is the one release of a hold (_lmCommandUp: a key or button still
+             * holding it keeps it). A second down while held and an up with no press do nothing */
             document.addEventListener('lm-command', function (ev) {
                 var d = ev.detail, m = typeof d === 'string' ? /^(hk-[A-Za-z0-9_-]{1,40}):(down|up)$/.exec(d) : null;
-                var c = m && Object.prototype.hasOwnProperty.call(hotkeysCommand, m[1]) ? hotkeysCommand[m[1]] : undefined;
+                var id = m ? m[1] : '', c = id && Object.prototype.hasOwnProperty.call(hotkeysCommand, id) ? hotkeysCommand[id] : undefined;
                 if (!m || !c)
                     return;
+                var held = Object.prototype.hasOwnProperty.call(_lmAddonPress, id);
                 if (m[2] === 'down') {
-                    if (typeof c.keyDown === 'function')
-                        c.keyDown();
+                    if (held || typeof c.keyDown !== 'function')
+                        return;
+                    var press = _lmPressNew();
+                    press.cmd = id;
+                    _lmAddonPress[id] = press;
+                    c.keyDown();
                 }
-                else
-                    _lmCommandUp(m[1]);
+                else if (held) {
+                    delete _lmAddonPress[id];
+                    _lmCommandUp(id);
+                }
             });
             window.addEventListener('auxclick', function (event) {
                 if (_lmNoNav(event))

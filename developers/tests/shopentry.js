@@ -278,7 +278,7 @@ function envConfigParseChecks() {
     }
 }
 async function runRest() {
-    var _b;
+    var _d;
     /* ═══ 2. app-skin-upload.js .quick-custom-skin click handler ═══ */
     {
         const uploadSrc = ['app-chat-upload', 'app-audio', 'app-targeting', 'app-skin-upload'].map((n) => rd('LMexpress/engine/core/app/' + n + '.js')).join('\n'); /* the old app-chat-upload.js (#80 E2) */
@@ -3231,7 +3231,7 @@ async function runRest() {
          * UserVanillaSkin (doge in FreeSkins) and a server-sent custom skin set for a nick */
         {
             const socks = [];
-            sCtx['WebSocket'] = (_b = class {
+            sCtx['WebSocket'] = (_d = class {
                     constructor() {
                         this.readyState = 0;
                         this.onopen = null;
@@ -3243,8 +3243,8 @@ async function runRest() {
                     }
                     close() { this.readyState = 3; }
                 },
-                _b.CONNECTING = 0,
-                _b);
+                _d.CONNECTING = 0,
+                _d);
             sCtx['consoleMsgLM'] = '[LM]';
             sCtx['chat'] = { clearMessages() { } };
             sCtx['ogario'] = { play: true, playerColor: '#ff0000' };
@@ -6161,6 +6161,124 @@ async function runRest() {
         })();
         const uploadBad = Object.keys(bad).filter((k) => upload(bad[k]) === 'game1.tag.skin:game1.skin.loginUpload');
         check('#146 LM-ENC-02 / RA-17-04: the upload preflight lets a whole/Adam7/offset indexed PNG on to the account step and stops the same broken ones before it', reachesAccount === 'game1.tag.skin:game1.skin.loginUpload' && upload(adam7Good) === reachesAccount && uploadSub === reachesAccount && upload(realPng) === reachesAccount && uploadBad.length === 0, { reachesAccount, uploadSub, uploadBad });
+        /* #271 SC-R01 (review 7747987769): a border colour that is not a full #RRGGBB stops the upload at its entry, before the
+         * account step (the old one wrote orange or yellow in its place) */
+        const uApp = uCtx['application'];
+        const colourRefusal = ['#12', '#GGGGGG', '', '#FF573300', undefined].map((c) => {
+            errors.length = 0;
+            const r = uApp.uploadCustomSkin(new (vm.runInContext('Uint8Array', uCtx))(good), 'n', c);
+            return r === false ? errors.join() : 'went on';
+        });
+        check('#271 SC-R01: uploadCustomSkin refuses a border colour that is not a full #RRGGBB before any account or billing step', colourRefusal.every((e) => e === 'game1.tag.skin:lmx.sd.hexInvalid'), { colourRefusal });
+        /* #271 SC-R01/R02/R03/R04: the real modal colour binding (shop-modal.js) and the real Upload click (shop-uploader.js)
+         * with an inert jQuery/DOM stand-in and a recording uploadCustomSkin (no network) */
+        const modalSrc = rd('LMexpress/modules/shop/shop-modal.js'), upSrc = rd('LMexpress/modules/shop/shop-uploader.js');
+        const mA = modalSrc.indexOf('/* the colour the skin\'s metadata gets'), mB = modalSrc.indexOf('if (typeof window.LoadGameConfiguration', mA);
+        const sA = upSrc.indexOf('$(\'#legendSaveBtnModal\').off(\'click\')'), sB = upSrc.indexOf('\n        });', sA);
+        const els = {};
+        const el = (sel) => els[sel] || (els[sel] = {
+            sel, value: '', attrs: {}, style: {}, html: '', on: {},
+            getAttribute(n) { return Object.prototype.hasOwnProperty.call(this.attrs, n) ? this.attrs[n] : null; },
+            blur() { (this.on['blur'] || []).forEach((f) => f.call(this)); }
+        });
+        el('#legendSkinColorModal').value = '#FFFF00';
+        el('#legendSkinColorHex').value = '#FFFF00';
+        el('#legendSkinNameModal').value = 'Mine';
+        const uploads = [], warns = [];
+        const fq = (x) => {
+            const e = typeof x === 'string' ? el(x) : x;
+            const api = {
+                length: 1,
+                val(v) { if (v === undefined)
+                    return e.value; e.value = String(v); return api; },
+                css(k, v) { if (typeof k === 'string') {
+                    if (v === undefined)
+                        return e.style[k];
+                    e.style[k] = v;
+                }
+                else
+                    Object.assign(e.style, k); return api; },
+                attr(k, v) { if (v === undefined)
+                    return e.getAttribute(k) ?? undefined; e.attrs[k] = String(v); return api; },
+                removeAttr(k) { delete e.attrs[k]; return api; },
+                html(v) { if (v === undefined)
+                    return e.html; e.html = v; return api; },
+                prop() { return api; }, focus() { return api; },
+                trigger(ev) { (e.on[ev] || []).forEach((f) => f.call(e)); return api; },
+                off() { return api; },
+                on(ev, f) { const k = ev.split('.')[0]; (e.on[k] = e.on[k] || []).push(f); return api; },
+                data() { return e.opts ? {} : undefined; },
+                colorpicker(o, v) {
+                    if (typeof o === 'object') {
+                        e.opts = o;
+                        return api;
+                    }
+                    /* the plugin's setValue: it writes its own input (the input option) and sends changeColor */
+                    if (o === 'setValue') {
+                        el(String((e.opts || {})['input'] || '')).value = String(v).toLowerCase();
+                        (e.on['changeColor'] || []).forEach((f) => f.call(e, { color: { toHex: () => String(v).toLowerCase() } }));
+                    }
+                    return api;
+                }
+            };
+            return api;
+        };
+        fq.trim = (s) => String(s).trim();
+        const mCtx = {
+            $: fq, String, Object, console: { log() { }, warn() { }, error() { } },
+            t: { tc2: '#cccccc' }, esc: (s) => String(s), _sdEscHtml: (k) => k,
+            _msg: (_t, k) => k, _getProcessed: () => new Uint8Array([1]), _syncState() { },
+            toastr: { warning: (m) => { warns.push(m); }, error() { } },
+            document: { activeElement: null, getElementById: () => null }
+        };
+        mCtx['window'] = Object.assign(mCtx, {
+            core: { proxyMobileData: true }, toastr: mCtx['toastr'],
+            application: { skinMetaColorHex: uApp.skinMetaColorHex, uploadCustomSkin: (_b, _n, c) => { uploads.push(c); return true; } }
+        });
+        vm.createContext(mCtx);
+        let ran = mA > 0 && mB > mA && sA > 0 && sB > sA;
+        try {
+            if (ran)
+                vm.runInContext(modalSrc.slice(mA, mB) + '\n' + upSrc.slice(sA, sB + 12), mCtx);
+        }
+        catch (e) {
+            ran = false;
+        }
+        const hex = el('#legendSkinColorHex'), canon = el('#legendSkinColorModal'), picker = el('.legendSkinColor-picker');
+        const type = (v) => { hex.value = v; (hex.on['input'] || []).forEach((f) => f.call(hex)); };
+        const click = () => (el('#legendSaveBtnModal').on['click'] || []).forEach((f) => f.call(el('#legendSaveBtnModal')));
+        const drag = (v) => (picker.on['changeColor'] || []).forEach((f) => f.call(picker, { color: { toHex: () => v } }));
+        /* the plugin owns only the value uploaded (its input option) */
+        const ownsCanon = !!picker.opts && picker.opts['input'] === '#legendSkinColorModal';
+        /* #ABC then #12, blur, click: refused, the draft stays marked */
+        type('#ABC');
+        const abc = canon.value + '/' + el('#legendCanvasModal').style['border-color'];
+        type('#12');
+        hex.blur();
+        click();
+        const r1 = { abc, kept: hex.value, invalid: hex.getAttribute('aria-invalid'), uploads: uploads.length, msg: el('#legendSkinColorMsg').html };
+        /* #GGGGGG and a click without blur: refused */
+        type('#GGGGGG');
+        click();
+        const r2 = { uploads: uploads.length, invalid: hex.getAttribute('aria-invalid') };
+        /* a drag of the picker (the field focused or not) clears the draft; a typed colour then uploads exactly */
+        drag('#ff5733');
+        const r3 = { field: hex.value, canon: canon.value, invalid: hex.getAttribute('aria-invalid') };
+        type('#FF5733');
+        click();
+        /* an invalid value in the uploaded field itself: refused, never yellow */
+        canon.value = '#12';
+        click();
+        canon.value = '#FF5733';
+        /* black: shown and uploaded as #000001, with its line */
+        type('#000000');
+        const blackMsg = el('#legendSkinColorMsg').html;
+        hex.blur();
+        click();
+        const r4 = { uploads: uploads.join(), blackMsg, blackField: hex.value, blackPreview: el('#legendCanvasModal').style['border-color'] };
+        check('#271 SC-R01/R02/R03: the real colour binding and Upload click: an invalid HEX draft stays marked (blur, direct click) and no upload starts; a hidden value that is not valid is refused (no yellow); a picker drag writes the field; #ABC is #AABBCC; black is shown, previewed and uploaded as #000001 with its line; the picker owns only the value uploaded', ran && ownsCanon && r1.abc === '#AABBCC/#AABBCC' && r1.kept === '#12' && r1.invalid === 'true' && r1.uploads === 0 && r1.msg === 'lmx.sd.hexInvalid' &&
+            r2.uploads === 0 && r2.invalid === 'true' && r3.field === '#FF5733' && r3.canon === '#FF5733' && r3.invalid === null &&
+            r4.uploads === '#FF5733,#000001' && r4.blackMsg === 'lmx.sd.hexBlack' && r4.blackField === '#000001' && r4.blackPreview === '#000001' && warns.length === 3, { ran, ownsCanon, r1, r2, r3, r4, warns });
     }
     /* ═══ 20. #146 RA-17-01/R1 + RA-17-02 + RA-17-03 + RA-17-05-R1: runtime equipment normalization,
      * delete timerId 0 & recovery guard, >=15s potion queue expiry without shift, and gift claim ownership ═══ */
@@ -7556,7 +7674,7 @@ async function runRest() {
         const m = rd('LMexpress/modules/shop/shop-modal.js');
         const field = /<input id="legendSkinColorHex" type="text"[^>]*value="#FFFF00"/.test(m) && !/hexColorFields/.test(m);
         const preview = /legendCanvasModal"[^>]*border: 3px solid #FFFF00/.test(m);
-        const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(hex\)/.test(m) &&
+        const oneSetter = /var skinColorSet = function/.test(m) && /\$\('#legendSkinColorModal'\)\.val\(used\)/.test(m) &&
             /\^#\?\(\[0-9a-f\]\{3\}\|\[0-9a-f\]\{6\}\)\$/.test(m);
         check('custom skin uploader: an always shown HEX field; the preview border starts at the chosen colour; one colour setter', field && preview && oneSetter, { field, preview, oneSetter });
     }

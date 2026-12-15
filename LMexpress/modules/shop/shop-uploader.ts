@@ -845,10 +845,16 @@
         $('#legendSaveBtnModal').off('click').on('click', /** @this {HTMLButtonElement} */ function (this: HTMLButtonElement) {
             var btn = $(this);
             var name = $.trim($('#legendSkinNameModal').val() || '');
-            var color = String($('#legendSkinColorModal').val() || '#FFFF00');
-            /* #271: only a full #RRGGBB colour is ever uploaded (a paid upload never takes a partial or odd value) */
-            if (!/^#[0-9A-Fa-f]{6}$/.test(color)) color = '#FFFF00';
-            $('#legendSkinColorHex').val(color.toUpperCase()).css('border-color', '');
+            var color = String($('#legendSkinColorModal').val() || '');
+            /* #271: a paid upload takes only the colour the window shows: no upload while the HEX field holds a value that
+             * is not valid (marked by shop-modal), or when the value uploaded is not one the metadata keeps as it is (no
+             * other colour in its place) */
+            var A = window.application, hexField = $('#legendSkinColorHex');
+            if (hexField.attr('aria-invalid') === 'true' || (A && typeof A.skinMetaColorHex === 'function' && A.skinMetaColorHex(color) !== color)) {
+                if (window.toastr) toastr.warning(_msg('skin', 'lmx.sd.hexInvalid'));
+                hexField.trigger('focus');
+                return;
+            }
 
             if (!name) {
                 if (window.toastr) toastr.warning(_msg('skin', 'lmx.sd.needNameUpload'));

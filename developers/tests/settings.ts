@@ -2088,6 +2088,8 @@ if (groups.on()) {
         insertBefore(c: HEl, ref: HEl | null) { c.parentNode = this; const i = ref ? this.kids.indexOf(ref) : -1; if (i < 0) this.kids.push(c); else this.kids.splice(i, 0, c); return c; }
         removeChild(c: HEl) { this.kids = this.kids.filter((k) => k !== c); c.parentNode = null; return c; }
         contains(n: HEl | null): boolean { return !!n && (n === this || this.kids.some((k) => k.contains(n))); }
+        /* the element or its nearest parent with the attribute ('[name]' only) */
+        closest(sel: string): HEl | null { const a = /^\[([\w-]+)\]$/.exec(sel); for (let e: HEl | null = this; e; e = e.parentNode) if (a && a[1]! in e.attrs) return e; return null; }
     }
     const body = new HEl('body');
     const hexOf = (v: string) => { const m = /^#([0-9a-f]{6})$/i.exec(v); const r = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(v); return m ? { r: parseInt(m[1]!.slice(0, 2), 16), g: parseInt(m[1]!.slice(2, 4), 16), b: parseInt(m[1]!.slice(4, 6), 16), a: 1 } : r ? { r: +r[1]!, g: +r[2]!, b: +r[3]!, a: +r[4]! } : { r: 0, g: 0, b: 0, a: 1 }; };
@@ -2174,6 +2176,15 @@ if (groups.on()) {
     HS['_lmHexFieldsApply']!();
     check('HEX colour fields: turned on again without a reload, the open picker gets its field now, the closed one when it opens',
         ring.box.querySelectorAll('input.lm-cp-hex').length === 1 && !hud.box.querySelector('input.lm-cp-hex') && (ring.box.querySelector('input.lm-cp-hex') as HEl).value === '#ABCDEF');
+    /* #271 SC-R02 (review 7747987769): the shop's skin border picker has its own HEX field (data-lm-own-hex): with the
+     * setting on, opening it, dragging it and turning the setting on while it is open give it no second field */
+    const shopPk = picker('legendSkinColor-picker', false, '#ffff00');
+    shopPk.el.setAttribute('data-lm-own-hex', '1');
+    shopPk.cp.show(); shopPk.drag('#ff5733');
+    dms.hexColorFields = false; HS['_lmHexFieldsApply']!(); dms.hexColorFields = true; HS['_lmHexFieldsApply']!();
+    check('#271 SC-R02: the shop skin border picker (its own HEX field) gets no generic field: opened, dragged, the setting turned on while open; other pickers still do',
+        !shopPk.box.querySelector('input.lm-cp-hex') && ring.box.querySelectorAll('input.lm-cp-hex').length === 1);
+    shopPk.cp.hide();
     /* the switch: Settings > Accessibility, and setSettings runs the apply for a change from anywhere (an import, a profile) */
     const hm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.ts'), 'utf8'), hb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
     const ht = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.ts'), 'utf8');
