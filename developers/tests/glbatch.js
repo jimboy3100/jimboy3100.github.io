@@ -7750,6 +7750,35 @@ function legend3dChecks(check) {
     ptr.length = 0;
     IR['_lmPxRunDraw'].call(runThis, rr, { A: runA, shader: { glProgram: { _attributeData: {} } }, base: 3, n: 4 });
     check('#222 on (L3D-R05): an ordered body run of the 3D program reads the orientations from its first instance (a_orient at 3 x 16 bytes); the classic program\'s run points nothing more', p3d === JSON.stringify([[7, 4, 5126, false, 16, 48]]) && oriBound && ptr.length === 0, p3d + ' ' + JSON.stringify(ptr));
+    /* #252 L3D-R20: the real _lmPixiPresent and _lmPixiDrop (render-pixi-init.js) with lm3dState and _lm3dFoodUnshown
+     * (render-pixi-cells.js): food the 3D food program drew this frame (stamp 41) stays food only when the stage is
+     * shown; a whole-stage render that throws, an inactive backend or a drop take it back; a cell scene given up alone
+     * (_lmPixiAbortCellScene) with the stage shown keeps it; a stamp of an earlier frame is left alone */
+    {
+        const r20 = (o) => {
+            let fails = 0;
+            const P20 = { frames: 0, frameN: 1, ink: true, bridge: { sprite: { visible: false } }, canvas: { style: { display: '' } },
+                renderer: { render: () => { if (o.throwRender)
+                        throw new Error('stage render'); }, destroy: () => { } } };
+            const T = {
+                _lmPixi: P20, _lmFrameGL: true, _jellyFrameId: 41, _lm3dFoodF: o.stamp === undefined ? 41 : o.stamp,
+                _lmPixiPollLost: () => false, _lmPixiActive: () => o.active !== false, _lmPxSettle: () => { },
+                _lmPixiBackendOf: () => 'webgl', _lmPixiBridgeSync: () => { }, _lmPixiExtras: () => { },
+                _lmPixiFail: () => { fails++; }, _lmPixiBridgeFree: () => { },
+                _lm3dFoodUnshown: R['_lm3dFoodUnshown'],
+                _lmPixiAbortCellScene: o.abortCells ? R['_lm3dAbort'] : undefined
+            };
+            if (o.abortCells)
+                T['_lmPixiAbortCellScene'].call(T);
+            const shown = o.drop ? (IR['_lmPixiDrop'].call(T), null) : IR['_lmPixiPresent'].call(T);
+            const food = R.lm3dState.call(T).food;
+            return { shown, frames: P20.frames, food, fails, stamp: T['_lm3dFoodF'] };
+        };
+        const normal = r20({}), cellsOnly = r20({ abortCells: true }), thrown = r20({ throwRender: true }), inactive = r20({ active: false }), dropped = r20({ drop: true });
+        const older = r20({ throwRender: true, stamp: 40 });
+        check('#252 L3D-R20: lm3dState().food after the real presentation: shown (food true, one frame), a cell scene given up alone with the stage shown (food kept), the whole stage render throwing (not shown, food false, the failure chain told once), an inactive backend and a drop (food false); an earlier frame\'s stamp is not touched', normal.shown === true && normal.frames === 1 && normal.food && cellsOnly.shown === true && cellsOnly.food &&
+            thrown.shown === false && thrown.frames === 0 && !thrown.food && thrown.fails === 1 && !inactive.food && inactive.shown === false && !dropped.food && older.stamp === 40, JSON.stringify({ normal, cellsOnly, thrown, inactive, dropped, older }));
+    }
     /* review L3D-R03: failures are kept for the context generation, passing states are asked again */
     const mkP = () => ({ ...P, lm3d: null, lm3dBad: undefined, cells: { shader: c0 }, cellOri: { data: new Float32Array(4), ups: [], update() { } }, ordSegs: [] });
     const P2 = mkP();

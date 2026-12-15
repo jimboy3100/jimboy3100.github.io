@@ -693,6 +693,8 @@
             var P = this._lmPixi as LmPixiInitState | null | undefined;
             if (!P) return;
             P.state = 'off';
+            /* #252 L3D-R20: this frame's stage is never shown */
+            if (typeof this._lm3dFoodUnshown === 'function') this._lm3dFoodUnshown();
             if (P.unwatchLoss) P.unwatchLoss();
             if (P.unwatchLink) P.unwatchLink();
             if (P.unwatchGpu) P.unwatchGpu();
@@ -1885,6 +1887,8 @@
             /* Discard unpublished GPU and cell ownership on presentation failure or loss so the next
              * scheduled frame owns recovery, while preserving Canvas frames prepared while lost. */
             var discarded = !on && preparedGPU;
+            /* #252 L3D-R20: nothing of the stage was shown: no food of this frame was drawn by the 3D food program */
+            if (!on && typeof this._lm3dFoodUnshown === 'function') this._lm3dFoodUnshown();
             if (discarded) {
                 if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                 this._lmFrameGL = false;
