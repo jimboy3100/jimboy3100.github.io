@@ -597,13 +597,13 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 
 | Test | Features | Runs in | Header |
 | --- | --- | --- | --- |
-| [audio](audio.ts) | none | Node | Legend Audio 2.0 (#144) unit & regression suite: runs real compiled app-audio.js plus |
+| [audio](audio.ts) | audio | Node | Legend Audio 2.0 (#144) unit & regression suite: runs real compiled app-audio.js plus |
 | [autoplay](autoplay.ts) | autoplay | Node | Autoplay decisions (LMexpress/engine/autoplay.js calcTarget, #129): the real script runs in a vm |
 | [bench-dense](bench-dense.ts) | release only (no feature) | Node | Dense-scene jelly physics benchmark and harness. |
 | [bot-update-check.test](bot-update-check.test.cts) | bots | Node | node:test, first case: native updater reads the response and follows relative redirects |
-| [bugintel](bugintel.ts) | none | Node | #254 Bug Intelligence offline fixtures: client error groups and the VPS diagnostics store (synthetic data only) |
+| [bugintel](bugintel.ts) | bugintel | Node | #254 Bug Intelligence offline fixtures: client error groups and the VPS diagnostics store (synthetic data only) |
 | [chatunnamed](chatunnamed.ts) | world, sourcepaths, i18nenv | Node | Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js: |
-| [cine](cine.ts) | none | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
+| [cine](cine.ts) | replay | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
 | [converter](converter.ts) | public-site | Node | The Delta \<-\> Legend Mod settings converter page (tools/delta-legendmod-converter/index.html, by New Jack; |
 | [csp](csp.ts) | csp | Node | Content Security Policy of the static site pages and the inline-handler ratchet (SEC-05). |
 | [doctor.test](doctor.test.cts) | types | Node | The toolchain doctor (developers/tools/doctor.js) and the toolchain resolution and source globs of |
@@ -612,7 +612,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [glbatch](glbatch.ts) | render | Chrome | Cell renderer check in headless Chrome (real GPU when Chrome has one). |
 | [hooks.test](hooks.test.cts) | hooks | Node | The local git hooks (developers/hooks/commit-msg, pre-commit and pre-push, developers/tools/hooks.js), each case |
 | [incremental-build](incremental-build.ts) | release only (no feature) | Node | The incremental builds of developers/tools/build-typescript.js and build-node-typescript.js write the same |
-| [legend-legacy](legend-legacy.ts) | none | Node | #259 Legend Legacy offline fixtures (synthetic data only, no network): |
+| [legend-legacy](legend-legacy.ts) | legend-legacy | Node | #259 Legend Legacy offline fixtures (synthetic data only, no network): |
 | [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
 | [loader-contract](loader-contract.ts) | loaders | Node | The loaders and the game page play.html keep their mandatory script order and contracts. |
 | [malformed](malformed.ts) | world | Node | Malformed world updates on agar.io / Expanding Land / private servers (the normal parser): |
@@ -632,7 +632,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [settings](settings.ts) | architecture, settings | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
 | [shopentry](shopentry.ts) | shop | Node | Regression tests for shop entry points & validation hardening: |
 | [thirdparty](thirdparty.ts) | thirdparty | Node | Third-party scripts are pinned (SEC-03). |
-| [trophy-jan04](trophy-jan04.ts) | none | Node | Focused January 4 candidate checks. Synthetic committed evidence, not a live accuracy claim. |
+| [trophy-jan04](trophy-jan04.ts) | live-trophies | Node | Focused January 4 candidate checks. Synthetic committed evidence, not a live accuracy claim. |
 | [trophy-sdk](trophy-sdk.ts) | live-trophies | Node | Daily Trophy SDK conformance (#143): node developers/tests/trophy-sdk.js (seconds, no browser). |
-| [webanalytics](webanalytics.ts) | none | Node | #260 Website & Acquisition Analytics, offline (mock Cloudflare GraphQL fixtures, no network, about a second): |
+| [webanalytics](webanalytics.ts) | webanalytics | Node | #260 Website & Acquisition Analytics, offline (mock Cloudflare GraphQL fixtures, no network, about a second): |
 <!-- test-index:end -->

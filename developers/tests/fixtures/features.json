@@ -1,5 +1,5 @@
 {
- "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed plans the features whose paths match the changed files, including architecture; --integration explicitly executes the plan; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature is also selected for the files that tsconfig checks, but that alone does not cover them (no feature tests selected is still printed). --changed also lists every quick test whose source names a changed file (basename) and a changed quick test itself. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. probes: the page probes of developers/tests/probes of the feature (names without .js); verify.js --chrome passes them to developers/tests/run.js --probes, --changed --chrome the probes of the planned features (architecture's boot-screen with every plan) and a changed probe itself; every probe except the opt-in expanding-land-local is in exactly one feature (test-entrypoints.test). releaseOnly: the canonical node tests that belong to no feature (benchmarks run by run.js --node and before a release); every other canonical test is in a feature's tests or chrome (test-entrypoints.test). A helper of developers/tests/lib belongs to the feature(s) whose tests use it; one shared by many features (source-paths, differential, i18n-env) has a feature of its own with a quick representative set of its users (keep a feature under about 30 s); the libraries of the Chrome harnesses (testchrome, bench-*) belong to none. Keep the lists to existing tests; add a test of a feature here when you add it.",
+ "about": "Feature -> its focused quick node tests (developers/tools/verify.js). paths: globs of the files that belong to the feature (verify.js --changed plans the features whose paths match the changed files, including architecture; --integration explicitly executes the plan; architecture's own paths are only the check scripts, so a source file without a feature of its own is listed as having no feature tests). tsconfig: the feature is also selected for the files that tsconfig checks, but that alone does not cover them (no feature tests selected is still printed). --changed also lists every quick test whose source names a changed file (basename) and a changed quick test itself. tests: quick node tests in developers/tests (seconds each); a name with a slash is a script of developers/ (tools/typecheck). chrome: the headless Chrome tests of the feature, run only with --chrome. probes: the page probes of developers/tests/probes of the feature (names without .js); verify.js --chrome passes them to developers/tests/run.js --probes, --changed --chrome the probes of the planned features (architecture's boot-screen with every plan) and a changed probe itself; every probe except the opt-in expanding-land-local is in exactly one feature. releaseOnly: the canonical node tests that belong to no feature (benchmarks run by run.js --node and before a release); every other canonical test is in a feature's tests or chrome (no automated check since 85d11316c: keep it by hand). A helper of developers/tests/lib belongs to the feature(s) whose tests use it; one shared by many features (source-paths, differential, i18n-env) has a feature of its own with a quick representative set of its users (keep a feature under about 30 s); the libraries of the Chrome harnesses (testchrome, bench-*) belong to none. Keep the lists to existing tests; add a test of a feature here when you add it.",
  "releaseOnly": ["bench-dense", "incremental-build"],
  "features": {
   "architecture": {
@@ -53,7 +53,7 @@
   },
   "replay": {
    "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
-   "tests": ["replaystudio"]
+   "tests": ["replaystudio", "cine"]
   },
   "autoplay": {
    "paths": ["LMexpress/engine/autoplay.js"],
@@ -66,7 +66,23 @@
   },
   "live-trophies": {
    "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js", "developers/tests/fixtures/trophy-day-fixture.ts", "developers/tests/fixtures/trophy-day-fixture.js"],
-   "tests": ["live-trophies", "trophy-sdk"]
+   "tests": ["live-trophies", "trophy-sdk", "trophy-jan04"]
+  },
+  "audio": {
+   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js"],
+   "tests": ["audio"]
+  },
+  "bugintel": {
+   "paths": ["LMexpress/engine/core/rooms/private-rooms.ts", "LMexpress/engine/core/rooms/private-rooms.js", "server/lm-server/diagnostics.ts", "server/lm-server/diagnostics.js"],
+   "tests": ["bugintel"]
+  },
+  "legend-legacy": {
+   "paths": ["LMexpress/modules/leagues/legend-legacy.ts", "LMexpress/modules/leagues/legend-legacy.js", "server/lm-server/career.ts", "server/lm-server/career.js"],
+   "tests": ["legend-legacy"]
+  },
+  "webanalytics": {
+   "paths": ["lib/lm-web-analytics.ts", "lib/lm-web-analytics.js", "server/lm-server/web-analytics.ts", "server/lm-server/web-analytics.js"],
+   "tests": ["webanalytics"]
   },
   "sourcepaths": {
    "paths": ["developers/tests/lib/source-paths.js"],
