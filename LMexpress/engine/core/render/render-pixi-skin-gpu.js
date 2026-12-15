@@ -503,7 +503,8 @@
             this._lmSkinPlanAt = depth;
             this._lmSkinPlanMob = mobile;
             var plan = this._lmSkinArrayPlan(gl, depth);
-            return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers;
+            /* #268: arrays with mip levels made before the page knew it is a phone are made again without them */
+            return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers || (mobile && (this.glSkinMipLevels || 1) > 1);
         },
         /* the first skin texture array, sized for the device (_lmSkinArrayPlan: 512 x 512 x 128
          * layers on a desktop, with the mip levels of each layer down to 1 x 1: ~171 MB, 4/3 of the
@@ -515,8 +516,13 @@
             /* size, size / 2, .., 1: a skin far smaller on screen than its layer is sampled from the
              * level of its size (trilinear), not from 4 of its texels (shimmer) */
             var mips = 1;
-            for (var s = size; s > 1; s >>= 1)
-                mips++;
+            /* #268: a phone or tablet (_lmSkinPlanMobile) makes none: on phones whose GPU leaves the blitted
+             * levels empty, and the read-back of the first skins could not prove them, every skin drawn
+             * small was sampled from an empty level (owner 2026-12-15: no skins with WebGL, all of them with
+             * Canvas); its skins are sampled from the base level, as before mip levels (#141 item 5) */
+            if (!this._lmSkinPlanMobile())
+                for (var s = size; s > 1; s >>= 1)
+                    mips++;
             /* a texture array source made by PixiJS (_lmPixiTexArray, render-pixi-text.js) */
             var px = this._lmPixiTexArray(size, size, plan.layers, mips);
             var tex = px.tex;
@@ -690,6 +696,18 @@
                     if (cap) {
                         arr._lmSeen = true;
                         arr._lmSeenBy = 'unread';
+                        /* #268: a lost context says nothing about the array */
+                        if (this._lmRawGlLost(gl))
+                            return true;
+                        /* #268: a phone whose skin layers could never be proven to keep a picture draws its
+                         * skins with Canvas2D (owner 2026-12-15: with WebGL none showed, with Canvas all) */
+                        if (this._lmSkinPlanMobile()) {
+                            console.warn('[LegendMod WebGL] the skin texture array cannot be checked on this device; Canvas2D draws the skins');
+                            this._lmSkinGpuNo = this._lmGlGen || 0;
+                            return false;
+                        }
+                        /* mip levels never proven are not sampled (the base level only) */
+                        this._lmSkinMipsOff(gl, arr);
                     }
                     return true;
                 }
@@ -725,6 +743,9 @@
                 if (cap) {
                     arr._lmSeen = true;
                     arr._lmSeenBy = 'unread';
+                    /* #268: mip levels never proven are not sampled (the base level only) */
+                    if (!this._lmRawGlLost(gl))
+                        this._lmSkinMipsOff(gl, arr);
                 }
                 return true;
             }
@@ -745,6 +766,16 @@
                 catch (e) { }
             }
             return true;
+        },
+        /* #268: the array arr sampled from its base level from now on (its mip levels could not be proven) */
+        _lmSkinMipsOff(gl, arr) {
+            if ((this.glSkinMipLevels || 1) < 2 || arr._lmMipOk === false)
+                return;
+            arr._lmMipOk = false;
+            try {
+                this._lmRawGlArrayNoMips(gl, arr);
+            }
+            catch (e) { }
         },
         /* the n x n pixels at (at, at) of the canvas src (RGBA bytes, not premultiplied), null when
          * src is no canvas with a 2D context or cannot be read */

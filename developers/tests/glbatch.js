@@ -6044,9 +6044,10 @@ function skinBudgetChecks(check) {
         ['8 GB desktop, Graphics high (as before)', { gb: 8 }, 512, 128, 10, 178956800],
         ['desktop that does not tell its memory', {}, 512, 128, 10, 178956800],
         ['4 GB', { gb: 4 }, 512, 64, 10, 89478400],
-        ['phone that does not tell its memory', { mobile: true }, 512, 64, 10, 89478400],
-        ['#214 phone that does not tell its memory, arrays made before LMmobile.js set LM_IS_MOBILE', { early: true }, 512, 64, 10, 89478400],
-        ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 9, 44739072],
+        /* #268: a phone's arrays have no mip levels (the base level only) */
+        ['phone that does not tell its memory', { mobile: true }, 512, 64, 1, 67108864],
+        ['#214 phone that does not tell its memory, arrays made before LMmobile.js set LM_IS_MOBILE', { early: true }, 512, 64, 1, 67108864],
+        ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 1, 33554432],
         ['1 GB', { gb: 1 }, 256, 64, 9, 22369536],
         ['0.5 GB', { gb: 0.5 }, 256, 64, 9, 22369536],
         ['8 GB desktop, Graphics medium (as before)', { gb: 8, depth: 256 }, 512, 128, 10, 178956800],
@@ -6410,6 +6411,66 @@ function skinBudgetChecks(check) {
     const lostMip = lArr._lmMipOk !== false && noMips === 0;
     texels = () => null;
     check('#214 skin read-back: an unreadable level is not a pass (the next skin is asked; after 8 the array is marked not verified), unreadable mip levels turn them off, a lost context changes nothing', u1 && afterOne === 'false,false,,1' && afterCap === 'true,false,unread,8' && mipNull === 'true,true,true,read,false,1,2' && lostMip, 'one ' + afterOne + ', cap ' + afterCap + ', mip ' + mipNull + ', lost ' + lostMip);
+    /* #268 (owner 2026-12-15: on his phone no skin showed with WebGL, every one with Canvas): a GPU whose mip
+     * blits leave the levels empty. Sampling skins drawn small from those levels shows nothing. (1) a phone's
+     * arrays have no mip levels, so nothing is sampled from them, also with the arrays made before LM_IS_MOBILE was
+     * set (stale once, made again without them); (2) mip levels the read-back could not prove in 8 skins (no
+     * opaque block to compare) are turned off, not trusted; (3) a phone whose layers could never be read back draws
+     * its skins with Canvas2D (_lmSkinGpuNo) instead of trusting layers that may be empty; a desktop keeps them */
+    const warn3 = console.warn;
+    console.warn = () => undefined;
+    try {
+        const phone = build({ gb: 8, mobile: true });
+        const phoneNoMips = !!phone && phone.mips === 1 && R.glSkinMipLevels === 1;
+        const lateArr = build({ gb: 8 });
+        win.LM_IS_MOBILE = true;
+        const lateStale = !!lateArr && lateArr.mips === 10 && R._lmSkinPlanStale();
+        R._lmGlSkinRelease();
+        R._lmPixiSkinsMake();
+        const lateMade = R.glSkinMipLevels === 1 && !R._lmSkinPlanStale();
+        /* (2) a desktop: the base level reads back right, every mip level empty, the pictures have an opaque 2 x 2
+         * centre but no opaque 16 x 16 block: the level-3 comparison never runs */
+        build({ gb: 8 });
+        const eArr = R.glSkinArray;
+        const centreOnly = { getContext: () => ({ getImageData: (_x, _y, w, h) => {
+                    const d = new Uint8ClampedArray(w * h * 4);
+                    for (let i = 0; i < d.length; i += 4) {
+                        d[i] = 200;
+                        d[i + 1] = 40;
+                        d[i + 2] = 90;
+                        d[i + 3] = w <= 2 ? 255 : 0;
+                    }
+                    return { data: d };
+                } }) };
+        texels = (l) => fill(2, l === 0 ? good : blank);
+        noMips = 0;
+        for (let i = 0; i < 8; i++)
+            R._lmSkinVerify(gl, eArr, i, centreOnly, false);
+        const unproven = [eArr._lmSeenBy || '', eArr._lmMipOk, noMips].join();
+        /* (3) a phone whose layers cannot be read back at all (8 skins) */
+        build({ gb: 8, mobile: true });
+        const nArr = R.glSkinArray;
+        texels = () => null;
+        const gen3 = R._lmGlGen;
+        let lastOk = true;
+        for (let i = 0; i < 8; i++)
+            lastOk = R._lmSkinVerify(gl, nArr, i, pic(255), false);
+        const phoneOff = !lastOk && R._lmSkinGpuNo === gen3;
+        /* the same on a desktop: trusted as before (not verified), skins stay on the GPU */
+        R._lmSkinGpuNo = -1;
+        build({ gb: 8 });
+        const dArr = R.glSkinArray;
+        let deskOk = false;
+        for (let i = 0; i < 8; i++)
+            deskOk = R._lmSkinVerify(gl, dArr, i, pic(255), false);
+        const deskKept = deskOk && R._lmSkinGpuNo !== R._lmGlGen && dArr._lmSeenBy === 'unread';
+        texels = () => null;
+        check('#268 a GPU whose skin mip levels stay empty: a phone samples no mip levels (also arrays made before it was known a phone), unproven mip levels are turned off, a phone whose layers cannot be read back draws its skins with Canvas2D (a desktop keeps them)', phoneNoMips && lateStale && lateMade && unproven === 'unread,false,1' && phoneOff && deskKept, 'phone ' + phoneNoMips + ', late ' + lateStale + '/' + lateMade + ', unproven ' + unproven + ', phone unreadable off ' + phoneOff + ', desktop kept ' + deskKept);
+    }
+    finally {
+        console.warn = warn3;
+        win.LM_IS_MOBILE = false;
+    }
 }
 /* #214 review MS-R01: the phone stats line shows drawRender.fpsShown(): the renderer's own count
  * (countFps), 0 ("-- FPS") until a second is counted, after a resume reset of the count until a new
