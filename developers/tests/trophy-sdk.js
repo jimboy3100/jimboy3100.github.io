@@ -17,6 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const childProcess = require("node:child_process");
+const os = require("node:os");
 const dayKit = require("./lib/trophy-day-kit");
 const root = path.resolve(__dirname, '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
@@ -4251,9 +4252,26 @@ async function main() {
     await trustedTxParityTests();
     /* K4e (#223 certification): every slot of every published day is completed by at least one executed scenario of
      * the real SDK machine: 01-06 here (its pipeline tests), every other day by its package tests (days/01-DD/rN/tests.js,
-     * which fail when a slot was never completed), run here, each in its own process (about 10 s for all) */
+     * which fail when a slot was never completed), run here, each in its own process, a few at a time */
     const pubDays = json('LMexpress/challenges/manifest.json').days;
+    const runPkg = (rel) => new Promise((resolve) => {
+        childProcess.execFile(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', timeout: 60000, maxBuffer: 16 << 20 }, (err, stdout, stderr) => {
+            resolve({ status: err ? (typeof err.code === 'number' ? err.code : null) : 0, out: String(stdout || '') + String(stderr || '') });
+        });
+    });
+    const runAll = async (rels) => {
+        const res = new Map();
+        let next = 0;
+        const worker = async () => { while (next < rels.length) {
+            const rel = rels[next++];
+            res.set(rel, await runPkg(rel));
+        } };
+        await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length - 1)) }, worker));
+        return res;
+    };
+    const failLine = (r) => r.out.split('\n').find(l => /FAIL/.test(l)) || 'exit ' + r.status;
     const pkgBad = [];
+    const pubRels = [];
     for (const d of pubDays) {
         if (d.date === '01-06')
             continue;
@@ -4262,13 +4280,31 @@ async function main() {
             pkgBad.push(d.date + ': no tests.js');
             continue;
         }
-        const r = childProcess.spawnSync(process.execPath, [path.join(root, rel)], { cwd: root, encoding: 'utf8', timeout: 60000 });
-        const out = String(r.stdout || '') + String(r.stderr || '');
-        if (r.status !== 0 || !/slot coverage/.test(out) || /FAIL/.test(out))
-            pkgBad.push(d.date + ': ' + (out.split('\n').find(l => /FAIL/.test(l)) || 'exit ' + r.status));
+        pubRels.push(rel);
     }
+    /* every other package test of a TypeScript source (the earlier revisions of the days and the SDK candidates of
+     * tsconfig.trophy-tests.json): it runs too and passes, so no package test is counted as verified unexecuted */
+    const pkgDirs = [];
+    for (const d of fs.readdirSync(path.join(root, 'LMexpress/challenges/days')).sort()) {
+        const dd = 'LMexpress/challenges/days/' + d;
+        if (!fs.statSync(path.join(root, dd)).isDirectory())
+            continue;
+        for (const r of fs.readdirSync(path.join(root, dd)).sort())
+            pkgDirs.push(dd + '/' + r);
+    }
+    for (const c of fs.readdirSync(path.join(root, 'LMexpress/challenges/sdk/candidates')).sort())
+        pkgDirs.push('LMexpress/challenges/sdk/candidates/' + c);
+    const otherRels = pkgDirs.filter(d => fs.existsSync(path.join(root, d, 'tests.ts'))).map(d => d + '/tests.js').filter(rel => pubRels.indexOf(rel) < 0);
+    const ran = await runAll(pubRels.concat(otherRels));
+    for (const rel of pubRels) {
+        const r = ran.get(rel);
+        if (r.status !== 0 || !/slot coverage/.test(r.out) || /FAIL/.test(r.out))
+            pkgBad.push(rel.split('/')[3] + ': ' + failLine(r));
+    }
+    const otherBad = otherRels.filter(rel => { const r = ran.get(rel); return !r || r.status !== 0 || /FAIL/.test(r.out); }).map(rel => rel + ': ' + failLine(ran.get(rel)));
     const six = covers.get('01-06')?.missing() ?? [1, 2, 3, 4, 5];
     check('K4e slot coverage: every slot of the 31 published days is completed by an executed scenario of the SDK machine (01-06 here, the others by their package tests, all passing)', pkgBad.length === 0 && six.length === 0 && pubDays.length === 31, { pkgBad, six });
+    check('K4e every other package test with a TypeScript source (' + otherRels.length + ': earlier revisions of the days, the SDK candidates) runs and passes', otherRels.length > 0 && otherBad.length === 0, otherBad);
     console.log((failures ? failures + ' FAILED' : 'all trophy SDK checks passed') + ' (' + (Date.now() - started) + ' ms)');
     process.exitCode = failures ? 1 : 0;
 }
