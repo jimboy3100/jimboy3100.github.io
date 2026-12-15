@@ -736,7 +736,9 @@ function lmSettingValue(key, value) {
  * and effective() the value the game uses now (defaultmapsettings, where an owner's override may force another
  * for a while: lmSettingsOverride). fit() is the one validation (lmSettingValue is its wrapper); a write goes
  * through lmSettingWrite (setting-writer.js), effects and the save stay with their owners. One instance per
- * key, from lmSetting(key); the public globals (defaultmapsettings, LM_SETTINGS_SCHEMA, lmSettingValue) stay. */
+ * key, from lmSetting(key); the public globals (defaultmapsettings, LM_SETTINGS_SCHEMA, lmSettingValue) stay.
+ * #267: typed by its key (K): fit / orDefault / effective / saved give that setting's value type
+ * (LmSettingsValues[K]), not unknown; lmSetting('autoResp').effective() is a boolean. */
 class LmSetting {
     constructor(key) {
         this.key = key;
@@ -755,6 +757,10 @@ class LmSetting {
      * stays). "true"/"false" and numeric strings from old saves are converted; NaN/Infinity and values
      * outside a list of choices are refused; a number outside its range or between steps is brought onto it. */
     fit(value) {
+        return this.fitAny(value); /* fitAny returns a value of the default's type: K's */
+    }
+    /* fit's checks by the type of the default (boolean, number, string, else the same type) */
+    fitAny(value) {
         var def = this.def, rule = this.rule;
         if (typeof def === 'boolean')
             return lmSchemaBoolean(value);
@@ -798,7 +804,6 @@ class LmSetting {
     saved() { return lmSettingsUserView()[this.key]; }
 }
 var _lmSettingDefs = Object.create(null);
-/* the definition of gameplay setting key, or null for a key that is no setting */
 function lmSetting(key) {
     if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key))
         return null;

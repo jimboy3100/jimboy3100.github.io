@@ -1360,8 +1360,24 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * change's reason (debugging). */
     function setMainHeld(on, why) { window.mainPlayerDeadMbActive = !!on; reg.mainHeldWhy = why; }
     /* STATE-13: the one writer of window._lmMbDeathMenuAt, the death menu's latch (0: none; else
-     * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS) */
-    function setDeathMenuAt(at) { window._lmMbDeathMenuAt = +at || 0; }
+     * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS). #266 FX-MB-10: the latch
+     * owns its release too: the player using that menu first (a key, a press, a typed nick, a focus in
+     * #overlays, .ogario-menu or #helloContainer) ends it, through one capture listener per event type,
+     * added at the first latch (spect.js terminate added them for its own latch only) */
+    var menuUse = null;
+    function setDeathMenuAt(at) {
+        window._lmMbDeathMenuAt = +at || 0;
+        if (!window._lmMbDeathMenuAt || menuUse || typeof document === 'undefined' || !document || !document.addEventListener)
+            return;
+        menuUse = function (e) {
+            var /** @type {Partial<Element> | null | undefined} */ t = e && e.target;
+            if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer'))
+                setDeathMenuAt(0);
+        };
+        ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
+            document.addEventListener(type, menuUse, { capture: true, passive: true });
+        });
+    }
     var /** @type {ReturnType<typeof setInterval> | null} */ watch = null, /** @type {boolean[]} by invariant id (0: the drift) */ warned = [];
     /** Developer use, off by default: checkInvariants and stateDrift every ms (at least 250; 0
      * stops), what they find added to lmCounters 'mbInvariantViolations', one warning per kind.
@@ -1426,13 +1442,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.setMainHeld = setMainHeld;
     reg.mainHeldWhy = reg.mainHeldWhy || '';
     reg.setDeathMenuAt = setDeathMenuAt;
-    /* a registry kept from an older copy of this file (_lm 1) has activeSlot as a plain field: the
-     * read-only getter over _activeSlot, which lmSetMbUnit writes, replaces it */
-    var asd = Object.getOwnPropertyDescriptor(reg, 'activeSlot');
-    if (asd && !asd.get) {
-        reg._activeSlot = /** @type {PlayerSlotId} the old field's value */ (+asd.value || 1);
-        delete /** @type {{ activeSlot?: unknown }} a plain field here (asd has no getter) */ (reg).activeSlot;
-        Object.defineProperty(reg, 'activeSlot', { get: function () { return this._activeSlot; }, enumerable: true, configurable: true });
-    }
+    /* #266 FX-MB-20: the rewrite of a registry kept from an older copy of this file (activeSlot as a plain
+     * field) is gone: one version of this file runs on a page (play.html core bundle core-01 and its
+     * fallback carry the same ?v=), and a second run of it keeps the registry with its getter */
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

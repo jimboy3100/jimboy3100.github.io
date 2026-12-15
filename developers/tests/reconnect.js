@@ -2767,7 +2767,9 @@ groups.on() && (() => {
                 LM: { integrity: false },
                 lmSetMbUnit: () => { }, lmMbChoicesEnd: () => { }, _isExpandingLandClient: () => false,
                 setTimeout: () => 0, console: { log() { }, warn() { }, error() { } },
-                URL
+                URL,
+                /* the real spawn packet (runtime-globals.js lmActionPolicy.spawnView, #267 MB-A01) */
+                lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder })
             };
             const lm = Object.assign(new Function(...Object.keys(base), 'return ({' + nickFull + '});')(...Object.values(base)), {
                 serverType: 'private', isLegendWorld: false,
@@ -3064,6 +3066,7 @@ groups.on() && (() => {
     const mk = (o) => {
         const stub = mkStub(), sent = [];
         const base = {
+            lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder }),
             window: { unescape, encodeURIComponent }, ogario: { play: false }, ogarcopythelb: { skinURL: '' },
             application: { FacebookIDs: null }, document: { getElementById: () => null },
             console: { log() { }, warn() { }, error() { } }, clearInterval() { }, clearTimeout() { },
@@ -5605,6 +5608,7 @@ groups.on() && (() => {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    testHelpers.loadActionPolicy(ctx);
     vm.runInContext(isElFn + '\n' + (sendBufFn || '') + '\n' +
         'var ogario = window.ogario = window.legendmod = window.LM = { play: false, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, integrity: true, clientKey: 0, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs(s) { return this._lmConnState === s; }, isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, createView(n) { return new DataView(new ArrayBuffer(n)); }, sendMessage(v) { this._sent.push(v); return true; }, ' +
         readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ',\n' + recaptchaFn + ' };\n' +
@@ -20011,7 +20015,7 @@ groups.on() && (function elDeferredDeath() {
         const lm = {
             serverType: 'expandingland', multiBoxPlayerExists: multibox, play: true, _lmLife: 1, _connectSeq: 1, socket: { id: 1 },
             removePlayerCell: false, playerCells: [{}], playerCellIDs: [], indexedCells: {}, playerX: 0, playerY: 0, playerColor: '#ff0000',
-            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }
+            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }, _lmElGameOverCancel() { }
         };
         const app = {
             _lmLifeStartAt: 9000, _lmSpawnGen: 0,
@@ -21341,7 +21345,7 @@ groups.on() && (() => {
             mr3sCb.fn();
         /* Expanding Land _elGameOverStatsTimer ignores obsolete connection/socket/life */
         const prSrc = rd('LMexpress/engine/core/world/proto-arena.js');
-        const goMethod = sourceAst.symbols(prSrc, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod = (() => { const pa = sourceAst.symbols(prSrc, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const prTimers = [];
         let prShown = 0, prTid = 1;
         const prConn = {
@@ -21559,7 +21563,7 @@ groups.on() && (() => {
             lmSpects: { retain(fn) { const arr = scCtx['spects']; for (let i = arr.length - 1; i >= 0; i--)
                     if (!fn(arr[i]))
                         arr.splice(i, 1); } },
-            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { },
+            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { }, lmMbSyncExists: () => false,
             addSpectator() { added++; scCtx['spects'].push({ player: false, tile: null }); return true; },
             lmReplayActive: () => false, lmReplayPlaybackPaused: () => false,
             defaultmapsettings: {}, application: {}, toastr: { info() { }, warning() { } },
@@ -21696,6 +21700,7 @@ groups.on() && (() => {
         aCtx['legendmod'] = aCtx['LM'] = conn;
         aCtx['window'] = aCtx;
         vm.createContext(aCtx);
+        testHelpers.loadCoordSpaces(aCtx);
         vm.runInContext(mbJs + '\n' + recJs + '\n' + guardJs + '\n' + sigJs + '\n' + spJs, aCtx);
         const onMsg = conn.onMessage.bind(conn);
         /* Sigmally: text "abc", Uint16Array([199]), unknown opcode 199, and 4 invalid opcode64 borders must preserve watchdog 11 */
@@ -23584,7 +23589,10 @@ groups.on() && (() => {
             application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
         };
         ctx07['window'] = ctx07;
+        if (!ctx07['TextEncoder'])
+            ctx07['TextEncoder'] = TextEncoder;
         vm.createContext(ctx07);
+        testHelpers.loadActionPolicy(ctx07);
         vm.runInContext('var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
             readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];', ctx07);
         const lm07 = ctx07['legendmod'];
@@ -23621,7 +23629,7 @@ groups.on() && (() => {
         const mrSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.js'), 'utf8');
         const prSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8');
         const uoSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-own.js'), 'utf8');
-        const goMethod09 = sourceAst.symbols(prSrc09, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod09 = (() => { const pa = sourceAst.symbols(prSrc09, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const emitted09 = [];
         const timers09 = [];
         let tid09 = 1, modalShows09 = 0;
