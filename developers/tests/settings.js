@@ -12410,5 +12410,131 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     th.restoreThemeSettings();
     check('#264 DCE-10c: a refused Restore theme saves the Theme tab change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing', refusedSaved && wentOff && soon === 1, J({ refusedSaved, wentOff, soon }));
 }
+{
+    /* Settings > Accessibility (modules/accessibility.js, the whole script, here without a page: only its pure core):
+     * a text scale is kept between 1 and 1.6 in hundredths (anything else: 1), and a text rule scales an element
+     * relative to its parent by its measured ratio */
+    const ac = {};
+    ac['window'] = ac;
+    vm.createContext(ac);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/accessibility.js'), 'utf8'), ac);
+    const core = ac['LMAccessibility']._core;
+    const scales = ['1.25', 2, 0.5, 'x', 1.234, null].map((v) => core.cleanScale(v));
+    const rules = [core.scaleRule('#a', 0.8, 1.25), core.scaleRule('#b', 0, 1.2), core.scaleRule('#c', 1.5, 1.1), core.scaleRule('#d', 1, 0)];
+    check('accessibility: text scales kept within 1-1.6 in hundredths (others 1); a text rule scales by its ratio to the parent, none without a ratio or scale', J(scales) === J([1.25, 1.6, 1, 1, 1.23, 1]) && J(rules) === J(['#a{font-size:100% !important;}', '', '#c{font-size:165% !important;}', '']), J({ scales, rules }));
+}
+{
+    /* the theme of the Legend pages (modules/theme/theme-data.js, the whole script): colours and the background image
+     * are cleaned (a colour that is not one: the default; an image only https, without a login, with only its size and
+     * version query), the theme travels as UTF-8 base64url in the #lm= of Legend pages only (not play.html, files or
+     * other sites), replacing an older lm= and keeping the rest of the hash */
+    const tdc = {
+        btoa: (s) => Buffer.from(s, 'binary').toString('base64'), URL, location: { href: 'https://www.legendmod.ml/' },
+        $: () => ({ val: () => '' }), document: { documentElement: {} },
+        getComputedStyle: () => ({ getPropertyValue: (p) => (p === '--lm-radius' ? '8px' : '4px') }),
+        localStorage: { getItem: (k) => (k === 'languagemod' ? '3' : null) },
+        defaultSettings: { menuPanelColor: '#123456', menuTextColor: 'url(x)', menuBg: 'https://i.example/a.png?w=10&token=abc#x', menuOpacity: '0.8', hudFontFamily: 'Ubuntu<b>' }
+    };
+    tdc['window'] = tdc;
+    tdc['lmWinGet'] = (k) => tdc[k];
+    tdc['lmWinSet'] = (k, v) => { tdc[k] = v; };
+    vm.createContext(tdc);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/theme-data.js'), 'utf8'), tdc);
+    const td = tdc['LM'].theme;
+    const colours = [td.themeColor('  #abc ', 'd'), td.themeColor('red', 'd'), td.themeColor('rgba(0,0,0,0.5)', 'd'), td.themeColor('url(x)', 'd'), td.themeColor(5, 'd')];
+    const images = [td.themeSafeImage('https://i.example/a.png?w=10&token=abc#x'), td.themeSafeImage('http://i.example/a.png'), td.themeSafeImage('https://u:p@i.example/a.png'),
+        td.themeSafeImage('https://i.example/a b.png'), td.themeSafeImage(42)];
+    const themed = td.themeUrl('https://www.legendmod.ml/help/#a=1&lm=old');
+    const token = themed.slice(themed.indexOf('&lm=') + 4);
+    const data = (() => { try {
+        return JSON.parse(Buffer.from(token.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    }
+    catch (e) {
+        return null;
+    } })();
+    const untouched = ['https://example.com/x', 'https://www.legendmod.ml/play.html', 'https://www.legendmod.ml/css/a.css'].map((u) => td.themeUrl(u) === u);
+    const themeOk = J(colours) === J(['#abc', 'red', 'rgba(0,0,0,0.5)', 'd', 'd']) && J(images) === J(['https://i.example/a.png?w=10', '', '', '', '']) &&
+        td.utf8ToBase64('é') === 'w6k' && themed.indexOf('https://www.legendmod.ml/help/#a=1&lm=') === 0 && themed.indexOf('lm=old') < 0 &&
+        !!data && data['pc'] === '#123456' && data['tc'] === '#ffffff' && data['bg'] === 'https://i.example/a.png?w=10' && data['op'] === '0.8' &&
+        data['hf'] === 'Ubuntub' && data['rad'] === '8' && data['rs'] === '4' && data['lang'] === '3' && untouched.every(Boolean);
+    check('theme data: colours and the background image cleaned; the theme as UTF-8 base64url in #lm= of Legend pages only, replacing an older lm= and keeping the rest of the hash', themeOk, J({ colours, images, themed, data, untouched }));
+}
+{
+    /* the object helpers (modules/utils/object.js, the whole script): a shallow equality of own properties, a plain
+     * object test and the checked form of a DOM cast */
+    class OEl {
+    }
+    const oc = { OEl };
+    oc['window'] = oc;
+    vm.createContext(oc);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/object.js'), 'utf8'), oc);
+    const ou = oc['LM'].utils;
+    const el = new OEl(), shared = { n: 1 };
+    const got = [ou.isEquivalent({ a: 1, b: shared }, { a: 1, b: shared }), ou.isEquivalent({ a: 1 }, { a: 2 }), ou.isEquivalent({ a: 1 }, { a: 1, b: 2 }), ou.isEquivalent({ o: {} }, { o: {} }), ou.isEquivalent(null, {}),
+        ou.isObject({}), ou.isObject([]), ou.isObject(null), ou.isObject('x'),
+        ou.asType(el, OEl) === el, ou.asType({}, OEl) === null, ou.asType(el, undefined) === null];
+    check('object helpers: isEquivalent compares own properties shallowly, isObject is true only for a non-array object, asType gives the node only for an instance of the type', J(got) === J([true, false, false, false, false, true, false, false, false, true, true, true]), J(got));
+}
+{
+    /* the early HUD fixes (modules/ui/hud-fixes.js, the whole script): before the profile name and the command rows
+     * exist each fix waits on a MutationObserver; once they are mounted the name's inline vertical-align is cleared,
+     * the command rows 15-30 are hidden when #comm15 holds "undefined", and both observers stop */
+    const hlog = [];
+    const cbs = [];
+    let mounted = false, observing = 0, disconnected = 0;
+    const hc = {
+        document: {
+            body: {}, addEventListener() { },
+            querySelector: (s) => (s === '.agario-profile-name' && mounted ? { style: {} } : null),
+            getElementById: (id) => (id === 'comm15' && mounted ? {} : null)
+        },
+        MutationObserver: class {
+            constructor(cb) { cbs.push(cb); }
+            observe() { observing++; }
+            disconnect() { disconnected++; }
+        },
+        $: (sel) => {
+            const q = { css(k, v) { hlog.push('css ' + k + '=' + v); return q; }, val: () => (sel === '#comm15' ? 'undefined' : ''), parent: () => q, hide() { hlog.push('hide ' + String(sel)); return q; } };
+            return q;
+        }
+    };
+    hc['window'] = hc;
+    vm.createContext(hc);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/ui/hud-fixes.js'), 'utf8'), hc);
+    const waiting = observing === 2 && hlog.length === 0;
+    mounted = true;
+    cbs.forEach((cb) => cb());
+    const hidden = hlog.filter((l) => l.indexOf('hide #comm') === 0).map((l) => +l.slice(10));
+    check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment, hide command rows 15-30 of an "undefined" #comm15 and stop observing', waiting && disconnected === 2 && hlog[0] === 'css vertical-align=' && J(hidden) === J(Array.from({ length: 16 }, (_, i) => 15 + i)) && Array.isArray(hc['bannedUserUIDs']), J({ observing, disconnected, hlog }));
+}
+{
+    /* the menu helpers (modules/ui/menu.js, the whole script, after utils/html-escape.js): the menu opens on its main
+     * tab and closes; the bot names list escapes each nick, its count and the server (one "none found" line without
+     * bots); showMenu2 is showMenu */
+    const mlog = [], lines = [];
+    const mq = (sel) => {
+        const q = { show() { mlog.push('show ' + sel); return q; }, hide() { mlog.push('hide ' + sel); return q; }, click() { mlog.push('click ' + sel); return q; },
+            fadeIn() { mlog.push('in ' + sel); return q; }, fadeOut() { mlog.push('out ' + sel); return q; } };
+        return q;
+    };
+    const mc = { $: mq, _lmxE: (k) => k, appendLog2: (h) => { lines.push(h); },
+        legendmod: { botNicks: [{ nick: '<b>Bot</b>', occurrence: '2<' }], ws: 'wss://x"y' } };
+    mc['window'] = mc;
+    mc['lmWinGet'] = (k) => mc[k];
+    mc['lmWinSet'] = (k, v) => { mc[k] = v; };
+    vm.createContext(mc);
+    for (const f of ['utils/html-escape.js', 'ui/menu.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules', f), 'utf8'), mc);
+    const mu = mc['LM'].ui;
+    mu['showMenu']();
+    mu['hideMenu']();
+    const menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    mu['showBotNameHud']();
+    mc['legendmod'].botNicks = [];
+    mu['showBotNameHud']();
+    const botsOk = lines.length === 2 && lines[0].indexOf('&lt;b&gt;Bot&lt;/b&gt;') > 0 && lines[0].indexOf('2&lt;') > 0 && lines[0].indexOf('wss://x&quot;y') > 0 &&
+        lines[0].indexOf('<b>Bot') < 0 && lines[1].indexOf('lmx.ex.noBotsFound') > 0;
+    check('menu helpers: the menu opens on its main tab and closes; bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu', menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
+}
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
