@@ -1336,6 +1336,32 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 const same0 = e.st().speed === sp && coreOf(e).OPT.speed === opt && saves === 0;
                 e.RS.drive.speed(2);
                 check('P14: speed NaN / Infinity: speed and its option unchanged, nothing saved; 2 is taken', same0 && e.st().speed === 2 && saves === 1);
+                /* #270 RP-01: a speed the list does not offer (1.5x, a script's) plays for this visit only: the stored one stays 2 */
+                e.RS.drive.speed(1.5);
+                check('#270 RP-01: speed 1.5 plays, but only an offered speed is stored (the next visit reads it back) (' + [e.st().speed, coreOf(e).OPT.speed, saves].join() + ')', e.st().speed === 1.5 && coreOf(e).OPT.speed === 2 && saves === 1);
+            }
+            /* #270 RP-03: a link's End at the last packet (stopAt = n) pauses and ends the clip once, before the recording's end */
+            {
+                const e = driverEnv();
+                const k = e.add('wss://p14.example/clipend', small);
+                e.start(k, 0, false);
+                const PP = coreOf(e).P as unknown as { stopAt: number };
+                PP.stopAt = small.length;
+                e.RS.drive.play(1); e.advance(3000);
+                check('#270 RP-03: a clip End at the last packet pauses there and is retired (' + [e.st().pos, PP.stopAt, e.st().playing].join() + ')',
+                    e.st().pos === small.length && PP.stopAt === 0 && !e.st().playing);
+            }
+            /* #270 RP-04: the real urlOpen: a link opened during a live game (leave asked first) plays forwards, as watch() does */
+            {
+                const rsJs = src.replace(/\r\n/g, '\n');
+                const c: Record<string, unknown> = {};
+                vm.createContext(c);
+                vm.runInContext('var P = { dir: -1, pos: 0, stopAt: 0, inMs: null, outMs: null }, REC = { n: 10 }, leaveOk = 1, started = 0, window = {};\n' +
+                    'function open() { } function setTab() { } function rsNeed(v) { return v; } function tAt(i) { return i * 40; } function urlPlan() { return "ask"; }\n' +
+                    'function LM() { return {}; } function inReplay() { return false; } function startReplay() { started++; } function ui() { } function watch() { P.dir = 1; }\n' +
+                    sourceAst.symbols(rsJs, 'replaystudio.js').symbol('urlOpen') + '\nurlOpen("k", "2", "9");', c);
+                const got = vm.runInContext('[P.dir, P.stopAt, started].join()', c) as string;
+                check('#270 RP-04: a ?replay= link opened during a live game (leave asked) plays forwards, not in the last direction (' + got + ')', got === '1,10,1');
             }
             /* 3. pause / resume keeps the time between two packets (40 ms apart) */
             {
@@ -3742,6 +3768,24 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     check('Death Recap eat() ignores Replay Studio and Practice Arena eats while still recording live eats (' + JSON.stringify({ killerInReplay, killerInPractice, killerLive }) + ')',
         killerInReplay === null && killerInPractice === null && killerLive !== null && killerLive.nick === 'ReplayBot');
 }
+/* #270 DR-02: the real renderPanel of deathrecap.js: a card of a life with no samples shows no graph, and a language change or
+ * an 830px resize (renderPanel(true)) never draws the previous life's recap kept for the API */
+{
+    const drSrc4 = _lmReadSource('LMexpress/modules/deathrecap.js').replace(/\r\n/g, '\n');
+    const c: Record<string, unknown> = {};
+    vm.createContext(c);
+    vm.runInContext('var made = 0; function mk() { made++; return { style: {}, appendChild: function () { }, setAttribute: function () { }, addEventListener: function () { } }; }\n' +
+        'var document = { createElement: mk, body: { contains: function () { return true; } } };\n' +
+        'var window = { legendmod: { id: 1 }, LMi18n: { dir: function () { return "ltr"; } } };\n' +
+        'var recapEl = { parentNode: {}, firstChild: null, removeChild: function () { }, appendChild: function () { } };\n' +
+        'var cardTheme = { v: { mc: "#f00", tc: "#fff", tc2: "#ccc" } }, trackKey = "", recapKey = "", cardRecap = null;\n' +
+        'var recap = { steps: [{ kind: "loss" }, { kind: "death" }], slot: 0 };\n' +
+        'function keyOf() { return "1:0:0"; } function buildRecap() { return null; } function tr(k) { return k; } function drawSpark() { }\n' +
+        'function stepLabel() { return ""; } function stepText() { return ""; }\n' +
+        sourceAst.symbols(drSrc4, 'deathrecap.js').symbol('renderPanel') + '\nrenderPanel(); var first = made; made = 0; renderPanel(true);', c);
+    const got = vm.runInContext('[first, made].join()', c) as string;
+    check('#270 DR-02: a Game Over card of a life with no samples shows the title only, also after a language change or resize, never the previous life\'s recap (' + got + ')', got === '1,1');
+}
 /* Library UI and import ownership: manually resolve old async operations. The core (replaystudio.js)
  * keeps the selection and the tab, its window (replaystudio/replaystudio-ui.js) the library list */
 {
@@ -4403,6 +4447,19 @@ const directLmStore = (ls: AnStorage) => ({
         afterPagehide + ', then ' + JSON.stringify(handed) + ', stored ' + stored().join() + ')',
         refusedHand === '[]' && refusedStored === '' && afterPagehide === '[[2]]' && storedPagehide === '2' &&
         JSON.stringify(handed) === '[[2],[3,4]]' && stored().join() === '2,3,4');
+}
+/* #270 STAT-01: the real saveGoals of analytics.js says whether the objectives were stored, and the Add button keeps the
+ * typed target (returns before it clears the field) when they were not */
+{
+    const anSrc = _lmReadSource('LMexpress/modules/analytics.js').replace(/\r\n/g, '\n');
+    const c: Record<string, unknown> = {};
+    vm.createContext(c);
+    vm.runInContext('var ok = true, sets = 0, KEY_GOALS = "lmAnalyticsGoals"; function writable() { return ok; } var U = { lsSetJson: function () { sets++; return true; } };\n' +
+        sourceAst.symbols(anSrc, 'analytics.js').symbol('saveGoals'), c);
+    const r1 = vm.runInContext('saveGoals({})', c), r2 = vm.runInContext('ok = false; [saveGoals({}), sets].join()', c);
+    const keepsDraft = /if \(!saveGoals\(s2\) \|\| !storeConfirmed\(\)\) \{\s*toast\([^;]*;\s*return;\s*\}[\s\S]{0,300}inp\.value = '';/.test(anSrc);
+    check('#270 STAT-01: saveGoals reports a refused write; Add keeps the typed objective when it was not stored (' + [r1, r2, keepsDraft].join() + ')',
+        r1 === true && r2 === 'false,1' && keepsDraft);
 }
 /* The recorded life of the main player (analytics.js recorder): its trace is P1's own place, never the
  * player you control (a focused multibox unit) or the camera, in the server's orientation also with Rotate

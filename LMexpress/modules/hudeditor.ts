@@ -685,17 +685,21 @@
     };
     /* the layout showLayout shows now ('' none) */
     api.shownLayout = function () { return shown; };
-    /* Saves (or replaces) a layout; returns its stored name or '' (bad name, full list, storage full). */
-    api.saveLayout = function (name, c) {
+    /* Saves (or replaces) a layout; returns its stored name or '' (bad name, full list, storage full).
+     * activate: it becomes the active layout in the same write (#270 LAYOUT-02: the editor's Save stores the
+     * layout and its choice together, or neither); applyLayout then only draws it. */
+    api.saveLayout = function (name, c, activate) {
         var st = load(), n = cleanName(name);
         if (!n) return '';
         var i = findIndex(st.list, n), cc = cleanComps(c);
-        var old = i >= 0 ? st.list[i] : null;
+        var old = i >= 0 ? st.list[i] : null, prevActive = st.active, touch = ['L:' + n.toLowerCase()];
         if (old) st.list[i] = { name: old.name, c: cc };
         else if (st.list.length >= MAX_LAYOUTS) return '';
         else st.list.push({ name: n, c: cc });
-        if (!save(['L:' + n.toLowerCase()])) {
+        if (activate) { st.active = old ? old.name : n; if (st.active !== prevActive) touch.push('active'); }
+        if (!save(touch)) {
             if (old) st.list[i] = old; else st.list.pop();
+            st.active = prevActive;
             return '';
         }
         syncSelect();

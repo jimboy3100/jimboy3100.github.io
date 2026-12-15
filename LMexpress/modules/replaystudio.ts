@@ -1611,6 +1611,9 @@
         }
         if (k >= 300 || overBudget) { P.baseT = tAt(P.pos); P.baseWall = performance.now(); }
         dlSync(false);
+        /* the End packet of a ?replay= link first (#270 RP-03: an End at the last packet pauses and ends the clip once,
+         * before the recording's end or the live edge's wait) */
+        if (P.stopAt && P.pos >= P.stopAt) { P.stopAt = 0; pause(); return; }
         if (P.pos >= rsNeed(REC).n) {
             /* P1 fix #43: when playing a live recording, the playhead can reach the end
              * of currently available packets while recording is still ongoing. Instead of
@@ -1622,8 +1625,7 @@
             }
             atEnd(); return;
         }
-        if (P.stopAt && P.pos >= P.stopAt) { P.stopAt = 0; pause(); return; }
-        var d = (overBudget || k >= 300) ? 0 : (rsNeed(REC).t[P.pos] - vt) / P.speed;
+        var d =(overBudget || k >= 300) ? 0 : (rsNeed(REC).t[P.pos] - vt) / P.speed;
         P.timer = setTimeout(tick, Math.max(0, Math.min(250, d)));
     }
     /* dir: 1 forwards, -1 backwards, none: the direction it played last. afterSeek: a seek asked to
@@ -1980,7 +1982,9 @@
         /* playing backwards, the clock also runs while a step is rebuilt */
         if (P.playing || (P.ff && P.ff.rev && P.ff.resume)) { var now = performance.now(); P.baseT = vNow(now); P.baseWall = now; }
         P.speed = v;
-        if (!ephemeral) {
+        /* #270 RP-01: only an offered speed is stored (the one the next visit reads back, SPEEDS); another one (a
+         * script's 1.5x) plays for this visit only */
+        if (!ephemeral && SPEEDS.indexOf(v) !== -1) {
             OPT.speed = v;
             saveOpt();
         }
@@ -2685,6 +2689,8 @@
              * usual notice, and Play (within a few seconds) watches from Start */
             P.pos = a;
             P.stopAt = b ? b + 1 : 0;
+            /* #270 RP-04: a link plays forwards, as watch() does, also after the leave is confirmed */
+            P.dir = 1;
             leaveOk = null;
             startReplay(key, a, true, true);
             ui();

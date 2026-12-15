@@ -8077,6 +8077,69 @@ if (groups.on()) {
         const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
         check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page',
             chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+        /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
+         * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */
+        {
+            const mapS: Record<string, unknown> = { glAntialias: true };
+            const cc: Record<string, unknown> = { defaultmapsettings: mapS, window: { innerWidth: 10, innerHeight: 10 } };
+            vm.createContext(cc);
+            type Cr = { _lmPixiCreate(P: Record<string, unknown>, X: Record<string, unknown>, stale: () => boolean): Promise<unknown> | null };
+            const crSrc = '({ _lmPixiInitBegin() {}, _lmPixiBackendOf(P) { return P.kind; }, ' + testHelpers.needBlock(piSrc, '_lmPixiCreate(P, X, stale) {', 'render-pixi-init.js') + '})';
+            const cr = vm.runInContext(crSrc, cc) as Cr;
+            /* the adapter answers later (a thenable held until adapter() is called) */
+            let adapter: (ok: boolean) => void = () => { };
+            const inits: unknown[] = [];
+            class Gpu { init(o: { antialias: unknown }) { inits.push(o.antialias); return Promise.resolve(); } }
+            const Pg: Record<string, unknown> = { kind: 'webgpu', canvas: {} };
+            cr._lmPixiCreate(Pg, { WebGPURenderer: Gpu, isWebGPUSupported: () => ({ then(f: (ok: boolean) => unknown) { adapter = (ok) => { f(ok); }; return Promise.resolve(); } }) }, () => false);
+            mapS['glAntialias'] = false;
+            adapter(true);
+            const ctxAttrs: unknown[] = [];
+            class Wgl { init() { return Promise.resolve(); } }
+            const Pw: Record<string, unknown> = { kind: 'webgl', canvas: { getContext(_k: string, a: { antialias: unknown }) { ctxAttrs.push(a.antialias); return {}; } } };
+            mapS['glAntialias'] = true;
+            cr._lmPixiCreate(Pw, { WebGLRenderer: Wgl }, () => false);
+            check('#270 GFX-03: anti-aliasing changed while the WebGPU adapter loads is the one the context gets and P.aa records; WebGL2 reads it when its context is made',
+                JSON.stringify(inits) === '[false]' && Pg['aa'] === false && JSON.stringify(ctxAttrs) === '[true]' && Pw['aa'] === true, JSON.stringify({ inits, Pg: Pg['aa'], ctxAttrs, Pw: Pw['aa'] }));
+        }
+        /* #270 SESSION-01: the real lmWorldDom('token') (runtime-globals.js) the map size reads is the current server's token,
+         * never a draft typed in the Join box and not joined (a typed replay^ key changed the map geometry) */
+        {
+            const rgJs = fs.readFileSync('LMexpress/engine/core/boot/runtime-globals.js', 'utf8').replace(/\r\n/g, '\n');
+            const box: Record<string, unknown> = { _lmTyped: true, _lmWrote: 'live.example:443', _lmHeld: null, value: 'replay^abcdefg' };
+            const rc: Record<string, unknown> = { document: { getElementById: (id: string) => (id === 'server-token' ? box : null), activeElement: null }, window: {} };
+            rc['$'] = (sel: string) => ({ val: () => (sel === '#server-token' ? box['value'] : '') });
+            vm.createContext(rc);
+            vm.runInContext(testHelpers.needBlock(rgJs, 'function lmWorldDom(op, noSp) {', 'runtime-globals.js') + '\n' +
+                testHelpers.needBlock(rgJs, 'function _lmTokenBoxValue(id) {', 'runtime-globals.js'), rc);
+            const typed = vm.runInContext('lmWorldDom("token")', rc);
+            box['_lmTyped'] = false; box['value'] = 'replay^hijklmn';
+            const joined = vm.runInContext('lmWorldDom("token")', rc);
+            check('#270 SESSION-01: lmWorldDom("token") gives the current server while a typed draft waits in the Join box; the joined value after',
+                typed === 'live.example:443' && joined === 'replay^hijklmn', JSON.stringify({ typed, joined }));
+        }
+        /* #270 SESSION-02: the real getRegionCode (master-client.js): a country lookup that fails after the player joined a server
+         * or picked a region meanwhile (a newer connection generation) does nothing (no checkRegion, no region write) */
+        {
+            const mcJs = fs.readFileSync('LMexpress/engine/master/master-client.js', 'utf8').replace(/\r\n/g, '\n');
+            let opts: { error(): void } | null = null;
+            const done: string[] = [];
+            const mc: Record<string, unknown> = { localStorage: { getItem: () => null, removeItem() { } }, master: { master_url_http: 'https://m.test' } };
+            mc['window'] = mc;
+            mc['$'] = Object.assign((_s: string) => ({ val: () => 'EU' }), { ajax: (_u: string, o: { error(): void }) => { opts = o; return {}; } });
+            vm.createContext(mc);
+            const o = vm.runInContext('({' + testHelpers.needBlock(mcJs, '        getRegionCode() {', 'master-client.js').trim() + '})', mc) as { getRegionCode(this: unknown): void };
+            const self = { connectionGeneration: 1, checkRegion() { done.push('checkRegion'); }, setRegion() { done.push('setRegion'); }, checkPartyHash: () => true, reconnect() { done.push('reconnect'); } };
+            o.getRegionCode.call(self);
+            self.connectionGeneration = 2;
+            if (opts) (opts as { error(): void }).error.call({});
+            const stale = done.join();
+            self.connectionGeneration = 1; done.length = 0;
+            o.getRegionCode.call(self);
+            if (opts) (opts as { error(): void }).error.call({});
+            check('#270 SESSION-02: a stale failed country lookup changes no region UI or storage; a current one checks and sets the region',
+                stale === '' && done.join() === 'checkRegion,setRegion', JSON.stringify({ stale, current: done.join() }));
+        }
     }
 }
 

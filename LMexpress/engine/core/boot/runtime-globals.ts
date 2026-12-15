@@ -420,7 +420,8 @@ function lmWorldDom(op: 'token' | 'specShow' | 'specStatus', noSp?: boolean): st
         return true;
     }
     if (typeof $ !== 'function') return op === 'token' ? '' : false;
-    if (op === 'token') return String($('#server-token').val() || '');
+    /* #270 SESSION-01: the current server's token, never a typed draft not joined (_lmTokenBoxValue) */
+    if (op === 'token') return _lmTokenBoxValue('server-token');
     /* specShow: the spectator buttons, for every player; none on Sigmally / Senpa (noSp: no spectator there) */
     $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
     $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();

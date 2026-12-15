@@ -255,6 +255,7 @@
     var recap = null; /* last recap of the main player: { steps, spark, deathAt, slot, player } */
     /** @type {DrRecap | null} */
     var unitRecap = null; /* last recap of a multibox unit's life (player: its slot) */
+    var cardRecap = null; /* #270 DR-02: the recap the open Game Over card shows (null: none of this life) */
     /* the life the ring follows: its player (window.legendmod or a unit), slot and key
      * ('slot:slotEpoch:life'); recapKey: the main player's life of recap */
     var trackP = /** @type {LmConnection | LmMbUnit | null} */ (null), trackSlot = 0, trackKey = '', recapKey = '';
@@ -619,7 +620,9 @@
         /* the card is the main player's: the ring while it follows that life, else (multibox: it
          * follows a unit since) the recap made at that death */
         var lmKey = window.legendmod ? keyOf(window.legendmod) : '', live = !trackKey || trackKey === lmKey;
-        var rc = again && recap ? recap : live ? buildRecap() : recapKey === lmKey ? recap : null;
+        /* #270 DR-02: again draws what this card showed (cardRecap), never an older life's recap kept for the API */
+        var rc = again && cardRecap ? cardRecap : live ? buildRecap() : recapKey === lmKey ? recap : null;
+        cardRecap = rc;
         if (live)
             recap = rc || recap;
         var th = /** @type {DrTheme} */ (cardTheme); /* card() sets it before recapEl */
@@ -709,6 +712,7 @@
         el.id = 'lm-go-recap';
         placeRecap(modal, el);
         recapEl = el;
+        cardRecap = null;
         renderPanel();
     }
     /* The recap beside the card (a screen of 830px and more) or inside it, below its rows. #146 LM-C09:
@@ -863,7 +867,7 @@
         if (keepRecap)
             return;
         recapEl = null;
-        recap = unitRecap = null;
+        recap = unitRecap = cardRecap = null;
         trackP = null;
         trackSlot = 0;
         trackKey = recapKey = '';

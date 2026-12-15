@@ -246,8 +246,6 @@
                     self._lmPixiFail(new Error('PixiJS not loaded within 15 s'));
                 }
             }, 15000);
-            /* Anti-aliasing asked for (lmGlAAState: a change needs a reload while it differs) */
-            var aa = defaultmapsettings.glAntialias !== false;
             P.promise = load.then(function () {
                 clearT('loadTimer');
                 if (stale())
@@ -259,7 +257,7 @@
                     throw new Error('PIXI has no WebGLRenderer');
                 /* the library is there: a failure from here on is the backend's (_lmPixiFailStep) */
                 P.libOk = true;
-                return self._lmPixiCreate(P, X, aa, stale);
+                return self._lmPixiCreate(P, X, stale);
             }).then(function (R) {
                 clearT('initTimer');
                 settle();
@@ -286,7 +284,6 @@
                 P.backend = R.name;
                 if (R.name === 'webgpu')
                     self._lmPixiGpuWatch(P);
-                P.aa = aa;
                 try {
                     var ca = R.gl && self._lmRawGlAttribs(R.gl);
                     if (ca && typeof ca.antialias === 'boolean')
@@ -310,11 +307,15 @@
         /* The renderer of P's backend on P's canvas, not yet checked (_lmPixiBackendBad); null when
          * it is no longer wanted. WebGL2: the LM shaders use sampler2DArray, so the context is made
          * here with the attributes PixiJS asks for, and without WebGL2 no WebGL1, WebGPU or canvas
-         * renderer is built first only to be destroyed (autoDetectRenderer did). */
-        _lmPixiCreate(P, X, aa, stale) {
+         * renderer is built first only to be destroyed (autoDetectRenderer did).
+         * Anti-aliasing (glAntialias) is read when the context is made, not when the library load
+         * began (#270 GFX-03: a change while PixiJS or the WebGPU adapter loads is the one used);
+         * P.aa records what was asked (lmGlAAState: a later change needs a reload while it differs). */
+        _lmPixiCreate(P, X, stale) {
             if (stale())
                 return null;
             var self = this;
+            var askAA = function () { return (P.aa = defaultmapsettings.glAntialias !== false); };
             var size = function () {
                 return { width: Math.max(1, self.canvasWidth || window.innerWidth), height: Math.max(1, self.canvasHeight || window.innerHeight), resolution: self.dpr || 1 };
             };
@@ -338,7 +339,7 @@
                     self._lmPixiInitBegin(P, G);
                     var z = size();
                     return G.init({
-                        canvas: P.canvas, width: z.width, height: z.height, resolution: z.resolution, autoDensity: false, antialias: aa,
+                        canvas: P.canvas, width: z.width, height: z.height, resolution: z.resolution, autoDensity: false, antialias: askAA(),
                         backgroundAlpha: 0
                     }).then(function () { return G; });
                 });
@@ -353,11 +354,11 @@
                 this._lmPixiInitBegin(P, C);
                 var zc = size();
                 return C.init({
-                    canvas: P.canvas, width: zc.width, height: zc.height, resolution: zc.resolution, autoDensity: false, antialias: aa,
+                    canvas: P.canvas, width: zc.width, height: zc.height, resolution: zc.resolution, autoDensity: false, antialias: askAA(),
                     backgroundAlpha: 0
                 }).then(function () { return C; });
             }
-            var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: aa, stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
+            var ctx = P.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: askAA(), stencil: true, preserveDrawingBuffer: false, powerPreference: 'default' });
             if (!ctx)
                 throw new Error('no WebGL2 context');
             P.initContext = ctx;
@@ -366,7 +367,7 @@
             return R.init({
                 context: ctx, canvas: P.canvas,
                 width: Math.max(1, this.canvasWidth || window.innerWidth), height: Math.max(1, this.canvasHeight || window.innerHeight),
-                resolution: this.dpr || 1, autoDensity: false, antialias: aa,
+                resolution: this.dpr || 1, autoDensity: false, antialias: P.aa === true,
                 backgroundAlpha: 0, premultipliedAlpha: true, preserveDrawingBuffer: false
             }).then(function () { return R; });
         },
