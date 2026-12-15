@@ -147,6 +147,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     setMenuOpacity(): void;
     setMenuBlur(): void;
     setMenuMainColor(): void;
+    /* #266 FX-SET-05: the one writer of the menu colour variables and the window accent */
+    _lmMenuVars(): void;
     setMenuPanelColor(): void;
     setMenuTextColor(): void;
     setMenuButtons(): void;

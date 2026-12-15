@@ -62,7 +62,6 @@
     function ratio(a, b) { return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); }
     /* ---- uiAccent ------------------------------------------------------ */
     var accSig = '';
-    var accentObserver = null;
     var accentRoot = null;
     /**
      * Recompute --lm-w-acc: the accent colour for text on window panels.
@@ -77,6 +76,7 @@
         if (sig === accSig && accentRoot === r && cs.getPropertyValue('--lm-w-acc').trim())
             return;
         accSig = sig;
+        accentRoot = r;
         var lm = lum(mc), lp = lum(pc), lp2 = lum(pc2), lt = lum(tc);
         var acc = 'var(--lm-mc, #01d9cc)';
         if (lm >= 0 && lt >= 0 && (lp >= 0 || lp2 >= 0)) {
@@ -132,24 +132,9 @@
                 ':where(.lm-w) ::-webkit-scrollbar-thumb{background:' + (mix ? A('var(--lm-tc, #fff)', '22%') : 'rgba(255,255,255,.22)') + ';border-radius:var(--lm-radius-s,4px)}' +
                 ':where(.lm-w) ::-webkit-scrollbar-track{background:transparent}';
         (document.head || document.documentElement).appendChild(st);
+        /* the accent follows the theme's colour variables: their one writer (Settings._lmMenuVars, #266 FX-SET-05)
+         * runs uiAccent after each write, so no observer of the html style is needed */
         uiAccent();
-        var root = document.documentElement;
-        if (accentObserver && accentRoot === root)
-            return;
-        if (accentObserver)
-            accentObserver.disconnect();
-        accentObserver = null;
-        accentRoot = null;
-        try {
-            var observer = new MutationObserver(function () {
-                if (accentObserver === observer)
-                    uiAccent();
-            });
-            observer.observe(root, { attributes: true, attributeFilter: ['style'] });
-            accentObserver = observer;
-            accentRoot = root;
-        }
-        catch (e) { }
     }
     /* ---- shared UI element, control, shield & toast helpers ----------- */
     /** Create an element with optional inline CSS, textContent, and attributes.

@@ -11666,6 +11666,15 @@ if (groups.on()) {
         delete og['menuBg'];
         check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy', TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
     }
+    /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
+     * observer of the html style did it before) */
+    {
+        let acc = 0;
+        tw['LM'] = { theme: { uiAccent() { acc++; } } };
+        S['setMenuMainColor'].call(S);
+        delete tw['LM'];
+        check('#266 FX-SET-05: the menu colour variables are written inline by their one writer, which derives the window accent; no :root rule copy', acc === 1 && typeof rootVars['--lm-mc'] === 'string' && (sheets['menuMainColorCSS'] || '').indexOf(':root{') < 0, [acc, sheets['menuMainColorCSS'] || ''].join(' '));
+    }
     /* a value other than the default, as the control sets it */
     const valueFor = (c) => {
         if (c.kind === 'color')
@@ -11708,9 +11717,10 @@ if (groups.on()) {
         setGameFilter: (k, v) => !!els['lm-game-filter'] && els['lm-game-filter'].textContent.indexOf((k === 'gameBrightness' ? 'brightness(' : 'saturate(') + String(v) + '%)') >= 0,
         setMenuOpacity: (_k, v) => logged('#helloContainer', 'opacity', v) && sheetHas('lmWinCSS', '--lm-op:' + String(v)),
         setMenuBlur: (_k, v) => sheetHas('menuBlurCSS', 'blur(' + String(v) + 'px)'),
-        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]] === v,
-        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]] === v,
-        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]] === v,
+        /* #266 FX-SET-05: the variables inline once (Settings._lmMenuVars), not also in a :root rule */
+        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', String(v)) && !sheetHas('menuMainColorCSS', VARS[k] + ':') && rootVars[VARS[k]] === v,
+        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', String(v)) && !sheetHas('menuPanelColorCSS', VARS[k] + ':') && rootVars[VARS[k]] === v,
+        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', String(v)) && !sheetHas('menuTextColorCSS', VARS[k] + ':') && rootVars[VARS[k]] === v,
         setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)),
         setMenuBg: (_k, v) => sheetHas('menuBgVarCSS', '--lm-menu-bg:url("' + String(v) + '")') && sheetHas('menuBgCSS', 'background-image:url("' + String(v) + '")'),
         setHudColors: (k, v) => (VARS[k] ? sheetHas('hudCSS', VARS[k] + ':' + String(v)) : sheetHas('hudCSS', HUD_RULE[k] + String(v))) && (k !== 'hudMainColor' || logged('.top5-mass-bar', 'background-color', v)),
