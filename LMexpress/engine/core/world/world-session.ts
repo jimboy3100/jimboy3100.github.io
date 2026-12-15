@@ -10,7 +10,10 @@
 
     window._lmMergeDescriptors(LM, {
         /** @param {boolean=} preserveMapGeometry */
-        flushCellsData(preserveMapGeometry?: boolean): void | false {
+        /* resync (#266 FX-WORLD-06): an Expanding Land ClearAll resync (_lmOp18): the camera stays where it is
+         * (reset to 0 it glided again from the map centre) and a living player's own cell ids stay (world reset
+         * 'el-resync') */
+        flushCellsData(preserveMapGeometry?: boolean, resync?: boolean): void | false {
             /* #146 RA-01-01: synchronous listeners may establish another connection. */
             var flushSock = this.socket, flushSeq = this._connectSeq;
             /*
@@ -32,7 +35,12 @@
             /* Expanding Land keeps its border only through its packet flushes (ClearAll resync, respawn:
              * preserveMapGeometry); its connection-level flush (onClose / onError run it before the flag is
              * reset) resets the geometry below, so the border is no longer valid either */
-            if ((!LM.isLegendWorld || !preserveMapGeometry) && !keep) {
+            /* #266 FX-WORLD-03: agar.io sends its full border only at the handshake: a ClearAll on the same socket keeps
+             * it (the view rects that follow used to become the map). Decided here, once: the border stays fixed (it was
+             * cleared here and set again below) */
+            var _lmKeepFull = !preserveMapGeometry && !_connectionLevelFlush && !LM.isLegendWorld && this.connectionIntegrity &&
+                this.serverType !== 'deltio' && this.serverType !== 'raga' && this._lmFullBorderNow();
+            if ((!LM.isLegendWorld || !preserveMapGeometry) && !keep && !_lmKeepFull) {
                 this.mapOffsetFixed = false;
                 LM.mapOffsetFixed = false;
                 if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = false;
@@ -64,10 +72,8 @@
                 this._lmSndSpawnAt = 0;
                 this._lmMassMilestoneTop = 0;
                 if (window.application) {
-                    window.application._lmSpawnEntryOwner = null;
-                    window.application._lmSpawnTries = 0;
-                    window.application._lmLifeStartAt = 0;
-                    if (typeof window.application._lmMenuCancelPending === 'function') window.application._lmMenuCancelPending();
+                    /* #253 ROOT-A01-03 / ROOT-A02-10: P1's life ends (its owner, app-life-events.ts) */
+                    if (typeof window.application._lmP1LifeEnd === 'function') window.application._lmP1LifeEnd();
                     if (!keep && typeof application._lmResetAudioSession === 'function') application._lmResetAudioSession('flush');
                     if (!keep && typeof application._lmDisposeChatMedia === 'function') {
                         application._lmDisposeChatMedia(typeof document !== 'undefined' ? document.getElementById('toast-container') : null);
@@ -85,7 +91,7 @@
              * surviving players' camera does not jump to the map origin (#146 LM-B43) */
             var mbCam = !_connectionLevelFlush && this === window.legendmod && typeof drawRender !== 'undefined' && drawRender &&
                 typeof drawRender.getMultiboxFrame === 'function' && !!drawRender.getMultiboxFrame(this.playerSize);
-            if (typeof drawRender !== 'undefined' && !keep && !mbCam) {
+            if (typeof drawRender !== 'undefined' && !keep && !mbCam && !resync) {
                 drawRender.camX = 0;
                 drawRender.camY = 0;
                 /* Invalidate cached grid pattern — canvas context may change on reconnect */
@@ -94,7 +100,8 @@
             /* the world collections, the cell identities, the colours per nick and the jelly index:
              * their one reset (_lmWorldReset below); a ClearAll or respawn flush keeps the multibox
              * and spectator sockets' cells */
-            this._lmWorldReset(keep ? 'main-lost' : _connectionLevelFlush ? 'connection' : 'connection-keep-spect', keep ? 'main connection lost, units kept' : _connectionLevelFlush ? 'connection flush' : 'packet flush');
+            this._lmWorldReset(keep ? 'main-lost' : _connectionLevelFlush ? 'connection' : resync && this.play ? 'el-resync' : 'connection-keep-spect',
+                keep ? 'main connection lost, units kept' : _connectionLevelFlush ? 'connection flush' : 'packet flush');
             if (this.socket !== flushSock || this._connectSeq !== flushSeq) return false;
             /* the Sticky cell target (a cell id) was of this world: the next one (a server change,
              * ClearAll, a respawn wipe) reuses ids, and its ring and right-button aim went to
@@ -153,14 +160,10 @@
              * Real connection/server changes still call flushCellsData() without
              * preserveMapGeometry, so stale borders are still removed there.
              */
-            /* agar.io sends its full border only at the handshake: a ClearAll on the same socket
-             * keeps it (the view rects that follow used to become the map) */
-            var _lmKeepFull = !preserveMapGeometry && !_connectionLevelFlush && !LM.isLegendWorld && this.connectionIntegrity &&
-                this.serverType !== 'deltio' && this.serverType !== 'raga' && this._lmFullBorderNow();
+            /* the full border kept (decided above, FX-WORLD-03): its geometry again, fixed (no longer cleared first) */
             if (_lmKeepFull) {
                 this._lmApplyFullBorder(_lmKeepFull.minX, _lmKeepFull.minY, _lmKeepFull.maxX, _lmKeepFull.maxY);
                 this.mapOffsetFixed = true;
-                if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = true;
                 this.viewX = this.mapMidX;
                 this.viewY = this.mapMidY;
             } else if (!preserveMapGeometry) {
@@ -360,20 +363,31 @@
          *                            (flushCellsData 'keep'): its world goes as in 'connection' (its
          *                            cell identities too: per-connection packet metadata), the units'
          *                            cells, pellets, viruses and fading removed cells stay as in
-         *                            'main-only', and the colours per nick stay (the same server). */
+         *                            'main-only', and the colours per nick stay (the same server).
+         *   'spawn-gate'             #266 FX-WORLD-07: the spawn gate ends (opcode 32 under the Expanding Land
+         *                            spawn gate, _lmOp32): as 'main-only' (the stale world of the gate goes,
+         *                            the units' cells and the own cell ids stay), without its identity keep
+         *                            (the server adds every cell again with its colour, skin and name) and
+         *                            without dropping the pending spawn effect (this is that spawn).
+         *   'el-resync'              #266 FX-WORLD-06: an Expanding Land ClearAll resync (opcode 18) while P1
+         *                            lives: as 'connection-keep-spect', and the own cell ids stay (the server
+         *                            sends opcode 32 only at a spawn or split; the cells come back with the
+         *                            same ids). */
         /**
          * @param {LmWorldResetScope} scope
          * @param {string} why
          */
         _lmWorldReset(scope: LmWorldResetScope, why: string) {
-            if (scope !== 'connection' && scope !== 'connection-keep-spect' && scope !== 'replay' && scope !== 'main-only' && scope !== 'main-lost') throw new Error('[world] unknown reset scope: ' + scope);
-            var mainOnly = scope === 'main-only', mainLost = scope === 'main-lost';
-            var keepSp = mainOnly || ((scope === 'connection-keep-spect' || mainLost) && this === window.legendmod);
+            if (scope !== 'connection' && scope !== 'connection-keep-spect' && scope !== 'replay' && scope !== 'main-only' && scope !== 'main-lost' &&
+                scope !== 'spawn-gate' && scope !== 'el-resync') throw new Error('[world] unknown reset scope: ' + scope);
+            var gate = scope === 'spawn-gate', resync = scope === 'el-resync';
+            var mainOnly = scope === 'main-only' || gate, mainLost = scope === 'main-lost';
+            var keepSp = mainOnly || ((scope === 'connection-keep-spect' || resync || mainLost) && this === window.legendmod);
             /** @param {LmCell | null | undefined} c */
             var isSp = function (c: LmCell | null | undefined) { return c && typeof c.spectator === 'number' && c.spectator > 0; };
             /** @type {Record<string, LmCell | null | undefined>} */
             var idx: Record<string, LmCell | null | undefined> = this.indexedCells || {};
-            if (mainOnly) {
+            if (mainOnly && !gate) {
                 /* the identity keep rule (before the main cells leave the index) */
                 /** @type {Map<number, LmCellIdentity> | null} */
                 var idKeep: Map<number, LmCellIdentity> | null = this._lmCellIdentity ||
@@ -394,7 +408,7 @@
                     else this._lmCellIdentity = null;
                 }
             }
-            if (scope !== 'connection-keep-spect' && !mainOnly && !mainLost) this.cellcolors = Object.create(null);
+            if (scope !== 'connection-keep-spect' && !resync && !mainOnly && !mainLost) this.cellcolors = Object.create(null);
             if (keepSp) {
                 var keptIdx = /** @type {Record<string, LmCell>} */ (({}) as Record<string, LmCell>);
                 for (var ki in idx) {
@@ -430,7 +444,7 @@
                 this.playerCells = [];
                 this.playerCellsMulti = []; //for multi fix
             }
-            if (!mainOnly) {
+            if (!mainOnly && !resync) {
                 this.playerCellIDs = [];
                 if (this._playerCellIDSet) this._playerCellIDSet.clear();
             }
@@ -457,7 +471,7 @@
             }
             if (typeof drawRender !== 'undefined' && drawRender) {
                 if (!keepSp && typeof drawRender._lmResetSpawnEffects === 'function') drawRender._lmResetSpawnEffects();
-                else if (keepSp && typeof drawRender._lmClearPendingSpawn === 'function') drawRender._lmClearPendingSpawn(1);
+                else if (keepSp && !gate && typeof drawRender._lmClearPendingSpawn === 'function') drawRender._lmClearPendingSpawn(1);
             }
             this._lmWorldResetLast = { scope: scope, why: why };
         },

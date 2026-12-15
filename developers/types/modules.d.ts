@@ -222,6 +222,9 @@ interface LmHookMap {
      * and the sender reads right after emit (a change that froze payloads would break them).
      * connectStarted: world/ws-client.js connect, the new connection sequence seq to url */
     connectStarted: { readonly conn: LmConnection; readonly seq: number; readonly url: string };
+    /* disconnectRequested: boot/core-init.js core.disconnect, before the main connection leaves (#266 FX-BOOT-02:
+     * the address bar and the videos follow it, boot/event-bindings.js) */
+    disconnectRequested: { readonly conn: LmConnection };
     /* socketOpened: world/ws-client.js _lmConnAdopt, the socket of connection seq was CREATED and
      * adopted (sent before it opens, not from onopen) */
     socketOpened: { readonly conn: LmConnection; readonly seq: number; readonly socket: WebSocket | null };

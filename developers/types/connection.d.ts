@@ -266,7 +266,7 @@ interface Window {
  * under the spawn gate, the main death beside a living unit: the units' cells and the identity keep rule),
  * 'main-lost' the main connection's socket lost or opening again on the same server while the multibox
  * units keep theirs (#137 gap 1: the main world goes, the units' cells and the colours per nick stay). */
-type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only' | 'main-lost';
+type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only' | 'main-lost' | 'spawn-gate' | 'el-resync';
 /* #137 gap 1, the multibox units' part when the main connection's socket ends or is replaced
  * (world-session.js _lmMbCarryFor): 'keep' they keep their sockets, 'move' they reconnect to the new
  * server of the same game, '' the session ends (every unit closes) */
@@ -1131,6 +1131,13 @@ interface LmConnection {
     /* #232 ARCH-03 D5: the life whose deferred Expanding Land death is still to be finalised */
     _lmElDeathLife?: number | null | undefined;
     _lmElDeathFlush(): boolean;
+    /* #253 ROOT-A02-04: P1's life starts (own-cell-lifecycle.ts), shared by the protocol families; ack: the
+     * server acknowledged the spawn. Returns whether it ran to the end */
+    _lmLifeStart(ack: boolean): boolean;
+    /* #266 FX-WORLD-17 / FX-WORLD-16 (ws-lifecycle.ts): a socket dropped as lost (laterSeq: onClose after the
+     * message in progress, for that generation); the one reset of the retry backoff */
+    _lmDropAsLost(sock: WebSocket, code: number, why: string, laterSeq?: number): void;
+    _lmConnStable(): void;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;
@@ -1238,7 +1245,7 @@ interface LmConnection {
     _colorByRawMap?: Map<unknown, unknown> | undefined;
     _colorByRawNick?: Map<unknown, unknown> | undefined;
     _lmMbStop(): number;
-    flushCellsData(preserveMapGeometry?: boolean | undefined): void | false;
+    flushCellsData(preserveMapGeometry?: boolean | undefined, resync?: boolean): void | false;
     flushSpecsData(carry?: LmMbCarry): void;
     /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
      * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's

@@ -247,6 +247,14 @@ interface LmApplication {
     onPlayerSpawn(): void;
     /* late: Expanding Land's deferred death finalised after a respawn was acknowledged (no auto-respawn) */
     onPlayerDeath(late?: boolean): void;
+    /* #253 ROOT-A02-10: P1's life state (app-life-events.ts): its one writer (true: a new life started its
+     * clock), its reader, the end of a life left without a death, and the cell (or, without lmStateCell, the
+     * plain state) it keeps */
+    _lmP1LifeTo(next: LmP1LifeState, step: LmP1LifeStep): boolean;
+    _lmP1Life(): LmP1LifeState;
+    _lmP1LifeEnd(): void;
+    _lmP1LifeCell?: LmStateCell<LmP1LifeState> | null;
+    _lmP1LifeSt?: LmP1LifeState;
     /* lost: the life ended (not only the focus moved) */
     _lmLifeInputEnd(lost?: boolean): void;
     _lmCreateTimer?: number;

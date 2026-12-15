@@ -61,6 +61,12 @@
     window.proLicenceUID = window.lmUtil.lsGet('proLicenceUID');
     if (window.proLicenceUID == 'null')
         window.proLicenceUID = null;
+    /* #266 FX-BOOT-12: a stored MegaFFA licence is no licence (the legacy check ignores it too): dropped here, at
+     * load, and stored as 'null' (as setItem stored it); boot/init.js no longer corrects it later */
+    if (window.proLicenceUID && String(window.proLicenceUID).includes('MegaFFA')) {
+        window.proLicenceUID = null;
+        window.lmUtil.lsSet('proLicenceUID', 'null');
+    }
     /* The discreet "Premium Legend Mod Account" line at the top of the Profiles tab (#profile) while a
      * licence of any kind is held; removed without one. Built with textContent only (data-i18n keeps
      * the chosen language). Run on every licence change (here and boot/init.js) and by the Profiles

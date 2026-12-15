@@ -38,11 +38,9 @@
     if (window.location.href !== 'https://agar.io/legendmod' &&
         window.location.href !== 'http://agar.io/legendmod' &&
         window.location.href !== 'https://agar.io/') {
-        try {
-            window.url = window.location.href;
-            localStorage.setItem('url', window.url);
-        }
-        catch (e) { }
+        /* #266 FX-BOOT-11: the stored launch link ('url') is boot-state.js's (_lmLaunchLink reads this page's address
+         * there itself, and stores it once); only the alias is set this early */
+        window.url = window.location.href;
     }
     try {
         window.dyinglight1load = localStorage.getItem('dyinglight1load');
