@@ -21,7 +21,6 @@
                 return;
             window.targetingLeadX = _lmG.x;
             window.targetingLeadY = _lmG.y;
-            legendmod.drawCommander2 = true;
             /* while spectating the camera follows that player (a second click on him stops): his row,
              * of this connection (_lmSpecLbRow / _lmSpecLbSeq; the follow looks his ghost up by it).
              * He is the player followed only when the followed row's one ghost now (lmGhostOfRow) is

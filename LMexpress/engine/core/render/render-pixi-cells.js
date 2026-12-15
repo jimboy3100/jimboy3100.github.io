@@ -960,19 +960,7 @@
                         created.destroy();
                 }
                 catch (cleanup) { }
-                try {
-                    if (tex && !tex.destroyed)
-                        tex.destroy(true);
-                    else if (src && !src.destroyed)
-                        src.destroy();
-                }
-                catch (cleanup) {
-                    try {
-                        if (src && !src.destroyed)
-                            src.destroy();
-                    }
-                    catch (ignored) { }
-                }
+                this._lmPixiTexFree(tex, src);
                 cv.width = cv.height = 0;
                 throw e;
             }
@@ -982,19 +970,7 @@
             S.sprite = sp || created;
             S.cw = nw;
             S.ch = nh;
-            try {
-                if (oldTex && !oldTex.destroyed)
-                    oldTex.destroy(true);
-                else if (oldSrc && !oldSrc.destroyed)
-                    oldSrc.destroy();
-            }
-            catch (cleanup) {
-                try {
-                    if (oldSrc && !oldSrc.destroyed)
-                        oldSrc.destroy();
-                }
-                catch (ignored) { }
-            }
+            this._lmPixiTexFree(oldTex, oldSrc);
             if (oldCv && oldCv !== cv)
                 oldCv.width = oldCv.height = 0;
         },
@@ -1320,19 +1296,7 @@
                     sp.parent.removeChild(sp);
             }
             catch (e) { }
-            try {
-                if (tx && !tx.destroyed)
-                    tx.destroy(true);
-                else if (src && !src.destroyed)
-                    src.destroy();
-            }
-            catch (e) {
-                try {
-                    if (src && !src.destroyed)
-                        src.destroy();
-                }
-                catch (cleanup) { }
-            }
+            this._lmPixiTexFree(tx, src);
             try {
                 if (sp && !sp.destroyed && typeof sp.destroy === 'function')
                     sp.destroy();
@@ -4605,19 +4569,7 @@
             });
         },
         _lmPixiVirusShadowDrop(e) {
-            try {
-                if (e.tex && !e.tex.destroyed)
-                    e.tex.destroy(true);
-                else if (e.src && !e.src.destroyed)
-                    e.src.destroy();
-            }
-            catch (err) {
-                try {
-                    if (e.src && !e.src.destroyed)
-                        e.src.destroy();
-                }
-                catch (cleanup) { }
-            }
+            this._lmPixiTexFree(e.tex, e.src);
             e.canvas.width = e.canvas.height = 0;
         },
         /* teardown: the pictures and their sprites */
