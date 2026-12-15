@@ -379,6 +379,26 @@ check('file: game info padded for old readers (skins slot)', same(L.fileSpec([5]
     check('#146 LM-DEEP-REPLAY-08: an estimated-time recording exported from memory keeps its samples, events, cursor points and clip start',
         !!again && again.side.est === true && same(again.side.s, [0, 100, 1, 1]) && same(again.side.e, [0, 'd', 100]) && same(again.side.c, [0, 12, 34]) && again.side.start === 1);
 }
+/* #265 MED-RS-ASYNC-BUILD / CRIT-REPLAY-IMPORT: a large file parsed off the main thread whose library entry
+ * cannot be built (over a budget, or its packet copy not allocated) is told and settles as null, as the
+ * synchronous readLm does (before: the promise rejected and nothing was told); a stale read stays silent */
+{
+    const rsJs = _lmReadSource('LMexpress/modules/replaystudio.js').replace(/\r\n/g, '\n');
+    const at = rsJs.indexOf('    function readLmAsync(text, name, current) {');
+    const fnSrc = at < 0 ? '' : rsJs.slice(at, rsJs.indexOf('\n    }\n', at) + 6);
+    let told = 0;
+    const mk = (build: () => unknown) => (new Function('parseLmTextAsync', 'buildLmEntry', 'importError', fnSrc + '\nreturn readLmAsync;') as (...a: unknown[]) => (t: string, n: string, c: () => boolean) => Promise<unknown>)(
+        () => Promise.resolve({ packets: [] }), build, () => { told++; });
+    pending.push((async () => {
+        let rejected = false;
+        const failed = await mk(() => { throw new RangeError('Array buffer allocation failed'); })('x', 'a.lm', () => true).catch(() => { rejected = true; return 'rejected'; });
+        const toldFailed = told;
+        const stale = await mk(() => { throw new Error('x'); })('x', 'a.lm', () => false).catch(() => 'rejected');
+        const ok = await mk(() => ({ entry: 1 }))('x', 'a.lm', () => true);
+        check('#265 MED-RS-ASYNC-BUILD: an async import whose entry cannot be built is told once and settles as null; a stale one is silent; a good one returns its entry',
+            !!fnSrc && !rejected && failed === null && toldFailed === 1 && stale === null && told === 1 && !!ok && (ok as { entry: number }).entry === 1);
+    })());
+}
 check('file: an older Studio object is replaced, not doubled', L.fileSpec([1, 'm', 'r', 'n', '{}', { lmrs: 1 }], { lmrs: 1, x: 1 }).filter((v) => v && typeof v === 'object').length === 1);
 
 /* 6. library entries */
@@ -4034,7 +4054,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
         clearTimeout() { },
         addEventListener: (type: string, f: () => void) => { winEvents[type] = f; },
-        LMEvents: { on: (type: string, f: (e: Record<string, unknown>) => void) => { handlers[type] = f; }, off() { } }
+        LMEvents: { on: (type: string, f: (e: Record<string, unknown>) => void) => { handlers[type] = f; }, off() { } },
+        /* the page's settings global (analytics' Legend Legacy hand-off reads it, #259) */
+        defaultmapsettings: {}
     };
     an['window'] = an;
     vm.createContext(an);
@@ -4113,7 +4135,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         LMEvents: { on: (type: string, f: (e: Record<string, unknown>) => void) => { handlers[type] = f; }, off() { } },
         legendmod: LMc,
         lmMyPosition: () => ({ x: 400, y: 400, mass: 2000 }),
-        lmPlayerPoint: (main: boolean, _s: boolean, out: { x: number, y: number, mass: number }) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; }
+        lmPlayerPoint: (main: boolean, _s: boolean, out: { x: number, y: number, mass: number }) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; },
+        defaultmapsettings: {}
     };
     an['window'] = an;
     vm.createContext(an);

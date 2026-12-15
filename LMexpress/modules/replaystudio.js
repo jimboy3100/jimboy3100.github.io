@@ -3199,7 +3199,14 @@
         return parseLmTextAsync(String(text || ''), current).then(function (parsed) {
             if (!current())
                 return null;
-            return buildLmEntry(parsed, name);
+            /* as readLm: an entry over a budget, or whose packet copy is not allocated, is told (#265 MED-RS-ASYNC-BUILD) */
+            try {
+                return buildLmEntry(parsed, name);
+            }
+            catch (e) {
+                importError(e);
+                return null;
+            }
         }, function (e) {
             if (current() && !(e && e.lmStale))
                 importError(e);
