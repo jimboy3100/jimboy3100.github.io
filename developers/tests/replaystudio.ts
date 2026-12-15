@@ -4111,6 +4111,81 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         preferred.length === 2 && preferred.includes(fuzzy) && !preferred.includes(exact) &&
         reversed.length === 2 && reversed.includes(fuzzy) && !reversed.includes(exact) && ambiguous.length === 3 && ambiguous.includes(exact) && resolved.length === 2);
 }
+/* #265 CRIT-16/17/18 (analytics.js flushPending / the Legend Legacy hand-over): a refused write keeps its records for
+ * the session and writes them with the next flush; only the records really stored go on, each with the login its life
+ * ended under (never a later one) */
+{
+    const store: Record<string, string> = {};
+    const timers: Array<() => void> = [];
+    const winEvents: Record<string, () => void> = {};
+    const handlers: Record<string, (e: Record<string, unknown>) => void> = {};
+    let refuse = false, maxGames = Infinity;
+    let login: { user: string; auth: string; session: string } | null = { user: 'a1', auth: 'google:A', session: '1' };
+    const handed: Array<{ slots: number[]; user: string }> = [];
+    const an: Record<string, unknown> = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Error, isFinite, Number, String, Array, Object, RegExp, WeakMap,
+        localStorage: {
+            getItem: (k: string) => (k in store ? store[k] : null),
+            setItem: (k: string, v: string) => {
+                if (refuse) throw new Error('QuotaExceededError');
+                if (k === 'lmAnalyticsGames' && ((JSON.parse(v) as { games: unknown[] }).games.length > maxGames)) throw new Error('QuotaExceededError');
+                store[k] = String(v);
+            }
+        },
+        setTimeout: (f: () => void) => { timers.push(f); return timers.length; },
+        clearTimeout() { },
+        addEventListener: (type: string, f: () => void) => { winEvents[type] = f; },
+        LMEvents: { on: (type: string, f: (e: Record<string, unknown>) => void) => { handlers[type] = f; }, off() { } },
+        defaultmapsettings: {},
+        LM: { settings: { cloudLogin: () => login } },
+        LMLegendLegacy: { lives: (list: Array<{ slot?: number }>, who: { user: string }) => { handed.push({ slots: list.map(g => g.slot || 0), user: who.user }); } }
+    };
+    an['window'] = an;
+    vm.createContext(an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
+    const stored = (): number[] => ((JSON.parse(store['lmAnalyticsGames'] || 'null') as { games?: Array<{ slot?: number }> } | null)?.games || []).map(g => g.slot || 0);
+    const unitDeath = (slot: number): void => handlers['playerDied']!({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
+    const flush = (): void => { while (timers.length) timers.shift()!(); };
+    /* CRIT-17: three lives while the storage refuses every write; the storage comes back; the next life's flush */
+    refuse = true;
+    unitDeath(2); unitDeath(3); unitDeath(4);
+    flush();
+    const whileRefused = stored().join(), handedRefused = handed.length;
+    refuse = false;
+    unitDeath(5);
+    flush();
+    check('#265 CRIT-17 a refused write keeps its lives for the session: nothing is stored or handed over while refused; the next flush stores all four (' + stored().join() + ') and hands them over once',
+        whileRefused === '' && handedRefused === 0 && stored().join() === '2,3,4,5' && JSON.stringify(handed) === JSON.stringify([{ slots: [2, 3, 4, 5], user: 'a1' }]));
+    /* pagehide tries the refused ones again without a new life */
+    refuse = true;
+    unitDeath(6);
+    flush();
+    refuse = false;
+    winEvents['pagehide']!();
+    check('#265 CRIT-17 pagehide writes the lives a refused write kept', stored().join() === '2,3,4,5,6');
+    /* CRIT-18: the storage takes at most 7 games: three new lives, the halving keeps the newest of them */
+    for (const k of Object.keys(store)) delete store[k];
+    handed.length = 0;
+    maxGames = 1;
+    unitDeath(7); unitDeath(8); unitDeath(9);
+    flush();
+    check('#265 CRIT-18 only the lives really stored go to Legend Legacy: the storage kept 1 of 3 (' + stored().join() + '), 1 is handed over, not 3',
+        stored().join() === '9' && JSON.stringify(handed) === JSON.stringify([{ slots: [9], user: 'a1' }]));
+    maxGames = Infinity;
+    /* CRIT-16: a life that ended under A, flushed after the login changed to B, is not B's; a life that ended under B is */
+    handed.length = 0;
+    unitDeath(10);
+    login = { user: 'b2', auth: 'google:B', session: '1' };
+    unitDeath(11);
+    flush();
+    login = null;
+    unitDeath(12);
+    login = { user: 'b2', auth: 'google:B', session: '1' };
+    flush();
+    check('#265 CRIT-16 a life goes to the login it ended under only: A\'s life flushed while B is signed in is not handed over (it stays stored locally), B\'s own is; a life that ended signed out goes to nobody',
+        JSON.stringify(handed) === JSON.stringify([{ slots: [11], user: 'b2' }]) && stored().slice(-3).join() === '10,11,12');
+}
 /* The recorded life of the main player (analytics.js recorder): its trace is P1's own place, never the
  * player you control (a focused multibox unit) or the camera, in the server's orientation also with Rotate
  * Map (#146 LM-ANALYTICS-01, LM-COMB-AN-FOCUS-01, LM-COMB-AN-FLIP-01); a split is judged on the masses seen

@@ -843,13 +843,15 @@
         unread[k] = false;
         return true;
     }
-    function lsSetList(k: string, field: string, list: unknown[]) {
-        if (!writable(k)) return false;
+    /* the number of records written (the newest ones of list: a halving keeps the newest), -1 when nothing was
+     * (#265 CRIT-18: the caller knows which of its new records were really stored) */
+    function lsSetList(k: string, field: string, list: unknown[]): number {
+        if (!writable(k)) return -1;
         while (true) {
             var o =  (({ v: SCHEMA }) as Record<string, unknown>);
             o[field] = list;
-            if (U.lsSetJson(k, o)) return true;
-            if (list.length <= 1) return false;
+            if (U.lsSetJson(k, o)) return list.length;
+            if (list.length <= 1) return -1;
             list = list.slice(Math.floor(list.length / 2));
         }
     }
@@ -857,28 +859,53 @@
      * state at the death, and wait here. flushPending() stores them and then shows the Coach toast and
      * the objectives (afterGames): about 250 ms later, at pagehide, or first thing when anything reads
      * the games, tracks or objectives (loadGames, loadTracks, loadGoals), so no reader sees them stale.
-     * The pattern of the Hotkeys window's queueSave / flushSave (hotkeys-setup.js). */
+     * The pattern of the Hotkeys window's queueSave / flushSave (hotkeys-setup.js).
+     * #265 CRIT-17: a write the storage refused (full, blocked, or a key that could not be read) keeps its records
+     * for this session (the newest UNSAVED_GAMES / UNSAVED_TRACKS): the readers see them and the next flush (the next
+     * death, pagehide) writes them again; nothing is retried on a read, so there is no loop. A crash or a storage that
+     * never accepts again still loses them: they are only in memory. A write that fits only after the existing
+     * halving keeps the newest records; the older ones of it were pruned on purpose (the quota) and are not kept. */
     var pendingGames: AnGame[] = [], pendingTracks: AnTrack[] = [], flushT: number | null = null;
+    var unsavedGames: AnGame[] = [], unsavedTracks: AnTrack[] = [], UNSAVED_GAMES = 50, UNSAVED_TRACKS = 10;
     function queueFlush() {
         if (flushT === null) flushT = setTimeout(flushPending, 250);
     }
-    function flushPending() {
+    function flushPending(retry?: boolean) {
         if (flushT !== null) { clearTimeout(flushT); flushT = null; }
-        if (!pendingGames.length && !pendingTracks.length) return;
+        if (!pendingGames.length && !pendingTracks.length && !(retry === true && (unsavedGames.length || unsavedTracks.length))) return;
         var games = pendingGames, tracks = pendingTracks;
+        var gAll = unsavedGames.concat(games), tAll = unsavedTracks.concat(tracks);
         /* emptied first: the loads below (and a redraw by afterGames) find nothing waiting */
         pendingGames = [];
         pendingTracks = [];
-        var stored = games.length ? lsSetList(KEY_GAMES, 'games', loadGames().concat(games).slice(-MAX_GAMES)) : false;
-        if (tracks.length) lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tracks).slice(-MAX_TRACKS));
+        unsavedGames = [];
+        unsavedTracks = [];
+        var storedNew: AnGame[] = [];
+        if (gAll.length) {
+            var n = lsSetList(KEY_GAMES, 'games', loadGames().concat(gAll).slice(-MAX_GAMES));
+            if (n < 0) unsavedGames = gAll.slice(-UNSAVED_GAMES);
+            else storedNew = gAll.slice(Math.max(0, gAll.length - n));
+        }
+        if (tAll.length && lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tAll).slice(-MAX_TRACKS)) < 0) unsavedTracks = tAll.slice(-UNSAVED_TRACKS);
+        /* the Coach toast and the objectives once per record, when it is recorded (a write again later adds none) */
         if (games.length) afterGames(games);
-        /* #259 LL-R04: only lives that were really stored go on */
-        if (stored) legacyHand(games);
+        /* #259 LL-R04 / #265 CRIT-18: only the lives that were really stored go on (not the ones a halving pruned) */
+        if (storedNew.length) legacyHand(storedNew);
     }
+    /* #265 CRIT-16: the Legend Mod login when a life ended (its user and session; memory only, never stored with the
+     * record or exported, no token): a life is career data of that login only, also when it is stored later */
+    var lifeOwner = new WeakMap<AnGame, string>();
+    function currentLogin(): LmLegacyLogin | null {
+        var S = window.LM && window.LM.settings;
+        try { var l = S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null; return l ? { user: l.user, auth: l.auth, session: String((l as { session?: string }).session || '') } : null; } catch (e) { return null; }
+    }
+    function ownerKey(l: LmLegacyLogin | null): string { return l ? l.user + '\n' + (l.session || '') : ''; }
+    function markOwner(g: AnGame) { var k = ownerKey(currentLogin()); if (k) lifeOwner.set(g, k); }
     /* #259 Legend Legacy: the stored lives go to its career sync (on by default: the setting legendRanking, "Show
-     * me in the Legend ranking") with the Legend Mod login that was current when they were stored, so a later login
-     * never takes them (LL-R04); its script loads on demand, after the games are stored, and nothing here waits */
-    function legacyHand(list: AnGame[]) {
+     * me in the Legend ranking") with the Legend Mod login that was current when they ended, and only while that login
+     * is still the current one (CRIT-16; LL-R04: a later login never takes them; a life that ended signed out has no
+     * career owner); its script loads on demand, after the games are stored, and nothing here waits */
+    function legacyHand(stored: AnGame[]) {
         /* the setting (map-settings.ts legendRanking, on by default); read guarded as legend-legacy.ts enabled() does:
          * analytics can run where the settings global is not there yet (and the node fixtures have none).
          * Off: nothing is queued; only while a login is still enrolled on this device do the lives go on, so that
@@ -887,9 +914,10 @@
             var c = U.lsGetJson ? U.lsGetJson('lmLegacyConsent') as { users?: Record<string, unknown> } | null : null;
             if (!c || !c.users || typeof c.users !== 'object' || !Object.keys(c.users).length) return;
         }
-        var S = window.LM && window.LM.settings, who: LmLegacyLogin | null = null;
-        try { var l = S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null; who = l ? { user: l.user, auth: l.auth, session: String((l as { session?: string }).session || '') } : null; } catch (e) { who = null; }
+        var who = currentLogin();
         if (!who) return;
+        var key = ownerKey(who), list = stored.filter(function (g) { return lifeOwner.get(g) === key; });
+        if (!list.length) return;
         var L = window.LMLegendLegacy;
         if (L) { try { L.lives(list, who); } catch (e) { } return; }
         var loader = window._lmLoader;
@@ -901,8 +929,17 @@
     }
     /* #212: one bounded raw copy of a stored value that reads as empty, before a write replaces it (lmUtil.lsKeepBroken) */
     function keepBroken(k: string) { return function (text: string) { if (typeof U.lsKeepBroken === 'function') U.lsKeepBroken(k, text); }; }
-    function loadGames() { flushPending(); return parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES, keepBroken(KEY_GAMES)); }
-    function loadTracks() { flushPending(); return parseStore(readOwn(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS, keepBroken(KEY_TRACKS)); }
+    /* the stored records, and the ones whose write was refused (CRIT-17: this session still sees them) */
+    function loadGames() {
+        flushPending();
+        var list = parseStore(readOwn(KEY_GAMES), 'games', sanitizeGame, MAX_GAMES, keepBroken(KEY_GAMES));
+        return unsavedGames.length ? list.concat(unsavedGames).slice(-MAX_GAMES) : list;
+    }
+    function loadTracks() {
+        flushPending();
+        var list = parseStore(readOwn(KEY_TRACKS), 'tracks', sanitizeTrack, MAX_TRACKS, keepBroken(KEY_TRACKS));
+        return unsavedTracks.length ? list.concat(unsavedTracks).slice(-MAX_TRACKS) : list;
+    }
     function allGames() { return mergeGames(loadGames(), fromMatchHistory(lsGet('lmMatchHistory'))); }
     /* the all-time personal bests (lmPersonalBests, kept by ogario.v4.js _lmPersonalBests at every live
      * death, also of games older than the stored ones): best mass and longest life */
@@ -1140,6 +1177,7 @@
             cov: f.cov, edge: f.edge, n: f.n, loss20: peak > 0 ? clamp01((top20 - L.end) / peak) : 0, ap: L.ap || window.autoPlay ? 1 : 0
         });
         if (!g) return;
+        markOwner(g);
         pendingGames.push(g);
         if (cells.length) pendingTracks.push({ v: SCHEMA, t: now, map: L.map, shape: L.shape, p: L.pos.join(''), s: L.spawn, d: L.pos[L.pos.length - 1], frame: L.canonical ? 'server' : 'legacy' });
         queueFlush();
@@ -1158,6 +1196,7 @@
             st: o ? String(o.serverType || '').slice(0, 20) : ''
         });
         if (!g || !g.slot) return;
+        markOwner(g);
         pendingGames.push(g);
         queueFlush();
     }
@@ -1630,8 +1669,8 @@
         try { setListening(true); } catch (e) { }
         try { checkSession(); } catch (e) { }
     }
-    /* leaving the page stores the games still waiting */
-    window.addEventListener('pagehide', flushPending);
+    /* leaving the page stores the games still waiting, and tries once more the ones whose write was refused (CRIT-17) */
+    window.addEventListener('pagehide', function () { flushPending(true); });
     window.LMAnalytics = Object.freeze({
         /* the option and the listeners again (a settings change) */
         sync: tick,
