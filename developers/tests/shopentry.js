@@ -1750,6 +1750,31 @@ async function runRest() {
         callbacks.get(next)();
         check('shop login: replaced modal stops its interval without touching new UI', updates === 3 && c._shopLoginCheckInterval === null && cleared.at(-1) === next);
     }
+    /* #266 FX-SHOP-01: one answer for the public login checks before and after the shop batch loads: the engine's
+     * window.checkUserLoggedIn / checkUserUID (agar-identity.js) are LM.auth's once auth.js is loaded, and
+     * shop-auth-state.js no longer replaces them (before: a UID alone counted as logged in until the shop loaded,
+     * then not) */
+    {
+        const idSrc = rd('LMexpress/engine/core/agar-config/agar-identity.js');
+        const ownerAt = idSrc.indexOf('    function _lmAuthOwner()');
+        const a = ownerAt >= 0 ? ownerAt : idSrc.indexOf('    window.checkUserLoggedIn = function');
+        const b = idSrc.indexOf('    /* Core.user of the official client', a);
+        const c = { console: { log() { }, warn() { }, error() { } }, agarioUID: 'ABCDEFGH1234', loggedIn: false, application: { user: {} } };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(rd('LMexpress/modules/auth/auth.js'), c, { filename: 'auth.js' });
+        vm.runInContext(idSrc.slice(a, b), c, { filename: 'agar-identity.js' });
+        const fn = c['checkUserLoggedIn'];
+        const before = [fn(), c['checkUserUID']()];
+        vm.runInContext(rd('LMexpress/modules/shop/shop-auth-state.js'), c, { filename: 'shop-auth-state.js' });
+        const after = [c['checkUserLoggedIn'](), c['checkUserUID']()];
+        c['application'].user = { userId: 77 };
+        const shopLm = c['LM'].shop;
+        const loggedIn = [c['checkUserLoggedIn'](), c['checkUserUID'](), shopLm.checkUserLoggedIn(), shopLm.checkUserUID()];
+        check('#266 FX-SHOP-01: the public login checks give the same answer before and after the shop batch loads (LM.auth\'s), and the shop does not replace them', a > 0 && b > a && c['checkUserLoggedIn'] === fn && before.join() === 'false,false' && after.join() === 'false,false' && loggedIn.join() === 'true,true,true,true');
+        if (before.join() !== after.join() || c['checkUserLoggedIn'] !== fn)
+            console.log('  login before ' + before.join() + ' after ' + after.join() + ' replaced ' + (c['checkUserLoggedIn'] !== fn));
+    }
     /* ═══ 12. #114 AA: the real getAgarConfigSection (agar-actions.js): GameConfiguration, then
      * LMAgarGameConfiguration, then LMGameConfiguration; the first non-nullish section wins as it is
      * (same reference, false / 0 / '' included), else null; no source is changed ═══ */
