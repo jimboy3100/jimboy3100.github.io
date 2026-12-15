@@ -42,6 +42,9 @@ Engine paths are under `LMexpress/engine/`.
   `engine/master/` is the agar.io master API (`window.master`: versions, regions, `findServer`, login).
 - **Features.** `LMexpress/modules/`: plain IIFEs with a load guard that register on `window.LM`
   (convention: [developers/REPOSITORY.md](developers/REPOSITORY.md#extracted-modules-lmexpressmodules)).
+  `modules/utils/css-color.ts` is the explicit module pilot (#253): a TypeScript module with named exports
+  that `build-typescript.js` still emits as the same classic script with its facade
+  ([pattern and rollback](developers/REPOSITORY.md#explicit-module-sources-pilot)).
   Domain modules are queued in order by `LMexpress/LMexpress.js`; optional features load through
   `L.load` ([loader README](LMexpress/engine/core/loader/README.md)).
 - **Compatibility layer.** Public entry points other code loads by URL: the userscript
@@ -51,7 +54,8 @@ Engine paths are under `LMexpress/engine/`.
   `LMexpress.sniff*.js` / `legend.sniff2.js` were deleted on 2026-12-08), the `window.*` globals scripts use (`window.core`,
   `window.legendmod`, `window.application`, `window.drawRender`) and `window.LMEvents`
   ([developers/LMEvents.md](developers/LMEvents.md)). Public URLs: `developers/audit/public-urls.json`,
-  checked by `developers/tests/public-url-contract.js`.
+  checked by `developers/tests/public-url-contract.js`. Every public contract, where it is recorded and what
+  checks it: the [public compatibility manifest](developers/REPOSITORY.md#public-compatibility-manifest).
 
 ## play.html load order (short)
 
@@ -222,8 +226,8 @@ Migration plan (phases in order) and status:
 
 | Phase | Status |
 | --- | --- |
-| 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules and no build step (GitHub Pages serves the files as they are, by owner decision) |
-| 2. TypeScript | 100% of maintained first-party application scripts, addons, loaders, mobile, bots, website helpers, developer tools, and tests migrated to native strict TypeScript (`allowJs: false`, `checkJs: false`, pinned TypeScript `5.7.3` via `developers/tools/typecheck.js`, `build-typescript.js`, `build-node-typescript.js`, and `developers/loader/build.js`); generated `.js`/`.cjs` outputs remain committed for GitHub Pages and Node CLI parity. Only third-party vendor bundles (`vendor/`, `buffer.js`, `senpa_module.js`, `jquery*`, `socket-io.min.js`, `socket.io_agar.js`), archived snapshots (`quarantine/`, `agario/`), and pure generator outputs remain non-TS `.js`. |
+| 1. Canonical source and module extraction | engine split by domain into `engine/core/` and `LMexpress/modules/` as classic scripts; no ES modules and no build step on the site (GitHub Pages serves the files as they are, by owner decision); explicit module sources emitted as classic scripts: pilot `modules/utils/css-color.ts` (#253) |
+| 2. TypeScript | 100% of maintained first-party application scripts, addons, loaders, mobile, bots, website helpers, developer tools, and tests migrated to native strict TypeScript (`allowJs: false`, `checkJs: false`, pinned TypeScript `5.7.3` via `developers/tools/typecheck.js`, `build-typescript.js`, `build-node-typescript.js`, and `developers/loader/build.js`); generated `.js`/`.cjs` outputs remain committed for GitHub Pages and Node CLI parity. Only third-party vendor bundles (`vendor/`, `senpa_module.js`, `jquery*`, `socket-io.min.js`, `socket.io_agar.js`), archived snapshots (`quarantine/`, `agario/`), and pure generator outputs remain non-TS `.js`. |
 | 3. State ownership and lifecycle | main connection: `LM._lmConnState` with one writer `_lmConnTo` and the table `_lmConnTable` (ws-lifecycle.js); players: one writer `lmMbPlayers.unitTo` with `unitTable`, one selection operation `lmMbPlayers.selectPlayer(target, why)`; Full Map tiles / the in-game spectator: one writer `Spect#_lmTileTo` with `Spect._lmTileTable` (spect.js) ([multibox README](LMexpress/engine/core/multibox/README.md)); illegal steps are counted (`lmCounters`); the main connection refuses them (escape `window._lmConnLenient = true`: count and apply, [world README](LMexpress/engine/core/world/README.md#connection-state)), so do units (escape `window._lmMbLenient = true`; the actions that would revive a removed or failed unit ask `lmMbPlayers.unitCan` first and are not taken), tiles still apply them |
 | 4. Agent infrastructure | these documents and the architecture checks |
 | 5. Startup and rendering | lazy features through `L.load` (Replay Studio, Practice, Discover features, Theme workshop on first open); program cache of the PixiJS raw context `_lmGlProgram` |
