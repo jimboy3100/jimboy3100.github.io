@@ -26,14 +26,8 @@
      * Some use parent>child selectors to disambiguate duplicated IDs.
      */
     var BUTTON_SELECTORS = [
-        '#searchShortcut',
-        '#dropDown3>#lastIPBtn',
-        '#dropDown3>#checkServerBots',
-        '#copySIPBtn',
-        '#copyLBBtn',
-        '#copyLBBtn2',
-        '#copySIPandPass',
-        '#copySIPPassLB',
+        /* #263 the leaderboard's server toolbar icons (its list's items have the stylesheet's hover) */
+        '#searchShortcut', '#lm-sa-copy', '#lm-sa-recent', '#lm-sa-favs', '#lm-sa-info',
         '#reconnectBtn',
         '#VoiceSpeakerBtn',
         '#VoiceBtn',

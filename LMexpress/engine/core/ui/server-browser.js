@@ -2181,6 +2181,89 @@
             }
         }
     }
+    /* ---------- the leaderboard's server toolbar (#263) ---------- */
+    /* One arena of the toolbar's lists: its name and place on the line, population, round trip and the last visit
+     * in the tooltip; join only when the finder's own rules allow it (why says why not) */
+    /** @param {LmSbView} v @param {number} now @param {number} seen @returns {LmSbQuickRow} */
+    function sbQuickRow(v, now, seen) {
+        var pop = sbMetricText(v.population, now, SB.popFreshMs, v.population ? (v.population.kind === 'estimated' ? '≥ ' : '') + sbPopulationText(v.population.value, v.bots) : '');
+        var rtt = sbMetricText(v.rtt, now, SB.rttFreshMs, v.rtt ? lmT('game2.sbMs', [Math.round(v.rtt.value)]) : '');
+        var joining = !!sbJoin && sbJoin.host === v.host;
+        var title = [lmT('game2.sbColPop') + ': ' + pop.text, lmT('game2.sbColRtt') + ': ' + rtt.text];
+        if (seen > 0)
+            title.push(lmT('game2.sbSeenAt', [new Date(seen).toLocaleString()]));
+        if (v.why)
+            title.push(v.why);
+        return {
+            host: v.host,
+            text: (v.fav ? '★ ' : '') + (v.label || v.name) + ' · ' + sbRegionLabel(v.region) + ' · ' + sbModeLabel(v.mode),
+            title: title.join('\n'),
+            join: v.joinable && !joining,
+            current: v.status === 'current'
+        };
+    }
+    /* The toolbar's lists and the arena you are on, from what this page already knows: the recent and favourite
+     * arenas of the saved store, the current count and round trip. Nothing is asked of a server. The round trip
+     * shows its difference to the median of your past visits there (2 or more). */
+    /** @returns {LmSbQuick} */
+    function sbQuick() {
+        var ctx = sbContext(), now = Date.now(), prefs = sbPrefsLoad();
+        var byKey = new Map();
+        sbBuildViews(ctx).forEach(function (v) { byKey.set(v.key, v); });
+        var recent = [], favs = [];
+        prefs.recent.slice(0, 10).forEach(function (r) { var v = byKey.get(r.k); if (v)
+            recent.push(sbQuickRow(v, now, r.t)); });
+        prefs.favs.forEach(function (f) { var v = byKey.get(f.k); if (v)
+            favs.push(sbQuickRow(v, now, 0)); });
+        var info = [];
+        var key = ctx.currentHost ? sbArenaKey(ctx.currentHost) : '';
+        var cur = key ? byKey.get(key) : undefined;
+        var canFav = !!cur && sbValidKey(key) && sbValidRegion(ctx.region) && sbValidMode(ctx.mode);
+        if (ctx.currentHost && sbCurrent.host === ctx.currentHost) {
+            var list = sbLists.get(ctx.key);
+            var entry = list && list.servers.get(ctx.currentHost);
+            var name = ctx.mode === ':party' ? lmT('game2.sbPartyServer') : cur && cur.label ? cur.label : entry ? entry.alias : lmT('game2.sbThisServer');
+            info.push({ text: (cur && cur.fav ? '★ ' : '') + name, title: '' });
+            info.push({ text: sbRegionLabel(ctx.region) + ' · ' + sbModeLabel(ctx.mode), title: '' });
+            var count = sbCurrentCount(ctx);
+            var popText = count === null ? '—' : (!sbCurrent.fromLb && count >= 20 ? '≥ ' : '') + sbPopulationText(count, sbCurrent.bots || 0);
+            info.push({ text: lmT('game2.sbColPop') + ': ' + popText, title: count === null ? lmT('game2.unknown') : lmT('game2.sbSrcLive') });
+            var rttText = '—', rttTip = lmT('game2.unknown');
+            if (sbCurrent.rtt !== null && sbMetricValid({ value: sbCurrent.rtt, observedAt: sbCurrent.rttAt, source: 'live-protocol', kind: 'measured' }, now, SB.rttFreshMs)) {
+                rttText = lmT('game2.sbMs', [Math.round(sbCurrent.rtt)]);
+                rttTip = lmT('game2.sbSrcLive');
+                var hist = key ? sbHistory(key) : null;
+                if (hist && hist.rtt && hist.samples >= 2) {
+                    var d = Math.round(sbCurrent.rtt - hist.rtt.value);
+                    rttText += ' (' + (d > 0 ? '+' + d : d < 0 ? '−' + -d : '±0') + ')';
+                    rttTip = lmT('game2.sbRttMedian', [hist.rtt.value, hist.samples]);
+                }
+            }
+            info.push({ text: lmT('game2.sbColRtt') + ': ' + rttText, title: rttTip });
+            /* friends the server marks on this arena's leaderboard (opcode 53 flag 16): only a count it gave */
+            var lm = window.legendmod;
+            var friends = lm && typeof lm.friends === 'number' && Number.isFinite(lm.friends) ? Math.max(0, Math.floor(lm.friends)) : 0;
+            if (friends > 0)
+                info.push({ text: lmT('game2.friends') + ': ' + friends, title: '' });
+        }
+        else {
+            info.push({ text: lmT('game2.unknown'), title: '' });
+        }
+        return { recent: recent, favs: favs, info: info, canFav: canFav, fav: !!cur && cur.fav };
+    }
+    /* star or unstar the arena you are on (the Browse window's star and its rule); false when it cannot be kept */
+    /** @returns {boolean} */
+    function sbFavCurrent() {
+        if (!sbQuick().canFav)
+            return false;
+        var ctx = sbContext();
+        if (!sbToggleFav(ctx.currentHost, ctx.region, ctx.mode)) {
+            sbWarn(lmT('game2.sbFavFull'));
+            return false;
+        }
+        sbRender(ctx);
+        return true;
+    }
     /* ---------- loop ---------- */
     function sbTick() {
         var ctx = sbContext();
@@ -2267,6 +2350,9 @@
         join: sbRequestJoin,
         open: sbViewOpen,
         close: sbViewClose,
+        /* #263: the leaderboard's server toolbar */
+        quick: sbQuick,
+        favCurrent: sbFavCurrent,
         helpers: {
             normalizeMode: sbNormalizeMode,
             /* kept for callers of LMServerBrowser.helpers: the arena key of the one owner */

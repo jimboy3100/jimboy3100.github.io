@@ -12,10 +12,6 @@
  * Event handlers are bound with a namespace so running it again does not add copies. */
 var _lmLangTimer1 = 0;
 var _lmLangTimer2 = 0;
-function _lmSetDisplay(id: string, val: string): void {
-    var el = document.getElementById(id);
-    if (el) el.style.setProperty('display', val, 'important');
-}
 
 window.lmApplyLanguagePack = function () {
 if (_lmLangTimer1) { clearTimeout(_lmLangTimer1); _lmLangTimer1 = 0; }
@@ -288,27 +284,16 @@ $("#musicUrl").attr('placeholder', Languageletter284a).attr('data-original-title
     t.insertBefore(document.createTextNode(r[1]), t.firstChild);
 });
 
-$("#copySIPBtn").text(Languageletter291).attr('data-original-title',Languageletter289);
-$("#copySIPBtn").text(Languageletter291).attr('data-original-title',Languageletter289);
-        $("#copySIPBtn").off("mouseenter.lmLang").on("mouseenter.lmLang", function() {
-            _lmSetDisplay("dropDown3", "none");
-            $("#copySIPBtn").text(Languageletter290);
-			if ($("#clantag").val()!=""){
-				_lmSetDisplay("dropDown2", "block");
-			}
-            else {
-				_lmSetDisplay("dropDown", "block");
-				}
-        });
-$("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () {_lmSetDisplay("dropDown","none");_lmSetDisplay("dropDown2","none");_lmSetDisplay("dropDown3","none");$("#copySIPBtn").text(Languageletter291);});
-$("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
-$("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
-$("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);
-$("#copySIPPassLB").text(Languageletter290c).attr('data-original-title', Languageletter291c);
+/* #263 the leaderboard's server toolbar: icons with a tip, the copy items of its list by their full names */
+$("#lm-sa-copy").attr('data-original-title', Languageletter291).attr('aria-label', Languageletter291);
+$("#copySIPBtn").text(Languageletter289);
+$("#copyLBBtn").text(Languageletter291a);
+$("#copySIPandPass").text(Languageletter291b);
+$("#copySIPPassLB").text(Languageletter291c);
 
 
-$("#searchShortcut").attr('data-original-title', Languageletter292);
-$("#reconnectBtn").attr('data-original-title', Languageletter293);
+$("#searchShortcut").attr('data-original-title', Languageletter292).attr('aria-label', Languageletter292);
+$("#reconnectBtn").attr('data-original-title', Languageletter293).attr('aria-label', Languageletter293);
 $("#logTitle").text(Languageletter294);
 $("#searchInput").attr('placeholder',Languageletter295);
 $("#closeBtn").text(Languageletter283);

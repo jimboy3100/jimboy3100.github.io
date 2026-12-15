@@ -104,7 +104,7 @@
             }
         };
         applyBg();
-        $('#copyLBBtn, #copyLBBtn2, #copySIPandPass, #copySIPPassLB').blur(applyBg);
+        $('#copyLBBtn, #copySIPandPass, #copySIPPassLB').blur(applyBg);
 
         /* Settings > HUD Show Shortcuts and Show Everything (#203; the Tools tab buttons before) once the HUD exists */
         var appV = window.application;
