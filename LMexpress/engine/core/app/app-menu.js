@@ -1155,6 +1155,22 @@
                             window.LM.settings.initAutoSync();
                         }
                         break;
+                    case 'legendRanking':
+                        /* #259 "Show me in the Legend ranking": off ends the career sync at once (waiting work dropped,
+                         * the profile unpublished); on is a new enrolment (legend-legacy.js, loaded on demand) */
+                        if (!_lmSame) {
+                            var _lmLegOn = !!checked, _lmLeg = window.LMLegendLegacy;
+                            if (_lmLeg)
+                                _lmLeg.setEnabled(_lmLegOn);
+                            else if (window._lmLoader && typeof window._lmLoader.load === 'function') {
+                                window._lmLoader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
+                                    var M = window.LMLegendLegacy;
+                                    if (M && defaultmapsettings.legendRanking === _lmLegOn)
+                                        M.setEnabled(_lmLegOn);
+                                }, function () { });
+                            }
+                        }
+                        break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':
                         if (!checked && this._lmTrail)

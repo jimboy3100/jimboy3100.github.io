@@ -780,6 +780,8 @@
             /* Configuration: keeps the 'profiles' class (the probes find the section by it); the cross-domain
              * settings sync (#226, it was in HUD) and the presets row (built above, beside the search before) */
             this.addOptions(["settingsAutoSync"], "profiles", "configGroup");
+            /* #259 Legend Legacy: the one privacy control of the career sync and the Legend ranking (legend-legacy.js) */
+            this.addOptionTo(".profiles", "legendRanking");
             $('.lm-presets-row').first().appendTo($('#og-options > .options-box.profiles').first());
             /* the developer console switch (#226, it was in Stats) is in Extras, beside Copy debug info */
             if (!this.protocolMode) {

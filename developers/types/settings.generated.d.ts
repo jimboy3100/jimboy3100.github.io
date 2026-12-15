@@ -136,6 +136,7 @@ interface LmSettingsValues {
     spawnWaveEffect: boolean; /* owner helpers */
     fakeDetector: boolean; /* owner helpers */
     settingsAutoSync: boolean; /* owner settings */
+    legendRanking: boolean; /* owner legend-legacy */
     FBTracking: boolean; /* owner helpers */
     teammatesInd: boolean; /* owner helpers */
     mouseSplit: boolean; /* owner hotkeys (old mouse switches, read once) */

@@ -869,22 +869,27 @@
         /* emptied first: the loads below (and a redraw by afterGames) find nothing waiting */
         pendingGames = [];
         pendingTracks = [];
-        if (games.length) lsSetList(KEY_GAMES, 'games', loadGames().concat(games).slice(-MAX_GAMES));
+        var stored = games.length ? lsSetList(KEY_GAMES, 'games', loadGames().concat(games).slice(-MAX_GAMES)) : false;
         if (tracks.length) lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tracks).slice(-MAX_TRACKS));
         if (games.length) afterGames(games);
-        if (games.length) legacyHand(games);
+        /* #259 LL-R04: only lives that were really stored go on */
+        if (stored) legacyHand(games);
     }
-    /* #259 Legend Legacy: the stored lives go to its career sync only when this device consented (its consent
-     * record exists); its script loads on demand, after the games are stored, and nothing here waits for it */
+    /* #259 Legend Legacy: the stored lives go to its career sync (on by default: the setting legendRanking, "Show
+     * me in the Legend ranking") with the Legend Mod login that was current when they were stored, so a later login
+     * never takes them (LL-R04); its script loads on demand, after the games are stored, and nothing here waits */
     function legacyHand(list: AnGame[]) {
+        if (defaultmapsettings.legendRanking === false) return;
+        var S = window.LM && window.LM.settings, who: LmLegacyLogin | null = null;
+        try { var l = S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null; who = l ? { user: l.user, auth: l.auth, session: String((l as { session?: string }).session || '') } : null; } catch (e) { who = null; }
+        if (!who) return;
         var L = window.LMLegendLegacy;
-        if (L) { try { L.lives(list); } catch (e) { } return; }
-        if (!lsGet('lmLegacyConsent')) return;
+        if (L) { try { L.lives(list, who); } catch (e) { } return; }
         var loader = window._lmLoader;
         if (!loader || typeof loader.load !== 'function') return;
         loader.load('legendLegacy', 'https://www.legendmod.ml/LMexpress/modules/leagues/legend-legacy.js?v=' + String(window.OgVer || '')).then(function () {
             var M = window.LMLegendLegacy;
-            if (M) { try { M.lives(list); } catch (e) { } }
+            if (M) { try { M.lives(list, who); } catch (e) { } }
         }, function () { /* a failed load changes nothing here */ });
     }
     /* #212: one bounded raw copy of a stored value that reads as empty, before a write replaces it (lmUtil.lsKeepBroken) */

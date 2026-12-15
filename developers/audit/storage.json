@@ -527,10 +527,10 @@
       "export": "no",
       "contract": [
         "KEY_CONSENT",
-        "consentOf"
+        "readEnrol"
       ],
       "recovery": "validate",
-      "note": "#259 Legend Legacy: the career sync consent of each login on this device (a hash of the login and the consent time); analytics.ts only checks that it exists"
+      "note": "#259 Legend Legacy: per login on this device (a hash of the login): when it was enrolled (on by default, the setting legendRanking), its re-enrolment time and pending enrol, and the deletion fence"
     },
     {
       "key": "lmLegacyQueue",
@@ -543,7 +543,7 @@
         "QUEUE_MAX"
       ],
       "recovery": "validate",
-      "note": "#259 Legend Legacy: the lives waiting for the career sync (at most 200), the batch in flight and the last award sent per login"
+      "note": "#259 Legend Legacy: the lives waiting for the career sync (at most 200), the batch in flight and the acknowledged award ids per login and scope (at most 400)"
     },
     {
       "key": "lmAnalyticsGames",
