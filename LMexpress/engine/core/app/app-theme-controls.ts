@@ -395,7 +395,7 @@
                     return a.attr('data-original-title') || a.attr('title') || '';
                 };
                 var ts = appl._lmListSearch({
-                    id: 'lm-theme-search', emptyId: 'lm-ts-empty', placeholder: 'settings.searchThemes', quiet: true,
+                    id: 'lm-theme-search', emptyId: 'lm-ts-empty', placeholder: 'settings.searchThemes', abovePanel: true, quiet: true,
                     sections: function () { return $('#theme > .submenu-panel').get(); },
                     items: function (sec) { return $(sec).children().get(); },
                     head: partTitle,
