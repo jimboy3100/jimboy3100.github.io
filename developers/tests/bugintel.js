@@ -39,7 +39,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01); absent in older sources */
-    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY']) {
+    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagCtx', 'lmDiagProducer']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -62,7 +62,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     const g = groups();
     const first = g.list[0];
     check('BGI-08 a repeated identical error (10,000 times, line numbers of other builds) is one group with an exact count', g.list.length === 1 && !!first && first.n === 10000 && first.cls === 'first' && first.src === 'LMexpress/engine/core/render/render-frame.js' &&
-        first.text === 'Cannot read properties of undefined (reading `mass`)' && first.at[0] === 'LMexpress/engine/core/render/render-frame.js:120 drawCells' &&
+        first.text === 'Cannot read properties of undefined (reading `mass`)' && first.at[0] === 'LMexpress/engine/core/render/render-frame.js:120:17 drawCells' &&
         first.at.length === 2 && first.build === '3.999', J(g.list));
     note('error', "Cannot read properties of undefined (reading 'skin')", lmFile, 120, stack(120).replace("'mass'", "'skin'"));
     note('error', "Cannot read properties of undefined (reading 'mass')", lmFile, 900, stack(900).replace('drawCells', 'drawFood'));
@@ -331,7 +331,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
@@ -395,8 +395,9 @@ async function senderChecks(mod, DatabaseSync) {
     const first = s.fetches[0];
     const b1 = first ? JSON.parse(first.body) : null;
     check('BGI-03 after switching on a new first-party error asks for a batch in 5 s: one request, the 10,000 errors as one incident with their count, the earlier errors not sent, connection failures included, an unknown code ignored, no user agent or nick', before5s === 0 && s.fetches.length === 1 && !!b1 && b1.incidents.length === 3 && (b1.incidents[0] || { n: 0 }).n === 10000 &&
-        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1 }) &&
-        J(b1.incidents[2]) === J({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 1 }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
+        /* #264 DCE-02: with the context of the first occurrence (fixed words) */
+        J(b1.incidents[1]) === J({ kind: 'code', cls: 'code', src: 'render.context-lost', n: 1, ctx: 'mode=none,state=offline,vis=visible' }) &&
+        J(b1.incidents[2]) === J({ kind: 'code', cls: 'code', src: 'world.reconnect-gave-up', n: 1, ctx: 'mode=none,state=offline,vis=visible' }) && /^[a-z0-9]{24}$/.test(b1.batchId) && b1.session === session &&
         /^[a-z0-9]{16}$/.test(session) && J(b1.env) === J({ browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }) &&
         !!first && first.url === 'https://api.legendmod.ml/diag/v1/report' && first.body.indexOf('SyntheticNick42') < 0 && first.body.indexOf('Mozilla') < 0 && first.body.length <= 16000, [before5s, s.fetches.length, b1]);
     if (first)
@@ -616,6 +617,49 @@ async function senderChecks(mod, DatabaseSync) {
     catch (err) {
         check('#264 DCE-02/03 reasons, resource kinds and the new codes', false, String(err));
     }
+    /* #264 DCE-02/04 (owner 2026-12-15: "the file, the method and everything needed for truly fixing it"): the context of
+     * the first occurrence (mode, state, visibility, a failed file's producer, a relay's attempt and next step), the
+     * column, up to 5 frames; strict on the server; and the GitHub body carries all of it with links pinned to the
+     * release commit, the expectation of each code, and "not available" for what is missing */
+    try {
+        const ctxOk = String(s.run('lmDiagCtx({ by: "skin-preview", "try": "5", next: "agile-failover", stage: "bad value!" })'));
+        const prod = String(s.run('lmDiagProducer({ id: "", parentElement: { id: "lm-skin-grid", parentElement: null } })'));
+        const ps = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => s.clock });
+        const env0 = { browser: 'firefox', os: 'linux', device: 'desktop', renderer: 'webgpu' };
+        const batchOf = (incs) => JSON.stringify({ v: 1, batchId: 'x' + String(Math.random()).slice(2, 20).padEnd(18, '0'), session: 'sessionctx0001', build: '3.7093', env: env0, incidents: incs });
+        const frames = ['LMexpress/engine/core/render/render-frame.js:120:17 drawCells', 'LMexpress/engine/core/render/render-frame.js:160:5 Object.frame',
+            'LMexpress/a.js:1:1 b', 'LMexpress/a.js:2:2 c', 'LMexpress/a.js:3:3 d'];
+        const okBatch = ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p1', body: batchOf([
+                { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: 'boom', at: frames, ctx: 'mode=agario,state=playing,vis=visible', n: 2 },
+                { kind: 'resource', cls: 'resource', src: 'img', why: 'skin', ctx: 'mode=agario,state=menu,vis=visible,by=lm-skin-grid', n: 1 },
+                { kind: 'code', cls: 'code', src: 'relay.primary-refused', why: 'code-1006', ctx: 'mode=agario,state=menu,vis=visible,try=5,next=agile-failover', n: 1 }
+            ]) }).status;
+        const badCtx = ['nick=SyntheticNick42', 'mode=agario,by=has space', 'mode=https://x.invalid', 'mode=' + 'a'.repeat(60)].map((c) => ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p2', body: batchOf([{ kind: 'code', cls: 'code', src: 'render.fallback', ctx: c, n: 1 }]) }).status);
+        const sixFrames = ps.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, ip: 'p3', body: batchOf([{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'x', at: frames.concat(['LMexpress/a.js:9:9 e']), n: 1 }]) }).status;
+        const firstId = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', fn: 'drawCells', text: 'boom' });
+        const fv = ps.view(firstId);
+        const gh = Object.assign(fakeGithub(), { findVersionCommit: async (b) => b === '3.7093' ? 'a'.repeat(40) : null });
+        const make = async (id) => {
+            await ps.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+            return (gh.issues[gh.issues.length - 1] || { body: '' }).body;
+        };
+        const fb = await make(firstId);
+        const rb = await make(mod.incidentId({ kind: 'resource', cls: 'resource', src: 'img', fn: 'skin', text: '' }));
+        const cb = await make(mod.incidentId({ kind: 'code', cls: 'code', src: 'relay.primary-refused', fn: 'code-1006', text: '' }));
+        const pinned = 'https://github.com/jimboy3100/jimboy3100.github.io/blob/' + 'a'.repeat(40) + '/LMexpress/engine/core/render/render-frame.js#L120';
+        check('#264 DCE-02/04 evidence: the context of the first occurrence (a bad value left out), a failed file\'s producer, the column and 5 frames are kept; the server refuses an unknown context key, free text, an address, a long value and a sixth frame; the GitHub body pins the file and frames to the release commit, gives line and column, the context, the producer, the relay attempt and next step and the expectation of each code, and says not available for what is missing', ctxOk === 'mode=none,state=offline,vis=visible,by=skin-preview,try=5,next=agile-failover' && prod === 'lm-skin-grid' && okBatch === 202 &&
+            J(badCtx) === J([400, 400, 400, 400]) && sixFrames === 400 && !!fv && fv.at.length === 5 && fv.sampleContext === 'mode=agario,state=playing,vis=visible' &&
+            !!fv.contexts && fv.contexts['mode=agario,state=playing,vis=visible'] === 1 &&
+            fb.indexOf('| Source link pinned to the release | ' + pinned + ' |') >= 0 && /\| Line \| 120 \|/.test(fb) && /\| Column \| 17 \|/.test(fb) &&
+            /\| Game mode \/ state \/ tab visibility \(first sample\) \| agario \/ playing \/ visible \|/.test(fb) && fb.indexOf('- ' + pinned) >= 0 &&
+            /\| Role \(main player, multibox unit, Full Map\) \| not available \|/.test(fb) && /\| Expected vs observed \| not available \(an uncaught error/.test(fb) &&
+            /\| File kind \/ element \/ requested by \(nearest element id\) \| skin \/ img \/ lm-skin-grid \|/.test(rb) &&
+            /\| Close code or category \/ attempt \/ next step \| code-1006 \/ 5 \/ agile-failover \|/.test(cb) && /\| Expected vs observed \| expected: the team relay accepts/.test(cb) &&
+            [fb, rb, cb].every((b) => b.indexOf('SyntheticNick42') < 0 && !/https?:\/\/(?!github\.com\/jimboy3100)/.test(b)), JSON.stringify({ ctxOk, prod, okBatch, badCtx, sixFrames, fv: fv && [fv.at.length, fv.sampleContext, fv.contexts], fb: fb.slice(0, 2500) }));
+    }
+    catch (err) {
+        check('#264 DCE-02/04 evidence', false, String(err));
+    }
     /* the Monitor's Bugs view signs in with the monitor key (its hash only); a wrong key never signs the Monitor out */
     const crypto = require('crypto');
     const mon = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: '', monitorKeySha256: crypto.createHash('sha256').update('monitor-key-x').digest('hex'), now: () => s.clock });
@@ -639,7 +683,7 @@ async function senderChecks(mod, DatabaseSync) {
     const linked = ['monitor/index.html', 'monitor/history.html', 'monitor/website.html'].filter((p) => read(p).indexOf('href="bugs.html"') >= 0);
     check('BGI-07 the Bugs view: monitor/bugs.html carries the shared gate and its own controller, every Monitor page links it, report values are set as text (no innerHTML), the only service address is api.legendmod.ml (and a linked issue is a plain link to the one fixed repository), admin actions POST through the shared gate (x-monitor-key)', page.indexOf('<!-- lm-monitor-common:start -->') >= 0 && page.indexOf('GENERATED by developers/tools/build-typescript.js from lib/lm-monitor-bugs.ts') >= 0 &&
         linked.length === 3 && !!ctl && !/innerHTML|insertAdjacentHTML|outerHTML|document\.write/.test(ctl) &&
-        J(urls.slice().sort()) === J(['https://api.legendmod.ml', 'https://github.com/jimboy3100/jimboy3100.github.io/issues/']) &&
+        J(urls.slice().sort()) === J(['https://api.legendmod.ml', 'https://github.com/jimboy3100/jimboy3100.github.io/']) &&
         /post: JSON\.stringify/.test(ctl) && /init\.method='POST'/.test(common), [linked, urls, page.length]);
     /* owner orders 2026-12-15 (#254 comment 7720896022 and the lone "1" button): a simple page. Three cards, one list
      * and the details with only two actions, Create GitHub issue (the service's publisher) and Delete; no Refresh box,
@@ -763,12 +807,15 @@ async function senderChecks(mod, DatabaseSync) {
         const privOff = byId('lm-bugs-create').disabled;
         rows()[1].click();
         const codeOn = !byId('lm-bugs-create').disabled;
+        /* #264 DCE-04: the details carry the evidence and say not available for the rest */
+        const dd = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
+        const evid = /Reason or stage\|webgl2-failed/.test(dd) && /Role \(main player, multibox unit, Full Map\)\|not available/.test(dd) && /First-party stack\|not available/.test(dd);
         check('Bugs page actions: counts are incidents / without an issue / with an issue; nothing is sent before a row is chosen; a double click on Create GitHub issue sends one request to that incident\'s issue route (both buttons off meanwhile); a refusal shows in plain words with no reload; a created issue shows its number and reloads; a linked incident cannot be created again; Delete asks first (cancel sends nothing), sends delete, reloads and closes the details; an answer after a sign-out changes nothing', J(counts) === J(['2', '1', '1']) && before.hidden && before.posts === 0 && twice === 1 && /\/incidents\/aaaa\/issue$/.test(firstPost.url) && busyDisabled &&
             refused.reloads === 0 && refused.warn && /not set up on the server/.test(refused.text) && refused.enabled &&
             created.reloads === 1 && /#1234 created/.test(created.text) && !created.warn && linkedDisabled &&
             cancelled === 0 && confirms === 3 && del === 1 && /\/incidents\/aaaa$/.test(delPost.url) && J(JSON.parse(delPost.body)) === J({ action: 'delete' }) &&
             delReload === 1 && afterDel.hidden && afterDel.list === 'Deleted.' && afterDel.rows === 1 &&
-            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn, JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn }));
+            signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn && evid, JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn, evid }));
     }
     catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
@@ -1037,11 +1084,11 @@ async function reviewChecks(mod, DatabaseSync, idOf) {
         client.note('rejection', 'SyntheticNick42 gone', '', 0, '');
         const wire = client.wire();
         const res = wire ? h.post(wire, { build: '3.999' }) : { status: 0, body: {} };
-        const sv = view(h, { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: client.normalize(skinMsg), at: ['LMexpress/engine/core/render/render-frame.js:10 drawSkin'] });
+        const sv = view(h, { kind: 'error', cls: 'first', src: 'LMexpress/engine/core/render/render-frame.js', text: client.normalize(skinMsg), at: ['LMexpress/engine/core/render/render-frame.js:10:3 drawSkin'] });
         const unkErr = view(h, { kind: 'error', cls: 'unknown', src: '-', text: '', at: [] });
         const unkRej = view(h, { kind: 'rejection', cls: 'unknown', src: '-', text: '', at: [] });
         const dump = JSON.stringify(h.db.prepare('SELECT * FROM diag_incidents').all());
-        check('BGI-R06 a batch built from the client\'s own groups is accepted (202): the first-party fault is the same incident with the same text and frame; inline page faults and faults of no source are counts without text; other origins and resources keep their class', res.status === 202 && !!sv && sv.occurrences === 4 && sv.text === 'Cannot read properties of undefined (reading `skin`)' && J(sv.at) === J(['LMexpress/engine/core/render/render-frame.js:10 drawSkin']) &&
+        check('BGI-R06 a batch built from the client\'s own groups is accepted (202): the first-party fault is the same incident with the same text and frame; inline page faults and faults of no source are counts without text; other origins and resources keep their class', res.status === 202 && !!sv && sv.occurrences === 4 && sv.text === 'Cannot read properties of undefined (reading `skin`)' && J(sv.at) === J(['LMexpress/engine/core/render/render-frame.js:10:3 drawSkin']) &&
             !!unkErr && unkErr.occurrences === 2 && unkErr.text === '' && !!unkRej && unkRej.occurrences === 1 && dump.indexOf('SyntheticNick42') < 0 &&
             h.store.summary()['incidents'] === 6, [res, wire, sv, unkErr, unkRej, h.store.summary()['incidents']]);
     }

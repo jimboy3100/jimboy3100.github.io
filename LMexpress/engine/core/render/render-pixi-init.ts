@@ -851,7 +851,11 @@
             else this._lmPixiWaitEnd(P);
             P.state = 'failed';
             /* #254: a backend handed over to the next one (its message is not sent) */
-            if (step !== 'rebuild' && typeof window.lmDiagCode === 'function') window.lmDiagCode('render.fallback');
+            /* #264 DCE-02: the failed backend and how it failed (library, timeout, init) as the reason, the next one as the step */
+            if (step !== 'rebuild' && typeof window.lmDiagCode === 'function') {
+                window.lmDiagCode('render.fallback', (P.kind || 'pixi') + '-' + (!P.libOk ? 'library' : P.timedOut ? 'timeout' : 'init'),
+                    { next: step === 'next' ? String(next) : 'canvas2d' });
+            }
             if (step !== 'rebuild') this._lmPixiNotice(step === 'next' ? 'pixi-' + next : 'canvas');
         },
         /* the failure chain after P failed: 'rebuild' (its backend once more), 'next' (_lmPixiStep

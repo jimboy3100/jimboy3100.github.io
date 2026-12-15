@@ -133,6 +133,39 @@ exports.DIAG_CODES = Object.freeze({
     'replay.clip-empty': { component: 'replay', category: 'errors' },
     'replay.clip-failed': { component: 'replay', category: 'errors' }
 });
+/* #264 DCE-02: what each code's boundary expects and what the code means was observed instead (fixed text of this
+ * service, the same for every report; the reason word of the report says which case) */
+const EXPECT = Object.freeze({
+    'render.context-lost': ['the WebGL/WebGPU context stays alive', 'the browser took the graphics context away'],
+    'render.fallback': ['the chosen PixiJS backend starts', 'it failed (reason: backend-library, -timeout or -init) and the next backend took over'],
+    'loader.feature-failed': ['a feature script downloads and starts', 'its download or start failed (online)'],
+    'settings.save-failed': ['the settings are written to the browser storage', 'the storage refused the write'],
+    'challenges.ledger-failed': ['challenge progress is written', 'the write failed'],
+    'challenges.ledger-corrupt': ['saved challenge progress reads back valid', 'it read back damaged'],
+    'replay.library-failed': ['the replay library (IndexedDB) opens', 'it did not open'],
+    'replay.storage-full': ['a replay is stored', 'the storage quota was reached'],
+    'voice.media-denied': ['the microphone or camera is allowed', 'the player or browser refused it (expected outcome, not a fault)'],
+    'voice.media-failed': ['the microphone or camera starts', 'it failed to start'],
+    'world.reconnect-gave-up': ['the game reconnects after a drop', 'every reconnect attempt failed and it stopped'],
+    'multibox.reconnect-gave-up': ['a multibox unit reconnects after a drop', 'it stopped after its attempts'],
+    'fullmap.reconnect-gave-up': ['a Full Map spectator reconnects after a drop', 'it stopped after its attempts'],
+    'relay.primary-refused': ['the team relay accepts the connection', 'it closed 5 times in a row before giving an id (reason: the close code)'],
+    'relay.agile-unready': ['the Agile relay socket becomes ready', 'it closed before it was ready (reason: the close code)'],
+    'perf.long-task': ['main-thread tasks stay short', 'a task blocked the page (reason: its size)'],
+    'world.refused': ['the game server accepts the connection and sends the world', 'it closed before the world (reason: the phase reached, or outdated)'],
+    'world.closed-abnormal': ['the game socket stays open while playing or closes normally (1000)', 'it closed abnormally (reason: dropped 1006, timeout, overflow, server code, other)'],
+    'world.packet-rejected': ['every game message is well formed', 'a message was rejected by its handler or cut short (reason)'],
+    'world.stall': ['world updates arrive continuously while connected and visible', 'none arrived for 200 ms to 3 s'],
+    'deltio.refused': ['the delt.io server accepts this client', 'it refused it (close 1007 or invalid protocol)'],
+    'deltio.captcha': ['the delt.io server lets the player spawn', 'it asked for a captcha Legend Mod cannot show'],
+    'login.failed': ['a login started by the player completes', 'it failed (reason: google, server-refused)'],
+    'shop.purchase-failed': ['a purchase the player confirmed completes', 'the server refused it for another reason than missing coins'],
+    'caught.render': ['every frame draws', 'a frame threw and was skipped'],
+    'caught.connect': ['a game socket opens', 'the browser refused to open it'],
+    'caught.settings': ['saved settings read back and migrate', 'they were not a settings object, or the migration failed (reason)'],
+    'replay.clip-empty': ['a video clip the player stopped is saved', 'the recorder delivered no data, nothing was saved'],
+    'replay.clip-failed': ['a video clip the player stopped is saved', 'the recorder failed while stopping, nothing was saved']
+});
 /* #264 DCE-02: a code's reason or stage and a resource's kind: one fixed word (the client's LM_DIAG_WHY); a resource
  * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
 const WHY = /^[a-z][a-z0-9-]{0,23}$/;
@@ -147,7 +180,10 @@ exports.ENV_VALUES = Object.freeze({
     renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
-const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'n']);
+const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'n']);
+/* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
+ * or a small number; never a name, address or text of a player */
+const CTX = /^(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,6}$/;
 const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify', 'delete']);
 /** The one repository the publisher writes to (fixed here, never the client's). */
 exports.ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
@@ -241,7 +277,7 @@ function validateBatch(body) {
             return 'cls';
         if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MAX_COUNT)
             return 'n';
-        if (typeof src !== 'string' || typeof text !== 'string' || text.length > 160 || !Array.isArray(at) || at.length > 3)
+        if (typeof src !== 'string' || typeof text !== 'string' || text.length > 160 || !Array.isArray(at) || at.length > 5)
             return 'incident value';
         /* the source must fit its class: a first-party path, or a fixed word */
         if ((kind === 'resource') !== (cls === 'resource'))
@@ -264,18 +300,22 @@ function validateBatch(body) {
         if (typeof why !== 'string' || (why !== '' && (!WHY.test(why) || (cls !== 'code' && cls !== 'resource') ||
             (cls === 'resource' && exports.RESOURCE_CATEGORIES.indexOf(why) < 0))))
             return 'why';
+        const ctx = raw['ctx'] === undefined ? '' : raw['ctx'];
+        if (typeof ctx !== 'string' || (ctx !== '' && (ctx.length > 300 || !CTX.test(ctx))))
+            return 'ctx';
         const frames = [];
         for (const f of at) {
-            const m = typeof f === 'string' ? /^([A-Za-z0-9._/-]{1,100}):(\d{1,7})(?: ([A-Za-z_$][\w$.]{0,60}))?$/.exec(f) : null;
+            /* path:line, the column where the browser gave it (#264 DCE-02), the function */
+            const m = typeof f === 'string' ? /^([A-Za-z0-9._/-]{1,100}):(\d{1,7})(?::(\d{1,7}))?(?: ([A-Za-z_$][\w$.]{0,60}))?$/.exec(f) : null;
             if (!m || !firstPartyPath(m[1] || ''))
                 return 'at';
-            frames.push(m[1] + ':' + m[2] + (m[3] ? ' ' + m[3] : ''));
+            frames.push(m[1] + ':' + m[2] + (m[3] ? ':' + m[3] : '') + (m[4] ? ' ' + m[4] : ''));
         }
         /* only a first-party fault keeps its text and frames: other origins, resources and faults of no known
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
         const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
-        incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], n });
+        incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], ctx, n });
     }
     return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
 }
@@ -359,6 +399,11 @@ function ensureSchema(db) {
     const cols = db.prepare('PRAGMA table_info(diag_incidents)').all().map(c => c.name);
     if (cols.indexOf('sample_build') < 0)
         db.exec("ALTER TABLE diag_incidents ADD COLUMN sample_build TEXT NOT NULL DEFAULT ''");
+    /* #264 DCE-02: the context of the first sample and the contexts seen (a bounded map, like the environments) */
+    if (cols.indexOf('sample_ctx') < 0)
+        db.exec("ALTER TABLE diag_incidents ADD COLUMN sample_ctx TEXT NOT NULL DEFAULT ''");
+    if (cols.indexOf('ctxs') < 0)
+        db.exec("ALTER TABLE diag_incidents ADD COLUMN ctxs TEXT NOT NULL DEFAULT '{}'");
     db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 function inTransaction(db, fn) {
@@ -500,14 +545,14 @@ function createDiagnostics(db, opts) {
                     }
                     const first = inc.cls === 'first';
                     db.prepare(`INSERT INTO diag_incidents(id, kind, cls, src, fn, text, sample_at, norm_version, first_seen, last_seen,
-            component, private_review, sample_build) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build);
+            component, private_review, sample_build, sample_ctx) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(id, inc.kind, inc.cls, inc.src, inc.fn, inc.text, JSON.stringify(inc.at), exports.NORMALIZATION_VERSION, t, t, first ? componentOf(inc.src) : inc.cls === 'code' ? (exports.DIAG_CODES[inc.src] || { component: 'other' }).component : 'other', first && looksPrivate(inc.text) ? 1 : 0, b.build, inc.ctx);
                     r = row(id);
                     if (!r)
                         continue;
                 }
                 /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
-                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ? WHERE id = ?')
-                    .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), id);
+                db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
+                    .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), inc.ctx ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
                 const c = canonicalOf(r);
                 let status = c.status, regressionBuild = c.regression_build;
@@ -593,7 +638,8 @@ function createDiagnostics(db, opts) {
         }
         return {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at),
-            sampleBuild: r.sample_build, sourceMapping: 'unverified',
+            sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs),
+            expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
             normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
             ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
             reportingSessions24h: ev.sessions24h, builds, environments: envs, status: r.status,
@@ -764,13 +810,17 @@ function createDiagnostics(db, opts) {
     /** The issue body: every piece of evidence the incident has, one row per field, "not available" where the reports
      *  carry none (#264 DCE-04, owner 2026-12-15: "as many things as possible"). Only fixed words, counts, builds and
      *  first-party paths the intake checked: never an address, nick, IP or chat. */
-    function issueBody(r, marker) {
+    function issueBody(r, marker, sha = '') {
         const v = view(r);
         const NA = 'not available';
         const field = (label, value) => '| ' + label + ' | ' + (value ? value : NA) + ' |';
         const builds = Object.keys(v.builds).sort(compareBuilds);
         const first = r.cls === 'first';
-        const top = first ? /^([^:]+):(\d+)/.exec(v.at[0] || '') : null;
+        const top = first ? /^([^:]+):(\d+)(?::(\d+))?/.exec(v.at[0] || '') : null;
+        const pin = /^[0-9a-f]{40}$/.test(sha) ? sha : '';
+        const ctxOf = (key) => { const m = new RegExp('(?:^|,)' + key + '=([^,]+)').exec(r.sample_ctx || ''); return m ? m[1] || '' : ''; };
+        const linkOf = (frame) => { const m = /^([^:]+):(\d+)/.exec(frame); return pin && m ? 'https://github.com/' + exports.ISSUE_REPOSITORY + '/blob/' + pin + '/' + m[1] + '#L' + m[2] : ''; };
+        const contexts = Object.keys(v.contexts).sort((a, b) => (v.contexts[b] || 0) - (v.contexts[a] || 0)).slice(0, 5).map(k => codeSafe(k) + ': ' + (v.contexts[k] || 0)).join('; ');
         const sample = r.sample_build || '';
         const versionSearch = sample ? 'https://github.com/' + exports.ISSUE_REPOSITORY + '/search?q=%22Version+' + encodeURIComponent(sample) + '%22&type=commits' : '';
         const envs = Object.keys(v.environments).sort((a, b) => (v.environments[b] || 0) - (v.environments[a] || 0)).slice(0, 5)
@@ -794,19 +844,19 @@ function createDiagnostics(db, opts) {
             field('Class', classWords(r)),
             field('Kind / component / severity', r.kind + ' / ' + r.component + ' / ' + r.severity),
             field('Typed code / category', code ? codeSafe(r.src) + ' / ' + code.category : ''),
-            field('Stage, operation or reason', r.cls === 'code' ? codeSafe(r.fn) : ''),
-            field('Expected vs observed', ''),
+            field('Stage, operation or reason', r.cls === 'code' ? codeSafe(r.fn) + (ctxOf('stage') ? ' / ' + codeSafe(ctxOf('stage')) : '') : ''),
+            field('Expected vs observed', v.expected ? 'expected: ' + v.expected + '; observed: ' + v.observed : first ? NA + ' (an uncaught error reports no stage)' : ''),
             '',
             '### Where in the code',
             '| | |', '|---|---|',
             field('File', first ? codeSafe(r.src) : ''),
             field('Function', first ? codeSafe(r.fn) : ''),
             field('Line', top ? top[2] || '' : ''),
-            field('Column', ''),
-            field('Source link pinned to the release', versionSearch ? NA + ' (no build-to-commit record); the release commit: ' + versionSearch : ''),
+            field('Column', top ? top[3] || '' : ''),
+            field('Source link pinned to the release', first && top && pin ? linkOf(v.at[0] || '') : versionSearch ? NA + ' (release commit not resolved); find it: ' + versionSearch : ''),
             field('Source mapping', first ? 'unverified: paths and lines of the built file of build ' + codeSafe(sample || '?') + ', no source map applied' : ''),
-            field('File kind / element / requested by', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + NA : ''),
-            field('Close code or category / recovery result', r.src === 'world.closed-abnormal' || r.src === 'world.refused' || r.src === 'deltio.refused' ? codeSafe(r.fn || NA) + ' / ' + NA : ''),
+            field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
+            field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(r.src) ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA) : ''),
             '',
             '### Builds and context',
             '| | |', '|---|---|',
@@ -814,7 +864,9 @@ function createDiagnostics(db, opts) {
             field('Build of the first sample', codeSafe(sample)),
             field('Browser / OS / device / renderer (reports)', envs),
             field('Renderer backends', renderers),
-            field('Game mode / role / tab visibility', ''),
+            field('Game mode / state / tab visibility (first sample)', ctxOf('mode') ? codeSafe(ctxOf('mode')) + ' / ' + codeSafe(ctxOf('state') || NA) + ' / ' + codeSafe(ctxOf('vis') || NA) : ''),
+            field('Contexts seen (reports)', contexts),
+            field('Role (main player, multibox unit, Full Map)', ''),
             '',
             '### How often',
             '| | |', '|---|---|',
@@ -825,7 +877,8 @@ function createDiagnostics(db, opts) {
             '',
             '### Message and first-party stack',
             ...(first
-                ? ['Normalized message and up to 3 first-party frames of the first report (normalization v' + r.norm_version + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```']
+                ? ['Normalized message and up to 5 first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
+                    ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => '- ' + linkOf(f)).filter(x => x !== '- ')] : [])]
                 : [NA + ': no message, stack or address is collected for this class.']),
             '',
             '### How to check (a suggestion, not a reproduction)',
@@ -917,6 +970,16 @@ function createDiagnostics(db, opts) {
                 out.skipped.push(id + ': not publishable');
                 continue;
             }
+            /* #264 DCE-02: the release commit of the first sample's build, to pin the source links (none: not available) */
+            let sha = '';
+            if (r && r.sample_build && typeof github.findVersionCommit === 'function') {
+                try {
+                    sha = (await github.findVersionCommit(r.sample_build)) || '';
+                }
+                catch (e) {
+                    sha = '';
+                }
+            }
             /* a create whose answer was lost: find it by its marker before anything else */
             const found = await github.findIssueByMarker(marker);
             /* the await may have let an admin act: read the current state again */
@@ -977,7 +1040,7 @@ function createDiagnostics(db, opts) {
             addMeta('writesToday', 1);
             let created;
             try {
-                created = await github.createIssue(issueTitle(r), issueBody(r, marker), ['auto-reported', 'component:' + r.component, 'severity:' + r.severity]);
+                created = await github.createIssue(issueTitle(r), issueBody(r, marker, sha), ['auto-reported', 'component:' + r.component, 'severity:' + r.severity]);
             }
             catch (e) {
                 log('diagnostics: create failed for ' + id + ' (left uncertain; the marker is searched first next time)');

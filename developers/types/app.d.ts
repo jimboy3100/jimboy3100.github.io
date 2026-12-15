@@ -48,7 +48,7 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
  * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
  * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
 /* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string }
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number }>; dropped: number }
 interface LmDiagState {
@@ -1605,7 +1605,7 @@ interface Window {
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
     /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
-    lmDiagCode: (code: string, why?: string) => void;
+    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;
