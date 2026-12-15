@@ -1646,6 +1646,14 @@
       "output": "skins/skinchecker-page.js"
     },
     {
+      "source": "tools/delta-legendmod-converter/converter-core.ts",
+      "output": "tools/delta-legendmod-converter/converter-core.js"
+    },
+    {
+      "source": "tools/delta-legendmod-converter/converter-ui.ts",
+      "output": "tools/delta-legendmod-converter/converter-ui.js"
+    },
+    {
       "source": "skins/skinrotator-page.ts",
       "output": "skins/skinrotator-page.js"
     },

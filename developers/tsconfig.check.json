@@ -443,6 +443,8 @@
     "../nicks/emoji/picker-page.ts",
     "../lib/lm-voice-page.ts",
     "../skins/skinchecker-page.ts",
+    "../tools/delta-legendmod-converter/converter-core.ts",
+    "../tools/delta-legendmod-converter/converter-ui.ts",
     "../skins/skinrotator-page.ts",
     "../skins/skinrotator-year.ts",
     "../LMexpress/addons/BleedingMod.user.ts",

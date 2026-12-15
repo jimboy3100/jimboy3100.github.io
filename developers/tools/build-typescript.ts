@@ -171,7 +171,7 @@ function manifest(): SourceRow[] {
     const seen = new Set<string>();
     return data.sources.map((row) => {
         if (!row || typeof row.source !== 'string' || typeof row.output !== 'string' ||
-            !(/^(?:LMexpress|LMmobile|lib|nicks|skins|themes)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/physics-lab/capture.ts' || row.source === 'developers/tests/lib/bench-scene.ts' || row.source === 'languages/LanguagePackHandlerExternals.ts') ||
+            !(/^(?:LMexpress|LMmobile|lib|nicks|skins|themes|tools)\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.ts$/.test(row.source) || /^developers\/tests\/probes\/[A-Za-z0-9_.-]+\.ts$/.test(row.source) || row.source === 'developers/i18n/runtime.ts' || row.source === 'developers/bench/pixi-mesh-page.ts' || row.source === 'developers/physics-lab/capture.ts' || row.source === 'developers/tests/lib/bench-scene.ts' || row.source === 'languages/LanguagePackHandlerExternals.ts') ||
             row.source.endsWith('.d.ts') || row.output !== row.source.replace(/\.ts$/, '.js') ||
             row.output === 'LMexpress/LMexpress.user.js' ||
             seen.has(row.output.toLowerCase())) {
@@ -315,7 +315,7 @@ function checkSourceConfig(rows: SourceRow[]): void {
     }
     for (const out of outputSet) if (files.includes(out) || probesFiles.includes(out)) throw new Error('double-checking generated output: ' + out);
     for (const f of files) {
-        if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins|themes)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts' || f === 'bench/pixi-mesh-page.ts' || f === 'physics-lab/capture.ts' || f === 'tests/lib/bench-scene.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
+        if ((/^\.\.\/(?:LMexpress|LMmobile|lib|nicks|skins|themes|tools)\/.*\.ts$/.test(f) || f === 'i18n/runtime.ts' || f === 'bench/pixi-mesh-page.ts' || f === 'physics-lab/capture.ts' || f === 'tests/lib/bench-scene.ts') && !f.endsWith('.d.ts') && !sourceSet.has(f)) {
             throw new Error('native classic source missing from manifest: ' + f);
         }
     }
@@ -596,6 +596,11 @@ const EMOJI_PICKER_REGIONS: readonly InlineClassicRegion[] = [
 const SKINCHECKER_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'skins/skinchecker.html', source: 'skins/skinchecker-page.ts', scriptOutput: 'skins/skinchecker-page.js', start: '<!-- lm-skinchecker:start -->', end: '<!-- lm-skinchecker:end -->', opening: '<script>' }
 ];
+/* the Delta <-> Legend Mod settings converter page (#242, by New Jack): its converter core, then the page controller */
+const CONVERTER_REGIONS: readonly InlineClassicRegion[] = [
+    { output: 'tools/delta-legendmod-converter/index.html', source: 'tools/delta-legendmod-converter/converter-core.ts', scriptOutput: 'tools/delta-legendmod-converter/converter-core.js', start: '<!-- lm-converter-core:start -->', end: '<!-- lm-converter-core:end -->', opening: '<script>' },
+    { output: 'tools/delta-legendmod-converter/index.html', source: 'tools/delta-legendmod-converter/converter-ui.ts', scriptOutput: 'tools/delta-legendmod-converter/converter-ui.js', start: '<!-- lm-converter-ui:start -->', end: '<!-- lm-converter-ui:end -->', opening: '<script>' }
+];
 const SKINROTATOR_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'skinrotator.html', source: 'skins/skinrotator-page.ts', scriptOutput: 'skins/skinrotator-page.js', start: '<!-- lm-skinrotator:start -->', end: '<!-- lm-skinrotator:end -->', opening: '<script>' },
     { output: 'skinrotator.html', source: 'skins/skinrotator-year.ts', scriptOutput: 'skins/skinrotator-year.js', start: '<!-- lm-skinrotator-year:start -->', end: '<!-- lm-skinrotator-year:end -->', opening: '<script>' }
@@ -700,6 +705,7 @@ const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-emoji-picker-regions', regions: EMOJI_PICKER_REGIONS },
     { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
     { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
+    { id: 'native-typescript-converter-regions', regions: CONVERTER_REGIONS },
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
     { id: 'native-typescript-clan-regions', regions: CLAN_REGIONS },
     { id: 'native-typescript-home-regions', regions: HOME_REGIONS },
