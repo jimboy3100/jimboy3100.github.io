@@ -13992,6 +13992,18 @@ groups.on() && (function teamRelayTransports() {
         const newAccepted = sm.roster?.epoch === 'v_new' && sm.membershipConfirmed && sm.stalePreOffEpoch === null;
         sm.leave();
         check('#192 VR-N02: after the old room OFF roster, old-epoch rosters stay rejected until the new room epoch is accepted', oldRejected && newAccepted, JSON.stringify({ oldRejected, newAccepted }));
+        /* #266 FX-CHAT-09: the mesh's reset owns the stale epoch: a room reset keeps the roster's, another reset none
+         * (voice-room wrote it from outside before) */
+        {
+            const rm = mkMesh([], []);
+            rm.listen();
+            rm.applyRoster(susp('v_room', 1));
+            const had = rm.roster?.epoch;
+            rm.reset('room');
+            const roomStale = rm.stalePreOffEpoch;
+            rm.reset();
+            check('#266 FX-CHAT-09: mesh.reset(\'room\') keeps the old roster\'s epoch as stale itself; a transport reset keeps none', had === 'v_room' && roomStale === 'v_room' && rm.stalePreOffEpoch === null, JSON.stringify({ had, roomStale, after: rm.stalePreOffEpoch }));
+        }
         /* VR-N07: a peer whose offer or answer never arrives fails its negotiation under the bounded
          * recoverPeer policy; an offer that arrives during the answerer's rebuild backoff is answered. */
         const ros = (self, other) => ({ epoch: 'e7', revision: 1, self, active: true, phase: 'active', trusted: true,

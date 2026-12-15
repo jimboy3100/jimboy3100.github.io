@@ -1233,7 +1233,10 @@ var LmVoiceCoreLib = (function () {
             }
         }
 
-        reset(keepStaleEpoch?: boolean): void {
+        /* kind 'room': the room changed under the same transport: the roster's epoch is kept as stale, so a late
+         * membership of the old room is refused (#266 FX-CHAT-09: the mesh owns it; it was written from outside) */
+        reset(kind?: 'room'): void {
+            var stale = kind === 'room' && this.roster && this.roster.epoch ? this.roster.epoch : null;
             ++this.operation;
             ++this.cameraOperation;
             this.clearConfirmTimer();
@@ -1249,7 +1252,7 @@ var LmVoiceCoreLib = (function () {
             this.stopSpeaking();
             this.closeAll();
             this.roster = null;
-            if (!keepStaleEpoch) this.stalePreOffEpoch = null;
+            this.stalePreOffEpoch = stale;
         }
 
         private clearConfirmTimer(): void {

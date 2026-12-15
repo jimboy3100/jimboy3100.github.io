@@ -160,9 +160,14 @@
         // readiness, TURN or permission answer then finds nothing to resume.
         function cancelMicActivation() {
             inTabMicSession = false;
-            clearVoiceConnectWait();
             if (pendingTurnAction === 'mic')
                 clearTurnWait();
+            clearPendingOps();
+        }
+        // The pending operation of a mic activation or a restore (the relay connect wait, its operation and the restore
+        // in flight) dropped: one list for a cancelled activation and a transport or room reset (#266 FX-CHAT-09)
+        function clearPendingOps() {
+            clearVoiceConnectWait();
             pendingOperation = -1;
             restorePending = false;
             ++restoreGeneration;
@@ -707,17 +712,14 @@
                 serverTurnCfg = null;
                 turnRenewal.clear();
             }
-            clearVoiceConnectWait();
             clearTurnWait();
-            pendingOperation = -1;
+            clearPendingOps();
             availability = false;
             listenAttempted = false;
             clearListenRetry();
             restoreAttempted = false;
-            restorePending = false;
-            ++restoreGeneration;
-            mesh.stalePreOffEpoch = kind === 'room' && mesh.roster && mesh.roster.epoch ? mesh.roster.epoch : null;
-            mesh.reset(kind === 'room');
+            /* the mesh owns its epoch: a room reset keeps the old roster's as stale (voice-core reset) */
+            mesh.reset(kind === 'room' ? 'room' : undefined);
             syncMicLease();
             turnRenewal.sync();
             renderHud();

@@ -13411,7 +13411,7 @@ groups.on() && (function teamRelayTransports(): void {
         const tick = () => new Promise((r) => setTimeout(r, 10));
         type NMesh = {
             mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; stalePreOffEpoch: string | null;
-            peers: Map<string, unknown>; listen(): void; leave(): void; applyRoster(r: unknown): void; receive(s: unknown): void;
+            peers: Map<string, unknown>; listen(): void; leave(): void; reset(kind?: 'room'): void; applyRoster(r: unknown): void; receive(s: unknown): void;
         };
         vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pN.win);
         const NV = (pN.win['LM'] as { voice: { onTransportReset(k?: 'transport' | 'room'): void; onRoomReady(): void;
@@ -13556,6 +13556,19 @@ groups.on() && (function teamRelayTransports(): void {
         sm.leave();
         check('#192 VR-N02: after the old room OFF roster, old-epoch rosters stay rejected until the new room epoch is accepted',
             oldRejected && newAccepted, JSON.stringify({ oldRejected, newAccepted }));
+        /* #266 FX-CHAT-09: the mesh's reset owns the stale epoch: a room reset keeps the roster's, another reset none
+         * (voice-room wrote it from outside before) */
+        {
+            const rm = mkMesh([], []);
+            rm.listen();
+            rm.applyRoster(susp('v_room', 1));
+            const had = rm.roster?.epoch;
+            rm.reset('room');
+            const roomStale = rm.stalePreOffEpoch;
+            rm.reset();
+            check('#266 FX-CHAT-09: mesh.reset(\'room\') keeps the old roster\'s epoch as stale itself; a transport reset keeps none',
+                had === 'v_room' && roomStale === 'v_room' && rm.stalePreOffEpoch === null, JSON.stringify({ had, roomStale, after: rm.stalePreOffEpoch }));
+        }
 
         /* VR-N07: a peer whose offer or answer never arrives fails its negotiation under the bounded
          * recoverPeer policy; an offer that arrives during the answerer's rebuild backoff is answered. */
