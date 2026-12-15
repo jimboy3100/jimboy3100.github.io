@@ -447,15 +447,21 @@
         var f = name === 'test' ? buildTest : buildTuning;
         bd.appendChild(f(c));
     }
-    /** @param {KeyboardEvent} e */
-    function onKey(e) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = window.LMWinStack;
-        if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) {
-            e.preventDefault();
-            e.stopPropagation();
-            close();
-        }
+    /* #253 UI5-03: a modal dialog like the other windows, through the shared window controller (LM.ui.windowControl,
+     * modal-chrome.js): the Hotkeys window's "Close window" key (#233) closes it, the focus goes into it when it
+     * opens, Tab stays inside, and the focus comes back to what had it when it closes */
+    var escCtl = null;
+    function winCtl() {
+        var u = window.LM && window.LM.ui;
+        if (!escCtl && u && u.windowControl)
+            escCtl = u.windowControl({ root: function () { return modal; }, close: close, modal: true });
+        return escCtl;
+    }
+    /* a div control the keyboard presses too (LM.ui.pressable, modal-chrome.js) */
+    function pressable(b, role) {
+        var u = window.LM && window.LM.ui;
+        if (u && u.pressable)
+            u.pressable(b, role);
     }
     function close() {
         if (raf)
@@ -463,7 +469,8 @@
         raf = 0;
         measure = null;
         live = null;
-        window.removeEventListener('keydown', onKey, true);
+        if (escCtl)
+            escCtl.closed();
         if (modal && modal.parentNode)
             modal.parentNode.removeChild(modal);
         if (backdrop && backdrop.parentNode)
@@ -495,6 +502,9 @@
          * the HUD editor and Discover (one Esc closed it and the window under it) */
         modal._lmEscTop = true;
         modal.classList.add('lm-modal-container', 'lm-w');
+        modal.setAttribute('role', 'dialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-label', t('title'));
         setDir(modal);
         var head = el('div', 'flex:none;display:flex;align-items:center;gap:8px;padding:var(--lm-w-hpad,6px 8px 6px 12px);border-bottom:1px solid ' + c.pc2 + ';background:var(--lm-w-head,linear-gradient(180deg,' + c.pc2 + ' 0%,' + c.pc + ' 100%));');
         head.appendChild(el('div', 'font-size:var(--lm-w-title,15px);font-weight:700;color:' + c.mc + ';letter-spacing:1px;text-transform:uppercase;flex:none;', '\ud83c\udfae ' + t('title')));
@@ -504,14 +514,16 @@
             b.id = 'lm-gp-tab-' + d[0];
             b.setAttribute('data-tab', d[0]);
             b.addEventListener('click', function (e) { e.stopPropagation(); show(d[0]); });
+            pressable(b, 'tab');
             /** @type {HTMLDivElement} */ (tabsEl).appendChild(b);
         });
         head.appendChild(tabsEl);
         var x = el('div', 'flex:none;cursor:pointer;font-size:18px;color:' + c.tc2 + ';width:var(--lm-w-x,34px);height:var(--lm-w-x,34px);display:flex;align-items:center;justify-content:center;border-radius:var(--lm-radius-s,4px);background:var(--lm-w-btn,rgba(255,255,255,0.06));', '\u2715');
         x.id = 'lm-gp-close';
         x.title = t('close');
-        x.setAttribute('role', 'button');
+        x.setAttribute('aria-label', t('close'));
         x.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); close(); });
+        pressable(x, 'button');
         head.appendChild(x);
         modal.appendChild(head);
         msgEl = el('div', 'flex:none;padding:4px 12px;font-size:12px;color:' + c.mc + ';border-bottom:1px solid ' + c.pc2 + ';');
@@ -531,8 +543,10 @@
         }
         document.body.appendChild(backdrop);
         document.body.appendChild(modal);
-        window.addEventListener('keydown', onKey, true);
         show(tab);
+        var wc = winCtl();
+        if (wc)
+            wc.opened();
         raf = requestAnimationFrame(tick);
     }
     /* a language change while the window is open: build it again on the same tab */

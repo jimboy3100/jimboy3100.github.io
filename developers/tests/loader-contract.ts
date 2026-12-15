@@ -1141,6 +1141,59 @@ const OPTIONAL_EXTRA_MODULES = ['i18n/chat-translation.js', 'ui/leaderboard-skin
 const OPTIONAL_STATIC_SCRIPTS = ['utils/foggy.js', 'vendor/DisMojiPicker.js', 'utils/ProLicenceUsersTableJS.js',
     'modules/voice/voice-chat.js', 'modules/boot/post-boot.js'];
 
+type ScriptPolicy = (host: string, path: string) => 'required' | 'recoverable' | 'optional';
+/* #253 ROOT-A10-01: the lm-script-policy region of a built script (the one declaration of required, recoverable and
+ * optional scripts), run alone: its lmScriptPolicy. text: the region's body without its indentation. */
+function scriptPolicyRegion(src: string, name: string): string {
+    const m = /^( *)\/\* lm-script-policy:begin \*\/\r?\n([\s\S]*?)^\1\/\* lm-script-policy:end \*\//m.exec(src);
+    assert(m && /function lmScriptPolicy\(/.test(m[2]!), name + ' holds the lm-script-policy region');
+    return m![2]!.replace(/\r\n/g, '\n').split('\n').map((l) => l.slice(m![1]!.length)).join('\n');
+}
+function scriptPolicyOf(src: string, name: string): ScriptPolicy {
+    return vm.runInNewContext(scriptPolicyRegion(src, name) + '\nlmScriptPolicy;', {}) as ScriptPolicy;
+}
+/* the module paths of LMexpress.js's MODULES */
+function loaderModules(loaderSrc: string): string[] {
+    const block = /var MODULES = \[([\s\S]*?)\n {4}\];/.exec(loaderSrc);
+    assert(block, 'LMexpress.js has its MODULES list');
+    return Array.from(block![1]!.matchAll(/^\s*\[?'([\w/.-]+\.js)'/gm), (m) => m[1]!);
+}
+
+/* #253 ROOT-A10-01: one declaration of which scripts the page needs. The boot screen (play.html's inline region),
+ * LMexpress.js (the modules it does not wait for) and the loaders' ordered runner (shared.js, in the userscript and the
+ * extension) run the same lmScriptPolicy, and they agree on every module of MODULES and every static tag of play.html.
+ * The old runner had its own shorter list: it took 10 of LMexpress.js's 13 optional modules (voice, camera skins, the
+ * shop loader ...) as required. */
+function verifyScriptPolicy(): void {
+    const files = ['LMexpress/LMexpress.js', 'play.html', 'developers/loader/shared.js', 'LMexpress/LMexpress.user.js', 'LMexpress/extension/content.js'];
+    const texts = files.map((f) => scriptPolicyRegion(fs.readFileSync(path.join(root, f), 'utf8'), f));
+    for (let i = 1; i < files.length; i++) assert.equal(texts[i], texts[0], files[i] + ' holds the same lmScriptPolicy as ' + files[0]);
+    const loaderSrc = fs.readFileSync(path.join(root, 'LMexpress/LMexpress.js'), 'utf8');
+    const policy = scriptPolicyOf(loaderSrc, 'LMexpress.js');
+    const sharedCtx = vm.createContext({ URL, performance: { now: () => 0, timeOrigin: 1 }, sessionStorage: { getItem: () => null, setItem() { } }, document: {}, window: {} }) as vm.Context & { lmxIsOptionalScriptUrl(src: string, hasOpt: boolean): boolean };
+    vm.runInContext(fs.readFileSync(path.join(root, 'developers/loader/shared.js'), 'utf8'), sharedCtx);
+    const mods = loaderModules(loaderSrc), differ: string[] = [];
+    let optional = 0;
+    for (const m of mods) {
+        const url = 'https://www.legendmod.ml/LMexpress/modules/' + m + '?v=1';
+        const opt = policy('www.legendmod.ml', '/LMexpress/modules/' + m) === 'optional';
+        if (opt) optional++;
+        if (sharedCtx.lmxIsOptionalScriptUrl(url, false) !== opt) differ.push('runner ' + m);
+    }
+    const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
+    for (const tag of html.matchAll(/<script\b[^>]*\ssrc="(https:\/\/www\.legendmod\.ml\/[^"]+)"[^>]*>/gi)) {
+        const u = new URL(tag[1]!);
+        const runnerOpt = sharedCtx.lmxIsOptionalScriptUrl(u.href, false);
+        if (runnerOpt !== (policy(u.hostname, u.pathname) !== 'required')) differ.push('static ' + u.pathname);
+    }
+    assert(mods.length > 40 && optional === 13, 'LMexpress.js MODULES read (' + mods.length + ', optional ' + optional + ')');
+    assert.deepEqual(differ, [], '#253 ROOT-A10-01: the runner and the script policy agree');
+    assert.equal(policy('', '/LMexpress/vendor/toastr.min.js'), 'recoverable');
+    assert.equal(policy('', '/LMexpress/engine/fake/skinresolver.js'), 'required', 'a lookalike sub-path stays required');
+    assert.equal(policy('cdn.example.com', '/LMexpress/modules/boot/init.js'), 'optional', 'another host is optional');
+    console.log('ok   #253 ROOT-A10-01: one lmScriptPolicy in the boot screen, LMexpress.js and the loaders\' runner; they agree on ' + mods.length + ' modules (' + optional + ' optional) and play.html\'s static tags');
+}
+
 /* CE-08 / CE-03: required module failure survives stub replacement via LM.boot; play.html boot screen ignores
  * optional outages, keeps error state when #main-menu is missing even at failed === 0, and guards host mount. */
 function verifyBootBarrier(): void {
@@ -1190,12 +1243,14 @@ function verifyBootBarrier(): void {
     assert(camTag, 'LMexpress.js schedules voice/camera-skins.js');
     camTag.fire('error');
     assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a camera-skins.js failure does not block boot');
-    /* LM-R01: the optional extras of MODULES (no gameplay path waits for them, every reader checks them) are in
-     * OPTIONAL_MODULES: a failed download of each does not fail the boot */
+    /* LM-R01: the optional extras of MODULES (no gameplay path waits for them, every reader checks them) are
+     * optional for lmScriptPolicy: a failed download of each does not fail the boot */
+    const loaderPolicy = scriptPolicyOf(loaderSrc, 'LMexpress.js');
     for (const opt of OPTIONAL_EXTRA_MODULES) {
         const optModTag = tags['https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.709'];
         assert(optModTag, 'LMexpress.js schedules ' + opt);
-        assert.equal((loaderSrc.match(new RegExp("'" + opt.replace(/[./]/g, '\\$&') + "'", 'g')) || []).length, 2, opt + ' is in MODULES once and in OPTIONAL_MODULES');
+        assert.equal((loaderSrc.match(new RegExp("'" + opt.replace(/[./]/g, '\\$&') + "'", 'g')) || []).length, 1, opt + ' is in MODULES once');
+        assert.equal(loaderPolicy('', '/LMexpress/modules/' + opt), 'optional', opt + ' is optional for the script policy');
         optModTag.fire('error');
         assert(!lctx.LM || !lctx.LM.boot || !lctx.LM.boot.requiredFailed, 'a ' + opt + ' failure does not block boot');
     }
@@ -1207,8 +1262,10 @@ function verifyBootBarrier(): void {
     const html = fs.readFileSync(path.join(root, 'play.html'), 'utf8');
     assert.equal((html.match(/<script\b[^>]*modules\/voice\/voice-room\.js/gi) || []).length, 0,
         'play.html has no static voice-room.js tag (LMexpress.js MODULES loads it once)');
-    assert.equal((loaderSrc.match(/'voice\/voice-room\.js'/g) || []).length, 2, 'voice-room.js is in MODULES once and in OPTIONAL_MODULES');
-    assert.equal((loaderSrc.match(/'voice\/voice-core\.js'/g) || []).length, 2, 'voice-core.js is in MODULES once and in OPTIONAL_MODULES');
+    assert.equal((loaderSrc.match(/'voice\/voice-room\.js'/g) || []).length, 1, 'voice-room.js is in MODULES once');
+    assert.equal((loaderSrc.match(/'voice\/voice-core\.js'/g) || []).length, 1, 'voice-core.js is in MODULES once');
+    for (const v of ['voice/voice-room.js', 'voice/voice-core.js', 'voice/camera-skins.js'])
+        assert.equal(loaderPolicy('', '/LMexpress/modules/' + v), 'optional', v + ' is optional for the script policy');
     assert(loaderSrc.indexOf("'voice/voice-core.js',") >= 0 && loaderSrc.indexOf("'voice/voice-core.js',") < loaderSrc.indexOf("'voice/voice-room.js',"), 'voice-core.js loads before voice-room.js');
     /* LM-R01: the optional static tags of play.html carry data-optional (the boot screen and the loaders' ordered
      * runner, lmxIsOptionalScriptUrl, read it); the gameplay scripts around them stay required */
@@ -1238,12 +1295,8 @@ function verifyBootBarrier(): void {
      * runner's optional steps too: a failed toastr tag no longer fails the injected page before lib-guard.js runs
      * (the old runner set requiredFailed at once); the other vendor scripts and jQuery stay required */
     {
-        const bootSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/inline/boot-screen.ts'), 'utf8');
-        const recM = /var recoverableVendor = \/(.+)\/i;/.exec(bootSrc);
-        assert(recM, 'boot-screen.ts names its recoverableVendor');
-        const rec = new RegExp(recM![1]!, 'i');
         const vendorSteps = optSteps.filter((st) => typeof st.s === 'string' && /\/LMexpress\/vendor\/[^/]+\.js$/.test(st.s.split('?')[0]!));
-        const recSteps = vendorSteps.filter((st) => rec.test(new URL(st.s!, 'https://www.legendmod.ml/').pathname));
+        const recSteps = vendorSteps.filter((st) => loaderPolicy('', new URL(st.s!, 'https://www.legendmod.ml/').pathname) === 'recoverable');
         assert.equal(recSteps.length, 6, 'play.html has the six recoverable vendor plugins as ordered runner steps');
         const wrong = recSteps.filter((st) => st.o !== 1).map((st) => st.s);
         assert.deepEqual(wrong, [], '#253 A3-01: the ordered runner takes the recoverable vendor plugins as optional (they wait for lib-guard\'s recovery)');
@@ -1405,11 +1458,10 @@ function verifyBootBarrier(): void {
         optErr.fire('error', 'https://www.legendmod.ml/LMexpress/engine/' + optEng + '?v=3.7091', false);
     }
     optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/voice/voice-room.js?v=3.7091', false);
-    /* #245 CAM-R12 / #253 A3-02: every module LMexpress.js marks optional (OPTIONAL_MODULES, read from the built loader,
-     * camera-skins.js among them) is optional for the boot screen too: its failure counts no required failure */
-    const optBlock = /var OPTIONAL_MODULES\s*=\s*\{([\s\S]*?)\};/.exec(loaderSrc);
-    const optKeys = optBlock ? Array.from(optBlock[1]!.matchAll(/'([\w/.-]+\.js)'\s*:\s*true/g), (m) => m[1]!) : [];
-    assert(optKeys.indexOf('voice/camera-skins.js') >= 0 && optKeys.length >= 10, 'OPTIONAL_MODULES of LMexpress.js read (' + optKeys.length + ')');
+    /* #245 CAM-R12 / #253 A3-02: every module LMexpress.js takes as optional (its MODULES the script policy names
+     * optional, camera-skins.js among them) is optional for the boot screen too: its failure counts no required failure */
+    const optKeys = loaderModules(loaderSrc).filter((m) => loaderPolicy('', '/LMexpress/modules/' + m) === 'optional');
+    assert(optKeys.indexOf('voice/camera-skins.js') >= 0 && optKeys.length >= 10, 'the optional MODULES of LMexpress.js read (' + optKeys.length + ')');
     for (const opt of optKeys) optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
     for (const opt of OPTIONAL_EXTRA_MODULES) optErr.fire('error', 'https://www.legendmod.ml/LMexpress/modules/' + opt + '?v=3.7091', false);
     /* the static optional tags as play.html writes them (data-optional read from the page) */
@@ -2313,6 +2365,45 @@ function verifyStartupCoordination(): void {
         readyCtx.init!('1.9');
         assert.equal(readyBoot.initState, 'ready', '#121 M2: init reaches ready with a throwing boot screen hide');
         assert.deepEqual(hides, ['ready'], '#121 M2: the boot screen hide runs once, after initState is ready');
+    }
+
+    {
+        /* #253 A3-06: a failed application.init (its own state 'failed': reload required) fails the boot and stops the
+         * pipeline (the old step logged it and went on to engine-ready over a half-built menu); a theme failure
+         * (Settings.init) and a connect failure stay optional */
+        const runPipe = (fail: 'app' | 'settings' | 'connect') => {
+            const steps: string[] = [];
+            const app: { _lmAppInitState?: string; init(): void; getDefaultSettings(): void; connect(): void } = {
+                init() { steps.push('appInit'); if (fail === 'app') { this._lmAppInitState = 'failed'; throw new Error('menu'); } this._lmAppInitState = 'complete'; },
+                getDefaultSettings() { steps.push('appDef'); },
+                connect() { steps.push('appConn'); if (fail === 'connect') throw new Error('net'); }
+            };
+            const c: Record<string, unknown> = {
+                console: { error() { }, warn() { } }, performance: { mark() { } },
+                LM: { boot: { initState: 'waiting' } as { initState: string; initError?: string }, init() { steps.push('LM'); (this as { _lmCursorInitState?: string })._lmCursorInitState = 'bound'; } },
+                Settings: { init() { steps.push('Settings'); if (fail === 'settings') throw new Error('theme'); } },
+                application: app,
+                hotkeysSetup: { init() { steps.push('hk'); } },
+                drawRender: { init() { steps.push('draw'); (this as { _lmRenderInitState?: string })._lmRenderInitState = 'scheduled'; } },
+                ogarhusettings() { steps.push('after'); },
+                setInterval() { return 1; }, setTimeout() { return 1; }, clearTimeout() { },
+                _lmEngineBootReady: true,
+                _lmInitInputHandlers() { c['_lmInputHandlersBound'] = true; },
+                document: pipeCtx['document'], $: pipeCtx['$']
+            };
+            c['window'] = c;
+            c['legendmod'] = c['LM'];
+            vm.runInNewContext(ciSrc.slice(ciSrc.indexOf('window.thelegendmodproject = function'), ciSrc.lastIndexOf('window._lmCore_core_init')), c);
+            (c['thelegendmodproject'] as () => void)();
+            return { steps, boot: (c['LM'] as { boot: { initState: string; initError?: string } }).boot };
+        };
+        const appFail = runPipe('app'), themeFail = runPipe('settings'), netFail = runPipe('connect');
+        assert.equal(appFail.boot.initState, 'failed', '#253 A3-06: a failed application.init fails the boot');
+        assert(/application\.init/.test(appFail.boot.initError || ''), '#253 A3-06: the boot error names application.init');
+        assert.deepEqual(appFail.steps, ['Settings', 'appInit'], '#253 A3-06: nothing runs after a failed application.init');
+        assert(themeFail.boot.initState !== 'failed' && themeFail.steps.indexOf('after') >= 0, '#253 A3-06: a theme failure stays optional');
+        assert(netFail.boot.initState !== 'failed' && netFail.steps.indexOf('after') >= 0, '#253 A3-06: a connect failure stays optional');
+        console.log('ok   #253 A3-06: a failed application.init fails the boot and stops the pipeline; Settings.init and application.connect failures stay optional');
     }
 
     /* 4) AM2/AO3: application.init one-shot guard, atomic timer rollback, uploader/sound isolation */
@@ -7549,6 +7640,7 @@ async function verifyServiceWorkerRetirement(): Promise<void> {
 
 if (require.main === module) {
     verifyUpdateNotice();
+    verifyScriptPolicy();
     verifyBootBarrier();
     verifyStartupLanguageRegions();
     verifyStartupModeRegions();

@@ -22,14 +22,29 @@
     var LM = window.LM || (window.LM = {});
     LM.ui = LM.ui || {};
     /* ---- menu ---------------------------------------------------------- */
+    /* #253 UI5-07: the menu's one visibility owner is the application (app-menu-visibility.js: its revision, the
+     * auto-respawn menu timer, the slot menu, Agar's MC dialog, the gamepad holds); these legacy helpers go through
+     * it, and write #overlays themselves only on a page without it */
+    function menuOwner() {
+        var app = window.application;
+        return app && typeof app.showMenu === 'function' && typeof app.hideMenu === 'function' ? app : null;
+    }
     /** Show the main menu overlay and activate the main panel tab. */
     function showMenu() {
-        $('#overlays').show();
+        var app = menuOwner();
+        if (app)
+            app.showMenu();
+        else
+            $('#overlays').show();
         $('a[href="#main-panel"]').click();
     }
     /** Hide the main menu overlay. */
     function hideMenu() {
-        $('#overlays').hide();
+        var app = menuOwner();
+        if (app)
+            app.hideMenu();
+        else
+            $('#overlays').hide();
     }
     /* ---- search HUD ---------------------------------------------------- */
     function showSearchHud() {

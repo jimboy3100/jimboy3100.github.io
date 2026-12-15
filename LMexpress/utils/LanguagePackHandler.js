@@ -9,11 +9,6 @@
  * in the language chosen in Choose Language (they come from developers/i18n/src/packs.json).
  * LMexpress.js calls window.lmApplyLanguagePack() after every change; loading this file runs it once.
  * Event handlers are bound with a namespace so running it again does not add copies. */
-function _lmSetDisplay(id, val) {
-    var el = document.getElementById(id);
-    if (el)
-        el.style.setProperty('display', val, 'important');
-}
 window.lmApplyLanguagePack = function () {
     /* the global (Choose Language number) is read below: the Arabic check */
     var languagemod = window.languagemod;
@@ -245,19 +240,11 @@ window.lmApplyLanguagePack = function () {
             }
         t.insertBefore(document.createTextNode(r[1]), t.firstChild);
     });
+    /* #253 UI5-01 / ROOT-A12-06: the copy button's hover and the leaderboard menu's leave have one owner,
+     * modules/boot/event-bindings.js (bindLeaderboardCopyAndServerButtons): it reads the texts in the chosen language
+     * at each event (pack.token / pack.copy are Languageletter290 / 291). This file had a second pair of the same
+     * handlers and set the button twice; it sets its text and tip once. */
     $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
-    $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
-    $("#copySIPBtn").off("mouseenter.lmLang").on("mouseenter.lmLang", function () {
-        _lmSetDisplay("dropDown3", "none");
-        $("#copySIPBtn").text(Languageletter290);
-        if ($("#clantag").val() != "") {
-            _lmSetDisplay("dropDown2", "block");
-        }
-        else {
-            _lmSetDisplay("dropDown", "block");
-        }
-    });
-    $("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () { _lmSetDisplay("dropDown", "none"); _lmSetDisplay("dropDown2", "none"); _lmSetDisplay("dropDown3", "none"); $("#copySIPBtn").text(Languageletter291); });
     $("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);

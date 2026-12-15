@@ -3628,7 +3628,13 @@ async function runRest(): Promise<void> {
                 }
             }
             const fails: Record<string, number> = {}, retries: Record<string, number> = {}, blankMarks: Record<string, number> = {};
+            /* #268 MS-NEW-01: the page's FinalizationRegistry as a stand-in: the pictures registered with their object URL,
+             * and collect() runs its callback for them as the collector would once nothing holds them */
+            const registered: Array<[object, string]> = [];
+            let onCollect: ((u: string) => void) | null = null, registries = 0;
+            const collect = (): void => { for (const r of registered.splice(0)) if (onCollect) onCollect(r[1]); };
             const bCtx: Record<string, unknown> = {
+                FinalizationRegistry: class { constructor(cb: (u: string) => void) { onCollect = cb; registries++; } register(o: object, u: string): void { registered.push([o, u]); } },
                 console: { warn() { } }, Object, Math, Number, Map, Set, Promise, Error, Date: { now: () => at },
                 setTimeout: () => 1, clearTimeout() { }, Image: BlobImage, Blob: class { },
                 URL: { createObjectURL: () => 'blob:skin' + (++created), revokeObjectURL: (u: string) => { revoked.push(u); } },
@@ -3657,9 +3663,14 @@ async function runRest(): Promise<void> {
             /* (1) a valid picture */
             ba.loadSkin(ba.customSkinsCache, 'https://skins.example/b214ok.png', undefined, true);
             await settle();
-            const okRun = { created, revoked: revoked.slice(), revokedAtCheck: revokedAtCheck.slice(), jobs: jobs.length };
-            check('#214 skin2: a Blob image\'s object URL is revoked once, after the blank check drew the picture (not before it)',
-                okRun.created === 1 && okRun.revoked.length === 1 && okRun.revoked[0] === 'blob:skin1' && okRun.revokedAtCheck.length === 1 && okRun.revokedAtCheck[0] === false && okRun.jobs === 1, okRun);
+            /* #268 MS-NEW-01: the accepted picture's canvases are drawn later (its CPU job, a thumbnail, another graphics
+             * size): its object URL is still alive after the load, and revoked once when the picture is collected */
+            const keptAfterLoad = revoked.indexOf('blob:skin1') < 0 && registered.length === 1 && registered[0]![1] === 'blob:skin1';
+            collect();
+            collect();
+            const okRun = { created, keptAfterLoad, revoked: revoked.slice(), revokedAtCheck: revokedAtCheck.slice(), jobs: jobs.length };
+            check('#214 skin2 / #268 MS-NEW-01: an accepted Blob image keeps its object URL after the blank check and its load (its canvases are drawn later), revoked once when the picture is collected',
+                okRun.created === 1 && okRun.keptAfterLoad && okRun.revoked.length === 1 && okRun.revoked[0] === 'blob:skin1' && okRun.revokedAtCheck.length === 1 && okRun.revokedAtCheck[0] === false && okRun.jobs === 1, okRun);
             /* (2) a picture found blank: first the cooldown, blank again on its retry: for good */
             blank = true;
             const bl = 'https://skins.example/b214blank.png', t0 = at;
@@ -3751,6 +3762,25 @@ async function runRest(): Promise<void> {
             const animJobs = jobs.slice(jobsBefore);
             check('skin2: core.registerSkin loads its skin with its animated flag (not dropped by cacheCustomSkin\'s earlier load as pending)',
                 animJobs.length === 1 && animJobs[0] === true, { animJobs });
+            /* (7) #268 MS-NEW-01: the IndexedDB copy (a stored Blob decoded through an object URL) wins while the download
+             * still runs: its object URL too lives as long as the accepted picture and is revoked once when it is collected */
+            const idbUrl = 'https://skins.example/b268idb.png';
+            const BlobCtor = bCtx['Blob'] as new () => object;
+            bCtx['LMSkinStorage'] = { get(_u: string, cb: (d: unknown) => void): void { cb(new BlobCtor()); }, put(): void { } };
+            const fetchReal = bCtx['fetch'];
+            bCtx['fetch'] = (u: string): Promise<unknown> => u === idbUrl ? new Promise(() => { }) : (fetchReal as (x: string) => Promise<unknown>)(u);
+            collect();
+            const idbCreated = created, idbJobs = jobs.length;
+            ba.loadSkin(ba.customSkinsCache, idbUrl, undefined, true);
+            await settle();
+            const idbBlobUrl = 'blob:skin' + (idbCreated + 1);
+            const idbRun = { made: created - idbCreated, jobs: jobs.length - idbJobs, kept: revoked.indexOf(idbBlobUrl) < 0 && registered.some((r) => r[1] === idbBlobUrl), revokedAfter: 0 };
+            collect();
+            idbRun.revokedAfter = revoked.filter((u) => u === idbBlobUrl).length;
+            bCtx['LMSkinStorage'] = undefined;
+            bCtx['fetch'] = fetchReal;
+            check('#268 MS-NEW-01: an accepted IndexedDB Blob picture keeps its object URL after its load (its canvases are drawn later), revoked once when the picture is collected; one registry for the page',
+                idbRun.made === 1 && idbRun.jobs === 1 && idbRun.kept && idbRun.revokedAfter === 1 && registries === 1, idbRun);
         }
 
         /* skinoff (LM-R01): the team relay down (its socket errors and closes, the retry connects and fails
@@ -5947,22 +5977,22 @@ async function runRest(): Promise<void> {
             createImageBitmap: () => new Promise(() => { }),
             requestAnimationFrame: () => 1,
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
-            drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, _lmScheduleSkinUploads() { } },
+            drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, _lmScheduleSkinUploads() { } },
             legendmod: {}
         };
         bCtx['window'] = bCtx;
         vm.createContext(bCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), bCtx);
-        const bd = bCtx['drawRender'] as { _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: Array<{ sync?: boolean }>; _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean };
+        const bd = bCtx['drawRender'] as { _lmGlAge: number; _lmSkinBmpN?: number; _lmSkinReady?: Array<{ sync?: boolean }>; _lmQueueSkinUpload(n: unknown, k: string, own: boolean): boolean };
         for (let i = 0; i < 12; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const busyNoSync = bd._lmSkinBmpN === 8 && (bd._lmSkinReady || []).length === 0;
-        bd._glSkinFrame = 2; tNow += 1000;
+        bd._lmGlAge = 2; tNow += 1000;
         for (let i = 12; i < 15; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const stillWaits = (bd._lmSkinReady || []).length === 0;
-        bd._glSkinFrame = 3; tNow += 1500;
+        bd._lmGlAge = 3; tNow += 1500;
         for (let i = 15; i < 18; i++) bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const stuckTwo = (bd._lmSkinReady || []).length === 2;
-        bd._glSkinFrame = 4;
+        bd._lmGlAge = 4;
         bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_18', false);
         const nextFrameOne = (bd._lmSkinReady || []).length === 3 && (bd._lmSkinReady || []).every((j) => j.sync === true) && bd._lmSkinBmpN === 8;
         check('skin upload LM-B16: a busy healthy context waits for a decode slot; only a context stuck 2 s uploads on the main thread, 2 per frame',
@@ -6053,7 +6083,7 @@ async function runRest(): Promise<void> {
             requestAnimationFrame: () => 1,
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             drawRender: {
-                _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} as Record<string, number>,
+                _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, glSkinArray: {}, glSkinMap: {} as Record<string, number>,
                 _lmScheduleSkinUploads() { }, _lmSkinGl: () => ({}), _lmSkinLayerFree: () => 0, _lmSkinLayerKey() { }
             },
             legendmod: {}
@@ -6066,7 +6096,7 @@ async function runRest(): Promise<void> {
         vm.runInContext('window._lmMergeDescriptors(drawRender, {' + gpuAst.members('uploadSkinTexture') + ',' + gpuAst.members('_lmSkinStale') + '});', gCtx);
         type GJob = { node: unknown; seen: number; sync?: boolean; keys: string[] };
         const gd = gCtx['drawRender'] as {
-            _glSkinFrame: number; _lmSkinBmpN?: number; _lmSkinReady?: GJob[];
+            _lmGlAge: number; _lmSkinBmpN?: number; _lmSkinReady?: GJob[];
             _lmSkinPend?: { nodes: WeakMap<object, GJob>; keys: Record<string, GJob> };
             uploadSkinTexture(k: string, node: unknown, own?: boolean): number;
         };
@@ -6074,13 +6104,13 @@ async function runRest(): Promise<void> {
         const nA = new FakeHtmlImg(), nB = new FakeHtmlImg();
         gd.uploadSkinTexture(keyG, nA, false);
         const jobA = gd._lmSkinPend!.nodes.get(nA)!;
-        for (let f = 2; f <= 30; f++) { gd._glSkinFrame = f; gd.uploadSkinTexture(keyG, nB, false); }
+        for (let f = 2; f <= 30; f++) { gd._lmGlAge = f; gd.uploadSkinTexture(keyG, nB, false); }
         const jobB = gd._lmSkinPend!.nodes.get(nB);
         const aliasMoved = !!jobB && jobB !== jobA && gd._lmSkinPend!.keys[keyG] === jobB && jobA.seen === 1 && jobA.keys.indexOf(keyG) === -1 && gd._lmSkinBmpN === 2;
         /* B itself is drawn on; its decode never settles: past the deadline it is uploaded from the main thread */
-        gd._glSkinFrame = 31; gNow += 1000; gd.uploadSkinTexture(keyG, nB, false);
+        gd._lmGlAge = 31; gNow += 1000; gd.uploadSkinTexture(keyG, nB, false);
         const waitsBeforeDeadline = (gd._lmSkinReady || []).length === 0;
-        gd._glSkinFrame = 32; gNow += 10000; gd.uploadSkinTexture(keyG, nB, false);
+        gd._lmGlAge = 32; gNow += 10000; gd.uploadSkinTexture(keyG, nB, false);
         const ready = gd._lmSkinReady || [];
         const fellBack = ready.length === 1 && ready[0]!.node === nB && ready[0]!.sync === true && gd._lmSkinPend!.keys[keyG] === ready[0] && gd._lmSkinBmpN === 2;
         check('skin upload #146 LM-COMBO-GPU-PENDING-REVISION: a new picture under a pending key queues its own decode (the old job is not kept fresh by it); a decode past its deadline gives the drawn picture the main-thread upload (reservations kept)',
@@ -6104,7 +6134,7 @@ async function runRest(): Promise<void> {
                         save() { }, restore() { }, clearRect() { }, drawImage() { }
                     }) }) },
                     _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
-                    drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} },
+                    drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, glSkinArray: {}, glSkinMap: {} },
                     legendmod: {}
                 };
                 context['window'] = context;
@@ -6112,7 +6142,7 @@ async function runRest(): Promise<void> {
                 vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-upload.js'), context);
                 vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-skin-gpu.js'), context);
                 const d = context['drawRender'] as {
-                    _glSkinFrame: number; _lmSkinBmpN: number; _lmSkinQBytes: number; _lmSkinReady: TestJob[];
+                    _lmGlAge: number; _lmSkinBmpN: number; _lmSkinQBytes: number; _lmSkinReady: TestJob[];
                     _lmSkinPend: { nodes: WeakMap<object, TestJob>; keys: Record<string, TestJob> };
                     glSkinMap: Record<string, number>; glSkinNodeMap: WeakMap<object, number>;
                     uploadSkinTexture(k: string, node: object, own: boolean): number;
@@ -6143,7 +6173,7 @@ async function runRest(): Promise<void> {
                 const bothReserved = d._lmSkinBmpN === 2 && d._lmSkinQBytes === 2 * 256 * 256 * 4;
                 let bDone = true;
                 if (resident) bDone = await finish(1, false);
-                d._glSkinFrame = 2;
+                d._lmGlAge = 2;
                 d.uploadSkinTexture('K', b, true); d.uploadSkinTexture('K', b, true);
                 const moved = old.keys.join() === 'A' && old.seen === 1 && d._lmSkinPend.keys['A'] === old &&
                     (resident ? d._lmSkinPend.keys['K'] === undefined && d.glSkinMap['K'] === d.glSkinMap['L'] :

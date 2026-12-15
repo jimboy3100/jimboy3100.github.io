@@ -372,20 +372,35 @@ function lmxIsOptionalScriptUrl(src, hasOpt) {
                 p = '/' + p;
         }
     }
-    if (h && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(h))
-        return true;
-    if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p))
-        return true;
-    if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p))
-        return true;
-    /* #253 A3-01: the vendor plugins engine/core/boot/lib-guard.js downloads again when they are missing (the
-     * page's boot screen keeps a failed tag of one pending until that recovery's verdict: its recoverableVendor,
-     * modules/boot/inline/boot-screen.ts). The runner goes on to lib-guard.js instead of failing the boot first;
-     * a recovery that fails still fails the boot there. */
-    if (/^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i.test(p))
-        return true;
-    return /\/LMexpress\/(?:addons\/|lm_extended_ui\.js$|modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects))\.js$)/i.test(p);
+    /* #253 A3-01: a 'recoverable' vendor plugin is not required here either: the runner goes on to lib-guard.js
+     * (it downloads the plugin again; the page's boot screen keeps the failed tag pending until that verdict)
+     * instead of failing the boot first; a recovery that fails still fails the boot there. */
+    return lmScriptPolicy(h, p) !== 'required';
 }
+/* lm-script-policy:begin */
+/* #253 ROOT-A10-01: the one declaration of which Legend Mod scripts the page needs. Canonical in the boot
+ * screen (modules/boot/inline/boot-screen.ts); LMexpress.ts and the loaders' ordered runner (developers/loader/shared.ts)
+ * hold generated copies: node developers/loader/build.js --core, then build-typescript.js --write and build.js.
+ * 'required': a failed download fails the boot. 'recoverable': a vendor plugin engine/core/boot/lib-guard.js
+ * downloads again (owner decision 2026-12-12): a failed tag waits for that verdict (_lmBootRecover) instead of
+ * failing the boot before lib-guard.js runs. 'optional': no gameplay path waits for it, every reader checks
+ * what it uses (LM-R01); so is every script outside the Legend Mod hosts and folders. host '': a relative URL. */
+function lmScriptPolicy(host, path) {
+    if (host && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(host))
+        return 'optional';
+    if (path.indexOf('/LMexpress/') !== 0 && path.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(path))
+        return 'optional';
+    if (path.indexOf('/LMexpress/addons/') === 0 || path === '/LMexpress/lm_extended_ui.js')
+        return 'optional';
+    if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(path))
+        return 'optional';
+    if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/(?:voice-(?:core|room)|camera-skins)|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(path))
+        return 'optional';
+    if (/^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i.test(path))
+        return 'recoverable';
+    return 'required';
+}
+/* lm-script-policy:end */
 function lmxPrepareOrderedWrite(html) {
     if (typeof html !== 'string' || !/<script\b/i.test(html))
         return html;

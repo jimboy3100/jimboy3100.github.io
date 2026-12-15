@@ -1989,6 +1989,8 @@ interface DrawRender {
     _lmPixiFreeOwnedDraws(P: LmPixiState): void;
     _lmPixiCanvasTexture(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSlotSource, tex: LmPixiSlotTexture };
     _lmPixiBridgeFree(B: LmPixiBridgeState | null | undefined): void;
+    /* a texture and its source released once (the texture with its source, else the source alone) */
+    _lmPixiTexFree(tex: LmPixiDestroyable | null | undefined, src: LmPixiDestroyable | null | undefined): void;
     _lmPixiUrl: string;
     _lmPixiStart(): LmPixiInitState['promise'];
     _lmPixiAdopt(P: LmPixiInitState): void;
@@ -2426,8 +2428,12 @@ interface DrawRender {
     resizeCanvas(): void;
     /* assigned only */
     _glFbArrowActive: boolean | number | undefined;
-    /* counts canUseWebGLScene calls: a cell's _lm*Ok / _lm*At marks of this frame equal it */
+    /* counts canUseWebGLScene calls (attempt identity): a cell's _lm*Ok / _lm*At marks of this
+     * attempt equal it. Not an age: a frame may ask the gate more than once (ordinary -> ordered) */
     _glSkinFrame: number;
+    /* counts rendered frames (_lmGlFrameStart, once per frame, never reset): the age of skin jobs,
+     * skin layers, effect textures, arc rasters and merge boxes (#253 A4-R02) */
+    _lmGlAge: number;
     _lmEmFam: string;
     _lmEmFont: string;
     _lmEmFrame: number;
@@ -2517,6 +2523,8 @@ interface DrawRender {
     _lmSkinMips(layer: number): void;
     /* #214: the first skins of arr read back once; false: the array keeps no pictures */
     _lmSkinVerify(gl: WebGL2RenderingContext, arr: LmSkinArray, layer: number, src: LmSkinNode, viaPut: boolean): boolean;
+    /* #268: arr sampled from its base level from now on (its mip levels could not be proven) */
+    _lmSkinMipsOff(gl: WebGL2RenderingContext, arr: LmSkinArray): void;
     _lmSkinSrcTexels(src: LmSkinNode, at: number, n: number): Uint8ClampedArray | null;
     _lmSkinTexelsOpaque(px: ArrayLike<number>): boolean;
     _lmSkinTexelsSame(got: ArrayLike<number>, want: ArrayLike<number>): boolean;
@@ -2857,10 +2865,6 @@ interface DrawRender {
     pointInCircle: (x: number, y: number, cx: number, cy: number, radius: number) => boolean;
     drawRing: (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, alpha: number, color: string) => void;
     drawSectors(ctx: CanvasRenderingContext2D, mapOffset: boolean, x: number, y: number, minX: number, minY: number, maxX: number, maxY: number, stroke: string, color: string, width: number, type: boolean): void;
-    drawCommander(ctx: CanvasRenderingContext2D): void;
-    drawCommander2(ctx: CanvasRenderingContext2D): void;
-    updateCommander(): void;
-    resetCommander(): void;
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
     _lmBorderGlowBlur(): number;
     _lmArena3dReady(): boolean;
@@ -2929,12 +2933,6 @@ interface DrawRender {
     /* assigned only */
     _cellsColoredKeys: string[];
     /* the commander pictures, each with the setting's URL it was made for (_src) */
-    _cmdrImg: LmBgPic;
-    _cmdrImg1: LmBgPic;
-    _cmdrImg2: LmBgPic;
-    _cmdrImg3: LmBgPic;
-    _cmdrImg4: LmBgPic;
-    _cmdrImg5: LmBgPic;
     _lmConnBoxes: Record<string, LmViewBox>;
     _lmFoodGpuLast: boolean;
     _lmGhostCov: number[];

@@ -983,23 +983,27 @@
             panel.style.maxHeight = Math.max(120, vh - bottom - 8) + 'px';
         }
     }
-    function onKey(e) {
-        var ws = window.LMWinStack;
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || !panel || !view)
-            return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(panel, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        var b = document.getElementById(view === 'diagnostics' ? 'lm-mini-diagnostics' : 'lm-mini-history');
-        closeView();
-        if (b && b.getClientRects().length) {
-            try {
-                b.focus();
-            }
-            catch (e2) { }
-        }
+    /* the Hotkeys window's "Close window" key (#233) closes the open view, the focus back on its row button: the
+     * shared window controller (LM.ui.windowControl, modal-chrome.js) */
+    var escCtl = null;
+    function winCtl() {
+        var u = window.LM && window.LM.ui;
+        if (!escCtl && u && u.windowControl)
+            escCtl = u.windowControl({
+                root: function () { return panel; },
+                shown: function () { return !!panel && !!view; },
+                close: function () {
+                    var b = document.getElementById(view === 'diagnostics' ? 'lm-mini-diagnostics' : 'lm-mini-history');
+                    closeView();
+                    if (b && b.getClientRects().length) {
+                        try {
+                            b.focus();
+                        }
+                        catch (e2) { }
+                    }
+                }
+            });
+        return escCtl;
     }
     function onResize() { place(); }
     function act(name) {
@@ -1348,7 +1352,9 @@
         view = v;
         panel.style.display = 'block';
         place();
-        window.addEventListener('keydown', onKey, true);
+        var wc = winCtl();
+        if (wc)
+            wc.opened();
         window.addEventListener('resize', onResize);
         if (window.LMWinStack && typeof window.LMWinStack.front === 'function')
             window.LMWinStack.front(panel);
@@ -1364,7 +1370,8 @@
         }
         histTimerOff();
         if (view) {
-            window.removeEventListener('keydown', onKey, true);
+            if (escCtl)
+                escCtl.closed();
             window.removeEventListener('resize', onResize);
         }
         view = null;

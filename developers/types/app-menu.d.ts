@@ -65,6 +65,8 @@ interface LmApplication {
     _lmLazyWidgets(els: ArrayLike<Element>, kind: string, make: (el: Element) => void): void;
     /* makes the waiting widgets inside a shown panel (switchMenuTabs, the observer) */
     _lmPanelWidgets(root: Element | null | undefined): void;
+    /* #253 UI5-04: each box's control (select, text, colour or range field) named by its box's title (aria-labelledby) */
+    _lmLabelControls(root: ParentNode | null | undefined): void;
     /* the Switchery switch just made for box el: focusable, role switch, named by its label, aria-checked (app-ui-bindings.js) */
     _lmSwitchA11y(el: Element): void;
     /* #248 HK248-R02: a category tablist's selected tab (attr = value) marked, the row's one Tab stop, the tabs
