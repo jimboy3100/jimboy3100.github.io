@@ -927,6 +927,40 @@ function lmMbAccAddOpen(req: LmMbLoginReq | null | undefined): boolean {
     return !!req && req.purpose === 'save' && req === _lmMbAccReq;
 }
 window.lmMbAccAddOpen = lmMbAccAddOpen;
+/* #240 PACC-UI-02 (owner 2026-12-15): the main menu has one Play button and no sign-in panel; P1 signs in
+ * from its profile badge's menu (app-ui-bindings.js) with the game's own providers: Agar.io Google and
+ * Facebook, Expanding Land Google and Discord. Offered only while the menu shows P1 logged out (as the panel
+ * was: #helloContainer data-logged-in); Google not where the app hides its sign-in (the Android / iOS
+ * WebView shims: Google refuses it there), Discord only once agar-auth.js made its button (our sites). */
+/** @returns {Array<'google' | 'facebook' | 'discord'>} */
+function lmMbMainSignInProviders(): Array<'google' | 'facebook' | 'discord'> {
+    if (typeof document === 'undefined') return [];
+    var hc = document.getElementById('helloContainer');
+    if (hc && hc.getAttribute('data-logged-in') === '1') return [];
+    var list: Array<'google' | 'facebook' | 'discord'> = [];
+    if (document.getElementById('gplusLogin') && !document.getElementById('lm-android-hide-gplus') && !document.getElementById('lm-ios-hide-gplus')) list.push('google');
+    var lm = window.legendmod;
+    if (lm && (lm.isLegendWorld === true || lm.serverType === 'expandingland')) {
+        if (document.querySelector('#socialLoginContainer .btn-discord')) list.push('discord');
+    } else list.push('facebook');
+    return list;
+}
+/** @param {'google' | 'facebook' | 'discord'} provider @returns {boolean} its sign-in was started */
+/* P1's main login, inside the user's click (the provider's popup needs it): the same entry points the panel's
+ * buttons were (master-oauth.js #gplusLogin, master.facebookLogin, agar-auth.js's Discord button), never a
+ * Multibox login: not while a Multibox player's sign-in popup is open (its answer would go to that player) */
+function lmMbMainSignIn(provider: 'google' | 'facebook' | 'discord'): boolean {
+    if (window.MultiPending) { lmMbAccToast('info', lmT('game2.mbAcc.busy')); return false; }
+    var label = provider === 'google' ? 'Google' : provider === 'facebook' ? 'Facebook' : 'Discord';
+    var el = provider === 'google' ? document.getElementById('gplusLogin') : provider === 'discord' ? document.querySelector('#socialLoginContainer .btn-discord') as HTMLElement | null : null;
+    if (provider === 'facebook' ? !(typeof master !== 'undefined' && master && typeof master.facebookLogin === 'function') : !el) {
+        lmMbAccToast('warning', lmT('game2.mbAcc.unavailable', [label]));
+        return false;
+    }
+    if (el) el.click();
+    else master.facebookLogin();
+    return true;
+}
 
 /* ---- #240: the account of a profile (the account badge of the profile circles) -------------------
  * A profile may name how its Multibox player logs in: Automatic (nothing stored: the four steps of
