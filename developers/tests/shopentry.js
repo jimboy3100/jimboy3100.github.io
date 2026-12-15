@@ -5358,7 +5358,7 @@ async function runRest() {
             createImageBitmap: () => new Promise(() => { }),
             requestAnimationFrame: () => 1,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
-            drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, _lmScheduleSkinUploads() { } },
+            drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, _lmScheduleSkinUploads() { } },
             legendmod: {}
         };
         bCtx['window'] = bCtx;
@@ -5368,17 +5368,17 @@ async function runRest() {
         for (let i = 0; i < 12; i++)
             bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const busyNoSync = bd._lmSkinBmpN === 8 && (bd._lmSkinReady || []).length === 0;
-        bd._glSkinFrame = 2;
+        bd._lmGlAge = 2;
         tNow += 1000;
         for (let i = 12; i < 15; i++)
             bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const stillWaits = (bd._lmSkinReady || []).length === 0;
-        bd._glSkinFrame = 3;
+        bd._lmGlAge = 3;
         tNow += 1500;
         for (let i = 15; i < 18; i++)
             bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_' + i, false);
         const stuckTwo = (bd._lmSkinReady || []).length === 2;
-        bd._glSkinFrame = 4;
+        bd._lmGlAge = 4;
         bd._lmQueueSkinUpload(new FakeHtmlImg(), 'b_18', false);
         const nextFrameOne = (bd._lmSkinReady || []).length === 3 && (bd._lmSkinReady || []).every((j) => j.sync === true) && bd._lmSkinBmpN === 8;
         check('skin upload LM-B16: a busy healthy context waits for a decode slot; only a context stuck 2 s uploads on the main thread, 2 per frame', busyNoSync && stillWaits && stuckTwo && nextFrameOne, { busyNoSync, stillWaits, stuckTwo, nextFrameOne, ready: (bd._lmSkinReady || []).length, bmpN: bd._lmSkinBmpN });
@@ -5458,7 +5458,7 @@ async function runRest() {
             requestAnimationFrame: () => 1,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             drawRender: {
-                _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {},
+                _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, glSkinArray: {}, glSkinMap: {},
                 _lmScheduleSkinUploads() { }, _lmSkinGl: () => ({}), _lmSkinLayerFree: () => 0, _lmSkinLayerKey() { }
             },
             legendmod: {}
@@ -5475,17 +5475,17 @@ async function runRest() {
         gd.uploadSkinTexture(keyG, nA, false);
         const jobA = gd._lmSkinPend.nodes.get(nA);
         for (let f = 2; f <= 30; f++) {
-            gd._glSkinFrame = f;
+            gd._lmGlAge = f;
             gd.uploadSkinTexture(keyG, nB, false);
         }
         const jobB = gd._lmSkinPend.nodes.get(nB);
         const aliasMoved = !!jobB && jobB !== jobA && gd._lmSkinPend.keys[keyG] === jobB && jobA.seen === 1 && jobA.keys.indexOf(keyG) === -1 && gd._lmSkinBmpN === 2;
         /* B itself is drawn on; its decode never settles: past the deadline it is uploaded from the main thread */
-        gd._glSkinFrame = 31;
+        gd._lmGlAge = 31;
         gNow += 1000;
         gd.uploadSkinTexture(keyG, nB, false);
         const waitsBeforeDeadline = (gd._lmSkinReady || []).length === 0;
-        gd._glSkinFrame = 32;
+        gd._lmGlAge = 32;
         gNow += 10000;
         gd.uploadSkinTexture(keyG, nB, false);
         const ready = gd._lmSkinReady || [];
@@ -5514,7 +5514,7 @@ async function runRest() {
                                 save() { }, restore() { }, clearRect() { }, drawImage() { }
                             }) }) },
                     _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
-                    drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _glSkinFrame: 1, glSkinArray: {}, glSkinMap: {} },
+                    drawRender: { _lmGlGen: 1, glSkinTexSize: 256, _lmGlAge: 1, glSkinArray: {}, glSkinMap: {} },
                     legendmod: {}
                 };
                 context['window'] = context;
@@ -5553,7 +5553,7 @@ async function runRest() {
                 let bDone = true;
                 if (resident)
                     bDone = await finish(1, false);
-                d._glSkinFrame = 2;
+                d._lmGlAge = 2;
                 d.uploadSkinTexture('K', b, true);
                 d.uploadSkinTexture('K', b, true);
                 const moved = old.keys.join() === 'A' && old.seen === 1 && d._lmSkinPend.keys['A'] === old &&

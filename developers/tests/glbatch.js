@@ -6071,7 +6071,7 @@ function skinBudgetChecks(check) {
     const first = build({ gb: 1 });
     const nodes = [];
     const layerOf = [];
-    R._glSkinFrame = 10;
+    R._lmGlAge = 10;
     for (let i = 0; i < 64; i++) {
         nodes.push({});
         layerOf.push(R.uploadSkinTexture('s' + i, nodes[i]));
@@ -6097,19 +6097,39 @@ function skinBudgetChecks(check) {
     };
     check('skin array budget, 64 layers: 64 skins take layers 0-63, the 65th (every layer drawn in two frames) stays body-only, no second array', !!first && new Set(layerOf).size === 64 && Math.min(...layerOf) === 0 && Math.max(...layerOf) === 63 && full === -1 &&
         R.glSkinMap['s64'] === undefined && R.glSkinArray2 === null && allocs[allocs.length - 1] === first && fresh() === '', 'layers ' + layerOf.join(',') + '; 65th ' + full + '; ' + fresh());
-    R._glSkinFrame = 12;
+    R._lmGlAge = 12;
     for (let i = 0; i < 32; i++)
         R._lmSkinLayerUsed(layerOf[i]);
     const took = R.uploadSkinTexture('s64', extra);
     const lost = layerOf.indexOf(took);
     check('skin array budget, 64 layers, two frames on: the 65th skin takes a layer not drawn in this or the previous frame; the skin that had it loses its keys', took >= 0 && lost >= 32 && R.glSkinMap['s' + lost] === undefined && !R.glSkinNodeMap.has(nodes[lost]) && R.glSkinMap['s64'] === took &&
         R.glSkinArray2 === null && fresh() === '', 'took ' + took + ' (skin s' + lost + '); ' + fresh());
-    R._glSkinFrame = 14;
+    R._lmGlAge = 14;
     for (let i = 0; i < 32; i++)
         R._lmSkinLayerUsed(layerOf[i]);
     R._lmSkinLayerUsed(took);
     const back = lost >= 0 ? R.uploadSkinTexture('s' + lost, nodes[lost]) : -1;
     check('skin array budget, 64 layers: the evicted skin drawn again is uploaded again into a layer not drawn in two frames, every key on its own pixels', back >= 0 && back !== took && layerOf.slice(0, 32).indexOf(back) < 0 && R.glSkinMap['s' + lost] === back && fresh() === '', 'back ' + back + '; ' + fresh());
+    /* #253 A4-R02: the skin ages count rendered frames (_lmGlFrameStart), not scene-gate attempts.
+     * Every frame here asks the gate twice (ordinary, then ordered, as _lmPixiCanScene does): a skin
+     * job a draw asked for in a frame is still wanted 30 frames later and stale only after 60 */
+    {
+        const tick = R._lmPixiTick;
+        R._lmPixiTick = () => undefined;
+        const frame = () => { R._lmGlFrameStart(0); R._glSkinFrame = (R._glSkinFrame || 0) + 2; };
+        frame();
+        const job = { seen: R._lmGlAge };
+        for (let i = 0; i < 30; i++)
+            frame();
+        const wanted30 = !R._lmSkinStale(job);
+        for (let i = 0; i < 30; i++)
+            frame();
+        const wanted60 = !R._lmSkinStale(job);
+        frame();
+        const stale61 = R._lmSkinStale(job);
+        R._lmPixiTick = tick;
+        check('#253 A4-R02 frame age: with two scene-gate attempts per frame a skin job asked for in a frame is still wanted 30 and 60 frames later and stale after 61 (the attempt stamp made it stale after 31)', wanted30 && wanted60 && stale61, 'wanted after 30 ' + wanted30 + ', after 60 ' + wanted60 + ', stale after 61 ' + stale61 + ', age ' + R._lmGlAge + ', attempt ' + R._glSkinFrame);
+    }
     /* a context restore (webglcontextrestored: _lmPixiSkinsReset, the next frame _lmPixiSkinsMake)
      * makes the array again at the same size, the old one destroyed, its layers empty */
     R._lmGlGen++;

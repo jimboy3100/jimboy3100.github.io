@@ -904,7 +904,7 @@
             /* a video's net playback count: a change under the same serial is a new picture, an unknown count
              * on either side is none (as _lmPixiVideoLayer) (#146 LM-COMBO-VIDEO-FRESHNESS) */
             var vq = frameVersion && frameVersion.quality != null ? frameVersion.quality : null;
-            var f = this._glSkinFrame || 0;
+            var f = this._lmGlAge || 0;
             var stored = B.get(img);
             var e = typeof stored === "number" ? undefined : stored;
             var tex = e && e.tex, oldSrc = e && e.src;
@@ -987,7 +987,7 @@
          * picture shown once (a Theme or Dying Light scene change) no longer keeps its texture for
          * the rest of the page. Drawn again, it is uploaded again. */
         _lmPixiBigTexSweep(P) {
-            var B = P.bigTex, f = this._glSkinFrame || 0;
+            var B = P.bigTex, f = this._lmGlAge || 0;
             if (!B || !B.size || f - (P.bigTexAt || 0) < 60)
                 return;
             P.bigTexAt = f;

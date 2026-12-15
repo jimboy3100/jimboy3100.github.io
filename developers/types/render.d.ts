@@ -2426,8 +2426,12 @@ interface DrawRender {
     resizeCanvas(): void;
     /* assigned only */
     _glFbArrowActive: boolean | number | undefined;
-    /* counts canUseWebGLScene calls: a cell's _lm*Ok / _lm*At marks of this frame equal it */
+    /* counts canUseWebGLScene calls (attempt identity): a cell's _lm*Ok / _lm*At marks of this
+     * attempt equal it. Not an age: a frame may ask the gate more than once (ordinary -> ordered) */
     _glSkinFrame: number;
+    /* counts rendered frames (_lmGlFrameStart, once per frame, never reset): the age of skin jobs,
+     * skin layers, effect textures, arc rasters and merge boxes (#253 A4-R02) */
+    _lmGlAge: number;
     _lmEmFam: string;
     _lmEmFont: string;
     _lmEmFrame: number;
