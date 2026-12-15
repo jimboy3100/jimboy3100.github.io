@@ -51,10 +51,86 @@
             return false;
         }
     }
-    /** @type {Record<number, number>} */
-    var _usFetchGen = {};
-    /** @type {Record<number, AbortController | null>} */
-    var _usFetchAbort = {};
+    /* #253 A6-04: the one owner of a slot's download. A domain keeps, per slot, the request generation and the
+     * transfer's controller; `text` is the one transfer (no cache, no credentials, 15 s, refused redirect, an
+     * empty body refused only when the consumer asks). Two domains: this file's (the code box's address) and the
+     * plugin window's (plugins.js, `linked()`), whose cancel also cancels this one, as before. The consumers keep
+     * their own outcome handling (status, toast, console). */
+    class LmSlotFetch {
+        constructor(also) {
+            this.gens = {};
+            this.ctls = {};
+            this.also = also;
+        }
+        gen(n) { return this.gens[n] || 0; }
+        cancel(n) {
+            this.gens[n] = this.gen(n) + 1;
+            var ac = this.ctls[n];
+            this.ctls[n] = null;
+            if (ac) {
+                try {
+                    ac.abort();
+                }
+                catch (e) { }
+            }
+            if (this.also)
+                this.also.cancel(n);
+        }
+        open(n) {
+            var ac = typeof AbortController === 'function' ? new AbortController() : null;
+            this.ctls[n] = ac;
+            return ac;
+        }
+        close(n, ac) { if (this.ctls[n] === ac)
+            this.ctls[n] = null; }
+        text(url, ac, opts) {
+            return new Promise(function (resolve, reject) {
+                var done = false;
+                /* a timeout ends the transfer too: its own controller only, never a newer request's */
+                var timer = setTimeout(function () {
+                    if (done)
+                        return;
+                    done = true;
+                    if (ac) {
+                        try {
+                            ac.abort();
+                        }
+                        catch (eAb) { }
+                    }
+                    reject(new Error('timeout'));
+                }, 15000);
+                var ok = function (t) {
+                    if (done)
+                        return;
+                    done = true;
+                    clearTimeout(timer);
+                    var body = typeof t === 'string' ? t : String(t || '');
+                    if (opts.emptyFails && !body.trim()) {
+                        reject(new Error('empty'));
+                        return;
+                    }
+                    resolve(body);
+                };
+                var bad = function (e) { if (done)
+                    return; done = true; clearTimeout(timer); reject(e || new Error('failed')); };
+                try {
+                    fetch(url, { cache: 'no-store', credentials: 'omit', signal: ac ? ac.signal : null }).then(function (r) {
+                        if (!r.ok)
+                            throw new Error('HTTP ' + r.status);
+                        /* a redirect to another host or down to http is refused (#133 A7) */
+                        if (!opts.redirectOk(url, r.url, r.redirected))
+                            throw new Error('redirected');
+                        return r.text();
+                    }).then(ok, bad);
+                }
+                catch (e) {
+                    bad(e);
+                }
+            });
+        }
+        linked() { return new LmSlotFetch(this); }
+    }
+    var _usFetch = window._lmUsFetch = window._lmUsFetch || new LmSlotFetch(null);
     /** @type {Record<number, number>} */
     var _usDraftRev = window._lmUsDraftRev = window._lmUsDraftRev || {};
     /** @type {Record<number, string>} */
@@ -82,15 +158,7 @@
     window._lmUsAcceptFetchedDraft = _lmUsAcceptFetchedDraft;
     /** @param {number} n */
     function _lmUsCancelFetch(n) {
-        _usFetchGen[n] = (_usFetchGen[n] || 0) + 1;
-        var ac = _usFetchAbort[n];
-        _usFetchAbort[n] = null;
-        if (ac) {
-            try {
-                ac.abort();
-            }
-            catch (e) { }
-        }
+        _usFetch.cancel(n);
     }
     window._lmUsCancelFetch = _lmUsCancelFetch;
     /** @param {number} n */
@@ -152,12 +220,12 @@
                 console.warn('[Legend Mod] user script ' + n + ' not run: the script check did not load');
             return;
         }
-        var waitGen = _usFetchGen[n] || 0;
+        var waitGen = _usFetch.gen(n);
         _lmUsWaitChecks(n, function () { return typeof window._lmUsGate === 'function'; }, function () {
-            if ((_usFetchGen[n] || 0) !== waitGen)
+            if (_usFetch.gen(n) !== waitGen)
                 return;
             _lmUsGateRun(n, { isTrigger: trig, _lmWaited: true }, run);
-        }, function () { return (_usFetchGen[n] || 0) === waitGen; });
+        }, function () { return _usFetch.gen(n) === waitGen; });
     }
     /* plugins.js (the script check _lmUsGate, and LMPlugins with the address check safeUrl) loads
      * on its own, after this file at the page start: what needs it waits for it, at most 8 s */
@@ -297,11 +365,11 @@
              * (the page start) the address waits for that check */
             var safeUrl = _lmUsSafeUrl();
             if (!safeUrl) {
-                var waitUrlGen = _usFetchGen[slot] || 0;
+                var waitUrlGen = _usFetch.gen(slot);
                 _lmUsWaitChecks(slot, function () { return !!_lmUsSafeUrl(); }, function () {
-                    if ((_usFetchGen[slot] || 0) === waitUrlGen)
+                    if (_usFetch.gen(slot) === waitUrlGen)
                         onUrl(e);
-                }, function () { return (_usFetchGen[slot] || 0) === waitUrlGen; });
+                }, function () { return _usFetch.gen(slot) === waitUrlGen; });
                 return false;
             }
             var newUrl = String($('#Userscript' + letter).val() || '').trim();
@@ -322,47 +390,23 @@
                 window.lmWinSet(urlKey, newUrl);
                 _usLsSet(urlKey, newUrl);
                 if (fetchable) {
-                    var fetchGen = _usFetchGen[slot] || 0;
+                    var fetchGen = _usFetch.gen(slot);
                     /* the code box revision + value when the download started: an edit (including ABA A->B->A)
                      * since is newer than the download, which then replaces nothing and runs nothing (#146 RA-20-05) */
                     var draftRevAtStart = _lmUsSyncDraftRev(slot);
                     var draftAtStart = String($('#Userscripttexture' + slot).val() || '');
-                    var ac = typeof AbortController === 'function' ? new AbortController() : null;
-                    _usFetchAbort[slot] = ac;
+                    var ac = _usFetch.open(slot);
                     if (typeof window._lmUsSetFetchState === 'function')
                         window._lmUsSetFetchState(slot, 'loading');
-                    var done = false;
-                    var tmo = setTimeout(function () {
-                        if (done)
-                            return;
-                        done = true;
-                        if (ac) {
-                            try {
-                                ac.abort();
-                            }
-                            catch (eAb) { }
+                    _usFetch.text(canonical, ac, {
+                        /* the address check of plugins.js (loaded: the address passed its safeUrl above) */
+                        redirectOk: function (u, finalUrl, redirected) {
+                            var pu = window.LMPlugins && window.LMPlugins._pure;
+                            return !!pu && typeof pu.redirectOk === 'function' && pu.redirectOk(u, finalUrl, redirected);
                         }
-                        if (_usFetchAbort[slot] === ac)
-                            _usFetchAbort[slot] = null;
-                        if ((_usFetchGen[slot] || 0) === fetchGen && typeof window._lmUsSetFetchState === 'function')
-                            window._lmUsSetFetchState(slot, 'error');
-                    }, 15000);
-                    fetch(canonical, { cache: 'no-store', credentials: 'omit', signal: ac ? ac.signal : null }).then(function (r) {
-                        if (!r.ok)
-                            throw new Error('HTTP ' + r.status);
-                        /* a redirect to another host or down to http is refused (#133 A7) */
-                        var pu = window.LMPlugins && window.LMPlugins._pure;
-                        if (!pu || typeof pu.redirectOk !== 'function' || !pu.redirectOk(canonical, r.url, r.redirected))
-                            throw new Error('redirected');
-                        return r.text();
                     }).then(function (code) {
-                        if (done)
-                            return;
-                        done = true;
-                        clearTimeout(tmo);
-                        if (_usFetchAbort[slot] === ac)
-                            _usFetchAbort[slot] = null;
-                        if ((_usFetchGen[slot] || 0) !== fetchGen)
+                        _usFetch.close(slot, ac);
+                        if (_usFetch.gen(slot) !== fetchGen)
                             return;
                         if (String($('#Userscript' + letter).val() || '').trim() !== newUrl)
                             return;
@@ -384,17 +428,13 @@
                         window.lmWinSet(texKey, code);
                         $('#userscriptBtn' + slot).trigger($.Event('click', { _lmFetchGen: fetchGen }));
                     }, function (err) {
-                        if (done)
-                            return;
-                        done = true;
-                        clearTimeout(tmo);
-                        if (_usFetchAbort[slot] === ac)
-                            _usFetchAbort[slot] = null;
-                        if ((_usFetchGen[slot] || 0) !== fetchGen)
+                        _usFetch.close(slot, ac);
+                        if (_usFetch.gen(slot) !== fetchGen)
                             return;
                         if (typeof window._lmUsSetFetchState === 'function')
                             window._lmUsSetFetchState(slot, 'error');
-                        if (window.console && !(err && err.name === 'AbortError'))
+                        /* an abort and the 15 s timeout say nothing in the console (as before) */
+                        if (window.console && !(err && (err.name === 'AbortError' || err.message === 'timeout')))
                             console.warn('[Legend Mod] user script ' + slot + ' fetch failed:', err);
                     });
                 }
@@ -423,7 +463,7 @@
                 _lmUsCancelFetch(slot);
             }
             _lmUsGateRun(slot, e, function () {
-                if (e && e._lmFetchGen != null && (_usFetchGen[slot] || 0) !== e._lmFetchGen)
+                if (e && e._lmFetchGen != null && _usFetch.gen(slot) !== e._lmFetchGen)
                     return;
                 var code = String($('#Userscripttexture' + slot).val() || '');
                 if (!code.trim())
