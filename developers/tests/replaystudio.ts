@@ -3058,6 +3058,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         application?: { customSkinsMap: Record<string, string> };
         location?: { href: string };
         fetch?: () => Promise<unknown>;
+        toastr?: Record<string, (m: string) => void>;
     }
     const studio = (extra?: StudioExtra, noUi?: boolean) => {
         const files: string[] = [];
@@ -3114,6 +3115,40 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('the recorded game: Save, Export and a clip keep its custom skins, its game info is not changed',
                 saved && has(got && got.data && got.data.spec) && has(file && file[file.length - 1]) && has(clip && clip.spec) && (s.e.ctx['RecordedArenasSpecifications'] as Record<string, unknown[]>)[key].length === 4);
         })());
+    }
+    /* #264 DCE-09d: the rendered controls. The library's "in memory" Save row of a game the memory budget freed after the
+     * row was drawn (the real lmRecDrop and lmRecCanEvict, boot/runtime-globals.js): the click said nothing and did
+     * nothing; now it says the game is gone and draws the rows again without it. The live game's row is kept. */
+    {
+        const keyA = 'wss://old.example:8080', keyB = 'wss://live2.example:8080';
+        const mk = () => { const r = [] as unknown as DataView[] & { _lm?: Record<string, unknown> }; for (let i = 0; i < 40; i++) r.push(new DataView(new Uint8Array([16, i]).buffer)); return r; };
+        const said: string[] = [];
+        const s = studio({
+            RecordedProtocol: { [keyA]: mk(), [keyB]: mk() }, RecordedArenasSpecifications: { [keyA]: [1700000000000], [keyB]: [1700000001000] },
+            RecordedProtocolArenas: [keyA, keyB], temporaryRecordedProtocol: keyB, _lmRecLive: true,
+            toastr: { info() { }, success() { }, error() { }, warning: (m: string) => { said.push(m); } }
+        });
+        const rg = sourceAst.symbols(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8'), 'runtime-globals.js');
+        s.e.run(rg.symbol('lmRecCanEvict') + '\n' + rg.symbol('lmRecDrop') + '\nwindow.lmRecDrop = lmRecDrop;');
+        s.RS.run('open', keyA);
+        s.RS.run('view', 'library');
+        interface MemEl { tagName?: string; textContent?: string; children?: MemEl[]; _ls?: Record<string, Array<(ev: unknown) => void>> }
+        const memRows = (): MemEl[] => {
+            const all: MemEl[] = [];
+            (function walk(n: MemEl): void { (n.children || []).forEach((c2) => { all.push(c2); walk(c2); }); })(s.e.doc.body as unknown as MemEl);
+            return all.filter((n) => n.tagName === 'BUTTON' && /^⬇ /.test(n.textContent || ''));
+        };
+        const drawn = memRows();
+        const rowA = drawn.find((n) => !/●$/.test(n.textContent || ''));
+        const dropped = (s.e.ctx['lmRecDrop'] as (k: string) => boolean)(keyA);
+        const before = memRows().length;
+        (rowA && rowA._ls && rowA._ls['click'] || []).forEach((f) => f({ preventDefault() { }, stopPropagation() { } }));
+        const redrawn = memRows().slice(before);
+        const lmT = s.e.ctx['lmT'] as (k: string) => string;
+        const J = (v: unknown): string => JSON.stringify(v);
+        const gone = { drawn: drawn.length, rowA: !!rowA, dropped, said: said.slice(), redrawn: redrawn.map((n) => /●$/.test(n.textContent || '') ? 'live' : 'other') };
+        check('#264 DCE-09d: a game freed from memory after its library row was drawn: its Save says it is gone (it did nothing) and the rows are drawn again with the live game only ' + J(gone),
+            gone.drawn === 2 && gone.rowA && dropped && J(gone.said) === J([lmT('modules.replaystudio.recGone')]) && J(gone.redrawn) === J(['live']));
     }
     /* #229 R1: cf (cursor in server coordinates) is kept through Save (makeSidecar), a file read (readSidecar),
      * the stored form (sideOut) and a clip (cutSide); an older file has none; the recorder (boot/runtime-globals.js

@@ -2983,10 +2983,19 @@
             return s;
         return s.slice(0, 4).concat([JSON.stringify(app.customSkinsMap)]);
     }
+    /* #264 DCE-09d: a Save or Export of a game freed from memory (lmRecDrop: the memory budget while a newer game records,
+     * a library load) after its row or bar was drawn did nothing: said, and the library and the bar drawn again */
+    function recGone() {
+        toast('warning', T('recGone'));
+        refreshLibrary();
+        ui();
+    }
     function saveMemory(key) {
         var arr = recArr(key);
-        if (!arr)
+        if (!arr) {
+            recGone();
             return;
+        }
         /* 10 packets or fewer are no replay (recKeys): told, not saved */
         if (arr.length <= 10) {
             toast('warning', T('tooShort'));
@@ -3629,7 +3638,7 @@
         seekTo: seekTo, seekTime: seekTime, stepPacket: stepPacket, play: play, pause: pause, setSpeed: setSpeed, makeClip: makeClip, memoryFile: memoryFile, memoryFileCooperative: memoryFileCooperative,
         hasPendingProto: hasPendingProto,
         unpackPackets: unpackPackets, lmFileParts: lmFileParts, lmFilePartsCooperative: lmFilePartsCooperative, parseLmText: parseLmText, parseLmTextAsync: parseLmTextAsync, fileSpec: fileSpec, buildEntry: buildEntry, libPut: libPut, libList: libList, libGet: libGet, libDelete: libDelete,
-        libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, importFile: importFile, materialize: materialize, parseTags: parseTags,
+        libUpdateMeta: libUpdateMeta, libError: libError, importError: importError, saveMemory: saveMemory, recGone: recGone, importFile: importFile, materialize: materialize, parseTags: parseTags,
         sortRecords: sortRecords, searchRecords: searchRecords, setProto: setProto, recProto: recProto, applyFx: applyFx, saveOpt: saveOpt, overlayClear: overlayClear,
         overlayOn: overlayOn, cancelPendingSelection: cancelPendingSelection, libId: libId, isSaving: isSaving, forgetLib: forgetLib, backToGame: backToGame,
         paintGames: paintGames, analyticsFailed: analyticsFailed, analyticsRetry: analyticsRetry

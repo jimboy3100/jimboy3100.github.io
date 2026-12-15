@@ -82,8 +82,11 @@
     }
     function exportMemory(key) {
         var arr = recArr(key);
-        if (!arr)
+        if (!arr) {
+            if (typeof C.recGone === 'function')
+                C.recGone();
             return;
+        }
         var name = String(key).replace(/\.lm$/i, '');
         var gen = ++exportGeneration;
         if (!shouldCoopExport(arr)) {

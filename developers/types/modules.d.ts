@@ -1358,6 +1358,8 @@ interface RsCore {
     libError(e: unknown): void;
     importError(e: unknown): void;
     saveMemory(key: string): Promise<void> | undefined;
+    /* #264 DCE-09d: a Save or Export of a game freed from memory since its row was drawn: said, library and bar drawn again */
+    recGone(): void;
     importFile(file: File | null | undefined): void;
     materialize(meta: RsRecord, data: RsData): string | null;
     parseTags(text: unknown): string[];
