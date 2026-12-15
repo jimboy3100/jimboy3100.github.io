@@ -139,6 +139,11 @@
             /* .btn-info (Theme Workshop, many Legend buttons) used Bootstrap's own light blue: it takes
              * button colour 2. Not !important, so buttons styled inline (e.g. transparent) keep their look */
             css += '.btn.btn-info{background-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}.btn.btn-info:active,.btn.btn-info:focus,.btn.btn-info:hover{background-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';border-color:' + _lmCssVal(defaultSettings.btn2Color2, '') + ';color:' + _lmCssVal(defaultSettings.menuBtnTextColor, '') + '}';
+            /* .btn-default, the neutral button of every Legend panel and window (Cancel, Small Tools, the plugin
+             * and preset buttons): Bootstrap's white face under the themed white .btn text was white on white.
+             * The menu text colour on a light tint of it, a panel colour 2 edge; the one rule for all of them */
+            css += '.btn.btn-default{color:var(--lm-tc,#fff)!important;background-color:var(--lm-w-btn,rgba(255,255,255,.12))!important;border:1px solid var(--lm-pc2,rgba(255,255,255,.2))!important}' +
+                '.btn.btn-default:active,.btn.btn-default:focus,.btn.btn-default:hover{color:var(--lm-tc,#fff)!important;background-color:var(--lm-w-btn-h,rgba(255,255,255,.2))!important}';
             /* information pop-ups (toastr info) were always #018cf6, the default of button colour 1 */
             css += '#toast-container>.toast-info{background-color:' + _lmCssVal(defaultSettings.btn1Color, '') + '}';
             var cv = function (k: LmThemeKey, d: string) { return _lmCssVal(defaultSettings[k], d); };

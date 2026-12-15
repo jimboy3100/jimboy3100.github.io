@@ -734,11 +734,25 @@ input.hide-url::selection,input.stream-mode::selection{
 /* the Delta HUD (delt.io): rows like Delta's own items list, the theme's colours */
 #quick-delta{
     padding:0 10px 10px;
-    color:#fff;
+    color:var(--lm-tc,#fff);
     text-align:center
 }
 #quick-delta .lm-delta-acc,#quick-delta .lm-delta-shop{
     margin:4px 0
+}
+/* the account fields and the full-width buttons (the menu's Join / Add skins look), evenly spaced */
+#quick-delta .lm-delta-in{
+    margin-bottom:6px
+}
+#quick-delta .btn-block{
+    margin-top:6px;
+    white-space:normal
+}
+#quick-delta a.btn:hover,#quick-delta a.btn:focus{
+    color:var(--lm-btn-tc,#fff)
+}
+#quick-delta .lm-delta-row .btn{
+    flex:0 0 auto
 }
 #quick-delta .lm-delta-row{
     display:flex;
@@ -2083,8 +2097,8 @@ input.hide-url::selection,input.stream-mode::selection{
 .lm-mini-note>summary{display:list-item;cursor:pointer}
 .lm-mini-note>div{margin-top:2px}
 .lm-mini-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:6px}
-.lm-mini-btn{min-height:26px;padding:2px 8px;color:var(--lm-tc,#fff);background:var(--lm-w-btn,rgba(255,255,255,.12));border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px)}
-.lm-mini-btn:hover,.lm-mini-btn:focus{color:var(--lm-tc,#fff);background:var(--lm-w-btn-h,rgba(255,255,255,.2))}
+/* its colours: the one .btn-default rule (setMenuButtons, app-theme-apply.ts) */
+.lm-mini-btn{min-height:26px;padding:2px 8px;border-radius:var(--lm-radius-s,4px)}
 .lm-mini-btn[disabled]{opacity:.4}
 .lm-mini-select{min-height:26px;max-width:80px;color:var(--lm-tc,#fff);background:var(--lm-w-field,var(--lm-pc2,#002f52));border:1px solid var(--lm-pc2,#002f52);border-radius:var(--lm-radius-s,4px)}
 .lm-mini-status{margin:0 0 6px;font-weight:700}

@@ -293,16 +293,21 @@
             if (!box || !open)
                 return;
             var now = Date.now(), e = _lmG1e, h = '';
-            var btn = (act, id, text, off, cls) => '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-xs lm-delta-act"' + (off ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + e(text) + '</button>';
+            /* the menu's own buttons (Join, Add skins; the Bots and Battle Royale HUDs): .btn with a theme colour
+             * class (setMenuButtons), the theme corners; Sign out neutral (btn-default) as the menu's small grey
+             * Logout; the account and shop buttons full width (size 'block'),
+             * the buttons of an item row small (size 'sm') */
+            var btn = (act, id, text, off, cls, size) => '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-' + (size || 'sm') + ' lm-delta-act"' + (off ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + e(text) + '</button>';
             if (part !== 'items') {
                 var acc = api ? api.account : null, busy = !api || !!(acc && acc.pending), up = !!this._lmDeltaSignup;
                 var inp = (n, type, auto) => '<input class="form-control input-sm lm-delta-in" data-delta-in="' + n + '" type="' + type + '" autocomplete="' + auto + '" spellcheck="false"' + _lmG1a('placeholder', 'lmx.dh.' + n) + '>';
                 if (acc && acc.signedIn)
-                    h += '<div>' + e(lmT('lmx.dh.signedIn', [acc.name || acc.email])) + '</div>' + btn('signout', 0, lmT('lmx.dh.signOut'), false, 'btn-default');
+                    h += '<div>' + e(lmT('lmx.dh.signedIn', [acc.name || acc.email])) + '</div>' + btn('signout', 0, lmT('lmx.dh.signOut'), false, 'btn-default', 'block');
                 else {
                     h += (up ? inp('name', 'text', 'nickname') : '') + inp('email', 'email', 'username') + inp('password', 'password', up ? 'new-password' : 'current-password');
-                    h += up ? btn('signup', 0, lmT('lmx.dh.signUp'), busy) + ' ' + btn('mode', 0, lmT('lmx.dh.signIn'), false, 'btn-default')
-                        : btn('signin', 0, lmT('lmx.dh.signIn'), busy) + ' ' + btn('mode', 1, lmT('lmx.dh.signUp'), false, 'btn-default');
+                    /* the action of the form first (button colour 1), the other form second (button colour 2) */
+                    h += up ? btn('signup', 0, lmT('lmx.dh.signUp'), busy, '', 'block') + btn('mode', 0, lmT('lmx.dh.signIn'), false, 'btn-success', 'block')
+                        : btn('signin', 0, lmT('lmx.dh.signIn'), busy, '', 'block') + btn('mode', 1, lmT('lmx.dh.signUp'), false, 'btn-success', 'block');
                 }
                 if (this._lmDeltaMsg)
                     h += '<div class="lm-delta-msg">' + e(this._lmDeltaMsg) + '</div>';
@@ -321,7 +326,7 @@
             var left = (at) => at > now ? Math.ceil((at - now) / 1000) * 1000 : 0;
             var fmt = (ms) => window.lmUtil && typeof window.lmUtil.fmtDuration === 'function' ? window.lmUtil.fmtDuration(ms) : String(Math.ceil(ms / 1000));
             var inv = api ? api.inventory : null, buffs = inv ? inv.buffs.filter((b) => b.itemId !== 0) : [], items = inv ? inv.items : [], ticking = false;
-            h += '<a class="btn btn-warning btn-xs lm-delta-shop" href="' + e(api ? api.shopUrl : 'https://i.delt.io/shop') + '" target="_blank" rel="noopener noreferrer"' + _lmG1a('title', 'lmx.dh.shopTip') + '><i class="fa fa-gift"></i> ' + e(lmT('lmx.dh.shop')) + '</a>';
+            h += '<a class="btn btn-warning btn-block lm-delta-shop" href="' + e(api ? api.shopUrl : 'https://i.delt.io/shop') + '" target="_blank" rel="noopener noreferrer"' + _lmG1a('title', 'lmx.dh.shopTip') + '><i class="fa fa-gift"></i> ' + e(lmT('lmx.dh.shop')) + '</a>';
             h += '<h5 class="main-color">' + e(lmT('lmx.dh.buffs')) + '</h5>';
             if (!buffs.length)
                 h += '<div class="lm-delta-empty">' + e(lmT('lmx.dh.noBuffs')) + '</div>';

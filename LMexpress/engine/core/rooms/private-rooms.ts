@@ -563,8 +563,11 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     /* #200 review UI200-R02: a field's backing is the shared field colour (ui-kit.js --lm-w-field: panel colour 2),
      * not 25% black over the window's picture */
     var inCss = 'box-sizing:border-box;width:100%;min-height:34px;padding:6px 8px;font-size:15px;color:' + tc + ';background:var(--lm-w-field,' + pc2 + ');border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);outline:none;font-family:inherit;';
-    var btnCss = 'min-height:36px;padding:6px 14px;border:none;border-radius:var(--lm-radius-s,4px);cursor:pointer;font-weight:700;font-size:13px;font-family:inherit;background:' + mc + ';color:' + pc + ';';
-    var btn2Css = 'min-height:32px;padding:4px 10px;border:1px solid ' + pc2 + ';border-radius:var(--lm-radius-s,4px);cursor:pointer;font-size:12px;font-family:inherit;background:rgba(255,255,255,0.05);color:' + tc + ';';
+    /* the buttons are the menu's buttons (btn-primary, btn-default, btn-danger: the theme's button colours and corners,
+     * setMenuButtons); btnCss and btn2Css only size them */
+    var btnCss = 'min-height:36px;padding:6px 14px;font-weight:700;font-size:13px;font-family:inherit;';
+    var btn2Css = 'min-height:32px;padding:4px 10px;font-size:12px;font-family:inherit;';
+    var bt = function (kind: string, css: string, text: string): HTMLButtonElement { var b = el('button', css, text); b.className = 'btn btn-' + kind; return b; };
     var md =  ((el('div', 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:460px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);' +
         'display:flex;flex-direction:column;z-index:999990;background:var(--lm-w-bg,' + pc + ');border:1px solid ' + pc2 + ';border-top:3px solid ' + mc + ';' +
         'border-radius:var(--lm-radius,6px);box-shadow:0 8px 32px rgba(0,0,0,0.5);color:' + tc + ';font-family:inherit;font-size:13px;overflow:hidden;box-sizing:border-box;')) as LmRoomModal);
@@ -587,10 +590,10 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     var curCode = el('div', 'font-size:34px;font-weight:700;letter-spacing:6px;color:' + mc + ';font-family:monospace;line-height:1.2;user-select:all;');
     curCode.id = 'lm-room-curcode';
     var cbtns = el('div', 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin:4px 0;');
-    var bCopy = el('button', btn2Css, _lmMhT('roomCopy', 'Copy code'));
+    var bCopy = bt('default', btn2Css, _lmMhT('roomCopy', 'Copy code'));
     bCopy.id = 'lm-room-copy';
     bCopy.type = 'button';
-    var bCopyLink = el('button', btn2Css, _lmMhT('roomCopyLink', 'Copy link'));
+    var bCopyLink = bt('default', btn2Css, _lmMhT('roomCopyLink', 'Copy link'));
     bCopyLink.id = 'lm-room-copylink';
     bCopyLink.type = 'button';
     cbtns.appendChild(bCopy);
@@ -599,12 +602,12 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     var bShare: HTMLButtonElement | null = null;
     /* not every browser has navigator.share */
     if (((navigator.share) as Navigator['share'] | undefined)) {
-        bShare = el('button', btn2Css, _lmMhT('roomShareBtn', 'Share'));
+        bShare = bt('default', btn2Css, _lmMhT('roomShareBtn', 'Share'));
         bShare.id = 'lm-room-share';
         bShare.type = 'button';
         cbtns.appendChild(bShare);
     }
-    var bQr = el('button', btn2Css, _lmMhT('roomQrBtn', 'QR'));
+    var bQr = bt('default', btn2Css, _lmMhT('roomQrBtn', 'QR'));
     bQr.id = 'lm-room-qrbtn';
     bQr.type = 'button';
     bQr.setAttribute('aria-expanded', 'false');
@@ -628,7 +631,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     link.readOnly = true;
     var curInfo = el('div', 'font-size:11px;color:' + tc2 + ';margin-top:4px;');
     curInfo.id = 'lm-room-curinfo';
-    var bRejoin = el('button', btnCss + 'margin-top:6px;display:none;', _lmMhT('roomRejoin', 'Rejoin'));
+    var bRejoin = bt('primary', btnCss + 'margin-top:6px;display:none;', _lmMhT('roomRejoin', 'Rejoin'));
     bRejoin.id = 'lm-room-rejoin';
     bRejoin.type = 'button';
     cur.appendChild(curName);
@@ -644,7 +647,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     own.id = 'lm-room-own';
     var ownName = el('div', 'font-size:12px;color:' + tc2 + ';margin-bottom:4px;');
     ownName.id = 'lm-room-ownname';
-    var bCloseRoom = el('button', btn2Css + 'border-color:rgba(255,90,90,0.6);color:#ff8080;', _lmMhT('roomCloseBtn', 'Close room'));
+    var bCloseRoom = bt('danger', btn2Css, _lmMhT('roomCloseBtn', 'Close room'));
     bCloseRoom.id = 'lm-room-closeroom';
     bCloseRoom.type = 'button';
     var ask = el('div', 'display:none;');
@@ -653,10 +656,10 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     var closeArm: { code: string, key: string } | null = null;
     ask.appendChild(el('div', 'font-size:13px;font-weight:700;margin-bottom:6px;', _lmMhT('roomCloseAsk', 'Close the room for everyone?')));
     var askBtns = el('div', 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;');
-    var bCloseYes = el('button', btnCss + 'background:#d9534f;color:#fff;', _lmMhT('roomCloseYes', 'Yes, close it'));
+    var bCloseYes = bt('danger', btnCss, _lmMhT('roomCloseYes', 'Yes, close it'));
     bCloseYes.id = 'lm-room-closeyes';
     bCloseYes.type = 'button';
-    var bCloseNo = el('button', btn2Css, _lmMhT('roomCancel', 'Cancel'));
+    var bCloseNo = bt('default', btn2Css, _lmMhT('roomCancel', 'Cancel'));
     bCloseNo.id = 'lm-room-closeno';
     bCloseNo.type = 'button';
     askBtns.appendChild(bCloseYes);
@@ -727,7 +730,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     pubWrap.appendChild(cPub);
     pubWrap.appendChild(el('span', '', _lmMhT('roomListed', 'Show in public rooms')));
     pc_.appendChild(pubWrap);
-    var bCreate = el('button', btnCss + 'width:100%;', _lmMhT('roomCreateBtn', 'Create room'));
+    var bCreate = bt('primary', btnCss + 'width:100%;', _lmMhT('roomCreateBtn', 'Create room'));
     bCreate.id = 'lm-room-create'; bCreate.type = 'button';
     pc_.appendChild(bCreate);
     /* Join */
@@ -745,12 +748,12 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     row(pj, _lmMhT('roomCode', 'Room code'), jCode);
     var jPass = text('lm-room-jpass', 32, '', 'password'); jPass.autocomplete = 'off';
     row(pj, _lmMhT('roomPassOpt', 'Password (optional)'), jPass);
-    var bJoin = el('button', btnCss + 'width:100%;', _lmMhT('roomJoinBtn', 'Join room'));
+    var bJoin = bt('primary', btnCss + 'width:100%;', _lmMhT('roomJoinBtn', 'Join room'));
     bJoin.id = 'lm-room-join'; bJoin.type = 'button';
     pj.appendChild(bJoin);
     /* Public rooms */
     var pl = panes['list'];
-    var bRefresh = el('button', btn2Css + 'margin-bottom:8px;', '⟳ ' + _lmMhT('roomRefresh', 'Refresh'));
+    var bRefresh = bt('default', btn2Css + 'margin-bottom:8px;', '⟳ ' + _lmMhT('roomRefresh', 'Refresh'));
     bRefresh.id = 'lm-room-refresh'; bRefresh.type = 'button';
     pl.appendChild(bRefresh);
     var list = el('div');
@@ -866,7 +869,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
                 nm.className = 'lm-room-iname';
                 if (r.hasPassword) nm.title = _lmMhT('roomProtected', 'Password protected');
                 var meta = el('div', 'flex:none;font-size:11px;color:' + tc2 + ';', (r.mode === 'teams' ? _lmMhT('roomTeams', 'Teams') : 'FFA') + ' · ' + Math.max(0, Number(r.players) | 0) + '/' + Math.max(0, Number(r.maxPlayers) | 0));
-                var bj = el('button', btn2Css, _lmMhT('roomJoin', 'Join'));
+                var bj = bt('default', btn2Css, _lmMhT('roomJoin', 'Join'));
                 bj.className = 'lm-room-ljoin';
                 bj.type = 'button';
                 line.appendChild(nm);
@@ -885,7 +888,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
                     var pw = text('', 32, _lmMhT('roomPass', 'Password'), 'password');
                     pw.className = 'lm-room-lpass';
                     pw.autocomplete = 'off';
-                    var ok = el('button', btnCss, _lmMhT('roomJoin', 'Join'));
+                    var ok = bt('primary', btnCss, _lmMhT('roomJoin', 'Join'));
                     ok.className = 'lm-room-lpassok';
                     ok.type = 'button';
                     pwRow.appendChild(pw);

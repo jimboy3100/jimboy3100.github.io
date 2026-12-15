@@ -328,10 +328,7 @@
             '.lm-hist-preview-head{font-weight:600;margin-bottom:4px}' +
             '.lm-hist-plist{max-height:180px;overflow:auto;margin-bottom:6px}' +
             '.lm-hist-pbtns{display:flex;gap:6px;justify-content:flex-end}' +
-            /* #200 UI200-R02 browser check: Cancel (btn-default) was white on white (the themed .btn text over Bootstrap's
-             * white face): it takes the window's button face and text colour */
-            '.lm-hist-pbtns .btn-default{background:var(--lm-w-btn,rgba(255,255,255,.06));border:1px solid var(--lm-w-sep,rgba(255,255,255,.12));color:var(--lm-tc,#fff)}' +
-            '.lm-hist-pbtns .btn-default:hover,.lm-hist-pbtns .btn-default:focus{background:var(--lm-w-btn-h,rgba(255,255,255,.14));color:var(--lm-tc,#fff)}' +
+            /* Cancel (btn-default): readable by the one .btn-default rule of setMenuButtons (app-theme-apply.ts) */
             '.lm-hist-empty{padding:26px 12px;text-align:center;opacity:.7;font-size:13px}' +
             '#lm-history-foot{display:flex;justify-content:flex-end;gap:var(--lm-w-gap,6px);padding:var(--lm-w-pad,8px 12px);border-top:1px solid var(--lm-w-sep,rgba(255,255,255,.1))}';
         document.head.appendChild(st);

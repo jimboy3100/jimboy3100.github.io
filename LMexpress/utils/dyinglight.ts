@@ -248,10 +248,9 @@
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card{background:#090c0d!important;border-color:#171d20!important;border-top-color:#a12b30!important;' + /* i18n-ok: CSS */
                 'box-shadow:0 8px 32px rgba(0,0,0,.75),inset 0 0 48px rgba(161,43,48,.14)!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child{background:linear-gradient(180deg,#171d20 0%,#090c0d 100%)!important;border-bottom-color:#3b1215!important;}' +
-                /* readable crimson (4.6:1 on the header, #c4383d was 3.2:1); the killer button's text
-                 * dark on the theme's main colour (white was 3.7:1) */
+                /* readable crimson (4.6:1 on the header, #c4383d was 3.2:1); the killer button is a menu
+                 * button (btn-primary: the theme's button colour and button text colour) */
                 'html.lm-dl-go #lm-gameover-modal .lm-go-card>div:first-child>div:last-child{color:#db5a5f!important;text-shadow:0 0 8px rgba(161,43,48,.5);}' +
-                'html.lm-dl-go #lm-gameover-modal #lm-go-watch{color:#090c0d!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-label{color:#d4d8d5!important;}' +
                 'html.lm-dl-go #lm-gameover-modal .lm-go-row:hover{background:rgba(161,43,48,.12)!important;}' +
                 /* the titles in a horror type (system serif, no download): weight, spacing, small
