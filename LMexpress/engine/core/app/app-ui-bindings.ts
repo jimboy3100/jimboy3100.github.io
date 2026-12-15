@@ -536,6 +536,8 @@
             /** @type {number | null} */
             app._lmProfColorT = null;
             $(document).on("changeColor.colorpicker", ".skin", function () {
+                /* the profile tab showing a profile sets the picker: not a pick (#253 ROOT-A11-11, _lmProfileShow) */
+                if (app._lmProfColorQuiet) return;
                 clearTimeout(app._lmProfColorT);
                 app._lmProfColorT = setTimeout(function () {
                     app._lmProfColorT = null;

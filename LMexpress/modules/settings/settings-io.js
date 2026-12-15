@@ -682,55 +682,16 @@
     }
     /** @param {string[]} keys @param {Record<string, unknown>} liveT */
     function syncThemeLiveAndUi(keys, liveT) {
+        /* the theme's one application (Settings.lmThemeApply, #253 ROOT-A11-01): the live values (already checked by
+         * the theme load or the history) with their ogario copies, their controls, then setTheme (which also marks the
+         * map background and the cursor list) */
         var st = window.Settings;
-        var oga = window.ogario;
-        var hasJq = typeof $ === 'function';
-        var wasQuiet = st ? st._lmThemeQuiet : undefined;
-        if (st)
-            st._lmThemeQuiet = true;
-        try {
-            for (var i = 0; i < keys.length; i++) {
-                var k = keys[i];
-                if (oga && Object.prototype.hasOwnProperty.call(oga, k))
-                    oga[k] = liveT[k];
-                if (!hasJq)
-                    continue;
-                try {
-                    var pk = $('#theme .' + k + '-picker');
-                    if (pk.length && pk.colorpicker)
-                        pk.colorpicker('setValue', liveT[k] == null ? '' : String(liveT[k]));
-                    var sl = $('#' + k + '-slider');
-                    if (sl.length && sl.closest('#theme').length) {
-                        sl.val(liveT[k] == null ? '' : String(liveT[k])).trigger('change');
-                        $('#' + k + '-value').text(liveT[k] == null ? '' : String(liveT[k]));
-                    }
-                    var box = $('#theme input[type=text]#' + k + ', #theme select#' + k);
-                    if (box.length)
-                        box.val(liveT[k] == null ? '' : String(liveT[k]));
-                    var cb = $('#theme input[type=checkbox]#' + k);
-                    if (cb.length)
-                        cb.prop('checked', liveT[k] === true).trigger('change');
-                    if (k === 'customCursor') {
-                        $('#theme-images .cursor-box a').removeClass('active').filter(/** @this {HTMLElement} */ function () {
-                            return $('img', this).attr('src') === liveT[k];
-                        }).addClass('active');
-                    }
-                }
-                catch (eUi) { }
-            }
-            if (st) {
-                if (typeof st.setTheme === 'function')
-                    st.setTheme();
-                if (typeof st.setFoodColor === 'function')
-                    st.setFoodColor();
-            }
-            if (window.drawRender)
-                window.drawRender._lmBgDirty = true;
-        }
-        finally {
-            if (st)
-                st._lmThemeQuiet = wasQuiet;
-        }
+        if (!st || typeof st.lmThemeApply !== 'function')
+            return;
+        var vals = {};
+        for (var i = 0; i < keys.length; i++)
+            vals[keys[i]] = liveT[keys[i]];
+        st.lmThemeApply(vals, 'as-is');
     }
     function refreshHotkeysLive() {
         /* restored or pulled bindings (an older version's or device's) get the migrations of the stored

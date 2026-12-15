@@ -4347,6 +4347,56 @@ unnamedLeaderboard();
     ext.displayChatMessage('12:02', 102, b.app.playerID, 'Me: hidden cmd silent');
     check('own chat messages & warnings play messageSound/commandSound in box and toast modes (and mute when hideChat is on)', played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
 }
+{
+    /* #270 CHAT-01: a live line kept in the hidden chat box (Chat box on, Hide chat on) does not start its video
+     * (_lmYtAutoplay); the chat on screen does. CHAT-03: Disable chat takes the bubbles of lines that came before */
+    const b = boot();
+    const ext = b.app;
+    let auto = 0;
+    ext._lmYtAutoplay = (h) => { auto++; return h; };
+    b.ctx.defaultmapsettings['showChatBox'] = true;
+    b.ctx.defaultmapsettings['hideChat'] = true;
+    ext.displayChatMessage('12:00', 101, 7, 'Other: hidden box');
+    const hiddenAuto = auto;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    ext.displayChatMessage('12:00', 101, 7, 'Other: shown box');
+    const shownAuto = auto - hiddenAuto;
+    const before = b.bubbles().size;
+    b.ctx.defaultmapsettings['disableChat'] = true;
+    const disabled = b.bubbles().size;
+    b.ctx.defaultmapsettings['disableChat'] = false;
+    const again = b.bubbles().size;
+    check('#270 CHAT-01/03: a line in the hidden chat box starts no video (the shown chat does); Disable chat takes the bubbles of earlier lines and gives them back when off (the history stays)', hiddenAuto === 0 && shownAuto === 1 && before === 1 && disabled === 0 && again === 1, JSON.stringify({ hiddenAuto, shownAuto, before, disabled, again }));
+}
+{
+    /* #270 CHAT-02: Disable chat on then off gives back the Hide chat choice the player had (it was always set
+     * to shown); the Hide chat key while chat is disabled changes that choice and leaves the chat hidden */
+    const dms = { hideChat: true, disableChat: false, showChatBox: true };
+    const shown = [];
+    const jq = (sel) => ({ hide() { shown.push(sel + ':hide'); }, show() { shown.push(sel + ':show'); } });
+    const cc = {
+        defaultmapsettings: dms, $: jq, document: { getElementById: () => null },
+        lmSettingSet: (k, v) => { dms[k] = v; }, toastr: { info() { }, error() { } }, textLanguage: {}
+    };
+    cc['window'] = cc;
+    vm.createContext(cc);
+    const st = vm.runInContext('({' + mainAst.through('setDisableChat', 'setShowChatBox') + '})', cc);
+    st['displayChatInfo'] = () => { };
+    dms['disableChat'] = true;
+    st.setDisableChat();
+    const onHidden = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    dms['disableChat'] = false;
+    st.setDisableChat();
+    const keptHidden = dms['hideChat'] === true;
+    dms['disableChat'] = true;
+    st.setDisableChat();
+    st.hideChat();
+    const keyWhileOff = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    dms['disableChat'] = false;
+    st.setDisableChat();
+    const shownAfter = dms['hideChat'] === false && shown[shown.length - 1] === '#chat-box:show';
+    check('#270 CHAT-02: Disable chat off gives back the Hide chat choice from before it (kept hidden; was always shown); the Hide chat key while disabled is that choice and the chat stays hidden until Disable chat goes off', onHidden && keptHidden && keyWhileOff && shownAfter, JSON.stringify({ onHidden, keptHidden, keyWhileOff, shownAfter, dms, shown }));
+}
 /* #146 LM-B11 & LM-B15: URL scanner preserves balanced parens, query/fragment '!', and bracketed IPv6;
  * join links carry tabindex="0" and respond to Enter/Space keydown activation via delegated listener */
 {
@@ -7410,6 +7460,14 @@ function teamFramesCtx(lm) {
     O._test.tick();
     const twinHidden = !app.teamPlayers.some((p) => p.id === 'ovh:p2') && app.teamPlayers.some((p) => p.id === 5);
     check('Agarbot.ovh: a player whose nick a relay teammate has is shown once that teammate leaves the list, and hidden again when it is back', twinShown && twinHidden, JSON.stringify(app.teamPlayers.map((p) => p.id)));
+    /* owner report 2026-12-15: a size that is not a believable radius (over 5000: mass over 250k) shows as unknown
+     * (?), never as the old 250k cap; a normal radius still gives its mass */
+    {
+        srv('42' + JSON.stringify(['updatePos', { big: { name: 'BigOvh', isalive: true, x: 50, y: 50, size: 60600, lasttime: 21, room }, ok: { name: 'OkOvh', isalive: true, x: 60, y: 60, size: 2449, lasttime: 21, room } }]));
+        O._test.tick();
+        const big = app.teamPlayers.find((p) => p.id === 'ovh:big'), ok = app.teamPlayers.find((p) => p.id === 'ovh:ok');
+        check('Agarbot.ovh: an unbelievable size is an unknown mass (?), not 250k; a normal radius keeps its mass', !!big && big._lmMassUnknown === true && big.mass === 1 && !!ok && !ok._lmMassUnknown && Math.abs(ok.mass - 59976) <= 1, JSON.stringify({ big: big && [big.mass, big._lmMassUnknown], ok: ok && [ok.mass, ok._lmMassUnknown] }));
+    }
     /* owner report 2026-12-14 (relay teammates two and three times on the team list, copies mirrored): a relay teammate's
      * Agarbot.ovh copy at the mirrored place (Rotate Map off and on) is one row, the relay's; another player of that nick
      * far away in every orientation is its own row; a frame not known yet draws no minimap dot, the row stays */

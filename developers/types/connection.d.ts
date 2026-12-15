@@ -24,6 +24,8 @@ type LmUnrecordedServerType = 'sigmally' | 'senpa';
 /* the protocols a replay is recorded and read as (LM_REPLAY_PROTOCOLS, replay-runtime.js) */
 type LmReplayProtocol = Exclude<LmServerType, LmUnrecordedServerType>;
 interface LmGameOverCardControl {
+    /* #270 RESP-11: what the card registered beyond its node (its graph's theme hook, its best row refresh) goes with it */
+    onRetire(fn: () => void): void;
     canBuild(): boolean;
     attach(el: HTMLElement): boolean;
     isCurrent(): boolean;
@@ -846,6 +848,8 @@ interface LmConnection {
     _lmPointerOut?: boolean | undefined;
     /* LMexpress/engine/core/app/app-play-entry.ts */
     _lmFoodAutoHid?: boolean | undefined;
+    /* render-2d-borders-food.js _lmAutoHideFood: the player (lmActiveUnit().number) foodIsHidden belongs to */
+    _lmFoodHidOf?: number | undefined;
     _spawnGateTimer?: number | null | undefined;
     _spawnTransitGate?: boolean | undefined;
     /* LMexpress/engine/core/app/app-ppv7.ts */
@@ -937,22 +941,6 @@ interface LmConnection {
     /* LMexpress/engine/core/render/render-2d-guides.ts */
     gridPic?: LmBgPic | undefined;
     selected?: CellId | null | undefined;
-    /* LMexpress/engine/core/render/render-2d-map.ts */
-    _lmDlAlpha?: number | undefined;
-    _lmDlFog?: HTMLImageElement | HTMLCanvasElement | null | undefined;
-    _lmDlFogA: number;
-    _lmDlFogCtx?: CanvasRenderingContext2D | null | undefined;
-    _lmDlFogPat?: CanvasPattern | null | undefined;
-    _lmDlFogStill?: boolean | undefined;
-    _lmDlGrade?: string | null | undefined;
-    _lmDlGradeA: number;
-    _lmMidAskAt: number;
-    _lmMidDl?: boolean | undefined;
-    _lmMidFadeAt?: number | undefined;
-    _lmMidNextDl?: boolean | undefined;
-    _lmMidPicNext?: LmBgPic | null | undefined;
-    _lmMidPicTheme?: LmBgPic | null | undefined;
-    customMidPic?: LmBgPic | null | undefined;
     /* LMexpress/engine/core/render/render-2d-overlays.ts */
     ghostCellsTime: number;
     /* LMexpress/engine/core/render/render-2d-pixi-removed.ts */
@@ -978,8 +966,15 @@ interface LmConnection {
     /* LMexpress/engine/core/spectator/follow-target.ts */
     _lmSpecCell?: LmSpecCellRecord | null | undefined;
     _lmSpecCellPick(x: number, y: number): LmSpecCellRecord | null | undefined;
+    /* #253 ROOT-A15-02: the follow's identity checks (follow-target.ts) */
+    _lmSpecGenOk(c: LmCell | null | undefined): boolean;
+    _lmSpecDrawnLive(c: LmCell | null | undefined): c is LmCell;
     _lmSpecCellPos(): { x: number; y: number } | null;
     _lmSpecCellStop(): void;
+    /* #253 ROOT-A14-07: ends every free spectate follow (leaderboard row and clicked player) as one step */
+    _lmSpecFollowStop(): void;
+    /* #253 ROOT-A14-07: the Spectator Director's camera point (ws-aim-auth.js), a throw there caught */
+    _lmDirCam(): { x: number; y: number } | null;
     _lmSpecCellOf(c: LmCell): LmSpecCellRecord;
     _lmSpecCellNear(t: LmSpecCellRecord, c: LmCell): boolean;
     _lmSpecCellEaten(eaterRawID: number, eaterID: LmCell, victimID: LmCell): void;
@@ -1139,6 +1134,10 @@ interface LmConnection {
     _lmDropAsLost(sock: WebSocket, code: number, why: string, laterSeq?: number): void;
     _lmConnStable(): void;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
+    /* the one tail of every own-cell adoption: list, time alive, P1 focus (settleFocus), spawn-effect notice */
+    _lmOwnCellAdded(cell: LmCell, settleFocus: boolean): void;
+    /* #253 WE-03: the main connection's one ownership revocation (own-cell-lifecycle.ts) */
+    _lmOwnCellRevoke(cell: LmCell): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;
     /* LMexpress/engine/core/world/packet-dispatcher.ts */
@@ -1233,6 +1232,8 @@ interface LmConnection {
     untranslateX(x: number): number;
     untranslateY(x: number): number;
     vanillaskins(y: string | null | undefined, g: string | null | undefined, cellColor?: string | null | undefined): void;
+    _lmVanillaResolver(): LmVanillaSkinResolverCache;
+    _lmNameVanillaSkin(y: string): LmNameVanillaSkin | null;
     /* LMexpress/engine/core/world/world-init.ts */
     _lmMePt?: { x: number; y: number; mass: number; } | undefined;
     init(): void;

@@ -142,6 +142,17 @@ checks that run it. The storage keys keep their established names; the catalogue
   a Workshop preview writes nothing. A picture over 8192 characters or a title over 200 is not taken into the
   theme: it stays in its own key, shown from there as before, and no theme save writes over it. A Workshop
   theme without these values leaves the player's.
+- Theme fonts (#253 ROOT-A11-09): each font is stored as three keys, the choice (`namesFont`, `massFont`,
+  `sectorsFont`, `hudFont`, `miniMapFont`, `miniMapNickFont`) and its derived `<key>Family` and `<key>Weight`, which
+  older versions and scripts read. `Settings.setFont` (`settings-theme.ts`) is their one writer: it derives both from
+  the choice (`LM_THEME_FONTS`) with their ogario copies, and `setTheme` runs it again. A stored family or weight that
+  does not match its choice is kept until the next `setTheme`; the Theme Workshop puts a theme's exact values back
+  after it (`setValues` with exact). Both stored forms stay, like the two forms of the HUD pictures above.
+- Applying theme values (#253 ROOT-A11-01 / -05): an import, a pulled sync or a restored history entry and the
+  Theme Workshop apply a set of theme values through `Settings.lmThemeApply` (`app-theme-controls.ts`): each value
+  through the one theme write (`lmThemeWrite`) or, already checked, as it is; its controls shown by
+  `Settings.showThemeControl` (the one refresh of a theme control, not counted as the player's input by the Theme
+  tab's auto-save); then `setTheme` once. A Settings slider is shown by `application._lmSliderShow` (`app-menu.ts`).
 - Import: an `LM_EXPORT_KEYS` entry's `need` names the fields without which its owner reads the value as empty;
   an import that lacks one is refused for that key alone, before anything is written.
   `check` is the owner's rule for the whole value (refused alone the same way), `lax` leaves a damaged stored

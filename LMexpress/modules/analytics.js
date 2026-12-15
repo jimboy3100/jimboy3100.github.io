@@ -1153,8 +1153,8 @@
         catch (e) { }
         return s;
     }
-    function saveGoals(s) { if (writable(KEY_GOALS))
-        U.lsSetJson(KEY_GOALS, s); }
+    /* true when stored (staged in the store); #270 STAT-01: the explicit add and delete also ask storeConfirmed() */
+    function saveGoals(s) { return writable(KEY_GOALS) && U.lsSetJson(KEY_GOALS, s) === true; }
     /* a new day replaces the daily objectives and forgets their completion marks; they are made
      * from the games before today, so the first game of the day does not change them */
     function ensureDaily(s, games, now, mode) {
@@ -1967,7 +1967,8 @@
                 var s2 = loadGoals();
                 s2.custom = s2.custom.filter(function (x) { return x.id !== goal.id; });
                 delete s2.done[goal.id];
-                saveGoals(s2);
+                if (!saveGoals(s2) || !storeConfirmed())
+                    toast('warning', esc(TF('modules.smalltools.storageFull')));
                 paint();
             });
         });
@@ -2007,7 +2008,11 @@
                 return;
             }
             s2.custom.push(goal);
-            saveGoals(s2);
+            /* #270 STAT-01: not stored (storage refused or unread): the typed target stays for another try */
+            if (!saveGoals(s2) || !storeConfirmed()) {
+                toast('warning', esc(TF('modules.smalltools.storageFull')));
+                return;
+            }
             /* added: the field starts empty again (a redraw keeps what is typed) */
             inp.value = '';
             paint();

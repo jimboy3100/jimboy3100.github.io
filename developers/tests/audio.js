@@ -1819,6 +1819,77 @@ void sourcePaths;
     const stoppedOnReset = forcedStops === 2 && oscs.every((o) => o.disconnected) && (st.unmanagedStops ? st.unmanagedStops.length === 0 : false);
     check('A21: legacy Classic bypassScheduler oscillators still bypass voice caps and are stopped/disconnected by _lmResetAudioSession', runningBeforeReset && stoppedOnReset, JSON.stringify({ runningBeforeReset, stoppedOnReset, forcedStops, oscs: oscs.length }));
 }
+/* #270 AUD-04: a synthesized cue whose start fails after its graph was built retires it through its one cleanup: its
+ * nodes disconnected, no voice or unmanaged stop left; the next cue plays */
+{
+    const e = createAudioEnv({ profile: 'spatial' });
+    const ensure = e.app['_lmEnsureAudioCtx'];
+    const realCtx = ensure.call(e.app, true);
+    const origCreateOsc = realCtx['createOscillator'];
+    let failStart = true;
+    realCtx['createOscillator'] = function () {
+        const osc = origCreateOsc.call(this);
+        osc['start'] = function () { if (failStart)
+            throw new Error('start refused'); };
+        return osc;
+    };
+    const cue = e.app['_lmPlayAudioCue'];
+    const st = e.app['_lmAudioState']();
+    const managed = cue.call(e.app, 'kill', 100, 0, { priority: 80, family: 'f1' });
+    const bypass = cue.call(e.app, 'kill', 100, 0, { bypassScheduler: true });
+    const left = e.nodes.filter((n) => (n.kind === 'osc' || n.kind === 'gain') && !n.disconnected).length;
+    const noVoice = st.voices.length === 0 && (!st.unmanagedStops || st.unmanagedStops.length === 0);
+    failStart = false;
+    const next = cue.call(e.app, 'kill', 100, 0, { priority: 80, family: 'f2' });
+    check('#270 AUD-04: a cue whose oscillator start throws leaves no connected node, voice or unmanaged stop (managed and bypass); the next cue plays', managed === false && bypass === false && left === 0 && noVoice && next === true, JSON.stringify({ managed, bypass, left, noVoice, next }));
+}
+/* #270 AUD-01: a mixer volume saved while a classic sound plays (settingsChange): it takes its channel's new volume;
+ * every channel at 0 (Master 0) stops it at once */
+{
+    const e = createAudioEnv({ profile: 'classic' });
+    const on = {};
+    e.ctx['LMEvents'] = { on(ev, fn) { on[ev] = fn; } };
+    e.app['_lmBindSwapAudio']();
+    const el = new e.MockAudio();
+    el.src = 'https://my.custom.example/long.mp3';
+    e.app['playSound'](el);
+    const ch = e.app['_lmSoundChannel'].call(e.app, el);
+    const key = e.app['_lmSoundVolKeys'][ch];
+    const st = e.app['_lmAudioState']();
+    const playing = !el.paused && st.classicMedia.indexOf(el) >= 0;
+    e.defaults[key] = 0.4;
+    if (on['settingsChange'])
+        on['settingsChange']({ key });
+    const followed = Math.abs(el.volume - 0.4) < 1e-9 && !el.paused;
+    e.defaults['volMaster'] = 0;
+    if (on['settingsChange'])
+        on['settingsChange']({ key: 'volMaster' });
+    const stopped = el.paused && st.classicMedia.indexOf(el) < 0;
+    check('#270 AUD-01: a classic sound playing follows its channel volume saved meanwhile, and stops when Master goes to 0', playing && followed && stopped, JSON.stringify({ playing, followed, stopped, ch, vol: el.volume }));
+}
+/* #270 AUD-02: the scripts' mixer (LMNotifications.play) starts nothing at an effective volume of 0 (Master, the channel
+ * or the gain) and leaves the element as it was; an audible one plays */
+{
+    const dms = { notificationCentre: false, volMaster: 0, volNotifications: 1, volGameplay: 1 };
+    const c = {
+        console, defaultmapsettings: dms, lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
+        _lmVol01: (v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
+        localStorage: { getItem: () => null, setItem() { } },
+        setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+    };
+    c['window'] = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+    const nt = c['LMNotifications'];
+    let plays = 0;
+    const a = { volume: 0.8, currentTime: 3, muted: false, paused: false, play() { plays++; return undefined; } };
+    nt.play(a, 'notifications');
+    dms['volMaster'] = 1;
+    nt.play(a, 'gameplay', 0);
+    const silent = plays === 0 && a.volume === 0.8 && a.currentTime === 3;
+    nt.play(a, 'notifications');
+    check('#270 AUD-02: the mixer starts no sound at volume 0 (Master 0, a gain of 0) and leaves the element as it was; at a volume it plays', silent && plays === 1 && a.volume === 1 && a.currentTime === 0, JSON.stringify({ plays, vol: a.volume, t: a.currentTime }));
+}
 /* 11. Directional team alerts (directionalTeamAlerts): a teammate's alert sounds from its side of the
  * screen, relative to the player you control (lmMyPosition), clamped to +-0.8, the centre when the
  * point is unknown or the setting is off, plain playback without StereoPannerNode */
@@ -2067,6 +2138,47 @@ let mfxRun = Promise.resolve();
     reg.tick();
     const camFreed = !reg.state(CAMK) && cv.loads === 0 && !cv.srcGone;
     check('#245 CAM-R11: a camera skin\'s stream element in the video registry stays muted with no volume decision, no nick say and no load() (error or free), paused when not drawn; a URL video keeps its sound and its reload', camQuiet && urlSound && camNoLoad && urlReload && camPausedIdle && camFreed, JSON.stringify({ camQuiet, muted: cv.muted, camVols: cv.vols.length, urlSound, camNoLoad, camLoads: cv.loads, urlReload, camPausedIdle, camFreed }));
+    /* #270 VIS-05: Video skins off / No skins on / Custom skins off (settingApplied) stop a heard URL video at once
+     * (paused, unloaded, no ramp, gone from the registry), not at the idle sweep; a camera stream stays */
+    retiredSet.clear();
+    vids.clear();
+    const offCtx = { Map, Set, Math, Date, Array, Object, Number, String, Error };
+    vm.createContext(offCtx);
+    vm.runInContext(regSrc + '\nthis.reg = lmVideoSkinRegistry(this.env);', Object.assign(offCtx, { env }));
+    const reg2 = offCtx['reg'];
+    for (let t = 0; t < 2000; t += 250) {
+        for (const [u, n] of [[CAMK, 'Bob'], [URLK, 'Ann']]) {
+            reg2.draw(u, n, 0);
+            reg2.presented(u, n, 0, true);
+        }
+        reg2.frame(2);
+        clock.now += 250;
+        if (t % 500 === 250)
+            reg2.tick();
+    }
+    const heard = vids.get(URLK), cam2 = vids.get(CAMK);
+    const wasHeard = heard.volume > 0 && !heard.paused;
+    if (typeof reg2.off === 'function')
+        reg2.off();
+    const urlStopped = !reg2.state(URLK) && heard.paused && heard.srcGone, camStays = !!reg2.state(CAMK) && !cam2.srcGone;
+    const vis05 = vsJs.indexOf('#270 VIS-05: a setting');
+    const hookAt = vis05 < 0 ? -1 : vsJs.indexOf("window._lmHooks.on('settingApplied'", vis05);
+    const offs = [];
+    let hook = null;
+    if (hookAt >= 0) {
+        const hookSrc = vsJs.slice(hookAt, vsJs.indexOf('});', hookAt) + 3);
+        vm.runInContext(hookSrc, vm.createContext({ window: { _lmHooks: { on: (_n, f) => { hook = f; } } }, _lmVideoSkins: { off: () => offs.push('off') } }));
+    }
+    const fire = (key, value, same = false) => { if (hook)
+        hook({ key, value, same }); };
+    fire('videoSkins', false);
+    fire('noSkins', true);
+    fire('customSkins', false);
+    fire('videoSkins', true);
+    fire('noSkins', false);
+    fire('videoSkins', false, true);
+    fire('gifSkins', false);
+    check('#270 VIS-05: turning Video skins off (or No skins on, Custom skins off) stops a heard video skin at once (paused, unloaded, out of the registry); a camera stream stays; turning them on or other settings stop nothing', wasHeard && urlStopped && camStays && offs.length === 3, JSON.stringify({ wasHeard, urlStopped, camStays, offs: offs.length }));
 }
 testHelpers.finishPromise(Promise.all([pipRun, audioReadRun, duckA06Run, mfxRun]), () => {
     if (failed > 0) {

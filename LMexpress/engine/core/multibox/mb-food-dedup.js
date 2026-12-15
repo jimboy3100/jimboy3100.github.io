@@ -141,7 +141,7 @@ function lmFoodDrawOnlyList() {
         var sp = sps[i];
         if (!sp || !(sp.number > 0) || _lmMbDrawOnly[sp.number] !== true || lmSrcFeeds(sp))
             continue;
-        var set = _lmSrcObs.get(sp.number);
+        var set = lmObsOfSource(sp.number);
         if (set && set.size)
             set.forEach(_lmFoodDoAdd);
     }

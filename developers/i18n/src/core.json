@@ -3277,5 +3277,14 @@
     "id": "Tutup",
     "ja": "閉じる",
     "it": "Chiudi"
-  }
+  },
+  "diagExportTitle": { "en": "Reviewed debug export", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportScope": { "en": "Excluded automatically: tokens, nicks, clan tags, emails, room URLs, passwords, IPs, and raw packets. Max 32 KiB.", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportEnv": { "en": "Environment & counters", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportHealth": { "en": "Diagnostics health & causal chain", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportGroups": { "en": "Errors & groups", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportChecklist": { "en": "Blind-spot recovery checklist", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportSize": { "en": "Estimated size: {n} bytes", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportSaveBaseline": { "en": "Save healthy baseline", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" },
+  "diagExportCopy": { "en": "Copy redacted report", "el": "", "es": "", "bg": "", "fr": "", "ar": "", "zh": "", "ru": "", "de": "", "tr": "", "pl": "", "nl": "", "pt": "", "id": "", "ja": "", "it": "" }
 }

@@ -1371,17 +1371,27 @@ function lmErrorShape(at: string[] | undefined, ev: LmDiagEvidenceMap | undefine
     }
     return (at || []).map(function (f) { return f.replace(/:\d+(?::\d+)?/, ''); }).join('|');
 }
-function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap | undefined, ctx?: string): LmErrorSample | null {
+function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap | undefined, ctx?: string, snap?: { ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[] }): LmErrorSample | null {
     if (g.cls !== 'first' && !ev) return null;
+    var applySnap = function (target: { ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[] }) {
+        if (!snap) return;
+        if (snap.ops && snap.ops.length) target.ops = snap.ops; else delete target.ops;
+        if (snap.state) target.state = snap.state; else delete target.state;
+        if (snap.decision) target.decision = snap.decision; else delete target.decision;
+        if (snap.errType) target.errType = snap.errType; else delete target.errType;
+        if (snap.stackTotal) target.stackTotal = snap.stackTotal; else delete target.stackTotal;
+        if (snap.cause && snap.cause.length) target.cause = snap.cause; else delete target.cause;
+    };
     if (ev && !g.ev) {
         /* #264 DCE-R06 (missing -> observed order): primary stays evidence-free; observed episodes use alt/overflow */
     } else {
         var shape = lmErrorShape(at, ev);
         if (shape === lmErrorShape(g.at, g.ev)) {
-            /* #264 DCE-R05: refresh primary sample with latest frames/measurements and event context */
+            /* #264 DCE-R05 / DCE-R20: refresh primary sample with coherent frames/measurements/context/state/decision/ops */
             if (at && at.length) g.at = at;
             if (ev) g.ev = ev;
-            if (ctx) g.ctx = ctx;
+            if (ctx) g.ctx = ctx; else delete g.ctx;
+            applySnap(g);
             return null;
         }
     }
@@ -1393,7 +1403,8 @@ function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap
             s.n++;
             if (at && at.length) s.at = at;
             if (ev) s.ev = ev;
-            if (ctx) s.ctx = ctx;
+            if (ctx) s.ctx = ctx; else delete s.ctx;
+            applySnap(s);
             return s;
         }
     }
@@ -1405,44 +1416,109 @@ function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: LmDiagEvidenceMap
     var ns: LmErrorSample = { at: at, shape: targetShape, n: 1, sent: 0 };
     if (ev) ns.ev = ev;
     if (ctx) ns.ctx = ctx;
+    applySnap(ns);
     list.push(ns);
     return ns;
 }
-/* #264 DCE-15B / DCE-15C / DCE-16A / DCE-16B: bounded ephemeral causal ring (24 entries, cold lifecycle/decision boundaries only),
- * evaluated blocking decision summary, and allowlisted failure-time state DTO (reads fixed primitives only; never dumps live objects). */
+/* #264 DCE-R18..R22 / DCE-15B / DCE-15C / DCE-16A / DCE-16B: domain-scoped causal rings and strict allowlisted
+ * decision/operation/state attribution so unrelated subsystems never cross-contaminate and off-mode drops history. */
 var _lmDiagOps: string[] = [];
+var _lmDiagOpsByDomain: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
 var _lmDiagLastDecision: LmDiagDecisionMap | null = null;
+var _lmDiagDecisionsByDomain: Record<string, LmDiagDecisionMap> = Object.create(null) as Record<string, LmDiagDecisionMap>;
+var LM_DIAG_OP_OWNERS = ['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'mb-unit', 'fullmap-tile', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'standby-server', 'unit-socket', 'render-pixi', 'feature-loaders', 'voice-core', 'replaystudio', 'action-policy', 'boot-screen', 'storage'];
+var LM_DIAG_OP_STAGES = ['connect', 'connecting', 'open', 'opened', 'close', 'retry', 'give-up', 'failover', 'ready', 'init', 'fallback', 'context-lost', 'split', 'feed', 'spectate', 'spawn', 'respawn', 'flush', 'load', 'save', 'stop', 'handshake-sends-failed', 'key-generation-failed', 'pre-241', 'pre-world', 'active', 'not-created', 'never-opened', 'hello', 'world', 'primary', 'agile', 'primary-ready', 'primary-unready', 'agile-ready', 'agile-unready', 'lmsettingwrite', 'state-table', 'cansplit', 'canfeed', 'canrespawn', 'spawnready', 'pixifail', 'spectateready'];
+var LM_DIAG_OP_OUTCOMES = ['ok', 'started', 'completed', 'refused', 'blocked', 'failed', 'timeout', 'cancelled', 'deferred', 'ignored-expected', 'not-ready', 'stale', 'lost', 'closed', 'connecting', 'reconnect-wait', 'gave-up', 'outdated'];
+var LM_DIAG_DECISION_OWNERS = ['setting-writer', 'lib-guard', 'world', 'multibox', 'fullmap', 'ws-lifecycle', 'ws-actions', 'ws-spawn', 'app-respawn', 'render-pixi', 'voice-core', 'replaystudio', 'feature-loaders', 'action-policy'];
+var LM_DIAG_DECISION_GATES = ['lmSettingWrite', 'state-table', 'canSplit', 'canFeed', 'canRespawn', 'spawnReady', 'pixiFail', 'mediaAcquire', 'featureLoad', 'clipSave', 'connTransition', 'spectateReady'];
+var LM_DIAG_DECISION_RESULTS = ['blocked', 'deferred', 'ignored-expected', 'not-ready', 'failed', 'completed', 'refused'];
+var LM_DIAG_DECISION_REASONS = ['invalid-legacy-choice', 'invalid-value', 'unknown-key', 'override-active', 'illegal-step', 'stale-generation', 'socket-not-open', 'not-playing', 'no-owned-cells', 'missing-key', 'send-failed', 'permission-denied', 'quota-exceeded', 'timeout', 'unsupported', 'busy', 'replay-quiet', 'setting-disabled', 'library', 'init', 'sigmally-incomplete', 'unknown'];
+var LM_DIAG_DECISION_OVERRIDES = ['autoplay', 'replayCinematic', 'themeworkshop', 'dyinglight', 'mbPreset', 'none'];
+var LM_DIAG_DECISION_ENUM_VALS = ['classic', 'jelly', 'webgl', 'webgpu', 'canvas', 'auto', 'exact', 'short', 'on', 'off', 'default', '0', '1', '2', '3'];
 var LM_DIAG_OP_RE = /^[a-zA-Z0-9_.-]{1,28}:[a-z0-9_-]{1,24}:[a-z0-9_-]{1,20}$/;
+var LM_DIAG_SAFE_SETTING_KEYS = ['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera'];
+function lmDiagDomainOf(key: string): string {
+    var k = String(key || '').toLowerCase();
+    if (/^(setting-writer|settings\.|caught\.settings|storage\.|challenges\.)|settings\//.test(k)) return 'settings';
+    if (/^(render|render-pixi|caught\.render)|render\//.test(k)) return 'render';
+    if (/^(relay\.|standby-server|app-ppv7)/.test(k)) return 'relay';
+    if (/^(multibox|mb-unit|unit-socket|unit-own|mb-players)/.test(k)) return 'multibox';
+    if (/^(fullmap|fullmap-tile|spect|follow-target)/.test(k)) return 'fullmap';
+    if (/^(loader\.|boot-screen|feature-loaders|lib-guard)/.test(k)) return 'loader';
+    if (/^(voice\.|replay\.|voice-core|replaystudio|shop\.)/.test(k)) return 'media';
+    if (/^(perf\.)/.test(k)) return 'perf';
+    if (/^(world|caught\.connect|ws-|app-respawn|action-policy|deltio\.|login\.)|world\//.test(k)) return 'world';
+    return 'other';
+}
 function lmDiagOp(owner: string, stage: string, outcome: string): void {
     try {
-        var o = String(owner || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 28);
-        var s = String(stage || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 24);
-        var r = String(outcome || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 20);
-        if (!o || !s || !r) return;
+        if (typeof lmDiagState !== 'undefined' && !lmDiagState.on) return;
+        var o = String(owner || '').trim();
+        var s = String(stage || '').toLowerCase().trim();
+        var r = String(outcome || '').toLowerCase().trim();
+        if (LM_DIAG_OP_OWNERS.indexOf(o) < 0 || LM_DIAG_OP_STAGES.indexOf(s) < 0 || LM_DIAG_OP_OUTCOMES.indexOf(r) < 0) return;
         var tok = o + ':' + s + ':' + r;
         if (!LM_DIAG_OP_RE.test(tok)) return;
         _lmDiagOps.push(tok);
         if (_lmDiagOps.length > 24) _lmDiagOps.shift();
+        var dom = lmDiagDomainOf(o);
+        var domList = _lmDiagOpsByDomain[dom] || (_lmDiagOpsByDomain[dom] = []);
+        domList.push(tok);
+        if (domList.length > 12) domList.shift();
     } catch (e) { }
 }
-var LM_DIAG_SAFE_SETTING_KEYS = ['errorReports', 'autoResp', 'mbAutoRespawn', 'showMiniMap', 'showMiniMapTrail', 'disableChat', 'highDPI', 'webgl2Acceleration', 'cellPhysicsMode', 'renderBackend', 'legendRanking', 'voiceCamera'];
 function lmDiagDecision(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }): void {
     try {
-        var d: LmDiagDecisionMap = {
-            owner: String(owner || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) || 'unknown',
-            gate: String(gate || '').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 32) || 'unknown',
-            result: /^(blocked|deferred|ignored-expected|not-ready|failed|completed|refused)$/.test(String(result)) ? String(result) : 'blocked',
-            reason: String(reason || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32) || 'unknown'
-        };
+        if (typeof lmDiagState !== 'undefined' && !lmDiagState.on) return;
+        var o = String(owner || '').trim(), g = String(gate || '').trim();
+        var res = String(result || '').trim(), why = String(reason || '').toLowerCase().trim();
+        if (LM_DIAG_DECISION_OWNERS.indexOf(o) < 0 || LM_DIAG_DECISION_GATES.indexOf(g) < 0) return;
+        if (LM_DIAG_DECISION_RESULTS.indexOf(res) < 0) res = 'blocked';
+        if (LM_DIAG_DECISION_REASONS.indexOf(why) < 0) why = 'unknown';
+        var d: LmDiagDecisionMap = { owner: o, gate: g, result: res, reason: why };
         if (extra && typeof extra.settingKey === 'string' && LM_DIAG_SAFE_SETTING_KEYS.indexOf(extra.settingKey) >= 0) {
             d['settingKey'] = extra.settingKey;
-            if (typeof extra.saved === 'boolean' || typeof extra.saved === 'string') d['saved'] = typeof extra.saved === 'boolean' ? extra.saved : String(extra.saved).slice(0, 24);
-            if (typeof extra.effective === 'boolean' || typeof extra.effective === 'string') d['effective'] = typeof extra.effective === 'boolean' ? extra.effective : String(extra.effective).slice(0, 24);
-            if (typeof extra.override === 'string' && /^[a-z0-9_-]{1,24}$/i.test(extra.override)) d['override'] = extra.override;
+            var cleanSettingVal = function (val: unknown): boolean | string | undefined {
+                if (typeof val === 'boolean') return val;
+                var sv = String(val == null ? '' : val);
+                return LM_DIAG_DECISION_ENUM_VALS.indexOf(sv) >= 0 ? sv : undefined;
+            };
+            var sv = cleanSettingVal(extra.saved), ev = cleanSettingVal(extra.effective);
+            if (sv !== undefined) d['saved'] = sv;
+            if (ev !== undefined) d['effective'] = ev;
+            if (typeof extra.override === 'string' && LM_DIAG_DECISION_OVERRIDES.indexOf(extra.override) >= 0) d['override'] = extra.override;
         }
+        var dom = lmDiagDomainOf(o);
         _lmDiagLastDecision = d;
-        lmDiagOp(String(d['owner']), String(d['gate']), String(d['result']));
+        _lmDiagDecisionsByDomain[dom] = d;
+        lmDiagOp(o, g.toLowerCase(), res);
     } catch (e) { }
+}
+function lmDiagCaptureCoherent(domain: string, subject: string, includeState: boolean, errObj?: unknown, stack?: unknown, cls?: string): {
+    ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[];
+} {
+    var out: { ops?: string[]; state?: LmDiagStateDtoMap; decision?: LmDiagDecisionMap; errType?: string; stackTotal?: number; cause?: string[] } = {};
+    if (typeof lmDiagState === 'undefined' || !lmDiagState.on) return out;
+    var domOps = typeof _lmDiagOpsByDomain !== 'undefined' ? _lmDiagOpsByDomain[domain] : undefined;
+    if (domOps && domOps.length) out.ops = domOps.slice(-12);
+    var domDec = typeof _lmDiagDecisionsByDomain !== 'undefined' ? _lmDiagDecisionsByDomain[domain] : undefined;
+    if (domDec) out.decision = domDec;
+    if (includeState && typeof window.legendmod !== 'undefined') out.state = lmDiagStateDto(subject);
+    if (cls === 'first') {
+        var et = lmErrorClass(errObj, stack);
+        if (et) out.errType = et;
+        var st = stack ? lmParseStackMeta(stack, String((typeof location !== 'undefined' && location.host) || '')).totalFrames : 0;
+        if (st) out.stackTotal = st;
+        var c = lmErrorCauses(errObj);
+        if (c && c.length) out.cause = c;
+    }
+    return out;
+}
+function lmDiagClearCausalBuffers(): void {
+    _lmDiagOps.length = 0;
+    _lmDiagLastDecision = null;
+    for (var dk in _lmDiagOpsByDomain) delete _lmDiagOpsByDomain[dk];
+    for (var ok in _lmDiagDecisionsByDomain) delete _lmDiagDecisionsByDomain[ok];
 }
 function lmDiagBucketCount(n: unknown): string {
     var x = typeof n === 'number' && Number.isFinite(n) ? n : -1;
@@ -1520,7 +1596,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
         var lg = store.byKey[last.key];
         if (lg && !lg.rearm) { lg.n++; lg.last = now; if (last.alt) last.alt.n++; return lg; }
     }
-    var cls: string, src: string, text: string, at: string[] = [], why = '', stackTotal = 0;
+    var cls: string, src: string, text: string, at: string[] = [], why = '';
     if (kind === 'resource') {
         cls = 'resource';
         var t = String(tag == null ? '' : tag).toLowerCase();
@@ -1531,7 +1607,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     } else {
         text = lmNormalizeErrorText(msg) || (kind === 'rejection' ? 'rejected' : 'error');
         var parsedStack = lmParseStackMeta(stack, host);
-        at = parsedStack.frames; stackTotal = parsedStack.totalFrames;
+        at = parsedStack.frames;
         var s = lmErrorSource(file, host);
         if (s.cls === 'unknown' && at.length) {
             var top = (at[0] || '').split(':')[0] || '';
@@ -1545,13 +1621,9 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
-    /* #264 DCE-R11: while telemetry is OFF, avoid capturing heavy context/state/decision snapshots; keep bounded local count for Copy debug info */
+    var dom = lmDiagDomainOf(src);
+    var snap = diagOn ? lmDiagCaptureCoherent(dom, 'main', cls === 'first', errObj, stack, cls) : {};
     var ctx = diagOn ? lmDiagCtx(by ? { by: by } : undefined) : undefined;
-    var errType = cls === 'first' ? lmErrorClass(errObj, stack) : '';
-    var cause = cls === 'first' ? lmErrorCauses(errObj) : undefined;
-    var ops = diagOn && _lmDiagOps.length ? _lmDiagOps.slice(-12) : undefined;
-    var stateDto = diagOn && cls === 'first' && typeof window.legendmod !== 'undefined' ? lmDiagStateDto('main') : undefined;
-    var decDto = diagOn && _lmDiagLastDecision ? _lmDiagLastDecision : undefined;
     if (g) {
         if (g.rearm) {
             /* #254 BGI-R32: replace pre-enablement sample and context on first recurrence in the new reporting session */
@@ -1559,19 +1631,19 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
             g.at = at;
             g.build = String(window.OgVer || '');
             if (ctx) g.ctx = ctx; else delete g.ctx;
-            if (errType) g.errType = errType; else delete g.errType;
-            if (stackTotal) g.stackTotal = stackTotal; else delete g.stackTotal;
-            if (cause) g.cause = cause; else delete g.cause;
-            if (ops) g.ops = ops; else delete g.ops;
-            if (stateDto) g.state = stateDto; else delete g.state;
-            if (decDto) g.decision = decDto; else delete g.decision;
+            if (snap.errType) g.errType = snap.errType; else delete g.errType;
+            if (snap.stackTotal) g.stackTotal = snap.stackTotal; else delete g.stackTotal;
+            if (snap.cause) g.cause = snap.cause; else delete g.cause;
+            if (snap.ops) g.ops = snap.ops; else delete g.ops;
+            if (snap.state) g.state = snap.state; else delete g.state;
+            if (snap.decision) g.decision = snap.decision; else delete g.decision;
             lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
             g.n++; g.last = now;
             if (cls === 'first' && typeof lmDiagSoon === 'function') lmDiagSoon();
             return g;
         }
-        /* #264 DCE-R02: another caller chain of the same fault is a sample of its own */
-        var alt = lmErrorGroupSample(g, at, undefined, ctx);
+        /* #264 DCE-R02 / DCE-R20: another caller chain or matching refresh captures coherent snapshot on its own sample */
+        var alt = lmErrorGroupSample(g, at, undefined, ctx, snap);
         lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
         g.n++; g.last = now;
         return g;
@@ -1580,12 +1652,12 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     if (why) g.why = why;
     if (ctx) g.ctx = ctx;
-    if (errType) g.errType = errType;
-    if (stackTotal) g.stackTotal = stackTotal;
-    if (cause) g.cause = cause;
-    if (ops) g.ops = ops;
-    if (stateDto) g.state = stateDto;
-    if (decDto) g.decision = decDto;
+    if (snap.errType) g.errType = snap.errType;
+    if (snap.stackTotal) g.stackTotal = snap.stackTotal;
+    if (snap.cause) g.cause = snap.cause;
+    if (snap.ops) g.ops = snap.ops;
+    if (snap.state) g.state = snap.state;
+    if (snap.decision) g.decision = snap.decision;
     if (!lmErrorGroupAdd(store, g)) return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
     if (cls === 'first' && typeof lmDiagSoon === 'function') lmDiagSoon();
@@ -1608,9 +1680,10 @@ function lmErrorWireIncidents(): Array<{ kind: string; cls: string; src: string;
 /* the wire incidents of the given groups with the given counts (the sender gives the counts not yet sent). #254 BGI-R15:
  * a count is at most the schema's 1000000, also for equal incidents added together; an entry's n is cut to what its
  * incident carries, so the sender settles exactly what was sent and the rest goes in a later batch */
-function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>): Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; evOther?: boolean; n: number }> {
+function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>, v1Only?: boolean): Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; evOther?: boolean; n: number }> {
     var out: Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; evOther?: boolean; n: number }> = [];
     var seen: Record<string, { n: number }> = {};
+    var maxFrames = v1Only ? 5 : (typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10);
     for (var i = 0; i < entries.length && out.length < 50; i++) {
         var e = entries[i];
         var g = e && e.g;
@@ -1618,19 +1691,22 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         var first = g.cls === 'first' && lmErrorWirePath(g.src);
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
         var src = cls === 'unknown' ? '-' : g.src;
-        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07: sample's frames, evidence, missing vs overflow, and event-time context */
+        /* #264 DCE-R02 / DCE-13 / DCE-R06 / DCE-R07 / DCE-R20: sample's own coherent frames, evidence, state, decision & ops */
         var sampleAt = e.alt ? e.alt.at : g.at;
         var ev = cls === 'code' && !e.noEv && !e.evOther ? (e.alt ? e.alt.ev : g.ev) : undefined;
         var evOther = cls === 'code' && !!e.evOther && !ev;
         var sampleCtx = (e.alt && e.alt.ctx) || (e.noEv && g.noEvCtx) || (evOther && g.evOtherCtx) || g.ctx;
+        var sampleOps = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.ops : g.ops) : undefined;
+        var sampleState = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.state : g.state) : undefined;
+        var sampleDec = !v1Only && !e.noEv && !evOther ? (e.alt ? e.alt.decision : g.decision) : undefined;
         var frames = first ? sampleAt.filter(function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
-        }).slice(0, typeof LM_DIAG_MAX_FRAMES === 'number' ? LM_DIAG_MAX_FRAMES : 10) : [];
+        }).slice(0, maxFrames) : [];
         var text = first ? lmSafeErrorText(g.text) : '';
         /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '');
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (evOther ? 'overflow' : ev ? JSON.stringify(ev) : 'none') + '|' + (sampleCtx || '') + '|' + (sampleState ? JSON.stringify(sampleState) : '') + '|' + (sampleDec ? JSON.stringify(sampleDec) : '');
         var known = seen[key];
         if (known) {
             e.n = Math.min(e.n, 1000000 - known.n);
@@ -1644,17 +1720,20 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number; alt?: LmErro
         } = { kind: g.kind, cls: cls, src: src, n: e.n };
         if (first) {
             inc.text = text; inc.at = frames;
-            if (g.errType && LM_DIAG_ERR_TYPES.indexOf(g.errType) >= 0) inc.errType = g.errType;
-            if (typeof g.stackTotal === 'number' && g.stackTotal > frames.length) inc.stackTotal = g.stackTotal;
-            if (g.cause && g.cause.length) inc.cause = g.cause.slice(0, 2);
+            var sErrType = e.alt ? e.alt.errType : g.errType;
+            var sStackTotal = e.alt ? e.alt.stackTotal : g.stackTotal;
+            var sCause = e.alt ? e.alt.cause : g.cause;
+            if (!v1Only && sErrType && LM_DIAG_ERR_TYPES.indexOf(sErrType) >= 0) inc.errType = sErrType;
+            if (!v1Only && typeof sStackTotal === 'number' && sStackTotal > frames.length) inc.stackTotal = sStackTotal;
+            if (!v1Only && sCause && sCause.length) inc.cause = sCause.slice(0, 2);
         }
         if (why) inc.why = why;
         if (sampleCtx && LM_DIAG_CTX.test(sampleCtx)) inc.ctx = sampleCtx;
         if (ev) inc.ev = ev;
         else if (evOther) inc.evOther = true;
-        if (g.ops && g.ops.length && !e.alt) inc.ops = g.ops.slice(-12);
-        if (g.state && !e.alt) inc.state = g.state;
-        if (g.decision && !e.alt) inc.decision = g.decision;
+        if (sampleOps && sampleOps.length) inc.ops = sampleOps.slice(-12);
+        if (sampleState) inc.state = sampleState;
+        if (sampleDec) inc.decision = sampleDec;
         seen[key] = inc;
         out.push(inc);
     }
@@ -1866,22 +1945,24 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, 
         /* #264 DCE-R11: while telemetry is OFF, count locally without reading heavy evidence, context, or state snapshots */
         var ev = diagOn ? lmDiagEvidence(code, evidence) : undefined;
         var ctx = diagOn ? lmDiagCtx(extra) : undefined;
+        var dom = lmDiagDomainOf(code);
+        var includeState = /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code);
+        var snap = diagOn ? lmDiagCaptureCoherent(dom, code.split('.')[0] || 'main', includeState) : {};
         var g = store.byKey[key];
-        /* #264 DCE-13 / DCE-R05 / DCE-R06 / #254 BGI-R32: each distinct episode shape keeps its own sample; missing
-         * evidence stays missing instead of inheriting g.ev; post-enablement occurrence refreshes the group baseline */
+        /* #264 DCE-13 / DCE-R05 / DCE-R06 / DCE-R18 / DCE-R20 / #254 BGI-R32: coherent domain-scoped sample capture */
         if (g) {
             g.n++; g.last = now;
             if (g.rearm) {
                 g.rearm = false;
                 if (ev) g.ev = ev; else delete g.ev;
                 if (ctx) g.ctx = ctx; else delete g.ctx;
-                if (diagOn && _lmDiagOps.length) g.ops = _lmDiagOps.slice(-12); else delete g.ops;
-                if (diagOn && typeof window.legendmod !== 'undefined' && /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code)) g.state = lmDiagStateDto(code.split('.')[0]); else delete g.state;
-                if (diagOn && _lmDiagLastDecision) g.decision = _lmDiagLastDecision; else delete g.decision;
+                if (snap.ops) g.ops = snap.ops; else delete g.ops;
+                if (snap.state) g.state = snap.state; else delete g.state;
+                if (snap.decision) g.decision = snap.decision; else delete g.decision;
                 g.build = String(window.OgVer || '');
                 return;
             }
-            if (ev) lmErrorGroupSample(g, [], ev, ctx);
+            if (ev) lmErrorGroupSample(g, [], ev, ctx, snap);
             else if (g.ev) { g.noEv = (g.noEv || 0) + 1; if (ctx && !g.noEvCtx) g.noEvCtx = ctx; }
             return;
         }
@@ -1889,9 +1970,9 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, 
         if (w) ng.why = w;
         if (ev) ng.ev = ev;
         if (ctx) ng.ctx = ctx;
-        if (diagOn && _lmDiagOps.length) ng.ops = _lmDiagOps.slice(-12);
-        if (diagOn && typeof window.legendmod !== 'undefined' && /^(world\.|relay\.|fullmap\.|multibox\.|settings\.|caught\.settings|storage\.)/.test(code)) ng.state = lmDiagStateDto(code.split('.')[0]);
-        if (diagOn && _lmDiagLastDecision) ng.decision = _lmDiagLastDecision;
+        if (snap.ops) ng.ops = snap.ops;
+        if (snap.state) ng.state = snap.state;
+        if (snap.decision) ng.decision = snap.decision;
         lmErrorGroupAdd(store, ng);
     } catch (e) { }
 }
@@ -1918,7 +1999,7 @@ var LM_DIAG_RETRIES = 3;
 var LM_DIAG_TIMEOUT_MS = 15000;
 var lmDiagState: LmDiagState = {
     on: false, session: '', timer: null, timerAt: 0, ctrl: null, pending: null,
-    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
+    tries: 0, retryAt: 0, lastAt: 0, droppedSent: 0, schemaCap: 2, stats: { sent: 0, refused: 0, lost: 0, retried: 0 }, longTasks: null, gen: 0
 };
 function lmDiagRandom(n: number): string {
     var abc = 'abcdefghijklmnopqrstuvwxyz0123456789', out = '';
@@ -2026,16 +2107,16 @@ function lmDiagBuild(): LmDiagBatch | null {
     /* #264 DCE-R01: groups dropped while every kept one is settled still go (a batch of the dropped count alone) */
     if (!parts.length && !dropped) return null;
     if (!st.session) st.session = lmDiagRandom(16);
-    var id = lmDiagRandom(24), env = lmDiagEnv();
+    var id = lmDiagRandom(24), env = lmDiagEnv(), wireVer = st.schemaCap === 1 ? 1 : 2, v1Only = wireVer === 1;
     for (; ;) {
-        var incidents = lmErrorWireOf(parts);
-        var body = JSON.stringify({ v: 1, batchId: id, session: st.session, build: build, env: env, incidents: incidents, dropped: dropped });
+        var incidents = lmErrorWireOf(parts, v1Only);
+        var body = JSON.stringify({ v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: incidents, dropped: dropped });
         if (body.length <= LM_DIAG_MAX_BYTES) return { id: id, body: body, parts: parts, dropped: dropped };
         if (parts.length <= 1) {
             if (incidents[0]) {
                 var slim = incidents[0] as Record<string, unknown>;
                 delete slim['ops']; delete slim['state']; delete slim['decision'];
-                body = JSON.stringify({ v: 1, batchId: id, session: st.session, build: build, env: env, incidents: [slim], dropped: dropped });
+                body = JSON.stringify({ v: wireVer, batchId: id, session: st.session, build: build, env: env, incidents: [slim], dropped: dropped });
             }
             if (body.length > LM_DIAG_MAX_BYTES) return null;
             return { id: id, body: body, parts: parts, dropped: dropped };
@@ -2105,6 +2186,16 @@ function lmDiagFlush(): void {
         st.ctrl = null;
         if (!b) return;
         if (status === 202) { st.stats.sent++; lmDiagSettle(b); return; }
+        /* #264 DCE-R21: if an un-upgraded v1 VPS rejects a v2 batch (400), downgrade cleanly once per session and retry in v1 format */
+        if (status === 400 && st.schemaCap !== 1 && b.body.indexOf('"v":2') >= 0) {
+            st.schemaCap = 1;
+            st.pending = null;
+            st.tries = 0;
+            st.retryAt = 0;
+            st.lastAt = 0;
+            lmDiagFlush();
+            return;
+        }
         /* refused by the schema: sending it again cannot help */
         if (status === 400 || status === 413) { st.stats.refused++; lmDiagSettle(b); return; }
         if (++st.tries > LM_DIAG_RETRIES) { st.stats.lost++; lmDiagSettle(b); return; }
@@ -2201,11 +2292,11 @@ function lmDiagSetEnabled(on: boolean): boolean {
     if (st.on) return true;
     st.on = true;
     lmDiagLongTasks(true);
-    /* only what happens from now on is sent: earlier counts/samples are cleared from pending report baseline */
+    /* only what happens from now on is sent: earlier counts/samples and causal rings are cleared from pending baseline */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) lmErrorGroupSettled(g); }
     lmErrorGroupMemo.last = null;
-    _lmDiagLastDecision = null;
+    if (typeof lmDiagClearCausalBuffers === 'function') lmDiagClearCausalBuffers();
     st.session = lmDiagRandom(16);
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
     lmDiagSchedule(LM_DIAG_INTERVAL_MS);
@@ -2224,11 +2315,11 @@ function lmDiagStop(): void {
     st.tries = 0;
     st.session = '';
     lmDiagLongTasks(false);
-    /* the counts and samples not yet sent are cleared: nothing collected while it was off/before goes later */
+    /* the counts, samples, and causal buffers are cleared on withdrawal: nothing collected while off survives */
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) lmErrorGroupSettled(g); }
     lmErrorGroupMemo.last = null;
-    _lmDiagLastDecision = null;
+    if (typeof lmDiagClearCausalBuffers === 'function') lmDiagClearCausalBuffers();
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }
 /* #254 BGI-R10 / #264 DCE-R12: is the player themselves toggling "Send anonymous error reports"?
@@ -2263,6 +2354,7 @@ window.lmDiag = {
     op: lmDiagOp,
     decision: lmDiagDecision,
     stateDto: lmDiagStateDto,
+    exportReport: function (directCopy?: boolean) { lmCopyDebugInfo(directCopy); },
     setting: lmDiagSetting
 };
 /* #254 BGI-R08: another tab of the site whose saved settings switch the reports off stops them in this page at once
@@ -2289,59 +2381,102 @@ try {
 } catch (e) { }
 /* the old opt-in's key: never an explicit "no" (off removed it), so there is nothing to carry over */
 try { window.localStorage.removeItem(LM_DIAG_CONSENT_KEY); } catch (e) { }
-/* "Copy debug info" (Settings): the one report for a bug report. */
-function lmDebugReport(): string {
-    var lines: string[] = [];
+/* #264 DCE-17E: local-only marker for previous unclean tab exit (never silently uploaded) */
+var _lmDiagPrevUnclean = false;
+try {
+    if (typeof window.sessionStorage !== 'undefined') {
+        _lmDiagPrevUnclean = window.sessionStorage.getItem('lmDiagSessionOpen') === '1';
+        window.sessionStorage.setItem('lmDiagSessionOpen', '1');
+        if (typeof window.addEventListener === 'function') {
+            window.addEventListener('pagehide', function () { try { window.sessionStorage.removeItem('lmDiagSessionOpen'); } catch (e) { } });
+        }
+    }
+} catch (eS) { }
+/* #264 DCE-17C: opt-in user-saved local healthy baseline comparison (never background captured) */
+function lmDiagHealthySnap(): { build: string; renderer: string; mode: string } {
+    var lm = window.legendmod as unknown as { serverType?: unknown } | undefined;
+    var mode = lm && typeof lm.serverType === 'string' && /^[a-z0-9_-]{1,24}$/i.test(lm.serverType) ? lm.serverType : 'none';
+    return { build: String(window.OgVer || ''), renderer: lmDiagRenderer(), mode: mode };
+}
+/* "Copy debug info" (Settings): the one self-contained report for a bug report (also populates sections for reviewed export). */
+function lmDebugReport(outSections?: { env: string; health: string; groups: string; checklist: string }): string {
+    var envLines: string[] = [], healthLines: string[] = [], groupLines: string[] = [], checkLines: string[] = [];
     try {
         var gpu = '';
         try {
-            /* the context of the PixiJS renderer (none with its canvas or WebGPU backend) */
-            var _px = window.drawRender && drawRender._lmPixi ?  ((drawRender._lmPixi.renderer) as { gl?: WebGL2RenderingContext } | null) : null;
+            var _px = window.drawRender && drawRender._lmPixi ? ((drawRender._lmPixi.renderer) as { gl?: WebGL2RenderingContext } | null) : null;
             var _gl = (_px && _px.gl) || null;
             var _dbg = _gl && _gl.getExtension('WEBGL_debug_renderer_info');
             gpu = _dbg && _gl ? _gl.getParameter(_dbg.UNMASKED_RENDERER_WEBGL) : (_gl ? 'WebGL2' : 'no WebGL');
         } catch (e) { gpu = '?'; }
         var lm = window.legendmod || {};
-        /* read for the #region and #gamemode selects */
-        var val = function (sel: string) { var e =  ((document.querySelector(sel)) as HTMLSelectElement | null); return e ? e.value : undefined; };
-        lines.push('Legend Mod build ' + window.OgVer + ', loader ' + (window.LMVersion || '?'));
-        lines.push('Page: ' + location.hostname + ', browser: ' + navigator.userAgent);
-        lines.push('Screen: ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + ', GPU: ' + gpu);
-        lines.push('Server: ' + (lm.ws || '-') + ' (' + (lm.serverType || '-') + '), region ' + val('#region') + ', mode ' + val('#gamemode'));
-        /* team waves (opcode 45), to tell a wave that never arrived from one dropped here */
+        var val = function (sel: string) { var e = ((document.querySelector(sel)) as HTMLSelectElement | null); return e ? e.value : undefined; };
+        envLines.push('Legend Mod build ' + window.OgVer + ', loader ' + (window.LMVersion || '?'));
+        envLines.push('Page: ' + location.hostname + ', browser: ' + navigator.userAgent);
+        envLines.push('Screen: ' + window.innerWidth + 'x' + window.innerHeight + ' @' + (window.devicePixelRatio || 1) + ', GPU: ' + gpu);
+        envLines.push('Server: ' + (lm.ws || '-') + ' (' + (lm.serverType || '-') + '), region ' + val('#region') + ', mode ' + val('#gamemode'));
         var wv = window.application && window.application._lmWaveStats;
-        if (wv) lines.push('Team waves: received ' + wv.received + ', shown ' + wv.shown + ', drawn ' + wv.rendered + ', expired ' + wv.expired +
+        if (wv) envLines.push('Team waves: received ' + wv.received + ', shown ' + wv.shown + ', drawn ' + wv.rendered + ', expired ' + wv.expired +
             ', own echo ' + wv.ownEcho + ', duplicate ' + wv.duplicate + ', before the map ' + wv.noMap + ', malformed ' + wv.malformed +
             '; sent ' + wv.sent + ', not sent ' + wv.notSent + ', route ' + (wv.route || '-'));
-        /* fixed diagnostic counters and connection timing (profiler.js lmCounters.report) */
-        if (window.lmCounters) lines.push('Counters: ' + JSON.stringify(lmCounters.report()));
-        /* #264 DCE-R11 / Additional #1: numeric telemetry health & bounded causal tail so developers distinguish "no bugs" from delivery failure */
+        if (window.lmCounters) envLines.push('Counters: ' + JSON.stringify(lmCounters.report()));
+        /* #264 DCE-R11 / R18 / 17B / 17C: telemetry health, domain-scoped causal transitions & healthy comparison */
         var eg = window._lmErrorGroups;
         var st = typeof lmDiagState !== 'undefined' ? lmDiagState : null;
-        if (st) lines.push('Diagnostics health: enabled=' + st.on + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', dropped=' + (eg ? eg.dropped : 0));
-        if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length) lines.push('Recent causal ops (' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
-        if (typeof _lmDiagLastDecision !== 'undefined' && _lmDiagLastDecision) lines.push('Last decision guard: ' + JSON.stringify(_lmDiagLastDecision));
+        if (st) healthLines.push('Diagnostics health: enabled=' + st.on + ', schemaCap=' + (st.schemaCap || 2) + ', sent=' + st.stats.sent + ', refused=' + st.stats.refused + ', lost=' + st.stats.lost + ', retried=' + st.stats.retried + ', dropped=' + (eg ? eg.dropped : 0));
+        if (typeof _lmDiagOps !== 'undefined' && _lmDiagOps.length) healthLines.push('Recent causal ops (' + _lmDiagOps.length + '): ' + _lmDiagOps.slice(-12).join(' -> '));
+        if (typeof _lmDiagDecisionsByDomain !== 'undefined') {
+            var dkList = Object.keys(_lmDiagDecisionsByDomain);
+            for (var dIdx = 0; dIdx < dkList.length; dIdx++) {
+                var domK = dkList[dIdx]!;
+                if (_lmDiagDecisionsByDomain[domK]) healthLines.push('Decision (' + domK + '): ' + JSON.stringify(_lmDiagDecisionsByDomain[domK]));
+            }
+        }
+        var baselineDiff = 'unavailable (no saved healthy baseline)';
+        try {
+            var bRaw = typeof window.localStorage !== 'undefined' ? window.localStorage.getItem('lmDiagHealthyBaseline') : null;
+            if (bRaw) {
+                var bObj = JSON.parse(bRaw) as { build?: unknown; renderer?: unknown; mode?: unknown } | null;
+                if (bObj && typeof bObj === 'object') {
+                    var curMode = lm && typeof (lm as { serverType?: unknown }).serverType === 'string' && /^[a-z0-9_-]{1,24}$/i.test(String((lm as { serverType?: unknown }).serverType)) ? String((lm as { serverType?: unknown }).serverType) : 'none';
+                    var curRen = typeof lmDiagRenderer === 'function' ? lmDiagRenderer() : 'other';
+                    var curBuild = String(window.OgVer || ''), bDiffs: string[] = [];
+                    if (String(bObj.build || '') !== curBuild) bDiffs.push('build ' + String(bObj.build || '?') + ' -> ' + curBuild);
+                    if (String(bObj.renderer || '') !== curRen) bDiffs.push('renderer ' + String(bObj.renderer || '?') + ' -> ' + curRen);
+                    if (String(bObj.mode || '') !== curMode) bDiffs.push('mode ' + String(bObj.mode || '?') + ' -> ' + curMode);
+                    baselineDiff = bDiffs.length ? bDiffs.join('; ') : 'matches saved healthy baseline (' + curBuild + ', ' + curRen + ')';
+                }
+            }
+        } catch (eB) { }
+        healthLines.push('Baseline diff: ' + baselineDiff);
+        healthLines.push('Previous tab state: ' + (typeof _lmDiagPrevUnclean !== 'undefined' && _lmDiagPrevUnclean ? 'unclean-exit (crash/reload before pagehide)' : 'normal'));
         var errs = window._lmRecentErrors || [];
-        lines.push('Last errors (' + errs.length + '):');
-        for (var i = 0; i < errs.length; i++) lines.push('  ' + errs[i]);
-        /* the same errors grouped (#254): the 15 most frequent */
+        groupLines.push('Last errors (' + errs.length + '):');
+        for (var i = 0; i < errs.length; i++) groupLines.push('  ' + errs[i]);
         if (eg && eg.list.length) {
-            lines.push('Error groups (' + eg.list.length + (eg.dropped ? ', ' + eg.dropped + ' more errors not grouped' : '') + '):');
+            groupLines.push('Error groups (' + eg.list.length + (eg.dropped ? ', ' + eg.dropped + ' more errors not grouped' : '') + '):');
             var top = eg.list.slice().sort(function (a, b) { return b.n - a.n; }).slice(0, 15);
             for (var j = 0; j < top.length; j++) {
                 var g = top[j];
-                if (g) lines.push('  ' + g.n + 'x ' + g.cls + ' ' + g.kind + ' ' + g.src + ': ' + g.text + (g.at.length ? ' [' + g.at.join(' < ') + ']' : '') + ' (build ' + g.build + ')');
+                if (g) groupLines.push('  ' + g.n + 'x ' + g.cls + ' ' + g.kind + ' ' + g.src + ': ' + g.text + (g.at.length ? ' [' + g.at.join(' < ') + ']' : '') + ' (build ' + g.build + ')');
             }
         }
-    } catch (e) { lines.push('debug info error: ' + e); }
-    var text = lines.join('\n');
-    /* nicks, clan tags, skin URLs, tokens and room paths out (LMexpress/modules/smalltools.js). Safe by
-     * construction (#210 SET-R07): without that redaction (not loaded, or it threw or returned no text)
-     * the full report is never given out, only the short one of fixed fields below */
+        checkLines.push('Blind spots & DevTools recovery checklist (local review only):');
+        checkLines.push('  - Fatal boot/tab-kill failures before script init: capture Chrome DevTools Console + Network HAR (strip tokens/cookies).');
+        checkLines.push('  - Short main-thread stalls (<100 ms): inspect DevTools Performance trace (optional freeze recorder stays manual).');
+        checkLines.push('  - WebSocket close 1006 / external relay: abnormal closure is not proof of server refusal; inspect server status & online state.');
+    } catch (e) { envLines.push('debug info error: ' + e); }
+    if (outSections) {
+        outSections.env = envLines.join('\n');
+        outSections.health = healthLines.join('\n');
+        outSections.groups = groupLines.join('\n');
+        outSections.checklist = checkLines.join('\n');
+    }
+    var text = [envLines.join('\n'), healthLines.join('\n'), groupLines.join('\n'), checkLines.join('\n')].filter(function (x) { return !!x; }).join('\n');
     try {
         if (window.LMSmallTools && typeof LMSmallTools.redactReport === 'function') {
             var red = LMSmallTools.redactReport(text);
-            if (typeof red === 'string' && red) return red;
+            if (typeof red === 'string' && red) return red.slice(0, 32768);
         }
     } catch (e) { }
     return lmDebugReportMinimal();
@@ -2389,17 +2524,111 @@ function lmDebugReportMinimal(): string {
     return lines.join('\n');
 }
 window.lmDebugReport = lmDebugReport;
-function lmCopyDebugInfo() {
-    var text = lmDebugReport();
-    var done = function (ok: boolean) {
-        try { if (window.toastr) ok ? toastr.success(lmT('game1.set.debugCopied')) : toastr.warning(lmT('game1.set.debugCopyFailed')); } catch (e) { }
-        if (!ok) console.log(text);
+/* #264 DCE-16C / DCE-17A / DCE-17E: reviewed local debug export modal (scope, excluded items, byte estimate, section toggles, live redacted preview) */
+function lmOpenDebugExportModal(sections: { env: string; health: string; groups: string; checklist: string }, doCopy: (txt: string) => void): void {
+    var existing = document.getElementById('lm-debug-export-modal');
+    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    var md = document.createElement('div');
+    md.id = 'lm-debug-export-modal';
+    md.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,0.72);display:flex;align-items:center;justify-content:center;padding:16px;';
+    var box = document.createElement('div');
+    box.style.cssText = 'width:min(680px,96vw);max-height:88vh;display:flex;flex-direction:column;gap:10px;background:#161b26;color:#e6edf3;border:1px solid rgba(255,255,255,0.2);border-radius:10px;padding:14px;font:13px/1.45 sans-serif;';
+    var hdr = document.createElement('div');
+    hdr.style.cssText = 'display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px;';
+    hdr.textContent = _lmMhT('diagExportTitle', 'Reviewed debug export');
+    var bClose = document.createElement('button');
+    bClose.type = 'button';
+    bClose.textContent = '×';
+    bClose.setAttribute('aria-label', _lmMhT('close', 'Close'));
+    bClose.style.cssText = 'background:transparent;border:0;color:#e6edf3;font-size:20px;cursor:pointer;';
+    bClose.onclick = function () { if (md.parentNode) md.parentNode.removeChild(md); };
+    hdr.appendChild(bClose);
+    var note = document.createElement('div');
+    note.style.cssText = 'font-size:12px;color:#9fb1c6;';
+    note.textContent = _lmMhT('diagExportScope', 'Excluded automatically: tokens, nicks, clan tags, emails, room URLs, passwords, IPs, and raw packets. Max 32 KiB.');
+    var toggles = document.createElement('div');
+    toggles.style.cssText = 'display:flex;flex-wrap:wrap;gap:10px;font-size:12px;';
+    var checks: Record<string, HTMLInputElement> = {};
+    var labels: Array<[keyof typeof sections, string]> = [
+        ['env', _lmMhT('diagExportEnv', 'Environment & counters')],
+        ['health', _lmMhT('diagExportHealth', 'Diagnostics health & causal chain')],
+        ['groups', _lmMhT('diagExportGroups', 'Errors & groups')],
+        ['checklist', _lmMhT('diagExportChecklist', 'Blind-spot recovery checklist')]
+    ];
+    var ta = document.createElement('textarea');
+    ta.readOnly = true;
+    ta.style.cssText = 'width:100%;height:240px;background:#0d1117;color:#dbe4ee;border:1px solid rgba(255,255,255,0.16);border-radius:6px;padding:8px;font:12px/1.4 monospace;resize:vertical;';
+    var sizeEl = document.createElement('div');
+    sizeEl.style.cssText = 'font-size:12px;color:#8fa6bf;';
+    var redactSubset = function (rawText: string): string {
+        try {
+            if (window.LMSmallTools && typeof LMSmallTools.redactReport === 'function') {
+                var red = LMSmallTools.redactReport(rawText);
+                if (typeof red === 'string' && red) return red.slice(0, 32768);
+            }
+        } catch (e) { }
+        return lmDebugReportMinimal();
     };
-    /* LM.utils.copyText (modules/utils/clipboard.js) takes a hidden text box where the clipboard API
-     * is missing or refused (http, iframes) */
-    var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
-    if (typeof copy === 'function') copy(text, done);
-    else done(false);
+    var rebuildPreview = function () {
+        var chosen: string[] = [];
+        (['env', 'health', 'groups', 'checklist'] as const).forEach(function (k) {
+            if (checks[k] && checks[k].checked && sections[k]) chosen.push(sections[k]);
+        });
+        var redacted = redactSubset(chosen.join('\n'));
+        ta.value = redacted;
+        sizeEl.textContent = _lmMhT('diagExportSize', 'Estimated size: {n} bytes').replace('{n}', String(redacted.length));
+    };
+    labels.forEach(function (pair) {
+        var lb = document.createElement('label');
+        lb.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer;';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox'; cb.checked = true;
+        cb.onchange = rebuildPreview;
+        checks[pair[0]] = cb;
+        lb.appendChild(cb);
+        lb.appendChild(document.createTextNode(pair[1]));
+        toggles.appendChild(lb);
+    });
+    var actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;';
+    var mkBtn = function (label: string, fn: () => void) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = label;
+        b.style.cssText = 'padding:6px 12px;border-radius:6px;border:1px solid rgba(255,255,255,0.22);background:#253147;color:#fff;cursor:pointer;';
+        b.onclick = fn;
+        return b;
+    };
+    actions.appendChild(mkBtn(_lmMhT('diagExportSaveBaseline', 'Save healthy baseline'), function () {
+        try { window.localStorage.setItem('lmDiagHealthyBaseline', JSON.stringify(lmDiagHealthySnap())); } catch (e) { }
+        lmDebugReport(sections);
+        rebuildPreview();
+    }));
+    actions.appendChild(mkBtn(_lmMhT('diagExportCopy', 'Copy redacted report'), function () { doCopy(ta.value); }));
+    box.appendChild(hdr); box.appendChild(note); box.appendChild(toggles); box.appendChild(ta); box.appendChild(sizeEl); box.appendChild(actions);
+    md.appendChild(box);
+    rebuildPreview();
+    document.body.appendChild(md);
+}
+function lmCopyDebugInfo(directCopy?: boolean) {
+    var sections = { env: '', health: '', groups: '', checklist: '' };
+    var text = lmDebugReport(sections);
+    var doCopy = function (payload: string) {
+        var done = function (ok: boolean) {
+            try { if (window.toastr) ok ? toastr.success(lmT('game1.set.debugCopied')) : toastr.warning(lmT('game1.set.debugCopyFailed')); } catch (e) { }
+            if (!ok) console.log(payload);
+        };
+        /* LM.utils.copyText (modules/utils/clipboard.js) takes a hidden text box where the clipboard API
+         * is missing or refused (http, iframes) */
+        var copy = window.LM && window.LM.utils && window.LM.utils.copyText;
+        if (typeof copy === 'function') copy(payload, done);
+        else done(false);
+    };
+    if (!directCopy && typeof document !== 'undefined' && document.body && typeof document.createElement === 'function') {
+        lmOpenDebugExportModal(sections, doCopy);
+        return;
+    }
+    doCopy(text);
 }
 window.lmCopyDebugInfo = lmCopyDebugInfo;
 /*

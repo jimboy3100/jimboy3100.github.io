@@ -133,16 +133,18 @@
                             application
                                 .onPlayerDeath();
                             /*
-                             * Auto-respawn owns the screen when enabled.
-                             *
-                             * onPlayerDeath() -> autoResp() may start a
-                             * new spawn. Never reopen death UI over it.
+                             * Alive again: nothing. onPlayerDeath() ->
+                             * autoResp() may have pressed Play: the death
+                             * screen below goes through the menu owner, which
+                             * puts it off while that Play is on the way and
+                             * shows it if the player is still dead (#270
+                             * RESP-03 / RESP-10: no auto-respawn effectively
+                             * due, or no Play pressed: at once). It returned
+                             * here with auto-respawn on: a refused join left
+                             * the player dead with no menu.
                              */
-                            if (defaultmapsettings
-                                .autoResp ||
-                                _elDeadClient.play) {
+                            if (_elDeadClient.play)
                                 return;
-                            }
                             /*
                              * A multibox unit of ours still plays: no
                              * death screen (lmMbDeathMenuDue, as the
@@ -188,21 +190,12 @@
                      * then). With no living unit this used to call multiboxswap, which hid the menu
                      * and spawned the dead unit, also with "Background auto-respawn" off.
                      * On Expanding Land beside a multibox unit (dead or connecting) the eat FX's
-                     * death UI lock (_elDeathUiLockedUntil) may still run: showMenu drops a call
-                     * then and nothing called it again, so the menu never came back. It waits for
-                     * the lock's end, unless the player or a unit plays again meanwhile. */
+                     * death UI lock (_elDeathUiLockedUntil) may still run: the menu owner puts the
+                     * show off to the lock's end (LmMenuPending: dropped for another connection,
+                     * socket, life or session, a hideMenu or a living unit; #270 RESP-07: a timer of
+                     * its own here held only the connection object, reused across servers). */
                     if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) {
-                        var _lmDeadMain = this;
-                        var _lmUiLockLeft = _isExpandingLandClient(this) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
-                        if (_lmUiLockLeft > 0) {
-                            setTimeout(function () {
-                                if (!_lmDeadMain.play && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()))
-                                    application.showMenu(300);
-                            }, _lmUiLockLeft + 10);
-                        }
-                        else {
-                            application.showMenu(300);
-                        }
+                        application.showMenu(300);
                     }
                 }
             }
@@ -319,13 +312,41 @@
                 cell.color = this.playerColor || color;
             }
             this.playerRawServerColor = rawServerColor;
+            this._lmOwnCellAdded(cell, true);
+        },
+        /* An own cell joins playerCells: the one tail of every adoption path, this file's _lmOwnCellAdopt
+         * (agar.io, Expanding Land, Sigmally, private #gamemode) and the Garix / Senpa records
+         * (private-world-updates.ts). The first own cell starts the time alive. settleFocus: P1's focus
+         * settles once the cell is listed (the adopt path, as before; the private records never did).
+         * The renderer hears of the cell only here, through its spawn-effect notice
+         * drawRender._lmOnMainOwnCell (the world -> render contract of render.d.ts, #253 A1-05). */
+        /** @param {LmCell} cell @param {boolean} settleFocus */
+        _lmOwnCellAdded(cell, settleFocus) {
             indexedPush(this.playerCells, cell, '_playerIdx');
-            lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
-            if (typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {
+            lmTimeAlive(this, this.playerCells.length);
+            if (settleFocus && typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {
                 window.lmMbPlayers.settleP1Focus();
             }
             if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnMainOwnCell === 'function')
                 drawRender._lmOnMainOwnCell(this, cell);
+        },
+        /* #253 WE-03: the main connection's protocol ownership is written here only: an own cell
+         * joins through _lmOwnCellAdopt / the private records' adoption and _lmOwnCellAdded, and an own
+         * cell that a record says is no longer ours (another account, ejected mass: #146 LM-B35) leaves
+         * through _lmOwnCellRevoke, as removeCell's own-cell step: out of playerCells and the own ids
+         * (_lmOwnForgetId, agar-world-updates.js); the last one ends the life at this update's death
+         * check. Ownership is never inferred from appearance. A multibox unit's own cells have their own
+         * owner (spect/unit-own.js _lmAdoptOwn / _lmOwnDrop / _lmOwnForget / _lmOwnClear). */
+        /** @param {LmCell} cell */
+        _lmOwnCellRevoke(cell) {
+            if (lmIdxRemove(this.playerCells, cell, '_playerIdx')) {
+                this.removePlayerCell = true;
+                if (!this.playerCells.length)
+                    lmTimeAlive(this, 0);
+            }
+            cell.isPlayerCell = false;
+            if (this._lmOwnForgetId)
+                this._lmOwnForgetId(cell.id);
         },
     });
     window._lmCore_world_own_lifecycle = true;

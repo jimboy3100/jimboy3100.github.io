@@ -159,8 +159,14 @@ interface LmTimedEventEntry {
  * again when their source arrays change */
 interface LmVanillaSkinResolverCache {
     flagSource: unknown; freeSource: unknown; flagsLength: number; freeLength: number;
+    vmap: Record<string, string> | null;
     flags: Record<string, boolean>; free: Record<string, string>;
+    /* _lmNameVanillaSkin: the agar.io skin of each name asked (null: none), at most 2000 */
+    names: Map<string, LmNameVanillaSkin | null>;
 }
+/* the agar.io skin a name itself gives (world-cell-updates.js _lmNameVanillaSkin): url as resolved,
+ * key as the skins map keeps it (checkSkinURL), id and kind of its configuration entry */
+interface LmNameVanillaSkin { url: string; key: string; id: string; kind: 'flag' | 'free' | 'map'; }
 /* window._lz4wasm (ws-codec.js): the LZ4 WebAssembly decoder (LmLz4Exports) and its buffers */
 interface LmLz4Wasm { decode(compressedSize: number, outputSize: number): number; srcPtr: number; dstPtr: number; mem: Uint8Array; }
 /* window._friendListData (proto-account.js): the friend list of the official account */
@@ -344,6 +350,9 @@ interface Window {
     _lmVideoUrlCache?: Map<string, boolean>;
     /* voice/camera-skins.js (#245): the live camera skins (absent: that optional module did not load) */
     LmCameraSkins?: LmCameraSkinsApi;
+    /* engine/core/app/video-skins.js (#253 ROOT-A14-10): a stream-owned element whose stream ended leaves the registry now */
+    lmVideoSkinRetire?: (url: string, v?: HTMLVideoElement | null) => boolean;
+    lmVideoSkinLend?: (url: string, v: HTMLVideoElement) => void;
     /* cell-jelly.js: the outline tables by point count and the point pool */
     _lmJellyTrig?: Record<number, LmWorldJellyTrig>;
     _lmJellyPointPool?: LmJellyView[];

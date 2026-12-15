@@ -596,9 +596,21 @@
         update();
         fillLayouts();
     }
+    /* #270 LAYOUT-03: an explicit Save or Done is kept only once the store wrote it (lmStore.flush, as the profiles
+     * and Hotkeys Save do); a refused write stays staged (the store retries it) and the editor stays open */
+    function stored() {
+        try {
+            var s = W.lmStore;
+            return !s || s.flush() === true;
+        }
+        catch (e) {
+            return false;
+        }
+    }
     function saveDraft() {
         var n = core.cleanName(heUiNeed(nameIn).value) || curName || t('custom');
-        var r = HE.saveLayout(n, draft);
+        /* #270 LAYOUT-02: the layout and its choice in one write (activate), then drawn */
+        var r = HE.saveLayout(n, draft, true);
         if (!r) {
             toast('warning', t('saveFail'));
             return false;
@@ -612,20 +624,31 @@
         heUiNeed(nameIn).value = r;
         baseSig = sig();
         fillLayouts();
+        if (!stored()) {
+            toast('warning', t('saveFail'));
+            return false;
+        }
         toast('success', t('saved', r));
         return true;
     }
     function done() {
-        /* nothing changed: keep what was active, or the chosen saved layout */
+        /* nothing changed: keep what was active, or the chosen saved layout. #270 LAYOUT-01: a choice that was not
+         * kept leaves the editor open (Done again, or Cancel), as a refused Save does */
         if (!dirty() && (!core.cleanName(heUiNeed(nameIn).value) || core.cleanName(heUiNeed(nameIn).value) === curName)) {
-            if (!HE.applyLayout(curName, true))
+            if (!HE.applyLayout(curName, true) || !stored()) {
+                fillLayouts();
                 toast('warning', t('saveFail'));
+                return;
+            }
             close(true);
             return;
         }
         if (!Object.keys(core.cleanComps(draft)).length && !core.cleanName(heUiNeed(nameIn).value) && !curName) {
-            if (!HE.applyLayout('', true))
+            if (!HE.applyLayout('', true) || !stored()) {
+                fillLayouts();
                 toast('warning', t('saveFail'));
+                return;
+            }
             close(true);
             return;
         }

@@ -1724,7 +1724,9 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
             'function lmMbRawNote() {}'
         ].join('\n'), ctx);
         for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js', 'LMexpress/engine/core/protocols/opcode-readers.js',
-            'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js']) vm.runInContext(R(rel), ctx, { filename: rel });
+            'LMexpress/engine/core/multibox/mb-observations.js', 'LMexpress/engine/core/multibox/mb-feed-match.js',
+            /* the world record steps spect.js shares with the main connection (#253 WE-01) */
+            'LMexpress/engine/core/world/cell-index.js']) vm.runInContext(R(rel), ctx, { filename: rel });
         vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', ctx);
         /* LM's walker and layouts (agar-world-updates.js): the one walk Spect.updateCells calls */
         const awu = R('LMexpress/engine/core/world/agar-world-updates.js');
@@ -4249,7 +4251,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     const clearFnBlock = spSockSrc.slice(spSockSrc.indexOf('_lmClearSourceObservations('), spSockSrc.indexOf('/** @param {number} value'));
     const sockObj = vm.runInContext('({ ' + clearFnBlock + ' })', uCtx) as Record<string, (...a: unknown[]) => unknown>;
     let c2Removed = false;
-    const oc1 = { id: 101, spectator: 2, _lmGen: 3, _lmLeaveLists() { obsSet.delete(this); }, removeCell() { obsSet.delete(this); throw new Error('obs1 fault'); } };
+    const oc1 = { id: 101, spectator: 2, _lmGen: 3, _lmLeaveAll() { obsSet.delete(this); }, removeCell() { obsSet.delete(this); throw new Error('obs1 fault'); } };
     const oc2 = { id: 102, spectator: 2, _lmGen: 3, removeCell() { obsSet.delete(this); c2Removed = true; } };
     obsSet.add(oc1); obsSet.add(oc2);
     Object.assign(unitMock, sockObj);
@@ -4477,7 +4479,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
  * time; the second one stays static instead of freeing the playing first one, which then decoded again and
  * freed the second (a decode without end). An animation not drawn for a while still makes room. */
 {
-    let gsClock = 1000;
+    let gsClock = 1000, gsMade = 0;
     const gsPosted: { id: number }[] = [];
     let gsWorker: { onmessage: ((e: { data: unknown }) => void) | null } | null = null;
     class GsWorker {
@@ -4493,7 +4495,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         setTimeout: (f: () => void, ms?: number) => { if (!((ms ?? 0) > 1000)) f(); return 1; }, clearTimeout: () => { },
         setInterval: () => 1, clearInterval: () => { },
         Worker: GsWorker, Blob: class { }, URL: { createObjectURL: () => 'blob:gif' }, ImageData: class { },
-        document: { createElement: () => ({ width: 0, height: 0, getContext: () => ({ putImageData() { } }) }) },
+        document: { createElement: () => { gsMade++; return { width: 0, height: 0, getContext: () => ({ putImageData() { } }) }; } },
     } as unknown as vm.Context & { window: unknown; LM: { skins: { gifSkins: { frame(u: string, s: unknown, d: null): { key: string } | null } } } };
     gsCtx.window = gsCtx;
     /* the engine clock gif-skins reads (app-helpers.js lmClockMs), on this test's performance.now */
@@ -4506,6 +4508,8 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     gs.frame('a.gif', gsSrc, null);
     gs.frame('b.gif', gsSrc, null);
     gsPosted.slice().forEach(gsReply);
+    /* #253 RES-06: b, which the budget parks, makes no canvas (2 for a; 4 when b was converted first) */
+    const gsMadeAB = gsMade;
     gsClock += 50;
     const gsA = !!gs.frame('a.gif', gsSrc, null), gsB = gs.frame('b.gif', gsSrc, null) === null;
     gsClock += 50;
@@ -4519,6 +4523,9 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
     const gsC = !!gs.frame('c.gif', gsSrc, null) && gsPosted.length === 3;
     check('gif-skins: past the byte budget a playing animation is not freed for a new one (no decode loop); an idle one is',
         gsA && gsB && gsNoLoop && gsC);
+    check('gif-skins #253 RES-06: a result the byte budget parks makes no canvas (a: 2, b parked: 0); c, admitted in the room of an idle one, makes its 2',
+        gsMadeAB === 2 && gsMade === 4);
+    if (!(gsMadeAB === 2 && gsMade === 4)) console.log('     canvases after a and b ' + gsMadeAB + ', after c ' + gsMade);
     /* #225: the cells of one rendered frame (drawRender._jellyFrameId) share one clock read: the same animation
      * frame for all of them, the next rendered frame reads the clock again and moves on; outside a frame (no
      * drawRender) every lookup reads it */

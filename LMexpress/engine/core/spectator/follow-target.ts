@@ -60,7 +60,7 @@
         /* The follows steer the free spectate camera (the cursor sent is the followed player). A follow
          * picked in the follow camera (Spectate) or in Expanding Land World Spectate switches to free
          * spectate first, as Watch killer does: outside free spectate the clicks did nothing at all.
-         * Not while a multibox unit plays on (Q is blocked then too). True when free spectate is on. */
+         * Not while a multibox unit plays on (the Free Spectate hotkey is blocked then too). True when free spectate is on. */
         _lmSpecFree() {
             if (this.play) return false;
             /* before the free spectate answer: a follow started (leaderboard, hotkey, cell pick) while
@@ -85,6 +85,21 @@
         },
         /* Free spectate following a clicked player: _lmSpecCell = {nick, color} plus the last centre,
          * mass and time it was seen. Clicking empty space stops. */
+        /* #253 ROOT-A15-02: the follow's one identity checks, which the cell pick, the cell follow
+         * (_lmSpecCellPos), the eat lineage (_lmSpecCellEaten) and Watch killer (_lmWatchKiller) each wrote
+         * again. _lmSpecGenOk: an observation of its source's current socket and world (_lmMbGenCurrent;
+         * none given, or an older core without it: yes). _lmSpecDrawnLive: a live player piece drawn this
+         * frame (not removed, no pellet, virus or ejected mass, a size, not hidden or a hidden duplicate)
+         * of such an observation. */
+        /** @param {LmCell | null | undefined} c @returns {boolean} */
+        _lmSpecGenOk(c: LmCell | null | undefined): boolean {
+            return !c || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this);
+        },
+        /** @param {LmCell | null | undefined} c @returns {boolean} */
+        _lmSpecDrawnLive(c: LmCell | null | undefined): c is LmCell {
+            return !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0 &&
+                !c.invisible && !c._lmMbPosDup && this._lmSpecGenOk(c);
+        },
         /**
          * @param {number} x
          * @param {number} y
@@ -93,8 +108,7 @@
             var cs = this.cells || [], best = /** @type {LmCell | null} */ ((null) as LmCell | null);
             for (var i = 0; i < cs.length; i++) {
                 var c = cs[i];
-                if (!c || c.removed || c.isFood || c.isVirus || c.isEjected || !(c.size > 0) ||
-                    c.invisible || c._lmMbPosDup || (typeof _lmMbGenCurrent === 'function' && !_lmMbGenCurrent(c, this))) continue;
+                if (!this._lmSpecDrawnLive(c)) continue;
                 var dx = x - c.x, dy = y - c.y;
                 if (dx * dx + dy * dy <= c.size * c.size && (!best || c.size > best.size)) best = c;
             }
@@ -168,15 +182,14 @@
                 }
                 if (!anyRet) { t.retiredIds = undefined; retiredIds = undefined; }
             }
-            var obsEligible = (c: LmCell | null | undefined): c is LmCell => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this)) &&
+            var obsEligible = (c: LmCell | null | undefined): c is LmCell => this._lmSpecDrawnLive(c) &&
                 !(deadIds && (deadIds[c.id] || (deadCanon && c._lmCanonId === deadCanon))) &&
                 !(retiredIds && retiredIds[c.id] && now - retiredIds[c.id] < 2000);
             /* the drawn copy of a hidden one: the hide step (mb-twins.js) proved them the same cell (_lmMbTwin);
              * without a canonical id (only skin variants give one) this is the one link between them */
             var visTwin = (h: LmCell | null | undefined): LmCell | null => {
                 var tw = h && !h.removed && !h.isFood && !h.isVirus && !h.isEjected && h._lmMbPosDup && !h._lmMbAmb &&
-                    (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(h, this)) ? h._lmMbTwin : null;
+                    this._lmSpecGenOk(h) ? h._lmMbTwin : null;
                 return obsEligible(tw) ? tw : null;
             };
             var betterObs = (a: LmCell, b: LmCell): boolean => {
@@ -196,7 +209,7 @@
              * sharing its _lmCanonId before falling back to waiting (#146 B23/B24-R1). */
             if (t.id) {
                 var ic = this.indexedCells && this.indexedCells[t.id];
-                var icGenOk = !ic || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(ic, this);
+                var icGenOk = this._lmSpecGenOk(ic);
                 var acqCell: LmCell | null = obsEligible(ic) ? ic : null;
                 if (!acqCell) {
                     var acqCanon = (ic && icGenOk && !ic.removed && !ic.isFood && !ic.isVirus && !ic.isEjected && ic._lmCanonId) ? ic._lmCanonId : 0;
@@ -520,6 +533,15 @@
         _lmSpecCellStop() {
             this._lmSpecCell = null;
         },
+        /* #253 ROOT-A14-07: ends every free spectate follow (the leaderboard row's, with its row and spot and its
+         * HUD mark, and the clicked player's) as one step of this owner: another camera takes over (the Spectator
+         * Director's choice, modules/director.js setManual) */
+        _lmSpecFollowStop() {
+            this._lmSpecLb = null;
+            this._lmSpecLbCheck();
+            if (typeof this._lmSpecLbHud === 'function') this._lmSpecLbHud();
+            this._lmSpecCellStop();
+        },
         /* The follow of a player by one of his cells (its nick and colour, its centre and mass now):
          * a click on him, Watch killer's killer in view and the eater the follow passes to. */
         /** @param {LmCell} c */
@@ -583,7 +605,7 @@
                 if (a.isFood || a.isVirus || a.isEjected || b.isFood || b.isVirus || b.isEjected) return false;
                 if (a._lmMbAmb || b._lmMbAmb) return false;
                 if (a._lmMbTwin !== b && b._lmMbTwin !== a) return false;
-                if (typeof _lmMbGenCurrent === 'function' && (!_lmMbGenCurrent(a, this) || !_lmMbGenCurrent(b, this))) return false;
+                if (!this._lmSpecGenOk(a) || !this._lmSpecGenOk(b)) return false;
                 if (seenForeign && (seenForeign[a.id] || seenForeign[b.id])) return false;
                 if (icMap && ((icMap[a.id] && icMap[a.id] !== a) || (icMap[b.id] && icMap[b.id] !== b))) return false;
                 var aAcc = (a.accID || a._garixAccountID || 0) | 0;
@@ -655,8 +677,7 @@
                 return;
             }
             var cs = this.cells || [];
-            var isVisLive = (c: LmCell | null | undefined): c is LmCell => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected &&
-                c.size > 0 && !c.invisible && !c._lmMbPosDup && (typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this));
+            var isVisLive = (c: LmCell | null | undefined): c is LmCell => this._lmSpecDrawnLive(c);
             /* an eat record of the main socket is the cell's death, also of a copy hidden behind a tile's
              * drawn copy: that copy and every other observation of it (its Full Map twins, its canonical id)
              * are the dead cell, shown late, not a piece he lives on with (#146 LM-B24: returning here left
@@ -711,8 +732,8 @@
             if (!k || !k.cellId || k.virus || this.play) return false;
             if (lmMultiboxControlledPlayer() !== 1 || (typeof lmMbSteersLiving === 'function' && lmMbSteersLiving())) return false;
             var wkValid = (c: LmCell | null | undefined): c is LmCell => !!c && !c.removed && !c.isFood && !c.isVirus && !c.isEjected && c.size > 0;
-            var wkGenOk = (c: LmCell | null | undefined): boolean => !c || typeof _lmMbGenCurrent !== 'function' || _lmMbGenCurrent(c, this);
-            var wkVisOk = (c: LmCell | null | undefined): c is LmCell => wkValid(c) && !c.invisible && !c._lmMbPosDup && wkGenOk(c);
+            var wkGenOk = (c: LmCell | null | undefined): boolean => this._lmSpecGenOk(c);
+            var wkVisOk = (c: LmCell | null | undefined): c is LmCell => this._lmSpecDrawnLive(c);
             var wkSeq = this._connectSeq || 0;
             var ic0 = this.indexedCells && this.indexedCells[k.cellId];
             if (window.application && typeof application.onSpectate === 'function' && $('#overlays').is(':visible')) application.onSpectate();

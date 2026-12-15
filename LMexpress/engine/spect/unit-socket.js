@@ -57,9 +57,10 @@
             /* the merge timing of the old socket's cells ends now, not at the next accepted update */
             if (window.MergeTimerController && typeof window.MergeTimerController.resetOwner === 'function')
                 window.MergeTimerController.resetOwner(this);
-            /* the packet path's raw id index is checked again against LM.indexedCells (_lmIdsFor);
-             * the old socket's spare pellets go */
-            this._lmIdxSeen = null;
+            /* the packet path's raw id index is checked again against LM.indexedCells (_lmIdsFor:
+             * the observation index owner, lmObsIndex); the old socket's spare pellets go */
+            if (typeof lmObsIndex !== 'undefined')
+                lmObsIndex.recheck(this.number);
             this._lmFoodPool = /** @type {LmCell[]} */ ([]);
             this.ws = null;
             this.nick = null;
@@ -879,19 +880,12 @@
                     catch (err) {
                         if (!firstErr)
                             firstErr = err;
-                        for (let k = 0; k <= 8; k++) {
-                            try {
-                                if (typeof cell._lmLeaveLists === 'function')
-                                    cell._lmLeaveLists(false, k, k);
-                            }
-                            catch (_e) { }
-                        }
+                        /* every membership, the source index and the lookup, each step on its own: the
+                         * cell's one fault retirement (cell-motion.js _lmLeaveAll, #253 WE-11) */
                         try {
-                            lmObsUntrack(cell);
+                            cell._lmLeaveAll(false);
                         }
                         catch (_e) { }
-                        if (legendmod.indexedCells && legendmod.indexedCells[cell.id] === cell)
-                            delete legendmod.indexedCells[cell.id];
                     }
                 }
                 else {

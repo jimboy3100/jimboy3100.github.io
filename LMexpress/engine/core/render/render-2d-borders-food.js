@@ -398,6 +398,13 @@
             var u = typeof lmActiveUnit === 'function' ? lmActiveUnit() : null;
             if (!u || !u.playing)
                 return;
+            /* #270 VIS-02: foodIsHidden (this life's hide, or food shown again over it) is the focused
+             * player's: another player focused starts from its own mass (the Show Food choice stays global) */
+            if (LM._lmFoodHidOf !== u.number) {
+                LM._lmFoodHidOf = u.number;
+                if (!LM._lmFoodAutoHid)
+                    LM.foodIsHidden = false;
+            }
             if (u.mass > 1000) {
                 if (LM.showFood && !LM._lmFoodAutoHid && !LM.foodIsHidden) {
                     LM.foodIsHidden = true;

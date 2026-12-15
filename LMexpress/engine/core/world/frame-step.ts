@@ -180,7 +180,8 @@ function lmWorldStepPhase(prof: LmClientProfiler, name: LmFramePhase, t: number)
  */
 function lmWorldChatLookup(map: LmFrameView['_chatLookup'], now: number, myNick: string | null): void {
     map.clear();
-    if (!defaultmapsettings.showChat) return;
+    /* #270 CHAT-03: Disable chat also takes the bubbles of lines that came before it (the history stays) */
+    if (!defaultmapsettings.showChat || defaultmapsettings.disableChat) return;
     var app = window.application;
     var lastSentNick = app.lastSentNick;
     var showOwn = defaultmapsettings.showChatMyOwn;

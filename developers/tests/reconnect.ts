@@ -6028,6 +6028,25 @@ groups.on() && (() => {
     /* each orientation puts us in another corner (A1, A5, E5, E1): the check sees the turn */
     check('#235 owner report 2026-12-14: Rotate Map vnr 0-3 (turned before or after the packets): our leaderboard sector is our minimap sector, a teammate\'s leaderboard and Team list sectors (ghost or relay position) are the sector of its minimap dot, the camera stays on the server\'s view centre and the map centre stays the centre',
         Object.keys(bad).length === 0 && seen.size === 4, JSON.stringify({ bad, seen: Array.from(seen) }));
+    /* #270 combination: Expanding Land x a teammate whose client sends raw centred coordinates (_elRawCoords, or a
+     * negative one): his Team list sector is the one his minimap dot and Team Target give (calculateMapSector local) */
+    {
+        const ctx: Record<string, unknown> = { console, Math, Number, String, defaultSettings: { sectorsX: 5, sectorsY: 5 }, predictedGhostCells: [] };
+        const lm = { isLegendWorld: true, integrity: true, gameMode: ':ffa', mapOffsetFixed: true, mapSize: 14142, mapOffset: 7071, mapOffsetX: 7071, mapOffsetY: 7071, ghostCells: [] };
+        ctx['legendmod'] = ctx['LM'] = ctx['ogario'] = lm; ctx['window'] = ctx;
+        const app: Record<string, unknown> = { top5: [] };
+        ctx['application'] = app;
+        vm.createContext(ctx);
+        vm.runInContext('Object.assign(application, {' + [mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')].join(',\n') + '});', ctx);
+        const A = app as unknown as { top5: unknown[]; calculateMapSector(x: number, y: number, c?: boolean): string; _lmTop5SectorHtml(p: Record<string, unknown>, e: boolean): string };
+        const secOf = (html: string) => { const m = /\[([A-Z]\d)\]/.exec(html); return m ? m[1] : ''; };
+        const rows = [{ nick: 'r1', x: 3000, y: 2000, lbgpi: 0, _elRawCoords: true }, { nick: 'r2', x: -5000, y: -6000, lbgpi: 0 }, { nick: 'abs', x: 3000, y: 2000, lbgpi: 0 }];
+        A.top5 = rows;
+        const got = rows.map((r) => secOf(A._lmTop5SectorHtml(r, true)));
+        const want = [A.calculateMapSector(3000, 2000, true), A.calculateMapSector(-5000, -6000, true), A.calculateMapSector(3000, 2000)];
+        check('#270 Expanding Land x raw-coordinate teammate: his Team list sector is his minimap dot\'s (local coordinates); an absolute one unchanged',
+            JSON.stringify(got) === JSON.stringify(want) && want[0] !== want[2], JSON.stringify({ got, want }));
+    }
 })();
 
 /* #213 one team orientation (app-ppv7.js sendPlayerPosition's opcode 43, updatevnr, setvnr, _lmVnrFor, _lmOriState,
@@ -8537,6 +8556,32 @@ groups.on() && (() => {
         elPacketKept + '/' + elConn['mapOffsetFixed'] + '/' + elLm['mapOffsetFixed'] + '/' + elOg.mapOffsetFixed);
 })();
 
+/* #253 ROOT-A14-07: the game asks the Spectator Director for its camera point in one place (ws-aim-auth.js
+ * _lmDirCam, used by free spectate's sendPosition and World Spectate's setView): a Director that throws gives
+ * null (said once), so the spectator's own camera and aim go on; before, the throw left sendPosition and the frame */
+groups.on() && (() => {
+    const aim = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-aim-auth.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-aim-auth.js');
+    let warns = 0, info: unknown = null, ok = false;
+    try {
+        const ctx: Record<string, unknown> = { Number, console: { warn() { warns++; } } };
+        ctx['window'] = ctx;
+        const conn = vm.runInNewContext('({' + aim.symbol('_lmDirCam') + '})', ctx) as { _lmDirCam(): { x: number; y: number } | null };
+        const D = { enabled: true, camPoint: (): { x: number; y: number } | null => { throw new Error('director'); } };
+        ctx['LMDirector'] = D;
+        const thrown = [conn._lmDirCam(), conn._lmDirCam()];
+        D.camPoint = () => ({ x: 5, y: NaN });
+        const bad = conn._lmDirCam();
+        D.camPoint = () => ({ x: 5, y: 6 });
+        const good = conn._lmDirCam();
+        D.enabled = false;
+        const off = conn._lmDirCam();
+        delete ctx['LMDirector'];
+        const none = conn._lmDirCam();
+        info = { thrown, warns, bad, good, off, none };
+        ok = thrown[0] === null && thrown[1] === null && warns === 1 && bad === null && !!good && good.x === 5 && good.y === 6 && off === null && none === null;
+    } catch (e) { info = String(e); }
+    check('#253 ROOT-A14-07: the Director camera is asked in one place; a throwing Director gives null (one warning), an off or missing one null, its point otherwise', ok, info);
+})();
 /* 115 P13 B008: the spectator Director (modules/director.js, the real code in a vm with a stub page and a fake
  * clock): a hold is its target's only, a target change within one millisecond starts its glide, the transient
  * camera belongs to one connection, socket and watch, the zoom runs only while the Director steers, and a
@@ -8551,7 +8596,7 @@ groups.on() && (() => {
         cells: DCell[]; leaderboard: unknown[]; ghostCells: unknown[]; _connectSeq: number; vnr: number; vector: number[][];
         mapMinX: number; mapMaxX: number; mapMinY: number; mapMaxY: number; translateX(x: number): number; translateY(y: number): number;
         _lmSpecLb: number | null; _lmSpecLbRow: unknown; _lmSpecLbPt: DPt | null; _lmSpecCell: unknown;
-        _lmSpecLbGhost(): (DPt & { mass?: number }) | null; _lmSpecLbCheck(): void; _lmSpecCellStop(): void;
+        _lmSpecLbGhost(): (DPt & { mass?: number }) | null; _lmSpecLbCheck(): void; _lmSpecCellStop(): void; _lmSpecFollowStop(): void;
     }
     interface DFlip { conn: DLM; x: boolean; y: boolean }
     interface DApi {
@@ -8564,7 +8609,7 @@ groups.on() && (() => {
     const libs = [rd('LMexpress/modules/utils/_namespace.js'), rd('LMexpress/modules/utils/html-escape.js'), rd('LMexpress/modules/director.js')];
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
     /* the real follow helpers of follow-target.js */
-    const follow = (new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + '});') as () => Pick<DLM, '_lmSpecLbCheck' | '_lmSpecCellStop'>)();
+    const follow = (new Function('return ({' + ft.symbol('_lmSpecLbCheck') + ',\n' + ft.symbol('_lmSpecCellStop') + ',\n' + ft.symbol('_lmSpecFollowStop') + '});') as () => Pick<DLM, '_lmSpecLbCheck' | '_lmSpecCellStop' | '_lmSpecFollowStop'>)();
     const cell = (nick: string, id: number, x: number, y: number, size = 100, color = '#ff0000'): DCell => ({ id, nick, x, y, size, color });
     const mk = () => {
         const rt = { clock: 1000, rafs: [] as Array<() => void>, writes: 0, hooks: new Map<string, (d: unknown) => void>(), emits: 0 };
@@ -8594,7 +8639,7 @@ groups.on() && (() => {
             mapMinX: -7000, mapMaxX: 5000, mapMinY: -6000, mapMaxY: 4000,
             translateX(x: number) { return this.mapMaxX - (x - this.mapMinX); }, translateY(y: number) { return this.mapMaxY - (y - this.mapMinY); },
             _lmSpecLb: null, _lmSpecLbRow: null, _lmSpecLbPt: null, _lmSpecCell: null, _lmSpecLbGhost: () => null,
-            _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop
+            _lmSpecLbCheck: follow._lmSpecLbCheck, _lmSpecCellStop: follow._lmSpecCellStop, _lmSpecFollowStop: follow._lmSpecFollowStop
         };
         ctx.legendmod = LM; ctx.drawRender = { camX: 0, camY: 0 };
         const D = ctx.LMDirector;
@@ -9343,7 +9388,7 @@ groups.on() && (function followPassesToEater(): void {
     }
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ft = sourceAst.symbols(rd('LMexpress/engine/core/spectator/follow-target.js'), 'follow-target.js');
-    const methods = ['_lmSpecFree', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
+    const methods = ['_lmSpecGenOk', '_lmSpecDrawnLive', '_lmSpecFree', '_lmSpecCellPos', '_lmSpecCellStop', '_lmSpecCellOf', '_lmSpecCellNear', '_lmSpecCellEaten', '_lmWatchKiller'].map((n) => ft.symbol(n)).join(',\n');
     const mk = (): FLm => {
         const proto = (new Function('lmGhostListExpired', 'lmGhostOfName', 'toastr', '_lmTH', 'window', 'lmMultiboxControlledPlayer', 'return ({' + methods + '});') as (...a: unknown[]) => object)(
             () => false, () => -1, { info() { } }, () => '', {}, () => 1);
@@ -10107,6 +10152,26 @@ groups.on() && (function miniMapConnectionViews(): void {
         const unitTicks = uTicks.join();
         check('camera: the minimap trails (own and a unit\'s) keep a point every 500 ms after a clock set back an hour (none for an hour before)',
             ownTicks === 'true,false,true,true' && unitTicks === 'true,false,true,true' && !errs.length, JSON.stringify({ ownTicks, unitTicks, errs: errs.map(String) }));
+        /* #270 MM-02: a unit's trail with no point for over 2 s (a hidden tab, the minimap off) starts again: the places
+         * before and after the gap (maybe another life) are not joined */
+        const gapTrails: Array<{ pts: unknown[] } | null> = [null, null];
+        const step2 = (new Function('_lmMbTrails', 'LM_MINIMAP_TRAIL_MS', 'lmMiniMapTrail', 'lmMbSlotColor', 'LM_MB_MAX_PLAYERS', cam.symbol('lmMbMiniMapTrailStep') + '\nreturn lmMbMiniMapTrailStep;') as (...a: unknown[]) => (p: unknown, slot: number, b: unknown, m: unknown) => void)(
+            gapTrails, 500, (_c: unknown, tr: unknown[], _x: unknown, _y: unknown, tick: boolean): void => { if (tick) tr.push(1); }, (): string => '#0f0', 54);
+        const w2 = Object.assign({}, walk, { now: 5000000 });
+        step2(unitP, 2, box1, w2); w2.now += 500; step2(unitP, 2, box1, w2); w2.now += 500; step2(unitP, 2, box1, w2);
+        const beforeGap = gapTrails[2] ? gapTrails[2].pts.length : -1;
+        w2.now += 70000; step2(unitP, 2, box1, w2);
+        const afterGap = gapTrails[2] ? gapTrails[2].pts.length : -1;
+        check('#270 MM-02: a minimap trail with no point for over 2 s starts again (it joined the places before and after the gap)',
+            beforeGap === 3 && afterGap === 1, JSON.stringify({ beforeGap, afterGap }));
+        /* #270 HUD-01: "Show selected teammate only" filters the minimap only while Targeting is on (its control is gone
+         * with it). MM-01: the minimap draw skips a minimap Show Everything hides; with its trail on a hidden one is drawn
+         * at the trail's pace only (source checks: the draw and its 33 ms interval) */
+        const dmSrc = appAst.symbol('drawMiniMap');
+        const suSrc = rd('LMexpress/engine/core/app/app-skin-upload.js');
+        check('#270 HUD-01 / MM-01: the private minimap filter needs Targeting on; the 33 ms minimap draw skips Show Everything off and draws a hidden minimap with a trail at the trail\'s pace',
+            /_tmPriv = this\.privateMiniMap && !!defaultmapsettings\.showTargeting/.test(dmSrc) && /drawPosition\([^;]*, _tmPriv, /.test(dmSrc) &&
+            /_lmMmHid = defaultmapsettings\.showEverything === false/.test(suSrc) && /_lmHidNow - _lmHidLast < LM_MINIMAP_TRAIL_MS/.test(suSrc));
     }
 
     /* #141 items 4 and 6: the minimap's backing store at the pixel ratio (CSS size kept), and a lost
@@ -10957,7 +11022,8 @@ groups.on() && (function teamRelayTransports(): void {
         vm.runInContext(codecSrc, appCtx);
         const codec = appCtx['lmPpv7Codec'] as ReturnType<typeof page>['C'];
         let deathScope: 'unit' | 'all' = 'all';
-        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope',
+        let relaySess = 'live';
+        const A = (new Function('window', 'LM', 'lmPpv7Codec', 'ogario', 'ogarcopythelb', 'LMPractice', '$', 'minimapCell', 'lmDeathScope', 'lmSessionType',
             'return ({' + [
                 ast.symbol('createView'),
                 ast.symbol('_lmSendTeamExtras'),
@@ -10979,11 +11045,11 @@ groups.on() && (function teamRelayTransports(): void {
                 '_lmTeamSkinUrl: (u) => u || ""',
                 'cacheCustomSkin: () => {}'
             ].join(',\n') + '});') as (...a: unknown[]) => Record<string, unknown>)(
-            appCtx, appCtx['LM'], codec, appCtx['ogario'], appCtx['ogarcopythelb'], appCtx['LMPractice'], appCtx['$'], appCtx['minimapCell'], () => deathScope
+            appCtx, appCtx['LM'], codec, appCtx['ogario'], appCtx['ogarcopythelb'], appCtx['LMPractice'], appCtx['$'], appCtx['minimapCell'], () => deathScope, () => relaySess
         ) as {
             isSocketOpen(): boolean; sendBuffer(v: DataView | { buffer: ArrayBuffer }): boolean; strToBuff(op: number, s: string): ArrayBuffer;
             _lmSendTeamExtras(): void; sendPlayerSkinURL(): void; sendPlayerSpawn(newTeamLife?: boolean): void;
-            sendPlayerDeath(): void; sendPlayerJoin(): void; sendPlayerUpdate(): boolean; sendDeltaRoom(): void;
+            sendPlayerDeath(): void; sendPlayerJoin(): void; sendPlayerUpdate(onRequest?: boolean, record?: { nick: string; skinURL: string; playerColor: string }): boolean; sendDeltaRoom(): void;
             readPpv7(v: DataView): void;
             playerID: number; _lmSentExtras?: string; _lmSentBgpi?: number; teamPlayers: typeof tp;
             serverToken: string; region: string; gameMode: string; partyToken: string; user?: { userId?: string };
@@ -11044,6 +11110,19 @@ groups.on() && (function teamRelayTransports(): void {
             partialLifePreserved && freshTeamLife && secondaryMeta && sent.length === 1 && new Uint8Array(sent[0]!)[0] === 2);
         const unicode = codec.write9("srv", "a".repeat(254) + String.fromCodePoint(0x1f600), "EU", "FFA", "");
         check("AG-R08: room field truncation does not split a Unicode code point", unicode.getUint8(8) === 254);
+        /* #270 combination: a replay with the team relay connected. The replayed life's automatic player info (opcode 20,
+         * at its spawn or on a teammate's update request) and team extras (opcode 44) are not sent, as sendPlayerState's
+         * spawn and death are not; an explicit record (the fake report and its restore) still goes */
+        og.play = true; og.playerColor = '#00ff00'; relaySess = 'replay'; sent.length = 0;
+        const replayAuto = A.sendPlayerUpdate();
+        const replayOnRequest = A.sendPlayerUpdate(true);
+        A._lmSendTeamExtras();
+        const replayQuiet = !replayAuto && !replayOnRequest && sent.length === 0;
+        const replayRecord = A.sendPlayerUpdate(true, { nick: 'X', skinURL: '', playerColor: 'true' }) && sent.some((buf) => new Uint8Array(buf)[0] === 20);
+        relaySess = 'live'; sent.length = 0;
+        const liveAuto = A.sendPlayerUpdate() && sent.some((buf) => new Uint8Array(buf)[0] === 20);
+        check('#270 replay x team relay: the replayed life sends no automatic player info (20) or extras (44); a fake report record and a live life still send',
+            replayQuiet && replayRecord && liveAuto, JSON.stringify({ replayAuto, replayOnRequest, replayQuiet, replayRecord, liveAuto }));
 
         check('REL-09 + REL-10 + restore: native pSkin removal sends empty opcode 44 and clears _lmGameSkin, accountId stays 0, sendPlayerSpawn resets _lmSentBgpi',
             setOk && appliedSkin && clearSentOk && clearedOnPeer && respawnResetsQ,
@@ -15962,6 +16041,16 @@ groups.on() && (function teamRelayTransports(): void {
         const vsOn = FakeWs.all.length === socks8 + 1;
         check('#245 camera skins (CAM-R08): turning Video skins off closes the receiving connection and its timers (the ordinary skin), on again reconnects',
             vsOff && vsOn, JSON.stringify({ vsOff, vsOn, ws: wF.readyState }));
+        /* #270 VIS-06: No skins on (no skin drawn at all) suspends the incoming cameras the same way; the opt-in stays
+         * on, no camera starts; No skins off resumes them */
+        const wN = FakeWs.all[FakeWs.all.length - 1]!;
+        setting('noSkins', true);
+        const nsOff = wN.readyState === 3 && !cam!.state().connected && !cam!.state().sending && settings['cameraSkinsReceive'] === true && live(1000) === 0;
+        const socksN = FakeWs.all.length;
+        setting('noSkins', false);
+        const nsOn = FakeWs.all.length === socksN + 1;
+        check('#270 VIS-06 camera skins: No skins on closes the receiving connection and its timers (the receive opt-in kept, no camera started), off again reconnects',
+            nsOff && nsOn, JSON.stringify({ nsOff, nsOn, ws: wN.readyState }));
         app.partyToken = 'P4';
         fire(1000);
         const hidCleared = cam!.state().hidden.length === 0;
@@ -16932,16 +17021,40 @@ groups.on() && (function teamRelayTransports(): void {
             const noStroke = finished === 0;
             check('minimap drawings: draw mode leaves the pointer to the open menu (the canvas took the menu\'s taps over it and a drag there drew), takes it again when the menu hides, and the menu shown mid-stroke drops it',
                 inMenu && playing && menuAgain && noStroke, JSON.stringify({ inMenu, playing, menuAgain, noStroke, pe: css.props['pointer-events'] || '', stopped, finished }));
-            /* #265 CRIT-MMD-POINTER: the cancel of a pointer that no longer draws (a second touch took the draft
-             * over) leaves the draft alone; the drawing pointer's own cancel drops it */
+            /* #265 CRIT-MMD-POINTER / #270 MM-04: one drawing pointer: a second touch while the first one draws (it holds
+             * the capture) is left alone, and its cancel keeps the draft; the drawing pointer's own cancel (or its lost
+             * capture) drops it. A draft whose pointer lost the capture unseen gives way to a new touch. */
+            const cur = (): { id: number } | null => mb._lmMd!.cur as { id: number } | null;
             menu = false; menuHook();
+            let captured = 5;
+            (cv as Record<string, unknown>)['hasPointerCapture'] = (id: number) => id === captured;
             down();
             mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 6, clientX: 50, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
-            mb._lmMdPointer({ type: 'pointercancel', pointerId: 5, currentTarget: cv });
-            const keptOther = !!mb._lmMd!.cur && (mb._lmMd!.cur as { id: number }).id === 6;
+            const firstKept = !!cur() && cur()!.id === 5;
             mb._lmMdPointer({ type: 'pointercancel', pointerId: 6, currentTarget: cv });
-            check('#265 CRIT-MMD-POINTER: a cancel of a pointer that no longer draws keeps the draft; the drawing pointer\'s cancel drops it',
-                keptOther && mb._lmMd!.cur === null, JSON.stringify({ keptOther }));
+            const otherCancelKept = !!cur() && cur()!.id === 5;
+            mb._lmMdPointer({ type: 'lostpointercapture', pointerId: 5, currentTarget: cv });
+            const lostDropped = cur() === null;
+            down();
+            captured = 0;
+            mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 6, clientX: 50, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
+            const staleReplaced = !!cur() && cur()!.id === 6;
+            mb._lmMdPointer({ type: 'pointercancel', pointerId: 6, currentTarget: cv });
+            check('#265 CRIT-MMD-POINTER / #270 MM-04: a second touch does not take over the drawing one, its cancel keeps the draft; the drawing pointer\'s cancel or lost capture drops it; a draft that lost its capture unseen gives way',
+                firstKept && otherCancelKept && lostDropped && staleReplaced && cur() === null, JSON.stringify({ firstKept, otherCancelKept, lostDropped, staleReplaced }));
+            /* #270 MM-03: the minimap resized (or another map, connection) between the press and the release: the draft
+             * goes, nothing is sent from two projections */
+            let fin0 = finished;
+            down();
+            (mb as unknown as Record<string, unknown>)['_lmMdFrame'] = () => [0, 0, 2];
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const resizedDropped = finished === fin0 && cur() === null;
+            fin0 = finished;
+            down();
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const sameFinished = finished === fin0 + 1;
+            check('#270 MM-03: a stroke whose minimap projection changed between its press and its release is dropped (not sent); an unchanged one is finished',
+                resizedDropped && sameFinished, JSON.stringify({ resizedDropped, sameFinished, finished }));
         }
     }
 
@@ -19220,7 +19333,7 @@ groups.on() && (function elDeferredDeath(): void {
         _lmElDeathLife?: number | null; _lmOwnDeathCheck(): void; _lmOp32(d: DataView): void;
     }
     interface ElApp { _lmLifeStartAt: number; flushData(keepSkins?: boolean): void }
-    const make = (multibox = false) => {
+    const make = (multibox = false, autoResp = false) => {
         let nowMs = 10000;
         const timers: Array<{ id: number; fn: () => void; due: number; done: boolean }> = [];
         const log: string[] = [];
@@ -19254,7 +19367,7 @@ groups.on() && (function elDeferredDeath(): void {
             clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.done = true; },
             $: jq, document: { getElementById: () => null },
             legendmod: lm, LM: lm, ogario: lm, application: app, drawRender: {}, core: {},
-            defaultmapsettings: { autoResp: false }, ogarcopythelb: { nick: 'P1' }, profiles: [],
+            defaultmapsettings: { autoResp }, ogarcopythelb: { nick: 'P1' }, profiles: [],
             userBots: { isAlive: true, startedBots: false }, connectionBots: { send() { } }, smartbotslimited: false, agarCaptcha: { requestCaptcha() { } },
             _DEATH_SLOWMO_ANIM: 600, _isExpandingLandClient: () => el.on,
             lmOpcodeReaders: { ownCell32: (d: DataView, s: number) => (d.byteLength >= s + 4 ? d.getUint32(s, true) : null) },
@@ -19359,6 +19472,21 @@ groups.on() && (function elDeferredDeath(): void {
         p.die(); p.runMs(700); steps.push(st());
         check('#253 ROOT-A02-10 / #266 FX-BOOT-10: P1\'s life state and start follow its steps at once: flushData lobby (start 0), a spawn 200 ms later alive with a new start, a death dead (start 0)',
             steps.join() === 'lobby:0,alive:' + pAt + ',dead:0', JSON.stringify(steps));
+        /* owner 2026-12-15: with auto-respawn on, the Expanding Land death after the window asks the menu owner for the
+         * death screen (which puts it off while auto-respawn's Play is on the way); it showed nothing at all, so a join
+         * the server refused left the player dead with no menu. Off: the death screen at once, as before. */
+        const ar = make(false, true);
+        ar.die(); ar.runMs(700); ar.runMs(2000);
+        const arOff = make();
+        arOff.die(); arOff.runMs(700);
+        /* #270 RESP-03: the setting on but auto-respawn not effectively due (Background auto-respawn off beside units):
+         * the manual death screen, not nothing */
+        const arNotDue = make(false, true);
+        (arNotDue.app as unknown as { _lmAutoRespawnDue(): boolean })._lmAutoRespawnDue = () => false;
+        arNotDue.die(); arNotDue.runMs(700);
+        check('owner 2026-12-15 / #270 RESP-03: an Expanding Land death with auto-respawn due goes through the menu owner (put off while the respawn is on the way, never no menu); not effectively due: the manual death screen; off unchanged',
+            ar.log.join() === death1 + ',autoResp,showMenu:death' && arOff.log.join() === death1 + ',autoResp,showMenu:death' && arNotDue.log.join() === death1 + ',autoResp,showMenu:death',
+            JSON.stringify({ on: ar.log.join(), off: arOff.log.join(), notDue: arNotDue.log.join() }));
     } catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
     }
@@ -20445,8 +20573,10 @@ groups.on() && (() => {
         const sentinelStats = { finalMass: 999 };
         prCtx['_elPendingGameSessionStats'] = sentinelStats;
         prOldCb.fn();
+        /* owner 2026-12-15: the obsolete card's own ✕ closes it (it did nothing and the card stayed for good); the
+         * replacement's modal and handle stay */
         check('spawn RA-02-07b / POST-03: unified Game Over controller & _elGameOverStatsTimer preserve replacement handles across obsolete manual/auto/EL dismissal',
-            mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !mrModal1['removed'] && !mrModal2['removed'] &&
+            mrOrig12s === 1 && mrAdoptOk && mrConn._gameOverDismissTimer === 99 && !!mrModal1['removed'] && !mrModal2['removed'] &&
             prShown === 0 && prCtx['_elGameOverStatsTimer'] === 99 && prCtx['_elPendingGameSessionStats'] === sentinelStats,
             JSON.stringify({ mrOrig12s, mrAdoptOk, mrAfter: mrConn._gameOverDismissTimer, rm1: mrModal1['removed'], rm2: mrModal2['removed'], prShown, prTimer: prCtx['_elGameOverStatsTimer'] }));
         const report = () => (prConn as unknown as { _lmProtoGameOver(u: unknown, f: boolean, a: boolean): void })._lmProtoGameOver({ gameSessionStats: { finalMass: 50 } }, false, true);
@@ -21611,7 +21741,7 @@ groups.on() && (() => {
         });
         const gpSrc = rd('LMexpress/engine/gamepad.js');
         const settingModel = testHelpers.realSettingModel();
-        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting): { log: string[]; ev: string[]; gp: unknown } => {
+        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting, extra?: Record<string, unknown>): { log: string[]; ev: string[]; gp: unknown } => {
             const log: string[] = [], ev: string[] = [];
             let menu = false, raf: (() => void) | null = null;
             const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
@@ -21641,6 +21771,7 @@ groups.on() && (() => {
                 application: { showMenu() { menu = true; log.push('menu'); }, hideMenu() { menu = false; log.push('hide'); } }
             };
             ctx['window'] = ctx;
+            if (extra) Object.assign(ctx, extra);
             vm.createContext(ctx);
             vm.runInContext(gpSrc, ctx);
             for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
@@ -21672,6 +21803,32 @@ groups.on() && (() => {
             JSON.stringify(gpm.OPTS['gamepadTrigger']) === '[0.2,0.9,0.5]' && JSON.stringify(gpm.OPTS['gamepadDeadzone']) === '[0.05,0.5,0.3]' && gpm.getOpts()['gamepadDeadzone'] === 0.3 &&
             JSON.stringify(real.OPTS) === JSON.stringify({ gamepadDeadzone: [0.05, 0.5, 0.2], gamepadMoveRange: [0.15, 1, 0.45], gamepadMoveCurve: [0.5, 3, 1], gamepadZoomSens: [0.2, 4, 1], gamepadTrigger: [0.1, 0.95, 0.5], gamepadInvertX: false, gamepadInvertY: false, gamepadInvertZoom: false, gamepadVibrate: false }),
             JSON.stringify({ moved: gpm.OPTS, dz: gpm.getOpts()['gamepadDeadzone'], real: real.OPTS }));
+        /* #270 INPUT-01: Vibrate on death set by setSettings (Settings, an import, a history Restore: settingApplied) with a pad
+         * running: the death listener comes and goes with it (it followed the Gamepad window only).
+         * INPUT-03: a pad button save the batched store refused (its flush) is not reported as kept */
+        {
+            const s5: Record<string, unknown> = { gamepadVibrate: false };
+            const hooks: Record<string, (d: { key: string }) => void> = {}, deaths: string[] = [];
+            let flushOk = false;
+            const store = { getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { }, removeItem() { }, flush: () => flushOk };
+            const r = runPads([mkPad(0, [0, 0, 0, 0], [])], 1, undefined, {
+                legendmod5: s5, lmStore: store,
+                _lmHooks: { on(n: string, f: (d: { key: string }) => void) { hooks[n] = f; } },
+                LMEvents: { on(n: string) { deaths.push('on:' + n); }, off(n: string) { deaths.push('off:' + n); } }
+            });
+            const fire = (v: boolean) => { s5['gamepadVibrate'] = v; if (hooks['settingApplied']) hooks['settingApplied']({ key: 'gamepadVibrate' }); };
+            fire(true);
+            const onAfter = deaths.join();
+            fire(false);
+            const offAfter = deaths.join();
+            const gp = r.gp as { commit(): boolean };
+            const refused = gp.commit();
+            flushOk = true;
+            const kept = gp.commit();
+            check('#270 INPUT-01/03: Vibrate on death set through setSettings (settingApplied) adds and removes the death listener of a running pad; a pad save the store\'s flush refused returns false (kept: true)',
+                onAfter === 'on:playerDied' && offAfter === 'on:playerDied,off:playerDied' && refused === false && kept === true,
+                JSON.stringify({ onAfter, offAfter, refused, kept }));
+        }
     }
 
     /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
@@ -21822,6 +21979,15 @@ groups.on() && (() => {
         check('#146 RA-02-06: same-kind connection replacement without hideMenu and living controlled Multibox unit suppress deferred death menu',
             sameKindReconnect === 'deferred:' && mbLiving === 'deferred:',
             JSON.stringify({ sameKindReconnect, mbLiving }));
+        /* #270 RESP-08: the put-off death menu belongs to the life it was asked in and to the menu as it was: a life
+         * that started and ended meanwhile on the same connection, or a menu shown or hidden since (_lmMenuRev), drops it */
+        const lmB = mCtx['legendmod'] as { _lmLife?: number };
+        const lifeChanged = death(() => { lmB._lmLife = (lmB._lmLife || 0) + 1; });
+        const revChanged = death(() => { app['_lmMenuRev'] = ((app['_lmMenuRev'] as number) || 0) + 1; });
+        const stillSame = death(() => { });
+        check('#270 RESP-08: a put-off death menu is dropped after a new life on the same connection or a menu decision since; the same death still gets it',
+            lifeChanged === 'deferred:' && revChanged === 'deferred:' && stillSame === 'deferred:fadeIn:#overlays+show:#helloContainer',
+            JSON.stringify({ lifeChanged, revChanged, stillSame }));
         /* #266 FX-UI-01 / FX-WORLD-25: a show asked during the Expanding Land death UI lock waits for the lock's end (it
          * was dropped, and its callers set timers of their own to ask again); a hideMenu meanwhile drops it. Mode 'death'
          * shows the death screen (the menu on its main panel) without MC's nick dialog. */
@@ -23172,7 +23338,8 @@ if (groups.on()) {
         const empty = (['mouse', 'touch', 'keyboard'] as const).every((how) => {
             ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].forEach((sel) => press(he[sel]!, how));
             return e.app.targetID === 0 && !e.app.targeting && !e.world.targeting && !e.app.privateMiniMap;
-        }) && !e.node('#target-status').shown && e.app._lmTargetMenuOpen === true;
+        /* Cancel targeting closes the actions panel too (owner 2026-12-15) */
+        }) && !e.node('#target-status').shown && e.app._lmTargetMenuOpen === false;
         const c = make();
         const hc = actionHandlers(c.ctx, c.app);
         c.app.teamPlayers = [c.mate(11, 'A', true, 2000, 0, 500), c.mate(12, 'B', true, 900, 900, 400), c.mate(13, 'C', true, -3000, 0, 300)];

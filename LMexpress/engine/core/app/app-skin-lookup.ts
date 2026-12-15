@@ -542,13 +542,35 @@ interface LmApplication {
                 }
             }
         },
-        /* the skin stored under key when its kind is shown (custom / vanilla), else null; an
-         * entry another writer replaced with a different URL is custom */
+        /* the skin stored under key when its kind is shown (custom / vanilla; a custom video only
+         * with Video skins on), else null; an entry another writer replaced with a different URL is
+         * custom */
         _lmSkinAt(key, custom, vanilla) {
             var u = this.customSkinsMap[key];
             if (!u) return null;
             var vk = this.vanillaSkinKeys;
-            return ((vk && vk[key] === u) ? vanilla : custom) ? u : null;
+            if (vk && vk[key] === u) return vanilla ? u : null;
+            if (custom) return this._lmLkOk(u);
+            this._lmLkPassed = true;
+            return null;
+        },
+        /* a Legend Mod skin candidate of customSkinKey's pass (a cell's URL, team list, party, name
+         * map): itself, or null when it is a video and Video skins are off (never loaded or played
+         * then); a candidate passed over (_lmLkPassed) makes the name's own agar.io skin the last one
+         * (#270) */
+        _lmLkOk(u) {
+            if (!u) return null;
+            if (this._lmLkVid === false && this._lmSkinIsVideo(u)) {
+                this._lmLkPassed = true;
+                return null;
+            }
+            return u;
+        },
+        /* whether a skin URL names a video: the renderers' test (drawRender._lmVideoUrl, kept per URL),
+         * the skin resolver's before the renderer is up */
+        _lmSkinIsVideo(u) {
+            var dr = window.drawRender, r = typeof _lmSkinRes === 'function' ? _lmSkinRes() : null;
+            return dr && typeof dr._lmVideoUrl === 'function' ? dr._lmVideoUrl(u) : (!!r && typeof r.classify === 'function' && r.classify(u) === 'video');
         },
         checkSkinsMap(nick, color) {
             if (!nick) return false;
@@ -604,6 +626,10 @@ interface LmApplication {
             var useC = !ms || !!ms.customSkins;
             var useV = !ms || !!(ms.vanillaSkins || (own && ms.ownVanillaSkin));
             if (!useC && !useV) return null;
+            /* "Video skins": a video is a candidate only while they are on; one not shown is passed
+             * over like a Legend Mod skin with Custom skins off, so the next candidate shows (#270) */
+            this._lmLkVid = !ms || !!ms.videoSkins;
+            this._lmLkPassed = false;
             var curMapRef = this.customSkinsMap;
             var curMode = (typeof LM !== 'undefined' && LM ? LM.gameMode : '') || '';
             if (curMapRef && (curMapRef !== _lmLastSkinsMapRef || (curMode && curMode !== ':teams' && curMode !== _lmLastRecoveryMode))) {
@@ -613,7 +639,8 @@ interface LmApplication {
             }
             var isUrlKey = !!(skinKey && typeof skinKey === 'string' && (skinKey.startsWith('http://') || skinKey.startsWith('https://')));
             /* the cell's own URL wins, even while it loads (no flash of another skin) */
-            var ownUrl = useC && isUrlKey ? this.checkSkinURL(skinKey) : '';
+            var ownUrl = useC && isUrlKey ? this._lmLkOk(this.checkSkinURL(skinKey)) : null;
+            if (isUrlKey && !useC) this._lmLkPassed = true;
             /* Cache lowered color to avoid per-call string allocation */
             var hexColor;
             if (color && typeof color === 'string') {
@@ -642,12 +669,14 @@ interface LmApplication {
                 }
             }
             var serverSkinUrl = explicitKeyUrl || vanillaLookup;
+            /* only what is set for the name brings in the name's own skin (below), not the skin id */
+            if (!isUrlKey) this._lmLkPassed = false;
 
             /* A remote cell's explicit game skin is authoritative over generic relay/name aliases.
              * A deliberate teammate override needs an exact, unambiguous matching game identity;
              * our own profile URL remains first. Name-only cells retain the existing fallback. */
             var identifiedTeamUrl = useC && !own && serverSkinUrl ?
-                this.teamSkinUrl(nick, false, skinKey, color ? hexColor : null) : null;
+                this._lmLkOk(this.teamSkinUrl(nick, false, skinKey, color ? hexColor : null)) : null;
             var allowNameVanilla = useV && !serverSkinUrl;
             /* Party: several players can share a nick, so the nick+colour entry comes first,
              * as in the WebGL renderer (the canvas renderer showed the last cached nick's skin
@@ -655,7 +684,7 @@ interface LmApplication {
             var partyUrl = (nick && color && typeof LM !== 'undefined' && LM && LM.gameMode === ':party') ?
                 (this._lmSkinAt(_k.nc, useC, allowNameVanilla) || this._lmSkinAt(_k.nh, useC, allowNameVanilla)) : null;
             var skinUrl: string | null | undefined = ownUrl || identifiedTeamUrl || (!own && serverSkinUrl) ||
-                partyUrl || (useC ? this.teamSkinUrl(nick) : null) ||
+                partyUrl || (useC ? this._lmLkOk(this.teamSkinUrl(nick)) : null) ||
                 (nick ? (
                     this._lmSkinAt(nick, useC, allowNameVanilla) ||
                     this._lmSkinAt(_k.nh, useC, allowNameVanilla) ||
@@ -666,13 +695,24 @@ interface LmApplication {
                         this._lmSkinAt(_k.ch, useC, allowNameVanilla)
                     ) : null)
                 ) : null) ||
-                (useC ? this.teamSkinUrl(nick, true) : null) ||
+                (useC ? this._lmLkOk(this.teamSkinUrl(nick, true)) : null) ||
                 serverSkinUrl ||
                 /* the last skin seen with the name (ghost cells): agar.io skins */
-                (useV && nameOnly && this.nickSkinSeen ? (this.nickSkinSeen[nick] || this.nickSkinSeen[nick + hexColor]) : null);
+                (useV && nameOnly && this.nickSkinSeen ? this._lmLkOk(this.nickSkinSeen[nick] || this.nickSkinSeen[nick + hexColor]) : null);
 
             if (!skinUrl && useC && isUrlKey) {
-                skinUrl = skinKey;
+                skinUrl = this._lmLkOk(skinKey);
+            }
+            /* A Legend Mod skin set for the name was passed over (Custom skins off, a video with Video
+             * skins off): the name's own agar.io skin (a flag, a free name skin), which that skin had
+             * kept out of the skins map (vanillaskins sets none over it, a custom one set later
+             * replaced it). Resolved by the world's resolver, kept per name; teams mode has none. */
+            if (!skinUrl && this._lmLkPassed && allowNameVanilla) {
+                var wlm = window.legendmod;
+                if (wlm && wlm.gameMode !== ':teams' &&typeof wlm._lmNameVanillaSkin === 'function') {
+                    var nameSkin = wlm._lmNameVanillaSkin(nick);
+                    if (nameSkin && nameSkin.key) skinUrl = nameSkin.key;
+                }
             }
 
             if (!skinUrl) return null;

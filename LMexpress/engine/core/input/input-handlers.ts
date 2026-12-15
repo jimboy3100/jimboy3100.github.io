@@ -9,32 +9,11 @@
     /** @type {LmHotkeysSetup} */
     var hotkeysSetup: LmHotkeysSetup = window.hotkeysSetup;
 
+    /* Legacy vanilla window handlers must not run a second action. Free Spectate now
+     * belongs to hk-freeSpectate in the document hotkey dispatcher, like every other
+     * action. Keep this public entry point and the vanilla handler suppression. */
     function spectateBlind() {
-        window.onkeydown = function (event) {
-            /* the free spectate key toggles free spectate only while spectating, never while typing
-             * (its key Q is also double split's). A focused <select> picks options with letters. */
-            var _lmT = /** @type {HTMLElement | null} */ ((event.target) as HTMLElement | null); /* or document / window: their fields read undefined */
-            if (_lmT && (_lmT.tagName === 'INPUT' || _lmT.tagName === 'TEXTAREA' || _lmT.tagName === 'SELECT' || _lmT.isContentEditable)) return;
-            if (window.legendmod && window.legendmod.play) return;
-            /* the main player dead while a multibox unit plays on: Q double splits that unit, and
-             * toggled free spectate on the main connection at the same time */
-            if (lmMultiboxControlledPlayer() !== 1) return;
-            /* a held Q toggled it on every auto-repeat (random end state); ALT+Q / CTRL+Q
-             * are other hotkeys */
-            if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
-            /* the key is the "Free spectate" row's in the Hotkeys window (hotkeysSetup.freeSpectateKey:
-             * Q by default and for saves without it, none when the row is cleared), whatever command
-             * the key runs while playing. Without the Hotkeys window (hotkeysSetup or hotkeys not
-             * there) Q, agar.io's key. */
-            var _lmHs = window.hotkeysSetup, _lmFree = 81 === event.keyCode;
-            if (_lmHs && typeof _lmHs.getPressedKey === 'function' && typeof _lmHs.freeSpectateKey === 'function' && window.hotkeys) {
-                var _lmFk = _lmHs.freeSpectateKey();
-                _lmFree = !!_lmFk && _lmHs.getPressedKey(event) === _lmFk;
-            }
-            if (_lmFree && window.core.specialOn) {
-                window.core.specialOn();
-            }
-        }
+        window.onkeydown = function (_event) { };
         window.onkeyup = function (_event) { };
     }
 

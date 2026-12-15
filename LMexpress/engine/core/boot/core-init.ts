@@ -348,80 +348,93 @@
         };
         try { performance.mark('lm:engine-start'); } catch (eMark) { }
         try {
-        if (!_lmBootStep('input handlers', function () {
-            if (typeof window._lmInitInputHandlers !== 'function') throw new Error('Missing input initializer');
-            window._lmInitInputHandlers();
-            if (!window._lmInputHandlersBound) throw new Error('Input initialization incomplete');
-        }, true)) return;
-    if (!_lmBootStep('client version', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); })) return;
-    if (!_lmBootStep('Settings.init', function () { Settings.init(); })) return;
-    /* #253 A3-06: the application's own startup is essential: it builds the menu (Play, the servers, the profiles)
-     * and its failure is final (_lmAppInitState 'failed': "reload required"), so it fails the boot (the boot screen
-     * offers the reload) instead of an engine-ready over a half-built menu. The other unmarked steps stay optional:
-     * the theme (Settings.init keeps the defaults), the defaults read, the connection (application.connect, server
-     * work never blocks offline Practice) and the master's SDK and sign-in (master.init). */
-    if (!_lmBootStep('application.init', function () {
-        application.init();
-        if (application._lmAppInitState === 'failed') throw new Error('Application startup failed');
-    }, true)) return;
-    if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); })) return;
-    if (!_lmBootStep('application.connect', function () { application.connect(); })) return;
-    if (!_lmBootStep('hotkeysSetup.init', function () {
-        try { hotkeysSetup.init(); }
-        catch (e) {
-            if (hotkeysSetup._lmHotkeysInitState !== 'loaded') throw e;
-            console.error('[Boot] Hotkeys menu failed:', e);
+        /* #253 ROOT-A10-02: the engine startup pipeline, declared in this one place: each step's name, whether it
+         * is required (a failure fails the boot: boot.initState 'failed', the boot screen offers the reload and no
+         * later step runs) or optional (a failure is logged and the pipeline goes on), and what it does. The list
+         * is the run order. Required: what the game cannot run without locally (input, the application's menu
+         * build, #253 A3-06, the hotkeys, the cursor, the renderer). Optional: server and account work (client
+         * version, connect, master), the theme (Settings.init keeps the defaults), statistics timers and the
+         * presentation and compatibility steps after them. */
+        var steps: Array<[string, 'required' | 'optional', () => void]> = [
+            ['input handlers', 'required', function () {
+                if (typeof window._lmInitInputHandlers !== 'function') throw new Error('Missing input initializer');
+                window._lmInitInputHandlers();
+                if (!window._lmInputHandlersBound) throw new Error('Input initialization incomplete');
+            }],
+            ['client version', 'optional', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); }],
+            ['Settings.init', 'optional', function () { Settings.init(); }],
+            /* #253 A3-06: its failure is final (_lmAppInitState 'failed': "reload required"): an engine-ready over a
+             * half-built menu (Play, the servers, the profiles) is not reached */
+            ['application.init', 'required', function () {
+                application.init();
+                if (application._lmAppInitState === 'failed') throw new Error('Application startup failed');
+            }],
+            ['application.getDefaultSettings', 'optional', function () { application.getDefaultSettings(); }],
+            /* server work never blocks offline Practice */
+            ['application.connect', 'optional', function () { application.connect(); }],
+            ['hotkeysSetup.init', 'required', function () {
+                try { hotkeysSetup.init(); }
+                catch (e) {
+                    if (hotkeysSetup._lmHotkeysInitState !== 'loaded') throw e;
+                    console.error('[Boot] Hotkeys menu failed:', e);
+                }
+                if ('_lmHotkeysInitState' in hotkeysSetup && hotkeysSetup._lmHotkeysInitState !== 'loaded') throw new Error('Hotkey loading incomplete');
+            }],
+            ['LM.init', 'required', function () { LM.init(); if (LM._lmCursorInitState !== 'bound') throw new Error('Cursor initialization incomplete'); }],
+            ['drawRender.init', 'required', function () { drawRender.init(); if (drawRender._lmRenderInitState !== 'scheduled') throw new Error('Renderer initialization incomplete'); }],
+            /* the master's SDK and sign-in */
+            ['master.init', 'optional', function () { if (window.master && window.master.init) window.master.init(); }],
+            /* the 1 s statistics clock: P1's mass history (game-over graph) and the Full Map status line */
+            ['stats timer', 'optional', function () {
+                setInterval(function () {
+                    /* #266 FX-BOOT-10: the life start is cleared by every end of P1's life (application._lmP1LifeTo,
+                     * app-life-events.ts), no longer here whenever P1 did not play */
+                    try {
+                        if (window.legendmod5 && window.legendmod5.gameOverStats && window.application && window.legendmod && window.legendmod.play && window.legendmod.playerMass) {
+                            var _lmH = window.application._lmMassHist || (window.application._lmMassHist = []);
+                            var _lmApp = window.application, _lmStr = _lmApp._lmMassStride || 1;
+                            _lmApp._lmMassAcc = Math.max(_lmApp._lmMassAcc || 0, window.legendmod.playerMass);
+                            _lmApp._lmMassAccN = (_lmApp._lmMassAccN || 0) + 1;
+                            if (_lmApp._lmMassAccN >= _lmStr) {
+                                _lmH.push(_lmApp._lmMassAcc);
+                                _lmApp._lmMassAcc = 0; _lmApp._lmMassAccN = 0;
+                            }
+                            if (_lmH.length > 600) {
+                                /* halve and double the stride, so every point keeps covering the same time */
+                                var _lmH2 = [];
+                                for (var _lmHi = 0; _lmHi < _lmH.length; _lmHi += 2) _lmH2.push(Math.max(_lmH[_lmHi], _lmH[_lmHi + 1] || 0));
+                                _lmApp._lmMassHist = _lmH2;
+                                _lmApp._lmMassStride = _lmStr * 2;
+                            }
+                        }
+                    } catch (e1) { }
+                    try {
+                        if (!document.hidden && window.lmSpecMode === 'full' && typeof lmWorldDom === 'function') {
+                            lmWorldDom('specStatus');
+                        }
+                    } catch (e2) { }
+                }, 1000);
+            }],
+            /* WASM acceleration (async, non-blocking) */
+            ['WasmQuadTree.init', 'optional', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); }],
+            ['ogarhusettings', 'optional', function () { ogarhusettings(); }],
+            ['ogarhusettingsImportExportMobile', 'optional', function () { ogarhusettingsImportExportMobile(); }],
+            ['setGUIEvents', 'optional', function () { setGUIEvents(); }],
+            /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
+            ['canvas context menu', 'optional', function () {
+                window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
+                if (window.canvasElem) window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
+            }],
+            /* a page without #skin throws here, and _lmBootStep logs it */
+            ['skin context menu', 'optional', function () { /** @type {HTMLElement} */ ((document.getElementById("skin")) as HTMLElement).addEventListener('contextmenu', openContextMenu4, false); }],
+            ['PreLcCelebration', 'optional', function () { PreLcCelebration(); }],
+            ['consoleNotice', 'optional', function () { consoleNotice(); }],
+            ['overlays z-index', 'optional', function () { $("#overlays").css("z-index", "100"); }]
+        ];
+        for (var si = 0; si < steps.length; si++) {
+            var step = steps[si]!;
+            if (!_lmBootStep(step[0], step[2], step[1] === 'required')) return;
         }
-        if ('_lmHotkeysInitState' in hotkeysSetup && hotkeysSetup._lmHotkeysInitState !== 'loaded') throw new Error('Hotkey loading incomplete');
-    }, true)) return;
-    if (!_lmBootStep('LM.init', function () { LM.init(); if (LM._lmCursorInitState !== 'bound') throw new Error('Cursor initialization incomplete'); }, true)) return;
-    if (!_lmBootStep('drawRender.init', function () { drawRender.init(); if (drawRender._lmRenderInitState !== 'scheduled') throw new Error('Renderer initialization incomplete'); }, true)) return;
-    if (!_lmBootStep('master.init', function () { if (window.master && window.master.init) window.master.init(); })) return;
-    (function () {
-        setInterval(function () {
-            /* #266 FX-BOOT-10: the life start is cleared by every end of P1's life (application._lmP1LifeTo,
-             * app-life-events.ts), no longer here whenever P1 did not play */
-            try {
-                if (window.legendmod5 && window.legendmod5.gameOverStats && window.application && window.legendmod && window.legendmod.play && window.legendmod.playerMass) {
-                    var _lmH = window.application._lmMassHist || (window.application._lmMassHist = []);
-                    var _lmApp = window.application, _lmStr = _lmApp._lmMassStride || 1;
-                    _lmApp._lmMassAcc = Math.max(_lmApp._lmMassAcc || 0, window.legendmod.playerMass);
-                    _lmApp._lmMassAccN = (_lmApp._lmMassAccN || 0) + 1;
-                    if (_lmApp._lmMassAccN >= _lmStr) {
-                        _lmH.push(_lmApp._lmMassAcc);
-                        _lmApp._lmMassAcc = 0; _lmApp._lmMassAccN = 0;
-                    }
-                    if (_lmH.length > 600) {
-                        /* halve and double the stride, so every point keeps covering the same time */
-                        var _lmH2 = [];
-                        for (var _lmHi = 0; _lmHi < _lmH.length; _lmHi += 2) _lmH2.push(Math.max(_lmH[_lmHi], _lmH[_lmHi + 1] || 0));
-                        _lmApp._lmMassHist = _lmH2;
-                        _lmApp._lmMassStride = _lmStr * 2;
-                    }
-                }
-            } catch (e1) { }
-            try {
-                if (!document.hidden && window.lmSpecMode === 'full' && typeof lmWorldDom === 'function') {
-                    lmWorldDom('specStatus');
-                }
-            } catch (e2) { }
-        }, 1000);
-    })();
-    /* Initialize WASM acceleration modules (async, non-blocking) */
-    if (!_lmBootStep('WasmQuadTree.init', function () { if (typeof WasmQuadTree !== 'undefined') WasmQuadTree.init().catch(function(e) { console.warn('[WASM] QuadTree init failed:', e); }); })) return;
-    if (!_lmBootStep('ogarhusettings', function () { ogarhusettings(); })) return;
-    if (!_lmBootStep('ogarhusettingsImportExportMobile', function () { ogarhusettingsImportExportMobile(); })) return;
-    if (!_lmBootStep('setGUIEvents', function () { setGUIEvents(); })) return;
-
-    /* #canvas, not the first <canvas>: the background layer (pointer-events:none) is inserted before it. */
-    if (!_lmBootStep('canvas context menu', function () {
-        window.canvasElem = document.getElementById("canvas") || document.querySelector("canvas");
-        if (window.canvasElem) window.canvasElem.addEventListener('contextmenu', openContextMenu, false);
-    })) return;
-    if (!_lmBootStep('skin context menu', function () { /* a page without #skin throws here, and _lmBootStep logs it */ /** @type {HTMLElement} */ ((document.getElementById("skin")) as HTMLElement).addEventListener('contextmenu', openContextMenu4, false); })) return;
-    if (!_lmBootStep('PreLcCelebration', function () { PreLcCelebration(); })) return;
-    if (!_lmBootStep('consoleNotice', function () { consoleNotice(); })) return;
-    if (!_lmBootStep('overlays z-index', function () { $("#overlays").css("z-index", "100"); })) return;
     try { performance.mark('lm:engine-ready'); } catch (eMark) { }
         } catch (e) {
             console.error('[Boot] Engine startup pipeline failed:', e);

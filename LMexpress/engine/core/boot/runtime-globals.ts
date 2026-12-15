@@ -420,7 +420,8 @@ function lmWorldDom(op: 'token' | 'specShow' | 'specStatus', noSp?: boolean): st
         return true;
     }
     if (typeof $ !== 'function') return op === 'token' ? '' : false;
-    if (op === 'token') return String($('#server-token').val() || '');
+    /* #270 SESSION-01: the current server's token, never a typed draft not joined (_lmTokenBoxValue) */
+    if (op === 'token') return _lmTokenBoxValue('server-token');
     /* specShow: the spectator buttons, for every player; none on Sigmally / Senpa (noSp: no spectator there) */
     $('#set-fullSpectator')[noSp ? 'hide' : 'show']();
     $('#set-ingameSpectator')[noSp ? 'hide' : 'show']();
@@ -1151,8 +1152,8 @@ function lmOwnBodyColor(cell: LmCell | null | undefined): string | null {
  *    or a Full Map tile's) in the food colour. Not own or unit cells, not teammates (a nick on
  *    the team list) and not in Teams (the team colours). It used to write the food colour into
  *    the connection's cells (spect.js) and stop the copies of a cell sharing one colour. */
-/** @param {LmCell} cell @returns {string | null} */
-function lmBodyColorOverride(cell: LmCell): string | null {
+/** @param {LmCell} cell (what it reads of one: an Expanding Land death piece's cell too) @returns {string | null} */
+function lmBodyColorOverride(cell: Pick<LmCell, 'isVirus' | 'isFood' | 'isEjected' | 'spectator' | 'isPlayerCell' | 'isPlayerCellMulti' | 'targetNick'>): string | null {
     var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
     if (!ms || !(ms.noColors || ms.oneColoredSpectator) || cell.isVirus || cell.isFood || cell.isEjected) return null;
     if (ms.noColors) return '#808080';
@@ -1517,12 +1518,6 @@ function lmBgReady(pic: LmBgPic | null | undefined): pic is LmBgPic & { _failed?
     return !!(pic && !pic._failed && (
         (pic.naturalWidth > 0 && pic.naturalHeight > 0) ||
         (pic.width > 0 && pic.height > 0)));
-}
-/* The Theme image that was fading back in over a Dying Light scene, given up because the scene
- * is wanted again: kept loaded for the next way back (else it would be asked for anew). */
-/** @param {LmConnection} lm @param {LmBgPic | null | undefined} pic */
-function lmBgKeepTheme(lm: LmConnection, pic: LmBgPic | null | undefined) {
-    if (lm._lmMidDl && !lm._lmMidNextDl && pic && pic._src && lmBgReady(pic)) lm._lmMidPicTheme = pic;
 }
 /* A CSS colour as 0xRRGGBB for the WebGL renderers, -1 when it is no colour. Canvas2D draws every
  * colour the Theme tab accepts (#rgb, #rgba, #rrggbb, #rrggbbaa, rgb()/rgba(), names); WebGL read

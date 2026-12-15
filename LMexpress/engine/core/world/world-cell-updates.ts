@@ -51,41 +51,8 @@
                 var isAnimated = false;
                 var fromName = false;
                 var cfgOrigin: { id: string; kind: 'map' | 'free' } | null = null;
-                var lowerName = y && typeof y === 'string' ? LowerCase(y) : '';
                 var skinRes = _lmSkinRes();
-
-                /* Build O(1) flag/free-skin indexes only when their source arrays change. */
-                var resolverCache = window._lmVanillaSkinResolverCache;
-                var flagSource = window.legendflags || (typeof legendflags !== 'undefined' ? legendflags : []);
-                var freeSource = (window.FreeSkins as LmAgarConfigRows) || [];
-                var flagsLength = flagSource.length;
-                var freeLength = freeSource.length;
-                if (!resolverCache ||
-                    resolverCache.flagSource !== flagSource ||
-                    resolverCache.freeSource !== freeSource ||
-                    resolverCache.flagsLength !== flagsLength ||
-                    resolverCache.freeLength !== freeLength) {
-                    resolverCache = {
-                        flagSource: flagSource,
-                        freeSource: freeSource,
-                        flagsLength: flagsLength,
-                        freeLength: freeLength,
-                        flags: Object.create(null),
-                        free: Object.create(null)
-                    };
-
-                    for (var fi = 0; fi < flagSource.length; fi++) {
-                        resolverCache.flags[String(flagSource[fi]).toLowerCase()] = true;
-                    }
-
-                    for (var fs = 0; fs < freeSource.length; fs++) {
-                        var freeSkin = freeSource[fs];
-                        if (freeSkin && freeSkin['id'] && freeSkin['image']) {
-                            resolverCache.free[String(freeSkin['id']).toLowerCase()] = freeSkin['image'];
-                        }
-                    }
-                    window._lmVanillaSkinResolverCache = resolverCache;
-                }
+                var resolverCache = LM._lmVanillaResolver();
 
                 /* 1. Direct HTTP/HTTPS skin URL */
                 if (g && typeof g === 'string' && (g.startsWith('http://') || g.startsWith('https://'))) {
@@ -120,24 +87,15 @@
                         }
                     }
                 }
-                /* 5. Flag skins (name-based fallback when no explicit cell skin resolved) */
-                if (!skinUrl && lowerName && resolverCache.flags[lowerName]) {
-                    skinUrl = skinRes.flag(lowerName);
-                    fromName = true;
-                }
-                /* 6. Free skins map */
-                else if (!skinUrl && lowerName && resolverCache.free[lowerName]) {
-                    skinUrl = skinRes.vanilla(resolverCache.free[lowerName]);
-                    fromName = true;
-                    if (skinUrl) cfgOrigin = { id: lowerName, kind: 'free' };
-                }
-                /* 7. Fallback lookup by player nick (y) if neither g nor flag/free resolved */
-                else if (!skinUrl && y && typeof y === 'string' && window.VanillaSkinUrlMap) {
-                    var cleanY = lowerName || y.toLowerCase().trim();
-                    var mapKey = window.VanillaSkinUrlMap[cleanY] ? cleanY : ('%' + cleanY);
-                    skinUrl = window.VanillaSkinUrlMap[cleanY] || window.VanillaSkinUrlMap['%' + cleanY];
-                    fromName = !!skinUrl;
-                    if (skinUrl) cfgOrigin = { id: mapKey, kind: 'map' };
+                /* 5-7. The name's own skin (flag, free name skin, an official skin of that name) when
+                 * no explicit cell skin resolved (_lmNameVanillaSkin) */
+                if (!skinUrl && y) {
+                    var byName = LM._lmNameVanillaSkin(y);
+                    if (byName) {
+                        skinUrl = byName.url;
+                        fromName = true;
+                        if (byName.kind !== 'flag') cfgOrigin = { id: byName.id, kind: byName.kind };
+                    }
                 }
 
                 if (skinUrl) {
@@ -202,6 +160,73 @@
             } catch (eVanilla) {
                 console.error('[OGARIO SKIN ERROR] Failed resolving skin for name/skin:', y, g, eVanilla);
             }
+        },
+        /* window._lmVanillaSkinResolverCache: O(1) flag and free-skin indexes, built again only when
+         * their sources or VanillaSkinUrlMap change; names: what each name gives (_lmNameVanillaSkin),
+         * started over with the indexes and at 2000 names */
+        _lmVanillaResolver(): LmVanillaSkinResolverCache {
+            var resolverCache = window._lmVanillaSkinResolverCache;
+            var flagSource = window.legendflags || (typeof legendflags !== 'undefined' ? legendflags : []);
+            var freeSource = (window.FreeSkins as LmAgarConfigRows) || [];
+            var vmap = window.VanillaSkinUrlMap || null;
+            if (resolverCache &&
+                resolverCache.flagSource === flagSource &&
+                resolverCache.freeSource === freeSource &&
+                resolverCache.flagsLength === flagSource.length &&
+                resolverCache.freeLength === freeSource.length &&
+                resolverCache.vmap === vmap) return resolverCache;
+            resolverCache = {
+                flagSource: flagSource,
+                freeSource: freeSource,
+                flagsLength: flagSource.length,
+                freeLength: freeSource.length,
+                vmap: vmap,
+                flags: Object.create(null),
+                free: Object.create(null),
+                names: new Map()
+            };
+            for (var fi = 0; fi < flagSource.length; fi++) {
+                resolverCache.flags[String(flagSource[fi]).toLowerCase()] = true;
+            }
+            for (var fs = 0; fs < freeSource.length; fs++) {
+                var freeSkin = freeSource[fs];
+                if (freeSkin && freeSkin['id'] && freeSkin['image']) {
+                    resolverCache.free[String(freeSkin['id']).toLowerCase()] = freeSkin['image'];
+                }
+            }
+            window._lmVanillaSkinResolverCache = resolverCache;
+            return resolverCache;
+        },
+        /* The agar.io skin a name itself gives, the same for everyone with that name: a flag, a free
+         * name skin (FreeSkins), else an official skin of that name (VanillaSkinUrlMap); null: none.
+         * vanillaskins' name fallback, and application.customSkinKey's when a Legend Mod skin set for
+         * the name is not shown (Custom skins off, a video with Video skins off). key: the URL as the
+         * skins map keeps it (checkSkinURL). Kept per name on the resolver cache. */
+        _lmNameVanillaSkin(y: string): LmNameVanillaSkin | null {
+            var resolverCache = LM._lmVanillaResolver();
+            var names = resolverCache.names;
+            var hit = names.get(y);
+            if (hit !== undefined) return hit;
+            var skinRes = _lmSkinRes();
+            var lowerName = LowerCase(y);
+            var vmap = window.VanillaSkinUrlMap;
+            var res: LmNameVanillaSkin | null = null;
+            var url = '';
+            if (lowerName && resolverCache.flags[lowerName]) {
+                url = skinRes.flag(lowerName);
+                if (url) res = { url: url, key: '', id: lowerName, kind: 'flag' };
+            } else if (lowerName && resolverCache.free[lowerName]) {
+                url = skinRes.vanilla(resolverCache.free[lowerName]);
+                if (url) res = { url: url, key: '', id: lowerName, kind: 'free' };
+            } else if (vmap) {
+                var cleanY = lowerName || y.toLowerCase().trim();
+                url = vmap[cleanY] || vmap['%' + cleanY] || '';
+                if (url) res = { url: url, key: '', id: vmap[cleanY] ? cleanY : ('%' + cleanY), kind: 'map' };
+            }
+            if (res) res.key = (application.checkSkinURL ? application.checkSkinURL(res.url) : res.url) || '';
+            if (names.size >= 2000) names.clear();
+            names.set(y, res);
+            return res;
         },
         //Sonia3 Adding three below functions
         /** @param {number} x @returns {number} */

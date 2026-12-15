@@ -4608,7 +4608,8 @@ function verifyHudToggles(): void {
     /* what the player sees: the box's own display, unless the page class hides it through the injected style */
     const hiddenByAll = (): string[] => (styles[0] ? (styles[0].textContent.match(/#[\w-]+/g) || []).map((s) => s.slice(1)) : []);
     const seen = (id: string): boolean => el(id).display === 'block' && !(htmlCls.has('lm-hide-everything') && hiddenByAll().indexOf(id) >= 0);
-    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud', 'images-hud'];
+    /* lm-stats: the phone's stats line (LMmobile.js), shown in place of the stats box: hidden with it (#270, it stayed) */
+    const huds = ['shortcuts-hud', 'exp-bar', 'time-hud', 'leaderboard-hud', 'minimap-hud', 'stats-hud', 'top5-hud', 'target-hud', 'target-panel-hud', 'images-hud', 'lm-stats'];
     huds.forEach(el);
     el('shortcuts-hud').display = 'none'; el('target-hud').display = 'none';
     /* HUD-01: storage full: the row still shows */
@@ -6785,8 +6786,8 @@ function verifyCloseWindowKey(): void {
     /* the real command list, the Hotkeys window's key code, the window stack and the windows' close-key handlers */
     vm.runInContext(rd('LMexpress/engine/hotkeysCommand.js'), ctx, { filename: 'hotkeysCommand.js' });
     const hsSrc = sourceAst.symbols(rd('LMexpress/engine/core/input/hotkeys-setup.js'), 'hotkeys-setup.js');
-    vm.runInContext('var hotkeysSetup = window.hotkeysSetup = ({\n' + ['getPressedKey', 'loadDefaultHotkeys', 'addMissingDefaultHotkeys', 'setHotkey', 'setDefaultHotkey', 'keysOf', 'isMouseKey', 'mouseKey', 'mouseKeys']
-        .map((m) => hsSrc.members(m)).join(',\n') + ',\n defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: false, _lmHotkeysReadBlocked: false, lastPressedKey: "", lastKeyId: "",' +
+    vm.runInContext('var hotkeysSetup = window.hotkeysSetup = ({\n' + ['getPressedKey', 'loadDefaultHotkeys', 'addMissingDefaultHotkeys', 'setHotkey', 'setDefaultHotkey', 'keysOf', 'isMouseKey', 'mouseKey', 'mouseKeys', 'normalizeFreeSpectate']
+        .map((m) => hsSrc.members(m)).join(',\n') + ',\n defaultMessageKey: "ENTER", defaultFreeSpectateKey: "F8", _lmHotkeysLoadPending: false, _lmHotkeysReadBlocked: false, lastPressedKey: "", lastKeyId: "",' +
         ' showKeys() { }, keysText() { return ""; }, pad() { return null; }, queueSave() { }, syncMessageKey() { }, setFreeSpectateKey() { } });\nhotkeysSetup.loadDefaultHotkeys();', ctx);
     const hs = ctx['hotkeysSetup'] as { getPressedKey(e: KEv): string; setHotkey(k: string, id: string): void; addMissingDefaultHotkeys(known: unknown): void; _lmHotkeysLoadPending: boolean };
     const hk = () => ctx['hotkeys'] as Record<string, string>;

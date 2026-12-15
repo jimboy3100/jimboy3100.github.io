@@ -112,7 +112,8 @@ function _elResolveDeathSkinNode(
         !application ||
         typeof application
             .getCustomSkin !==
-            'function'
+            'function' ||
+        (typeof lmSkinsShown === 'function' && !lmSkinsShown())
     ) {
         return null;
     }
@@ -201,7 +202,11 @@ function _elScreenSnapshotForCell(
     piece.worldX = Number(cell.x) || 0;
     piece.worldY = Number(cell.y) || 0;
     piece.worldR = Number(cell.size) || 0;
-    piece.color = (typeof cell.color === 'string' && cell.color) ? cell.color : '#808080';
+    /* #270: the colour and skin the cells had while playing: No colors' grey (lmBodyColorOverride), no skin with No skins
+     * (lmSkinsShown), as Cell.draw; the death cinematic showed the real server colours and the skins
+ */
+    var over = typeof lmBodyColorOverride === 'function' ? lmBodyColorOverride(cell) : null;
+    piece.color = over || ((typeof cell.color === 'string' && cell.color) ? cell.color : '#808080');
     piece.skinNode = _elResolveDeathSkinNode(cell);
     return piece;
 }

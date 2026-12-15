@@ -185,7 +185,7 @@ function _lmFoodStaleSweep(spects: ArrayLike<LmMbUnit | null | undefined>, now: 
     for (i = 0; i < spects.length && F.on; i++) {
         sp = spects[i];
         if (!sp || F.stale.get(sp.number) !== true) continue;
-        var set = _lmSrcObs.get(sp.number);
+        var set = lmObsOfSource(sp.number);
         if (set && set.size) set.forEach(_lmFoodStaleCheck);
     }
 }
@@ -201,7 +201,7 @@ function lmFoodFrame(): void {
     for (var i = 0; i < spects.length; i++) {
         var sp = spects[i];
         if (!sp || !(sp.number > 0)) continue;
-        var set = _lmSrcObs.get(sp.number);
+        var set = lmObsOfSource(sp.number);
         /* a connection that starts or stops feeding: its pellets join or leave the list at
          * once (a pellet is sent once, so they are not waited for) */
         var feeds = _lmFoodFeeds(sp);

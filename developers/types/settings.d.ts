@@ -87,6 +87,10 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmThemeQuiet?: boolean | undefined;
     /* #266 FX-UI-40: the preview mode of the Theme workshop: asked by saveThemeSettings first, false: no save now */
     _lmThemeSaveGate?: (() => boolean) | null;
+    /* app-theme-controls.js (#253 ROOT-A11-01 / -05): a theme value's controls shown from its live value, and the
+     * one application of a set of theme values ('fit': through lmThemeWrite; 'as-is': already checked) */
+    showThemeControl(k: string): void;
+    lmThemeApply(values: Record<string, unknown>, how: 'fit' | 'as-is'): string[];
     /* setThemeMenu: drop (true: one was waiting) / run now / start the pending auto-save of the Theme tab */
     _lmThemeSaveCancel?: () => boolean;
     lmFlushThemeSave?: () => void;

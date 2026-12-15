@@ -1364,12 +1364,11 @@
      *
      * It only derives remaining seconds from readyAt.
      */
-    /* EVT-5: the countdown runs only while the menu is shown (the menuVisibility hook of
-     * app-menu-visibility.js starts and stops it; it is up at load, so it starts at once).
-     * _lmEconomyPanelRefreshTimer is the install-once guard (undefined before) and the interval id
-     * (0 while stopped); profile-sync reads !! of it, and its own 5 s sync is stopped then too. */
+    /* EVT-5: the countdown runs only while the menu is shown, on the menu's one 5 s clock (#253 A6-06:
+     * window.lmMenuClock of app-menu-visibility.js, view 'economy'; profile-sync asks the clock whether this view
+     * redraws itself). _lmEconomyPanelRefreshTimer is the install-once guard (undefined before, 1 after). */
     if (window._lmEconomyPanelRefreshTimer === undefined) {
-        window._lmEconomyPanelRefreshTimer = 0;
+        window._lmEconomyPanelRefreshTimer = 1;
         var countdownTick = function () {
             if (document.hidden) return;
             // This panel is mounted in the profile menu. Avoid building
@@ -1378,16 +1377,9 @@
             if (menu && menu.style.display === 'none') return;
             if (typeof window.renderAgarEconomyPanel === 'function') window.renderAgarEconomyPanel();
         };
-        var startCountdown = function () {
-            if (!window._lmEconomyPanelRefreshTimer) window._lmEconomyPanelRefreshTimer = window.setInterval(countdownTick, 5000);
-        };
-        var stopCountdown = function () {
-            clearInterval(window._lmEconomyPanelRefreshTimer);
-            window._lmEconomyPanelRefreshTimer = 0;
-        };
-        startCountdown();
+        if (window.lmMenuClock) window.lmMenuClock.every('economy', countdownTick);
         /* on show, repaint at once: the timers drawn when the menu closed (hourly bonus, brews)
          * stayed on screen for up to 5 s, e.g. an hourly bonus that is ready by now */
-        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) { startCountdown(); countdownTick(); } else stopCountdown(); });
+        if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) countdownTick(); });
     }
 })();

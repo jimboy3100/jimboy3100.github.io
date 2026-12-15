@@ -1078,9 +1078,9 @@
             var MT = window.MergeTimerController, sec = window.playerCellsId && MT && typeof MT.seconds === 'function' ? MT.seconds(cell) : null;
             if (!(cell.size > 40) || sec === null || !(sec > 1))
                 return n;
-            /* no mass label, no timer (own cells: the skin only changes the nick bit); its place
-             * would never become known and every such frame would stay on Canvas2D */
-            if (!(cell.lmLabels(cell.size, null) & 1))
+            /* no mass label, no timer; its place would never become known and every such frame
+             * would stay on Canvas2D */
+            if (!(cell.lmLabels(cell.size) & 1))
                 return n;
             var s = this.scale || 1;
             if (!((cell._lmMgF ?? NaN) >= this._lmGlAge - 2) || !(Math.abs(cell.size - (cell._lmMgS ?? NaN)) <= 0.05 * cell.size) ||

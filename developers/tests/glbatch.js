@@ -231,7 +231,7 @@ const HELPERS = ['lmTextTexBudget', 'lmTextCacheEvict', 'lmMassDue', 'lmMassLag'
     'lmSkinLayersNew', 'lmSkinLayerPick', 'lmSkinLayerTake', 'lmSkinLayerTouch', 'lmSkinUnpremulLut', 'lmSkinJobPick', 'lmSkinJobsRun', 'lmSkinSlack', 'lmClockMs', 'lmSkinLayersGrow', 'lmSkinArrayBudget',
     'lmMultiboxRingPlayer', '_lmMbOwnLive', 'lmMbUnitValid', 'lmMbAlive', 'lmMultiboxRingColor', 'lmMbSlotColor', 'lmMultiboxRing', 'lmUnitCellsInto',
     'lmJellyFanIndices', 'lmJellyBandIndices', 'lmTextAtlasNew', 'lmTextAtlasAlloc', 'lmTextAtlasFree', 'lmTextAtlasLayers', 'lmTextAtlasStep', 'lmTextAtlasMaxPages', 'lmTextAtlasBankCap', 'lmTextAtlasUnit',
-    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgKeepTheme', 'lmBgAlpha',
+    'lmSkinsShown', 'lmOwnColorPlaying', 'lmOwnBodyColor', 'lmBodyColorOverride', 'lmMbShadowOn', 'lmMbShadowColor', 'lmColorInt', 'lmDlSync', 'lmDlSkinCell', 'lmDlSkinKey', 'lmDlVirusKey', 'lmDlVirusDraw', 'lmWorldSkinKey', 'lmDlBackground', 'lmBgReady', 'lmBgAlpha',
     'pickPlayerCellBySize', 'lmLabelFamily', '_lmBorderColorNow', 'lmRenderBackendPref',
     /* the border glow reads its size through the settings' number parser (map-settings.js, d1dd14ad6a) */
     'lmSchemaNumber',
@@ -9598,6 +9598,40 @@ function gpuPassChecks(check) {
  * (radius 200, DPR 1, name scale 1, the nick px bucket of drawPixiCellText), rasters counted at the
  * stand-in getOrCreateTextTexture. Gliding: a neighbouring bucket's raster is kept (never two steps),
  * settled: the exact size is made at once; a renamed nick or another colour is never kept. */
+/* #270 VIS-04: "Hide teammates names" is team membership (cell-labels.js lmTeamNickHidden, the one rule of
+ * the Canvas2D text, the PixiJS labels and the merge timer through lmLabels): a teammate's nick (on the team
+ * list) hidden with or without a skin; an opponent's kept with a skin; own and unit cells and the setting off
+ * keep theirs. It used to hide the nick of any cell with a custom skin. */
+function teamNickChecks(check) {
+    const ms = { hideTeammatesNames: true, showMass: true };
+    const Cell = function () { };
+    const sb = {
+        legendmod: {}, drawRender: {}, defaultmapsettings: ms, defaultSettings: {},
+        application: { setAutoHideCellInfo: () => false, getCustomSkin: () => ({}) },
+        ogarbasicassembly: Cell, _lmTeammateNickSet: new Set(['mate'])
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'cell-labels.js'), 'utf8'), sb, { filename: 'cell-labels.js' });
+    const cell = (o) => Object.assign(Object.create(Cell.prototype), { size: 100, targetNick: '', skin: '', isPlayerCell: false, isPlayerCellMulti: false, isEjected: false, isVirus: false }, o);
+    const nick = (c) => !!(c.lmLabels(100) & 2);
+    const rows = [
+        ['teammate without a skin: hidden', cell({ targetNick: 'mate' }), false],
+        ['teammate with a skin: hidden', cell({ targetNick: 'mate', skin: 'x' }), false],
+        ['opponent with a skin: shown', cell({ targetNick: 'enemy', skin: 'x' }), true],
+        ['opponent without a skin: shown', cell({ targetNick: 'enemy' }), true],
+        ['own cell of a team nick: shown', cell({ targetNick: 'mate', isPlayerCell: true }), true],
+        ['unit cell of a team nick: shown', cell({ targetNick: 'mate', isPlayerCellMulti: true }), true]
+    ];
+    const got = rows.map(([, c]) => nick(c));
+    ms['hideTeammatesNames'] = false;
+    const off = nick(rows[0][1]);
+    check('#270 VIS-04 Hide teammates names: ' + rows.map((r) => r[0]).join('; ') + '; setting off: shown', got.every((v, i) => v === rows[i][2]) && off, got.join() + ' / off ' + off);
+    const src = (f) => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8');
+    const canvas = src('world/cell-model.js'), pixi = src('render/render-pixi-label-atlas.js');
+    check('#270 VIS-04: the Canvas2D text and the PixiJS labels use that rule (lmTeamNickHidden), no skin test of their own', canvas.indexOf('this.lmTeamNickHidden()') >= 0 && pixi.indexOf('cell.lmTeamNickHidden()') >= 0 &&
+        canvas.indexOf('hideTeammatesNames') < 0 && pixi.indexOf('hideTeammatesNames') < 0);
+}
 function nickHoldChecks(check) {
     const sb = {
         drawRender: {}, legendmod: {}, defaultmapsettings: {}, defaultSettings: {}, application: {},
@@ -9827,6 +9861,12 @@ async function selfTest() {
     }
     catch (e) {
         check('2-frame skin sheet checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        teamNickChecks(check);
+    }
+    catch (e) {
+        check('#270 VIS-04 team nick checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     const tmp = os.tmpdir();
     const profiles = () => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));

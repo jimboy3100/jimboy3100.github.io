@@ -378,7 +378,13 @@
  * LMEvents, payloads are passed as they are (not frozen, no context) and are delivered during the
  * quiet replay rebuild too (_lmReplayQuiet), since core resets must run then. As in LMEvents,
  * dispatch is synchronous and in registration order, a throwing listener is logged once and never
- * stops the next one, and emit returns at once while nobody listens. */
+ * stops the next one, and emit returns at once while nobody listens.
+ * Payload contract (#253 A1-06): LmHookMap types every payload field readonly, so typecheck refuses a
+ * listener that writes one another listener would read. The two exceptions are answers the sender reads
+ * right after emit, each with one listener (app-respawn.js): captchaPending.done, quickConnectScope.quick.
+ * Cost: a per-update hook (worldCommitted, ownCellForgotten, unitSplitSent / unitEjectSent, ejectSent) is
+ * sent only after has(), so it builds nothing while nobody listens; listeners stay synchronous by design
+ * (ROOT-A14-12: no deferral without a #256 measurement). */
 (function () {
     if (window._lmHooks && window._lmHooks._lm === 1)
         return;
@@ -626,7 +632,7 @@ function lmStateTable(name, table, opts) {
             if (diagCode && typeof window.lmDiagCode === 'function') {
                 try {
                     if (window.lmDiag && typeof window.lmDiag.decision === 'function') {
-                        window.lmDiag.decision(name, 'state-table', applied ? 'deferred' : 'blocked', 'illegal-step');
+                        window.lmDiag.decision(diagCode.split('.')[0] || 'lib-guard', 'state-table', applied ? 'deferred' : 'blocked', 'illegal-step');
                     }
                     var stepObj = diagCode.indexOf('multibox') === 0 ? 'unit' : diagCode.indexOf('fullmap') === 0 ? 'tile' : 'main';
                     window.lmDiagCode(diagCode, String(why).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24), { stage: pair.replace(/\s*\(.*$/, '').replace(/\s*>\s*/, '-to-') }, { stage: 'step', outcome: 'forbidden', obj: stepObj, applied: applied ? 'yes' : 'no' });

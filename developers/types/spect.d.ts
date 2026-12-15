@@ -226,8 +226,8 @@ type LmElStartupStage =
 interface Spect {
     /* delt.io (core/protocols/deltio.ts): this unit socket's Delta codec state (null: another family) */
     _lmDl?: LmDeltioLink | null;
-    /* resetConnectionState: the world index the raw id index was checked against, the spare pellets */
-    _lmIdxSeen: { [id: string]: LmCell } | null;
+    /* resetConnectionState: the spare pellets (the world index the raw id index was checked against is
+     * the observation index owner's, lmObsIndex.rawFor) */
     _lmFoodPool: LmCell[];
     /* the token went out on this socket; the server answered its login (102 type 11); its hello (242) */
     accessTokenSent: boolean;

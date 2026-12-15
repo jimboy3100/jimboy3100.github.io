@@ -69,6 +69,7 @@
                         conn._gameOverDismissTimer = null;
                     }
                 }
+                var retired: Array<() => void> = [];
                 function retire() {
                     invalidate();
                     phase = 'retired';
@@ -76,22 +77,34 @@
                     var old = card;
                     card = null;
                     if (old && old.parentNode) old.parentNode.removeChild(old);
+                    var fns = retired;
+                    retired = [];
+                    for (var ri = 0; ri < fns.length; ri++) { try { fns[ri]!(); } catch (eR) { } }
+                }
+                /* #270 RESP-11: run with the card's retire (at once when it is retired already) */
+                function onRetire(fn: () => void) {
+                    if (phase === 'retired') { fn(); return; }
+                    retired.push(fn);
                 }
                 function attach(el: HTMLElement) {
                     if (!canBuild() || card) return false;
                     card = el;
                     return isCurrent();
                 }
+                /* closes the card (its ✕, Watch killer, its timers). A card whose life, connection or socket is
+                 * over (a respawn, a reconnect or a Quick Respawn while it was shown) goes at once: its ✕ did
+                 * nothing and it stayed on the screen for good. A fade that started ends with the card gone,
+                 * whatever came meanwhile (a life that changed kept the faded card over the page, taking taps). */
                 function dismiss() {
                     var el = card;
-                    if (!el || !isCurrent() || phase === 'fading') return;
+                    if (!el || phase === 'fading' || phase === 'retired') return;
+                    if (!isCurrent()) { retire(); return; }
                     invalidate();
                     phase = 'fading';
-                    var token = revision, life = conn._lmLife;
+                    var token = revision;
                     el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
                     setTimeout(function () {
-                        if (!isCurrent() || revision !== token || phase !== 'fading' ||
-                            conn._lmLife !== life) return;
+                        if (revision !== token || phase !== 'fading') return;
                         retire();
                     }, 350);
                 }
@@ -101,11 +114,9 @@
                         (el.dataset && el.dataset['lmInteracted'] === '1')) return;
                     invalidate();
                     phase = 'waiting';
-                    var token = revision, life = conn._lmLife;
+                    var token = revision;
                     var id = setTimeout(function () {
-                        if (!isCurrent() || revision !== token || phase !== 'waiting' ||
-                            conn._lmLife !== life || timer !== id ||
-                            conn._gameOverDismissTimer !== id) return;
+                        if (revision !== token || phase !== 'waiting' || timer !== id) return;
                         dismiss();
                     }, ms);
                     timer = id;
@@ -137,12 +148,17 @@
                 }
                 var control: LmGameOverCardControl = {
                     canBuild: canBuild, attach: attach, isCurrent: isCurrent, schedule: schedule,
-                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire
+                    dismiss: dismiss, interact: interact, onSpawn: onSpawn, retire: retire, onRetire: onRetire
                 };
                 return control;
             }
             var goSelf = this;
             if (typeof goSelf._lmEmitGameStats === 'function') goSelf._lmEmitGameStats(u);
+            /* no card for a death that respawns by itself (auto-respawn: app-respawn.ts _lmAutoRespawnDue) nor for the
+             * life a Quick Respawn ends (_lmQuickReq): the player plays on (owner 2026-12-15); the gameStats event
+             * above still goes out */
+            var goApp = window.application;
+            if (goApp && ((typeof goApp._lmAutoRespawnDue === 'function' && goApp._lmAutoRespawnDue()) || goApp._lmQuickReq)) return;
             var previous = goSelf._lmGameOverCard;
             if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {
                 return;
@@ -348,7 +364,8 @@
             if (_lmGraph) {
                 var graph: number[] = _lmGraph;
                 var drawGraph = function () {
-                    var gc = /** @type {HTMLCanvasElement | null} */ ((document.getElementById('lm-go-graph')) as HTMLCanvasElement | null);
+                    /* this card's own canvas (not the page's by id: a newer card's) */
+                    var gc = /** @type {HTMLCanvasElement | null} */ ((modal.querySelector('#lm-go-graph')) as HTMLCanvasElement | null);
                     if (!gc || !gc.isConnected) {
                         if (hooks) hooks.off('themeChange', drawGraph);
                         if (self._lmGoGraphRedraw === drawGraph) self._lmGoGraphRedraw = null;
@@ -375,8 +392,13 @@
                 };
                 drawGraph();
                 if (hooks) { hooks.on('themeChange', drawGraph); self._lmGoGraphRedraw = drawGraph; }
+                /* #270 RESP-11: the hook goes with the card (it waited for the next theme change or card) */
+                goControl.onRetire(function () {
+                    if (hooks) hooks.off('themeChange', drawGraph);
+                    if (self._lmGoGraphRedraw === drawGraph) self._lmGoGraphRedraw = null;
+                });
             }
-            this._lmRefreshBestRow = function () {
+            var bestRow = this._lmRefreshBestRow = function () {
                 if (!goControl.isCurrent()) return;
                 var card = modal.querySelector('.lm-go-card');
                 if (!card) return;
@@ -401,6 +423,7 @@
                 row.style.color = rec ? vmc : vtc2;
             };
             this._lmRefreshBestRow();
+            goControl.onRetire(function () { if (self._lmRefreshBestRow === bestRow) self._lmRefreshBestRow = undefined; });
             /* Attach close button click */
             var closeBtn = document.getElementById('lm-go-close');
             if (closeBtn) closeBtn.addEventListener('click', function(e) { e.stopPropagation(); dismissGameOver(); });

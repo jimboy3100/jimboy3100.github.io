@@ -693,6 +693,9 @@
         if (!audio || typeof audio.play !== 'function') return;
         try {
             var ch = channel || 'notifications', v = soundVolume(ch) * gainOf(gain);
+            /* #270 AUD-02: silent (Master, its channel or its gain at 0): nothing loads or starts, and the element is
+             * left as it is (a playback of it on another channel goes on) */
+            if (!(v > 0)) return;
             if (audio.volume !== v) audio.volume = v;
             audio.currentTime = 0;
             var p = audio.play();

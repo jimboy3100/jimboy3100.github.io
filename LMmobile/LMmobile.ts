@@ -492,8 +492,18 @@
     /* ═══════════════════════════════════════════════════════════
      *  INIT
      * ═══════════════════════════════════════════════════════════ */
+    /* #253 ROOT-A10-04: the start waits for the game canvas (play.html has it before this file, so the first check
+     * finds it) at most 60 s (240 checks), as the renderer and settings mounts above and below are bounded: a page
+     * without a game canvas stops asking and starts nothing */
+    var readyTries = 0;
     var readyTimer = setInterval(function () {
-        if (!document.getElementById('canvas')) return;
+        if (!document.getElementById('canvas')) {
+            if (++readyTries >= 240) {
+                clearInterval(readyTimer);
+                if (window.console) console.warn('[LMmobile] no game canvas after 60 s: the touch controls were not started');
+            }
+            return;
+        }
         clearInterval(readyTimer);
         if (_lmmTouchOnly) { boot(); return; } /* Boot immediately — canvas is ready */
         /* a touch laptop: the controls at its first touch (Delta shows them at the first finger too);
@@ -836,14 +846,19 @@
                         v = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
                         return typeof v === 'number' && isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
                     };
+                    /* #270 MOB-01: one policy for the on/off preferences: true or false (also an older or imported "true" /
+                     * "false", 1 / 0); any other value keeps the default, so a wrong value never turns an optional control on */
+                    var flag = function (v: unknown, def: boolean): boolean {
+                        return v === true || v === 'true' || v === 1 ? true : v === false || v === 'false' || v === 0 ? false : def;
+                    };
                     if (saved['jsSensitivity'] !== undefined) prefs.jsSensitivity = num(saved['jsSensitivity'], 100, 600, prefs.jsSensitivity);
                     if (saved['btnOpacity'] !== undefined) prefs.btnOpacity = num(saved['btnOpacity'], 0.2, 1, prefs.btnOpacity);
                     if (saved['btnScale'] !== undefined) prefs.btnScale = num(saved['btnScale'], 0.5, 1.5, prefs.btnScale);
                     if (saved['hudFade'] !== undefined) prefs.hudFade = num(saved['hudFade'], 0, 1, prefs.hudFade);
-                    if (saved['targetMode'] !== undefined) prefs.targetMode = !!saved['targetMode'];
-                    if (saved['swipeSplit'] !== undefined) prefs.swipeSplit = !!saved['swipeSplit'];
-                    if (saved['muteVibration'] !== undefined) prefs.muteVibration = !!saved['muteVibration'];
-                    if (saved['tapHaptic'] !== undefined) prefs.tapHaptic = !!saved['tapHaptic'];
+                    if (saved['targetMode'] !== undefined) prefs.targetMode = flag(saved['targetMode'], prefs.targetMode);
+                    if (saved['swipeSplit'] !== undefined) prefs.swipeSplit = flag(saved['swipeSplit'], prefs.swipeSplit);
+                    if (saved['muteVibration'] !== undefined) prefs.muteVibration = flag(saved['muteVibration'], prefs.muteVibration);
+                    if (saved['tapHaptic'] !== undefined) prefs.tapHaptic = flag(saved['tapHaptic'], prefs.tapHaptic);
                     if (browserFeedback) {
                         prefs['hapticSplit'] = prefs.tapHaptic;
                         prefs['hapticFeed'] = prefs.tapHaptic;
@@ -855,23 +870,23 @@
                         }
                         if (typeof saved['hapticDuration'] === 'string' && /^(short|normal|long)$/.test(saved['hapticDuration'])) prefs['hapticDuration'] = saved['hapticDuration'];
                     }
-                    if (saved['quickCmds'] !== undefined) prefs.quickCmds = !!saved['quickCmds'];
+                    if (saved['quickCmds'] !== undefined) prefs.quickCmds = flag(saved['quickCmds'], prefs.quickCmds);
                     if (typeof saved['mbMode'] === 'string' && /^(auto|instant|hold)$/.test(saved['mbMode'])) prefs.mbMode = saved['mbMode'];
                     if (saved['mbSwipe'] !== undefined) prefs.mbSwipe = saved['mbSwipe'] === true;
                     for (var k of ['tacticalRadial', 'penAim', 'touchRipple', 'voiceTactical']) {
                         if (saved[k] !== undefined) prefs[k] = saved[k] === true;
                     }
-                    if (saved['stopOnRelease'] !== undefined) prefs.stopOnRelease = !!saved['stopOnRelease'];
-                    if (saved['pingBtn'] !== undefined) prefs.pingBtn = !!saved['pingBtn'];
-                    if (saved['fixedJoystick'] !== undefined) prefs.fixedJoystick = !!saved['fixedJoystick'];
-                    if (saved['lbCompact'] !== undefined) prefs.lbCompact = !!saved['lbCompact'];
+                    if (saved['stopOnRelease'] !== undefined) prefs.stopOnRelease = flag(saved['stopOnRelease'], prefs.stopOnRelease);
+                    if (saved['pingBtn'] !== undefined) prefs.pingBtn = flag(saved['pingBtn'], prefs.pingBtn);
+                    if (saved['fixedJoystick'] !== undefined) prefs.fixedJoystick = flag(saved['fixedJoystick'], prefs.fixedJoystick);
+                    if (saved['lbCompact'] !== undefined) prefs.lbCompact = flag(saved['lbCompact'], prefs.lbCompact);
                     /* test() reads the stored value as text (a string in every stored prefs) */
                     if (saved['jsResponseCurve'] !== undefined && /^(linear|ease|aggressive)$/.test(saved['jsResponseCurve'] as string)) prefs.jsResponseCurve = saved['jsResponseCurve'] as string;
                     if (saved['jsSize'] !== undefined) prefs.jsSize = num(saved['jsSize'], 0.5, 2, prefs.jsSize);
                     if (saved['jsOpacity'] !== undefined) prefs.jsOpacity = num(saved['jsOpacity'], 0.2, 1, prefs.jsOpacity);
-                    if (saved['respawnBtn'] !== undefined) prefs.respawnBtn = !!saved['respawnBtn'];
-                    if (saved['zoomBtns'] !== undefined) prefs.zoomBtns = !!saved['zoomBtns'];
-                    if (saved['freeSpecBtn'] !== undefined) prefs.freeSpecBtn = !!saved['freeSpecBtn'];
+                    if (saved['respawnBtn'] !== undefined) prefs.respawnBtn = flag(saved['respawnBtn'], prefs.respawnBtn);
+                    if (saved['zoomBtns'] !== undefined) prefs.zoomBtns = flag(saved['zoomBtns'], prefs.zoomBtns);
+                    if (saved['freeSpecBtn'] !== undefined) prefs.freeSpecBtn = flag(saved['freeSpecBtn'], prefs.freeSpecBtn);
                     if (typeof saved['powerSaver'] === 'string' && /^(auto|on|off)$/.test(saved['powerSaver'])) prefs.powerSaver = saved['powerSaver'];
                 }
             } catch (e) {

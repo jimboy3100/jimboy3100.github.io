@@ -34,18 +34,27 @@
                 this._lmRemoveRun(eaten);
             }
             catch (e) {
-                for (var k = 0; k <= LM_LEAVE_LAST; k++) {
-                    try {
-                        this._lmLeaveLists(eaten, k, k);
-                    }
-                    catch (e2) { /* the first error is the one thrown */ }
-                }
-                if (this._lmOwnProxy)
-                    this._lmOwnProxy = null;
-                if (LM.indexedCells[this.id] === this)
-                    delete LM.indexedCells[this.id];
+                this._lmLeaveAll(eaten);
                 throw e;
             }
+        };
+        /* #253 WE-11: the cell's live retirement on a fault path, the one copy (removeCell's fault and a
+         * spect.js source clear whose removeCell threw, unit-socket.js _lmClearSourceObservations): every
+         * membership one step at a time (_lmLeaveLists; a step that throws does not stop the next), the
+         * frame's own-cell proxy relation and its lookup (only its own entry). It plays no fade: the visual
+         * lifetime (removedCells) is only for a removal that ran whole. Each part can run again. */
+        /** @this {LmCell} @param {boolean} [eaten] */
+        this._lmLeaveAll = function (eaten) {
+            for (var k = 0; k <= LM_LEAVE_LAST; k++) {
+                try {
+                    this._lmLeaveLists(eaten, k, k);
+                }
+                catch (e2) { /* the first error is the one thrown */ }
+            }
+            if (this._lmOwnProxy)
+                this._lmOwnProxy = null;
+            if (LM.indexedCells[this.id] === this)
+                delete LM.indexedCells[this.id];
         };
         /* removeCell's steps */
         /** @this {LmCell} @param {boolean} [eaten] */

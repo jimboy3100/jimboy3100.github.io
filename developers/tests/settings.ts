@@ -398,7 +398,7 @@ interface SettingsCtx extends vm.Context {
     confirm?: () => boolean;
     application?: ProfileAppObj | AppMenuObj | Record<string, unknown>;
     box?: unknown;
-    drawRender?: { resizeCanvas?(): void; _lmPixi?: { renderer: Record<string, unknown>; aa?: boolean; aaGot?: boolean } | null } | undefined;
+    drawRender?: { resizeCanvas?(): void; _lmPixi?: { renderer: Record<string, unknown>; backend?: string; aa?: boolean; aaGot?: boolean } | null } | undefined;
     Event?: unknown;
     lmSoundVolume(k: string): number;
     _lmVideoVol(v: number): number;
@@ -883,7 +883,7 @@ if (groups.on()) {
     c3.timeHUD = clockEl;
     const place = (lb: ReturnType<typeof rect> | null, base: number): string => { pl.lb = lb; pwin['_lmClockTop'] = base; clockEl.style.right = ''; c3._lmClockClear(); return clockEl.style.top + '|' + clockEl.style.right; };
     const places3 = [place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 570), 530), place(null, 530), place(null, 590), place(rect(0, 10, 200, 580), 530)];
-    /* a shortcut row wider than the minimap: the clock beside them goes left of the row too */
+    /* a shortcut row above the minimap: the clock goes just above that row */
     mmEl.firstElementChild = { offsetTop: -24, nextElementSibling: null, getClientRects: () => [1], getBoundingClientRect: () => rect(900, 576, 300, 22) };
     places3.push(place(rect(1000, 10, 200, 550), 530), place(rect(1000, 10, 200, 530), 530));
     mmEl.firstElementChild = null;
@@ -898,8 +898,8 @@ if (groups.on()) {
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
     const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
-    check('clock place: below the leaderboard, beside the minimap without room, its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
-        J(places3) === J(['564px|', '600px|216px', '530px|', '576px|', '530px|', '600px|316px', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
+    check('clock place: below the leaderboard, else just above the minimap rows (never beside the minimap, owner 2026-12-15), its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
+        J(places3) === J(['564px|', '576px|', '530px|', '576px|', '530px|', '552px|', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { recordReplays: false })));
 app.loadSettings();
@@ -949,6 +949,19 @@ if (groups.on()) {
     const restarted = cam.scale === 0.5 + (Math.pow(0.64, 0.4) - 0.5) * (1 - Math.pow(0.9, 1));
     check('#116 B3: Auto zoom exactly as before for ' + n + ' valid size / zoom / fit / frame inputs; an invalid own size keeps the scale (one fault per episode); a NaN scale restarts from the last valid one',
         same === n && kept === 5 && episode === 'camera-size-invalid' && restarted && zc.faults.join() === 'camera-size-invalid,camera-scale-invalid', same + '/' + n + ' ' + kept + ' ' + zc.faults.join());
+    /* #270 CAM-01: a Replay frame whose ordinary zoom target is invalid (no size) still takes the Cinematic camera's zoom,
+     * as its position does; off again, the scale stays where it was */
+    {
+        const zr = zc as unknown as Record<string, unknown> & { LM: Record<string, unknown> };
+        zr['_lmReplayCineCam'] = { x: 0, y: 0, zoom: 1.5 }; zr['_lmEvReplayOn'] = true; zr.LM['play'] = false; zr.LM['scale'] = 0;
+        cam.scale = 0.7; cam.setScale(100, 1);
+        const cineZ = cam.scale, cineView = zc.LM.viewScale;
+        zr['_lmReplayCineCam'] = null; cam.scale = 0.7; cam.setScale(100, 1);
+        const plain = cam.scale;
+        zr['_lmReplayCineCam'] = undefined; zr['_lmEvReplayOn'] = undefined; zr.LM['play'] = true; zr.LM['scale'] = 0.3;
+        check('#270 CAM-01: with an invalid ordinary zoom target a valid Cinematic zoom still applies (the position did, the zoom stayed); without it the scale is kept',
+            cineZ === 1.5 && cineView === 1.5 && plain === 0.7, J({ cineZ, cineView, plain }));
+    }
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
@@ -1185,6 +1198,25 @@ if (groups.on()) {
     check('lmSetAutoPlay(true): the display of the player stays (no forced mass or names)', S.showMass === false && S['noNames'] === true, J([S.showMass, S['noNames']]));
     run("lmSettingsOverride('autoplay', { macroFeeding: 3 }); lmSetAutoPlay(false)");
     check('lmSetAutoPlay(false): the launch settings of the autoplay owner are given back', S.macroFeeding === 5 && run('lmSettingsUserView()') === S, S.macroFeeding);
+    /* #270 SET-01/02: a locked hold (Replay Cinematic's privacy masks) stays in effect through the player's writes
+     * (the No names / Hide chat hotkeys: lmSettingSet; the settings window: lmSettingWrite 'user'; a load), which are
+     * his values under it; one key released (lmSettingsClearOverrides(owner, keys)) gets his value back, the
+     * other stays held; the end gives back his last choice */
+    {
+        const nn0 = S['noNames'], hc0 = S['hideChat'];
+        S['noNames'] = false; S['hideChat'] = false;
+        run("lmSettingsOverride('t270', { noNames: true, hideChat: true }, true)");
+        run("lmSettingSet('noNames', false, 'hotkey', false); lmSettingWrite('hideChat', false, 'user'); lmSettingWrite('noNames', false, 'load')");
+        const uv = run('lmSettingsUserView()') as Record<string, unknown>;
+        const during = [S['noNames'], S['hideChat'], uv['noNames'], uv['hideChat']].join();
+        run("lmSettingSet('noNames', true, 'hotkey', false); lmSettingsClearOverrides('t270', ['hideChat'])");
+        const part = [S['noNames'], S['hideChat']].join();
+        run("lmSettingWrite('noNames', false, 'user'); lmSettingsClearOverrides('t270')");
+        const after = [S['noNames'], S['hideChat'], run('lmSettingsUserView()') === S].join();
+        check('#270 SET-01/02 locked override (Cinematic privacy): player writes kept under it, the mask stays; one key released; the end gives back his last choice',
+            during === 'true,true,false,false' && part === 'true,false' && after === 'false,false,true', [during, part, after]);
+        S['noNames'] = nn0; S['hideChat'] = hc0;
+    }
     S['noNames'] = D['noNames'] as boolean;
     app.saveSettings(S, 'ogarioSettings');
 }
@@ -2256,6 +2288,11 @@ app2.setSettings('glAntialias', true);
 check('anti-aliasing refused by the GPU: on warns that it is not there (no reload), off needs nothing', J(aaR) === J(['refused', false]) && J(aaOff) === J(['', false]) && J(sToasts) === J([['warning', 'pkg.hor9w.aaRefused']]), { aaR, aaOff, sToasts });
 ctx.drawRender = { _lmPixi: { renderer: {}, aa: false, aaGot: false } };
 check('anti-aliasing asked off, then on: a reload is pending', ctx.lmGlAAState() === 'reload' && ctx.lmGlAAPending());
+/* #270 GFX-02: the canvas backend has no GPU context: no reload notice, the setting stays for a GPU backend */
+ctx.drawRender = { _lmPixi: { renderer: {}, backend: 'canvas', aa: true } };
+S.glAntialias = true; sToasts.length = 0;
+app2.setSettings('glAntialias', false);
+check('#270 GFX-02: anti-aliasing changed on the canvas backend: not applicable, no GPU reload notice', ctx.lmGlAAState() === '' && !ctx.lmGlAAPending() && sToasts.length === 0 && (S.glAntialias as boolean) === false, { sToasts });
 S.glAntialias = true;
 let asked = 0, rejectHandled = false;
 ctx.Notification = { permission: 'default', requestPermission() { asked++; return { then(ok, bad) { rejectHandled = typeof bad === 'function'; ok('denied'); } }; } };
@@ -2319,9 +2356,48 @@ if (groups.on()) {
     F.setShowFood(); const manualOff = at(500) === false;
     unit.playing = false; F.setShowFood(); F.onSpectate(); const spect = at(100) === false;
     check('auto hide food: the player\'s own toggle is never undone, and no player alive (spectating) changes nothing', manualOn && manualOff && spect);
+    /* #270 VIS-02: food shown again over P1's hide (P1 at 1200) does not carry to a focused multibox unit over 1000:
+     * the unit's own mass hides it; back on a small P1 it shows; Show Food (showFood) stays the player's global choice */
+    ctx.ogario['foodIsHidden'] = false; ctx.ogario['showFood'] = true; ctx.ogario['_lmFoodAutoHid'] = false;
+    const p1 = { playing: true, mass: 500, number: 0 }, p2 = { playing: true, mass: 1500, number: 2 };
+    let focus = p1;
+    ctx.lmActiveUnit = () => focus;
+    const atU = (un: typeof p1, m: number) => { focus = un; un.mass = m; AH._lmAutoHideFood(); return foodDrawn(); };
+    const hidP1 = atU(p1, 1200) === false;
+    F.setShowFood();
+    const shownP1 = atU(p1, 1300) === true;
+    const p2Hid = atU(p2, 1500) === false, p1Small = atU(p1, 400) === true;
+    check('#270 VIS-02: food shown again over one player\'s auto hide does not carry to another focused player: its own mass decides (hidden over 1000, shown below 950); Show Food stays global',
+        hidP1 && shownP1 && p2Hid && p1Small && rd(ctx.ogario, 'showFood') === true, J({ hidP1, shownP1, p2Hid, p1Small }));
     ctx.lmActiveUnit = undefined; ctx.ogario['foodIsHidden'] = false; ctx.ogario['showFood'] = true; ctx.ogario['_lmFoodAutoHid'] = false;
 }
 S.autoHideFood = false;
+{
+    /* #270 PRIV-01: a history Restore, a sync pull, a profile or Undo (setSettings, not the import's AFTER list) that changes
+     * Streamer Mode or Hide chat puts its privacy layer / chat on screen; CHAT-02: Disable chat written again with the same
+     * value (a profile) leaves Hide chat alone; the same value runs nothing */
+    let calls: string[] = [], info: unknown = null;
+    try {
+        const dms: Record<string, unknown> = { streamMode: false, hideChat: false, disableChat: false };
+        const sc: Record<string, unknown> = { console, defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { streamMode: false, hideChat: false, disableChat: false },
+            lmSettingWrite: (k: string, v: unknown) => { const prev = dms[k]; dms[k] = v; return { key: k, value: v, previous: prev, same: prev === v }; } };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        const a = vm.runInContext('({' + mainAst.symbol('setSettings') + '})', sc) as { setSettings(id: string, v: unknown): void } & Record<string, unknown>;
+        Object.assign(a, { _lmOptionUi() { }, saveSettings: () => undefined,
+            setStreamMode: () => { calls.push('stream=' + String(dms['streamMode'])); },
+            setHideChat: () => { calls.push('chat=' + String(dms['hideChat'])); },
+            setDisableChat: () => { calls.push('disable=' + String(dms['disableChat'])); } });
+        a.setSettings('streamMode', true);
+        a.setSettings('streamMode', true);
+        a.setSettings('hideChat', true);
+        a.setSettings('disableChat', false);
+        a.setSettings('streamMode', false);
+        info = calls;
+    } catch (e) { info = String(e); calls = []; }
+    check('#270 PRIV-01 / CHAT-02: setSettings shows Streamer Mode and Hide chat as they changed (any source, once per change); Disable chat written with its same value runs nothing',
+        J(calls) === J(['stream=true', 'chat=true', 'stream=false']), J(info));
+}
 {
     /* #266 FX-RENDER-22: the teams pie is drawn by its owner when the view is sized (no per-frame redraw) */
     const p2d = { scale() { }, beginPath() { }, moveTo() { }, arc() { }, fill() { }, fillStyle: '' };
@@ -2415,6 +2491,8 @@ ctx.$ = box as unknown as (x?: unknown) => unknown;
 ctx.ogarcopythelb = {};
 const P = vm.runInContext('({\n' + mainAst.span('loadProfiles', 'setProfile') + '\n})', ctx) as ProfileAppObj;
 P.saveSettings = app.saveSettings;
+/* #253 ROOT-A11-05: the profile count's slider is shown by the real Settings slider refresh (app-menu.js) */
+(P as unknown as Record<string, unknown>)['_lmSliderShow'] = (vm.runInContext('({' + mainAst.symbol('_lmSliderShow') + '})', ctx) as Record<string, unknown>)['_lmSliderShow'];
 ctx.application = P;
 P.setSkinPreview = function () { };
 P.profiling = function () { };
@@ -3154,8 +3232,10 @@ if (groups.on()) {
             };
             const oldMenu = legacy('cellPhysicsMode', 'my.title', [['classic', 'my.a'], ['bogus', 'my.b'], ['liquid', 'my.c']]);
             const noMenu = legacy('fpsLimit', 'my.fps', [[0, 'my.off'], [60, 'my.60'], [-5, 'my.bad']]);
-            check('#253 RECHECK-253-01 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu',
-                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60', [oldMenu, noMenu]);
+            /* #253 RECHECK-253-03: a numeric setting's choices given as number strings (as an <option> value) are its numbers */
+            const strMenu = legacy('fpsLimit', 'my.fps2', [['0', 'my.off'], ['60', 'my.60'], ['-5', 'my.bad'], ['x', 'my.bad2']]);
+            check('#253 RECHECK-253-01/03 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu and for number strings',
+                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60' && strMenu === 'my.fps2,0=my.off,60=my.60', [oldMenu, noMenu, strMenu]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
@@ -5603,6 +5683,34 @@ if (groups.on()) {
     const got = vm.runInContext('[drag === null, panel.style.opacity, refreshed].join(",")', rCtx) as string;
     check('HUD editor: a resize or rotation mid-drag ends the box drag (its start was measured in the old viewport)', got === 'true,,1', got);
 }
+/* #270 LAYOUT-01/02/03: the real saveDraft / done of hudeditor-ui.js. Done with an unchanged draft whose layout cannot be
+ * chosen stays open (it closed as if kept); Save stores the layout with its choice (activate); a store that refuses the
+ * staged write (flush false) is no "saved" and the editor stays open */
+if (groups.on()) {
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    let src = '';
+    try { src = ['stored', 'saveDraft', 'done'].map((n) => hs.symbol(n)).join('\n'); } catch (e) { src = ['saveDraft', 'done'].map((n) => hs.symbol(n)).join('\n'); }
+    const doneRun = (o: { dirty: boolean; apply: boolean; flush: boolean; name: string }): string => {
+        const c: Record<string, unknown> = {};
+        vm.createContext(c);
+        vm.runInContext('var log = [], closed = null, draft = { team: { lock: true } }, curName = "A", baseSig = "", nameIn = { value: ' + J(o.name) + ' };\n' +
+            'var W = { lmStore: { flush: function () { log.push("flush"); return ' + o.flush + '; } } };\n' +
+            'var core = { cleanName: function (n) { return String(n || "").trim(); }, cleanComps: function (c) { return c; } };\n' +
+            'var HE = { saveLayout: function (n, c, act) { log.push("save:" + n + ":" + !!act); return n; }, applyLayout: function (n) { log.push("apply:" + n); return ' + o.apply + '; } };\n' +
+            'function heUiNeed(v) { return v; } function dirty() { return ' + o.dirty + '; } function sig() { return "s"; } function fillLayouts() { }\n' +
+            'function t(k) { return k; } function toast(k) { log.push("toast:" + k); } function close(kept) { closed = kept; }\n' + src + '\ndone();', c, { filename: 'hudeditor-ui.js#done' });
+        return vm.runInContext('log.join(",") + "|closed=" + closed', c) as string;
+    };
+    const lr = {
+        unchangedRefused: doneRun({ dirty: false, apply: false, flush: true, name: 'A' }),
+        savedNotWritten: doneRun({ dirty: true, apply: true, flush: false, name: 'B' }),
+        saved: doneRun({ dirty: true, apply: true, flush: true, name: 'B' })
+    };
+    check('#270 LAYOUT-01/02/03 HUD editor: Done with a layout that cannot be chosen stays open with a warning; Save stores the layout with its choice; a store that refuses the write stays open (no "saved")',
+        lr.unchangedRefused === 'apply:A,toast:warning|closed=null' &&
+        lr.savedNotWritten === 'save:B:true,apply:B,flush,toast:warning|closed=null' &&
+        lr.saved === 'save:B:true,apply:B,flush,toast:success|closed=true', J(lr));
+}
 
 /* the touch controls editor's Save (the real close of LMmobile-editor.js): a refused write keeps the editor open with the
  * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
@@ -5612,19 +5720,20 @@ if (groups.on()) {
     const edJs2 = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
     const es = sourceAst.symbols(edJs2, 'LMmobile-editor.js');
     const L = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, N = { landscape: null, portrait: null };
-    type EdClose = { active: unknown; current: string; open: boolean; removed: number; work: boolean; loaded: unknown };
-    const closeRun = (keep: boolean, saveOk: boolean): EdClose => {
+    type EdClose = { active: unknown; current: string; open: boolean; removed: number; work: boolean; loaded: unknown; toasts: string; resizeT: number; cleared: number };
+    const closeRun = (keep: boolean, saveOk: boolean, flushOk?: boolean): EdClose => {
         const c: Record<string, unknown> = {};
         vm.createContext(c);
         vm.runInContext('var editing = true, ORIENTS = ["landscape", "portrait"], orient = "landscape", loadedName = "B", saveOk = ' + saveOk + ', removed = 0;\n' +
+            'var toasts = [], resizeT = 7, cleared = 0; function clearTimeout(t) { if (t === 7) cleared++; }\n' +
             'var store = { current: { landscape: null, portrait: null }, named: { A: ' + J(N) + ', B: ' + J(N) + ' }, active: "A" }, work = { landscape: ' + J(L) + ', portrait: null };\n' +
             'var ov = { parentNode: { removeChild: function () { removed++; } } }, bar = {}, layDlg = null, px = {}, sel = null, drag = null;\n' +
             'function cleanLayout(l) { return l ? JSON.parse(JSON.stringify(l)) : null; } function edNeed(v) { return v; } function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }\n' +
-            'function save() { return saveOk; } function toast() { } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
-            'var W = { removeEventListener: function () { } }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
+            'function save() { return saveOk; } function toast(k, m) { toasts.push(k + ":" + m); } function T(k) { return k; } function clearDragState() { } function onResize() { } function syncHook() { }\n' +
+            'var W = { removeEventListener: function () { }' + (flushOk === undefined ? '' : ', lmStore: { flush: function () { return ' + flushOk + '; } }') + ' }, D = { removeEventListener: function () { }, body: { classList: { remove: function () { } } } };\n' +
             'var H = { controls: function () { return {}; }, syncMultibox: function () { }, reposition: function () { } };\n' + es.symbol('/close') +
             '\nclose(' + keep + ');', c, { filename: 'LMmobile-editor.js#close' });
-        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName })', c) as EdClose;
+        return vm.runInContext('({ active: store.active, current: JSON.stringify(store.current.landscape), open: editing, removed: removed, work: !!work, loaded: loadedName, toasts: toasts.join(), resizeT: resizeT, cleared: cleared })', c) as EdClose;
     };
     const r = { saved: closeRun(true, true), refused: closeRun(true, false), cancel: closeRun(false, true) };
     const loadSets = /loadedName = n;/.test(es.symbol('/showLayouts'));
@@ -5632,6 +5741,12 @@ if (groups.on()) {
         r.saved.active === 'B' && r.saved.current === J(L) && r.saved.open === false && r.saved.loaded === null &&
         r.refused.active === 'A' && r.refused.current === 'null' && r.refused.open === true && r.refused.removed === 0 && r.refused.work === true &&
         r.cancel.active === 'A' && r.cancel.open === false && r.cancel.loaded === null && loadSets, J({ r, loadSets }));
+    /* #270 LAYOUT-03 / LAYOUT-04: a staged write the store refuses (flush false) is no "saved": the editor stays open with an
+     * error; a written one closes; a close retires the waiting resize callback (a reopened editor never gets it) */
+    const fl = { refused: closeRun(true, true, false), written: closeRun(true, true, true) };
+    check('#270 LAYOUT-03/04: touch controls editor Save with a store that refuses the write stays open with an error (no "saved"); a written one closes; close clears the waiting resize callback',
+        fl.refused.open === true && /^error:misc\.editor\.saveFailed$/.test(fl.refused.toasts) && fl.written.open === false && /^success:/.test(fl.written.toasts) &&
+        r.cancel.cleared === 1 && r.cancel.resizeT === 0 && fl.written.resizeT === 0, J(fl));
 }
 
 /* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
@@ -6073,6 +6188,10 @@ if (groups.on()) {
     (twCtx['application'] as Record<string, unknown>)['setCommandSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setvirusSound'] = () => { };
     vm.createContext(twCtx);
+    /* #253 ROOT-A11-01: the Workshop applies its values through the real Settings.lmThemeApply (app-theme-controls.js) */
+    const twTp = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
+    vm.runInContext([twTp.symbol('lmThemeWrite'), twTp.symbol('lmThemeMirror')].join('\n'), twCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), twCtx, { filename: 'app-theme-controls.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), twCtx, { filename: 'setting-writer.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
@@ -6154,6 +6273,25 @@ if (groups.on()) {
         delete twCtx['toastr']; delete twCtx['lmT'];
         check('#211 item 3: Theme Workshop Keep with blocked storage (the stored theme unread) gives the Theme tab\'s reason, not "storage full"; another refused save keeps the storage-full text',
             /game1\.storage\.themePaused/.test(wBlocked) && !/saveFailed/.test(wBlocked) && /modules\.themeworkshop\.saveFailed/.test(wFull) && !/themePaused/.test(wFull), J({ wBlocked, wFull }));
+    }
+    /* #270 THEME-01: Keep is kept only once the store wrote it: a staged write the store refuses (flush false) warns
+     * instead of "kept"; a store that writes says kept */
+    {
+        const said: string[] = [], hadStore = twCtx['lmStore'];
+        let flushOk = false, flushes = 0;
+        twCtx['toastr'] = { warning(m: string) { said.push('w:' + m); }, success(m: string) { said.push('s:' + m); }, info() { }, error() { } };
+        twCtx['lmT'] = (k: string) => k;
+        const realStore = (hadStore || twCtx['localStorage']) as Storage;
+        twCtx['lmStore'] = { getItem: (k: string) => realStore.getItem(k), setItem: (k: string, v: string) => realStore.setItem(k, v), removeItem: (k: string) => realStore.removeItem(k), flush() { flushes++; return flushOk; } };
+        twApi.preview({ theme: { mainColor: '#555555' } }, 'PvFlush', 15000); twApi.keep();
+        const refused = said.join(' | ');
+        said.length = 0; flushOk = true;
+        twApi.preview({ theme: { mainColor: '#565656' } }, 'PvFlush', 15000); twApi.keep();
+        const written = said.join(' | ');
+        if (hadStore === undefined) delete twCtx['lmStore']; else twCtx['lmStore'] = hadStore;
+        delete twCtx['toastr']; delete twCtx['lmT'];
+        check('#270 THEME-01: Theme Workshop Keep with a store that refuses the write warns (not "kept"); a written one says kept',
+            /^w:/.test(refused) && !/s:/.test(refused) && /^s:/.test(written) && flushes >= 2, J({ refused, written, flushes }));
     }
 
     /* a theme's hudLayout goes through the real HUD layout owner (hudeditor.js over the same storage). #211 TH-R05:
@@ -6796,7 +6934,7 @@ if (groups.on()) {
         return self;
     };
     const hkCtx: Record<string, unknown> = {
-        $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
+        $: jq, document: doc, hotkeysCommand: { 'hk-feed': { label: 'Feed', defaultKey: 'W' }, 'hk-doubleSplit': { label: 'Double split', defaultKey: 'Q' }, 'hk-freeSpectate': { label: 'settings.hk-freeSpectate', defaultKey: 'F8', type: 'normal' }, 'hk-comm1': { label: 'c', defaultKey: '', type: 'command' } },
         chatCommand: { comm1: 'Hi "there"' }, hotkeys: { W: 'hk-feed' }, lmT: (k: string) => 'T:' + k, _lmTH: (k: string) => 'H:' + k, _lmG1e: (s: unknown) => String(s).replace(/"/g, '&quot;'),
         LMi18n: { onChange: (fn: () => void) => { i18nSubs++; i18nFn = fn; return () => { }; } }, application: { buildHotkeysControls() { } }, Settings: { setMenuBg() { } },
         window: null as unknown, defaultmapsettings: {}, confirm: (): boolean => false, resetonkeydown() { resets++; }
@@ -6805,8 +6943,8 @@ if (groups.on()) {
     hkCtx['_lmHooks'] = { on(name: string, fn: (d: { visible: boolean }) => void) { hooks[name] = fn; } };
     hkCtx['window'] = hkCtx;
     vm.createContext(hkCtx);
-    const hs = vm.runInContext('({\n' + hsSrc.through('_lmHkCats', '_lmHkReveal') + ',\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
-        ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'Q', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
+    const hs = vm.runInContext('({\n' + hsSrc.through('_lmHkCats', '_lmHkReveal') + ',\n' + hsSrc.members('setHotkeysMenu') + ',\n' + hsSrc.members('leaveHotkeys') + ',\n' + hsSrc.through('mouseKeys', 'keysOf') + ',\n' + hsSrc.members('setHotkey') + ',\n' + hsSrc.members('normalizeFreeSpectate') + ',\n' + hsSrc.members('syncMessageKey') + ',\n' + hsSrc.members('resetHotkeys') + ',\n' + hsSrc.members('loadDefaultHotkeys') +
+        ",\n inputClassName: 'custom-key-in form-control input-sm', defaultFreeSpectateKey: 'F8', defaultMessageKey: 'ENTER', lastPressedKey: '', lastKeyId: '', _lmShiftPending: 'hk-feed', saves: 0, flushes: 0, shown: 0," +
         ' keysText(id) { return this.keysOf(id).join(" / "); }, showKeys() { this.shown++; }, showAllKeys() { this.shown++; }, pad() { return null; }, queueSave() { this.saves++; }, flushSave() { this.flushes++; } })', hkCtx) as {
         setHotkeysMenu(): void; setHotkey(k: string, id: string): void; resetHotkeys(): void; keysOf(id: string): string[];
         inputClassName: string; _lmShiftPending: string; saves: number; flushes: number;
@@ -7038,20 +7176,20 @@ if (groups.on()) {
     const listed = ([] as string[]).concat(...cats248.map((c) => c.ids));
     const regIds = Object.keys(reg248);
     const dupListed = listed.filter((v, i) => listed.indexOf(v) !== i);
-    const unknownListed = listed.filter((v) => v !== 'spec-freeSpectate' && v !== 'lm-hk-controls' && !reg248[v]);
+    const unknownListed = listed.filter((v) => v !== 'lm-hk-controls' && !reg248[v]);
     const cmdIds = regIds.filter((id) => reg248[id]!.type === 'command');
     /* a command no list names (one added later) is in Gameplay; listed in the details */
     const unlisted = regIds.filter((id) => reg248[id]!.type !== 'command' && listed.indexOf(id) < 0);
     const perCat: Record<string, number> = {};
-    regIds.concat(['spec-freeSpectate', 'lm-hk-controls']).forEach((id) => { const c = hs._lmHkCatOf(id); perCat[c] = (perCat[c] || 0) + 1; });
+    regIds.concat(['lm-hk-controls']).forEach((id) => { const c = hs._lmHkCatOf(id); perCat[c] = (perCat[c] || 0) + 1; });
     const cssV3 = rd('LMexpress/css/ogario.v3.css');
     const i18nHk = i18nSrc('pkg-hk'), i18nSet = i18nSrc('settings');
     const catsOk = J(catIds) === J(['gameplay', 'multibox', 'graphics', 'chat', 'commands', 'bots', 'tools']) && hs._lmHkCat === 'gameplay' &&
         cats248.every((c) => rd('LMexpress/css/ogicomoon.css').indexOf('.' + c.icon + ':before') >= 0 && !!((i18nHk[c.key] || i18nSet[c.key] || {})['en'])) &&
         !dupListed.length && !unknownListed.length && unlisted.every((id) => hs._lmHkCatOf(id) === 'gameplay') && cmdIds.length === 31 && cmdIds.every((id) => hs._lmHkCatOf(id) === 'commands') &&
-        hs._lmHkCatOf('spec-freeSpectate') === 'multibox' && hs._lmHkCatOf('lm-hk-controls') === 'tools' && hs._lmHkCatOf('hk-someNewCommand') === 'gameplay';
+        hs._lmHkCatOf('hk-freeSpectate') === 'multibox' && hs._lmHkCatOf('lm-hk-controls') === 'tools' && hs._lmHkCatOf('hk-someNewCommand') === 'gameplay';
     /* the rows built above (hk-feed, the free spectate row, hk-comm1) name their category */
-    const rowCats = /data-lm-hk-cat="gameplay"><div class="key-label">Feed/.test(html) && /data-lm-hk-cat="multibox"><div class="key-label" data-i18n="settings.hk-freeSpectate"/.test(html) &&
+    const rowCats = /data-lm-hk-cat="gameplay"><div class="key-label">Feed/.test(html) && /data-lm-hk-cat="multibox"><div class="key-label">settings.hk-freeSpectate/.test(html) &&
         /data-lm-hk-cat="commands"><div class="key-label"><input id="comm1"/.test(html) && attrs.some((a) => a[0] === '#lm-hk-controls' && J(a[1]) === J(['data-lm-hk-cat', 'tools']));
     /* a switch: a focused key field let go, the waiting modifier dropped, a save now; a focus outside the list (the tab link) stays */
     doc['activeElement'] = focusField; hs._lmShiftPending = 'hk-feed';
@@ -7157,7 +7295,7 @@ if (groups.on()) {
     const cellOk = J(cells) === J(['<div class="default-key" title="BACKSPACE">BACKSPACE</div>', '<div class="default-key" title="CTRL+Q">CTRL+<wbr>Q</div>',
         '<div class="default-key" title="CTRL+M">CTRL+<wbr>M</div>', '<div class="default-key"></div>', '<div class="default-key" title="A&quot;B">A&quot;B</div>']);
     const builtCells = /<div class="default-key" title="W">W<\/div><div class="custom-key">/.test(html) && /<div class="default-key" title="Q">Q<\/div><div class="custom-key">/.test(html) &&
-        /<div class="default-key"><\/div><div class="custom-key"><input id="hk-comm1"/.test(html) && !/default-key">'/.test(hsJs) && (hsJs.match(/defaultCell\(/g) || []).length === 3;
+        /<div class="default-key"><\/div><div class="custom-key"><input id="hk-comm1"/.test(html) && !/default-key">'/.test(hsJs) && (hsJs.match(/defaultCell\(/g) || []).length === 2;
     const wrapCss = /#hotkeys-cfg \.default-key\{\s*white-space:normal;\s*word-break:break-word;\s*overflow-wrap:anywhere;\s*min-width:0\s*\}/.test(cssV3) &&
         !/\.default-key[^{}]*\{[^}]*(?:white-space:nowrap|text-overflow|overflow:hidden|display:none|visibility:hidden)/.test(cssV3);
     check('#248 review HK248-R03: a long factory default stays in the Default column: the whole name as text and title, breakable after +, every Default cell from the one cell builder, wrapped inside its column (nothing cut or hidden)',
@@ -7335,6 +7473,15 @@ if (groups.on()) {
         muted.emit('playerDied', { active: true });
         const mutedOk = muted.buzz.length === 0 && muted.prefs['hapticDeath'] === false && muted.prefs['hapticSplit'] === true &&
             vibRun({ touchOnly: true, coarse: true, fine: false, saved: { muteVibration: true, hapticDeath: true } }).prefs['hapticDeath'] === true;
+        /* #270 MOB-01: one on/off policy in readPrefs: an imported "false" (or 0) is off, "true" (or 1) on, any other value keeps
+         * the default (a wrong value turned optional controls on) */
+        {
+            const mp = vibRun({ touchOnly: true, coarse: true, fine: false, saved: { targetMode: 'false', swipeSplit: 'true', respawnBtn: 0, zoomBtns: 1, freeSpecBtn: 'yes', lbCompact: {}, quickCmds: true } }).prefs;
+            const mobOk = mp['targetMode'] === false && mp['swipeSplit'] === true && mp['respawnBtn'] === false && mp['zoomBtns'] === true &&
+                mp['freeSpecBtn'] === false && mp['lbCompact'] === false && mp['quickCmds'] === true;
+            check('#270 MOB-01: mobile on/off preferences read "false"/0 as off, "true"/1 as on, any other value as the default', mobOk,
+                J({ targetMode: mp['targetMode'], swipeSplit: mp['swipeSplit'], respawnBtn: mp['respawnBtn'], zoomBtns: mp['zoomBtns'], freeSpecBtn: mp['freeSpecBtn'], lbCompact: mp['lbCompact'] }));
+        }
         /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
          * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
         const iosCase = (between: (r: VibRun) => void) => {
@@ -9490,7 +9637,7 @@ if (groups.on()) {
     };
     type Bag = Record<string, unknown>;
     interface TabCtx extends vm.Context { defaultmapsettings: Bag; defaultSettings: Bag; hotkeys: Record<string, string>; chatCommand: Bag; lmThemeValue(k: string, v: unknown): unknown; }
-    const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' } };
+    const HK_CMDS = { 'hk-split': { defaultKey: 'SPACE' }, 'hk-feed': { defaultKey: 'W' }, 'hk-chatMessage': { defaultKey: 'ENTER' }, 'hk-new': { defaultKey: 'N' }, 'hk-freeSpectate': { defaultKey: 'F8' } };
     const CMD0 = { comm1: 'Feed me!', comm2: 'Split into me!', comm3: 'Need backup!', comm4: 'Enemy spotted!' };
     /* a member the source may lack (the old save code of the mutation check): none */
     const opt = (n: string): string => { try { return mainAst.symbol(n) + ',\n'; } catch (e) { return ''; } };
@@ -9509,10 +9656,10 @@ if (groups.on()) {
         if (!t['lmUtil']) t['lmUtil'] = testHelpers.realLmUtil(store);
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
-        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') +
+        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') + opt('normalizeFreeSpectate') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
             'pad() { return null; }, showAllKeys() { }, queueSave() { }, flushSave() { this._lmCommitBindings(); },\n' +
-            'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
+            'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "F8", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
         return {
             t, S: t.defaultmapsettings, T: t.defaultSettings,
             load() { app.loadSettings(); theme.loadThemeSettings(); hk.loadHotkeys(); return this; },
@@ -9527,7 +9674,7 @@ if (groups.on()) {
         };
     };
     const D0 = tab(), D = JSON.parse(J(D0.S)) as Bag, T0 = JSON.parse(J(D0.T)) as Bag;
-    const HK0 = { SPACE: 'hk-split', W: 'hk-feed', ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'Q' };
+    const HK0 = { SPACE: 'hk-split', W: 'hk-feed', ENTER: 'hk-chatMessage', N: 'hk-new', F8: 'hk-freeSpectate', 'spec-messageKey': 'ENTER', 'spec-freeSpectate': 'F8' };
     const reset = () => {
         mem.clear(); failGet = failSet = false;
         mem.set('ogarioSettings', J(D)); mem.set('ogarioThemeSettings', J(T0));
@@ -9557,7 +9704,7 @@ if (groups.on()) {
         r['differentKeys'] = {
             settings: s['showMass'] === !D['showMass'] && s['showGrid'] === !D['showGrid'] && s['macroFeeding'] === 5 && C.S['showMass'] === !D['showMass'] && C.S['showGrid'] === !D['showGrid'] && C.S['macroFeeding'] === 5,
             theme: !!t1 && !!t2 && th[t1] === !T0[t1] && th[t2] === !T0[t2],
-            hotkeys: sameMap(h, { N: 'hk-new', 'spec-freeSpectate': 'Q', E: 'hk-split', T: 'hk-chatMessage', F: 'hk-feed', 'spec-messageKey': 'T' })
+            hotkeys: sameMap(h, { N: 'hk-new', F8: 'hk-freeSpectate', 'spec-freeSpectate': 'F8', E: 'hk-split', T: 'hk-chatMessage', F: 'hk-feed', 'spec-messageKey': 'T' })
         };
     }
     /* the same key in both tabs: the last tab's; the first tab's later save of another key keeps it */
@@ -9574,12 +9721,12 @@ if (groups.on()) {
         const th = got('ogarioThemeSettings');
         delete A.t.hotkeys['SPACE']; A.t.hotkeys['R'] = 'hk-split'; A.saveHk();
         delete B.t.hotkeys['W']; B.t.hotkeys['R'] = 'hk-feed'; B.saveHk();
-        A.t.hotkeys['spec-freeSpectate'] = 'V'; A.saveHk();
+        delete A.t.hotkeys['F8']; A.t.hotkeys['V'] = 'hk-freeSpectate'; A.t.hotkeys['spec-freeSpectate'] = 'V'; A.saveHk();
         const h = got('ogarioHotkeys');
         r['sameKey'] = {
             settings: last && s['fpsLimit'] === 90 && s['showMass'] === !D['showMass'],
             theme: !!tCol && th[tCol] === '#654321' && th[t1] === !T0[t1],
-            hotkeys: sameMap(h, { ENTER: 'hk-chatMessage', N: 'hk-new', 'spec-freeSpectate': 'V', R: 'hk-feed', 'spec-messageKey': 'ENTER' })
+            hotkeys: sameMap(h, { ENTER: 'hk-chatMessage', N: 'hk-new', V: 'hk-freeSpectate', 'spec-freeSpectate': 'V', R: 'hk-feed', 'spec-messageKey': 'ENTER' })
         };
     }
     /* a refused read or write at each step: the store keeps its text exactly (no part of an object); the next
@@ -9780,7 +9927,7 @@ if (groups.on()) {
             lsWritable(k: string) { const rd = lsU.lsRead(k); return rd.ok && rd.value === null; } };
         const HK = 'lmHudLayouts', MK = 'lm-mobile-layouts';
         /* the HUD layouts */
-        type HeT = { saveLayout(n: string, c: unknown): string; deleteLayout(n: string): boolean; applyLayout(n: string, quiet?: boolean): boolean;
+        type HeT = { saveLayout(n: string, c: unknown, activate?: boolean): string; deleteLayout(n: string): boolean; applyLayout(n: string, quiet?: boolean): boolean;
             setPrefs(p: unknown): boolean; _internal: { load(): unknown } };
         const heJs = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8');
         const heTab = (): HeT => { const x = tab(); vm.runInContext(heJs, x.t); const he = x.t['LMHudEditor'] as HeT; he._internal.load(); return he; };
@@ -9838,6 +9985,15 @@ if (groups.on()) {
             failGet = true; const w2 = A.saveLayout('A', X1); failGet = false; const readKept = mem.get(HK) === before && w2 === '';
             A.saveLayout('A', X1); const o = hs();
             hr['refused'] = writeKept && readKept && o.c['A'] === J(X1) && o.c['B'] === J(X2) && o.names.length === 3; }
+        heStart();
+        /* #270 LAYOUT-02: the editor's Save stores a layout and its choice in one write, or neither (a refused write
+         * keeps the stored and in-memory active layout and list) */
+        { const A = heTab(); const before = mem.get(HK);
+            failSet = true; const w1 = A.saveLayout('B', X1, true); failSet = false;
+            const mine = A._internal.load() as { active: string; list: Array<{ name: string; c: unknown }> };
+            const refusedKept = w1 === '' && mem.get(HK) === before && mine.active === 'A' && J(mine.list[1]!.c) === J(HE0.list[1]!.c);
+            const w2 = A.saveLayout('New', X2, true); const o = hs();
+            hr['atomicSaveActive'] = refusedKept && w2 === 'New' && o.active === 'New' && o.c['New'] === J(X2); }
         heStart();
         { const A = heTab(); let same = true;
             for (const f of [() => A.saveLayout('A', X1), () => A.saveLayout('New', X2), () => A.applyLayout('New', true), () => A.deleteLayout('B'), () => A.setPrefs({ snap: false, grid: 8 })]) {
@@ -11020,6 +11176,25 @@ if (groups.on()) {
         check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy',
             TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
     }
+    /* #253 ROOT-A11-01: the theme's one application (Settings.lmThemeApply): an import's value goes through the one
+     * theme write, so a value off its slider is kept fitted (the import wrote the raw value over the fitted one), a
+     * refused one is left out, the theme is applied once and none of it is the player's input */
+    {
+        const og = tw['ogario'] as Record<string, unknown>;
+        const apply = S['lmThemeApply'] as ((v: Record<string, unknown>, how: string) => string[]) | undefined;
+        let themes = 0, quietIn: unknown = null;
+        S['setTheme'] = () => { themes++; quietIn = S['_lmThemeQuiet']; };
+        const wasW = ds['miniMapWidth'], wasBg = ds['menuBg'], wasC = ds['mainColor'];
+        og['miniMapWidth'] = wasW;
+        const keys = apply ? apply.call(S, { miniMapWidth: 401, menuBg: 'javascript:alert(1)' }, 'fit') : [];
+        const fit = [keys.join(), ds['miniMapWidth'], og['miniMapWidth'], ds['menuBg'] === wasBg, themes, quietIn, S['_lmThemeQuiet'] === undefined].join();
+        const asIs = apply ? apply.call(S, { mainColor: '#123456' }, 'as-is').join() + ',' + ds['mainColor'] : '';
+        ds['miniMapWidth'] = wasW; ds['menuBg'] = wasBg; ds['mainColor'] = wasC; delete og['miniMapWidth']; delete S['setTheme'];
+        const fitted = TVAL('miniMapWidth', 401);
+        check('#253 ROOT-A11-01: Settings.lmThemeApply writes an imported theme value fitted (lmThemeWrite, with its ogario copy; the import kept the raw one), leaves a refused one out, applies the theme once and quietly',
+            typeof apply === 'function' && fitted !== 401 && fit === ['miniMapWidth', fitted, fitted, true, 1, true, true].join() && asIs === 'mainColor,#123456',
+            [fit, asIs, fitted]);
+    }
     /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
      * observer of the html style did it before) */
     {
@@ -11687,7 +11862,8 @@ if (groups.on()) {
         profiles: [{ nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, { nick: 'B', clanTag: '', skinURL: '', color: '' }],
         ogarcopythelb: { nick: 'A', clanTag: '', skinURL: '', color: '#ff0000' }, ogario: { play: false }, $: (s: string) => ({ val: () => field[s] }) };
     vm.createContext(pc);
-    const o = vm.runInContext('({' + idSyms.symbol('saveProfileFields') + ',\n' + idSyms.symbol('setPlayerSettings') + '})', pc) as Record<string, unknown> & { saveProfileFields(): void; setPlayerSettings(): void };
+    const o = vm.runInContext('({' + idSyms.symbol('saveProfileFields') + ',\n' + idSyms.symbol('setPlayerSettings') + ',\n' + idSyms.symbol('_lmProfileDraft') + ',\n' +
+        sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profiles.js'), 'utf8'), 'app-profiles.js').symbol('_lmProfileColorOk') + '})', pc) as Record<string, unknown> & { saveProfileFields(): void; setPlayerSettings(): void };
     Object.assign(o, { selectedProfile: 1, checkSkinURL: (s: string) => s, saveSettings() { }, _lmProfileLabels() { }, clearOwnCustomSkin() { }, sendElClanTag() { }, findOwnedVanillaSkin() { } });
     o.setPlayerSettings();
     const list = pc['profiles'] as Array<{ color: string }>;
@@ -11699,6 +11875,14 @@ if (groups.on()) {
     const picked = list[0]!.color === '#00ff00';
     check('#254 BGI-R27: an empty profile colour (the server\'s) is kept at Play and saved from the field; a picked one as before',
         play && cleared && picked, J({ play, cleared, picked, list, ogar: pc['ogarcopythelb'] }));
+    /* #253 ROOT-A11-10: the profile draft has the profile load's colour rule: seven characters that are no colour were
+     * saved and at Play made P1's colour, and the next load replaced them with the theme's main colour */
+    field['#color'] = 'zzzzzzz'; o.saveProfileFields();
+    const savedBad = list[0]!.color;
+    o['selectedProfile'] = 1; field['#color'] = 'red1234'; o.setPlayerSettings();
+    const playBad = [list[1]!.color, (pc['ogarcopythelb'] as { color: string }).color];
+    check('#253 ROOT-A11-10: a profile colour field that is no colour (#rrggbb or empty) is neither saved nor made P1\'s colour (the profile load replaced it later)',
+        savedBad === '#00ff00' && J(playBad) === J(['', '']), J({ savedBad, playBad }));
 }
 if (groups.on()) {
     /* #254 BGI-R22/R23: the real _lmReadProfileList with the real lmUtil (utils/_namespace.js): a stored visible or hidden
@@ -11767,6 +11951,31 @@ if (groups.on()) {
     } catch (e) { info = String(e); }
     check('#254 BGI-R10: once the error reports are off, an import, a sync pull, a history Restore or a script that writes them on is refused (the setting and its switch stay off, nothing starts); only the player\'s own switch turns them on again; off works from anywhere',
         ok, J(info));
+}
+{
+    /* #270 combination: a settings sync pull, a history Restore or a settings profile (setSettings, not the import's own
+     * list) changes the skins panel, a quick panel or the skin URL eye: the screen follows; the same value again runs nothing */
+    let calls: string[] = [], info: unknown = null;
+    try {
+        const dms: Record<string, unknown> = { showSkinsPanel: true, showQuickMenu: true, showQuickBots: false, hideSkinUrl: false };
+        const sc: Record<string, unknown> = { console, defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { showSkinsPanel: true, showQuickMenu: true, showQuickBots: false, hideSkinUrl: false },
+            lmSettingWrite: (k: string, v: unknown) => { const prev = dms[k]; dms[k] = v; return { key: k, value: v, previous: prev, same: prev === v }; } };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        const a = vm.runInContext('({' + mainAst.symbol('setSettings') + '})', sc) as { setSettings(id: string, v: unknown): void } & Record<string, unknown>;
+        Object.assign(a, { _lmOptionUi() { }, saveSettings: () => undefined,
+            setShowSkinsPanel: () => { calls.push('skins=' + String(dms['showSkinsPanel'])); },
+            applyQuickPanels: () => { calls.push('quick=' + String(dms['showQuickMenu']) + ',' + String(dms['showQuickBots'])); },
+            setHideSkinUrl: () => { calls.push('url=' + String(dms['hideSkinUrl'])); } });
+        a.setSettings('showSkinsPanel', false);
+        a.setSettings('showQuickMenu', false);
+        a.setSettings('showQuickBots', true);
+        a.setSettings('hideSkinUrl', true);
+        a.setSettings('hideSkinUrl', true);
+        info = calls;
+    } catch (e) { info = String(e); calls = []; }
+    check('#270 sync pull / Restore / profile x panels: setSettings shows the skins panel, the quick panels and the skin URL eye as the flag changed (once per change)',
+        J(calls) === J(['skins=false', 'quick=false,false', 'quick=false,true', 'url=true']), J(info));
 }
 if (groups.on()) {
     /* #254 BGI-R21: the profile view names coins and DNA only while each is known (an economy message before the wallet
@@ -11844,32 +12053,37 @@ if (groups.on()) {
         lblOk, J(lblInfo));
 }
 {
-    /* #253 A2-04: the profile tab's 5 s menu sync (profile-sync.js, its real start code) starts only while the menu is
-     * shown: a menu already hidden when it starts (the old code started it anyway) waits for the menuVisibility hook */
+    /* #253 A2-04 / A6-06: the profile tab's 5 s menu sync (profile-sync.js, its real start code) and the economy
+     * countdown run on the menu's one 5 s clock (app-menu-visibility.js LmMenuClock, the real class): one interval
+     * for both views (each had its own), only while the menu is shown: a menu already hidden at the start waits
+     * for its show (A2-04), a hide stops it; the profile knows the economy redraws itself */
     const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
-    const a = ps.indexOf('var syncT = 0;'), b = ps.indexOf("_lmHooks.on('menuVisibility'", a);
-    const end = b > 0 ? ps.indexOf('});', b) + 3 : -1;
+    const mv = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-visibility.js'), 'utf8');
+    const cls = testHelpers.braceBlock(mv, 'class LmMenuClock');
+    const a = ps.indexOf('var tick = function'), b = ps.indexOf("every('profile', tick);", a);
+    const end = b > 0 ? b + "every('profile', tick);".length : -1;
     const run = (shown: boolean) => {
-        let started = 0, cleared = 0;
-        const hooks: Record<string, (d: { visible: boolean }) => void> = {};
+        let started = 0, cleared = 0, skipped: unknown = null;
         const c: Record<string, unknown> = {
             document: { hidden: false, getElementById: () => null },
-            application: { _lmMenuVisibleNow: () => shown },
-            _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void) { hooks[n] = f; } },
             setInterval() { started++; return 7; }, clearInterval() { cleared++; },
-            initMenuButtons: () => true, syncProfileTabUI() { }, revealFriendsBtnFromData() { }
+            initMenuButtons: () => false, syncProfileTabUI(skip: unknown) { skipped = skip; }, revealFriendsBtnFromData() { }
         };
         c['window'] = c;
-        vm.runInNewContext(ps.slice(a, end), c);
+        vm.runInNewContext('var lastShown = ' + shown + ';\n' + cls + '\nwindow.lmMenuClock = new LmMenuClock();\n' +
+            "window.lmMenuClock.every('economy', function () { });\n" + ps.slice(a, end) +
+            '\nwindow.show = function (v) { lastShown = v; window.lmMenuClock.sync(); }; window.tickNow = tick;', c);
         const atStart = started;
-        hooks['menuVisibility']?.({ visible: true });
+        (c['show'] as (v: boolean) => void)(true);
         const afterShow = started;
-        hooks['menuVisibility']?.({ visible: false });
-        return { atStart, afterShow, cleared };
+        (c['show'] as (v: boolean) => void)(false);
+        (c['tickNow'] as () => void)();
+        return { atStart, afterShow, cleared, skipped };
     };
-    const hidden = a > 0 && end > 0 ? run(false) : null, shownRun = a > 0 && end > 0 ? run(true) : null;
-    check('#253 A2-04: the profile sync starts at load only with the menu shown; a hidden menu starts it on its show, a hide stops it',
-        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1,
+    const ok = !!cls && a > 0 && end > 0;
+    const hidden = ok ? run(false) : null, shownRun = ok ? run(true) : null;
+    check('#253 A2-04 / A6-06: one 5 s menu clock for the profile sync and the economy countdown, started at load only with the menu shown; a hidden menu starts it on its show, a hide stops it; the profile skips the economy',
+        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1 && shownRun.skipped === true,
         J({ hidden, shownRun }));
 }
 if (groups.on()) {
@@ -12238,6 +12452,14 @@ if (groups.on()) {
     const got = { startHidden, edge: edge.cls.has('lm-shot-hide'), pixi: pixi.cls.has('lm-shot-hide'), gl: gl.cls.has('lm-shot-hide'), toast: toast.cls.has('lm-shot-hide') };
     check('#257 TT-R21: Show/hide HUD hides the HUD\'s edge-arrow canvas made while it is on (it stayed shown: every canvas was exempt), as it hides a new toast; the game canvases (PixiJS\'s waiting canvas, the renderer\'s) stay shown',
         !!cb && got.startHidden && got.edge && got.toast && !got.pixi && !got.gl, J(got));
+    /* #270 HUD-02: an element hidden by the mode that leaves the page (a toast container toastr removes) is let go: the
+     * mode held every one until it ended */
+    const held = (): number => (vm.runInContext('shot.h.hidden.length', sc) as number);
+    const n0 = held();
+    body.removeChild(toast);
+    if (cb) (cb as unknown as (recs: Array<{ addedNodes: FEl[]; removedNodes: FEl[] }>) => void)([{ addedNodes: [], removedNodes: [toast] }]);
+    check('#270 HUD-02: Show/hide HUD lets go of a hidden element that left the page (it kept every one until the mode ended)',
+        held() === n0 - 1, J({ n0, n1: held() }));
 }
 if (groups.on()) {
     /* #264 DCE-10c: the real restoreThemeSettings, the same for Restore theme: a refused reset (nothing stored, or the

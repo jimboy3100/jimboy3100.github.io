@@ -1130,7 +1130,7 @@ type HeApi = {
     /* #211 TH-R05: a saved layout shown without being chosen or stored ('' / null: none) */
     showLayout(name: string | null | undefined): boolean;
     shownLayout(): string;
-    saveLayout(name: unknown, c: unknown): string;
+    saveLayout(name: unknown, c: unknown, activate?: boolean): string;
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
     usable(id: string): boolean;
@@ -1161,6 +1161,30 @@ type HeApi = {
 /* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
 /** what ui/leaderboard-skins.js fakeSkinReport did (it also shows it as a toast) */
 /* server/server-search.js LmServerSearch (#253 A6-05): window.searching / window.timerId's one writer */
+/* engine/core/app/app-menu-visibility.js LmMenuClock (#253 A6-06): one 5 s interval while the menu is shown and a
+ * view is subscribed (by name: a second every() of a name replaces its tick) */
+interface LmMenuClockApi {
+    every(name: string, tick: () => void): void;
+    has(name: string): boolean;
+    running(): boolean;
+    sync(): void;
+}
+/* modules/userscripts/userscripts.js LmSlotFetch (#253 A6-04): the one owner of a User Scripts slot's download.
+ * A domain keeps per slot the request generation and the transfer's controller; plugins.js has a linked domain
+ * (its cancel also cancels the code box's) */
+interface LmSlotFetchOpts {
+    redirectOk: (url: string, finalUrl: string, redirected: boolean) => boolean;
+    /* an empty body is a failure ('empty'); else it is given to the consumer */
+    emptyFails?: boolean;
+}
+interface LmSlotFetchApi {
+    gen(slot: number): number;
+    cancel(slot: number): void;
+    open(slot: number): AbortController | null;
+    close(slot: number, ac: AbortController | null): void;
+    text(url: string, ac: AbortController | null, opts: LmSlotFetchOpts): Promise<string>;
+    linked(): LmSlotFetchApi;
+}
 interface LmServerSearchApi {
     readonly running: boolean;
     start(): number;
@@ -1536,7 +1560,7 @@ interface LmTeamFramesApi {
     _test?: object;
 }
 /* an Agarbot.ovh player in our room (modules/ovh.js): t when its place last changed, seen when it was last listed */
-interface LmOvhMember extends LmTeamFrameVoter { id: string; color: string; t: number; seen: number; lastTime: number | string | null }
+interface LmOvhMember extends LmTeamFrameVoter { id: string; color: string; t: number; seen: number; lastTime: number | string | null; massUnknown?: boolean }
 /* window.LMOvh (modules/ovh.js): the Agarbot.ovh team */
 interface LmOvhApi {
     sync(): void;
@@ -1840,6 +1864,10 @@ interface Window {
     /* modules/economy/economy-panel.js */
     _lmEconomyPanelLoaded?: boolean;
     _lmEconomyPanelRefreshTimer?: number;
+    /* engine/core/world/ws-aim-auth.js _lmDirCam: the Director camera failure was said */
+    _lmDirCamWarned?: boolean;
+    /* engine/core/app/app-menu-visibility.js (#253 A6-06): the menu's one 5 s clock */
+    lmMenuClock?: LmMenuClockApi;
     _lmPotionBusy?: Record<number, number>;
     renderAgarEconomyPanel: (currentLevel?: unknown) => boolean | void;
     /* modules/economy/potions-help.js */
@@ -2170,6 +2198,7 @@ interface Window {
     _lmUsExecGen?: number;
     _lmUsExecSlot?: { slot: number; gen: number } | null;
     _lmUsCancelFetch?: (slot: number) => void;
+    _lmUsFetch?: LmSlotFetchApi;
     _lmUsDraftRev?: Record<number, number>;
     _lmUsSyncDraftRev?: (slot: number) => number;
     _lmUsAcceptFetchedDraft?: (slot: number, code: string) => void;

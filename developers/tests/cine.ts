@@ -1513,6 +1513,60 @@ void (async function () {
             pvStarted && pvStoppedAtEnd, JSON.stringify({ pvStarted, busy: env18.cine.isBusy(), raf: env18.rafQueue.size }));
     }
 
+    /* #270 SET-02: a privacy flag changed during a preview changes the mask at once, both ways (a key or style no longer
+     * asked for is released); SET-01: a No names write meanwhile (the hotkey) leaves the names hidden; the end gives the
+     * player's values back */
+    {
+        const envP = loadCineVm(true);
+        const storedP: Record<string, unknown> = {};
+        (envP.ctx['lmUtil'] as { lsGetJson(): unknown; lsSetJson(k: string, v: unknown): void }).lsGetJson = () => storedP;
+        (envP.ctx['lmUtil'] as { lsSetJson(k: string, v: unknown): void }).lsSetJson = (_k, v) => { Object.assign(storedP, v as Record<string, unknown>); };
+        let headP = 0;
+        envP.coreObj['REC'] = { key: 'wss://eu', n: 3, endT: 20000, side: 14000, marks: [] };
+        envP.coreObj['tAt'] = () => headP;
+        envP.coreObj['seekTime'] = (ms: number) => { headP = ms; };
+        type EvP = { preventDefault(): void; stopPropagation(): void };
+        type NodeP = { textContent: string; checked?: boolean; children: NodeP[]; click(): void; remove(): void; _cbs: Record<string, Array<(ev: EvP) => void>>; addEventListener(e: string, f: (ev: EvP) => void): void };
+        const evP: EvP = { preventDefault() { }, stopPropagation() { } };
+        const docP = envP.ctx['document'] as { createElement(t: string): NodeP; head: { appendChild(c: NodeP): void } };
+        const origP = docP.createElement, btnsP: NodeP[] = [], labelsP: NodeP[] = [], stylesP = new Set<NodeP>();
+        docP.createElement = function (tag: string) {
+            const n = origP.call(this, tag);
+            n._cbs = {};
+            n.addEventListener = function (e: string, f: (ev: EvP) => void) { (n._cbs[e] = n._cbs[e] || []).push(f); };
+            if (tag === 'button') { n.click = function () { (n._cbs['click'] || []).forEach((f) => f(evP)); }; btnsP.push(n); }
+            if (tag === 'label') labelsP.push(n);
+            return n;
+        };
+        docP.head = { appendChild(c: NodeP) { stylesP.add(c); c.remove = () => { stylesP.delete(c); }; } };
+        envP.cine.mount(docP.createElement('div'));
+        const flag = (name: string, on: boolean): void => {
+            const lb = labelsP.find((l) => l.children[1] && l.children[1].textContent === name), cb = lb && lb.children[0];
+            if (!cb) throw new Error('no flag ' + name);
+            cb.checked = on;
+            (cb._cbs['change'] || []).forEach((f) => f(evP));
+        };
+        const dsP = envP.ctx['defaultmapsettings'] as { noNames: boolean; hideChat: boolean };
+        const runP = (c: string): unknown => vm.runInContext(c, envP.ctx);
+        (envP.coreObj['P'] as { playing: boolean }).playing = true;
+        btnsP.find((b) => b.textContent === 'cinePreview')!.click();
+        const atStart = [envP.cine.isBusy(), dsP.noNames, dsP.hideChat, stylesP.size].join();
+        flag('cineHideNames', true);
+        runP("lmSettingSet('noNames', false, 'hotkey', false)");
+        const namesOn = [dsP.noNames, (runP('lmSettingsOverrideView()') as { noNames: boolean }).noNames].join();
+        flag('cineHideChat', false);
+        const chatOff = [dsP.hideChat, stylesP.size].join();
+        flag('cineHideHud', true);
+        flag('cineHideNames', false);
+        const namesOff = [dsP.noNames, stylesP.size].join();
+        flag('cineHideNames', true);
+        envP.cine.onHide();
+        const after = [envP.cine.isBusy(), dsP.noNames, dsP.hideChat, stylesP.size].join();
+        check('#270 SET-01/02 Cinematic preview: Hide names / Hide chat / Hide HUD toggled during a preview apply and release at once; a No names write keeps the mask; the end gives back the player\'s values',
+            atStart === 'true,false,true,1' && namesOn === 'true,false' && chatOff === 'false,0' && namesOff === 'false,1' && after === 'false,false,false,0',
+            JSON.stringify({ atStart, namesOn, chatOff, namesOff, after }));
+    }
+
     /* 16. #179 A04-02: pending decodeAudioData cannot publish into replacement JSON project, Undo state, or replaced REC object */
     {
         const recKey = 'wss://eu.arena:1:50';

@@ -60,6 +60,18 @@ function lmSettingWrite(key: string, value: unknown, mode: LmSettingWriteMode): 
         noteDecision(Object.prototype.hasOwnProperty.call(live, key) ? 'invalid-value' : 'unknown-key', key);
         return null;
     }
+    /* #270 SET-01: a locked hold (Replay Cinematic's privacy masks) stays in effect: the player's write (also a
+     * load) is his value under it, given back when the owner ends; a repair is no choice and changes nothing */
+    var lock = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
+    if (lock && lock.lock && live[key] === lock.forced) {
+        if (mode !== 'repair') lock.user = v;
+        if (lock.user !== lock.forced) noteDecision('override-active', key, {
+            saved: typeof lock.user === 'boolean' ? lock.user : String(lock.user).slice(0, 24),
+            effective: typeof lock.forced === 'boolean' ? lock.forced : String(lock.forced).slice(0, 24),
+            override: lock.owner
+        });
+        return mode === 'load' ? null : { key: key as LmSettingKey, value: live[key], previous: live[key], same: true };
+    }
     if (mode === 'load' && lmSettingsHeldKeep(key, v)) {
         var heldKeep = Object.prototype.hasOwnProperty.call(_lmSettingsHeld, key) ? _lmSettingsHeld[key] : undefined;
         if (heldKeep) noteDecision('override-active', key, {
@@ -144,14 +156,20 @@ function lmSettingMirror(k: LmSettingKey): void {
  * the export) reports the player's value, so a save never stores a forced value and sends no
  * settingsChange for it. A held key the player (or a load, an import, lmSettingSet) changes during the
  * override is the player's choice: it is saved, and clearing keeps it. One holder per key: a later
- * owner takes it over and keeps the first player's value. */
+ * owner takes it over and keeps the first player's value. A locked hold (lock: Replay Cinematic's privacy
+ * masks, #270 SET-01) keeps its forced value in effect through such a change (lmSettingWrite).
+ * #270 SET-04: no two owners hold the same key, so one holder per key is enough. Their keys (2026-12-15):
+ * autoplay (auto-join.js: the launch display and skins list), replayCinematic (noNames, hideChat, fpsLimit),
+ * themeworkshop (messageSound, commandSound, virusSoundurl) and dyinglight (audioPack): disjoint. A new
+ * owner of a key another one holds needs an owner stack here first. */
 /* (#129 AP-07: autoplay no longer forces a display, LM_AUTOPLAY_DISPLAY: it decides on the server's
  * record of each cell, not on the drawn masses and names) */
 /* the held keys: who holds each, the value it forced and the player's value under it */
-var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unknown }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown }>;
+var _lmSettingsHeld: Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }>;
 /* force the settings of map (keys of LM_SETTINGS_DEFAULTS; a value lmSettingValue refuses is left
- * out) for owner until lmSettingsClearOverrides(owner); the same map again changes nothing */
-function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValues>>): void {
+ * out) for owner until lmSettingsClearOverrides(owner); the same map again changes nothing. lock: a
+ * write of the player meanwhile does not end it (above) */
+function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValues>>, lock?: boolean): void {
     var live = defaultmapsettings as LmSettingsByName;
     Object.keys(map).forEach(function (k) {
         var raw = (map as Record<string, unknown>)[k];
@@ -169,19 +187,20 @@ function lmSettingsOverride(owner: string, map: Readonly<Partial<LmSettingsValue
         var held = _lmSettingsHeld[k];
         /* not held yet, or changed outside the layer since it was forced: that value is the player's */
         var user = !held || live[k] !== held.forced ? live[k] : held.user;
-        _lmSettingsHeld[k] = { owner: owner, forced: v, user: user };
+        _lmSettingsHeld[k] = lock ? { owner: owner, forced: v, user: user, lock: true } : { owner: owner, forced: v, user: user };
         live[k] = v;
         lmSettingMirror(k as LmSettingKey);
     });
     lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }
-/* end owner's overrides: a key still at its forced value gets the player's value back, a key the
- * player changed meanwhile keeps it. No save: the stored copy holds the player's values already. */
-function lmSettingsClearOverrides(owner: string): void {
+/* end owner's overrides (only of keys, when given: #270 SET-02, a mask no longer asked for): a key still
+ * at its forced value gets the player's value back, a key the player changed meanwhile keeps it. No save:
+ * the stored copy holds the player's values already. */
+function lmSettingsClearOverrides(owner: string, keys?: readonly string[]): void {
     var live = defaultmapsettings as LmSettingsByName;
     Object.keys(_lmSettingsHeld).forEach(function (k) {
         var held = _lmSettingsHeld[k];
-        if (!held || held.owner !== owner) return;
+        if (!held || held.owner !== owner || (keys && keys.indexOf(k) < 0)) return;
         if (live[k] === held.forced) live[k] = held.user;
         lmSettingMirror(k as LmSettingKey);
         delete _lmSettingsHeld[k];
@@ -225,20 +244,20 @@ function lmSettingsOverrideView(): LmSettingsValues {
     lmSettingCopiesSync(view as LmSettingsValues);
     return view;
 }
-function lmSettingsHeldSnapshot(): Record<string, { owner: string; forced: unknown; user: unknown }> {
-    var out: Record<string, { owner: string; forced: unknown; user: unknown }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown }>;
+function lmSettingsHeldSnapshot(): Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }> {
+    var out: Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }> = Object.create(null) as Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }>;
     Object.keys(_lmSettingsHeld).forEach(function (k) {
         var held = _lmSettingsHeld[k];
-        if (held) out[k] = { owner: held.owner, forced: held.forced, user: held.user };
+        if (held) out[k] = Object.assign({}, held);
     });
     return out;
 }
-function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unknown; user: unknown }>): void {
+function lmSettingsHeldRestore(snap: Record<string, { owner: string; forced: unknown; user: unknown; lock?: boolean }>): void {
     Object.keys(_lmSettingsHeld).forEach(function (k) { delete _lmSettingsHeld[k]; });
     Object.keys(snap).forEach(function (k) {
         if (!Object.prototype.hasOwnProperty.call(snap, k)) return;
         var held = snap[k];
-        if (held) _lmSettingsHeld[k] = { owner: held.owner, forced: held.forced, user: held.user };
+        if (held) _lmSettingsHeld[k] = Object.assign({}, held);
     });
     lmSettingCopiesSync(defaultmapsettings, undefined, true);
 }

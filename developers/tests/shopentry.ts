@@ -49,6 +49,11 @@ function check(name: string, ok: boolean, info?: unknown): void {
     };
     sdCtx['window'] = sdCtx;
     vm.createContext(sdCtx);
+    /* #253 ROOT-A10-05: the batch goes through the one loader, the lm-loader bootstrap of the public loaders (run as built) */
+    const flSrc = rd('LMexpress/engine/core/loader/feature-loaders.js');
+    const bootA = flSrc.indexOf('/* lm-loader bootstrap (begin)'), bootB = flSrc.indexOf('/* lm-loader bootstrap (end) */');
+    if (bootA < 0 || bootB < 0) throw new Error('feature-loaders.js: no lm-loader bootstrap region');
+    vm.runInContext(flSrc.slice(bootA, bootB), sdCtx);
     const sdSrc = rd('LMexpress/skinsAndDeals.js');
     vm.runInContext(sdSrc, sdCtx);
     const first = appended.length;
@@ -3964,6 +3969,64 @@ async function runRest(): Promise<void> {
             check('skinoff: with the team relay down (real _lmRelayFlush, error+close, failed retry), game FreeSkins (%doge, %poland), %skin_custom_*, flags (%turkey, nick Greece), UserVanillaSkin and nick skins resolve without nick pollution and finish loading into customSkinsCache (LM-R01)',
                 relayDown && official2Ok && ownNotPolluted && want.every((u, i) => keys[i] === u && downloads.indexOf(u) >= 0) && allCached,
                 { relayDown, official2Ok, ownNotPolluted, socks: socks.length, keys, downloads, allCached });
+
+            /* #270: a custom video on a nick with its own agar.io skin (free name skins doge and poland), set
+             * after (Doge) and before (Poland) the name's skin; the real vanillaskins and customSkinKey. Each
+             * setting shows only its kind: a video not shown is passed over, never loaded, and the name's skin
+             * shows; an explicit official skin id still wins; toggles act at the next lookup, both ways */
+            {
+                const ms = sCtx['defaultmapsettings'] as Record<string, boolean>;
+                const vid = 'https://v.example/ayy.MP4?x=1', vid2 = 'https://v.example/b.webm#t';
+                const dogeUrl = want[4]!, polandUrl = 'https://jimboy3000.github.io/vanillaskins/poland.png', turkeyUrl = want[5]!;
+                world.vanillaskins('Doge', null, '#00ff00');
+                wApp.cacheCustomSkin('Doge', '#00ff00', vid);
+                wApp.cacheCustomSkin('Poland', '#00aa00', vid2);
+                world.vanillaskins('Poland', null, '#00aa00');
+                const at = (c: boolean, v: boolean, n: boolean, nick = 'Doge', col = '#00ff00', id: string | null = null): string | null => {
+                    ms['customSkins'] = c; ms['videoSkins'] = v; ms['vanillaSkins'] = n;
+                    return wApp.customSkinKey(nick, col, id, false, false);
+                };
+                const rows: Array<[boolean, boolean, boolean]> = [[true, true, true], [true, false, true], [false, true, true], [false, false, true], [true, false, false], [false, false, false]];
+                const matrix = rows.map((r) => at(r[0], r[1], r[2]));
+                const before = rows.map((r) => at(r[0], r[1], r[2], 'Poland', '#00aa00'));
+                const wantM = [vid, dogeUrl, dogeUrl, dogeUrl, null, null];
+                const wantB = [vid2, polandUrl, polandUrl, polandUrl, null, null];
+                /* toggles both ways, then the cell's own video URL, a team list video and an explicit official id */
+                const toggles = [at(true, false, true), at(true, true, true), at(true, false, true)];
+                const cellUrl = at(true, false, true, 'Doge', '#00ff00', vid);
+                const realTeam = sCtx['lmTeamSkinFor'];
+                sCtx['lmTeamSkinFor'] = (_m: unknown, nick: string): string | null => (nick === 'Greece' ? vid : null);
+                const team = [at(true, false, true, 'Greece', '#0000ff'), at(true, true, true, 'Greece', '#0000ff')];
+                sCtx['lmTeamSkinFor'] = realTeam;
+                const explicit = [at(true, false, true, 'Doge', '#00ff00', '%turkey'), at(false, true, true, 'Doge', '#00ff00', '%turkey')];
+                /* same nick, another identity: no name skin of its own (no flag, free or official skin) */
+                wApp.cacheCustomSkin('ayy lmao', '#123123', vid);
+                world.vanillaskins('ayy lmao', null, '#123123');
+                const noName = at(true, false, true, 'ayy lmao', '#123123');
+                /* VIS-01: the teamboard / target portrait takes the same choice: a relay video (or the video set for
+                 * the nick) is passed over for the name's skin, a relay picture shows only with Custom skins on, and
+                 * nothing derived is written into the row */
+                const tb = app as unknown as { _lmTeamboardSkinUrl(p: Record<string, string>): string };
+                const rowV = { nick: 'Doge', color: '#00ff00', skinURL: vid, skin: '', gameSkin: '' };
+                const rowN = { nick: 'Doge', color: '#00ff00', skinURL: '', skin: '', gameSkin: '' };
+                const rowS = { nick: 'Doge', color: '#00ff00', skinURL: 'https://i.imgur.com/static270.png', skin: '', gameSkin: '' };
+                at(true, false, true);
+                const portraits = [tb._lmTeamboardSkinUrl(rowV), tb._lmTeamboardSkinUrl(rowN), tb._lmTeamboardSkinUrl(rowS)];
+                at(false, true, true);
+                portraits.push(tb._lmTeamboardSkinUrl(rowS));
+                const portraitOk = portraits.join() === [dogeUrl, dogeUrl, rowS.skinURL, dogeUrl].join() && rowN.skinURL === '' && rowV.skinURL === vid;
+                ms['customSkins'] = true; ms['vanillaSkins'] = true; ms['videoSkins'] = false;
+                await settleSkinJobs();
+                const noVideoLoad = downloads.every((u) => u !== vid && u !== vid2);
+                check('#270: video/custom skins not shown fall back to the original name skin (settings matrix, video set before and after the name skin, cell URL, team list, toggles both ways); explicit official id wins; no name skin: none; a disabled video never loads',
+                    JSON.stringify(matrix) === JSON.stringify(wantM) && JSON.stringify(before) === JSON.stringify(wantB) &&
+                    toggles.join() === [dogeUrl, vid, dogeUrl].join() && cellUrl === dogeUrl &&
+                    team[0] === want[6] && team[1] === vid && explicit[0] === turkeyUrl && explicit[1] === turkeyUrl &&
+                    noName === null && noVideoLoad && !!app.customSkinsCache[dogeUrl],
+                    { matrix, before, toggles, cellUrl, team, explicit, noName, noVideoLoad });
+                check('#270 VIS-01: teamboard and target portraits follow the cells\' choice (a video passed over for the name\'s skin, a relay picture only with Custom skins on) and write nothing derived into the row',
+                    portraitOk, { portraits, rowN: rowN.skinURL });
+            }
         }
     }
 

@@ -38,7 +38,10 @@ const client: {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses',
-        '_lmDiagOps', '/_lmDiagLastDecision', 'LM_DIAG_OP_RE', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        '_lmDiagOps', '/_lmDiagOpsByDomain', '/_lmDiagLastDecision', '/_lmDiagDecisionsByDomain',
+        'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        'LM_DIAG_OP_RE', 'lmDiagDomainOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        'lmDiagHealthySnap',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01) and evidence schemas (#264 DCE-13/14); absent in older sources */
     for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) { try { vm.runInContext(pr.symbol(s), ctx); } catch (e) { /* older source */ } }
@@ -386,7 +389,12 @@ function senderContext(): SenderCtx {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', '_lmDiagOps', '/_lmDiagLastDecision', 'LM_DIAG_OP_RE', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto', 'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'LM_DIAG_MAX_FRAMES', 'LM_DIAG_ERR_TYPES', 'LM_SAFE_ERROR_PATTERNS', 'lmSafeErrorText', 'lmErrorSource', 'lmParseStackMeta', 'lmErrorFrames', 'lmErrorClass', 'lmErrorCauses', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_EV_MS', 'LM_DIAG_EV_CLOSE', 'LM_DIAG_EV_SERVER', 'LM_DIAG_EV_NET', 'LM_DIAG_EV_VIS', 'LM_DIAG_EV_REN', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_WORLD_EVIDENCE', 'LM_DIAG_RELAY_EVIDENCE', 'LM_DIAG_LOADER_EVIDENCE', 'LM_DIAG_RENDER_EVIDENCE', 'LM_DIAG_PERF_EVIDENCE', 'LM_DIAG_PACKET_EVIDENCE', 'LM_DIAG_OP_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample',
+        '_lmDiagOps', '/_lmDiagOpsByDomain', '/_lmDiagLastDecision', '/_lmDiagDecisionsByDomain',
+        'LM_DIAG_OP_OWNERS', 'LM_DIAG_OP_STAGES', 'LM_DIAG_OP_OUTCOMES', 'LM_DIAG_DECISION_OWNERS', 'LM_DIAG_DECISION_GATES', 'LM_DIAG_DECISION_RESULTS', 'LM_DIAG_DECISION_REASONS', 'LM_DIAG_DECISION_OVERRIDES', 'LM_DIAG_DECISION_ENUM_VALS',
+        'LM_DIAG_OP_RE', 'lmDiagDomainOf', 'lmDiagOp', 'LM_DIAG_SAFE_SETTING_KEYS', 'lmDiagDecision', 'lmDiagCaptureCoherent', 'lmDiagClearCausalBuffers', 'lmDiagBucketCount', 'lmDiagBucketMs', 'lmDiagStateDto',
+        'lmDiagHealthySnap',
+        'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagRenderer', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagShortBurst', 'lmDiagPerfSnap', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', '/lmDiagSwitchIntent', 'lmDiagOwnSwitch', 'lmDiagSetting', 'lmDiagOtherTab', 'lmDebugReport', 'lmDebugReportMinimal'];
@@ -1744,13 +1752,13 @@ async function reReviewAndDce14Checks(mod: DiagModule, DatabaseSync: typeof impo
         srv.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: mbBody, ip: '203.0.113.56' });
         const mView = srv.view(mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `multi`)' })) as DiagView & { reports?: number; environments?: Record<string, number> };
 
-        check('#264 DCE-R05/R06/R07/R08 & #254 BGI-R31: primary evidence refreshes latest values (5 -> 75, in-flight immutable); missing evidence never inherits prior episode (both orders); 5th+ shape goes to evOther (server evidenceOther=2, missing=0); multi-sample/multi-chain single batch counts 1 report and 1 env',
+        check('#264 DCE-R05/R06/R07/R08 & #254 BGI-R31: primary evidence refreshes latest values (5 -> 75, in-flight immutable); missing evidence never inherits prior episode (both orders); 5th+ shape goes to evOther (server evidenceOther=2, missing=0, state=truncated); multi-sample/multi-chain single batch counts 1 report and 1 env',
             inflightAge === 5 && postAge === 75 && b3.length === 1 && !b3[0].ev && b3[0].n === 1 &&
             !!revNoEv && revNoEv.n === 2 && !!revWithEv && revWithEv.n === 1 &&
             wire5.length === 5 && wire5.filter((w: { ev?: unknown }) => !!w.ev).every((w: { n: number }) => w.n === 1) &&
             wire5.some((w: { evOther?: boolean; n: number }) => w.evOther === true && w.n === 2) &&
             postS.status === 202 && !!v1 && v1.occurrences === 6 && v1.reports === 1 && v1.environments?.['chrome/windows/desktop/other'] === 1 &&
-            v1.evidenceOther === 2 && v1.evidenceMissing === 0 && v1.evidenceState === 'complete' &&
+            v1.evidenceOther === 2 && v1.evidenceMissing === 0 && v1.evidenceState === 'truncated' &&
             !!v2 && v2.reports === 2 && v2.occurrences === 7 &&
             !!mView && mView.occurrences === 2 && mView.reports === 1 && mView.environments?.['chrome/windows/desktop/other'] === 1,
             J2({ inflightAge, postAge, b3, revIncs, wire5, v1: v1 && [v1.occurrences, v1.reports, v1.environments, v1.evidenceOther, v1.evidenceMissing, v1.evidenceState], v2: v2 && [v2.occurrences, v2.reports], mView: mView && [mView.occurrences, mView.reports, mView.environments] }));
@@ -2078,22 +2086,76 @@ async function dceR09To17And15To17Checks(mod: DiagModule, DatabaseSync: typeof i
         dCtx.run('defaultmapsettings = { autoResp: true, cellPhysicsMode: "classic", massFormat: 2, virMassType: 2, renderBackend: "webgl" }; ogario = { autoResp: true }; lmSettingValue = function (k, v) { return typeof v === "boolean" || typeof v === "string" || typeof v === "number" ? v : undefined; }; lmCellPhysicsFromJelly = function (v) { return v ? "jelly" : "classic"; };');
         dCtx.run('var adv = { serverType: "agario", play: true, ws: "wss://secret.example/ROOM?token=tok_SYNTH_999", serverToken: "SECRET_SRV", partyToken: "SECRET_PARTY", chatHistory: ["BlueFox hi"], cells: new Array(10000), playerCells: [1, 2], _lmLastWorldUpdate: Date.now() - 400 }; Object.defineProperty(adv, "boomGetter", { enumerable: true, get: function () { throw new Error("do not walk"); } }); adv.self = adv; legendmod = adv; spects = [{ player: true }, { player: false }];');
         dCtx.run('lmSettingsOverride("autoplay", { autoResp: false }); lmSettingWrite("autoResp", true, "load");');
-        dCtx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "world", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 10, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        dCtx.run('lmDiagCode("settings.save-failed", "refused", undefined, { stage: "write", outcome: "refused", obj: "settings" });');
+        dCtx.run('lmDiagCode("render.context-lost", undefined, undefined, { from: "webgl", to: "canvas2d", cause: "context-lost", vis: "visible" });');
         dCtx.advance(60000);
         const rawWire = dCtx.fetches[dCtx.fetches.length - 1]!.body;
-        const parsedWire = JSON.parse(rawWire).incidents.find((x: { src: string }) => x.src === 'world.closed-abnormal') as { state?: Record<string, string>; decision?: Record<string, unknown>; ops?: string[] };
+        const parsedSet = JSON.parse(rawWire).incidents.find((x: { src: string }) => x.src === 'settings.save-failed') as { state?: Record<string, string>; decision?: Record<string, unknown>; ops?: string[] };
+        const parsedRender = JSON.parse(rawWire).incidents.find((x: { src: string }) => x.src === 'render.context-lost') as { state?: Record<string, string>; decision?: Record<string, unknown>; ops?: string[] };
         const srv16 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => dCtx.clock });
         const st16 = srv16.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: rawWire, ip: 'r16' }).status;
-        const view16 = srv16.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'world.closed-abnormal', fn: 'dropped', text: '' })) as DiagView & { stateDto?: Record<string, string>; decision?: Record<string, unknown>; differential?: string };
-        check('#264 DCE-R15 / DCE-15C / DCE-16 / DCE-17: world stall resets on 130/150 ms recovery (3/3 episodes), adversarial live legendmod (throwing getter/cycle/10000 cells/tokens) produces enum State DTO with zero leaks, setting override captures saved!=effective differential',
+        const view16 = srv16.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'settings.save-failed', fn: 'refused', text: '' })) as DiagView & { stateDto?: Record<string, string>; decision?: Record<string, unknown>; differential?: string };
+        check('#264 DCE-R15 / DCE-R18 / DCE-15C / DCE-16 / DCE-17: world stall resets on 130/150 ms recovery, adversarial live legendmod leaks 0 secrets, setting override attaches to settings.save-failed only (never to unrelated render.context-lost)',
             overlaysHasFix && stallCodes.length === 3 && st16 === 202 &&
-            !!parsedWire && !!parsedWire.state && parsedWire.state['cellsB'] === '2000+' && parsedWire.state['ownCellsB'] === '1-9' && parsedWire.state['mbUnitsB'] === '1-9' &&
-            !!parsedWire.decision && parsedWire.decision['settingKey'] === 'autoResp' && parsedWire.decision['saved'] === true && parsedWire.decision['effective'] === false && parsedWire.decision['override'] === 'autoplay' &&
+            !!parsedSet && !!parsedSet.state && parsedSet.state['cellsB'] === '2000+' && parsedSet.state['ownCellsB'] === '1-9' && parsedSet.state['mbUnitsB'] === '1-9' &&
+            !!parsedSet.decision && parsedSet.decision['settingKey'] === 'autoResp' && parsedSet.decision['saved'] === true && parsedSet.decision['effective'] === false && parsedSet.decision['override'] === 'autoplay' &&
+            !!parsedRender && !parsedRender.decision && (!parsedRender.ops || !parsedRender.ops.some((op: string) => op.indexOf('setting-writer') === 0)) &&
             ['SECRET_SRV', 'SECRET_PARTY', 'tok_SYNTH_999', 'BlueFox'].every((s) => rawWire.indexOf(s) < 0) &&
             !!view16 && !!view16.stateDto && /saved=true vs effective=false \(override: autoplay\)/.test(view16.differential || ''),
-            J2({ overlaysHasFix, stallCodes, st16, parsedWire, diff: view16 && view16.differential }));
+            J2({ overlaysHasFix, stallCodes, st16, parsedSet, parsedRender, diff: view16 && view16.differential }));
     } catch (err) {
-        check('#264 DCE-R15 / DCE-15C / DCE-16 / DCE-17', false, String(err));
+        check('#264 DCE-R15 / DCE-R18 / DCE-15C / DCE-16 / DCE-17', false, String(err));
+    }
+
+    /* DCE-R19 + DCE-R20 + DCE-R21 + DCE-R22: withdrawal wipes causal buffers & blocks off-mode ops/decisions, coherent episode state refresh, v2->v1 downgrade, strict validation */
+    try {
+        const tick = (): Promise<void> => new Promise((r) => setImmediate(r));
+        const wCtx = senderContext();
+        wCtx.run('legendmod = { serverType: "agario", play: true, playerCells: [1], isSocketOpen: function () { return true; } };');
+        wCtx.run('lmDiagSetEnabled(true); lmDiagOp("ws-lifecycle", "open", "completed"); lmDiagDecision("ws-actions", "canSplit", "not-ready", "socket-not-open");');
+        wCtx.run('lmDiagSetEnabled(false);');
+        wCtx.run('lmDiagOp("ws-lifecycle", "close", "failed"); lmDiagDecision("ws-actions", "canFeed", "not-ready", "not-playing");');
+        wCtx.run('lmDiagSetEnabled(true);');
+        wCtx.run('lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 1, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        wCtx.advance(60000);
+        const f0 = wCtx.fetches[wCtx.fetches.length - 1]!;
+        const afterWithdrawInc = JSON.parse(f0.body).incidents.find((x: { src: string }) => x.src === 'world.closed-abnormal') as { ops?: string[]; decision?: unknown; state?: Record<string, string> };
+        /* Simulate older v1 VPS refusing v2 batch (400), triggering automatic v1 downgrade retry */
+        f0.resolve(400);
+        await tick();
+        const fDown = wCtx.fetches[wCtx.fetches.length - 1]!;
+        const downParsed = JSON.parse(fDown.body) as { v: number; incidents: Array<Record<string, unknown>> };
+        fDown.resolve(202);
+        await tick();
+
+        /* DCE-R20: coherent refresh updates state alongside ev when episode repeats */
+        wCtx.run('legendmod.playerCells = new Array(20); lmDiagOp("ws-lifecycle", "retry", "connecting"); lmDiagCode("world.closed-abnormal", "dropped", undefined, { role: "main", close: "abnormal", clean: "no", phase: "active", origin: "remote-or-net", server: "agario", tries: 1, max: 8, openS: 2, net: "online", vis: "visible", ren: "webgl2", next: "retry" });');
+        /* reset schemaCap=2 to inspect full coherent v2 payload */
+        wCtx.run('lmDiagState.schemaCap = 2;');
+        wCtx.advance(60000);
+        const fCoherent = wCtx.fetches[wCtx.fetches.length - 1]!;
+        const cohInc = JSON.parse(fCoherent.body).incidents.find((x: { src: string }) => x.src === 'world.closed-abnormal') as { ops?: string[]; state?: Record<string, string> };
+
+        const srv21 = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => wCtx.clock });
+        const health21 = srv21.handle({ method: 'GET', path: '/diag/v1/health', query: new URLSearchParams(), headers: {}, body: '', ip: 'h' }).body as { schemaVersion?: number; minSchemaVersion?: number };
+        const stV1Clean = srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: fDown.body, ip: 'r21a' }).status;
+        const badV1WithV2 = JSON.stringify({ v: 1, batchId: 'badv1v2field000001', session: 'sessionr21test01', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', ops: ['ws-lifecycle:open:ok'], n: 1 }], dropped: 0 });
+        const badOpTok = JSON.stringify({ v: 2, batchId: 'badoptoken00000001', session: 'sessionr21test02', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'world.closed-abnormal', ops: ['SecretNick:joined:room'], n: 1 }], dropped: 0 });
+        const badDecTok = JSON.stringify({ v: 2, batchId: 'baddectok000000001', session: 'sessionr21test03', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'settings.save-failed', decision: { owner: 'setting-writer', gate: 'lmSettingWrite', result: 'blocked', reason: 'override-active', settingKey: 'autoResp', override: 'SecretOverride' }, n: 1 }], dropped: 0 });
+        const badCtxMode = JSON.stringify({ v: 2, batchId: 'badctxmode00000001', session: 'sessionr21test04', build: '3.999', env: { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'other' }, incidents: [{ kind: 'code', cls: 'code', src: 'settings.save-failed', ctx: 'mode=SecretMode,state=menu,vis=visible,role=main', n: 1 }], dropped: 0 });
+
+        check('#264 DCE-R19 / DCE-R20 / DCE-R21 / DCE-R22: withdrawal wipes prior/off causal ops & decisions, state refreshes coherently on repeat, v2 auto-downgrades to v1 on 400 while server checks v1/v2 schemas & strict allowlists',
+            !!afterWithdrawInc && !afterWithdrawInc.ops && !afterWithdrawInc.decision &&
+            downParsed.v === 1 && !downParsed.incidents[0]!['ops'] && !downParsed.incidents[0]!['state'] &&
+            !!cohInc && cohInc.state?.['ownCellsB'] === '10-99' && !!cohInc.ops?.includes('ws-lifecycle:retry:connecting') &&
+            health21.schemaVersion === 2 && health21.minSchemaVersion === 1 && stV1Clean === 202 &&
+            srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badV1WithV2, ip: 'r21b' }).status === 400 &&
+            srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badOpTok, ip: 'r22a' }).status === 400 &&
+            srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badDecTok, ip: 'r22b' }).status === 400 &&
+            srv21.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body: badCtxMode, ip: 'r22c' }).status === 400,
+            J2({ afterWithdrawInc, downV: downParsed.v, cohInc, health21, stV1Clean }));
+    } catch (err) {
+        check('#264 DCE-R19 / DCE-R20 / DCE-R21 / DCE-R22', false, String(err));
     }
     void prSrc;
 }

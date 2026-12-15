@@ -919,6 +919,20 @@
       "note": "#254 opt-in diagnostics consent {v:1, errors, connection, performance}; never exported, imported, synced or set by a preset"
     },
     {
+      "key": "lmDiagHealthyBaseline",
+      "owner": "LMexpress/engine/core/rooms/private-rooms.ts",
+      "domain": "device",
+      "export": "no",
+      "note": "#264 DCE-17C opt-in user-saved local healthy baseline snapshot for debug export diff; never uploaded, exported or synced"
+    },
+    {
+      "key": "lmDiagSessionOpen",
+      "owner": "LMexpress/engine/core/rooms/private-rooms.ts",
+      "domain": "session",
+      "export": "no",
+      "note": "#264 DCE-17E sessionStorage per-tab unclean-unload marker cleared on pagehide; local review only, never uploaded or synced"
+    },
+    {
       "key": "lmLastSeenOgVer",
       "owner": "LMexpress/modules/boot/dom-setup.ts",
       "domain": "device",
@@ -2711,6 +2725,8 @@
       "lmGamepadPending": "retired: only removed by the cleanup, never written",
       "lmHkMouseMoved": "retired: only removed by the cleanup, never written",
       "lmDiagConsent": "a retired opt-in its owner removes at load",
+      "lmDiagHealthyBaseline": "explicit user-saved local healthy baseline for debug diff; device-only, never uploaded",
+      "lmDiagSessionOpen": "sessionStorage tab lifecycle marker cleared on pagehide; local review only, never uploaded",
       "lmMbAccounts": "Multibox login accounts (credentials): device-only",
       "lmMbProfileAcc": "Multibox account choice per profile (credentials): device-only",
       "lmMonTagHashes": "a secret or account credential: device-only, never exported or synced, kept out of the document",

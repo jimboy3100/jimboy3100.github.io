@@ -19,7 +19,7 @@ interface LmApplication extends LmApplicationMultibox {
 /* app-minimap.js team minimap drawings: a stroke (pts: x, y in world units; own: drawn here), the
  * draft being drawn (pts: minimap px; moved: a stroke, held: a circle) and the state */
 interface LmMdStroke { kind: number; color: string; pts: number[]; t: number; own: boolean }
-interface LmMdDraft { pts: number[]; minD: number; t0: number; moved: boolean; held: boolean; id: number }
+interface LmMdDraft { pts: number[]; minD: number; t0: number; moved: boolean; held: boolean; id: number; basis?: string }
 interface LmMdState {
     strokes: LmMdStroke[];
     /* the connection, relay route and room the strokes belong to (_lmMdScope) */
@@ -63,7 +63,7 @@ interface LmErrorSample { at: string[]; ev?: LmDiagEvidenceMap; ctx?: string; er
 interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample; noEv?: boolean; evOther?: boolean }>; dropped: number }
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
-    pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number;
+    pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number; schemaCap?: number;
     stats: { sent: number; refused: number; lost: number; retried: number }; longTasks: PerformanceObserver | null; gen: number;
 }
 interface LmDiagApi {
@@ -77,6 +77,8 @@ interface LmDiagApi {
     decision?(owner: string, gate: string, result: string, reason: string, extra?: { settingKey?: string; saved?: boolean | string; effective?: boolean | string; override?: string }): void;
     /* #264 DCE-16A: allowlisted scalar state DTO captured at failure boundary */
     stateDto?(subject?: string): LmDiagStateDtoMap;
+    /* #264 DCE-16C / DCE-17A: local reviewed debug dossier export (optional UI preview) */
+    exportReport?(directCopy?: boolean): void;
     /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */
     setting(on: boolean, was: unknown): boolean;
 }
@@ -225,6 +227,12 @@ interface LmApplication {
     _lmIsStaleAudioEvent?(opts?: LmAudioPlayOpts): boolean;
     _lmPlayAudioCue?(cue: string, worldX?: number, worldY?: number, opts?: LmAudioPlayOpts): boolean;
     _lmResetAudioSession?(reason?: string): void;
+    /* app-audio.js (#270 AUD-01): a mixer volume changed: the sounds playing follow it */
+    _lmAudioMixChanged?(key: string): void;
+    /* app-chat-state.js (#270 CHAT-02): the Hide chat choice while Disable chat is on (null: not on) */
+    _lmHideChatPref?: boolean | null;
+    /* app-skin-upload.js (#270 MM-01): the last draw of a hidden minimap that keeps its trail */
+    _lmMmHidDrawT?: number;
     _lmGetAudioListener?(profile?: string): { x: number; y: number; mode: 'camera' | 'unit' | 'none' };
     _lmAudioStats?(): { active: number; epoch: number; maxVoices: number; dropped: number; stolen: number; profile: string; pack: string; hrtf: boolean };
     _lmAudioState(): LmAudioRtState;
@@ -616,6 +624,8 @@ interface LmTeamMateExtra {
     /* an AgarTool or Agarbot.ovh player whose frame is not known yet: its team list row stays, the minimap
      * draws no dot at a guessed (perhaps mirrored) place (owner report 2026-12-14) */
     _lmNoDot?: boolean;
+    /* an Agarbot.ovh player whose reported size is not a believable radius: mass unknown (owner report 2026-12-15) */
+    _lmMassUnknown?: boolean;
     /* the colour is the teammate's own (gui-context-chat.js): only then it colours cells (world-cell-updates.js, spect.js) */
     _lmColorSent?: boolean;
     /* the sender's agar.io skin id of PPv7 flag 16 when it is no URL (app-ppv7.js readPpv7): the
@@ -666,7 +676,7 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
  * whether that sum is of one proven send (false: a held total, the newest block alone, an inferred pair, a send that
  * may still get a block or one whose other version is of an older send; #255 R12 the team list and the Team Target
  * show such a total with a leading ~) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean }
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean; _lmMassUnknown?: boolean; _elRawCoords?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;
@@ -1004,6 +1014,12 @@ interface LmApplication {
     cacheCustomSkin(nick: string, color: string | null | undefined, skinUrl: string, vanilla?: boolean): void;
     _lmSkinSet(key: string, url: string, vanilla: boolean | undefined): void;
     _lmSkinAt(key: string, custom: boolean, vanilla: boolean): string | null;
+    /* customSkinKey's pass (#270): a candidate, or null for a video with Video skins off (_lmLkVid);
+     * _lmLkPassed: a Legend Mod skin was passed over, so the name's own agar.io skin may show */
+    _lmLkOk(u: string | null | undefined): string | null;
+    _lmSkinIsVideo(u: string): boolean;
+    _lmLkVid?: boolean;
+    _lmLkPassed?: boolean;
     checkSkinsMap(nick: string, color?: string | null): boolean;
     getCustomSkin(nick: string, color?: string | null, skinKey?: string | null, nameOnly?: boolean, own?: boolean): LmSkinPic | null;
     /* null: no skin */

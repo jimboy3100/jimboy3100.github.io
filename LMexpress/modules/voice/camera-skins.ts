@@ -121,10 +121,11 @@
     }
     // CAM-R08: receiving needs the opt-in and Video skins on (without them no camera skin is drawn: no membership,
     // decoding or timers for nothing). Sending does not depend on Video skins: the camera row and the toolbar's camera button
-    // keep showing that the camera is live and stop it.
+    // keep showing that the camera is live and stop it. #270 VIS-06: "No skins" (no skin drawn at all) suspends receiving
+    // the same way; the opt-in stays, and receiving resumes when No skins goes off.
     function receiveWanted(): boolean {
         var s = window.defaultmapsettings;
-        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins;
+        return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins && !s.noSkins;
     }
 
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
@@ -233,7 +234,8 @@
         v.srcObject = new MediaStream([track]);
         var cam: Cam = { key: KEY_PREFIX + (++keySeq) + '.webm', nick: nick, peer: peer, track: track, video: v, frameAt: 0, lastTime: -1, ok: false, rvfc: null, gone: false, wakeAt: 0 };
         byKey.set(cam.key, cam);
-        if (window.videoSkinPlayer) window.videoSkinPlayer[cam.key] = v;
+        /* #253 ROOT-A14-10: lent to the video skins registry, the one writer of window.videoSkinPlayer */
+        if (typeof window.lmVideoSkinLend === 'function') window.lmVideoSkinLend(cam.key, v);
         if (typeof v.requestVideoFrameCallback === 'function') {
             var onFrame = function (): void {
                 if (cam.gone) return;
@@ -259,7 +261,8 @@
         cam.rvfc = null;
         try { v.pause(); } catch (_) { }
         try { v.srcObject = null; } catch (_) { }
-        if (window.videoSkinPlayer && window.videoSkinPlayer[cam.key] === v) delete window.videoSkinPlayer[cam.key];
+        /* #253 ROOT-A14-10: taken back by the registry now (its retired(): this key has no element any more) */
+        if (typeof window.lmVideoSkinRetire === 'function') { try { window.lmVideoSkinRetire(cam.key, v); } catch (_) { } }
     }
 
     // A picture to show: a live track that sends frames, an element with one, and frames within STALE_MS. An element
@@ -915,8 +918,8 @@
     });
     if (window.LMEvents && typeof window.LMEvents.on === 'function') {
         window.LMEvents.on('settingsChange', function (d) {
-            // CAM-R08: Video skins off (also a Battery preset) ends receiving like the opt-in off
-            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins')) return;
+            // CAM-R08: Video skins off (also a Battery preset) or No skins on (#270 VIS-06) ends receiving like the opt-in off
+            if (!d || (d.key !== 'cameraSkinsReceive' && d.key !== 'videoSkins' && d.key !== 'noSkins')) return;
             if (d.key === 'cameraSkinsReceive') gaveUp = null;
             refresh();
             sync();

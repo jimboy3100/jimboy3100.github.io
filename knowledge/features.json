@@ -130,8 +130,8 @@
     },
     {
       "id": "discovery",
-      "name": "Discovery / Feature Guide",
-      "description": "Feature guide cards with one-tap option switches. Never opens by itself; scripts open it with LMDiscovery.open().",
+      "name": "Discovery (compatibility address)",
+      "description": "The Discover features cards were removed (#218): each feature they showed is in its own menu place (Settings, Theme, Hotkeys, the quick menu, the Tools tab), and the Spectator Director and Practice arena are actions of the Mod Info window. LMDiscovery.open() opens the Mod Info window for scripts that still call it.",
       "url": "https://www.legendmod.ml/#Features"
     },
     {

@@ -495,7 +495,7 @@ function spectWorldEnv(core: string, spectSrc: string, withWalk?: boolean): Spec
     vm.runInContext([
         slice('var LM_UNIT_ID_STEP = ', 'var _lmMbGridTime = -1;'),
         slice('function _lmMbStalled(sp, now) {', '/* the speed taken for a copy with one packet so far'),
-        slice('var _lmSrcObs = new Map();', 'var LM_MB_RING_MIN_SCREEN_PX'),
+        slice('class LmObsIndex {', 'var LM_MB_RING_MIN_SCREEN_PX'),
         'var _lmMbBuildT = 0;',
         slice('function _lmMbCellRadius(', '/* Bucket size of the search index'),
         slice('function _lmMbSrvName(', '/* How far apart two copies'),

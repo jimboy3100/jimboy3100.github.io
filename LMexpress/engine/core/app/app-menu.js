@@ -588,9 +588,7 @@
                     /* with its copy in ogario (lmSettingWrite) */
                     lmSettingSet('profileNumber', profiles.length, 'import', false);
                     try {
-                        $('#profileNumber-slider').val(profiles.length);
-                        $('#profileNumber-value').text(profiles.length);
-                        app._lmSliderKnob('profileNumber');
+                        app._lmSliderShow('profileNumber', profiles.length, true);
                     }
                     catch (e) { }
                 }
@@ -607,7 +605,8 @@
                     var sv = v['ogarioSettings'];
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
-                    var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
+                    /* (the skins panel, the quick panels and the skin URL eye: setSettings shows them, for every source) */
+                    var AFTER = { streamMode: 'setStreamMode', hideChat: 'setHideChat' };
                     var aa = false;
                     /* one save at the end (setSettings saves each key otherwise) */
                     var wasB = app._lmBatchSave;
@@ -800,33 +799,21 @@
                     }
                 }
                 if (sel('ogarioThemeSettings') && lmStoredObjectView(v['ogarioThemeSettings'])) {
-                    var tv = v['ogarioThemeSettings'], ds = defaultSettings;
+                    var tv = v['ogarioThemeSettings'], ds = defaultSettings, tChg = {};
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name]))
                             continue;
-                        /* the one theme write (lmThemeWrite: fitted, with its ogario copy) */
-                        if (lmThemeWrite(name, tv[name]) === undefined)
-                            continue;
-                        try {
-                            var pk = $('#theme .' + name + '-picker');
-                            if (pk.length && pk.colorpicker)
-                                pk.colorpicker('setValue', tv[name]);
-                            var sl = $('#' + name + '-slider');
-                            if (sl.length) {
-                                sl.val(tv[name]).change();
-                                $('#' + name + '-value').text(tv[name]);
-                            }
-                            $('#theme input[type=text]#' + name + ', #theme select#' + name).val(tv[name]);
-                        }
-                        catch (e) { }
-                        ds[name] = tv[name];
+                        tChg[name] = tv[name];
                     }
                     /* #212 review: the import sets each of its values, also one this tab had already */
                     if (typeof lmBagTouch === 'function')
                         lmBagTouch('ogarioThemeSettings', Object.keys(tv).filter(function (n) { return own(defaultSettings, n); }));
+                    /* the theme's one application (Settings.lmThemeApply, #253 ROOT-A11-01): each value through the one theme
+                     * write (lmThemeWrite: fitted, with its ogario copy; the fitted value stays, the imported one was written
+                     * over it), its controls, then setTheme */
                     try {
                         if (Settings) {
-                            Settings.setTheme();
+                            Settings.lmThemeApply(tChg, 'fit');
                             Settings.saveThemeSettings();
                         }
                     }
@@ -869,6 +856,14 @@
                     try {
                         if (hs && typeof hs.migrateMouseControls === 'function')
                             hs.migrateMouseControls();
+                    }
+                    catch (e) { }
+                    /* Imported old Free Spectate aliases cannot overlap another command.
+                     * Respect modern imports that already list hk-freeSpectate. */
+                    try {
+                        var importedKnown = v['ogarioHotkeysKnown'];
+                        if (hs && typeof hs.normalizeFreeSpectate === 'function')
+                            hs.normalizeFreeSpectate(!Array.isArray(importedKnown) || importedKnown.indexOf('hk-freeSpectate') === -1);
                     }
                     catch (e) { }
                     try {
@@ -1158,6 +1153,9 @@
                     case 'gameOverStats':
                         if (window.LMDeathRecap)
                             LMDeathRecap.sync();
+                        /* turned off: an open Game Over card goes (#270 RESP-04) */
+                        if (!checked && window.legendmod && legendmod._lmGameOverCard)
+                            legendmod._lmGameOverCard.retire();
                         break;
                     /* the HEX fields of the in-game colour pickers: off, they go at once; on, an open picker gets one */
                     case 'hexColorFields':
@@ -1206,6 +1204,22 @@
                         break;
                     case 'showMiniMap':
                         this.setMiniMap();
+                        break;
+                    /* #270: the panels these flags open follow a change from any source (a sync pull, a history
+                     * Restore, a settings profile, an import): only the import showed it, the others left the old
+                     * panel on screen and the next press of its button only put the flag back */
+                    case 'showSkinsPanel':
+                        if (!_lmSame)
+                            this.setShowSkinsPanel();
+                        break;
+                    case 'showQuickMenu':
+                    case 'showQuickBots':
+                        if (!_lmSame)
+                            this.applyQuickPanels();
+                        break;
+                    case 'hideSkinUrl':
+                        if (!_lmSame)
+                            this.setHideSkinUrl();
                         break;
                     case 'showMiniMapGrid':
                         if (!_lmSame)
@@ -1263,7 +1277,20 @@
                             lmMbTrailsClear(0);
                         break;
                     case 'disableChat':
-                        this.setDisableChat();
+                        /* #270 CHAT-02: the same value again (a profile, a script) leaves Hide chat as the player set it */
+                        if (!_lmSame)
+                            this.setDisableChat();
+                        break;
+                    /* #270 PRIV-01: Streamer Mode and Hide chat follow a change from any source (a history Restore, a sync
+                     * pull, a settings profile, Undo, a script), not only an import (its AFTER list): the saved value and
+                     * what is on screen (the privacy layer, the chat) stay one */
+                    case 'streamMode':
+                        if (!_lmSame)
+                            this.setStreamMode();
+                        break;
+                    case 'hideChat':
+                        if (!_lmSame)
+                            this.setHideChat();
                         break;
                     /* #193 SH-V01: switched off, the chat videos (their players stop) or pictures already
                      * shown go at once; the history does not bring them back */
@@ -1465,10 +1492,7 @@
                  * (no event), and the slider's callback runs, also for a script or a preset */
                 var _lmSlCb = this._lmSliderCb;
                 if (_lmSlCb && Object.prototype.hasOwnProperty.call(_lmSlCb, id)) {
-                    $('#' + id + '-slider').val(checked);
-                    $('#' + id + '-value').text(checked);
-                    if (!this._lmSliderInput)
-                        this._lmSliderKnob(id);
+                    this._lmSliderShow(id, checked, !this._lmSliderInput);
                     if (_lmSlCb[id] && typeof this[ /** @type {LmAppCallback} checked just before */(_lmSlCb[id])] === 'function')
                         this[ /** @type {LmAppCallback} */(_lmSlCb[id])]();
                 }
@@ -1508,6 +1532,15 @@
          * preset, its Undo, an import, a profile, a script) moves it here, or touching the knob
          * saved the old value back. The plugin's 'input' for a value it rounds is not a drag
          * (_lmKnobSync); the slider keeps the setting's value. */
+        /* #253 ROOT-A11-05: the one presentation refresh of a Settings slider (addSliderBox) by its writers (setSettings,
+         * the profile count): the slider and its value text show v, and with knob its rangeslider knob follows (not
+         * while the player drags it). No event: nothing runs or saves for it. */
+        _lmSliderShow(id, v, knob) {
+            $('#' + id + '-slider').val(v);
+            $('#' + id + '-value').text(v);
+            if (knob)
+                this._lmSliderKnob(id);
+        },
         _lmSliderKnob(id) {
             var sl = $('#' + id + '-slider');
             if (!sl.length || typeof sl.data !== 'function' || !sl.data('plugin_rangeslider'))

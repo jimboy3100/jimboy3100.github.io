@@ -1434,6 +1434,9 @@
          * and profile are (the report rewrote them for the call before); the relay gates stay */
         sendPlayerUpdate(onRequest?: boolean, record?: LmPlayerUpdateRecord) {
             if (window.LMPractice && window.LMPractice.on) return false; /* practice arena: nothing for the team relay */
+            /* #270: a replay's recorded life (its spawn, a teammate's update request) is not ours to announce, as
+             * sendPlayerState's spawn and death are not; an explicit record (the fake report and its restore) still goes */
+            if (!record && typeof lmSessionType === 'function' && lmSessionType() === 'replay') return false;
             var sock = this.socket;
             var relayReady = !(typeof this._lmRelayOpen === 'function' && sock && (sock as { isFake?: boolean }).isFake === true && !this._lmRelayOpen(sock));
             // Keep the existing owner profile, even when only secondary units live.
@@ -1480,6 +1483,8 @@
         },
         _lmSendTeamExtras() {
             if (window.LMPractice && window.LMPractice.on) return;
+            /* #270: nor a replay's (its recorded life's skin and potion extras) */
+            if (typeof lmSessionType === 'function' && lmSessionType() === 'replay') return;
             if (LM.isLegendWorld || !this.isSocketOpen() || !this.playerID) return;
             var rawSkin = typeof window.UserVanillaSkin === 'string' && window.UserVanillaSkin && window.UserVanillaSkin !== 'empty' ? window.UserVanillaSkin : '';
             var pSkin = rawSkin && rawSkin.indexOf('custom') < 0 ? rawSkin.slice(0, 255) : '';
@@ -3870,6 +3875,10 @@
                     });
                     /* #255 R37: an AgarTool / Agarbot.ovh place whose frame is not verified: no sector on the list */
                     if (e._lmNoDot) this.top5[this.top5.length - 1]!._lmNoDot = true;
+                    /* an Agarbot.ovh mass that is not believable (modules/ovh.js): shown as unknown, not as a number */
+                    if (e._lmMassUnknown) this.top5[this.top5.length - 1]!._lmMassUnknown = true;
+                    /* Expanding Land: his raw centred coordinates (minimapCell.setPosition), for the list's sector (#270) */
+                    if (e._elRawCoords) this.top5[this.top5.length - 1]!._elRawCoords = true;
                 }
                 /* Relay identity and chat membership survive a game death. */
                 if (typeof e.id === 'number' && e.nick && !this.isChatUserMuted(e.id)) {

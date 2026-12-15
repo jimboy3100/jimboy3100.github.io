@@ -836,13 +836,31 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         var st = urls.get(url);
         return st ? !!st.stream : !!(env.stream && env.stream(url));
     }
+    /* #270 VIS-05: video skins may no longer show (Video skins off, No skins on, Custom skins off): every
+     * video goes now (playback, sound and volume ramp end, its element unloads), not at the idle sweep. A
+     * camera stream is its owner's (CAM-R11) and stays. The saved skin URLs stay; a draw makes it again. */
+    function off() {
+        urls.forEach(function (st, url) { if (!st.stream) { st.ramp = null; free(url, st); } });
+        if (!urls.size) stop();
+    }
     /* a click, key or touch may allow a play() the browser refused before */
     function kick() {
         urls.forEach(function (st) {
             if (st.fails) st.retryAt = 0;
         });
     }
+    /* #253 ROOT-A14-10: a stream-owned element whose owner ended it (a camera skin's dropCam) leaves the registry now,
+     * through the one release (its frame clock stopped, paused, unpublished by identity; a stream is never unloaded):
+     * the owner no longer edits the registry's map. A URL whose source is not retired keeps its entry */
+    /** @param {string} url @returns {boolean} */
+    function retire(url: string): boolean {
+        var st = urls.get(url);
+        if (!st || !env.retired || !env.retired(url)) return false;
+        free(url, st);
+        return true;
+    }
     return {
+        retire: retire,
         draw: draw,
         presented: presented,
         frame: frame,
@@ -851,6 +869,7 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
         streamed: streamed,
         tick: tick,
         kick: kick,
+        off: off,
         frameClock: frameClock,
         /** @param {string} url @returns {LmVideoSkinState | undefined} */
         state: function (url: string): LmVideoSkinState | undefined { return urls.get(url); },
@@ -1023,6 +1042,11 @@ var _lmVideoSkins = lmVideoSkinRegistry({
 ['pointerdown', 'keydown', 'touchstart'].forEach(function (type) {
     try { window.addEventListener(type, function () { _lmVideoSkins.kick(); }, { capture: true, passive: true }); } catch (e) { }
 });
+/* #270 VIS-05: a setting that hides video skins, applied (app-menu.js setSettings: settingApplied) */
+if (window._lmHooks) window._lmHooks.on('settingApplied', function (d) {
+    if (d.same) return;
+    if ((d.key === 'videoSkins' || d.key === 'customSkins') ? !d.value : (d.key === 'noSkins' && !!d.value)) _lmVideoSkins.off();
+});
 
 /* a: the video URL, b: the cell's nick, slot (optional): whose cell, lmMultiboxRingPlayer (1..6 one
  * of our players, 0 another player's); without it (an old caller) the nick decides. It prepares the
@@ -1041,6 +1065,21 @@ function checkVideos(a: string, b: string, slot?: number): boolean {
 function checkVideosShown(a: string, b: string, slot?: number, gpu?: boolean): void {
     _lmVideoSkins.presented(a, b, slot, gpu);
 }
+/* #253 ROOT-A14-10: the element of a stream another owner made and keeps (a live camera skin, camera-skins.js makeCam
+ * / dropCam). This file is the one writer of window.videoSkinPlayer: lend publishes the element under its key (the
+ * stream owner keeps its stream, track and frame callback; the registry draws it, createVideo adopts it), retire takes
+ * it back when its stream ended for good: the registry's entry is freed now through the one release (frame clock
+ * stopped, paused, never unloaded) and the element unpublished by identity (another one published since stays) */
+/** @param {string} url @param {HTMLVideoElement} v */
+window.lmVideoSkinLend = function (url: string, v: HTMLVideoElement): void {
+    if (url && v) window.videoSkinPlayer[url] = v;
+};
+/** @param {string} url @param {HTMLVideoElement | null} [v] @returns {boolean} */
+window.lmVideoSkinRetire = function (url: string, v?: HTMLVideoElement | null): boolean {
+    var freed = _lmVideoSkins.retire(url);
+    if (v && window.videoSkinPlayer[url] === v) delete window.videoSkinPlayer[url];
+    return freed;
+};
 
 /* Settings > Sounds: a volume setting is a number 0..1; anything else counts as 1 (unchanged). The one
  * owner of this normalization: the notification mixer's vol (modules/notifications.js) is this function */

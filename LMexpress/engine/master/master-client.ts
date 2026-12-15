@@ -205,8 +205,10 @@
                     return xhr.setRequestHeader("Accept", "text/plain"), xhr.setRequestHeader("Accept", "*/*"), xhr.setRequestHeader("Accept", "q=0.01"), xhr.setRequestHeader("Content-Type", "application/octet-stream"), xhr.setRequestHeader("x-support-proto-version", master.xsupportprotoversion), xhr.setRequestHeader("x-client-version", master.clientVersion), true;
                 },
                 error() {
-                    canvasLayersManager.checkRegion();
+                    /* #270 SESSION-02: a stale reply (a server joined or a region picked meanwhile) changes nothing, the
+                     * region list and its stored choice included */
                     if (canvasLayersManager.connectionGeneration !== regionGeneration) return;
+                    canvasLayersManager.checkRegion();
                     var selectedRegion = $("#region").val();
                     if (selectedRegion) {
                         canvasLayersManager.setRegion(selectedRegion, false);

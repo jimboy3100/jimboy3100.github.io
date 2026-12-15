@@ -932,7 +932,7 @@ if (groups.on()) {
  * pressed before P1 spawns sends no second one (it stays on the living P2). An auto-respawn that
  * pressed nothing (no enabled Play button) holds nothing back. */
 if (groups.on()) {
-    const ar = block(v4, '        autoResp() {');
+    const ar = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].every(Boolean) ? [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n') : '';
     for (const clicked of [true, false]) {
         const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
         const plays = p1Lobby(e.ctx);
@@ -1293,83 +1293,93 @@ if (groups.on()) {
         refused === false && R.selectCount === n0 + 2 && u.respawns === 0 && sel1 === true && sel2 === true && r1 === 0 && r2 === 0,
         [refused, R.selectCount - n0, sel1, sel2, r1, r2].join('/'));
 }
-/* Q free spectate (spectateBlind) while the main player is dead and a unit has the focus: Q
- * double splits the unit and must not also toggle free spectate on the main connection */
+/* Free Spectate: one canonical command; Q stays Double Split by default.
+ * Old conflicting saved aliases migrate without commandeering Q/V or installing
+ * another window listener. No live server is needed for this input contract. */
 if (groups.on()) {
-    const fns = ['function getActiveSpect(', 'function lmMbSlotOf(', 'function lmMultiboxControlledPlayer(', '    function spectateBlind() {'].map((m) => block(v4, m));
-    if (fns.some((f) => !f)) check('Q free spectate code found', false);
+    const setup = read(_lmResolvePath('LMexpress/engine/core/input/hotkeys-setup.js'));
+    const commands = read(_lmResolvePath('LMexpress/engine/hotkeysCommand.ts'));
+    const handler = block(v4, '    function spectateBlind() {');
+    const normalize = block(setup, '        normalizeFreeSpectate(legacy) {');
+    const freeAction = block(commands, "            'hk-freeSpectate': {");
+    const keysOf = block(setup, '        keysOf(id) {');
+    const freeKey = block(setup, '        freeSpectateKey() {');
+    const isMouseKey = block(setup, '        isMouseKey(key) {');
+    if (!handler || !normalize || !freeAction || !keysOf || !freeKey || !isMouseKey) check('Free Spectate canonical code found', false);
     else {
         const sent: string[] = [];
-        interface BlindCtx extends vm.Context {
-            window: BlindCtx;
-            legendmod?: { play: boolean };
-            core?: { specialOn(): void };
-            multiboxPlayerEnabled?: number | null;
-            onkeydown?: (e: { keyCode: number; target: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean }) => void;
-            hotkeys?: Record<string, string>;
+        interface FreeCtx extends vm.Context {
+            window: FreeCtx;
+            hotkeys: Record<string, string>;
+            hotkeysSetup: {
+                normalizeFreeSpectate(legacy?: boolean): boolean;
+                freeSpectateKey(): string;
+            };
+            legendmod: { play: boolean };
+            core: { specialOn(): void };
+            focusSlot: number;
+            onkeydown?: (e: {keyCode:number}) => void;
+            action?: { 'hk-freeSpectate': { keyDown(): void } };
         }
-        const ctx: BlindCtx = { console, window: null as unknown as BlindCtx };
+        const ctx: FreeCtx = {
+            console, hotkeys: {}, focusSlot: 1,
+            legendmod: { play: false }, core: { specialOn() { sent.push('free'); } },
+            hotkeysSetup: null as unknown as FreeCtx['hotkeysSetup'],
+            window: null as unknown as FreeCtx
+        };
         ctx.window = ctx;
         vm.createContext(ctx);
-        vm.runInContext('var spects = window.spects = [{ number: 1 }];\n' + fns.join('\n') + '\nspectateBlind();', ctx);
-        ctx.legendmod = { play: false };
-        ctx.core = { specialOn() { sent.push('spectate'); } };
-        const q = { keyCode: 81, target: { tagName: 'CANVAS' } };
-        ctx.multiboxPlayerEnabled = 1;
-        ctx.onkeydown!(q);
-        check('main dead, unit 1 has the focus: Q sends no free spectate', sent.length === 0, sent.join());
-        ctx.multiboxPlayerEnabled = null;
-        ctx.onkeydown!(q);
-        check('main spectating, no unit: Q still toggles free spectate', sent.length === 1, sent.join());
-        /* the free spectate key is the "Free spectate" row's in the Hotkeys window
-         * (hotkeys['spec-freeSpectate'], the real hotkeysSetup.freeSpectateKey and getPressedKey):
-         * Q by default and for saves without it, none when cleared, whatever command its key runs
-         * while playing (Double split no longer moves it); never while a <select> has the focus */
-        const hsDefault = /\n        defaultFreeSpectateKey: '([^']*)',/.exec(v4);
-        const hsFns = ['        getPressedKey(key) {', '        freeSpectateKey() {'].map((m) => block(v4, m));
-        if (!hsDefault || hsFns.some((f) => !f)) check('hotkeysSetup free spectate key code found', false);
-        else {
-            check('the free spectate row defaults to Q', hsDefault[1] === 'Q', hsDefault[1]);
-            vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: ' + JSON.stringify(hsDefault[1]) + ',\n' + hsFns.join(',\n') + ' };', ctx);
-            const press = (code: number, o?: { target?: { tagName: string }; repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean } | null): void =>
-                ctx.onkeydown!(Object.assign({ keyCode: code, target: { tagName: 'CANVAS' } }, o || {}));
-            /* each case: [hotkeys, what Q / E / SHIFT give] */
-            const cases: Array<[string, Record<string, string>, string]> = [
-                ['defaults (Q on Double split and free spectate)', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
-                ['old save without the free spectate entry', { Q: 'hk-doubleSplit' }, 'Q'],
-                ['old save, Double split moved to E, Q on feed', { E: 'hk-doubleSplit', Q: 'hk-feed' }, 'Q'],
-                ['Double split rebound to E, the row left on Q', { E: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' }, 'Q'],
-                ['Double split only on MOUSE 4 / ALT+Q / nothing', { 'MOUSE 4': 'hk-doubleSplit', 'ALT+Q': 'hk-doubleSplit' }, 'Q'],
-                ['the row rebound to E, Double split on Q', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'E' }, 'E'],
-                ['the row on SHIFT', { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'SHIFT' }, 'SHIFT'],
-                ['the row cleared', { Q: 'hk-doubleSplit', 'spec-freeSpectate': '' }, '']
-            ];
-            for (const [name, hk, want] of cases) {
-                ctx.hotkeys = hk;
-                const got: string[] = [];
-                for (const [k, code] of [['Q', 81], ['E', 69], ['SHIFT', 16]] as const) {
-                    sent.length = 0;
-                    press(code, k === 'SHIFT' ? { shiftKey: true } : null);
-                    if (sent.length) got.push(k);
-                }
-                check(name + ': ' + (want ? 'only ' + want : 'no key') + ' toggles free spectate', got.join() === want, got.join());
-            }
-            ctx.hotkeys = { Q: 'hk-doubleSplit', 'spec-freeSpectate': 'Q' };
-            sent.length = 0;
-            press(81, { target: { tagName: 'SELECT' } });
-            check('a focused <select>: its key picks an option, no free spectate', sent.length === 0, sent.join());
-            press(81, { repeat: true }); press(81, { altKey: true }); press(81, { ctrlKey: true });
-            check('auto-repeat, ALT+Q, CTRL+Q: no free spectate', sent.length === 0, sent.join());
-            /* Q shared with Double split: while playing the window handler sends no free spectate
-             * (document.onkeydown runs Double split) */
-            ctx.legendmod.play = true;
-            press(81);
-            check('Q shared with Double split, playing: no free spectate', sent.length === 0, sent.join());
-            ctx.legendmod.play = false;
-            press(81);
-            check('    ... spectating: Q toggles free spectate', sent.length === 1, sent.join());
+        ctx['lmMultiboxControlledPlayer'] = () => ctx.focusSlot;
+        ctx['lmT'] = (x: string) => x;
+        vm.runInContext('window.hotkeysSetup = { defaultFreeSpectateKey: "F8", ' +
+            [normalize, keysOf, freeKey, isMouseKey].join(', ') + ' };' +
+            'window.action = { ' + freeAction + ' };' + handler + 'spectateBlind();', ctx);
+        const cases: Array<[string, Record<string,string>, boolean, string]> = [
+            ['legacy Q cannot steal Double Split', { Q:'hk-doubleSplit', 'spec-freeSpectate':'Q' }, true, 'F8'],
+            ['legacy V cannot steal Show Spectator', { V:'hk-showSpectator', 'spec-freeSpectate':'V' }, true, 'F8'],
+            ['nonconflicting legacy choice E is preserved', { Q:'hk-doubleSplit', 'spec-freeSpectate':'E' }, true, 'E'],
+            ['cleared legacy preference remains cleared', { Q:'hk-doubleSplit', 'spec-freeSpectate':'' }, true, ''],
+            ['default for a pre-alias save is unoccupied F8', { Q:'hk-doubleSplit' }, true, 'F8'],
+            ['F8 already taken means no key is stolen', { Q:'hk-doubleSplit', F8:'hk-showSpectator', 'spec-freeSpectate':'Q' }, true, ''],
+            ['modern canonical choice wins over stale alias', { V:'hk-freeSpectate', 'spec-freeSpectate':'Q' }, false, 'V'],
+            ['modern unbound preference does not resurrect old alias', { Q:'hk-doubleSplit', 'spec-freeSpectate':'Q' }, false, '']
+        ];
+        for (const [label, keys, legacy, want] of cases) {
+            const beforeQ = keys['Q'], beforeV = keys['V'];
+            ctx.hotkeys = keys;
+            ctx.hotkeysSetup.normalizeFreeSpectate(legacy);
+            const real = Object.keys(ctx.hotkeys).filter(k => ctx.hotkeys[k] === 'hk-freeSpectate');
+            check(label, real.join() === want && ctx.hotkeys['spec-freeSpectate'] === want &&
+                ctx.hotkeys['Q'] === beforeQ && (!beforeV || ctx.hotkeys['V'] === beforeV),
+                JSON.stringify({ real, mirror:ctx.hotkeys['spec-freeSpectate'], q:ctx.hotkeys['Q'], v:ctx.hotkeys['V'] }));
         }
+        check('Free Spectate has unique F8 default (Double Split remains Q)',
+            commands.indexOf("defaultKey: 'F8'") >= 0 && ctx.hotkeysSetup.freeSpectateKey() === '', 'defaults');
+        ctx.hotkeys = { Q:'hk-doubleSplit', F8:'hk-freeSpectate', 'spec-freeSpectate':'F8' };
+        ctx.legendmod.play = false;
+        ctx.focusSlot = 1;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        check('free spectate command fires for dead main P1', sent.length === 1, sent.join());
+        ctx.legendmod.play = true;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        ctx.legendmod.play = false;
+        ctx.focusSlot = 2;
+        ctx.action!['hk-freeSpectate'].keyDown();
+        check('command does not affect a live P1 or a focused Multibox unit', sent.length === 1, sent.join());
+        ctx.onkeydown!({ keyCode:81 });
+        ctx.onkeydown!({ keyCode:86 });
+        ctx.onkeydown!({ keyCode:119 });
+        check('legacy window handler never dispatches Q/V/F8 or duplicates the command', sent.length === 1, sent.join());
     }
+}
+
+/* LM Tiny is standalone but can also be installed beside full Legend Mod: its old V
+ * skin-panel shortcut must stop when the canonical LM hotkey controller is bound. */
+if (groups.on()) {
+    const tiny = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress/addons/LMTiny.user.ts'), 'utf8');
+    const guards = tiny.match(/if \(legendOwnsKeys\(\)\)/g) || [];
+    check('Tiny yields V and its other fixed keys to the real hotkey owner without losing standalone keys',
+        tiny.indexOf('window._lmInputHandlersBound && window.hotkeysSetup') >= 0 && guards.length === 2);
 }
 
 /* Sticky cell + the right mouse button (drawRender.drawRMB) with a multibox unit in control: the aim is
@@ -1505,7 +1515,7 @@ if (groups.on()) {
         'var document = window.document = { getElementById() { return null; }, querySelectorAll(s) { return s === ".btn-play-guest" ? [__playBtn] : []; } };\n';
     if (fns.concat(meths).some((f) => !f)) check('quick respawn code found', false);
     else {
-        const run = (o: { mainAlive: boolean; focus: number | null; units?: Array<{ number: number; active?: boolean; player?: boolean; slotId?: number; _lmCtlSeq?: number }>; room?: boolean; session?: string }) => {
+        const run = (o: { mainAlive: boolean; focus: number | null; units?: Array<{ number: number; active?: boolean; player?: boolean; slotId?: number; _lmCtlSeq?: number }>; room?: boolean; session?: string; card?: boolean; cancel?: boolean }) => {
             const log: string[] = [];
             let clock = 10000, tid = 1;
             const timers = new Map<number, { f: () => void; ms: number | undefined }>();
@@ -1541,6 +1551,7 @@ if (groups.on()) {
                 socket: { readyState: 1, OPEN: 1 },
                 _lmSpawnReady() { return !!this.socket && this.socket.readyState === 1; }
             };
+            if (o.card) (ctx.legendmod as unknown as Record<string, unknown>)['_lmGameOverCard'] = { retire() { log.push('cardRetired'); } };
             vm.runInContext('ogario = legendmod = window.legendmod;', ctx);
             (o.units || []).forEach((u) => ctx.spects.push(Object.assign({ player: true, active: true, socket: {}, playerCellIDs: [], respawn(this: { number: number }) { log.push('respawn ' + this.number); },
                 rejoin(this: { number: number }) { log.push('rejoin ' + this.number); return true; } }, u)));
@@ -1555,8 +1566,30 @@ if (groups.on()) {
                 ctx.LMPractice = { on: o.session === 'practice', restart() { log.push('practice restart'); } };
             }
             ctx.application.quickResp();
+            /* #270 RESP-09: Quick Respawn turned off while its request waits */
+            if (o.cancel) vm.runInContext('defaultmapsettings.quickResp = false; application.showMenu = function () { window.log.push("showMenu"); }; if (application._lmQuickReq) application._lmQuickPump(application._lmQuickReq);', ctx);
             return { log: log.join(), units: ctx.spects.length, play: ctx.legendmod.play };
         };
+        /* #270 RESP-02: an accepted Quick Respawn retires the Game Over card of the life it replaces, before its Play
+         * (showSessionStats opens none while it runs) */
+        const qrCard = run({ mainAlive: false, focus: null, card: true });
+        check('#270 RESP-02: Quick Respawn of the dead main player retires its open Game Over card before Play', qrCard.log === 'cardRetired,playClick', qrCard.log);
+        /* #270 RESP-10: auto-respawn puts the death menu off (and retires the card) only after its Play was really pressed;
+         * none pressed (no enabled Play button): no wait, the manual death menu comes at once */
+        const arSrc = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n');
+        const arRun = (press: boolean): string => {
+            const c: Record<string, unknown> = { defaultmapsettings: { autoResp: true }, awaited: 0, cardRetired: 0, press };
+            c['window'] = c;
+            vm.createContext(c);
+            vm.runInContext('var legendmod = window.legendmod = { _lmGameOverCard: { retire() { window.cardRetired++; } } };\n' +
+                'var application = { setAutoResp() { }, _lmMenuAwaitRespawn() { window.awaited++; }, _lmTriggerMenuPlay() { return window.press; },\n' + arSrc + '\n};\napplication.autoResp();', c);
+            return c['awaited'] + '/' + c['cardRetired'];
+        };
+        const arPressed = arRun(true), arNone = arRun(false);
+        check('#270 RESP-10: auto-respawn waits for the respawn (menu put off, card retired) only after a Play really pressed; none pressed: no wait',
+            arPressed === '1/1' && arNone === '0/0', JSON.stringify({ arPressed, arNone }));
+        const qrOff = run({ mainAlive: false, focus: null, cancel: true });
+        check('#270 RESP-09: Quick Respawn turned off while its request waits gives the dead player the menu back (it was hidden at the press)', qrOff.log === 'playClick,showMenu', qrOff.log);
         let r = run({ mainAlive: true, focus: 2, units: [{ number: 2, active: false }, { number: 3 }] });
         check('quick respawn, a dead unit selected: only that unit respawns, no reconnect, the units stay', r.log === 'respawn 2' && r.units === 2 && r.play === true, r.log);
         r = run({ mainAlive: false, focus: null, units: [{ number: 2 }] });
@@ -1637,7 +1670,7 @@ if (groups.on()) {
                 const ctx = { console, toastr: {}, clicks: 0, Date: { now: () => clock } } as unknown as SchedCtx;
                 ctx.window = ctx;
                 vm.createContext(ctx);
-                const ar = block(v4, '        autoResp() {');
+                const ar = [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].every(Boolean) ? [block(v4, '        autoResp() {'), block(v4, '        _lmAutoRespawnDue() {')].join(',\n') : '';
                 vm.runInContext(v4.slice(a, b) + '\n' + playDoc + fns.join('\n') +
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
@@ -5735,9 +5768,11 @@ if (groups.on()) {
             !!body && /Reflect\.get\(legendmod\.indexedCells, '' \+ id\)/.test(body) && !/indexedCells\[/.test(body), body.slice(0, 120));
         /* the same in _lmIdsFor's check of the raw map against a replaced index: its callback's keyed
          * load of each entry's new id string held 24090 strings after the bench world's start */
-        const at2 = src.indexOf('        _lmIdsFor() {'), body2 = at2 >= 0 ? src.slice(at2, src.indexOf('\n        },', at2)) : '';
+        /* (the check lives in the observation index owner, mb-observations.js lmObsIndex.rawFor, #253 WE-04) */
+        const obsSrc = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine/core/multibox/mb-observations.js'), 'utf8').replace(/\r\n/g, '\n');
+        const at2 = obsSrc.indexOf('    rawFor(src, idx) {'), body2 = at2 >= 0 ? obsSrc.slice(at2, obsSrc.indexOf('\n    }', at2)) : '';
         check('long sessions: Spect._lmIdsFor checks its raw map against a replaced LM.indexedCells with Reflect.get (no keyed load of a new id string)',
-            !!body2 && /Reflect\.get\(idx, '' \+ c\.id\)/.test(body2) && !/idx\[/.test(body2), body2.slice(0, 160));
+            !!body2 && /Reflect\.get\(idx, '' \+ c\.id\)/.test(body2) && !/idx\[/.test(body2) && /lmObsIndex\.rawFor\(/.test(src), body2.slice(0, 160));
     }
     /* SP-10..SP-13: relay close independence, delayed multibox calibration raw-frame preservation,
      * duplicate spawn pending cleanup, and real gameplay closeConnection isolation */
@@ -5921,7 +5956,9 @@ if (groups.on()) {
         vm.runInContext(R('LMexpress/engine/core/render/render-el-map.js'), rCtx);
         for (const rel of ['LMexpress/engine/core/world/byte-reader.js', 'LMexpress/engine/core/protocols/world-reader.js',
             'LMexpress/engine/core/protocols/opcode-readers.js', 'LMexpress/engine/core/multibox/mb-observations.js',
-            'LMexpress/engine/core/multibox/mb-feed-match.js']) {
+            'LMexpress/engine/core/multibox/mb-feed-match.js',
+            /* the world record steps spect.js shares with the main connection (#253 WE-01) */
+            'LMexpress/engine/core/world/cell-index.js']) {
             vm.runInContext(R(rel), rCtx, { filename: rel });
         }
         vm.runInContext('var _lmMbTile = [], _lmMbSrcGen = [];', rCtx);
@@ -7896,6 +7933,18 @@ if (groups.on()) {
     check('#186 MB-R02: disabling Auto-respawn cancels pending auto-respawn timer and syncs unit back to DEAD_IDLE with 0 drift',
         u02._lmAutoRespTimer === null && u02._lmRespKind === '' && stateAfterCancel === 'DEAD_IDLE' && driftAfterCancel === 0,
         JSON.stringify({ timer: u02._lmAutoRespTimer, stateAfterCancel, driftAfterCancel }));
+    /* #270 RESP-04: Game Over stats turned off retires an open card (it stayed until its timer or a spawn) */
+    let goToggleRetired = 0;
+    const goToggleLm = { _lmGameOverCard: { retire() { goToggleRetired++; } } };
+    const goPrevLm = menuRec['legendmod'];
+    vm.runInContext('window.legendmod = legendmod = __goLm;', Object.assign(e02.ctx, { __goLm: goToggleLm }));
+    (menuRec['LM_SETTINGS_DEFAULTS'] as Record<string, boolean>)['gameOverStats'] = false;
+    (menuRec['appMenuTest'] as { setSettings(id: string, val: boolean): void }).setSettings('gameOverStats', true);
+    const goToggleOn = goToggleRetired;
+    (menuRec['appMenuTest'] as { setSettings(id: string, val: boolean): void }).setSettings('gameOverStats', false);
+    vm.runInContext('window.legendmod = legendmod = __goPrev;', Object.assign(e02.ctx, { __goPrev: goPrevLm }));
+    check('#270 RESP-04: turning Game Over stats off retires the open card; on leaves it',
+        goToggleOn === 0 && goToggleRetired === 1, JSON.stringify({ goToggleOn, goToggleRetired }));
 
     /* MB-R03: partial multibox death still emits gameStats once while suppressing modal, even if P2 dies afterward */
     const mrSrc = fs.readFileSync('LMexpress/engine/core/ui/match-results.js', 'utf8');
@@ -7937,6 +7986,27 @@ if (groups.on()) {
     fxCtx['window'] = fxCtx;
     vm.createContext(fxCtx);
     vm.runInContext(fxSrc, fxCtx);
+    {
+        /* #270 combination: Expanding Land's death cinematic x No colors / No skins: its pieces have the grey and no skin
+         * the cells had while playing (lmBodyColorOverride, lmSkinsShown); with both off, the cell's colour and skin */
+        const fxMs = fxCtx['defaultmapsettings'] as Record<string, unknown>;
+        Object.assign(fxCtx, {
+            application: { getCustomSkin: () => ({ naturalWidth: 10, width: 10 }) },
+            lmBodyColorOverride: () => (fxMs['noColors'] ? '#808080' : null),
+            lmSkinsShown: () => !fxMs['noSkins']
+        });
+        const snap = fxCtx['_elScreenSnapshotForCell'] as (c: unknown, r: unknown) => { color: string; skinNode: unknown } | null;
+        const cell = { id: 1, x: 0, y: 0, size: 50, color: '#ff0000', targetNick: 'me', skin: '', isPlayerCell: true };
+        const view = { scale: 1, camX: 0, camY: 0, canvasWidth: 100, canvasHeight: 100 };
+        fxMs['noColors'] = true; fxMs['noSkins'] = true;
+        const hidden = snap(cell, view);
+        fxMs['noColors'] = false; fxMs['noSkins'] = false;
+        const shown = snap(cell, view);
+        check('#270 EL death cinematic x No colors / No skins: the pieces are grey without a skin as the cells were; with both off, their colour and skin',
+            !!hidden && hidden.color === '#808080' && hidden.skinNode === null && !!shown && shown.color === '#ff0000' && shown.skinNode !== null,
+            JSON.stringify({ hidden: hidden && { c: hidden.color, s: !!hidden.skinNode }, shown: shown && { c: shown.color, s: !!shown.skinNode } }));
+        delete fxCtx['application']; delete fxCtx['lmBodyColorOverride']; delete fxCtx['lmSkinsShown'];
+    }
     fxCtx['_elDeathVisual'] = { active: true, startTime: 100, duration: 1500 };
     fxCtx['_screenShakeStart'] = 100;
     fxCtx['_elDeathUiLockedUntil'] = Date.now() + 2000;
@@ -8042,6 +8112,69 @@ if (groups.on()) {
         const walkOk = walk.join(' ') === 'webgpu rebuild:webgpu next:webgl next:canvas rebuild:canvas :' && libStep === ':' && unsStep === 'next:canvas';
         check('PixiJS fallback chain: WebGPU (chosen) > WebGL2 (when the device has it) > canvas backend; one rebuild per backend, a timeout or unsupported backend goes on at once, a missing library ends it; WebGL2 asked once per page',
             chainsOk && probesOk && walkOk, JSON.stringify({ chains, probes, letGo, walk, libStep, unsStep }));
+        /* #270 GFX-03: anti-aliasing is read when the context is made (the real _lmPixiCreate): a change while the
+         * WebGPU adapter is still asked for, or before the WebGL2 context, is the one used and recorded (P.aa) */
+        {
+            const mapS: Record<string, unknown> = { glAntialias: true };
+            const cc: Record<string, unknown> = { defaultmapsettings: mapS, window: { innerWidth: 10, innerHeight: 10 } };
+            vm.createContext(cc);
+            type Cr = { _lmPixiCreate(P: Record<string, unknown>, X: Record<string, unknown>, stale: () => boolean): Promise<unknown> | null };
+            const crSrc = '({ _lmPixiInitBegin() {}, _lmPixiBackendOf(P) { return P.kind; }, ' + testHelpers.needBlock(piSrc, '_lmPixiCreate(P, X, stale) {', 'render-pixi-init.js') + '})';
+            const cr = vm.runInContext(crSrc, cc) as Cr;
+            /* the adapter answers later (a thenable held until adapter() is called) */
+            let adapter: (ok: boolean) => void = () => { };
+            const inits: unknown[] = [];
+            class Gpu { init(o: { antialias: unknown }) { inits.push(o.antialias); return Promise.resolve(); } }
+            const Pg: Record<string, unknown> = { kind: 'webgpu', canvas: {} };
+            cr._lmPixiCreate(Pg, { WebGPURenderer: Gpu, isWebGPUSupported: () => ({ then(f: (ok: boolean) => unknown) { adapter = (ok) => { f(ok); }; return Promise.resolve(); } }) }, () => false);
+            mapS['glAntialias'] = false;
+            adapter(true);
+            const ctxAttrs: unknown[] = [];
+            class Wgl { init() { return Promise.resolve(); } }
+            const Pw: Record<string, unknown> = { kind: 'webgl', canvas: { getContext(_k: string, a: { antialias: unknown }) { ctxAttrs.push(a.antialias); return {}; } } };
+            mapS['glAntialias'] = true;
+            cr._lmPixiCreate(Pw, { WebGLRenderer: Wgl }, () => false);
+            check('#270 GFX-03: anti-aliasing changed while the WebGPU adapter loads is the one the context gets and P.aa records; WebGL2 reads it when its context is made',
+                JSON.stringify(inits) === '[false]' && Pg['aa'] === false && JSON.stringify(ctxAttrs) === '[true]' && Pw['aa'] === true, JSON.stringify({ inits, Pg: Pg['aa'], ctxAttrs, Pw: Pw['aa'] }));
+        }
+        /* #270 SESSION-01: the real lmWorldDom('token') (runtime-globals.js) the map size reads is the current server's token,
+         * never a draft typed in the Join box and not joined (a typed replay^ key changed the map geometry) */
+        {
+            const rgJs = fs.readFileSync('LMexpress/engine/core/boot/runtime-globals.js', 'utf8').replace(/\r\n/g, '\n');
+            const box: Record<string, unknown> = { _lmTyped: true, _lmWrote: 'live.example:443', _lmHeld: null, value: 'replay^abcdefg' };
+            const rc: Record<string, unknown> = { document: { getElementById: (id: string) => (id === 'server-token' ? box : null), activeElement: null }, window: {} };
+            rc['$'] = (sel: string) => ({ val: () => (sel === '#server-token' ? box['value'] : '') });
+            vm.createContext(rc);
+            vm.runInContext(testHelpers.needBlock(rgJs, 'function lmWorldDom(op, noSp) {', 'runtime-globals.js') + '\n' +
+                testHelpers.needBlock(rgJs, 'function _lmTokenBoxValue(id) {', 'runtime-globals.js'), rc);
+            const typed = vm.runInContext('lmWorldDom("token")', rc);
+            box['_lmTyped'] = false; box['value'] = 'replay^hijklmn';
+            const joined = vm.runInContext('lmWorldDom("token")', rc);
+            check('#270 SESSION-01: lmWorldDom("token") gives the current server while a typed draft waits in the Join box; the joined value after',
+                typed === 'live.example:443' && joined === 'replay^hijklmn', JSON.stringify({ typed, joined }));
+        }
+        /* #270 SESSION-02: the real getRegionCode (master-client.js): a country lookup that fails after the player joined a server
+         * or picked a region meanwhile (a newer connection generation) does nothing (no checkRegion, no region write) */
+        {
+            const mcJs = fs.readFileSync('LMexpress/engine/master/master-client.js', 'utf8').replace(/\r\n/g, '\n');
+            let opts: { error(): void } | null = null;
+            const done: string[] = [];
+            const mc: Record<string, unknown> = { localStorage: { getItem: () => null, removeItem() { } }, master: { master_url_http: 'https://m.test' } };
+            mc['window'] = mc;
+            mc['$'] = Object.assign((_s: string) => ({ val: () => 'EU' }), { ajax: (_u: string, o: { error(): void }) => { opts = o; return {}; } });
+            vm.createContext(mc);
+            const o = vm.runInContext('({' + testHelpers.needBlock(mcJs, '        getRegionCode() {', 'master-client.js').trim() + '})', mc) as { getRegionCode(this: unknown): void };
+            const self = { connectionGeneration: 1, checkRegion() { done.push('checkRegion'); }, setRegion() { done.push('setRegion'); }, checkPartyHash: () => true, reconnect() { done.push('reconnect'); } };
+            o.getRegionCode.call(self);
+            self.connectionGeneration = 2;
+            if (opts) (opts as { error(): void }).error.call({});
+            const stale = done.join();
+            self.connectionGeneration = 1; done.length = 0;
+            o.getRegionCode.call(self);
+            if (opts) (opts as { error(): void }).error.call({});
+            check('#270 SESSION-02: a stale failed country lookup changes no region UI or storage; a current one checks and sets the region',
+                stale === '' && done.join() === 'checkRegion,setRegion', JSON.stringify({ stale, current: done.join() }));
+        }
     }
 }
 
@@ -8190,6 +8323,68 @@ if (groups.on()) {
     check('#186 R09: duplicate all-dead Game Over packet preserves existing current modal without recreating or double-emitting',
         mrCreated09 === 1 && mrRetired09 === 0 && mrEmitted09.length === 1,
         JSON.stringify({ mrCreated09, mrRetired09, emitted: mrEmitted09.length }));
+
+    /* owner 2026-12-15: no Game Over card for a death auto-respawn respawns (application._lmAutoRespawnDue) nor during a
+     * Quick Respawn (application._lmQuickReq), the gameStats event still goes out; the card's ✕ always closes it, also
+     * once its life is over (a respawn whose spawn did not reach the card), and a fade ends with the card gone even when
+     * a new life came meanwhile (the faded card stayed over the page) */
+    const goRun = (app: Record<string, unknown>) => {
+        const timers: Array<() => void> = [];
+        const clicks: Array<(e: unknown) => void> = [];
+        const themeHooks = new Set<unknown>();
+        const graphCanvas = { isConnected: true, width: 276, height: 60, getContext() { throw new Error('no canvas'); } };
+        const el: Record<string, unknown> = {
+            id: 'lm-gameover-modal', innerHTML: '', style: {}, dataset: {},
+            querySelector: (s: string) => s === '#lm-go-graph' ? graphCanvas : null, querySelectorAll: () => [], addEventListener() { }
+        };
+        const closeBtn = { style: {}, addEventListener: (_t: string, f: (e: unknown) => void) => { clicks.push(f); } };
+        let made = 0;
+        const conn: Record<string, unknown> = { _connectSeq: 4, socket: {}, _lmLife: 2, play: false };
+        const emitted: unknown[] = [];
+        const body = { appendChild(x: Record<string, unknown>) { x['parentNode'] = { removeChild(y: Record<string, unknown>) { y['parentNode'] = null; } }; } };
+        const ctx: Record<string, unknown> = {
+            window: null, legendmod: conn, ogario: conn,
+            defaultmapsettings: { gameOverStats: true, autoResp: !!app['_auto'], massFormat: 0 },
+            lmDeathScope: () => 'all',
+            LMEvents: { _has: () => true, emit: (_ev: string, d: unknown) => emitted.push(d) },
+            _lmHooks: { on(n: string, f: unknown) { if (n === 'themeChange') themeHooks.add(f); }, off(n: string, f: unknown) { if (n === 'themeChange') themeHooks.delete(f); } }, _lmTH: (k: string) => k, lmT: (k: string) => k, lmThemeEffective: () => ({}),
+            lmKillerShown: () => null, _lmPersonalBests: () => ({ best: null }),
+            lmMbLiving: () => 0, lmMbAlive: () => false, _isExpandingLandClient: () => false,
+            navigator: {}, profiles: [], application: app,
+            _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
+            document: {
+                head: { appendChild() { } },
+                createElement: () => { made++; return { firstChild: el, style: {}, textContent: '', id: '' }; },
+                getElementById: (id: string) => id === 'lm-gameover-modal' && el['parentNode'] ? el : id === 'lm-go-close' && el['parentNode'] ? closeBtn : (id === 'lm-go-keyframes' ? {} : null),
+                body
+            },
+            setTimeout: (f: () => void) => { timers.push(f); return timers.length; }, clearTimeout() { }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(mrSrc09, ctx);
+        (conn as { showSessionStats(u: unknown): void }).showSessionStats({ highestMass: 300, finalMass: 250, timeTotal: 15 });
+        const fire = (): void => { const fs2 = timers.splice(0); fs2.forEach((f) => f()); };
+        const close = (): void => clicks.forEach((f) => f({ stopPropagation() { } }));
+        return { conn, el, made, emitted, fire, close, shown: () => !!el['parentNode'], hooks: () => themeHooks.size };
+    };
+    const goAuto = goRun({ selectedProfile: 0, _auto: true, _lmAutoRespawnDue: () => true });
+    const goQuick = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmQuickReq: { id: 1 } });
+    const goLate = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false, _lmMassHist: [10, 20, 30] });
+    const lateShown = goLate.shown(), lateHooked = goLate.hooks(), lateRow = typeof goLate.conn['_lmRefreshBestRow'] === 'function';
+    goLate.conn['_lmLife'] = 3;
+    goLate.close();
+    const lateClosed = !goLate.shown();
+    /* #270 RESP-11: the graph's theme hook and the best row refresh go with the card */
+    const lateCleaned = goLate.hooks() === 0 && goLate.conn['_lmRefreshBestRow'] === undefined;
+    const goFade = goRun({ selectedProfile: 0, _lmAutoRespawnDue: () => false });
+    goFade.close();
+    goFade.conn['_lmLife'] = 3;
+    goFade.fire();
+    check('owner 2026-12-15: no Game Over card with auto-respawn or during a Quick Respawn (gameStats still sent); its ✕ closes it after a new life too, and a fade ends with it gone',
+        goAuto.made === 0 && !goAuto.shown() && goAuto.emitted.length === 1 && goQuick.made === 0 && goQuick.emitted.length === 1 &&
+        lateShown && lateClosed && !goFade.shown() && lateHooked === 1 && lateRow && lateCleaned,
+        JSON.stringify({ auto: [goAuto.made, goAuto.emitted.length], quick: [goQuick.made, goQuick.emitted.length], lateShown, lateClosed, fade: goFade.shown(), lateHooked, lateRow, lateCleaned }));
 
     /* R11: _lmMbStop immediately retires unit follow views and clears _lmMmView.at while preserving tiles and P1 follow */
     const wsSessSrc = fs.readFileSync('LMexpress/engine/core/world/world-session.js', 'utf8');

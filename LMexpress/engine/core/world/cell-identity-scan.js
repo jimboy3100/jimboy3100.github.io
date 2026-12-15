@@ -67,23 +67,8 @@
                 }
                 if (!(color || skin !== null || named || accKnown))
                     return;
-                var e = /** @type {Map<number, LmCellIdentity>} checked at the top */ (mem).get(r.id);
-                if (!e) /** @type {Map<number, LmCellIdentity>} */
-                    (mem).set(r.id, e = { color: null, srv: null, skin: null, name: '', named: false });
-                if (color) {
-                    e.color = color;
-                    e.srv = srv;
-                }
-                if (skin !== null)
-                    e.skin = skin;
-                if (named) {
-                    e.name = name;
-                    e.named = true;
-                }
-                if (accKnown) {
-                    e.acc = view.readUInt32LE(r.acc);
-                    e.accKnown = true;
-                }
+                /* (the one writer of an entry, cell-index.js lmCellIdentityNote, #253 WE-16) */
+                lmCellIdentityNote(/** @type {Map<number, LmCellIdentity>} checked at the top */ (mem), r.id, color, srv, skin, name, named, accKnown ? view.readUInt32LE(r.acc) : undefined, accKnown);
             });
             for (n = view.readUInt16LE(rem), i = 0; i < n; i++)
                 mem.delete(view.readUInt32LE(rem + 2 + 4 * i));

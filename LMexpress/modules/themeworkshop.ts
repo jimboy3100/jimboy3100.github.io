@@ -662,6 +662,11 @@
     /* a refused theme save: the reason the Theme tab gives. Settings._lmThemeReadBlocked: the stored theme was not
      * read at the start (blocked storage), so nothing is saved this visit; else the storage is full (#211 item 3:
      * Keep with blocked storage said "browser storage full") */
+    /* #270 THEME-01: an explicit Keep or preset is kept only once the store wrote it (lmStore.flush, as the
+     * profiles and Hotkeys Save do); a refused write stays staged and is retried by the store */
+    function stored(): boolean {
+        try { var s = W.lmStore; return !s || s.flush() === true; } catch (e) { return false; }
+    }
     function saveFailedText() {
         var St = W.Settings;
         return St && St._lmThemeReadBlocked && typeof W.lmT === 'function' ? W.lmT('game1.storage.themePaused') : tx('saveFailed');
@@ -735,29 +740,9 @@
         if (typeof lmBagTouch === 'function') lmBagTouch('ogarioThemeSettings', Object.keys(target));
         var ok = true;
         try { St.saveThemeSettings(); } catch (e) { ok = false; }
+        if (ok && !stored()) ok = false;
         toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', b.name) : saveFailedText()));
         return true;
-    }
-    /* one theme value through its control (colour picker, slider, text box, list) */
-    /** @param {string} k @param {unknown} v */
-    function setThemeOpt(k: string, v: unknown) {
-        var $ = jq(), d = T();
-        twNeed(d)[k] = v;
-        if (W.ogario && has(W.ogario, k)) W.ogario[k] = v;
-        try {
-            var pk = $('#theme .' + k + '-picker');
-            if (pk.length && pk.colorpicker) pk.colorpicker('setValue', v);
-        } catch (e) { }
-        twNeed(d)[k] = v;
-        var sl = $('#' + k + '-slider');
-        /* the change moves the slider's knob (rangeslider) to the value: with val() alone the knob
-         * stayed where it was (the Theme tab's auto-save skips it, St._lmThemeQuiet) */
-        if (sl.length && sl.closest('#theme').length) { sl.val(v).trigger('change'); $('#' + k + '-value').text(v); }
-        var box = $('#theme input[type=text]#' + k + ', #theme select#' + k);
-        if (box.length) box.val(v);
-        if (k === 'customCursor') {
-            $('#theme-images .cursor-box a').removeClass('active').filter(/** @this {HTMLElement} */ function (this: HTMLElement) { return $('img', this).attr('src') === v; }).addClass('active');
-        }
     }
     /* Sets a full theme map live; with exact the values are put back once more after the setters
      * (the font setters derive their family / weight values). Returns the changed keys. */
@@ -766,28 +751,21 @@
         var d = T(), St = W.Settings, changed: string[] = [];
         Object.keys(target).forEach(function (k) { if (has(d, k) && !same(twNeed(d)[k], target[k])) changed.push(k); });
         if (!changed.length) return changed;
-        /* the colour pickers set here fire the Theme tab's change events: they are not the
-         * player's input, so they start no auto-save (a preview and its Revert never save) */
-        var quiet = St._lmThemeQuiet;
-        St._lmThemeQuiet = true;
-        try { setValuesNow(target, exact, d as Record<string, unknown>, St, changed); } finally { St._lmThemeQuiet = quiet; }
-        return changed;
-    }
-    /** @param {Record<string, unknown>} target @param {boolean} exact @param {Record<string, unknown>} d the live theme settings (defaultSettings, LmThemeValues) @param {{ setTheme?: () => unknown, setFoodColor?: () => unknown, setIndicatorColor?: () => unknown }} St window.Settings (untyped engine object) @param {string[]} changed */
-    function setValuesNow(target: Record<string, unknown>, exact: boolean, d: Record<string, unknown>, St: { setTheme?: () => unknown, setFoodColor?: () => unknown, setIndicatorColor?: () => unknown }, changed: string[]) {
-        changed.forEach(function (k) { try { setThemeOpt(k, target[k]); } catch (e) { d[k] = target[k]; } });
-        var put = /** @param {string[]} keys */ function (keys: string[]) {
-            keys.forEach(function (k) {
-                if (!has(d, k) || same(d[k], target[k])) return;
-                d[k] = target[k];
+        /* the theme's one application (Settings.lmThemeApply, #253 ROOT-A11-01): the values (checked by themeValue) with
+         * their ogario copies and their controls, then setTheme (it also makes the teammate indicators again in their
+         * colour). None of it is the player's input, so the Theme tab starts no auto-save (a preview and its Revert never save) */
+        var vals: Record<string, unknown> = {};
+        changed.forEach(function (k) { vals[k] = target[k]; });
+        try { St.lmThemeApply(vals, 'as-is'); } catch (e) { }
+        if (exact) {
+            var td = twNeed(d);
+            Object.keys(target).forEach(function (k) {
+                if (!has(td, k) || same(td[k], target[k])) return;
+                td[k] = target[k];
                 if (W.ogario && has(W.ogario, k)) W.ogario[k] = target[k];
             });
-        };
-        put(changed);
-        /* (setTheme also makes the teammate indicators again in their colour) */
-        try { if (St.setTheme) St.setTheme(); } catch (e) { }
-        try { if (typeof St.setFoodColor === 'function') St.setFoodColor(); } catch (e) { }
-        if (exact) put(Object.keys(target));
+        }
+        return changed;
     }
     /* the sound boxes and the sounds the game plays follow the live values of keys */
     /** @param {string[]} keys */
@@ -940,6 +918,7 @@
                 if (!saveSounds()) ok = false;
             }
             if (!keepLayout(p.layout)) ok = false;
+            if (ok && !stored()) ok = false;
             if (!quiet) toast(ok ? 'success' : 'warning', esc(ok ? tx('kept', p.name) : saveFailedText()));
         } else {
             var d = T(), back: Record<string, unknown> = {}, s = S(), k;

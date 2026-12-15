@@ -582,6 +582,11 @@
             mo = new MutationObserver(function (recs) {
                 if (!shot) return;
                 recs.forEach(function (r) {
+                    /* #270 HUD-02: an element hidden here that left the page is let go (it was held until the mode ended) */
+                    for (var j = 0; r.removedNodes && j < r.removedNodes.length; j++) {
+                        var gone = h.hidden.indexOf(r.removedNodes[j] as Element);
+                        if (gone >= 0) h.hidden.splice(gone, 1);
+                    }
                     for (var i = 0; i < r.addedNodes.length; i++) {
                         /* used as an Element only after the nodeType === 1 check below */
                         var n = /** @type {Element} */ ((r.addedNodes[i]) as Element);
@@ -596,6 +601,10 @@
                 });
             });
             mo.observe(D.body, { childList: true });
+            /* #270 HUD-02: a game canvas inside another element: that element's new children are hidden too, as its
+             * others were at the start (hideAround) */
+            var moIn = mo;
+            h.path.forEach(function (p) { var par = p.parentNode; if (par && par !== D.body && par.nodeType === 1) moIn.observe(par, { childList: true }); });
         } catch (e) { }
         /* the menu opening (a death on any server, a lost connection) shows the HUD again, as Esc
          * does: under the hide it opened invisible and clicks and taps went to the game. Started

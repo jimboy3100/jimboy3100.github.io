@@ -6,6 +6,8 @@
  * food reconciliation (multibox/mb-food-dedup.js) and the held ghosts (multibox/mb-ghosts.js).
  * cell-model.js keeps the window aliases (window.quickSwapDelete ...) and the window.lmCellIdx
  * adapter (spect.js falls back to its own plain lists without it) where they always were.
+ * lmCellObserve, lmCellAccount, lmCellUnpublish: the world record steps the main connection and the
+ * spect.js connections share (#253 WE-01).
  */
 
     /* O(1) array removal: swap target with last element, then pop.
@@ -80,6 +82,69 @@
     function lmIdxClear(arr: LmCell[] | null | undefined, idxProp: LmCellIndexKey): LmCell[] {
         if (arr) for (var i = 0; i < arr.length; i++) if (arr[i]) arr[i][idxProp] = -1;
         return [];
+    }
+
+    /* #253 WE-01: the steps of a world record that the main connection (agar-world-updates.js
+     * _lmWuRecCell / _lmWuRecApply) and a spect.js connection (_lmApplyWorldDelta) share. Each keeps its
+     * own decoding, colours, ownership evidence and source identity (_lmSrc, _lmGen, _lmRawId); these
+     * are the one copy of what both did the same way. No object is made per record. */
+    /* A record's observation: its speed from the last packet (lmObsVelocity, not for a pellet), the
+     * motion from where the cell is drawn now to the record's position (moveCell runs it over the
+     * animation time from updateTime), the packet time and its kind. */
+    function lmCellObserve(cell: LmCell, x: number, y: number, size: number, now: number,
+        isFood: LmCell['isFood'], isVirus: LmCell['isVirus'], isEjected: LmCell['isEjected']): void {
+        if (!isFood && typeof lmObsVelocity === 'function') lmObsVelocity(cell, x, y, now);
+        cell.startX = cell.x;
+        cell.startY = cell.y;
+        cell.startSize = cell.size;
+        cell.targetX = x;
+        cell.targetY = y;
+        cell.targetSize = size;
+        cell.updateTime = now;
+        cell.isFood = isFood;
+        cell.isVirus = isVirus;
+        cell.isEjected = isEjected;
+    }
+    /* A record's account id (AP-05): the indexed friend lookup, no closure per cell, and an account
+     * without a friend clears the previous one's fbID (undefined as on a new cell: its readers test
+     * !== undefined). */
+    function lmCellAccount(cell: LmCell, accountID: number | undefined, fbOnline: ArrayLike<LmFbFriend>): void {
+        cell.accID = accountID;
+        var friend = fbOnline.length ? _lmFbFriend(fbOnline, accountID) : undefined;
+        if (friend !== undefined) cell.fbID = friend['fbId'];
+        else if (cell.fbID !== undefined) cell.fbID = undefined;
+    }
+    /* A new cell whose publication threw (a list or ownership callback): out of every list it may have
+     * joined (food: the connection's pellet list, LM.food or LM.foodMulti; players: the main player's
+     * own cells, none for a spect.js connection) and out of the lookup under key while it still holds
+     * it, marked removed; the record's error goes on. */
+    function lmCellUnpublish(world: LmConnection, cell: LmCell, key: string | number, food: LmCell[] | null | undefined,
+        foodKey: '_foodIdx' | '_foodMultiIdx', players: LmCell[] | null | undefined): void {
+        if (world.viruses) lmIdxRemove(world.viruses, cell, '_virusIdx');
+        if (world.cells) lmIdxRemove(world.cells, cell, '_cellsIdx');
+        if (food) lmIdxRemove(food, cell, foodKey);
+        if (players) lmIdxRemove(players, cell, '_playerIdx');
+        cell.isPlayerCell = false;
+        cell.removed = true;
+        if (world.indexedCells[key] === cell) delete world.indexedCells[key];
+    }
+    /* #253 WE-16: the one writer of a cell identity entry (LM._lmCellIdentity: what the main connection
+     * keeps of a cell it no longer has, so a later plain update brings it back with its colour, skin,
+     * name and account). Its three sources call it: a record (agar-world-updates.js _lmWuRecIdentity), a
+     * dropped update (cell-identity-scan.js _lmCellIdentityScan) and the main-only world reset's keep
+     * rule (world-session.js _lmWorldReset). Only the fields given are written (null colour, skin null,
+     * named false, accKnown false: left as they are); the entry is made at its first field. Its lifetime
+     * (made, kept, emptied or dropped per reset scope and ClearAll) is the world reset's (_lmWorldReset)
+     * and the ClearAll handler's. */
+    function lmCellIdentityNote(mem: Map<number, LmCellIdentity>, id: number, color: string | null, srv: string | null,
+        skin: string | null, name: string, named: boolean, acc: number | undefined, accKnown: boolean): LmCellIdentity {
+        var e = mem.get(id);
+        if (!e) mem.set(id, e = { color: null, srv: null, skin: null, name: '', named: false });
+        if (color) { e.color = color; e.srv = srv; }
+        if (skin !== null) e.skin = skin;
+        if (named) { e.name = name; e.named = true; }
+        if (accKnown) { e.acc = acc; e.accKnown = true; }
+        return e;
     }
 
 window._lmCore_cell_index = true;

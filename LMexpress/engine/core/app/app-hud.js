@@ -415,24 +415,16 @@
                 top = lbBottom + 4;
             if (m.height && mm.getClientRects().length) {
                 var rowsTop = this._lmMmRowsTop(mm, m);
-                if (top + h + 4 > rowsTop) {
-                    if (rowsTop - h - 4 >= (lbBottom ? lbBottom + 4 : 0))
-                        top = Math.floor(rowsTop - h - 4);
-                    else {
-                        /* left of the minimap and of its button rows (the shortcut row is wider than the minimap) */
-                        var left = m.left;
-                        for (var c = mm.firstElementChild; c; c = c.nextElementSibling) {
-                            if (!c.getClientRects().length)
-                                continue;
-                            var cr = c.getBoundingClientRect();
-                            if (cr.width && cr.height && cr.left < left)
-                                left = cr.left;
-                        }
-                        top = Math.max(0, Math.floor(m.top));
-                        right = Math.max(0, Math.round(window.innerWidth - left + 6)) + 'px';
-                    }
-                }
+                /* always just above the minimap's button rows (the shortcut row), never beside the minimap
+                 * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
+                if (top + h + 4 > rowsTop)
+                    top = Math.max(0, Math.floor(rowsTop - h - 4));
             }
+            /* no room left under the leaderboard (it is already drawn at its smallest): the clock goes behind it
+             * (owner 2026-12-15), inside #overlays-hud's own stacking layer, never beside the minimap */
+            var behind = lbBottom > 0 && top < lbBottom + 4 ? '-1' : '';
+            if (t.style.zIndex !== behind)
+                t.style.zIndex = behind;
             if (t.style.top !== top + 'px')
                 t.style.top = top + 'px';
             if (t.style.right !== right)
@@ -479,6 +471,11 @@
                 var r = lb.getBoundingClientRect(), m = mm.getBoundingClientRect(), oh = lb.offsetHeight;
                 if (oh && m.height && r.left < m.right && r.right > m.left) {
                     var room = this._lmMmRowsTop(mm, m) - 6 - r.top;
+                    /* a shown clock the layout does not place goes between the leaderboard and the shortcut row
+                     * (owner 2026-12-15): its height is kept free under the leaderboard */
+                    var tc = this.timeHUD;
+                    if (tc && tc.style.display !== 'none' && tc.getClientRects().length && !(ed && typeof ed.owns === 'function' && ed.owns('time')))
+                        room -= tc.offsetHeight + 4;
                     if (oh * hs > room)
                         s = Math.max(hs / 2, Math.floor(room / oh * 1000) / 1000);
                 }
@@ -585,14 +582,18 @@
              * Target place) gives no sector either; the row and its mass stay */
             if (p._lmNoDot)
                 return '';
+            /* #270: Expanding Land's raw centred coordinates (a negative one, or a teammate the minimap marked _elRawCoords)
+             * are local ones, as the minimap, the arrows and Team Target take them (_lmTargetLocal): his row showed a
+             * sector half a map off (or A1) */
+            var sec = this.calculateMapSector(p.x, p.y, !!legendmod.isLegendWorld && (p.x < 0 || p.y < 0 || !!p._elRawCoords));
             /* no lbgpi: undefined >= 0 is false */
             if ((p.lbgpi >= 0) || !LM.integrity)
-                return cell(this.calculateMapSector(p.x, p.y));
-            if (this.calculateMapSector(p.x, p.y) === "C3" || legendmod.gameMode === ":party")
-                return cell(this.calculateMapSector(p.x, p.y));
+                return cell(sec);
+            if (sec === "C3" || legendmod.gameMode === ":party")
+                return cell(sec);
             /* temporary socket 3 */
             if (p.lbgpi === -2)
-                return cell(p.temp === true ? 'Temp. Socket' : this.calculateMapSector(p.x, p.y));
+                return cell(p.temp === true ? 'Temp. Socket' : sec);
             return '';
         },
         /* Legend Voice, show who is speaking: a small mark after a teammate's nick while voice-room.js
@@ -764,6 +765,8 @@
             return this.escapeHTML((typeof title === 'string' && title !== 'teamtarget.title' ? title + ': ' : '') + (o + 1) + '. ' + (row && row.nick ? row.nick : ''));
         },
         _lmTop5Mass(p) {
+            if (p && p._lmMassUnknown)
+                return '?';
             return (p && p._lmAggExact === false ? '~' : '') + this.shortMassFormat(p ? p.mass : 0);
         },
         /* #257 TT-R02: a team list row is the selected Team Target teammate's (his relay id, never his nick), while Show
@@ -789,19 +792,23 @@
          * teammate whose skin came from the game socket (an official, bought or drawn agar.io skin,
          * cached under its skin id, not its nick) showed the Legend icon although its cells had it.
          */
+        /* #270 VIS-01: the cells' choice for every candidate: the relay's Legend Mod skins only with Custom
+         * skins on, and a picture, never a video (an <img> shows none: the next candidate does); the names
+         * through customSkinKey, which skips what may not show and keeps the name's own skin. Nothing
+         * derived is written back into the row (its skinURL stays what the relay sent). */
         _lmTeamboardSkinUrl(p) {
-            var map = this.customSkinsMap;
-            var skinUrl = this._lmTeamSkinUrl(p.skinURL) || this._lmTeamSkinUrl(p.skin) ||
-                this._lmTeamSkinUrl(map[p.nick] || map[p.nick + "#000000"] || (p.color ? map[p.nick + p.color] : null));
-            if (skinUrl) {
-                if (!p.skinURL)
-                    p.skinURL = skinUrl;
-                return skinUrl;
+            var ms = typeof defaultmapsettings !== 'undefined' ? defaultmapsettings : null;
+            var cand = !ms || ms.customSkins ? [p.skinURL, p.skin] : [];
+            for (var i = 0; i < cand.length; i++) {
+                var u = this._lmTeamSkinUrl(cand[i]);
+                if (u && !this._lmSkinIsVideo(u))
+                    return u;
             }
             if (!p.nick)
                 return '';
             var key = this.customSkinKey(p.nick, p.color || null, p.gameSkin || null, true);
-            return key ? this._lmTeamSkinUrl(key) : '';
+            var url = key ? this._lmTeamSkinUrl(key) : '';
+            return url && !this._lmSkinIsVideo(url) ? url : '';
         },
         /*
          * The URL the teamboard <img> of a teammate's skin shows (#74 PX-SKIN-VARIANT-DEMAND D): once a

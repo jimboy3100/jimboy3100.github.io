@@ -108,8 +108,9 @@
          * display, so on again each shows as its own setting left it, also one changed meanwhile (Show
          * Shortcuts, minimap, stats...). The menu (Esc) and Settings are not hidden: the switch stays reachable. */
         setShowEverything() {
-            /* what it hides: the HUD boxes the Tools tab button Hide Everything hid, and the shortcut row's panels */
-            var hideSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud,#images-hud,#scripting-hud,#msgcommands-hud,#yt-hud';
+            /* what it hides: the HUD boxes the Tools tab button Hide Everything hid, and the shortcut row's panels; on a phone
+             * also its stats line (#lm-stats, LMmobile.js), the stats box it shows in place of #stats-hud (#270: it stayed) */
+            var hideSel = '#shortcuts-hud,#exp-bar,#time-hud,#leaderboard-hud,#minimap-hud,#stats-hud,#top5-hud,#target-hud,#target-panel-hud,#images-hud,#scripting-hud,#msgcommands-hud,#yt-hud,#lm-stats';
             if (!document.getElementById('lm-hide-everything-style')) {
                 var st = document.createElement('style');
                 st.id = 'lm-hide-everything-style';

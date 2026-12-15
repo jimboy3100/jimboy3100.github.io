@@ -234,6 +234,12 @@
                     (typeof this._lmSpawnReady === 'function' && !this._lmSpawnReady());
                 this._lmLastSpawnDispatch = waiting ? { kind: 'waiting-ready' } : { kind: 'refused', reason: 'send-failed' };
                 this._lmSpawnAutoRetry = false;
+                try {
+                    if (window.lmDiag && window.lmDiag.enabled && window.lmDiag.enabled() && typeof window.lmDiag.decision === 'function') {
+                        window.lmDiag.decision('ws-spawn', 'spawnReady', waiting ? 'not-ready' : 'blocked',
+                            this.connectionIntegrity && !this.clientKey ? 'missing-key' : (typeof this.isSocketOpen === 'function' && !this.isSocketOpen() ? 'socket-not-open' : 'send-failed'));
+                    }
+                } catch (eD) { }
                 return false;
             }
             this._lmLastSpawnDispatch = { kind: 'sent' };

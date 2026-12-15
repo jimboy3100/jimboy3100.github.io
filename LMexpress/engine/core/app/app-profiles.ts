@@ -31,7 +31,7 @@
             /* an imported or damaged profile count (0, -1, "x") emptied the list and the
              * selected-profile maths (% 0) threw at every start: keep it in the slider range */
             var _lmPn = parseInt(/** @type {string} parseInt reads a number's text too */ ((/** @type {unknown} */ (((defaultmapsettings.profileNumber)) as unknown)) as string), 10);
-            lmSettingSet('profileNumber', isFinite(_lmPn) ? Math.min(54, Math.max(10, _lmPn)) : 15, 'load', false);
+            lmSettingSet('profileNumber', /** @type {number} */ ((lmSetting('profileNumber')!.orDefault(_lmPn)) as number), 'load', false);
             /** @type {{raw: string | null, list: LmPlayerProfile[]} | null} */
             var loaded: { raw: string | null, list: LmPlayerProfile[] } | null = null;
             try { loaded = this._lmReadProfileList('ogarioPlayerProfiles'); }
@@ -40,35 +40,14 @@
             if (loaded && typeof lmBagNote === 'function') lmBagNote('ogarioPlayerProfiles', loaded.raw, {});
             if (loaded) {
                 profiles = loaded.list;
-                /* An imported or corrupted entry that is not an object (null, "x") made
-                 * setMenu throw on every load: replace it with a default profile. */
-                for (var pi = 0; pi < profiles.length; pi++) {
-                    /* a profile without skinURL/nick (e.g. {"nick":"x"}) threw in setSkinPreview */
-                    if (profiles[pi] && typeof profiles[pi] === 'object' && !Array.isArray(profiles[pi])) {
-                        if (typeof profiles[pi].nick !== 'string') profiles[pi].nick = 'Profile #' + (pi + 1);
-                        if (typeof profiles[pi].clanTag !== 'string') profiles[pi].clanTag = '';
-                        if (typeof profiles[pi].skinURL !== 'string') profiles[pi].skinURL = '';
-                        /* only a colour the picker writes (#rrggbb) or none ('': the server colour): an imported file's colour went into the menu's HTML */
-                        if (typeof profiles[pi].color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(profiles[pi].color)) profiles[pi].color = defaultSettings.mainColor;
-                        /* the field of the removed favourite stars goes with this load's save */
-                        delete profiles[pi].fav;
-                    }
-                    if (!profiles[pi] || typeof profiles[pi] !== 'object' || Array.isArray(profiles[pi])) {
-                        profiles[pi] = {
-                            'nick': 'Profile #' + (pi + 1),
-                            'clanTag': '',
-                            'skinURL': '',
-                            'color': defaultSettings.mainColor
-                        };
-                    }
-                }
+                for (var pi = 0; pi < profiles.length; pi++) profiles[pi] = this._lmProfileFix(profiles[pi], pi);
             }
             if (!loaded || this._lmFitProfiles(defaultmapsettings.profileNumber, loaded.raw) === false) {
                 if (importMode) { profiles = previousProfiles; return false; }
                 // Keep a playable session without persisting an incomplete partition.
-                var count = profiles.length >= 10 && profiles.length <= 54 ? profiles.length : defaultmapsettings.profileNumber;
+                var count = this._lmProfileCountOk(profiles.length) ? profiles.length : defaultmapsettings.profileNumber;
                 profiles = profiles.slice(0, count);
-                while (profiles.length < count) profiles.push({ nick: 'Profile #' + (profiles.length + 1), clanTag: '', skinURL: '', color: defaultSettings.mainColor });
+                while (profiles.length < count) profiles.push(this._lmProfileNew(profiles.length));
                 /* with its copy in ogario (lmSettingWrite) */
                 lmSettingSet('profileNumber', profiles.length, 'repair', false);
             } else {
@@ -118,6 +97,30 @@
          * the identity it spawned with, as setPlayerSettings does; with keepUnits so does a dead P1 while a
          * Multibox player of ours lives (its identity is the team relay's owner data, sendPlayerUpdate) until
          * the next Play. */
+        /* #253 ROOT-A11-10: the one shape of a new profile (number i + 1) and of a stored entry made usable, for the
+         * load, the count's fit and a restored hidden profile. An entry that is no object (null, "x": setMenu threw at
+         * every load) becomes a new profile; a missing nick, tag or skin (setSkinPreview threw) gets its default; a
+         * colour that is not one (_lmProfileColorOk: an imported file's colour went into the menu's HTML) the theme's
+         * main colour; the field of the removed favourite stars goes with the next save. */
+        /* a profile colour: '#rrggbb' (what the picker writes) or '' (the server's colour, #254 BGI-R27). The one rule of
+         * the profile load, the profile save and Play (_lmProfileDraft): a value the load would replace was stored before
+         * and became another colour at the next start. */
+        _lmProfileColorOk(c: unknown): c is string {
+            return typeof c === 'string' && /^(#[0-9a-fA-F]{6})?$/.test(c);
+        },
+        _lmProfileNew(i: number): LmPlayerProfile {
+            return { 'nick': 'Profile #' + (i + 1), 'clanTag': '', 'skinURL': '', 'color': defaultSettings.mainColor };
+        },
+        _lmProfileFix(p: unknown, i: number): LmPlayerProfile {
+            if (!p || typeof p !== 'object' || Array.isArray(p)) return this._lmProfileNew(i);
+            var q = p as LmPlayerProfile;
+            if (typeof q.nick !== 'string') q.nick = 'Profile #' + (i + 1);
+            if (typeof q.clanTag !== 'string') q.clanTag = '';
+            if (typeof q.skinURL !== 'string') q.skinURL = '';
+            if (!this._lmProfileColorOk(q.color)) q.color = defaultSettings.mainColor;
+            delete q.fav;
+            return q;
+        },
         _lmProfileIdentity(keepUnits?: boolean) {
             var p = profiles[this.selectedProfile];
             if (!p || ogario.play) return;
@@ -170,11 +173,9 @@
                 app._lmProfilesReloadT = null;
                 try {
                     var n = app._lmReadProfileList('ogarioPlayerProfiles').list.length;
-                    if (n >= 10 && n <= 54 && n !== defaultmapsettings.profileNumber) {
+                    if (app._lmProfileCountOk(n) && n !== defaultmapsettings.profileNumber) {
                         lmSettingSet('profileNumber', n, 'load', false);
-                        $('#profileNumber-slider').val(n);
-                        $('#profileNumber-value').text(n);
-                        app._lmSliderKnob('profileNumber');
+                        app._lmSliderShow('profileNumber', n, true);
                     }
                     app._lmImportProfilesLive();
                 } catch (e) { app._lmProfileStorageFailed(); }
@@ -253,25 +254,15 @@
                 extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
             } catch (e) { this._lmProfileStorageFailed(); return false; }
             var next = profiles.slice();
-            /** @param {number} i */
-            var make = function (i: number) {
-                return { 'nick': 'Profile #' + (i + 1), 'clanTag': '', 'skinURL': '', 'color': defaultSettings.mainColor };
-            };
             var extra = extraSnapshot.list;
             var extraChanged = false;
             while (next.length < n && extra.length) {
                 var restored = extra.shift();
                 extraChanged = true;
-                if (!restored || typeof restored !== 'object' || Array.isArray(restored)) restored = make(next.length);
                 /* a kept entry without nick/skin threw in setSkinPreview, as in loadProfiles */
-                if (typeof restored.nick !== 'string') restored.nick = 'Profile #' + (next.length + 1);
-                if (typeof restored.clanTag !== 'string') restored.clanTag = '';
-                if (typeof restored.skinURL !== 'string') restored.skinURL = '';
-                if (typeof restored.color !== 'string' || !/^(#[0-9a-fA-F]{6})?$/.test(restored.color)) restored.color = defaultSettings.mainColor;
-                delete restored.fav;
-                next.push(restored);
+                next.push(this._lmProfileFix(restored, next.length));
             }
-            while (next.length < n) next.push(make(next.length));
+            while (next.length < n) next.push(this._lmProfileNew(next.length));
             if (next.length > n) {
                 extra = next.splice(n).concat(extra);
                 extraChanged = true;
@@ -349,6 +340,17 @@
                 if ($box && typeof $box.attr === 'function') $box.attr('title', name);
             }
         },
+        /* The profile count's range, the schema's (LM_SETTINGS_SCHEMA profileNumber through lmSetting, map-settings.js;
+         * it was repeated here as 10 and 54, #253 ROOT-A11-07): whether n is a count the list may have, and the most */
+        /** @param {number} n @returns {boolean} */
+        _lmProfileCountOk(n: number): boolean {
+            var r = lmSetting('profileNumber')!.range!;
+            return n >= r[0] && n <= r[1];
+        },
+        /** @returns {number} */
+        _lmProfileCountMax(): number {
+            return lmSetting('profileNumber')!.range![1];
+        },
         /* Profile count slider: the list changes at
          * once (it changed only on the next load). The typed nick/skin are kept first; a selected
          * profile that is cut off gives way to the first one, as at loading, and is selected again
@@ -358,7 +360,7 @@
             if (this._lmImportProfilesPending) return;
             var n = defaultmapsettings.profileNumber;
             if (!Array.isArray(profiles) || !profiles.length || profiles.length === n) return;
-            if (!(n >= 10 && n <= 54) || n !== Math.floor(n)) return;
+            if (!this._lmProfileCountOk(n) || n !== Math.floor(n)) return;
             /* one transaction of the partition, the selection and the stored count, also for an
              * import or a batch of settings (a preset's Undo) (#80 BJ7.1): their stored count may
              * be the imported one already (an equal record is not written again), and the slots and
@@ -374,9 +376,7 @@
             var app = this;
             var revertCount = function () {
                 lmSettingSet('profileNumber', old, 'revert', false);
-                $('#profileNumber-slider').val(old);
-                $('#profileNumber-value').text(old);
-                app._lmSliderKnob('profileNumber');
+                app._lmSliderShow('profileNumber', old, true);
             };
             /** @type {LmProfileWrite[]} */ var tail: LmProfileWrite[] = [];
             /** @type {{partition: Parameters<LmProfilePartitionStage> | null}} */ var staged: { partition: Parameters<LmProfilePartitionStage> | null } = { partition: null };
@@ -488,6 +488,11 @@
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             this.profiling();
         },
+        /* A profile choice (a selection, a slot assignment, an import, the count, the start): the profiles shown, the
+         * selected one P1's identity while P1 does not play, then the one allocation of the Multibox slots (with
+         * allocated: already made, only published). #253 ROOT-A11-11: showing the profile only reads; the colour
+         * picker set here is not the player's pick, so its delayed save (app-ui-bindings.js, changeColor) does not run
+         * for it (_lmProfColorQuiet) and showing a profile writes no stored list. */
         setProfile(allocated?: boolean) {
             var t = (profiles.length + this.selectedProfile - 1) % profiles.length,
                 e = (this.selectedProfile + 1) % profiles.length;
@@ -503,7 +508,9 @@
                 $('#clantag').val(profiles[this.selectedProfile].clanTag);
                 $('#skin').val(profiles[this.selectedProfile].skinURL);
                 $('#color').val(profiles[this.selectedProfile].color);
-                $('.skin').colorpicker('setValue', profiles[this.selectedProfile].color);
+                var quiet = this._lmProfColorQuiet;
+                this._lmProfColorQuiet = true;
+                try { $('.skin').colorpicker('setValue', profiles[this.selectedProfile].color); } finally { this._lmProfColorQuiet = quiet; }
             }
             /* the profile shown is P1's at once, not only after the next Spectate or Play */
             this._lmProfileIdentity(true);
@@ -811,11 +818,19 @@
             var max = typeof LM_MB_MAX_PLAYERS === 'number' ? LM_MB_MAX_PLAYERS : 6;
             slot = parseInt(/** @type {string} parseInt reads a number's text too */ ((slot) as string), 10);
             if (!(slot >= 1 && slot <= max) || typeof profiles === 'undefined' || !profiles || !(idx >= 0 && idx < profiles.length)) return false;
-            this.ensureMbSlots();
+            /* #253 ROOT-A11-11: one allocation per operation. The slots are reconciled first only in memory (stageOnly),
+             * with the looks the players have now (was); the assignment's setProfile commits and publishes once (the
+             * players whose profile changed, the target and a swapped holder among them, take their look then: MB-R06).
+             * Before, the reconcile also stored and published, and setProfile did both again. An assignment that ends
+             * here (nothing to change, refused) commits and publishes the reconcile, as before. */
+            var app = this;
+            var was = this._lmMbWas || (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbProfilesNow === 'function' ? lmMbProfilesNow([]) : null);
+            var settle = function () { app._lmCommitProfileSelection(); app._lmPublishMbAllocation(was); };
+            this.ensureMbSlots(true);
             /** @type {(number | null)[]} */
             var s: (number | null)[] = Array.isArray(this.mbSlots) ? this.mbSlots.slice() : [this.selectedProfile];
             while (s.length < slot) s.push(null);
-            if (s[slot - 1] === idx) return true;
+            if (s[slot - 1] === idx) { settle(); return true; }
             var prev = s[slot - 1];
             var holder = s.indexOf(idx);
             /* GP-13: P1's profile given to a slot without one (the slot controls, the right-click
@@ -823,7 +838,7 @@
              * one) instead of none (selectedProfile null); no profile free: refused */
             if (holder === 0 && !(prev != null && prev >= 0 && prev < profiles.length)) {
                 for (prev = 0; prev < profiles.length && s.indexOf(prev) !== -1; prev++);
-                if (prev >= profiles.length) return false;
+                if (prev >= profiles.length) { settle(); return false; }
             }
             this._lmHiddenSel = null;
             /* P1's profile changes: its edits (and a colour still waiting for its delayed save) go to
@@ -840,27 +855,12 @@
             s[slot - 1] = idx;
             this.mbSlots = /** @type {(ProfileId | null)[]} profile indexes (checked above) */ ((s) as (ProfileId | null)[]);
             this.syncFromMbSlots();
-            this.setProfile();
-            /* MB-R06: re-apply the profile skin to the unit's existing cells
-             * so a mid-game profile change shows immediately. Refresh BOTH
-             * the target slot and any swapped slot (the holder). */
-            if (typeof lmMbPlayers !== 'undefined' && lmMbPlayers) {
-                /** @param {number} sl */
-                var _refreshSlot = function (sl: number) {
-                    if (sl === 1) {
-                        application._lmRefreshP1ProfileSkin();
-                    } else {
-                        var _unit = (sl >= 2 && lmMbPlayers.slots[sl]) || null;
-                        if (_unit && typeof _unit._lmRefreshProfileSkin === 'function') {
-                            _unit._lmRefreshProfileSkin();
-                        }
-                    }
-                };
-                _refreshSlot(slot);
-                if (holder !== -1 && holder !== slot - 1) {
-                    _refreshSlot(holder + 1);
-                }
-            }
+            /* MB-R06: a mid-game profile change shows at once: the publish of this one allocation re-applies the
+             * profile skin to the existing cells of every player whose profile changed (lmMbProfileLooksAgain: the
+             * target slot and a swapped holder) */
+            var prevWas = this._lmMbWas;
+            this._lmMbWas = was;
+            try { this.setProfile(); } finally { this._lmMbWas = prevWas !== undefined ? prevWas : null; }
             if (defaultmapsettings.multiBoxShadow) this.setProfileboxShadow();
             else this.eraseProfileboxShadow();
             return true;
@@ -1009,7 +1009,7 @@
             if (typeof toastr === 'undefined' || !toastr || typeof toastr.info !== 'function') return;
             msg = _lmG1tag('game2.tag.multibox', k < n ? 'game1.hud.mbAskPick' : 'game1.hud.mbAskNone', [slot]);
             if (k >= n) {
-                msg += '<br>' + (n < 54 ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
+                msg += '<br>' + (n < this._lmProfileCountMax() ? '<button type="button" class="btn btn-xs lm-mb-ask-new" style="margin:4px 4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
                     _lmTH('game1.hud.mbAskNew', 'New profile') + '</button>' : '') +
                     '<button type="button" class="btn btn-xs lm-mb-ask-plain" style="margin:4px 0 0;padding:0 6px;color:inherit;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.4);">' +
                     _lmTH('game1.hud.mbAskPlain', 'Default look') + '</button>';
@@ -1026,11 +1026,9 @@
                         app._lmMbAskEnd(true);
                         return;
                     }
-                    if (m >= 54) return;
+                    if (m >= app._lmProfileCountMax()) return;
                     lmSettingSet('profileNumber', m + 1, 'add player');
-                    $('#profileNumber-slider').val(m + 1);
-                    $('#profileNumber-value').text(m + 1);
-                    app._lmSliderKnob('profileNumber');
+                    app._lmSliderShow('profileNumber', m + 1, true);
                     app.setProfileCount();
                     if (profiles.length > m) app._lmMbAskPick(m);
                 });
