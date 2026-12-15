@@ -16517,6 +16517,15 @@ groups.on() && (function teamRelayTransports() {
         setting('videoSkins', true);
         const vsOn = FakeWs.all.length === socks8 + 1;
         check('#245 camera skins (CAM-R08): turning Video skins off closes the receiving connection and its timers (the ordinary skin), on again reconnects', vsOff && vsOn, JSON.stringify({ vsOff, vsOn, ws: wF.readyState }));
+        /* #270 VIS-06: No skins on (no skin drawn at all) suspends the incoming cameras the same way; the opt-in stays
+         * on, no camera starts; No skins off resumes them */
+        const wN = FakeWs.all[FakeWs.all.length - 1];
+        setting('noSkins', true);
+        const nsOff = wN.readyState === 3 && !cam.state().connected && !cam.state().sending && settings['cameraSkinsReceive'] === true && live(1000) === 0;
+        const socksN = FakeWs.all.length;
+        setting('noSkins', false);
+        const nsOn = FakeWs.all.length === socksN + 1;
+        check('#270 VIS-06 camera skins: No skins on closes the receiving connection and its timers (the receive opt-in kept, no camera started), off again reconnects', nsOff && nsOn, JSON.stringify({ nsOff, nsOn, ws: wN.readyState }));
         app.partyToken = 'P4';
         fire(1000);
         const hidCleared = cam.state().hidden.length === 0;
