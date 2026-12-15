@@ -7465,7 +7465,7 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
 function frameClockChecks(check: (name: string, ok: boolean, info?: string) => void): void {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [] as FcCell[], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions(): void { }, getCursorPosition(): void { }, sortCells(): void { }, compareCells(): void { } };
-    const dr = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, _lmRafTs: 0, _lmGlFrameStart(): void { }, _lmFrameHours(): void { }, getMultiboxFrame: (): null => null, setScale(): void { } };
+    const dr = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, _lmRafTs: 0, _lmGlFrameStart(): void { }, _lmFrameHours(): void { }, _lmSkinSheetClock(): void { }, getMultiboxFrame: (): null => null, setScale(): void { } };
     const sb: Record<string, unknown> = {
         legendmod: LM, application: {}, drawRender: dr, defaultmapsettings: { animation: 1000 },
         _lmMergeDescriptors: (t: object, s: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
@@ -8381,6 +8381,71 @@ function shadowTxChecks(check: (name: string, ok: boolean, info?: string) => voi
         r10Ok, JSON.stringify(r10));
 }
 
+/* 2-frame skin sheets (owner 2026-12-15: "these skins that are 50% and 50% should interchange instead with
+ * some effect", "every 1 minute"): the real render-pixi-cell-pack.js _lmSkinSheetClock and _lmSkinFrame.
+ * Each frame shows 60 s; a switch fades the old frame out in 200 ms and the new one in over the next 200 ms
+ * (only a sheet whose two frames are made; any other skin keeps its frame and fade 1); the second frame is
+ * asked for 2 s before its switch; the whole picture of a sheet (no cell canvas, e.g. its job was dropped) is
+ * never drawn, both halves at once, and its cell canvas is asked for; a square picture is drawn as before. */
+function skinSheetChecks(check: (name: string, ok: boolean, info?: string) => void): void {
+    const sb: Record<string, unknown> = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: { gifSkins: false }, defaultSettings: {}, application: {}, ogario: {},
+        _lmMergeDescriptors: (t: object, s2: object): object => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', 'render-pixi-cell-pack.js'), 'utf8'), sb, { filename: 'render-pixi-cell-pack.js' });
+    const R = sb['drawRender'] as Record<string, unknown>;
+    const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
+    /* the clock: [second frame shown, fade (2 decimals), second frame wanted] at times of the 2-minute cycle */
+    const at = (t: number): string => {
+        call('_lmSkinSheetClock', 1765000000000 - (1765000000000 % 120000) + t);
+        return (R['_skinHalf'] ? 2 : 1) + ':' + Math.round((R['_skinFade'] as number) * 100) / 100 + (R['_skinWant2'] ? '+' : '');
+    };
+    const times = [0, 100, 199, 200, 300, 400, 30000, 57999, 58000, 59999, 60000, 60100, 60200, 60300, 60400, 90000, 119999];
+    const clock = times.map(at).join(' ');
+    const wantClock = '2:1+ 2:0.5+ 2:0.01+ 1:0 1:0.5 1:1 1:1 1:1 1:1+ 1:1+ 1:1+ 1:0.5+ 2:0+ 2:0.5+ 2:1+ 2:1+ 2:1+';
+    check('2-frame skin sheets: each frame 60 s, a 400 ms fade at each switch (old frame out, new frame in), the second frame asked for 2 s before its switch',
+        clock === wantClock, clock + '\nwant ' + wantClock);
+    /* the frame lookup with a fake cache: a sheet (both frames made), a square skin, a sheet whose canvas is missing, a square picture without canvas */
+    interface Pic { width: number; height: number; naturalWidth?: number; naturalHeight?: number; _lmVariant?: { sheet: boolean; purpose: string } }
+    const canvas = (sheet: boolean, purpose: string): Pic => ({ width: 64, height: 64, _lmVariant: { sheet, purpose } });
+    const picture = (w: number, h: number): Pic => ({ width: w, height: h, naturalWidth: w, naturalHeight: h });
+    const cache: Record<string, Pic> = {
+        sheet: picture(1024, 512), sheet_cached: canvas(true, 'cell-first'), sheet_cached3: canvas(true, 'cell-second'),
+        square: picture(512, 512), square_cached: canvas(false, 'cell-first'),
+        bare: picture(1024, 512), plain: picture(512, 512)
+    };
+    const asked: string[] = [];
+    const app = { _lmSkinFrameNeed: (u: string, n: Pic | null, second: boolean): void => { asked.push(u + (n && !n._lmVariant ? ':picture' : '') + (second ? ':2' : '')); } };
+    const look = (t: number, u: string): string => {
+        at(t);
+        const key = call('_lmSkinFrame', u, cache, app, { c3: u + '_cached3', c: u + '_cached' }) as string;
+        const node = R['_lmSkinFrameNode'] as Pic | null;
+        const name = node === null ? 'none' : Object.keys(cache).find((k) => cache[k] === node) || '?';
+        return key + '/' + name + '/' + Math.round((R['_lmSkinFrameFade'] as number) * 100) / 100;
+    };
+    const rows: Array<[number, string, string]> = [
+        [30000, 'sheet', 'sheet/sheet_cached/1'], [60100, 'sheet', 'sheet/sheet_cached/0.5'], [60300, 'sheet', 'sheet_cached3/sheet_cached3/0.5'],
+        [90000, 'sheet', 'sheet_cached3/sheet_cached3/1'], [100, 'sheet', 'sheet_cached3/sheet_cached3/0.5'], [300, 'sheet', 'sheet/sheet_cached/0.5'],
+        [30000, 'square', 'square/square_cached/1'], [60100, 'square', 'square/square_cached/1'], [90000, 'square', 'square/square_cached/1'],
+        [30000, 'bare', 'bare/none/1'], [90000, 'bare', 'bare/none/1'],
+        [30000, 'plain', 'plain/plain/1'], [90000, 'plain', 'plain/plain/1']
+    ];
+    const got = rows.map((r) => look(r[0], r[1]));
+    const bad = rows.filter((r, i) => got[i] !== r[2]).map((r, i) => r[1] + '@' + r[0] + ': ' + got[i] + ' want ' + r[2]);
+    check('2-frame skin sheets: the sheet alternates its two frames with the fade; a square skin keeps its frame (fade 1, no second frame); a sheet picture without its cell canvas is not drawn whole; a square picture is drawn as before',
+        bad.length === 0, bad.join('\n'));
+    asked.length = 0;
+    look(30000, 'bare');
+    look(59000, 'square');
+    delete cache['sheet_cached3'];
+    look(59000, 'sheet');
+    look(30000, 'sheet');
+    check('2-frame skin sheets: the frame need is told the sheet picture without canvas (its canvas is asked), and a sheet without its second frame asks it 2 s before the switch, not earlier',
+        asked.join() === 'bare:picture,square:2,sheet:2,sheet', asked.join());
+}
+
 /* #256 RP-01: the opponent bands and the label pass walk the bodies the pack accepted (_lmGpuListFor)
  * instead of the whole world: the same cells in the same order, the same band floats; a list of another
  * array, another frame or an aborted attempt is not used (the full walk); no band can exist this frame
@@ -8804,6 +8869,7 @@ async function selfTest(): Promise<number> {
     try { gpuListChecks(check); } catch (e: unknown) { check('#256 RP-01 accepted-body list checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { gpuPassChecks(check); } catch (e: unknown) { check('#256 RP-02/05/06 render pass checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     try { nickHoldChecks(check); } catch (e: unknown) { check('#256 nick raster hold checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
+    try { skinSheetChecks(check); } catch (e: unknown) { check('2-frame skin sheet checks ran', false, e instanceof Error ? e.stack || e.message : String(e)); }
     const tmp = os.tmpdir();
     const profiles = (): string[] => fs.readdirSync(tmp).filter((n) => n.startsWith('lm-glbatch-'));
     const before = new Set(profiles());

@@ -80,13 +80,15 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
    the size and the quality revision, `_lmSkinVariantOf`); one of another graphics size is made again
    through the job queue when it is looked up (`_lmSkinRedepth`; on the GPU the new canvas takes its
    key's layer once it is uploaded, the old layer drawn until then: `drawRender._lmSkinLayerOf`). Which
-   frame a cell draws (the second of an animated skin in its half minute): `drawRender._lmSkinFrame`,
+   frame a cell draws: `drawRender._lmSkinFrame`, the two frames of a 2-frame sheet (a picture at least 1.5 x as
+   wide as high) 60 s each with a 400 ms fade at each switch (`_lmSkinSheetClock`; the whole picture of a
+   sheet is never drawn: its cell canvas is asked for instead),
    the one lookup of Canvas2D (`getCachedSkin`) and both PixiJS packers. A canvas missing while its
    picture is loaded (the Facebook badge `_cached4`) is made from it, no download (`_lmSkinVariantAsk`;
    a job of the URL that waits takes the ask: one job per URL, its demand merged). A download makes only
    what its kind draws: the 64 px thumbnail (`_cached2`) is made when asked for (`_lmSkinThumb`); the
    teamboard and the target panel show the URL and test readiness with `_lmSkinShown`, which makes nothing;
-   the second frame of a 2-frame sheet (`_cached3`) is made only when a cell draws it in its half minute
+   the second frame of a 2-frame sheet (`_cached3`) is made only when a cell draws it, or 2 s before its switch
    (`_lmSkinFrameNeed`, asked by `_lmSkinFrame`): a skin that is not a sheet never makes one.
    `_lmTrimSkinCache` bounds it after a job's canvases exist, counting every picture once by object
    (published skins, job pictures, memory-cache pictures nothing else holds, which go first); a pass

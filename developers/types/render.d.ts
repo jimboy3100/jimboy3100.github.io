@@ -2656,6 +2656,10 @@ interface DrawRender {
      * picture (null: none ready); app: the application of cache (told what the frame needs) */
     _lmSkinFrame(url: string, cache: LmSkinCache, app: LmApplication | null, keys?: { c3: string; c: string }): string;
     _lmSkinFrameNode: LmSkinPic | null;
+    /* the switch fade of the frame _lmSkinFrame chose (1 except a 2-frame sheet during its 400 ms switch) */
+    _lmSkinFrameFade: number;
+    /* the 2-frame sheet clock (renderFrame, once per frame): sets _skinHalf, _skinFade and _skinWant2 */
+    _lmSkinSheetClock(now: number): void;
     /* the GPU layer of a skin frame: mapped, uploaded (-1 until up) or, for a skin canvas made again,
      * the new one uploaded on its own while the old layer is drawn */
     _lmSkinLayerOf(key: string, node: LmSkinPic | null, own: boolean): number;
@@ -2816,6 +2820,9 @@ interface DrawRender {
     /* the next setView snaps the camera onto its target (set by _lmResumeCam on a tab return) */
     _lmCamSnap?: boolean;
     _skinHalf: boolean;
+    /* the 2-frame sheet switch fade (1 outside a switch) and whether the second frame is shown now or within 2 s */
+    _skinFade: number;
+    _skinWant2: boolean;
     _virusesRangeWasOn: boolean;
     renderStarted: number;
     /* ---- render-2d-overlays.js: the Canvas2D helpers and guides (rings, split guides, cursor

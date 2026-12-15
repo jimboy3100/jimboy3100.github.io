@@ -430,13 +430,19 @@
          * What the frame of url a cell draws needs (#74 PX-SKIN-VARIANT-DEMAND 2; drawRender._lmSkinFrame,
          * the one frame lookup of Canvas2D and both PixiJS packers; node: its picture): a canvas of
          * another graphics size is made again (_lmSkinRedepth; the old one is drawn meanwhile).
-         * second: the cell draws the second frame of the sheet now, which is not made yet; it is
-         * made then, from the first frame's picture (#74 PX-SKIN-VARIANT-DEMAND 5: a skin that is
-         * not a sheet, or a sheet no cell shows in its second half minute, never makes it).
+         * second: the cell draws the second frame of the sheet now (or within 2 s), which is not made
+         * yet; it is made then, from the first frame's picture (#74 PX-SKIN-VARIANT-DEMAND 5: a skin
+         * that is not a sheet, or a sheet no cell shows in its second frame, never makes it).
+         * node the loaded picture itself (no cell canvas of it, e.g. its job was dropped while an
+         * Image placeholder kept it published): a sheet's cell canvases are asked for (a sheet's
+         * whole picture is not drawn; any other picture is drawn as it is, as before).
          */
         _lmSkinFrameNeed(url, node, second) {
             var v = node ? node._lmVariant : undefined;
-            if (!v) return;
+            if (!v) {
+                if (node && node === this.customSkinsCache[url] && (node.naturalWidth || node.width || 0) >= 1.5 * (node.naturalHeight || node.height || 0)) this._lmSkinVariantAsk(url, 'cell-first');
+                return;
+            }
             this._lmSkinRedepth(url, /** @type {LmAppSkinCanvas} */ ((node) as LmAppSkinCanvas));
             if (second && v.sheet && v.purpose === 'cell-first') this._lmSkinVariantAsk(url, 'cell-second');
         },
@@ -459,7 +465,8 @@
             if (at !== undefined && now - at >= 0 && now - at < 30000) return;
             if (!mark) asked.set(src, mark = {});
             mark[purpose] = now;
-            this._lmSkinJobAdd(cache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), purpose === 'badge' ? 'fbSkin' : purpose === 'cell-second' ? true : undefined, true, lmSkinWant[purpose]);
+            /* the cell frames are asked only of a 2-frame sheet (_lmSkinFrameNeed): animated true */
+            this._lmSkinJobAdd(cache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), purpose === 'badge' ? 'fbSkin' : purpose === 'cell-second' || purpose === 'cell-first' ? true : undefined, true, lmSkinWant[purpose]);
         },
         /* skin canvas size: 512 px divided by the graphics quality */
         _lmSkinDepth() {

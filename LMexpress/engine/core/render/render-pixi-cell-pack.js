@@ -9,17 +9,46 @@
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         /*
+         * The frame clock of 2-frame sheets (owner 2026-12-15: "every 1 minute", with a short smooth
+         * effect), set once per frame by renderFrame from its time: each frame shows 60 s
+         * (_skinHalf: the second one), and each switch is a 400 ms fade through the cell's body, the
+         * old frame out in the first 200 ms, the new one in over the next 200 ms (_skinFade, 1
+         * outside a switch; _lmSkinFrame applies it to sheet frames only). _skinWant2: the second
+         * frame is shown now or within 2 s, so it is made before its switch.
+         */
+        _lmSkinSheetClock(now) {
+            var P = 60000, H = 200, t = now % (2 * P);
+            if (!(t >= 0))
+                t = t < 0 ? t + 2 * P : 0;
+            var second = t >= P, inSwitch = t % P;
+            var fade = 1;
+            if (inSwitch < H) {
+                second = !second;
+                fade = 1 - inSwitch / H;
+            }
+            else if (inSwitch < 2 * H) {
+                fade = (inSwitch - H) / H;
+            }
+            this._skinHalf = second;
+            this._skinFade = fade;
+            this._skinWant2 = second || t >= P - 2000;
+        },
+        /*
          * The frame of skin url a cell draws now (#74 PX-SKIN-VARIANT-DEMAND 2): the one lookup of the
          * PixiJS circle pack (_lmCellPack), the jelly skin resolver and Canvas2D
-         * (application.getCachedSkin). In the second half minute (_skinHalf) the second frame of a
-         * 2-frame sheet ('url_cached3') once it is made, else the first: the cell canvas
-         * ('url_cached') or, before it, the picture itself ('url'). Returns the cache key of that
+         * (application.getCachedSkin). While the sheet clock shows the second frame (_skinHalf) the
+         * second frame of a 2-frame sheet ('url_cached3') once it is made, else the first: the cell
+         * canvas ('url_cached') or, before it, the picture itself ('url'); the whole picture of a
+         * sheet (at least 1.5 x as wide as high, as loadSkin tells sheets) is never drawn, both
+         * frames at once: its cell canvas is asked for instead. Returns the cache key of that
          * frame, also its GPU layer key ('url' or 'url_cached3'); _lmSkinFrameNode is its picture
-         * (null: none can be drawn yet). app: the application whose cache this is, told what the
-         * frame needs (_lmSkinFrameNeed: also that the second frame is drawn now but not made yet);
-         * keys: its _lmUrlKeys(url) (built here when not given).
+         * (null: none can be drawn yet); _lmSkinFrameFade the switch fade of a sheet frame whose
+         * two frames are made (1 for every other skin). app: the application whose cache this is,
+         * told what the frame needs (_lmSkinFrameNeed: also that the second frame is wanted now
+         * but not made yet); keys: its _lmUrlKeys(url) (built here when not given).
          */
         _lmSkinFrame(url, cache, app, keys) {
+            this._lmSkinFrameFade = 1;
             /* an animated skin (GIF, animated WebP, APNG) in our cache, "Animated skins" on: its frame of
              * now (modules/skins/gif-skins.js, loaded the first time one is drawn); until it is ready,
              * or when it cannot be animated, the static picture below */
@@ -40,8 +69,19 @@
                 node = i === 0 ? cache[keys ? keys.c : url + '_cached'] : i === 1 ? cache[url] : null;
             }
             node = node || null;
-            if (app && typeof app._lmSkinFrameNeed === 'function')
-                app._lmSkinFrameNeed(url, node, !!this._skinHalf && key === url);
+            var ask = node, c3 = keys ? keys.c3 : url + '_cached3';
+            /* the loaded picture itself, no cell canvas of it: a sheet's is not drawn (both frames at once) */
+            if (node && !node._lmVariant && node === cache[url]) {
+                var pw = node.naturalWidth || node.width || 0, ph = node.naturalHeight || node.height || 0;
+                if (pw >= 1.5 * ph)
+                    node = null;
+            }
+            else if (node && this._skinFade < 1 && node._lmVariant && node._lmVariant.sheet && cache[c3]) {
+                this._lmSkinFrameFade = this._skinFade;
+            }
+            if (app && typeof app._lmSkinFrameNeed === 'function') {
+                app._lmSkinFrameNeed(url, ask, !!this._skinWant2 && (this._skinHalf ? key === url : !cache[c3]));
+            }
             this._lmSkinFrameNode = node;
             return key;
         },
@@ -991,6 +1031,8 @@ ${add(`                    if (lm3dVir) {
                     defaultSettings
                         .skinsAlpha;
             }
+            /* a 2-frame sheet at its frame switch (_lmSkinFrame: 1 for any other skin) */
+            result.alpha *= this._lmSkinFrameFade;
             return result;
         },
         /* The eat pulse of a body (Expanding Land, setting eatPulse): its drawn radius is
@@ -2168,6 +2210,9 @@ ${add(`                    if (lm3dVir) {
                                     defaultSettings
                                         .skinsAlpha;
                             }
+                            /* a 2-frame sheet at its frame switch (_lmSkinFrame: 1 for any other skin) */
+                            if (!isVideo)
+                                skinAlpha *= this._lmSkinFrameFade;
                         }
                     }
                 }

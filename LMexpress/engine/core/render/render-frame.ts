@@ -796,7 +796,7 @@
             }
             lmWorldFrameStep(_now, LM.cells, this, (_nickEl && _nickEl.value) || null, _lmViewAt, this._lmMoveAt, typingAt);
             /* Precompute per-frame constants for cell draw (#2, #3) */
-            this._skinHalf = (_now % 60000) >= 30000; /* animated skin frame toggle: 30 seconds per frame (vanilla Agar.io) */
+            this._lmSkinSheetClock(_now); /* 2-frame sheets: each frame 60 s, a 400 ms fade at each switch */
             /* Reuse the same object instead of allocating a new one every frame */
             var _ds = this._drawSettings || (this._drawSettings = {});
             _ds['optimizedNames'] = defaultmapsettings.optimizedNames;

@@ -189,7 +189,7 @@
             }, ms);
         },
         /* the picture Canvas2D draws for skin URL skinMap now: the frame lookup the PixiJS packers use
-         * too (drawRender._lmSkinFrame: the second frame of an animated skin in its half minute, else the
+         * too (drawRender._lmSkinFrame: the second frame of a 2-frame sheet in its 60 s, else the
          * first; null when none is ready); in our own cache it is also told what that frame needs */
         getCachedSkin(skinCache, skinMap) {
             if (!skinMap)

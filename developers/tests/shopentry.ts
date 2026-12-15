@@ -3202,6 +3202,20 @@ async function runRest(): Promise<void> {
         check('skin loader: a skin canvas made again at a new graphics size keeps its waiting job while drawn, and one whose job was dropped is asked again after 30 s (it stayed at the old size)',
             keptWhileDrawn === 0 && droppedLeft === 24 && askedAgainLeft === 0, { keptWhileDrawn, droppedLeft, askedAgainLeft });
 
+        /* a loaded 2-frame sheet drawn without its cell canvas (owner 2026-12-15: both halves showed at once;
+         * e.g. an Image placeholder kept the picture published after its job was dropped): the frame need asks
+         * its cell canvas, the sheet's first half (a square picture asks nothing, as before) */
+        const sheetUrl = 'https://skins.example/sheet.png', squareUrl = 'https://skins.example/square.png';
+        app.customSkinsCache[sheetUrl] = { width: 1024, height: 512, naturalWidth: 1024, naturalHeight: 512, complete: true };
+        app.customSkinsCache[squareUrl] = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, complete: true };
+        app._lmSkinFrameNeed(sheetUrl, app.customSkinsCache[sheetUrl], false);
+        app._lmSkinFrameNeed(squareUrl, app.customSkinsCache[squareUrl], false);
+        drain();
+        const sheetCv = app.customSkinsCache[sheetUrl + '_cached'] as (SkinRaster & { _lmVariant: { crop: number[] | null } }) | undefined;
+        const sheetCrop = sheetCv ? JSON.stringify(sheetCv._lmVariant.crop) : 'none';
+        check('skin loader: a loaded 2-frame sheet drawn without its cell canvas gets it (its first half, a sheet), a square picture without one asks nothing',
+            !!sheetCv && sheetCv._lmVariant.sheet === true && sheetCrop === '[0,0,512,512]' && !app.customSkinsCache[squareUrl + '_cached'], { sheetCrop, square: !!app.customSkinsCache[squareUrl + '_cached'] });
+
         /* 10 downloads asked for by draws (priority): 6 start (the queue's minimum), 4 wait; a server change drops the 4 */
         const dl: Record<string, SkinSrc | SkinRaster> = {};
         for (let i = 0; i < 10; i++) app.loadSkin(dl, 'https://skins.example/d' + i + '.png', undefined, true);
