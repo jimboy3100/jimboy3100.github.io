@@ -196,7 +196,7 @@ function passportChecks() {
     const cols = old.prepare('PRAGMA table_info(career_profiles)').all().map(c => c.name);
     const oldRow = old.prepare('SELECT ranked, friends, hide FROM career_profiles').get();
     const schema = old.prepare("SELECT value FROM career_meta WHERE name = 'schema'").get().value;
-    check('LL-MIGRATE a version 1 career.db gains the passport columns in place (schema 3, with the deletion fence table); a profile published before stays ranked, friends off, nothing hidden', ['ranked', 'friends', 'hide'].every(c => cols.indexOf(c) >= 0) && schema === 3 && J(oldRow) === J({ ranked: 1, friends: 0, hide: 0 }), [cols, oldRow, schema]);
+    check('LL-MIGRATE a version 1 career.db gains the passport columns and the withdrawal mark in place (schema 4, with the deletion fence table); a profile published before stays ranked, friends off, nothing hidden, not withdrawn', ['ranked', 'friends', 'hide', 'withdrawn'].every(c => cols.indexOf(c) >= 0) && schema === 4 && J(oldRow) === J({ ranked: 1, friends: 0, hide: 0 }), [cols, oldRow, schema]);
     let clock = Date.UTC(2028, 0, 20, 12);
     const store = mod.createCareer(new DatabaseSync(':memory:'), {
         gateKey: 'g', salt: 's4', now: () => clock,
@@ -809,6 +809,74 @@ async function clientChecks() {
     rDev.s.lives([game(clock + 16)]);
     const rDone = await rDev.s.sync(), rIdle = await rDev.s.sync();
     check('LL-R30 an accepted batch refreshes an open Legend tab once; a sync with nothing to send does not', rDone === 'done' && rIdle === 'idle' && rDev.synced === 1, [rDone, rIdle, rDev.synced]);
+    /* LL-R34: a ledger longer than the award pass: every award is sent, a bounded part per sync, over page loads; an
+     * older award merged later is sent at the next page load; nothing is sent twice */
+    const DAY = 86400000;
+    const ledgerOf = (scope, days, slots) => {
+        const out = [];
+        for (let i = 0; i < days; i++) {
+            const d = new Date(Date.UTC(2027, 0, 1) + i * DAY), date = String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0');
+            for (let slot = 1; slot <= slots; slot++)
+                out.push({ id: scope + '|' + d.getUTCFullYear() + '|' + date + '|' + slot, year: d.getUTCFullYear(), date, slot, trophies: slot, at: d.getTime() + 13 * 3600000, revision: 1 });
+        }
+        return out;
+    };
+    const counted = (d) => { let n = 0; return { d: { scope: () => d.scope(), history: (b, l) => { n++; return d.history(b, l); } }, reads: () => n }; };
+    const longRun = async (who, scope, list, loads, syncsPerLoad, shared) => {
+        const led = counted(ledger(list, scope)), reads = [], sizes = [];
+        let ls = shared;
+        for (let load = 0; load < loads; load++) {
+            const dv = device('https://career.test/', led.d, who, ls);
+            ls = dv.ls;
+            for (let i = 0; i < syncsPerLoad; i++) {
+                const r0 = led.reads();
+                await dv.s.sync();
+                reads.push(led.reads() - r0);
+                clock += 25000;
+            }
+            for (const x of dv.syncs())
+                sizes.push((x.body.awards || []).length);
+        }
+        return { reads, sizes, ls: ls };
+    };
+    const S34 = { user: 's34', auth: 'google:tokS', session: '1:0' };
+    const sList = ledgerOf('agario:u34', 50, 4);
+    const s1 = await longRun(S34, 'agario:u34', sList, 2, 8, null);
+    const sTrials = ask('GET', 'me?ns=agario', null, S34).body.challenges.all.trials;
+    sList.push({ id: 'agario:u34|2027|01-03|5', year: 2027, date: '01-03', slot: 5, trophies: 5, at: Date.UTC(2027, 0, 3, 14), revision: 1 });
+    const s2 = await longRun(S34, 'agario:u34', sList, 1, 6, s1.ls);
+    const sLate = ask('GET', 'me?ns=agario', null, S34).body.challenges.all.trials;
+    const sSent = s1.sizes.concat(s2.sizes).reduce((a, b) => a + b, 0);
+    check('LL-R34 a ledger of 200 awards (more than the pass of 3 pages of 50) is sent whole over syncs and a reload (200 accepted, not 150); an older award merged in later goes at the next page load; nothing is sent twice; each sync reads at most 3 pages and sends at most 50 awards', sTrials === 200 && sLate === 201 && sSent === 201 && Math.max(...s1.reads, ...s2.reads) <= 3 && Math.max(...s1.sizes, ...s2.sizes) <= 50, [sTrials, sLate, sSent, s1.sizes, s2.sizes, Math.max(...s1.reads, ...s2.reads)]);
+    const T34 = { user: 't34', auth: 'google:tokT', session: '1:0' };
+    const t1 = await longRun(T34, 'agario:u35', ledgerOf('agario:u35', 400, 5), 8, 10, null);
+    const tTrials = ask('GET', 'me?ns=agario', null, T34).body.challenges.all.trials;
+    const tSent = t1.sizes.reduce((a, b) => a + b, 0);
+    check('LL-R34 a ledger of 2000 awards is sent whole over page loads (a restart continues where the last one stopped), 50 at most per batch, 3 page reads at most per sync, each award once', tTrials === 2000 && tSent === 2000 && Math.max(...t1.reads) <= 3 && Math.max(...t1.sizes) <= 50, [tTrials, tSent, t1.sizes.length, Math.max(...t1.reads)]);
+    /* LL-R35: a withdrawal is the account's: another device (reloaded, nothing new to send) does not publish the profile
+     * again; it follows the withdrawal (its switch goes off); only an explicit enrolment there brings it back */
+    const V = { user: 'v35', auth: 'google:tokV', session: '1:0' };
+    const vA = device('https://career.test/', null, V), vB = device('https://career.test/', null, V);
+    vA.s.lives([game(clock + 30)]);
+    await vA.s.sync();
+    vB.s.lives([game(clock + 31)]);
+    await vB.s.sync();
+    const vPub = () => ask('GET', 'me?ns=agario', null, V).body.profile.public;
+    const vBoth = vPub();
+    vA.on = false;
+    vA.s.setEnabled(false);
+    await tick();
+    const vHidden = vPub();
+    const vB2 = device('https://career.test/', null, V, vB.ls);
+    await vB2.s.sync();
+    await tick();
+    const vAfter = vPub(), vOff = vB2.disabled;
+    vB2.on = true;
+    vB2.s.setEnabled(true);
+    vB2.s.lives([game(clock + 40)]);
+    const vOn = await vB2.s.sync();
+    const vBack = vPub();
+    check('LL-R35 a withdrawal on one device is kept: another device reloaded with nothing new to send does not publish again (the profile stays hidden, its switch goes off); turning the switch on there is an explicit enrolment that publishes again', vBoth === true && vHidden === false && vAfter === false && vOff === 1 && vOn === 'done' && vBack === true, [vBoth, vHidden, vAfter, vOff, vOn, vBack, vB2.sent.map(x => x.path + ':' + J(x.body))]);
     /* LL-R12: play time is the own player's: a Multibox unit's lives (beside it) are not added */
     const rec = (kind, lives, ms) => ({ ns: 'agario', period: 'all', mode: 'ffa', kind, lives, msTotal: ms, peak: 100, longest: ms });
     const r12 = core.summaryOf({ firstSeen: 1, lastActive: 1, rank: null, challenges: null, records: [rec('manual', 1, 3600000), rec('multibox', 5, 18000000)], titles: [], results: [] });
@@ -868,9 +936,14 @@ async function detailsWindowChecks() {
     const onRejection = (r) => { rejections.push(r); };
     process.on('unhandledRejection', onRejection);
     let who = null;
+    /* LL-R36: the timers the module sets (fired by the test), its storage (off until the LL-R36 case) and a gate on the list reads */
+    const timers = [], saved = new Map(), defaultmapsettings = { legendRanking: false };
+    let lsOn = false, listGate = null;
     const ctx = {
         Math, Number, String, JSON, Object, Date, Promise, Set, Map, Array, Uint8Array, RegExp, Error, isFinite, encodeURIComponent, crypto: require('crypto').webcrypto,
-        document, setTimeout: () => 0, clearTimeout: () => undefined, defaultmapsettings: { legendRanking: false },
+        document, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout: () => undefined, defaultmapsettings,
+        lmUtil: { lsGetJson: (k) => (lsOn && saved.has(k) ? JSON.parse(saved.get(k)) : null), lsSetJson: (k, v) => { if (!lsOn)
+                return false; saved.set(k, J(v)); return true; } },
         lmT: (k, v) => (v === undefined ? k : k + ' ' + J(v)),
         LM: { settings: { cloudLogin: () => who } },
         _leagueRowsHtml: (o) => 'ROWS:' + o.rows.length,
@@ -878,8 +951,12 @@ async function detailsWindowChecks() {
             const p = url.replace('https://api.legendmod.ml/career/v1/', '');
             asked.push(p);
             const f = answers[p.split('?')[0] + (p.indexOf('self=1') >= 0 ? '?self' : '')] || (() => ({ status: 404, body: { error: 'not found' } }));
-            const a = f();
-            return Promise.resolve({ status: a.status, text: () => Promise.resolve(typeof a.body === 'string' ? a.body : J(a.body)) });
+            const reply = () => { const a = f(); return { status: a.status, text: () => Promise.resolve(typeof a.body === 'string' ? a.body : J(a.body)) }; };
+            if (listGate && p.indexOf('rankings') === 0) {
+                const g = listGate;
+                return new Promise((res) => { g.push(() => res(reply())); });
+            }
+            return Promise.resolve(reply());
         }
     };
     ctx['window'] = ctx;
@@ -945,6 +1022,40 @@ async function detailsWindowChecks() {
     const grid = mine ? mine.querySelectorAll('lm-legend-grid')[0] : undefined;
     const label = grid ? grid.getAttribute('aria-label') : null;
     check('LL-R29 the month grid\'s accessible label says the complete and the partly done days (1 of 29 complete, 1 partly done)', label === 'legacy.monthLabel ["2028-02",1,29,1]', label);
+    api.close();
+    /* LL-R36: two list reads of one open tab (the tab's own, then the one an accepted batch asks for) answered out of
+     * order: the older answer never paints over the newer one; the list says its values are reported, not verified */
+    who = { user: 'me36', auth: 'google:tok36', session: '1:0' };
+    defaultmapsettings.legendRanking = true;
+    lsOn = true;
+    let listRows = 1;
+    answers['rankings'] = () => ({ status: 200, body: { rows: Array.from({ length: listRows }, (_x, i) => ({ rank: i + 1, id: 'pid' + String(i).padStart(9, '0'), nick: 'P' + i, value: 10 - i })), own: null, total: listRows } });
+    answers['sync'] = () => ({ status: 200, body: { ok: true } });
+    const gate36 = [];
+    listGate = gate36;
+    const area36 = mk('div');
+    body.appendChild(area36);
+    api.open(area36);
+    await settle();
+    api.lives([{ src: 'lm', t: Date.now(), ms: 60000, peak: 500, mk: 'ffa' }]);
+    const syncTimer = timers.filter(t => t.ms === 5000).pop();
+    if (syncTimer)
+        syncTimer.fn();
+    await settle();
+    const heldReads = gate36.length;
+    listGate = null;
+    listRows = 2;
+    const newer = gate36.pop();
+    if (newer)
+        newer();
+    await settle();
+    listRows = 1;
+    const older = gate36.pop();
+    if (older)
+        older();
+    await settle();
+    const rowsShown = area36.querySelectorAll('.lm-lg-row').length;
+    check('LL-R36 two list reads of the open tab answered out of order (the tab\'s first read last): the newer list (2 rows) stays, the older answer (1 row) is dropped; the list says its values are reported, not verified (one line)', heldReads === 2 && rowsShown === 2 && /legacy\.reported/.test(area36.textContent), [heldReads, rowsShown, area36.textContent.slice(0, 200)]);
     api.close();
     /* LL-R15: the id of a queued life carries its own key */
     const lf = api.core.lifeOf({ src: 'lm', t: 1830000000000, ms: 1000, peak: 100, mk: 'ffa' }, 0, 1830000000000);
