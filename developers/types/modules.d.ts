@@ -834,7 +834,8 @@ interface LmChatModule {
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
     universalChatFix?: () => void;
-    initEmbedObserver?: () => void;
+    /* #266 FX-CHAT-01: a chat line application.displayChatMessage shows (its chat box row or popup), once */
+    lineShown?: (row: Element | null, nick: string, source: string) => void;
     /* chat/chat-emphasis.js */
     setDiscordWebhook?: (slot: number) => void;
     /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
@@ -863,6 +864,8 @@ interface LmI18nModule {
     /* i18n/chat-translation.js */
     findUserLang?: () => void;
     startTranslating?: (_lmTry?: number) => void;
+    /* #266 FX-CHAT-01: a chat box row displayChatMessage shows (chat-embeds.js lineShown) */
+    translateChatRow?: (row: Element) => void;
     translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
     translateOutgoing?: (targetLang: string, text: string) => Promise<string>;
     /* one translation per incoming text, shared by the chat box and the chat bubbles (null: none) */
@@ -1773,7 +1776,6 @@ interface Window {
     dosendmsgcommand?: () => void;
     /* modules/chat/chat-embeds.js */
     _lmChatEmbedsLoaded?: boolean;
-    _lmEmbedObserverInit?: boolean;
     _lmHostIs?: (value: string, re: RegExp) => boolean;
     _lmSafeChatUrl?: (value: unknown) => boolean;
     _lmYoutubeId?: (url: string) => string | null;

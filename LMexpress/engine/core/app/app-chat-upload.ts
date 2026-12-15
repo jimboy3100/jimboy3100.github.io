@@ -834,9 +834,17 @@
                         /* the shown line of a new live video autoplays muted (_lmYtAutoplay); the history keeps n */
                         var _lmNLive = !_lmStreamerOn && _lmChatSource !== 'replay' && !window._lmReplayQuiet && (defaultmapsettings.showChatBox || !defaultmapsettings.hideChat) && typeof this._lmYtAutoplay === 'function' ? this._lmYtAutoplay(n) : n;
                         var _lmMsgRowHtml = '<div class=\"message' + (_lmMention ? ' lm-mention' : '') + '\"' + _lmRpA + '><span class=\"message-time\">[' + this.escapeHTML(time) + '] </span>' + r + _lmIdTag + '<span class=\"message-nick\" style = "color:' + this.escapeHTML(mcolor) + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span></div>';
+                        /* #266 FX-CHAT-01: the shown line (its chat box row or popup) goes to the chat owner once
+                         * (chat-embeds.js lineShown: MSGCOMMANDS / MSGNICK, the chat box translation); its Legend
+                         * Mod codes were handled above, before anything was shown */
+                        var _lmShown = function (row: Element | null) {
+                            var chatOwner = window.LM && window.LM.chat;
+                            if (row && chatOwner && typeof chatOwner.lineShown === 'function') chatOwner.lineShown(row, rawNick, _lmChatSource);
+                        };
                         if (defaultmapsettings.showChatBox) return $('#chat-box').append(_lmMsgRowHtml),
                             /* the row a repeat of this line counts on */
                             (_lmRep && (_lmRep.row = _lmBoxEl ? _lmBoxEl.lastElementChild : null)),
+                            _lmShown(_lmBoxEl ? _lmBoxEl.lastElementChild : null),
                             /* keep the last 200 lines: the box was never trimmed and grew for the whole session */
                             (function () {
                                 var drop = $('#chat-box .message').slice(0, -200);
@@ -850,7 +858,7 @@
                             }, 200) : 0),
                             void (defaultmapsettings.chatSounds && !defaultmapsettings.hideChat && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound)); /* hidden chat box: silent, like the popups */
                         /* the chat popups (the default chat) mark a mention too: only the chat box did */
-                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
+                        defaultmapsettings.hideChat || ((function (to) { if (_lmRep) _lmRep.toast = to && to[0] ? to[0] : null; if (_lmMention && to && to.addClass) to.addClass('lm-mention'); _lmShown(to && to[0] ? to[0] : null); })(window.toastr && typeof window.toastr.success === 'function' ? toastr.success(_lmIdTag + '<span class=\"message-nick\" style = "color:' + mcolor + '">' + _lmNickOut(a) + ': </span><span class=\"message-text\"' + _lmChatBodyAttr + '>' + _lmNLive + '</span>' + r, '', { lmPrivate: _lmMention ? 'mention' : 'chat' }) : null),
                             defaultmapsettings.chatSounds && !_lmSkipLegacyCmdSound && this.playSound(this.messageSound));
                         // this.chatHistory.length > 15 && this.chatHistory.shift();
                         window._lmTrimChatToasts && window._lmTrimChatToasts();

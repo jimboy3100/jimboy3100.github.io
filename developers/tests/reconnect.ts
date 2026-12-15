@@ -5859,7 +5859,7 @@ groups.on() && (() => {
     const ogario = { play: true, playerColor: '#ff0000' as string | null };
     const log: string[] = [];
     const body = ['connect'].map((n) => ppv7.symbol('application/' + n))
-        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
+        .concat(['flushData', '_lmRelayFlush', '_lmRelaySent', '_lmTeamDerivedSync', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
     interface RelayApp {
         publicIP: string; socket: FakeWs | null; customSkinsMap: Record<string, string>; chatUsers: Record<string, string>; teamPlayers: unknown[]; parties: unknown[];
         connect(): void; flushData(keep?: boolean): void;
@@ -7247,7 +7247,7 @@ groups.on() && (() => {
         const legendmod = { _connectSeq: 4, _lmConnState: 'open' };
         const win: Record<string, unknown> = {};
         const body = ['connect', 'closeConnection', 'isSocketOpen', 'sendPlayerState', 'sendPlayerSpawn', 'sendPlayerDeath', 'sendPlayerJoin'].map((n) => ppv7.symbol('application/' + n))
-            .concat(['_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
+            .concat(['_lmRelayFlush', '_lmRelaySent', '_lmTeamDerivedSync', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
             .concat(['_lmCancelPendingJoin', 'play', 'onJoin', 'join'].map((n) => entry.symbol('application/' + n)), opt('_lmRelayJoinReady')).join(',\n');
         const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'return ({' + body + '});') as
             (...a: unknown[]) => object)(win, ogario, legendmod, FakeWsCtor,
@@ -10961,6 +10961,8 @@ groups.on() && (function teamRelayTransports(): void {
                 ast.symbol('_lmSendTeamExtras'),
                 ast.symbol('sendPlayerSkinURL'),
                 ast.symbol('sendPlayerData'),
+                /* the relay socket's sent-state record sendPlayerData keeps (#266 FX-CHAT-05) */
+                sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js').symbol('application/_lmRelaySent'),
                 ast.symbol('sendPlayerState'),
                 ast.symbol('sendPlayerSpawn'),
                 ast.symbol('sendPlayerDeath'),
@@ -17836,10 +17838,13 @@ groups.on() && (() => {
         return { buffer: { op: 20, nick, skin } };
     } };
     const methods = ['isSocketOpen', 'sendBuffer', 'sendPlayerState', 'sendPlayerJoin', 'sendPlayerData', 'sendServerToken', 'sendServerJoin', 'sendPlayerUpdate']
-        .map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        .map((n) => ppv7.symbol('application/' + n))
+        /* the relay socket's sent-state record sendPlayerData keeps (#266 FX-CHAT-05) */
+        .concat([sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-party-state.js'), 'utf8').replace(/\r\n/g, '\n'), 'app-party-state.js').symbol('application/_lmRelaySent')])
+        .join(',\n');
     const app = Object.assign((new Function('window', 'ogario', 'ogarcopythelb', 'lmPpv7Codec', 'return ({' + methods + '});') as
         (w: unknown, o: unknown, c: unknown, l: unknown) => object)(win, og, oc, codec), {
-        playerID: 7, serverToken: 'live-arena-1', tokenNeedToBtoa: false, lastSentServerToken: null,
+        playerID: 7, serverToken: 'live-arena-1', tokenNeedToBtoa: false,
         socket: {
             readyState: 1, OPEN: 1, send(b: unknown) { sent.push(b instanceof ArrayBuffer ? { op: new Uint8Array(b)[0]! } : b as { op: number }); },
             /* the relay wrapper's Agile-only send (#230) */
@@ -19425,7 +19430,8 @@ groups.on() && (function partyOfAddress(): void {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     interface PApp {
         ws: string; serverToken: string; partyToken: string; teamPlayers: unknown[]; chatUsers: Record<string, string>; cells: Record<string, unknown>;
-        customSkinsMap: Record<string, string>; lastSentPartyToken: string; _lmRelayStale?: Record<string, boolean> | null;
+        customSkinsMap: Record<string, string>;
+        _lmRelaySent(open?: boolean): { held: Record<string, string | null>; needs(n: string, v: string): boolean; mark(n: string, v: string): void };
         createServerToken(): void; setParty(): void;
     }
     const box: Record<string, string> = { '#party-token': '', '#gamemode': ':party' };
@@ -19467,7 +19473,7 @@ groups.on() && (function partyOfAddress(): void {
     };
     const fill = (): void => {
         a.teamPlayers = [{ id: 1 }]; a.chatUsers = { 1: 'mate' }; a.customSkinsMap = { mate: 'https://s.example/m.png' }; a.cells = { 9: {} };
-        a.lastSentPartyToken = a.partyToken; a._lmRelayStale = null; events.length = 0; ogario.play = true;
+        a._lmRelaySent().mark('lastSentPartyToken', a.partyToken); events.length = 0; ogario.play = true;
     };
     join('wss://live-arena-abc.agar.io/?party_id=ABCDEF');
     a.setParty();
@@ -19480,9 +19486,40 @@ groups.on() && (function partyOfAddress(): void {
     join('wss://live-arena-abc.agar.io/?party_id=ZZZZZZ');
     const same = a.teamPlayers.length === 1 && events.length === 0;
     join('wss://live-arena-abc.agar.io/');
-    const left = { party: a.partyToken, stale: !!(a._lmRelayStale && a._lmRelayStale['lastSentPartyToken']), sent: a.lastSentPartyToken, roster: a.teamPlayers.length };
+    const left = { party: a.partyToken, stale: a._lmRelaySent().needs('lastSentPartyToken', ''), sent: a._lmRelaySent().held['lastSentPartyToken'], roster: a.teamPlayers.length };
     check('#146 LM-CONCEPT-PARTY-02: leaving the party on the same arena marks the relay\'s party stale (the empty party goes out once); a reconnect to the same party resets nothing',
         same && left.party === '' && left.stale && left.sent === '' && left.roster === 0, JSON.stringify({ same, left }));
+    /* #266 FX-CHAT-05: one sent-state record per relay socket (the real _lmRelaySent and sendPlayerData of app-ppv7.js): a
+     * new socket holds nothing of the old one's (the nick goes out again with no onopen reset), a flush while it stays
+     * sends each once even when empty, and its open (the relay wrapper's own reopen too) starts empty again, which
+     * sends no empty value. The dedupe lived in application fields that three resets and a flag table kept right. */
+    try {
+        const ppvAst = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const sentApp = { socket: {} as object, frames: [] as string[], partyToken: '' } as unknown as Record<string, unknown> & {
+            socket: object; frames: string[];
+            sendPlayerData(op: number, name: string, v: string): void; _lmRelaySent(open?: boolean): { forget(): void; held: Record<string, unknown> };
+        };
+        const fns = vm.runInContext('({' + ppvAst.symbol('application/sendPlayerData') + ',\n' +
+            sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js').symbol('application/_lmRelaySent') + '})', vm.createContext({})) as object;
+        Object.assign(sentApp, fns, {
+            isSocketOpen: () => true, strToBuff: (op: number, v: string) => op + '=' + v,
+            sendBuffer(this: { frames: string[] }, f: string) { this.frames.push(f); }
+        });
+        sentApp.sendPlayerData(10, 'lastSentNick', 'Bob');
+        sentApp.sendPlayerData(10, 'lastSentNick', 'Bob');
+        sentApp.socket = {};
+        sentApp.sendPlayerData(10, 'lastSentNick', 'Bob');
+        sentApp._lmRelaySent().forget();
+        sentApp.sendPlayerData(15, 'lastSentPartyToken', '');
+        sentApp.sendPlayerData(15, 'lastSentPartyToken', '');
+        sentApp._lmRelaySent(true);
+        sentApp.sendPlayerData(15, 'lastSentPartyToken', '');
+        sentApp.sendPlayerData(10, 'lastSentNick', 'Bob');
+        check('#266 FX-CHAT-05: the sent party data is the relay socket\'s: a new socket gets the nick again, a flush sends an empty party token once, an open starts empty (no empty token)',
+            sentApp.frames.join() === '10=Bob,10=Bob,15=,10=Bob', JSON.stringify(sentApp.frames));
+    } catch (e) {
+        check('#266 FX-CHAT-05: the sent-state record runs', false, e instanceof Error ? (e.stack || e.message) : String(e));
+    }
     /* the first join (a server change) and the reconnect to the same party gave none; the two party changes on the arena
      * one each, after the list was emptied; another server (flushData) gives none */
     const partyReplays = replays.join();
