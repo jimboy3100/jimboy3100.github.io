@@ -385,7 +385,7 @@
     }
     /* storage full or blocked: merge latest stored list + local delta so another tab's writes
      * or clears are never clobbered or assigned colliding IDs (#146 B56b), then write */
-    function saveNow() {
+    function saveNow(clearing) {
         if (saveTimer) {
             clearTimeout(saveTimer);
             saveTimer = null;
@@ -418,7 +418,9 @@
                         prefs.readId = pendingReadLocalId > 0 ? Math.max(diskP.readId, diskTop) : diskP.readId;
                     }
                 }
-                var cleared = Math.max(disk.clearedId || 0, pendingClearedId);
+                /* Clear (clearAll's save, the click itself) empties everything stored now, not only ids up
+                 * to this tab's unsaved ones (#265 MED-NOTIF-CLEAR-ID) */
+                var cleared = Math.max(disk.clearedId || 0, pendingClearedId, clearing && disk.items.length ? disk.items[disk.items.length - 1].id : 0);
                 var merged = [];
                 for (var di = 0; di < disk.items.length; di++) {
                     if (disk.items[di].id > cleared)
@@ -1319,7 +1321,7 @@
         st.items = [];
         ntNeed(prefs).readId = st.nextId - 1;
         dirtyRead = true;
-        saveNow();
+        saveNow(true);
         ui.changed();
     }
     /* While the option is on (or the bell is still shown) a 2 s look: a toastr made again is

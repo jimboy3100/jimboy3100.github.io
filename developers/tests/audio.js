@@ -890,6 +890,26 @@ let duckA06Run = Promise.resolve();
     tabB2._core.saveNow();
     const reload2 = mkTab().items();
     check('#146 B56b: concurrent tabs merge notifications with unique IDs and respect clearAll', twoKept && reload2.length === 1 && reload2[0].text === 'new', JSON.stringify({ reload1, reload2 }));
+    /* #265 MED-NOTIF-CLEAR-ID: Clear empties everything stored at the click, whatever ids this tab's unsaved
+     * items had (before: another tab's stored items 2-4 went, the same tab's item 5 stayed) */
+    {
+        delete sharedStore['lmNotifications'];
+        delete sharedStore['lmNotificationPrefs'];
+        sharedStore['lmNotifications'] = JSON.stringify({ nextId: 2, items: [{ id: 1, t: 5, ty: 'info', c: 'other', m: 'old' }] });
+        const cA = mkTab(), cB = mkTab();
+        cA.record('info', 'a1');
+        cA.record('info', 'a2');
+        cA.record('info', 'a3');
+        for (let i = 1; i <= 4; i++)
+            cB.record('info', 'b' + i);
+        cB._core.saveNow();
+        cA.clear();
+        const afterClear = mkTab().items().map((x) => x.text);
+        cB.record('info', 'after');
+        cB._core.saveNow();
+        const afterNew = mkTab().items().map((x) => x.text);
+        check('#265 MED-NOTIF-CLEAR-ID: Clear empties every item stored at the click (another tab\'s too), a later item is kept', afterClear.length === 0 && afterNew.join() === 'after', JSON.stringify({ afterClear, afterNew }));
+    }
     /* #146 NEW-01: Mark All Read must remain 0 unread even when B56b saveNow() reassigns buffered IDs */
     delete sharedStore['lmNotifications'];
     delete sharedStore['lmNotificationPrefs'];
