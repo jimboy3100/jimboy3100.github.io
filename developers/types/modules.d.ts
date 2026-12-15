@@ -1946,7 +1946,6 @@ interface Window {
     _lmReplayStudioLoaded?: boolean;
     LMReplayStudio?: LmReplayStudioApi;
     _lmReplayCineCam?: { x: number; y: number; zoom: number } | null;
-    _lmReplayCinePrivacy?: { hideNames?: boolean; hideChat?: boolean; hideHud?: boolean } | null;
     _lmRpAt: number;
     _lmRpSess: number;
     /* modules/server/agar-versions.js */
