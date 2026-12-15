@@ -9,6 +9,10 @@
             textLanguage = window.textLanguage || {};
         }
         if (typeof chatCommand === 'undefined') chatCommand = {};
+        /* the bots' commands act on the server that has them (#266 FX-INPUT-12: one test, it was copied into each command) */
+        function _lmBotsServer(): boolean {
+            return !!(window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application);
+        }
         hotkeysCommand = {
             'hk-feed': {
                 get label() { return lmT('settings.hk-feed'); },
@@ -140,10 +144,8 @@
 				application && application.dance(true);
 				},
 				keyUp() {
-				/* a key, mouse button or pad button that still holds Dance keeps it on: each input
-				 * clears its own hold before this runs (#146 B62, as macro feed). A focus change stops
-				 * it directly (_lmFocusInputEnd). */
-				if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-dance')) return;
+				/* the input owner runs this on Dance's last release (input-handlers _lmCommandUp, #146 B62, #266 FX-INPUT-02); a
+				 * focus change stops it directly (_lmFocusInputEnd) */
 				application && application.dance(false);
 				},
 				type: 'normal'
@@ -194,8 +196,6 @@
 					}
 				},
 				keyUp() {
-					/* another key, mouse or pad button still holding it keeps it on (as Dance, #146 B62) */
-					if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-scanTrick')) return;
 					var game = window.legendmod || window.LM;
 					if (game && typeof game.setScanTrickHeld === 'function') {
 						game.setScanTrickHeld(false);
@@ -237,7 +237,6 @@
 				window.followStraight = true
 				},
 				keyUp() {
-				if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-limitposition')) return;
 				window.followStraight = false
 				},
 				type: 'normal'
@@ -441,7 +440,6 @@
                     application && application.resetZoom(!0);
                 },
                 keyUp() {
-                    if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-resetZoom')) return;
                     application && application.resetZoom(!1);
                 },
                 type: 'normal'
@@ -462,7 +460,6 @@
                     application && application.displayChatHistory(!0);
                 },
                 keyUp() {
-                    if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-clearChat')) return;
                     application && application.displayChatHistory(!1);
                 },
                 type: 'normal'
@@ -704,14 +701,13 @@
                 defaultKey: '',
                 keyDown() {
                     //if (window.userBots.startedBots && window.userBots.isAlive) window.connectionBots.send(new Uint8Array([3]).buffer)
-					if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) {
+					if (_lmBotsServer()) {
 						application.macrobotFeed(!0);
 						//application.Botseject();
 					}
                 },
                 keyUp(){
-					if (typeof window._lmHotkeyHeld === 'function' && window._lmHotkeyHeld('hk-bots-macrofeed')) return;
-					if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.macrobotFeed(!1);
+					if (_lmBotsServer()) application.macrobotFeed(!1);
 				},
                 type: 'normal'
             },
@@ -720,7 +716,7 @@
                 defaultKey: '', // 'L' is already the Copy LB default; a later duplicate overwrote it
                 keyDown() {
                     if (window.userBots && window.userBots.startedBots && window.userBots.isAlive) window.connectionBots.send(new Uint8Array([3]).buffer)
-					else if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.Botseject();
+					else if (_lmBotsServer()) application.Botseject();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -730,7 +726,7 @@
                 defaultKey: '', // 'M' is already the Show mass default
                 keyDown() {
                     if (window.userBots && window.userBots.startedBots && window.userBots.isAlive) window.connectionBots.send(new Uint8Array([2]).buffer);
-					else if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.Botsplit();
+					else if (_lmBotsServer()) application.Botsplit();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -739,7 +735,7 @@
                 get label() { return lmT('settings.hk-doubleBotSplit'); },
                 defaultKey: '',
                 keyDown() {
-                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.doubleBotSplit();
+                    if (_lmBotsServer()) application.doubleBotSplit();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -749,7 +745,7 @@
                 get label() { return lmT('settings.hk-tripleBotSplit'); },
                 defaultKey: '',
                 keyDown() {
-                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.tripleBotSplit();
+                    if (_lmBotsServer()) application.tripleBotSplit();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -758,7 +754,7 @@
                 get label() { return lmT('game2.hkPopBotSplit'); },
                 defaultKey: '',
                 keyDown() {
-                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.popBotSplit();
+                    if (_lmBotsServer()) application.popBotSplit();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -767,7 +763,7 @@
                 get label() { return lmT('settings.hk-splitBot16'); },
                 defaultKey: '',
                 keyDown() {
-                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.splitBot16();
+                    if (_lmBotsServer()) application.splitBot16();
                 },
                 keyUp: null,
                 type: 'normal'
@@ -777,7 +773,7 @@
                 get label() { return lmT('settings.hk-splitBot32'); },
                 defaultKey: '',
                 keyDown() {
-                    if (window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application) application.splitBot32();
+                    if (_lmBotsServer()) application.splitBot32();
                 },
                 keyUp: null,
                 type: 'normal'
