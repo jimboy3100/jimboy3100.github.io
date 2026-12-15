@@ -3485,7 +3485,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.7\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.8\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -4179,7 +4179,8 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R40 (#258)', a
         const env = {
             doc, now: () => clock.now, app: () => app,
             store: () => ({
-                getItem: (k) => store.get(k) ?? null,
+                getItem: (k) => { if (o.failGet && o.failGet(k))
+                    throw new Error('SecurityError'); return store.get(k) ?? null; },
                 setItem: (k, v) => { if (o.failSet && o.failSet(k))
                     throw new Error('QuotaExceededError'); store.set(k, String(v)); },
                 removeItem: (k) => { if (o.failSet && o.failSet(k))
@@ -4656,6 +4657,192 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R40 (#258)', a
         assert.deepEqual(peaks(store), [6], 'the next life\'s end stores the clear, with the life begun after it');
         assert(!warned(a), 'and its warning goes');
         a.c.stop();
+    });
+    /* review 7751741470 */
+    await sub('R41 stats that cannot be read or are not valid are never written over from an old copy', () => {
+        /* a stored clear, then a failed read: the clear stays; after the recovery a later life is stored alone */
+        {
+            const store = new Map();
+            let failGet = false;
+            const a = tab(store, { failGet: k => failGet && k === 'LM_Delta_Stats' }), b = tab(store);
+            a.c.ensure();
+            b.c.ensure();
+            a.life(100);
+            b.c.open('stats');
+            fire(b.button('Clear stats'), 'click');
+            b.c.close();
+            failGet = true;
+            a.life(200);
+            assert.deepEqual(peaks(store), [], 'the confirmed clear is not undone by an old copy');
+            assert(warned(a), 'the held life is shown as not saved');
+            a.c.close();
+            failGet = false;
+            a.life(300);
+            assert.deepEqual(peaks(store), [300], 'after the recovery: the life begun under the stored clear (the held one began before it)');
+            a.c.stop();
+            b.c.stop();
+        }
+        /* another tab's lives, then a failed read: kept; the held life is added after the recovery */
+        {
+            const store = new Map();
+            let failGet = false;
+            const a = tab(store, { failGet: k => failGet && k === 'LM_Delta_Stats' }), b = tab(store);
+            a.c.ensure();
+            b.c.ensure();
+            a.life(100);
+            b.life(500);
+            failGet = true;
+            a.life(200);
+            assert.deepEqual(peaks(store), [500, 100], 'nothing written while the stats cannot be read');
+            failGet = false;
+            a.life(300);
+            assert.deepEqual(peaks(store).slice().sort((x, y) => x - y), [100, 200, 300, 500], 'after the recovery every life once');
+            a.c.stop();
+            b.c.stop();
+        }
+        /* a clear made while the stats cannot be read takes its revision at the first read: it still removes what is stored then */
+        {
+            const store = new Map();
+            let failGet = false;
+            const a = tab(store, { failGet: k => failGet && k === 'LM_Delta_Stats' }), b = tab(store);
+            a.c.ensure();
+            b.c.ensure();
+            b.c.open('stats');
+            fire(b.button('Clear stats'), 'click');
+            b.c.close();
+            b.life(400);
+            failGet = true;
+            a.c.open('stats');
+            fire(a.button('Clear stats'), 'click');
+            a.c.close();
+            a.life(111);
+            failGet = false;
+            a.life(222);
+            assert.deepEqual(peaks(store), [222, 111], 'the clear removes the stored life; the lives begun after it stay');
+            a.c.stop();
+            b.c.stop();
+        }
+        /* stats that are not valid: not written over by a life; a clear replaces them */
+        {
+            const store = new Map([['LM_Delta_Stats', '{"v":1,"lives":7}']]);
+            const a = tab(store);
+            a.c.ensure();
+            a.life(100);
+            assert.equal(store.get('LM_Delta_Stats'), '{"v":1,"lives":7}', 'the stored document is left as it is');
+            a.c.open('stats');
+            assert(a.text().includes('Saved stats are unreadable'), 'and said so');
+            fire(a.button('Clear stats'), 'click');
+            a.life(150);
+            assert.deepEqual(peaks(store), [150], 'the clear replaces it; the next life is stored');
+            a.c.open('stats');
+            assert(!a.text().includes('Saved stats are unreadable'), 'the note goes');
+            a.c.stop();
+        }
+    });
+    await sub('R42 a recording state that cannot be read records nothing and writes nothing over the stored choice', () => {
+        const store = new Map();
+        let failGet = false;
+        const a = tab(store, { failGet: k => failGet && (k === 'LM_Delta_Stats_Gen' || k === 'LM_Delta_Stats_Off') }), b = tab(store);
+        a.c.ensure();
+        b.c.ensure();
+        const bBox = recordBox(b);
+        bBox['checked'] = false;
+        fire(bBox, 'change');
+        b.c.close();
+        const offState = store.get('LM_Delta_Stats_Gen');
+        failGet = true;
+        a.life(456);
+        assert.deepEqual(peaks(store), [], 'recording off stays off while it cannot be read');
+        assert(warned(a), 'the unknown state is shown');
+        /* a press while it cannot be read: ON is not applied over the stored OFF once it can be read */
+        const aBox = a.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox');
+        aBox['checked'] = true;
+        fire(aBox, 'change');
+        assert.equal(store.get('LM_Delta_Stats_Gen'), offState, 'nothing written while unknown');
+        failGet = false;
+        a.life(457);
+        assert.equal(store.get('LM_Delta_Stats_Gen'), offState, 'the stored OFF stands');
+        assert.deepEqual(peaks(store), [], 'and nothing is recorded');
+        /* an OFF pressed while unknown is applied once the stored ON can be read */
+        const bBox2 = recordBox(b);
+        bBox2['checked'] = true;
+        fire(bBox2, 'change');
+        b.c.close();
+        failGet = true;
+        const aBox2 = recordBox(a);
+        aBox2['checked'] = false;
+        fire(aBox2, 'change');
+        failGet = false;
+        a.life(458);
+        assert(recStored(store).off === true, 'the OFF is stored after the recovery');
+        assert.deepEqual(peaks(store), [], 'nothing recorded');
+        /* the older version's mirror: no generation stored and its switch unreadable is unknown, not on */
+        const s2 = new Map([['LM_Delta_Stats_Off', '1']]);
+        let f2 = true;
+        const c = tab(s2, { failGet: k => f2 && k === 'LM_Delta_Stats_Off' });
+        c.c.ensure();
+        c.life(900);
+        assert.deepEqual(peaks(s2), [], 'a legacy OFF that cannot be read records nothing');
+        f2 = false;
+        c.life(901);
+        assert.deepEqual(peaks(s2), [], 'read again: still OFF');
+        /* a pending unsaved switch is not retried while the state cannot be read */
+        const s3 = new Map();
+        let setFail = false, getFail = false;
+        const d = tab(s3, { failSet: k => setFail && k === 'LM_Delta_Stats_Gen', failGet: k => getFail && k === 'LM_Delta_Stats_Gen' });
+        d.c.ensure();
+        const dBox = recordBox(d);
+        setFail = true;
+        dBox['checked'] = false;
+        fire(dBox, 'change');
+        setFail = false;
+        getFail = true;
+        d.life(10);
+        assert.equal(s3.get('LM_Delta_Stats_Gen'), undefined, 'no retry against an unread state');
+        getFail = false;
+        d.life(11);
+        assert(recStored(s3).off === true, 'retried once it is read');
+        assert.deepEqual(peaks(s3), [], 'nothing recorded');
+        a.c.stop();
+        b.c.stop();
+        c.c.stop();
+        d.c.stop();
+    });
+    await sub('R43 a clear of this tab not stored yet and another tab\'s stored clear are not taken for one', () => {
+        const store = new Map();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats' }), b = tab(store);
+        a.c.ensure();
+        b.c.ensure();
+        a.life(10);
+        fail = true;
+        a.c.open('stats');
+        fire(a.button('Clear stats'), 'click');
+        a.c.close();
+        a.life(111);
+        b.c.open('stats');
+        fire(b.button('Clear stats'), 'click');
+        b.c.close();
+        fail = false;
+        a.life(222);
+        assert.deepEqual(peaks(store), [222], 'the life between the two clears is dropped (its order to the stored clear is not known)');
+        /* this tab's clear alone, stored later: the life begun after it stays */
+        const s2 = new Map();
+        let f2 = false;
+        const c = tab(s2, { failSet: k => f2 && k === 'LM_Delta_Stats' });
+        c.c.ensure();
+        c.life(10);
+        f2 = true;
+        c.c.open('stats');
+        fire(c.button('Clear stats'), 'click');
+        c.c.close();
+        c.life(111);
+        f2 = false;
+        c.life(222);
+        assert.deepEqual(peaks(s2), [222, 111], 'a failed clear, retried: the lives after it stay');
+        a.c.stop();
+        b.c.stop();
+        c.c.stop();
     });
     await sub('R10 a life ending after a Play click for another server stays with its server', () => {
         const s = { current: { nick: '', tag: '', server: 'aaa', region: '', mode: '' }, history: [] };
