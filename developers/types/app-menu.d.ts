@@ -203,6 +203,10 @@ interface LmApplication {
     switchMenuTabs(t: LmJq, e: string): void;
     getQuality(value: string): void;
     setCanvasScale(e: number): void;
+    /* #266 FX-UI-13: the scale chosen (Quality, scale_setting) and Power Saver's limit (LMmobile.js), applied as min */
+    _lmScaleChoice?: number;
+    _lmPowerCap?: number | null;
+    _lmSetPowerCap(cap: number | null): void;
 
     /* ---- the quick panels ---- */
     _lmQuickIds: Record<string, string[]>;

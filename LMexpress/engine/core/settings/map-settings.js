@@ -473,7 +473,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     vanillaSkins: { owner: 'skins', consumers: ['app-visibility', 'app-visual-controls', 'app-menu', 'app-profile-identity', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'gui-context-chat'] },
     ownVanillaSkin: { owner: 'skins', consumers: ['app-menu-build', 'app-life-events', 'app-profile-identity', 'app-skin-lookup', 'runtime-globals'] },
     customSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'auto-join'] },
-    noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels'] },
+    noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build'] },
     noColors: { owner: 'cells', consumers: ['app-core', 'app-menu-build', 'runtime-globals'] },
     gifSkins: { owner: 'skins', consumers: ['render-pixi-cell-pack', 'map-settings'] },
     videoSkins: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-skin-gpu', 'map-settings', 'cell-model', 'dom-setup', 'auto-join', 'camera-skins'] },
@@ -1038,7 +1038,7 @@ function lmFoldHiDpiOn(s, undo) {
         return true;
     if (undo === undefined) {
         try {
-            undo = JSON.parse(window.localStorage.getItem('lmPresetUndo') || 'null');
+            undo = JSON.parse((window.lmStore || window.localStorage).getItem('lmPresetUndo') || 'null');
         }
         catch (e) {
             undo = null;
@@ -1158,7 +1158,7 @@ function lmHudAdoptOld(s, theme, strict, transaction) {
     }
     if (e) {
         try {
-            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : window.localStorage.getItem(LM_HUD_ADOPT_KEY);
+            var qText = transaction ? transaction.get(LM_HUD_ADOPT_KEY) : (window.lmStore || window.localStorage).getItem(LM_HUD_ADOPT_KEY);
             /* a refused read throws (strict: the caller pauses the save); damaged text is replaced, as
              * the editor drops it (hudeditor.js adoptPending): it paused the gameplay or theme save
              * of the session and refused an import of an older export */
@@ -1175,7 +1175,7 @@ function lmHudAdoptOld(s, theme, strict, transaction) {
             if (transaction)
                 transaction.set(LM_HUD_ADOPT_KEY, JSON.stringify(q));
             else
-                window.localStorage.setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
+                (window.lmStore || window.localStorage).setItem(LM_HUD_ADOPT_KEY, JSON.stringify(q));
         }
         catch (eQ) {
             if (strict || transaction)
@@ -1968,7 +1968,7 @@ function lmImportExtras(src, set, remove, step, get) {
             if (e.only) {
                 var cur = null;
                 // Read failures must abort the owning transaction, not erase unexported fields.
-                var raw = get ? get(e.key) : window.localStorage.getItem(e.key);
+                var raw = get ? get(e.key) : (window.lmStore || window.localStorage).getItem(e.key);
                 try {
                     cur = JSON.parse(raw || 'null');
                 }

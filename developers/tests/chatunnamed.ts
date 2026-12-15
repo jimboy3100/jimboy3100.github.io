@@ -1738,6 +1738,30 @@ const msgText = (html: string): string | null => {
     check('unknown caller with no mute button: public', source(b.toasts.at(-1)) === 'public');
 }
 
+/* #266 FX-CHAT-01: displayChatMessage hands each chat line it shows to the chat owner once (LM.chat.lineShown: its
+ * chat box row or popup, the sender and the source), after it handled the line's Legend Mod codes itself. Observers
+ * of #chat-box and #toast-container read the shown text again 50 ms later (and ran the codes a second time); no
+ * line was handed. A command line and a code line are not handed. */
+{
+    const b = boot();
+    const shown: string[] = [];
+    const rowEl = { id: 'row' }, toastEl = { id: 'toast' };
+    (b.ctx.LM as Record<string, unknown>)['chat'] = {
+        isLegacyProtocolMessage: (t: string) => /^\[DosRun\]/.test(t), handleCommand: () => { },
+        lineShown: (row: { id: string } | null, nick: string, source: string) => { shown.push((row ? row.id : 'null') + ':' + nick + ':' + source); }
+    };
+    b.ctx.document['getElementById'] = (id: string) => (id === 'chat-box' ? { lastElementChild: rowEl, scrollHeight: 0, scrollTop: 0, clientHeight: 0 } : null);
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: hello there');
+    b.app.displayChatMessage('12:00', 102, 7, 'Ana: go left');
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: [DosRun]1,2[/DosRun]', null, null, true);
+    b.ctx.defaultmapsettings['showChatBox'] = false;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    (b.ctx.toastr as unknown as { success: () => unknown }).success = () => [toastEl];
+    b.app.displayChatMessage('12:00', 101, 7, 'Ana: in a popup', null, null, true);
+    check('#266 FX-CHAT-01: a shown chat line (box row or popup) goes to LM.chat.lineShown once with its nick and source; a command or code line does not',
+        shown.join('|') === 'row:Ana:public|toast:Ana:team', JSON.stringify(shown));
+}
+
 /* #229 F6: media need no clan tag, so in a room without one the Delta copy of an Agile picture is a public
  * line: it is paired with its Agile copy (chat-embeds.js) as a tagged one is, not shown a second time. */
 {
@@ -2169,34 +2193,34 @@ const msgText = (html: string): string | null => {
         check('releaseHeld (blur, hidden tab, pagehide) clears the press look (p) of the left and right buttons',
             !l.c.has('p') && !r.c.has('p') && l.c.has('lm-b'), [...l.c, '|', ...r.c].join(' '));
     }
-    /* #265 MED-MOBILE-QUALITY-01: Power Saver caps the canvas at 0.75 and puts the scale before it back when it
-     * ends; a Quality the player chose meanwhile (Low is 0.75 too) stays: the old High came back */
+    /* #265 MED-MOBILE-QUALITY-01, #266 FX-UI-13: Power Saver limits the canvas to 0.75 under the Quality chosen (the real
+     * application.setCanvasScale / _lmSetPowerCap); when it ends the choice applies again: High comes back, a Low
+     * chosen meanwhile stays 0.75, a High chosen meanwhile is 0.75 until it ends (it was 1 at once: no limit) */
     {
-        const quality = { value: 'High' };
-        let saver = false;
-        const app = { canvasScale: 1, setCanvasScale(v: number) { this.canvasScale = v; } };
-        const pick = (q: string) => { quality.value = q; app.setCanvasScale(({ High: 1, Medium: 0.9, Low: 0.75 } as Record<string, number>)[q] as number); };
-        const ctx: Record<string, unknown> = {
-            application: app, _powerSaverActive: false, _powerSaverScaleApplied: false, _savedCanvasScale: null, _savedQuality: null,
-            shouldUsePowerSaver: () => saver, qualityChoice: () => quality.value,
-            document: { body: { classList: { toggle() { } } } }, isFinite
+        const app = vm.runInContext('({' + mainAst.symbol('setCanvasScale') + ',\n' + mainAst.symbol('_lmSetPowerCap') + '})', vm.createContext({ window: {}, isFinite })) as {
+            canvasScale?: number; setCanvasScale(v: number): void; _lmSetPowerCap(c: number | null): void;
         };
+        let saver = false;
+        const pick = (q: string) => { app.setCanvasScale(({ High: 1, Medium: 0.9, Low: 0.75 } as Record<string, number>)[q] as number); };
+        const ctx: Record<string, unknown> = { application: app, _powerSaverActive: false, shouldUsePowerSaver: () => saver, document: { body: { classList: { toggle() { } } } } };
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(fnFrom(mob, 'function syncPowerSaver('), ctx);
         const sync = ctx['syncPowerSaver'] as () => void;
+        pick('High');
         saver = true; sync();
         const capped = app.canvasScale;
+        pick('High');
+        const highUnder = app.canvasScale;
         saver = false; sync();
         const back = app.canvasScale;
         saver = true; sync();
         pick('Low');
         saver = false; sync();
         const lowKept = app.canvasScale;
-        check('#265 MED-MOBILE-QUALITY-01: Power Saver ending puts the scale before it back, but not over a Quality the player chose meanwhile (Low stays 0.75, not the old High)',
-            capped === 0.75 && back === 1 && lowKept === 0.75, JSON.stringify({ capped, back, lowKept }));
-    }
-    /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
+        check('#265 MED-MOBILE-QUALITY-01 / #266 FX-UI-13: Power Saver limits the scale under the Quality chosen; when it ends the choice applies (High back, Low stays 0.75; High chosen under it stays 0.75)',
+            capped === 0.75 && highUnder === 0.75 && back === 1 && lowKept === 0.75, JSON.stringify({ capped, highUnder, back, lowKept }));
+    }    /* C08: no minimap, buttons at 150%: 4x / 16x above the drawn Split / Feed column */
     {
         const mkEl = (r: Rect) => ({ style: {} as Record<string, string>, getBoundingClientRect: () => r });
         const rootR = mkEl(rect(640 - 14 - 108, 360 - 4 - 231, 108, 231)), smallR = mkEl(rect(0, 0, 0, 0)), drawer = mkEl(rect(4, 300, 200, 50));
@@ -2342,32 +2366,6 @@ const msgText = (html: string): string | null => {
     (winOn['blur'] || []).forEach((f) => f());
     check('hotkey field: a bare Shift / Ctrl / Alt waiting for its keyup is forgotten on blur (no binding from a keyup after Alt+Tab)',
         (winOn['blur'] || []).length > 0 && hkSetup._lmShiftPending === '', JSON.stringify({ blur: (winOn['blur'] || []).length, pending: hkSetup._lmShiftPending }));
-}
-
-/* #253 A6-07: chat-embeds.js initEmbedObserver observes #chat-box once, with no replace/dispose path. That holds
- * because the box is never rebuilt: application.setMenu (run once by application.init) appends it right after
- * #message-box, which startLM waits for before it calls initEmbedObserver, and no page source removes or replaces
- * the box (only its .message rows go, which the subtree observer sees and hands to _lmDisposeChatMedia) */
-{
-    const reg = (JSON.parse(fs.readFileSync(path.join(_root, 'developers', 'typescript.sources.json'), 'utf8')) as { sources: Array<{ source: string }> }).sources;
-    const made: string[] = [], gone: string[] = [];
-    for (const e of reg) {
-        const p = path.join(_root, e.source);
-        if (!fs.existsSync(p)) continue;
-        const t = fs.readFileSync(p, 'utf8');
-        if (/id=\\?["']chat-box\\?["']/.test(t)) made.push(e.source);
-        if (/#chat-box['"]\)\s*\.\s*(remove|replaceWith|detach|empty)\(|getElementById\(['"]chat-box['"]\)[^;\n]*\.(remove|replaceWith)\(/.test(t)) gone.push(e.source);
-    }
-    const mb = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-build.ts'), 'utf8');
-    const up = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-skin-upload.ts'), 'utf8');
-    const boot = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'boot', 'init.ts'), 'utf8');
-    const msgAt = mb.indexOf('<div id="message-box">'), boxAt = mb.indexOf('<div id="chat-box"></div>');
-    const between = msgAt >= 0 && boxAt > msgAt ? mb.slice(msgAt, boxAt) : '';
-    check('#253 A6-07: #chat-box is built once (setMenu, right after #message-box, which startLM waits for before initEmbedObserver) and no page source removes or replaces it',
-        JSON.stringify(made) === JSON.stringify(['LMexpress/engine/core/app/app-menu-build.ts']) && gone.length === 0 && !!between && !/\n\s{8}[A-Za-z_]\w*\([^)]*\)\s*\{\r?\n/.test(between) &&
-        /_lmAppInitState === 'starting' \|\| this\._lmAppInitState === 'complete'\) return;[\s\S]{0,400}this\.setMenu\(\);/.test(up) &&
-        /getElementById\('message-box'\) && !window\._lmStaticInitPending\) \{\s*startLM/.test(boot) && boot.indexOf('LM.chat.initEmbedObserver()') > 0,
-        JSON.stringify({ made, gone, msgAt, boxAt }));
 }
 
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
@@ -3903,7 +3901,7 @@ async function outgoingTranslation(): Promise<void> {
         JSON.stringify({ atDeadline, lateXhr: late.lx.length, aborted: pending && pending.aborted, o5 }));
 }
 
-/* incoming chat translation (chat-translation.js startTranslating): a chat box line is translated whole.
+/* incoming chat translation (chat-translation.js translateChatRow, after startTranslating): a chat box line is translated whole.
  * It read only the first node of the line's text, so a line with a chat link (chat-embeds.js linkify) or
  * an emoticon picture in it was translated up to there ("mira " of "mira https://x.io es genial"), and a
  * line starting with one was not translated */
@@ -3919,22 +3917,20 @@ async function incomingTranslation(): Promise<void> {
         } as FakeNode;
         return n;
     };
+    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const row = (body: FakeNode[]) => {
         const textEl = node('message-text', body);
         const attrs: Record<string, string> = {};
         const el = Object.assign(node('message', [node('message-time', [], '[12:00] '), node('message-nick', [], 'Bob: '), textEl]), {
-            classList: { contains: (c: string) => c === 'message' },
+            classList: { contains: (c: string) => c === 'message' }, parentElement: box,
             getAttribute: (k: string) => attrs[k] || null, setAttribute: (k: string, v: string) => { attrs[k] = v; },
             querySelector: (s: string) => (s === '.message-text' ? textEl : null)
         });
         return { el, textEl };
     };
     const detected: string[] = [];
-    let observe: ((list: Array<{ addedNodes: unknown[] }>) => void) | null = null;
-    const box = { nodeType: 1, scrollHeight: 0, scrollTop: 0, clientHeight: 0 };
     const ctx: Record<string, unknown> = {
         console, setTimeout, userLanguage: 'en', defaultmapsettings: { showChatTranslation: true },
-        MutationObserver: function (fn: (list: Array<{ addedNodes: unknown[] }>) => void) { observe = fn; return { observe() { } }; },
         Translator: { create: () => Promise.resolve({ translate: (t: string) => Promise.resolve('EN(' + t + ')') }) },
         LanguageDetector: { create: () => Promise.resolve({ detect: (t: string) => { detected.push(t); return Promise.resolve([{ confidence: 1, detectedLanguage: 'es' }]); } }) },
         document: {
@@ -3945,15 +3941,22 @@ async function incomingTranslation(): Promise<void> {
     ctx['window'] = ctx; ctx['self'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(code, ctx);
-    ((ctx['LM'] as { i18n: { startTranslating: () => void } }).i18n).startTranslating();
+    const tr = (ctx['LM'] as { i18n: { startTranslating: () => void, translateChatRow: (r: unknown) => void } }).i18n;
     const link = node('lm-chat-link', [node('', [], 'https://x.io')]);
     const a = row([node('', [], 'mira '), link, node('', [], ' es genial')]);
     const emo = row([node('emoticon', [], ''), node('', [], ' hola amigo')]);
-    observe!([{ addedNodes: [a.el, emo.el] }]);
+    /* nothing before boot started the translation (window.startTranslating with a user language) */
+    tr.translateChatRow(a.el);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    const before = detected.length;
+    tr.startTranslating();
+    tr.translateChatRow(a.el); tr.translateChatRow(emo.el);
+    /* a row is translated once */
+    tr.translateChatRow(a.el);
     for (let i = 0; i < 50; i++) await Promise.resolve();
     check('incoming translation: a line with a link or an emoticon is translated whole',
-        detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent),
-        JSON.stringify({ detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
+        before === 0 && detected.join('|') === 'mira https://x.io es genial| hola amigo' && /\[EN\(mira https:\/\/x\.io es genial\)\]$/.test(a.textEl.textContent),
+        JSON.stringify({ before, detected, a: a.textEl.textContent, emo: emo.textEl.textContent }));
 }
 
 /* Translate chat bubbles on cells (translateChatBubbles, off by default; chat-translation.js translateBubble
@@ -7396,7 +7399,7 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         const el = {
             id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
             setAttribute(k: string, v: string) { attrs[k] = v; }, getAttribute(k: string) { return attrs[k]; }, hasAttribute(k: string) { return k in attrs; },
-            focus() { active = el; }, contains(o: unknown) { return o === el; }, querySelectorAll() { return []; },
+            focus() { active = el; }, contains(o: unknown) { return o === el; }, querySelectorAll() { return []; }, getClientRects() { return [1]; },
             addEventListener: add(l), click() { el.clicks++; }, fire(e: Ev) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
         };
         return el;

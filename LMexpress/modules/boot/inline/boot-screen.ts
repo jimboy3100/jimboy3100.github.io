@@ -88,7 +88,14 @@
     // Match the canonical menu defaults in theme-presets.ts. These values are available
     // before the engine/theme owner loads; never wait for the theme runtime.
     let th: Record<string, unknown> = {};
-    try { th = bootRecord(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}') as unknown); } catch (e) { }
+    /* #269: the theme is a section of the one stored document (lmStore, read here before its owner loads); a theme
+     * not moved in yet (or left for its owner's recovery) is still under its old key */
+    try {
+        let doc: unknown = null;
+        try { doc = JSON.parse(localStorage.getItem('lmStore') || 'null') as unknown; } catch (e) { }
+        const own = doc && typeof doc === 'object' && Object.prototype.hasOwnProperty.call(doc, 'ogarioThemeSettings') ? (doc as Record<string, unknown>)['ogarioThemeSettings'] : undefined;
+        th = bootRecord(own !== undefined ? own : JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}') as unknown);
+    } catch (e) { }
     const themeColor = function (key: string, fallback: string): string {
         const value = th[key];
         return typeof value === 'string' && value.length <= 60 &&

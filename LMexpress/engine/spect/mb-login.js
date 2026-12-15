@@ -1161,9 +1161,9 @@ var LM_MB_PACC_STALE = 'lmMbProfileAccStale';
 function lmMbPaccStale(text) {
     try {
         if (text === null)
-            sessionStorage.removeItem(LM_MB_PACC_STALE);
+            (window.lmStore && window.lmStore.session || window.sessionStorage).removeItem(LM_MB_PACC_STALE);
         else
-            sessionStorage.setItem(LM_MB_PACC_STALE, text === true ? '1' : 's:' + text);
+            (window.lmStore && window.lmStore.session || window.sessionStorage).setItem(LM_MB_PACC_STALE, text === true ? '1' : 's:' + text);
         return true;
     }
     catch (e) {
@@ -1189,7 +1189,7 @@ function lmMbPaccDetach() {
 function lmMbPaccStaleNow(text) {
     var m = null;
     try {
-        m = sessionStorage.getItem(LM_MB_PACC_STALE);
+        m = (window.lmStore && window.lmStore.session || window.sessionStorage).getItem(LM_MB_PACC_STALE);
     }
     catch (e) {
         return false;

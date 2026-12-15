@@ -97,6 +97,7 @@
      * until physical release (!isDown) or pad disconnect/replacement. */
     var downFeedEpoch: ((number | undefined)[] | null)[] = [];
     var holdRevision = 0; // invalidates collection if a synchronous callback cuts all holds
+    var rebase = false; // the page was left: the next sample reads the buttons without pressing (#266 FX-INPUT-04)
     /** @type {[number, number] | null} */
     var lastMove: [number, number] | null = null;
     var aimPt = { x: 0, y: 0, mass: 0 }; // the controlled player on screen, filled each frame (lmPlayerPoint)
@@ -186,8 +187,9 @@
     }
 
     /** @returns {Storage | null} */
-    function storage(): Storage | null {
-        try { return window.localStorage || null; } catch (e) { return null; }
+    /* #269: through the one stored document (lmGamepad is its section) */
+    function storage(): LmStoreApi | Storage | null {
+        try { return window.lmStore || window.localStorage || null; } catch (e) { return null; }
     }
 
     /* the last read of the button map failed (the storage threw, #212): the default map serves this
@@ -656,7 +658,9 @@
         if (!list.length) { running = false; release(); watchDeath(); return false; }
         if (!map) load();
         var m = /** @type {Record<number, string>} */ ((map) as Record<number, string>);
-        var off = away() || suspended;
+        /* the first sample after the page was left only reads the buttons (leave: no press on return) */
+        var off = away() || suspended || rebase;
+        rebase = false;
         /* a key field of the Hotkeys window has the focus: a pressed button is bound to its command */
         var field = off ? null : bindField();
         var blockAll = off || !!field || (typing() && !menuOpen());
@@ -792,11 +796,11 @@
     function leave() {
         cancelHolds();
         lastMove = null;
-        /* P1 fix #74: clear prevPressed so that buttons physically held while the page
-         * was unfocused can fire their edge trigger when focus returns. Without this,
-         * prevPressed retains the 'true' state and the edge-trigger at line 501
-         * skips the button until it is released and pressed again. */
-        prevPressed = [];
+        /* #266 FX-INPUT-04 (decided: no press on return): a button held across the time away does not press when the
+         * page comes back, whether the frames went on while away (blur: sample() reads the buttons with the page away)
+         * or stopped (a hidden tab: the first sample after the return only reads them). Before, leave() cleared the
+         * buttons' last state here (#74), so a hidden tab pressed a held button on return and a blur did not. */
+        rebase = true;
     }
     window.addEventListener('blur', leave);
     document.addEventListener('visibilitychange', function () {

@@ -154,7 +154,7 @@ window.lmHudBg = (function () {
         KEYS.forEach(function (k) {
             var v = null;
             try {
-                v = localStorage.getItem(k[1]);
+                v = (window.lmStore || window.localStorage).getItem(k[1]);
             }
             catch (e) { }
             if (v && v !== 'null')
@@ -216,7 +216,7 @@ function _lmSessionStats(update) {
     /* #212: a refused read leaves the stored counts alone (the write below would replace them) */
     var read = false;
     try {
-        var raw = sessionStorage.getItem('lmSessionStats');
+        var raw = (window.lmStore && window.lmStore.session || window.sessionStorage).getItem('lmSessionStats');
         read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
@@ -231,7 +231,7 @@ function _lmSessionStats(update) {
         s.t += Math.max(0, Math.min(+update.ms || 0, 6 * 3600 * 1000));
         if (read) {
             try {
-                sessionStorage.setItem('lmSessionStats', JSON.stringify(s));
+                (window.lmStore && window.lmStore.session || window.sessionStorage).setItem('lmSessionStats', JSON.stringify(s));
             }
             catch (e) { }
         }
@@ -339,7 +339,7 @@ function _lmPersonalBests(update) {
     var read = false;
     var raw = null;
     try {
-        raw = localStorage.getItem('lmPersonalBests');
+        raw = (window.lmStore || window.localStorage).getItem('lmPersonalBests');
         read = true;
         if (raw) {
             var o = /* what it stores below (a missing or edited field reads 0 through + and || 0) */ JSON.parse(raw);
@@ -363,7 +363,7 @@ function _lmPersonalBests(update) {
         res.best = s;
         if (read) {
             try {
-                localStorage.setItem('lmPersonalBests', JSON.stringify(s));
+                (window.lmStore || window.localStorage).setItem('lmPersonalBests', JSON.stringify(s));
             }
             catch (e) { }
         }
@@ -381,7 +381,7 @@ function _lmMatchHistory(add) {
     var read = false;
     var raw = null;
     try {
-        raw = localStorage.getItem('lmMatchHistory');
+        raw = (window.lmStore || window.localStorage).getItem('lmMatchHistory');
         read = true;
         if (raw) {
             var o = JSON.parse(raw);
@@ -401,7 +401,7 @@ function _lmMatchHistory(add) {
             list = list.slice(list.length - 50);
         if (read) {
             try {
-                localStorage.setItem('lmMatchHistory', JSON.stringify(list));
+                (window.lmStore || window.localStorage).setItem('lmMatchHistory', JSON.stringify(list));
             }
             catch (e) { }
         }
@@ -711,7 +711,7 @@ function _lmMatchHistoryPaint(host) {
         if (!window.confirm(_lmMhAsk))
             return;
         try {
-            localStorage.removeItem('lmMatchHistory');
+            (window.lmStore || window.localStorage).removeItem('lmMatchHistory');
         }
         catch (er) { }
         fill();
@@ -1556,9 +1556,29 @@ function _lmDcTicked() {
     v.today = Object.freeze(Object.assign({}, d, { live: lv.slots, state: lv.state, joined: lv.joined }));
     _lmDcPatchToday(v.today);
 }
+/* the Hotkeys window's "Close window" key (#233) on a press inside the window: a challenge's page first, then the
+ * window; the press goes on (the game's Escape as before). The shared window controller on the close route while it
+ * is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19) */
+var _lmDcCtl = null;
+function _lmDcCloseKey() {
+    var u = window.LM && window.LM.ui;
+    if (!_lmDcCtl && u && typeof u.windowControl === 'function')
+        _lmDcCtl = u.windowControl({
+            root: function () { return document.getElementById('lm-daily-modal'); },
+            close: function () { if (_lmDcView.detail)
+                _lmDailyOpen(_lmDcView.detail.from);
+            else
+                _lmDcClose(); },
+            inside: true, stack: false, passOn: true
+        });
+    if (_lmDcCtl)
+        _lmDcCtl.listen();
+}
 function _lmDcClose() {
     _lmDcGen++;
     _lmDcTick(false);
+    if (_lmDcCtl)
+        _lmDcCtl.closed();
     _lmDcView.detail = null;
     var w = document.getElementById('lm-daily-modal');
     if (w && w.parentNode)
@@ -1673,18 +1693,7 @@ function _lmDailyOpen(tab, day, slot) {
         });
         /* _lmEsc: it closes on the "Close window" key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
         m._lmEsc = true;
-        m.addEventListener('keydown', function (e) {
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            var ws = window.LMWinStack;
-            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape'))
-                return;
-            e.preventDefault();
-            /* Escape leaves a challenge's page first, then the window */
-            if (_lmDcView.detail)
-                _lmDailyOpen(_lmDcView.detail.from);
-            else
-                _lmDcClose();
-        });
+        _lmDcCloseKey();
         /* in the page body, not in the menu (#overlays): its unlock notice opens it during a game, when the
          * game has hidden the menu (a window there was opened but never seen) */
         document.body.appendChild(m);

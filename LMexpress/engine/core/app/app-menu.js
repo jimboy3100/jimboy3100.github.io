@@ -59,16 +59,25 @@
                  * Issue #14: use Object.prototype.hasOwnProperty.call to avoid prototype pollution.
                  * Issue #16: clear ogarioHotkeysKnown when importing hotkeys so new commands get default keys. */
                 var importKeys = ['ogarioCommands', 'ogarioHotkeys', 'ogarioPlayerProfiles', 'ogarioSettings', 'ogarioThemeSettings'];
+                /* #269: a section that does not fit (its shape here, a value its section refuses when it is written) is
+                 * refused alone: this device keeps its own, as if it were not selected, and the others are imported */
+                /** @type {string[]} */
+                var _impRefused = [];
+                var _impWanted = 0;
                 for (var section of importKeys) {
                     if (!Object.prototype.hasOwnProperty.call(importValue, section) || !$('#import-' + section).prop('checked'))
                         continue;
+                    _impWanted++;
                     var sectionValue = importValue[section];
                     if (!sectionValue || typeof sectionValue !== 'object' ||
-                        Array.isArray(sectionValue) !== (section === 'ogarioPlayerProfiles')) {
-                        _impAbort();
-                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
-                        return;
-                    }
+                        Array.isArray(sectionValue) !== (section === 'ogarioPlayerProfiles'))
+                        _impRefused.push(section);
+                }
+                /* every selected section damaged: the file is no settings export, nothing of it is imported */
+                if (_impWanted && _impRefused.length === _impWanted) {
+                    _impAbort();
+                    toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
+                    return;
                 }
                 // Command and key-binding dictionaries contain strings only. Keep legacy
                 // names for migration, but never let a file shadow object methods.
@@ -181,20 +190,21 @@
                 var _impKeep = function (key) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, key))
                         return;
-                    _impBackup[key] = window.localStorage.getItem(key);
+                    _impBackup[key] = (window.lmStore || window.localStorage).getItem(key);
                     _impTouched.push(key);
                 };
                 /** @param {string} key @param {string} text */
                 var _impSet = function (key, text) {
                     _impKeep(key);
+                    _impUnitNote(key);
                     if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
                         if (!_impHasOwner[key])
                             throw new Error('Missing import ownership for ' + key);
-                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                        if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
                             throw new Error('Peer modified ' + key + ' during import');
                         }
                     }
-                    window.localStorage.setItem(key, text);
+                    (window.lmStore || window.localStorage).setItem(key, text);
                     if (_impWritten.indexOf(key) === -1)
                         _impWritten.push(key);
                     _impWrittenValues[key] = text;
@@ -203,14 +213,15 @@
                 /** @param {string} key */
                 var _impRemove = function (key) {
                     _impKeep(key);
+                    _impUnitNote(key);
                     if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
                         if (!_impHasOwner[key])
                             throw new Error('Missing import ownership for ' + key);
-                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                        if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
                             throw new Error('Peer modified ' + key + ' during import');
                         }
                     }
-                    window.localStorage.removeItem(key);
+                    (window.lmStore || window.localStorage).removeItem(key);
                     if (_impWritten.indexOf(key) === -1)
                         _impWritten.push(key);
                     _impWrittenValues[key] = null;
@@ -218,10 +229,49 @@
                 };
                 /** @param {string} key @returns {boolean} */
                 var _impSelected = function (key) {
-                    return Object.prototype.hasOwnProperty.call(importValue, key) && $('#import-' + key).prop('checked');
+                    return Object.prototype.hasOwnProperty.call(importValue, key) && $('#import-' + key).prop('checked') && _impRefused.indexOf(key) < 0;
+                };
+                /* #269: one section's writes, so a refused one is put back alone: each key's value before the section
+                 * touched it, and whether the import had written it before (null outside a section) */
+                /** @type {{ prev: Record<string, string | null>, had: Record<string, boolean>, order: string[], mark: number } | null} */
+                var _impUnit = null;
+                var _impUnitNote = function (key) {
+                    var u = _impUnit;
+                    if (!u || Object.prototype.hasOwnProperty.call(u.prev, key))
+                        return;
+                    u.prev[key] = (window.lmStore || window.localStorage).getItem(key);
+                    u.had[key] = _impWritten.indexOf(key) !== -1;
+                    u.order.push(key);
+                };
+                /* the section's keys back as they were before it (a key changed meanwhile by someone else: the whole import
+                 * is rolled back instead, throw) */
+                var _impUnitUndo = function (u) {
+                    for (var ui = u.order.length - 1; ui >= 0; ui--) {
+                        var uk = u.order[ui], cur = (window.lmStore || window.localStorage).getItem(uk);
+                        if (!Object.prototype.hasOwnProperty.call(_impWrittenValues, uk) || cur !== _impWrittenValues[uk]) {
+                            if (cur === u.prev[uk])
+                                continue;
+                            throw new Error('Peer modified ' + uk + ' during import');
+                        }
+                        var pv = u.prev[uk];
+                        if (pv === null)
+                            (window.lmStore || window.localStorage).removeItem(uk);
+                        else
+                            (window.lmStore || window.localStorage).setItem(uk, pv);
+                        if (u.had[uk]) {
+                            _impWrittenValues[uk] = pv;
+                            continue;
+                        }
+                        var wi = _impWritten.indexOf(uk);
+                        if (wi !== -1)
+                            _impWritten.splice(wi, 1);
+                        delete _impWrittenValues[uk];
+                        delete _impHasOwner[uk];
+                    }
+                    /* the keys first met in this section are as they were before the import again: not part of it */
+                    _impTouched.splice(u.mark).forEach(function (tk) { delete _impBackup[tk]; });
                 };
                 var _impStep = '';
-                var _impBadHotkeys = false;
                 var _impHudStaged = false;
                 try {
                     for (var _impI = 0; _impI < importKeys.length; _impI++) {
@@ -229,77 +279,88 @@
                         if (!_impSelected(value))
                             continue;
                         _impStep = value;
-                        if (value === 'ogarioHotkeys' && (!importValue[value] || typeof importValue[value] !== 'object' || Array.isArray(importValue[value]))) {
-                            _impBadHotkeys = true;
-                            throw new Error('Invalid imported hotkey map');
-                        }
-                        /* #240 review PACC-R08: the accounts given to this device's profiles (spect/mb-login.js) go
-                         * before the imported list is stored, in this transaction: a refused step rolls the whole
-                         * import back, so no tab or later start finds them with the new list, and a rollback gives
-                         * the old list its accounts back. The import replaces the hidden profiles too (below), so
-                         * none is kept (hiddenSame false: the counts do not matter). */
-                        if (value === 'ogarioPlayerProfiles' && typeof window.lmMbPaccForeignText === 'function') {
-                            var _impPacc = window.lmMbPaccForeignText(0, 0, false);
-                            if (!_impPacc)
-                                throw new Error('Profile accounts unreadable');
-                            if (_impPacc.key !== undefined) {
-                                _impStep = _impPacc.key;
-                                if (_impPacc.next === null)
-                                    _impRemove(_impPacc.key);
-                                else
-                                    _impSet(_impPacc.key, _impPacc.next);
-                                _impStep = value;
-                            }
-                        }
-                        _impSet(value, JSON.stringify(importValue[value]));
-                        /* the import holds the hidden profiles too: keeping the old ones duplicated them */
-                        if (value === 'ogarioPlayerProfiles')
-                            _impRemove('ogarioPlayerProfilesExtra');
-                        /* the list of commands that existed when these hotkeys were saved: without it
-                         * (an older export) the old list described other hotkeys, so it goes and
-                         * addMissingDefaultHotkeys() starts a new one (binding nothing that time) */
-                        if (value === 'ogarioHotkeys') {
-                            if (Array.isArray(importValue['ogarioHotkeysKnown'])) {
-                                _impSet('ogarioHotkeysKnown', JSON.stringify(importValue['ogarioHotkeysKnown'].filter(/** @param {unknown} k */ function (k) { return typeof k === 'string'; })));
-                            }
-                            else {
-                                _impRemove('ogarioHotkeysKnown');
-                            }
-                        }
-                        /* The preset undo snapshot belongs to the
-                         * gameplay settings: only with them, and the old one goes when the import
-                         * has none (it described the settings being replaced). The configuration
-                         * of the phone controls, the gamepad and the add-on windows only when the
-                         * export has it (one from a computer has no phone controls and leaves this
-                         * phone's as they are); each module checks its values on load. */
-                        if (value === 'ogarioSettings') {
-                            lmImportExtras(importValue, function (key, text) {
-                                if (key === 'lmMbProfileSlots') {
-                                    // Commit a usable imported pair in the same raw transaction,
-                                    // so a later refused redundant save cannot revive the old pair.
-                                    var importedSettings = importValue['ogarioSettings'];
-                                    var pn = lmStoredObjectView(importedSettings) && typeof importedSettings['profileNumber'] === 'number' ? importedSettings['profileNumber'] : defaultmapsettings.profileNumber;
-                                    var slots = lmMbSlotsRead(JSON.parse(text), pn);
-                                    if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
-                                        _impStep = 'ogarioSelectedProfile';
-                                        _impKeep(_impStep);
-                                        _impStep = 'ogarioSelectedOldProfile';
-                                        _impKeep(_impStep);
-                                        _impStep = key;
-                                        _impKeep(key);
-                                        _impStep = 'ogarioSelectedProfile';
-                                        _impSet(_impStep, JSON.stringify(slots[0]));
-                                        _impStep = 'ogarioSelectedOldProfile';
-                                        _impSet(_impStep, JSON.stringify(slots[1]));
-                                    }
+                        var _impU = _impUnit = { prev: Object.create(null), had: Object.create(null), order: [], mark: _impTouched.length };
+                        try {
+                            if (value === 'ogarioHotkeys' && (!importValue[value] || typeof importValue[value] !== 'object' || Array.isArray(importValue[value])))
+                                throw new Error('Invalid imported hotkey map');
+                            /* #240 review PACC-R08: the accounts given to this device's profiles (spect/mb-login.js) go
+                             * before the imported list is stored, in this transaction: a refused step rolls the whole
+                             * import back, so no tab or later start finds them with the new list, and a rollback gives
+                             * the old list its accounts back. The import replaces the hidden profiles too (below), so
+                             * none is kept (hiddenSame false: the counts do not matter). */
+                            if (value === 'ogarioPlayerProfiles' && typeof window.lmMbPaccForeignText === 'function') {
+                                var _impPacc = window.lmMbPaccForeignText(0, 0, false);
+                                if (!_impPacc)
+                                    throw new Error('Profile accounts unreadable');
+                                if (_impPacc.key !== undefined) {
+                                    _impStep = _impPacc.key;
+                                    if (_impPacc.next === null)
+                                        _impRemove(_impPacc.key);
+                                    else
+                                        _impSet(_impPacc.key, _impPacc.next);
+                                    _impStep = value;
                                 }
-                                _impStep = key;
-                                _impSet(key, text);
-                            }, _impRemove, /** @param {string} k */ function (k) { _impStep = k; }, function (k) {
-                                _impKeep(k);
-                                return _impBackup[k];
-                            });
+                            }
+                            _impSet(value, JSON.stringify(importValue[value]));
+                            /* the import holds the hidden profiles too: keeping the old ones duplicated them */
+                            if (value === 'ogarioPlayerProfiles')
+                                _impRemove('ogarioPlayerProfilesExtra');
+                            /* the list of commands that existed when these hotkeys were saved: without it
+                             * (an older export) the old list described other hotkeys, so it goes and
+                             * addMissingDefaultHotkeys() starts a new one (binding nothing that time) */
+                            if (value === 'ogarioHotkeys') {
+                                if (Array.isArray(importValue['ogarioHotkeysKnown'])) {
+                                    _impSet('ogarioHotkeysKnown', JSON.stringify(importValue['ogarioHotkeysKnown'].filter(/** @param {unknown} k */ function (k) { return typeof k === 'string'; })));
+                                }
+                                else {
+                                    _impRemove('ogarioHotkeysKnown');
+                                }
+                            }
+                            /* The preset undo snapshot belongs to the
+                             * gameplay settings: only with them, and the old one goes when the import
+                             * has none (it described the settings being replaced). The configuration
+                             * of the phone controls, the gamepad and the add-on windows only when the
+                             * export has it (one from a computer has no phone controls and leaves this
+                             * phone's as they are); each module checks its values on load. */
+                            if (value === 'ogarioSettings') {
+                                lmImportExtras(importValue, function (key, text) {
+                                    if (key === 'lmMbProfileSlots') {
+                                        // Commit a usable imported pair in the same raw transaction,
+                                        // so a later refused redundant save cannot revive the old pair.
+                                        var importedSettings = importValue['ogarioSettings'];
+                                        var pn = lmStoredObjectView(importedSettings) && typeof importedSettings['profileNumber'] === 'number' ? importedSettings['profileNumber'] : defaultmapsettings.profileNumber;
+                                        var slots = lmMbSlotsRead(JSON.parse(text), pn);
+                                        if (slots && slots[0] != null && slots[1] != null && slots[0] !== slots[1]) {
+                                            _impStep = 'ogarioSelectedProfile';
+                                            _impKeep(_impStep);
+                                            _impStep = 'ogarioSelectedOldProfile';
+                                            _impKeep(_impStep);
+                                            _impStep = key;
+                                            _impKeep(key);
+                                            _impStep = 'ogarioSelectedProfile';
+                                            _impSet(_impStep, JSON.stringify(slots[0]));
+                                            _impStep = 'ogarioSelectedOldProfile';
+                                            _impSet(_impStep, JSON.stringify(slots[1]));
+                                        }
+                                    }
+                                    _impStep = key;
+                                    _impSet(key, text);
+                                }, _impRemove, /** @param {string} k */ function (k) { _impStep = k; }, function (k) {
+                                    _impKeep(k);
+                                    return _impBackup[k];
+                                });
+                            }
                         }
+                        catch (unitErr) {
+                            /* #269: the section is refused alone (its writes put back, this device keeps its own) and the
+                             * import goes on; a key someone else changed meanwhile rolls the whole import back */
+                            _impUnit = null;
+                            if (/^(?:Peer modified|Missing import ownership)/.test(String(unitErr && unitErr.message)))
+                                throw unitErr;
+                            _impUnitUndo(_impU);
+                            _impRefused.push(value);
+                        }
+                        _impUnit = null;
                     }
                     // Stage legacy HUD placement in the same raw transaction as its source.
                     /** @type {string | null | undefined} */
@@ -312,6 +373,9 @@
                         lmHudAdoptOld(_impOldS, false, true, hudTx);
                     if (_impOldT && _impSelected('ogarioThemeSettings'))
                         lmHudAdoptOld(_impOldT, true, true, hudTx);
+                    /* #269: the import is kept as a whole before it is applied (the store writes in batches) */
+                    if (window.lmStore && !window.lmStore.flush())
+                        throw new Error('Storage refused the import');
                 }
                 catch (writeErr) {
                     /* Reclaim newly created keys first. Never remove an existing value merely
@@ -329,7 +393,7 @@
                         }
                         var cur = null;
                         try {
-                            cur = window.localStorage.getItem(k);
+                            cur = (window.lmStore || window.localStorage).getItem(k);
                         }
                         catch (rbGetErr) {
                             _rbFailed.push(k);
@@ -347,7 +411,7 @@
                         if (!_rbCanRestore(k))
                             return;
                         try {
-                            window.localStorage.removeItem(k);
+                            (window.lmStore || window.localStorage).removeItem(k);
                         }
                         catch (rbErr) {
                             _rbFailed.push(k);
@@ -359,12 +423,18 @@
                         if (!_rbCanRestore(k))
                             return;
                         try {
-                            window.localStorage.setItem(k, /** @type {string} */ (_impBackup[k]));
+                            (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ (_impBackup[k]));
                         }
                         catch (rbErr) {
                             _rbFailed.push(k);
                         }
                     });
+                    /* #269: the put-back kept now too (best effort: a refused one is written with the next batch) */
+                    try {
+                        if (window.lmStore)
+                            window.lmStore.flush();
+                    }
+                    catch (eRbF) { }
                     if (_rbConflict.length) {
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.notRestored', [_lmG1e(_rbFailed.concat(_rbConflict).join(', '))]));
                         return;
@@ -373,13 +443,12 @@
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullNoRestore', [_lmG1e(_rbFailed.join(', '))]));
                         return;
                     }
-                    if (_impBadHotkeys) {
-                        toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.badFormat'));
-                        return;
-                    }
                     toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.fullRolledBack', [_lmG1e(_impStep)]));
                     return;
                 }
+                /* #269: the sections refused alone, named once (the others are imported) */
+                if (_impRefused.length)
+                    toastr.warning(_lmG1tag('game1.tag.settings', 'game1.import.refusedAlone', [_lmG1e(_impRefused.join(', '))]), '', { timeOut: 15000, extendedTimeOut: 5000 });
                 // A successfully committed explicit replacement can release its own read guard.
                 if (_impSelected('ogarioSettings'))
                     this._lmSettingsReadBlocked = false;
@@ -412,7 +481,7 @@
                     try {
                         if (window.LMHudEditor && typeof window.LMHudEditor.adoptPending === 'function')
                             window.LMHudEditor.adoptPending();
-                        if (window.localStorage.getItem('lmHudAdopt') !== null)
+                        if ((window.lmStore || window.localStorage).getItem('lmHudAdopt') !== null)
                             throw new Error('Pending HUD placement');
                     }
                     catch (eHa) {
@@ -427,7 +496,9 @@
                 window._lmImportReload = null;
                 if (_impGlowClamped && _impSelected('ogarioThemeSettings'))
                     toastr.info(_lmG1tag('game1.tag.settings', 'game1.import.borderGlowClamped'), '', { timeOut: 15000, extendedTimeOut: 5000 });
-                this._lmImportDone(_impNeed, _impFailed);
+                /* every selected section refused and no Legend Mod part: nothing was imported, the warning above says so */
+                if (!_impWanted || _impRefused.length < _impWanted || (_impLegend && _impLegend.touched.length) || _impNeed.length || _impFailed.length)
+                    this._lmImportDone(_impNeed, _impFailed);
                 if (_impSelected('ogarioSettings'))
                     this._lmRenderBackendNotice(_impRbNote);
             }
@@ -456,7 +527,7 @@
                     return false;
                 var now = null;
                 try {
-                    now = window.localStorage.getItem(k);
+                    now = (window.lmStore || window.localStorage).getItem(k);
                 }
                 catch (e) { }
                 return now !== backup[k];
@@ -488,7 +559,7 @@
                 var ok = true;
                 expected.forEach(function (p) {
                     try {
-                        if (window.localStorage.getItem(p[0]) === p[1])
+                        if ((window.lmStore || window.localStorage).getItem(p[0]) === p[1])
                             return;
                     }
                     catch (e) { }
@@ -809,9 +880,9 @@
                                 fail('ogarioHotkeys');
                         }
                         else {
-                            window.localStorage.setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
+                            (window.lmStore || window.localStorage).setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
                             if (cmds && typeof cmds === 'object')
-                                window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
+                                (window.lmStore || window.localStorage).setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
                         }
                     }
                     catch (e) {
@@ -897,7 +968,7 @@
             var before = Array.isArray(profiles) ? profiles.map(function (p) { return Object.assign({}, p); }) : [];
             var hiddenRaw = function () {
                 try {
-                    return window.localStorage.getItem('ogarioPlayerProfilesExtra');
+                    return (window.lmStore || window.localStorage).getItem('ogarioPlayerProfilesExtra');
                 }
                 catch (e) {
                     return undefined;
@@ -969,7 +1040,7 @@
                 var failed = false;
                 removed.slice().reverse().forEach(function (k) {
                     try {
-                        window.localStorage.setItem(k, /** @type {string} */ (backup[k]));
+                        (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ (backup[k]));
                     }
                     catch (eR) {
                         failed = true;
@@ -984,14 +1055,17 @@
                 catch (eW) { }
             };
             try {
-                keys.forEach(function (k) { backup[k] = window.localStorage.getItem(k); });
+                keys.forEach(function (k) { backup[k] = (window.lmStore || window.localStorage).getItem(k); });
                 // Remove the primary last; retain all recoverable originals on failure.
                 keys.slice().reverse().forEach(function (k) {
                     if (backup[k] === null)
                         return;
-                    window.localStorage.removeItem(k);
+                    (window.lmStore || window.localStorage).removeItem(k);
                     removed.push(k);
                 });
+                /* #269: the reset is kept before the reload (the store writes in batches) */
+                if (removed.length && window.lmStore && !window.lmStore.flush())
+                    throw new Error('Storage refused the reset');
             }
             catch (e) {
                 restore();
@@ -1418,16 +1492,7 @@
                     el.dispatchEvent(new Event('change', { bubbles: false }));
                 }
                 catch (e) { }
-                /* the "Needs: ..." dimming of the Settings tab, once for a batch of changes; while
-                 * the menu is hidden (a hotkey), once it shows (menuVisibility, app-menu-build.js) */
-                var app = this, ov = document.getElementById('overlays');
-                if (ov && ov.style.display === 'none')
-                    app._lmDepStale = true;
-                else if (typeof app._lmDepRefresh === 'function' && !app._lmDepT)
-                    app._lmDepT = setTimeout(function () { app._lmDepT = null; try { /** @type {() => void} checked when the timer was set */
-                        (app._lmDepRefresh)();
-                    }
-                    catch (e) { } }, 0);
+                /* the "Needs: ..." notes follow settingApplied (app-menu-build.js, #266 FX-UI-37) */
             }
             else if (el && el.tagName === 'SELECT' && el.value !== String(v)) {
                 el.value = String(v);

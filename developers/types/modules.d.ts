@@ -834,7 +834,8 @@ interface LmChatModule {
     isLegendExpress?: () => 'True' | 'False';
     parseServerCommand?: () => string;                  /* the [srv] command's text (window.MSGCOMMANDS3) */
     universalChatFix?: () => void;
-    initEmbedObserver?: () => void;
+    /* #266 FX-CHAT-01: a chat line application.displayChatMessage shows (its chat box row or popup), once */
+    lineShown?: (row: Element | null, nick: string, source: string) => void;
     /* chat/chat-emphasis.js */
     setDiscordWebhook?: (slot: number) => void;
     /* chat/chat-media.js: the default picture and video of each slot ('pic<n>urlimg', 'yt<n>...') */
@@ -863,6 +864,8 @@ interface LmI18nModule {
     /* i18n/chat-translation.js */
     findUserLang?: () => void;
     startTranslating?: (_lmTry?: number) => void;
+    /* #266 FX-CHAT-01: a chat box row displayChatMessage shows (chat-embeds.js lineShown) */
+    translateChatRow?: (row: Element) => void;
     translateMessage?: (targetNode: Element, bb: string, msgNode?: Element) => void;
     translateOutgoing?: (targetLang: string, text: string) => Promise<string>;
     /* one translation per incoming text, shared by the chat box and the chat bubbles (null: none) */
@@ -1554,6 +1557,9 @@ interface LmWinStackApi {
      * it is; closePress: one such press for the windows, sent by the command for a mouse or pad button */
     closeKey(e: (Event & { key?: string, keyCode?: number, which?: number, _lmCloseCmd?: boolean }) | null | undefined, plainEsc?: boolean): boolean;
     closePress(): void;
+    /* #266 FX-UI-19: the close key while the menu is in front of windows: the windows come back in front (the press
+     * is taken); asked first by the close route (modal-chrome.js) */
+    menuEsc(e: KeyboardEvent): boolean;
     _core:{ order(bases: number[], keepTop: boolean): number[] };
     _stack(): HTMLElement[];
 }
@@ -1773,7 +1779,6 @@ interface Window {
     dosendmsgcommand?: () => void;
     /* modules/chat/chat-embeds.js */
     _lmChatEmbedsLoaded?: boolean;
-    _lmEmbedObserverInit?: boolean;
     _lmHostIs?: (value: string, re: RegExp) => boolean;
     _lmSafeChatUrl?: (value: unknown) => boolean;
     _lmYoutubeId?: (url: string) => string | null;

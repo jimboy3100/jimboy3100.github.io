@@ -18,7 +18,8 @@
  * A window's backdrop of its own (an empty full-screen element just before it, taking taps, under
  * it) moves with it. A z-index a window's module sets while it is stacked becomes its own value.
  * Nothing runs per frame: a MutationObserver on <body>'s children and the windows' attributes,
- * pointerdown and focusin listeners, and one Esc keydown listener. */
+ * pointerdown and focusin listeners. The close key has one listener, the close route of modal-chrome.js, which asks
+ * menuEsc, escFor and closeKey here. */
 (function () {
     'use strict';
     var W = window, D = W.document;
@@ -260,42 +261,6 @@
         };
         D.addEventListener('pointerdown', touched, true);
         D.addEventListener('focusin', touched, true);
-        /* Esc while a menu page is in front of windows (opened over them from
-         * a hotkey): the windows come back in front, instead of one of them closing unseen under the
-         * menu (their own Esc handlers on window are added when they open, after this one). Only
-         * for a key in the menu or on the page: not while typing in a field (a search box clears),
-         * nor with anything above the windows open (HUD editor, gamepad window), whose Esc is
-         * their own (the Hotkeys window is the menu's Hotkeys tab now, #197). */
-        W.addEventListener('keydown', function (e) {
-            /* the Escape default without a modifier (as before); a bound combination (#233 DLM-R04) as it is */
-            var m = closeMatch(e);
-            if (!m || (m === 1 && (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)))
-                return;
-            /* t: any, the target may be the window or missing (not a Node): checked below */
-            var top = stack[stack.length - 1], t = /** @type {EventTarget & {tagName?: string, isContentEditable?: boolean, nodeType?: number}} */ (e.target || {});
-            if (!top || !(top._lmWs).menu || !visible(top))
-                return;
-            if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
-                return;
-            /* a target that is not a Node (window, from window.dispatchEvent, or none) is left to the
-             * other Esc handlers: contains() throws on it */
-            if (t !== D.body && t !== D.documentElement && t !== D && !(t.nodeType && top.contains(t)))
-                return;
-            if (!stack.some(function (el) { return !(el._lmWs).menu && el.isConnected && visible(el); }))
-                return;
-            for (var c = D.body.children, i = 0; i < c.length; i++) {
-                var o = /** @type {WsEl} */ (c[i]);
-                if (o === top || o._lmWs)
-                    continue;
-                var cs = W.getComputedStyle(o), z = parseInt(cs.zIndex, 10);
-                if (z > MAX && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && o.getClientRects().length)
-                    return;
-            }
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            untrack(top);
-            restack();
-        }, true);
         /* windows already there when this loads, in the order they were added: the hidden ones too,
          * so their attributes are observed and showing one later brings it to the front, as for a
          * window added hidden after this (#146 B58); restack records which are shown */
@@ -307,6 +272,43 @@
     }
     if (!init())
         D.addEventListener('DOMContentLoaded', init);
+    /* The close key while a menu page is in front of windows (opened over them from a hotkey): the windows come back
+     * in front, instead of one of them closing unseen under the menu. The close route (modal-chrome.js) asks this
+     * first, before any window (#266 FX-UI-19: it no longer depends on which listener was added first). Only for a
+     * key in the menu or on the page: not while typing in a field (a search box clears), nor with anything above the
+     * windows open (HUD editor, gamepad window), whose key is their own. True: the press is taken. */
+    /** @param {KeyboardEvent} e */
+    function menuEsc(e) {
+        /* the Escape default without a modifier (as before); a bound combination (#233 DLM-R04) as it is */
+        var m = closeMatch(e);
+        if (!m || (m === 1 && (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey)))
+            return false;
+        /* t: any, the target may be the window or missing (not a Node): checked below */
+        var top = stack[stack.length - 1], t = /** @type {EventTarget & {tagName?: string, isContentEditable?: boolean, nodeType?: number}} */ (e.target || {});
+        if (!top || !(top._lmWs).menu || !visible(top))
+            return false;
+        if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)
+            return false;
+        /* a target that is not a Node (window, from window.dispatchEvent, or none) is left to the windows:
+         * contains() throws on it */
+        if (t !== D.body && t !== D.documentElement && t !== D && !(t.nodeType && top.contains(t)))
+            return false;
+        if (!stack.some(function (el) { return !(el._lmWs).menu && el.isConnected && visible(el); }))
+            return false;
+        for (var c = D.body.children, i = 0; i < c.length; i++) {
+            var o = /** @type {WsEl} */ (c[i]);
+            if (o === top || o._lmWs)
+                continue;
+            var cs = W.getComputedStyle(o), z = parseInt(cs.zIndex, 10);
+            if (z > MAX && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.pointerEvents !== 'none' && o.getClientRects().length)
+                return false;
+        }
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        untrack(top);
+        restack();
+        return true;
+    }
     /* Windows that close on Esc (their root has _lmEsc) each listen on window, oldest first, so
      * with two of them open one Esc closed both, or only the one underneath. A window asks here
      * whether the Esc (e) is its own: yes when no newer open window that closes on Esc is in front
@@ -445,18 +447,12 @@
         var ke = e;
         return !(ke.ctrlKey || ke.altKey || ke.metaKey);
     }
-    /* the command run by a mouse or gamepad button (no key press for the windows to read): one press of
-     * the close key for them, at the focused element (or the page when that is a text field, whose own
-     * rules would keep it) */
+    /* the command run by a mouse or gamepad button: one press of the close key, given to the close route
+     * (modal-chrome.js LM.ui.closePress; no key event is made, #266 FX-INPUT-06). Kept for scripts that call it. */
     function closePress() {
-        var at = /** @type {HTMLElement | null} */ (D.activeElement);
-        if (!at || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || at.isContentEditable)
-            at = D.body;
-        if (!at || typeof W.KeyboardEvent !== 'function')
-            return;
-        var ev = new W.KeyboardEvent('keydown', { bubbles: true, cancelable: true });
-        ev._lmCloseCmd = true;
-        at.dispatchEvent(ev);
+        var u = W.LM && W.LM.ui;
+        if (u && typeof u.closePress === 'function')
+            u.closePress();
     }
-    W.LMWinStack = { front: front, escFor: escFor, closeKey: closeKey, closePress: closePress, _core: { order: order }, _stack: function () { return stack.slice(); } };
+    W.LMWinStack = { front: front, escFor: escFor, closeKey: closeKey, closePress: closePress, menuEsc: menuEsc, _core: { order: order }, _stack: function () { return stack.slice(); } };
 })();

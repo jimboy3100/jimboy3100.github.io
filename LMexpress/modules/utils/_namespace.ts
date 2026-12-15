@@ -59,7 +59,104 @@
     /* the registered sections (#269 phase 3 adds them group by group, with their owners) */
     var LM_STORE_SECTIONS: Record<string, LmStoreSpec> = {
         /* the first section, the version the player last saw (boot/dom-setup.js: the update notice) */
-        lmLastSeenOgVer: { kind: 'text' }
+        lmLastSeenOgVer: { kind: 'text' },
+        /* the settings group (phase 3.1): the Export Settings sections of the gameplay settings, the theme, the
+         * hotkeys and commands and the player profiles with their selection (app-settings-storage.js, settings-theme.js,
+         * hotkeys-setup.js, app-profiles.js, settings-io.js, the sync frame) */
+        ogarioSettings: { kind: 'json' },
+        ogarioThemeSettings: { kind: 'json' },
+        ogarioHotkeys: { kind: 'json' },
+        ogarioHotkeysKnown: { kind: 'json' },
+        ogarioCommands: { kind: 'json' },
+        ogarioPlayerProfiles: { kind: 'json' },
+        ogarioPlayerProfilesExtra: { kind: 'json' },
+        ogarioSelectedProfile: { kind: 'json' },
+        ogarioSelectedOldProfile: { kind: 'json' },
+        /* phase 3.3: the HUD layouts (hudeditor.js; lmHudAdopt: map-settings.js lmHudAdoptOld), the phone controls
+         * (LMmobile.js, LMmobile-editor.js), the gamepad (gamepad.js), the add-on windows (smalltools.js: the radial
+         * menu and the screenshot options; replaystudio-ui.js: the window's place) and the consents (voice-room.js,
+         * legend-legacy.js) */
+        lmHudLayouts: { kind: 'json' },
+        lmHudAdopt: { kind: 'json' },
+        'lm-mobile-layouts': { kind: 'json' },
+        'lm-mobile-prefs': { kind: 'json' },
+        lmGamepad: { kind: 'json' },
+        lmRadialMenu: { kind: 'json' },
+        lmSmallTools: { kind: 'json' },
+        lmReplayStudioPos: { kind: 'json' },
+        lmVoiceDirectConsent: { kind: 'text' },
+        lmLegacyConsent: { kind: 'json' },
+        /* phase 3.4: the Multibox players' profiles (app-profiles.js), the features' choices (director.js, practice.js,
+         * analytics.js, notifications.js, voice-chat.js, themeworkshop.js, legend-legacy.js, server-browser.js, lab.js,
+         * rewards.js, i18n-bridge.js), the histories (history-badges.js, analytics.js, notifications.js, practice.js,
+         * settings-io.js), the Undo preset copy (app-menu-build.js), the sync revision (settings-io.js and the frame) and
+         * the device's last choices (private-rooms.js, app-menu-panels.js, runtime-globals.js, app-respawn.js,
+         * packet-dispatcher.js, app-chat-state.js, snez-relay.js) */
+        lmMbProfileSlots: { kind: 'json' },
+        'lm-director': { kind: 'json' },
+        'lm-director-bookmarks': { kind: 'json' },
+        'lm-director-watch': { kind: 'json' },
+        lmPracticeCfg: { kind: 'json' },
+        lmPracticeStore: { kind: 'json' },
+        lmAnalyticsGoals: { kind: 'json' },
+        lmAnalyticsGames: { kind: 'json' },
+        lmAnalyticsTracks: { kind: 'json' },
+        lmNotificationPrefs: { kind: 'json' },
+        lmNotifications: { kind: 'json' },
+        lmThemeWorkshop: { kind: 'json' },
+        lmLegacyQueue: { kind: 'json' },
+        lmServerBrowser: { kind: 'json' },
+        lmLab: { kind: 'json' },
+        lmChatSentHist: { kind: 'json' },
+        lmMatchHistory: { kind: 'json' },
+        lmPersonalBests: { kind: 'json' },
+        lmPresetUndo: { kind: 'json' },
+        lmSettingsHistory: { kind: 'json' },
+        _lmSyncMeta: { kind: 'json' },
+        prefix: { kind: 'text' },
+        lang: { kind: 'text' },
+        lmClaimRemind: { kind: 'text' },
+        lmLangAsked: { kind: 'text' },
+        lmLastRoom: { kind: 'text' },
+        lmQuickBeforeBR: { kind: 'text' },
+        lmBrStartPlayers: { kind: 'text' },
+        lmLastPrivateServer: { kind: 'text' },
+        lmSkipStatsByAutoResp: { kind: 'text' },
+        lm_session_id: { kind: 'text' },
+        scale_setting: { kind: 'text' },
+        /* the device's other choices: the Shop special effect (shopscript.js, team-panels.js), the newest skin seen
+         * (skin-discovery.js), the admin clan symbol (admin.js), the legacy Premium check (premium.js) and the delt.io
+         * client fingerprint (deltio.js) */
+        isActualUsingSpecialEffectsSkin: { kind: 'text' },
+        lm_lastSeenMaxGameplayId: { kind: 'text' },
+        AdminClanSymbol: { kind: 'text' },
+        lmLegacyCheck: { kind: 'text' },
+        lmDeltioFp: { kind: 'text' }
+    };
+    /* key families: each plugin's settings (plugins.js, 'lmPluginSettings.' + its id) in the lmPluginSettings bag */
+    var LM_STORE_FAMILIES: LmStoreFamily[] = [{ prefix: 'lmPluginSettings.', kind: 'json', bag: 'lmPluginSettings' }];
+    /* phase 3.4: the Legend Mod part of the export (settings-io.js), in its legendSettings bag under its export name (the
+     * Discord webhooks are secrets and stay outside; the image data of the chat media slots too, *dataimg) */
+    (function () {
+        var bag = function (name: string): LmStoreSpec { return { kind: 'text', bag: 'legendSettings', name: name }; };
+        var legend: Record<string, string> = {
+            gamemode: 'previousMode', showTK: 'showToken', showPlayer: 'showPlayer', SHOSHOBtn: 'SHOSHOBtn', lastIP: 'lastIP',
+            checkonlyonce: 'checkonlyonce', previousnickname: 'previousnickname', timesopened: 'timesopened',
+            minimapbckimg: 'minimapbckimg', teambimg: 'teambimg', canvasbimg: 'canvasbimg', leadbtext: 'leadbtext', leadbimg: 'leadbimg',
+            teambtext: 'teambtext', imgUrl: 'imgUrl', imgHref: 'imgHref'
+        };
+        var i: number;
+        for (i = 1; i <= 7; i++) legend['note' + i] = 'note' + i;
+        for (i = 1; i <= 6; i++) { legend['pic' + i + 'urlimg'] = 'pic' + i + 'urlimg'; legend['yt' + i + 'urlimg'] = 'yt' + i + 'urlimg'; }
+        for (i = 1; i <= 5; i++) ['Userscript', 'Userscripttexture', 'UserscriptEnabled', 'Userscripttext1'].forEach(function (p) { legend[p + i] = p + i; });
+        for (var k in legend) LM_STORE_SECTIONS[k] = bag(legend[k]!);
+    })();
+    /* the session-only part (sessionStorage 'lmStoreSession', window.lmStore.session): this visit's statistics
+     * (history-badges.js), the update notice shown (version.js) and the accounts check of the profiles (mb-login.js) */
+    var LM_STORE_SESSION_SECTIONS: Record<string, LmStoreSpec> = {
+        lmSessionStats: { kind: 'json' },
+        lmUpdateNoticeShown: { kind: 'text' },
+        lmMbProfileAccStale: { kind: 'text' }
     };
     var lmStoreOwn = function (o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); };
     var lmStoreRec = function (v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); };
@@ -73,6 +170,8 @@
         private readonly docKey: string;
         private readonly area: () => Storage | null;
         private readonly specs: Record<string, LmStoreSpec>;
+        /* key families (a prefix): each key of one is a section in the family's bag, under the rest of its name */
+        private readonly families: LmStoreFamily[];
         /* the sections in the document: their text (json: JSON text, text: the string itself) */
         private texts: Record<string, string> = Object.create(null);
         /* the sections the document owns (moved in, or written here): their old key is not read again */
@@ -92,13 +191,40 @@
         private resetDoc = false;
         /* the session-only part (sessionStorage 'lmStoreSession'), same API; null on itself */
         session: LmStoreApi | null = null;
-        constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>) {
+        /* the size limits (characters), the one rule export, import and sync check a section and a document against */
+        readonly limits = { section: LM_STORE_SECTION_MAX, doc: LM_STORE_DOC_MAX };
+        constructor(docKey: string, area: () => Storage | null, specs: Record<string, LmStoreSpec>, families?: LmStoreFamily[]) {
             this.docKey = docKey;
             this.area = area;
             this.specs = specs;
+            this.families = families || [];
+        }
+        /* the section's spec: registered, or made from its family (a name that would change the bag's prototype is none) */
+        private spec(k: string): LmStoreSpec | null {
+            if (lmStoreOwn(this.specs, k)) return this.specs[k]!;
+            for (var i = 0; i < this.families.length; i++) {
+                var f = this.families[i]!, name = k.slice(f.prefix.length);
+                if (k.indexOf(f.prefix) === 0 && name && name !== '__proto__' && name !== 'constructor' && name !== 'prototype') return { kind: f.kind, bag: f.bag, name: name };
+            }
+            return null;
+        }
+        /* every section key: the registered ones, the family keys this tab holds and those in doc (or, as old keys, in ls) */
+        private sectionKeys(doc: Record<string, unknown> | null, ls: Storage | null): string[] {
+            var out = Object.keys(this.specs), seen: Record<string, 1> = Object.create(null);
+            out.forEach(function (x) { seen[x] = 1; });
+            var add = (x: string) => { if (!seen[x] && this.spec(x)) { seen[x] = 1; out.push(x); } };
+            for (var t in this.texts) add(t);
+            for (var i = 0; i < this.families.length; i++) {
+                var f = this.families[i]!, bag = doc ? doc[f.bag] : null;
+                if (lmStoreRec(bag)) Object.keys(bag).forEach(function (n) { add(f.prefix + n); });
+                if (ls && typeof ls.length === 'number' && typeof ls.key === 'function') {
+                    for (var j = 0; j < ls.length; j++) { var lk = ls.key(j); if (typeof lk === 'string' && lk.indexOf(f.prefix) === 0) add(lk); }
+                }
+            }
+            return out;
         }
         get blocked(): boolean { this.load(); return this.broken; }
-        isSection(k: string): boolean { return lmStoreOwn(this.specs, k); }
+        isSection(k: string): boolean { return this.spec(k) !== null; }
         rule(k: string, fit: (v: unknown) => boolean): void { this.rules[k] = fit; }
         on(k: string, fn: (text: string | null) => void): () => void {
             var list = this.listeners[k] || (this.listeners[k] = []);
@@ -112,11 +238,11 @@
         }
         /* the section's value inside a parsed document (a legendSettings one in its bag) */
         private pick(doc: Record<string, unknown>, k: string): { has: boolean, v: unknown } {
-            var sp = this.specs[k]!, bag: unknown = sp.bag ? doc[sp.bag] : doc, name = sp.name || k;
+            var sp = this.spec(k)!, bag: unknown = sp.bag ? doc[sp.bag] : doc, name = sp.name || k;
             return lmStoreRec(bag) && lmStoreOwn(bag, name) ? { has: true, v: bag[name] } : { has: false, v: undefined };
         }
         private put(doc: Record<string, unknown>, k: string, text: string | undefined): void {
-            var sp = this.specs[k]!, name = sp.name || k, bag: Record<string, unknown> = doc;
+            var sp = this.spec(k)!, name = sp.name || k, bag: Record<string, unknown> = doc;
             if (sp.bag) {
                 var b = doc[sp.bag];
                 if (!lmStoreRec(b)) { if (text === undefined) return; b = doc[sp.bag] = {}; }
@@ -127,7 +253,7 @@
         }
         /* a value read from a document as the section's text, or null when it does not fit its kind */
         private textOf(k: string, v: unknown): string | null {
-            if (this.specs[k]!.kind === 'text') return typeof v === 'string' ? v : null;
+            if (this.spec(k)!.kind === 'text') return typeof v === 'string' ? v : null;
             try { return v === undefined ? null : JSON.stringify(v); } catch (e) { return null; }
         }
         private setText(k: string, text: string | undefined): void {
@@ -145,7 +271,9 @@
         private adopt(doc: Record<string, unknown>, all: boolean): string[] {
             var meta = doc['_lmStore'], list = lmStoreRec(meta) && Array.isArray(meta['owned']) ? meta['owned'] : [], changed: string[] = [];
             for (var i = 0; i < list.length; i++) if (typeof list[i] === 'string' && this.isSection(list[i])) this.owned[list[i]] = 1;
-            for (var k in this.specs) {
+            var allKeys = this.sectionKeys(doc, null);
+            for (var ki = 0; ki < allKeys.length; ki++) {
+                var k = allKeys[ki]!;
                 if (!all && lmStoreOwn(this.dirty, k)) continue;
                 var p = this.pick(doc, k), t = p.has ? this.textOf(k, p.v) : null;
                 var before = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
@@ -157,17 +285,23 @@
         }
         load(): void {
             if (this.loaded) return;
-            this.loaded = true;
             var doc = this.readDoc();
             if (doc === false) {
-                /* a document that cannot be parsed is replaced only once its raw copy is kept (#212 lmBroken);
-                 * a storage that cannot be read, or a copy that cannot be kept, pauses every section */
-                var kept = false;
-                try { var raw = this.store().getItem(this.docKey); kept = raw !== null && !!window.lmUtil && window.lmUtil.lsKeepBroken(this.docKey, raw); } catch (e) { }
-                if (!kept) { this.broken = true; return; }
+                /* a document that cannot be parsed is replaced only once its raw copy is kept (#212 lmBroken); a copy
+                 * that cannot be kept pauses every section. A storage that cannot be read pauses them only while it
+                 * cannot: the next access reads it again (a refused read, #212: nothing unread is ever replaced) */
+                var kept = false, readable = false;
+                try { var raw = this.store().getItem(this.docKey); readable = true; kept = raw !== null && !!window.lmUtil && window.lmUtil.lsKeepBroken(this.docKey, raw); } catch (e) { }
+                this.broken = true;
+                if (!readable) return;
+                this.loaded = true;
+                if (!kept) return;
+                this.broken = false;
                 this.resetDoc = true;
                 doc = null;
             }
+            this.loaded = true;
+            this.broken = false;
             if (doc) this.adopt(doc, true);
             var self = this;
             if (typeof window.addEventListener === 'function') {
@@ -196,14 +330,14 @@
         migrate(): boolean {
             var ls: Storage;
             try { ls = this.store(); } catch (e) { return false; }
-            var keys = Object.keys(this.specs).filter((k) => !lmStoreOwn(this.owned, k)), done = true;
+            var keys = this.sectionKeys(null, ls).filter((k) => !lmStoreOwn(this.owned, k)), done = true;
             while (keys.length) {
                 var batch: string[] = [], size = 0;
                 while (keys.length && size < LM_STORE_MIGRATE_BATCH) {
                     var k = keys.shift()!, raw: string | null;
                     try { raw = ls.getItem(k); } catch (e) { return false; }
                     var text: string | null = raw;
-                    if (raw !== null && this.specs[k]!.kind === 'json') {
+                    if (raw !== null && this.spec(k)!.kind === 'json') {
                         try { text = JSON.stringify(JSON.parse(raw)); } catch (e) { text = null; }
                         /* not JSON: left for its owner's recovery, the section keeps reading it */
                         if (text === null) { done = false; continue; }
@@ -268,7 +402,7 @@
             for (i = 0; i < keys.length; i++) {
                 k = keys[i]!;
                 var p = this.pick(back, k), t = p.has ? this.textOf(k, p.v) : null, want = lmStoreOwn(this.texts, k) ? this.texts[k]! : null;
-                if (t !== want && !(t !== null && want !== null && this.specs[k]!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
+                if (t !== want && !(t !== null && want !== null && this.spec(k)!.kind === 'json' && t === JSON.stringify(JSON.parse(want)))) { this.failed(); return false; }
             }
             this.dirty = Object.create(null);
             var ls = this.store();
@@ -281,6 +415,8 @@
             if (this.warned) return;
             this.warned = true;
             try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed'); } catch (e) { }
+            /* the player is told once, as the owners' own storage-full path did when they wrote their keys themselves */
+            try { if (window.toastr && typeof window.lmT === 'function') window.toastr.warning(window.lmT('modules.smalltools.storageFull')); } catch (e) { }
         }
         private schedule(): void {
             var now = Date.now();
@@ -301,7 +437,7 @@
             if (!this.isSection(k)) { this.store().setItem(k, value); return; }
             this.load();
             if (this.broken) throw lmStoreRefuse('the stored document could not be read');
-            var text = String(value), sp = this.specs[k]!, v: unknown = text;
+            var text = String(value), sp = this.spec(k)!, v: unknown = text;
             if (sp.kind === 'json') v = JSON.parse(text);
             if (lmStoreOwn(this.rules, k) && !this.rules[k]!(v)) throw lmStoreRefuse(k + ' does not fit its section');
             var had = lmStoreOwn(this.texts, k) ? this.texts[k]!.length : 0;
@@ -322,16 +458,87 @@
         }
         /* typed: the section's value (JSON parsed; untrusted, the owner checks it), null when none or unreadable */
         get(k: string): unknown {
-            try { var t = this.getItem(k); return t === null ? null : this.isSection(k) && this.specs[k]!.kind === 'text' ? t : JSON.parse(t); } catch (e) { return null; }
+            try { var t = this.getItem(k); return t === null ? null : this.isSection(k) && this.spec(k)!.kind === 'text' ? t : JSON.parse(t); } catch (e) { return null; }
         }
         set(k: string, v: unknown): boolean {
-            try { this.setItem(k, typeof v === 'string' && this.isSection(k) && this.specs[k]!.kind === 'text' ? v : JSON.stringify(v)); return true; } catch (e) { return false; }
+            try { this.setItem(k, typeof v === 'string' && this.isSection(k) && this.spec(k)!.kind === 'text' ? v : JSON.stringify(v)); return true; } catch (e) { return false; }
         }
+    }
+    /* #269: the one copy of the rules that export, import and sync check the document's sections with. The page
+     * (settings-io.js, app-settings-storage.js) and the sync frame (settings-sync-frame.js, settings-sync.html loads
+     * this file first) both use it; each keeps its own list of the sections it sends or takes (the frame never trusts
+     * the sender's). Secrets (the Discord webhooks, anything named like a token, a secret or an auth value) are never
+     * exported or synced. */
+    if (!window.lmStoreRules) {
+        /* the stored JSON shape of a synced section, as its loader reads it: a value of another shape or damaged JSON
+         * is not taken or sent (#146 LM-ORG-06: an empty bag read from it removed every key binding) */
+        var LM_STORE_SHAPES: Record<string, 'dict' | 'object' | 'array'> = {
+            ogarioSettings: 'object',
+            ogarioThemeSettings: 'object',
+            ogarioHotkeys: 'dict',
+            ogarioCommands: 'dict',
+            ogarioPlayerProfiles: 'array',
+            ogarioHotkeysKnown: 'array'
+        };
+        var LM_STORE_SECRET_RE = /webhook|token|secret|auth/i;
+        var LM_STORE_WEBHOOKS: Record<string, 1> = { discwebhook1: 1, discwebhook2: 1 };
+        var lmStoreReserved = function (rec: Record<string, unknown>): boolean {
+            var keys = Object.keys(rec);
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i]!;
+                if (k === '__proto__' || k === 'constructor' || k === 'prototype' || lmStoreOwn(Object.prototype, k)) return true;
+            }
+            return false;
+        };
+        var lmStoreUsable = function (k: string, text: string): boolean {
+            var shape = lmStoreOwn(LM_STORE_SHAPES, k) ? LM_STORE_SHAPES[k] : null;
+            if (!shape) return true;
+            var v: unknown;
+            try { v = JSON.parse(text); } catch (e) { return false; }
+            if (shape === 'dict') {
+                if (!lmStoreRec(v) || lmStoreReserved(v)) return false;
+                var d: Record<string, unknown> = v;
+                return Object.keys(d).every(function (n) { return typeof d[n] === 'string'; });
+            }
+            if (shape === 'object') return lmStoreRec(v) && !lmStoreReserved(v);
+            return Array.isArray(v) && (k !== 'ogarioHotkeysKnown' || v.every(function (c) { return typeof c === 'string'; }));
+        };
+        var lmStoreSecret = function (k: string): boolean { return lmStoreOwn(LM_STORE_WEBHOOKS, k) || LM_STORE_SECRET_RE.test(k); };
+        /* the sections kept together: the profile list with the settings (their profile count), the key bindings with the
+         * commands they were saved with */
+        var LM_STORE_PAIRS: Array<[string, string]> = [['ogarioPlayerProfiles', 'ogarioSettings'], ['ogarioHotkeys', 'ogarioHotkeysKnown']];
+        window.lmStoreRules = {
+            shapes: LM_STORE_SHAPES,
+            webhooks: Object.keys(LM_STORE_WEBHOOKS),
+            pairs: LM_STORE_PAIRS,
+            isSecret: lmStoreSecret,
+            hasReservedKey: lmStoreReserved,
+            usable: lmStoreUsable,
+            /* a key the export may carry: no secret and no meta of the store or the sync (_lmStore, _lmSyncMeta) */
+            exportable: function (k: string): boolean { return !lmStoreSecret(k) && k.charAt(0) !== '_'; },
+            /* a received copy of the sections keys (a sync pull or push): the ones refused alone (not text, a shape that does
+             * not fit, over a section's size limit, a secret), a pair together; null: the copy is over the document's limit
+             * and is not taken at all; limits: the store's (lmStore.limits), these by default */
+            refused: function (copy: Record<string, unknown>, keys: readonly string[], limits?: { section: number, doc: number } | null): Record<string, boolean> | null {
+                var out: Record<string, boolean> = Object.create(null), total = 0;
+                var secMax = limits ? limits.section : LM_STORE_SECTION_MAX, docMax = limits ? limits.doc : LM_STORE_DOC_MAX;
+                for (var i = 0; i < keys.length; i++) {
+                    var k = keys[i]!;
+                    if (!lmStoreOwn(copy, k)) continue;
+                    var v = copy[k];
+                    if (typeof v === 'string') total += v.length;
+                    if (lmStoreSecret(k) || typeof v !== 'string' || v.length > secMax || !lmStoreUsable(k, v)) out[k] = true;
+                }
+                if (total > docMax) return null;
+                LM_STORE_PAIRS.forEach(function (p) { if (out[p[0]] || out[p[1]]) { out[p[0]] = true; out[p[1]] = true; } });
+                return out;
+            }
+        };
     }
     if (!window.LmStore) window.LmStore = LmStoreDoc;
     if (!window.lmStore) {
-        window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS);
-        window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, {});
+        window.lmStore = new LmStoreDoc('lmStore', function () { return window.localStorage || null; }, LM_STORE_SECTIONS, LM_STORE_FAMILIES);
+        window.lmStore.session = new LmStoreDoc('lmStoreSession', function () { return window.sessionStorage || null; }, LM_STORE_SESSION_SECTIONS);
     }
     if (!window.lmUtil) {
         /* the storage helpers go through the store (#269): a section's key reads and writes its part of the

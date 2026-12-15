@@ -869,7 +869,7 @@
         if (typeof lmBagText !== 'function' || typeof lmBagMergeRows !== 'function')
             return W.lmUtil.lsSetJson(k, v);
         try {
-            var ls = W.localStorage, raw = ls.getItem(k), rows = rowsOf(k, v);
+            var ls = W.lmStore || W.localStorage, raw = ls.getItem(k), rows = rowsOf(k, v);
             var w = lmBagText(k, raw, v, rows, Array.isArray(v) ? listMerge(k, raw, v, rows) : undefined);
             if (w.text !== null)
                 ls.setItem(k, w.text);

@@ -471,7 +471,8 @@
         }
         return JSON.stringify(st).length <= max;
     }
-    function store() { try { return W.localStorage || null; } catch (e) { return null; } }
+    /* #269: through the one stored document (its sections; any other key the storage itself) */
+    function store(): LmStoreApi | Storage | null { try { return W.lmStore || W.localStorage || null; } catch (e) { return null; } }
     /** @param {string} key */
     function readText(key: string) { try { var s = store(); return s ? s.getItem(key) : null; } catch (e) { return null; } }
     /** @param {string} key @param {string | null} text */
@@ -958,24 +959,20 @@
         }
         if (!quiet) showFrame(true);
     }
-    /* the theme is not saved while it is previewed (the Theme tab saves on every control change) */
-    var guarded = false;
+    /* the theme is not saved while it is previewed (the Theme tab saves on every control change): the theme owner
+     * asks this preview mode before it saves (settings-theme.js saveThemeSettings, #266 FX-UI-40: no wrapper) */
     function guardSave() {
-        var St = W.Settings, orig = St && St.saveThemeSettings;
-        if (guarded || typeof orig !== 'function') return;
-        guarded = true;
-        var w = /** @this {unknown} the original's receiver, passed on */ function (this: unknown) {
-            if (preview) {
-                /* the preview's own values (the Theme tab saves 600 ms after the preview set its
-                 * controls): not saved */
-                if (!changedSince(preview)) return;
-                /* a newer change during the preview (the player, the settings import): the preview ends
-                 * first, so its timer can never roll this change back, then the save goes through */
-                endPreview(false, false, false, true);
-            }
-            return orig.call(this); /* it takes no arguments */
+        var St = W.Settings;
+        if (!St || St._lmThemeSaveGate) return;
+        St._lmThemeSaveGate = function () {
+            if (!preview) return true;
+            /* the preview's own values (the Theme tab saves 600 ms after the preview set its controls): not saved */
+            if (!changedSince(preview)) return false;
+            /* a newer change during the preview (the player, the settings import): the preview ends first, so its
+             * timer can never roll this change back, then the save goes through */
+            endPreview(false, false, false, true);
+            return true;
         };
-        St.saveThemeSettings = w;
     }
 
     /* ═══ Window ═══ */

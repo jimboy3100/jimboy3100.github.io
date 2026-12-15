@@ -1033,7 +1033,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x: unknown) => x, escapeHTML: (x: unknown) => String(x), addChatUser: noop, isChatUserMuted: () => false,
                 sendPlayerSpawn: () => hooks.push('spawn'), sendPlayerDeath: () => hooks.push('death'), setAutoResp: noop,
-                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop
+                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop,
+                /* the feed and aim mode owner (app-input-actions.js, #266 FX-INPUT-09 / FX-INPUT-08) is not loaded here */
+                _lmStopFeed: noop, _lmAimEnd: noop
             });
             if (cutSrc) vm.runInContext(cutSrc + '\nwindow.lmReplayChatCut = lmReplayChatCut;', g);
             ['spawn', 'death', 'chat'].forEach((n) => g.LMEvents!.on(n, () => hooks.push('ev:' + n)));
@@ -2596,7 +2598,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 _lmDeathOf?: unknown;
                 onPlayerDeath(): void;
             };
-            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop });
+            /* the feed and aim mode owner (app-input-actions.js _lmStopFeed, _lmAimEnd: #266 FX-INPUT-09, FX-INPUT-08) is not loaded here */
+            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop, _lmStopFeed: noop, _lmAimEnd: noop });
             g._lmEvReplayOn = true;
             app.onPlayerDeath();
             const inReplay = calls.slice();
@@ -4187,6 +4190,16 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 LM-DEEP-REPLAY-07: Smart Ramp is forwards only: backwards plays at the chosen speed (' + fwd + 'x then ' + P.speed + 'x)', fwd === 4 && P.speed === 0.5);
     }
 }
+/* #269: the analytics checks below run the owner's own stored-write rules (its deferred flush, a refused write kept
+ * for the session, the halving): their window.lmStore reads and writes the harness storage itself at each call, with
+ * no page store and its own deferred document flush between them (as testHelpers.realLmUtil does); the one stored
+ * document itself is checked by settings.js */
+type AnStorage = { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem?(k: string): void };
+const directLmStore = (ls: AnStorage) => ({
+    getItem: (k: string) => ls.getItem(k),
+    setItem: (k: string, v: string) => { ls.setItem(k, v); },
+    removeItem: (k: string) => { if (typeof ls.removeItem === 'function') ls.removeItem(k); }
+});
 /* The stats of the Replays window (analytics.js): a death is stored after the packet handler that
  * reported it (one deferred flush), at pagehide, or first thing when a view reads the games. */
 {
@@ -4204,6 +4217,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         /* the page's settings global (analytics' Legend Legacy hand-off reads it, #259) */
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage'] as AnStorage);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4286,6 +4300,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         LM: { settings: { cloudLogin: () => login } },
         LMLegendLegacy: { lives: (list: Array<{ slot?: number }>, who: { user: string }) => { handed.push({ slots: list.map(g => g.slot || 0), user: who.user }); } }
     };
+    an['lmStore'] = directLmStore(an['localStorage'] as AnStorage);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4359,6 +4374,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmPlayerPoint: (main: boolean, _s: boolean, out: { x: number, y: number, mass: number }) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; },
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage'] as AnStorage);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);

@@ -86,9 +86,9 @@
         if (!latest || _lmxCompareVersions(modVersion, latest) >= 0)
             return '';
         try {
-            if (sessionStorage.getItem('lmUpdateNoticeShown') === kind + ' ' + latest)
+            if ((window.lmStore && window.lmStore.session || window.sessionStorage).getItem('lmUpdateNoticeShown') === kind + ' ' + latest)
                 return '';
-            sessionStorage.setItem('lmUpdateNoticeShown', kind + ' ' + latest);
+            (window.lmStore && window.lmStore.session || window.sessionStorage).setItem('lmUpdateNoticeShown', kind + ' ' + latest);
         }
         catch (e) { }
         var html = _lmEscHtml(_lmxT('lmx.ex.updateAvailable', ['\u0001', '\u0002']))

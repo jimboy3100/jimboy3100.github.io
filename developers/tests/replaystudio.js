@@ -802,7 +802,9 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x) => x, escapeHTML: (x) => String(x), addChatUser: noop, isChatUserMuted: () => false,
                 sendPlayerSpawn: () => hooks.push('spawn'), sendPlayerDeath: () => hooks.push('death'), setAutoResp: noop,
-                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop
+                updateDeathLocations: noop, unlockButtons: noop, clearOwnCustomSkin: noop, cacheCustomSkin: noop,
+                /* the feed and aim mode owner (app-input-actions.js, #266 FX-INPUT-09 / FX-INPUT-08) is not loaded here */
+                _lmStopFeed: noop, _lmAimEnd: noop
             });
             if (cutSrc)
                 vm.runInContext(cutSrc + '\nwindow.lmReplayChatCut = lmReplayChatCut;', g);
@@ -2492,7 +2494,8 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: () => noop });
             vm.createContext(g);
             const app = vm.runInContext('with (__env) { ({' + coreSrc.life + coreSrc.death.replace(/,\s*$/, '') + '}) }', g);
-            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop });
+            /* the feed and aim mode owner (app-input-actions.js _lmStopFeed, _lmAimEnd: #266 FX-INPUT-09, FX-INPUT-08) is not loaded here */
+            Object.assign(app, { _lmLifeStartAt: Date.now() - 5000, sendPlayerDeath: noop, updateDeathLocations: noop, unlockButtons: noop, autoResp: noop, _lmStopFeed: noop, _lmAimEnd: noop });
             g._lmEvReplayOn = true;
             app.onPlayerDeath();
             const inReplay = calls.slice();
@@ -4122,6 +4125,12 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         check('#146 LM-DEEP-REPLAY-07: Smart Ramp is forwards only: backwards plays at the chosen speed (' + fwd + 'x then ' + P.speed + 'x)', fwd === 4 && P.speed === 0.5);
     }
 }
+const directLmStore = (ls) => ({
+    getItem: (k) => ls.getItem(k),
+    setItem: (k, v) => { ls.setItem(k, v); },
+    removeItem: (k) => { if (typeof ls.removeItem === 'function')
+        ls.removeItem(k); }
+});
 /* The stats of the Replays window (analytics.js): a death is stored after the packet handler that
  * reported it (one deferred flush), at pagehide, or first thing when a view reads the games. */
 {
@@ -4139,6 +4148,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         /* the page's settings global (analytics' Legend Legacy hand-off reads it, #259) */
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4215,6 +4225,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         LM: { settings: { cloudLogin: () => login } },
         LMLegendLegacy: { lives: (list, who) => { handed.push({ slots: list.map(g => g.slot || 0), user: who.user }); } }
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
@@ -4293,6 +4304,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         lmPlayerPoint: (main, _s, out) => { out.x = main ? p1.x : 400; out.y = main ? p1.y : 400; out.mass = main ? 500 : 2000; return out; },
         defaultmapsettings: {}
     };
+    an['lmStore'] = directLmStore(an['localStorage']);
     an['window'] = an;
     vm.createContext(an);
     vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);

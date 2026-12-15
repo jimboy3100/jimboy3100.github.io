@@ -124,7 +124,7 @@
         try {
             var v = localStorage.getItem('languagemod');
             if (v && v !== 'null') return false;
-            return !localStorage.getItem('lmLangAsked');
+            return !(window.lmStore || window.localStorage).getItem('lmLangAsked');
         } catch (e) { return false; }
     }
 
@@ -184,12 +184,18 @@
         var sel = box.find('select.lm-lang-select').addClass('form-control').css({ display: 'inline-block', width: 'auto', minWidth: '180px', fontSize: '16px' });
         sel.val(L.num());
         if (typeof window.lmPromoChrome === 'function') window.lmPromoChrome('#lm-lang-first');
-        var asked = function () { try { localStorage.setItem('lmLangAsked', '1'); } catch (err) { } };
+        var asked = function () { try { (window.lmStore || window.localStorage).setItem('lmLangAsked', '1'); } catch (err) { } };
+        /* the Hotkeys window's "Close window" key (#233): the shared window controller on the close route while it is
+         * open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19), its own rule (shown: it closes) */
+        var lmUi = window.LM && window.LM.ui;
+        var ctl = lmUi && typeof lmUi.windowControl === 'function' ? lmUi.windowControl({ root: function () { return box[0] || null; }, close: function () { close(); }, stack: false }) : null;
         var close = function () {
             asked();
             window.removeEventListener('keydown', onKey, true);
+            if (ctl) ctl.closed();
             box.remove();
         };
+        if (ctl) ctl.listen();
         box.find('.lm-lang-first-close').on('click', close);
         box.find('.modal-backdrop').on('click', close);
         box.find('.lm-lang-first-ok').on('click', function () {
@@ -201,10 +207,7 @@
         });
         /** @param {KeyboardEvent} ev */
         function onKey(ev: KeyboardEvent) {
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            var ws = window.LMWinStack;
-            if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(ev) : ev.key === 'Escape' || ev.keyCode === 27) { ev.preventDefault(); ev.stopImmediatePropagation(); close(); }
-            else if ((ev.key === 'Enter' || ev.keyCode === 13) && document.activeElement === sel[0]) { ev.preventDefault(); ev.stopImmediatePropagation(); box.find('.lm-lang-first-ok').trigger('click'); }
+            if ((ev.key === 'Enter' || ev.keyCode === 13) && document.activeElement === sel[0]) { ev.preventDefault(); ev.stopImmediatePropagation(); box.find('.lm-lang-first-ok').trigger('click'); }
         }
         window.addEventListener('keydown', onKey, true);
         setTimeout(function () { try { sel[0].focus(); } catch (err) { } }, 50);

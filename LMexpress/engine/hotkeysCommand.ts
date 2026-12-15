@@ -157,8 +157,9 @@
 				defaultKey: '',
 				keyDown() {
 					if (!application || typeof defaultmapsettings === 'undefined') return;
-					lmSettingSet('middleMultiView', !defaultmapsettings.middleMultiView, 'hotkey', false);
-					if (typeof application.syncHotkeyOption === 'function') application.syncHotkeyOption('middleMultiView');
+					/* one write through setSettings, as the other setting toggles (#266 FX-UI-30: no write, then a put-back and
+					 * a second write through syncHotkeyOption, which stays for older scripts) */
+					application._lmSetSoon('middleMultiView', !defaultmapsettings.middleMultiView);
 				},
 				keyUp: null,
 				type: 'normal'
@@ -234,10 +235,10 @@
 				},
 				defaultKey: '',
 				keyDown() {
-				window.followStraight = true
+				application && application.limitPosition(true);
 				},
 				keyUp() {
-				window.followStraight = false
+				application && application.limitPosition(false);
 				},
 				type: 'normal'
 			},
@@ -557,18 +558,18 @@
                 type: 'normal'
             },
             /* #233 (owner 2026-12-14: "the esc-close itself i would like it as hotkey"): the key that closes the
-             * Legend Mod window in front, one per press. Every window asks for it (LMWinStack.closeKey,
-             * winstack.js) on its own key press and closes itself as before, so a key does nothing here; Escape
-             * keeps its menu meaning when no window takes it. A mouse or gamepad button bound to it sends the
-             * windows that press (LMWinStack.closePress). */
+             * Legend Mod window in front, one per press. Its key press is the close route's (modal-chrome.js, on
+             * window before the game's keys: byKey false, the key handler does not run it); Escape keeps its menu
+             * meaning when no window takes it. A mouse or gamepad button bound to it is one press of the route
+             * (LM.ui.closePress, #266 FX-INPUT-06). */
             'hk-closeWindow': {
                 get label() { return lmT('settings.hk-closeWindow'); },
                 get desc() { return lmT('settings.hk-closeWindowDesc'); },
                 defaultKey: 'ESC',
+                byKey: false,
                 keyDown() {
-                    var ev = window.event;
-                    if (ev && (ev.type === 'keydown' || ev.type === 'keyup')) return;
-                    if (window.LMWinStack && typeof window.LMWinStack.closePress === 'function') window.LMWinStack.closePress();
+                    var u = window.LM && window.LM.ui;
+                    if (u && typeof u.closePress === 'function') u.closePress();
                 },
                 keyUp: null,
                 type: 'normal'

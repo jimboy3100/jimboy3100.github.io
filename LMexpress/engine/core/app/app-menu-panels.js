@@ -73,14 +73,12 @@
             //this.noSkins = $("#noSkins").prop("checked");
             //this.noColors = $("#noColors").prop("checked");
             this.skipStats = $("#skipStats").prop("checked");
-            this.noSkins = !!defaultmapsettings.noSkins;
-            LM.showCustomSkins = !defaultmapsettings.noSkins;
-            LM.showCustomSkin = !defaultmapsettings.noSkins;
+            this._lmNoSkinsSync();
             /* a blocked storage throws: null, as nothing stored (a throw stopped the boot step). Inline:
              * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
             var _lmSavedScale = null, _lmSavedRegion = null;
             try {
-                _lmSavedScale = window.localStorage.getItem("scale_setting");
+                _lmSavedScale = (window.lmStore || window.localStorage).getItem("scale_setting");
                 _lmSavedRegion = window.localStorage.getItem("location");
             }
             catch (e) { }
@@ -170,6 +168,12 @@
                 e <= 0) {
                 return;
             }
+            /* #266 FX-UI-13: the choice (Quality, scale_setting) is kept; the scale used is at most Power Saver's limit
+             * (LMmobile.js, _lmSetPowerCap below), so the choice comes back by itself when the limit ends */
+            this._lmScaleChoice = e;
+            var cap = this._lmPowerCap;
+            if (typeof cap === "number" && cap > 0 && e > cap)
+                e = cap;
             this.canvasScale = e;
             if (typeof ogario !== "undefined" && ogario) {
                 ogario.canvasScale = e;
@@ -197,6 +201,13 @@
                 typeof window.drawRender.resizeCanvas === "function") {
                 window.drawRender.resizeCanvas();
             }
+        },
+        /* Power Saver's limit of the canvas scale (LMmobile.js syncPowerSaver: 0.75 while it is on, null off): the
+         * scale chosen is applied again under it */
+        _lmSetPowerCap(cap) {
+            this._lmPowerCap = typeof cap === "number" && cap > 0 ? cap : null;
+            if (typeof this._lmScaleChoice === "number")
+                this.setCanvasScale(this._lmScaleChoice);
         },
         /* The one Streamer Mode (#195, owner decision 2026-12-12): the saved streamMode is its state and
          * LM.ui.streamer (modules/ui/mini-scripts.js) its one owner, which shows it: the eye's
@@ -398,13 +409,13 @@
             }
             try {
                 if (value === undefined) {
-                    var v = localStorage.getItem('lmQuickBeforeBR');
+                    var v = (window.lmStore || window.localStorage).getItem('lmQuickBeforeBR');
                     return v === null ? undefined : v;
                 }
                 if (value === null)
-                    localStorage.removeItem('lmQuickBeforeBR');
+                    (window.lmStore || window.localStorage).removeItem('lmQuickBeforeBR');
                 else
-                    localStorage.setItem('lmQuickBeforeBR', value);
+                    (window.lmStore || window.localStorage).setItem('lmQuickBeforeBR', value);
             }
             catch (e) { }
         },
@@ -439,11 +450,10 @@
                 this._lmQuickSwitchBR(inBR);
             if (known && !inBR && this._lmQuickBR)
                 this.setQuickPanel(null);
-            /* a hidden button: its panel is closed too (also after a settings import or a profile) */
-            if (!bots && defaultmapsettings.showQuickBots) {
-                lmSettingSet('showQuickBots', false, 'quick panels');
-                this.applyQuickPanels();
-            }
+            /* #266 FX-UI-33: a saved open bots panel is checked once, where the setting is applied (applyQuickPanels:
+             * the load, an import, a profile, a change), not again at every connect: the bots button is hidden on
+             * every server (_lmQuickBotsButton). Decided (reversible): the setting is kept; a button shown again
+             * needs applyQuickPanels when it hides. */
             /* the Battle Royale HUD's lobby line and Fill state follow the server and the mode */
             if (typeof window._brUpdateSection === 'function')
                 window._brUpdateSection();

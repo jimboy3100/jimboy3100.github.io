@@ -317,7 +317,7 @@ function setGUIEvents() {
         var currentPlayers = br.players || 0;
         var brRequired = 15;
         try {
-            var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ (localStorage.getItem('lmBrStartPlayers')), 10);
+            var _lmBrL = parseInt(/** @type {string} parseInt(null) is NaN: no value */ ((window.lmStore || window.localStorage).getItem('lmBrStartPlayers')), 10);
             if (_lmBrL >= 2 && _lmBrL <= 200)
                 brRequired = _lmBrL;
         }

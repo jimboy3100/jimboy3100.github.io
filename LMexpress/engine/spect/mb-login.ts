@@ -974,8 +974,8 @@ var LM_MB_PACC_STALE = 'lmMbProfileAccStale';
  * the mark goes) @returns {boolean} the mark was written or removed */
 function lmMbPaccStale(text: string | null | true): boolean {
     try {
-        if (text === null) sessionStorage.removeItem(LM_MB_PACC_STALE);
-        else sessionStorage.setItem(LM_MB_PACC_STALE, text === true ? '1' : 's:' + text);
+        if (text === null) (window.lmStore && window.lmStore.session || window.sessionStorage).removeItem(LM_MB_PACC_STALE);
+        else (window.lmStore && window.lmStore.session || window.sessionStorage).setItem(LM_MB_PACC_STALE, text === true ? '1' : 's:' + text);
         return true;
     } catch (e) { return false; }
 }
@@ -992,7 +992,7 @@ function lmMbPaccDetach(): boolean {
  * a replaced profile list (a mark of an earlier page, '1', names whatever is stored) */
 function lmMbPaccStaleNow(text: string): boolean {
     var m: string | null = null;
-    try { m = sessionStorage.getItem(LM_MB_PACC_STALE); } catch (e) { return false; }
+    try { m = (window.lmStore && window.lmStore.session || window.sessionStorage).getItem(LM_MB_PACC_STALE); } catch (e) { return false; }
     return m === '1' || m === 's:' + text;
 }
 /** @param {string | null} text @returns {Record<string, unknown> | null} the stored record (null: none or not JSON) */

@@ -172,9 +172,9 @@ var LM_DELTIO_PING_MS = 3000;
     function fingerprint(): string {
         if (pageFp) return pageFp;
         var kept = '';
-        try { kept = String(localStorage.getItem('lmDeltioFp') || ''); } catch (e) { }
+        try { kept = String((window.lmStore || window.localStorage).getItem('lmDeltioFp') || ''); } catch (e) { }
         pageFp = validFp(kept) ? kept.toLowerCase() : makeFp(Math.random);
-        if (pageFp !== kept) { try { localStorage.setItem('lmDeltioFp', pageFp); } catch (e) { } }
+        if (pageFp !== kept) { try { (window.lmStore || window.localStorage).setItem('lmDeltioFp', pageFp); } catch (e) { } }
         return pageFp;
     }
     /* deepcheck.ts performance_taper: how finely the timer ticks (0 fine ... 8 frozen) */

@@ -489,14 +489,8 @@
              * press in the next life must not be masked by a still-active old feed loop. The
              * phone's intentional same-player continuation is handled by its existing hooks. */
             window._lmFeedInputEpoch = (window._lmFeedInputEpoch || 0) + 1;
-            if (!(typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld())) {
-                this._lmHeldFeedTok = (this._lmHeldFeedTok || 0) + 1;
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-            }
+            if (!(typeof window._lmMobileFeedHeld === 'function' && window._lmMobileFeedHeld()))
+                this._lmStopFeed('held');
             /* Pause (R) ends with the life: after a respawn the new cell was still
              * held at the old target, with the pause HUD shown. */
             if (this.pause)
@@ -508,13 +502,10 @@
                 clearTimeout(this.feedIntervalPerm);
                 this.feedIntervalPerm = null;
             }
-            if (window._lmLockBy) {
-                window._lmLockBy = null;
-                window.lockPosition = false;
-            }
+            /* the crazy double split's aim lock (the aim mode owner, app-input-actions.js) */
+            this._lmAimEnd(false);
             if (window._lmHooks)
                 window._lmHooks.emit('lifeInputEnd', { lost: lost === true });
-            resetonkeydown();
         },
         /* The player you control changed (lmSetMbUnit: the switch keys, a roster choice, the switch
          * after a death, a removed unit): what is held ends on the player switched away from and
@@ -526,24 +517,20 @@
          * bound actions are refused by window.core.act / _lmMacroSame (focus). */
         _lmFocusInputEnd() {
             this._lmLifeInputEnd(true);
-            if (this.macroFeedActive) {
-                this.macroFeedActive = false;
-                if (this.macroFeedTimer != null) {
-                    clearTimeout(this.macroFeedTimer);
-                    this.macroFeedTimer = null;
-                }
-            }
+            /* the held feed goes with the focus also when the phone holds it (the life end kept it for the same player) */
+            if (this.macroFeedActive)
+                this._lmStopFeed('held');
             if (this.macrobotFeedActive)
-                this.macrobotFeed(false);
+                this._lmStopFeed('bot');
+            /* dance and Limit position (the aim mode owner, app-input-actions.js) */
+            this._lmAimEnd(true);
             var lm = window.legendmod;
             if (lm) {
-                lm.dance = false;
                 if (lm.lineSplitActive && typeof lm.stopLineSplit === 'function')
                     lm.stopLineSplit();
                 if (lm.scanTrickHeld && typeof lm.setScanTrickHeld === 'function')
                     lm.setScanTrickHeld(false);
             }
-            window.followStraight = false;
         },
     });
     window._lmCore_app_life_events = true;

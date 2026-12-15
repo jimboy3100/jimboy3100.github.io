@@ -511,18 +511,11 @@
             box.appendChild(main);
             box.appendChild(foot);
             ov.appendChild(box);
-            /* Esc answers no and goes no further (the game's Esc opened the menu, an older window
-             * closed under this one: winstack.js, as the other Legend windows) */
-            /** @param {KeyboardEvent} e */
-            function onKey(e: KeyboardEvent) {
-                /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-                var ws = W.LMWinStack;
-                if (!e || !(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
-                if (ws && typeof ws.escFor === 'function' && !ws.escFor(ov, e)) return;
-                if (e.preventDefault) e.preventDefault();
-                if (e.stopPropagation) e.stopPropagation();
-                end(false);
-            }
+            /* the Hotkeys window's "Close window" key (#233) answers no and goes no further (the game's Esc opened the
+             * menu, an older window closed under this one): the shared window controller on the close route while it
+             * is open, the window stack picking the one in front (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19) */
+            var dlUi = W.LM && W.LM.ui;
+            var escCtl = dlUi && typeof dlUi.windowControl === 'function' ? dlUi.windowControl({ root: function () { return ov; }, close: function () { end(false); } }) : null;
             /* keys pressed in it never reach the game hotkeys (Enter on a button opened the chat) */
             /** @param {KeyboardEvent} e */
             var keep = function (e: KeyboardEvent) { if (e && e.key !== 'Escape' && e.keyCode !== 27 && e.stopPropagation) e.stopPropagation(); };
@@ -554,10 +547,11 @@
             ov.addEventListener('click', onBack);
             ov._lmEsc = true;
             (['keydown', 'keyup', 'keypress'] as const).forEach(function (t) { dlg.addEventListener(t, keep); });
-            try {
-                d.addEventListener('keydown', onKey, true);
-                unkey = function () { unkey = null; try { d.removeEventListener('keydown', onKey, true); } catch (e) { } };
-            } catch (e) { }
+            if (escCtl) {
+                var ctl = escCtl;
+                ctl.listen();
+                unkey = function () { unkey = null; ctl.closed(); };
+            }
             body.appendChild(ov);
             try { if (typeof ok.focus === 'function') ok.focus(); } catch (e) { }
           } catch (e) {

@@ -394,7 +394,7 @@ function _lmRoomDropKey(code: string) {
  * friend's room) the newest room this device still owns, so its owner can close it */
 function _lmRoomOwnedCode(): string {
     var c = _lmRoomState.code;
-    if (!c) { try { c = _lmRoomCode(localStorage.getItem('lmLastRoom')); } catch (e) { c = ''; } }
+    if (!c) { try { c = _lmRoomCode((window.lmStore || window.localStorage).getItem('lmLastRoom')); } catch (e) { c = ''; } }
     if (c && _lmRoomOwnerKey(c)) return c;
     var o = _lmRoomKeys(), best = '', bt = 0;
     Object.keys(o).forEach(function (k) { if (o[k].t > bt) { bt = o[k].t; best = k; } });
@@ -458,7 +458,7 @@ function _lmRoomGo(url: string, code: string, pass: string, data: { mode?: unkno
     _lmRoomState.mode = data && data.mode === 'teams' ? 'teams' : 'ffa';
     _lmRoomState.name = data && typeof data.name === 'string' ? data.name.slice(0, 24) : '';
     _lmRoomState.lost = false;
-    try { localStorage.setItem('lmLastRoom', code); } catch (e) { }
+    try { (window.lmStore || window.localStorage).setItem('lmLastRoom', code); } catch (e) { }
     /* #232 ARCH-R06b (#253 RC-01): the connect() request this join makes; a newer choice made during it
      * (another room: _lmRoomGoSeq; a server, a region or mode pick, an account-domain wait: the connection's
      * intent) owns the connection: this join arms, paints and reports nothing, and leaves the newer one's state */
@@ -513,7 +513,7 @@ window._lmRoomOnClose =  function (ws: string | null | undefined) {
  * so there is no Rejoin and no reconnect) */
 function _lmRoomLeave(code: string) {
     var s = _lmRoomState, lm = window.legendmod;
-    try { if (localStorage.getItem('lmLastRoom') === code) localStorage.removeItem('lmLastRoom'); } catch (e) { }
+    try { if ((window.lmStore || window.localStorage).getItem('lmLastRoom') === code) (window.lmStore || window.localStorage).removeItem('lmLastRoom'); } catch (e) { }
     if (!code || s.code !== code) return;
     var url = s.url;
     if (s.pendingTimer && lm && lm._accountDomainSwitchTimer === s.pendingTimer) { clearTimeout(s.pendingTimer); lm._accountDomainSwitchTimer = null; }
@@ -739,7 +739,7 @@ function _lmRoomOpen(tab?: string, code?: string): LmRoomModal {
     jCode.style.fontSize = '18px';
     jCode.setAttribute('autocapitalize', 'characters');
     var last = '';
-    try { last = _lmRoomCode(localStorage.getItem('lmLastRoom')); } catch (e) { }
+    try { last = _lmRoomCode((window.lmStore || window.localStorage).getItem('lmLastRoom')); } catch (e) { }
     jCode.value = _lmRoomCode(code) || _lmRoomState.code || last;
     jCode.addEventListener('input', function () { var v = jCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); if (v !== jCode.value) jCode.value = v; });
     row(pj, _lmMhT('roomCode', 'Room code'), jCode);
@@ -1826,7 +1826,11 @@ function lmDiagOtherTab(e: { key: string | null; newValue: string | null }): voi
         if (app && typeof app._lmOptionUi === 'function') app._lmOptionUi('errorReports');
     } catch (eP) { }
 }
-try { if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab); } catch (e) { }
+/* #269: the settings are a section of the one stored document: its owner tells of another tab's change */
+try {
+    if (window.lmStore && typeof window.lmStore.on === 'function') window.lmStore.on('ogarioSettings', function (text) { lmDiagOtherTab({ key: 'ogarioSettings', newValue: text }); });
+    else if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab);
+} catch (e) { }
 /* the old opt-in's key: never an explicit "no" (off removed it), so there is nothing to carry over */
 try { window.localStorage.removeItem(LM_DIAG_CONSENT_KEY); } catch (e) { }
 /* "Copy debug info" (Settings): the one report for a bug report. */

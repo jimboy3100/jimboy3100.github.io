@@ -383,7 +383,7 @@
     function load() {
         if (store) return store;
         var raw = null;
-        try { raw = W.localStorage.getItem(KEY); } catch (e) { storeReadBlocked = true; }
+        try { raw = (W.lmStore || W.localStorage).getItem(KEY); } catch (e) { storeReadBlocked = true; }
         /* #212: a store that reads as empty is replaced by the next save: one bounded raw copy first */
         store = cleanStore(raw, function (text) { if (W.lmUtil && typeof W.lmUtil.lsKeepBroken === 'function') W.lmUtil.lsKeepBroken(KEY, text); });
         /* #212: the store and this tab's rows as read: what a save compares with (map-settings.js lmBagText) */
@@ -398,13 +398,13 @@
             /* #212: the layouts another tab changed, added or deleted stay (lmBagText, mergeStore); one tab writes
              * the same bytes as before; a refused read or write notes nothing */
             if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
-                var ls = W.localStorage, rows = lmBagRows(storeMap(current));
+                var ls = W.lmStore || W.localStorage, rows = lmBagRows(storeMap(current));
                 var w = lmBagText(KEY, ls.getItem(KEY), current, rows, function (stored, seen) { return mergeStore(stored, seen, current, rows, touch); });
                 if (w.text !== null) ls.setItem(KEY, w.text);
                 lmBagNote(KEY, w.text, rows, w.kept, null);
                 return true;
             }
-            W.localStorage.setItem(KEY, JSON.stringify(current)); return true;
+            (W.lmStore || W.localStorage).setItem(KEY, JSON.stringify(current)); return true;
         } catch (e) { return false; }
     }
     /** @param {unknown} name */
@@ -727,11 +727,11 @@
     var ADOPT_KEY = 'lmHudAdopt';
     function adoptPending() {
         var raw = null;
-        try { raw = W.localStorage ? W.localStorage.getItem(ADOPT_KEY) : null; } catch (e) { return false; }
+        try { var adoptLs = W.lmStore || W.localStorage; raw = adoptLs ? adoptLs.getItem(ADOPT_KEY) : null; } catch (e) { return false; }
         if (raw === null) return false;
         var add = null;
         try { add = cleanComps(JSON.parse(raw)); } catch (e) {
-            try { W.localStorage.removeItem(ADOPT_KEY); } catch (eR) { }
+            try { (W.lmStore || W.localStorage).removeItem(ADOPT_KEY); } catch (eR) { }
             return false;
         }
         var st = load();
@@ -746,7 +746,7 @@
         }
         if (n && !saveInto(cur, c)) return false;
         // Remove the source only after the destination is committed or already contains it.
-        try { if (W.localStorage.getItem(ADOPT_KEY) === raw) W.localStorage.removeItem(ADOPT_KEY); } catch (e) { }
+        try { if ((W.lmStore || W.localStorage).getItem(ADOPT_KEY) === raw) (W.lmStore || W.localStorage).removeItem(ADOPT_KEY); } catch (e) { }
         return !!n;
     }
     /* c as the active layout cur, or as a new active layout ("Custom", "Custom 2" ...) when none is

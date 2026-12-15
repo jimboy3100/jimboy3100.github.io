@@ -528,7 +528,7 @@ function _lmRoomOwnedCode() {
     var c = _lmRoomState.code;
     if (!c) {
         try {
-            c = _lmRoomCode(localStorage.getItem('lmLastRoom'));
+            c = _lmRoomCode((window.lmStore || window.localStorage).getItem('lmLastRoom'));
         }
         catch (e) {
             c = '';
@@ -627,7 +627,7 @@ function _lmRoomGo(url, code, pass, data) {
     _lmRoomState.name = data && typeof data.name === 'string' ? data.name.slice(0, 24) : '';
     _lmRoomState.lost = false;
     try {
-        localStorage.setItem('lmLastRoom', code);
+        (window.lmStore || window.localStorage).setItem('lmLastRoom', code);
     }
     catch (e) { }
     /* #232 ARCH-R06b (#253 RC-01): the connect() request this join makes; a newer choice made during it
@@ -703,8 +703,8 @@ window._lmRoomOnClose = function (ws) {
 function _lmRoomLeave(code) {
     var s = _lmRoomState, lm = window.legendmod;
     try {
-        if (localStorage.getItem('lmLastRoom') === code)
-            localStorage.removeItem('lmLastRoom');
+        if ((window.lmStore || window.localStorage).getItem('lmLastRoom') === code)
+            (window.lmStore || window.localStorage).removeItem('lmLastRoom');
     }
     catch (e) { }
     if (!code || s.code !== code)
@@ -984,7 +984,7 @@ function _lmRoomOpen(tab, code) {
     jCode.setAttribute('autocapitalize', 'characters');
     var last = '';
     try {
-        last = _lmRoomCode(localStorage.getItem('lmLastRoom'));
+        last = _lmRoomCode((window.lmStore || window.localStorage).getItem('lmLastRoom'));
     }
     catch (e) { }
     jCode.value = _lmRoomCode(code) || _lmRoomState.code || last;
@@ -2408,8 +2408,11 @@ function lmDiagOtherTab(e) {
     }
     catch (eP) { }
 }
+/* #269: the settings are a section of the one stored document: its owner tells of another tab's change */
 try {
-    if (typeof window.addEventListener === 'function')
+    if (window.lmStore && typeof window.lmStore.on === 'function')
+        window.lmStore.on('ogarioSettings', function (text) { lmDiagOtherTab({ key: 'ogarioSettings', newValue: text }); });
+    else if (typeof window.addEventListener === 'function')
         window.addEventListener('storage', lmDiagOtherTab);
 }
 catch (e) { }

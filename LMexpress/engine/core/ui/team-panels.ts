@@ -132,7 +132,7 @@ function repeatSendingSpecialSkins() {
     }
     var temp: string | null = null;
     /* a blocked storage throws (it did every 10 s): as nothing stored (inline: ogario.v4.js can load this file before utils/_namespace.js) */
-    try { temp = localStorage.getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
+    try { temp = (window.lmStore || window.localStorage).getItem("isActualUsingSpecialEffectsSkin"); } catch (e) { }
     if (application) application._lmSpfxInitialized = true;
     var nick = String($("#nick").val() || (application && application.lastSentNick) || "");
     if (temp && temp != "null") {
@@ -531,7 +531,7 @@ function embPassword() {
 /* The OGARio server's own notices: "old version" becomes Legend Mod's notice, its welcome toast
  * goes. A MutationObserver on the added nodes (DOMNodeInserted / DOMSubtreeModified are no longer
  * fired since Chrome 127): only the toast or command line that holds the text changes, not every
- * command line. MSGCOMMANDS / MSGNICK of the chat lines are set by chat-embeds.js (initEmbedObserver). */
+ * command line. MSGCOMMANDS / MSGNICK of the chat lines are set by chat-embeds.js (lineShown). */
 function appendLMhiFbPs() {
     /* the observer is kept on the function: a second call adds no second one */
     var self = /** @type {{ _obs?: MutationObserver }} the public function, typed () => void */ ((/** @type {unknown} */ (((appendLMhiFbPs)) as unknown)) as { _obs?: MutationObserver });

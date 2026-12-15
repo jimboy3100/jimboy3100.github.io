@@ -78,21 +78,14 @@
         if (_lmLastPtrType === 'mouse' || _lmLastPtrType === 'pen') return false;
         return Date.now() - _lmLastTouchAt < 700;
     };
-    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas
-     * was sized before the flag existed and stayed 1x until the first rotation, fullscreen or menu
-     * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). Phones only
-     * (LM_IS_MOBILE): a touch laptop keeps its canvas. */
-    if (_lmmTouchOnly) (function () {
-        var tries = 0;
-        var t = setInterval(function () {
-            tries++;
-            var r = window.drawRender;
-            if (r && typeof r.resizeCanvas === 'function') {
-                clearInterval(t);
-                try { r.resizeCanvas(); } catch (e) { }
-            } else if (tries >= 60) clearInterval(t);
-        }, 250);
-    })();
+    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag (LM_IS_MOBILE, set above). The
+     * renderer's init sizes the canvas with it (drawRender.init -> resizeCanvas); a renderer that started before
+     * this file sized it without the flag: once more now (#266 FX-UI-12: no 250 ms poll for up to 15 s; before its
+     * canvas exists resizeCanvas does nothing and init reads the flag). Phones only: a touch laptop keeps its canvas. */
+    if (_lmmTouchOnly) {
+        var _lmmR = window.drawRender;
+        if (_lmmR && typeof _lmmR.resizeCanvas === 'function') { try { _lmmR.resizeCanvas(); } catch (e) { } }
+    }
     /* where this file came from (an HTML <script>, never an SVG one): LMmobile-editor.js and LMmobile-mb.js load from there */
     var _lmmCur = mmAsType(document.currentScript, window.HTMLScriptElement), _lmmSrc = (_lmmCur && _lmmCur.src) || '';
     var _lmmMb = lmmLoadMb();
@@ -514,7 +507,7 @@
         var firstPen = function (e: PointerEvent) {
             if (!e.isTrusted || e.pointerType !== 'pen') return;
             try {
-                var saved = JSON.parse(localStorage.getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
+                var saved = JSON.parse((window.lmStore || localStorage).getItem('lm-mobile-prefs') || 'null') as { penAim?: unknown } | null;
                 if (saved && saved.penAim === true) firstTouch();
             } catch (err) { }
         };
@@ -541,8 +534,9 @@
          * and a 4 s timer) that undid the core's layout every few seconds; the core refits on
          * resize, orientation, visualViewport and menu size changes, and keeps the layout while
          * the phone keyboard is open for a field in the menu. ── */
+        /* window._lm_fitHC: the public alias (LMEvents.md); this file calls lmMenuFit itself (#266 FX-UI-06) */
         window._lm_fitHC = function () { if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); };
-        window._lm_fitHC();
+        if (typeof window.lmMenuFit === 'function') window.lmMenuFit();
         /* ── Phone visuals: a fainter grid and smaller food than the theme says. The core calls
          * window._lmPhoneVis(true) right before it draws a frame and (false) right after it, so the
          * theme keeps the player's own values: this wrote the reduced ones into the theme itself, so a
@@ -896,10 +890,10 @@
                 if (prefsUnread) { if (!window.lmUtil.lsWritable(PREF_KEY)) throw new Error('unread'); prefsUnread = false; }
                 /* a refused read or write notes nothing */
                 if (typeof lmBagText === 'function') {
-                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, localStorage.getItem(PREF_KEY), prefs, rows);
-                    if (w.text !== null) localStorage.setItem(PREF_KEY, w.text);
+                    var rows = lmBagRows(prefs), w = lmBagText(PREF_KEY, (window.lmStore || localStorage).getItem(PREF_KEY), prefs, rows);
+                    if (w.text !== null) (window.lmStore || localStorage).setItem(PREF_KEY, w.text);
                     lmBagNote(PREF_KEY, w.text, rows, w.kept, w.gone, w.extra);
-                } else localStorage.setItem(PREF_KEY, JSON.stringify(prefs));
+                } else (window.lmStore || localStorage).setItem(PREF_KEY, JSON.stringify(prefs));
                 saved = true;
             } catch (e) { }
             /* the same words as the Settings tab's own failed save (app-settings-storage.js) */
@@ -1273,7 +1267,7 @@
         function readSavedLayout(): unknown {
             try {
                 if (window.LMMobileEditor && typeof window.LMMobileEditor.store === 'function') return window.LMMobileEditor.store();
-                var rawL = localStorage.getItem('lm-mobile-layouts');
+                var rawL = (window.lmStore || localStorage).getItem('lm-mobile-layouts');
                 return rawL ? JSON.parse(rawL) : null;
             } catch (e) { return null; }
         }
@@ -1318,7 +1312,7 @@
              * is read again and said as it is */
             var oldP: string | null = null, oldL: string | null = null;
             /* a refused read cannot be told from a key that is not there, and nothing could be put back: nothing is written */
-            try { oldP = localStorage.getItem(PREF_KEY); oldL = localStorage.getItem('lm-mobile-layouts'); } catch (e) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
+            try { oldP = (window.lmStore || localStorage).getItem(PREF_KEY); oldL = (window.lmStore || localStorage).getItem('lm-mobile-layouts'); } catch (e) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
             /* #212 F03: the code's named layouts and this device's together are more than the editor keeps (its cleanStore
              * would drop the device's last ones): the editor's own message, nothing written, the code stays to try again */
             var newL = dec.l ? mergeShareLayouts(dec.l, oldL) : null;
@@ -1327,16 +1321,21 @@
                 return;
             }
             var newP = JSON.stringify(dec.p), okP = true, okL = true;
-            try { localStorage.setItem(PREF_KEY, newP); } catch (e) { okP = false; }
+            try { (window.lmStore || localStorage).setItem(PREF_KEY, newP); } catch (e) { okP = false; }
             /* a refused layouts write left the stored layouts as they were */
-            if (okP && newL) { try { localStorage.setItem('lm-mobile-layouts', JSON.stringify(newL)); } catch (e) { okL = false; } }
+            if (okP && newL) { try { (window.lmStore || localStorage).setItem('lm-mobile-layouts', JSON.stringify(newL)); } catch (e) { okL = false; } }
+            /* #269: both parts kept now (the store writes in batches); a refused batch is a refused layouts write */
+            if (okP && okL && window.lmStore && !window.lmStore.flush()) {
+                okL = false;
+                if (newL) { try { if (oldL === null) window.lmStore.removeItem('lm-mobile-layouts'); else window.lmStore.setItem('lm-mobile-layouts', oldL); } catch (e) { } }
+            }
             if (!okP || !okL) {
                 /* the preferences are put back only while they are still what this import wrote (another tab's newer ones stay) */
                 var back = true;
                 if (okP && newP !== oldP) {
                     try {
-                        if (localStorage.getItem(PREF_KEY) === newP) { if (oldP === null) localStorage.removeItem(PREF_KEY); else localStorage.setItem(PREF_KEY, oldP); }
-                        back = localStorage.getItem(PREF_KEY) !== newP;
+                        if ((window.lmStore || localStorage).getItem(PREF_KEY) === newP) { if (oldP === null) (window.lmStore || localStorage).removeItem(PREF_KEY); else (window.lmStore || localStorage).setItem(PREF_KEY, oldP); }
+                        back = (window.lmStore || localStorage).getItem(PREF_KEY) !== newP;
                     } catch (e) { back = false; }
                 }
                 if (back) { shareToast('warning', 'misc.mobile.shareImportFailed'); return; }
@@ -2118,7 +2117,7 @@
                 /* jQuery show() leaves display '' on a visible menu: judge by #overlays too */
                 if (hc.style.display === 'none' || !isMenuVisible()) {
                     hc.style.display = 'block';
-                    if (window._lm_fitHC) window._lm_fitHC(); /* scale instantly */
+                    if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); /* scale instantly */
                     if (typeof application !== 'undefined' && application.showMenu) {
                         application.showMenu();
                     }
@@ -4136,7 +4135,7 @@
             syncMultibox: function () { mbMod().resync(true); },
             openEditor: openEditor
         };
-        try { if (localStorage.getItem('lm-mobile-layouts')) loadEditor(); } catch (e) { }
+        try { if ((window.lmStore || localStorage).getItem('lm-mobile-layouts')) loadEditor(); } catch (e) { }
 
         mbInstall();
         mbMod().build();
@@ -4252,16 +4251,10 @@
          *  POWER / THERMAL AUTO-SCALER + CONTROLLER DIMMING
          * ═══════════════════════════════════════════════════════ */
         var _powerSaverActive = false;
-        var _powerSaverScaleApplied = false;
-        var _savedCanvasScale: number | null = null;
-        /* the Quality choice when the cap was put on: one the player makes meanwhile stays (#265 MED-MOBILE-QUALITY-01:
-         * Low chosen under the cap is 0.75 too, and the end of Power Saver put the old High back) */
-        var _savedQuality: string | null = null;
+        /* (a Quality the player chooses under the limit stays when it ends, #265 MED-MOBILE-QUALITY-01: the application keeps
+         * the choice, application._lmSetPowerCap) */
         var _webBatteryLow = false;
-        function qualityChoice(): string {
-            var q = document.getElementById('quality') as HTMLSelectElement | null;
-            return q ? String(q.value) : '';
-        }
+
 
         function shouldUsePowerSaver(): boolean {
             if (prefs.powerSaver === 'on') return true;
@@ -4285,25 +4278,10 @@
                 _powerSaverActive = active;
                 document.body.classList.toggle('lm-low-power', active);
             }
+            /* the canvas scale at most 0.75 while it is on: a limit the application applies under the Quality chosen
+             * (#266 FX-UI-13: no saved scale put back here) */
             try {
-                if (typeof application !== 'undefined' && application && typeof application.setCanvasScale === 'function') {
-                    if (active && !_powerSaverScaleApplied) {
-                        var cur = typeof application.canvasScale === 'number' && isFinite(application.canvasScale) ? application.canvasScale : 1;
-                        _savedCanvasScale = cur;
-                        _savedQuality = qualityChoice();
-                        _powerSaverScaleApplied = true;
-                        if (cur > 0.75) application.setCanvasScale(0.75);
-                    } else if (!active && _powerSaverScaleApplied) {
-                        var restore = _savedCanvasScale;
-                        var sameQuality = _savedQuality === qualityChoice();
-                        _savedCanvasScale = null;
-                        _savedQuality = null;
-                        _powerSaverScaleApplied = false;
-                        if (restore !== null && sameQuality && application.canvasScale === 0.75 && restore > 0.75) {
-                            application.setCanvasScale(restore);
-                        }
-                    }
-                }
+                if (typeof application !== 'undefined' && application && typeof application._lmSetPowerCap === 'function') application._lmSetPowerCap(active ? 0.75 : null);
             } catch (e) { }
         }
 

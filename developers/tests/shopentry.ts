@@ -3161,7 +3161,8 @@ async function runRest(): Promise<void> {
             const vals: Record<string, string> = { '#nick': nick, '#clantag': tag };
             const tCtx: Record<string, unknown> = {
                 document: { hidden: false },
-                localStorage: { getItem: () => 'SomeShopEffect' },
+                /* the stored effect (#269: a section of the one stored document, moved in from its old key) */
+                localStorage: { getItem: (k: string) => (k === 'isActualUsingSpecialEffectsSkin' ? 'SomeShopEffect' : null), setItem() { } },
                 $: (sel: string) => ({ val: () => vals[sel] }),
                 clanTagLc: 'ZZX', proLicenceUID: lic, tempAnimatedCoolArray: [],
                 application: { lastSentNick: '', setLocalSpecialEffect: (id: string) => { sent = id; return true; } },
@@ -3181,12 +3182,15 @@ async function runRest(): Promise<void> {
          * of app-ppv7.js) sends opcode 10 once (before: the tick set lastSentNick to the typed nick and the send was
          * skipped as a repeat until the nick changed) */
         const ppv = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
+        const sentRec = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js');
         const frames: number[] = [];
         const nApp: Record<string, unknown> = {
-            lastSentNick: '', _lmRelayStale: null,
-            setLocalSpecialEffect: () => true,
+            setLocalSpecialEffect: () => true, socket: {},
             isSocketOpen: () => true, strToBuff: (op: number) => op, sendBuffer: (op: number) => { frames.push(op); }
         };
+        /* the relay socket's sent-state record (#266 FX-CHAT-05) and the lastSent* name over it (app-core.js) */
+        Object.assign(nApp, vm.runInContext('({' + sentRec.members('_lmRelaySent') + '})', vm.createContext({})));
+        Object.defineProperty(nApp, 'lastSentNick', { get() { return (nApp['_lmRelaySent'] as () => { held: Record<string, unknown> }).call(nApp).held['lastSentNick']; } });
         const nCtx: Record<string, unknown> = {
             document: { hidden: false }, localStorage: { getItem: () => 'SomeShopEffect' },
             $: (sel: string) => ({ val: () => (sel === '#nick' ? 'Bob' : '') }),
@@ -3850,7 +3854,7 @@ async function runRest(): Promise<void> {
             const partyState = rd('LMexpress/engine/core/app/app-party-state.js');
             const partyFns = vm.runInContext('({' +
                 testHelpers.needBlock(partyState, '_lmRelayFlush() {', 'app-party-state.js') + ',\n' +
-                testHelpers.needBlock(partyState, '_lmResetSentPartyData(fresh) {', 'app-party-state.js') + ',\n' +
+                testHelpers.needBlock(partyState, '_lmRelaySent(open) {', 'app-party-state.js') + ',\n' +
                 testHelpers.needBlock(partyState, 'flushPartyData() {', 'app-party-state.js') + ',\n' +
                 'flushChatData() {}, cancelTargeting() {}, _lmTeamDerivedSync() {} })', sCtx) as object;
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
@@ -7198,6 +7202,12 @@ async function runRest(): Promise<void> {
         };
         sctx['window'] = sctx;
         vm.createContext(sctx);
+        /* the real window controller and its close route (modal-chrome.js, #266 FX-UI-19): the Shop's close key and focus
+         * return; routed(): the windows on the route */
+        const mcA = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
+        vm.runInContext(['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcA.symbol(n)).join('\n') +
+            '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };\nLM.ui.focusBack = focusBack;', sctx);
+        const routed = (): number => vm.runInContext('closeRoute.list.length', sctx) as number;
         const arrRef = sctx['tempAnimatedCoolArray'];
         for (let i = 0; i < 3; i++) vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const html = appended[appended.length - 1] || '';
@@ -7221,7 +7231,7 @@ async function runRest(): Promise<void> {
         const lastShop = curShop as ShopJsEl | null;
         const r1: Record<string, boolean> = {
             /* the closed opens took their Esc off; the open one has one, on window in capture (before the game's handler) */
-            oneEsc: escLs().length === 1 && !!escLs()[0]?.cap,
+            oneEsc: routed() === 1 && escLs().length === 1 && !!escLs()[0]?.cap,
             shield: shielded.length === 3 && shielded[2] === lastShop,
             /* a key pressed in the window does not reach the game's document handler */
             keysStay: (() => { let st = false; (lastShop ? lastShop.ls['keydown'] || [] : []).forEach((f) => f({ key: 'w', stopPropagation() { st = true; } })); return st; })(),
@@ -7236,14 +7246,14 @@ async function runRest(): Promise<void> {
         /* Esc (also before the script answered): closes this open, prevented and kept from the game; its listener goes */
         let escPrev = false, escStop = false;
         escLs()[0]?.fn({ key: 'Escape', keyCode: 27, preventDefault() { escPrev = true; }, stopPropagation() { escStop = true; } });
-        r1['escCloses'] = escPrev && escStop && closes === 4 && !!lastShop && !lastShop.isConnected && escLs().length === 0;
+        r1['escCloses'] = escPrev && escStop && closes === 4 && !!lastShop && !lastShop.isConnected && routed() === 0;
         /* a failed script load: told, the inert window goes with its Esc */
         vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const failShop = curShop as ShopJsEl | null;
-        const hadEsc = escLs().length === 1;
+        const hadEsc = routed() === 1;
         pend[pend.length - 1]?.rej(new Error('offline'));
         await Promise.resolve(); await Promise.resolve();
-        r1['failClosed'] = hadEsc && !!failShop && !failShop.isConnected && escLs().length === 0 && J(sToasts) === J(['e:lmx.ex.shopLoadFailed']);
+        r1['failClosed'] = hadEsc && !!failShop && !failShop.isConnected && routed() === 0 && J(sToasts) === J(['e:lmx.ex.shopLoadFailed']);
         /* R4: no definitions at all: the free animated list is not emptied */
         const keepArr = (sctx['tempAnimatedCoolArray'] as string[]).slice();
         sctx['animatedskins'] = {};
@@ -7289,7 +7299,7 @@ async function runRest(): Promise<void> {
             const s5 = curShop as ShopJsEl | null;
             f02.focusIn = f02.focusIn && !!s5 && sdoc.activeElement === s5;
             closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
-            f02.closeButton = f02.closeButton && !!s5 && !s5.isConnected && escLs().length === 0;
+            f02.closeButton = f02.closeButton && !!s5 && !s5.isConnected && routed() === 0;
             f02.focusBack = f02.focusBack && sdoc.activeElement === shopOpener;
         }
         sdoc.activeElement = shopOpener;
@@ -7297,9 +7307,9 @@ async function runRest(): Promise<void> {
         const firstOpen = curShop as ShopJsEl | null;
         vm.runInContext(shopJs, sctx, { filename: 'shop.js' });
         const secondOpen = curShop as ShopJsEl | null;
-        f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && escLs().length === 1;
+        f02.replaced = !!firstOpen && !firstOpen.isConnected && !!secondOpen && secondOpen.isConnected && routed() === 1;
         closeBtn[closeBtn.length - 1]?.({ preventDefault() { } });
-        f02.noLeft = escLs().length === 0 && !!secondOpen && !secondOpen.isConnected;
+        f02.noLeft = routed() === 0 && !!secondOpen && !secondOpen.isConnected;
         /* SHOP-F03 (Tab containment, review 7651190722): each open sets the one shared modal trap on its window when
          * it is inserted (also before shopscript.js loaded) and every way the window goes takes it off: the close
          * button and a newer open before shopscript.js, a failed load, shopscript.js's close */
@@ -7418,7 +7428,10 @@ async function runRest(): Promise<void> {
             addRoot(lower);
             vm.runInContext(rd('LMexpress/modules/winstack.js'), p2, { filename: 'winstack.js' });
             const mcAst = sourceAst.symbols(rd('LMexpress/modules/theme/modal-chrome.js'), 'modal-chrome.js');
-            vm.runInContext('var ' + mcAst.symbol('TAB_STOPS').replace(/^var\s+/, '') + ';\n' + mcAst.symbol('trapFocus') + '\nwindow.LM = { ui: { trapFocus: trapFocus, shield: function () { } } };', p2, { filename: 'modal-chrome.js#trapFocus' });
+            /* the Tab trap, the window controller and its close route (#266 FX-UI-19: the Shop's close key and focus return) */
+            vm.runInContext('var ' + mcAst.symbol('TAB_STOPS').replace(/^var\s+/, '') + ';\n' + mcAst.symbol('trapFocus') + '\n' +
+                ['focusBack', 'overlayEsc', 'LmCloseRoute', 'closeRoute', 'LmWindowControl'].map((n) => mcAst.symbol(n)).join('\n') +
+                '\nwindow.LM = { ui: { trapFocus: trapFocus, shield: function () { }, focusBack: focusBack, windowControl: function (o) { return new LmWindowControl(o); } } };', p2, { filename: 'modal-chrome.js#trapFocus' });
             const ws2 = p2['LMWinStack'] as { escFor(el: unknown, e?: unknown): boolean };
             let lowerEscs = 0;
             p2['addEventListener'] && (p2['addEventListener'] as (t: string, f: (e: unknown) => void, c: boolean) => void)('keydown', (e: unknown) => {
@@ -7434,8 +7447,9 @@ async function runRest(): Promise<void> {
                 if (stopped) return;
                 docLs.filter((l) => l.t === 'keydown' && l.cap).slice().forEach((l) => l.fn(ev));
             };
-            const shopEsc = (): number => winLs.filter((l) => l.t === 'keydown').length;
-            const baseEsc = shopEsc();
+            /* the windows on the close route (#266 FX-UI-19: one key listener; a closed Shop is off the route) */
+            const shopEsc = (): number => vm.runInContext('closeRoute.list.length', p2) as number;
+            const baseEsc = 0;
             const open = (): FN | null => { vm.runInContext(shopJs, p2, { filename: 'shop.js' }); return shopN; };
             const f07: Record<string, boolean> = {};
             lowerBtn.focus();

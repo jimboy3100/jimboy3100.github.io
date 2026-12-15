@@ -56,7 +56,7 @@
                 this.syncMessageKey();
             } else {
                 /* #212: JSON that is no hotkey map (the defaults replace it at the next save): one raw copy first */
-                if (storedHotkeys !== null) { try { window.lmUtil.lsKeepBroken('ogarioHotkeys', window.localStorage.getItem('ogarioHotkeys')); } catch (eKeep) { } }
+                if (storedHotkeys !== null) { try { window.lmUtil.lsKeepBroken('ogarioHotkeys', (window.lmStore || window.localStorage).getItem('ogarioHotkeys')); } catch (eKeep) { } }
                 this.loadDefaultHotkeys();
             }
             /* the old mouse button settings (also those of an import) */
@@ -76,7 +76,7 @@
                 this._lmCommandsMerge(storedCommands);
             } else if (storedCommands !== null) {
                 /* #212: JSON that is no command map (the defaults replace it at the next save): one raw copy first */
-                try { window.lmUtil.lsKeepBroken('ogarioCommands', window.localStorage.getItem('ogarioCommands')); } catch (eKeep) { }
+                try { window.lmUtil.lsKeepBroken('ogarioCommands', (window.lmStore || window.localStorage).getItem('ogarioCommands')); } catch (eKeep) { }
             }
             /* #212: the stored chat commands and this tab's as read: what saveCommands compares with (lmBagText); a
              * stored command this version does not know (a newer version's) is written back as it is */
@@ -184,7 +184,7 @@
             if (!Array.isArray(known)) {
                 try {
                     /* not the command given Esc only here (not saved yet): unbound in the next load's list, it would stay unbound */
-                    window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand).filter(function (c) { return !(closeAdded && c === closeCmd); })));
+                    (window.lmStore || window.localStorage).setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(hotkeysCommand).filter(function (c) { return !(closeAdded && c === closeCmd); })));
                 } catch (eKnown) { }
                 return;
             }
@@ -266,7 +266,7 @@
             /* #212: the rows (commands) another tab changed stay (map-settings.js lmBagText, _lmHotkeyMerge) */
             var setup = this, bag = typeof lmBagText === 'function', rows = bag ? this._lmHotkeyRows(hotkeys) : null, w: LmBagWrite | null = null;
             try {
-                keys.forEach(function (k) { before.push(window.localStorage.getItem(k)); });
+                keys.forEach(function (k) { before.push((window.lmStore || window.localStorage).getItem(k)); });
                 if (bag && rows) {
                     var hkRows = rows;
                     w = lmBagText('ogarioHotkeys', before[0], hotkeys, hkRows, function (stored, seen) { return setup._lmHotkeyMerge(stored, seen, hkRows, before[1]); });
@@ -274,9 +274,11 @@
                 }
                 for (var i = 0; i < keys.length; i++) {
                     if (before[i] === values[i]) continue;
-                    window.localStorage.setItem(keys[i], values[i]);
+                    (window.lmStore || window.localStorage).setItem(keys[i], values[i]);
                     written.push(i);
                 }
+                /* #269: Save says whether the keys were kept (the store writes in batches) */
+                if (written.length && window.lmStore && !window.lmStore.flush()) throw new Error('[LM] The hotkeys were not stored.');
                 if (written.length && window.LM && window.LM.settings && typeof window.LM.settings.recordHistory === 'function') {
                     /* #212 review: what was written (a merge: from the stored copy it went over) */
                     if (w && w.text !== null && written.indexOf(0) >= 0) lmBagHistory('ogarioHotkeys', w, hotkeys);
@@ -290,9 +292,9 @@
                     var idx = written[j];
                     try {
                         /* #212 review: only this save's own text goes back (a key that holds anything else now is left) */
-                        if (window.localStorage.getItem(keys[idx]) !== values[idx]) continue;
-                        if (before[idx] === null) window.localStorage.removeItem(keys[idx]);
-                        else window.localStorage.setItem(keys[idx], /** @type {string} */ ((before[idx]) as string));
+                        if ((window.lmStore || window.localStorage).getItem(keys[idx]) !== values[idx]) continue;
+                        if (before[idx] === null) (window.lmStore || window.localStorage).removeItem(keys[idx]);
+                        else (window.lmStore || window.localStorage).setItem(keys[idx], /** @type {string} */ ((before[idx]) as string));
                     } catch (eR) { this._lmHotkeysReadBlocked = true; console.error('[LM] Hotkey rollback incomplete.'); }
                 }
                 return false;
@@ -401,15 +403,15 @@
             if (typeof lmBagText === 'function') {
                 /* #212: the commands another tab changed stay (map-settings.js lmBagText); a refused read
                  * or write throws and notes nothing */
-                _prevCmds = window.localStorage.getItem('ogarioCommands');
+                _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands');
                 var _cmdRows = lmBagRows(chatCommand), _cmdW = lmBagText('ogarioCommands', _prevCmds, chatCommand, _cmdRows);
                 _nextCmds = _cmdW.text;
-                if (_nextCmds !== null) window.localStorage.setItem('ogarioCommands', _nextCmds);
+                if (_nextCmds !== null) (window.lmStore || window.localStorage).setItem('ogarioCommands', _nextCmds);
                 lmBagNote('ogarioCommands', _nextCmds, _cmdRows, _cmdW.kept, _cmdW.gone, _cmdW.extra);
             } else {
-                try { _prevCmds = window.localStorage.getItem('ogarioCommands'); } catch (eGet) { }
+                try { _prevCmds = (window.lmStore || window.localStorage).getItem('ogarioCommands'); } catch (eGet) { }
                 _nextCmds = JSON.stringify(chatCommand);
-                window.localStorage.setItem('ogarioCommands', _nextCmds);
+                (window.lmStore || window.localStorage).setItem('ogarioCommands', _nextCmds);
             }
             if (_nextCmds !== null && _prevCmds !== _nextCmds &&window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
                 window.LM.settings.syncPushNow(false);
@@ -611,10 +613,9 @@
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
                 /* switchMenuTabs (app-menu-panels.js), the one main tab transition, shows and hides the tab and sends
                  * menuTab (#253 ROOT-A12-05: a tab click was the only signal); this adds what the keys need then.
-                 * Opening it: the free spectate key handler is put back (resetonkeydown), as the window did.
-                 * Leaving it: leaveHotkeys below */
+                 * Opening it: nothing (#266 FX-INPUT-07: resetonkeydown did nothing). Leaving it: leaveHotkeys below */
                 window._lmHooks && window._lmHooks.on('menuTab', function (d) {
-                    if (d.panel === '#hotkeys') { resetonkeydown(); return; }
+                    if (d.panel === '#hotkeys') return;
                     setup.leaveHotkeys();
                 }),
                 /* the menu hidden on any path (Play, Esc, the gamepad's Start, the phone's menu button,

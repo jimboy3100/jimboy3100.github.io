@@ -352,13 +352,13 @@
              * writes the same bytes as before; a refused read or write notes nothing */
             if (typeof lmBagText === 'function' && typeof lmBagMergeRows === 'function') {
                 var cur = store, rows = lmBagRows(layoutMap(cur));
-                var w = lmBagText(KEY, W.localStorage.getItem(KEY), cur, rows, function (stored, seen) { return mergeLayouts(stored, seen, cur, rows, touch); });
+                var w = lmBagText(KEY, (W.lmStore || W.localStorage).getItem(KEY), cur, rows, function (stored, seen) { return mergeLayouts(stored, seen, cur, rows, touch); });
                 if (w.text !== null)
-                    W.localStorage.setItem(KEY, w.text);
+                    (W.lmStore || W.localStorage).setItem(KEY, w.text);
                 lmBagNote(KEY, w.text, rows, w.kept, null);
             }
             else
-                W.localStorage.setItem(KEY, JSON.stringify(store));
+                (W.lmStore || W.localStorage).setItem(KEY, JSON.stringify(store));
             return true;
         }
         catch (e) {

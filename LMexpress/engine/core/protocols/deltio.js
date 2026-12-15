@@ -190,13 +190,13 @@ var LM_DELTIO_PING_MS = 3000;
             return pageFp;
         var kept = '';
         try {
-            kept = String(localStorage.getItem('lmDeltioFp') || '');
+            kept = String((window.lmStore || window.localStorage).getItem('lmDeltioFp') || '');
         }
         catch (e) { }
         pageFp = validFp(kept) ? kept.toLowerCase() : makeFp(Math.random);
         if (pageFp !== kept) {
             try {
-                localStorage.setItem('lmDeltioFp', pageFp);
+                (window.lmStore || window.localStorage).setItem('lmDeltioFp', pageFp);
             }
             catch (e) { }
         }

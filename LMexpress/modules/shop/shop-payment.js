@@ -232,6 +232,8 @@
         var removalObserver = null;
         function removeModal() {
             consumed = true;
+            if (escCtl)
+                escCtl.closed();
             if (closeActiveRisk === removeModal)
                 closeActiveRisk = null;
             if (removalObserver) {
@@ -275,18 +277,17 @@
                 onAgree();
             }
         }
-        /** @param {KeyboardEvent} event */
-        function onKeyDown(event) {
-            if (!currentRisk()) {
+        /* a key pressed after the window stopped being the current one takes it off */
+        function onKeyDown() {
+            if (!currentRisk())
                 removeModal();
-                return;
-            }
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            var ws = window.LMWinStack;
-            if (ws && typeof ws.closeKey === 'function' ? ws.closeKey(event) : event.key === 'Escape') {
-                disagree(event);
-            }
         }
+        /* the Hotkeys window's "Close window" key (#233) answers no: the shared window controller on the close route
+         * while it is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19), its own rule (the current one) */
+        var payUi = window.LM && window.LM.ui;
+        var escCtl = payUi && typeof payUi.windowControl === 'function' ? payUi.windowControl({
+            root: function () { return modal; }, shown: currentRisk, close: function (e) { disagree(e); }, stack: false
+        }) : null;
         checkbox.addEventListener('change', function () {
             var enabled = checkbox.checked ===
                 true;
@@ -310,6 +311,8 @@
             }
         });
         document.addEventListener('keydown', onKeyDown, true);
+        if (escCtl)
+            escCtl.listen();
         closeActiveRisk = removeModal;
         if (typeof MutationObserver === 'function') {
             removalObserver = new MutationObserver(function () {

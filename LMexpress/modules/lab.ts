@@ -90,9 +90,9 @@ declare var module: { exports: unknown } | undefined;
     /** @param {string} k */
     function tx2(k: string) { return typeof window.lmT === 'function' ? window.lmT(k) : k; }
 
-    function load() { var raw = null; try { raw = window.localStorage.getItem(STORE_KEY); } catch (e) { } return validateStore(raw); }
+    function load() { var raw = null; try { raw = (window.lmStore || window.localStorage).getItem(STORE_KEY); } catch (e) { } return validateStore(raw); }
     /** @param {LabStore} st */
-    function save(st: LabStore) { try { window.localStorage.setItem(STORE_KEY, JSON.stringify(validateStore(st))); } catch (e) { } }
+    function save(st: LabStore) { try { (window.lmStore || window.localStorage).setItem(STORE_KEY, JSON.stringify(validateStore(st))); } catch (e) { } }
 
     var list = /** @type {LabExperiment[]} */ (([]) as LabExperiment[]), byId = dict<LabExperiment>(), active = dict<boolean>();
     /** @param {LabExperiment} x @param {'onEnable' | 'onDisable'} fn */
@@ -151,7 +151,7 @@ declare var module: { exports: unknown } | undefined;
     function reset(skipConfirm?: unknown) {
         if (!skipConfirm && !window.confirm(tx2('pkg.lb2.confirmReset'))) return false;
         list.forEach(function (x) { apply(x, false); });
-        try { window.localStorage.removeItem(STORE_KEY); } catch (e) { }
+        try { (window.lmStore || window.localStorage).removeItem(STORE_KEY); } catch (e) { }
         notify();
         try { if (window.toastr) window.toastr.info(tx2('pkg.lb2.resetDone')); } catch (e) { }
         return true;

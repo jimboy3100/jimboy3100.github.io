@@ -117,8 +117,8 @@
                 this._lmClosePanels();
             }
             try {
-                if (window.localStorage.getItem('SHOSHOBtn') !== String(on))
-                    window.localStorage.setItem('SHOSHOBtn', String(on));
+                if ((window.lmStore || window.localStorage).getItem('SHOSHOBtn') !== String(on))
+                    (window.lmStore || window.localStorage).setItem('SHOSHOBtn', String(on));
             }
             catch (eRow) { }
         },
@@ -184,14 +184,12 @@
             ;
             if (window.autoPlay === false) {
                 lmSetAutoPlay(true);
-                $('#pause-hud').text('AI');
-                $('#pause-hud').show();
             }
             else {
                 lmSetAutoPlay(false);
-                $('#pause-hud').text(textLanguage['pause']);
-                $('#pause-hud').hide();
             }
+            /* the pause HUD's owner shows Auto Play's note ('AI' first) or what it shows without it (#266 FX-INPUT-11) */
+            application._lmSyncPauseHud();
         },
         setShowSplitInd() {
             /* from the settings themselves (the menu can change them): both on -> both off,
@@ -314,6 +312,15 @@
                 return;
             ogario.zoomValue = Math.min(40, Math.max(0.01, v));
         },
+        /* #266 FX-UI-29: the copies of the "No skins" setting (application.noSkins, LM.showCustomSkins / showCustomSkin)
+         * derived in one place, from defaultmapsettings.noSkins: at the settings load (getDefaultSettings) and when
+         * it is applied (settingApplied below) */
+        _lmNoSkinsSync() {
+            var off = !!defaultmapsettings.noSkins;
+            this.noSkins = off;
+            LM.showCustomSkins = !off;
+            LM.showCustomSkin = !off;
+        },
         toggleDeath() {
             this.lastDeath--;
             if (this.lastDeath < 0) {
@@ -329,9 +336,7 @@
             if (d.key !== 'noSkins' || d.same)
                 return;
             var off = !!d.value;
-            application.noSkins = off;
-            LM.showCustomSkins = !off;
-            LM.showCustomSkin = !off;
+            application._lmNoSkinsSync();
             if (window.core && window.core.setSkins)
                 window.core.setSkins(!off);
         });

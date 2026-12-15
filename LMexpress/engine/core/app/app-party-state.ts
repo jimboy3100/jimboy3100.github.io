@@ -99,26 +99,40 @@
             this.flushChatData();
             this.cancelTargeting();
         },
-        /* Forget what was sent on the previous relay connection, so the next
-         * sendPartyData() sends nick, tag, skin, colour and tokens again.
-         * fresh: a new relay socket (the relay onopen), which holds none of them yet, so an empty one
-         * need not be sent. Otherwise (a flush while the relay connection stays: a server change) the
-         * relay still holds what it was sent before: each is sent once even when it is empty now (an
-         * emptied party token, nick, skin or colour was never sent, the relay kept the old one and the
-         * relay wrapper's cache sent it again on every reopen). */
-        /** @param {boolean} [fresh] */
-        _lmResetSentPartyData(fresh?: boolean) {
-            this.lastSentNick = '';
-            this.lastSentClanTag = null;
-            this.lastSentSkinURL = '';
-            this.lastSentCustomColor = '';
-            this.lastSentPartyToken = '';
-            this.lastSentServerToken = '';
-            this._lmMetaSentKey = null;
-            this._lmRelayStale = fresh ? null : {
-                lastSentNick: true, lastSentClanTag: true, lastSentSkinURL: true,
-                lastSentCustomColor: true, lastSentPartyToken: true, lastSentServerToken: true
+        /* #266 FX-CHAT-05 (#267): one sent-state record per relay socket: what it was sent of nick, tag, skin,
+         * colour and tokens (opcodes 10-16), which sendPlayerData does not send again. A new socket, and each
+         * open of one (open: the relay onopen, also the relay wrapper's own reopen of its inner socket, which
+         * replays no cache for us: _lmOpenOwner), starts a new record: it holds nothing yet, so an empty value
+         * need not go out. forget (flushPartyData: a server change while the socket stays): the relay still
+         * holds what it was sent before, so each goes out once even when it is equal or empty now (an emptied
+         * party token, nick, skin or colour was never sent and the relay kept the old one). The application's
+         * lastSent* names read and write this record (app-core.js). */
+        /** @param {boolean} [open] */
+        _lmRelaySent(open?: boolean): LmRelaySentState {
+            var rec = this._lmSentRec;
+            if (rec && !open && rec.socket === this.socket) return rec;
+            var empty = function (): Record<LmLastSentKey, string | null> {
+                return {
+                    lastSentNick: '', lastSentClanTag: null, lastSentSkinURL: '',
+                    lastSentCustomColor: '', lastSentPartyToken: '', lastSentServerToken: ''
+                };
             };
+            var held = empty();
+            var unsure: Partial<Record<LmLastSentKey, boolean>> = {};
+            return (this._lmSentRec = {
+                socket: this.socket,
+                held: held,
+                needs: function (name, value) { return held[name] === null || held[name] !== value || unsure[name] === true; },
+                mark: function (name, value) { held[name] = value; unsure[name] = false; },
+                forget: function () {
+                    var none = empty();
+                    for (var k in none) {
+                        var key = k as LmLastSentKey;
+                        held[key] = none[key];
+                        unsure[key] = true;
+                    }
+                }
+            });
         },
         /* #266 FX-CHAT-03: what the team list (top5) gives, built where the list is built (updateTeamPlayers) or
          * emptied (flushPartyData, flushSkinsMap), so it never belongs to an older list: the teammates' nicks with
@@ -151,7 +165,8 @@
             this._lmTeamUnitsSent = false;
             this._lmTeamUnitsSent2 = false;
             this.parties = [];
-            this._lmResetSentPartyData();
+            this._lmRelaySent().forget();
+            this._lmMetaSentKey = null;
         },
         flushCells() {
             this.cells = {};

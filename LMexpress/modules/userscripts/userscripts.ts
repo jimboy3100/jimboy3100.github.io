@@ -39,11 +39,11 @@
 
     /** @param {string} k @returns {string | null} */
     function _usLsGet(k: string): string | null {
-        try { return localStorage.getItem(k); } catch (e) { return null; }
+        try { return (window.lmStore || window.localStorage).getItem(k); } catch (e) { return null; }
     }
     /** @param {string} k @param {string} v @returns {boolean} */
     function _usLsSet(k: string, v: string): boolean {
-        try { localStorage.setItem(k, v); return true; } catch (e) { return false; }
+        try { (window.lmStore || window.localStorage).setItem(k, v); return true; } catch (e) { return false; }
     }
 
     /** @type {Record<number, number>} */
@@ -193,26 +193,26 @@
      * first) and no other window took the press. Not while typing in a slot's editor or another field: Esc
      * there keeps its meaning (it closed nothing before). Escape without the window stack. */
     /* DLM-R04: no Ctrl, Alt or Meta with the Escape default; a bound combination (ALT+X) closes it. The shared
-     * window controller (LM.ui.windowControl, modal-chrome.js: made at the first press, this file can load before
-     * it) for the page's life; the press is taken (_lmEscTaken, by the stack's escFor or here without it) so no
-     * other window closes on it */
+     * window controller (LM.ui.windowControl, modal-chrome.js) on the close route for the page's life: made now, or
+     * at the first key press when this file loads before modal-chrome.js (the route's listener comes after that
+     * one, so the press is routed) */
     var usCtl: LmWindowControlApi | null = null;
-    function _lmUsCloseKey(e: KeyboardEvent & { _lmEscTaken?: boolean }) {
+    function _lmUsCloseKey(): void {
         var usLm = window.LM && window.LM.ui;
-        if (!usCtl && usLm && usLm.windowControl) usCtl = usLm.windowControl({
-            root: function () { return document.getElementById('userscripts'); },
-            shown: function () { var u = document.getElementById('userscripts'); return !!u && u.style.display !== 'none' && u.getClientRects().length > 0; },
-            close: function () { closeuserscripts(); },
-            plainEsc: true,
-            fieldsKeepEsc: true
-        });
-        if (!usCtl || !usCtl.isCloseKey(e)) return;
-        e._lmEscTaken = true;
-        e.preventDefault();
-        e.stopPropagation();
-        closeuserscripts();
+        if (!usCtl && usLm && usLm.windowControl) {
+            usCtl = usLm.windowControl({
+                root: function () { return document.getElementById('userscripts'); },
+                shown: function () { var u = document.getElementById('userscripts'); return !!u && u.style.display !== 'none' && u.getClientRects().length > 0; },
+                close: function () { closeuserscripts(); },
+                plainEsc: true,
+                fieldsKeepEsc: true
+            });
+            usCtl.listen();
+        }
+        if (usCtl && typeof window.removeEventListener === 'function') window.removeEventListener('keydown', _lmUsCloseKey, true);
     }
-    if (typeof window.addEventListener === 'function') window.addEventListener('keydown', _lmUsCloseKey, true);
+    _lmUsCloseKey();
+    if (!usCtl && typeof window.addEventListener === 'function') window.addEventListener('keydown', _lmUsCloseKey, true);
 
     function userscriptpages() {
         var selected = Number($('#Userscriptpages3').val()) || 1;
