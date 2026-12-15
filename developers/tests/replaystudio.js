@@ -4339,10 +4339,10 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     if (!(askedA && !bEarly && order === '1081,11' && afterA && bOwn && oneWriter && logoutOrder && gate))
         console.log('  ' + JSON.stringify({ askedA, bEarly, order, afterA, bOwn, mB, writers, oneWriter, logoutOrder, gate }));
 }
-/* #223 B6 (owner decision D14): the legacy badges (stats/history-badges.js) are read only. Their ids, needs and
- * tiers stay (#205); the stats of a login or game over no longer evaluate, write or toast anything; lmBadges keeps
- * every account's record byte for byte (never converted into Daily Challenge awards); the Legacy badges tab of the
- * Daily Challenges window shows the current account's earned badges of its game. */
+/* The old achievement badges are erased (owner order 2026-12-15; read only since #223 B6 before that): history-badges.js
+ * has no badge definitions, no record read, no Legacy badges tab and no _lmBadgesSchedule / _lmBadgesOpen; the
+ * match history reply writes and toasts nothing; the store lmBadges is deleted once at start by the retired-key
+ * removals of feature-loaders.js; no language pack keeps their texts. */
 {
     const store = new Map();
     const toasts = [], writes = [];
@@ -4354,47 +4354,30 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         toastr: { success: (h) => { toasts.push(h); } },
         lmT: (k) => k,
         LMi18n: { lang: () => 'en' },
-        legendmod: { isLegendWorld: false }
+        legendmod: { isLegendWorld: false, user: { userId: 'owner' } }
     };
     hb['window'] = hb;
     vm.createContext(hb);
     vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), hb);
-    vm.runInContext(_lmReadSource('LMexpress/engine/core/stats/history-badges.js'), hb);
-    const defs = vm.runInContext('_lmBadgeDefs', hb);
-    const byId = (id) => defs.find((d) => d.id === id);
-    const original = ['games', 'mass', 'eat', 'life', 'alive', 'level'].every((f, i) => [1, 2, 3].every((t) => byId(f + t).n === [[10, 100, 1000], [1000, 10000, 50000], [100000, 1000000, 10000000], [600, 1800, 3600], [3600, 36000, 360000], [10, 50, 100]][i][t - 1] &&
-        byId(f + t).tier === ['I', 'II', 'III'][t - 1] && byId(f + t).col === ['#cd7f32', '#c0c8d0', '#ffd700'][t - 1] && byId(f + t).v === 1));
-    const added = byId('games4').n === 10000 && byId('games6').n === 100000 && byId('games6').tier === 'VI' && byId('mass5').n === 200000 && byId('eat5').n === 1e9 &&
-        byId('life5').n === 10800 && byId('games4').v === 2 && byId('alive3').v === 1 && !defs.some((d) => d.id === 'alive4' || d.id === 'level4') && byId('top1').tier === '' && byId('hunt2').v === 1;
-    check('#205 / #223 legacy badges: stable ids, thresholds, tiers and colours (' + defs.length + ')', original && added && defs.length === 30 && new Set(defs.map((d) => d.id)).size === 30);
-    const lm = hb['legendmod'];
-    const acct = vm.runInContext('_lmBdgAcct', hb)({ userId: 'owner' }, false);
-    const old15 = ['games1', 'games2', 'games3', 'mass1', 'mass2', 'mass3', 'eat1', 'eat2', 'eat3', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3'];
-    const raw = JSON.stringify({ [acct]: { e: old15.concat(['games4']), f: ['games', 'mass', 'eat', 'life', 'level'], t: 1, v: 2, mv: { games: 2 } }, ag1: { e: ['hunt1'], f: ['hunt'], t: 2 } });
+    const hbSrc = _lmReadSource('LMexpress/engine/core/stats/history-badges.js');
+    vm.runInContext(hbSrc, hb);
+    const gone = ['_lmBadgeDefs', '_lmBdgRead', '_lmBdgLegacy', '_lmDcLegacyHtml', '_lmBadgesSchedule', '_lmBadgesOpen'].every((n) => vm.runInContext('typeof ' + n, hb) === 'undefined') &&
+        !/lmBadges'|bdgReq|legacyNote|lm-dc-legacy|'legacy'/.test(hbSrc);
+    const tabs = vm.runInContext('_lmDcTabs', hb).join();
+    const raw = JSON.stringify({ ag1: { e: ['games1'], f: ['games'], t: 1 } });
     store.set('lmBadges', raw);
-    lm.user = { userId: 'owner', level: 100, stats: { gamesPlayed: 100000, highestMass: 200000, massConsumed: 1e9, longestTimeAlive: 10800 } };
-    /* the callers of before (user-info.js displayStats, the 1081 reply) call the kept names */
-    hb['_lmBadgesSchedule'](lm.user.stats, lm.user);
     vm.runInContext('_lmMatchHistoryServerRequest', hb)();
     hb['_lmMatchHistoryServerReply']({ games: [{ topPosition: 1, playersEaten: 30 }] });
-    const legacy = vm.runInContext('_lmBdgLegacy', hb);
-    const html = vm.runInContext('_lmDcLegacyHtml', hb);
-    const mine = legacy(), shown = html();
-    const listOk = mine.acct === acct && mine.earned.map((d) => d.id).join() === ['games1', 'games2', 'games3', 'games4', 'mass1', 'mass2', 'mass3', 'eat1', 'eat2', 'eat3', 'life1', 'life2', 'life3', 'level1', 'level2', 'level3'].join() &&
-        /modules\.daily\.legacyNote/.test(shown) && shown.indexOf('Player IV') >= 0 && shown.indexOf('Survivor III') >= 0 && shown.indexOf('Survivor IV') < 0 && (shown.match(/data-badge="/g) || []).length === 16;
-    lm.isLegendWorld = true;
-    const elNone = legacy().earned.length === 0 && /modules\.daily\.legacyNone/.test(html());
-    lm.isLegendWorld = false;
-    lm.user = null;
-    const noAcct = legacy().acct === '' && /modules\.daily\.legacyNoAccount/.test(html());
-    store.set('lmBadges', '{broken');
-    lm.user = { userId: 'owner' };
-    const broken = legacy().earned.length === 0 && store.get('lmBadges') === '{broken';
-    store.set('lmBadges', raw);
-    const untouched = store.get('lmBadges') === raw && writes.length === 0 && toasts.length === 0;
-    check('#223 B6 legacy badges read only: login / game over stats and the match history evaluate, write and toast nothing; lmBadges stays byte for byte; the Legacy tab lists the account\'s earned badges of its game (none for the other game or without an account; a broken record shows none and is not rewritten)', listOk && elNone && noAcct && broken && untouched);
-    if (!(listOk && elNone && noAcct && broken && untouched))
-        console.log('  ' + JSON.stringify({ listOk, elNone, noAcct, broken, untouched, writes, toasts, ids: mine.earned.map((d) => d.id) }));
+    const quiet = writes.indexOf('lmBadges') < 0 && toasts.length === 0;
+    /* the retired-key removals of feature-loaders.js delete it (bounded: one removeItem, idempotent) */
+    const fl = _lmReadSource('LMexpress/engine/core/loader/feature-loaders.js');
+    const drop = fl.slice(fl.indexOf('function _dropRetiredFeatureData'), fl.indexOf('_dropRetiredFeatureData();'));
+    const dropped = /localStorage\.removeItem\('lmBadges'\)/.test(drop);
+    const en = _lmReadSource('languages/lm-en.js');
+    const noTexts = !/"bdg(Games|Mass|Eat|Life|Alive|Level|Top|Hunt|Req\w+)"|modules\.daily\.(tabLegacy|legacyNote|legacyNone|legacyNoAccount)/.test(en);
+    check('old badges erased: no definitions, record read, Legacy badges tab (tabs ' + tabs + ') or public names; the match history writes and toasts nothing; lmBadges is removed at start; no pack keeps their texts', gone && tabs === 'today,month,collection,history' && quiet && dropped && noTexts);
+    if (!(gone && tabs === 'today,month,collection,history' && quiet && dropped && noTexts))
+        console.log('  ' + JSON.stringify({ gone, tabs, quiet, dropped, noTexts, writes, toasts }));
     /* a logout (continuelogout calls _lmBadgesReset): the Daily Challenges entry and window (and the ids of the
      * old Badges button, its window and the trophy line) leave #user-stats; a pending read is dropped (new generation) */
     {

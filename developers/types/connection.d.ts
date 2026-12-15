@@ -118,6 +118,9 @@ interface LmOriState {
     askAt: number;
     retries: number;
     degraded: '' | 'stale';
+    /* #235 ORI-R235-08: a founder nobody joined, the team ticks in a row each frame (index: vnr) was kept by teammates
+     * with a higher relay id (updatevnr) */
+    hiRun?: number[];
 }
 interface LmProtocolAdapter {
     readonly name: LmProtocolFamily;
@@ -208,6 +211,8 @@ interface LmConnIntent {
     readonly seq: ConnectionGeneration | undefined;
     readonly switchTimer: number | null;
     readonly masterGen: number | null;
+    /* #232 ARCH-R06: the connect() request (_lmConnReq) the mark belongs to */
+    readonly req: number;
 }
 interface LmConnection {
     /* opens the game server socket of URL t (closes the old one, resets the per-server state) */
@@ -227,11 +232,16 @@ interface LmConnection {
      * the connection after it (no newer connect(), account-domain resume or master attempt) */
     _lmConnIntent(): LmConnIntent;
     _lmConnOwns(mark: LmConnIntent): boolean;
+    /* #232 ARCH-R06b: whether connect() request req reached its socket (or its account-domain logout wait)
+     * and still owns the connection */
+    _lmConnCommitted(req: number): boolean;
     /* the one binding of a new game socket of connection seq: it becomes socket (_lmConnAdopt), and
      * _lmConnBind opens it from its URL and its handlers check it is still the socket of that connect(); then the one
      * post-connect step (masterNow: master.onConnect now, not when the socket opens). _lmConnBind gives null when
-     * the WebSocket constructor threw: it ran onClose then, and the caller skips the post-connect step */
-    _lmConnAdopt(sock: WebSocket, seq: ConnectionGeneration): void;
+     * the WebSocket constructor threw: it ran onClose then, and the caller skips the post-connect step; also
+     * when a newer connect() replaced it in socketOpened (#232 ARCH-R08) */
+    /* #232 ARCH-R08: false when a newer connect() made in its socketOpened notification owns the connection */
+    _lmConnAdopt(sock: WebSocket, seq: ConnectionGeneration): boolean;
     _lmConnBind(url: string, seq: ConnectionGeneration, opts?: LmConnBindOpts): WebSocket | null;
     _lmConnAfterSocket(masterNow: boolean): void;
     /* the WebSocket of connect(), now or after the old agar.io socket closed; app: the connection */
@@ -375,6 +385,10 @@ interface LmConnection {
     _lmLoginTimer?: number | null;
     _lmClosingSocket?: WebSocket | null;
     _lmCloseWaitTimer?: number | null;
+    /* #232 ARCH-R06: connect() requests so far (each call, also one that waits for an account-domain logout),
+     * and the intent of the latest one that reached its socket or logout wait (_lmConnCommitted) */
+    _lmConnReq?: number;
+    _lmConnCommit?: LmConnIntent | null;
     _lmPendingFaultDeath?: boolean;
     _lmFaultDeathGen?: number;
     _lmFaultDeathLife?: number;

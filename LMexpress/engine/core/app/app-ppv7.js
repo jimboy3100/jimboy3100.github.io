@@ -590,6 +590,9 @@
                          * position packets). A changed quadrant starts the budget of our refresh to this teammate
                          * again (sendPlayerPosition); its own refresh of an unchanged one does not */
                         orientationPeer._lmQSeq = (orientationPeer._lmQSeq || 0) + 1;
+                        /* #235 ORI-R235-09 (review 7715998943): when this record arrived. updatevnr dates a sample by it,
+                         * not by the team tick that reads it (a delayed tick made an old record a fresh sample) */
+                        orientationPeer._lmQAt = Date.now();
                         if (orientationPeer.lbgpi !== priorQ) {
                             orientationPeer._lmQAsk = 0;
                             /* #235 ORI-R235-06 (review 7701313413): a changed or invalid quadrant breaks its run of
@@ -647,6 +650,7 @@
                             quadrant;
                         map.lbgpi = quadrant >= 0 && quadrant <= 3 ? quadrant : -1;
                         map._lmQSeq = 1;
+                        map._lmQAt = map.updateTime;
                         /* #235 ORI-N01: a request for our quadrant, as above */
                         if (map.lbgpi < 0 && isAlive !== false)
                             map._lmQReqAt = map.updateTime;
@@ -3329,6 +3333,12 @@
          *   eight ticks for one alone (a peer, or a founder that
          *   had joiners: it never gives way; a founder nobody joined gives
          *   way to our lower id within about three ticks, so no swap).
+         *   #235 review 7715998943: a founder nobody joined gives way to a
+         *   lower relay id only while no higher relay ids keep an
+         *   established other frame (two of them, or one for 8 ticks);
+         *   one higher id alone for less is the tie-break exception (it may
+         *   be a simultaneous founder). A sample is dated when its record
+         *   arrived (_lmQAt), not when a team tick reads it.
          *
          * The mass rule before (follow the biggest living teammate, a bigger
          * one again) turned players again and again during a game whenever
@@ -3392,6 +3402,8 @@
             var heldMask = 0;
             /* locked: the one other frame of teammates with a higher relay id, and how many keep it */
             var hiCand = -1, hiQ = -1, hiN = 0, hiConflict = false;
+            /* #235 ORI-R235-08: every frame (bit per vnr) of those higher relay ids, and the ones two or more of them keep */
+            var hiSeen = 0, hiMulti = 0;
             /* #235 the diagnostic counts: living teammates with a quadrant, with a fresh sample, with none for 12 s */
             var peersN = 0, samplesN = 0, staleN = 0;
             for (var i = 0; i < this.teamPlayers.length; i++) {
@@ -3415,6 +3427,11 @@
                  * sample, held since now */
                 var qBrk = p._lmQBrk || 0;
                 var broke = (p._lmOriI || 0) !== qBrk;
+                /* #235 ORI-R235-09 (review 7715998943): a sample is dated when its record arrived (_lmQAt, readPpv7), not
+                 * when this tick reads it: a team tick delayed 15 s made the record held since then a fresh first sample,
+                 * and the 12 s between two samples measured ticks, not records. A receipt time ahead of the clock is
+                 * now; none (an entry this build's readPpv7 did not make) is now, as before */
+                var qAt = typeof p._lmQAt === 'number' && p._lmQAt > 0 ? Math.min(p._lmQAt, now) : now;
                 if (broke || p._lmOriG !== ori.gen || p._lmOriQ !== seenQ || p._lmOriS !== ori.ownSeq) {
                     /* #235 ORI-N02: since when this quadrant is held in this connection (not restarted when only
                      * ours changes) */
@@ -3427,7 +3444,7 @@
                     p._lmOriS = ori.ownSeq;
                     p._lmOriT = qSeq;
                     if (p._lmOriN)
-                        p._lmOriAt = now;
+                        p._lmOriAt = qAt;
                 }
                 else if (ok && qSeq !== p._lmOriT) {
                     p._lmOriT = qSeq;
@@ -3436,9 +3453,13 @@
                      * one and its own age alone decided, so an expired sample counted again. Within the window (a
                      * teammate repeats its quadrant at least every 10 s to one that asks) the count goes on, so that
                      * cadence still reaches the 8 ticks of a lone late founder's merge */
-                    p._lmOriN = (p._lmOriN || 0) >= 1 && now - (p._lmOriAt || 0) < ORI_VETO_MS ? (p._lmOriN || 0) + 1 : 1;
-                    p._lmOriAt = now;
+                    var qGap = qAt - (p._lmOriAt || 0);
+                    p._lmOriN = (p._lmOriN || 0) >= 1 && qGap >= 0 && qGap < ORI_VETO_MS ? (p._lmOriN || 0) + 1 : 1;
+                    p._lmOriAt = qAt;
                 }
+                /* a sample dated after now (the clock went back) is no fresh evidence: it expires, nothing is held on it */
+                if ((p._lmOriAt || 0) > now)
+                    p._lmOriAt = 0;
                 if (!ok)
                     continue;
                 /* #235 ORI-N02: what holds the founder back is fresh evidence: a sample under ORI_VETO_MS old, or a
@@ -3492,6 +3513,9 @@
                 }
                 if (locked) {
                     if (!(myId > 0 && Number(p.id) > 0 && Number(p.id) < myId)) {
+                        if (hiSeen & (1 << t))
+                            hiMulti |= 1 << t;
+                        hiSeen |= 1 << t;
                         if (hiCand < 0) {
                             hiCand = t;
                             hiQ = q;
@@ -3534,6 +3558,15 @@
                     ori.pend = 'unconfirmed';
                 if (ori.why !== 'founder' || ori.joined)
                     return;
+                /* #235 ORI-R235-08 (review 7715998943): how many team ticks in a row each frame of the higher relay ids was
+                 * kept (fresh corroborated samples) */
+                var hiRun = ori.hiRun || (ori.hiRun = [0, 0, 0, 0]);
+                var hiFixed = hiMulti;
+                for (var hf = 0; hf < 4; hf++) {
+                    hiRun[hf] = hiSeen & (1 << hf) ? (hiRun[hf] || 0) + 1 : 0;
+                    if ((hiRun[hf] || 0) >= 8)
+                        hiFixed |= 1 << hf;
+                }
                 if (agree) {
                     ori.joined = true;
                     ori.want = false;
@@ -3548,6 +3581,15 @@
                     need = hiN >= 2 ? 2 : 8;
                 }
                 if (cand >= 0 && (heldMask & ~(1 << cand)) !== 0)
+                    conflict = true;
+                /* #235 ORI-R235-08 (review 7715998943): the lower relay id's frame is no merge while higher relay ids keep
+                 * an established other frame: two or more of them (joiners, which never turn), or one alone for 8 ticks
+                 * (past the ~3 ticks in which a founder nobody joined gives way: no simultaneous founder any more). Before,
+                 * the higher ids were read only with no lower candidate. Documented exception (the #213 tie-break of
+                 * founders who joined at once): one higher relay id alone in another frame for fewer than 8 ticks holds no
+                 * merge into a lower id's frame; it may be such a founder, which gives way to the lowest id itself, and
+                 * holding back on it left three simultaneous founders in three frames for good */
+                if (cand >= 0 && (hiFixed & ~(1 << cand)) !== 0)
                     conflict = true;
                 if (agree || conflict || cand < 0) {
                     ori.cand = -1;

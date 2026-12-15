@@ -357,13 +357,19 @@
             if (this.canUseWebGLScene(cells))
                 return true;
             var G = this.GLW, w = this._lmGlWhy;
-            if (!(w === G.ALPHA || w === G.REPLAY || w === G.SHADOWS || w === G.COVERED || (w >= G.COVER_TEAM && w <= G.COVER_LABELS) ||
-                w === G.MB_SHADOW || w === G.MERGE || w === G.CHAT_NEW || w === G.OWN_LABEL || w === G.CINEMATIC) || !this._lmPixiOrdOk())
-                return false;
-            this._lmPxOrd = true;
-            if (this.canUseWebGLScene(cells))
-                return true;
-            this._lmPxOrd = false;
+            if (w === G.ALPHA || w === G.REPLAY || w === G.SHADOWS || w === G.COVERED || (w >= G.COVER_TEAM && w <= G.COVER_LABELS) ||
+                w === G.MB_SHADOW || w === G.MERGE || w === G.CHAT_NEW || w === G.OWN_LABEL || w === G.CINEMATIC) {
+                if (this._lmPixiOrdOk()) {
+                    this._lmPxOrd = true;
+                    if (this.canUseWebGLScene(cells))
+                        return true;
+                    this._lmPxOrd = false;
+                }
+            }
+            /* a refused frame (a sustained fallback may refuse many) keeps no cell of the last pack
+             * (#256 PERF256-R02) */
+            this._lmGpuListDrop();
+            this._lmJCandDrop();
             return false;
         },
         /* (#115 G01) the ordered gate hint was stale: no cell of the frame went to a slot for its skin
@@ -1460,6 +1466,9 @@
             this._glJellyIdxCells = 0;
             if (this._lmOppBandsAt === this._glSkinFrame)
                 this._lmOppBandsAt = 0;
+            /* (#256 PERF256-R02: nor any cell of its pack) */
+            this._lmGpuListDrop();
+            this._lmJCandDrop();
         },
         /* renderFrame's cell scene with PixiJS: the bodies of the GPU cells (_webglRendered /
          * _webglZ set by the packers, so Cell.draw skips their bodies). false:
@@ -1540,6 +1549,8 @@
                     window.clientProfiler.recordWebGL(performance.now() - t0);
                 return true;
             }
+            /* a Classic frame after Jelly keeps no candidate of the last jelly count (#256 PERF256-R02) */
+            this._lmJCandDrop();
             /* the instance buffer grows with the scene (#74 C7): a frame never goes to Canvas2D for
              * the number of its cells (Full Map has no culling). Each packed cell is one of
              * cellsArray, so its length is enough; the borrowed ordered-run arena follows. */
@@ -5299,6 +5310,9 @@
         _lmPixiShadowMake(P) {
             if (P.shPass !== undefined)
                 return P.shPass;
+            /* (DLM-R10: its programs did not link in this context generation: not built again in it) */
+            if (P.shBad === (this._lmGlGen || 0))
+                return null;
             var X = window.PIXI;
             if (!X || !P.fxDisc || !P.fxQuad)
                 return null;
@@ -5357,8 +5371,10 @@
                 S = {
                     O: { px: 1, sh: false, ring: false, shC: null, shBlur: 0, shOx: 0, shOy: 0, jelly: false },
                     data: data, buf: buf, geom: geom, mesh: m, n: 0, vir: vir, quads: [], qn: 0,
-                    vProg: vProg,
-                    ring: new Float32Array(9), vl: []
+                    prog: prog, vProg: vProg,
+                    ring: new Float32Array(9), vl: [],
+                    /* (DLM-R10: not linked in any generation yet, _lmPixiShadowLinked) */
+                    gen: -1, links: null, fail: false
                 };
             }
             catch (e) {
@@ -5408,7 +5424,86 @@
         _lmPixiShadowReady(need) {
             if (!this._lmPixiShadowOk())
                 return false;
-            return !need || !!this._lmPixiShadowMake(this._lmPixi);
+            if (!need)
+                return true;
+            var P = this._lmPixi, S = this._lmPixiShadowMake(P);
+            return !!S && this._lmPixiShadowLinked(P, S);
+        },
+        /* DLM-R10: a GlProgram is not a linked program. The pass is ready only once both of its programs
+         * (the soft disc one and the virus picture one, drawn first by a later picture quad) are linked in
+         * this context generation and handed to PixiJS, by the owner of the optional programs' links
+         * (_lmVariantLink / _lmVariantReady, as Legend 3D's variants): PixiJS then never links them itself,
+         * so a program this GPU rejects cannot fail the renderer (_lmPixiLinkWatch's P.linkFail, the
+         * failure chain). Nothing waits: while they link (and while the context is lost) the frames keep
+         * the gate's earlier rules with every effect; a link that fails retires the pass for this context
+         * generation (_lmPixiShadowRetire: the earlier rules, the renderer kept), a restored context
+         * links them again (a new generation) */
+        _lmPixiShadowLinked(P, S) {
+            var gen = this._lmGlGen || 0, gl = P.gl;
+            if (!S.links && S.gen === gen)
+                return true;
+            if (!gl || P.lost || this._lmRawGlLost(gl))
+                return false;
+            if (S.gen !== gen) {
+                /* (the first need, or a new generation: the programs PixiJS had went with the old context) */
+                if (S.links)
+                    this._lmVariantUnlink(S, gl);
+                S.fail = false;
+                if (!this._lmVariantLink(gl, S, [S.prog, S.vProg])) {
+                    if (!this._lmRawGlLost(gl))
+                        this._lmPixiShadowRetire(P, gen);
+                    return false;
+                }
+                P.rawGl = true;
+            }
+            var rd = this._lmVariantReady(P, S);
+            if (rd > 0)
+                return true;
+            if (rd < 0) {
+                /* (lost while linking is passing: linked again in the restored generation) */
+                if (this._lmRawGlLost(gl)) {
+                    S.fail = false;
+                    S.gen = -1;
+                }
+                else
+                    this._lmPixiShadowRetire(P, gen);
+            }
+            return false;
+        },
+        /* DLM-R10: the pass whose programs did not link goes, with everything it made (its nodes off the
+         * stage and the part list, each object destroyed once; the shared quad and disc stay), and is not
+         * built again in this context generation (P.shBad); the renderer and the user's settings stay */
+        _lmPixiShadowRetire(P, gen) {
+            var S = P.shPass;
+            P.shBad = gen;
+            if (!S)
+                return;
+            /* (no pass: a later generation may build one, _lmPixiShadowMake) */
+            delete P.shPass;
+            if (S.links && P.gl)
+                this._lmVariantUnlink(S, P.gl);
+            var list = [];
+            var off = function (n) {
+                try {
+                    if (n.parent)
+                        n.parent.removeChild(n);
+                }
+                catch (e) { }
+                var pi = P.parts.indexOf(n);
+                if (pi >= 0)
+                    P.parts.splice(pi, 1);
+            };
+            for (var i = 0; i < S.quads.length; i++) {
+                var q = S.quads[i];
+                if (!q)
+                    continue;
+                off(q.mesh);
+                list.push(q.mesh, q.mesh.shader, q.mesh.geometry);
+            }
+            off(S.mesh);
+            off(S.vir);
+            list.push(S.mesh, S.mesh.shader, S.geom, S.buf, S.vir, S.prog, S.vProg);
+            this._lm3dFree(list);
         },
         /* GLSL of a virus shadow picture at its virus's depth (_lmPixiShadowPass): the quad u_box (world
          * units) with the picture's premultiplied texels */
@@ -5523,7 +5618,8 @@
                 return false;
             /* (DLM-R07: not built while neither effect is on) */
             var S = P.shPass || (this._lmPixiShadowNeed() ? this._lmPixiShadowMake(P) : null);
-            if (!S)
+            /* (DLM-R10: drawn only with both programs linked in this generation) */
+            if (!S || !this._lmPixiShadowLinked(P, S))
                 return false;
             S.n = S.qn = 0;
             var O = S.O;

@@ -885,7 +885,8 @@
             /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged).
              * Reduced motion (#226, it was in Expanding Land): the same setting, read where it was (the death
              * shake and particles, the Expanding Land entrance spin, the small tools' flash) */
-            this.addOptions(["reducedMotion"], "accessibilityGroup");
+            /* HEX colour fields (off by default): a text field in every in-game colour picker (app-theme-controls.js) */
+            this.addOptions(["reducedMotion", "hexColorFields"], "accessibilityGroup");
             this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
             /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */

@@ -371,6 +371,12 @@
                 var badge = this, idx = parseInt(badge.getAttribute('data-lm-pacc') || '', 10);
                 if (!(idx >= 0) || typeof profiles === 'undefined' || !profiles || !profiles[idx] || typeof window.lmMbPaccView !== 'function')
                     return;
+                /* owner report 2026-12-15: a "sign-in needed" badge (its account's silent sign-in refused or waiting)
+                 * starts that account's own sign-in with this click (the provider's popup needs it); its menu opens
+                 * too, every choice still there */
+                var v0 = window.lmMbPaccView(idx);
+                if (typeof lmMbPaccNeedsClick === 'function' && lmMbPaccNeedsClick(v0) && typeof lmMbAccAdd === 'function' && v0.wantProvider)
+                    lmMbAccAdd(v0.wantProvider, v0.wantId);
                 var L = function (k, a) { return String(lmT(k, a)); };
                 var nameOf = window.lmMbPaccName;
                 var p = profiles[idx], pName = ((p.clanTag ? '[' + p.clanTag + '] ' : '') + (p.nick || '')).trim() || '#' + (idx + 1);

@@ -2326,7 +2326,9 @@ pending.push((async () => {
         const wsAst = sourceAst.symbols(wsSrc, 'ws-client.js');
         const connectPrefix = wsAst.text.slice(wsAst.find('connect').getStart(wsAst.sf), wsAst.find('connect/if(r.domain)').getStart(wsAst.sf)) +
             '\n            this.ws = t; this.serverType = _earlyType; },\n' +
-            wsAst.through('_lmConnResolve', '_lmConnAccountSwitch');
+            wsAst.through('_lmConnResolve', '_lmConnAccountSwitch') +
+            /* the logout wait's commit mark (#232 ARCH-R06b) */
+            ',\n' + differential.method(wsSrc, '_lmConnIntent');
         const h = createMasterHarness();
         h.m.region = 'EU-London';
         h.m.ws = 'wss://old-bouncer.agar.io:443';
@@ -2338,11 +2340,13 @@ pending.push((async () => {
             'return {' + connectPrefix + ',\n' + differential.method(wsSrc, '_lmClearWorldSpectatePending') + '};') as (...a: unknown[]) => {
             connect(u: string): void;
             _lmClearWorldSpectatePending(): void;
+            _lmConnIntent(): unknown;
             _lmConnResolve(u: string): unknown;
             _lmConnAccountSwitch(u: string, r: unknown): boolean;
         })(h.s, h.s.setTimeout, h.s.clearTimeout, h.s.console);
         const origLmConnect = lmConnectObj.connect;
         h.s.legendmod._lmClearWorldSpectatePending = lmConnectObj._lmClearWorldSpectatePending;
+        h.s.legendmod['_lmConnIntent'] = lmConnectObj._lmConnIntent;
         Object.assign(h.s.legendmod, {
             _lmConnResolve: lmConnectObj._lmConnResolve,
             _lmConnAccountSwitch: lmConnectObj._lmConnAccountSwitch,
@@ -2380,10 +2384,10 @@ pending.push((async () => {
             const hp = createMasterHarness();
             const obj = (new Function('window', 'setTimeout', 'clearTimeout', 'console',
                 'return {' + connectPrefix + ',\n' + differential.method(wsSrc, '_lmClearWorldSpectatePending') + '};') as (...a: unknown[]) => {
-                connect(u: string): void; _lmClearWorldSpectatePending(): void; _lmConnResolve(u: string): unknown; _lmConnAccountSwitch(u: string, r: unknown): boolean;
+                connect(u: string): void; _lmClearWorldSpectatePending(): void; _lmConnResolve(u: string): unknown; _lmConnAccountSwitch(u: string, r: unknown): boolean; _lmConnIntent(): unknown;
             })(hp.s, hp.s.setTimeout, hp.s.clearTimeout, hp.s.console);
             Object.assign(hp.s.legendmod, {
-                _lmClearWorldSpectatePending: obj._lmClearWorldSpectatePending, _lmConnResolve: obj._lmConnResolve, _lmConnAccountSwitch: obj._lmConnAccountSwitch,
+                _lmClearWorldSpectatePending: obj._lmClearWorldSpectatePending, _lmConnResolve: obj._lmConnResolve, _lmConnAccountSwitch: obj._lmConnAccountSwitch, _lmConnIntent: obj._lmConnIntent,
                 ws: 'wss://ffa.legendmod.ml:8080', serverType: 'expandingland', _lmLastAccountDomain: 'expandingland',
                 connect(this: unknown, u: string) { hp.coreConnects.push(u); return obj.connect.call(this, u); }
             });
@@ -4630,17 +4634,29 @@ pending.push((async () => {
         const p = roomPage(), ctx = p.ctx, store = ctx['localStorage'] as Storage;
         p.env.run(sourcePaths.readWorldSetters());
         const opened: string[] = [];
-        let react: (() => void) | null = null;
-        const conn = Object.assign((new Function('window', 'return ({' + srcAst.symbol('_lmConnIntent') + ',\n' + srcAst.symbol('_lmConnOwns') + '});') as (w: unknown) => object)(ctx), {
+        let react: (() => void) | null = null, during: (() => void) | null = null;
+        interface RConn { _connectSeq: number; _lmConnReq?: number; _lmConnCommit?: unknown; _accountDomainSwitchTimer: number | null; _lmConnIntent(): { seq: number; switchTimer: number | null; masterGen: number | null; req: number }; _lmConnOwns(m: unknown): boolean }
+        const conn = Object.assign((new Function('window', 'return ({' + srcAst.symbol('_lmConnIntent') + ',\n' + srcAst.symbol('_lmConnOwns') + ',\n' + srcAst.symbol('_lmConnCommitted') + '});') as (w: unknown) => object)(ctx), {
             gameMode: ':expandingland', _connectSeq: 1, _accountDomainSwitchTimer: null,
-            connect(this: { _connectSeq: number }, u: string) { this._connectSeq++; opened.push(u); }
-        });
+            /* as ws-client.js connect(): a new request, its own sequence step, its synchronous hooks (during), then
+             * the commit of its socket while its intent still owns the connection (_lmConnCommit) */
+            connect(this: RConn, u: string) {
+                this._lmConnReq = (this._lmConnReq || 0) + 1;
+                const mark = this._lmConnIntent();
+                this._connectSeq++;
+                const own = { seq: this._connectSeq, switchTimer: mark.switchTimer, masterGen: mark.masterGen, req: mark.req };
+                if (during) { const f = during; during = null; f(); }
+                if (!this._lmConnOwns(own)) return;
+                this._lmConnCommit = own;
+                opened.push(u);
+            }
+        }) as unknown as RConn & { connect(u: string): void };
         ctx['legendmod'] = conn;
         ctx['master'] = { connectionGeneration: 4 };
         ctx['core'] = { connect: (u: string) => conn.connect(u) };
         ctx['LMEvents'] = { _has: () => true, emit: (n: string) => { if (n === 'gameModeChange' && react) { const f = react; react = null; f(); } } };
         const go = ctx['_lmRoomGo'] as (url: string, code: string, pass: string, d: unknown) => boolean;
-        return { p, ctx, store, opened, go, conn, setReact: (f: () => void) => { react = f; } };
+        return { p, ctx, store, opened, go, conn, setReact: (f: () => void) => { react = f; }, setDuring: (f: () => void) => { during = f; } };
     };
     const direct = (kind: 'none' | 'server' | 'room' | 'master'): string => {
         const e = setup();
@@ -4690,6 +4706,56 @@ pending.push((async () => {
         jPlain === 'null ' + R1 && jNewer === '- ' + NEWER &&
         cPlain === R1 + ' ABC234 key msg:Connecting… free' && cNewer === NEWER + ' - key nomsg free',
         [jPlain, jNewer, cPlain, cNewer].join(' | '));
+    /* #232 ARCH-R06b (#253 RC-01): a newer choice made DURING the room's connect (its synchronous hooks: another
+     * room, a server, master's newer attempt, a newer account-domain wait) owns the connection: the older join
+     * returns false and arms, paints and reports nothing, and the newer room's state stays; its own logout wait
+     * (the request it made, committed with its timer) is still its success and pending timer (before: every one
+     * returned true and the older one set the pending timer and painted after the newer one) */
+    const during = (kind: 'none' | 'room' | 'server' | 'master' | 'switch' | 'own-wait'): string => {
+        const e = setup();
+        let paints = 0;
+        const btn = e.ctx['_lmRoomButton'] as () => void;
+        e.ctx['_lmRoomButton'] = (): void => { paints++; btn(); };
+        let inner = '';
+        if (kind === 'room') e.setDuring(() => { inner = String(e.go(R2, 'DEF567', '', { mode: 'ffa' })); });
+        else if (kind === 'server') e.setDuring(() => (e.ctx['core'] as { connect(u: string): void }).connect(NEWER));
+        else if (kind === 'master') e.setDuring(() => { (e.ctx['master'] as { connectionGeneration: number }).connectionGeneration++; });
+        else if (kind === 'switch') e.setDuring(() => { e.conn._lmConnReq = (e.conn._lmConnReq || 0) + 1; e.conn._accountDomainSwitchTimer = 77; });
+        else if (kind === 'own-wait') {
+            /* its own connect only arms the account-domain logout wait (ws-client.js _lmConnAccountSwitch commits it) */
+            (e.conn as unknown as { connect(u: string): void }).connect = function (this: RConnLike, u: string) {
+                this._lmConnReq = (this._lmConnReq || 0) + 1; this._accountDomainSwitchTimer = 55; this._lmConnCommit = this._lmConnIntent(); void u;
+            };
+        }
+        const owned = e.go(R1, 'ABC234', '', { mode: 'ffa' });
+        const st = e.p.state();
+        const pend = (e.ctx['_lmRoomState'] as { pendingTimer: unknown }).pendingTimer;
+        return [kind, owned + (inner ? '/' + inner : ''), e.opened.join('+') || '-', st.code || '-', e.store.getItem('lmLastRoom') || '-', 'paint' + paints, 'pend' + String(pend || '-')].join(' ');
+    };
+    type RConnLike = { _lmConnReq?: number; _accountDomainSwitchTimer: number | null; _lmConnCommit?: unknown; _lmConnIntent(): unknown };
+    const r6 = (['none', 'room', 'server', 'master', 'switch', 'own-wait'] as const).map(during);
+    check('#232 ARCH-R06b: a newer choice made during a private room join\'s connect (another room, a server, master\'s newer attempt, a newer logout wait) wins: the older join reports no success and arms or paints nothing, the newer room stays; its own logout wait still counts',
+        r6[0] === 'none true ' + R1 + ' ABC234 ABC234 paint1 pend-' &&
+        r6[1] === 'room false/true ' + R2 + ' DEF567 DEF567 paint1 pend-' &&
+        r6[2] === 'server false ' + NEWER + ' ABC234 ABC234 paint0 pend-' &&
+        r6[3] === 'master false - ABC234 ABC234 paint0 pend-' &&
+        r6[4] === 'switch false - ABC234 ABC234 paint0 pend-' &&
+        r6[5] === 'own-wait true - ABC234 ABC234 paint1 pend55',
+        r6.join(' | '));
+    /* the join reply: a newer master attempt during the room's connect ends the request, done is not called */
+    const joinDuring = async (): Promise<string> => {
+        const e = setup();
+        const done: string[] = [];
+        e.setDuring(() => { (e.ctx['master'] as { connectionGeneration: number }).connectionGeneration++; });
+        (e.ctx['_lmRoomJoin'] as (b: unknown, pw: string, d: (err: string | null) => void, o: () => boolean) => void)({ code: 'ABC234' }, '', (err) => { done.push(String(err)); }, () => true);
+        const ask = e.p.asks.find((a) => a.path === 'join');
+        if (!ask) return 'no join request';
+        ask.answer(200, { url: R1, mode: 'ffa' });
+        for (let i = 0; i < 5; i++) await tick();
+        return done.join() || '-';
+    };
+    const jd = await joinDuring();
+    check('#232 ARCH-R06b: the join reply of a room superseded during its connect calls no done (no joined room painted)', jd === '-', jd);
 })());
 
 /* #232 ARCH-R05c (#253 RC-01 / A2-02): the real Spect onclose and _lmDropLooks (unit-socket.js). Its focus move,
@@ -4744,6 +4810,137 @@ pending.push((async () => {
         rem === 'remove terminate@4+remove gen5:none 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 0err' &&
         thr === 'throw terminate@4+connect gen5:B 0retry 3.5|#0f0|B,2.4|#00f|C,30.4|#fff|D 1err',
         [none, rep, rem, thr].join(' | '));
+})();
+
+/* #232 ARCH-R06a / R07 / R08 (#253 RC-01): the real connect, close wait, _finishConnect, _lmConnBind, _lmConnAdopt
+ * and _lmConnWatch (world()). A newer choice that opens no socket yet (master's newer attempt, an account-domain
+ * logout wait) made in connectTarget, connectStarted or the link reset's flush owns the connection: the older
+ * connect resets, opens and arms nothing of its own server (before: it opened it under the newer intent). The
+ * 300 ms close wait resumes only for the intent it began with. A connect() made in socketOpened owns the socket
+ * and its watchdog: the older binding sets nothing up and clears no watchdog (before: B's watchdog was lost and
+ * B set up twice) */
+(() => {
+    interface HookWin { _lmHooks?: { emit(n: string, d?: { url?: string; socket?: unknown }): void; has(): boolean; on(): void } }
+    const A = 'wss://imsolo.pro:2102/', B = 'wss://priv-b.example:8080';
+    const urls = (w: WorldResult, from: number): string => w.sockets.slice(from).map((s) => s.url).join('+') || '-';
+    /* R06a: [opened at once, reset servers, effects timer, old socket, opened after 1 s] */
+    const r6 = (at: 'connectTarget' | 'connectStarted' | 'worldFlush', react: 'none' | 'master' | 'switch'): string => {
+        const w = world({ loggedIn: false }), L = w.LM;
+        const master: Record<string, unknown> = { connectionGeneration: 4 };
+        w.win.master = master;
+        L.connect(EL); w.run(1000);
+        const old = L.socket!; old.readyState = 1;
+        const resets: string[] = [], real = L['_lmConnResetServer'] as (this: WorldLM, ...a: unknown[]) => void;
+        L['_lmConnResetServer'] = function (this: WorldLM, ...a: unknown[]): void { resets.push(String(a[0])); real.apply(this, a); };
+        let armed = false, fired = false;
+        const fire = (): void => {
+            if (!armed || fired) return;
+            fired = true;
+            if (react === 'master') master['connectionGeneration'] = 5;
+            else if (react === 'switch') { w.win.agarioUID = 'uid'; L.connect(B); }
+        };
+        (w.win as HookWin)._lmHooks = { emit(n, d) { if (n === at && d && d.url === A) fire(); }, has: () => true, on() { } };
+        if (at === 'worldFlush') { const f = L.flushCellsData; L.flushCellsData = function (this: WorldLM): void { f.call(this); fire(); }; }
+        const before = w.sockets.length;
+        armed = true;
+        L.connect(A);
+        const now = [urls(w, before), resets.join('+') || '-', L._lmConnFxTimer ? 'fx' : 'nofx', old.readyState === 3 ? 'oldclosed' : 'oldopen'].join(' ');
+        w.run(w.now + 1000);
+        return now + ' ' + urls(w, before);
+    };
+    const none6 = r6('connectStarted', 'none');
+    const m6 = (['connectTarget', 'connectStarted', 'worldFlush'] as const).map((at) => r6(at, 'master'));
+    const s6 = (['connectTarget', 'connectStarted', 'worldFlush'] as const).map((at) => r6(at, 'switch'));
+    check('#232 ARCH-R06a: a newer master attempt or account-domain logout wait made in connectTarget, connectStarted or the link reset wins: the older connect resets, opens and arms nothing of its server (the old link it left is still retired, a newer logout wait is kept); with none it opens once',
+        none6 === [A, A, 'fx', 'oldclosed', A].join(' ') &&
+        m6.join('|') === ['- - nofx oldopen -', '- - nofx oldclosed -', '- - nofx oldclosed -'].join('|') &&
+        s6.join('|') === ['- - nofx oldopen ' + B, '- - nofx oldopen ' + B, '- - nofx oldclosed ' + B].join('|'),
+        [none6, ...m6, ...s6].join(' | '));
+
+    /* R07: agar.io -> agar.io waits up to 300 ms for the old socket's close; [kind, at 400 ms, after 1.5 s, extra] */
+    const AG2 = 'wss://live-arena-fghij.agar.io:443', AG3 = 'wss://live-arena-klmno.agar.io:443';
+    const r7 = (kind: 'none' | 'close-first' | 'master' | 'switch' | 'immediate'): string => {
+        const w = world({ loggedIn: kind === 'switch' }), L = w.LM;
+        const master: Record<string, unknown> = { connectionGeneration: 4 };
+        w.win.master = master;
+        L.connect(AG); w.run(1000);
+        const old = L.socket!; old.readyState = 1;
+        /* the old socket's close frame is still on its way (CLOSING) */
+        old.close = function (this: WorldSocket): void { this.readyState = 2; };
+        const before = w.sockets.length;
+        L.connect(AG2);
+        const resume = old.onclose;
+        const waiting = !!L['_lmCloseWaitTimer'] && w.sockets.length === before && typeof resume === 'function';
+        if (kind === 'close-first') { old.readyState = 3; old.onclose!({ code: 1000 }); }
+        else if (kind === 'master') master['connectionGeneration'] = 5;
+        else if (kind === 'switch') L.connect(EL);
+        else if (kind === 'immediate') L.connect(AG3);
+        w.run(w.now + 400);
+        const at400 = urls(w, before);
+        let extra = '';
+        if (kind === 'master') {
+            const slots = (L['_lmCloseWaitTimer'] ? 'timer' : 'notimer') + ':' + (L['_lmClosingSocket'] === old ? 'closing' : 'noclosing') + ':' + (old.onclose === resume ? 'listener' : 'nolistener');
+            /* the stale close callback after the cancellation opens nothing */
+            resume!({ code: 1000 });
+            const stale = urls(w, before);
+            /* master's newer attempt connects later: it still waits for the old socket's close */
+            L.connect(AG3);
+            const waits = !!L['_lmCloseWaitTimer'] && w.sockets.length === before;
+            old.readyState = 3; if (old.onclose) old.onclose({ code: 1000 });
+            extra = slots + ' ' + stale + ' ' + (waits ? 'waits' : 'nowait');
+        }
+        w.run(w.now + 1500);
+        return [kind, waiting ? 'waiting' : 'nowait', at400, urls(w, before), extra].join(' ').trim();
+    };
+    const r7s = (['none', 'close-first', 'master', 'switch', 'immediate'] as const).map(r7);
+    check('#232 ARCH-R07: the 300 ms close wait resumes only for its own intent: a newer master attempt or account-domain logout wait in the wait opens nothing of it (timer and listener retired, the old socket still closing kept for the newer connect); a close first, no newer choice and an immediate newer connect open once',
+        r7s[0] === 'none waiting ' + AG2 + ' ' + AG2 &&
+        r7s[1] === 'close-first waiting ' + AG2 + ' ' + AG2 &&
+        r7s[2] === 'master waiting - ' + AG3 + ' notimer:closing:nolistener - waits' &&
+        r7s[3] === 'switch waiting - ' + EL &&
+        r7s[4] === 'immediate waiting ' + AG3 + ' ' + AG3,
+        r7s.join(' | '));
+
+    /* R08: [sockets, current, post-connect setups, current socket's state at the 10 s deadline, onClose calls] */
+    const r8 = (kind: 'none' | 'reenter' | 'master' | 'senpa' | 'replay'): string => {
+        const w = world({ loggedIn: false }), L = w.LM;
+        const master: Record<string, unknown> = { connectionGeneration: 4 };
+        w.win.master = master;
+        const sockUrl = (s: unknown): string => String(s && (s as { url?: string }).url || '?');
+        const setups: string[] = [];
+        const realAfter = L['_lmConnAfterSocket'] as (this: WorldLM, m: boolean) => void;
+        L['_lmConnAfterSocket'] = function (this: WorldLM, m: boolean): void { setups.push(sockUrl(this.socket)); realAfter.call(this, m); };
+        let closes = 0;
+        const oc = L.onClose;
+        L.onClose = function (this: WorldLM, t?: { code?: number; wasClean?: boolean }): void { closes++; oc.call(this, t); };
+        const first = kind === 'senpa' ? 'wss://eu.senpa.io:443' : kind === 'replay' ? 'wss://imsolo.pro.replay:2000' : A;
+        let senpaSock: WorldSocket | null = null;
+        if (kind === 'senpa') {
+            w.win._senpaTid = 'x';
+            w.win._SenpaModule = { create(u: string) { senpaSock = { url: u, readyState: 0, send() { }, close() { this.readyState = 3; } } as WorldSocket; return senpaSock; } };
+        }
+        let fired = false;
+        (w.win as HookWin)._lmHooks = { emit(n) {
+            if (n !== 'socketOpened' || fired || kind === 'none') return;
+            fired = true;
+            if (kind === 'master') master['connectionGeneration'] = 5;
+            else L.connect(B);
+        }, has: () => true, on() { } };
+        L.connect(first);
+        const firstSock = kind === 'senpa' ? senpaSock : w.sockets[0];
+        const cur = L.socket;
+        w.run(10001);
+        return [kind, (kind === 'senpa' ? 'senpa+' : '') + urls(w, 0), 'cur:' + (cur === firstSock ? 'first' : sockUrl(cur)), 'setup:' + (setups.map((u) => (u === sockUrl(firstSock) ? 'first' : u)).join('+') || '-'),
+            'first:' + (firstSock ? firstSock.readyState : '-'), 'cur@10s:' + (cur ? cur.readyState : '-'), 'onClose' + closes].join(' ');
+    };
+    const r8s = (['none', 'reenter', 'master', 'senpa', 'replay'] as const).map(r8);
+    check('#232 ARCH-R08: a connect() made in socketOpened owns the socket and its watchdog: the older binding sets nothing up and leaves the successor\'s watchdog, which closes the successor still connecting once at its deadline (also from a Senpa or replay socket); a newer master attempt there leaves the adopted socket bound and watched; with none the first is watched',
+        r8s[0] === 'none ' + A + ' cur:first setup:first first:3 cur@10s:3 onClose1' &&
+        r8s[1] === 'reenter ' + A + '+' + B + ' cur:' + B + ' setup:' + B + ' first:3 cur@10s:3 onClose1' &&
+        r8s[2] === 'master ' + A + ' cur:first setup:first first:3 cur@10s:3 onClose1' &&
+        r8s[3] === 'senpa senpa+' + B + ' cur:' + B + ' setup:' + B + ' first:3 cur@10s:3 onClose1' &&
+        r8s[4] === 'replay wss://imsolo.pro.replay:2000+' + B + ' cur:' + B + ' setup:' + B + ' first:3 cur@10s:3 onClose1',
+        r8s.join(' | '));
 })();
 
 /* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
@@ -6579,6 +6776,81 @@ pending.push((async () => {
     })();
     check('#235 review 7701313413: ORI-R235-06 a teammate\'s death (world clear and respawn), invalid quadrant or changed quadrant between two team ticks breaks its run of samples (no commit on the sample from before the break; a fresh pair after it commits once at the expected tick; repeated identical quadrants and positions break nothing), in the relay model too (one alignment, the teammate never turns); ORI-R235-07 a spectating founder nobody joined asks nothing while its raw quadrant is unknown, also right before the send (pend reference, budget kept), then merges once after it is valid again, also across centre-line crossings, and the exchange stops',
         Object.keys(y).every((k) => y[k] === true), JSON.stringify(y));
+
+    /* 18. #235 review 7715998943. ORI-R235-08: a founder nobody joined (relay id 320) and a lower relay id's frame (vnr 2).
+     * Higher relay ids that keep an established other frame (two of them, or one alone for 8 ticks) hold the merge back;
+     * one higher id alone for fewer ticks does not (the documented tie-break exception: it may be a simultaneous founder,
+     * which gives way to the lowest id itself); higher ids in the same frame corroborate */
+    const z: Record<string, unknown> = {};
+    const fm = (specs: Spec[], wantMerge: boolean) => {
+        const r = handRun(true, specs, 45);
+        const o = ori(r.c);
+        return (wantMerge ? r.commitAt.length === 1 && o.why === 'merge' && o.flips === 1 && r.c.lm.vnr === 2 :
+            r.commitAt.length === 0 && o.why === 'founder' && o.flips === 0 && r.c.lm.vnr === 0) && r.c.st.vnrChanges === (wantMerge ? 1 : 0) ? true :
+            { commitAt: r.commitAt, why: o.why, flips: o.flips, vnr: r.c.lm.vnr, pend: o.pend };
+    };
+    const all45 = every(1, 45);
+    z['loneHigherException'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }], true);
+    z['twoHigherHold'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 1, recs: all45 }, { id: 340, q: 1, recs: all45 }], false);
+    z['twoHigherSameFrame'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 330, q: 2, recs: all45 }, { id: 340, q: 2, recs: all45 }], true);
+    /* a second lower id's samples hold the merge back (as before) until they expire (24 s); by then the lone higher id
+     * kept its other frame for far more than 8 ticks: no merge. Before: a merge into the lower id's frame then */
+    z['loneHigherKept'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }, { id: 330, q: 1, recs: all45 }], false);
+    /* the same without the higher id: the merge comes once the second lower id's samples expire */
+    z['heldLowerOnly'] = fm([{ id: 310, q: 2, recs: all45 }, { id: 305, q: 3, recs: [2, 3] }], true);
+    /* three players found at once (three raw mirrors): the lowest id never turns, the others merge once each into it */
+    z['threeFounders'] = (() => {
+        const A = mk(5, 0, 100), B = mk(7, 1, 100), C = mk(9, 3, 100);
+        for (let i = 0; i < 7; i++) tick([A, B, C], 1);
+        const founders = [A, B, C].every((c) => ori(c).why === 'founder');
+        for (let i = 0; i < 20; i++) tick([A, B, C], i < 10 ? 1 : 0);
+        return founders && A.st.vnrChanges === 0 && B.st.vnrChanges === 1 && C.st.vnrChanges === 1 && ori(B).why === 'merge' && ori(C).why === 'merge' &&
+            sameFrame([A, B, C]) ? true : { founders, v: [A, B, C].map((c) => c.st.vnrChanges + ':' + ori(c).why) };
+    })();
+    /* ORI-R235-09: a sample is dated when its quadrant record arrived (readPpv7 _lmQAt), not when a team tick reads it.
+     * A pending client (raw quadrant 0) and one living teammate (quadrant 2: a turn) through the real readPpv7; its
+     * position comes with each team tick, its quadrant records at the times listed (ms) */
+    const dly = (recs: number[], ticks: number[], lock?: 'manual' | 'set') => {
+        const c = mk(700, 0, 1000);
+        if (lock === 'manual') c.win['manualRotationLocked'] = true;
+        if (lock === 'set') c.lm.setrot = 1;
+        c.app.teamPlayers = [mate(701)];
+        const t0 = clock.t;
+        const ev = recs.map((t): [number, number] => [t, 0]).concat(ticks.map((t): [number, number] => [t, 1])).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const commitAt: number[] = [];
+        for (const [t, kind] of ev) {
+            clock.t = t0 + t;
+            if (kind === 0) { c.app.readPpv7([{ playerID: 701, quadrant: 2 }]); continue; }
+            c.lm.bgpi = 0;
+            c.app.readPpv7([{ playerID: 701, posX: 10, posY: 10, mass: 5000, alive: true }]);
+            const b = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== b) commitAt.push(t);
+        }
+        clock.t = t0 + Math.max(...ticks) + 1000;
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    const secs = (from: number, to: number): number[] => every(from, to).map((s2) => s2 * 1000);
+    const dz = (k: string, got: { commitAt: string; flips: number; vnr: number }, want: string) => {
+        z[k] = got.commitAt === want && got.flips === (want ? 1 : 0) && got.vnr === (want ? 2 : 0) ? true : got;
+    };
+    /* control: a baseline (1 s), records at 2 and 3 s: one commit the tick after */
+    dz('control', dly([1000, 2000, 3000], secs(1, 8)), '4000');
+    /* the review's case: the record of 2.5 s is read by a team tick 14.5 s late (17 s), one record a second later
+     * (18 s): 15.5 s between the two records, no corroboration. Before: a commit at 19 s */
+    dz('delayedTick', dly([1000, 2500, 18000], [1000, 2000].concat(secs(17, 24))), '');
+    /* then two recent records (18 and 19.5 s): one commit */
+    dz('delayedThenTwo', dly([1000, 2500, 18000, 19500], [1000, 2000].concat(secs(17, 24))), '21000');
+    /* the ordinary 10 s cadence of a teammate's answers: two records 10 s apart corroborate */
+    dz('cadence10', dly([1000, 2000, 12000, 22000], secs(1, 24)), '13000');
+    /* the same records with the team tick that reads the second one 3 s late: still 10 s between the records, one
+     * commit (before: 13 s between the ticks, none) */
+    dz('cadenceDelayedTick', dly([1000, 2000, 12000], [1000, 2000, 15000, 16000, 17000]), '16000');
+    /* manual rotation lock and an established frame: nothing turns */
+    dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
+    dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+        Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)

@@ -778,88 +778,9 @@ function _lmMatchHistoryServerReply(msg) {
         m._lmServerRefresh();
 }
 window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
-/* Legacy badges (read only since #223 B6, owner decision D14). Until then they were computed from the
- * account numbers the server sends (userStats, the account level, the Expanding Land match history) and
- * kept per account in localStorage 'lmBadges' (key: a hash of the account id, 'ag' or 'el' per game; the
- * earned ids, the numbers seen and the badge version, #205). Daily Challenges replaced them as the
- * profile's badges: nothing evaluates, writes or toasts them any more. The record of each account is
- * kept as it is (never converted into Daily Challenge awards, never counted as trophies) and shown in the
- * read-only "Legacy badges" tab of the Daily Challenges window. The definitions stay for their names and
- * needs, with the ids of their place (games1 ...). */
-var _lmBadgeDefs = (function () {
-    /* id, name key, name, need key, need, icon, thresholds, how many of them version 1 had (all when omitted) */
-    var fams = [
-        ['games', 'bdgGames', 'Player', 'bdgReqGames', 'Play {n} games', '🎮', [10, 100, 1000, 10000, 50000, 100000], 3],
-        ['mass', 'bdgMass', 'Heavyweight', 'bdgReqMass', 'Reach {n} mass', '👑', [1000, 10000, 50000, 100000, 200000], 3],
-        ['eat', 'bdgEat', 'Glutton', 'bdgReqEat', 'Consume {n} mass in total', '🍽️', [100000, 1000000, 10000000, 100000000, 1000000000], 3],
-        ['life', 'bdgLife', 'Survivor', 'bdgReqLife', 'Stay alive {n} in one life', '⏱️', [600, 1800, 3600, 7200, 10800], 3],
-        ['alive', 'bdgAlive', 'Veteran', 'bdgReqAlive', 'Stay alive {n} in total', '⌛', [3600, 36000, 360000]],
-        ['level', 'bdgLevel', 'Experienced', 'bdgReqLevel', 'Reach level {n}', '🎖️', [10, 50, 100]],
-        ['top', 'bdgTop', 'Champion', 'bdgReqTop', 'Reach #1 on the leaderboard in one of your last 50 games', '🏆', [1]],
-        ['hunt', 'bdgHunt', 'Hunter', 'bdgReqHunt', 'Eat {n} players in one of your last 50 games', '⚔️', [5, 20]]
-    ];
-    /* bronze, silver, gold (as before), then platinum, amethyst, ruby */
-    var tiers = ['I', 'II', 'III', 'IV', 'V', 'VI'], cols = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#b388ff', '#ff6f91'];
-    var out = [];
-    fams.forEach(function (f) {
-        var v1 = f[7] === undefined ? f[6].length : f[7];
-        f[6].forEach(function (n, i) {
-            out.push({ id: f[0] + (i + 1), m: f[0], nameKey: f[1], name: f[2], reqKey: f[3], req: f[4], icon: f[5], n: n,
-                tier: f[6].length > 1 ? tiers[i] || String(i + 1) : '', col: f[6].length > 1 ? cols[i] || cols[cols.length - 1] : '#ffd700', v: i < v1 ? 1 : 2 });
-        });
-    });
-    return out;
-})();
-function _lmBdgName(d) { return _lmMhT(d.nameKey, d.name) + (d.tier ? ' ' + d.tier : ''); }
-/* a badge number as its need reads: a time as "2 h" / "1 h 20 min" / "45 min", another number grouped
- * in the chosen language (lmUtil.fmtCount) */
-function _lmBdgVal(d, v) {
-    var u = window.lmUtil;
-    var fmt = function (x) { return u && typeof u.fmtCount === 'function' ? u.fmtCount(x) : Math.round(x).toLocaleString(); };
-    if (d.m !== 'life' && d.m !== 'alive')
-        return fmt(v);
-    var s = Math.max(0, Math.floor(v)), h = Math.floor(s / 3600), mi = Math.floor(s % 3600 / 60);
-    return h ? fmt(h) + ' h' + (mi ? ' ' + mi + ' min' : '') : mi + ' min';
-}
-function _lmBdgNeed(d) { return _lmMhT(d.reqKey, d.req).replace('{n}', _lmBdgVal(d, d.n)); }
-/* FNV-1a of the account id: the store never holds the id itself */
-/* the account object of the login reply (server JSON) */
-function _lmBdgAcct(user, el) {
-    var rawId = user && (user.userId || (user.info && user.info.userId));
-    if (!rawId)
-        return '';
-    var id = String(rawId);
-    var h = 0x811c9dc5;
-    for (var i = 0; i < id.length; i++) {
-        h ^= id.charCodeAt(i);
-        h = Math.imul(h, 16777619) >>> 0;
-    }
-    return (el ? 'el' : 'ag') + h.toString(36);
-}
-/* lmBadges as stored, read only: a refused or broken read shows nothing and changes nothing */
-function _lmBdgRead() {
-    try {
-        var o = JSON.parse(localStorage.getItem('lmBadges') || '{}');
-        return o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-    }
-    catch (e) {
-        return {};
-    }
-}
-/* the current account's legacy badges (its game's record), in their definition order */
-function _lmBdgLegacy() {
-    var lm = window.legendmod, el = !!(lm && lm.isLegendWorld);
-    var acct = _lmBdgAcct(lm ? lm.user : null, el), rec = acct ? _lmBdgRead()[acct] : null;
-    var ids = rec && Array.isArray(rec.e) ? rec.e : [];
-    return { acct: acct, earned: _lmBadgeDefs.filter(function (d) { return ids.indexOf(d.id) !== -1; }) };
-}
-/* Public names kept for older callers (userscripts, installed copies): the stats of a login or game over
- * (user-info.js called it) and the Expanding Land match history no longer evaluate anything */
-function _lmBadgesSchedule(_stats, _user) { }
-window._lmBadgesSchedule = _lmBadgesSchedule;
-/* the old Badges window: the Legacy badges tab of the Daily Challenges window */
-function _lmBadgesOpen() { _lmDailyOpen('legacy'); }
-window._lmBadgesOpen = _lmBadgesOpen;
+/* The old achievement badges (Player, Heavyweight, Glutton, Survivor, Veteran, Experienced, Champion, Hunter)
+ * are erased (owner order 2026-12-15): no definitions, no view, no tracking. Their store lmBadges is deleted
+ * once at start (feature-loaders.js, the retired-key removals); Daily Challenges are the profile's badges. */
 /* Daily Challenges in the profile stats (#user-stats, #223 B6; its look and pages: #223 owner request
  * 2026-12-12). One entry, a button with today's trials (five dots, of 5) and trophies (of 15) and this month,
  * this year and all time, replaced the Badges button and the trophy line. It opens the Daily Challenges
@@ -868,8 +789,7 @@ window._lmBadgesOpen = _lmBadgesOpen;
  *   reward, state and, while this page tracks today, the evaluators' counters, updated in place);
  * - Calendar: this month's days, each with its category's emblem and the trials completed on it;
  * - Collection: the 155 badges (31 categories of 5 tiers), filtered by day, state, tier and period, 20 a page;
- * - History: the awards, newest first, 20 a page;
- * - Legacy badges: read only.
+ * - History: the awards, newest first, 20 a page.
  * Every badge, day and award opens the page of its challenge in the window: the category, its
  * introduction, the five trials and their rules, the trophies, when and how often each was earned, and a
  * link to the package's own challenge page (days/<date>/r<revision>/banner/index.html). The data is read
@@ -882,7 +802,7 @@ function _lmDcFresh() {
     return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, detailLive: null };
 }
 var _lmDcView = _lmDcFresh();
-var _lmDcTabs = ['today', 'month', 'collection', 'history', 'legacy'];
+var _lmDcTabs = ['today', 'month', 'collection', 'history'];
 var _lmDcPageSize = 20, _lmDcHistMax = 500, _lmDcBadgeMax = 155;
 /* the tiers' colours (1★ bronze to 5★ pink), as the badges' rings (live-game.js TIERS) */
 var _lmDcTierCol = ['#cd7f32', '#c0c8d0', '#ffd700', '#4fc3f7', '#ff6f91'];
@@ -1002,8 +922,6 @@ function _lmDcCss() {
             '.lm-dc-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:11px;color:' + T2 + '}' +
             '.lm-dc-back{margin-bottom:8px}' +
             '.lm-dc-dates{font-size:11px;color:' + T2 + ';margin-top:4px;word-break:break-word}' +
-            '.lm-dc-legacy{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:6px}' +
-            '.lm-dc-legacy>div{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:' + R + ';background:' + S + ';border:1px solid ' + SEP + '}' +
             '@media (max-width:560px),(max-height:500px){.lm-dc-hero{display:flex;align-items:center}.lm-dc-hero img{width:min(240px,45%);flex:0 0 auto}.lm-dc-h{font-size:16px}.lm-dc-stat{padding:6px 8px}.lm-dc-stat-v{font-size:16px}' +
             '#lm-daily-body{height:calc(100vh - 118px)}#lm-daily-modal .modal-header{padding-top:6px}#lm-daily-tabs{margin-top:2px}.lm-dc-tab{padding:5px 8px 6px}}' +
             '@media (prefers-reduced-motion:reduce){#lm-daily-modal *{transition:none!important;animation:none!important}}';
@@ -1383,21 +1301,6 @@ function _lmDcDetailHtml(G, day, slot, s, desc, lv) {
     }
     return html;
 }
-function _lmDcLegacyHtml() {
-    var l = _lmBdgLegacy(), html = _lmDcNote(_lmDcE('legacyNote'));
-    if (!l.acct)
-        return html + '<p>' + _lmDcE('legacyNoAccount') + '</p>';
-    if (!l.earned.length)
-        return html + '<p>' + _lmDcE('legacyNone') + '</p>';
-    html += '<div class="lm-dc-legacy">';
-    l.earned.forEach(function (d) {
-        html += '<div class="lm-badge lm-badge-on" data-badge="' + d.id + '">' +
-            '<span style="position:relative;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;font-size:16px;border-radius:50%;box-sizing:border-box;border:2px solid ' + d.col + ';background:rgba(127,127,127,0.12);">' + d.icon +
-            (d.tier ? '<span style="position:absolute;right:-3px;bottom:-3px;font-size:8px;font-weight:700;padding:1px 2px;border-radius:4px;background:' + d.col + ';color:#000;">' + d.tier + '</span>' : '') + '</span>' +
-            '<span style="flex:1 1 auto;min-width:0;font-size:11px;line-height:1.3;"><b>' + _lmG1e(_lmBdgName(d)) + '</b><br><span class="lm-dc-row-s">' + _lmG1e(_lmBdgNeed(d)) + '</span></span></div>';
-    });
-    return html + '</div>';
-}
 /* a result is shown only in the window that asked for it, for the scope it was read for */
 function _lmDcCurrent(gen, G, scope) {
     return gen === _lmDcGen && !!document.getElementById('lm-daily-modal') && G.daily.scope() === scope;
@@ -1434,10 +1337,6 @@ function _lmDcPaint(gen, keep) {
         return;
     var el = body, v = _lmDcView, tab = v.tab, det = v.detail, top = keep ? el.scrollTop || 0 : 0;
     _lmDcTick(tab === 'today' && !det);
-    if (tab === 'legacy' && !det) {
-        el.innerHTML = _lmDcLegacyHtml();
-        return;
-    }
     if (!keep)
         el.innerHTML = '<p role="status">' + _lmDcE('loading') + '</p>';
     var show = function (html) { el.innerHTML = html; if (keep)
@@ -1647,7 +1546,7 @@ function _lmDcTabsHtml() {
         return '<button type="button" role="tab" class="lm-dc-tab" aria-selected="' + on + '" data-lm-tab="' + t + '">' + _lmDcE('tab' + t.charAt(0).toUpperCase() + t.slice(1)) + '</button>';
     }).join('');
 }
-/* the window: tab (today, month, collection, history, legacy); with day (1-31) the page of that day's
+/* the window: tab (today, month, collection, history; any other: today); with day (1-31) the page of that day's
  * challenge, slot its trial (0: none) */
 function _lmDailyOpen(tab, day, slot) {
     var v = _lmDcView;

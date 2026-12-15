@@ -77,6 +77,161 @@
         addRgbaColorBox(id, name, callback) {
             this._lmAddThemeColorBox(id, name, callback, 'rgba');
         },
+        /* HEX colour fields (owner order 2026-12-15; the setting hexColorFields, off by default): a text field
+         * under the selected-colour bar of every in-game colour picker (the popup of the vendor
+         * bootstrap-colorpicker: the Theme colour boxes, among them the own-cell ring colours mbRingColorP1..P6,
+         * the profile colour and the shop's custom skin border). One owner for all of them: the pickers' own
+         * showPicker / changeColor events on the document (setThemeMenu). Off, no field is made and one made
+         * before goes (setSettings, and the next time its picker opens). A value is applied through the
+         * picker's setValue, so the box's own changeColor handler saves it as a drag does.
+         * The value of a field: #RGB, #RRGGBB or (a picker with alpha) #RRGGBBAA, the # optional; the
+         * colour as the picker takes it ('#rrggbb' or 'rgba(r,g,b,a)'), null when it is not valid. */
+        _lmHexParse(text, alpha) {
+            var m = /^\s*#?([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})\s*$/i.exec(text == null ? '' : String(text));
+            if (!m)
+                return null;
+            var h = m[1].toLowerCase();
+            if (h.length === 3)
+                h = h.charAt(0) + h.charAt(0) + h.charAt(1) + h.charAt(1) + h.charAt(2) + h.charAt(2);
+            if (h.length === 6)
+                return '#' + h;
+            if (!alpha)
+                return null;
+            var n = function (i) { return parseInt(h.slice(i, i + 2), 16); };
+            return 'rgba(' + n(0) + ',' + n(2) + ',' + n(4) + ',' + Math.round(n(6) / 255 * 100) / 100 + ')';
+        },
+        /* the text of a picker's colour: #RRGGBB, with AA after it when the picker has alpha and the colour is not opaque */
+        _lmHexOf(color, alpha) {
+            var c = color.toRGB();
+            var two = function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(Number(v) || 0))).toString(16)).slice(-2); };
+            var a = Number(c.a);
+            return ('#' + two(c.r) + two(c.g) + two(c.b) + (alpha && a >= 0 && a < 1 ? two(a * 255) : '')).toUpperCase();
+        },
+        _lmHexFieldsOn() {
+            return typeof defaultmapsettings !== 'undefined' && !!defaultmapsettings && defaultmapsettings.hexColorFields === true;
+        },
+        /* a field marked valid or not (its border and aria-invalid) */
+        _lmHexMark(field, ok) {
+            field.classList.toggle('lm-cp-hex-bad', !ok);
+            if (ok)
+                field.removeAttribute('aria-invalid');
+            else
+                field.setAttribute('aria-invalid', 'true');
+            field.style.borderColor = ok ? '#888' : '#e5484d';
+        },
+        /* the picker's colour into its field */
+        _lmHexShow(field, cp) {
+            if (!cp.color)
+                return;
+            field.value = this._lmHexOf(cp.color, field.getAttribute('data-lm-alpha') === '1');
+            this._lmHexMark(field, true);
+        },
+        /* the field's value into the picker (Enter, or leaving a changed field); an invalid value is marked and not applied */
+        _lmHexApply(field, cp) {
+            var v = this._lmHexParse(field.value, field.getAttribute('data-lm-alpha') === '1');
+            if (v === null || typeof cp.setValue !== 'function') {
+                this._lmHexMark(field, false);
+                return false;
+            }
+            cp.setValue(v);
+            this._lmHexShow(field, cp);
+            return true;
+        },
+        /* the field of a picker's popup, made under its selected-colour bar */
+        _lmHexFieldAdd(cp, box) {
+            var app = this;
+            var alpha = box.classList.contains('colorpicker-with-alpha');
+            var f = document.createElement('input');
+            f.type = 'text';
+            f.className = 'lm-cp-hex';
+            f.maxLength = alpha ? 10 : 8;
+            f.placeholder = alpha ? '#RRGGBBAA' : '#RRGGBB'; /* i18n-ok: the format itself */
+            f.setAttribute('data-lm-alpha', alpha ? '1' : '0');
+            f.setAttribute('aria-label', lmT('settings.hexColorField'));
+            f.setAttribute('data-i18n-aria-label', 'settings.hexColorField');
+            f.setAttribute('autocomplete', 'off');
+            f.setAttribute('autocapitalize', 'off');
+            f.setAttribute('spellcheck', 'false');
+            f.setAttribute('enterkeyhint', 'done');
+            var s = f.style;
+            s.display = 'block';
+            s.clear = 'both';
+            s.boxSizing = 'border-box';
+            s.width = '100%';
+            s.height = '26px';
+            s.marginTop = '5px';
+            s.padding = '1px 4px';
+            s.font = '16px monospace';
+            s.color = '#111';
+            s.background = '#fff';
+            s.border = '1px solid #888';
+            s.borderRadius = '3px';
+            /* a press in the field reaches neither the picker (it keeps the focus where it is and drags) nor the
+             * document (it closes the picker): the field takes the focus and the keyboard, by mouse and by touch */
+            var keep = function (e) { e.stopPropagation(); };
+            f.addEventListener('mousedown', keep);
+            f.addEventListener('touchstart', keep, { passive: true });
+            f.addEventListener('input', function () { app._lmHexMark(f, f.value.trim() === '' || app._lmHexParse(f.value, alpha) !== null); });
+            f.addEventListener('change', function () { app._lmHexApply(f, cp); });
+            f.addEventListener('keydown', function (e) {
+                if (e.key !== 'Enter')
+                    return;
+                e.preventDefault();
+                e.stopPropagation();
+                app._lmHexApply(f, cp);
+            });
+            /* the box's text input had the focus: the picker closed as it left; it stays open for the field */
+            f.addEventListener('focus', function () {
+                if (box.classList.contains('colorpicker-hidden') && typeof cp.show === 'function')
+                    cp.show();
+            });
+            /* leaving the field for a place outside the picker and its box (Tab) closes the picker, as a click outside does */
+            f.addEventListener('blur', function (e) {
+                var to = e.relatedTarget instanceof Node ? e.relatedTarget : null, el = cp.element && cp.element[0];
+                if (to && !box.contains(to) && !(el && el.contains(to)) && box.classList.contains('colorpicker-visible') && typeof cp.hide === 'function')
+                    cp.hide();
+            });
+            var bar = box.querySelector('.colorpicker-color');
+            box.insertBefore(f, bar ? bar.nextSibling : null);
+            return f;
+        },
+        /* a picker's showPicker or changeColor: its field made (opening, setting on) and following the
+         * picker, or removed (setting off) */
+        _lmHexFieldEvent(type, el) {
+            if (!el)
+                return;
+            var cp = $(el).data('colorpicker');
+            var box = cp && cp.picker ? cp.picker[0] : undefined;
+            if (!cp || !box)
+                return;
+            var field = box.querySelector('input.lm-cp-hex');
+            if (!this._lmHexFieldsOn()) {
+                if (field && field.parentNode)
+                    field.parentNode.removeChild(field);
+                return;
+            }
+            if (!field) {
+                if (type !== 'showPicker')
+                    return;
+                field = this._lmHexFieldAdd(cp, box);
+            }
+            this._lmHexShow(field, cp);
+        },
+        /* the setting changed (setSettings): off, every field goes at once; on, an open picker gets one now */
+        _lmHexFieldsApply() {
+            var app = this;
+            if (!this._lmHexFieldsOn()) {
+                Array.prototype.forEach.call(document.querySelectorAll('input.lm-cp-hex'), function (f) { if (f.parentNode)
+                    f.parentNode.removeChild(f); });
+                return;
+            }
+            Array.prototype.forEach.call(document.querySelectorAll('.colorpicker-element'), function (el) {
+                var cp = $(el).data('colorpicker');
+                var box = cp && cp.picker ? cp.picker[0] : undefined;
+                if (box && box.classList.contains('colorpicker-visible'))
+                    app._lmHexFieldEvent('showPicker', el);
+            });
+        },
         addSliderBox(id, name, min, max, step, callback) {
             var ds = defaultSettings;
             /* the range and step come from the theme schema, not from the call; a call may only
@@ -368,6 +523,10 @@
                 $('#customCursor').val(i).trigger('change');
                 $('#theme-images .cursor-box a').removeClass('active');
                 $(this).addClass('active');
+            });
+            /* HEX colour fields: every in-game colour picker (made now or later), by its own events */
+            $(document).on('showPicker.lmHexField changeColor.lmHexField', function (e) {
+                Settings._lmHexFieldEvent(e.type, e.target instanceof Element ? e.target : null);
             });
             /* Theme changes are saved shortly after the player changes a colour, slider or
              * option in this tab (as the Settings tab saves on every change), so the tab has no

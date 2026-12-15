@@ -533,7 +533,7 @@ before pushing (never force).
   this year and all time. It opens `_lmDailyOpen`: Today (banner, date and reset, the five trials with their 1-5
   reward, live counters while this page tracks today, completed, next, pending and unavailable), Collection (the
   155 badges by day of the month, earned and locked, day and earned/locked filters, counts, repeat count and the
-  last 12 dates), History (newest first, 20 per page, at most 500 kept in the view) and Legacy badges (D14).
+  last 12 dates) and History (newest first, 20 per page, at most 500 kept in the view).
 - **Data.** `LMLiveGame.daily` (`core/live-game.ts`) reads `lmLiveTrophies` `days` and `awards` only, through
   `DailyTrophies.totals`; no other ledger. Summaries are read in pages of 250 (at most 40 pages, then shown with
   "+"), cached per scope (at most 4) for 60 s and dropped by every award; only today's description is read (a
@@ -545,11 +545,11 @@ before pushing (never force).
   day theme, tier icon, "+N trophies" and "Day complete" when all five are done; Notification Centre
   `achievements` through the new toastr option `lmCategory`; an award id once per page; an award of another
   scope or made more than 2 minutes earlier stays silent; no animation with prefers-reduced-motion.
-- **Legacy wiring audit.** `_lmBadgesSchedule` (called by `user-info.ts` on every stats update and by the
-  Expanding Land 1081 match-history reply) evaluated, wrote `lmBadges` and toasted: both calls are removed and
-  the public name stays as a no-op. `_lmBadgesOpen` opens the Legacy badges tab. `_lmBadgesReset`
-  (`master-oauth.ts` logout) removes the entry and the window. `lmBadges` is only read (`_lmBdgRead`), never
-  written, converted or counted as trophies. Kept as they are: `modules/economy/challenges.ts`
+- **Old badges erased (owner order 2026-12-15).** The old achievement badges (Player, Heavyweight, Glutton,
+  Survivor, Veteran, Experienced, Champion, Hunter) are gone: no definitions, no Legacy badges tab, no
+  `_lmBadgesSchedule` / `_lmBadgesOpen`, no texts. Their store `lmBadges` is deleted once at start
+  (`feature-loaders.ts`, the retired-key removals); it was never converted or counted as trophies.
+  `_lmBadgesReset` (`master-oauth.ts` logout) removes the Daily Challenges entry and window. Kept as they are: `modules/economy/challenges.ts`
   (`showChallengesModal`, `#lm-challenges-btn` in `profile-sync.ts`, `claimDailyChallenge` in `agar-actions.ts`),
   official server achievements and game-over metrics.
 - **Tests.** `live-trophies.js` P1-P16 and N1-N4 (coalesced awards, no repeat on retry and reopen, failed

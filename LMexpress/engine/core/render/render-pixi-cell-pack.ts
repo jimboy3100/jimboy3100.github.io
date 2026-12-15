@@ -1219,6 +1219,14 @@ ${add(`                    if (lm3dVir) {
             this._lmGpuLN = 0;
             if (this._lmGpuL) this._lmGpuL.length = 0;
         },
+        /* #256 PERF256-R02: no candidate of a jelly count outlives the attempt that made it (an aborted
+         * pack, a failed or refused scene, a Classic frame after Jelly); the reused arrays are emptied, not
+         * replaced, so the next count writes into them again (one length read when already empty) */
+        _lmJCandDrop() {
+            var C = this._lmJCandC, I = this._lmJCandI;
+            if (C && C.length) C.length = 0;
+            if (I && I.length) I.length = 0;
+        },
         /* the accepted bodies of cells in this frame (their count: _lmGpuLN), or null: walk cells (a
          * different array, another frame, or no successful pack) */
         _lmGpuListFor(cells) {
@@ -1232,8 +1240,7 @@ ${add(`                    if (lm3dVir) {
              * kept for a fallback that may never pack a jelly frame again (#253 ROOT-RENDER-02: the reused
              * arrays are emptied, not replaced) */
             this._lmGpuListDrop();
-            if (this._lmJCandC) this._lmJCandC.length = 0;
-            if (this._lmJCandI) this._lmJCandI.length = 0;
+            this._lmJCandDrop();
             for (var i = 0; i < cellsArray.length; i++) {
                 var cell = cellsArray[i];
                 if (!cell) continue;

@@ -54,7 +54,18 @@ type LmThemeSetter =
     | 'setHudFont' | 'setHudScale' | 'setHudCorners' | 'setChatColors' | 'setChatScale' | 'setMiniMapSectorsColor'
     | 'setMiniMapFont' | 'setMiniMapWidth' | 'setMiniMapSectorsOpacity' | 'setCustomBackground' | 'setCustomCursor';
 type LmThemeValueSetter = 'changeIndicators' | 'changeGraphics';
-type LmThemeCssSlots = { [K in LmThemeCssName]?: LmThemeStyle | null };
+/* the vendor bootstrap-colorpicker 2.3.6: its colour and the instance kept as $(el).data('colorpicker') (the
+ * parts the HEX colour fields use; a Theme box's stand-in before its picker is made has no picker) */
+interface LmColorpickerColor { toRGB(): { r: number; g: number; b: number; a: number }; toHex(): string; }
+interface LmColorpickerInst {
+    picker?: ArrayLike<HTMLElement>;
+    element?: ArrayLike<HTMLElement>;
+    color?: LmColorpickerColor;
+    setValue?(value: string): void;
+    show?(): void;
+    hide?(): void;
+}
+type LmThemeCssSlots ={ [K in LmThemeCssName]?: LmThemeStyle | null };
 interface LmSettingsTheme extends LmThemeCssSlots {
     /* true until loadThemeSettings reads the stored theme (a save before it is refused) */
     _lmThemeLoadPending: boolean;
@@ -92,6 +103,16 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     addPresetBox(id: string, name: string, options: Record<string, { readonly name: string }>, value: string, callback: LmThemeValueSetter): void;
     _lmAddThemeColorBox(id: string, name: string, callback: LmThemeSetter | undefined, format: 'hex' | 'rgba'): void;
     addColorBox(id: string, name: string, callback?: LmThemeSetter): void;
+    /* HEX colour fields (app-theme-controls.js, the setting hexColorFields): the field of every in-game colour picker */
+    _lmHexParse(text: string, alpha: boolean): string | null;
+    _lmHexOf(color: LmColorpickerColor, alpha: boolean): string;
+    _lmHexFieldsOn(): boolean;
+    _lmHexMark(field: HTMLInputElement, ok: boolean): void;
+    _lmHexShow(field: HTMLInputElement, cp: LmColorpickerInst): void;
+    _lmHexApply(field: HTMLInputElement, cp: LmColorpickerInst): boolean;
+    _lmHexFieldAdd(cp: LmColorpickerInst, box: HTMLElement): HTMLInputElement;
+    _lmHexFieldEvent(type: string, el: Element | null): void;
+    _lmHexFieldsApply(): void;
     addRgbaColorBox(id: string, name: string, callback?: LmThemeSetter): void;
     addSliderBox(id: string, name: string, min: number, max: number, step: string | number, callback?: LmThemeSetter): void;
     addThemeCheckBox(id: string, name: string, callback?: LmThemeSetter): void;

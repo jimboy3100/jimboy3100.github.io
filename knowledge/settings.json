@@ -646,7 +646,7 @@
       "default": false
     },
     "cellStrokePlayer": {
-      "label": "Own cell yellow outline",
+      "label": "Own cell outline (colour: Player 1 ring color in Themes)",
       "owner": "cells",
       "default": false
     },
@@ -1634,6 +1634,11 @@
         1.6,
         0.05
       ]
+    },
+    "hexColorFields": {
+      "label": "HEX colour fields",
+      "owner": "accessibility (the in-game colour pickers: app-theme-controls)",
+      "default": false
     },
     "musicFx": {
       "label": "Music FX: radio visuals on my cells",

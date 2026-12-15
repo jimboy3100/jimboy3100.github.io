@@ -4061,6 +4061,38 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
         skipHeld === 'P6:112 mass_2x_1h' && afterHold && skipAfter === 'P6:112 mass_2x_1h,P6:110 potionSkipBrew' && outBefore === 'unanswered' && newLogin === '',
         JSON.stringify({ sR, rRef, heldDirect, heldBlk, heldWhy, heldBtn, skipHeld, afterHold, skipAfter, outBefore, newLogin }));
 
+    /* #236 review 7711084186 ECO-R14 (inert fixtures): a boost answer names its product. A legitimate answer settles its
+     * own request; a duplicate of the first answer arriving while a second product's request is out settles and
+     * confirms nothing (the second stays out, its last result is still the first product's) while the account's state
+     * still takes the item; the second's own answer then settles it; a late answer of another product leaves the
+     * unanswered request out; an answer with no product (a refusal) keeps the order rule */
+    e6().boosts = { mass_2x_1h: 3, xp_2x_1h: 2 };
+    e6().holdUntil = {};
+    const massAns = { type: 113, activateBoostResponseField: { userBoostItem: { productId: 'mass_2x_1h', expiresInSeconds: 3600 } } };
+    const r14a = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'mass_2x_1h' }, now);
+    feed(p6, massAns);
+    const r14First = e6().results['boost'];
+    const r14b = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'xp_2x_1h' }, now);
+    feed(p6, massAns);
+    const r14Dup = e6().results['boost'], r14DupOut = !!e6().pending['boost'] && blk6('boost') === 'pending';
+    feed(p6, { type: 113, activateBoostResponseField: { userBoostItem: { productId: 'xp_2x_1h', expiresInSeconds: 3600 } } });
+    const r14Own = e6().results['boost'], r14OwnOut = !!e6().pending['boost'];
+    const r14c = lmx.lmUnitEcoSend(p6, 'boost', { productId: 'xp_2x_1h' }, now);
+    now += 31000;
+    const r14Late = blk6('boost');
+    feed(p6, massAns);
+    const r14LateRes = e6().results['boost'];
+    const r14LateKept = !!e6().unanswered['boost'] && !!r14LateRes && r14LateRes.code === -1 && r14LateRes.productId === 'xp_2x_1h';
+    feed(p6, { type: 113, activateBoostResponseField: {} });
+    const r14Anon = e6().results['boost'];
+    sent.length = 0;
+    check('#236 review 7711084186 ECO-R14: a boost answer settles only the request of the product it names: a duplicate of an earlier answer neither settles nor confirms a younger request of another product (also a late one), its own answer does; an answer with no product keeps the order rule',
+        r14a && !!r14First && r14First.ok && r14First.productId === 'mass_2x_1h' &&
+        r14b && r14Dup === r14First && r14DupOut &&
+        !!r14Own && r14Own.ok && r14Own.productId === 'xp_2x_1h' && !r14OwnOut &&
+        r14c && r14Late === 'unanswered' && r14LateKept && !!r14Anon && r14Anon.ok === false && r14Anon.productId === 'xp_2x_1h' && r14Anon.late === true,
+        JSON.stringify({ r14a, r14First, r14b, r14Dup, r14DupOut, r14Own, r14OwnOut, r14c, r14Late, r14LateKept, r14Anon }));
+
     /* #236 review ECO-R05 on a fresh account P7: the panel is the login it was opened on (a reconnect or a new login
      * in the same slot closes it, nothing is sent for the new one); a purchase names the saved account and is
      * refused for an account this device does not list or that changed after the confirmation was asked; each
@@ -8593,6 +8625,147 @@ interface ExtendedSceneCtx extends Omit<MbSceneCtx, 'lmMbPlayers' | 'application
     const okStale = dec9 && waiting && r9.sent.length === 0 && r9.spawned.length === 0 && r9.resumed === 1;
     check('#240 review PACC-R04: a choice is written over what localStorage holds now (another tab\'s choices for other profiles kept), another tab\'s write is read again on its storage event, and a silent refresh answered after the profile\'s choice changed sends nothing (the player decides again)',
         okRmw && okEvent && okStale, JSON.stringify({ okRmw, both, okEvent, okStale, dec9, waiting, sent: r9.sent, spawned: r9.spawned, resumed: r9.resumed }));
+
+    /* owner report 2026-12-15 ("sign in needed? it should auto sign in"): a profile bound to a saved Google account
+     * whose token expired (a reload) signs in on its own. Google not asked yet (its library loading, another refresh
+     * waiting: notAsked) is no failed refresh: asked again each second within the 20 s bound, then signed in, no
+     * hold; never asked in 20 s: held but with no 10 min wait, and the 5 min check signs it in again on its own; a
+     * refusal by Google itself: held, the badge says one click signs it in (that click calls the sign-in), and once
+     * the 10 min wait is over the check tries again on its own; on Expanding Land no such click is offered */
+    {
+        type Timer = { f: () => void; ms: number; done?: boolean };
+        const sceneOf = () => {
+            const s = scene([acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
+            const timers: Timer[] = [];
+            s.ctx['setTimeout'] = (f: () => void, ms: number) => { timers.push({ f, ms }); return timers.length; };
+            const fire = (ms: number) => { for (const t of timers.slice()) if (t.ms === ms && !t.done) { t.done = true; t.f(); } };
+            return { s, timers, fire };
+        };
+        const accOf = (s: ReturnType<typeof scene>) => s.fn<Fn<[string], { failAt?: number } | null>>('lmMbAccById')('g:old');
+        const needs = (s: ReturnType<typeof scene>) => s.fn<Fn<[unknown], boolean>>('lmMbPaccNeedsClick')(s.fn<Fn<[number], unknown>>('lmMbPaccView')(2));
+        /* A: not asked twice (loading), then Google answers: signed in, never held, no retry wait */
+        const a = sceneOf();
+        let calls = 0, answer: ((t: string | null, w?: boolean) => void) | null = null;
+        a.s.ctx['_lmGisRefresh'] = (cb: (t: string | null, w?: boolean) => void) => { calls++; if (calls < 3) cb(null, true); else answer = cb; };
+        const ua = a.s.unit(2, 2);
+        a.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(ua);
+        a.fire(1000); a.fire(1000);
+        const answerA = answer as ((t: string | null, w?: boolean) => void) | null;
+        if (answerA) answerA('jwt.old');
+        const okA = calls === 3 && ua.sent.join() === 'jwt.old' && ua._lmPaccHold !== 1 && !(accOf(a.s) || {}).failAt;
+        /* B: never asked within the bound: held with no retry wait; the 5 min check resumes it on its own */
+        const b = sceneOf();
+        let callsB = 0;
+        b.s.ctx['_lmGisRefresh'] = (cb: (t: string | null, w?: boolean) => void) => { callsB++; cb(null, true); };
+        const ub = b.s.unit(2, 2);
+        b.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(ub);
+        for (let k = 0; k < 5; k++) b.fire(1000);
+        b.fire(20000);
+        const heldB = ub._lmPaccHold === 1 && !(accOf(b.s) || {}).failAt;
+        b.s.fn<Fn<[], void>>('lmMbAccDue')();
+        const okB = heldB && callsB >= 5 && ub.resumed === 1 && ub._lmPaccHold === -1 && ub.sent.length === 0;
+        /* C: Google refuses (no notAsked): held with the 10 min wait; the badge says one click signs in; no retry
+         * inside the wait, one after it; Expanding Land offers no such click */
+        const c = sceneOf();
+        c.s.ctx['_lmGisRefresh'] = (cb: (t: string | null) => void) => { cb(null); };
+        const uc = c.s.unit(2, 2);
+        c.s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin')(uc);
+        c.fire(20000);
+        const failAtC = (accOf(c.s) || {}).failAt || 0;
+        const heldC = uc._lmPaccHold === 1 && failAtC > 0 && needs(c.s);
+        c.s.fn<Fn<[], void>>('lmMbAccDue')();
+        const waitC = uc.resumed === 0;
+        accOf(c.s)!.failAt = failAtC - 11 * 60000;
+        c.s.fn<Fn<[], void>>('lmMbAccDue')();
+        const againC = uc.resumed === 1;
+        c.s.lm['serverType'] = 'expandingland';
+        uc._lmPaccHold = 1;
+        const elC = needs(c.s) === false;
+        const badgeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-profiles.js'), 'utf8');
+        const uiSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+        const okUi = /lmMbPaccNeedsClick\(v\)\)\s*parts\.push\(L\('game2\.pacc\.reauthTip'/.test(badgeSrc) &&
+            /lmMbPaccNeedsClick\(v0\) && typeof lmMbAccAdd === 'function' && v0\.wantProvider\)\s*lmMbAccAdd\(v0\.wantProvider, v0\.wantId\)/.test(uiSrc);
+        check('owner report 2026-12-15: a bound saved account signs in on its own: Google not asked yet (loading, busy) is asked again within the 20 s bound and signs in, never asked: no 10 min wait and the 5 min check resumes it; a refusal by Google: the badge says one click signs in (the click calls it), retried on its own after the wait; none offered on Expanding Land',
+            okA && okB && heldC && waitC && againC && elC && okUi,
+            JSON.stringify({ okA, calls, sentA: ua.sent, holdA: ua._lmPaccHold, okB, callsB, heldB, resumedB: ub.resumed, heldC, failAtC, waitC, againC, elC, okUi }));
+    }
+
+    /* #240 review 7711057366 (PACC-R13, R14, R15, R17), synthetic accounts and fake providers only */
+    {
+        type View = { acc: { id: string } | null; state: string; provider: string };
+        type U = PaccUnit & { _lmPendBound?: () => boolean };
+        const s = scene([acc('a', 1), acc('b', 2), acc('c', 3), acc('d', 4), acc('e', 5, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:a' }, '5': { k: 'acc', id: 'g:c' } } }, { context: 'google', accessToken: 'jwt.main' });
+        const view = s.fn<Fn<[number], View>>('lmMbPaccView'), login = s.fn<Fn<[PaccUnit], boolean>>('lmMbPaccLogin');
+        const set = s.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet'), byId = s.fn<Fn<[string], { unit?: unknown } | null>>('lmMbAccById');
+        const userOf = (id: string) => s.fn<Fn<[unknown], string>>('lmMbAccUser')(byId(id));
+        const reconnect = (u: PaccUnit) => { u.connectionGeneration++; u.accessTokenSent = false; u.ready = false; u.sent = []; };
+        /* R13: P2 plays profile 2 with A; the profile is given B and P2 reconnects: B is sent and shown, A is free
+         * again; then Guest: B is free, nothing named; a send that fails rolls its reservation back */
+        const u2 = s.unit(2, 2);
+        login(u2);
+        const withA = (view(2).acc || { id: '' }).id;
+        set(2, { k: 'acc', id: 'g:b' });
+        reconnect(u2);
+        login(u2);
+        const withB = (view(2).acc || { id: '' }).id, aFree = userOf('g:a') === '' && !(byId('g:a') || {}).unit, bUser = userOf('g:b');
+        set(2, { k: 'guest' });
+        reconnect(u2);
+        login(u2);
+        const guestOk = view(2).acc === null && userOf('g:b') === '' && u2.sent.length === 0 && u2.spawned.indexOf('hello') >= 0;
+        const okR13 = withA === 'g:a' && withB === 'g:b' && aFree && bUser === 'P2' && guestOk;
+        /* R14: P3 (Automatic) gets the popup's cached token of C, which profile 5 is given: not sent (the same rule
+         * as the bank's pick), the decision goes on; a free account's token whose send fails is not recorded */
+        const m = s.ctx['master'] as Record<string, unknown>;
+        m['context'] = 'facebook';
+        m['accessTokenGPlus'] = 'jwt.c';
+        m['accessTokenGPlusAt'] = Date.now();
+        const u3 = s.unit(3, 3);
+        s.fn<Fn<[PaccUnit], void>>('MultiTokenReady')(u3);
+        const cNotSent = u3.sent.length === 0 && u3.resumed === 1 && !(byId('g:c') || {}).unit;
+        m['accessTokenGPlus'] = 'jwt.d';
+        const u4 = s.unit(4, 4);
+        u4.sendGplusToken = function (t: string) { this.sent.push(t); };
+        s.fn<Fn<[PaccUnit], void>>('MultiTokenReady')(u4);
+        const dNotKept = u4.sent.join() === 'jwt.d' && !(byId('g:d') || {}).unit;
+        const okR14 = cNotSent && dNotKept;
+        /* R15: P6's Automatic refresh of E runs; the profile is given Guest meanwhile: E is not sent, the socket
+         * decides again; P7's popup answer arrives after its profile was given an account: decided again, nothing sent */
+        let gis: ((t: string | null) => void) | null = null;
+        const s6 = scene([acc('e', 5, Date.now() - 1000)], null, { context: 'google', accessToken: 'jwt.main' });
+        s6.ctx['_lmGisRefresh'] = (cb: (t: string | null) => void) => { gis = cb; };
+        const u6 = s6.unit(6, 6);
+        s6.fn<Fn<[PaccUnit], boolean>>('lmMbAccLogin')(u6);
+        s6.fn<Fn<[number, unknown], boolean>>('lmMbPaccSet')(6, { k: 'guest' });
+        const g6 = gis as ((t: string | null) => void) | null;
+        if (g6) g6('jwt.e');
+        const eNotSent = !!g6 && u6.sent.length === 0 && u6.resumed === 1 && !(s6.fn<Fn<[string], { unit?: unknown } | null>>('lmMbAccById')('g:e') || {}).unit;
+        const u7 = s.unit(5, 7) as U;
+        u7._lmPendBound = () => true;
+        set(7, { k: 'acc', id: 'g:b' });
+        m['accessTokenGPlus'] = 'jwt.d';
+        s.fn<Fn<[PaccUnit, boolean], void>>('MultiTokenReady')(u7, true);
+        const popupRedecided = u7.sent.length === 0 && u7.resumed === 1;
+        const spawnSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-spawn.js'), 'utf8');
+        const endRedecides = /if \(guest && bound && typeof lmMbPaccBound === 'function' && lmMbPaccBound\(this\)\) \{\s*this\._lmUnitSync\('login end'\);\s*this\.getTheOppositeSocialToken\(\);/.test(spawnSrc);
+        const okR15 = eNotSent && popupRedecided && endRedecides;
+        /* R17: P1 (profile 0) on Expanding Land shows its own confirmed login (Discord here), an attempt as
+         * connecting, none as a guest; agar.io's rule unchanged */
+        s.lm['serverType'] = 'expandingland';
+        s.ctx['_lwAuth'] = { provider: 'discord', state: 'logged_in' };
+        const elIn = view(0);
+        (s.ctx['_lwAuth'] as Record<string, unknown>)['state'] = 'waiting_server';
+        const elWait = view(0).state;
+        s.ctx['_lwAuth'] = { provider: null, state: 'idle' };
+        const elNone = view(0).state;
+        s.lm['serverType'] = 'agario';
+        m['context'] = 'google';
+        s.lm['loginConfirmed'] = true;
+        const agIn = view(0).state;
+        const okR17 = elIn.state === 'signedIn' && elIn.provider === 'discord' && elWait === 'connecting' && elNone === 'guest' && agIn === 'signedIn';
+        check('#240 review 7711057366 PACC-R13/R14/R15/R17: the badge names the account this connection sent (A -> B -> Guest, the old account freed), a cached token of an account given to another profile is not sent and an account is recorded only after its send; an Automatic refresh or popup answered after the profile was given a choice sends nothing and decides again (also the popup\'s end); P1 on Expanding Land shows its own confirmed login',
+            okR13 && okR14 && okR15 && okR17,
+            JSON.stringify({ withA, withB, aFree, bUser, guestOk, cNotSent, u3: u3.sent, dNotKept, eNotSent, u6: { sent: u6.sent, resumed: u6.resumed }, popupRedecided, endRedecides, elIn: { s: elIn.state, p: elIn.provider }, elWait, elNone, agIn }));
+    }
 }
 
 /* #233 (owner 2026-12-14): every roster row's signal bars from its own connection's world-update gaps

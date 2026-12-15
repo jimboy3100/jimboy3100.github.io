@@ -253,6 +253,7 @@ interface LmSettingsValues {
     mouse5Click: string; /* owner hotkeys (mouse buttons) */
     a11yTextScale: number; /* owner accessibility (modules/accessibility), range [1,1.6,0.05] */
     a11yHudTextScale: number; /* owner accessibility (modules/accessibility), range [1,1.6,0.05] */
+    hexColorFields: boolean; /* owner accessibility (the in-game colour pickers: app-theme-controls) */
     dyingLight: boolean; /* owner dying light (modules/dyinglight) */
     dyingLightIntensity: 'competitive' | 'immersive' | 'nightmare'; /* owner dying light (modules/dyinglight) */
     dyingLightVolume: number; /* owner dying light (modules/dyinglight), range [0,1,0.05] */

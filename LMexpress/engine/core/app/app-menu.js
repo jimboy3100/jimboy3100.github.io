@@ -1082,6 +1082,11 @@
                         if (window.LMDeathRecap)
                             LMDeathRecap.sync();
                         break;
+                    /* the HEX fields of the in-game colour pickers: off, they go at once; on, an open picker gets one */
+                    case 'hexColorFields':
+                        if (window.Settings && typeof window.Settings._lmHexFieldsApply === 'function')
+                            window.Settings._lmHexFieldsApply();
+                        break;
                     case 'autoResp':
                     case 'mbAutoRespawn':
                         if (id === 'autoResp')

@@ -763,6 +763,9 @@
             var shPass = P.shPass;
             if (shPass)
                 progs.add(shPass.vProg);
+            /* (DLM-R10: and the links of its two programs not handed to PixiJS yet) */
+            if (shPass && shPass.links && P.gl)
+                this._lmVariantUnlink(shPass, P.gl);
             nodes.forEach(function (n) { kill(n, false); });
             shaders.forEach(function (s) { kill(s, false); });
             geoms.forEach(function (g) { kill(g, false); });

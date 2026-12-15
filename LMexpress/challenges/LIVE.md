@@ -185,14 +185,14 @@ tracking without touching it. Nothing is sent over the network.
 The Profile shows these totals (#223 B6): opening the profile stats (the profile picture) adds one
 Daily Challenges entry (`engine/core/stats/history-badges.ts`, `LMLiveGame.profile`) with the current
 scope's trials today (of 5) and trophies (of 15), this month, this UTC year and all time. It opens the
-Daily Challenges window (Today, Collection, History, Legacy badges; `LMLiveGame.daily`). Only then are
+Daily Challenges window (Today, Calendar, Collection, History; `LMLiveGame.daily`). Only then are
 `core/live-game.js` and the SDK core and browser services loaded and the ledger read, page by page
 (the browser store's `page`, at most 40 pages of 250 for the totals, 20 per History page), and only
 today's description is read; nothing is written. Totals are cached per scope for a minute and dropped by
 an award; a result is shown only while its scope is still the current one. Without the runtime or
 IndexedDB the entry says "Not available" and the next open tries again. It is separate from the
-official trophy wallet. The older profile badges (localStorage `lmBadges`) are shown read only in the
-Legacy badges tab and no longer change (owner decision D14).
+official trophy wallet. The older profile badges are erased (owner order 2026-12-15): their store
+`lmBadges` is deleted at start and nothing shows them.
 
 Each badge is its category's emblem (the day of the month, 1-31: a small line drawing of that January
 theme, such as the spiked cell of Virus Warfare or the stopwatch of Against the Clock) in the ring of its

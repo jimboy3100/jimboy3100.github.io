@@ -14,6 +14,9 @@
          * (_lmConnResetLink, _lmConnResetServer), then the socket: the protocol adapter's connect step
          * (Garix, Sigmally, Senpa: ../protocols/) or _finishConnect (agar.io family, private servers). */
         connect(t) {
+            /* #232 ARCH-R06: every connect() is a new request, also one that only arms an account-domain
+             * logout wait (it advances no _connectSeq): an older connect sees it in its intent (_lmConnOwns) */
+            var _lmReq = this._lmConnReq = (this._lmConnReq || 0) + 1;
             var r = this._lmConnResolve(t);
             var _earlyType = r.type;
             /* Keep a pending World Spectate request only for the exact Expanding Land URL that the user
@@ -29,10 +32,14 @@
              * buttons): app-play-controls.js follows the connectTarget hook */
             /* #146 LM-B42: a synchronous connect() inside a hook below (connectTarget, connectStarted, the
              * flush's worldFlush in _lmConnResetLink) owns the connection from then on: this one stops
-             * there, before it resets or opens anything of the newer one */
-            var _lmSeqIn = this._connectSeq;
+             * there, before it resets or opens anything of the newer one. #232 ARCH-R06a (#253 RC-01): so
+             * does a newer choice that opens no socket yet (an account-domain switch's logout wait, master's
+             * newer attempt): the complete intent (_lmConnIntent) is checked after each notifying step, not
+             * only the socket sequence; this connect's own sequence step is its own (_lmIntent.seq below) */
+            var _lmIntent = this._lmConnIntent();
+            _lmIntent = { seq: _lmIntent.seq, switchTimer: _lmIntent.switchTimer, masterGen: _lmIntent.masterGen, req: _lmReq };
             if (window._lmHooks) window._lmHooks.emit('connectTarget', { conn: this, url: t, serverType: _earlyType });
-            if (this._connectSeq !== _lmSeqIn) return;
+            if (!this._lmConnOwns(_lmIntent)) return;
 
             var app = this;
             if (this._lmConnFxTimer) {
@@ -79,27 +86,36 @@
              * not open a second agar.io socket. */
             this._connectSeq = /** @type {ConnectionGeneration} */ (((this._connectSeq || 0) + 1) as ConnectionGeneration);
             var _connectSeq = this._connectSeq;
+            /* this connect's own step of the sequence (the hooks below see it as theirs) */
+            _lmIntent = { seq: _connectSeq, switchTimer: _lmIntent.switchTimer, masterGen: _lmIntent.masterGen, req: _lmReq };
             if (window._lmHooks) window._lmHooks.emit('connectStarted', { conn: this, seq: _connectSeq, url: t });
             if (this._connectSeq !== _connectSeq) return;
             this._lmConnTo('connecting', 'connect');
-            this._lmConnResetLink(_connectSeq, _lmMbCarry);
-            if (this._connectSeq !== _connectSeq) return;
+            /* #232 ARCH-R06a: superseded in connectStarted by a choice that opens no socket yet, this connect
+             * still retires the old connection it already left (its sequence step drops the old socket's
+             * events), unless an account-domain logout wait was armed meanwhile: that wait's resume resets the
+             * link itself, and closeConnection would cancel it */
+            if (this._lmConnOwns(_lmIntent) || (this._accountDomainSwitchTimer || null) === _lmIntent.switchTimer) {
+                this._lmConnResetLink(_connectSeq, _lmMbCarry);
+            }
+            if (!this._lmConnOwns(_lmIntent)) return;
             /* the Expanding Land beacon / border mode outlived it on a connect that bypassed the
              * menu (server search, a URL): back to the selected mode, and the beacon sets it again.
              * #232 ARCH-R05 (#253 RC-01): lmSetGameMode sends gameModeChange at once; a choice made in
              * it (a connect(), an account-domain switch, a master attempt) owns the connection from
              * then on: this connect resets and opens nothing, nor arms its timer (_lmConnOwns) */
             if (this.gameMode === ':expandingland' || this.gameMode === ':teams') {
-                var _lmIntent = this._lmConnIntent();
                 var _lmGmSel = typeof $ === 'function' ? $('#gamemode').val() : '';
                 lmSetGameMode(typeof _lmGmSel === 'string' && _lmGmSel.charAt(0) === ':' ? _lmGmSel : ':ffa', 'connect');
                 if (!this._lmConnOwns(_lmIntent)) return;
             }
-            var _fxSeq = this._connectSeq;
+            /* #232 ARCH-R07: the effects run only while this connect's intent owns the connection (a newer
+             * master attempt or logout wait in the first 100 ms has its own) */
+            var _fxIntent = _lmIntent;
             var fxTimer = setTimeout(function () {
                 if (app._lmConnFxTimer !== fxTimer) return;
                 app._lmConnFxTimer = null;
-                if (app._connectSeq !== _fxSeq || app._lmConnState === 'practice' || app._lmConnState === 'idle' || app._lmConnState === 'closing') return;
+                if (!app._lmConnOwns(_fxIntent) || app._lmConnState === 'practice' || app._lmConnState === 'idle' || app._lmConnState === 'closing') return;
                 pauseVideos();
                 if (typeof Universalchatfix === 'function') {
                     Universalchatfix();
@@ -108,6 +124,11 @@
             }, 100);
             this._lmConnFxTimer = fxTimer;
             this._lmConnResetServer(t, r, _preserveWorldSpectatePending);
+            if (!this._lmConnOwns(_lmIntent)) return;
+            /* #232 ARCH-R06b: this request reached its socket (the adapter's, the close wait's or
+             * _finishConnect's): a caller that asked for it (_lmRoomGo) reads whether it still owns the
+             * connection afterwards (_lmConnCommitted) */
+            this._lmConnCommit = _lmIntent;
 
             /* Garix, Sigmally and Senpa open their own socket (the adapter's connect step, ../protocols/);
              * the agar.io family and private servers have none and continue below */
@@ -127,6 +148,7 @@
                 var _connectUrl = t;
                 var _resumed = false;
                 var _waitSocket = _oldSocket;
+                var _waitIntent = _lmIntent;
                 this._lmClosingSocket = _waitSocket;
 
                 function _resumeConnect() {
@@ -141,10 +163,18 @@
                         _self._lmClosingSocket !== _waitSocket
                     ) return;
                     _self._lmCloseWaitTimer = null;
-                    _self._lmClosingSocket = null;
                     if (_waitSocket.onclose === _resumeConnect) {
                         _waitSocket.onclose = null;
                     }
+                    /* #232 ARCH-R07 (#253 RC-01): a newer choice made during the wait that opens no socket yet
+                     * (master's newer attempt, an account-domain logout wait) owns the connection: this wait
+                     * opens nothing. It retires its timer and listener; the old socket still closing stays
+                     * the closing socket, so the newer connect waits for its close as well */
+                    if (!_self._lmConnOwns(_waitIntent)) {
+                        if (_waitSocket.readyState > _closingState) _self._lmClosingSocket = null;
+                        return;
+                    }
+                    _self._lmClosingSocket = null;
                     _self._finishConnect(_connectUrl, app);
                 }
 
@@ -323,15 +353,19 @@
 
             var self = this;
             var resumeSeq = this._connectSeq;
-            var _lmQs: LmHookMap['quickConnectScope'] = { conn: this, phase: 'capture', quick: false };
-            if (window._lmHooks) window._lmHooks.emit('quickConnectScope', _lmQs);
-            var _lmQuickResume = _lmQs.quick;
             /* master's connection attempt as of now (after the logout above): any deferred join, not only a
              * direct agar.io target, stops when master starts a newer one in the wait (a region or mode
              * pick, a party, Play after a give-up: master.reconnect). That newer choice owns the connection;
-             * the resume connected the server the player had left before it (#232 ARCH-02) */
+             * the resume connected the server the player had left before it (#232 ARCH-02). #232 ARCH-R06a:
+             * taken before the quickConnectScope notification below, so a newer attempt made in it counts */
             var masterGen = (window.master && typeof window.master.connectionGeneration === 'number')
                 ? window.master.connectionGeneration : null;
+            var _lmSwReq = this._lmConnReq || 0;
+            var _lmQs: LmHookMap['quickConnectScope'] = { conn: this, phase: 'capture', quick: false };
+            if (window._lmHooks) window._lmHooks.emit('quickConnectScope', _lmQs);
+            var _lmQuickResume = _lmQs.quick;
+            /* a connect() made in that notification owns the connection: no logout wait for this one */
+            if ((this._lmConnReq || 0) !== _lmSwReq || this._connectSeq !== resumeSeq) return true;
             var resumeTimer =
                 setTimeout(function () {
                     if (self._accountDomainSwitchTimer !== resumeTimer) return;
@@ -366,6 +400,8 @@
                     }
                 }, 500);
             this._accountDomainSwitchTimer = resumeTimer;
+            /* #232 ARCH-R06b: this request reached its logout wait (_lmConnCommitted) */
+            this._lmConnCommit = this._lmConnIntent();
             return true;
         },
         /* RESET MAP ORIENTATION STATE FOR THE NEW ARENA. A VNR transformation belongs to ONE Agar.io arena
@@ -570,23 +606,36 @@
             return {
                 seq: this._connectSeq,
                 switchTimer: this._accountDomainSwitchTimer || null,
-                masterGen: m && typeof m.connectionGeneration === 'number' ? m.connectionGeneration : null
+                masterGen: m && typeof m.connectionGeneration === 'number' ? m.connectionGeneration : null,
+                req: this._lmConnReq || 0
             };
         },
         /* whether the caller that took mark (_lmConnIntent) still owns the connection: no newer connect()
-         * advanced the sequence, and no newer choice waits to run (an account-domain switch armed its
-         * 500 ms resume, or master began a newer attempt, whose server it connects later) */
+         * advanced the sequence or began (#232 ARCH-R06: one that only waits for its logout too), and no
+         * newer choice waits to run (an account-domain switch armed its 500 ms resume, or master began a
+         * newer attempt, whose server it connects later) */
         _lmConnOwns(mark) {
             if (this._connectSeq !== mark.seq) return false;
+            if ((this._lmConnReq || 0) !== mark.req) return false;
             if ((this._accountDomainSwitchTimer || null) !== mark.switchTimer) return false;
             var m = window.master;
             return mark.masterGen === null || !m || m.connectionGeneration === mark.masterGen;
+        },
+        /* #232 ARCH-R06b (#253 RC-01): whether connect() request req (this._lmConnReq right after that call
+         * began) reached its socket or its account-domain logout wait, and no newer choice owns the
+         * connection since: a caller of connect() tells its own sequence step from a newer one by it */
+        _lmConnCommitted(req) {
+            var c = this._lmConnCommit;
+            return !!c && c.req === req && this._lmConnOwns(c);
         },
         /* A new game socket of connection seq becomes the connection's socket: its one place (the
          * Garix, Sigmally and agar.io sockets through _lmConnBind, Senpa's WASM socket directly) */
         _lmConnAdopt(sock, seq) {
             this.socket = sock;
             if (window._lmHooks) window._lmHooks.emit('socketOpened', { conn: this, seq: seq, socket: sock });
+            /* #232 ARCH-R08 (#253 RC-01): a newer connect() made in that notification owns the connection
+             * (its socket, its watchdog): false, and the caller binds, watches and sets up nothing more */
+            return this.socket === sock && this._connectSeq === seq;
         },
         /* Opens the WebSocket of url for connection seq (opts.protocols: its subprotocols, Garix's
          * fingerprint), adopts it and binds the connection's handlers to it: events of a replaced socket
@@ -608,7 +657,12 @@
                 if (!o.replay && this._connectSeq === seq && this._lmConnState === 'connecting') this.onClose({ code: 1006, reason: why });
                 return null;
             }
-            this._lmConnAdopt(sock, seq);
+            if (!this._lmConnAdopt(sock, seq)) {
+                /* superseded in socketOpened (ARCH-R08): only this socket is retired (no handlers yet), never
+                 * the successor's socket or watchdog; null: no post-connect setup for it */
+                if (this.socket !== sock) { try { sock.close(); } catch (e) { } }
+                return null;
+            }
             sock.binaryType = 'arraybuffer';
             var live = function () { if (app.socket === sock && app._connectSeq === seq) return true; window.lmCounters && window.lmCounters.inc('obsoleteSocketCallbacks'); return false; };
             if (!o.replay) this._lmConnWatch(sock, 'open');
