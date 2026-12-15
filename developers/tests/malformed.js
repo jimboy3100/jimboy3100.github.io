@@ -4698,6 +4698,46 @@ let fmInflateProbe = () => Promise.resolve();
     };
     fsCtx.lmWorldFrameStep(3000, [snapCell], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } }, 'Me');
     const b24Ok = snapCell.x === 1000 && snapCell.startX === 1000 && snapCell.startSize === 50 && snapCell.updateTime === 2990;
+    /* #265 CRIT-TAB-MOTION: the tab return's snap (the real visibilitychange listener of render-2d-overlays.js) sets
+     * _lmRenderAt, so the frame step's stall snap above does not run: the first move after it must not glide back from
+     * the glide start of before the tab was hidden (it showed 120 -> 60 with a packet 50 ms old) */
+    {
+        const docL = {};
+        const rLm = { cells: [], food: [], removedCells: [], time: 0 };
+        const rDr = {
+            setCanvas() { this['canvas'] = {}; this['ctx'] = {}; }, resizeCanvas() { }
+        };
+        const rw = {
+            legendmod: rLm, application: { resetMiniMapSectors() { }, sendResyncRequest() { } }, drawRender: rDr,
+            _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            lmIdxClear: (a) => { a.length = 0; return a; }, console: { warn() { } }, Date, Math, Number, requestAnimationFrame: () => 0,
+            document: { hidden: false, addEventListener: (k, f) => { docL[k] = f; } }
+        };
+        rw['window'] = rw;
+        vm.createContext(rw);
+        vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'render', 'render-2d-overlays.js'), 'utf8'), rw, { filename: 'render-2d-overlays.js' });
+        rDr['init'].call(rDr);
+        const t0 = Date.now();
+        const tabCell = {
+            x: 0, y: 0, size: 40, startX: 0, startY: 0, startSize: 40, targetX: 120, targetY: 0, targetSize: 100,
+            time: t0 - 50, updateTime: t0 - 50, removed: false,
+            moveCell() {
+                const d = Math.max(0, Math.min(1, (fsCtx.window['legendmod'].time - this.updateTime) / 120));
+                this.x = this.startX + (this.targetX - this.startX) * d;
+                this.size = this.startSize + (this.targetSize - this.startSize) * d;
+            }
+        };
+        rLm['cells'].push(tabCell);
+        const vis = docL['visibilitychange'];
+        if (vis)
+            vis();
+        const fsLm0 = fsCtx.window['legendmod'];
+        fsLm0['_lmRenderAt'] = rLm['_lmRenderAt'];
+        fsCtx.lmWorldFrameStep(rLm['_lmRenderAt'] + 10, [tabCell], { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } }, 'Me');
+        check('#265 CRIT-TAB-MOTION: after a tab return the first move keeps the snapped place (no glide back from the old start; updateTime kept)', !!vis && tabCell.x === 120 && tabCell.size === 100 && tabCell.updateTime === t0 - 50);
+        if (tabCell.x !== 120)
+            console.log('  tab return: x ' + tabCell.x + ' size ' + tabCell.size);
+    }
     /* #256 RC-04 (#253 A4-R01): a throwing profiler (recordPhase after the move) never stops the world step */
     {
         const fsLm = fsCtx.window['legendmod'];
