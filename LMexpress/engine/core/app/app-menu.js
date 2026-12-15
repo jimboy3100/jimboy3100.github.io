@@ -858,6 +858,14 @@
                             hs.migrateMouseControls();
                     }
                     catch (e) { }
+                    /* Imported old Free Spectate aliases cannot overlap another command.
+                     * Respect modern imports that already list hk-freeSpectate. */
+                    try {
+                        var importedKnown = v['ogarioHotkeysKnown'];
+                        if (hs && typeof hs.normalizeFreeSpectate === 'function')
+                            hs.normalizeFreeSpectate(!Array.isArray(importedKnown) || importedKnown.indexOf('hk-freeSpectate') === -1);
+                    }
+                    catch (e) { }
                     try {
                         if (hs && typeof hs._lmCommitBindings === 'function') {
                             /* #212 review: the imported bindings replace every binding (a merge kept another tab's) */
@@ -1269,7 +1277,20 @@
                             lmMbTrailsClear(0);
                         break;
                     case 'disableChat':
-                        this.setDisableChat();
+                        /* #270 CHAT-02: the same value again (a profile, a script) leaves Hide chat as the player set it */
+                        if (!_lmSame)
+                            this.setDisableChat();
+                        break;
+                    /* #270 PRIV-01: Streamer Mode and Hide chat follow a change from any source (a history Restore, a sync
+                     * pull, a settings profile, Undo, a script), not only an import (its AFTER list): the saved value and
+                     * what is on screen (the privacy layer, the chat) stay one */
+                    case 'streamMode':
+                        if (!_lmSame)
+                            this.setStreamMode();
+                        break;
+                    case 'hideChat':
+                        if (!_lmSame)
+                            this.setHideChat();
                         break;
                     /* #193 SH-V01: switched off, the chat videos (their players stop) or pictures already
                      * shown go at once; the history does not bring them back */
