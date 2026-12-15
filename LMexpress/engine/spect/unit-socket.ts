@@ -191,6 +191,8 @@
                 oldSocket.onopen = oldSocket.onmessage = oldSocket.onerror = oldSocket.onclose = null;
                 try { oldSocket.close(); } catch (e) { }
             }
+            /* 0: the constructor's first connect (no socket generation yet) */
+            const priorGeneration = this.connectionGeneration;
             const generation = this.connectionGeneration = lmSpectNextGen(this);
             /* a login popup still open for the old socket: it is let go after 60 s as before, but
              * that socket's nick is not sent on this one (its own login reply sends it) */
@@ -205,7 +207,22 @@
             const dl = this.player && legendmod.serverType === 'deltio' && window.lmDeltio ? window.lmDeltio : null;
             this._lmDl = null;
             const createSocket = window.createLegendWebSocket || /** @param {string | null} url */ function (url: string | null) { return new WebSocket(String(url)); };
-            const socket = dl ? new WebSocket(String(legendmod.ws), [dl.fingerprint()]) : createSocket(legendmod.ws);
+            /* #265 CRIT-MB-SOCKET-RETRY: the browser refuses to construct a socket for a URL or port it blocks
+             * (a server change to such an address: _lmServerMove's reconnect opens it). The main connection
+             * counts that throw as a failed open (_lmConnBind); a player's attempt here fails the same way, as
+             * a socket closed before it opened (onclose: its budget, backoff, give-up and state). It escaped
+             * the retry timer before: no retry, the unit left RECONNECTING for good. A spectator's throw and a
+             * new unit's first one stay their caller's (_lmRetryPassiveConnect: failed, the slow retry; the
+             * constructor: addBox frees the slot) */
+            let socket: WebSocket;
+            try {
+                socket = dl ? new WebSocket(String(legendmod.ws), [dl.fingerprint()]) : createSocket(legendmod.ws);
+            } catch (e) {
+                if (!this.player || !priorGeneration) throw e;
+                console.error('[SPECT] Unit ' + this.number + ': its socket could not be opened:', e);
+                this.onclose(null, generation);
+                return;
+            }
             if (dl) this._lmDl = dl.link(String(legendmod.ws), dl.fingerprint());
             this.socket = socket;
             this.integrity =
@@ -381,8 +398,8 @@
             console.log('error')
         },
 
-        /** @param {WebSocket} socket @param {ConnectionGeneration} generation */
-        onclose(socket: WebSocket, generation: ConnectionGeneration) {
+        /** @param {WebSocket | null} socket null: its construction failed (connect) @param {ConnectionGeneration} generation */
+        onclose(socket: WebSocket | null, generation: ConnectionGeneration) {
             if (this.socket !== socket || this.connectionGeneration !== generation) return;
             const shouldReconnect = !this.closedByUser;
             /* when this socket opened (0: never, or a renewal that counts in the budget: _lmQuarantineTileDelta,

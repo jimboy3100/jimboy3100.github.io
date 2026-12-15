@@ -494,7 +494,7 @@ interface Spect {
     onmessage(message: MessageEvent | DataView): void;
     _lmDecodeError(e: unknown): void;
     onerror(socket: WebSocket, generation: ConnectionGeneration): void;
-    onclose(socket: WebSocket, generation: ConnectionGeneration): void;
+    onclose(socket: WebSocket | null, generation: ConnectionGeneration): void;
     /* #137 gap 1: the main connection moved to another server of the same game: the unit's socket is
      * dropped as a lost one and its reconnect opens the new server (false: no player of ours) */
     _lmServerMove(): boolean;
