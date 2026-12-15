@@ -219,6 +219,13 @@
                     // Pong response
                     if (conn.pingTime) {
                         conn.ping = Date.now() - conn.pingTime;
+                        /* the main connection's: also where the stats line reads the main ping (#253 ROOT-A01-07: it
+                         * showed none on Sigmally). The pong names no ping: approximate (~), as an agar.io pong
+                         * without an id (AP-03) */
+                        if (conn === window.legendmod && typeof conn._lmMainPingRecord === 'function' &&
+                            !(typeof lmIsReplayConn === 'function' && lmIsReplayConn(conn))) {
+                            conn._lmMainPingRecord(conn.ping, performance.now(), true, null, 0);
+                        }
                     }
                     break;
                 }

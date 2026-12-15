@@ -191,7 +191,17 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
             }
         }
     }
+    /* checkUserLoggedIn / checkUserUID: the public login checks. Once modules/auth/auth.js is loaded (the boot
+     * list and skinsAndDeals.js load it) they are LM.auth's answer, the one the shop and the extended menu use;
+     * the checks below answer only before it (#266 FX-SHOP-01: the shop replaced both globals with LM.auth's when
+     * its batch loaded, so the same page answered differently before and after) */
+    function _lmAuthOwner(): LmModules['auth'] | null {
+        var auth = window.LM && window.LM.auth;
+        return auth && typeof auth.isLoggedIn === 'function' && typeof auth.hasValidUID === 'function' ? auth : null;
+    }
     window.checkUserLoggedIn = function () {
+        var auth = _lmAuthOwner();
+        if (auth) return auth.isLoggedIn!();
         var uid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
         if (uid && uid.length >= 8 && uid !== '0' && uid.indexOf('$') === -1 && uid.toLowerCase() !== 'null' && uid.toLowerCase() !== 'undefined') {
             return true;
@@ -210,6 +220,8 @@ lmIdentitySet.store = (function (): LmIdentityCells | null {
         return false;
     };
     window.checkUserUID = function () {
+        var auth = _lmAuthOwner();
+        if (auth) return auth.hasValidUID!();
         var uid = typeof window.agarioUID === 'string' ? window.agarioUID.trim() : '';
         if (uid && uid.length >= 8 && uid !== '0' && uid.indexOf('$') === -1 && uid.toLowerCase() !== 'null' && uid.toLowerCase() !== 'undefined') {
             return true;

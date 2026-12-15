@@ -181,5 +181,36 @@ function finishPromise(p: Promise<unknown>, onDone: () => void, label = 'async c
     });
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise };
+/* The scenario groups of a large suite (reconnect, mbswap; #253 workstream G). The suite keeps its shared
+ * fixtures at the top level; at(name) marks where each group starts, in the order given here, and on() guards
+ * each scenario block. `node <suite>.js --group=a,b` runs the fixtures and those groups only, `--groups` lists
+ * them; without either every group runs, so the full run is the complete suite as before. done() at the end
+ * fails a run in which a declared group was never reached (no scenario can drop out of the full run). */
+interface ScenarioGroups { at(name: string): void; on(): boolean; done(): void; readonly partial: boolean }
+function scenarioGroups(names: readonly string[], argv: readonly string[] = process.argv): ScenarioGroups {
+    if (argv.includes('--groups')) { console.log(names.join('\n')); process.exit(0); }
+    const arg = argv.find(a => a.startsWith('--group='));
+    const want = arg ? arg.slice('--group='.length).split(',').filter(Boolean) : names.slice();
+    const unknown = want.filter(w => !names.includes(w));
+    if (unknown.length || !want.length) throw new Error('unknown scenario group ' + unknown.join(',') + ' (the groups: ' + names.join(', ') + ')');
+    if (arg) console.log('scenario groups: ' + want.join(', ') + ' (' + want.length + ' of ' + names.length + ')');
+    let cur = -1;
+    return {
+        at(name: string): void {
+            if (names.indexOf(name) !== cur + 1) throw new Error('scenario group ' + name + ' is not the next one declared');
+            cur++;
+        },
+        on(): boolean {
+            const name = names[cur];
+            if (name === undefined) throw new Error('a scenario block before the first scenario group');
+            return want.includes(name);
+        },
+        done(): void {
+            if (cur !== names.length - 1) throw new Error('scenario groups not reached: ' + names.slice(cur + 1).join(', '));
+        },
+        partial: want.length < names.length
+    };
+}
+
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise, scenarioGroups };
 export = api;

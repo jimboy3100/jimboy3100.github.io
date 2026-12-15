@@ -310,12 +310,10 @@
     function setRecording(off: boolean) {
         if (off) {
             /* start() calls it with true right after making the session */
-            prNeed(ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
-            window.temporaryRecordedProtocol = null;
-            lmSetRecLive(false, 'practice');
+            /* the recorder's own set-aside (ws-replay.js lmRecSuspend / lmRecResume, #253 ROOT-A14-05) */
+            prNeed(ses).rec = lmRecSuspend('practice');
         } else if (ses && ses.rec) {
-            if (window.temporaryRecordedProtocol == null) window.temporaryRecordedProtocol = ses.rec.slot;
-            lmSetRecLive(!!ses.rec.live, 'practice end');
+            lmRecResume(ses.rec, 'practice end');
         }
     }
     /* starts a session (or restarts it: the original server stays the one to go back to) */

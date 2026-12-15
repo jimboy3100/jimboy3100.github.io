@@ -71,39 +71,17 @@
         _processedBufferModal = buf || null;
     }
 
-    function checkUserLoggedIn() {
-        if (LM.auth && typeof LM.auth.isLoggedIn === 'function') {
-            return LM.auth.isLoggedIn();
-        }
-        if (window.loggedIn === true) return true;
-        var u = (window.application && window.application.user) ||
-                (window.legendmod && window.legendmod.user);
-        if (!u) return false;
-        if (u.authenticated === true) return true;
-        if (u.userId !== undefined && u.userId !== null) {
-            var userId = String(u.userId).trim();
-            if (userId && userId !== '0' &&
-                userId.toLowerCase() !== 'null' &&
-                userId.toLowerCase() !== 'undefined') {
-                return true;
-            }
-        }
-        return false;
+    /* the login checks are the engine's public ones (agar-config/agar-identity.js window.checkUserLoggedIn /
+     * checkUserUID, LM.auth's answer once auth.js is loaded); this file no longer replaces them with its own copy
+     * (#266 FX-SHOP-01: the answer changed when the shop batch loaded) */
+    function checkUserLoggedIn(): boolean {
+        if (LM.auth && typeof LM.auth.isLoggedIn === 'function') return LM.auth.isLoggedIn();
+        return typeof window.checkUserLoggedIn === 'function' && window.checkUserLoggedIn() === true;
     }
 
-    function checkUserUID() {
-        if (LM.auth && typeof LM.auth.hasValidUID === 'function') {
-            return LM.auth.hasValidUID();
-        }
-        if (!checkUserLoggedIn()) return false;
-        if (typeof window.agarioUID !== 'string') return false;
-        var uid = window.agarioUID.trim();
-        if (!uid) return false;
-        var norm = uid.toLowerCase();
-        if (norm === '0' || norm === 'null' || norm === 'undefined' || uid.indexOf('$') !== -1) {
-            return false;
-        }
-        return uid.length >= 8;
+    function checkUserUID(): boolean {
+        if (LM.auth && typeof LM.auth.hasValidUID === 'function') return LM.auth.hasValidUID();
+        return typeof window.checkUserUID === 'function' && window.checkUserUID() === true;
     }
 
     /** @param {string} [actionName] the action's i18n name (skin-equip.js _sdActionLabel) @returns {boolean} */
@@ -374,8 +352,6 @@
     LM.shop.startShopLoginSync      = startShopLoginSync;
 
     /* ---- Backward-compat globals ---- */
-    window.checkUserLoggedIn     = checkUserLoggedIn;
-    window.checkUserUID          = checkUserUID;
     window.validateShopIntegrity = validateShopIntegrity;
     window.updateShopLoginState  = updateShopLoginState;
     window.startShopLoginSync    = startShopLoginSync;
