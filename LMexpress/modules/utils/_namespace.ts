@@ -59,7 +59,19 @@
     /* the registered sections (#269 phase 3 adds them group by group, with their owners) */
     var LM_STORE_SECTIONS: Record<string, LmStoreSpec> = {
         /* the first section, the version the player last saw (boot/dom-setup.js: the update notice) */
-        lmLastSeenOgVer: { kind: 'text' }
+        lmLastSeenOgVer: { kind: 'text' },
+        /* the settings group (phase 3.1): the Export Settings sections of the gameplay settings, the theme, the
+         * hotkeys and commands and the player profiles with their selection (app-settings-storage.js, settings-theme.js,
+         * hotkeys-setup.js, app-profiles.js, settings-io.js, the sync frame) */
+        ogarioSettings: { kind: 'json' },
+        ogarioThemeSettings: { kind: 'json' },
+        ogarioHotkeys: { kind: 'json' },
+        ogarioHotkeysKnown: { kind: 'json' },
+        ogarioCommands: { kind: 'json' },
+        ogarioPlayerProfiles: { kind: 'json' },
+        ogarioPlayerProfilesExtra: { kind: 'json' },
+        ogarioSelectedProfile: { kind: 'json' },
+        ogarioSelectedOldProfile: { kind: 'json' }
     };
     var lmStoreOwn = function (o: object, k: string): boolean { return Object.prototype.hasOwnProperty.call(o, k); };
     var lmStoreRec = function (v: unknown): v is Record<string, unknown> { return !!v && typeof v === 'object' && !Array.isArray(v); };
@@ -281,6 +293,8 @@
             if (this.warned) return;
             this.warned = true;
             try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('storage.flush-failed'); } catch (e) { }
+            /* the player is told once, as the owners' own storage-full path did when they wrote their keys themselves */
+            try { if (window.toastr && typeof window.lmT === 'function') window.toastr.warning(window.lmT('modules.smalltools.storageFull')); } catch (e) { }
         }
         private schedule(): void {
             var now = Date.now();

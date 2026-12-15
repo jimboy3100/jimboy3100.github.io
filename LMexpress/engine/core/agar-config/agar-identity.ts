@@ -580,7 +580,7 @@ function readLocalStorageJSON<T = Record<string, unknown> | null>(key: string, f
 function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadError?: boolean, seen?: { raw: string | null }): unknown {
     var rawValue;
     try {
-        rawValue = window.localStorage.getItem(key);
+        rawValue = (window.lmStore || window.localStorage).getItem(key);
     } catch (error) {
         if (throwReadError) throw error;
         console.warn('[Legend Mod] localStorage JSON read failed:', key);
@@ -604,7 +604,7 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
         /* #212: one bounded raw copy first (<key>.lmBroken); a refused copy does not stop the removal */
         try { if (window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(key, rawValue); } catch (keepError) { }
         try {
-            window.localStorage.removeItem(key);
+            (window.lmStore || window.localStorage).removeItem(key);
             if (seen) seen.raw = null;
         } catch (removeError) { }
         return fallbackValue;

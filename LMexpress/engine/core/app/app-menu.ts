@@ -154,7 +154,7 @@
                 /** @param {string} key */
                 var _impKeep = function (key: string) {
                     if (Object.prototype.hasOwnProperty.call(_impBackup, key)) return;
-                    _impBackup[key] = window.localStorage.getItem(key);
+                    _impBackup[key] = (window.lmStore || window.localStorage).getItem(key);
                     _impTouched.push(key);
                 };
                 /** @param {string} key @param {string} text */
@@ -162,11 +162,11 @@
                     _impKeep(key);
                     if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
                         if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
-                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                        if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
                             throw new Error('Peer modified ' + key + ' during import');
                         }
                     }
-                    window.localStorage.setItem(key, text);
+                    (window.lmStore || window.localStorage).setItem(key, text);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
                     _impWrittenValues[key] = text;
                     _impHasOwner[key] = true;
@@ -176,11 +176,11 @@
                     _impKeep(key);
                     if (Object.prototype.hasOwnProperty.call(_impWrittenValues, key) || _impWritten.indexOf(key) !== -1) {
                         if (!_impHasOwner[key]) throw new Error('Missing import ownership for ' + key);
-                        if (window.localStorage.getItem(key) !== _impWrittenValues[key]) {
+                        if ((window.lmStore || window.localStorage).getItem(key) !== _impWrittenValues[key]) {
                             throw new Error('Peer modified ' + key + ' during import');
                         }
                     }
-                    window.localStorage.removeItem(key);
+                    (window.lmStore || window.localStorage).removeItem(key);
                     if (_impWritten.indexOf(key) === -1) _impWritten.push(key);
                     _impWrittenValues[key] = null;
                     _impHasOwner[key] = true;
@@ -272,6 +272,8 @@
                     };
                     if (_impOldS && _impSelected('ogarioSettings')) lmHudAdoptOld(_impOldS, false, true, hudTx);
                     if (_impOldT && _impSelected('ogarioThemeSettings')) lmHudAdoptOld(_impOldT, true, true, hudTx);
+                    /* #269: the import is kept as a whole before it is applied (the store writes in batches) */
+                    if (window.lmStore && !window.lmStore.flush()) throw new Error('Storage refused the import');
                 } catch (writeErr) {
                     /* Reclaim newly created keys first. Never remove an existing value merely
                      * to restore it: if restoration is refused, retain the recoverable value.
@@ -287,7 +289,7 @@
                             return false;
                         }
                         var cur: string | null = null;
-                        try { cur = window.localStorage.getItem(k); } catch (rbGetErr) { _rbFailed.push(k); return false; }
+                        try { cur = (window.lmStore || window.localStorage).getItem(k); } catch (rbGetErr) { _rbFailed.push(k); return false; }
                         if (cur !== _impWrittenValues[k]) {
                             _rbConflict.push(k);
                             return false;
@@ -297,13 +299,15 @@
                     _rbKeys.forEach(function (k) {
                         if (_impBackup[k] !== null) return;
                         if (!_rbCanRestore(k)) return;
-                        try { window.localStorage.removeItem(k); } catch (rbErr) { _rbFailed.push(k); }
+                        try { (window.lmStore || window.localStorage).removeItem(k); } catch (rbErr) { _rbFailed.push(k); }
                     });
                     _rbKeys.forEach(function (k) {
                         if (_impBackup[k] === null) return;
                         if (!_rbCanRestore(k)) return;
-                        try { window.localStorage.setItem(k, /** @type {string} */ ((_impBackup[k]) as string)); } catch (rbErr) { _rbFailed.push(k); }
+                        try { (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((_impBackup[k]) as string)); } catch (rbErr) { _rbFailed.push(k); }
                     });
+                    /* #269: the put-back kept now too (best effort: a refused one is written with the next batch) */
+                    try { if (window.lmStore) window.lmStore.flush(); } catch (eRbF) { }
                     if (_rbConflict.length) {
                         toastr.error(_lmG1tag('game1.tag.settings', 'game1.import.notRestored', [_lmG1e(_rbFailed.concat(_rbConflict).join(', '))]));
                         return;
@@ -371,7 +375,7 @@
             var changed = function (k: string) {
                 if (touched.indexOf(k) === -1) return false;
                 var now = null;
-                try { now = window.localStorage.getItem(k); } catch (e) { }
+                try { now = (window.lmStore || window.localStorage).getItem(k); } catch (e) { }
                 return now !== backup[k];
             };
             /* the theme / settings value equality (theme-presets.js) */
@@ -400,7 +404,7 @@
                 ];
                 var ok = true;
                 expected.forEach(function (p) {
-                    try { if (window.localStorage.getItem(p[0]) === p[1]) return; } catch (e) { }
+                    try { if ((window.lmStore || window.localStorage).getItem(p[0]) === p[1]) return; } catch (e) { }
                     ok = false;
                     fail(p[0]);
                 });
@@ -585,8 +589,8 @@
                             if (typeof lmBagTouch === 'function') lmBagTouch('ogarioHotkeys');
                             if (!hs._lmCommitBindings()) fail('ogarioHotkeys');
                         } else {
-                            window.localStorage.setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
-                            if (cmds && typeof cmds === 'object') window.localStorage.setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
+                            (window.lmStore || window.localStorage).setItem('ogarioHotkeys', JSON.stringify(window.hotkeys));
+                            if (cmds && typeof cmds === 'object') (window.lmStore || window.localStorage).setItem('ogarioHotkeysKnown', JSON.stringify(Object.keys(cmds)));
                         }
                     } catch (e) { fail('ogarioHotkeys'); }
                     try { if (hs && hs.refreshHotkeysMenu) hs.refreshHotkeysMenu(); } catch (e) { }
@@ -636,7 +640,7 @@
              * while the hidden profiles are unchanged; undefined: not readable, so not the same) */
             var before = Array.isArray(profiles) ? profiles.map(function (p) { return Object.assign({}, p); }) : [];
             var hiddenRaw = function (): string | null | undefined {
-                try { return window.localStorage.getItem('ogarioPlayerProfilesExtra'); } catch (e) { return undefined; }
+                try { return (window.lmStore || window.localStorage).getItem('ogarioPlayerProfilesExtra'); } catch (e) { return undefined; }
             };
             var hiddenBefore = hiddenRaw();
             if (this.loadProfiles(strict ? { adoptSlots: !!adoptSlots } : undefined) === false) return false;
@@ -692,20 +696,22 @@
             var restore = function () {
                 var failed = false;
                 removed.slice().reverse().forEach(function (k) {
-                    try { window.localStorage.setItem(k, /** @type {string} */ ((backup[k]) as string)); }
+                    try { (window.lmStore || window.localStorage).setItem(k, /** @type {string} */ ((backup[k]) as string)); }
                     catch (eR) { failed = true; }
                 });
                 if (failed) console.error('[LM] Settings reset rollback incomplete.');
                 try { if (window.toastr) toastr.warning(lmT('modules.smalltools.storageFull')); } catch (eW) { }
             };
             try {
-                keys.forEach(function (k) { backup[k] = window.localStorage.getItem(k); });
+                keys.forEach(function (k) { backup[k] = (window.lmStore || window.localStorage).getItem(k); });
                 // Remove the primary last; retain all recoverable originals on failure.
                 keys.slice().reverse().forEach(function (k) {
                     if (backup[k] === null) return;
-                    window.localStorage.removeItem(k);
+                    (window.lmStore || window.localStorage).removeItem(k);
                     removed.push(k);
                 });
+                /* #269: the reset is kept before the reload (the store writes in batches) */
+                if (removed.length && window.lmStore && !window.lmStore.flush()) throw new Error('Storage refused the reset');
             } catch (e) {
                 restore();
                 return false;

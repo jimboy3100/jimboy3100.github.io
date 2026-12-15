@@ -2289,8 +2289,11 @@ function lmDiagOtherTab(e) {
     }
     catch (eP) { }
 }
+/* #269: the settings are a section of the one stored document: its owner tells of another tab's change */
 try {
-    if (typeof window.addEventListener === 'function')
+    if (window.lmStore && typeof window.lmStore.on === 'function')
+        window.lmStore.on('ogarioSettings', function (text) { lmDiagOtherTab({ key: 'ogarioSettings', newValue: text }); });
+    else if (typeof window.addEventListener === 'function')
         window.addEventListener('storage', lmDiagOtherTab);
 }
 catch (e) { }

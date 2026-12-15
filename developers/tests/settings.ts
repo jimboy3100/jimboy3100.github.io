@@ -6413,6 +6413,7 @@ if (groups.on()) {
     const ioSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-io.js'), 'utf8'), 'settings-io.js');
     const ioLs = makeStorage();
     const io8: Record<string, unknown> = { localStorage: ioLs, HISTORY_KEY: 'lmSettingsHistory' };
+    io8['window'] = io8;
     vm.createContext(io8);
     const clearH = vm.runInContext('(' + ioSrc.symbol('clearHistory') + ')', io8) as () => unknown;
     ioLs.setItem('lmSettingsHistory', '[1,2,3]');
@@ -10208,6 +10209,8 @@ if (groups.on()) {
     /* the core's reader (settings, theme, hotkeys, commands): invalid JSON is copied before it is removed */
     mem['ogarioSettings'] = '{"showMass":tru';
     const core = P.readLocalStorageJSON('ogarioSettings', null, true);
+    /* (#269: ogarioSettings is a section of the one stored document: its removal is written with the store's batch) */
+    (bctx['lmStore'] as { flush(): boolean }).flush();
     const coreKept = core === null && !('ogarioSettings' in mem) && (backup('ogarioSettings') || {}).raw === '{"showMass":tru';
     /* a valid value or nothing stored makes no copy; a copy is never made of a copy */
     const before = Object.keys(mem).filter((k) => /\.lmBroken$/.test(k)).sort();
@@ -10283,12 +10286,70 @@ if (groups.on()) {
     const s5 = make(); s5.load(); s5.setItem('B', 'new'); s5.flush();
     const brokenKept = (JSON.parse(mem['lmStore.lmBroken'] || '{}') as { raw?: string }).raw === '{"A":' && (doc() || {})['B'] === 'new';
     /* the page's store (window.lmStore, LM_STORE_SECTIONS): the version last seen moves in; other keys pass through */
-    reset({ lmLastSeenOgVer: '3.7', ogarioSettings: '{}' });
+    reset({ lmLastSeenOgVer: '3.7', debug: '{}' });
     const page = sctx['lmStore'] as Store;
     const pageMoved = page.getItem('lmLastSeenOgVer') === '3.7' && !('lmLastSeenOgVer' in mem) && (doc() || {})['lmLastSeenOgVer'] === '3.7' &&
-        page.getItem('ogarioSettings') === '{}' && mem['ogarioSettings'] === '{}';
+        page.getItem('debug') === '{}' && mem['debug'] === '{}';
     const cases = { moved, refused, unverified, isolated, tabs, brokenKept, pageMoved };
     check('#269 lmStore: migration moves and verifies before removing (legendSettings bag), a refused or unverified batch rolls back to the old keys, a section is refused alone (rule, size), writes are batched, two tabs keep each other\'s sections, an unparsable document is kept once',
+        Object.values(cases).every(Boolean), J(cases));
+}
+
+/* #269 phase 3.1, the settings group: the page's store (LM_STORE_SECTIONS) moves the nine Export Settings keys of the
+ * settings, theme, hotkeys, commands and profiles into the document with the same values, and only then removes them; a
+ * damaged one stays for its owner (read through); a refused document keeps every old key, read as before. The profile
+ * selection with the Multibox slots (app-profiles.js _lmCommitProfileSelection) is written at once (flush): kept in the
+ * document when it returns true, its values back in memory when the storage refuses it. */
+if (groups.on()) {
+    const GROUP: Record<string, string> = {
+        ogarioSettings: '{"showMass": true, "profileNumber": 12}', ogarioThemeSettings: '{"mainColor":"#01d9cc"}',
+        ogarioHotkeys: '{"SPACE":"hk-split"}', ogarioHotkeysKnown: '["hk-split"]', ogarioCommands: '{"comm1":"Hi"}',
+        ogarioPlayerProfiles: '[{"nick":"a","clanTag":"","skinURL":"","color":""}]', ogarioPlayerProfilesExtra: '[]',
+        ogarioSelectedProfile: '0', ogarioSelectedOldProfile: '1'
+    };
+    const page = (seed: Record<string, string>, refuse: () => boolean) => {
+        const mem: Record<string, string> = Object.assign({}, seed);
+        const ls = {
+            getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k]! : null; },
+            setItem(k: string, v: string): void { if (k === 'lmStore' && refuse()) throw new Error('QuotaExceededError'); mem[k] = String(v); },
+            removeItem(k: string): void { delete mem[k]; }
+        };
+        const c: Record<string, unknown> = { localStorage: ls };
+        c['window'] = c;
+        vm.createContext(c);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), c, { filename: '_namespace.js' });
+        return { mem, c, st: c['lmStore'] as { getItem(k: string): string | null; flush(): boolean } };
+    };
+    const docOf = (mem: Record<string, string>) => JSON.parse(mem['lmStore'] || '{}') as Record<string, unknown>;
+    /* the move: every key in its section, equal values, the old keys gone, another key untouched */
+    const p1 = page(Object.assign({ debug: 'x' }, GROUP), () => false);
+    const read1 = Object.keys(GROUP).every((k) => p1.st.getItem(k) === JSON.stringify(JSON.parse(GROUP[k]!)));
+    const d1 = docOf(p1.mem);
+    const moved = read1 && Object.keys(GROUP).every((k) => !(k in p1.mem) && J(d1[k]) === J(JSON.parse(GROUP[k]!))) && p1.mem['debug'] === 'x' &&
+        J(((d1['_lmStore'] || {}) as { owned?: string[] }).owned || []).indexOf('ogarioPlayerProfiles') > 0;
+    /* a damaged one stays where it is and is read as it is (its owner's lmBroken recovery); the others move */
+    const p2 = page(Object.assign({}, GROUP, { ogarioSettings: '{"showMass":tru' }), () => false);
+    const damaged = p2.st.getItem('ogarioSettings') === '{"showMass":tru' && p2.mem['ogarioSettings'] === '{"showMass":tru' &&
+        !('ogarioSettings' in docOf(p2.mem)) && !('ogarioCommands' in p2.mem) && p2.st.getItem('ogarioCommands') === '{"comm1":"Hi"}';
+    /* rollback: a storage that refuses the document keeps the old keys, read as before */
+    const p3 = page(GROUP, () => true);
+    const rolledBack = Object.keys(GROUP).every((k) => p3.mem[k] === GROUP[k] && p3.st.getItem(k) === GROUP[k]) && !('lmStore' in p3.mem);
+    /* the profile selection and the Multibox slots: written at once, or refused and put back */
+    let refuse = false;
+    const p4 = page(GROUP, () => refuse);
+    p4.st.getItem('ogarioSelectedProfile');
+    const commit = vm.runInContext('({' + testHelpers.needBlock(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profiles.js'), 'utf8'),
+        '        _lmCommitProfileSelection() {', 'app-profiles.js') + '})', p4.c) as { _lmCommitProfileSelection(this: unknown): boolean };
+    p4.c['lmMbSlotsPack'] = (s: unknown) => s;
+    let failedTold = 0;
+    const app = { selectedProfile: 2, selectedOldProfile: 3, mbSlots: [2, 3], _lmProfileStorageFailed() { failedTold++; } };
+    const wrote = commit._lmCommitProfileSelection.call(app) === true && J(docOf(p4.mem)['ogarioSelectedProfile']) === '2' &&
+        p4.mem['lmMbProfileSlots'] === '[2,3]';
+    refuse = true; app.selectedProfile = 4;
+    const refusedSel = commit._lmCommitProfileSelection.call(app) === false && failedTold === 1 && p4.st.getItem('ogarioSelectedProfile') === '2' &&
+        J(docOf(p4.mem)['ogarioSelectedProfile']) === '2';
+    const cases = { moved, damaged, rolledBack, wrote, refusedSel };
+    check('#269 phase 3.1 settings group: the nine Export Settings keys move into the document with their values (old keys removed after the check), a damaged one stays for its owner, a refused document keeps them all; the profile selection and Multibox slots are written at once or put back',
         Object.values(cases).every(Boolean), J(cases));
 }
 
@@ -11186,9 +11247,11 @@ if (groups.on()) {
     const copy = (k: string): string => { try { return String((JSON.parse(ls[k + '.lmBroken'] || 'null') as { raw?: string } | null)?.raw ?? ''); } catch (e) { return ''; } };
     const kept = { vis: copy('ogarioPlayerProfiles'), hid: copy('ogarioPlayerProfilesExtra') };
     delete ls['ogarioPlayerProfiles.lmBroken']; delete ls['ogarioPlayerProfilesExtra.lmBroken'];
-    ls['ogarioPlayerProfiles'] = '[{"nick":"A"}]'; ls['ogarioPlayerProfilesExtra'] = '[]';
+    /* (#269: the lists are sections of the one stored document once it is read: written through it) */
+    const st = rc['lmStore'] as { setItem(k: string, v: string): void; removeItem(k: string): void };
+    st.setItem('ogarioPlayerProfiles', '[{"nick":"A"}]'); st.setItem('ogarioPlayerProfilesExtra', '[]');
     const good = rd._lmReadProfileList('ogarioPlayerProfiles').list.length === 1 && rd._lmReadProfileList('ogarioPlayerProfilesExtra').list.length === 0;
-    delete ls['ogarioPlayerProfilesExtra'];
+    st.removeItem('ogarioPlayerProfilesExtra');
     rd._lmReadProfileList('ogarioPlayerProfilesExtra');
     const noCopies = !Object.keys(ls).some((k) => /\.lmBroken$/.test(k));
     check('#254 BGI-R22/R23: a damaged visible or hidden profile list keeps its raw text in <key>.lmBroken before it is replaced (it was overwritten with no copy); good, empty and absent lists keep none',

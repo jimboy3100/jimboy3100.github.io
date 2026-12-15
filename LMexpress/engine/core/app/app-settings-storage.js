@@ -27,7 +27,7 @@
             /* #212: JSON that is no settings object (the defaults replace it at the next save): one raw copy first */
             if (rawSettings !== null && !settings) {
                 try {
-                    window.lmUtil.lsKeepBroken('ogarioSettings', window.localStorage.getItem('ogarioSettings'));
+                    window.lmUtil.lsKeepBroken('ogarioSettings', (window.lmStore || window.localStorage).getItem('ogarioSettings'));
                 }
                 catch (eKeep) { }
             }
@@ -75,7 +75,7 @@
                     if ( /** @type {number} *//** @type {unknown} */ ((lmFoldLegacySettings(settings, undo))) | /** @type {number} */ /** @type {unknown} */ ((lmHudAdoptOld(settings, false, true))) | /** @type {number} */ /** @type {unknown} */ ((_lmPerfGone)) | /** @type {number} */ /** @type {unknown} */ ((lmFoldShortcutsRow(settings, _lmOldRow)))) {
                         try {
                             var _lmFolded = JSON.stringify(settings);
-                            window.localStorage.setItem('ogarioSettings', _lmFolded);
+                            (window.lmStore || window.localStorage).setItem('ogarioSettings', _lmFolded);
                             _lmRead.raw = _lmFolded;
                         }
                         catch (e) {
@@ -183,16 +183,16 @@
                     if (!this._lmSettingsReadBlocked) {
                         /* #212: another tab's changes stay (lmBagText); a refused read or write notes nothing */
                         if (typeof lmBagText === 'function') {
-                            var rows = lmBagRows(view), w = lmBagText(name, window.localStorage.getItem(name), view, rows);
+                            var rows = lmBagRows(view), w = lmBagText(name, (window.lmStore || window.localStorage).getItem(name), view, rows);
                             if (w.text !== null)
-                                window.localStorage.setItem(name, w.text);
+                                (window.lmStore || window.localStorage).setItem(name, w.text);
                             lmBagNote(name, w.text, rows, w.kept, w.gone, w.extra);
                             saved = true;
                             /* #212 review: the history records what was written (a merge: from the stored copy it went over) */
                             lmBagHistory('ogarioSettings', w, view);
                         }
                         else {
-                            window.localStorage.setItem(name, JSON.stringify(view));
+                            (window.lmStore || window.localStorage).setItem(name, JSON.stringify(view));
                             saved = true;
                             var _histMod = window.LM && window.LM.settings;
                             if (_histMod && typeof _histMod.recordHistory === 'function')
@@ -235,7 +235,7 @@
                 /* #265 CRIT-PROFILE-PERSIST: a list another tab stored since this tab read it is not written over (the
                  * stored profiles are loaded again, _lmProfilesStale); an unreadable store gets no unchecked list */
                 try {
-                    _lmSyncPrev = window.localStorage.getItem(name);
+                    _lmSyncPrev = (window.lmStore || window.localStorage).getItem(name);
                 }
                 catch (eGet) {
                     this._lmProfileStorageFailed();
@@ -246,13 +246,13 @@
             }
             else if (_lmSyncTrack) {
                 try {
-                    _lmSyncPrev = window.localStorage.getItem(name);
+                    _lmSyncPrev = (window.lmStore || window.localStorage).getItem(name);
                 }
                 catch (eGet) { }
             }
             try {
                 var _lmSyncNext = JSON.stringify(option);
-                window.localStorage.setItem(name, _lmSyncNext);
+                (window.lmStore || window.localStorage).setItem(name, _lmSyncNext);
                 if (name === 'ogarioPlayerProfiles' && typeof lmBagNote === 'function')
                     lmBagNote(name, _lmSyncNext, {});
                 if (_lmSyncTrack && _lmSyncPrev !== _lmSyncNext && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
@@ -294,7 +294,7 @@
                 }
                 var hidden = [];
                 if (wantProfiles) {
-                    var rawHidden = window.localStorage.getItem('ogarioPlayerProfilesExtra');
+                    var rawHidden = (window.lmStore || window.localStorage).getItem('ogarioPlayerProfilesExtra');
                     hidden = rawHidden === null ? [] : JSON.parse(rawHidden);
                     if (!Array.isArray(hidden))
                         throw new Error('Invalid hidden profile list');

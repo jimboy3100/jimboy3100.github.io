@@ -34,6 +34,16 @@
     };
     var META_KEY = '_lmSyncMeta';
     var SECRET_KEY_RE = /webhook|token|secret|auth/i;
+    /* #269: this site's one stored document (utils/_namespace.js, loaded first by settings-sync.html): the settings
+     * are its sections, any other key is the storage itself; an older page without it: the storage */
+    function store(): LmStoreApi | Storage {
+        return (typeof window !== 'undefined' && window.lmStore) || localStorage;
+    }
+    /* the sections written now, before the revision says they are (the store writes in batches) */
+    function kept(): boolean {
+        var s = typeof window !== 'undefined' ? window.lmStore : undefined;
+        return !s || s.flush();
+    }
 
     /** @param {unknown} origin */
     function isAllowedOrigin(origin: unknown): boolean {
@@ -76,7 +86,7 @@
 
     function readUpdatedAt(): number {
         try {
-            var raw = localStorage.getItem(META_KEY);
+            var raw = store().getItem(META_KEY);
             if (!raw) return 0;
             var obj = JSON.parse(raw) as { updatedAt?: unknown };
             return typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0 ? obj.updatedAt : 0;
@@ -91,7 +101,7 @@
      * Stored settings that cannot be read or are damaged: off, nothing leaves or replaces them. */
     function hostSyncOn(): boolean {
         var raw: string | null;
-        try { raw = localStorage.getItem('ogarioSettings'); } catch (e) { return false; }
+        try { raw = store().getItem('ogarioSettings'); } catch (e) { return false; }
         if (raw === null) return true;
         try {
             var s: unknown = JSON.parse(raw);
@@ -106,7 +116,7 @@
             var k = SYNC_KEYS[i];
             if (SECRET_KEY_RE.test(k)) continue;
             try {
-                var val = localStorage.getItem(k);
+                var val = store().getItem(k);
                 if (typeof val === 'string') out[k] = val;
             } catch (e) { }
         }
@@ -128,7 +138,7 @@
     function paccForeignNext(oldList: string | null, newList: string): string | null | undefined | false {
         if (oldList === newList) return undefined;
         var text: string | null;
-        try { text = localStorage.getItem(PACC_KEY); } catch (e) { return false; }
+        try { text = store().getItem(PACC_KEY); } catch (e) { return false; }
         if (text === null) return undefined;
         var o: unknown = null;
         try { o = JSON.parse(text); } catch (e) { o = null; }
@@ -175,7 +185,7 @@
         var profilesPresent = Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles');
         if (profilesPresent) {
             var oldList: string | null;
-            try { oldList = localStorage.getItem('ogarioPlayerProfiles'); } catch (eOl) { return; }
+            try { oldList = store().getItem('ogarioPlayerProfiles'); } catch (eOl) { return; }
             var paccNext = paccForeignNext(oldList, data['ogarioPlayerProfiles'] as string);
             /* bindings that cannot be read: the list is not taken (the revision stays, the push comes again) */
             if (paccNext === false) return;
@@ -191,20 +201,21 @@
                     var ck = keys[ci];
                     if (!(ck in vals)) continue;
                     var nextV = vals[ck]!;
-                    var prevV = localStorage.getItem(ck);
+                    var prevV = store().getItem(ck);
                     if (prevV !== nextV) {
-                        if (nextV === null) localStorage.removeItem(ck); else localStorage.setItem(ck, nextV);
+                        if (nextV === null) store().removeItem(ck); else store().setItem(ck, nextV);
                         wrote.push({ k: ck, prev: prevV, next: nextV });
                     }
                 }
+                if (wrote.length && !kept()) throw new Error('Storage refused the pair');
                 return true;
             } catch (eC) {
                 for (var ri = wrote.length - 1; ri >= 0; ri--) {
                     var item = wrote[ri];
                     try {
-                        if (localStorage.getItem(item.k) === item.next) {
-                            if (item.prev === null) localStorage.removeItem(item.k);
-                            else localStorage.setItem(item.k, item.prev);
+                        if (store().getItem(item.k) === item.next) {
+                            if (item.prev === null) store().removeItem(item.k);
+                            else store().setItem(item.k, item.prev);
                         }
                     } catch (eRb) { }
                 }
@@ -228,24 +239,24 @@
             if (SECRET_KEY_RE.test(k) || handled[k]) continue;
             if (!Object.prototype.hasOwnProperty.call(data, k)) continue;
             var v = data[k] as string;
-            try { localStorage.setItem(k, v); }
+            try { store().setItem(k, v); }
             catch (e) { failed = true; if (k === 'ogarioHotkeys') hotkeysWriteFailed = true; }
         }
         /* bindings without their command list (an older sender): this site's list does not describe them */
         if (hotkeysPresent && !Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown') && !hotkeysWriteFailed) {
             var bindingsStored = false;
-            try { bindingsStored = localStorage.getItem('ogarioHotkeys') === data['ogarioHotkeys']; } catch (eGet) { bindingsStored = false; }
+            try { bindingsStored = store().getItem('ogarioHotkeys') === data['ogarioHotkeys']; } catch (eGet) { bindingsStored = false; }
             if (bindingsStored) {
                 var hadKnown = false;
-                try { hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }
+                try { hadKnown = store().getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }
                 if (hadKnown) {
-                    try { localStorage.removeItem('ogarioHotkeysKnown'); } catch (eKn) { failed = true; }
+                    try { store().removeItem('ogarioHotkeysKnown'); } catch (eKn) { failed = true; }
                 }
             }
         }
-        if (failed) return;
+        if (failed || !kept()) return;
         try {
-            localStorage.setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
+            store().setItem(META_KEY, JSON.stringify({ updatedAt: updatedAt, origin: srcOrigin }));
         } catch (eMeta) { }
     }
 

@@ -74,7 +74,7 @@
     /** Get a localStorage value, returning '' for null/"null"/missing. @param {string} key */
     function getSafe(key: string) {
         var v = null;
-        try { v = localStorage.getItem(key); } catch (e) { }
+        try { v = (window.lmStore || window.localStorage).getItem(key); } catch (e) { }
         return (v == null || v === 'null') ? '' : v;
     }
 
@@ -89,7 +89,7 @@
         var ls: Record<string, string> = {};
         /** @param {string} json @param {string} key */
         var put = function (json: string, key: string) {
-            var v = localStorage.getItem(key);
+            var v = (window.lmStore || window.localStorage).getItem(key);
             if (v != null && v !== 'null') ls[json] = v;
         };
 
@@ -155,15 +155,15 @@
     /** @param {string} key @param {unknown} value */
     function txSet(key: string, value: unknown) {
         if (tx && !Object.prototype.hasOwnProperty.call(tx.backup, key)) {
-            tx.backup[key] = localStorage.getItem(key);
+            tx.backup[key] = (window.lmStore || window.localStorage).getItem(key);
             tx.touched.push(key);
         }
         var text = String(value);
         if (tx && Object.prototype.hasOwnProperty.call(tx.writtenValues, key)) {
-            var cur = localStorage.getItem(key);
+            var cur = (window.lmStore || window.localStorage).getItem(key);
             if (cur !== tx.writtenValues[key]) throw new Error('Peer modified ' + key + ' during import');
         }
-        (localStorage.setItem as (key: string, value: unknown) => void)(key, value);
+        (window.lmStore || window.localStorage).setItem(key, text);
         if (tx) {
             if (tx.written.indexOf(key) === -1) tx.written.push(key);
             tx.writtenValues[key] = text;
@@ -184,7 +184,7 @@
                 return false;
             }
             var cur: string | null = null;
-            try { cur = localStorage.getItem(k); } catch (e) { failed.push(k); return false; }
+            try { cur = (window.lmStore || window.localStorage).getItem(k); } catch (e) { failed.push(k); return false; }
             if (cur !== t.writtenValues[k]) {
                 conflict.push(k);
                 return false;
@@ -194,13 +194,13 @@
         keys.forEach(function (k) {
             if (t.backup[k] !== null) return;
             if (!canRestore(k)) return;
-            try { localStorage.removeItem(k); } catch (e) { failed.push(k); }
+            try { (window.lmStore || window.localStorage).removeItem(k); } catch (e) { failed.push(k); }
         });
         keys.forEach(function (k) {
             var old = t.backup[k];
             if (old === null) return;
             if (!canRestore(k)) return;
-            try { localStorage.setItem(k, old); } catch (e) { failed.push(k); }
+            try { (window.lmStore || window.localStorage).setItem(k, old); } catch (e) { failed.push(k); }
         });
         return { failed: failed, conflict: conflict };
     }
@@ -211,7 +211,7 @@
         if (typeof value !== 'string' && typeof value !== 'boolean' &&
             !(typeof value === 'number' && Number.isFinite(value))) return;
         if (importEmpty(key, value)) return;
-        var before = localStorage.getItem(key);
+        var before = (window.lmStore || window.localStorage).getItem(key);
         txSet(key, value);
         if (String(value) === String(before == null ? '' : before)) return;
         if (key === 'languagemod') { if (tx) tx.lang = String(value); else importLanguage(String(value)); return; }
@@ -239,7 +239,7 @@
         var changed = Object.keys(WEBHOOK_KEYS).filter(function (k) {
             var v = ls[k];
             if (typeof v !== 'string') return false;
-            var cur = localStorage.getItem(k);
+            var cur = (window.lmStore || window.localStorage).getItem(k);
             return String(v) !== (cur === null ? '' : String(cur));
         });
         if (!changed.length) return;
@@ -263,7 +263,7 @@
             ['Userscript' + n, 'Userscripttexture' + n].forEach(function (k) {
                 var v = ls[k];
                 if (typeof v !== 'string') return;
-                var cur = localStorage.getItem(k);
+                var cur = (window.lmStore || window.localStorage).getItem(k);
                 if (String(v) === (cur === null ? '' : String(cur))) return;
                 changed.push(k);
             });
@@ -291,7 +291,7 @@
             if (f !== undefined && f !== null && String(f) === '0') off.push(s);
         }
         off.forEach(function (k) {
-            if (localStorage.getItem('UserscriptEnabled' + k) !== '0') txSet('UserscriptEnabled' + k, '0');
+            if ((window.lmStore || window.localStorage).getItem('UserscriptEnabled' + k) !== '0') txSet('UserscriptEnabled' + k, '0');
         });
         changed.forEach(function (k) {
             txSet(k, ls[k]);
@@ -301,7 +301,7 @@
             var on = ls['UserscriptEnabled' + slot];
             if (v !== '' && v !== 'null') {
                 var nextFlag = on === undefined || on === null || String(on) === '1' ? '1' : '0';
-                if (localStorage.getItem('UserscriptEnabled' + slot) !== nextFlag) txSet('UserscriptEnabled' + slot, nextFlag);
+                if ((window.lmStore || window.localStorage).getItem('UserscriptEnabled' + slot) !== nextFlag) txSet('UserscriptEnabled' + slot, nextFlag);
             }
         });
         /* a plugin running in this page stops as when it is switched off in the Plugins view; in an
@@ -325,7 +325,7 @@
             var slot = slots[i];
             var flag: string | null = null;
             try {
-                flag = localStorage.getItem('UserscriptEnabled' + slot);
+                flag = (window.lmStore || window.localStorage).getItem('UserscriptEnabled' + slot);
             } catch (e) {
                 if (Array.isArray(window._lmImportReload) && window._lmImportReload.indexOf('userscripts') === -1) {
                     window._lmImportReload.push('userscripts');
@@ -483,7 +483,7 @@
     /** @param {LmSettingsHistoryBag} bag */
     function readStoredBag(bag: LmSettingsHistoryBag): Record<string, unknown> {
         try {
-            var raw = localStorage.getItem(bag);
+            var raw = (window.lmStore || window.localStorage).getItem(bag);
             if (!raw) return Object.create(null);
             var parsed: unknown = JSON.parse(raw);
             return isPlainRecord(parsed) ? snapshotHistBag(parsed) : Object.create(null);
@@ -497,7 +497,7 @@
         for (var i = 0; i < HISTORY_BAGS.length; i++) {
             var bag = HISTORY_BAGS[i];
             try {
-                if (localStorage.getItem(bag) !== null) _histBaseline[bag] = readStoredBag(bag);
+                if ((window.lmStore || window.localStorage).getItem(bag) !== null) _histBaseline[bag] = readStoredBag(bag);
             } catch (e) { }
         }
     })();
@@ -505,7 +505,7 @@
     /** @param {string | null} [rawInput] @returns {LmSettingsHistoryEntry[]} */
     function readHistory(rawInput?: string | null): LmSettingsHistoryEntry[] {
         try {
-            var raw = rawInput === undefined ? localStorage.getItem(HISTORY_KEY) : rawInput;
+            var raw = rawInput === undefined ? (window.lmStore || window.localStorage).getItem(HISTORY_KEY) : rawInput;
             if (!raw) return [];
             var parsed: unknown = JSON.parse(raw);
             if (!Array.isArray(parsed)) return [];
@@ -537,8 +537,8 @@
         var copy = list.slice(0, HISTORY_MAX);
         while (copy.length >= 0) {
             try {
-                if (copy.length) localStorage.setItem(HISTORY_KEY, JSON.stringify(copy));
-                else localStorage.removeItem(HISTORY_KEY);
+                if (copy.length) (window.lmStore || window.localStorage).setItem(HISTORY_KEY, JSON.stringify(copy));
+                else (window.lmStore || window.localStorage).removeItem(HISTORY_KEY);
                 return;
             } catch (e) {
                 if (!copy.length) return;
@@ -751,8 +751,8 @@
     /** @param {LmSettingsHistoryEntry[]} list @returns {boolean} */
     function writeHistoryExact(list: LmSettingsHistoryEntry[]): boolean {
         try {
-            if (list.length) localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-            else localStorage.removeItem(HISTORY_KEY);
+            if (list.length) (window.lmStore || window.localStorage).setItem(HISTORY_KEY, JSON.stringify(list));
+            else (window.lmStore || window.localStorage).removeItem(HISTORY_KEY);
             return true;
         } catch (e) {
             return false;
@@ -763,7 +763,7 @@
     function rollbackHistory(id: string): boolean {
         var rawHistory: string | null;
         try {
-            rawHistory = localStorage.getItem(HISTORY_KEY);
+            rawHistory = (window.lmStore || window.localStorage).getItem(HISTORY_KEY);
         } catch (eReadHistory) {
             return false;
         }
@@ -779,7 +779,7 @@
             for (var si = 0; si <= idx; si++) {
                 var sb = list[si].bag;
                 if (Object.prototype.hasOwnProperty.call(backupLs, sb)) continue;
-                var rawBag = localStorage.getItem(sb);
+                var rawBag = (window.lmStore || window.localStorage).getItem(sb);
                 var parsedBag: unknown = rawBag === null ? {} : JSON.parse(rawBag);
                 if (!isPlainRecord(parsedBag)) return false;
                 backupLs[sb] = rawBag;
@@ -839,9 +839,9 @@
                 var oldV = backupLs[rk];
                 var expW = writtenLs[rk];
                 try {
-                    if (localStorage.getItem(rk) !== expW) continue;
-                    if (oldV === null || oldV === undefined) localStorage.removeItem(rk);
-                    else localStorage.setItem(rk, oldV);
+                    if ((window.lmStore || window.localStorage).getItem(rk) !== expW) continue;
+                    if (oldV === null || oldV === undefined) (window.lmStore || window.localStorage).removeItem(rk);
+                    else (window.lmStore || window.localStorage).setItem(rk, oldV);
                 } catch (eRb) { }
             }
             if (prevHeld && typeof lmSettingsHeldRestore === 'function') lmSettingsHeldRestore(prevHeld);
@@ -872,7 +872,7 @@
             }
         }
         function assertHistoryOwned(k: string) {
-            if (localStorage.getItem(k) !== backupLs[k]) {
+            if ((window.lmStore || window.localStorage).getItem(k) !== backupLs[k]) {
                 throw new Error('Settings changed during history preparation');
             }
         }
@@ -886,19 +886,19 @@
             if (targets.ogarioSettings) {
                 assertHistoryOwned('ogarioSettings');
                 var gStr = JSON.stringify(targets.ogarioSettings);
-                localStorage.setItem('ogarioSettings', gStr);
+                (window.lmStore || window.localStorage).setItem('ogarioSettings', gStr);
                 writtenLs['ogarioSettings'] = gStr;
             }
             if (targets.ogarioThemeSettings) {
                 assertHistoryOwned('ogarioThemeSettings');
                 var tStr = JSON.stringify(targets.ogarioThemeSettings);
-                localStorage.setItem('ogarioThemeSettings', tStr);
+                (window.lmStore || window.localStorage).setItem('ogarioThemeSettings', tStr);
                 writtenLs['ogarioThemeSettings'] = tStr;
             }
             if (targets.ogarioHotkeys) {
                 assertHistoryOwned('ogarioHotkeys');
                 var hStr = JSON.stringify(targets.ogarioHotkeys);
-                localStorage.setItem('ogarioHotkeys', hStr);
+                (window.lmStore || window.localStorage).setItem('ogarioHotkeys', hStr);
                 writtenLs['ogarioHotkeys'] = hStr;
             }
             var nextHist = list.slice(idx + 1);
@@ -987,7 +987,7 @@
 
     /* #264 DCE-08d: false when the storage refused the removal (the history stays; the window says so) */
     function clearHistory(): boolean {
-        try { localStorage.removeItem(HISTORY_KEY); return true; } catch (e) { return false; }
+        try { (window.lmStore || window.localStorage).removeItem(HISTORY_KEY); return true; } catch (e) { return false; }
     }
 
     /* ---- cross-domain settings auto-sync (legendmod.ml <-> github.io <-> expanding.land) */
@@ -1112,7 +1112,7 @@
 
     function readSyncUpdatedAt(): number {
         try {
-            var raw = localStorage.getItem(SYNC_META_KEY);
+            var raw = (window.lmStore || window.localStorage).getItem(SYNC_META_KEY);
             if (!raw) return 0;
             var obj = JSON.parse(raw) as { updatedAt?: unknown };
             return typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt > 0 ? obj.updatedAt : 0;
@@ -1125,7 +1125,7 @@
     function touchSyncTimestamp(at?: number, srcOrigin?: string): boolean {
         try {
             var nextAt = typeof at === 'number' && at > 0 ? at : Math.max(Date.now(), readSyncUpdatedAt() + 1);
-            localStorage.setItem(SYNC_META_KEY, JSON.stringify({
+            (window.lmStore || window.localStorage).setItem(SYNC_META_KEY, JSON.stringify({
                 updatedAt: nextAt,
                 origin: srcOrigin || (typeof window !== 'undefined' && window.location ? window.location.origin : '')
             }));
@@ -1145,7 +1145,7 @@
         for (var i = 0; i < SYNC_ALLOW_KEYS.length; i++) {
             var k = SYNC_ALLOW_KEYS[i];
             try {
-                var val = localStorage.getItem(k);
+                var val = (window.lmStore || window.localStorage).getItem(k);
                 if (typeof val === 'string') raw[k] = val;
             } catch (e) { }
         }
@@ -1257,7 +1257,7 @@
         if (!step) return false;
         if (step.key === undefined) return step;
         try {
-            if (step.next === null) localStorage.removeItem(step.key); else localStorage.setItem(step.key, step.next);
+            if (step.next === null) (window.lmStore || window.localStorage).removeItem(step.key); else (window.lmStore || window.localStorage).setItem(step.key, step.next);
         } catch (e) { return false; }
         return step;
     }
@@ -1267,8 +1267,8 @@
     function paccUndoPulledList(step: LmMbPaccListStep | false, nextText: string) {
         if (!step || step.key === undefined) return;
         try {
-            if (localStorage.getItem('ogarioPlayerProfiles') === nextText || localStorage.getItem(step.key) !== step.next) return;
-            localStorage.setItem(step.key, step.prev);
+            if ((window.lmStore || window.localStorage).getItem('ogarioPlayerProfiles') === nextText || (window.lmStore || window.localStorage).getItem(step.key) !== step.next) return;
+            (window.lmStore || window.localStorage).setItem(step.key, step.prev);
         } catch (e) { console.warn('[Settings] Profile account rollback incomplete.'); }
     }
 
@@ -1312,18 +1312,20 @@
                 var wroteProfiles = false;
                 var pairPacc: LmMbPaccListStep | false = {};
                 try {
-                    oldProfiles = localStorage.getItem('ogarioPlayerProfiles');
-                    oldSettings = localStorage.getItem('ogarioSettings');
+                    oldProfiles = (window.lmStore || window.localStorage).getItem('ogarioPlayerProfiles');
+                    oldSettings = (window.lmStore || window.localStorage).getItem('ogarioSettings');
                     if (oldProfiles !== clean['ogarioPlayerProfiles']) {
                         pairPacc = paccBeforePulledList(oldProfiles, clean['ogarioPlayerProfiles']);
                         if (pairPacc === false) throw new Error('Profile accounts refused');
-                        localStorage.setItem('ogarioPlayerProfiles', clean['ogarioPlayerProfiles']);
+                        (window.lmStore || window.localStorage).setItem('ogarioPlayerProfiles', clean['ogarioPlayerProfiles']);
                         wroteProfiles = true;
                     }
                     if (oldSettings !== clean['ogarioSettings']) {
-                        localStorage.setItem('ogarioSettings', clean['ogarioSettings']);
+                        (window.lmStore || window.localStorage).setItem('ogarioSettings', clean['ogarioSettings']);
                         changed = true; changedKeys['ogarioSettings'] = true;
                     }
+                    /* #269: the pair is kept now, before the profile conflict guard sees it (the store writes in batches) */
+                    if (window.lmStore && !window.lmStore.flush()) throw new Error('Storage refused the profiles');
                     profilesAccepted = true;
                     if (wroteProfiles) { changed = true; changedKeys['ogarioPlayerProfiles'] = true; }
                 } catch (ePair) {
@@ -1332,9 +1334,9 @@
                     // undo only the list value this attempt still owns. Never fit it to the old count.
                     if (wroteProfiles) {
                         try {
-                            if (localStorage.getItem('ogarioPlayerProfiles') === clean['ogarioPlayerProfiles']) {
-                                if (oldProfiles === null) localStorage.removeItem('ogarioPlayerProfiles');
-                                else localStorage.setItem('ogarioPlayerProfiles', oldProfiles);
+                            if ((window.lmStore || window.localStorage).getItem('ogarioPlayerProfiles') === clean['ogarioPlayerProfiles']) {
+                                if (oldProfiles === null) (window.lmStore || window.localStorage).removeItem('ogarioPlayerProfiles');
+                                else (window.lmStore || window.localStorage).setItem('ogarioPlayerProfiles', oldProfiles);
                             }
                         } catch (eRollback) { console.warn('[Settings] Profile sync rollback incomplete; retry required.'); }
                     }
@@ -1352,9 +1354,9 @@
                     for (var hi0 = 0; hi0 < pairHkKeys.length; hi0++) {
                         var hkKey = pairHkKeys[hi0];
                         var hkNext = clean[hkKey];
-                        var hkPrev = localStorage.getItem(hkKey);
+                        var hkPrev = (window.lmStore || window.localStorage).getItem(hkKey);
                         if (hkPrev !== hkNext) {
-                            localStorage.setItem(hkKey, hkNext);
+                            (window.lmStore || window.localStorage).setItem(hkKey, hkNext);
                             hkWrote.push({ k: hkKey, prev: hkPrev, next: hkNext });
                         }
                     }
@@ -1368,9 +1370,9 @@
                     for (var hri = hkWrote.length - 1; hri >= 0; hri--) {
                         var hw = hkWrote[hri];
                         try {
-                            if (localStorage.getItem(hw.k) === hw.next) {
-                                if (hw.prev === null) localStorage.removeItem(hw.k);
-                                else localStorage.setItem(hw.k, hw.prev);
+                            if ((window.lmStore || window.localStorage).getItem(hw.k) === hw.next) {
+                                if (hw.prev === null) (window.lmStore || window.localStorage).removeItem(hw.k);
+                                else (window.lmStore || window.localStorage).setItem(hw.k, hw.prev);
                             }
                         } catch (eHkRb) { }
                     }
@@ -1379,12 +1381,12 @@
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var prev: string | null = null;
-                try { prev = localStorage.getItem(k); } catch (e) { }
+                try { prev = (window.lmStore || window.localStorage).getItem(k); } catch (e) { }
                 var accepted = prev === clean[k];
                 if (!accepted) {
                     var kPacc: LmMbPaccListStep | false = k === 'ogarioPlayerProfiles' ? paccBeforePulledList(prev, clean[k]) : {};
                     if (kPacc === false) { writeFailed = true; continue; }
-                    try { localStorage.setItem(k, clean[k]); changed = true; changedKeys[k] = true; accepted = true; }
+                    try { (window.lmStore || window.localStorage).setItem(k, clean[k]); changed = true; changedKeys[k] = true; accepted = true; }
                     catch (eSet) { writeFailed = true; if (k === 'ogarioHotkeys') hotkeysWriteFailed = true; paccUndoPulledList(kPacc, clean[k]); }
                 }
             }
@@ -1408,20 +1410,22 @@
                 !hotkeysWriteFailed) {
                 var bindingsStored = !!changedKeys['ogarioHotkeys'];
                 if (!bindingsStored) {
-                    try { bindingsStored = localStorage.getItem('ogarioHotkeys') === clean['ogarioHotkeys']; } catch (eGet) { bindingsStored = false; }
+                    try { bindingsStored = (window.lmStore || window.localStorage).getItem('ogarioHotkeys') === clean['ogarioHotkeys']; } catch (eGet) { bindingsStored = false; }
                 }
                 if (bindingsStored) {
                     var hadKnown = false;
-                    try { hadKnown = localStorage.getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }
+                    try { hadKnown = (window.lmStore || window.localStorage).getItem('ogarioHotkeysKnown') !== null; } catch (eHk) { hadKnown = true; }
                     if (hadKnown) {
                         try {
-                            localStorage.removeItem('ogarioHotkeysKnown');
+                            (window.lmStore || window.localStorage).removeItem('ogarioHotkeysKnown');
                             changed = true;
                             changedKeys['ogarioHotkeys'] = true;
                         } catch (eKn) { writeFailed = true; }
                     }
                 }
             }
+            /* #269: the revision moves only once the pulled sections are kept */
+            if (!writeFailed && window.lmStore && !window.lmStore.flush()) writeFailed = true;
             if (!writeFailed) stored = touchSyncTimestamp(remoteAt, srcOrigin);
             else if (pairedProfiles && !profilesAccepted) {
                 try { if (window.toastr) window.toastr.warning(window._lmxT('lmx.sync.profileRetry')); } catch (eWarn) { }
@@ -1700,7 +1704,7 @@
         if (Object.prototype.hasOwnProperty.call(out, 'ogarioSettings')) return out;
         var app = window.application;
         var stored: string | null = null;
-        try { stored = localStorage.getItem('ogarioSettings'); } catch (eGet) { return null; }
+        try { stored = (window.lmStore || window.localStorage).getItem('ogarioSettings'); } catch (eGet) { return null; }
         /* stored but not usable (syncValueUsable): no reset, sent without it as before */
         if (stored !== null) return out;
         if (!app || app._lmSettingsReadBlocked || app._lmSettingsLoadPending ||
@@ -1821,7 +1825,7 @@
          * older settings. Only that one setting is stored; everything else is the default. */
         if (typeof window === 'undefined' || !window.location || !isAllowedSyncOrigin(window.location.origin)) return true;
         try {
-            localStorage.setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false }));
+            (window.lmStore || window.localStorage).setItem('ogarioSettings', JSON.stringify({ settingsAutoSync: false }));
             return true;
         } catch (eKeep) {
             return false;

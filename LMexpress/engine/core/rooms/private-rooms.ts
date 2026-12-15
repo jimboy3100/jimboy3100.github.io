@@ -1741,7 +1741,11 @@ function lmDiagOtherTab(e: { key: string | null; newValue: string | null }): voi
         if (app && typeof app._lmOptionUi === 'function') app._lmOptionUi('errorReports');
     } catch (eP) { }
 }
-try { if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab); } catch (e) { }
+/* #269: the settings are a section of the one stored document: its owner tells of another tab's change */
+try {
+    if (window.lmStore && typeof window.lmStore.on === 'function') window.lmStore.on('ogarioSettings', function (text) { lmDiagOtherTab({ key: 'ogarioSettings', newValue: text }); });
+    else if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab);
+} catch (e) { }
 /* the old opt-in's key: never an explicit "no" (off removed it), so there is nothing to carry over */
 try { window.localStorage.removeItem(LM_DIAG_CONSENT_KEY); } catch (e) { }
 /* "Copy debug info" (Settings): the one report for a bug report. */

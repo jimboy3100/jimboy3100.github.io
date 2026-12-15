@@ -1469,7 +1469,7 @@
         "saveCommands"
       ],
       "recovery": "lmBroken",
-      "note": "custom chat commands"
+      "note": "#269 a section of lmStore (moved in from its old key); custom chat commands"
     },
     {
       "key": "ogarioHotkeys",
@@ -1483,7 +1483,7 @@
         "resetHotkeys"
       ],
       "recovery": "lmBroken",
-      "note": "coupled with ogarioHotkeysKnown (written together, rolled back together)"
+      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioHotkeysKnown (written together, rolled back together)"
     },
     {
       "key": "ogarioHotkeysKnown",
@@ -1497,7 +1497,7 @@
         "_lmCommitBindings"
       ],
       "recovery": "lmBroken",
-      "note": "the commands the bindings were saved with (#146 LM-ORG-04)"
+      "note": "#269 a section of lmStore (moved in from its old key); the commands the bindings were saved with (#146 LM-ORG-04)"
     },
     {
       "key": "ogarioPlayerProfiles",
@@ -1511,7 +1511,7 @@
         "_lmCommitProfilePartition"
       ],
       "recovery": "transaction",
-      "note": "coupled with ogarioSettings.profileCount"
+      "note": "#269 a section of lmStore (moved in from its old key); coupled with ogarioSettings.profileCount"
     },
     {
       "key": "ogarioPlayerProfilesExtra",
@@ -1523,7 +1523,7 @@
         "LMexpress/engine/core/app/app-profiles.ts#_lmCommitProfilePartition"
       ],
       "recovery": "transaction",
-      "note": "profiles beyond the visible count; removed when an import brings ogarioPlayerProfiles"
+      "note": "#269 a section of lmStore (moved in from its old key); profiles beyond the visible count; removed when an import brings ogarioPlayerProfiles"
     },
     {
       "key": "ogarioProtocolVersion",
@@ -1542,7 +1542,7 @@
         "_lmCommitProfileSelection"
       ],
       "recovery": "transaction",
-      "note": "P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
+      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
     },
     {
       "key": "ogarioSelectedProfile",
@@ -1554,7 +1554,7 @@
         "_lmCommitProfileSelection"
       ],
       "recovery": "transaction",
-      "note": "P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
+      "note": "#269 a section of lmStore (moved in from its old key); P1 / P2 profile numbers older versions read; P1..P6 in lmMbProfileSlots"
     },
     {
       "key": "ogarioSettings",
@@ -1571,7 +1571,7 @@
         "LMexpress/engine/core/settings/map-settings.ts#lmBagText"
       ],
       "recovery": "lmBroken",
-      "note": "LM_SETTINGS_SCHEMA (map-settings.ts) through lmSettingSet / application.saveSettings; settingsAutoSync is the sync switch"
+      "note": "#269 a section of lmStore (moved in from its old key); LM_SETTINGS_SCHEMA (map-settings.ts) through lmSettingSet / application.saveSettings; settingsAutoSync is the sync switch"
     },
     {
       "key": "ogarioThemeSettings",
@@ -1586,7 +1586,7 @@
         "LMexpress/engine/core/settings/map-settings.ts#lmBagText"
       ],
       "recovery": "lmBroken",
-      "note": "LM_THEME_SCHEMA (theme-presets.ts)"
+      "note": "#269 a section of lmStore (moved in from its old key); LM_THEME_SCHEMA (theme-presets.ts)"
     },
     {
       "key": "ogarioXProtoVersion",

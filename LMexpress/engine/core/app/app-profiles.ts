@@ -129,14 +129,14 @@
         },
         /** @param {string} key @param {unknown} fallback @returns {unknown} */
         _lmReadProfileValue(key: string, fallback: unknown): unknown {
-            var text = window.localStorage.getItem(key);
+            var text = (window.lmStore || window.localStorage).getItem(key);
             if (text === null) return fallback;
             try { var value = JSON.parse(text); return value == null ? fallback : value; }
             catch (e) { return fallback; }
         },
         /** @param {string} key */
         _lmReadProfileList(key: string) {
-            var raw = window.localStorage.getItem(key);
+            var raw = (window.lmStore || window.localStorage).getItem(key);
             var list = null;
             if (raw !== null) { try { list = JSON.parse(raw); } catch (e) { } }
             /* #254 BGI-R22/R23: a stored list that is no list (damaged JSON, another shape) reads as empty and the next
@@ -249,7 +249,7 @@
             if (this._lmProfileWriteBlocked) return false;
             var extraSnapshot: { raw: string | null, list: LmPlayerProfile[] };
             try {
-                if (visibleRaw === undefined) visibleRaw = window.localStorage.getItem('ogarioPlayerProfiles');
+                if (visibleRaw === undefined) visibleRaw = (window.lmStore || window.localStorage).getItem('ogarioPlayerProfiles');
                 extraSnapshot = this._lmReadProfileList('ogarioPlayerProfilesExtra');
             } catch (e) { this._lmProfileStorageFailed(); return false; }
             var next = profiles.slice();
@@ -303,17 +303,19 @@
                 if (tail) plan.push(...tail);
                 plan.forEach(function (entry) {
                     if (tail && entry.raw === entry.text) return;
-                    window.localStorage.setItem(entry.key, entry.text);
+                    (window.lmStore || window.localStorage).setItem(entry.key, entry.text);
                     written.push(entry);
                 });
+                /* #269: the profiles' conflict guard needs its write kept now (the store writes in batches) */
+                if (written.length && window.lmStore && !window.lmStore.flush()) throw new Error('[LM] The profiles were not stored.');
             } catch (e) {
                 var keepReceiver = false;
                 written.reverse().forEach(function (entry) {
                     // If restoring the shortened source failed, keep the receiving copy.
                     if (keepReceiver && entry.key === firstKey) return;
                     try {
-                        if (entry.raw === null) window.localStorage.removeItem(entry.key);
-                        else window.localStorage.setItem(entry.key, entry.raw as string);
+                        if (entry.raw === null) (window.lmStore || window.localStorage).removeItem(entry.key);
+                        else (window.lmStore || window.localStorage).setItem(entry.key, entry.raw as string);
                     } catch (rollbackError) {
                         if (entry.key === secondKey) keepReceiver = true;
                         console.error('[LM] Profile partition rollback failed; reload required.');
@@ -382,12 +384,12 @@
             /** @type {LmProfileWrite | null} */ var settingsWrite: LmProfileWrite | null = null;
             try {
                 (slotsOwned ? [] : ['ogarioSelectedProfile', 'ogarioSelectedOldProfile', 'lmMbProfileSlots']).forEach(function (key) {
-                    tail.push({ key: key, raw: window.localStorage.getItem(key), text: '' });
+                    tail.push({ key: key, raw: (window.lmStore || window.localStorage).getItem(key), text: '' });
                 });
                 /* set before the read: a refused read of the settings record (also when an import
                  * owns the slots, no other key read before it) latches like a damaged record */
                 settingsWrite = { key: 'ogarioSettings', raw: null, text: '' };
-                settingsWrite.raw = window.localStorage.getItem('ogarioSettings');
+                settingsWrite.raw = (window.lmStore || window.localStorage).getItem('ogarioSettings');
                 // Keep unrelated persisted settings intact until their normal delayed save.
                 var stored: { [key: string]: unknown } | null = settingsWrite.raw === null ? {} : JSON.parse(settingsWrite.raw);
                 if (!stored || typeof stored !== 'object' || Array.isArray(stored)) throw new Error('Invalid settings record');
@@ -605,19 +607,21 @@
             var values = [JSON.stringify(this.selectedProfile), JSON.stringify(this.selectedOldProfile), JSON.stringify(lmMbSlotsPack(this.mbSlots))];
             var before: (string | null)[] = [], written: number[] = [];
             try {
-                for (var i = 0; i < keys.length; i++) before.push(window.localStorage.getItem(keys[i]));
+                for (var i = 0; i < keys.length; i++) before.push((window.lmStore || window.localStorage).getItem(keys[i]));
                 for (var i = 0; i < keys.length; i++) {
                     if (before[i] === values[i]) continue;
-                    window.localStorage.setItem(keys[i], values[i]);
+                    (window.lmStore || window.localStorage).setItem(keys[i], values[i]);
                     written.push(i);
                 }
+                /* #269: the Multibox slots and the selected pair are kept now, as one step (the store writes in batches) */
+                if (written.length && window.lmStore && !window.lmStore.flush()) throw new Error('[LM] The profile selection was not stored.');
                 return true;
             } catch (e) {
                 for (var j = written.length - 1; j >= 0; j--) {
                     var idx = written[j], raw = before[idx];
                     try {
-                        if (raw === null) window.localStorage.removeItem(keys[idx]);
-                        else window.localStorage.setItem(keys[idx], raw);
+                        if (raw === null) (window.lmStore || window.localStorage).removeItem(keys[idx]);
+                        else (window.lmStore || window.localStorage).setItem(keys[idx], raw);
                     } catch (rollbackError) { console.error('[LM] Profile selection rollback failed; reload required.'); }
                 }
                 this._lmProfileStorageFailed();
