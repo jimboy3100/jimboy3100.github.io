@@ -67,6 +67,10 @@
      * really played (MFX-R18: not the time since the start, which a stall, a pause or a hidden tab fills too),
      * so playback that keeps breaking soon after it starts still ends after the retries */
     var LOAD_MS = 15000, STALL_MS = 20000, STABLE_MS = 30000;
+    /* a station request settles within REQ_MS: its deadline fails the attempt itself, with or without an
+     * AbortController (MFX-R21). Silence counts as "no analysis" only over reads at most ZERO_GAP_MS apart: a
+     * longer gap (a hidden tab, a replay, a stopped sampler) starts the silence window again (MFX-R20) */
+    var REQ_MS = 8000, ZERO_GAP_MS = 1000;
     var COLORS = { pink: 'ff4fd8', cyan: '2ee6ff', gold: 'ffd23f', green: '6dff5a', orange: 'ff8a3d', purple: 'a66bff', white: 'ffffff' };
     var STYLE_CH = { spectrum: 'S', pulse: 'P', particles: 'X' };
     var GPU_BUDGET = 2400, CANVAS_BUDGET = 600;
@@ -152,8 +156,9 @@
     var A = {
         el: null, an: null, gain: null,
         bins: null, edges: [], state: 'off', track: null,
-        gen: 0, tries: 0, retryTimer: 0, nextTimer: 0, abort: null,
-        zeroSince: 0, zeroCt: 0, readAt: 0, listening: false,
+        gen: 0, tries: 0, retryTimer: 0, nextTimer: 0, reqTimer: 0, abort: null,
+        /* zeroSince / zeroCt: when and at which media time the silence began; zeroLast: its last read */
+        zeroSince: 0, zeroCt: 0, zeroLast: 0, readAt: 0, listening: false,
         /* req: the station request that may still answer (clearTimers ends it); playSeq / waitPlay: the newest
          * play() and the one still waiting to start; playedMs: the media time that played since the last
          * failure or start (MFX-R18); stall*: the playback position seen last and since when; chkAt: when the
@@ -245,6 +250,10 @@
         if (A.nextTimer) {
             root.clearTimeout(A.nextTimer);
             A.nextTimer = 0;
+        }
+        if (A.reqTimer) {
+            root.clearTimeout(A.reqTimer);
+            A.reqTimer = 0;
         }
         /* the request in flight ends here: its late answer or abort changes nothing (A.req) */
         A.req++;
@@ -339,11 +348,13 @@
         var ac = typeof AbortController === 'function' ? new AbortController() : null;
         A.abort = ac;
         var t0 = clock();
-        var killer = root.setTimeout(function () { if (ac)
-            try {
-                ac.abort();
-            }
-            catch (e) { } }, 8000);
+        /* the attempt's deadline settles it as a failure whether or not the request ever answers (MFX-R21):
+         * fail() ends the request (A.req, abort), so its late answer or error changes nothing */
+        A.reqTimer = root.setTimeout(function () {
+            A.reqTimer = 0;
+            if (gen === A.gen && rq === A.req)
+                fail(gen);
+        }, REQ_MS);
         var init = { mode: 'cors', credentials: 'omit', cache: 'no-store' };
         if (ac)
             init.signal = ac.signal;
@@ -352,9 +363,12 @@
                 throw new Error('http ' + r.status);
             return r.json();
         }).then(function (j) {
-            root.clearTimeout(killer);
             if (gen !== A.gen || rq !== A.req)
                 return;
+            if (A.reqTimer) {
+                root.clearTimeout(A.reqTimer);
+                A.reqTimer = 0;
+            }
             A.abort = null;
             var t = trackOf(j);
             if (!t)
@@ -369,7 +383,6 @@
             }
             play(gen, t, at);
         }).catch(function () {
-            root.clearTimeout(killer);
             if (gen === A.gen && rq === A.req)
                 fail(gen);
         });
@@ -566,12 +579,13 @@
             own.echoAt = now;
         own.wasBeat = hit;
         /* the station's audio no longer analysable (CORS changed): only silence for 6 s of the element playing
-         * in a running context (a quiet start, a paused or suspended context never count) */
+         * in a running context, read without a gap (a quiet start, a paused or suspended context, a read that is
+         * not eligible and time nobody read, as a hidden tab or a replay, never count: MFX-R20) */
         var ctx = A.an.context;
         if (A.el && !A.el.paused && A.el.readyState >= 3 && ctx && ctx.state === 'running') {
             if (any)
                 A.zeroSince = 0;
-            else if (!A.zeroSince) {
+            else if (!A.zeroSince || now - A.zeroLast > ZERO_GAP_MS) {
                 A.zeroSince = now;
                 A.zeroCt = A.el.currentTime;
             }
@@ -579,8 +593,12 @@
                 halt('nocors');
                 if (typeof toastr !== 'undefined' && toastr)
                     toastr.warning(T('pkg.musicfx.noAnalysis'));
+                return;
             }
+            A.zeroLast = now;
         }
+        else
+            A.zeroSince = 0;
     }
     /* our players that show it: bit 0 P1 (the main player), bit n-1 the unit in slot n */
     function ownMask() {
@@ -667,6 +685,7 @@
         /* a replay shows none of it and sends nothing: only the playback is watched, no analyser read (MFX-R19) */
         if (sess() === 'replay') {
             tx.n = 0;
+            A.zeroSince = 0;
             watch(now);
             return;
         }
@@ -695,6 +714,8 @@
         if (tx.timer || typeof document !== 'undefined' && document.hidden)
             return;
         tx.n = 0;
+        /* silence seen before the sampler stopped is no evidence now (MFX-R20) */
+        A.zeroSince = 0;
         tx.timer = root.setInterval(sample, SAMPLE_MS);
     }
     function stopSampler() {
@@ -702,6 +723,7 @@
             root.clearInterval(tx.timer);
             tx.timer = 0;
         }
+        A.zeroSince = 0;
         sendStop();
     }
     function onVisibility() {
