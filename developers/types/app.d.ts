@@ -1662,6 +1662,9 @@ interface Window {
     /* app/app-skins.js loadSkin: the loaded skin pictures by URL, oldest first (at most 2000; unset
      * until the first skin; app-skin-lookup.js counts the ones nothing else holds) */
     _skinMemoryCache?: Map<string, LmSkinImage>;
+    /* app/app-skins.js lmSkinBlobUrlKeep (#268): revokes the object URL of an accepted Blob skin picture once the
+     * picture is collected (unset until the first one, or without FinalizationRegistry) */
+    _lmSkinBlobUrls?: FinalizationRegistry<string>;
 }
 
 /* WF-5a: the special skin effect pictures (engine/core/settings/theme-presets.js loadIconSpecialSkins(name)

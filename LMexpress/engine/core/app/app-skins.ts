@@ -856,8 +856,12 @@
                             } catch (acceptError) {
                                 accepted = false;
                             }
-                            /* checked (accepted or not): the object URL goes, once */
-                            revokeBlob();
+                            /* checked: a refused picture's object URL goes now; an accepted one's lives
+                             * as long as the picture (lmSkinBlobUrlKeep, #268 MS-NEW-01: its canvases
+                             * are drawn later, and mobile WebKit draws a picture whose object URL was
+                             * revoked as empty), released once */
+                            if (accepted && lmSkinBlobUrlKeep(self, blobUrl)) blobRevoked = true;
+                            else revokeBlob();
                             if (!accepted) {
                                 /*
                                  * The HTTP request returned data, but the
@@ -1080,6 +1084,8 @@
                             } catch (acceptError) {
                                 accepted = false;
                             }
+                            /* an accepted picture keeps its object URL as long as it lives (#268 MS-NEW-01, as the network copy) */
+                            if (accepted && objUrl && lmSkinBlobUrlKeep(ci, objUrl)) objUrl = null;
                             endDecode();
                             if (accepted) {
                                 req.idb = 'done';
@@ -1150,6 +1156,27 @@
             if (old === undefined || old === keep) continue;
             forget(old);
             drop--;
+        }
+    }
+    /*
+     * #268 MS-NEW-01: the object URL of an accepted Blob picture (network or IndexedDB copy) lives as long as the
+     * picture. Its canvases are drawn later (the CPU job queue, a thumbnail, the second frame of a sheet, another
+     * graphics size, a memory cache hit), and mobile WebKit draws a picture whose object URL was revoked as empty:
+     * every skin canvas was published blank. The URL is revoked once, when the picture is collected (no cache,
+     * canvas variant or request holds it any more); the Blob is held by the picture anyway (_lmBlob), so this keeps
+     * no more memory. Without FinalizationRegistry (false): the caller revokes the URL at once, as before.
+     */
+    function lmSkinBlobUrlKeep(pic: object, objectUrl: string): boolean {
+        try {
+            if (typeof FinalizationRegistry !== 'function') return false;
+            /* one registry for the page (on window: the loader may be rebuilt from its source by the node tests) */
+            var reg = window._lmSkinBlobUrls || (window._lmSkinBlobUrls = new FinalizationRegistry<string>(function (u: string) {
+                try { URL.revokeObjectURL(u); } catch (e) { }
+            }));
+            reg.register(pic, objectUrl);
+            return true;
+        } catch (e) {
+            return false;
         }
     }
     window._lmCore_app_skins = true;
