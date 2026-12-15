@@ -350,6 +350,9 @@ function lmMbLiving(): number {
 function lmMbFocusCheck(): boolean {
     var n = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0;
     if (!n || lmMbUnitValid(getActiveSpect(n))) return false;
+    /* #253 ROOT-A02-08: counted, so the paths that still leave a focus behind can be found; at 0
+     * across the suites this repair can become the invariant check (focusInvalid) it backs up */
+    if (window.lmCounters) window.lmCounters.inc('mbFocusRepairs');
     lmSetMbUnit(n);
     return true;
 }
@@ -674,7 +677,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * over (old life)', 'game over (old socket)') may change nothing: a malformed packet or an
      * obsolete game over is no evidence about a life (handoff 2026-11-30 sections 2-3). */
     /** @type {Array<[LmMbUnitState | -1, string, LmMbUnitState]>} */
-    var TABLE: Array<[LmMbUnitState | -1, string, LmMbUnitState]> = [
+    var TABLE: Array<[LmMbUnitState | -1, LmMbUnitWhy, LmMbUnitState]> = [
         /* connect() refused (a private room's ticket, a replay, Practice: Spect._lmNoUnitServer) */
         [S.NONE, 'add', S.CONNECTING], [A, 'connect', S.CONNECTING], [A, 'connect', S.FAILED],
         /* a private server has no cipher / hello to wait for: open is ready (HANDSHAKE skipped) */
@@ -841,9 +844,9 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * a no-op; an illegal one is refused (window._lmMbLenient: applied), counted (lmCounters
      * 'mbIllegalUnitStep', illegalSteps, illegalLast) and warned once per pair in developer mode; made
      * at the first step */
-    var STEP: LmStateTable<LmMbUnitState, LmMbUnit> | null = null;
-    function steps(): LmStateTable<LmMbUnitState, LmMbUnit> {
-        return STEP || (STEP = window.lmStateTable<LmMbUnitState, LmMbUnit, LmMbUnitState | -1>('unit', TABLE, {
+    var STEP: LmStateTable<LmMbUnitState, LmMbUnit, LmMbUnitWhy> | null = null;
+    function steps(): LmStateTable<LmMbUnitState, LmMbUnit, LmMbUnitWhy> {
+        return STEP || (STEP = window.lmStateTable<LmMbUnitState, LmMbUnit, LmMbUnitState | -1, LmMbUnitWhy>('unit', TABLE, {
             get: function (u) { return u._lmUnitState === undefined ? ST.NONE : u._lmUnitState; },
             set: function (u, next, why) {
                 u._lmUnitState = next;
@@ -866,7 +869,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         }));
     }
     /** @param {LmMbUnitState} from @param {string} why @param {LmMbUnitState} to @returns {boolean} */
-    function unitStepOk(from: LmMbUnitState, why: string, to: LmMbUnitState): boolean {
+    function unitStepOk(from: LmMbUnitState, why: LmMbUnitWhy, to: LmMbUnitState): boolean {
         return steps().ok(from, why, to);
     }
     /** The one writer of a unit's _lmUnitState (players only), enforcing as _lmConnTo: a step not in
@@ -875,12 +878,12 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * true (the escape) applies it as before enforcement. Returns whether it changed. Nothing
      * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
-    function unitTo(u: LmMbUnit, next: LmMbUnitState, why: string): boolean {
+    function unitTo(u: LmMbUnit, next: LmMbUnitState, why: LmMbUnitWhy): boolean {
         return !!u && u.player === true ? steps().to(u, next, why) : false;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
-    function unitSync(u: LmMbUnit, why: string): boolean {
+    function unitSync(u: LmMbUnit, why: LmMbUnitWhy): boolean {
         return u && u.player === true ? unitTo(u, unitState(u), why) : false;
     }
     /** Side-effect free: may the action of event why, which takes u to next, be taken now? Asked
@@ -892,7 +895,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * respawn or retry, a unit closed with the session and still in its slot). Any other unit: yes
      * (its own checks decide, unitTo writes the step). Not a player: yes. Nothing allocated.
      * @param {LmMbUnit | null | undefined} u @param {string} why @param {LmMbUnitState} next @returns {boolean} */
-    function unitCan(u: LmMbUnit | null | undefined, why: string, next: LmMbUnitState): boolean {
+    function unitCan(u: LmMbUnit | null | undefined, why: LmMbUnitWhy, next: LmMbUnitState): boolean {
         if (!u || u.player !== true) return true;
         if (u._lmRemoved || (u.slotId && !reg.isCurrent(u))) return false;
         var w = u._lmUnitState, d = unitState(u);

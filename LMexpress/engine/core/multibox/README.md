@@ -397,13 +397,36 @@ always legal. `unitTo`, `unitStepOk` and spect.js `Spect#_lmTileTo` / `Spect._lm
 private server: straight to LOBBY / DEAD_IDLE / RESPAWN_REQUESTED); `hello` -> LOBBY,
 SPAWN_REQUESTED, LOGIN_WAIT, DEAD_IDLE or RESPAWN_REQUESTED; `login answer` / `login end` out of
 LOGIN_WAIT; `own cell` SPAWN_REQUESTED / RESPAWN_REQUESTED / LOGIN_WAIT -> ALIVE; ALIVE
-`world reset` -> RESET_WAIT, `cells back` -> ALIVE; ALIVE / RESET_WAIT `death`, `world update` or
-`game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE / LOBBY `respawn`,
+`world reset` -> RESET_WAIT, `cells back` -> ALIVE; ALIVE `death` or `world update`, RESET_WAIT
+`world update` or `game over` (same life) -> DEAD_IDLE / RESPAWN_REQUESTED; DEAD_IDLE / LOBBY `respawn`,
 `auto-respawn`, `game over` -> RESPAWN_REQUESTED (LOBBY: SPAWN_REQUESTED); RESPAWN_REQUESTED
 `request refused` -> DEAD_IDLE (its socket closing meanwhile: RECONNECTING); any `socket close` ->
 RECONNECTING / FAILED; RECONNECTING `retry timer` -> CONNECTING, `retries over` -> FAILED; any
 `remove` -> REMOVED. Not in the table (refused and counted): a spawn nobody asked for (DEAD_IDLE ->
 ALIVE), any change on `world rejected`, `game over (old life)`, `game over (old socket)`.
+The events are the type `LmMbUnitWhy` (`developers/types/multibox.d.ts`, #253 ROOT-A02-09), as P1's
+`LmConnWhy`: a misspelt event fails the type check. Rows no code drives today (`NONE add`, `ALIVE
+death`) are kept for the table's completeness; `lib/lifecycle-cover.js` lists them.
+
+Commit before notify (#253 ROOT-A02-01, -03): a life's start and end are written before their
+effects and notifications. `Spect#_lmAdoptOwn` sets `active`, the new `_lmLife`, the dead wait and
+the written state, then runs the game-over card retire, the death-effect clear, the main-only world
+reset and `playerSpawned`; `Spect#terminate` writes a death (its caller's `world update` / `game
+over`) or a removal (`remove`) before `playerDied`, the focus move and the menu. A listener of those
+events reads the state of the step it is told about.
+
+Two death authorities, kept deliberately (#253 ROOT-A02-05; the protocol has no life or death id, so
+both match by the client's life count): P1's life ends at the first of its game-over packet
+(`packet-dispatcher` opcode 102) or its last own cell (`_lmOwnDeathCheck`), deduplicated by
+`_lmDeathOf {conn, life}`; a unit's ends only at an accepted world update without own cells outside
+the 5 s reset grace (`_lmOwnLost`; a game over while it lives is not its death, `_lm102Kind`),
+deduplicated by `active`, `_lmEvSeen` and `_lmRecovered()`. Aligning them is an owner decision.
+
+Shared transitions of a unit (one method each, `spect/unit-spawn.js`): `_lmLifeMark()` /
+`_lmOwnsLife(mark, living)` (the identity of one life: socket, generation, slot occupancy and life;
+every spawn, respawn, nick and game-over step checks it again after a synchronous callback),
+`_lmDeadWait(why, dead)` (a respawn request that went nowhere: the dead wait back) and
+`_lmAutoRespOff()` (Background auto-respawn turned off: its armed automatic respawn ends).
 
 Tests: `mbswap.js` "LC" / "SM" (the multibox scene: switches, deaths, respawn, reconnect, removal, Add
 Player, Full Map off / on; every selection through `selectPlayer`; the operation itself) and

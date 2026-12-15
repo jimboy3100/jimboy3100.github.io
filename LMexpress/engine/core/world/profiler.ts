@@ -531,13 +531,14 @@
          * the one reCAPTCHA v3 queue (engine/captcha.js, #136 DEP-01): captchaStaleSkip (a request of
          * a socket that is gone, skipped), captchaAhead (a more urgent request run before an older
          * one), captchaShed (a request dropped past the queue bound), captchaTimeout (an execute()
-         * with no answer in 15 s). */
+         * with no answer in 15 s); mbFocusRepairs (a focus left on a unit gone and moved on when read,
+         * lmMbFocusCheck: the read-time repair, #253 ROOT-A02-08). */
         counters: (function () {
             /** @type {LmCounterName[]} */
             var NAMES: LmCounterName[] = ['invalidPackets', 'obsoleteSocketCallbacks', 'obsoleteAsyncProto', 'textureUploads', 'duplicateLoadRequests', 'leaderboardUpdates', 'illegalConnTransitions', 'mbInvariantViolations', 'mbIllegalUnitStep',
                 'mbHandoffs', 'mbHandoffGaps', 'mbTransferRefused', 'mbLookConverged', 'mbLookApart', 'mbLookKept', 'ghostRejudged', 'ghostHeld', 'calibChecks', 'illegalTileSteps', 'tileQOverdue', 'tileQRenewals', 'tileQShed',
                 'aimDeferred', 'quickRespSpawned', 'quickRespCancelled', 'quickRespFailed', 'stateCellRefused', 'pixiResets', 'protoQueueOverflow', 'protoAuditDropped',
-                'captchaStaleSkip', 'captchaAhead', 'captchaShed', 'captchaTimeout'];
+                'captchaStaleSkip', 'captchaAhead', 'captchaShed', 'captchaTimeout', 'mbFocusRepairs'];
             var v = /** @type {LmCounterValues} */ ((Object.create(null)) as LmCounterValues), since = Date.now();
             /* #225 PROF-06: what snapshotAndReset cleared, per name (total() adds it back; inc never touches it) */
             var base = new Float64Array(NAMES.length);

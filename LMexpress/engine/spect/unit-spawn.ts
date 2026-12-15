@@ -190,6 +190,42 @@
                 (!this.closedByUser && !!this.connectionGeneration && (this._lmAccGen === this.connectionGeneration || this._lmPaccHold === this.connectionGeneration));
         },
 
+        /* #253 ROOT-A02-06: the identity of this unit's current life (its socket, connection
+         * generation, slot occupancy and life), taken before a step whose synchronous dispatch or
+         * callback can replace any of them; _lmOwnsLife(mark) is the one check that it still holds */
+        _lmLifeMark(): LmUnitLifeMark {
+            return { sock: this.socket, gen: this.connectionGeneration, epoch: this.slotEpoch, life: this._lmLife, slot: this.slotId };
+        },
+
+        /* the life of mark is still this unit's: not closed or removed, a player, dead (living: a
+         * living unit too, the game over _lm102), the same socket, generation, slot occupancy and life,
+         * and still the unit of its slot */
+        _lmOwnsLife(mark: LmUnitLifeMark, living?: boolean): boolean {
+            return !this.closedByUser && !this._lmRemoved && this.player === true && (!!living || !this.active) &&
+                this.socket === mark.sock && this.connectionGeneration === mark.gen && this.slotEpoch === mark.epoch && this._lmLife === mark.life && this.slotId === mark.slot &&
+                (!mark.slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        },
+
+        /* #253 ROOT-A02-07: the dead wait is back (a respawn asked for went nowhere or is for another
+         * socket): the request for a connection attempt (_lmIdleReq) ends, the unit waits dead when
+         * dead is true, and its written state follows (why: the unitTable event) */
+        _lmDeadWait(why: LmMbUnitWhy, dead: boolean) {
+            this._lmIdleReq = 0;
+            if (dead) this._lmDeadIdle = true;
+            this._lmUnitSync(why);
+        },
+
+        /* #253 ROOT-A02-07: Background auto-respawn turned off (the settings, app-menu setSettings): an
+         * automatic respawn armed for this unit ends and a unit that lived waits dead. The player's
+         * own respawn waiting for the 2 s limit ('manual') stays. true when one was ended. */
+        _lmAutoRespOff(): boolean {
+            if (this._lmRespKind !== 'auto') return false;
+            this._lmCancelAutoResp();
+            if ((this._lmLife > 0 || this._lmHasSpawned) && !this.active) this._lmDeadIdle = true;
+            this._lmUnitSync('request refused');
+            return true;
+        },
+
         /** @param {'hello' | 'login' | 'auto' | 'manual'} kind @returns {boolean} */
         /*
          * One spawn request (handleSendNick: opcode 0 with the nick) of this unit, by kind:
@@ -215,10 +251,8 @@
          */
         _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean {
             /* A synchronous dispatch or lifecycle callback can replace the slot/socket/life. */
-            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
-            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
-                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            const mark = this._lmLifeMark(), gen = mark.gen;
+            const owns = () => this._lmOwnsLife(mark);
             if (!owns()) return false;
             if (kind === 'manual' && this._lmElInitialPending(Date.now())) return false;
             if (this._lmServerType === 'expandingland' && !this.integrity) {
@@ -231,7 +265,7 @@
             var autoAllowed = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (ms.autoResp === true && ms.mbAutoRespawn === true);
             if (kind === 'auto' && !autoAllowed) return false;
             /* the event of this request in the lifecycle table (lmMbPlayers.unitTable) */
-            var why = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
+            var why: LmMbUnitWhy = kind === 'hello' ? 'hello' : kind === 'login' ? 'login answer' : kind === 'auto' ? 'auto-respawn' : 'respawn';
             /* the lifecycle gate (lmMbPlayers.unitCan), before any flag changes: a unit removed or failed,
              * or no longer in its slot, sends no spawn (a stray event or an old socket's timer revives none) */
             var reg = typeof lmMbPlayers !== 'undefined' && lmMbPlayers;
@@ -242,16 +276,13 @@
              * (respawn, _lmIdleReq): another socket's hello / login answer finds the unit dead again
              * (a drop and reconnect spawned a dead unit nobody asked for) */
             if ((kind === 'hello' || kind === 'login') && this._lmIdleReq && this._lmIdleReq !== this.connectionGeneration) {
-                this._lmIdleReq = 0;
-                this._lmDeadIdle = true;
-                this._lmUnitSync(why);
+                this._lmDeadWait(why, true);
                 if (!owns()) return false;
             }
             /* Un-acked spawn on a prior socket cleared _lmDeadIdle before own cells arrived: once a unit has
              * lived before (_lmHasSpawned), any later socket's hello/login without manual auth must fail closed. */
             if ((kind === 'hello' || kind === 'login') && this._lmHasSpawned && !this.active && !autoAllowed && this._lmIdleReq !== this.connectionGeneration) {
-                this._lmDeadIdle = true;
-                this._lmUnitSync(why);
+                this._lmDeadWait(why, true);
                 return false;
             }
             if ((kind === 'hello' || kind === 'login') && this._lmDeadIdle && this._lmHasSpawned && !autoAllowed) return false;
@@ -334,7 +365,7 @@
             var /** @type {Partial<LmSettingsValues>} */ ms: Partial<LmSettingsValues> = typeof defaultmapsettings !== 'undefined' && defaultmapsettings || {};
             var autoAllowed = typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (ms.autoResp === true && ms.mbAutoRespawn === true);
             /* the lifecycle event: the player's respawn or the death's automatic one (lmMbPlayers.unitTable) */
-            var why = manual ? 'respawn' : 'auto-respawn';
+            var why: LmMbUnitWhy = manual ? 'respawn' : 'auto-respawn';
             if (!this.player || this.active || this.closedByUser || !this.socket || (!manual && !autoAllowed)) {
                 this._lmUnitSync(why);
                 return false;
@@ -342,10 +373,8 @@
             kind = manual ? 'manual' : 'auto';
             var sock = this.socket, gen = this.connectionGeneration, life = this._lmLife, epoch = this.slotEpoch, again = true, id = 0;
             /* each run, then the state its end left (a spawn sent, waiting again, or refused) */
-            const slot = this.slotId;
-            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
-                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            const mark = this._lmLifeMark();
+            const owns = () => this._lmOwnsLife(mark);
             var tick = () => {
                 if (this._lmAutoRespTimer !== id || !owns()) return;
                 run();
@@ -405,9 +434,7 @@
                 return false;
             }
             this._lmRespAuth = null;
-            this._lmIdleReq = 0;
-            if (this._lmHasSpawned) this._lmDeadIdle = true;
-            this._lmUnitSync('request refused');
+            this._lmDeadWait('request refused', !!this._lmHasSpawned);
             return true;
         },
 
@@ -415,9 +442,7 @@
             if (!this._lmRespAuth || this._lmRespAuth.origin !== 'selection') return;
             this._lmRespAuth = null;
             if (this._lmManualPend()) this._lmCancelAutoResp();
-            if (this._lmIdleReq) this._lmIdleReq = 0;
-            if (!this.active && this._lmHasSpawned && !this._lmAutoRespTimer) this._lmDeadIdle = true;
-            this._lmUnitSync('request refused');
+            this._lmDeadWait('request refused', !this.active && !!this._lmHasSpawned && !this._lmAutoRespTimer);
         },
 
         _lmFocusDrop() {
@@ -427,18 +452,14 @@
             this._lmRespAuth = null;
             if (window.multiboxPlayerEnabled !== this.number) this._lmWantFocusAt = 0;
             /* the dead wait that respawn lifted for this request is back (_lmIdleReq) */
-            if (this._lmIdleReq) {
-                this._lmIdleReq = 0;
-                this._lmDeadIdle = true;
-            }
-            this._lmUnitSync('request refused');
+            this._lmDeadWait('request refused', !!this._lmIdleReq);
         },
 
         /** @param {string} why */
         /* The unit's lifecycle state (_lmUnitState) written as its flags now give it (lmMbPlayers.unitSync,
          * the one writer, mb-players.js): called right where those flags change, why naming the event
          * (lmMbPlayers.unitTable). A player only; nothing without the registry (an older page). */
-        _lmUnitSync(why: string) {
+        _lmUnitSync(why: LmMbUnitWhy) {
             if (this.player === true && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.unitSync === 'function') lmMbPlayers.unitSync(this, why);
         },
 
@@ -532,10 +553,8 @@
          * socket's login popup is open, the hello / login answer spawns it): a repeated or late one
          * leaves them as they are. */
         _lm102(type: number, at?: LmSpect102At | null): boolean {
-            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
-            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true &&
-                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            const mark = this._lmLifeMark();
+            const owns = () => this._lmOwnsLife(mark, true);
             if (!owns()) return false;
             /* a game over while a world reset left the living unit without own cells: its death (the
              * world updates waited for its cells, _lmOwnLost), then this game over as for any death.

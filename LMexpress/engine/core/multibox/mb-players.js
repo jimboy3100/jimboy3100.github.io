@@ -414,6 +414,10 @@ function lmMbFocusCheck() {
     var n = +(window.multiboxPlayerEnabled) || 0;
     if (!n || lmMbUnitValid(getActiveSpect(n)))
         return false;
+    /* #253 ROOT-A02-08: counted, so the paths that still leave a focus behind can be found; at 0
+     * across the suites this repair can become the invariant check (focusInvalid) it backs up */
+    if (window.lmCounters)
+        window.lmCounters.inc('mbFocusRepairs');
     lmSetMbUnit(n);
     return true;
 }

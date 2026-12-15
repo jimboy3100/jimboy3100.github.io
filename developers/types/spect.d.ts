@@ -7,6 +7,15 @@ interface LmRespawnAuthorization {
     connectionGeneration: number;
     life: number;
 }
+/* #253 ROOT-A02-06: one life of a unit (Spect#_lmLifeMark): its socket, connection generation, slot
+ * occupancy and life; Spect#_lmOwnsLife(mark) checks it still holds after a synchronous callback */
+interface LmUnitLifeMark {
+    sock: Spect['socket'];
+    gen: Spect['connectionGeneration'];
+    epoch: Spect['slotEpoch'];
+    life: Spect['_lmLife'];
+    slot: Spect['slotId'];
+}
 /* engine/spect.js (checked): the records of the secondary connections (multibox units, Full Map
  * tiles, the in-game spectator: the class Spect, whose members other files use are in multibox.d.ts
  * `interface Spect`). Its functions, constants and the class are typed by its own JSDoc. */
@@ -519,6 +528,10 @@ interface Spect {
     _lmClearElStartupTimer(): void;
     _lmSpawnReady(): boolean;
     _lmTryElInitialSpawn(): boolean;
+    _lmLifeMark(): LmUnitLifeMark;
+    _lmOwnsLife(mark: LmUnitLifeMark, living?: boolean): boolean;
+    _lmDeadWait(why: LmMbUnitWhy, dead: boolean): void;
+    _lmAutoRespOff(): boolean;
     _lmSpawnOk(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean;
     _lmLoginWaits(): boolean;
     _lmSpawn(kind: 'hello' | 'login' | 'auto' | 'manual'): boolean;
@@ -530,7 +543,7 @@ interface Spect {
     _lmSelectionObsolete(): boolean;
     _lmCancelSelectionResp(): void;
     _lmFocusDrop(): void;
-    _lmUnitSync(why: string): void;
+    _lmUnitSync(why: LmMbUnitWhy): void;
     _lmTileSync(now?: number): void;
     _lmFocusTo(target: number | Spect, why: LmMbSelectWhy): void;
     _lmWorldReset(): void;

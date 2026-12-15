@@ -6,7 +6,9 @@ type LmCounterName = 'invalidPackets' | 'obsoleteSocketCallbacks' | 'obsoleteAsy
     | 'quickRespSpawned' | 'quickRespCancelled' | 'quickRespFailed' | 'stateCellRefused' | 'pixiResets' | 'protoQueueOverflow' | 'protoAuditDropped'
     /* engine/captcha.js (#136 DEP-01): a request of a socket that is gone skipped, a more urgent request
      * run before an older one, a request dropped past the queue bound, an execute() that timed out */
-    | 'captchaStaleSkip' | 'captchaAhead' | 'captchaShed' | 'captchaTimeout';
+    | 'captchaStaleSkip' | 'captchaAhead' | 'captchaShed' | 'captchaTimeout'
+    /* mb-players.js lmMbFocusCheck (#253 ROOT-A02-08): a focus left on a unit gone, moved on when read */
+    | 'mbFocusRepairs';
 type LmCounterValues = Record<LmCounterName, number>;
 interface LmCounters {
     readonly names: LmCounterName[];

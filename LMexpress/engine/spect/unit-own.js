@@ -151,6 +151,18 @@
                 }
                 console.log('[SPECT] Player cell is active (unit ' + this.number + ')');
                 this.active = true;
+                /* a new life of this unit (lifeGeneration), committed with its written state before the
+                 * effects and notifications of the life start below (#253 ROOT-A02-03: as terminate
+                 * commits a death first), so none of them sees the new active with the old life */
+                this._lmLife = (this._lmLife || 0) + 1;
+                this._lmDeadIdle = false;
+                /* the last death's auto-respawn fallback has nothing left to do */
+                if (this._lmAutoRespTimer)
+                    this._lmCancelAutoResp();
+                this._lmRespAuth = null;
+                this._lmPendingSelAuth = null;
+                /* lifecycle: its first own cell, a life */
+                this._lmUnitSync('own cell');
                 /* A living secondary player ends the all-dead session's automatic modal and holds a dead main client. */
                 if (legendmod._lmGameOverCard)
                     legendmod._lmGameOverCard.retire();
@@ -175,16 +187,6 @@
                     window.lmMbPlayers.setMainHeld(true, 'unit spawn while main dead');
                     legendmod._lmMultiCellsSeenAt = Date.now();
                 }
-                /* a new life of this unit (lifeGeneration) */
-                this._lmLife = (this._lmLife || 0) + 1;
-                this._lmDeadIdle = false;
-                /* the last death's auto-respawn fallback has nothing left to do */
-                if (this._lmAutoRespTimer)
-                    this._lmCancelAutoResp();
-                this._lmRespAuth = null;
-                this._lmPendingSelAuth = null;
-                /* lifecycle: its first own cell, a life */
-                this._lmUnitSync('own cell');
                 // A first living secondary unit starts the team life while P1 stays dead.
                 if (typeof lmDeathScope === 'function' && lmDeathScope(this.number) === 'all' &&
                     window.application && typeof window.application.sendPlayerSpawn === 'function') {

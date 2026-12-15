@@ -22,6 +22,13 @@
  * bound before spect.js's assignments to the same members (TypeScript 5.4 otherwise takes such an
  * assignment as the member's declaration and stops on an internal assertion). */
 type LmMbUnit = Spect;
+/* #253 ROOT-A02-09: the events of a unit's lifecycle (lmMbPlayers.unitTable rows, unitTo / unitSync /
+ * unitCan, Spect#_lmUnitSync), typed as P1's LmConnWhy so a misspelt event fails the type check
+ * instead of being refused at run time. The last three have no row: they change nothing. */
+type LmMbUnitWhy = 'add' | 'connect' | 'socket open' | 'hello' | 'login answer' | 'login end' | 'respawn' | 'game over' |
+    'auto-respawn' | 'spawn sent' | 'own cell' | 'world reset' | 'cells back' | 'world update' | 'death' | 'request refused' |
+    'stale' | 'fresh' | 'socket close' | 'retry timer' | 'retries over' | 'stopped' | 'remove' |
+    'world rejected' | 'game over (old life)' | 'game over (old socket)';
 /* "Move to last target" (lmMbInactiveMode): the point an inactive player goes to, in its owner's
  * space (a unit: world units; the main player: its socket's raw server space), valid only for the
  * life (_lmLife) and connection (a unit's connectionGeneration, the main player's _connectSeq) it
@@ -41,7 +48,7 @@ interface Spect {
     active: boolean | null;
     /* its lifecycle state, written only by lmMbPlayers.unitTo (Spect._lmUnitSync where its flags change) */
     _lmUnitState?: LmMbUnitState;
-    _lmUnitWhy?: string;
+    _lmUnitWhy?: LmMbUnitWhy;
     _lmUnitAt?: number;
     /* resetConnectionState: the URL it opened (legendmod.ws), its nick sent (handleSendNick) */
     ws: string | null;
@@ -217,18 +224,18 @@ interface LmMbPlayers extends LmMbPlayersCore {
     unitState(p: LmConnection | LmMbUnit | null | undefined, now?: number): LmMbUnitState;
     stateName(p: LmConnection | LmMbUnit | null | undefined): LmMbUnitStateName;
     /* the transition table [from, why, to] (-1: any state) of the writer unitTo */
-    readonly unitTable: ReadonlyArray<[LmMbUnitState | -1, string, LmMbUnitState]>;
-    unitStepOk(from: LmMbUnitState, why: string, to: LmMbUnitState): boolean;
+    readonly unitTable: ReadonlyArray<[LmMbUnitState | -1, LmMbUnitWhy, LmMbUnitState]>;
+    unitStepOk(from: LmMbUnitState, why: LmMbUnitWhy, to: LmMbUnitState): boolean;
     /* the one writer of a unit's _lmUnitState: a step not in unitTable is refused (the state stays),
      * counted (illegalSteps, lmCounters 'mbIllegalUnitStep', illegalLast) and warned once per pair in
      * developer mode; window._lmMbLenient = true applies it as before enforcement; true when it changed */
-    unitTo(u: LmMbUnit, next: LmMbUnitState, why: string): boolean;
+    unitTo(u: LmMbUnit, next: LmMbUnitState, why: LmMbUnitWhy): boolean;
     /* side-effect free: whether the action of event why that takes u to next may be taken now (false:
      * a unit REMOVED or FAILED, written or by its flags, without a row from there; a unit no longer in
      * its slot); asked before any flag changes (spect.js _lmSpawn, respawn, _lmAdoptOwn) */
-    unitCan(u: LmMbUnit | null | undefined, why: string, next: LmMbUnitState): boolean;
+    unitCan(u: LmMbUnit | null | undefined, why: LmMbUnitWhy, next: LmMbUnitState): boolean;
     /* unitTo with the state the unit's flags give now (spect.js Spect._lmUnitSync) */
-    unitSync(u: LmMbUnit, why: string): boolean;
+    unitSync(u: LmMbUnit, why: LmMbUnitWhy): boolean;
     /* units in spects whose written state is not the derived one (0: none) */
     stateDrift(): number;
     illegalSteps: number;

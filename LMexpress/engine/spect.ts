@@ -1698,10 +1698,8 @@ class Spect {
      * profile 0, often P1's).
      */
     handleSendNick(): boolean {
-        const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
-        const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
-            this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-            (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        const mark = this._lmLifeMark();
+        const owns = () => this._lmOwnsLife(mark);
         if (!owns()) return false;
         var prof = profiles[lmUnitProfileIdx(this)];
         var nick = !prof ? '' : prof.nick ? prof.nick : this._lmServerType === 'expandingland' ? '' : $("#nick").val();
@@ -1724,7 +1722,7 @@ class Spect {
      * Background auto-respawn spawns it, whose spawn hides the menu shown when it was the last one) or 'removed'
      * (closed for good: Remove Player, a captcha; the menu when nothing of ours lives, but a
      * later spawn does not hide it). */
-    terminate(reason?: string, why?: string) {
+    terminate(reason?: string, why?: LmMbUnitWhy) {
         reason = reason === 'disconnect' || reason === 'removed' ? reason : 'death';
         /* a life of this unit ends here (once: a second call finds it inactive); wasActive: it was
          * the player you control */
@@ -1735,6 +1733,9 @@ class Spect {
          * committed before this life's notifications below (playerDied, the focus move), so their
          * listeners find the unit dead and a respawn chosen there is a legal step */
         if (died && why) this._lmUnitSync(why);
+        /* #253 ROOT-A02-03: a removal (lmMbRemoveUnit marked it _lmRemoved first) is committed before
+         * its focus move and menu too; lmMbRemoveUnit's own 'remove' step after is then a no-op */
+        else if (reason === 'removed' && this._lmRemoved) this._lmUnitSync('remove');
         if (this.player === true && this.slotId && typeof window.legendmod !== 'undefined' && window.legendmod &&
             typeof window.legendmod._lmFollowRetire === 'function') {
             var _lmFk = (reason === 'removed' || reason === 'close')
@@ -1842,10 +1843,8 @@ class Spect {
          * while its place is not known). The marks below left it a choice waiting to take the focus
          * (lmMbPendingUnit: the roster marked it, lmMbAutoFocusOk held other spawns back) until
          * its death; a dead unit is the one this asks a spawn for. */
-        const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
-        const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
-            this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-            (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+        const mark = this._lmLifeMark();
+        const owns = () => this._lmOwnsLife(mark);
         if (!owns()) {
             if ((this._lmRemoved || this.closedByUser || (typeof lmMbPlayers !== 'undefined' && lmMbPlayers && !lmMbPlayers.isCurrent(this))) &&
                 typeof this._lmFocusDrop === 'function') this._lmFocusDrop();

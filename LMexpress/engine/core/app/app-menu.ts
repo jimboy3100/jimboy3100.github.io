@@ -798,12 +798,9 @@
                             }
                             var _lmAuUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
                             for (var _lmAuI = 0; _lmAuUnits && _lmAuI < _lmAuUnits.length; _lmAuI++) {
+                                /* the unit's own transition (#253 ROOT-A02-07, spect/unit-spawn.js) */
                                 var _lmAuU = _lmAuUnits[_lmAuI];
-                                if (_lmAuU && _lmAuU._lmRespKind === 'auto' && typeof _lmAuU._lmCancelAutoResp === 'function') {
-                                    _lmAuU._lmCancelAutoResp();
-                                    if ((_lmAuU._lmLife > 0 || _lmAuU._lmHasSpawned) && !_lmAuU.active) _lmAuU._lmDeadIdle = true;
-                                    if (typeof _lmAuU._lmUnitSync === 'function') _lmAuU._lmUnitSync('request refused');
-                                }
+                                if (_lmAuU && typeof _lmAuU._lmAutoRespOff === 'function') _lmAuU._lmAutoRespOff();
                             }
                         }
                         break;

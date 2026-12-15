@@ -39,7 +39,7 @@ const check = (name, ok, info) => {
 };
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const spectMethods = ['    terminate(reason, why) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
+const spectMethods = ['    terminate(reason, why) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {', '    _lmAutoRespOff() {'].map((m) => block(sp, m));
 const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x) => Boolean(x));
 if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) {
     console.log('FAIL code not found');
@@ -81,6 +81,15 @@ function env(o) {
     const e = env({ focus: 2, mainAlive: true });
     e.unit(2).terminate();
     check('focused unit dies, main alive: one event back to the main player', e.got.join() === '0<2' && !e.ctx.multiboxPlayerEnabled, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
+}
+/* #253 ROOT-A02-08: the read-time focus repair (lmMbFocusCheck) is counted (lmCounters mbFocusRepairs) */
+{
+    const e = env({ focus: 2, mainAlive: true });
+    const inc = [];
+    e.ctx.lmCounters = { inc: (n) => { inc.push(n); } };
+    e.ctx.spects.splice(1, 1); /* unit 2 gone without a transition */
+    vm.runInContext('lmMbFocused(); lmMbFocused();', e.ctx);
+    check('#253 ROOT-A02-08: a focus left on a unit gone is moved on once and counted once (' + inc.join() + ')', inc.join() === 'mbFocusRepairs' && !e.ctx.multiboxPlayerEnabled, inc.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
 }
 /* #240 (owner 2026-12-14): the slots follow the profile count (15 profiles = P1-P15) up to 54; the live
  * players stay limited by "Maximum Multibox players" (lmMbCapacity, clamped to the slot count); the registry
@@ -1986,7 +1995,8 @@ const p1Lobby = (c) => {
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
 {
     const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
-        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {'];
+        '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {',
+        '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const consts = ['LM_MB_SPAWN_GAP_MS', 'LM_MB_AUTORESP_FALLBACK_MS'].map((n) => (sp.match(new RegExp('^var ' + n + ' = .*;$', 'm')) || [])[0]);
     if (real.some((m) => !m) || consts.some((m) => !m))
@@ -2099,7 +2109,7 @@ const p1Lobby = (c) => {
 {
     const rejoin = block(sp, 'Spect.prototype.rejoin = function () {');
     const names = ['_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmSelectionObsolete() {',
-        '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+        '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     const qr = ['function lmActiveUnit(', '        quickResp() {', '        _lmQuickCancel(why) {'].map((m, i) => block(v4, m) || (i === 2 ? '' : null));
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
@@ -2171,7 +2181,7 @@ const p1Lobby = (c) => {
  * it; Background auto-respawn on spawns it at the hello; a unit that never lived still spawns there. */
 {
     const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
-        '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {'];
+        '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     /* MB-HOLD (below): the end of a login wait (spect/unit-spawn.js); its check fails when they are missing */
     const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
@@ -2663,6 +2673,20 @@ const p1Lobby = (c) => {
     const read = run(false), chose = run(true);
     check('#253 ROOT-A02-01: inside playerDied the dead unit\'s written state is already the derived one (' + read.inDied + ')', read.inDied === 'DEAD_IDLE/DEAD_IDLE' && read.illegal === 0, JSON.stringify(read));
     check('    ... a respawn chosen in the playerDied listener is a legal step (no illegal step, one spawn request, written = derived after)', chose.illegal === 0 && chose.spawns === 1 && chose.after === 'RESPAWN_REQUESTED/RESPAWN_REQUESTED drift 0', JSON.stringify(chose));
+    /* #253 ROOT-A02-03: a removal of the unit in focus is committed (REMOVED) before its focus move */
+    const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+    MB.populate(s);
+    s.step(2);
+    const c = s.ctx, R = c.lmMbPlayers;
+    const u2 = s.player(2).unit;
+    c.application.mbSelectPlayer(2);
+    s.step(2);
+    let inSwap = '';
+    c.LMEvents.on('multiboxSwap', () => { if (!inSwap)
+        inSwap = R.stateNames[u2._lmUnitState] + '/' + R.stateName(u2); });
+    const ill0 = R.illegalSteps || 0;
+    c.application.mbRemovePlayer(2);
+    check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')', inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
 }
 /* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
  * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
@@ -7735,7 +7759,7 @@ const p1Lobby = (c) => {
     }
     /* P1 dying before P2 spawns: unit-own holds dead P1 cleanly on P2's own-cell activation */
     const uoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-own.js'), 'utf8');
-    const uoState = { resets: 0, held: false, retired: 0 };
+    const uoState = { resets: 0, held: false, retired: 0, atRetire: '' };
     const uoCtx = {
         console: { log() { }, warn() { } }, Date, Number,
         Spect: { prototype: {} },
@@ -7746,7 +7770,8 @@ const p1Lobby = (c) => {
         legendmod: {
             gameMode: ':ffa',
             play: false, playerCellsMulti: [],
-            _lmGameOverCard: { retire() { uoState.retired++; } },
+            /* #253 ROOT-A02-03: what the life start's first effect finds (its life and written step) */
+            _lmGameOverCard: { retire() { uoState.retired++; uoState.atRetire = 'life ' + String(uoInst['_lmLife']) + ' synced ' + String(uoInst['synced']); } },
             _lmWorldReset: (scope) => { if (scope === 'main-only')
                 uoState.resets++; }
         },
@@ -7770,12 +7795,13 @@ const p1Lobby = (c) => {
         number: 1, connectionGeneration: 1, active: false, _lmLife: 0, _lmOwnCells: [], player: true,
         _lmOwnsId: () => true,
         getOwnPlayerCells: () => [],
-        _lmClearElStartupTimer() { }, _lmUnitSync() { }, sendCursor() { }, _lmSyncOwnOrder() { }
+        _lmClearElStartupTimer() { }, _lmUnitSync(why) { uoInst['synced'] = why; }, sendCursor() { }, _lmSyncOwnOrder() { }
     };
     uoFn.call(uoInst, { id: 101, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
     const uoMmAt = uoCtx['application']._lmMmView.at;
     const lateSpawnHoldsOk = uoInst['active'] === true && uoState.resets === 1 && uoState.held === true && uoState.retired === 1 && uoMmAt === 0;
     check('#186 MB-VP01/02 + render-frame + unit-own: dead P1 & inactive unit excluded from _lmEachView, stale world-spectate pan skipped while unit lives, P2 spawn holds dead P1', vpOk && panAlive === 0 && panAllDead > 0 && lateSpawnHoldsOk, JSON.stringify({ emitted, vpOk, panAlive, panAllDead, lateSpawnHoldsOk }));
+    check('#253 ROOT-A02-03: a unit\'s life start commits its new life and written state (own cell) before its effects (the game-over card retire: ' + uoState.atRetire + ')', uoState.atRetire === 'life 1 synced own cell', uoState.atRetire);
 }
 /* #186 MB-R01..R05 focused lifecycle regression coverage */
 {
@@ -8165,8 +8191,9 @@ const p1Lobby = (c) => {
     vm.createContext(spCtx);
     const respawnFn = sourceAst.symbols(spSrc, 'spect.js').members('respawn');
     const connectFn = sourceAst.symbols(usktSrc, 'unit-socket.js').members('connect');
-    const dropFn = sourceAst.symbols(uspwnSrc, 'unit-spawn.js').members('_lmFocusDrop');
-    vm.runInContext('Object.assign(Spect.prototype, {' + [respawnFn, connectFn, dropFn].join(',\n') + '});', spCtx);
+    const uspwn = sourceAst.symbols(uspwnSrc, 'unit-spawn.js');
+    const dropFn = uspwn.members('_lmFocusDrop'), lifeFns = ['_lmLifeMark', '_lmOwnsLife', '_lmDeadWait'].map((m) => uspwn.members(m));
+    vm.runInContext('Object.assign(Spect.prototype, {' + [respawnFn, connectFn, dropFn].concat(lifeFns).join(',\n') + '});', spCtx);
     const mkUnit = () => Object.assign(new SpCtor(), {
         player: true, active: false, number: 1, slotId: 2, slotEpoch: 1, connectionGeneration: 1, _lmLife: 1,
         socket: null, _lmFocusOnSpawn: true, _lmWantFocusAt: Date.now(),

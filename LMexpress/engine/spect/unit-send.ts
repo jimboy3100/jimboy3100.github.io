@@ -445,10 +445,8 @@
         /** @param {string} nick @param {string} [profileSkin] @returns {boolean} */
         /* true when the spawn request was queued on the socket (sendMessage); a living unit sends none */
         sendNick(nick: string, profileSkin?: string): boolean {
-            const sock = this.socket, gen = this.connectionGeneration, epoch = this.slotEpoch, life = this._lmLife, slot = this.slotId;
-            const owns = () => !this.closedByUser && !this._lmRemoved && this.player === true && !this.active &&
-                this.socket === sock && this.connectionGeneration === gen && this.slotEpoch === epoch && this._lmLife === life && this.slotId === slot &&
-                (!slot || typeof lmMbPlayers === 'undefined' || !lmMbPlayers || lmMbPlayers.isCurrent(this));
+            const mark = this._lmLifeMark();
+            const owns = () => this._lmOwnsLife(mark);
             if (owns()) { //if cell didn't start
                 //console.log(nick)
                 //this.sendNickOnce=true
