@@ -123,9 +123,15 @@
     // decoding or timers for nothing). Sending does not depend on Video skins: the camera row and the toolbar's camera button
     // keep showing that the camera is live and stop it. #270 VIS-06: "No skins" (no skin drawn at all) suspends receiving
     // the same way; the opt-in stays, and receiving resumes when No skins goes off.
-    function receiveWanted(): boolean {
+    function receiveOn(): boolean {
         var s = window.defaultmapsettings;
         return receiveSupported && !!s && s.cameraSkinsReceive === true && !!s.videoSkins && !s.noSkins;
+    }
+    // #245 A04: Practice and Replay draw no camera (keyFor), so receiving is suspended there the same way (membership,
+    // decoding and the relay connection end at the next tick); the reconciler keeps ticking and back in live play the
+    // receiver joins the same room again. The camera itself never restarts (CAM-R16).
+    function receiveWanted(): boolean {
+        return receiveOn() && liveWorld();
     }
 
     // CAM-R06: the main game connection is live (its lifecycle state 'open' or 'handshaking'; an engine without the
@@ -617,12 +623,15 @@
             var ping = new Uint8Array(5);
             ping[0] = 246;
             new DataView(ping.buffer).setUint32(1, ++pingSeq >>> 0, true);
-            if (!send(ping.buffer)) return;
+            // a ping the socket refuses (send buffer full, send error) arms the deadline too, one keepalive later: a
+            // transient refusal recovers with the next ping's pong, a lasting one ends the connection (the bounded
+            // reconnect) instead of staying "connected" with nothing sent (same as the voice page, V246-R21)
+            var sent = send(ping.buffer);
             if (pongTimer === null) {
                 pongTimer = setTimeout(function () {
                     pongTimer = null;
                     if (gen === wsGen && ws) { try { ws.close(); } catch (_) { } onSocketGone(gen); }
-                }, PONG_WAIT_MS);
+                }, sent ? PONG_WAIT_MS : KEEPALIVE_MS + PONG_WAIT_MS);
             }
         }, KEEPALIVE_MS);
     }
@@ -665,7 +674,7 @@
             reconnects = 0;
             connect(room);
         }
-        var needTick = receiveWanted() || wantSend || !!own || cams.size > 0 || !!ws;
+        var needTick = receiveOn() || wantSend || !!own || cams.size > 0 || !!ws;
         if (needTick && tickTimer === null) tickTimer = setInterval(tick, TICK_MS);
         else if (!needTick && tickTimer !== null) { clearInterval(tickTimer); tickTimer = null; }
     }
