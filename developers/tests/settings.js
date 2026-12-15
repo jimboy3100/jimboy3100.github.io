@@ -2335,7 +2335,7 @@ ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e) => e.k 
 ctx.application = { showMenu() { } };
 ctx.addEventListener = function () { };
 ctx.document.addEventListener = function () { };
-vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseCmdDown'), ctx);
+vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseCmd'), ctx);
 const kev = (k) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
 ctx.document.onkeydown(kev('Q'));
 ctx.hotkeys['Q'] = '';
