@@ -3,17 +3,21 @@
  * server/lm-server/diagnostics.ts) with the Player Monitor's own key (LMMonitorCommon gate, x-monitor-key; the
  * service checks it against its hash). One row per incident, never per report; every value of a report is
  * untrusted and is shown as text only. A failure here touches no other Monitor page, and nothing polls.
- * Kept simple on purpose (owner order 2026-12-15): three counts, one list in plain words, and a click shows
- * five lines with three actions (Fixed, Ignore, Reopen). The other admin routes of the service stay, unused here. */
+ * Kept simple on purpose (owner orders 2026-12-15): three counts, one list in plain words, and a click shows the
+ * details with two actions: Create GitHub issue (the service's publisher; no GitHub credential is ever here) and
+ * Delete (the incident leaves the Monitor; its GitHub issue stays). The list loads on sign-in and after a confirmed
+ * action. The other admin routes of the service stay, unused here. */
 (function (): void {
     'use strict';
     const API = 'https://api.legendmod.ml';
     const ADMIN = API + '/diag/v1/admin';
+    /* the fixed repository of the service's publisher (diagnostics.ts ISSUE_REPOSITORY): a linked issue is a plain link */
+    const ISSUES = 'https://github.com/jimboy3100/jimboy3100.github.io/issues/';
     const C = LMMonitorCommon;
     interface Incident {
         id: string; kind: string; cls: string; src: string; fn: string; text: string;
         firstSeen: number; lastSeen: number; occurrences: number; reportingSessions24h: number; builds: Record<string, number>;
-        status: string; component: string;
+        status: string; component: string; issue?: number | null; publish?: string;
     }
     interface ListAnswer { incidents: Incident[] }
     const t = (key: string, english: string): string => C.translate('site.monitor.history.bugs.' + key, english);
@@ -38,12 +42,12 @@
     const when = (ms: number | null): string => ms ? new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
     /* plain words: the status, the part of the game and what happened (the typed codes of DIAG_CODES) */
-    const FIXED = 'resolved', IGNORED = 'ignored';
-    const isOpen = (i: Incident): boolean => i.status !== FIXED && i.status !== IGNORED;
-    function statusWord(s: string): string {
-        if (s === FIXED) return t('state.fixed', 'Fixed');
-        if (s === IGNORED) return t('state.ignored', 'Ignored');
-        if (s === 'regression' || s === 'failed-fix') return t('state.back', 'Came back');
+    const issueOf = (i: Incident): number => typeof i.issue === 'number' && Number.isInteger(i.issue) && i.issue > 0 ? i.issue : 0;
+    function statusWord(i: Incident): string {
+        if (issueOf(i)) return '#' + issueOf(i);
+        if (i.status === 'resolved') return t('state.fixed', 'Fixed');
+        if (i.status === 'ignored') return t('state.ignored', 'Ignored');
+        if (i.status === 'regression' || i.status === 'failed-fix') return t('state.back', 'Came back');
         return t('state.new', 'New');
     }
     function where(component: string): string {
@@ -100,23 +104,23 @@
         }
         return false;
     }
-    /* "Fixed" means fixed in the current build: the newest build any report came from */
-    function currentBuild(list: Incident[]): string {
-        let best = '';
-        for (const i of list) for (const b of Object.keys(i.builds || {})) if (/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(b) && (!best || newer(b, best))) best = b;
-        return best;
-    }
-
     let list: Incident[] = [];
     let selected = '';
     let generation = 0;
+    /* a sign-out (or a new sign-in) ends every answer of the session before it */
+    let session = 0;
+    /* the one action in flight (one at a time: a second click waits for its answer) */
+    let busy = '';
     let controller: AbortController | null = null;
 
-    function status(text: string, warn: boolean): void {
-        const s = el('lm-bugs-status');
+    function say(id: string, text: string, warn: boolean): void {
+        const s = el(id);
         s.textContent = text;
         s.classList.toggle('lm-web-warn', warn);
     }
+    /* the list's line (loading, a failed load) and the details' line (an action's progress and its answer) */
+    const status = (text: string, warn: boolean): void => { say('lm-bugs-status', text, warn); };
+    const actStatus = (text: string, warn: boolean): void => { say('lm-bugs-act-status', text, warn); };
     function failure(e: unknown): string {
         const m = e instanceof Error ? e.message : '';
         if (e instanceof Error && e.name === 'TimeoutError') return t('err.timeout', 'The diagnostics service did not answer in time.');
@@ -124,7 +128,8 @@
         if (/\(503\)/.test(m)) return t('err.notConfigured', 'The diagnostics service has no admin access configured.');
         return t('err.unavailable', 'The diagnostics service is not available. Nothing else is affected.');
     }
-    function load(): void {
+    /* after: the line shown once the list is loaded (an action's confirmed answer whose details are closed) */
+    function load(after = ''): void {
         if (!gate.isAuthorized()) return;
         const mine = ++generation;
         controller?.abort();
@@ -135,9 +140,9 @@
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation) return;
             const incidents = (raw as ListAnswer).incidents;
-            /* open first, then the newest */
-            list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(isOpen(b)) - Number(isOpen(a)) || b.lastSeen - a.lastSeen);
-            status('', false);
+            /* without an issue first, then the newest */
+            list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(!issueOf(b)) - Number(!issueOf(a)) || b.lastSeen - a.lastSeen);
+            status(after, false);
             render();
         }).catch((e: unknown) => {
             if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized'))) return;
@@ -145,9 +150,9 @@
         });
     }
     function render(): void {
-        el('lm-bugs-open').textContent = fmt(list.filter(isOpen).length);
-        el('lm-bugs-fixed').textContent = fmt(list.filter((i) => i.status === FIXED).length);
-        el('lm-bugs-ignored').textContent = fmt(list.filter((i) => i.status === IGNORED).length);
+        el('lm-bugs-total').textContent = fmt(list.length);
+        el('lm-bugs-noissue').textContent = fmt(list.filter((i) => !issueOf(i)).length);
+        el('lm-bugs-issue').textContent = fmt(list.filter((i) => !!issueOf(i)).length);
         const body = el('lm-bugs-rows');
         body.replaceChildren();
         if (!list.length) {
@@ -161,20 +166,33 @@
             const tr = make('tr');
             tr.tabIndex = 0;
             if (i.id === selected) tr.classList.add('lm-bugs-selected');
-            const cells: Array<[string, string]> = [[statusWord(i.status), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
+            const cells: Array<[string, string]> = [[statusWord(i), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
                 [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells) tr.appendChild(make('td', text, cls));
             /* a click shows the details; a second click on the same row closes them */
-            const pick = (): void => { selected = selected === i.id ? '' : i.id; render(); };
+            const pick = (): void => {
+                selected = selected === i.id ? '' : i.id;
+                if (!busy) actStatus('', false);
+                render();
+            };
             tr.addEventListener('click', pick);
             tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
             body.appendChild(tr);
         }
         showDetail();
     }
-    function line(dl: HTMLElement, label: string, value: string): void {
+    function line(dl: HTMLElement, label: string, value: string | HTMLElement): void {
         dl.appendChild(make('dt', label));
-        dl.appendChild(make('dd', value));
+        const dd = make('dd');
+        if (typeof value === 'string') dd.textContent = value; else dd.appendChild(value);
+        dl.appendChild(dd);
+    }
+    function issueLink(n: number): HTMLElement {
+        const a = make('a', '#' + n);
+        a.setAttribute('href', ISSUES + n);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        return a;
     }
     function showDetail(): void {
         const i = list.find((x) => x.id === selected);
@@ -190,39 +208,81 @@
         line(dl, t('d.seen', 'First / last seen'), when(i.firstSeen) + ' / ' + when(i.lastSeen));
         const builds = i.builds || {};
         line(dl, t('d.version', 'Game version'), Object.keys(builds).sort((a, b) => newer(a, b) ? -1 : newer(b, a) ? 1 : 0).slice(0, 5).join(', ') || '—');
-        button('lm-bugs-fixed-btn').disabled = i.status === FIXED;
-        button('lm-bugs-ignore').disabled = i.status === IGNORED;
-        button('lm-bugs-reopen').disabled = isOpen(i);
+        /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
+        const n = issueOf(i);
+        const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
+        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
+        button('lm-bugs-create').disabled = !!busy || !!n;
+        button('lm-bugs-delete').disabled = !!busy;
+    }
+    /* the service's refusals in plain words (its code; anything else with its own short text) */
+    function refusal(answer: { error?: string; code?: string }, httpStatus: number): string {
+        switch (answer.code) {
+            case 'no-github': return t('err.noGithub', 'GitHub publishing is not set up on the server yet. Nothing was created.');
+            case 'not-first-party': return t('err.notFirstParty', 'Only errors in Legend Mod\'s own code can become GitHub issues.');
+            case 'private': return t('err.private', 'It may hold private data, so it is never published.');
+            case 'pending': return t('err.pending', 'GitHub has not confirmed an earlier create yet. Try again in a few minutes.');
+            case 'busy': return t('err.busy', 'Another GitHub request is running. Try again in a moment.');
+            case 'budget': return t('err.budget', 'Today\'s GitHub limit is reached. Try again tomorrow.');
+            case 'failed': return t('err.github', 'GitHub did not create the issue. Try again later.');
+            default: return t('refused', 'Refused: {0}').replace('{0}', String(answer.error || httpStatus));
+        }
     }
     /* BGI-R09: an action goes only to the incident whose details are shown, one of the list as last loaded (a row
-     * that a reload removed, or a sign-out, leaves nothing to act on) */
-    function act(body: Record<string, unknown>): void {
-        if (!selected || !list.some((x) => x.id === selected)) return;
-        status(t('saving', 'Saving…'), false);
-        gate.apiFetch(ADMIN + '/incidents/' + selected, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
-            const answer = await gate.readJson(r).catch(() => ({})) as { error?: string };
-            if (!r.ok) { status(t('refused', 'Refused: {0}').replace('{0}', String(answer.error || r.status)), true); return; }
-            load();
+     * that a reload removed, or a sign-out, leaves nothing to act on); one at a time; the list and the counts are
+     * loaded again only after the service confirmed it, and an answer of an earlier session is dropped */
+    function act(path: string, body: Record<string, unknown>, progress: string, done: (answer: { issue?: unknown; created?: unknown }, id: string) => string): void {
+        const id = selected;
+        if (busy || !id || !list.some((x) => x.id === id)) return;
+        const mine = session;
+        busy = id;
+        showDetail();
+        actStatus(progress, false);
+        const finish = (text: string, warn: boolean, reload: boolean): void => {
+            if (mine !== session) return;
+            busy = '';
+            /* the details' line while this incident's details stay open; otherwise (deleted, gone, another row
+             * chosen meanwhile) the list's line */
+            const here = selected === id;
+            if (here) actStatus(text, warn); else if (!reload) status(text, warn);
+            if (reload) load(here ? '' : text); else showDetail();
+        };
+        gate.apiFetch(ADMIN + '/incidents/' + id + path, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
+            const answer = await gate.readJson(r).catch(() => ({})) as { error?: string; code?: string; issue?: unknown; created?: unknown };
+            /* gone already (deleted elsewhere): the list is loaded again */
+            if (r.status === 404) { if (selected === id) selected = ''; finish(t('gone', 'It is no longer in the list.'), true, true); return; }
+            if (!r.ok) { finish(refusal(answer, r.status), true, false); return; }
+            finish(done(answer, id), false, true);
         }).catch((e: unknown) => {
             if (e instanceof Error && e.message === 'unauthorized') return;
-            status(failure(e), true);
+            finish(failure(e), true, false);
         });
     }
     function bind(): void {
-        el('lm-bugs-refresh').addEventListener('click', load);
-        /* Fixed: resolved in the current build; a report of a newer build reopens it on the server (regression) */
-        el('lm-bugs-fixed-btn').addEventListener('click', () => { act({ action: 'resolve', build: currentBuild(list) }); });
-        /* Ignore: the service's default suppression time; its required reason is a fixed word */
-        el('lm-bugs-ignore').addEventListener('click', () => { act({ action: 'ignore', reason: 'ignored in the Monitor' }); });
-        el('lm-bugs-reopen').addEventListener('click', () => { act({ action: 'reopen' }); });
+        /* Create GitHub issue: the service's publisher, for this incident only; the answer is GitHub's issue number */
+        el('lm-bugs-create').addEventListener('click', () => {
+            act('/issue', {}, t('creating', 'Creating the GitHub issue…'), (a) => {
+                const n = Number(a.issue);
+                return (a.created === true ? t('created', 'GitHub issue #{0} created.') : t('linked', 'It already has GitHub issue #{0}.')).replace('{0}', String(n));
+            });
+        });
+        /* Delete: from the Monitor only (its GitHub issue stays), after a confirmation */
+        el('lm-bugs-delete').addEventListener('click', () => {
+            if (busy || !selected) return;
+            if (!window.confirm(t('deleteConfirm', 'Delete this incident from the Monitor? Its GitHub issue, if any, stays. A new report of it shows it again.'))) return;
+            act('', { action: 'delete' }, t('deleting', 'Deleting…'), (_a, id) => { if (selected === id) selected = ''; return t('deleted', 'Deleted.'); });
+        });
     }
     function clear(): void {
         ++generation;
+        ++session;
+        busy = '';
         controller?.abort();
         list = [];
         selected = '';
         el('lm-bugs-rows').replaceChildren();
         el('lm-bugs-detail').hidden = true;
+        actStatus('', false);
     }
 
     const gate = C.createGate({

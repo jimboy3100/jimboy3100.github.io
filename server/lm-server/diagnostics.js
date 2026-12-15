@@ -16,6 +16,8 @@
  *     counts on the dashboard only, never a publishing candidate.
  *   admin: the service's own key (x-lm-diag-admin) or the Player Monitor's key (x-monitor-key, compared with
  *     its SHA-256 given in monitorKeySha256): the Monitor's Bugs view (monitor/bugs.html) signs in with it.
+ *     Its two actions (owner 2026-12-15): Create GitHub issue (handleAsync, the publisher for one chosen incident)
+ *     and delete (the incident leaves the active records; its GitHub issue stays).
  *   incidents: one row per signature (normalization version, kind, origin class, source, top function,
  *     normalized text), never per event: first/last seen, occurrences, reports, affected builds and coarse
  *     environments (bounded maps), the build of the first sample, reporting sessions of the last 24 h (random
@@ -55,7 +57,7 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ENV_VALUES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ENV_VALUES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
 exports.normalizeText = normalizeText;
 exports.compareBuilds = compareBuilds;
 exports.validateBatch = validateBatch;
@@ -128,7 +130,9 @@ exports.ENV_VALUES = Object.freeze({
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'n']);
-const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify']);
+const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify', 'delete']);
+/** The one repository the publisher writes to (fixed here, never the client's). */
+exports.ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
 const COMPONENTS = Object.freeze(['render', 'multibox', 'world', 'settings', 'app', 'loader', 'rooms', 'modules', 'challenges', 'replay', 'voice', 'relay', 'perf', 'other']);
 const SEVERITIES = Object.freeze(['low', 'normal', 'high']);
 exports.STATUSES = Object.freeze(['new', 'triage', 'reported', 'regression', 'failed-fix', 'ignored', 'resolved']);
@@ -587,14 +591,34 @@ function createDiagnostics(db, opts) {
             }
         };
     }
-    /** Admin actions, each with an audit row; evidence and counts are never deleted by them. */
+    /** Delete (the Monitor's Bugs page, #254 owner 2026-12-15): the incident leaves the active records with its
+     *  reporting sessions and its queue row; its members stay (each its own incident again); its GitHub issue,
+     *  every other incident and the batch ids (the duplicate test) stay; one audit row. A create whose answer is not
+     *  known yet is never cut off: the delete waits for its reconciliation (409). A new report of the same fault
+     *  is collected again as a new incident, and a later create finds an earlier issue by its marker first. */
+    function remove(r) {
+        return inTransaction(db, () => {
+            const p = pubRow(r.id);
+            if (p && (p.state === 'uncertain' || p.state === 'reconcile'))
+                return { status: 409, body: { error: 'a GitHub create is not confirmed yet', code: 'pending' } };
+            const moved = Number(db.prepare("UPDATE diag_incidents SET merged_into = '' WHERE merged_into = ?").run(r.id).changes);
+            db.prepare('DELETE FROM diag_sessions WHERE incident = ?').run(r.id);
+            db.prepare('DELETE FROM diag_publish WHERE incident = ?').run(r.id);
+            db.prepare('DELETE FROM diag_incidents WHERE id = ?').run(r.id);
+            audit(r.id, 'delete', [r.issue_number !== null ? 'issue #' + r.issue_number + ' stays' : '', moved ? moved + ' members kept' : ''].filter(Boolean).join(', '));
+            return { status: 200, body: { deleted: r.id } };
+        });
+    }
+    /** Admin actions, each with an audit row; evidence and counts are never deleted by them (only by delete). */
     function act(id, body) {
         const r = row(id);
         if (!r)
-            return { status: 404, body: { error: 'no such incident' } };
+            return { status: 404, body: { error: 'no such incident', code: 'gone' } };
         const action = body['action'];
         if (typeof action !== 'string' || ACTIONS.indexOf(action) < 0)
             return { status: 400, body: { error: 'action' } };
+        if (action === 'delete')
+            return remove(r);
         const reason = typeof body['reason'] === 'string' ? body['reason'].replace(/[^\x20-\x7e]/g, '').slice(0, 200) : '';
         const build = typeof body['build'] === 'string' && /^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(body['build']) ? body['build'] : '';
         const issue = Number(body['issue']);
@@ -769,14 +793,14 @@ function createDiagnostics(db, opts) {
             audit(id, action, '#' + number);
         });
     }
-    async function publishQueue(github, out) {
-        if (opts.autoPublish) {
+    async function publishQueue(github, out, only = '') {
+        if (opts.autoPublish && !only) {
             const rows = db.prepare("SELECT * FROM diag_incidents WHERE status IN ('new', 'triage') AND issue_number IS NULL AND merged_into = '' LIMIT ?").all(LIST_SCAN_MAX);
             for (const r of rows)
                 if (evaluate(r).candidate)
                     db.prepare("INSERT INTO diag_publish(incident, state, at) VALUES (?, 'approved', ?) ON CONFLICT(incident) DO NOTHING").run(r.id, now());
         }
-        const queue = db.prepare("SELECT incident FROM diag_publish WHERE state IN ('approved', 'uncertain', 'reconcile') ORDER BY at LIMIT 50").all();
+        const queue = db.prepare("SELECT incident FROM diag_publish WHERE state IN ('approved', 'uncertain', 'reconcile') AND (? = '' OR incident = ?) ORDER BY at LIMIT 50").all(only, only);
         const day = Math.floor(now() / DAY);
         for (const q of queue) {
             if (meta('publisherPaused')) {
@@ -866,6 +890,57 @@ function createDiagnostics(db, opts) {
             recordIssue(id, created.number, 'published', true);
             out.created++;
         }
+    }
+    /** Create GitHub issue (the Monitor's Bugs page, #254 owner 2026-12-15): the one incident an admin chose, through
+     *  the same publisher (marker first, fixed repository and template, the daily budgets, the pause switch, one run
+     *  at a time). The answer is what GitHub confirmed: the issue number (created, found by its marker, or the one
+     *  already linked), or a refusal with a code; nothing is left queued for a later run by itself. */
+    async function createIssueNow(id, github) {
+        const refuse = (status, code, error) => ({ status, body: { error, code } });
+        const linked = (number, created) => ({ status: 200, body: { issue: number, created } });
+        const r = row(id);
+        if (!r)
+            return refuse(404, 'gone', 'no such incident');
+        if (r.issue_number !== null)
+            return linked(r.issue_number, false);
+        if (r.private_review)
+            return refuse(409, 'private', 'private review only: never published');
+        if (r.cls !== 'first' || r.kind === 'resource')
+            return refuse(409, 'not-first-party', 'only first-party errors become issues');
+        if (r.merged_into)
+            return refuse(409, 'merged', 'merged into ' + r.merged_into);
+        if (!github)
+            return refuse(503, 'no-github', 'GitHub publishing is not configured on the server');
+        if (meta('publisherPaused'))
+            return refuse(409, 'paused', 'the publisher is paused');
+        return exclusive(refuse(409, 'busy', 'another publish is running'), async () => {
+            const before = pubRow(id);
+            /* an earlier create of unknown outcome: only its marker is searched (never a second create at once) */
+            const unknown = !!before && (before.state === 'uncertain' || before.state === 'reconcile');
+            if (!unknown) {
+                const ok = act(id, { action: 'approve' });
+                if (ok.status !== 200)
+                    return refuse(ok.status, 'refused', String(ok.body.error || ok.status));
+            }
+            const out = { created: 0, linked: 0, skipped: [] };
+            try {
+                await publishQueue(github, out, id);
+            }
+            catch (e) {
+                log('diagnostics: publish failed for ' + id);
+            }
+            const after = row(id), p = pubRow(id);
+            if (after && after.issue_number !== null)
+                return linked(after.issue_number, out.created > 0);
+            if (p && (p.state === 'uncertain' || p.state === 'reconcile'))
+                return refuse(502, 'pending', 'GitHub did not confirm the create; its marker is searched before any retry');
+            /* not created (budget, a GitHub failure before the create, a newer decision): no approval waits for a later run */
+            if (p && p.state === 'approved')
+                inTransaction(db, () => { retireQueued(id, 'not created now'); });
+            if (out.skipped.some(s => /budget/.test(s)))
+                return refuse(429, 'budget', 'the daily GitHub budget is used up');
+            return refuse(502, 'failed', 'GitHub did not create the issue');
+        });
     }
     /** The one bot comment of each linked issue: only on a material change (a new affected build, a regression
      *  or a failed fix) and at most once a day, within the shared daily write budget; never for a private
@@ -957,6 +1032,13 @@ function createDiagnostics(db, opts) {
             return { status: 200, body: { ok: true } };
         if (req.path.indexOf('/diag/v1/admin/') !== 0)
             return { status: 404, body: { error: 'not found' } };
+        const denied = adminGate(req);
+        if (denied)
+            return denied;
+        return adminRoute(req);
+    }
+    /** The admin key check of every admin route: null when the key is right. */
+    function adminGate(req) {
         const monitorHash = /^[0-9a-f]{64}$/.test(opts.monitorKeySha256 || '') ? String(opts.monitorKeySha256) : '';
         if (!opts.adminKey && !monitorHash)
             return { status: 503, body: { error: 'admin access is not configured' } };
@@ -976,6 +1058,9 @@ function createDiagnostics(db, opts) {
             limited(wrongKeys, ak, WRONG_KEY_MAX);
             return { status: 403, body: { error: 'wrong key' } };
         }
+        return null;
+    }
+    function adminRoute(req) {
         if (req.method === 'GET' && req.path === '/diag/v1/admin/incidents') {
             const status = req.query.get('status') || '', component = req.query.get('component') || '', severity = req.query.get('severity') || '';
             const kind = req.query.get('kind') || '';
@@ -1045,5 +1130,16 @@ function createDiagnostics(db, opts) {
         }
         return { status: 404, body: { error: 'not found' } };
     }
-    return { handle, ingest, evaluate: (id) => { const r = row(id); return r ? evaluate(r) : null; }, view: (id) => { const r = row(id); return r ? view(r) : null; }, summary, publish, updateSummaries, expire };
+    /** Every route, with the one that waits for GitHub: POST /diag/v1/admin/incidents/<id>/issue (Create GitHub
+     *  issue) on the host's GitHub client (null: not configured, a visible 503). */
+    async function handleAsync(req, github) {
+        const m = /^\/diag\/v1\/admin\/incidents\/([0-9a-f]{20})\/issue$/.exec(req.path);
+        if (!m || !m[1] || req.method !== 'POST')
+            return handle(req);
+        const denied = adminGate(req);
+        if (denied)
+            return denied;
+        return createIssueNow(m[1], github);
+    }
+    return { handle, handleAsync, ingest, evaluate: (id) => { const r = row(id); return r ? evaluate(r) : null; }, view: (id) => { const r = row(id); return r ? view(r) : null; }, summary, publish, updateSummaries, expire };
 }

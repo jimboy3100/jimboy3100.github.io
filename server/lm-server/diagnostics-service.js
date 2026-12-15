@@ -5,9 +5,10 @@
  * the presence relay go on. Started with `node diagnostics-service.js`; LM_DIAG_PORT (default 63060),
  * LM_DIAG_DB (default ./diagnostics.db), LM_DIAG_ADMIN_KEY (the admin API's own key) and
  * LM_DIAG_MONITOR_KEY_SHA256 (the hash of the Player Monitor's key, for the Monitor's Bugs view; both unset:
- * 503) come from the environment (/etc/lm-secrets/diagnostics.env on the host, lm-diagnostics.service). No
- * GitHub client is wired here: publishing stays off until the owner approves the credential and the
- * publishing policy (see diagnostics.ts).
+ * 503) come from the environment (/etc/lm-secrets/diagnostics.env on the host, lm-diagnostics.service).
+ * GitHub: only when LM_DIAG_GITHUB_TOKEN is set there (the owner's credential, Issues write on the one fixed
+ * repository); unset, the Monitor's Create GitHub issue answers that publishing is not configured. Nothing is
+ * published by itself: only the incident an admin chose (see diagnostics.ts).
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
@@ -28,6 +29,41 @@ const store = diagnostics.createDiagnostics(db, {
     monitorKeySha256: String(process.env['LM_DIAG_MONITOR_KEY_SHA256'] || '').toLowerCase(),
     log: (line) => { console.log(line); }
 });
+/* the GitHub side of the publisher: the fixed repository, the token from the environment only, every call bounded */
+const GITHUB_TOKEN = String(process.env['LM_DIAG_GITHUB_TOKEN'] || '');
+async function githubCall(method, route, body) {
+    const init = {
+        method, signal: AbortSignal.timeout(8000),
+        headers: { 'authorization': 'Bearer ' + GITHUB_TOKEN, 'accept': 'application/vnd.github+json', 'user-agent': 'lm-diagnostics', 'x-github-api-version': '2022-11-28', 'content-type': 'application/json' }
+    };
+    if (body !== undefined)
+        init.body = JSON.stringify(body);
+    const r = await fetch('https://api.github.com' + route, init);
+    if (!r.ok)
+        throw Error('GitHub ' + r.status);
+    return r.json();
+}
+const REPO = diagnostics.ISSUE_REPOSITORY;
+const github = !GITHUB_TOKEN ? null : {
+    async findIssueByMarker(marker) {
+        const found = await githubCall('GET', '/search/issues?q=' + encodeURIComponent('"' + marker + '" in:body is:issue repo:' + REPO));
+        const hit = (found.items || []).find(i => String(i.body || '').indexOf('<!-- ' + marker + ' -->') === 0);
+        return hit ? { number: hit.number, state: hit.state } : null;
+    },
+    async createIssue(title, body, labels) {
+        const made = await githubCall('POST', '/repos/' + REPO + '/issues', { title, body, labels });
+        return { number: Number(made.number) };
+    },
+    async upsertComment(issue, marker, body) {
+        const list = await githubCall('GET', '/repos/' + REPO + '/issues/' + issue + '/comments?per_page=100');
+        const mine = list.find(c => String(c.body || '').indexOf('<!-- ' + marker + ' -->') === 0);
+        /* the body starts with its marker (diagnostics.ts issueBody) */
+        if (mine)
+            await githubCall('PATCH', '/repos/' + REPO + '/issues/comments/' + mine.id, { body });
+        else
+            await githubCall('POST', '/repos/' + REPO + '/issues/' + issue + '/comments', { body });
+    }
+};
 /* the Player Monitor's pages (the Bugs view): the only origin that may send the monitor key */
 const MONITOR_ORIGINS = Object.freeze(['https://www.legendmod.ml', 'https://legendmod.ml', 'https://jimboy3100.github.io']);
 const server = http.createServer((req, res) => {
@@ -64,16 +100,16 @@ const server = http.createServer((req, res) => {
         if (tooLarge)
             return;
         const u = new URL(req.url || '/', 'http://localhost');
-        let out;
-        try {
-            out = store.handle({ method: req.method || 'GET', path: u.pathname, query: u.searchParams, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip });
-        }
-        catch (e) {
+        store.handleAsync({ method: req.method || 'GET', path: u.pathname, query: u.searchParams, headers: req.headers, body: Buffer.concat(chunks).toString('utf8'), ip }, github)
+            .catch(() => {
             console.log('diagnostics: request failed');
-            out = { status: 500, body: { error: 'failed' } };
-        }
-        res.writeHead(out.status, headers);
-        res.end(JSON.stringify(out.body));
+            return { status: 500, body: { error: 'failed' } };
+        }).then((out) => {
+            if (res.writableEnded || res.destroyed)
+                return;
+            res.writeHead(out.status, headers);
+            res.end(JSON.stringify(out.body));
+        });
     });
     req.on('error', () => { });
 });
