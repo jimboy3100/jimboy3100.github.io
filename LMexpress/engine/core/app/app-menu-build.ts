@@ -619,11 +619,12 @@
                 if (!document.getElementById('lm-presets-style')) {
                     var st2 = document.createElement('style');
                     st2.id = 'lm-presets-style';
-                    st2.textContent = '.lm-presets-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}' +
-                        '.lm-presets-row .lm-presets-title{font-size:11px;opacity:.8;margin-right:2px}' +
-                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;background:rgba(127,127,127,.15);color:inherit;border:1px solid rgba(127,127,127,.35);border-radius:var(--lm-radius-s,4px)}' +
-                        '.lm-presets-row .btn:hover{background:rgba(127,127,127,.3)}' +
-                        '.lm-presets-row .lm-preset-undo{border-color:#e6a23c}';
+                    /* owner 2026-12-15: the theme's colours (as the small buttons of the windows, .lm-mini-btn), a row's 12px name */
+                    st2.textContent = '.lm-presets-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-top:4px;padding-bottom:4px;font-size:12px}' +
+                        '.lm-presets-row .lm-presets-title{margin-right:2px}' +
+                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;color:var(--lm-tc,#fff);background:var(--lm-w-btn,rgba(255,255,255,.12));border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px)}' +
+                        '.lm-presets-row .btn:hover,.lm-presets-row .btn:focus{color:var(--lm-tc,#fff);background:var(--lm-w-btn-h,rgba(255,255,255,.2))}' +
+                        '.lm-presets-row .lm-preset-undo{border-color:var(--lm-mc,#01d9cc)}';
                     document.head.appendChild(st2);
                 }
             })();
@@ -703,14 +704,10 @@
             this.addOptions(["showShortcuts", "showEverything", "showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins"].filter(function (k) { return k !== "showShortcuts" || window.isMobile !== true; }), "hudGroup");
             this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime"], "statsGroup");
             this.addChoiceBox(".statsGroup", "timeHudTemplate");
-            /* the six thresholds are estimates from the selected cell's mass (lmApplyMassThresholds), not
-             * outcomes: one small note under them, the OBS link's style (#210 SET-R08) */
-            $('<div class="lm-stats-estimate-note" style="margin-top:4px;font-size:11px;line-height:1.35;opacity:.75;"></div>')
-                .attr('data-i18n', 'settings.statsEstimateNote').text(lmT('settings.statsEstimateNote'))
-                .insertAfter($('#showStatsPTE').closest('label'));
             /* OBS statistics output (#124): one plain text link, no switch; its panel (modules/obs-stats.js)
-             * loads on the first click and starts nothing by itself */
-            var _lmObsRow = $('<div class="lm-obs-entry" style="margin-top:6px;font-size:11px;opacity:.8;"></div>');
+             * loads on the first click and starts nothing by itself. A normal row in the panel's text
+             * colour (.lm-obs-entry, ogario.v3.css) */
+            var _lmObsRow = $('<div class="lm-obs-entry"></div>');
             $('<a href="#" role="button"></a>').attr('data-i18n', 'pkg.obs.entry').text(lmT('pkg.obs.entry')).appendTo(_lmObsRow)
                 .on('click', /** @param {Event} e */ function (e: Event) {
                     e.preventDefault();
@@ -732,13 +729,15 @@
             this.addSliderBox(".lineSplitGroup", "lineSplitHold");
             /* Starburst (its key is set in Hotkeys, "Starburst") */
             this.addSliderBox(".lineSplitGroup", "starburstSpokes");
-            var _lmSplitHelp = document.createElement('div');
-            _lmSplitHelp.className = 'line-split-help';
-            _lmSplitHelp.style.cssText = 'margin-top:8px;padding:8px 10px;font-size:11px;line-height:1.45;opacity:.82;border-left:3px solid #ff2fd6;background:rgba(0,0,0,.18);';
-            _lmSplitHelp.innerHTML = _lmG1h('game1.set.lineSplitHelp');
-            $(".lineSplitGroup").append(_lmSplitHelp);
+            /* its usage note is the tooltip of the section's heading (owner 2026-12-15: notes are tooltips, one row per
+             * setting); the heading takes the keyboard focus so the note is reachable without a mouse */
+            var _lmSplitHead = $(".lineSplitGroup > h5").first();
+            var _lmSplitTip = function () { _lmSplitHead.attr('title', String(lmT('game1.set.lineSplitHelp')).replace(/<[^>]*>/g, '')); };
+            _lmSplitHead.attr('tabindex', '0');
+            _lmSplitTip();
+            if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(_lmSplitTip);
             /* Expanding Land: options that do something only there. The world size, decay and
-             * server Hz parts of the stats line (still dimmed while the stats line is off) */
+             * server Hz parts of the stats line (still marked while the stats line is off) */
             this.addOptions(["showStatsWorldSize", "showStatsDecayInfo", "showStatsServerHz"], "expandingLandGroup");
             /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged).
              * Reduced motion (#226, it was in Expanding Land): the same setting, read where it was (the death
@@ -747,7 +746,7 @@
             this.addOptions(["reducedMotion", "hexColorFields"], "accessibilityGroup");
             this.addSliderBox(".accessibilityGroup", "a11yTextScale");
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
-            /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */
+            /* the potions (#226, they were in Mass): still marked on servers without them (SRV below) */
             this.addOptions(["potionsDrinker", "autobrewing", "autoOpenFullPotions", "autoSkipBrewTokens"], "macroGroup");
             /* Configuration: keeps the 'profiles' class (the probes find the section by it); the cross-domain
              * settings sync (#226, it was in HUD) and the presets row (built above, beside the search before) */
@@ -798,8 +797,9 @@
             /* no Hotkeys, mouse or gamepad controls here: they are only in the Hotkeys window (the
              * gamepad dead zone only in the Gamepad window) */
             /* Options that do something only while another option is on, or only on some servers.
-             * They stay saved and can still be changed; while they have no effect they are dimmed
-             * and say why. Nothing here changes a setting. */
+             * They stay saved and can still be changed; while they have no effect their row is marked
+             * (lm-dep-off, data-lm-why) and its tooltip says why; it looks like any other row. Nothing here
+             * changes a setting. */
             (function (app) {
                 /** @type {Record<string, string[]>} */
                 var DEPS: Record<string, string[]> = {
@@ -924,13 +924,8 @@
                         mark(it, why);
                     });
                 };
-                if (!document.getElementById('lm-dep-style')) {
-                    var st = document.createElement('style');
-                    st.id = 'lm-dep-style';
-                    st.textContent = '#og-options .lm-dep-off{opacity:.5}#og-options .lm-dep-off:hover{opacity:.8}' +
-                        '#og-options .lm-dep-off[data-lm-why]::after{content:attr(data-lm-why);display:block;font-size:10px;font-style:italic;line-height:1.3;padding-top:2px}';
-                    document.head.appendChild(st);
-                }
+                /* owner 2026-12-15: a dependent row looks like every other row (no fading, no line of its own: the
+                 * same name, switch and dropdown) and stays usable; its why is the row's tooltip (title, set by mark) */
                 /* the change handler that saves the setting may run after this one */
                 $(document).on('change', '#og-options input[type="checkbox"], #og-options select', function () { setTimeout(refresh, 0); });
                 /* hotkeys, profiles and the server change it without a change event: check again on view */

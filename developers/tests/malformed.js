@@ -5400,6 +5400,7 @@ async function botsCoreDeadline() {
  * (assembly/antibot/Session.ts), isValidFingerprint, and Delta's Writer (Shared/src/binary/writer.ts) for the
  * server's 241, its world update and player table as ProtocolDelta writes them and the client's spawn, cursor,
  * split and eject as DeltaProtocol.obf.ts writes them. No live server: a fake socket. ---- */
+let deltaPass = async () => { };
 {
     const DT = {
         host: 'party.delt.io', hostSeed: 1631682320, xorKey: -602241935, fp: '111e2d3c4bff6978879611b4c3d2e100',
@@ -5530,6 +5531,108 @@ async function botsCoreDeadline() {
     if (!cutOk)
         console.log(JSON.stringify(bad));
     check('delt.io malformed: a cut world update and broken compressed packets are counted bad and change nothing; a compressed update inflates to the plain one', cutOk && inflOk);
+    /* Delta perks (owner 2026-12-15): the player's Delta sign-in (LM.delta.account, DeltaApi.ts over a fake fetch)
+     * goes to delt.io sockets as Delta's sendToken (100); Delta's item messages (71-73, 76, as ProtocolDelta writes
+     * them) fill P1's inventory and the player's Use is Delta's useItem (70). No live server, no live API. */
+    deltaPass = async () => {
+        const TOKEN = 'a'.repeat(32) + '.' + 'b'.repeat(43);
+        const store = new Map();
+        g['localStorage'] = { getItem: (k) => store.has(k) ? store.get(k) : null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } };
+        if (typeof g['setTimeout'] !== 'function') {
+            g['setTimeout'] = setTimeout;
+            g['clearTimeout'] = clearTimeout;
+        }
+        const calls = [];
+        let answer = () => ({ status: 200, token: TOKEN, body: { token: 'raw', user: { id: 'u1', name: 'Bob', email: 'bob@example.com' } } });
+        g['fetch'] = (url, init) => {
+            calls.push({ url, init });
+            const a = answer(url);
+            if (!a)
+                return Promise.reject(new TypeError('Failed to fetch'));
+            return Promise.resolve({ status: a.status, headers: { get: (k) => k.toLowerCase() === 'set-auth-token' ? a.token || null : null }, text: () => Promise.resolve(JSON.stringify(a.body)) });
+        };
+        let marks = 0;
+        const LMg = g['LM'];
+        LMg.boot = Object.assign(LMg.boot || {}, { premiumMark: () => { marks++; } });
+        const DL = LMg.delta, DX = g['lmDeltio'];
+        const events = [];
+        DL.on('items', () => events.push('items'));
+        DL.on('account', () => events.push('account'));
+        DL.on('supporter', () => events.push('supporter'));
+        /* P1 on an open delt.io socket, hello done (the key armed) */
+        const sock = { readyState: 1, send() { } };
+        const lk = DX.link('wss://party.delt.io', DT.fp);
+        lk.key = DT.xorKey;
+        lk.pingAt = Date.now() + 3600000; /* no ping in between: each packet below is the next key's */
+        let k1 = DT.xorKey;
+        const dec = (b) => { const o = b.map((x, i) => x ^ ((k1 >>> ((i % 4) * 8)) & 255)); k1 = DX.rotateKey(k1); return o; };
+        const lmBefore = g['legendmod'];
+        g['legendmod'] = { serverType: 'deltio', _lmDl: lk, socket: sock };
+        g['spects'] = [];
+        wire.length = 0;
+        const z = (s) => [...Buffer.from(s, 'utf8'), 0];
+        const u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+        const tokBytes = [100, ...z(TOKEN)];
+        /* the sign-in: Delta's better-auth call, the token kept as a secret and sent to the open delt.io socket */
+        const res = await DL.account.signIn(' bob@example.com ', 'pw-secret');
+        const c0 = calls[0];
+        const body0 = c0 && c0.init.body ? JSON.parse(c0.init.body) : {};
+        const sent = wire.splice(0).map(dec);
+        const kept = store.get('lmDeltaAuth') || '';
+        check('Delta sign-in: POST https://api.delt.io/api/auth/sign-in/email with credentials and JSON as Delta\'s client; the set-auth-token kept (lmDeltaAuth), never the password; sent once to the open delt.io socket as [100][token\\0]', res.ok && calls.length === 1 && !!c0 && c0.url === 'https://api.delt.io/api/auth/sign-in/email' && c0.init.method === 'POST' && c0.init.credentials === 'include' &&
+            c0.init.headers['Content-Type'] === 'application/json' && body0['email'] === 'bob@example.com' && body0['password'] === 'pw-secret' && body0['rememberMe'] === true &&
+            JSON.parse(kept).t === TOKEN && kept.indexOf('pw-secret') < 0 && DL.account.signedIn && DL.account.name === 'Bob' &&
+            same(sent, [tokBytes]) && lk.tokenSent === true && events.indexOf('account') >= 0);
+        /* a new delt.io socket: hello, then the token (Delta's onOpen); once per link; tokens the server refuses are not sent */
+        const ln = DX.link('wss://party.delt.io', DT.fp);
+        const openOk = DX.open(sock, ln);
+        const again = DX.sendToken(sock, ln);
+        const hello2 = wire.splice(0);
+        const k2 = ln.keyNext;
+        const third = hello2[2] ? hello2[2].map((x, i) => x ^ ((k2 >>> ((i % 4) * 8)) & 255)) : null;
+        check('Delta sign-in on connect: [126] and [255] plain, then [100][token\\0] xored with Delta\'s key, once per connection; a token outside 33..100 bytes is not sent', openOk && !again && hello2.length === 3 && same(third, tokBytes) && DX.tokenPacket('short') === null && DX.tokenPacket('x'.repeat(99)) === null && (DX.tokenPacket(TOKEN) || []).length === TOKEN.length + 2);
+        /* Delta's items as ProtocolDelta writes them: catalog (76), inventory (72), buff slots (73), use result (71) */
+        const catalog = [76, ...u32(1), ...z('boost'), ...z('Mass Boost'), ...z('fa-weight'), ...u32(0),
+            ...u32(5), ...u32(1), 5, ...u32(1), ...u32(60), ...u32(300), ...z('mb1'), ...z('Mass Boost x1'), ...z('fa-bolt'),
+            ...u32(9), ...u32(0), 8, ...u32(1), ...u32(0), ...u32(0), ...z('fm'), ...z('Full Map'), ...z('fa-map'), ...u32(0)];
+        const inv = [72, ...u32(0), ...u32(5), ...u32(3), ...u32(0), ...u32(9), ...u32(1), ...u32(30), ...u32(0), ...u32(0)];
+        const del9 = [72, ...u32(0), ...u32(0), ...u32(9), ...u32(0)];
+        const buffs = [73, ...u32(0), ...u32(1), ...u32(5), ...u32(120), 1 | 4, ...u32(0)];
+        const t0 = Date.now();
+        [catalog, inv, [72, 0, 0], [71, 1, 0], buffs].forEach((m) => DX.receive(sock, lk, ab(m)));
+        const v1 = DL.inventory;
+        const i5 = v1.items.filter((x) => x.id === 5)[0], i9 = v1.items.filter((x) => x.id === 9)[0], b1 = v1.buffs[0];
+        check('Delta items: catalog, inventory with counts and cooldowns, buff slots read as DeltaProtocol.obf.ts reads them; short item messages change nothing and are not counted bad', v1.connected && v1.seen && v1.items.length === 2 && !!i5 && i5.count === 3 && i5.title === 'Mass Boost x1' && i5.icon === 'fa-bolt' && i5.familyBusy === true &&
+            !!i9 && i9.title === 'Full Map' && i9.readyAt >= t0 + 30000 && i9.familyBusy === false &&
+            v1.buffs.length === 1 && !!b1 && b1.itemId === 5 && b1.familyTitle === 'Mass Boost' && b1.enabled && b1.canUnuse && !b1.canToggle && b1.expiresAt >= t0 + 120000 &&
+            events.filter((e) => e === 'items').length === 3);
+        /* the player's Use: Delta's useItem [70][u32 request][u32 item]; the result (71) updates count and cooldown */
+        wire.length = 0;
+        const usedOk = DL.useItem(9), badId = DL.useItem(1.5) || DL.useItem(-1);
+        const useBytes = wire.splice(0).map(dec);
+        DX.receive(sock, lk, ab([71, ...u32(1), 0, ...u32(9), ...u32(1), ...u32(0), ...u32(600)]));
+        DX.receive(sock, lk, ab(del9));
+        const v2 = DL.inventory;
+        check('Delta item use: [70][u32 1][u32 9] xored, as Delta\'s useItem; the result names the use; a deleted item leaves the list; no request for a non-integer id', usedOk && !badId && same(useBytes, [[70, ...u32(1), ...u32(9)]]) && !!v2.lastUse && v2.lastUse.code === 0 && v2.lastUse.action === 'use' && v2.lastUse.itemId === 9 &&
+            v2.items.length === 1 && DL.useCodes[0] === 'Ok' && DL.useCodes[8] === 'Syncing');
+        /* supporter: signed in and seen owning an item; cosmetic badge refreshed; gone with the sign-out */
+        const supOn = DL.supporter, marksOn = marks;
+        answer = () => ({ status: 200, token: '', body: { success: true } });
+        DL.account.signOut();
+        await new Promise((r) => setTimeout(r, 0));
+        const out = calls[calls.length - 1];
+        check('Delta supporter: on while signed in with an owned item (the Premium line refreshed), off after the sign-out; the sign-out is Delta\'s POST /sign-out with the bearer token and forgets it', supOn && marksOn >= 1 && !DL.supporter && marks > marksOn && !DL.account.signedIn && !store.has('lmDeltaAuth') &&
+            !!out && out.url === 'https://api.delt.io/api/auth/sign-out' && out.init.headers['Authorization'] === 'Bearer ' + TOKEN);
+        /* no answer (offline or refused by the browser) and a refusal: not signed in, nothing kept; every request to api.delt.io only */
+        answer = () => null;
+        const rNet = await DL.account.signIn('bob@example.com', 'x');
+        answer = () => ({ status: 401, token: '', body: { code: 'INVALID_EMAIL_OR_PASSWORD', message: 'Invalid email or password' } });
+        const rBad = await DL.account.signIn('bob@example.com', 'x');
+        const rEmpty = await DL.account.signIn('', '');
+        check('Delta sign-in failures: no answer is "network", a refusal carries the server\'s message, empty fields send nothing; nothing kept; every call went to api.delt.io only', rNet.code === 'network' && rBad.code === 'refused' && rBad.message === 'Invalid email or password' && rEmpty.code === 'invalid' && !DL.account.signedIn && !store.has('lmDeltaAuth') &&
+            calls.every((c) => c.url.indexOf('https://api.delt.io/api/auth/') === 0));
+        g['legendmod'] = lmBefore;
+    };
 }
 /* ---- opcode 64 (packet-dispatcher.js _lmOp64) with an invalid border: an Expanding Land border whose
  * coordinates are NaN (or reversed) is refused by _lmOnServerBorder, and its game type (1: Teams) went into
@@ -5684,7 +5787,8 @@ testHelpers.finishPromise(lz4WasmSame().catch((e) => check('LAT-06: the WASM pas
     .then(() => gifFetchDeadline()).catch((e) => check('gif-skins: the download deadline pass ran (' + String(e) + ')', false))
     .then(() => themeGalleryDeadline()).catch((e) => check('theme workshop: the gallery deadline pass ran (' + String(e) + ')', false))
     .then(() => botsCoreDeadline()).catch((e) => check('bots: the bot core deadline pass ran (' + String(e) + ')', false))
-    .then(() => fmInflateProbe()).catch((e) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false)), () => {
+    .then(() => fmInflateProbe()).catch((e) => check('bhmb 4: the unit inflate pass ran (' + String(e) + ')', false))
+    .then(() => deltaPass()).catch((e) => check('Delta perks: the account and items pass ran (' + String(e) + ')', false)), () => {
     console.log(fail ? fail + ' FAILED' : 'all passed');
     process.exit(fail ? 1 : 0);
 }, 'malformed pending');

@@ -979,6 +979,8 @@
         var stKey = A.state === 'playing' ? 'pkg.musicfx.playing' : A.state === 'loading' ? 'pkg.musicfx.loading' : A.state === 'retry' ? 'pkg.musicfx.retry' :
             A.state === 'blocked' ? 'pkg.musicfx.blocked' : A.state === 'error' ? 'pkg.musicfx.error' : A.state === 'nocors' ? 'pkg.musicfx.noAnalysis' : enabled() ? 'pkg.musicfx.stopped' : 'pkg.musicfx.off';
         row.appendChild(el('span', 'lm-mfx-status', ' ' + T(stKey)));
+        /* owner 2026-12-15: Settings notes are tooltips of their row, not lines */
+        row.title = T('pkg.musicfx.note');
         box.appendChild(row);
         var t = A.track;
         if (t && A.state === 'playing') {
@@ -1006,15 +1008,16 @@
         sa.rel = 'noopener noreferrer';
         stn.appendChild(sa);
         box.appendChild(stn);
-        box.appendChild(el('div', 'lm-mfx-note', T('pkg.musicfx.note')));
     }
     function mount(): void {
         if (typeof document === 'undefined') return;
         if (!document.getElementById('lm-mfx-style')) {
             var st = document.createElement('style');
             st.id = 'lm-mfx-style';
-            st.textContent = '#lm-musicfx-panel{margin:6px 0 4px;font-size:12px;line-height:1.4}#lm-musicfx-panel .lm-mfx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}' +
-                '#lm-musicfx-panel .lm-mfx-credit,#lm-musicfx-panel .lm-mfx-station{margin-top:4px}#lm-musicfx-panel .lm-mfx-perm,#lm-musicfx-panel .lm-mfx-note{margin-top:2px;opacity:.75;font-size:11px}';
+            /* a Settings row's look (ogario.v3.css #og-options): 12px, the sides of the rows; secondary text in the theme's
+             * second text colour (menuTextColor2), not faded */
+            st.textContent = '#lm-musicfx-panel{padding-top:6px;padding-bottom:4px;font-size:12px;line-height:1.4}#lm-musicfx-panel .lm-mfx-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}' +
+                '#lm-musicfx-panel .lm-mfx-credit,#lm-musicfx-panel .lm-mfx-station{margin-top:4px}#lm-musicfx-panel .lm-mfx-perm{margin-top:2px;color:var(--lm-tc2,#8096a7)}';
             document.head.appendChild(st);
         }
         renderPanel();

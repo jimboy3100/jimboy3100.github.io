@@ -40,7 +40,7 @@
             $('#' + option).prop('checked', /** @type {LmSettingsByName} */ ((defaultmapsettings) as LmSettingsByName)[option]);
         },
         /* The row of the Settings tab that holds setting k (its switch label, slider box or text / choice
-         * box), or null: the lookup of the "Needs: ..." dimming */
+         * box), or null: the lookup of the "Needs: ..." tooltip */
         _lmOptionRow(k) {
             var el = document.getElementById(k + '-slider') || document.getElementById(k);
             if (!el || !$(el).closest('#og-options').length) return null;
