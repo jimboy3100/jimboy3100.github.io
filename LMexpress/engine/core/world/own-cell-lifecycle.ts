@@ -432,9 +432,19 @@
                 cell.color = this.playerColor || color;
             }
             this.playerRawServerColor = rawServerColor;
+            this._lmOwnCellAdded(cell, true);
+        },
+        /* An own cell joins playerCells: the one tail of every adoption path, this file's _lmOwnCellAdopt
+         * (agar.io, Expanding Land, Sigmally, private #gamemode) and the Garix / Senpa records
+         * (private-world-updates.ts). The first own cell starts the time alive. settleFocus: P1's focus
+         * settles once the cell is listed (the adopt path, as before; the private records never did).
+         * The renderer hears of the cell only here, through its spawn-effect notice
+         * drawRender._lmOnMainOwnCell (the world -> render contract of render.d.ts, #253 A1-05). */
+        /** @param {LmCell} cell @param {boolean} settleFocus */
+        _lmOwnCellAdded(cell: LmCell, settleFocus: boolean) {
             indexedPush(this.playerCells, cell, '_playerIdx');
-            lmTimeAlive(this, this.playerCells.length); /* the first own cell starts the time alive */
-            if (typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {
+            lmTimeAlive(this, this.playerCells.length);
+            if (settleFocus && typeof window !== 'undefined' && window.legendmod === this && window.lmMbPlayers && typeof window.lmMbPlayers.settleP1Focus === 'function') {
                 window.lmMbPlayers.settleP1Focus();
             }
             if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnMainOwnCell === 'function') drawRender._lmOnMainOwnCell(this, cell);

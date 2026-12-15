@@ -1654,6 +1654,10 @@ interface DrawRender {
     _spawnEffect: LmSpawnEffect;
     _spawnEffects: LmSpawnEffectController;
     _lmSpawnFxEnabled(isPracticeOrReplay?: boolean): boolean;
+    /* The world -> render spawn-effect notices (#253 A1-05), each with one caller:
+     * _lmOnMainSpawnAck from app-life-events.ts onPlayerSpawn, _lmOnMainOwnCell from the connection's
+     * _lmOwnCellAdded (own-cell-lifecycle.ts), _lmOnUnitSpawn from a unit's own-cell owner (unit-own.ts,
+     * unit-transform.ts). They only read the world; the effect state is _spawnEffects'. */
     _lmOnMainSpawnAck(conn: LmConnection | null | undefined, app?: LmApplication | null): boolean;
     _lmOnMainOwnCell(conn: LmConnection | null | undefined, cell?: LmCell | null): boolean;
     _lmOnUnitSpawn(sp: LmMbUnit | null | undefined): boolean;

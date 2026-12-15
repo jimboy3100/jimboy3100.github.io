@@ -1139,6 +1139,8 @@ interface LmConnection {
     _lmDropAsLost(sock: WebSocket, code: number, why: string, laterSeq?: number): void;
     _lmConnStable(): void;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
+    /* the one tail of every own-cell adoption: list, time alive, P1 focus (settleFocus), spawn-effect notice */
+    _lmOwnCellAdded(cell: LmCell, settleFocus: boolean): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;
     /* LMexpress/engine/core/world/packet-dispatcher.ts */
