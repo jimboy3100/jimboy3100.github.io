@@ -196,9 +196,10 @@
             /* ".hud,.hud-b,#.emoji-picker" was not a valid selector list, so the browser dropped the
              * whole rule and the HUD background colour setting never reached the HUD */
             /* #lm-target-actions: the Team Target actions take the HUD's look (owner 2026-12-14): HUD text from #target-hud
-             * (.hud), the HUD accent for their icons and active item */
+             * (.hud), the HUD accent for their icons and active item; owner 2026-12-15: their text in the HUD text colour
+             * of the leaderboard and Team list rows, their status line (#target-status, .hud-main-color) in the title colour */
             var css = '.hud-main-color,#top5-hud a,#target-panel-hud a:hover,#target-panel-hud a.active,#message-menu a,#lm-target-actions a>span[aria-hidden="true"],#lm-target-actions a.active{color:' + _lmCssVal(S.hudMainColor, '') + '}.hud,' +
-                '.hud-b,.hud-c,.emoji-picker{background-color:' + _lmCssVal(S.hudColor, '') + '}.hud,.hud-b,.hud-c,#top5-hud a:hover,#target-panel-hud a{color:' + _lmCssVal(S.hudTextColor, '') + '}.stats-hud-color{color:' + _lmCssVal(S.statsHudColor, '') + '}.time-hud-color{color:' + _lmCssVal(S.timeHudColor, '') + '}.top5-mass-color{color:' + _lmCssVal(S.top5MassColor, '') + '}#leaderboard-positions .me{color:' + _lmCssVal(S.lbMeColor, '') + '}#leaderboard-positions .teammate{color:' + _lmCssVal(S.lbTeammateColor2, '') + '}';
+                '.hud-b,.hud-c,.emoji-picker{background-color:' + _lmCssVal(S.hudColor, '') + '}.hud,.hud-b,.hud-c,#top5-hud a:hover,#target-panel-hud a,#lm-target-actions a{color:' + _lmCssVal(S.hudTextColor, '') + '}.stats-hud-color{color:' + _lmCssVal(S.statsHudColor, '') + '}.time-hud-color{color:' + _lmCssVal(S.timeHudColor, '') + '}.top5-mass-color{color:' + _lmCssVal(S.top5MassColor, '') + '}#leaderboard-positions .me{color:' + _lmCssVal(S.lbMeColor, '') + '}#leaderboard-positions .teammate{color:' + _lmCssVal(S.lbTeammateColor2, '') + '}';
             /* the bars as the team top 5 builds them: effective HUD accent without reading picker DOM */
             $('.top5-mass-bar').css('background-color', mc);
             /* in-game panels (HUD helpers, death recap, ...) read these */
