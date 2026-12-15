@@ -37,14 +37,14 @@
     /** @typedef {{ id: string, root: HTMLElement, body: HTMLElement, foot: HTMLElement, backdrop: HTMLElement, onClose?: () => void }} StWin  the open window (openWin) */
     /** @typedef {{ root: HTMLElement, els: HTMLElement[], items: string[], cx: number, cy: number, dead: number, sel: number, hold: boolean, t0: number, raf: number, mx?: number, my?: number }} StRing  the open radial menu (ringOpen) */
     /** @typedef {{ hidden: Element[], path: Node[] }} StHide  the elements hidden by the HUD hide and the ancestors of the kept canvases (hideAround) */
-    /** @typedef {{ h: StHide, chip: HTMLElement, mo: MutationObserver | null, ovMo: MutationObserver | null, wake: () => void, idleT: () => void }} StShot  the HUD hide while on (shotOn) */
+    /** @typedef {{ h: StHide, chip: HTMLElement, mo: MutationObserver | null, menuOff: () => void, wake: () => void, idleT: () => void }} StShot  the HUD hide while on (shotOn) */
     /** @typedef {{ lb: boolean, map: boolean }} StShotOpts  screenshot options (cleanShotOpts) */
 
     /** @param {unknown} o @param {string} k */
     type StWin = { id: string, root: HTMLElement, body: HTMLElement, foot: HTMLElement, backdrop: HTMLElement, onClose?: () => void };
     type StRing = { root: HTMLElement, els: HTMLElement[], items: string[], cx: number, cy: number, dead: number, sel: number, hold: boolean, t0: number, raf: number, mx?: number, my?: number };
     type StHide = { hidden: Element[], path: Node[] };
-    type StShot = { h: StHide, chip: HTMLElement, mo: MutationObserver | null, ovMo: MutationObserver | null, wake: () => void, idleT: () => void };
+    type StShot = { h: StHide, chip: HTMLElement, mo: MutationObserver | null, menuOff: () => void, wake: () => void, idleT: () => void };
     type StShotOpts = { lb: boolean, map: boolean };
     /* the test of LM.utils.isObject (utils/object.js), kept here: feature-loaders.js loads this file at
      * boot, which can be before LMexpress.js has run the utils modules (helperowners.js keeps them equal) */
@@ -223,8 +223,14 @@
         var hold = typeof c.keyUp === 'function';
         if (hold && heldElsewhere(id)) return;
         try { c.keyDown(); } catch (e) { console.warn('[LM tools] ' + id, e); }
-        /* a keyUp gone by then threw into the empty catch; the test skips it (the same no-op) */
-        if (hold) setTimeout(function () { if (!heldElsewhere(id)) { try { if (c.keyUp) c.keyUp(); } catch (e) { } } }, 250);
+        /* the release through the input owner (#266 FX-INPUT-02: no keyUp while an input holds it); a keyUp gone by
+         * then threw into the empty catch; the test skips it (the same no-op) */
+        if (hold) setTimeout(function () {
+            try {
+                if (typeof W._lmCommandUp === 'function') W._lmCommandUp(id);
+                else if (!heldElsewhere(id) && c.keyUp) c.keyUp();
+            } catch (e) { }
+        }, 250);
     }
 
     var styleDone = false;
@@ -273,21 +279,19 @@
         if (!win) return;
         var w = win;
         win = null;
-        W.removeEventListener('keydown', onWinKey, true);
+        if (escCtl) escCtl.closed();
         [w.backdrop, w.root].forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n); });
         if (w.onClose) try { w.onClose(); } catch (e) { }
     }
-    /** @param {KeyboardEvent} e */
-    function onWinKey(e: KeyboardEvent) {
-        if (!win) return;
-        /* Esc closes the window only (it does not open the menu as well); typing in the window's
-         * fields runs no hotkeys anyway (the key handler skips text fields) */
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = W.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
-        /* with another window open that closes on Esc, only the one in front closes (winstack.js) */
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(win.root, e)) return;
-        e.preventDefault(); e.stopPropagation(); closeWin();
+    /* Esc closes the window only (it does not open the menu as well); typing in the window's fields runs no
+     * hotkeys anyway (the key handler skips text fields). The Hotkeys window's "Close window" key (#233); with
+     * another window open that closes on Esc, only the one in front closes: the shared window controller
+     * (LM.ui.windowControl, modal-chrome.js) */
+    var escCtl: LmWindowControlApi | null = null;
+    function winCtl(): LmWindowControlApi | null {
+        var u = W.LM && W.LM.ui;
+        if (!escCtl && u && u.windowControl) escCtl = u.windowControl({ root: function () { return win ? win.root : null; }, close: closeWin, shown: function () { return !!win; } });
+        return escCtl;
     }
     /** @param {string} id @param {string} title @param {number} [width] @returns {StWin} */
     function openWin(id: string, title: string, width?: number): StWin {
@@ -313,6 +317,9 @@
         x.title = t('close');
         x.setAttribute('role', 'button');
         x.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); closeWin(); });
+        /* the keyboard reaches and presses it too (LM.ui.pressable, modal-chrome.js) */
+        var pu = W.LM && W.LM.ui;
+        if (pu && pu.pressable) pu.pressable(x);
         head.appendChild(x);
         root.appendChild(head);
         var body = el('div', 'flex:1 1 auto;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:var(--lm-w-pad,8px 12px 12px);');
@@ -325,8 +332,9 @@
         });
         D.body.appendChild(backdrop);
         D.body.appendChild(root);
-        W.addEventListener('keydown', onWinKey, true);
         win = { id: id, root: root, body: body, foot: foot, backdrop: backdrop };
+        var wc = winCtl();
+        if (wc) wc.opened();
         return win;
     }
     /** @param {string} text @param {boolean} main @param {(e: MouseEvent) => void} onClick */
@@ -592,29 +600,18 @@
         /* the menu opening (a death on any server, a lost connection) shows the HUD again, as Esc
          * does: under the hide it opened invisible and clicks and taps went to the game. Started
          * with the menu open (a capture of the game behind it), the menu stays hidden. */
-        var ov = D.getElementById('overlays'), ovMo = null;
-        /* ov: checked here; the observer and ovOpen only run when it was found */
-        if (ov) {
-            var ovOpen = function () { return W.getComputedStyle(/** @type {HTMLElement} */ ((ov) as HTMLElement)).display !== 'none'; };
-            var ovWas = ovOpen(), ovDisp = ov.style.display;
-            try {
-                ovMo = new MutationObserver(function () {
-                    if (!shot || /** @type {HTMLElement} */ ((ov) as HTMLElement).style.display === ovDisp) return;
-                    ovDisp = /** @type {HTMLElement} */ ((ov) as HTMLElement).style.display;
-                    var now = ovOpen();
-                    if (now && !ovWas) { shotOff(); return; }
-                    ovWas = now;
-                });
-                ovMo.observe(ov, { attributes: true, attributeFilter: ['style'] });
-            } catch (e) { }
-        }
+        /* the menu owner's menuVisibility hook (app-menu-visibility.js, #266 FX-UI-01): it reports the menu's effective
+         * visibility once per change, MC's nick dialog included (an #overlays observer of its own missed that) */
+        var menuOn = function (d: { readonly visible: boolean }) { if (d.visible) shotOff(); };
+        var menuOff = function () { if (W._lmHooks) W._lmHooks.off('menuVisibility', menuOn); };
+        if (W._lmHooks) W._lmHooks.on('menuVisibility', menuOn);
         if (noMotion()) chip.style.transition = 'none';
         var idleT = 0;
         var wake = function () { chip.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(function () { chip.classList.add('idle'); }, 2500); };
         W.addEventListener('mousemove', wake, true);
         W.addEventListener('touchstart', wake, { capture: true, passive: true });
         W.addEventListener('keydown', shotKey, true);
-        shot = { h: h, chip: chip, mo: mo, ovMo: ovMo, wake: wake, idleT: function () { clearTimeout(idleT); } };
+        shot = { h: h, chip: chip, mo: mo, menuOff: menuOff, wake: wake, idleT: function () { clearTimeout(idleT); } };
         wake();
     }
     function shotOff() {
@@ -623,7 +620,7 @@
         shot = null;
         s.h.hidden.forEach(function (n) { n.classList.remove('lm-shot-hide'); });
         if (s.mo) s.mo.disconnect();
-        if (s.ovMo) s.ovMo.disconnect();
+        s.menuOff();
         s.idleT();
         W.removeEventListener('mousemove', s.wake, true);
         /* passive: ignored by removeEventListener (the options match the addEventListener call) */

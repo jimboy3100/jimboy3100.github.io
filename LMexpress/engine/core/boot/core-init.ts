@@ -32,14 +32,10 @@
                 typeof LM.closeConnection ===
                 "function"
             ) {
-                /* a new connection generation: an async connect still starting (Garix fingerprint,
-                 * Senpa WASM) sees it is stale and does not open after this disconnect */
-                LM._connectSeq = /** @type {ConnectionGeneration} */ (((LM._connectSeq || 0) + 1) as ConnectionGeneration);
-                if (LM._accountDomainSwitchTimer) { clearTimeout(LM._accountDomainSwitchTimer); LM._accountDomainSwitchTimer = null; }
-                /* D-20: a replay join still pending (its 500 ms timer, Replay Studio's offered ticket) is
-                 * cancelled before the socket goes: it never plays after this disconnect */
-                if (application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
-                LM.closeConnection();
+                /* the main connection's one exit (ws-close.js _lmLeave, #253 A6-08): a new generation (an async
+                 * connect still starting does not open after this disconnect), a replay join still pending
+                 * cancelled before the socket goes (D-20), the socket and its timers closed */
+                LM._lmLeave();
                 if (typeof LM._lmConnTo === "function") LM._lmConnTo('idle', 'disconnect');
                 return;
             }
@@ -87,7 +83,8 @@
             if (!t || typeof t[m] !== 'function') return 1;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
             /* u is not null below: t (u && u.target) was checked */
-            if (bound && !(/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).target === bound.target && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).sock === bound.sock && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).gen === bound.gen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).life === bound.life && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).focus === bound.focus)) return 2;
+            /* (the comparison of the split macros too: lmActionPolicy.sameUnit, runtime-globals.js, #253 MB-A08) */
+            if (bound && !lmActionPolicy.sameUnit(bound, /** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite))) return 2;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen())) return 3;
             if (!/** @type {LmActiveUnitLite} */ ((u) as LmActiveUnitLite).alive && m !== 'sendBotEject' && m !== 'sendBotSplit') return 4;
             /* a feed or split aims (the unit's send* sends its aim first): a unit whose orientation
@@ -355,7 +352,15 @@
         }, true)) return;
     if (!_lmBootStep('client version', function () { if (window.master && window.master.getClientVersion) window.master.getClientVersion(); })) return;
     if (!_lmBootStep('Settings.init', function () { Settings.init(); })) return;
-    if (!_lmBootStep('application.init', function () { application.init(); })) return;
+    /* #253 A3-06: the application's own startup is essential: it builds the menu (Play, the servers, the profiles)
+     * and its failure is final (_lmAppInitState 'failed': "reload required"), so it fails the boot (the boot screen
+     * offers the reload) instead of an engine-ready over a half-built menu. The other unmarked steps stay optional:
+     * the theme (Settings.init keeps the defaults), the defaults read, the connection (application.connect, server
+     * work never blocks offline Practice) and the master's SDK and sign-in (master.init). */
+    if (!_lmBootStep('application.init', function () {
+        application.init();
+        if (application._lmAppInitState === 'failed') throw new Error('Application startup failed');
+    }, true)) return;
     if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); })) return;
     if (!_lmBootStep('application.connect', function () { application.connect(); })) return;
     if (!_lmBootStep('hotkeysSetup.init', function () {

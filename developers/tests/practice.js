@@ -19,6 +19,10 @@ const sourceAst = require("./lib/source-ast");
 const { globalContext } = vmGlobal;
 const root = path.join(__dirname, '..', '..');
 const simSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice-sim.js'));
+/* the main connection's one exit Practice's start calls (ws-close.js LM._lmLeave, #253 A6-08): the real method,
+ * compiled in a test page so its globals (master, application, LMReplayStudio) are that page's */
+const leaveSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-close.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-close.js').members('_lmLeave');
+const leaveIn = (page) => vm.runInContext('({' + leaveSrc + '})._lmLeave', page);
 let fail = 0;
 const check = (n, c, info) => { console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : '  [' + String(info) + ']')); if (!c)
     fail++; };
@@ -730,7 +734,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const toasts = [];
     const wObj = {
         Math, JSON, Date, ArrayBuffer, Uint8Array, DataView, Map, Set, Object, Array, Number, String, isFinite, escape, unescape, encodeURIComponent, decodeURIComponent, console,
@@ -755,7 +760,7 @@ S.SPLIT_MODES.forEach(mode => {
     mbplayers.living(wObj);
     const P = w.LMPractice;
     /* main player dead (spectating the live server), multibox unit 2 alive there */
-    w.legendmod = { handleMessage() { }, play: false, socket: { readyState: 1, send() { } }, ws: 'wss://live.example:443', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: false, socket: { readyState: 1, send() { } }, ws: 'wss://live.example:443', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     w.spects = [{ number: 2, player: true, active: true }];
     let r;
     try {
@@ -814,7 +819,7 @@ S.SPLIT_MODES.forEach(mode => {
     w._lmBotsStop = function (serverChange) { botStops.push(String(serverChange)); };
     w.userBots = { isAlive: true };
     w.spects = [];
-    w.legendmod = { handleMessage() { }, play: true, socket: { readyState: 1, send() { } }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: true, socket: { readyState: 1, send() { } }, ws: 'wss://imsolo.pro.replay', _lmConnState: 'replay', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     let r3;
     try {
         r3 = P.start({});
@@ -905,7 +910,8 @@ S.SPLIT_MODES.forEach(mode => {
     const uiSrc = _lmReadSource(_lmResolvePath('ogario/modules/' + 'practice.js'));
     const nsSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + '_namespace.js'));
     const escSrc = _lmReadSource(_lmResolvePath('ogario/modules/utils/' + 'html-escape.js'));
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const elStub = () => ({ style: { setProperty() { }, getPropertyValue: () => '' }, classList: { add() { }, remove() { }, toggle() { }, contains: () => false }, dataset: {}, attrs: {}, appendChild(c) { return c; }, removeChild() { }, addEventListener() { }, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] || null; }, querySelector: () => null, querySelectorAll: () => [], insertBefore() { }, focus() { }, offsetWidth: 0, parentNode: { style: {} } });
     /** the body classes practice.js toggles (lm-pr-on while its bar shows) */
     const bodyCls = {};
@@ -931,7 +937,7 @@ S.SPLIT_MODES.forEach(mode => {
     const built = [];
     const origCe = w.document.createElement;
     w.document.createElement = function (t) { const e = origCe(t); built.push(e); return e; };
-    w.legendmod = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+    w.legendmod = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(wObj) };
     let err = '';
     try {
         P.start({});
@@ -994,7 +1000,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, lObj);
         vm.runInContext(uiSrc, lObj);
         const LP = vm.runInContext('LMPractice', lObj);
-        const lm = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+        const lm = { handleMessage() { }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(lObj) };
         lObj['legendmod'] = lm;
         /* Esc as the browser delivers it: to every keydown listener of the window */
         const esc = () => {
@@ -1119,7 +1125,7 @@ S.SPLIT_MODES.forEach(mode => {
         vm.runInContext(simSrc, page);
         vm.runInContext(uiSrc, page);
         const fed = [];
-        const lm = { handleMessage(dv) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { } };
+        const lm = { handleMessage(dv) { fed.push(dv.buffer); }, play: false, socket: null, ws: '', closeConnection() { }, flushCellsData() { }, _lmLeave: leaveIn(page) };
         page['legendmod'] = lm;
         const P = vm.runInContext('LMPractice', page);
         const PS = vm.runInContext('LMPracticeSim', page);
@@ -1662,9 +1668,40 @@ S.SPLIT_MODES.forEach(mode => {
         }
     }
 }
+/* ---------- #253 RECHECK-253-02: the recorder's set-aside (ws-replay.js lmRecSuspend / lmRecResume) never changes a
+ * recording opened meanwhile: with a new slot in place, its slot and its flag both stay (before: the slot stayed but
+ * the old hold's flag was written over the new recording's); with none, the held slot and flag come back ---------- */
+{
+    const ws = _lmReadSource(_lmResolvePath('LMexpress/engine/core/world/ws-replay.js')).replace(/\r\n/g, '\n');
+    const at = ws.indexOf('/* lmSetRecLive:');
+    const g = {};
+    g['window'] = g;
+    vm.createContext(g);
+    vm.runInContext(ws.slice(at), g);
+    const suspend = g['lmRecSuspend'];
+    const resume = g['lmRecResume'];
+    let replaced = '', restored = '';
+    if (suspend) {
+        g['temporaryRecordedProtocol'] = null;
+        g['_lmRecLive'] = false;
+        const hold = suspend('practice');
+        g['temporaryRecordedProtocol'] = 'new-slot';
+        g['_lmRecLive'] = true;
+        resume(hold, 'practice end');
+        replaced = g['temporaryRecordedProtocol'] + ',' + g['_lmRecLive'];
+        g['temporaryRecordedProtocol'] = 'old-slot';
+        g['_lmRecLive'] = true;
+        const hold2 = suspend('practice');
+        const cleared = g['temporaryRecordedProtocol'] === null && g['_lmRecLive'] === false;
+        resume(hold2, 'practice end');
+        restored = cleared + ',' + g['temporaryRecordedProtocol'] + ',' + g['_lmRecLive'];
+    }
+    check('#253 RECHECK-253-02: resuming an old recording hold leaves a recording opened meanwhile whole (slot and flag); with none it gives the held one back (' + replaced + ' / ' + restored + ')', at >= 0 && replaced === 'new-slot,true' && restored === 'true,old-slot,true');
+}
 /* ---------- #74 PX-BRIDGE-EXACT-WORK B: the Practice / Replay overlay (ui-kit prepareOverlayCanvas) writes only what differs ---------- */
 {
-    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js'));
+    /* the shared window owners as the page loads them: ui-kit.js, then modal-chrome.js (LM.ui.windowControl) */
+    const kitSrc = _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'ui-kit.js')) + '\n' + _lmReadSource(_lmResolvePath('ogario/modules/theme/' + 'modal-chrome.js'));
     const kw = {};
     kw['window'] = kw;
     vm.createContext(kw);

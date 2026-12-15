@@ -25,9 +25,14 @@
  *   Land (el) only.
  * - awards: the committed awards of the account's ledger (LMLiveGame.daily.history, page by page, never a second
  *   award engine). LL-R02: what was sent is remembered by its award id (the acknowledged ids, ACKED_MAX a scope),
- *   never by an id order: an award committed later for a lower slot or an older day is still sent. Once per page
- *   load the newest AWARD_PASS_PAGES pages are read (another device's or a cloud merge's awards); the pass moves
- *   to its next page only after the server acknowledged the batch. The server counts each award once (its day mask).
+ *   never by an id order: an award committed later for a lower slot or an older day is still sent. LL-R34: a pass
+ *   walks the whole ledger, at most AWARD_PASS_PAGES page reads a sync (the newest page first), its cursor kept in
+ *   the queue record so a reload goes on where it stopped; it moves past a page only after the server acknowledged
+ *   that page's batch; every page load walks it again (another device's or a cloud merge's older awards). The server
+ *   counts each award once (its day mask).
+ * - LL-R35: a withdrawal is the account's: the service refuses a publication or a batch after it (withdrawn) until an
+ *   explicit enrolment (enrol: true, sent when the switch is turned on); a device told so turns its switch off.
+ * - LL-R36: the open tab's list shows the newest read only (an older answer is dropped).
  * - one sync at a time, SYNC_DELAY_MS after a stored life or a tab open, never a burst. A batch keeps its id until it
  *   is answered (a retry or another tab never counts twice). Queue at most QUEUE_MAX lives; each request ends after
  *   TIMEOUT_MS; a failure is tried again after RETRY_MS, doubling, at most RETRIES times; 400 drops that batch,
@@ -44,7 +49,7 @@
  *   RETRIES times) and shown in the tab as waiting or failed, with Retry; 200 or 410 (no career) confirm it.
  *   Limit: a publication whose request timed out here may still reach the server later; another device's switch
  *   is that device's own choice.
- * - LL-R08: the award pass reads on (at most AWARD_PASS_PAGES pages in all) past a page with nothing to send, in
+ * - LL-R08: the award pass reads on (at most AWARD_PASS_PAGES pages a sync) past a page with nothing to send, in
  *   the same sync, so an older page's unacknowledged award is not left waiting for another trigger.
  * - LL-R09: the export and the list keep the login they were asked with: a late answer for another login (or
  *   session) is not saved or shown.
@@ -73,7 +78,8 @@
     const SERVICE = 'https://api.legendmod.ml/career/v1/';
     const KEY_CONSENT = 'lmLegacyConsent', KEY_QUEUE = 'lmLegacyQueue';
     const QUEUE_MAX = 200, LIVES_PER_BATCH = 50, SYNC_DELAY_MS = 5000, TIMEOUT_MS = 15000, RETRY_MS = 30000, RETRIES = 4;
-    const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, ACKED_MAX = 400, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;
+    /* ACKED_MAX: the server's kept detailed awards (career.ts AWARDS_KEPT), so a new pass never sends one twice (LL-R34) */
+    const AWARD_PAGE = 50, AWARD_PASS_PAGES = 3, ACKED_MAX = 2000, MAX_PEAK = 1000000, MAX_LIFE_MS = 6 * 3600000;
     const AGARIO_MODES = ['ffa', 'teams', 'exp', 'party', 'br'];
     const DAY_MS = 86400000, ENROL_BACK_MS = 60000;
     /* ---------------------------------------------------------------- pure parts (core: the tests use them) */
@@ -146,7 +152,7 @@
         return out;
     }
     function readQueue(raw) {
-        const q = { v: 1, items: [], pending: null, acked: {} };
+        const q = { v: 1, items: [], pending: null, acked: {}, pass: {} };
         if (!isRec(raw) || raw['v'] !== 1)
             return q;
         if (Array.isArray(raw['items']))
@@ -165,6 +171,13 @@
                 const v = acked[k];
                 if (Array.isArray(v))
                     q.acked[k] = v.filter(i => typeof i === 'string').slice(-ACKED_MAX);
+            }
+        const pass = raw['pass'];
+        if (isRec(pass))
+            for (const k of Object.keys(pass).slice(0, 16)) {
+                const v = pass[k];
+                if (typeof v === 'string' && v)
+                    q.pass[k] = v;
             }
         return q;
     }
@@ -303,8 +316,9 @@
     function make(env) {
         let busy = false, again = false, failures = 0, timer = null, due = 0;
         let state = 'off', lastOk = 0, epoch = 0, failUser = '';
-        /* per login and scope on this page: the award pass of the newest pages (once per page load) */
-        const pass = new Map();
+        /* LL-R34: the logins and scopes whose award pass reached the ledger's end on this page, and per batch the pass
+         * cursor its acknowledgement moves to (null: the pass then reaches the end) */
+        const passed = new Set();
         const passAfter = new Map();
         /* the nick published per login on this page */
         const published = new Map();
@@ -418,12 +432,14 @@
                  * its next sync; a withdrawal of before is not sent any more */
                 const x = enrolment(), now = env.now();
                 let changed = false;
-                for (const k of Object.keys(x.users).concat(Object.keys(x.hide))) {
+                for (const k of Object.keys(x.users).concat(Object.keys(x.hide), Object.keys(x.fresh))) {
                     if (x.deleted[k])
                         continue;
+                    /* LL-R35: an explicit enrolment, which ends the account's withdrawal at the service (enrol: true) */
                     delete x.users[k];
                     delete x.hide[k];
                     x.fresh[k] = now;
+                    x.enrol[k] = now;
                     changed = true;
                 }
                 return changed ? env.write(KEY_CONSENT, x) : true;
@@ -453,6 +469,24 @@
             state = 'off';
             env.disable();
             return ok;
+        }
+        /* LL-R35: the account withdrew from the ranking (here before, or on another device): the service keeps it and
+         * answers a publication or a batch with withdrawn. This device follows: its enrolment ends here, nothing of it
+         * waits and the switch goes off (as for a delete, fence); only turning it on again is an enrolment (enrol: true) */
+        function withdrawnAnswer(r) { return !!r && r.status === 409 && isRec(r.body) && r.body['withdrawn'] === true; }
+        function withdrawnElsewhere(login) {
+            epoch++;
+            stopTimer();
+            const e = enrolment(), u = hash(login.user);
+            delete e.users[u];
+            delete e.enrol[u];
+            delete e.hide[u];
+            e.fresh[u] = env.now();
+            env.write(KEY_CONSENT, e);
+            dropQueued(u);
+            published.delete(u);
+            state = 'off';
+            env.disable();
         }
         function soon(ms) {
             if (!env.service)
@@ -505,24 +539,34 @@
             if (env.write(KEY_QUEUE, q))
                 soon(SYNC_DELAY_MS);
         }
-        /* the awards to send: not acknowledged yet, committed after a re-enrolment; the pass reads the newest pages */
+        /* LL-R34: the pass's cursor moves to next (kept in the queue record); null: the pass reached the ledger's end on
+         * this page (the next page load walks it again) */
+        function passTo(mk, next) {
+            const x = readQueue(env.read(KEY_QUEUE));
+            if (next === null) {
+                passed.add(mk);
+                delete x.pass[mk];
+            }
+            else
+                x.pass[mk] = next;
+            env.write(KEY_QUEUE, x);
+        }
+        /* the awards to send: not acknowledged yet, committed after a re-enrolment. LL-R34: at most AWARD_PASS_PAGES page
+         * reads a sync: the newest page first (a new award goes at once), then the pass on from its cursor, kept over a
+         * reload, so every page load goes on where the last one stopped (no lifetime ceiling); LL-R08: a page with nothing
+         * to send moves the cursor on at once, a page with awards only once their batch is acknowledged (next). At the
+         * ledger's end the pass is done for this page load; the next page load walks the ledger again for an older award
+         * merged in meanwhile and sends only what was never acknowledged */
         async function awardsFor(u, q) {
             const D = env.daily();
-            const none = { scope: '', awards: [], ids: [], next: null };
+            const none = { scope: '', awards: [], ids: [], next: undefined };
             if (!D)
                 return none;
             const scope = D.scope();
             if (!/^agario:[A-Za-z0-9_-]{1,64}$/.test(scope))
                 return none;
             const mk = u + '|' + scope, acked = new Set(q.acked[mk] || []), fresh = enrolment().fresh[u] || 0;
-            let p = pass.get(mk) || { before: null, pages: 0 };
-            /* LL-R08: a pass page with nothing to send moves on at once (nothing to acknowledge) and the next page is
-             * read in this sync; at most AWARD_PASS_PAGES reads in all */
-            for (;;) {
-                const inPass = p.pages < AWARD_PASS_PAGES;
-                const pg = await D.history(inPass ? p.before : null, AWARD_PAGE);
-                if (pg.scope !== scope)
-                    return none;
+            const unsent = function (pg) {
                 const awards = [], ids = [];
                 for (const a of pg.awards) {
                     if (acked.has(a.id) || (fresh && !(Number(a.at) >= fresh)))
@@ -533,14 +577,33 @@
                         ids.push(a.id);
                     }
                 }
-                const next = inPass ? { before: pg.next, pages: pg.next ? p.pages + 1 : AWARD_PASS_PAGES } : null;
-                if (awards.length || !next)
-                    return { scope, awards, ids, next };
-                pass.set(mk, next);
-                p = next;
-                if (p.pages >= AWARD_PASS_PAGES)
-                    return { scope, awards, ids, next: null };
+                return { awards, ids };
+            };
+            const head = await D.history(null, AWARD_PAGE);
+            if (head.scope !== scope)
+                return none;
+            const h = unsent(head), cursor = passed.has(mk) ? undefined : q.pass[mk] || null;
+            /* no pass on this page any more (done), or new awards above the pass: the newest page's, the cursor stays */
+            if (cursor === undefined || (cursor !== null && h.awards.length))
+                return { scope, ...h, next: undefined };
+            if (cursor === null && h.awards.length)
+                return { scope, ...h, next: head.next };
+            let before = cursor;
+            if (cursor === null) {
+                passTo(mk, head.next);
+                before = head.next;
             }
+            for (let reads = 1; reads < AWARD_PASS_PAGES && before !== null; reads++) {
+                const pg = await D.history(before, AWARD_PAGE);
+                if (pg.scope !== scope)
+                    return none;
+                const x = unsent(pg);
+                if (x.awards.length)
+                    return { scope, ...x, next: pg.next };
+                passTo(mk, pg.next);
+                before = pg.next;
+            }
+            return { scope, awards: [], ids: [], next: undefined };
         }
         async function build(login, q) {
             const u = hash(login.user), mine = q.items.filter(x => x.u === u);
@@ -551,7 +614,7 @@
                 return null;
             const enrol = !!enrolment().enrol[u], batch = batchId(env.now());
             /* the pass's next page, taken only when this batch is acknowledged (bounded: one entry per batch) */
-            if (aw && aw.next && aw.awards.length) {
+            if (aw && aw.next !== undefined && aw.awards.length) {
                 if (passAfter.size > 16)
                     passAfter.clear();
                 passAfter.set(batch, aw.next);
@@ -576,6 +639,8 @@
                 published.set(u, nick);
             else if (r && r.status === 410)
                 fence(login);
+            else if (withdrawnAnswer(r))
+                withdrawnElsewhere(login);
         }
         async function sync() {
             if (busy) {
@@ -638,7 +703,7 @@
                 if (p.enrol)
                     body['enrol'] = true;
                 const sent = p;
-                const passNext = passAfter.get(sent.batch) || null;
+                const passNext = passAfter.has(sent.batch) ? passAfter.get(sent.batch) : undefined;
                 const r = await env.request('POST', 'sync', JSON.stringify(body), login);
                 /* a login change or the switch going off meanwhile: the batch stays that login's (same id next time) or
                  * was dropped with the switch; the answer changes nothing here */
@@ -659,8 +724,8 @@
                 if (r && r.status === 200) {
                     drop();
                     /* the pass moves on only now, after the acknowledgement */
-                    if (passNext) {
-                        pass.set(u + '|' + sent.scope, passNext);
+                    if (passNext !== undefined) {
+                        passTo(u + '|' + sent.scope, passNext);
                         passAfter.delete(sent.batch);
                     }
                     if (sent.enrol) {
@@ -674,8 +739,8 @@
                     await publish(login, ep);
                     if (!valid())
                         return (end = 'done');
-                    const pp = pass.get(u + '|' + sent.scope);
-                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (pp && pp.pages < AWARD_PASS_PAGES))
+                    /* lives still queued, or an award pass still going (LL-R34: one batch a delay, never a burst) */
+                    if (readQueue(env.read(KEY_QUEUE)).items.some(x => x.u === u) || (sent.scope && !passed.has(u + '|' + sent.scope)))
                         soon(SYNC_DELAY_MS);
                     /* LL-R30: an open Legend tab shows the accepted batch (one read, no polling) */
                     if (env.synced)
@@ -685,6 +750,10 @@
                 if (r && r.status === 410) {
                     fence(login);
                     return (end = 'deleted');
+                }
+                if (withdrawnAnswer(r)) {
+                    withdrawnElsewhere(login);
+                    return (end = 'withdrawn');
                 }
                 if (retryable(r))
                     return (end = later());
@@ -703,7 +772,7 @@
                 busy = false;
                 if (again) {
                     again = false;
-                    if (end !== 'stop' && end !== 'refused' && end !== 'deleted' && end !== 'cancelled')
+                    if (end !== 'stop' && end !== 'refused' && end !== 'deleted' && end !== 'withdrawn' && end !== 'cancelled')
                         soon(SYNC_DELAY_MS);
                 }
             }
@@ -821,6 +890,8 @@
     const GUEST_AVATAR = 'https://www.legendmod.ml/LMexpress/assets/icons/profilepic_guest.png';
     const PAGE = 50;
     let viewGen = 0, viewArea = null, viewParts = null;
+    /* LL-R36: the newest list read of the open tab (its own, a Retry, the one after an accepted batch): an older answer is dropped */
+    let listGen = 0;
     function theme() { const L = W.LM; return L && L.theme && L.theme.getModalTheme ? L.theme.getModalTheme() : null; }
     function el(tag, cls, text) {
         const e = document.createElement(tag);
@@ -908,9 +979,9 @@
         if (t)
             wait.style.color = t.tc2;
         list.appendChild(wait);
-        const who = login();
+        const who = login(), lg = ++listGen;
         void env.request('GET', 'rankings?ns=agario&metric=trophies&period=month&offset=0&limit=' + PAGE, null, who).then(function (r) {
-            if (!live(g))
+            if (!live(g) || lg !== listGen)
                 return;
             /* LL-R09: asked for another login (its own row, its line): asked again for the current one */
             if (!same(who, login())) {
@@ -953,6 +1024,9 @@
                 while (box.firstChild)
                     list.appendChild(box.firstChild);
             }
+            /* the values are what the players' clients reported (the details window says the same) */
+            if (rows.length || own)
+                list.appendChild(note(T('legacy.reported')));
             /* one short line when the player is not in it */
             if (!who)
                 status.textContent = T('legacy.loginToJoin');

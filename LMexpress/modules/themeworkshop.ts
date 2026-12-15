@@ -1078,9 +1078,10 @@
             else if (fld === 'cmpB') cmpB = this.value;
             if (fld === 'cmpA' || fld === 'cmpB') render();
         });
-        /* Esc closes it wherever the focus is (onEsc) */
+        /* Esc closes it wherever the focus is (winCtl) */
         (f[0] as HTMLDivElement & { _lmEsc?: boolean })._lmEsc = true;
-        W.addEventListener('keydown', onEsc, true);
+        var wc = winCtl();
+        if (wc) wc.opened();
         shield(f[0]);
         $('body').append(f);
         place();
@@ -1090,22 +1091,17 @@
     /* Esc closes the window wherever the focus is, as Analytics and Custom macros do: it closed only with
      * the focus inside, so after a click on the game Esc opened the game menu instead. A window in front
      * that closes on Esc takes it first (winstack.js); hidden during a preview it stays. */
-    /** @param {KeyboardEvent} e */
-    function onEsc(e: KeyboardEvent) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = W.LMWinStack;
-        /* no Ctrl, Alt or Meta with the Escape default; a bound combination closes it (DLM-R04) */
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey)) return;
-        var f = frame();
-        if (!f || f.style.display === 'none') return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(f, e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        close();
+    /* The Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, a bound
+     * combination closes it, DLM-R04): the shared window controller (LM.ui.windowControl, modal-chrome.js) */
+    var escCtl: LmWindowControlApi | null = null;
+    function winCtl(): LmWindowControlApi | null {
+        var u = W.LM && W.LM.ui;
+        if (!escCtl && u && u.windowControl) escCtl = u.windowControl({ root: frame, close: close, plainEsc: true });
+        return escCtl;
     }
     function close() {
         var f = frame();
-        W.removeEventListener('keydown', onEsc, true);
+        if (escCtl) escCtl.closed();
         if (f) /** @type {Node} */ ((f.parentNode) as Node).removeChild(f); /* in the document: it has a parent */
         pending = null;
         if (!preview) W.removeEventListener('resize', onResize);

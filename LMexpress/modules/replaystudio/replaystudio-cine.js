@@ -821,7 +821,6 @@
     function applyPrivacyMasks(on, cfg) {
         if (on && cfg) {
             captureRuntimeBackup();
-            window._lmReplayCinePrivacy = { hideNames: cfg.hideNames, hideChat: cfg.hideChat, hideHud: cfg.hideHud };
             var forced = {};
             if (cfg.hideNames)
                 forced.noNames = true;
@@ -844,7 +843,6 @@
             }
         }
         else {
-            window._lmReplayCinePrivacy = null;
             if (typeof lmSettingsClearOverrides === 'function')
                 lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
             if (privacyCssEl) {

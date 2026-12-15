@@ -333,6 +333,20 @@
         var gisAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         var gisMultiGen = gisAttemptGen;
         var startupPromptGen = gisAttemptGen;
+        /* the startup silent sign-in of a returning Google player (s.onload) waits for its answer, at most
+         * STARTUP_WAIT_MS: a saved multibox account's refresh does not ask meanwhile (_lmGisRefresh: not asked).
+         * Its One Tap set up again for that account took the startup credential (onCredential: the waiting
+         * refresh's), so P1 played as a guest while the saved profile shown at load looked logged in (owner
+         * report 2026-12-15: "it works some times") */
+        var startupOpen = false;
+        /** @type {number | null} */
+        var startupTimer: number | null = null;
+        var STARTUP_WAIT_MS = 15000;
+        function endStartup() {
+            startupOpen = false;
+            clearTimeout(/** @type {number} */ ((startupTimer) as number)); /* clearTimeout(null) does nothing */
+            startupTimer = null;
+        }
         var fallbackShown = false;
         var fallbackGen = gisAttemptGen;
         var fallbackMulti = false;
@@ -407,6 +421,8 @@
              * token refresh was waiting (it gets the token too) */
             var wasUserAsked = userAsked;
             userAsked = false;
+            /* the startup sign-in answered: the multibox refreshes may ask again */
+            endStartup();
             var liveAuthGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
             var viaFallback = !wasUserAsked && !pendingRefresh && fallbackShown && fallbackGen === liveAuthGen && fallbackBox && fallbackBox.style.display !== "none";
             var asked = wasUserAsked || viaFallback;
@@ -502,8 +518,9 @@
          * refresh waiting, the player's own click waiting): the caller may ask again; no refusal by Google */
         window._lmGisRefresh = function (cb: (token: string | null, notAsked?: boolean) => void, hint?: string, forUnit?: boolean) {
             /* a multibox account's refresh never replaces a waiting one: the main player's forced
-             * refresh (an expired login, a realm refusal) would end without a token and log it out */
-            if (forUnit && pendingRefresh && pendingRefresh !== cb) return cb(null, true);
+             * refresh (an expired login, a realm refusal) would end without a token and log it out;
+             * nor the main player's startup sign-in (startupOpen) */
+            if (forUnit && ((pendingRefresh && pendingRefresh !== cb) || startupOpen)) return cb(null, true);
             /* one refresh at a time: the one it replaces gets no token */
             if (pendingRefresh && pendingRefresh !== cb) {
                 var staleRefresh = pendingRefresh;
@@ -608,17 +625,27 @@
                  * again silently when the browser allows it (no button pops up on failure) */
                 if ("1" === options.loginIntent && options.context === "google") {
                     startupPromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                    /* silent sign-in not possible (cool-down, blocked cookies) or no answer in STARTUP_WAIT_MS:
+                     * the saved profile shown at load would look logged in while playing as guest (a late
+                     * credential still logs in and shows it again) */
+                    var startupNoLogin = function () {
+                        var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                        if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google") return;
+                        if (window.loggedIn || pendingRefresh) return;
+                        $("#helloContainer").attr("data-logged-in", "0");
+                        toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
+                    };
+                    startupOpen = true;
+                    startupTimer = setTimeout(function () {
+                        var wasOpen = startupOpen;
+                        endStartup();
+                        if (wasOpen) startupNoLogin();
+                    }, STARTUP_WAIT_MS);
                     try {
                         self.google.accounts.id.prompt(/** @param {LmGisPromptNote | null | undefined} n */ function (n: LmGisPromptNote | null | undefined) {
-                            var livePromptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
-                            if (livePromptGen !== startupPromptGen || options.loginIntent !== "1" || options.context !== "google") return;
-                            /* silent sign-in not possible (cool-down, blocked cookies): the saved
-                             * profile shown at load would look logged in while playing as guest */
-                            if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment())) &&
-                                !window.loggedIn && !pendingRefresh) {
-                                $("#helloContainer").attr("data-logged-in", "0");
-                                toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
-                            }
+                            /* not shown, skipped or closed: the startup sign-in is over (a credential came by onCredential) */
+                            if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()) || (n.isDismissedMoment && n.isDismissedMoment()))) endStartup();
+                            if (n && ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()))) startupNoLogin();
                         });
                     } catch (e) { }
                 }
@@ -858,9 +885,9 @@
         }
         gapiMultiReq = null;
         gapiPrevLogin = null;
-        /* a multibox unit waiting for its login popup is let go now, not after its 60 s wait */
-        if (window.MultiPending && typeof window.MultiPending._lmLoginEnd === "function") window.MultiPending._lmLoginEnd(true);
-        if (typeof window.MultiPending !== "undefined") window.MultiPending = null;
+        /* a multibox unit waiting for its login popup is let go now, not after its 60 s wait (the
+         * wait's owner frees MultiPending) */
+        if (window.MultiPending) window.MultiPending._lmLoginEnd(true);
         if (typeof self._lmGisReset === "function") self._lmGisReset();
         if (options.context === "google" && api) {
             api.signOut();

@@ -2571,9 +2571,15 @@
                 }
                 if (from.length) {
                     total = from[0].head;
+                    /* #255 R16 (reassessment 7729977752): the record's player is named by its owner's nick, which is his P1's
+                     * (sendPlayerNick). A send whose block carries slot 1 has P1 there, so its record is another of his players,
+                     * whose nick opcode 30 does not carry: that player keeps no nick rather than P1's (the row keeps the
+                     * owner's nick; the leaderboard and the video skins read only named players) */
                     slots.push({ nick: from[0].nick, mass: from[0].head });
                     for (k = 0; k < from.length; k++) {
                         for (i = 0; i < from[k].slots.length; i++) {
+                            if (from[k].slots[i].slot === 1)
+                                slots[0].nick = '';
                             total += from[k].slots[i].mass;
                             slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
                         }
@@ -2877,12 +2883,8 @@
                 var pts = c.points;
                 for (var pj = 0; pts && pj < pts.length; pj++) {
                     var jp = pts[pj];
-                    if (!jp)
-                        continue;
-                    if (xFlipped && jp.x != null)
-                        jp.x = legendmod.translateX(jp.x);
-                    if (yFlipped && jp.y != null)
-                        jp.y = legendmod.translateY(jp.y);
+                    if (jp)
+                        lmCoords.reflectPoint(jp, xFlipped, yFlipped);
                 }
                 if (xFlipped && typeof c._lmJellyCX === 'number' && Number.isFinite(c._lmJellyCX))
                     c._lmJellyCX = legendmod.translateX(c._lmJellyCX);
@@ -2908,50 +2910,9 @@
                         continue;
                     }
                     flipJelly(cell);
-                    if (xFlipped) {
-                        if (cell.x != null) {
-                            cell.x =
-                                legendmod.translateX(cell.x);
-                        }
-                        if (cell.targetX != null) {
-                            cell.targetX =
-                                legendmod.translateX(cell.targetX);
-                        }
-                        if (cell.oldX != null) {
-                            cell.oldX =
-                                legendmod.translateX(cell.oldX);
-                        }
-                        /* extrapolation velocity changes sign with the axis */
-                        if (cell._lmVX)
-                            cell._lmVX = -cell._lmVX;
-                        /* interpolation runs from startX/startY (cells have no oldX/oldY) */
-                        if (cell.startX != null) {
-                            cell.startX =
-                                legendmod.translateX(cell.startX);
-                        }
-                    }
-                    if (yFlipped) {
-                        if (cell.y != null) {
-                            cell.y =
-                                legendmod.translateY(cell.y);
-                        }
-                        if (cell.targetY != null) {
-                            cell.targetY =
-                                legendmod.translateY(cell.targetY);
-                        }
-                        if (cell.oldY != null) {
-                            cell.oldY =
-                                legendmod.translateY(cell.oldY);
-                        }
-                        /* extrapolation velocity changes sign with the axis */
-                        if (cell._lmVY)
-                            cell._lmVY = -cell._lmVY;
-                        /* interpolation runs from startX/startY (cells have no oldX/oldY) */
-                        if (cell.startY != null) {
-                            cell.startY =
-                                legendmod.translateY(cell.startY);
-                        }
-                    }
+                    /* now, target, old and interpolation start reflected, the extrapolation velocity's sign
+                     * turned: the converter's one reflection of a drawn cell (#253 ROOT-A09-07) */
+                    lmCoords.reflectCell(cell, xFlipped, yFlipped);
                 }
             }
             /*
@@ -2963,26 +2924,7 @@
                     if (!rc || isUnplaced(rc))
                         continue;
                     flipJelly(rc);
-                    if (xFlipped) {
-                        if (rc.x != null)
-                            rc.x = legendmod.translateX(rc.x);
-                        if (rc.targetX != null)
-                            rc.targetX = legendmod.translateX(rc.targetX);
-                        if (rc.startX != null)
-                            rc.startX = legendmod.translateX(rc.startX);
-                        if (rc._lmVX)
-                            rc._lmVX = -rc._lmVX;
-                    }
-                    if (yFlipped) {
-                        if (rc.y != null)
-                            rc.y = legendmod.translateY(rc.y);
-                        if (rc.targetY != null)
-                            rc.targetY = legendmod.translateY(rc.targetY);
-                        if (rc.startY != null)
-                            rc.startY = legendmod.translateY(rc.startY);
-                        if (rc._lmVY)
-                            rc._lmVY = -rc._lmVY;
-                    }
+                    lmCoords.reflectCell(rc, xFlipped, yFlipped);
                 }
             }
             /*
@@ -3030,19 +2972,8 @@
                 for (var gi = 0; gi <
                     legendmod.ghostCells.length; gi++) {
                     var ghost = legendmod.ghostCells[gi];
-                    if (!ghost) {
-                        continue;
-                    }
-                    if (xFlipped &&
-                        ghost.x != null) {
-                        ghost.x =
-                            legendmod.translateX(ghost.x);
-                    }
-                    if (yFlipped &&
-                        ghost.y != null) {
-                        ghost.y =
-                            legendmod.translateY(ghost.y);
-                    }
+                    if (ghost)
+                        lmCoords.reflectPoint(ghost, xFlipped, yFlipped);
                 }
             }
             /*
@@ -3052,19 +2983,8 @@
                 for (var pi = 0; pi <
                     window.predictedGhostCells.length; pi++) {
                     var predicted = window.predictedGhostCells[pi];
-                    if (!predicted) {
-                        continue;
-                    }
-                    if (xFlipped &&
-                        predicted.x != null) {
-                        predicted.x =
-                            legendmod.translateX(predicted.x);
-                    }
-                    if (yFlipped &&
-                        predicted.y != null) {
-                        predicted.y =
-                            legendmod.translateY(predicted.y);
-                    }
+                    if (predicted)
+                        lmCoords.reflectPoint(predicted, xFlipped, yFlipped);
                 }
             }
             /*

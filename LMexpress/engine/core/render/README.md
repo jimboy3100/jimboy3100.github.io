@@ -271,7 +271,10 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   item 5; 4/3 of the base level), made again on the GPU after every write of the
   layer (`_lmSkinMips`, `_lmRawGlLayerMips`: a skin, a GIF frame's layer, a video frame) and
   sampled trilinear with `textureGrad` (gradients taken before any discard); an array whose levels
-  cannot be made is sampled from its base level, as before.
+  cannot be made, or that the read-back of its first 8 skins could not prove, is sampled from its base
+  level, as before. A phone or tablet (`_lmSkinPlanMobile`) makes no mip levels (#268: a phone GPU left
+  them empty and no skin showed with WebGL), and one whose layers can never be read back draws its
+  skins with Canvas2D (`_lmSkinGpuNo`).
   Jelly: the vertex / index writer of the jelly batch (`_lmJellyPack`) and its GLSL (`_lmGlslJelly`, both
   render-pixi-cell-pack.js) in an indexed fill mesh and a band mesh, depth LEQUAL.
 - `render-pixi-text.js`: nicks, mass, merge timer and the per-cell marks: the text pass

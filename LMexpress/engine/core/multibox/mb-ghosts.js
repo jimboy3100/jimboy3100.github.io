@@ -159,10 +159,11 @@ function lmSrcMainFresh(now) {
     var LMs = window.legendmod, mw = LMs ? (LMs._lmLastWorldUpdate) : 0;
     /* MB-R24: when P1 is dead during multibox the main view is centred on
      * the death location — it must not count as authoritative coverage. */
-    /* MB-R23: only while a living unit holds it (lmMbMainHeld), not a flag left set */
+    /* MB-R23: the dead main view held for a living unit (lmMbMainHeld: the unit lifecycle releases
+     * it when none lives, #266 FX-MB-05) */
     if (LMs && LMs.multiBoxPlayerExists && !LMs.play && typeof lmMbLiving === 'function' && lmMbLiving() > 0)
         return false;
-    if (window.mainPlayerDeadMbActive && (typeof lmMbMainHeld !== 'function' || lmMbMainHeld()))
+    if (lmMbMainHeld())
         return false;
     return mw > 0 && now - mw <= LM_SRC_STALE_MS;
 }

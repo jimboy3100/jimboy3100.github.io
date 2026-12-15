@@ -352,6 +352,15 @@ let ownershipFiles = 0;
                 'a removed file of a path record is not reported');
             assert(has(without('LMexpress/engine/anti.js'), /anti\.\?s gate sourceLanguage evidence ts-source does not hold/),
                 'a removed generated output is not reported');
+            /* #253 A7-02: a file counts as verified by its feature's tests only while every test the
+             * feature names exists; a path that merely matches the feature's glob is not verified */
+            const verif = (files: readonly string[], p: string): string | undefined => {
+                const f = (A.checkOwnership(files, o.ledger, o.ev).files as { path: string; gates: Record<string, string> }[]).find(x => x.path === p);
+                return f ? f.gates['verification'] : undefined;
+            };
+            const vp = 'LMexpress/modules/replaystudio.ts';
+            assert(verif(o.files, vp) === 'pass' && verif(without('developers/tests/replaystudio.js'), vp) === 'outstanding',
+                'the verification gate of ' + vp + ' holds without the replaystudio test (' + verif(without('developers/tests/replaystudio.js'), vp) + ')');
         }
     } catch (e: unknown) {
         fail('ownership ledger: ' + (e instanceof Error ? e.message : String(e)));

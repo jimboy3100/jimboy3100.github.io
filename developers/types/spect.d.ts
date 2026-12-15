@@ -266,9 +266,8 @@ interface Spect {
     viewMinY?: number;
     viewMaxX?: number;
     viewMaxY?: number;
-    /* the orientation (VERIFIED: ghostFixed) and the transform: the main frame itself (Expanding
-     * Land), scale k and residual d per axis; d verified on shared food */
-    ghostFixed: boolean;
+    /* the transform: the main frame itself (Expanding Land), scale k and residual d per axis; d
+     * verified on shared food (the orientation: _lmOri) */
     _lmSameFrame: boolean;
     _lmKX: number;
     _lmKY: number;
@@ -434,7 +433,6 @@ interface Spect {
     /* the members spect/unit-transform.js merges into Spect.prototype (ARCH-A11): orientation,
      * calibration and the raw / world transform
      */
-    GhostFix(): void;
     transformReady(): boolean;
     _lmFeedOk(): boolean;
     _lmOriSet(state: 'WAITING_BORDER' | 'PROVISIONAL' | 'VERIFIED' | 'CONFLICTED'): void;
@@ -505,6 +503,8 @@ interface Spect {
     _lmPassiveRetryAllowed(generation: number): boolean;
     _lmRetryPassiveConnect(label: string, scheduleSlowOnThrow?: boolean): boolean;
     closeConnection(): void;
+    /* #266 FX-MB-23: the socket and state dropped (a new generation), not closed for good; the first error of a step */
+    _lmDropSocket(): unknown;
     _lmClearSourceObservations(predicate?: (cell: LmCell) => boolean): unknown;
     flushCellsData(): void;
     _lmDropLooks(generation?: ConnectionGeneration): void;
@@ -518,7 +518,9 @@ interface Spect {
     shiftMessage(view: DataView, key: number, write?: boolean): DataView;
     decompressMessage(message: DataView): LmWuBuffer;
     /* the members spect/unit-spawn.js merges into Spect.prototype (ARCH-A12): the login and spawn state */
-    _armMultiPendingTimeout(releaseOnly?: boolean): void;
+    _armMultiPendingTimeout(): void;
+    /* #266 FX-MB-11: the login wait's one release (MultiPending and its 60 s timer) */
+    _lmLoginRelease(): void;
     _lmPendLogin(provider: string): void;
     _lmPendBound(): boolean;
     _lmLoginEnd(guest: boolean, timedOut?: boolean): boolean;
@@ -577,6 +579,8 @@ interface Spect {
     sendEject(): boolean;
     sendSplit(): boolean;
     _usesMultiSplitOpcodes(): boolean;
+    /* a double / triple / quad split (count 2 / 3 / 4, #253 MB-A03) */
+    _lmMultiSplit(count: number): boolean;
     sendDoubleSplit(): boolean;
     sendTripleSplit(): boolean;
     sendQuadSplit(): boolean;

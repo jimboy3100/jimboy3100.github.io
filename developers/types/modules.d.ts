@@ -175,6 +175,9 @@ interface LmHookMap {
      * and i18n-bridge.js (the first-visit language chooser) (EVT-5); on 19 February 2027 only, the
      * anniversary banner (utils/ModAnniversary/ModAnniversaryBanner.js, #138) */
     menuVisibility: { readonly visible: boolean };
+    /* app-menu-panels.js switchMenuTabs, the one main menu tab transition (#253 ROOT-A12-05): the panel shown now
+     * ('#hotkeys', '#og-settings' ...). Listener: hotkeys-setup.js (enters or leaves the Hotkeys tab's keys) */
+    menuTab: { readonly panel: string };
     /* the lifecycle steps the merge timer and the cell timer follow (event-driven EV-3); each is sent
      * where the core called MergeTimerController.reset / celltimerstop before, at the same position.
      * Listeners: mergetimer.js (MergeTimerController.reset: window.legendmod's merge timing, whatever
@@ -653,6 +656,8 @@ interface LmServer {
     urlIpWhenOpened?: () => void;
     play?: () => void;
     changeServer?: (fromSearchTimer?: boolean) => void;
+    /* the one owner of a running server search and its end (#253 A6-05) */
+    search?: LmServerSearchApi;
     searchHandler?: (str: string) => void;
     connectTo?: (message2: string, origin?: 'lm-launch') => void;
     /* a value of an address bar or share link query (encoded; ':' and '/' stay readable) */
@@ -1145,6 +1150,13 @@ type HeApi = {
 
 /* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
 /** what ui/leaderboard-skins.js fakeSkinReport did (it also shows it as a toast) */
+/* server/server-search.js LmServerSearch (#253 A6-05): window.searching / window.timerId's one writer */
+interface LmServerSearchApi {
+    readonly running: boolean;
+    start(): number;
+    stop(): void;
+    hop(gen: number, tries: number, found: () => boolean, seen: (tries: number) => void): void;
+}
 type LmFakeReportResult = 'sent' | 'empty' | 'offline' | 'practice' | 'failed';
 
 /* ------------------------------------------------------------------ module APIs on window */
@@ -1946,7 +1958,6 @@ interface Window {
     _lmReplayStudioLoaded?: boolean;
     LMReplayStudio?: LmReplayStudioApi;
     _lmReplayCineCam?: { x: number; y: number; zoom: number } | null;
-    _lmReplayCinePrivacy?: { hideNames?: boolean; hideChat?: boolean; hideHud?: boolean } | null;
     _lmRpAt: number;
     _lmRpSess: number;
     /* modules/server/agar-versions.js */

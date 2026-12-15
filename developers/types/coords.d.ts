@@ -28,3 +28,39 @@ interface RawServerPosition {
     /* the connection whose frame it is */
     readonly source: ConnectionId;
 }
+
+/* Typed coordinate spaces (#253 RC-06): compile-time brands of the converter lmCoords (spect/coords.js
+ * class LmCoordSpaces). At run time they are plain numbers: no wrapper object, no allocation. A plain
+ * number becomes one only by an explicit `as` where its space is established (a DOM event's clientX is
+ * ScreenPx, a packet's int32 is RawCoord); a branded value reads as a number anywhere.
+ *   RawCoord      a connection's server frame (RawServerPosition above)
+ *   WorldCoord    the shared map-centred world of the coords.js contract (LM_WORLD_SIZE wide)
+ *   DisplayCoord  what the main client draws in: its raw frame with the Rotate Map flip on top (cell.x,
+ *                 LM.viewX, LM.cursorX; the WorldPosition interface above names this one)
+ *   ScreenPx      CSS px of the page (LM.clientX, the logical viewport; never backing pixels)
+ *   MinimapPx     CSS px of the minimap canvas */
+declare const __lmCoordSpace: unique symbol;
+type LmCoordSpaceName = 'raw' | 'world' | 'display' | 'screen' | 'minimap';
+type LmSpaceCoord<S extends LmCoordSpaceName> = number & { readonly [__lmCoordSpace]: S };
+type RawCoord = LmSpaceCoord<'raw'>;
+type WorldCoord = LmSpaceCoord<'world'>;
+type DisplayCoord = LmSpaceCoord<'display'>;
+type ScreenPx = LmSpaceCoord<'screen'>;
+type MinimapPx = LmSpaceCoord<'minimap'>;
+/* the camera of the frame on screen (lmCoords.view): the centre it is drawn around, its scale and the
+ * logical viewport */
+interface LmViewCamera {
+    x: DisplayCoord;
+    y: DisplayCoord;
+    scale: number;
+    w: ScreenPx;
+    h: ScreenPx;
+}
+/* a screen point picked into the drawn frame (lmCoords.screenToDisplay): the point under it and its
+ * offset from the screen centre in px */
+interface LmScreenPick {
+    x: DisplayCoord;
+    y: DisplayCoord;
+    dx: number;
+    dy: number;
+}

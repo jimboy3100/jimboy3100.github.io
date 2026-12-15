@@ -200,15 +200,64 @@
         $('*[data-itr="page_play"]').click();
     }
 
+    /* #253 A6-05: the one owner of a server search with server hops (findIP: an address, searchPlayer:
+     * names on the leaderboard) and of its end (found, out of tries, the search button again, the
+     * HUD's close, a retry that found us playing). window.searching and window.timerId stay its public
+     * fields (the boot bindings and scripts read them); only this object writes them. Each search has a
+     * generation: a tick of an ended or replaced search, and a search ended while its first server hop
+     * ran (a synchronous #server-reconnect click), arm and do nothing. */
+    class LmServerSearch implements LmServerSearchApi {
+        private gen = 0;
+        get running(): boolean { return !!window.searching; }
+        /** a new search: the cancel icon (#229 F4) @returns {number} its generation */
+        start(): number {
+            window.searching = true;
+            $('#searchSpan>i').removeClass('fa fa-search').addClass('fa fa-times');
+            return ++this.gen;
+        }
+        /** the running search ends (any end): its timer, the search icon back */
+        stop(): void {
+            this.gen++;
+            if (window.timerId) clearInterval(window.timerId);
+            window.searching = false;
+            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+        }
+        /** the hops of search gen: one server hop now, then every 1800 ms a check on each third tick
+         * (found: the server shown, else the next hop) until found or 8 tries; seen(tries) before each check */
+        hop(gen: number, tries: number, found: () => boolean, seen: (tries: number) => void): void {
+            var maxTries = 8, attempts = 0, maxAttempts = 2;
+            changeServer();
+            /* the first hop may have ended this search (a synchronous handler of #server-reconnect) */
+            if (gen !== this.gen || !window.searching) return;
+            if (window.timerId) clearInterval(window.timerId);
+            var self = this;
+            window.timerId = setInterval(function () {
+                if (gen !== self.gen) return;
+                if (attempts !== maxAttempts) { attempts++; return; }
+                attempts = 0;
+                tries++;
+                seen(tries);
+                if (found()) {
+                    self.stop();
+                    showFoundServerToast();
+                } else if (tries >= maxTries) {
+                    self.stop();
+                    toastr.error(window.Premadeletter31).css('width', '210px');
+                } else {
+                    changeServer(true);
+                }
+            }, 1800);
+        }
+    }
+    var serverSearch = new LmServerSearch();
+
     /** @param {boolean} [fromSearchTimer] */
     function changeServer(fromSearchTimer?: boolean) {
         /* a search retry never moves a living player of ours: P1 or a multibox unit (lmMbLiving of
          * mb-players.js, the one rule; P1's play without the multibox core) (#146 LM-DEEP-SEARCH-01) */
         var alive = typeof lmMbLiving === 'function' ? lmMbLiving() > 0 : !!(window.legendmod && window.legendmod.play);
         if (fromSearchTimer && alive) {
-            if (window.timerId) clearInterval(window.timerId);
-            window.searching = false;
-            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
+            serverSearch.stop();
             toastr.info(xT('lmx.ex.searchStoppedPlaying')).css('width', '210px');
             return;
         }
@@ -388,54 +437,26 @@
     function findIP(searchIP: string) {
         var _lmModeOpt = window.realmode ? $('#gamemode option').filter(/** @this {HTMLOptionElement} */ function (this: HTMLOptionElement) { return this.value === window.realmode; }) : $();
         if (_lmModeOpt.length && $('#gamemode').val() !== window.realmode) _lmModeOpt.prop('selected', 'selected').change();
-        if (!window.searching) {
+        if (!serverSearch.running) {
             if ($.trim(searchIP) !== '') {
-                window.searching = true;
                 /* #229 F4 (owner 2026-12-13): the cancel icon while the search runs; every end, cancel and
-                 * failure below puts the search icon back */
-                $('#searchSpan>i').removeClass('fa fa-search').addClass('fa fa-times');
-                var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
+                 * failure puts the search icon back (serverSearch) */
+                var gen = serverSearch.start();
                 toastr.success(esc(window.Premadeletter21) + " 'wss://" + esc(searchIP) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
-                numTries++;
                 if (window.currentIP === searchIP) {
-                    $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                    window.searching = false;
+                    serverSearch.stop();
                     showFoundServerToast();
                 } else {
-                    changeServer();
-                    if (window.timerId) clearInterval(window.timerId);
-                    window.timerId = setInterval(function () {
-                        if (numAttempts === maxAttempts) {
-                            numAttempts = 0;
-                            numTries++;
-                            toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
-                            if (window.currentIP === searchIP) {
-                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                                clearInterval(window.timerId);
-                                window.searching = false;
-                                showFoundServerToast();
-                            } else if (numTries >= maxTries) {
-                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                                clearInterval(window.timerId);
-                                window.searching = false;
-                                toastr.error(window.Premadeletter31).css('width', '210px');
-                            } else {
-                                changeServer(true);
-                            }
-                        } else {
-                            numAttempts++;
-                        }
-                    }, interval);
+                    serverSearch.hop(gen, 1, function () { return window.currentIP === searchIP; }, function (tries) {
+                        toastr.success(esc(window.Premadeletter30) + ': ' + Number(tries) + '/8').css('width', '210px');
+                    });
                 }
             }
         } else {
-            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-            clearInterval(window.timerId);
-            window.searching = false;
+            serverSearch.stop();
             toastr.error(esc(window.Premadeletter32) + '!').css('width', '210px');
         }
     }
-
     /* the names the search looks for: P1's leaderboard rows as the server sent them (array of
      * distinct nicknames), not the shown column, which the row limit, the bot fold and Battle Royale
      * cut (#146 LM-SEARCH-13); the shown column only when no board came, parsed into rows without
@@ -510,60 +531,27 @@
 
     /** @param {string} searchString */
     function searchPlayer(searchString: string) {
-        if (!window.searching) {
+        if (!serverSearch.running) {
             if ($.trim(searchString) !== '') {
-                window.searching = true;
                 /* #229 F4: the cancel icon while the search runs (as findIP) */
-                $('#searchSpan>i').removeClass('fa fa-search').addClass('fa fa-times');
-                var interval = 1800, maxTries = 8, numTries = 0, numAttempts = 0, maxAttempts = 2;
+                var gen = serverSearch.start();
                 toastr.success(esc(window.Premadeletter30) + " '" + esc(searchString) + "'...", '', { lmPrivate: 'server' }).css('width', '210px');
                 var leaderboard = boardRows();
-                var found = false;
-                numTries++;
-                toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
-                found = searchMatches(searchString, leaderboard);
-
-                if (found) {
-                    $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                    window.searching = false;
+                toastr.success(esc(window.Premadeletter30) + ': 1/8').css('width', '210px');
+                if (searchMatches(searchString, leaderboard)) {
+                    serverSearch.stop();
                     showFoundServerToast();
                 } else {
-                    changeServer();
-                    if (window.timerId) clearInterval(window.timerId);
-                    window.timerId = setInterval(function () {
-                        if (numAttempts === maxAttempts) {
-                            numAttempts = 0;
-                            leaderboard = boardRows();
-                            found = searchMatches(searchString, leaderboard);
-                            numTries++;
-                            toastr.success(esc(window.Premadeletter30) + ': ' + Number(numTries) + '/' + Number(maxTries)).css('width', '210px');
-                            if (found) {
-                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                                clearInterval(window.timerId);
-                                window.searching = false;
-                                showFoundServerToast();
-                            } else if (numTries >= maxTries) {
-                                $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-                                clearInterval(window.timerId);
-                                window.searching = false;
-                                toastr.error(window.Premadeletter31).css('width', '210px');
-                            } else {
-                                changeServer(true);
-                            }
-                        } else {
-                            numAttempts++;
-                        }
-                    }, interval);
+                    serverSearch.hop(gen, 1, function () { return searchMatches(searchString, boardRows()); }, function (tries) {
+                        toastr.success(esc(window.Premadeletter30) + ': ' + Number(tries) + '/8').css('width', '210px');
+                    });
                 }
             }
         } else {
-            $('#searchSpan>i').removeClass('fa fa-times').addClass('fa fa-search');
-            clearInterval(window.timerId);
-            window.searching = false;
+            serverSearch.stop();
             toastr.error(window.Premadeletter32).css('width', '210px');
         }
     }
-
     /** @param {string} [thismode] */
     function joinpartyfromconnect(thismode?: string) {
         $('#party-token').val(String(thismode || $('#server').val() || '').trim());
@@ -639,6 +627,7 @@
     LM.server.urlIpWhenOpened     = urlIpWhenOpened;
     LM.server.play                = play;
     LM.server.changeServer        = changeServer;
+    LM.server.search              = serverSearch;
     LM.server.searchHandler       = searchHandler;
     LM.server.connectTo           = connectto;
     LM.server.queryValue          = _lmQv;

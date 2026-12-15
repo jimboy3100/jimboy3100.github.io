@@ -1237,7 +1237,7 @@
              * would never become known and every such frame would stay on Canvas2D */
             if (!(cell.lmLabels(cell.size, null) & 1)) return n;
             var s = this.scale || 1;
-            if (!((cell._lmMgF ?? NaN) >= this._glSkinFrame - 2) || !(Math.abs(cell.size - (cell._lmMgS ?? NaN)) <= 0.05 * cell.size) ||
+            if (!((cell._lmMgF ?? NaN) >= this._lmGlAge - 2) || !(Math.abs(cell.size - (cell._lmMgS ?? NaN)) <= 0.05 * cell.size) ||
                 !(Math.abs(s - (cell._lmMgZ ?? NaN)) <= 0.05 * s)) return this._lmFxFail(this.GLW.MERGE);
             var len = 1;
             for (var v = sec; v >= 10 && len < 12; v = ~~(v / 10)) len++;

@@ -10,6 +10,7 @@
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
 const vm = require("vm");
+const os = require("os");
 const sourcePaths = require("./lib/source-paths");
 const sourceAst = require("./lib/source-ast");
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
@@ -1188,7 +1189,11 @@ function perms(a) {
     const p6 = six.party(), e6 = six.teamMass();
     check('#249 Party, 6 players (P2-P7) and 3 viruses, 90 s: coordination without requiring every player to carry', six.st.carriers.size > 0 && Object.keys(p6.roles).length === 6, JSON.stringify({ cycle: p6.cycle, carriers: [...six.st.carriers], fed: Math.round(six.st.fed), splitFed: Math.round(six.st.intended) }));
     check('#249 Party, 6 players: no teammate cell eaten unintended, nobody died, exact mass ledger', six.st.unintended === 0 && six.st.deaths === 0 && kept(six, m6, e6), JSON.stringify({ unintended: six.st.unintended, deaths: six.st.deaths }) + ' ' + ledger(six, m6, e6));
-    check('#249 Party: bounded decisions (2 players: ' + two.st.decisions + ', 6 players: ' + six.st.decisions + ' decisions)', two.st.maxMs < 50 && six.st.maxMs < 50, 'max ' + two.st.maxMs.toFixed(2) + ' / ' + six.st.maxMs.toFixed(2) + ' ms, over 5 ms: ' + (two.st.slow + six.st.slow));
+    /* AP249-F12 (#249 review 7730773195): the decision time is wall-clock, so it depends on the host's load (73 ms and 108 ms
+     * maxima on a busy machine): printed as a measurement, not a pass condition. The bounds themselves are the deterministic
+     * AP249-F05 / F08 admission checks below; #256 owns the browser measurement */
+    console.log('#249 Party decision time (wall clock, measured, not a pass condition; ' + os.cpus().length + ' CPUs, node ' + process.version + '): 2 players ' +
+        two.st.decisions + ' decisions, max ' + two.st.maxMs.toFixed(2) + ' ms; 6 players ' + six.st.decisions + ' decisions, max ' + six.st.maxMs.toFixed(2) + ' ms; over 5 ms: ' + (two.st.slow + six.st.slow));
     /* AP249-F03: the outcome of every feed, from the simulator's own events (never from a send) */
     const outcome = (a) => JSON.stringify({ accepted: a.st.accepted, falseAccepted: a.st.falseAccepted,
         splitCreated: a.st.splitCreated, splitDelivered: a.st.splitDelivered, splitMass: Math.round(a.st.intended), splitOther: a.st.splitOther, splitRetired: a.st.splitRetired,
@@ -1405,7 +1410,9 @@ function perms(a) {
         big.observe();
         const tm = big.w.run('_apPartyTeam(spects[0]); var n = _apTmC.length; _apPartyClear(); n');
         big.run(25);
-        check('#249 Party: 15 players of 16 cells: a decision reads 14 x 16 teammate cells, nothing kept after it, each decision bounded', tm === 14 * 16 && big.w.run('_apTmC.length') === 0 && big.st.maxMs < 50, 'teammate cells ' + tm + ', max ' + big.st.maxMs.toFixed(2) + ' ms over ' + big.st.decisions + ' decisions');
+        /* AP249-F12: the team a decision reads is the bound (a count); its wall-clock time is printed, not a pass condition */
+        check('#249 Party: 15 players of 16 cells: a decision reads 14 x 16 teammate cells, nothing kept after it', tm === 14 * 16 && big.w.run('_apTmC.length') === 0, 'teammate cells ' + tm);
+        console.log('#249 Party, 15 players of 16 cells (wall clock, measured, not a pass condition): max ' + big.st.maxMs.toFixed(2) + ' ms over ' + big.st.decisions + ' decisions');
     }
     /* #249 movement: the supporter's way to its place by the carrier keeps every cell of yours off every
      * teammate cell and off the viruses that pop you; a fragmented carrier gets no feed */

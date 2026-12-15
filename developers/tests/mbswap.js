@@ -23,12 +23,17 @@ const LCW = require("./lib/lifecycle-cover");
 const MB = require("./lib/mbplayers");
 const hostHelpers = require("./lib/host-helpers");
 const sourceAst = require("./lib/source-ast");
+/* scenario groups (lib/test-helpers.ts scenarioGroups): --group=<name>[,<name>] runs the shared fixtures (the top-level code
+ * outside the scenario blocks) and those groups only, --groups lists them; without either every group runs (the complete suite) */
+const groups = testHelpers.scenarioGroups(['focus', 'switch', 'respawn', 'profiles', 'views', 'economy', 'observations', 'input', 'lifecycle', 'mobile']);
 LCW.watch();
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const { braceBlock: block, advanceClock } = testHelpers;
 const read = (p) => _lmReadSource(p).replace(/\r\n/g, '\n');
-const v4 = read(process.argv[2] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
-const sp = read(process.argv[3] || _lmResolvePath('ogario/' + ('spect.js')));
+/* the engine and Spect sources to test (default: this checkout's); the --group / --groups flags are not paths */
+const posArgs = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const v4 = read(posArgs[0] || _lmResolvePath('ogario/' + ('ogario.v4.js')));
+const sp = read(posArgs[1] || _lmResolvePath('ogario/' + ('spect.js')));
 let failed = 0;
 /* the unit chosen that waits to take the focus (lmMbPendingUnit); 'none' in a file without it */
 const pendOf = (c) => (typeof c.lmMbPendingUnit === 'function' ? c.lmMbPendingUnit() : 'none');
@@ -76,14 +81,15 @@ function env(o) {
     ctx.LMEvents.on('multiboxSwap', (d) => got.push(d.unit + '<' + d.previous));
     return { ctx, got, unit: (n) => ctx.spects[n - 1] };
 }
+groups.at('focus');
 /* a focused unit dies while the main player lives: the focus goes back to the main player */
-{
+if (groups.on()) {
     const e = env({ focus: 2, mainAlive: true });
     e.unit(2).terminate();
     check('focused unit dies, main alive: one event back to the main player', e.got.join() === '0<2' && !e.ctx.multiboxPlayerEnabled, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
 }
 /* #253 ROOT-A02-08: the read-time focus repair (lmMbFocusCheck) is counted (lmCounters mbFocusRepairs) */
-{
+if (groups.on()) {
     const e = env({ focus: 2, mainAlive: true });
     const inc = [];
     e.ctx.lmCounters = { inc: (n) => { inc.push(n); } };
@@ -94,7 +100,7 @@ function env(o) {
 /* #240 (owner 2026-12-14): the slots follow the profile count (15 profiles = P1-P15) up to 54; the live
  * players stay limited by "Maximum Multibox players" (lmMbCapacity, clamped to the slot count); the registry
  * holds 14 units in slots 2-15 and a slot is only a place (a profile alone reserves or opens nothing) */
-{
+if (groups.on()) {
     const e = env({ units: 0 });
     const c = e.ctx;
     const run = (s) => vm.runInContext(s, e.ctx);
@@ -127,7 +133,7 @@ function env(o) {
         got.join() === '2,3,4,5,6,7,8,9,10,11,12,13,14,15' && (inv === null || inv === 0), JSON.stringify({ slots15, cap10, cap15, slots3, cap3, slotsMax, before, got, inv }));
 }
 /* main player dead: the focus goes to the next living unit, in one event */
-{
+if (groups.on()) {
     const e = env({ focus: 1, mainAlive: false });
     e.unit(1).terminate();
     check('focused unit dies, main dead: one event to the next living unit', e.got.join() === '2<1' && e.ctx.multiboxPlayerEnabled === 2, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
@@ -152,7 +158,7 @@ for (const how of ['terminate', 'beforecalculation']) {
     check('only unit (16, after tile 1) dies via ' + how + ', main dead: focus back to the main player, never the tile' + (how === 'terminate' ? ', menu shown' : ''), e.got.join() === '0<16' && !e.ctx.multiboxPlayerEnabled && (how !== 'terminate' || e.ctx.menuShown === 1), e.got.join() + ' menu=' + e.ctx.menuShown);
 }
 /* a unit without the focus dies: nothing changes, no event */
-{
+if (groups.on()) {
     const e = env({ focus: 2, mainAlive: true });
     e.unit(1).terminate();
     check('unit without the focus dies: no event', e.got.length === 0 && e.ctx.multiboxPlayerEnabled === 2, e.got.join());
@@ -160,14 +166,14 @@ for (const how of ['terminate', 'beforecalculation']) {
 /* "Auto-switch focus after death" on, three players: the focused unit dies while the main player
  * and the other unit live: the next living player after it in slot order (the other unit), in one
  * event; it used to be the main player whenever that one played */
-{
+if (groups.on()) {
     const e = env({ focus: 1, mainAlive: true, units: 2, slots: true });
     e.unit(1).terminate();
     check('three players, focused P2 dies, P1 and P3 alive: one event to P3 (next in slot order, not P1 first)', e.got.join() === '2<1' && e.ctx.multiboxPlayerEnabled === 2, e.got.join() + ' focus=' + e.ctx.multiboxPlayerEnabled);
 }
 /* "Auto-switch focus after death" off: the death alone moves nothing (no event), also over the
  * next updates without own cells; a lost socket still hands the focus on */
-{
+if (groups.on()) {
     const e = env({ focus: 1, mainAlive: true, units: 2, slots: true });
     e.ctx.defaultmapsettings = { mbSwitchAfterDeath: false };
     e.unit(1).socket = {};
@@ -181,14 +187,14 @@ for (const how of ['terminate', 'beforecalculation']) {
     check('    ... its socket drops then: the focus goes on to a living player (P1), one event', e.got.join() === '0<1' && !e.ctx.multiboxPlayerEnabled, e.got.join());
 }
 /* focused unit lost its cells (beforecalculation) while the main is dead: next living unit */
-{
+if (groups.on()) {
     const e = env({ focus: 1, mainAlive: false });
     e.unit(1).cells = 0;
     e.unit(1).beforecalculation();
     check('focused unit without cells hands the focus on: one event', e.got.join() === '2<1', e.got.join());
 }
 /* first spawn of a unit: it takes the focus */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true });
     e.unit(2).cells = 3;
     e.unit(2).beforecalculation();
@@ -200,7 +206,7 @@ for (const how of ['terminate', 'beforecalculation']) {
 /* the first spawn waits for the unit's place on the map (spect.js _lmSpawnHold, up to 3 s; a
  * stand-in here): the switch key (the phone P1/P2 indicator) pressed meanwhile is not undone when
  * it goes through; the indicator ended on P2 while P1 was controlled */
-{
+if (groups.on()) {
     const held = (u) => { u.cells = 3; u._lmHeld = true; u._lmSpawnHold = function () { return !!this._lmHeld; }; u.beforecalculation(); };
     const go = (u) => { u._lmHeld = false; u.beforecalculation(); };
     let e = env({ focus: null, mainAlive: true, units: 1, slots: true });
@@ -222,7 +228,7 @@ for (const how of ['terminate', 'beforecalculation']) {
     check('switch key to P2 while its first spawn is held: P2 controlled, no second event at the spawn', e.got.join() === '1<0' && e.ctx.multiboxPlayerEnabled === 1, e.got.join());
 }
 /* swap / back hotkeys: one event each */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 2 });
     e.ctx.application.multiboxchange();
     e.ctx.application.multiboxchange();
@@ -236,12 +242,12 @@ for (const how of ['terminate', 'beforecalculation']) {
  * leaves runs on toward where its cursor was (Keep moving, the shipped choice), goes to the point it
  * last aimed at and stays there (Move to last target) or holds where it is (Stay still), for the
  * main player (LM.sendPosition) and a unit (spect.js sendCursor) alike */
-{
+if (groups.on()) {
     const head = '        sendPosition(cell, target2, specialcommand, periodic, forAction) {';
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
-    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
+    const cursorM = block(sp, '    sendCursor() {'), rule = [testHelpers.actionPolicySource(), block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
     const aimM = ['    _lmAimSend() {', '    _lmAimLined() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
     if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m))
@@ -723,7 +729,7 @@ for (const how of ['terminate', 'beforecalculation']) {
     }
 }
 /* the event data is the documented one */
-{
+if (groups.on()) {
     const e = env({ focus: 2, mainAlive: true });
     let data = null;
     e.ctx.LMEvents.on('multiboxSwap', (d) => { data = d; });
@@ -732,7 +738,7 @@ for (const how of ['terminate', 'beforecalculation']) {
 }
 /* slots: the event and lmMbPlayers.activeSlot carry the player slot (P1 the main player); a unit
  * without one is slot 2, as the single unit always was */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 3, slots: true });
     const got = [];
     e.ctx.LMEvents.on('multiboxSwap', (d) => got.push(d.slot + '<' + d.previousSlot));
@@ -768,12 +774,13 @@ const p1Lobby = (c) => {
     c.play = () => { plays.n++; };
     return plays;
 };
+groups.at('switch');
 /* two players (main + one unit), #118: the switch key goes to the other player, and a dead one
  * confirmed dead on its socket spawns again (it replaced #106's no-spawn rule). The unit's respawn
  * waits while P1 plays (handoff 2026-11-28 section 2): P1 keeps the control until it spawns, then the
  * unit takes it once; the switch back to P1 meanwhile ends that choice. A dead unit not on a socket
  * that takes a spawn (reconnecting here) is not spawned by the key; the roster chip still chooses it. */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 1, slots: true });
     const u = deadOn(e.ctx, e.unit(1));
     const swDead = e.ctx.application.multiboxchange();
@@ -858,14 +865,14 @@ const p1Lobby = (c) => {
  * application.autoResp). That Play is on the way like the one of a user's choice: the switch key
  * pressed before P1 spawns sends no second one (it stays on the living P2). An auto-respawn that
  * pressed nothing (no enabled Play button) holds nothing back. */
-{
+if (groups.on()) {
     const ar = block(v4, '        autoResp() {');
     for (const clicked of [true, false]) {
         const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
         const plays = p1Lobby(e.ctx);
         e.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
         if (ar)
-            vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
+            vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmMenuAwaitRespawn() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
         const app = e.ctx.application;
         if (app.autoResp)
             app.autoResp();
@@ -892,7 +899,7 @@ const p1Lobby = (c) => {
  * dead P1 in focus ("Auto-switch focus after death" off), P2 alive: the switch key goes to the living P2,
  * and the switch key again before P1 spawns presses no second Play (it stays on P2); 15 s later it may.
  * Play pressed while P1 lives (back to the game from the menu) holds nothing back. */
-{
+if (groups.on()) {
     const op = block(v4, '        onPlay() {');
     const load = (c) => {
         if (op)
@@ -931,7 +938,7 @@ const p1Lobby = (c) => {
  * mass). Tab switched only P2 -> P3 -> P2 (#118 skipped the dead P1 while another lived). Now Tab goes
  * P2 -> P3 -> P1 (one Play, P3 kept in control until P1 spawns) -> P2; the switch-back key the other way;
  * a unit offline (no socket, no reconnect) or removed is passed. Fails on the old code ('2,2' never P1). */
-{
+if (groups.on()) {
     const e = env({ focus: 1, mainAlive: true, units: 2, slots: true });
     const plays = p1Lobby(e.ctx), R = e.ctx.lmMbPlayers;
     const f = () => e.ctx.multiboxPlayerEnabled || 0;
@@ -967,7 +974,7 @@ const p1Lobby = (c) => {
  * step through every player in slot order, the dead and connecting ones too; a dead one on a socket that
  * takes no spawn (#118: none here, their sockets are not open) is chosen without a spawn; choosing a dead
  * slot explicitly via roster spawns it. */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 4, slots: true });
     e.unit(2).active = false;
     e.unit(3).active = null;
@@ -1003,7 +1010,7 @@ const p1Lobby = (c) => {
  * where it can stay, else lmMbFallbackUnit); a dead unit still connected, connecting or with its
  * reconnect pending takes it, and the dead offline unit the player chooses (respawn opens its
  * socket first) too */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 3, slots: true });
     const u = e.unit(2), f = () => e.ctx.multiboxPlayerEnabled || 0;
     u.active = false;
@@ -1041,7 +1048,7 @@ const p1Lobby = (c) => {
  * The same with the units confirmed dead on their open sockets: the key respawns the first one in its
  * direction (only that one), it takes the focus at once (nothing of ours to steer) and the death menu
  * stays latched for its spawn (setDeathMenuAt), not hidden. */
-{
+if (groups.on()) {
     for (const key of ['multiboxchange', 'multiboxback']) {
         const e = env({ focus: null, mainAlive: false, units: 2, slots: true });
         let hidden = 0;
@@ -1087,7 +1094,7 @@ const p1Lobby = (c) => {
  * auto-respawn OFF and ON): owner 2026-12-11, the key goes to the NEXT player in slot order in that direction,
  * whatever its life: a living one is switched to (no spawn), a dead one confirmed dead on its open socket
  * respawns ('switch-respawn', 1 spawn; P1: one Play), the living player in control keeping it until that spawn. */
-{
+if (groups.on()) {
     let cases = 0, recoveries = 0, live = 0, casesAuto = 0, recoveriesAuto = 0, liveAuto = 0;
     const bad = [];
     for (const autoPolicy of [false, true]) {
@@ -1171,7 +1178,7 @@ const p1Lobby = (c) => {
  * reconnecting, spectating, not ready for a spawn, or with a Play on the way (Quick Respawn's request).
  * Two players: the key does nothing (false, no spawn, the focus kept); three: it passes that one to the
  * next dead unit that is recoverable. */
-{
+if (groups.on()) {
     const unitStates = [
         ['connecting', (_c, u) => { u.socket = { readyState: 0 }; }],
         ['handshake', (_c, u) => { u.connectionOpened = false; }],
@@ -1230,7 +1237,7 @@ const p1Lobby = (c) => {
 }
 /* #118 Full Map on: the tiles (player false) are no players and the units keep their sources (16+)
  * and slots; the key respawns the unit by its slot, never a tile, and leaves the tile alone */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 1 });
     const c = e.ctx, R = c.lmMbPlayers;
     c.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
@@ -1255,7 +1262,7 @@ const p1Lobby = (c) => {
 /* #118 the selection operation itself: 'switch-respawn' of a player the key may not spawn is refused
  * (false, nothing counted, no spawn); 'select' never spawns a dead unit, with a living player in focus
  * or none (the select-only branch of application._lmMbFocus does not fall through to a respawn) */
-{
+if (groups.on()) {
     const e = env({ focus: null, mainAlive: true, units: 2, slots: true });
     const c = e.ctx, R = c.lmMbPlayers;
     const u = e.unit(1), v = deadOn(c, e.unit(2));
@@ -1272,7 +1279,7 @@ const p1Lobby = (c) => {
 }
 /* Q free spectate (spectateBlind) while the main player is dead and a unit has the focus: Q
  * double splits the unit and must not also toggle free spectate on the main connection */
-{
+if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmMbSlotOf(', 'function lmMultiboxControlledPlayer(', '    function spectateBlind() {'].map((m) => block(v4, m));
     if (fns.some((f) => !f))
         check('Q free spectate code found', false);
@@ -1348,7 +1355,7 @@ const p1Lobby = (c) => {
  * set beside the selected cell from the cells of the player you control and sent by that player. It
  * used the main player's cells: the shared cursor the unit's cursor loop sends went beside P1 (the unit
  * ran toward P1), and with P1 dead it aimed nothing. */
-{
+if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmUnitCellsInto(', 'function pickPlayerCellBySize('].map((m) => block(v4, m));
     const rmb = block(v4, '        drawRMB() {');
     if (fns.some((f) => !f) || !rmb)
@@ -1400,7 +1407,7 @@ const p1Lobby = (c) => {
  * markSplitPrediction): a unit counts as split only with more than one own living cell (two units of one
  * cell each are no split, a removed cell and a Full Map tile, player false, never count); the prediction
  * keeps the spawn order and marks at most 16 - count cells of mass 35 or more as splitting. */
-{
+if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmUnitCellsInto('].map((m) => block(v4, m));
     const meths = ['        _lmUnitSplit() {', '        markSplitPrediction(owner) {'].map((m) => block(v4, m));
     if (fns.concat(meths).some((f) => !f))
@@ -1449,7 +1456,7 @@ const p1Lobby = (c) => {
  * open: only the player you control spawns again (a dead unit: its respawn(); the dead main
  * player: Play), the units stay. It reconnected the main socket, a connection-level flush that
  * closed every unit. Without units it reconnects as before. */
-{
+if (groups.on()) {
     const fns = ['function getActiveSpect(', 'function lmActiveUnit('].map((m) => block(v4, m));
     const meths = ['        quickResp() {', '        _lmPlayButton(sel) {', '        _lmTriggerMenuPlay() {', '        _lmQuickAudit(r, outcome, detail) {', '        _lmQuickValid(r) {', '        _lmQuickAlive(r) {', '        _lmQuickReady(r) {', '        _lmQuickDispatchPlayOnce(r) {', '        _lmQuickFinish(r, result, why) {', '        _lmQuickStart(r) {', '        _lmQuickPump(r) {', '        _lmQuickCancel(why) {', '        _lmQuickWake(conn) {', '        _lmQuickOnConnect(conn, seq, url) {', '        _lmQuickOnSocket(conn, seq, sock) {', '        _lmQuickNotifySpawn(conn) {', '        _lmQuickAuthPending(conn) {'].map((m) => block(v4, m));
     /* the menu: one enabled guest Play button (_lmTriggerMenuPlay presses only a real, enabled one) */
@@ -1540,7 +1547,7 @@ const p1Lobby = (c) => {
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
                     'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
-                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
+                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, _lmMenuAwaitRespawn(hide) { if (hide) $("#overlays").stop().hide(); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
                     [ar, ...meths].filter(Boolean).join(',\n') + '};', ctx);
                 ctx.log = log;
                 ctx.__cnt = counters;
@@ -1919,9 +1926,10 @@ const p1Lobby = (c) => {
         }
     }
 }
+groups.at('respawn');
 /* decision 8: lmMbSteersLiving, the one test the death menus and the spectate click / tap ask (the
  * player you control is a living multibox unit, whatever the main player does) */
-{
+if (groups.on()) {
     const e = env({ focus: 2, mainAlive: false, units: 2 });
     const f = e.ctx.lmMbSteersLiving;
     if (typeof f !== 'function')
@@ -1969,7 +1977,7 @@ const p1Lobby = (c) => {
  * lmMbUnits() giving one unit, lmSetMbUnit() recording the source chosen, legendmod.play true, no
  * profiles; the target { number: 16, active: true, transformReady: () => false } (a unit of ours: in
  * spects), the focus on P1. The focus went to 16 with its orientation not verified. */
-{
+if (groups.on()) {
     const focus = block(v4, '        _lmMbFocus(sp) {');
     const ctx = { console, toastr: {}, Date };
     ctx.window = ctx;
@@ -1993,7 +2001,7 @@ const p1Lobby = (c) => {
  * its respawn; P3 chosen afterwards wins, and P2's respawn, still sent at the first ms the limit
  * allows, takes no focus at its spawn. A respawn that fails when it runs ends its choice, so no
  * pending choice holds a later focus back; the dead unit in focus keeps its 25 s grace. */
-{
+if (groups.on()) {
     const names = ['respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmArmAutoResp(delay, kind) {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {',
         '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmUnitSync(why) {', '_lmFocusTo(target, why) {',
         '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
@@ -2106,7 +2114,7 @@ const p1Lobby = (c) => {
  * with the real quickResp, rejoin, terminate, beforecalculation, _lmSpawn and lmSetMbUnit, a fake
  * connect() (a new socket generation, as spect.js connect: the old socket let go without its
  * onclose) and the new socket's hello (_lmSpawn 'hello'). Background auto-respawn off. */
-{
+if (groups.on()) {
     const rejoin = block(sp, 'Spect.prototype.rejoin = function () {');
     const names = ['_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {', '_lmRecovered() {', '_lmSelectionObsolete() {',
         '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
@@ -2179,12 +2187,12 @@ const p1Lobby = (c) => {
  * unit alive when its socket was lost waits connected on the new socket (DEAD_IDLE, chip "dead"): its
  * hello spawns nothing with Background auto-respawn off; the switch key (#118 'switch-respawn') spawns
  * it; Background auto-respawn on spawns it at the hello; a unit that never lived still spawns there. */
-{
+if (groups.on()) {
     const names = ['onclose(socket, generation) {', 'respawn() {', '_lmElInitialPending(now) {', '_lmSpawnReady() {', '_lmSpawnOk(kind) {', '_lmLoginWaits() {', '_lmSpawn(kind) {', '_lmSpawnWait(now) {',
         '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     /* MB-HOLD (below): the end of a login wait (spect/unit-spawn.js); its check fails when they are missing */
-    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
+    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmLoginRelease() {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
     if (real.some((m) => !m) || !gap)
         check('MB-WAIT: Spect#onclose, respawn and _lmSpawn found', false, names.filter((_n, i) => !real[i]).join());
@@ -2247,7 +2255,7 @@ const p1Lobby = (c) => {
          * _lmLoginEnd(true, true) of _armMultiPendingTimeout). It spawned a guest at once; now it sends nothing
          * and waits connected (_lmHoldGuest, chip "dead"), a reconnect's hello spawns nothing either, and the
          * switch key (#118 'switch-respawn') spawns it. Fails on the old code (one guest spawn at the end). */
-        const holdOk = holdReal.length === 2;
+        const holdOk = holdReal.length === 3;
         e = scene({ auto: false, lived: false });
         const hp = e.p2;
         if (hp.socket)
@@ -2301,7 +2309,7 @@ const p1Lobby = (c) => {
  * (macro feed held with E, the phone's held Feed, Pause, a 16 split under way, dance and Limit
  * position) ends there at the switch and nothing of it reaches P2; the key still held is no new press,
  * a new press acts on P2. Away and back before the next feed or split ends it too. */
-{
+if (groups.on()) {
     const ca = v4.indexOf('\n        act(m, bound) {'), cb = v4.indexOf('\n        specialOn() {', ca);
     const ms = ['_lmLifeInputEnd(', 'feed(', '_lmFeedTick(', '_lmStartMacroFeedLoop(', 'macroFeed(', 'macrobotFeed(', 'macroFeedPerm(', '_lmMacroId(', '_lmMacroSame(', '_lmSplitRun(',
         'split(', 'split16(', 'setPause(', 'dance('].map((m) => block(v4, '\n        ' + m));
@@ -2336,7 +2344,7 @@ const p1Lobby = (c) => {
             c['requestAnimationFrame'] = (f) => { clk.frames.push(f); return clk.frames.length; };
             c['cancelAnimationFrame'] = () => { clk.frames = []; };
             const clockFn = block(v4, 'function lmClockMs(') || '';
-            vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
+            vm.runInContext(testHelpers.actionPolicySource() + au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
                 'window._lmSplitDelay = function (n) { return 40 * n; };', c);
             const who = (name, o) => {
@@ -2552,10 +2560,10 @@ const p1Lobby = (c) => {
         }
     }
 }
-{
+if (groups.on()) {
     for (const fullMap of [false, true]) {
         const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
-        const s = MB.scene({ players: 5, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s = MB.scene({ players: 5, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         MB.populate(s);
         s.step(2);
         const c = s.ctx, app = c.application, R = c.lmMbPlayers;
@@ -2652,9 +2660,9 @@ const p1Lobby = (c) => {
 /* #253 ROOT-A02-01: a unit's death commits its written state before the death's notifications
  * (Spect#terminate with _lmOwnLost's unitTable event): a playerDied listener reads the unit dead, and
  * a respawn chosen in that listener (the roster) is a legal step, not an illegal one */
-{
+if (groups.on()) {
     const run = (choose) => {
-        const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
         MB.populate(s);
         s.step(2);
         const c = s.ctx, R = c.lmMbPlayers, u2 = s.player(2).unit;
@@ -2674,7 +2682,7 @@ const p1Lobby = (c) => {
     check('#253 ROOT-A02-01: inside playerDied the dead unit\'s written state is already the derived one (' + read.inDied + ')', read.inDied === 'DEAD_IDLE/DEAD_IDLE' && read.illegal === 0, JSON.stringify(read));
     check('    ... a respawn chosen in the playerDied listener is a legal step (no illegal step, one spawn request, written = derived after)', chose.illegal === 0 && chose.spawns === 1 && chose.after === 'RESPAWN_REQUESTED/RESPAWN_REQUESTED drift 0', JSON.stringify(chose));
     /* #253 ROOT-A02-03: a removal of the unit in focus is committed (REMOVED) before its focus move */
-    const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+    const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
     MB.populate(s);
     s.step(2);
     const c = s.ctx, R = c.lmMbPlayers;
@@ -2688,11 +2696,59 @@ const p1Lobby = (c) => {
     c.application.mbRemovePlayer(2);
     check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')', inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
 }
+/* #266 FX-MB-05: the dead main client's view held for a living unit (mainPlayerDeadMbActive, held at P1's
+ * death beside P2) is released by the unit lifecycle (lmMbPlayers.unitTo) at the step that leaves no unit
+ * living: P2's death, its lost socket, its removal. A watchdog on the main world updates released it 1.5 s
+ * later. Fails on the old code (the flag stayed set). */
+if (groups.on()) {
+    const held = (how) => {
+        const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+        MB.populate(s);
+        s.step(2);
+        const c = s.ctx;
+        s.kill(1);
+        c.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
+        s.kill(3);
+        const one = !!c.mainPlayerDeadMbActive;
+        if (how === 'death')
+            s.kill(2);
+        else if (how === 'socket')
+            s.reconnect(2, { respawn: false });
+        else
+            c.application.mbRemovePlayer(2);
+        return one + '>' + !!c.mainPlayerDeadMbActive;
+    };
+    const d = held('death'), k = held('socket'), r = held('remove');
+    check('#266 FX-MB-05: the main view held at P1\'s death stays while P2 lives (P3 dead) and is released at P2\'s death (' + d + '), lost socket (' + k + ') and removal (' + r + ')', d === 'true>false' && k === 'true>false' && r === 'true>false');
+}
+/* #266 FX-MB-06: the end of the main session (LM.flushSpecsData) selects P1 before it closes the units, so no
+ * unit's close finds the focus on a unit already taken out (the read-time repair lmMbFocusCheck, counted as
+ * mbFocusRepairs, moved it when a close read it). Fails on the old code (one repair). */
+if (groups.on()) {
+    const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+    MB.populate(s);
+    s.step(2);
+    const c = s.ctx;
+    c.application.mbSelectPlayer(3);
+    s.step(2);
+    const focus0 = s.focus();
+    let repairs = 0;
+    c.lmCounters = { inc(n) { if (n === 'mbFocusRepairs')
+            repairs++; } };
+    for (const u of c.spects) {
+        if (!u || !u.player)
+            continue;
+        const close = u.closeConnection;
+        u.closeConnection = function () { vm.runInContext('lmMbFocused();', s.ctx); return close.call(this); };
+    }
+    c.legendmod.flushSpecsData();
+    check('#266 FX-MB-06: the end of the session with P3 in focus moves the focus to P1 before any unit closes (no read-time repair during the closes)', focus0 > 0 && repairs === 0 && s.focus() === 0 && c.lmMbPlayers.selectWhy === 'session', JSON.stringify({ focus0, repairs, focus: s.focus(), why: c.lmMbPlayers.selectWhy }));
+}
 /* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
  * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
  * while an automatic one never spawns; mbSelectPlayer / mbSelectAdjacent are its 'roster' / 'switch' */
-{
-    const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+if (groups.on()) {
+    const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
     MB.populate(s);
     s.step(2);
     const c = s.ctx, app = c.application, R = c.lmMbPlayers;
@@ -2747,7 +2803,7 @@ const p1Lobby = (c) => {
  * one removed during it does not run, a throwing entry does not stop the others (thrown after the run), a
  * tile's 100 ms runs every 80 / 120 ms (runs 3, 5, 8, 10); with a profiler capture on, the run
  * and each entry that ran are timed (tickRun / tickEntry), with none no clock is read */
-{
+if (groups.on()) {
     const ivs = [];
     const prof = { netOn: false, net: { runs: 0, entries: 0, tickRun() { this.runs++; }, tickEntry() { this.entries++; } } };
     /* clock: the time (each firing of the timer is one 40 ms slot later); reads: performance.now() calls */
@@ -2808,7 +2864,7 @@ const p1Lobby = (c) => {
  * slot 2 ms or more after it began when no run had it, the timer's late firing for that slot does nothing,
  * each timer firing of a new slot runs (one up to 1 ms early counts for its slot), a stall is one run
  * (not made up), a throwing entry leaves due working, no run without entries */
-{
+if (groups.on()) {
     const ivs = [];
     let now = 1000;
     const dctx = {
@@ -2876,7 +2932,7 @@ const p1Lobby = (c) => {
  * lmSetMbUnit's own check (lmMbFocusCheck), selectPlayer itself, and an `else` fallback for a page
  * without the registry (a stand-in in a test). The runtime check above sees only the paths the
  * scene runs; this one covers the rest (connection flush, sendNick, a unit's captcha close). */
-{
+if (groups.on()) {
     const pr = read(_lmResolvePath('LMexpress/modules/practice.js'));
     const allowed = [block(v4, 'function lmMbFocusCheck('), block(v4, '    function selectPlayer(')];
     const bad = [];
@@ -2896,6 +2952,7 @@ const p1Lobby = (c) => {
     }
     check('SM: no direct lmSetMbUnit call outside lmMbPlayers.selectPlayer (but lmMbFocusCheck and a fallback without the registry)', allowed.every(Boolean) && !bad.length, bad.join(' | '));
 }
+groups.at('profiles');
 /* AUTH-1 (owner plan "authoritative lifecycle", step 1: observe only): profile swaps and capacity
  * changes on the multibox scene (lib/mbplayers.js, the real player calls, Full Map off and on): a
  * slot given another profile, two slots swapping theirs, P1's profile changed, a lower maximum (no
@@ -2903,10 +2960,10 @@ const p1Lobby = (c) => {
  * and a chosen player. A profile or a maximum is no lifecycle event: no unit's written state changes
  * and after every step (lib/lifecycle-cover.js) the written state equals the derived one, no illegal
  * step, no invariant broken. */
-{
+if (groups.on()) {
     for (const fullMap of [false, true]) {
         const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
-        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s = MB.scene({ players: 4, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         MB.populate(s);
         s.step(2);
         const c = s.ctx, app = c.application, R = c.lmMbPlayers;
@@ -2942,10 +2999,10 @@ const p1Lobby = (c) => {
  * player calls, Full Map off and on): Tab, a death and its respawn, a reconnect, Full Map, the
  * maximum changed, P3 removed and added again: no slot's profile changes (lmMbProfileIdx of each
  * slot, application.mbSlots), P4 keeps its slot, P3 comes back with its saved profile. */
-{
+if (groups.on()) {
     for (const fullMap of [false, true]) {
         const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
-        const s = MB.scene({ players: 4, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s = MB.scene({ players: 4, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         MB.populate(s);
         s.step(2);
         const c = s.ctx, app = c.application, R = c.lmMbPlayers;
@@ -2974,10 +3031,10 @@ const p1Lobby = (c) => {
 }
 /* #77: ordinary profile selection promotes to P1 and shifts P2-P6 in most-recent-selection order;
  * explicit right-click (assignMbSlot) and pending Add Player (_lmMbAskPick) keep their contracts. */
-{
+if (groups.on()) {
     for (const fullMap of [false, true]) {
         const tag = fullMap ? ' (Full Map on)' : ' (Full Map off)';
-        const s = MB.scene({ players: 6, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s = MB.scene({ players: 6, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         MB.populate(s);
         s.step(2);
         const c = s.ctx, app = c.application, R = c.lmMbPlayers, rec = LCW.attach(c);
@@ -3041,7 +3098,7 @@ const p1Lobby = (c) => {
          * the most-recent shift covers P1..P6 only; P7 on that had a profile get the free ones in list order (reading
          * order of the grid), a slot being made (reserved) keeps its own; nothing opens */
         if (!fullMap) {
-            const sg = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+            const sg = MB.scene({ players: 2, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
             const cg = sg.ctx, ag = cg.application, Rg = cg.lmMbPlayers;
             while (cg.profiles.length < 15) {
                 const i = cg.profiles.length;
@@ -3064,7 +3121,7 @@ const p1Lobby = (c) => {
             check('#240 grid order: P1..P6 most recent (3, then the old P1..P6), P7..P15 the free profiles in list order; a slot being made keeps its own; nothing opens', after === '[3,0,14,11,7,4,1,2,5,6,8,9,10,12,13]' && kept === '[9,3,0,14,11,7,1,2,5,4,6,8,10,12,13]' && Rg.count() === unitsBefore, after + ' | ' + kept);
         }
         /* default 2 -> promote -> add P3, pending Add Player (_lmMbAskPick) unchanged, storage reload preserves order */
-        const s2 = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const s2 = MB.scene({ players: 2, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         const c2 = s2.ctx, a2 = c2.application;
         while (c2.profiles.length < 8) {
             const i = c2.profiles.length;
@@ -3075,14 +3132,14 @@ const p1Lobby = (c) => {
         const prom2 = JSON.stringify(a2.mbSlots);
         c2['defaultmapsettings'].multiboxAmount = 6;
         const u3 = a2.mbAddPlayer();
-        const sAsk = MB.scene({ players: 2, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const sAsk = MB.scene({ players: 2, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         const cAsk = sAsk.ctx, aAsk = cAsk.application;
         aAsk.ensureMbSlots();
         cAsk['defaultmapsettings'].multiboxAmount = 6;
         aAsk._lmMbAskSlot = 3;
         aAsk.selectProfile(5);
         const askPick = JSON.stringify([aAsk.mbSlots, aAsk.selectedProfile, aAsk._lmMbAskSlot, cAsk.lmMbPlayers.count()]);
-        const sLoad = MB.scene({ players: 1, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+        const sLoad = MB.scene({ players: 1, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
         const cl = sLoad.ctx, al = cl.application;
         while (cl.profiles.length < 8) {
             const i = cl.profiles.length;
@@ -3104,7 +3161,7 @@ const p1Lobby = (c) => {
  * is P1's identity (ogarcopythelb: nick, tag, skin, colour) at once while P1 does not play, as at load;
  * it was taken only by the next Spectate or Play (setPlayerSettings). A living P1, and a dead P1 while a
  * Multibox player of ours lives, keep theirs; nothing is sent, opened or spawned. */
-{
+if (groups.on()) {
     const setProfileSrc = block(v4, '        setProfile(allocated) {'), identSrc = block(v4, '        _lmProfileIdentity(keepUnits) {');
     if (!setProfileSrc || !identSrc)
         check('profile pick: setProfile and _lmProfileIdentity found', false);
@@ -3144,14 +3201,14 @@ const p1Lobby = (c) => {
  * socket thrown, no slot reserved) returns false and leaves menu, Play state, focus, the in-game
  * spectator, Full Map tiles and the slots as they were. Both directions, Full Map off and on, P1
  * dead with the death menu up. The old code hid the menu and returned true for every one of them. */
-{
+if (groups.on()) {
     const modes = ['no-unit-server', 'no-addBox', 'socket-throws', 'no-slot', 'profile-pending', 'created'];
     const bad = [];
     let cases = 0;
     for (const fullMap of [false, true]) {
         for (const key of ['multiboxchange', 'multiboxback']) {
             for (const mode of modes) {
-                const s = MB.scene({ players: 1, fullMap, v4: process.argv[2], sp: process.argv[3], app: true });
+                const s = MB.scene({ players: 1, fullMap, v4: posArgs[0], sp: posArgs[1], app: true });
                 const c = s.ctx, app = c.application, R = c.lmMbPlayers;
                 c.toastr.warning = () => { };
                 c.legendmod.play = false; /* P1 dead, the death menu up */
@@ -3196,7 +3253,7 @@ const p1Lobby = (c) => {
  * commands: a held command gets one keyUp whatever ends it (focus lost, the tab hidden, Cmd let go, a
  * keyup or mouseup kept from the document, a rebind while held), the late real release runs none
  * again, and the switch key neither releases a held feed nor switches again on its auto-repeat. */
-{
+if (groups.on()) {
     const ihSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
     const ih = () => {
         const on = {}, log = [], later = [];
@@ -3247,7 +3304,10 @@ const p1Lobby = (c) => {
         /* the click that brings the focus back runs no command; only that first click, never one while the window had the focus */
         ['mouse 4 on macro feed, the click into an unfocused page (focus comes after its mousedown): no feed; the next click feeds', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; h.fire('win:blur'); h.c.application._lmWindowBlur = true; m(1000); h.c.application._lmWindowBlur = false; h.fire('win:focus'); m(1010); }, 'feed:down,feed:up'],
         ['mouse 4 on macro feed, the click that activates the window (focus just before its mousedown): no feed; the next click feeds', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; h.fire('win:blur'); h.fire('win:focus'); m(1000); m(1010); }, 'feed:down,feed:up'],
-        ['mouse 4 on macro feed, a click 500 ms after the focus came back (Alt+Tab) and one with the focus all along: both feed', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; m(900); h.fire('win:blur'); h.fire('win:focus'); m(1500); }, 'feed:down,feed:up,feed:down,feed:up']
+        ['mouse 4 on macro feed, a click 500 ms after the focus came back (Alt+Tab) and one with the focus all along: both feed', (h) => { const m = (t) => { h.c.onmousedown({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; m(900); h.fire('win:blur'); h.fire('win:focus'); m(1500); }, 'feed:down,feed:up,feed:down,feed:up'],
+        /* #266 FX-INPUT-02: a hold command without a check of its own (the stand-in, as the radial menu) bound to E and mouse 4:
+         * its keyUp runs once, at the last release (the release of E while mouse 4 held it ended it) */
+        ['E and mouse 4 on one hold command: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.down(69); h.c.onmousedown({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.up(69); h.log.push('|'); h.c.onmouseup({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'other:down,other:down,|,other:up']
     ];
     const bad = [];
     for (const [name, run, want] of cases) {
@@ -3297,7 +3357,7 @@ const p1Lobby = (c) => {
         wfire('mousemove', move);
         out();
         const panSrc = block(rfSrc, 'var _mbAlive = typeof lmMbLiving ===');
-        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) : null;
+        const pan = panSrc ? vm.runInNewContext(testHelpers.coordSpacesSource() + '(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) : null;
         const panX = (pointerOut) => pan ? pan.call({ canvasWidth: 1920, canvasHeight: 1080 }, { _isWorldSpectating: true, isLegendWorld: true, play: false,
             clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: pointerOut }, { innerWidth: 1920, innerHeight: 1080 }, 1) : NaN;
         check('World Spectate: the pointer off the page or the window unfocused stops the cursor pan; another element\'s mouseout or a field\'s blur do not, the next mousemove pans again', seen.join() === 'in,in,out,in,in,out,in' && panX(false) > 0 && panX(true) === 0, seen.join() + ' pan ' + panX(false) + '/' + panX(true));
@@ -3333,8 +3393,9 @@ const p1Lobby = (c) => {
         h.up(17);
         check('#137 gap 7: Ctrl+Alt+X runs the CTRL+ALT+X command, not CTRL+X\'s; Ctrl+X still runs CTRL+X', h.log.join() === 'other:down,other:up,tab:down' && !h.held(), h.log.join() + ' held ' + h.held());
         h.c.hotkeys['F3'] = 'hk-other';
+        /* the menu's state owner (#253 ROOT-A12-01: _lmMenuShownNow asks app-menu-visibility.js application._lmMenuVisibleNow) */
         let menu = false;
-        h.c.$ = () => ({ is: () => menu, hide() { }, length: 0 });
+        h.c.application._lmMenuVisibleNow = () => menu;
         const cancelled = (k, o) => {
             let n = 0;
             h.c.document.onkeydown(Object.assign({ keyCode: k, target: { tagName: 'CANVAS', className: '' }, preventDefault() { n++; } }, o));
@@ -3353,11 +3414,12 @@ const p1Lobby = (c) => {
         check('#137 gap 6: in a text field and with the menu up the shortcuts stay the browser\'s', !inField.length && !inMenu.length, 'field ' + inField.join() + ' menu ' + inMenu.join());
     }
 }
+groups.at('views');
 /* Full Map and the in-game spectator are for every player (owner 2026-12-07): with no licence
  * (proLicenceUID null) and no nick or clan tag read at all, the real _lmSpecSetMode and addSpect of
  * spectator/spect-controller.js turn the in-game spectator and Full Map on, show their buttons and
  * open the spectators (the licence gate refused both and hid the buttons) */
-{
+if (groups.on()) {
     const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'spectator', 'spect-controller.js'), 'utf8');
     const dom = [], toasts = [];
     let reconciles = 0;
@@ -3391,7 +3453,7 @@ const p1Lobby = (c) => {
  * when its socket goes, and close all where Full Map runs (FFA, few players) or with the option
  * off. Spectator mode changes (a multibox start turns the in-game spectator off) never close them,
  * and they are no in-game spectator or Full Map tile. */
-{
+if (groups.on()) {
     const root = path.join(__dirname, '..', '..', 'LMexpress', 'engine');
     const scSrc = fs.readFileSync(path.join(root, 'core', 'spectator', 'spect-controller.js'), 'utf8');
     const vpSrc = fs.readFileSync(path.join(root, 'spect', 'viewport-plan.js'), 'utf8');
@@ -3542,7 +3604,7 @@ const p1Lobby = (c) => {
  * kept (_lmFlushConnection 'keep': the main world goes, the units' cells, the map geometry, the camera and
  * the focus stay, the anchor is recorded) against the plain one, the re-anchoring _lmMbReattach with the
  * real Spect#_lmXf and coords.js transform, and P1's lost life beside the units (_lmMbMainLost) */
-{
+if (groups.on()) {
     const cb = testHelpers.codeBlock;
     const need = (h, src) => { const b = cb(src, h); if (!b)
         throw new Error('CARRY: ' + h.trim() + ' not found'); return b; };
@@ -3553,7 +3615,7 @@ const p1Lobby = (c) => {
     const ctx = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
+    vm.runInContext([testHelpers.coordSpacesSource(), coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
         'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
         'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); window.multiboxPlayerEnabled = t || null; return true; } };',
         /* P1's life input (_lmMbMainLost) and the unit in focus (alive: lmMbAlive) */
@@ -3793,10 +3855,23 @@ const p1Lobby = (c) => {
         const keptSlot = tu.reconnectTimer === newer && newer !== null && tu.connects === 0;
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once', !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
+         * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
+         * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
+        {
+            const tt = mkN({ number: 15, player: false, tile: 5 });
+            const writes = [];
+            let cbu = false, drops = 0;
+            Object.defineProperty(tt, 'closedByUser', { get() { return cbu; }, set(v) { writes.push(v); cbu = v; }, configurable: true });
+            Object.assign(tt, { connect() { throw new Error('socket'); }, _lmDropSocket() { drops++; return null; } });
+            const ok = tt._lmRetryPassiveConnect('retry', true);
+            check('#266 FX-MB-23: a tile retry whose connect throws drops its socket and state once and is never closed for good (closedByUser untouched); failed, its slow retry armed', ok === false && drops === 1 && writes.length === 0 && !cbu && tt.log.join() === 'failed' && tt.reconnectTimer !== null, JSON.stringify({ ok, drops, writes, log: tt.log, timer: tt.reconnectTimer }));
+        }
     }
 }
+groups.at('economy');
 // #141 item 14: a unit's own account economy, read only from its socket's 102 answers (world/economy-handlers.js)
-{
+if (groups.on()) {
     const readFn = testHelpers.needBlock(v4, 'lmEconomyRead(snap', 'ogario.v4.js');
     const sumFn = testHelpers.needBlock(v4, 'lmEconomySummary(snap', 'ogario.v4.js');
     const ectx = vm.createContext({
@@ -3822,7 +3897,7 @@ const p1Lobby = (c) => {
 // #236 items 1, 2 and 5: each logged-in Multibox account's own free coins, brewing, potion opening and roster
 // actions (world/economy-handlers.js, economy/potions.js, app/app-multibox-roster.js) with offline fixtures:
 // a fake application records every request with the account it was sent for; nothing reaches a server.
-{
+if (groups.on()) {
     const ehAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/world/economy-handlers.js', 'utf8'), 'economy-handlers.js');
     const ptAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/economy/potions.js', 'utf8'), 'potions.js');
     const rsAst = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/app/app-multibox-roster.js', 'utf8'), 'app-multibox-roster.js');
@@ -4415,7 +4490,7 @@ const p1Lobby = (c) => {
 // the master mute and a hidden tab are respected, a closed unit's video fades out, then is paused and freed
 // once its cells are no longer drawn (it waited a minute), and a video another of our players still shows
 // keeps its sound
-{
+if (groups.on()) {
     const regSrc = testHelpers.needBlock(v4, 'function lmVideoSkinRegistry(', 'ogario.v4.js');
     const fakeVideo = (url, now) => {
         let vol = 0;
@@ -5474,6 +5549,7 @@ const p1Lobby = (c) => {
             lmGhostOfName: () => -1,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v) => v,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5590,7 +5666,7 @@ const p1Lobby = (c) => {
         const fiveLeft = dr._spawnEffects.getEffects().length === 5 && dr._spawnEffects.getEffects().every((e) => e.slot !== 1);
         /* Rotate Map flip across active bursts */
         const rotSrc = testHelpers.needBlock(ppv7Js, '        _retranslateAllOnFlip(', 'app-ppv7.js');
-        const rotFn = vm.runInContext('(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx);
+        const rotFn = vm.runInContext(testHelpers.coordSpacesSource() + '(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx);
         sCtx['_lmMbTrails'] = [];
         rotFn.call({ targetStatus: 0 }, false, false, [1, 1]);
         const afterRot = dr._spawnEffects.getEffects().slice();
@@ -5652,7 +5728,7 @@ const p1Lobby = (c) => {
             }),
             lmUnitProfileIdx: (sp) => sp.slotId || sp.number,
             lmPreloadUnitSkin() { }, loadMultiCellSkin() { }, lmMbPlayerEvent() { }, pauseVideos() { },
-            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1,
+            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1, lmDisplayFlip: (v) => v,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5829,7 +5905,8 @@ const p1Lobby = (c) => {
         check('#169 SP-11A: real Spect.updateCells assigns _lmRawX/_lmRawY before _lmAdoptOwn so delayed calibration places spawn at (-488, 692)', capturedInitialRaw && exactCoords, JSON.stringify({ capturedInitialRaw, pendAfterSpawn, fx }));
     }
 }
-{
+groups.at('observations');
+if (groups.on()) {
     /* #146 LM-B21, LM-B22, LM-B23, LM-B24: Rotate Map follow-target & food dedup coherence + deterministic Full Map observation & killer handoff */
     const appPpv7 = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'app', 'app-ppv7.js'), 'utf8').replace(/\r\n/g, '\n');
     const wcuJs = fs.readFileSync(path.join(_lmResolvePath('LMexpress'), 'engine', 'core', 'world', 'world-cell-updates.js'), 'utf8').replace(/\r\n/g, '\n');
@@ -5868,6 +5945,7 @@ const p1Lobby = (c) => {
     rCtxObj['legendmod'] = rCtxObj['LM'] = rCtxObj['ogario'] = rLM;
     rCtxObj['window'] = rCtxObj;
     const rCtx = vm.createContext(rCtxObj);
+    testHelpers.loadCoordSpaces(rCtx);
     const wcuAst = sourceAst.symbols(wcuJs, 'world-cell-updates.js');
     const ppAst = sourceAst.symbols(appPpv7, 'app-ppv7.js');
     vm.runInContext('window._lmMergeDescriptors(legendmod, {' +
@@ -6407,11 +6485,12 @@ const p1Lobby = (c) => {
             check('RA-06-02 Jelly ' + row.name, row.pass, row.detail);
     }
 }
+groups.at('input');
 /* #146 B61, B62: the real gamepad.js, hotkeysCommand.js and input-handlers.js in one page.
  * B61: B (macro feed) held on P1, the menu opened and closed with the focus moved to P2 meanwhile and
  * B never let go: no new feed on P2 until B is pressed again. B62: Dance held by a key and a pad
  * button: letting one go keeps Dance on while the other still holds it; the last one ends it. */
-{
+if (groups.on()) {
     const mkPad = (index = 0) => ({ index, id: 'pad-' + index, buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [0, 0, 0, 0] });
     const build = (padMap) => {
         const on = {}, log = [];
@@ -7053,7 +7132,7 @@ const p1Lobby = (c) => {
 }
 /* #146: permanent feed owns a token before its first send and through timer callbacks.
  * Eject hooks can synchronously end a life, toggle a run or start its replacement. */
-{
+if (groups.on()) {
     const appSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-input-actions.js'), 'utf8');
     const lifeSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-life-events.js'), 'utf8');
     const autoSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'autoplay.js'), 'utf8');
@@ -7137,7 +7216,7 @@ const p1Lobby = (c) => {
  * real code, with the real account test _lmMbAccountConflict of mb-feed-match.js): a copy linked to a unit's live
  * own cell (_lmMbTwin) whose account turns out to be another one (agar.io) is not that unit's cell any more
  * (the eats then report it as an enemy: 'kill', the recap, the bookmark); the same or an unknown account keeps the link */
-{
+if (groups.on()) {
     const fns = ['function _lmMbOwnLive(', 'function lmMbOwnUnitCell(', 'function _lmMbAccountConflict('].map((s) => block(v4, s));
     if (fns.some((f) => !f))
         check('#146 LM-COMBO-OWN-EVIDENCE: ownership code found', false);
@@ -7162,7 +7241,7 @@ const p1Lobby = (c) => {
     }
 }
 /* #146 RA-03-01/02: addBox _busy reentrancy guard + rollback on attach failure, and _lmMbAskFirst capacity/busy gate */
-{
+if (groups.on()) {
     const facSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'factories.js'), 'utf8');
     const mbSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-multibox.js'), 'utf8');
     const reg = {
@@ -7207,7 +7286,7 @@ const p1Lobby = (c) => {
 /* #136 LAT-08: transform readiness settles deferred focus (_lmFocusWait / held first spawn) via real
  * _lmOwnCellVote / _lmOriSet / setMapOffset / _lmScheduleReadyFocus without waiting for another world packet,
  * cancels cleanly on every obsolete state, preserves mirrored centre/aim without recomputing metrics or reswapping */
-{
+if (groups.on()) {
     const R = (p) => fs.readFileSync(path.join(_lmResolvePath('LMexpress'), '..', p), 'utf8').replace(/\r\n/g, '\n');
     function lat08Fixture(opts) {
         opts = opts || {};
@@ -7232,6 +7311,7 @@ const p1Lobby = (c) => {
             lmWorldToRaw: (x, off, s, d, k) => (x - d) / (s * k) - off,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v) => v,
             lmXfFwd: (raw, axis, t) => {
                 const cx = axis ? t.cy : t.cx, s = axis ? t.sy : t.sx, d = axis ? t.dy : t.dx, k = axis ? t.ky : t.kx, m = axis ? t.my : t.mx, mk = axis ? t.mky : t.mkx;
                 return t.same ? (raw - m) * mk : s * k * (raw - cx) + d;
@@ -7473,10 +7553,11 @@ const p1Lobby = (c) => {
         check('#136 LAT-08: synchronous swap listener choosing P3 preserves listener choice and death menu latch', f.ctx.multiboxPlayerEnabled === 2 && f.got.join() === '1<0,2<1' && f.ctx.menuHidden === 0, JSON.stringify({ focus: f.ctx.multiboxPlayerEnabled, got: f.got, hidden: f.ctx.menuHidden }));
     }
 }
+groups.at('lifecycle');
 /* #186 NO FOCUS: window blur displays NO FOCUS without triggering Pause; the cell keeps moving: the mouse
  * still steers P1 and the Multibox units, the 40 ms aim keeps going out at its normal rate and nothing
  * is held on its centre (a player's report 2026-12-11: the cell stopped when the window lost the focus). */
-{
+if (groups.on()) {
     /* 1. app-spectator-controls.js: ignores child element blur, toggles _lmWindowBlur on window blur/focus without pausing, refreshes cursor on focus */
     const scSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-spectator-controls.js'), 'utf8');
     const scOn = {};
@@ -7608,6 +7689,7 @@ const p1Lobby = (c) => {
     };
     waCtx['window'] = waCtx;
     vm.createContext(waCtx);
+    testHelpers.loadActionPolicy(waCtx);
     vm.runInContext(waSrc, waCtx);
     const sendPos = waLm['sendPosition'];
     sendPos.call(waLm, undefined, undefined, undefined, false, false); /* seed aim (250, 350) while focused */
@@ -7665,6 +7747,7 @@ const p1Lobby = (c) => {
     };
     usCtx['window'] = usCtx;
     vm.createContext(usCtx);
+    testHelpers.loadActionPolicy(usCtx);
     vm.runInContext(usSrc, usCtx);
     const uUnit = Object.assign(new UsCtor(), {
         player: true, active: true, number: 1, playerX: 100, playerY: 200, _lmLife: 1, _lmCentreLife: 1,
@@ -7719,7 +7802,7 @@ const p1Lobby = (c) => {
     }));
 }
 /* #186 MB-VP01/02 & MB-GO02: dead P1/unit excluded from viewports & stale P1 World Spectate pan suppressed while P2 lives; P2 spawn holds dead P1 */
-{
+if (groups.on()) {
     const r2Src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-2d-map.js'), 'utf8');
     const eachViewSym = sourceAst.symbols(r2Src, 'render-2d-map.js').members('_lmEachView');
     const emitted = [];
@@ -7752,7 +7835,7 @@ const p1Lobby = (c) => {
     const rfPan = block(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n'), 'var _mbAlive = typeof lmMbLiving ===');
     let panAlive = NaN, panAllDead = NaN;
     if (rfPan) {
-        const panTest = vm.runInNewContext('(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {});
+        const panTest = vm.runInNewContext(testHelpers.coordSpacesSource() + '(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {});
         const makeLm = () => ({ _isWorldSpectating: true, isLegendWorld: true, play: false, clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: false });
         panAlive = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 1, 1);
         panAllDead = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 0, 1);
@@ -7804,7 +7887,7 @@ const p1Lobby = (c) => {
     check('#253 ROOT-A02-03: a unit\'s life start commits its new life and written state (own cell) before its effects (the game-over card retire: ' + uoState.atRetire + ')', uoState.atRetire === 'life 1 synced own cell', uoState.atRetire);
 }
 /* #186 MB-R01..R05 focused lifecycle regression coverage */
-{
+if (groups.on()) {
     /* MB-R01 superseding P1 pending focus when user chooses P3, and immediate switch when no survivor lives */
     const e3 = env({ focus: 1, mainAlive: true, units: 2, slots: true });
     p1Lobby(e3.ctx);
@@ -8013,7 +8096,7 @@ const p1Lobby = (c) => {
     }
 }
 /* #186 R08 / R09 / R10 / R11 follow-up regression coverage */
-{
+if (groups.on()) {
     /* R08: repeated roster/API/mobile mbSelectPlayer(1) clicks reuse in-flight P1 Play without duplicate play() calls */
     const e08 = env({ focus: 1, mainAlive: true, units: 1, slots: true });
     const p08 = p1Lobby(e08.ctx);
@@ -8187,7 +8270,7 @@ const p1Lobby = (c) => {
         spectArr.length === 1 && spectArr[0] === tileObj, JSON.stringify({ retiredPrefixes, mmAt: wsStopCtx['application']._lmMmView.at, left: spectArr.length }));
 }
 /* Spect.respawn / unit-socket.connect refusal (unitCan false or _lmNoUnitServer) drops pending focus flags */
-{
+if (groups.on()) {
     const spSrc = fs.readFileSync('LMexpress/engine/spect.js', 'utf8');
     const usktSrc = fs.readFileSync('LMexpress/engine/spect/unit-socket.js', 'utf8');
     const uspwnSrc = fs.readFileSync('LMexpress/engine/spect/unit-spawn.js', 'utf8');
@@ -8225,12 +8308,13 @@ const p1Lobby = (c) => {
     const srvDropOk = uSrv._lmFocusOnSpawn === false && uSrv._lmWantFocusAt === 0;
     check('respawn/connect refusal (unitCan=false or _lmNoUnitServer) drops _lmFocusOnSpawn and _lmWantFocusAt', canDropOk && srvDropOk, JSON.stringify({ canDropOk, srvDropOk }));
 }
-{
+if (groups.on()) {
     const e = LCW.end();
     check('LC end: every scenario of ' + e.contexts + ' contexts ends with 0 illegal unit steps and 0 drift (lmMbPlayers.unitTo enforcing)', e.contexts > 0 && !e.illegal && !e.drift, e.illegal + ' illegal, ' + e.drift + ' drift, last ' + e.last);
 }
+groups.at('mobile');
 /* Browser-only mobile geometry and pen input use the real production helpers. */
-{
+if (groups.on()) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
     const ast = sourceAst.symbols(src, 'LMmobile.js');
     const ctx = vm.createContext({ _lmmTouchOnly: true, window: { innerWidth: 820, innerHeight: 400,
@@ -8440,14 +8524,14 @@ const p1Lobby = (c) => {
 }
 /* #218 browser check 9: with the menu (or Mod Info in its place) open, the left drawer row itself takes no taps; its
  * buttons took none, but the row's own box (gaps, second line) still took the taps of Mod Info's cards in landscape */
-{
+if (groups.on()) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
     check('#218 the drawer row takes no taps while the menu is open (.lm-menu #lm-drawer in the pointer-events:none rule)', /'\.lm-menu #lm-drawer,[^']*\{pointer-events:none!important\}'/.test(src), '');
 }
 /* #219 browser check (phone portrait, interface scale 0.58): the minimap shrank with the interface scale, the 4x / 16x
  * row above it reached left over the Split / Feed column (4x drawn over Split). repositionButtons now raises the row
  * above the column's drawn buttons when they meet; drawnBox is the box the drawn buttons cover */
-{
+if (groups.on()) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
     const has = src.indexOf('function drawnBox(') >= 0;
     let union = '';
@@ -8465,7 +8549,7 @@ const p1Lobby = (c) => {
 /* #219 the phone's interface pinch and HUD sizes (the real LMmobile.js): a two-finger pinch on the open menu or a window
  * changes the interface scale (one owner, document capture phase), never on a field, a slider or the game; the HUD boxes'
  * phone sizes and the windows follow the one interface scale exactly once */
-{
+if (groups.on()) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMmobile', 'LMmobile.js'), 'utf8');
     const ast = sourceAst.symbols(src, 'LMmobile.js');
     const win = {};
@@ -8597,8 +8681,8 @@ const p1Lobby = (c) => {
  * by no connection. The real hide step (mbplayers scene: the main socket spectating, 4 tiles), the
  * real food store and the real calMinMax, run in render()'s order; the main socket's pellets change
  * the box as cell-index.js does (lmFoodBoxAdd / lmFoodBoxDrop). A and B fail on the old source. */
-{
-    const s = MB.scene({ players: 1, fullMap: true, v4: process.argv[2], sp: process.argv[3] });
+if (groups.on()) {
+    const s = MB.scene({ players: 1, fullMap: true, v4: posArgs[0], sp: posArgs[1] });
     const c = s.ctx;
     const L = s.LM;
     const root = path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core');
@@ -8663,7 +8747,7 @@ const p1Lobby = (c) => {
  * given decide a unit's login alone (never another account in its place, said when not usable); an Automatic
  * player never takes an account given to another profile; a full bank keeps the given ones; the view is green
  * only for a login the server confirmed (P1: loginConfirmed on its open socket; a unit: _lmAccountReady). */
-{
+if (groups.on()) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'mb-login.js'), 'utf8');
     const far = Date.now() + 3600 * 1000;
     const scene = (accounts, bindings, master, session, disk) => {
@@ -9295,7 +9379,7 @@ const p1Lobby = (c) => {
 }
 /* #233 (owner 2026-12-14): every roster row's signal bars from its own connection's world-update gaps
  * (proto-arena.js legendmod._lmWuGapStep / _lmWuGapStats), never the main connection's ping for a unit */
-{
+if (groups.on()) {
     const arena = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/world/proto-arena.js', 'utf8'), 'proto-arena.js');
     const roster = sourceAst.symbols(fs.readFileSync('LMexpress/engine/core/app/app-multibox-roster.js', 'utf8'), 'app-multibox-roster.js');
     const clock = { t: 0 };
@@ -9348,5 +9432,158 @@ const p1Lobby = (c) => {
     const p1Clean = !('_lmWuGap' in p1) || p1._lmWuGap !== u6._lmWuGap;
     check('DLM-R06 signal bars: a stall after the first update = 1 (no gap measured yet), recovery = 4, a second stall 2 s later = 1 (one long gap does not stretch the limit), a new socket starts again (4, then 1 after its own stall), no update yet = 4, another unit steady = 4', fresh === 4 && one === 4 && stall1 === 1 && steady7 === 4 && recovered === 4 && stall2 === 1 && newSock === 4 && newOne === 4 && newStall === 1 && p1Clean, JSON.stringify({ fresh, one, stall1, steady7, recovered, stall2, newSock, newOne, newStall, p1Clean }));
 }
+/* #253 RC-05: one manual action policy (runtime-globals.js LmActionPolicy, its instance lmActionPolicy) for the
+ * main player and the Multibox units. The real P1 sendPosition (ws-aim-auth.js) and the real unit aim
+ * (unit-send.js _lmAimTarget) aim alike with Limit position in all 8 directions and with the cursor on the centre
+ * (no direction yet: the cursor, MB-A04; P1 ran 50000 off in the dance clock's direction before); the inactive
+ * aim, the 1 s keepalive, the split opcodes and the player comparison are the policy's (MB-A03/05/06/07/08) */
+if (groups.on()) {
+    const pol = vm.createContext({ window: {}, Date, Math, Number });
+    testHelpers.loadActionPolicy(pol);
+    const P = vm.runInContext('lmActionPolicy', pol);
+    /* P1: the real sendPosition, its centre playerX/Y (no lmPlayerPoint here), raw = world (no Rotate Map) */
+    const p1Sent = [];
+    const p1 = {
+        play: true, pause: false, dance: false, lineSplitActive: false, socket: {}, _connectSeq: 1, _lmLife: 1, protocolKey: 9,
+        cursorX: 0, cursorY: 0, playerX: 100, playerY: 200, viewXTrue: 100, viewYTrue: 200, vector: [[false, false]], vnr: 0,
+        serverType: 'agario', integrity: false, isSocketOpen: () => true, _lmConnIs: () => true, translateX: (x) => x, translateY: (y) => y,
+        createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => { p1Sent.push([v.getInt32(1, true), v.getInt32(5, true)]); return true; }
+    };
+    const p1Ctx = {
+        console, DataView, ArrayBuffer, Date, Number, Math, legendmod: p1, application: {}, autoPlay: false, multiboxPlayerEnabled: 0, multiboxFollowMouse: false,
+        lockPosition: false, followStraight: true, userBots: { startedBots: false, isAlive: false }, lmAimBackpressure: () => false, lmMbInactiveMode: () => 'stay',
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    p1Ctx['window'] = p1Ctx;
+    vm.createContext(p1Ctx);
+    testHelpers.loadActionPolicy(p1Ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-aim-auth.js'), 'utf8'), p1Ctx);
+    const p1Aim = (dx, dy) => {
+        p1['cursorX'] = 100 + dx;
+        p1['cursorY'] = 200 + dy;
+        p1Sent.length = 0;
+        p1['sendPosition'].call(p1, undefined, undefined, undefined, false, false);
+        return p1Sent.length ? (p1Sent[0][0] - 100) + ',' + (p1Sent[0][1] - 200) : 'none';
+    };
+    /* the unit: its real _lmAimTarget, centre (2000, 3000) of this life, the one you control */
+    const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-send.js'), 'utf8');
+    const uCtx = { Date, Math, Number, followStraight: true, multiboxPlayerEnabled: 2, legendmod: { cursorX: 0, cursorY: 0, dance: false, lineSplitActive: false } };
+    uCtx['window'] = uCtx;
+    vm.createContext(uCtx);
+    testHelpers.loadActionPolicy(uCtx);
+    const unit = vm.runInContext('({' + sourceAst.symbols(usSrc, 'unit-send.js').members('_lmAimTarget') + '})', uCtx);
+    Object.assign(unit, { number: 2, playerX: 2000, playerY: 3000, _lmLife: 4, _lmCentreLife: 4 });
+    const unitAim = (dx, dy) => {
+        const lm = uCtx['legendmod'];
+        lm['cursorX'] = 2000 + dx;
+        lm['cursorY'] = 3000 + dy;
+        const a = unit._lmAimTarget();
+        return (a[0] - 2000) + ',' + (a[1] - 3000);
+    };
+    /* the cursor on the centre before any direction first (no direction yet), then the 8 directions, then on the centre again (the last one kept) */
+    const offs = [[0, 0], [0, -300], [300, -300], [300, 0], [300, 300], [0, 300], [-300, 300], [-300, 0], [-300, -300], [0, 0]];
+    const p1Out = offs.map(([dx, dy]) => p1Aim(dx, dy)), unitOut = offs.map(([dx, dy]) => unitAim(dx, dy));
+    const want = ['0,0', '0,-50000', '50000,-50000', '50000,0', '50000,50000', '0,50000', '-50000,50000', '-50000,0', '-50000,-50000', '-50000,-50000'];
+    check('#253 MB-A04: Limit position aims alike for P1 (sendPosition) and a unit (_lmAimTarget) through lmActionPolicy.lineAim: the 8 directions 50000 from its own centre, the cursor on the centre before any direction: the cursor, after one: that direction', p1Out.join(' ') === want.join(' ') && unitOut.join(' ') === want.join(' '), JSON.stringify({ p1Out, unitOut }));
+    const o = { x: 0, y: 0 };
+    const dance = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => P.lineAim(o, false, 5, 5, 0, 0, undefined, 40 * k + 1) === k).every(Boolean);
+    const inactive = [['target', true, true], ['target', false, true], ['move', true, true], ['move', true, false], ['stay', true, true]]
+        .map(([m, p, f]) => P.inactiveAim(m, p, f)).join();
+    /* the keepalive: the same int32 target, key, connection and life within 1 s; anything else goes */
+    const rep = [P.repeats(10.4, 20.9, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5999), P.repeats(10, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 6000), P.repeats(11, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(10, 20, 8, 1, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 2, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 1, 3, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(0, 0, 7, 1, 2, undefined, undefined, 7, 1, 2, undefined, 100)].join();
+    const ops = ['imsolo', 'agar2', 'garix', 'private', 'agario', 'senpa', 'expandingland'].map((t) => [2, 3, 4].map((n) => P.multiSplitOp(t, n)).join('/')).join(' ');
+    const kinds = [17, 28, 26, 27, 21, 1, 16, 22, 23].map((op) => P.actionKind(op)).join();
+    const id = { target: p1, sock: 1, gen: 2, life: 3, lifeGen: 4, focus: 5 };
+    const same = [P.sameUnit(id, { ...id }), ...['target', 'sock', 'gen', 'life', 'lifeGen', 'focus'].map((k) => P.sameUnit(id, { ...id, [k]: {} }))].join();
+    check('#253 RC-05: the policy\'s dance clock, inactive aim, 1 s keepalive (with connection and life, MB-A06), split opcodes (MB-A03), sent action kinds (MB-A07) and player comparison (MB-A08)', dance && inactive === 'target,hold,move,hold,hold' && rep === 'true,false,false,false,false,false,false' &&
+        ops === '28/26/27 28/26/27 28/26/27 28/26/27 0/0/0 0/0/0 0/0/0' && kinds === '1,2,3,4,-1,0,0,0,0' && same === 'true,false,false,false,false,false,false', JSON.stringify({ dance, inactive, rep, ops, kinds, same }));
+}
+/* #253 RC-06: one coordinate converter (spect/coords.js LmCoordSpaces, its instance lmCoords). The real generated
+ * lmWorldToScreen (mb-camera-hud.js) and getCursorPosition (aim-controller.js) are one camera projection both ways:
+ * round trips on an off-origin camera at several zooms and viewports, also before the canvas is sized (the inverse
+ * fell back to a 0 px viewport, the forward one to the window: ROOT-A09-01). A unit's getX / getY equal its
+ * snapshot transform (lmXfFwd of _lmXf) in all four Rotate Map turns, on agar.io and on an Expanding Land main
+ * frame with a stale border scale (ROOT-A09-03: the fast path took the main border's scale and centre on its
+ * own). Rotate Map's reflection of a cell and a point is self-inverse in every turn of an off-origin map
+ * (ROOT-A09-07), and the map circle keeps a pan point on the circle (ROOT-A09-04). */
+if (groups.on()) {
+    const eng = (p) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', p), 'utf8');
+    const cCtx = { Math, Number, Object, innerWidth: 1366, innerHeight: 768 };
+    cCtx['window'] = cCtx;
+    vm.createContext(cCtx);
+    vm.runInContext(eng('spect/coords.js'), cCtx);
+    const hudSrc = sourceAst.symbols(eng('core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen');
+    const aimSrc = sourceAst.symbols(eng('core/world/aim-controller.js'), 'aim-controller.js').symbol('getCursorPosition');
+    const ut = sourceAst.symbols(eng('spect/unit-transform.js'), 'unit-transform.js');
+    vm.runInContext(hudSrc + '\nvar legendmod = window.legendmod = { ' + aimSrc + ' };\nvar unitXf = ({' + ['getX', 'getY', '_lmXf'].map((m) => ut.members(m)).join(',\n') + '});', cCtx);
+    const LMc = cCtx['legendmod'];
+    const toScreen = cCtx['lmWorldToScreen'];
+    /* 1. the camera both ways */
+    let maxErr = 0, rounds = 0;
+    const views = [[1920, 1080, 1, 5000, -3000], [1280, 720, 0.37, -6900, 6900], [390, 844, 2.5, 123.5, -77.25], [undefined, undefined, 0.8, 4000, 2000]];
+    for (const [w, h, z, cx, cy] of views) {
+        Object.assign(LMc, { canvasWidth: w, canvasHeight: h, viewScale: z, viewX: 0, viewY: 0, lineSplitActive: false, scanTrickHeld: false });
+        cCtx['drawRender'] = { camX: cx, camY: cy };
+        for (const [px, py] of [[cx, cy], [cx + 900, cy - 400], [cx - 3333.3, cy + 1234.5], [-7071, 7071]]) {
+            const s = toScreen(LMc, { x: px, y: py });
+            LMc['clientX'] = s.x;
+            LMc['clientY'] = s.y;
+            LMc.getCursorPosition();
+            maxErr = Math.max(maxErr, Math.abs(LMc.cursorX - px), Math.abs(LMc.cursorY - py));
+            rounds++;
+        }
+    }
+    check('#253 ROOT-A09-01: the camera projection and the cursor are one converter: ' + rounds + ' round trips (off-origin camera, 4 viewports and zooms, also an unsized canvas) come back within 1e-6', rounds === 16 && maxErr < 1e-6, 'max error ' + maxErr);
+    /* 2. a unit's fast path and its snapshot, 4 turns x 2 main frames x 2 own mirrors */
+    const fwd = cCtx['lmXfFwd'];
+    const unit = cCtx['unitXf'];
+    let xfBad = 0, xfN = 0;
+    for (const el of [false, true])
+        for (let vnr = 0; vnr < 4; vnr++)
+            for (const s of [1, -1]) {
+                cCtx['legendmod'] = Object.assign(LMc, {
+                    isLegendWorld: el, serverType: el ? 'expandingland' : 'agario', vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr,
+                    mapMinX: -2000, mapMaxX: 12000, mapMinY: -9000, mapMaxY: 3000, mapOffsetX: -5000, mapOffsetY: 3000,
+                    _lmBorderCX: 5100, _lmBorderCY: -2950, _lmBorderKX: el ? 1.02 : 0.99, _lmBorderKY: el ? 0.97 : 1.01
+                });
+                Object.assign(unit, { mapOffsetFixed: true, _lmSameFrame: false, fixX: s, fixY: -s, fix3x: 3.5, fix3y: -2.25, _lmKX: 1.003, _lmKY: 0.998,
+                    mapOffsetX: -7000, mapOffsetY: 7000, _lmServerType: 'agario' });
+                const T = unit._lmXf();
+                for (const v of [-6000, 0, 1000, 7071.5]) {
+                    xfN++;
+                    if (Math.abs(unit.getX(v) - fwd(v, 0, T)) > 1e-9 || Math.abs(unit.getY(v) - fwd(v, 1, T)) > 1e-9)
+                        xfBad++;
+                }
+            }
+    check('#253 ROOT-A09-03: a unit\'s getX / getY equal its snapshot (lmXfFwd of _lmXf) in all 4 Rotate Map turns, on agar.io and on an Expanding Land main frame with a stale border scale (' + xfN + ' points)', xfN === 64 && xfBad === 0, xfBad + ' differ');
+    /* 3. Rotate Map's reflection on an off-origin map: self-inverse for a cell and a point, a velocity changes sign */
+    const C = cCtx['lmCoords'];
+    let flipBad = 0;
+    for (let vnr = 0; vnr < 4; vnr++) {
+        LMc['vnr'] = vnr;
+        const fx = vnr === 1 || vnr === 3, fy = vnr === 2 || vnr === 3;
+        const cell = { x: 100, y: -200, targetX: 150, targetY: -250, oldX: 90, oldY: -190, startX: 80, startY: -180, _lmVX: 0.5, _lmVY: -0.25 };
+        const before = JSON.stringify(cell);
+        C.reflectCell(cell, fx, fy);
+        const once = { ...cell };
+        C.reflectCell(cell, fx, fy);
+        const pt = { x: 4000.5, y: -8999 };
+        C.reflectPoint(pt, fx, fy);
+        const ptOk = pt.x === (fx ? 12000 - (4000.5 + 2000) : 4000.5) && pt.y === (fy ? 3000 - (-8999 + 9000) : -8999);
+        const shown = [C.displayFlip(100, 0), C.displayFlip(-200, 1)];
+        if (JSON.stringify(cell) !== before || !ptOk || once['x'] !== shown[0] || once['y'] !== shown[1] || once['_lmVX'] !== (fx ? -0.5 : 0.5) || once['_lmVY'] !== (fy ? 0.25 : -0.25))
+            flipBad++;
+    }
+    const on = { x: 0, y: 0 };
+    LMc['mapMinX'] = -2000;
+    LMc['mapMaxX'] = 12000;
+    LMc['mapMinY'] = -9000;
+    LMc['mapMaxY'] = 3000;
+    const outside = C.mapCircleClamp(LMc, 20000, -3000, on), r = Math.hypot(on.x - 5000, on.y + 3000), inside = C.mapCircleClamp(LMc, 5000, -3000, { x: 0, y: 0 });
+    check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it', flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
+}
+groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
 process.exit(failed ? 1 : 0);

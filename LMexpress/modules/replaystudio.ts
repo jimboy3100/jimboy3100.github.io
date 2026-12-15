@@ -1336,7 +1336,7 @@
         if (P.ff && P.ff.timer) clearTimeout(P.ff.timer);
         P.ff = null;
         inFlightProto = null;
-        window._lmReplayHoldUntil = 0;
+        frameHold.release();
     }
     /* The one end of a playback session: another recording chosen or imported, the recording gone,
      * the Studio closed, Back to game, the replay connection lost, or a live server joined ('left').
@@ -1361,7 +1361,6 @@
         dlEnd();
         overlayClear();
         window._lmReplayCineCam = null;
-        window._lmReplayCinePrivacy = null;
         if (RS.cine && typeof RS.cine.onDispose === 'function') RS.cine.onDispose(reason);
         if (window._lmEvReplayOn && !inReplay()) evReplay(false, reason === 'left' ? 'left' : 'stopped');
         if (RS.ui && typeof RS.ui.onDispose === 'function') RS.ui.onDispose(reason);
@@ -1492,7 +1491,7 @@
         if (P.ff && P.ff.timer) clearTimeout(P.ff.timer);
         P.ff = null;
         inFlightProto = null;
-        window._lmReplayHoldUntil = 0;
+        frameHold.release();
         if (P.warnCount < 5) { P.warnCount++; console.warn('[Replay Studio] packet ' + at + ' refused by inflate queue'); }
         toast('warning', T('badFile'));
         pause();
@@ -1521,27 +1520,43 @@
         });
     }
     /* Toasts have no one place in the game to check: while the packets of a seek are handled (one
-     * slice, synchronously) a toastr whose toasts do nothing stands in. Returns the real one. */
-    /* the stand-in toastr (vendor toastr is untyped) */
-    var hushed: (LmToastr & { _lmHushed: boolean }) | null = null;
-    function hushToasts() {
-        var t = window.toastr;
-        if (!t || t._lmHushed) return null;
-        if (!hushed || Object.getPrototypeOf(hushed) !== t) {
-            var none = function () { return window.jQuery ? window.jQuery() : undefined; };
-            hushed = Object.create(t) as NonNullable<typeof hushed>;
-            hushed._lmHushed = true;
-            hushed.success = hushed.info = hushed.warning = hushed.error = none;
+     * slice, synchronously) a toastr whose toasts do nothing stands in (the vendor's toastr is a page global
+     * the game calls directly). hush() puts the stand-in in and returns the token to give to unhush(): the
+     * toastr of the slice's start comes back only while the stand-in is still the page's one, so a toastr put
+     * in place meanwhile (a packet's handler, a script that loads the vendor again) stays (#253 ROOT-A14-02,
+     * #266 FX-OTHER-02: the slice's finally put the old one back over it). A nested hush returns null. */
+    var toastHush = {
+        /* the stand-in toastr (vendor toastr is untyped) */
+        stand: null as (LmToastr & { _lmHushed: boolean }) | null,
+        hush(): LmToastr | null {
+            var t = window.toastr;
+            if (!t || t._lmHushed) return null;
+            var s = this.stand;
+            if (!s || Object.getPrototypeOf(s) !== t) {
+                var none = function () { return window.jQuery ? window.jQuery() : undefined; };
+                s = this.stand = Object.create(t) as NonNullable<typeof s>;
+                s._lmHushed = true;
+                s.success = s.info = s.warning = s.error = none;
+            }
+            window.toastr = s;
+            return t;
+        },
+        unhush(real: LmToastr | null): void {
+            if (real && window.toastr === this.stand) window.toastr = real;
         }
-        window.toastr = hushed;
-        return t;
-    }
+    };
     /* the frames drawn while a seek is rebuilt in slices would show the world running up to the
      * target: the game keeps its last frame until then (drawRender.render). An end time, renewed
      * by every slice, so a lost job can never keep the picture for good. 5 s: a slow or busy
      * device can stall 1 to 3 s between two slices, and with 1 s the frames then showed the
      * world half rebuilt */
     var HOLD_MS = 5000;
+    /* the one writer of that hold (window._lmReplayHoldUntil, which render-2d-overlays.js reads): renewed by the
+     * seek's slices, ended with the seek or the session (stopTimers, finishSeek, dispose) */
+    var frameHold = {
+        renew(): void { window._lmReplayHoldUntil = performance.now() + HOLD_MS; },
+        release(): void { window._lmReplayHoldUntil = 0; }
+    };
     function setPos(pos: number) {
         P.pos = pos;
         var l = LM();
@@ -1688,7 +1703,7 @@
     }
     function finishSeek(job: RsJob) {
         P.ff = null;
-        window._lmReplayHoldUntil = 0;
+        frameHold.release();
         setPos(P.pos);
         dlSync(true);
         if (job.resume && job.rev && P.dir < 0) revStepDone(job);
@@ -1731,7 +1746,7 @@
             if (P.ff !== job) return;
             if (!active()) { dispose('stopped'); return; }
             if (inFlightProto) return;
-            var t0 = performance.now(), toasts = hushToasts(), refusedAt = -1;
+            var t0 = performance.now(), toasts = toastHush.hush(), refusedAt = -1;
             try {
                 while (P.pos < job.target) {
                     if (P.ff !== job || !active()) break;
@@ -1744,12 +1759,12 @@
                         break;
                     }
                     if (res !== 'sync') {
-                        window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                        frameHold.renew();
                         watchInFlight(res, function () {
                             if (P.ff !== job) return;
                             if (!active()) { dispose('stopped'); return; }
                             if (P.pos < job.target) {
-                                window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                                frameHold.renew();
                                 step();
                                 return;
                             }
@@ -1764,7 +1779,7 @@
                     if (performance.now() - t0 > 25) break;
                 }
             } finally {
-                if (toasts) window.toastr = toasts;
+                toastHush.unhush(toasts);
             }
             if (refusedAt >= 0) {
                 abortRefusedPacket(refusedAt);
@@ -1773,13 +1788,13 @@
             if (P.ff !== job) return;
             if (!active()) { dispose('stopped'); return; }
             if (P.pos < job.target) {
-                window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                frameHold.renew();
                 job.timer = setTimeout(step, 0); ui(); return;
             }
             finishSeek(job);
         };
         /* the frame is held from the first slice on (a slice that ends the job lets go again) */
-        window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+        frameHold.renew();
         if (reuseInFlight && hadInFlight) {
             var resumedInFlight: RsInFlight = {
                 at: hadInFlight.at, rec: hadInFlight.rec, orig: hadInFlight.orig,
@@ -1789,7 +1804,7 @@
             watchInFlight(resumedInFlight, function () {
                 if (P.ff !== job) return;
                 if (!active()) { dispose('stopped'); return; }
-                window._lmReplayHoldUntil = performance.now() + HOLD_MS;
+                frameHold.renew();
                 if (P.pos < job.target) step();
                 else finishSeek(job);
             });

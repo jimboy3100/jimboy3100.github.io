@@ -1718,6 +1718,7 @@ let fmInflateProbe: () => Promise<void> = () => Promise.resolve();
         ctx['window'] = ctx;
         vm.createContext(ctx);
         vm.runInContext(sourcePaths.readStateTable(), ctx);
+        testHelpers.loadActionPolicy(ctx);
         vm.runInContext([
             'var spects = window.spects = [];',
             'var defaultmapsettings = window.defaultmapsettings = { shortMass: false, virMassShots: false };',
@@ -3707,6 +3708,20 @@ interface PoolCtx {
     ad.onMessage(conn, cam(100, 200, 0.25));
     check('#119: a Sigmally camera that is not finite or has no positive scale is refused; a valid one is taken (' + [kept, conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25].join() + ')',
         kept && conn.viewX === 100 && conn.viewY === 200 && conn.scale === 0.25);
+    /* #253 ROOT-A01-07: a Sigmally pong (decoded opcode 254) of the main connection reaches the main ping the stats line
+     * reads (the connection's _lmMainPingRecord, approximate); a unit's pong stays on the unit (before: on the
+     * connection only, so PING showed nothing on Sigmally) */
+    const recs: Array<[number, boolean]> = [];
+    const main = Object.assign({}, conn, { pingTime: Date.now() - 40, _lmMainPingRecord(rtt: number, _at: number, approx: boolean) { recs.push([rtt, approx]); } });
+    ctx.window['legendmod'] = main;
+    (ctx as Record<string, unknown>)['performance'] = performance;
+    const unit = Object.assign({}, conn, { pingTime: Date.now() - 40, _lmMainPingRecord() { recs.push([-1, false]); } });
+    const pong = (): { data: ArrayBuffer } => { const b = new ArrayBuffer(1); new DataView(b).setUint8(0, 254); return { data: b }; };
+    ad.onMessage(main, pong());
+    ad.onMessage(unit, pong());
+    check('#253 ROOT-A01-07: a Sigmally pong of the main connection gives the stats line its ping (approximate); a unit\'s pong does not',
+        recs.length === 1 && recs[0]![0] >= 40 && recs[0]![0] < 5000 && recs[0]![1] === true && typeof (main as { ping?: number }).ping === 'number');
+    if (recs.length !== 1) console.log('  ping records: ' + JSON.stringify(recs));
 }
 
 /* ---- 12. #119 F2: removeCell with a callback that always throws (the real cell class) ----
@@ -3821,7 +3836,7 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         g['lmPieceSound'] = () => { };
         (P as unknown as { calculatePlayerMassAndPosition(): void }).calculatePlayerMassAndPosition();
         const fin = (v: unknown): boolean => typeof v === 'number' && v > 0 && v < Infinity;
-        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + '}); })', g)(P) as { scale: number; _lmFrameF: number; getZoom(): number; setScale(s: number, f: number, u: boolean): void; getTargetScale(s: number, u: boolean): number };
+        const cam = vm.runInContext('(function (LM) { return ({' + code.through('getTargetScale', 'setScale') + ',\n' + code.symbol('_lmScaleCap') + '}); })', g)(P) as { scale: number; _lmFrameF: number; getZoom(): number; setScale(s: number, f: number, u: boolean): void; getTargetScale(s: number, u: boolean): number };
         Object.assign(cam, { scale: 1, _lmFrameF: 1, getZoom: () => 1 });
         Object.assign(P, { autoZoom: true, play: true });
         const target = cam.getTargetScale(P['playerSize'] as number, false);
@@ -4307,6 +4322,42 @@ interface TwCell extends Record<string, unknown> { id: number; removed: boolean;
         delete fsCtx.window['clientProfiler'];
         check('#256 RC-04: a throwing profiler phase never interrupts the world step (camera, sort and compare still run, timing stops)',
             stepErr === '' && ran.join(',') === 'camera,sort,compare' && calls === 1);
+    }
+    /* #253 A1-04 / ROOT-A14-11: the chat phase is presentation; a failing optional owner (here Streamer Mode's isActive)
+     * leaves the bubble maps empty and the frame step returns normally (before: the throw left lmWorldFrameStep and the
+     * renderer lost the frame). #253 A4-R05: with the speech and the typing mark both on, the own cell is looked up
+     * once per frame (before: two scans of the same cells) */
+    {
+        const fsW = fsCtx.window as Record<string, unknown>;
+        const fsLm = fsW['legendmod'] as Record<string, unknown>;
+        (fsCtx as Record<string, unknown>)['console'] = { warn() { }, log() { } };
+        (fsCtx as Record<string, unknown>)['defaultmapsettings'] = { showChat: true, showChatMyOwn: true };
+        fsW['application'] = { chatHistory: [], commandHistory: [], lastSentNick: '' };
+        const view: Record<string, unknown> = { camX: 0, camY: 0, scale: 1, canvasWidth: 800, canvasHeight: 600, setView() { } };
+        const stale = new Map([['x', { time: 1 }]]);
+        view['_chatLookup'] = stale;
+        fsW['LM'] = { ui: { streamer: { isActive() { throw new Error('streamer boom'); } } } };
+        let chatErr = '';
+        try {
+            (fsCtx as unknown as { lmWorldFrameStep: (n: number, c: unknown[], v: unknown, m: string | null, a?: number, b?: number, t?: number) => void }).lmWorldFrameStep(
+                3020, [], view, 'Me');
+        } catch (e) { chatErr = (e as Error).message; }
+        check('#253 A1-04 / ROOT-A14-11: a failing optional chat presentation owner never interrupts the frame step (maps left empty)',
+            chatErr === '' && stale.size === 0);
+        if (chatErr) console.log('  chat phase threw: ' + chatErr);
+        let looks = 0;
+        const own = { id: 1, size: 100, targetNick: 'Me', x: 0, y: 0, isPlayerCell: true, removed: false, isInView() { looks++; return true; }, moveCell() { } };
+        fsLm['_playerCellIDSet'] = new Set([1]);
+        fsW['voiceStarted'] = true;
+        fsW['LM'] = { voice: { speakingSince: 3000 } };
+        (fsCtx as unknown as { lmWorldFrameStep: (n: number, c: unknown[], v: unknown, m: string | null, a?: number, b?: number, t?: number) => void }).lmWorldFrameStep(
+            3030, [own], view, 'Me', undefined, undefined, 3010);
+        const marks = view['_chatLookup'] as Map<string, { voiceActivity?: boolean }>;
+        check('#253 A4-R05: the speech and the typing mark share one look for the own cell (one scan, the speech mark kept)',
+            looks === 1 && marks.get('Me')?.voiceActivity === true);
+        if (looks !== 1) console.log('  own-cell looks: ' + looks);
+        delete fsW['LM']; delete fsW['voiceStarted']; delete fsLm['_playerCellIDSet'];
+        (fsCtx as Record<string, unknown>)['defaultmapsettings'] = {};
     }
     const pgCtx = {
         window: { _lmMergeDescriptors: (t: Record<string, unknown>, s: Record<string, unknown>) => Object.assign(t, s), legendmod: {} } as Record<string, unknown>,

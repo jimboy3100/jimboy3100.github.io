@@ -348,13 +348,8 @@
         var k = keyOf(p);
         if (k === trackKey && p === trackP)
             return;
-        if (trackKey) {
-            ringClear(R);
-            evClear();
-            prevCells = 0;
-            recSlot = null;
-            lastAlive = 0;
-        }
+        if (trackKey)
+            resetState(true);
         trackP = p;
         trackKey = k;
         trackSlot = p === window.legendmod ? 1 : (p.slotId && p.slotId >= 2 ? p.slotId : 2);
@@ -772,11 +767,7 @@
             return;
         }
         if (!(trackSlot > 1 && lmMbAlive(trackP) && trackP === followed())) {
-            ringClear(R);
-            evClear();
-            prevCells = 0;
-            recSlot = null;
-            lastAlive = 0;
+            resetState(true);
             trackP = window.legendmod || null;
             trackKey = trackP ? keyOf(trackP) : '';
             trackSlot = trackP ? 1 : 0;
@@ -859,22 +850,24 @@
             }
             listening = false;
             stopTimer();
-            ringClear(R);
-            evClear();
-            recapEl = null;
-            recap = unitRecap = null;
-            trackP = null;
-            trackSlot = 0;
-            trackKey = recapKey = '';
+            resetState(false);
         }
     }
     function onServerChange() {
         stopTimer();
+        resetState(false);
+    }
+    /* the one reset of the recap's state (#266 FX-OTHER-39: the list was copied in follow, sync off, the server
+     * change and the test reset, sync off without the life's sample marks): the samples, the events and the
+     * life's marks always; keepRecap false also the recaps shown and the life followed */
+    function resetState(keepRecap) {
         ringClear(R);
         evClear();
         prevCells = 0;
         recSlot = null;
         lastAlive = 0;
+        if (keepRecap)
+            return;
         recapEl = null;
         recap = unitRecap = null;
         trackP = null;
@@ -901,7 +894,7 @@
             sample: function (t, m, c, nick) { ringPush(R, t, m, c, -1, nick == null ? null : nick, 0); lastAlive = Math.max(lastAlive, t); },
             /** @param {string} type @param {number} t @param {number} [a] @param {string | null} [nick] @param {number} [peak] */
             event: function (type, t, a, nick, peak) { var e = evAdd(type, t); e.a = a || 0; e.nick = nick == null ? null : nick; e.peak = peak || 0; e.low = e.peak - e.a; return e; },
-            reset: function () { ringClear(R); evClear(); prevCells = 0; recSlot = null; lastAlive = 0; recapEl = null; recap = unitRecap = null; trackP = null; trackSlot = 0; trackKey = recapKey = ''; }
+            reset: function () { resetState(false); }
         }
     };
     /* a language change redraws the open recap panel */

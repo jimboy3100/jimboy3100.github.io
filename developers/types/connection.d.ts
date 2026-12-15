@@ -339,6 +339,10 @@ interface LmConnection {
     /* a server joined: the replay left, a new recording slot */
     replayfunctions(): void;
     closeConnection(): void;
+    /* #253 A6-08: the one exit of the main connection for a session that is no server (core.disconnect,
+     * Practice's start): a new generation, pending replay joins dropped, the socket closed; newSession: master's
+     * pending work superseded and the reconnect backoff reset too. Returns the new generation. */
+    _lmLeave(newSession?: boolean): ConnectionGeneration;
     _lmResetSigHandshake(): void;
     _lmClearWorldSpectatePending(): void;
     _lmWorldSpectateOnSend?: ((conn: LmConnection) => void) | null | undefined;
@@ -366,6 +370,8 @@ interface LmConnection {
     sendBotSplit(): boolean;
     sendEject(): boolean;
     sendSplit(): boolean;
+    /* a double / triple / quad split (count 2 / 3 / 4, #253 MB-A03) */
+    _lmMultiSplit(count: number): boolean;
     sendDoubleSplit(): boolean;
     sendTripleSplit(): boolean;
     sendQuadSplit(): boolean;
@@ -857,7 +863,6 @@ interface LmConnection {
     _lmPieRgbOf?: number[] | undefined;
     pieChartRgb?: string[] | null | undefined;
     /* LMexpress/engine/core/render/render-2d-borders-food.ts */
-    drawCommander2?: boolean | undefined;
     spawnX: number;
     spawnY: number;
     /* LMexpress/engine/core/render/render-2d-guides.ts */
@@ -966,6 +971,10 @@ interface LmConnection {
     SCAN_TRICK_DIRECTIONS: number;
     SCAN_TRICK_DISTANCE: number;
     _lmOwnPt?: { x: number; y: number; mass: number; } | undefined;
+    /* the Limit position / dance aim (lmLineAim, ws-aim-auth.js sendPosition), kept between sends */
+    _lmLineAimPt?: { x: number; y: number; } | undefined;
+    /* the point under the mouse (getCursorPosition through lmCoords.screenToDisplay), kept between calls */
+    _lmCursorPick?: LmScreenPick | undefined;
     getLineSplitAimPoint(cell: LmCell, cursorX: number, cursorY: number): { x: number; y: number; } | null;
     getLineSplitCell(unitNumber: number): LmCell | null;
     getLineSplitSettings(): LmLineSplitSettings;
@@ -985,7 +994,6 @@ interface LmConnection {
     /* LMexpress/engine/core/world/cell-identity-scan.ts */
     _lmCellIdentityScan(view: LmWuBuffer, offset: number): boolean;
     _lmKeepMainSuppressed(): boolean;
-    _lmMultiCellsSeenAt?: number | undefined;
     /* LMexpress/engine/core/world/cell-jelly.ts */
     _lmJellyAdoptTmp?: Float64Array | undefined;
     _lmJellyPointType?: LmJellyViewConstructor | undefined;
@@ -993,7 +1001,7 @@ interface LmConnection {
     _questActivationSent?: Record<string, number | boolean> | undefined;
     freeCoinTimeLeft(): number;
     updateEvents(event: ({ eventId?: string; nextAvailableInSeconds?: string | number; } | null | undefined)[] | null | undefined): void;
-    updateWalletInfo(items: { type?: number; productId: string; amount: number; }[]): void;
+    updateWalletInfo(items: { type?: number; productId: string; amount: number; }[], questRuns?: boolean): void;
     lmEconomyRead(snap: LmUnitEconomy | null, msg: LmProtoMessage | null | undefined, gen: number, now: number): LmUnitEconomy | null;
     lmEconomySummary(snap: LmUnitEconomy | null, now: number): string;
     lmUnitEcoExpire(s: LmUnitEconomy, now: number): void;
@@ -1124,8 +1132,6 @@ interface LmConnection {
     playerRawServerColor?: string | null | undefined;
     /* LMexpress/engine/core/world/profiler.ts */
     _generateGarixFingerprint: () => Promise<void>;
-    /* LMexpress/engine/core/world/proto-account.ts */
-    _lmLoginQuestActive?: boolean | undefined;
     /* LMexpress/engine/core/world/proto-arena.ts */
     _lmKillerMultiAt?: number | undefined;
     _lmWuBadN?: number | undefined;

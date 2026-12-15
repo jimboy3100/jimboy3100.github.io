@@ -310,12 +310,10 @@
     function setRecording(off: boolean) {
         if (off) {
             /* start() calls it with true right after making the session */
-            prNeed(ses).rec = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
-            window.temporaryRecordedProtocol = null;
-            lmSetRecLive(false, 'practice');
+            /* the recorder's own set-aside (ws-replay.js lmRecSuspend / lmRecResume, #253 ROOT-A14-05) */
+            prNeed(ses).rec = lmRecSuspend('practice');
         } else if (ses && ses.rec) {
-            if (window.temporaryRecordedProtocol == null) window.temporaryRecordedProtocol = ses.rec.slot;
-            lmSetRecLive(!!ses.rec.live, 'practice end');
+            lmRecResume(ses.rec, 'practice end');
         }
     }
     /* starts a session (or restarts it: the original server stays the one to go back to) */
@@ -369,20 +367,12 @@
                 /* the nick before (pnick: the practice name given to an empty one, restorePrev) */
                 nick: l.playerNick, pnick: ''
             };
-            /* a pending automatic reconnect or delayed join of the old connection would replace the
-             * session mid-run: cancel them as connect() does for a new server, master's too (an agar.io
-             * reconnect, findServer or realm retry still pending: core.connect's master._lmSupersede) */
-            if (window.master && typeof window.master._lmSupersede === 'function') window.master._lmSupersede();
-            if (l._reconnTimer) { clearTimeout(l._reconnTimer); l._reconnTimer = null; }
-            l._reconnAttempts = 0; l._reconnStartTime = 0; l._lmReconnWs = null;
-            if (l._accountDomainSwitchTimer) { clearTimeout(l._accountDomainSwitchTimer); l._accountDomainSwitchTimer = null; }
-            l._connectSeq = /** @type {ConnectionGeneration} */ (((l._connectSeq || 0) + 1) as ConnectionGeneration);
-            /* a replay join still pending (Replay Studio's ticket, the app's 500 ms request) never plays
-             * into the session: dropped as core.disconnect drops it (RP-PENDING) */
-            var rs = window.LMReplayStudio;
-            if (rs && typeof rs.rejectPendingJoin === 'function') { try { rs.rejectPendingJoin(); } catch (e) { } }
-            if (window.application && typeof application.cancelReplayJoin === 'function') application.cancelReplayJoin();
-            try { l.closeConnection(); } catch (e) { }
+            /* the old connection ends through the main connection's one exit (ws-close.js _lmLeave, #253
+             * A6-08), as a new session: a pending automatic reconnect or delayed join would replace the
+             * session mid-run (cancelled as connect() does for a new server, master's too: an agar.io
+             * reconnect, findServer or realm retry still pending), and a replay join still pending
+             * (Replay Studio's ticket, the app's 500 ms request) never plays into it (RP-PENDING) */
+            try { l._lmLeave(true); } catch (e) { }
             /* party bots stop as connect() stops them for a new server (ws-client.js _lmConnResetServer):
              * else the practice spawn marks them alive and its cursor steers them on the old server */
             if (typeof window._lmBotsStop === 'function') window._lmBotsStop(true);
@@ -996,21 +986,19 @@
     }
     /* Esc closes the window wherever the focus is (it opened the
      * game menu over it); a window in front that closes on Esc takes it first (winstack.js) */
-    /** @param {KeyboardEvent} e */
-    function onEsc(e: KeyboardEvent) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = window.LMWinStack;
-        /* no Ctrl, Alt or Meta with the Escape default; a bound combination closes it (DLM-R04) */
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || !isOpen()) return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(Wn, e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        close();
+    /* the Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, DLM-R04) through
+     * the shared window controller (LM.ui.windowControl, theme/modal-chrome.js) */
+    var escCtl: LmWindowControlApi | null = null;
+    function winCtl(): LmWindowControlApi | null {
+        var u = window.LM && window.LM.ui;
+        if (!escCtl && u && u.windowControl) escCtl = u.windowControl({ root: function () { return Wn; }, close: close, shown: isOpen, plainEsc: true });
+        return escCtl;
     }
     function open() {
         build();
         prNeed(Wn)._lmEsc = true;
-        window.addEventListener('keydown', onEsc, true);
+        var c = winCtl();
+        if (c) c.opened();
         /* the arena waits while its settings are open (phones: the window covers the game) */
         if (ses) ses.paused = true;
         prNeed(Wn).style.display = 'flex';
@@ -1018,7 +1006,7 @@
         hudTick();
     }
     function close() {
-        window.removeEventListener('keydown', onEsc, true);
+        if (escCtl) escCtl.closed();
         if (Wn) Wn.style.display = 'none';
         if (ses) { ses.paused = false; ses.last = performance.now(); ses.acc = 0; }
         hudTick();

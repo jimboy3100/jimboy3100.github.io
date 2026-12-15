@@ -4387,7 +4387,7 @@ unnamedLeaderboard();
     check('chat links LM-B15: join anchor has tabindex="0" and keyboard Enter/Space opens prompt once per key press', hasTabindex && typeof kd === 'function' && prevented === 2 && jToasts.length === 2, JSON.stringify({ joinHtml, prevented, toasts: jToasts.length }));
     /* #146 B15-R1: focused interactive chat join link keeps Tab/Space/Enter ownership across input-handlers.js + chat-embeds.js in both dispatch orders */
     const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
-    const fnUiIdx = ihSrc.indexOf('function _isInteractiveUi');
+    const fnUiIdx = ihSrc.indexOf('function _lmKeyTake');
     const fnUpIdx = ihSrc.indexOf('document.onkeyup', fnUiIdx);
     const keySlice = ihSrc.slice(fnUiIdx, fnUpIdx);
     const cmdsFired = [];
@@ -4399,13 +4399,9 @@ unnamedLeaderboard();
         keyBlind: {},
         _lmBrowserKeys: {},
         _lmHeldByCode: {},
-        _lmKeyPressId: {},
-        _lmKeyFeedEpoch: {},
-        /* the focus a key was pressed at (6134f78af7): the player you control never changes here */
-        _lmKeyFocus: {},
-        _lmFocusNow: () => 0,
-        _lmHeldCmd: {},
-        _lmPressSeq: 0,
+        /* the press records (#266 FX-INPUT-01): the player you control never changes here */
+        _lmKeyPress: {},
+        _lmPressNew: () => ({ focus: 0, epoch: 0 }),
         hotkeys: { SPACE: 'hk-split', ENTER: 'hk-chat', TAB: 'hk-mb' },
         hotkeysCommand: {
             'hk-split': { keyDown() { cmdsFired.push('split'); } },
@@ -4461,9 +4457,7 @@ unnamedLeaderboard();
     for (const k of Object.keys(ihCtx['keyBlind']))
         delete ihCtx['keyBlind'][k];
     ihCtx['_lmHeldByCode'] = {};
-    ihCtx['_lmHeldCmd'] = {};
-    ihCtx['_lmKeyPressId'] = {};
-    ihCtx['_lmKeyFocus'] = {};
+    ihCtx['_lmKeyPress'] = {};
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key', b15NoGame && canvasSplits && hudKeysPlay, JSON.stringify({ b15NoGame, canvasSplits, hudKeysPlay, cmdsFired, toastsDelta: jToasts.length - tBefore, tb1, tb2, hSp, hEn, hTb }));
@@ -4483,7 +4477,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         ihCtx['hotkeys']['W'] = 'hk-split';
@@ -4514,6 +4508,15 @@ unnamedLeaderboard();
         const tabEff = fireOn('Tab', 9);
         fireOn(' ', 32);
         const effOwns = !tabEff && cmdsFired.length === 0;
+        /* #253 ROOT-A12-01: a browser key (F1) is cancelled by the same effective visibility: with the menu inside hidden
+         * (MC) the game plays and F1 is cancelled, with the menu shown it is the browser's (it read #overlays alone) */
+        ihCtx['_lmBrowserKeys']['F1'] = true;
+        effShown = false;
+        const f1Playing = fireOn('F1', 112);
+        effShown = true;
+        const f1Menu = fireOn('F1', 112);
+        delete ihCtx['_lmBrowserKeys']['F1'];
+        check('#253 ROOT-A12-01: a browser key is cancelled while playing by the menu\'s effective visibility (the menu inside hidden by MC, #overlays laid out) and left to the browser with the menu shown', f1Playing && !f1Menu, JSON.stringify({ f1Playing, f1Menu }));
         delete appMv._lmMenuVisibleNow;
         /* #218: a control of the open Mod Info (#legendhelper, outside #overlays) owns Tab / Enter / Space; Mod Info closed, every key plays */
         const miMock = { rects: 1, getClientRects() { return { length: this.rects }; } };
@@ -4528,7 +4531,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         cmdsFired.length = 0;
@@ -4559,7 +4562,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         const appWin = ihCtx['application'];
@@ -4601,7 +4604,7 @@ unnamedLeaderboard();
             for (const k of Object.keys(ihCtx['keyBlind']))
                 delete ihCtx['keyBlind'][k];
             ihCtx['_lmHeldByCode'] = {};
-            ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         appWin._lmMenuVisibleNow = () => winMenu;
@@ -4688,12 +4691,12 @@ unnamedLeaderboard();
         vm.createContext(mvCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8'), mvCtx, { filename: 'app-menu-visibility.js' });
         const A = menuApp;
-        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmHeldCmdOf'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
+        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmKeyTake'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
         const timers = [], winUp = [];
         const kDoc = { getElementById: getById };
         const kCtx = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, document: kDoc, application: menuApp, $: jq,
-            keyBlind: {}, _lmHeldByCode: {}, _lmKeyPressId: {}, _lmKeyFeedEpoch: {}, _lmKeyFocus: {}, _lmFocusNow: () => 0, _lmHeldCmd: {}, _lmPressSeq: 0,
+            keyBlind: {}, _lmHeldByCode: {}, _lmKeyPress: {}, _lmPressNew: () => ({ focus: 0, epoch: 0 }),
             hotkeys: {}, hotkeysCommand: {},
             hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (ev) => (ev.key === 'Escape' ? 'ESC' : ev.key.toUpperCase()) },
             setTimeout: (f) => { timers.push(f); return timers.length; },
@@ -6550,7 +6553,7 @@ function miniScriptsChecks() {
         check('#195 MS-R10 / MS-R11: events past the 64 kept still decide the conclusion (game, latency); too little measured is "insufficient", not "no lasting problem"; a conclusion names other measures as fine only when measured; the not measured ones are listed', overflowGame && overflowLatency && instant && approxOnly && hiddenEnd && worldOnly && latencyOnly && worldFull && texts, JSON.stringify({ overflowGame, overflowLatency, instant, approxOnly, hiddenEnd, worldOnly, latencyOnly, worldFull, texts, a: aRep.summary, b: bRep.summary, c: cRep.summary, d: dRep.summary, e: eRep.summary, f: f.rep().summary, g: g.rep().summary, h: h.rep().summary }));
         /* #195 browser check (settings-menu probe): the panel opened by a minimap moved to the left or the top (a HUD
          * layout, the HUD Editor) stays on the screen: the real place() against minimap boxes, no resize needed */
-        const pm = /function place\(\) \{[\s\S]*?\n    \}\r?\n(?=    function onKey)/.exec(msSrc);
+        const pm = /function place\(\) \{[\s\S]*?\n    \}\r?\n(?=    (?:function onKey|\/\* the Hotkeys window))/.exec(msSrc);
         const placeAt = (vw, vh, mm) => {
             const style = {};
             const pctx = {
@@ -6832,9 +6835,11 @@ function miniScriptsChecks() {
             switchFailPrivate: /sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\), true\);/.test(sb) && !/sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\)\)\);/.test(sb),
             /* #195 MS-R09: every way into a replay or practice starts a new main connection generation, which a
              * stopped history compares when read (the open panel reads it each second): Replay Studio and replay
-             * links join a replay connection (ws-client connect), Practice bumps _connectSeq itself */
+             * links join a replay connection (ws-client connect), Practice leaves through the main connection's
+             * one exit (ws-close _lmLeave(true), #253 A6-08), which bumps _connectSeq */
             ctxGen: /this\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(this\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/engine/core/world/ws-client.ts')) &&
-                /l\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(l\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/modules/practice.ts'))
+                /_lmLeave\(newSession[^)]*\)[^{]*\{[\s\S]*?this\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(this\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/engine/core/world/ws-close.ts')) &&
+                /l\._lmLeave\(true\);/.test(jsOf('LMexpress/modules/practice.ts'))
         };
         check('#195 review MS-R01/R02/R06/R07: Streamer Mode hides the private room window\'s current room, code, link, QR and their buttons; the server browser masks addresses and the party code and redraws on the change; a failed join toast and a failed server switch (MS-R08) are private; the open history is masked at once and refreshed by one panel timer, each second while it holds a stopped history (MS-R09: a replay or practice is a new connection generation)', Object.values(r).every(Boolean), JSON.stringify(r));
     }
@@ -7547,6 +7552,75 @@ function teamFramesCtx(lm) {
     pressStart();
     const started = status();
     check('#264 DCE-08f: Leaderboard History Start refused while its source (the Director) is not loaded says so and stays pressable (it showed "ready" and did nothing); with the Director it records', ready === 'lmx.mini.state.idle' && refused.status === 'lmx.mini.hist.noSource' && refused.startOn && started === 'lmx.mini.state.waiting', JSON.stringify({ ready, refused, started }));
+}
+/* #253 RC-11 / #267: the shared window controller (LM.ui.windowControl, the real modal-chrome.js): the close key closes
+ * only the window in front (the stack's escFor) and takes the press; a modal window takes the focus on open, keeps
+ * Tab inside and gives the focus back on close; closed() removes its listener; plainEsc refuses Ctrl+Escape;
+ * fieldsKeepEsc leaves Escape to a text field; LM.ui.pressable makes Enter / Space click a div (the gamepad window's
+ * close and tabs, the profile arrows). Before, every window repeated its own close key test and none of this existed. */
+{
+    const winL = {}, docL = {};
+    const add = (m) => (t, f) => { (m[t] = m[t] || []).push(f); };
+    const rem = (m) => (t, f) => { m[t] = (m[t] || []).filter((g) => g !== f); };
+    let active = null;
+    const mkEl = (id) => {
+        const attrs = {}, l = {};
+        const el = {
+            id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
+            setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k]; }, hasAttribute(k) { return k in attrs; },
+            focus() { active = el; }, contains(o) { return o === el; }, querySelectorAll() { return []; },
+            addEventListener: add(l), click() { el.clicks++; }, fire(e) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
+        };
+        return el;
+    };
+    const front = mkEl('front'), back = mkEl('back'), opener = mkEl('opener');
+    const ctx = {
+        console, setInterval() { return 0; }, clearInterval() { },
+        document: { get activeElement() { return active; }, body: {}, addEventListener: add(docL), removeEventListener: rem(docL) },
+        addEventListener: add(winL), removeEventListener: rem(winL),
+        LMWinStack: { closeKey: (e, plain) => (e.key === 'Escape') && !(plain && e.ctrlKey), escFor: (el, e) => { if (el !== front)
+                return false; if (e)
+                e._lmEscTaken = true; return true; } }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'theme', 'modal-chrome.js'), 'utf8'), ctx);
+    const ui = ctx['LM'].ui;
+    const closes = [];
+    const press = (k, extra) => {
+        const e = Object.assign({ type: 'keydown', key: k, keyCode: k === 'Escape' ? 27 : 9, preventDefault() { e.prevented = true; }, stopPropagation() { e.stopped = true; } }, extra || {});
+        (winL['keydown'] || []).slice().forEach((f) => f(e));
+        return e;
+    };
+    let ok = typeof ui.windowControl === 'function' && typeof ui.pressable === 'function';
+    let info = {};
+    if (ok) {
+        active = opener;
+        const cf = ui.windowControl({ root: () => front, close: () => { closes.push('front'); front.style.display = 'none'; }, modal: true, plainEsc: true });
+        const cb = ui.windowControl({ root: () => back, close: () => closes.push('back') });
+        cb.opened();
+        cf.opened();
+        const focusedIn = active === front && front.attrs['tabindex'] === '-1' && (docL['keydown'] || []).length === 1;
+        const ctrl = press('Escape', { ctrlKey: true });
+        const e1 = press('Escape');
+        const afterFirst = closes.join();
+        cf.closed();
+        const focusBack = active === opener && (docL['keydown'] || []).length === 0;
+        const e2 = press('Escape');
+        const field = ui.windowControl({ root: () => front, close: () => closes.push('field'), fieldsKeepEsc: true, shown: () => true });
+        const inField = field.isCloseKey({ type: 'keydown', key: 'Escape', keyCode: 27, target: { tagName: 'INPUT' }, preventDefault() { }, stopPropagation() { } });
+        const listeners = (winL['keydown'] || []).length;
+        const btn = mkEl('x');
+        ui.pressable(btn, 'tab');
+        ui.pressable(btn, 'tab');
+        btn.fire({ type: 'keydown', key: 'Enter', keyCode: 13, preventDefault() { }, stopPropagation() { } });
+        btn.fire({ type: 'keydown', key: ' ', keyCode: 32, preventDefault() { }, stopPropagation() { } });
+        btn.fire({ type: 'keydown', key: 'a', keyCode: 65, preventDefault() { }, stopPropagation() { } });
+        info = { focusedIn, ctrl: !!ctrl.prevented, afterFirst, e1: [e1.prevented, e1.stopped, e1._lmEscTaken], focusBack, e2: !!e2.prevented, inField, listeners, clicks: btn.clicks, role: btn.attrs['role'], tab: btn.tabIndex, closes: closes.join() };
+        ok = focusedIn && !ctrl.prevented && afterFirst === 'front' && !!e1.prevented && !!e1.stopped && focusBack && !e2.prevented && !inField &&
+            listeners === 1 && btn.clicks === 2 && btn.attrs['role'] === 'tab' && btn.tabIndex === 0 && closes.join() === 'front';
+    }
+    check('#253 RC-11 window controller: the close key closes only the window in front and is taken (Ctrl+Escape not with plainEsc, a text field keeps it), a modal window takes the focus, keeps Tab and gives the focus back, closed() stops listening; pressable: Enter and Space click a div once bound', ok, JSON.stringify(info));
 }
 testHelpers.finishPromise(outgoingTranslation().then(incomingTranslation).then(bubbleTranslation).then(translatedTypedLine).then(scriptTranslatedLine).then(a06ChatAndClipboardGuards).then(subsystemBugAuditChecks).then(miniScriptsChecks), () => {
     console.log(failed ? failed + ' FAILED' : 'all ok');

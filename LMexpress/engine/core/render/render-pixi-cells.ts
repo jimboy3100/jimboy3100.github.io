@@ -831,12 +831,7 @@
             } catch (e) {
                 try { if (sp && sp.texture === tex) sp.texture = oldTex!; } catch (cleanup) { }
                 try { if (created && typeof created.destroy === 'function') created.destroy(); } catch (cleanup) { }
-                try {
-                    if (tex && !tex.destroyed) tex.destroy(true);
-                    else if (src && !src.destroyed) src.destroy();
-                } catch (cleanup) {
-                    try { if (src && !src.destroyed) src.destroy(); } catch (ignored) { }
-                }
+                this._lmPixiTexFree(tex, src);
                 cv.width = cv.height = 0;
                 throw e;
             }
@@ -846,12 +841,7 @@
             S.sprite = sp || created;
             S.cw = nw;
             S.ch = nh;
-            try {
-                if (oldTex && !oldTex.destroyed) oldTex.destroy(true);
-                else if (oldSrc && !oldSrc.destroyed) oldSrc.destroy();
-            } catch (cleanup) {
-                try { if (oldSrc && !oldSrc.destroyed) oldSrc.destroy(); } catch (ignored) { }
-            }
+            this._lmPixiTexFree(oldTex, oldSrc);
             if (oldCv && oldCv !== cv) oldCv.width = oldCv.height = 0;
         },
         /* Compute clamped physical viewport bounds [x0, y0, x1, y1] for an ordered cell slot. */
@@ -1126,12 +1116,7 @@
             S.src = S.sprite = S.ctx = S.canvas = null;
             S.used = false;
             try { if (sp && sp.parent) sp.parent.removeChild(sp); } catch (e) { }
-            try {
-                if (tx && !tx.destroyed) tx.destroy(true);
-                else if (src && !src.destroyed) src.destroy();
-            } catch (e) {
-                try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
-            }
+            this._lmPixiTexFree(tx, src);
             try { if (sp && !sp.destroyed && typeof sp.destroy === 'function') sp.destroy(); } catch (e) { }
             if (canvas) canvas.width = canvas.height = 0;
         },
@@ -3718,10 +3703,7 @@
             });
         },
         _lmPixiVirusShadowDrop(e: LmPixiVirusShadowPic): void {
-            try {
-                if (e.tex && !e.tex.destroyed) e.tex.destroy(true);
-                else if (e.src && !e.src.destroyed) e.src.destroy();
-            } catch (err) { try { if (e.src && !e.src.destroyed) e.src.destroy(); } catch (cleanup) { } }
+            this._lmPixiTexFree(e.tex, e.src);
             e.canvas.width = e.canvas.height = 0;
         },
         /* teardown: the pictures and their sprites */

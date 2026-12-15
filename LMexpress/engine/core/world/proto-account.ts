@@ -535,14 +535,23 @@
                 var _lmPN = window.clientProfiler && window.clientProfiler.netOn ? window.clientProfiler.net : null;
                 if (_lmPN && pongRtt !== null) { try { _lmPN.rtt(0, pongRtt, this._lmPingApprox === true); } catch (eP) { } }
                 if (pongRtt !== null) {
-                    drawRender.ping = Math.round(pongRtt);
-                    drawRender.pingApprox = this._lmPingApprox === true;
-                    drawRender.pingAt = pongNow;
                     /* #125 NET-04: the jitter and count of this connection's last round trips */
-                    drawRender.pingJitter = typeof this._lmPingJitter === 'number' ? this._lmPingJitter : null;
-                    drawRender.pingSamples = this._lmPingSamples || 0;
+                    this._lmMainPingRecord(pongRtt, pongNow, this._lmPingApprox === true,
+                        typeof this._lmPingJitter === 'number' ? this._lmPingJitter : null, this._lmPingSamples || 0);
                 }
             }
+        },
+        /* The main connection's round trip where the stats line (app-hud.js PING / PING P1, its ~ and ? marks), the
+         * multibox roster, the server browser and Mini Scripts read it: drawRender.ping, pingApprox, pingAt (when it was
+         * measured, performance.now()), pingJitter and pingSamples. One writer for every protocol of the main
+         * connection: the agar.io pong above and the Sigmally pong (protocols/sigmally.js), which stored it only on the
+         * connection, so the stats line showed no ping on Sigmally (#253 ROOT-A01-07) */
+        _lmMainPingRecord(rtt: number, at: number, approx: boolean, jitter: number | null, samples: number) {
+            drawRender.ping = Math.round(rtt);
+            drawRender.pingApprox = approx;
+            drawRender.pingAt = at;
+            drawRender.pingJitter = jitter;
+            drawRender.pingSamples = samples;
         },
         /* #80 C4: live configuration change (unpackageMessage case 33) */
         _lmProtoConfigChange(cc) {
@@ -968,9 +977,9 @@
 
             /* Every server change re-sends the login, which lists a held quest item again:
              * activate it there only when no quest runs (official QuestsController INIT). */
-            this._lmLoginQuestActive = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
-            try { this.updateWalletInfo(u.userWallet); } catch (e) { console.error('[LW 102] updateWalletInfo error:', e); }
-            this._lmLoginQuestActive = false;
+            /* #266 FX-WORLD-21: whether a quest runs is the login's, passed to the wallet update (not a field set around the call) */
+            var _lmQuestRuns = Array.isArray(u.userActiveQuests) && u.userActiveQuests.length > 0;
+            try { this.updateWalletInfo(u.userWallet, _lmQuestRuns); } catch (e) { console.error('[LW 102] updateWalletInfo error:', e); }
 
             try { this.displayActiveBoosts(u.userBoosts); } catch (e) { console.error('[LW 102] displayActiveBoosts error:', e); }
 

@@ -137,16 +137,16 @@
                      * yet: nothing is sent; no offset or point yet (never controlled, another life or
                      * socket, the orientation not verified): it holds (the offset was NaN: nothing
                      * went out). */
-                    var mode = lmMbInactiveMode();
-                    var moves = mode === 'move' && !held && Number.isFinite(this.distX) && Number.isFinite(this.distY);
-                    var pt = mode === 'target' && !held ? this._lmAimPtOk() : null;
+                    /* the main player's rule (lmActionPolicy.inactiveAim, #253 MB-A05) on this unit's own point and offset */
+                    var pt = held ? null : this._lmAimPtOk();
+                    var aim = lmActionPolicy.inactiveAim(lmMbInactiveMode(), !!pt, !held && Number.isFinite(this.distX) && Number.isFinite(this.distY));
                     if (!Number.isFinite(this.playerX) || !Number.isFinite(this.playerY)) {
                         /* no centre of this life yet: no target to hold or run from */
-                    } else if (pt) {
+                    } else if (aim === 'target' && pt) {
                         /* a fixed point gives the same int32 target every tick: it goes again only as
                          * the 1 s keepalive (sendPosition) */
                         this.sendPosition(Math.round(this.worldToRawX(pt.x)), Math.round(this.worldToRawY(pt.y)), true);
-                    } else if (!moves) {
+                    } else if (aim !== 'move') {
                         this.sendPosition(this.convertX(this.playerX), this.convertY(this.playerY), true);
                     } else {
                         this.sendPosition(Math.round(this.worldToRawX(this.rawToWorldX(this.convertX(this.playerX)) + this.distX)),
@@ -212,7 +212,13 @@
                     this._lmPosLife === this._lmLife && this._lmPosK === this.protocolKey &&
                     Number.isFinite(this.targetX) && Number.isFinite(this.targetY);
             }
-            return this._lmAimSend() === true;
+            /* #253 MB-A02: the aim counts for the action only while it is still this socket, connection, life,
+             * protocol key and focus after the send (a synchronous callback of the send can replace any of
+             * them), the main player's rule (ws-aim-auth.js sendPosition forAction) */
+            var sock = this.socket, gen = this.connectionGeneration, life = this._lmLife, key = this.protocolKey,
+                focus = window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0;
+            return this._lmAimSend() === true && this.socket === sock && this.connectionGeneration === gen && this._lmLife === life &&
+                this.protocolKey === key && (window.lmMbPlayers ? +window.lmMbPlayers.focusSeq || 0 : 0) === focus;
         },
 
         /** @returns {boolean} */
@@ -275,7 +281,7 @@
             var E = window.LMEvents;
             if (!this.player || !this.active || !E || typeof E._has !== 'function' || !E._has('split')) return;
             var own = typeof this.getOwnPlayerCells === 'function' ? this.getOwnPlayerCells() : null;
-            E.emit('split', { time: Date.now(), count: count, before: own ? own.length : 0, unit: this.number });
+            lmActionPolicy.emitSplit(count, own ? own.length : 0, this.number);
         },
 
         /** @returns {number[]} [x, y] */
@@ -287,23 +293,11 @@
             /* (the line and the spin start from this life's centre: none yet, the cursor as before) */
             if ((window.followStraight || legendmod.dance) && !legendmod.lineSplitActive && window.multiboxPlayerEnabled === this.number &&
                 Number.isFinite(this.playerX) && Number.isFinite(this.playerY) && this._lmCentreLife === this._lmLife) {
-                var d;
-                if (window.followStraight) {
-                    var dx = cx - this.playerX, dy = cy - this.playerY;
-                    if (dx || dy) {
-                        d = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 10) % 8;
-                        this._lmLineDir = d;
-                    } else {
-                        d = this._lmLineDir;
-                    }
-                } else {
-                    d = ~~((Date.now() / 40) % 8);
-                }
-                if (d !== undefined) {
-                    var DX = [0, 1, 1, 1, 0, -1, -1, -1], DY = [-1, -1, 0, 1, 1, 1, 0, -1], D = 50000;
-                    cx = this.playerX + DX[d] * D;
-                    cy = this.playerY + DY[d] * D;
-                }
+                /* the main player's rule (lmActionPolicy.lineAim, #253 MB-A04) from this unit's own centre */
+                var pt = { x: cx, y: cy }, d = lmActionPolicy.lineAim(pt, !!window.followStraight, cx, cy, this.playerX, this.playerY, this._lmLineDir, Date.now());
+                if (window.followStraight && d >= 0) this._lmLineDir = d;
+                cx = pt.x;
+                cy = pt.y;
             }
             return [cx, cy];
         },
@@ -402,40 +396,36 @@
          * the main client (LM.sendDoubleSplit etc.).
          */
         _usesMultiSplitOpcodes(): boolean {
-            var type = window.legendmod && window.legendmod.serverType;
-            return type === 'imsolo' || type === 'agar2' || type === 'garix' || type === 'private';
+            return lmActionPolicy.multiSplitOp(window.legendmod && window.legendmod.serverType, 2) !== 0;
         },
 
-        /* the atomic opcodes aim as sendSplit does (they sent the raw cursor) and send one 'split'
-         * event for all pieces, as the main player's; the fallback's single splits send their own */
-        sendDoubleSplit(): boolean {
-            if (this._usesMultiSplitOpcodes()) {
+        /** @param {number} count @returns {boolean} */
+        /* a double / triple / quad split (count 2 / 3 / 4), the main player's rule (#253 MB-A03,
+         * lmActionPolicy.multiSplitOp): the atomic opcode of the servers that have one aims as sendSplit does (they
+         * sent the raw cursor) and sends one 'split' event for all pieces; elsewhere count single splits,
+         * each with its own, stopping at the first that fails */
+        _lmMultiSplit(count: number): boolean {
+            var op = lmActionPolicy.multiSplitOp(window.legendmod && window.legendmod.serverType, count);
+            if (op) {
                 if (!this._lmAimForAct()) return false;
-                if (!this.sendAction(28)) return false;
-                this._lmEmitSplit(2);
+                if (!this.sendAction(op)) return false;
+                this._lmEmitSplit(count);
                 return true;
             }
-            return this.sendSplit() && this.sendSplit();
+            for (var i = 0; i < count; i++) if (!this.sendSplit()) return false;
+            return true;
+        },
+
+        sendDoubleSplit(): boolean {
+            return this._lmMultiSplit(2);
         },
 
         sendTripleSplit(): boolean {
-            if (this._usesMultiSplitOpcodes()) {
-                if (!this._lmAimForAct()) return false;
-                if (!this.sendAction(26)) return false;
-                this._lmEmitSplit(3);
-                return true;
-            }
-            return this.sendSplit() && this.sendSplit() && this.sendSplit();
+            return this._lmMultiSplit(3);
         },
 
         sendQuadSplit(): boolean {
-            if (this._usesMultiSplitOpcodes()) {
-                if (!this._lmAimForAct()) return false;
-                if (!this.sendAction(27)) return false;
-                this._lmEmitSplit(4);
-                return true;
-            }
-            return this.sendSplit() && this.sendSplit() && this.sendSplit() && this.sendSplit();
+            return this._lmMultiSplit(4);
         },
 
         sendPlayerFreeze(): boolean {
@@ -503,8 +493,9 @@
              * setInt32 writes, and protocol key) goes again only as a 1 s keepalive (5 inactive units
              * sent 125 a second); a changed target, any other send and a new socket (_lmPosAt = 0 in
              * resetConnectionState) go out at once. false: nothing went out. */
-            if (hold === true && (sendX | 0) === this._lmPosX && (sendY | 0) === this._lmPosY && this.protocolKey === this._lmPosK &&
-                Date.now() - this._lmPosAt < 1000) return false;
+            /* (the main player's rule, lmActionPolicy.repeats, #253 MB-A06: also of the same connection and life) */
+            if (hold === true && lmActionPolicy.repeats(sendX, sendY, this.protocolKey, this.connectionGeneration, this._lmLife,
+                this._lmPosX, this._lmPosY, this._lmPosK, this._lmPosGen, this._lmPosLife, this._lmPosAt, Date.now())) return false;
             const view = this.createView(13);
             view.setUint8(0, 16);
             view.setInt32(1, sendX, true);

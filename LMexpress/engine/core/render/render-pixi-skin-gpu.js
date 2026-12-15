@@ -72,7 +72,7 @@
                 }
                 if (pendJob) {
                     /* still wanted: a draw asked for it in this frame (_lmSkinPurge) */
-                    pendJob.seen = this._glSkinFrame || 0;
+                    pendJob.seen = this._lmGlAge || 0;
                     if (own)
                         pendJob.own = true;
                     if (typeof sourceNode === 'string' && !pend.keys[sourceNode]) {
@@ -167,7 +167,7 @@
         /* no draw asked for this skin in the last 60 frames (off screen, a disconnect, dropped
          * from the skin cache): it would take a layer another skin may still need */
         _lmSkinStale(job) {
-            return (this._glSkinFrame || 0) - job.seen > 60;
+            return (this._lmGlAge || 0) - job.seen > 60;
         },
         /* stale queued skins: bitmap closed at once, no layer taken; a draw that asks for one
          * again queues it again */
@@ -238,7 +238,7 @@
                     var quiet = self._lmSkinQuietWait(q);
                     if (quiet && !hasVideo)
                         return;
-                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._glSkinFrame || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
+                    self._lmSkinJobMs = lmSkinJobsRun(q, 4, self._lmSkinJobMs || 0, lmClockMs, self._lmGlAge || 0, 2, run, lmSkinSlack(), stamp, lane, quiet ? pickVideo : hasVideo ? pick : undefined);
                 }
                 finally {
                     /* the queue read again: its owner may have replaced it */
@@ -503,7 +503,8 @@
             this._lmSkinPlanAt = depth;
             this._lmSkinPlanMob = mobile;
             var plan = this._lmSkinArrayPlan(gl, depth);
-            return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers;
+            /* #268: arrays with mip levels made before the page knew it is a phone are made again without them */
+            return plan.size !== this.glSkinTexSize || plan.layers !== this.glSkinMaxLayers || (mobile && (this.glSkinMipLevels || 1) > 1);
         },
         /* the first skin texture array, sized for the device (_lmSkinArrayPlan: 512 x 512 x 128
          * layers on a desktop, with the mip levels of each layer down to 1 x 1: ~171 MB, 4/3 of the
@@ -515,8 +516,13 @@
             /* size, size / 2, .., 1: a skin far smaller on screen than its layer is sampled from the
              * level of its size (trilinear), not from 4 of its texels (shimmer) */
             var mips = 1;
-            for (var s = size; s > 1; s >>= 1)
-                mips++;
+            /* #268: a phone or tablet (_lmSkinPlanMobile) makes none: on phones whose GPU leaves the blitted
+             * levels empty, and the read-back of the first skins could not prove them, every skin drawn
+             * small was sampled from an empty level (owner 2026-12-15: no skins with WebGL, all of them with
+             * Canvas); its skins are sampled from the base level, as before mip levels (#141 item 5) */
+            if (!this._lmSkinPlanMobile())
+                for (var s = size; s > 1; s >>= 1)
+                    mips++;
             /* a texture array source made by PixiJS (_lmPixiTexArray, render-pixi-text.js) */
             var px = this._lmPixiTexArray(size, size, plan.layers, mips);
             var tex = px.tex;
@@ -590,6 +596,9 @@
         /* Start of every frame: PixiJS loaded, adopted, let go, or its layers start empty
          * (_lmPixiTick, render-pixi-init.js) */
         _lmGlFrameStart(now) {
+            /* the frame age (#253 A4-R02): one per rendered frame, however often the scene gate is
+             * asked in it (_glSkinFrame stays the attempt identity) */
+            this._lmGlAge = (this._lmGlAge || 0) + 1;
             if (this._lmPixiTick)
                 this._lmPixiTick(now);
         },
@@ -687,6 +696,18 @@
                     if (cap) {
                         arr._lmSeen = true;
                         arr._lmSeenBy = 'unread';
+                        /* #268: a lost context says nothing about the array */
+                        if (this._lmRawGlLost(gl))
+                            return true;
+                        /* #268: a phone whose skin layers could never be proven to keep a picture draws its
+                         * skins with Canvas2D (owner 2026-12-15: with WebGL none showed, with Canvas all) */
+                        if (this._lmSkinPlanMobile()) {
+                            console.warn('[LegendMod WebGL] the skin texture array cannot be checked on this device; Canvas2D draws the skins');
+                            this._lmSkinGpuNo = this._lmGlGen || 0;
+                            return false;
+                        }
+                        /* mip levels never proven are not sampled (the base level only) */
+                        this._lmSkinMipsOff(gl, arr);
                     }
                     return true;
                 }
@@ -722,6 +743,9 @@
                 if (cap) {
                     arr._lmSeen = true;
                     arr._lmSeenBy = 'unread';
+                    /* #268: mip levels never proven are not sampled (the base level only) */
+                    if (!this._lmRawGlLost(gl))
+                        this._lmSkinMipsOff(gl, arr);
                 }
                 return true;
             }
@@ -742,6 +766,16 @@
                 catch (e) { }
             }
             return true;
+        },
+        /* #268: the array arr sampled from its base level from now on (its mip levels could not be proven) */
+        _lmSkinMipsOff(gl, arr) {
+            if ((this.glSkinMipLevels || 1) < 2 || arr._lmMipOk === false)
+                return;
+            arr._lmMipOk = false;
+            try {
+                this._lmRawGlArrayNoMips(gl, arr);
+            }
+            catch (e) { }
         },
         /* the n x n pixels at (at, at) of the canvas src (RGBA bytes, not premultiplied), null when
          * src is no canvas with a 2D context or cannot be read */
@@ -791,7 +825,7 @@
          * (>= 0 also when the second array could still be made: the upload that takes the layer
          * makes it, #74 PX-SKIN-BANK-RESIDENCY) */
         _lmSkinLayerFree(peek) {
-            var st = this._lmSkinLayers(), frame = this._glSkinFrame || 0, map = this.glSkinMap;
+            var st = this._lmSkinLayers(), frame = this._lmGlAge || 0, map = this.glSkinMap;
             /* every layer taken: the layers of the skins our players are assigned count as drawn
              * in this frame (application._lmActiveSkinKeys), so an off-screen unit keeps its skin */
             if (st.next >= st.max && map && typeof application !== 'undefined' && application && application._lmActiveSkinKeys) {
@@ -806,7 +840,7 @@
                 return st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankCan() ? st.max : -1;
             if (layer < 0 && st.max === (this.glSkinMaxLayers || 128) && this._lmSkinBankAdd()) {
                 lmSkinLayersGrow(st, this.glSkinMaxLayers || 128);
-                layer = lmSkinLayerPick(st, this._glSkinFrame || 0);
+                layer = lmSkinLayerPick(st, this._lmGlAge || 0);
             }
             return layer;
         },
@@ -878,7 +912,7 @@
         },
         /* a layer is drawn in this frame: it is not reused before the frame after next */
         _lmSkinLayerUsed(layer) {
-            lmSkinLayerTouch(this._glSkinLayers, layer, this._glSkinFrame || 0);
+            lmSkinLayerTouch(this._glSkinLayers, layer, this._lmGlAge || 0);
         },
         /* The skin layer of the Dying Light virus picture (_lmDlVirus) for a virus of the cell
          * batch or the jelly batch, uploaded like a skin when it is not there yet, or -1 (not
@@ -906,7 +940,7 @@
          * the upload succeeded */
         _lmSkinLayerStore(layer, node, keys) {
             var owner = { node: typeof WeakRef === 'function' ? new WeakRef(node) : node, keys: keys.slice() };
-            var old = lmSkinLayerTake(this._lmSkinLayers(), layer, owner, this._glSkinFrame || 0);
+            var old = lmSkinLayerTake(this._lmSkinLayers(), layer, owner, this._lmGlAge || 0);
             if (!old)
                 return;
             var map = this.glSkinMap;
@@ -1066,7 +1100,7 @@
                 /* (#74 freshness) the same serial, but the net playback count changed (or fell) since
                  * the upload: the picture moved on, refresh it. Read once per element and frame; an
                  * unknown count on either side keeps the layer */
-                var f = this._glSkinFrame || 0;
+                var f = this._lmGlAge || 0;
                 if (e.qFrame !== f) {
                     e.qFrame = f;
                     e.qSeen = this._lmPixiVideoQuality(v);
@@ -1088,7 +1122,7 @@
                 };
                 (this._lmSkinReady || (this._lmSkinReady = [])).push(j);
             }
-            j.seen = this._glSkinFrame || 0;
+            j.seen = this._lmGlAge || 0;
             j.wall = at;
             j.src = src;
             j.w = w;
@@ -1171,7 +1205,7 @@
                 e.stamp = stamp;
                 e.quality = quality;
                 /* a count read earlier this frame is stale once this picture is taken */
-                if (e.qFrame === (this._glSkinFrame || 0) && e.qSeen !== quality) {
+                if (e.qFrame === (this._lmGlAge || 0) && e.qSeen !== quality) {
                     e.qFrame = -1;
                     e.qSeen = null;
                 }

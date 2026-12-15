@@ -5,7 +5,7 @@
         required: boolean;
         state: ScriptState;
         path: string;
-        /* the URL path without host and query (recoverableVendor) */
+        /* the URL path without host and query (lmScriptPolicy 'recoverable') */
         pathname: string;
         /* a failed vendor file lib-guard.js downloads again: pending until its verdict (_lmBootRecover) or giveUp */
         awaitingRecovery?: boolean;
@@ -140,23 +140,33 @@
     var displayedProgress = 0;
     try { sessionStorage.removeItem('lmx-boot-resources'); } catch (e) { }
     var name = function (src: string): string { return String(src || '').split(/[?#]/)[0].split('/').pop() || ''; };
+    /* lm-script-policy:begin */
+    /* #253 ROOT-A10-01: the one declaration of which Legend Mod scripts the page needs. Canonical in the boot
+     * screen (modules/boot/inline/boot-screen.ts); LMexpress.ts and the loaders' ordered runner (developers/loader/shared.ts)
+     * hold generated copies: node developers/loader/build.js --core, then build-typescript.js --write and build.js.
+     * 'required': a failed download fails the boot. 'recoverable': a vendor plugin engine/core/boot/lib-guard.js
+     * downloads again (owner decision 2026-12-12): a failed tag waits for that verdict (_lmBootRecover) instead of
+     * failing the boot before lib-guard.js runs. 'optional': no gameplay path waits for it, every reader checks
+     * what it uses (LM-R01); so is every script outside the Legend Mod hosts and folders. host '': a relative URL. */
+    function lmScriptPolicy(host: string, path: string): 'required' | 'recoverable' | 'optional' {
+        if (host && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(host)) return 'optional';
+        if (path.indexOf('/LMexpress/') !== 0 && path.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(path)) return 'optional';
+        if (path.indexOf('/LMexpress/addons/') === 0 || path === '/LMexpress/lm_extended_ui.js') return 'optional';
+        if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(path)) return 'optional';
+        if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/(?:voice-(?:core|room)|camera-skins)|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(path)) return 'optional';
+        if (/^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i.test(path)) return 'recoverable';
+        return 'required';
+    }
+    /* lm-script-policy:end */
     var isRequiredBootScript = function (t: HTMLScriptElement): boolean {
         var src = String((t && t.src) || '');
         if (!src || t.async || (t.hasAttribute && t.hasAttribute('data-optional'))) return false;
         try {
-            var u = new URL(src, location.href), p = u.pathname;
-            if (!/^(www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(u.hostname)) return false;
-            if (p.indexOf('/LMexpress/') !== 0 && p.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(p)) return false;
-            if (p.indexOf('/LMexpress/addons/') === 0 || p === '/LMexpress/lm_extended_ui.js') return false;
-            if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(p)) return false;
-            if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/(?:voice-(?:core|room)|camera-skins)|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(p)) return false;
-            return true;
+            var u = new URL(src, location.href);
+            /* a resolved URL without a host (file:, data:) is not the page's own */
+            return !!u.hostname && lmScriptPolicy(u.hostname, u.pathname) !== 'optional';
         } catch (e) { return false; }
     };
-    /* the vendor plugins engine/core/boot/lib-guard.js downloads again (with stand-ins) when they are missing
-     * (owner decision 2026-12-12): a failed tag of one waits for that download's verdict, given to
-     * _lmBootRecover, instead of failing the boot before lib-guard.js runs; giveUp's stall bound fails it */
-    var recoverableVendor = /^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i;
     /* no verdict by giveUp: a failure waiting for its recovery stands (true: one did) */
     var expireRecoveries = function (): boolean {
         var expired = false;
@@ -288,7 +298,7 @@
         observe(t);
         var r = scripts.get(t);
         if (!r || r.state !== 'pending' || r.awaitingRecovery) return;
-        if (e.type === 'error' && !stuck && r.required && recoverableVendor.test(r.pathname)) r.awaitingRecovery = true;
+        if (e.type === 'error' && !stuck && r.required && lmScriptPolicy('', r.pathname) === 'recoverable') r.awaitingRecovery = true;
         else r.state = e.type;
         if (r.required) lastProgress = now();
         if (r.state === 'load') remember(r);

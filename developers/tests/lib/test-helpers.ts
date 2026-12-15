@@ -10,6 +10,10 @@
  *   sccs(graph, order?)             the strongly connected groups of more than one node of a graph
  *   loadNamespace(ctx)              modules/utils/_namespace.js run in a vm context, as the first file of
  *                                   every module list: window.LM and window.lmWinGet / lmWinSet
+ *   actionPolicySource() / loadActionPolicy(ctx)  the manual action policy (runtime-globals.js
+ *                                   LmActionPolicy, lmActionPolicy) as source / run in a vm context
+ *   coordSpacesSource() / loadCoordSpaces(ctx)  the coordinate converter (spect/coords.js
+ *                                   LmCoordSpaces, lmCoords), the same way
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
  * const { codeBlock } = require('./lib/test-helpers.js'); */
@@ -125,6 +129,31 @@ function loadNamespace(ctx: vm.Context): void {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'modules', 'utils', '_namespace.js'), 'utf8'), ctx);
 }
 
+/* the manual action policy of the main player and the Multibox units (engine/core/boot/runtime-globals.js:
+ * class LmActionPolicy and its one instance, lmActionPolicy, #253 RC-05) run in the vm context ctx, for a
+ * harness that runs the real send code of either (sendPosition, sendCursor, the splits, the act router) */
+function actionPolicySource(): string {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'engine', 'core', 'boot', 'runtime-globals.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cls = codeBlock(src, 'class LmActionPolicy {'), inst = 'var lmActionPolicy = new LmActionPolicy();';
+    if (!cls || src.indexOf(inst) < 0) throw new Error('runtime-globals.js: class LmActionPolicy / lmActionPolicy not found');
+    return cls + '\n' + inst + '\n';
+}
+function loadActionPolicy(ctx: vm.Context): void {
+    vm.runInContext(actionPolicySource(), ctx);
+}
+/* the coordinate-space converter (engine/spect/coords.js: class LmCoordSpaces and its one instance,
+ * lmCoords, #253 RC-06) for a harness that runs the real camera, cursor, map-circle, Rotate Map or
+ * connection-transform code; the old global wrappers (lmMainCentre ...) are cut by the harness itself */
+function coordSpacesSource(): string {
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'LMexpress', 'engine', 'spect', 'coords.js'), 'utf8').replace(/\r\n/g, '\n');
+    const cls = codeBlock(src, 'var LmCoordSpaces = class LmCoordSpaces {'), inst = 'var lmCoords = new LmCoordSpaces();';
+    if (!cls || src.indexOf(inst) < 0) throw new Error('coords.js: class LmCoordSpaces / lmCoords not found');
+    return cls + ';\n' + inst + '\n';
+}
+function loadCoordSpaces(ctx: vm.Context): void {
+    vm.runInContext(coordSpacesSource(), ctx);
+}
+
 /* the localStorage a harness stands in for: what modules/utils/_namespace.js calls on it */
 interface LmStorageLike { getItem(k: string): string | null; setItem(k: string, v: string): void; }
 /* window.lmUtil of modules/utils/_namespace.js (LmUtilsBase in developers/types/lm-globals.d.ts) */
@@ -181,5 +210,36 @@ function finishPromise(p: Promise<unknown>, onDone: () => void, label = 'async c
     });
 }
 
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, realLmUtil, finishPromise };
+/* The scenario groups of a large suite (reconnect, mbswap; #253 workstream G). The suite keeps its shared
+ * fixtures at the top level; at(name) marks where each group starts, in the order given here, and on() guards
+ * each scenario block. `node <suite>.js --group=a,b` runs the fixtures and those groups only, `--groups` lists
+ * them; without either every group runs, so the full run is the complete suite as before. done() at the end
+ * fails a run in which a declared group was never reached (no scenario can drop out of the full run). */
+interface ScenarioGroups { at(name: string): void; on(): boolean; done(): void; readonly partial: boolean }
+function scenarioGroups(names: readonly string[], argv: readonly string[] = process.argv): ScenarioGroups {
+    if (argv.includes('--groups')) { console.log(names.join('\n')); process.exit(0); }
+    const arg = argv.find(a => a.startsWith('--group='));
+    const want = arg ? arg.slice('--group='.length).split(',').filter(Boolean) : names.slice();
+    const unknown = want.filter(w => !names.includes(w));
+    if (unknown.length || !want.length) throw new Error('unknown scenario group ' + unknown.join(',') + ' (the groups: ' + names.join(', ') + ')');
+    if (arg) console.log('scenario groups: ' + want.join(', ') + ' (' + want.length + ' of ' + names.length + ')');
+    let cur = -1;
+    return {
+        at(name: string): void {
+            if (names.indexOf(name) !== cur + 1) throw new Error('scenario group ' + name + ' is not the next one declared');
+            cur++;
+        },
+        on(): boolean {
+            const name = names[cur];
+            if (name === undefined) throw new Error('a scenario block before the first scenario group');
+            return want.includes(name);
+        },
+        done(): void {
+            if (cur !== names.length - 1) throw new Error('scenario groups not reached: ' + names.slice(cur + 1).join(', '));
+        },
+        partial: want.length < names.length
+    };
+}
+
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, finishPromise, scenarioGroups };
 export = api;

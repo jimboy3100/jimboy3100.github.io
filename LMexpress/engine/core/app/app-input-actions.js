@@ -285,8 +285,8 @@
             return id;
         },
         _lmMacroSame(a, b) {
-            return a.target === b.target && a.sock === b.sock && a.gen === b.gen && a.main === b.main &&
-                a.life === b.life && a.lifeGen === b.lifeGen && a.session === b.session && a.focus === b.focus;
+            /* the router's comparison (lmActionPolicy.sameUnit, #253 MB-A08), and the same main socket and session */
+            return lmActionPolicy.sameUnit(a, b) && a.main === b.main && a.session === b.session;
         },
         /* The splits of a split macro, one after the other. gaps[k]: ms from the first split to
          * split k (gaps[0] = 0). Split k is due at its time from the start, as when all timers

@@ -87,14 +87,7 @@
             if (storedCommands &&
                 typeof storedCommands === 'object' &&
                 !Array.isArray(storedCommands)) {
-                /* merge into the defaults: commands added after the last save
-                 * (comm31-comm50) were undefined, shown as "undefined" and
-                 * sendCommand threw on them */
-                for (var commId in storedCommands) {
-                    if (Object.prototype.hasOwnProperty.call(storedCommands, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof storedCommands[commId] === 'string') {
-                        chatCommand[commId] = storedCommands[commId];
-                    }
-                }
+                this._lmCommandsMerge(storedCommands);
             }
             else if (storedCommands !== null) {
                 /* #212: JSON that is no command map (the defaults replace it at the next save): one raw copy first */
@@ -114,6 +107,18 @@
          * String.fromCharCode(keyCode), which differs per browser
          * ('\u00BD' / '\u00AD' for '-', '\u00BA' for ';'). Rename those keys.
          */
+        /* The stored chat commands (the load above, an import: app-menu.js _lmImportCommandsLive) merged into the
+         * defaults: commands added after the last save (comm31-comm50) were undefined, shown as "undefined" and
+         * sendCommand threw on them. A command saved as the text "undefined" (old saves wrote a missing command so)
+         * keeps its default: hud-fixes.js hid rows 15-30 of the Hotkeys window for it after the fact (#266 FX-UI-03). */
+        _lmCommandsMerge(stored) {
+            for (var commId in stored) {
+                var v = stored[commId];
+                if (Object.prototype.hasOwnProperty.call(stored, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof v === 'string' && v !== 'undefined') {
+                    chatCommand[commId] = v;
+                }
+            }
+        },
         migrateBrowserSpecificHotkeys() {
             /** @type {Record<string, string>} */
             var map = { '\u00BD': '-', '\u00AD': '-', '\u00BA': ';' };
@@ -765,11 +770,12 @@
                     setup.queueSave();
                 }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
-                /* switchMenuTabs (app-ui-bindings.js) shows and hides the tab; this adds what the keys need
-                 * then. Opening it: the free spectate key handler is put back (resetonkeydown), as the
-                 * window did. Leaving it: leaveHotkeys below */
-                $(document).on('click', '.menu-tabs a', /** @this {HTMLElement} */ function () {
-                    if ($(this).hasClass('hotkeys-link')) {
+                /* switchMenuTabs (app-menu-panels.js), the one main tab transition, shows and hides the tab and sends
+                 * menuTab (#253 ROOT-A12-05: a tab click was the only signal); this adds what the keys need then.
+                 * Opening it: the free spectate key handler is put back (resetonkeydown), as the window did.
+                 * Leaving it: leaveHotkeys below */
+                window._lmHooks && window._lmHooks.on('menuTab', function (d) {
+                    if (d.panel === '#hotkeys') {
                         resetonkeydown();
                         return;
                     }

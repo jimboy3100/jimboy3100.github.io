@@ -128,3 +128,15 @@ function lmSetRecLive(on, why) {
 }
 lmSetRecLive.why = 'initial';
 lmSetRecLive(false, 'initial'); /* the start value (set in runtime-globals.js before) */
+function lmRecSuspend(why) {
+    var hold = { slot: window.temporaryRecordedProtocol, live: window._lmRecLive };
+    window.temporaryRecordedProtocol = null;
+    lmSetRecLive(false, why);
+    return hold;
+}
+function lmRecResume(hold, why) {
+    if (window.temporaryRecordedProtocol != null)
+        return;
+    window.temporaryRecordedProtocol = hold.slot;
+    lmSetRecLive(!!hold.live, why);
+}

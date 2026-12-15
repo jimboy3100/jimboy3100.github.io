@@ -304,6 +304,9 @@ interface LmApplication {
     _lmTargetActionsPlace(): void;
     /* the target box below the team list and the leaderboard where it would meet them (a narrow screen), if it then fits */
     _lmTargetBoxPlace(): void;
+    /* #257 TT-R28: the phone's event banner below the target box as drawn (--lm-ph-tgb; '' none set) */
+    _lmTargetBannerRoom(): void;
+    _lmTgBannerTop?: string;
     _lmTgResizeBound?: boolean;
     /* select: a selection (#257 TT-R29: no report of a death), not a relay's report */
     _lmTargetFeed(tp: LmTeamMate | null | undefined, select?: boolean): void;
@@ -454,7 +457,8 @@ interface LmApplication {
     /* the canvas size factor (app-menu-panels.js setCanvasScale: a positive number; 1 by default) */
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
-    showMenu(value?: number): void;
+    /* mode 'death': the Expanding Land death screen (app-menu-visibility.js) */
+    showMenu(value?: number, mode?: 'death'): void;
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */
@@ -1662,6 +1666,9 @@ interface Window {
     /* app/app-skins.js loadSkin: the loaded skin pictures by URL, oldest first (at most 2000; unset
      * until the first skin; app-skin-lookup.js counts the ones nothing else holds) */
     _skinMemoryCache?: Map<string, LmSkinImage>;
+    /* app/app-skins.js lmSkinBlobUrlKeep (#268): revokes the object URL of an accepted Blob skin picture once the
+     * picture is collected (unset until the first one, or without FinalizationRegistry) */
+    _lmSkinBlobUrls?: FinalizationRegistry<string>;
 }
 
 /* WF-5a: the special skin effect pictures (engine/core/settings/theme-presets.js loadIconSpecialSkins(name)

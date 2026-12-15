@@ -511,6 +511,14 @@
             $(document).on("click", "#next-profile", function () {
                 app.nextProfile();
             });
+            /* #253 UI5-06: the profile arrows are buttons for the keyboard too (Tab reaches them, Enter or Space
+             * picks the profile; LM.ui.pressable, modal-chrome.js) */
+            var _lmPress = window.LM && window.LM.ui && window.LM.ui.pressable;
+            ['prev-profile', 'next-profile'].forEach(function (id) {
+                var arrow = document.getElementById(id);
+                if (arrow && _lmPress)
+                    _lmPress(arrow);
+            });
             /* the one Streamer Mode (#195): its owner (LM.ui.streamer, modules/ui/mini-scripts.js) saves
              * streamMode and shows it; the Mini Scripts button calls the same toggle */
             $(document).on("click", "#stream-mode", function () {
@@ -964,8 +972,30 @@
         },
         /* Makes the waiting widgets inside root (a menu panel or sub-panel being shown), once;
          * those of a hidden sub-panel of root keep waiting. */
+        /* #253 UI5-04: a box of the Settings and Theme builders (addInputBox, addChoiceBox, addSliderBox and the Theme
+         * tab's preset, colour, slider, text and font boxes) holds one field and its title: the field is named by
+         * that title (aria-labelledby, so it follows a language change), as the switches are (_lmSwitchA11y). One
+         * pass for every builder, when a panel is shown; a field that already has a name keeps it. */
+        _lmLabelControls(root) {
+            if (!root || typeof root.querySelectorAll !== 'function')
+                return;
+            var boxes = root.querySelectorAll('.input-box, .slider-box, .preset-box, .color-box, .font-box');
+            for (var i = 0; i < boxes.length; i++) {
+                var box = boxes[i];
+                var ctl = box.querySelector('select, input:not([type="checkbox"]):not([type="hidden"])');
+                if (!ctl || !ctl.id || ctl.hasAttribute('aria-labelledby') || ctl.hasAttribute('aria-label'))
+                    continue;
+                var title = box.querySelector('.title-box, .value-label');
+                if (!title)
+                    continue;
+                if (!title.id)
+                    title.id = ctl.id + '-lbl';
+                ctl.setAttribute('aria-labelledby', title.id);
+            }
+        },
         _lmPanelWidgets(root) {
             var make = this._lmWidgetMake, ro = this._lmPanelRO;
+            this._lmLabelControls(root);
             if (!make || !root || typeof root.querySelectorAll !== 'function')
                 return;
             var list = root.querySelectorAll('[data-lm-lazy]');

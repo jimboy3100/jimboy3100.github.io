@@ -290,20 +290,25 @@ function lmMbUnitValid(sp) {
     return !!list && list.indexOf(/** @type {LmMbUnit} not window.legendmod */ (sp)) !== -1;
 }
 window.lmMbUnitValid = lmMbUnitValid;
-/** MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
- * read through here, never raw)? Only while a unit of ours lives that lmMbAlive and lmMbUnitValid
- * accept: a flag left set after every unit died, closed or was removed (cells of it still listed)
- * holds nothing, and the main view (its server viewport, its coverage) counts again. Read-only (the
- * flag itself is written only by lmMbPlayers.setMainHeld); nothing allocated (read per frame).
+/** Does a unit of ours live that may hold the dead main client's view (lmMbAlive and lmMbUnitValid)?
+ * The unit lifecycle (lmMbPlayers.unitTo) asks it at every unit step. Nothing allocated.
  * @returns {boolean} */
-function lmMbMainHeld() {
-    if (!window.mainPlayerDeadMbActive)
-        return false;
+function lmMbUnitHolds() {
     var list = window.spects;
     for (var i = 0; list && i < list.length; i++)
         if (lmMbAlive(list[i]) && lmMbUnitValid(list[i]))
             return true;
     return false;
+}
+/** MB-R23: is the dead main client's view held for a multibox unit now (window.mainPlayerDeadMbActive,
+ * read through here, never raw)? Its one writer, lmMbPlayers.setMainHeld, sets it at a main death
+ * beside a living unit or a unit's spawn while the main client is dead, and the unit lifecycle
+ * (lmMbPlayers.unitTo) clears it at the step that leaves no unit of ours living (#266 FX-MB-05: the
+ * last one died, lost its socket, failed, closed or was removed), so the main view (its server
+ * viewport, its coverage) counts again at once. Read per frame and per packet: the flag only.
+ * @returns {boolean} */
+function lmMbMainHeld() {
+    return !!window.mainPlayerDeadMbActive;
 }
 window.lmMbMainHeld = lmMbMainHeld;
 /** May the player p take the mouse and keys now: the main client while it plays; a unit of ours
@@ -1056,7 +1061,15 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * allocated unless an illegal pair is warned once in developer mode.
      * @param {LmMbUnit} u @param {LmMbUnitState} next @param {string} why @returns {boolean} */
     function unitTo(u, next, why) {
-        return !!u && u.player === true ? steps().to(u, next, why) : false;
+        if (!u || u.player !== true)
+            return false;
+        var changed = steps().to(u, next, why);
+        /* #266 FX-MB-05: the dead main client's view is held only while a unit of ours lives; the step
+         * that leaves none living releases it here, once (a watchdog on the main world updates did it
+         * 1.5 s later) */
+        if (window.mainPlayerDeadMbActive && !lmMbUnitHolds())
+            setMainHeld(false, 'no living unit (' + why + ')');
+        return changed;
     }
     /** The state the unit's flags give now, written (spect.js Spect._lmUnitSync, where they change)
      * @param {LmMbUnit} u @param {string} why @returns {boolean} */
@@ -1107,6 +1120,15 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * auto-respawn on this socket and life in the last 15 s, _lmP1Play: noteP1Play). The roster's
      * choice does not ask this: it recovers an offline unit too. Reads only; cold path (a switch key press).
      * @param {LmConnection | LmMbUnit | null | undefined} p @returns {boolean} */
+    /* #253 ROOT-A02-06: P1's life identity (its socket, connection generation and life), taken by the Play and
+     * focus records below; p1Holds(m, lm, life) is their one check (life false: the socket and generation only) */
+    function p1Mark(lm) {
+        return { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0 };
+    }
+    function p1Holds(m, lm, life) {
+        var now = p1Mark(lm);
+        return m.socket === now.socket && m.gen === now.gen && (!life || m.life === now.life);
+    }
     function p1PlayInFlight(now) {
         var lm = window.legendmod;
         if (!lm || lm.play || lm._lmRemoved || lm.isSpectateEnabled || lm._isWorldSpectating)
@@ -1121,7 +1143,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         now = now || Date.now();
         /* a Play stamped before a wall clock set back (a negative age) holds nothing back: it did until the clock caught up */
         var playAge = m ? now - m.at : -1;
-        return !!(m && !refused && m.socket === lm.socket && m.gen === (+(lm._connectSeq || 0) || 0) && m.life === (+lm._lmLife || 0) && playAge >= 0 && playAge < 15000);
+        return !!(m && !refused && p1Holds(m, lm, true) && playAge >= 0 && playAge < 15000);
     }
     function switchRecoverable(p) {
         if (!p || lmMbAlive(p))
@@ -1177,18 +1199,20 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * the switch key pressed while P1's auto-respawn spawn was on the way sent a second Play). */
     function noteP1Play() {
         var lm = window.legendmod;
-        if (lm)
-            reg._lmP1Play = { socket: lm.socket || null, gen: +(lm._connectSeq || 0) || 0, life: +lm._lmLife || 0, at: Date.now() };
+        if (lm) {
+            var m = p1Mark(lm);
+            reg._lmP1Play = { socket: m.socket, gen: m.gen, life: m.life, at: Date.now() };
+        }
     }
     /** Pending focus choice for dead P1 while a living multibox survivor keeps control (#186 MB-R01 / R10). */
     function noteP1Focus() {
         var lm = window.legendmod;
         if (!lm)
             return;
-        var life = +lm._lmLife || 0;
+        var m = p1Mark(lm), life = m.life;
         reg._lmP1Focus = {
-            socket: lm.socket || null,
-            gen: +(lm._connectSeq || 0) || 0,
+            socket: m.socket,
+            gen: m.gen,
             life: life,
             nextLife: life + 1,
             selSeq: reg.selectCount || 0,
@@ -1213,10 +1237,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         var refused = lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         now = now || Date.now();
         var age = now - f.at;
-        if (refused || age < 0 || age >= 25000 ||
-            f.socket !== (lm.socket || null) ||
-            f.gen !== (+(lm._connectSeq || 0) || 0) ||
-            f.life !== (+lm._lmLife || 0)) {
+        if (refused || age < 0 || age >= 25000 || !p1Holds(f, lm, true)) {
             reg._lmP1Focus = null;
             return false;
         }
@@ -1228,9 +1249,7 @@ window.lmMbTokenSlot = lmMbTokenSlot;
             return false;
         var refused = lm && lm._lmLastSpawnDispatch && lm._lmLastSpawnDispatch.kind === 'refused' && lm._lmLastSpawnDispatch.reason !== 'alive';
         var age = Date.now() - f.at;
-        if (!lm || lm._lmRemoved || refused || age < 0 || age >= 25000 ||
-            f.socket !== (lm.socket || null) ||
-            f.gen !== (+(lm._connectSeq || 0) || 0)) {
+        if (!lm || lm._lmRemoved || refused || age < 0 || age >= 25000 || !p1Holds(f, lm, false)) {
             reg._lmP1Focus = null;
             return false;
         }
@@ -1320,7 +1339,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
         return true;
     }
     /* STATE-13: the one writer of window.mainPlayerDeadMbActive (the dead main client's view held
-     * for a unit; read through lmMbMainHeld). why: the last change's reason (debugging). */
+     * for a unit; read through lmMbMainHeld; released by unitTo when no unit lives). why: the last
+     * change's reason (debugging). */
     function setMainHeld(on, why) { window.mainPlayerDeadMbActive = !!on; reg.mainHeldWhy = why; }
     /* STATE-13: the one writer of window._lmMbDeathMenuAt, the death menu's latch (0: none; else
      * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS) */

@@ -124,29 +124,31 @@
     });
     /* lm-loader bootstrap (end) */
     var me = L.self(/\/LMexpress\.js(?:[?#]|$)/i, 'https://www.legendmod.ml/LMexpress/LMexpress.js');
-    var OPTIONAL_MODULES: Record<string, true | undefined> = {
-        'dyinglight/dyinglight.js': true,
-        'ui/promo.js': true,
-        'ui/effects.js': true,
-        /* Legend Voice is optional (LM-R01): a failed download does not fail the boot. MODULES is
-         * its one load path (play.html has no static tag for it); every caller checks LM.voice. #246: voice-core.js
-         * is its shared engine (also of the standalone page /voice/); voice-room.js stays off without it */
-        'voice/voice-core.js': true,
-        'voice/voice-room.js': true,
-        /* #245 live camera skins: an adapter of voice-core.js with its own relay connection; stays off without it */
-        'voice/camera-skins.js': true,
-        /* LM-R01: extras no gameplay path waits for; every reader checks what it uses (init.js: findUserLang,
-         * startTranslating and LM.ui.bluebtns; hud-logs.js: LM.ui.fakeSkinReport; app-visual-controls.js: tcm2;
-         * proto-account.js and the shop: _lmAddAgarVersion, AgarVersionDestinations and agarversionDestinations;
-         * the shop buttons and the shop hub: BeforeSpecialDeals and BeforeLegendmodShop) */
-        'i18n/chat-translation.js': true,
-        'ui/leaderboard-skins.js': true,
-        'ui/skin-changer.js': true,
-        'ui/button-hover.js': true,
-        'ui/copy-tools.js': true,
-        'server/agar-versions.js': true,
-        'shop/shop-loader.js': true
-    };
+    /* The optional MODULES (lmScriptPolicy below): dyinglight, promo and effects; Legend Voice (MODULES is its one
+     * load path, play.html has no static tag for it, every caller checks LM.voice; #246: voice-core.js is its shared
+     * engine, also of the standalone page /voice/, and voice-room.js stays off without it); #245 live camera skins
+     * (an adapter of voice-core.js with its own relay connection); and the extras every reader checks (init.js:
+     * findUserLang, startTranslating and LM.ui.bluebtns; hud-logs.js: LM.ui.fakeSkinReport; app-visual-controls.js:
+     * tcm2; proto-account.js and the shop: _lmAddAgarVersion, AgarVersionDestinations and agarversionDestinations;
+     * the shop buttons and the shop hub: BeforeSpecialDeals and BeforeLegendmodShop) */
+    /* lm-script-policy:begin */
+    /* #253 ROOT-A10-01: the one declaration of which Legend Mod scripts the page needs. Canonical in the boot
+     * screen (modules/boot/inline/boot-screen.ts); LMexpress.ts and the loaders' ordered runner (developers/loader/shared.ts)
+     * hold generated copies: node developers/loader/build.js --core, then build-typescript.js --write and build.js.
+     * 'required': a failed download fails the boot. 'recoverable': a vendor plugin engine/core/boot/lib-guard.js
+     * downloads again (owner decision 2026-12-12): a failed tag waits for that verdict (_lmBootRecover) instead of
+     * failing the boot before lib-guard.js runs. 'optional': no gameplay path waits for it, every reader checks
+     * what it uses (LM-R01); so is every script outside the Legend Mod hosts and folders. host '': a relative URL. */
+    function lmScriptPolicy(host: string, path: string): 'required' | 'recoverable' | 'optional' {
+        if (host && !/^(?:www\.)?legendmod\.ml$|^jimboy3100\.github\.io$/i.test(host)) return 'optional';
+        if (path.indexOf('/LMexpress/') !== 0 && path.indexOf('/lib/jquery-') !== 0 && !/^\/languages\/lm-(?:i18n|en)\.js$/i.test(path)) return 'optional';
+        if (path.indexOf('/LMexpress/addons/') === 0 || path === '/LMexpress/lm_extended_ui.js') return 'optional';
+        if (/\/LMexpress\/engine\/(?:skinregistry|skinresolver|quadtree|wasm_quadtree|mergetimer)\.js$/i.test(path)) return 'optional';
+        if (/\/LMexpress\/modules\/(?:dyinglight\/dyinglight|ui\/(?:promo|effects|leaderboard-skins|skin-changer|button-hover|copy-tools)|voice\/(?:voice-(?:core|room)|camera-skins)|i18n\/chat-translation|server\/agar-versions|shop\/shop-loader)\.js$/i.test(path)) return 'optional';
+        if (/^\/LMexpress\/vendor\/(?:perfect-scrollbar\.jquery|bootstrap-colorpicker|rangeslider|bootstrap-3\.4\.1|toastr|switchery)\.min\.js$/i.test(path)) return 'recoverable';
+        return 'required';
+    }
+    /* lm-script-policy:end */
     /* lm-required-failure:begin */
     /* generated region: edit it only in engine/core/loader/feature-loaders.ts, then build.js --core */
     function markRequiredFailure(path: string, checkOnly?: boolean): boolean {
@@ -171,7 +173,7 @@
     }
     MODULES.forEach(function (entry) {
         var path = typeof entry === 'string' ? entry : entry[0];
-        if (OPTIONAL_MODULES[path]) return;
+        if (lmScriptPolicy('', '/LMexpress/modules/' + path) === 'optional') return;
         var tag = added[path];
         if (!tag || typeof tag.addEventListener !== 'function') return;
         var cleanup = function () {

@@ -2,7 +2,8 @@
 /* hud-fixes.js — Early DOM CSS / visibility fixes extracted from LMexpress.sniff2.js.
  *
  * - Clears inline vertical-align on .agario-profile-name when mounted.
- * - Hides unused command rows #comm15..#comm30 when #comm15 is set to "undefined".
+ * (#266 FX-UI-03: the hiding of command rows 15-30 for a command stored as "undefined" is gone: such a command keeps its
+ *  default where the commands are read, hotkeys-setup.js _lmCommandsMerge.)
  * - Ensures window.bannedUserUIDs array exists.
  */
 (function () {
@@ -26,17 +27,6 @@
         return false;
     }
 
-    function hideUndefinedCommands() {
-        var comm15 = document.getElementById('comm15');
-        if (!comm15) return false;
-        if (window.$ && $('#comm15').val() === 'undefined') {
-            for (var i = 15; i <= 30; i++) {
-                $('#comm' + i).parent().parent().hide();
-            }
-        }
-        return true;
-    }
-
     /** @param {() => boolean} checkFn */
     function observeUntil(checkFn: () => boolean) {
         if (checkFn()) return;
@@ -55,8 +45,6 @@
     }
 
     observeUntil(fixProfileNameAlignment);
-    observeUntil(hideUndefinedCommands);
 
     LM.ui.fixProfileNameAlignment = fixProfileNameAlignment;
-    LM.ui.hideUndefinedCommands = hideUndefinedCommands;
 })();

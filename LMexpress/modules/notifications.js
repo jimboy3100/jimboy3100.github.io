@@ -931,6 +931,7 @@
                 d.body.appendChild(b);
                 this.bell = b;
                 this.count = c;
+                this.expanded(!!this.panel && this.panel.style.display !== 'none');
                 this.placedAt = null;
                 this.updateCount();
             }
@@ -1081,13 +1082,25 @@
                 this.build();
             /** @type {HTMLDivElement} */ (this.panel).style.display = '';
             this.renderList();
-            root.addEventListener('keydown', onEsc, true);
+            var wc = winCtl();
+            if (wc)
+                wc.opened();
+            this.expanded(true);
         },
         close: function () {
             if (this.panel)
                 this.panel.style.display = 'none';
-            root.removeEventListener('keydown', onEsc, true);
+            if (escCtl)
+                escCtl.closed();
+            this.expanded(false);
             saveNow();
+        },
+        /* #253 UI5-12: the bell says whether its panel is open and which panel it opens */
+        expanded: function (on) {
+            if (!this.bell)
+                return;
+            this.bell.setAttribute('aria-expanded', on ? 'true' : 'false');
+            this.bell.setAttribute('aria-controls', 'lm-notif-panel');
         },
         toggle: function () {
             if (this.panel && this.panel.style.display !== 'none')
@@ -1116,17 +1129,25 @@
             this.updateCount();
         }
     };
-    /** @param {KeyboardEvent} e */
-    function onEsc(e) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = root.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || !ui.panel || ui.panel.style.display === 'none')
-            return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(ui.panel, e))
-            return;
-        e.preventDefault();
-        e.stopPropagation();
-        ui.close();
+    /* the Hotkeys window's "Close window" key (#233) closes the panel when it is the window in front: the shared
+     * window controller (LM.ui.windowControl, modal-chrome.js); #253 UI5-12: the focus goes back to the bell */
+    var escCtl = null;
+    function winCtl() {
+        var u = root.LM && root.LM.ui;
+        if (!escCtl && u && u.windowControl)
+            escCtl = u.windowControl({
+                root: function () { return ui.panel; },
+                close: function () {
+                    ui.close();
+                    if (ui.bell && ui.bell.isConnected) {
+                        try {
+                            ui.bell.focus({ preventScroll: true });
+                        }
+                        catch (e) { }
+                    }
+                }
+            });
+        return escCtl;
     }
     var el = function (tag, cls, text) {
         /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */

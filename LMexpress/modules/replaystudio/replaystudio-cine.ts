@@ -804,7 +804,6 @@
     function applyPrivacyMasks(on: boolean, cfg: RsCineOutputConfig | null): void {
         if (on && cfg) {
             captureRuntimeBackup();
-            window._lmReplayCinePrivacy = { hideNames: cfg.hideNames, hideChat: cfg.hideChat, hideHud: cfg.hideHud };
             var forced: Partial<LmSettingsValues> = {};
             if (cfg.hideNames) forced.noNames = true;
             if (cfg.hideChat) forced.hideChat = true;
@@ -821,7 +820,6 @@
                 privacyCssEl.textContent = rules.join('');
             }
         } else {
-            window._lmReplayCinePrivacy = null;
             if (typeof lmSettingsClearOverrides === 'function') lmSettingsClearOverrides(CINE_OVERRIDE_OWNER);
             if (privacyCssEl) { privacyCssEl.remove(); privacyCssEl = null; }
         }

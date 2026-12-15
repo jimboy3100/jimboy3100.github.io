@@ -405,10 +405,9 @@
                         if (!defaultmapsettings.autoResp && (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue())) {
                             if (!owns())
                                 return;
-                            $('#overlays').stop(true, true).show();
-                            if (!owns())
-                                return;
-                            $('#main-panel').stop(true, true).show();
+                            /* the death screen: the menu owner (#266 FX-UI-01) */
+                            if (window.application)
+                                window.application.showMenu(0, 'death');
                         }
                         if (!owns())
                             return;

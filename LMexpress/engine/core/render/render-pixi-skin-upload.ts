@@ -63,7 +63,7 @@
                      * settled, or this context's own decodes, none settled or started for 2 s. A busy healthy
                      * context waits a frame or two for its next slot, as before. */
                     if (!globalFull && genSlot && Date.now() - (genSlot.at || 0) < 2000) return true;
-                    var curFrame = this._glSkinFrame || 0;
+                    var curFrame = this._lmGlAge || 0;
                     if (this._lmSkinCpuFbFrame !== curFrame) {
                         this._lmSkinCpuFbFrame = curFrame;
                         this._lmSkinCpuFbN = 0;
@@ -82,7 +82,7 @@
             var pend = this._lmSkinPend || (this._lmSkinPend = { nodes: new WeakMap(), keys: {} });
             /* seen: the last frame a draw asked for it (_lmSkinStale); gen: the context it was asked in (_lmGlGen) */
             /** @type {LmSkinJob} */
-            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._glSkinFrame || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: curGen };
+            var job: LmSkinJob = { node: node, keys: key ? [key] : [], clip: !!cell && !!node._lmCircle, seen: this._lmGlAge || 0, bytes: bytes, sync: sync, bmp: null, own: !!own, gen: curGen };
             pend.nodes.set(node, job);
             if (key) pend.keys[key] = job;
             var self = this;

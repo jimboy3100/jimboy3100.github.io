@@ -151,15 +151,11 @@
                 return;
             LM._worldSpecPanX = wx - LM.viewX;
             LM._worldSpecPanY = wy - LM.viewY;
-            /* the same circular clamp as the World Spectate camera */
-            var mnX = Number(LM.mapMinX), mxX = Number(LM.mapMaxX), mnY = Number(LM.mapMinY), mxY = Number(LM.mapMaxY);
-            if (Number.isFinite(mnX) && Number.isFinite(mxX) && mxX > mnX && Number.isFinite(mnY) && Number.isFinite(mxY) && mxY > mnY) {
-                var cx = (mnX + mxX) / 2, cy = (mnY + mxY) / 2, rad = Math.min(mxX - mnX, mxY - mnY) / 2;
-                var dx = wx - cx, dy = wy - cy, dist = Math.sqrt(dx * dx + dy * dy);
-                if (dist > rad && dist > 0) {
-                    LM._worldSpecPanX = cx + dx * rad / dist - LM.viewX;
-                    LM._worldSpecPanY = cy + dy * rad / dist - LM.viewY;
-                }
+            /* the World Spectate camera's circular clamp (lmCoords.mapCircleClamp, #253 ROOT-A09-04) */
+            var on = { x: 0, y: 0 };
+            if (lmCoords.mapCircleClamp(LM, wx, wy, on)) {
+                LM._worldSpecPanX = on.x - LM.viewX;
+                LM._worldSpecPanY = on.y - LM.viewY;
             }
         },
         drawMiniMap() {
@@ -173,7 +169,12 @@
                  * with !important, which made the circle square again */
                 var _lmMmHud = document.getElementById('minimap-hud');
                 if (_lmMmHud) {
-                    _lmMmHud.style.setProperty('border-radius', _isCircle ? '50%' : '0', _isCircle ? 'important' : '');
+                    /* #253 ROOT-A13-10: back to a square box the inline value goes (the theme's corners, setHudCorners,
+                     * are the box's one writer again); it wrote an inline 0 over them */
+                    if (_isCircle)
+                        _lmMmHud.style.setProperty('border-radius', '50%', 'important');
+                    else
+                        _lmMmHud.style.removeProperty('border-radius');
                     /* the toolbar on the sector label's line takes a background of its own outside the circle (#199) */
                     _lmMmHud.classList.toggle('lm-mm-circle', _isCircle);
                     /* the circle clips the two minimap canvases, not the box: the button rows above the

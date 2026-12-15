@@ -1476,7 +1476,7 @@ class Spect {
                 }
             }
         }
-        this.GhostFix();
+        this.detectOrientation();
     }
     /* opcode 85, the v2 captcha */
     _lmOnCaptcha85() {
@@ -3092,9 +3092,7 @@ class Spect {
                 var _lmAe = typeof document !== 'undefined' && document ? document.activeElement : null;
                 if (!legendmod.play && _lmDeathMenu && !(_lmAe && _lmAe.closest && _lmAe.closest('#overlays, .ogario-menu, #helloContainer')) &&
                     typeof application !== 'undefined' && application && typeof application.hideMenu === 'function') {
-                    /* and the auto-respawn's delayed showMenu must not bring it back over the unit */
-                    clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (application._lmAutoRespMenuT));
-                    application._lmAutoRespMenuT = null;
+                    /* hideMenu also drops the auto-respawn's put-off showMenu: it does not bring it back over the unit */
                     application.hideMenu();
                 }
             }
@@ -3299,10 +3297,7 @@ Spect._lmTileIllegal = 0;
 Spect._lmTileIllegalLast = '';
 /** @type {Record<string, boolean>} */
 Spect._lmTileWarned = {};
-/** @param {number} action */
-window.sendAction = (action) => {
-    legendmod.sendAction(action);
-};
+/* window.sendAction: its one definition is profiler.js's guarded forward to LM.sendAction (#266 FX-WORLD-29) */
 /* Loaded after this file and its unit-*.js members (engine/spect/): the multibox login helpers (mb-login.js:
  * lmMbLoginReq, lmMbLoginDone, lmMbLoginCancelled, MultiTokenReady), then the unit factories
  * (factories.js: addBox, addSpectator, lmFullMapTilePlan, addFullSpectator) and the Full Map health

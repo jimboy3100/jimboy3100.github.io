@@ -30,18 +30,10 @@
             if (LM &&
                 typeof LM.closeConnection ===
                     "function") {
-                /* a new connection generation: an async connect still starting (Garix fingerprint,
-                 * Senpa WASM) sees it is stale and does not open after this disconnect */
-                LM._connectSeq = /** @type {ConnectionGeneration} */ ((LM._connectSeq || 0) + 1);
-                if (LM._accountDomainSwitchTimer) {
-                    clearTimeout(LM._accountDomainSwitchTimer);
-                    LM._accountDomainSwitchTimer = null;
-                }
-                /* D-20: a replay join still pending (its 500 ms timer, Replay Studio's offered ticket) is
-                 * cancelled before the socket goes: it never plays after this disconnect */
-                if (application && typeof application.cancelReplayJoin === 'function')
-                    application.cancelReplayJoin();
-                LM.closeConnection();
+                /* the main connection's one exit (ws-close.js _lmLeave, #253 A6-08): a new generation (an async
+                 * connect still starting does not open after this disconnect), a replay join still pending
+                 * cancelled before the socket goes (D-20), the socket and its timers closed */
+                LM._lmLeave();
                 if (typeof LM._lmConnTo === "function")
                     LM._lmConnTo('idle', 'disconnect');
                 return;
@@ -90,7 +82,8 @@
                 return 1;
             /* focus: a switch since the press ends it, also one away and back (lmMbPlayers.focusSeq) */
             /* u is not null below: t (u && u.target) was checked */
-            if (bound && !( /** @type {LmActiveUnitLite} */(u).target === bound.target && /** @type {LmActiveUnitLite} */ (u).sock === bound.sock && /** @type {LmActiveUnitLite} */ (u).gen === bound.gen && /** @type {LmActiveUnitLite} */ (u).life === bound.life && /** @type {LmActiveUnitLite} */ (u).lifeGen === bound.lifeGen && /** @type {LmActiveUnitLite} */ (u).focus === bound.focus))
+            /* (the comparison of the split macros too: lmActionPolicy.sameUnit, runtime-globals.js, #253 MB-A08) */
+            if (bound && !lmActionPolicy.sameUnit(bound, /** @type {LmActiveUnitLite} */ (u)))
                 return 2;
             if (!t.socket || (typeof t.isSocketOpen === 'function' && !t.isSocketOpen()))
                 return 3;
@@ -413,7 +406,16 @@
                 return;
             if (!_lmBootStep('Settings.init', function () { Settings.init(); }))
                 return;
-            if (!_lmBootStep('application.init', function () { application.init(); }))
+            /* #253 A3-06: the application's own startup is essential: it builds the menu (Play, the servers, the profiles)
+             * and its failure is final (_lmAppInitState 'failed': "reload required"), so it fails the boot (the boot screen
+             * offers the reload) instead of an engine-ready over a half-built menu. The other unmarked steps stay optional:
+             * the theme (Settings.init keeps the defaults), the defaults read, the connection (application.connect, server
+             * work never blocks offline Practice) and the master's SDK and sign-in (master.init). */
+            if (!_lmBootStep('application.init', function () {
+                application.init();
+                if (application._lmAppInitState === 'failed')
+                    throw new Error('Application startup failed');
+            }, true))
                 return;
             if (!_lmBootStep('application.getDefaultSettings', function () { application.getDefaultSettings(); }))
                 return;

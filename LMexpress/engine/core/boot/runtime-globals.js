@@ -237,6 +237,91 @@ function lmAimBackpressure(socket) {
         window.lmCounters.inc('aimDeferred');
     return true;
 }
+/* ═══ The manual action policy of the main player and the Multibox units (#253 RC-05) ═══
+ * One object (lmActionPolicy) decides what an aim, a split or a feed means, for LM.sendPosition /
+ * sendSplit / sendEject (core/world/ws-aim-auth.js, ws-actions.js), every unit's (spect/unit-send.js,
+ * unit-socket.js) and window.core's router and the split macros (core-init.js, app-input-actions.js)
+ * alike. Each player keeps its own socket, coordinate frame, last-sent state, protocol encoding and
+ * pacing: the policy takes plain values and keeps nothing (no state, no allocation). */
+class LmActionPolicy {
+    /** Limit position / dance (MB-A04): the aim goes 50000 from the player's own centre (ox, oy) in one of
+     * 8 directions (0 up, 1 up-right, 2 right ... 7 up-left). Limit position (straight) snaps the cursor's
+     * (cx, cy) offset to the nearest; the cursor right on the centre keeps the last direction (last); dance
+     * spins with the clock (now, 40 ms a step). Writes the aim into out and returns its direction; -1: no
+     * direction yet (Limit position, the cursor on the centre and none before), out is the cursor.
+     * @param {{ x: number, y: number }} out @param {boolean} straight @param {number} cx @param {number} cy
+     * @param {number} ox @param {number} oy @param {number | undefined} last @param {number} now @returns {number} */
+    lineAim(out, straight, cx, cy, ox, oy, last, now) {
+        var dx = cx - ox, dy = cy - oy;
+        var d = !straight ? ~~((now / 40) % 8) : dx || dy ? (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 10) % 8 : typeof last === 'number' ? last : -1;
+        if (!(d >= 0 && d <= 7)) {
+            out.x = cx;
+            out.y = cy;
+            return -1;
+        }
+        /* the step on each axis: x +1 for 1..3, -1 for 5..7; y -1 for 7, 0, 1, +1 for 3..5 */
+        out.x = d === 0 || d === 4 ? ox : d < 4 ? ox + 50000 : ox - 50000;
+        out.y = d === 2 || d === 6 ? oy : d >= 3 && d <= 5 ? oy + 50000 : oy - 50000;
+        return d;
+    }
+    /** "Inactive players" (MB-A05): what an inactive player aims at now: 'target' the point of its last aim,
+     * 'move' on by the offset of its last aim, 'hold' its own centre. mode: lmMbInactiveMode(); pointOk /
+     * offsetOk: that player has a point / offset it may use now (of its own life and connection, not on
+     * Pause or through an unverified orientation), each kept in its own frame (the main player's server
+     * space, a unit's world units).
+     * @param {string} mode @param {boolean} pointOk @param {boolean} offsetOk @returns {'target' | 'move' | 'hold'} */
+    inactiveAim(mode, pointOk, offsetOk) {
+        return mode === 'target' && pointOk ? 'target' : mode === 'move' && offsetOk ? 'move' : 'hold';
+    }
+    /** MB-A06: the very same target as the last one that went out (the int32 setInt32 writes, the protocol
+     * key, connection generation and life it went with) less than 1 s ago. The hold of an inactive player
+     * sends that again only as this 1 s keepalive; a changed target goes at once.
+     * @param {number} x @param {number} y @param {unknown} key @param {unknown} gen @param {unknown} life
+     * @param {number | undefined} lastX @param {number | undefined} lastY @param {unknown} lastKey
+     * @param {unknown} lastGen @param {unknown} lastLife @param {number | undefined} lastAt @param {number} now
+     * @returns {boolean} */
+    repeats(x, y, key, gen, life, lastX, lastY, lastKey, lastGen, lastLife, lastAt, now) {
+        /* (no time: nothing went out yet, or a new socket cleared it: never a repeat) */
+        return !!lastAt && now - lastAt < 1000 && (x | 0) === (Number(lastX) | 0) && (y | 0) === (Number(lastY) | 0) && key === lastKey &&
+            gen === lastGen && life === lastLife;
+    }
+    /** MB-A03: the one opcode of a double / triple / quad split (count 2 / 3 / 4) on the servers that have
+     * them (Imsolo, Agar2, Garix, private: 28 / 26 / 27); 0: none there, the split goes out count times.
+     * @param {string | null | undefined} serverType @param {number} count @returns {number} */
+    multiSplitOp(serverType, count) {
+        if (serverType !== 'imsolo' && serverType !== 'agar2' && serverType !== 'garix' && serverType !== 'private')
+            return 0;
+        return count === 2 ? 28 : count === 3 ? 26 : count === 4 ? 27 : 0;
+    }
+    /** MB-A07: what an action opcode that went out was: a split of that many pieces (17: 1, 28: 2, 26: 3,
+     * 27: 4), -1 a feed (21), 0 anything else. Its notices stay each sender's own (the main player's
+     * splitSent / ejectSent hooks and recorder events, a unit's unitSplitSent / unitEjectSent and merge timing).
+     * @param {number} op @returns {number} */
+    actionKind(op) {
+        return op === 17 ? 1 : op === 28 ? 2 : op === 26 ? 3 : op === 27 ? 4 : op === 21 ? -1 : 0;
+    }
+    /** MB-A07: LMEvents 'split' for a split that went out (count pieces asked for, before: the own cells then;
+     * unit: a Multibox unit's number, none for the main player), only while a script listens.
+     * @param {number} count @param {number} before @param {number} [unit] */
+    emitSplit(count, before, unit) {
+        var E = window.LMEvents;
+        if (!E || typeof E._has !== 'function' || !E._has('split'))
+            return;
+        if (unit === undefined)
+            E.emit('split', { time: Date.now(), count: count, before: before });
+        else
+            E.emit('split', { time: Date.now(), count: count, before: before, unit: unit });
+    }
+    /** MB-A08: is b still the player a was taken for (two lmActiveUnit(true) records): the same player,
+     * socket, connection, life and focus (a switch away and back counts, lmMbPlayers.focusSeq). window.core's
+     * router (a bound held or timed action) and the split macros (which also ask for the same main socket and
+     * session) compare with it.
+     * @param {LmCoreBound} a @param {LmCoreBound} b @returns {boolean} */
+    sameUnit(a, b) {
+        return a.target === b.target && a.sock === b.sock && a.gen === b.gen && a.life === b.life && a.lifeGen === b.lifeGen && a.focus === b.focus;
+    }
+}
+var lmActionPolicy = new LmActionPolicy();
 /* #80 A2: shared encrypt -> sendBuffer -> protocol audit -> shiftKey sequence for LM and Spect */
 /**
  * @param {LmAuditSource & { clientKey: number | null, shiftMessage(view: DataView, key: number, write?: boolean): DataView, shiftKey(key: number): number, sendBuffer(data: ArrayBufferView | null | undefined): boolean }} sender

@@ -13,6 +13,9 @@ import hostHelpers = require('./lib/host-helpers');
 import jsscan = require('./lib/jsscan');
 import sourceAst = require('./lib/source-ast');
 import testHelpers = require('./lib/test-helpers');
+/* scenario groups (lib/test-helpers.ts scenarioGroups): --group=<name>[,<name>] runs the shared fixtures (the top-level code
+ * outside the scenario blocks) and those groups only, --groups lists them; without either every group runs (the complete suite) */
+const groups = testHelpers.scenarioGroups(['schema', 'controls', 'sync', 'menus', 'storage', 'writer']);
 
 const { readSource: _lmReadSource, resolvePath: _lmResolvePath } = sourcePaths;
 const root = path.join(__dirname, '..', '..');
@@ -24,8 +27,9 @@ const check = (n: string, c: unknown, info?: unknown): void => {
     console.log((c ? 'ok   ' : 'FAIL ') + n + (c || info === undefined ? '' : ' [' + String(info) + ']'));
     if (!c) fail++;
 };
+groups.at('schema');
 /* #146 uint64 average: the shared utility is loaded exactly as on the page. */
-{
+if (groups.on()) {
     const ctx: Record<string, unknown> = {};
     ctx['window'] = ctx;
     vm.createContext(ctx);
@@ -453,7 +457,7 @@ const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSett
 //    lmAssetAddress, used by lmThemeValue, lmSettingValue and checkSkinURL) gives every address of them that
 //    saved themes, settings and profiles hold (the old template wrote customBackground, menuBg, commandSound)
 //    its optimised copy, a file that exists; the originals that stay keep their address
-{
+if (groups.on()) {
     const T = ctx as unknown as { lmAssetAddress?: (v: string) => string; LM_DL_ORIGINALS?: Record<string, string>; lmThemeValue?: (k: string, v: unknown) => unknown };
     const A = T.lmAssetAddress, DLO = T.LM_DL_ORIGINALS || {}, TV = T.lmThemeValue;
     const names = Object.keys(DLO);
@@ -499,7 +503,7 @@ const D = ctx.LM_SETTINGS_DEFAULTS, SCH = ctx.LM_SETTINGS_SCHEMA, V = ctx.lmSett
 
 // ── #80 AY / BD1 the one JSON reader (agar-identity.js readLocalStorageJSON): a refused read is never
 //    taken as missing or broken data, so it deletes nothing; only strict callers see the read error
-{
+if (groups.on()) {
     const savedLs = ctx.localStorage, savedConsole = ctx['console'];
     const removed: string[] = [];
     const readErr = new Error('SecurityError');
@@ -592,7 +596,7 @@ app.loadSettings();
 const S = ctx.defaultmapsettings;
 check('load: off-range/off-step values fitted, invalid choice keeps the default, valid values kept', S.fpsLimit === 150 && S.massFormat === 2 && S.macroFeeding === 3 && S.showMass === !D.showMass && S.positionClass === D.positionClass && S.messageSound === 'spam.mp3');
 check('HUD background blur: off (0) by default, 0-8 px, a saved value is read again', D.hudBlur === 0 && J(SCH['hudBlur'].range) === J([0, 8, 1]) && S.hudBlur === 3 && V('hudBlur', 9) === 8);
-{
+if (groups.on()) {
     interface HbStyle { id: string; textContent: string; parentNode?: unknown }
     const hb = {
         head: {
@@ -633,7 +637,7 @@ const reSaved = JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Recor
 check('load: the old video volume folded into the level and the save rewritten without it', S.videoSkinSoundLevel === 0.3 && !('volVideo' in S) && reSaved['videoSkinSoundLevel'] === 0.3 && !('volVideo' in reSaved));
 app.loadSettings();
 check('load: folded only once (the next load keeps 0.3)', S.videoSkinSoundLevel === 0.3);
-{
+if (groups.on()) {
     /* #114 AC: a stored root that is no object (an array, text, a number, false, null) loads
      * nothing: the settings stay, the stored text is not rewritten and the save is not paused */
     const roots = ['[{"showMass":' + J(!S.showMass) + '}]', '"x"', '0', '7', 'false', 'null', '[]'];
@@ -647,7 +651,7 @@ check('load: folded only once (the next load keeps 0.3)', S.videoSkinSoundLevel 
     ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { videoSkinSoundLevel: 0.3 })));
     app.loadSettings();
 }
-{
+if (groups.on()) {
     const keepMb = (v: unknown) => {
         const o = Object.assign({}, saved) as Record<string, unknown>;
         if (v === undefined) delete o['multiboxAmount']; else o['multiboxAmount'] = v;
@@ -691,7 +695,7 @@ check('fold: an older set (no mark) with Accessory physics off ("false" too) get
     J(lfold({ accessoryPhysics: false })) === J({ accessoryPhysics: true, _accPhysOn: true }) && J(lfold({ accessoryPhysics: 'false' })) === J({ accessoryPhysics: true, _accPhysOn: true }) &&
     J(lfold({ accessoryPhysics: true })) === J({ accessoryPhysics: true }) && J(lfold({ showMass: true })) === J({ showMass: true }) &&
     J(lfold({ accessoryPhysics: false, _accPhysOn: true })) === J({ accessoryPhysics: false, _accPhysOn: true }));
-{
+if (groups.on()) {
     const old: Record<string, unknown> = Object.assign({}, saved, { accessoryPhysics: false });
     delete old['_accPhysOn'];
     ctx.localStorage.setItem('ogarioSettings', JSON.stringify(old));
@@ -715,7 +719,7 @@ check('Inactive players: one dropdown in Settings > MultiBox (Move to last targe
 /* #253 Workstream D: a dropdown's options are its setting's menu in the schema (one declaration): every offered value
  * is a valid value, every dropdown the menu builds has a menu, and lmSetting(key) is the one model (fit = lmSettingValue,
  * saved = the player's value, effective = the live one) */
-{
+if (groups.on()) {
     const menus = Object.keys(SCH).filter((k) => SCH[k]!.menu);
     const badVal = menus.filter((k) => Object.keys(SCH[k]!.menu!).some((v) => {
         const typed = typeof (D as Record<string, unknown>)[k] === 'number' ? Number(v) : v;
@@ -729,7 +733,7 @@ check('Inactive players: one dropdown in Settings > MultiBox (Move to last targe
         menus.length >= 12 && calls.length >= 12 && !badVal.length && !badText.length && !noMenu.length &&
         J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]']), J([badVal, badText, noMenu, model]));
 }
-{
+if (groups.on()) {
     const keep = S.mbInactive;
     const mode = (v: unknown) => { if (v === undefined) delete (S as Record<string, unknown>)['mbInactive']; else (S as Record<string, unknown>)['mbInactive'] = v; return vm.runInContext('lmMbInactiveMode() + "/" + lmMbInactiveMoves()', ctx); };
     const got = ['target', 'move', 'stay', 'freeze', undefined, true].map(mode);
@@ -737,7 +741,7 @@ check('Inactive players: one dropdown in Settings > MultiBox (Move to last targe
     check('Inactive players: lmMbInactiveMode reads target / move / stay, anything else is move; lmMbInactiveMoves is false only for stay',
         J(got) === J(['target/true', 'move/true', 'stay/false', 'move/true', 'move/true', 'move/true']), J(got));
 }
-{
+if (groups.on()) {
     const mi = (o: Record<string, unknown>) => lfold(o)['mbInactive'];
     const rows: Array<[Record<string, unknown>, string]> = [
         [{ multiKeepMoving: true, mbFreeze: false }, 'move'], [{ multiKeepMoving: false, mbFreeze: false }, 'stay'],
@@ -762,7 +766,7 @@ for (const [old, want] of [[{ multiKeepMoving: true, mbFreeze: true }, 'stay'], 
     check('load: an old save with ' + J(old) + ' plays ' + want + ', the save rewritten without the old keys',
         S.mbInactive === want && re['mbInactive'] === want && !('multiKeepMoving' in re) && !('mbFreeze' in re) && !('multiKeepMoving' in S) && !('mbFreeze' in S));
 }
-{
+if (groups.on()) {
     const o = Object.assign({}, saved) as Record<string, unknown>;
     delete o['mbInactive'];
     ctx.localStorage.setItem('ogarioSettings', JSON.stringify(o));
@@ -770,7 +774,7 @@ for (const [old, want] of [[{ multiKeepMoving: true, mbFreeze: true }, 'stay'], 
     app.loadSettings();
     check('load: a save from before without either old key keeps the default (Keep moving)', S.mbInactive === 'move' && !('mbInactive' in JSON.parse(ctx.localStorage.getItem('ogarioSettings')!)));
 }
-{
+if (groups.on()) {
     const impOld = { ogarioSettings: { multiKeepMoving: true, mbFreeze: true, showMass: false } };
     impFn(impOld);
     const impNew = { ogarioSettings: { mbInactive: 'stay' } }, impBad = { ogarioSettings: { mbInactive: 'freeze' } };
@@ -782,7 +786,7 @@ for (const [old, want] of [[{ multiKeepMoving: true, mbFreeze: true }, 'stay'], 
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { virusSound: false, virusPopSound: true, audioDucking: true, volNotifications: 0.2, lbPassToast: true })));
 app.loadSettings();
 S.lbPassToast = D.lbPassToast;
-{
+if (groups.on()) {
     const src = _lmReadSource('ogario/ogario.v4.js').replace(/\r\n/g, '\n');
     const a = src.indexOf('            /* optional: toast when you move up 1-3 places while playing'), b = src.indexOf('            application.displayLeaderboard(teamText, text);', a);
     const toasts: string[] = [];
@@ -805,7 +809,7 @@ S.volMaster = 0.5; S.volChat = 0.4; S.volGameplay = 1;
 check('sound volume: own volume x master; other sounds the master only; video level x master', Math.abs(ctx.lmSoundVolume('volChat') - 0.2) < 1e-12 && ctx.lmSoundVolume('volGameplay') === 0.5 && ctx.lmSoundVolume('') === 0.5 && Math.abs(ctx._lmVideoVol(0.8) - 0.4) < 1e-12);
 S.volMaster = 'x'; S.volChat = 7;
 check('sound volume: a bad value counts as 1, kept inside 0..1', ctx.lmSoundVolume('volChat') === 1 && ctx._lmVideoVol(3) === 1 && ctx._lmVideoVol(NaN) === 0);
-{
+if (groups.on()) {
     const psAt = main.search(/\n {8}playSound\(audio\) \{\r?\n/) + 1, psEnd = main.indexOf('        /* ─── §4.20 Targeting', psAt);
     interface SoundObj { volume: number; currentTime: number; played?: boolean; pause(): void; play(): Promise<void> }
     interface SoundApp {
@@ -832,7 +836,7 @@ check('sound volume: a bad value counts as 1, kept inside 0..1', ctx.lmSoundVolu
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { timeFormat: 2 })));
 app.loadSettings();
 check('timeFormat is no setting: refused, and a saved value is skipped on load', !('timeFormat' in D) && V('timeFormat', 2) === undefined && !('timeFormat' in S));
-{
+if (groups.on()) {
     const csrc = mainAst.span('displayTime');
     const cctx = { defaultmapsettings: { showTime: true, timeFormat: 2 }, $() { return { hide() { } }; }, setInterval() { return 1; }, clearInterval() { }, Date: function () { return { toLocaleString: () => 'DATE+TIME', toLocaleTimeString: () => 'TIME', getHours: () => 1, getMinutes: () => 2, getSeconds: () => 3 }; } } as unknown as vm.Context;
     vm.createContext(cctx);
@@ -874,11 +878,11 @@ check('personalBests is no setting: refused, and a saved value is skipped on loa
 ctx.localStorage.setItem('ogarioSettings', JSON.stringify(Object.assign({}, saved, { zoomSmooth: 40 })));
 app.loadSettings();
 check('zoomSmooth is no setting: refused, and a saved value is skipped on load', !('zoomSmooth' in D) && !('zoomSmooth' in SCH) && V('zoomSmooth', 40) === undefined && !('zoomSmooth' in S));
-{
+if (groups.on()) {
     const zsrc = mainAst.symbol('setScale');
     const zctx = { defaultmapsettings: { zoomSmooth: 40 }, LM: {} as { viewScale?: number } };
     vm.createContext(zctx);
-    const cam = vm.runInContext('({' + zsrc + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
+    const cam = vm.runInContext('({' + zsrc + ',\n' + mainAst.symbol('_lmScaleCap') + '})', zctx) as { getTargetScale(): number; scale: number; _lmFrameF: number; setScale(a: number, b: number): void };
     cam.getTargetScale = () => 2; cam.scale = 1; cam._lmFrameF = 1;
     cam.setScale(0, 1);
     const at60 = cam.scale;
@@ -888,13 +892,13 @@ check('zoomSmooth is no setting: refused, and a saved value is skipped on load',
 /* #116 B3: Auto zoom moves only on finite positive numbers. Every valid own size, zoom, fit and frame
  * factor gives the zoom of the formula before (exact), an own size of 0, below 0, NaN or infinite keeps
  * the scale (it went to the closest zoom, or NaN for good) and is one fault of the ring per episode */
-{
+if (groups.on()) {
     const zc = { LM: { autoZoom: true, play: true, serverType: 'agario', scale: 0.3, viewScale: 0.7 }, multiboxPlayerEnabled: null, faults: [] as string[], z: 1 } as
         { LM: { autoZoom: boolean; play: boolean; serverType: string; scale: number; viewScale: number }; faults: string[]; z: number; window?: unknown };
     zc.window = zc;
     vm.createContext(zc);
     vm.runInContext('function lmFmFault(kind) { faults.push(kind); }', zc);
-    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\ngetZoom() { return z; } })', zc) as
+    const cam = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\ngetZoom() { return z; } })', zc) as
         { scale: number; _lmFrameF: number; getTargetScale(size: number, unit?: boolean): number; setScale(size: number, fit: number, unit?: boolean): void };
     let same = 0, n = 0;
     for (const size of [1, 64, 65, 100, 250, 500, 1000, 10000]) for (const zoom of [0.2, 1, 3]) for (const fit of [0.8, 0.95, 1]) for (const f of [0, 0.5, 1, 2, 6]) {
@@ -916,7 +920,7 @@ check('zoomSmooth is no setting: refused, and a saved value is skipped on load',
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
-    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
+    const jc = vm.runInContext('({' + mainAst.symbol('getTargetScale') + ',\n' + mainAst.symbol('setScale') + ',\n' + mainAst.symbol('_lmScaleCap') + ',\n' + mainAst.symbol('_lmCamJumpNote') +
         ',\ngetZoom() { return z; }, canvasWidth: 1920, canvasHeight: 1080, camX: 5, camY: 6, _lmPixi: null })', zc) as
         { scale: number; _lmFrameF: number; _lmCamJ?: unknown; setScale(size: number, fit: number): void };
     const zcx = zc as unknown as { dev: boolean; snaps: Record<string, number | string>[]; LM: { zoomValue?: number; playerMass?: number } };
@@ -1009,7 +1013,7 @@ app.saveSettings(S, 'ogarioSettings');
 ctx.LMEvents.listen = true;
 app.saveSettings(S, 'ogarioSettings');
 check('without listeners nothing is sent, and the change is not sent later either', events.length === 0);
-{
+if (groups.on()) {
     /* #80 BI7.2: before loadSettings reads the stored settings, a save would write the defaults over them */
     const storedNow = ctx.localStorage.getItem('ogarioSettings'), appPre = app as unknown as { _lmSettingsLoadPending?: boolean; saveSettings(v: unknown, k: string): unknown };
     appPre._lmSettingsLoadPending = true;
@@ -1080,8 +1084,9 @@ app.saveSettings(S, 'ogarioSettings');
 check('text values in events are cut at 500 characters, the save keeps the whole text', events.length === 1 && (events[0][2] as string).length === 500 && (JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'] === long);
 S.messageSound = D.messageSound;
 
+groups.at('controls');
 // ── S10 session overrides (setting-writer.js lmSettingsOverride / lmSettingsClearOverrides, STATE-10)
-{
+if (groups.on()) {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
     S.showMass = false;
@@ -1168,7 +1173,7 @@ if (!ctx.document) ctx.document = { getElementById: () => null };
  * _lmHooks of lib-guard.js, mergetimer.js (mergeTimer, mergeRings, hudMergeSound) and render-backend-pref.js
  * (renderBackend and its copies pixiRenderer / webgl2Acceleration, EVT-9b); legendmod5 is the
  * live settings object and window.application the host whose setSettings runs, as in the page */
-{
+if (groups.on()) {
     const lg = _lmReadSource('LMexpress/engine/core/boot/lib-guard.js');
     vm.runInContext(lg.slice(lg.indexOf('/* _lmHooks:'), lg.indexOf('/* lmStateCell:')), ctx);
     vm.runInContext(_lmReadSource('LMexpress/engine/mergetimer.js'), ctx);
@@ -1183,7 +1188,7 @@ if (!ctx.document) ctx.document = { getElementById: () => null };
 }
 /* EVT-LIFEHOOKS D: the core's merge timing steps reach window.MergeTimerController (looked up when each
  * comes, as the core's direct calls did) through the hooks mergetimer.js subscribes */
-{
+if (groups.on()) {
     const real = ctx.MergeTimerController, H = ctx._lmHooks!, calls: string[] = [], conn = {}, cells = [{}], cell = {};
     ctx.MergeTimerController = {
         onWorldCommit: (o: unknown, c: unknown, p: unknown) => { calls.push('commit' + (o === conn && c === cells ? '' : '?') + (p === true ? ':pop' : '')); },
@@ -1392,7 +1397,7 @@ check('setSettings with the current value: no event', events.length === 0);
 app2.setSettings('showGrid', !before);
 app2.setSettings('showGrid', before);
 check('setSettings on and off: two events, the new value each time', J(events) === J([['settingsChange', 'showGrid', !before], ['settingsChange', 'showGrid', before]]));
-{
+if (groups.on()) {
     const mt = S.mergeTimer, mr = S.mergeRings;
     S.mergeTimer = false; S.mergeRings = true;
     app2.setSettings('mergeTimer', false);
@@ -1407,14 +1412,14 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     check('merge timer on turns the merge rings off, the rings on turn the timer off, off leaves the other', J(a) === J([true, false]) && J(b) === J([false, true]) && J(c) === J([false, false]));
     S.mergeTimer = mt; S.mergeRings = mr;
 }
-{
+if (groups.on()) {
     let n = 0; ctx.LMNotifications = { refresh() { n++; } };
     const was = S.notificationCentre; app2.saveSettings(S, 'ogarioSettings'); events.length = 0;
     app2.setSettings('notificationCentre', !was);
     check('Notification centre switch: one settingsChange (the module refreshes on it), no second direct refresh', n === 0 && J(events) === J([['settingsChange', 'notificationCentre', !was]]));
     app2.setSettings('notificationCentre', was); delete ctx.LMNotifications;
 }
-{
+if (groups.on()) {
     const sent: boolean[] = []; const oldSet = ctx.Settings;
     ctx.Settings = { switchOnlineStatus() { sent.push(S.onlineStatus); } };
     const was = S.onlineStatus;
@@ -1430,7 +1435,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
     check('online status: no separate click handler of #onlineStatus (one path, setSettings)', main.indexOf('"#onlineStatus"') < 0 && main.indexOf("'#onlineStatus'") < 0);
 }
 // ── S08b / S15a the real preset row
-{
+if (groups.on()) {
     interface PresetEl {
         html: string;
         handlers: Array<(...a: unknown[]) => void>;
@@ -1566,7 +1571,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 }
 
 // ── S5b sliders (the real addSliderBox)
-{
+if (groups.on()) {
     interface RsState { updates: unknown[]; knob: number; round: boolean }
     interface SliderEl { id: string; value: string; text: string; h: Record<string, () => void>; rs?: RsState | null }
     const els: Record<string, SliderEl> = {};
@@ -1664,7 +1669,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 
 // ── #233 DLM-13: a setting's text box (the real addInputBox, through setSettings since #232 ARCH-01) run end to end:
 // the typed text, the schema, the box, the setter and settingApplied (#232's check below reads the sources)
-{
+if (groups.on()) {
     const anchor = main.indexOf("customBgSectorsSymbol: 'settings.customBgSectorsSymbol'");
     const a = main.lastIndexOf('        addInputBox(', anchor), b = main.indexOf('        _lmAddInputReset(', anchor);
     check('#233 the Settings text box builder (addInputBox) found', anchor > 0 && a > 0 && b > a);
@@ -1718,7 +1723,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 }
 
 // ── S5b2 the switches and sliders of a settings sub-panel are made when it is first shown (the real _lmLazyWidgets / _lmPanelWidgets)
-{
+if (groups.on()) {
     interface WEl {
         name: string; parent: WEl | null; panel: boolean; display: string; attrs: Record<string, string>;
         closest(s: string): WEl | null; setAttribute(k: string, v: string): void; getAttribute(k: string): string | null;
@@ -1821,7 +1826,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 
 // ── #226 Settings in six categories: every section in exactly one, every setting row once, the moved rows where the
 // issue puts them, the category rules of the stylesheet, one tab handler (static: the builder's own source)
-{
+if (groups.on()) {
     const rd = (p: string) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
     /* the source without its line comments (old calls kept there as notes); the built script for the parts run here */
     const mb = rd('LMexpress/engine/core/app/app-menu-build.ts').split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
@@ -1879,7 +1884,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 
 // ── S5b3 the colour pickers of the Theme sub-panels wait too (the real _lmAddThemeColorBox with the real
 // _lmLazyWidgets / _lmPanelWidgets); a plugin call before then (an import, the Theme workshop) makes the picker first
-{
+if (groups.on()) {
     type Fn = (...a: unknown[]) => unknown;
     interface PEl {
         name: string; inPanel: PEl | null; isPanel: boolean; attrs: Record<string, string>; data: Record<string, unknown>;
@@ -1968,7 +1973,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 // ── S5b4 HEX colour fields (owner order 2026-12-15): off by default (no field), the parse and its validation,
 // the field <-> picker sync both ways, and the switch turned off and on without a reload (the real members of
 // app-theme-controls with a small DOM and a vendor picker stand-in)
-{
+if (groups.on()) {
     type Ls = (e: HEv) => void;
     interface HEv { type: string; key?: string; stopped?: boolean; prevented?: boolean; relatedTarget?: unknown; stopPropagation(): void; preventDefault(): void }
     class HEl {
@@ -2091,7 +2096,7 @@ check('setSettings on and off: two events, the new value each time', J(events) =
 }
 
 // ── S5c one path for a value
-{
+if (groups.on()) {
     const H = vm.runInContext('({\n' + ss + mainAst.span('toggleSkins', 'boardText') + '\n})', ctx) as AppMenuObj;
     let hs = 0, pend: (() => void) | null = null;
     H.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { hs++; return app.saveSettings.call(this, o, n); };
@@ -2160,12 +2165,13 @@ check('setSettings on and off: two events, the new value each time', J(events) =
         S.highDPI = D.highDPI; S.massFormat = D.massFormat; S.hudMergeSound = D.hudMergeSound; S.jellyPhisycs = D.jellyPhisycs;
         (['showTop5', 'showStats', 'autoResp'] as const).forEach((k) => { S[k] = D[k]; });
         delete ctx.drawRender;
-        ctx.application = appWas;
+        /* put back what was there (none when this scenario group runs alone) */
+        if (appWas === undefined) delete ctx.application; else ctx.application = appWas;
     }
 }
 
 // ── S5d High DPI on by default
-{
+if (groups.on()) {
     check('High DPI is on by default (sharp cells and skins at 125-150 % screen scaling)', D.highDPI === true);
     const rc = main.indexOf('        resizeCanvas() {'), a = main.indexOf('var dpr =', rc), b = main.indexOf('var prevDpr', a);
     const dprOf = rc < 0 || a < 0 || b < 0 ? null : new Function('defaultmapsettings', 'window', main.slice(a, b) + '\nreturn dpr;') as (ms: SettingsMap, w: Record<string, unknown>) => number;
@@ -2206,7 +2212,7 @@ S.mentionNotify = false; ctx.navigator.userActivation.isActive = true;
 app2.setSettings('mentionNotify', true);
 check('switched on by the player: asked once, a refusal is told, a failed request is handled', asked === 1 && rejectHandled && J(sToasts) === J([['warning', 'game1.notif.blocked']]));
 check('mention notification: off by default', D.mentionNotify === false);
-{
+if (groups.on()) {
     const src = sourceAst.slice(mainAst.sf, mainAst.find('this._lmMentionNotifAt').parent.parent);
     const shown: Array<[string, string, string]> = [];
     interface NotifCtx extends vm.Context {
@@ -2240,7 +2246,7 @@ F.onSpectate(); app2.setSettings('autoHideFood', false);
 check('then spectating and auto hide food off: still hidden', ctx.ogario['showFood'] === false);
 S.autoHideFood = true; F.setShowFood(); F.onSpectate();
 check('shown by the player, spectating hides it, Play shows it again', ctx.ogario['showFood'] === false && (F.onPlay(), rd(ctx.ogario, 'showFood') === true));
-{
+if (groups.on()) {
     /* #141 item 1: the mass of the player you control (lmActiveUnit), both ways, 950..1000 gap */
     const unit = { playing: true, mass: 500 };
     ctx.lmActiveUnit = () => unit;
@@ -2263,7 +2269,7 @@ ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e: { k: st
 ctx.application = { showMenu() { } };
 ctx.addEventListener = function () { };
 ctx.document.addEventListener = function () { };
-vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseHeld'), ctx);
+vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseCmd'), ctx);
 const kev = (k: string) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
 ctx.document.onkeydown!(kev('Q')); ctx.hotkeys['Q'] = ''; ctx.document.onkeyup!(kev('Q'));
 ctx.hotkeys['Q'] = 'hk-scanTrick'; ctx.document.onkeydown!(kev('Q')); ctx.hotkeys['Q'] = 'hk-other'; ctx.document.onkeyup!(kev('Q'));
@@ -2278,7 +2284,7 @@ ctx.document.onkeydown!(kc('Q', 81, true)); ctx.document.onkeyup!(kc('Q', 81));
 check('Alt let go before Q (Q auto-repeats): no double split, nothing left held', J(combo) === J(['pop']) && !Object.keys(ctx.keyBlind).some((k) => ctx.keyBlind![k]));
 altQ(); ctx.document.onkeyup!(kc('ALT+Q', 81)); ctx.document.onkeyup!(kc('ALT', 18));
 check('and the next Alt+Q pops again', J(combo) === J(['pop', 'pop']));
-{
+if (groups.on()) {
     /* a keyup whose name another key still holds releases nothing of that key: Alt let go while Ctrl
      * (bound to a hold) is down reads CTRL, the other '-' key (main / numpad) reads '-' */
     const hold: string[] = [];
@@ -2376,7 +2382,7 @@ setCount(30);
 check('a profile the player picked meanwhile stays selected', P.selectedProfile === 5);
 setCount(54);
 check('30 -> 54: new default profiles after the kept ones', nicks().length === 54 && nicks()[30] === 'Profile #31' && J(nicks().slice(0, 30)) === J(range(0, 30)));
-{
+if (groups.on()) {
     /* #233 DLM-04: one profile circle markup (the menu build, an import and the count made their own copies),
      * and each circle named by its profile's tag and nick (tooltip on the box, accessible name on the circle) */
     const plist = vm.runInContext('profiles', ctx) as ProfileEntry[];
@@ -2425,7 +2431,7 @@ check('skin collections on load: a second load adds nothing', allP().length === 
 ctx.localStorage.setItem('lmSkinCollections', '{broken');
 P.loadProfiles();
 check('skin collections on load: a broken value is just removed', ctx.localStorage.getItem('lmSkinCollections') === null && allP().length === 55);
-{
+if (groups.on()) {
     const old = JSON.parse(ctx.localStorage.getItem('ogarioPlayerProfiles')!) as ProfileEntry[];
     old[0].fav = true; old[2].fav = 'x';
     ctx.localStorage.setItem('ogarioPlayerProfiles', J(old));
@@ -2436,7 +2442,7 @@ check('skin collections on load: a broken value is just removed', ctx.localStora
     check('old fav field: loads without error, same profiles, field dropped on the save', !err && again.length === old.length && again.every((p) => !('fav' in p)) &&
         J(again.map((p) => p.skinURL)) === J(old.map((p) => p.skinURL)) && J(again.map((p) => p.nick)) === J(old.map((p) => p.nick)));
 }
-{
+if (groups.on()) {
     /* #240 review 7707592464 PACC-R08 residual and PACC-R12: the ordinary load's skin-collection rewrite (the real
      * loadProfiles .. _lmCommitProfilePartition with the real spect/mb-login.js lmMbPaccLocalStep in its own vm, one
      * localStorage, synthetic bindings only): a profile given Guest or an account is never used for a link (no or
@@ -2566,7 +2572,7 @@ check('skin collections on load: a broken value is just removed', ctx.localStora
     ls.removeItem('lmMbProfileAcc');
     ls.removeItem('lmMbProfileSlots');
 }
-{
+if (groups.on()) {
     /* #265 CRIT-PROFILE-PERSIST: two tabs of the site (one storage, each tab its own list, baseline and selection; the
      * real loadProfiles, saveSettings, setProfileCount and _lmImportProfilesLive). A list another tab stored after this
      * tab read it is not written over: the write is refused, the player told once, and the stored profiles (with their
@@ -2687,7 +2693,7 @@ depRun({ showMass: false });
 check('Show mass off: the cell mass options are dimmed, Mass format is not (it still sets the HUD mass texts)',
     depWhy('autoHideMass') === 'Needs: showMass' && depWhy('massFormat') === '');
 check('Multibox rings category removed: no ring setting left (the ring on the player you control has none)', !Object.keys(D).some((k) => /^mbRing/.test(k)));
-{
+if (groups.on()) {
     const fn = main.replace(/\r/g, ''), a = fn.indexOf('function lmRenameOldHotkeys(map) {'), b = fn.indexOf('\n}', a);
     const hk: Record<string, string> = { R: 'hk-mbRings', '': 'hk-mbRings', W: 'hk-feed' };
     vm.runInNewContext(fn.slice(a, b + 2) + '\nlmRenameOldHotkeys(hotkeys);', { hotkeys: hk });
@@ -2697,7 +2703,7 @@ depRun({ noSkins: true });
 check('No skins on: custom, vanilla and own vanilla skins dimmed, naming No skins',
     ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === 'pkg.hor0w.depOffWhile noSkins') && depWhy('videoSkins') === '',
     ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].map(depWhy).join('|'));
-{
+if (groups.on()) {
     const shown = vm.runInNewContext(mainAst.span('lmSkinsShown') + '\n[lmSkinsShown(), (window.legendmod.showCustomSkins = false, lmSkinsShown())]',
         { defaultmapsettings: { customSkins: true, vanillaSkins: true, ownVanillaSkin: true }, window: { legendmod: { showCustomSkins: true } } }) as boolean[];
     check('No skins on (LM.showCustomSkins false): no cell draws a skin whatever the three switches say', shown[0] === true && shown[1] === false);
@@ -2706,7 +2712,7 @@ depRun({ noSkins: false });
 check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanillaSkins', 'ownVanillaSkin'].every((k) => depWhy(k) === ''));
 /* #233 DLM-02: the dependencies found in their readers (each child is read only while its parent is on, or
  * not at all while it is on); dimmed and explained, never changed or locked */
-{
+if (groups.on()) {
     const pairs: Array<[string, string]> = [['cursorTracking', 'mbMultiCursorTracking'], ['splitRange', 'mbMultiSplitRange'], ['showMapBorders', 'borderGlow'],
         ['showBgSectors', 'customBgSectorsSymbol'], ['showTop5', 'top5skins'], ['showTop5', 'teamboardlimit'], ['showTime', 'timeHudTemplate'],
         ['virusSound', 'virusSoundurl'], ['chatSounds', 'messageSound'], ['chatSounds', 'commandSound'], ['mbOffscreenArrows', 'mbOffscreenDistance']];
@@ -2734,7 +2740,7 @@ check('No skins off: the skin switches are not dimmed', ['customSkins', 'vanilla
 }
 /* the note of a GPU-only option (glAntialias) on the Canvas 2D renderer comes from a translated text with
  * the renderer's name (an English-only text stayed English in every language: smoke zzzz-i18n) */
-{
+if (groups.on()) {
     const RB = (ctx as unknown as { _lmRenderBackend: { page: unknown } })._lmRenderBackend, keepPage = RB.page;
     RB.page = '';
     depRun({ renderBackend: 'canvas' });
@@ -2760,7 +2766,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     Object.keys(rows).every((k) => k in D) || (console.log('   not settings: ' + Object.keys(rows).filter((k) => !(k in D)).join(', ')), false));
 
 /* what a dimmed option really draws */
-{
+if (groups.on()) {
     vm.runInContext(mainAst.span('_lmBorderColorNow'), ctx);
     const bm = /!_elMapMaterialHandled &&\s*defaultmapsettings\.showMapBorders[\s\S]*?(?=\n {8}\},)/.exec(main); /* the last block of renderFrame's _lmFrameMapLines */
     const border = bm ? 'if (' + bm[0] : '';
@@ -2785,7 +2791,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // ── the renderer: one choice renderBackend (WP-S, owner decision D7), its fold, copies and page choice
-{
+if (groups.on()) {
     const X = ctx as unknown as Record<string, unknown> & { _lmRenderBackend: { page: unknown; note: boolean } };
     const S = ctx.defaultmapsettings, keepS = Object.assign({}, S);
     check('renderer: renderBackend auto by default, choices auto / webgl / webgpu / canvas, folded from pixiRenderer and webgl2Acceleration, owner graphics',
@@ -2867,7 +2873,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // β”€β”€ the cell physics (#126): one choice cellPhysicsMode (classic, jelly, liquid), jellyPhisycs its copy
-{
+if (groups.on()) {
     const S = ctx.defaultmapsettings, keepS = Object.assign({}, S);
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const cp = (o: Record<string, unknown>): string => { const f = lfold(o); return [f['cellPhysicsMode'], f['jellyPhisycs']].join(); };
@@ -3031,7 +3037,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // ── imgurProxy: i.imgur.com skins through wsrv.nl first, only when the player turns it on (the real skinresolver.js)
-{
+if (groups.on()) {
     check('imgurProxy: off by default, a switch (boolean)', D['imgurProxy'] === false && V('imgurProxy', true) === true);
     const ms: Record<string, unknown> = { imgurProxy: false };
     const rctx: Record<string, unknown> = { console, URL, Map, Set, defaultmapsettings: ms, document: { currentScript: null } };
@@ -3056,7 +3062,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // ── S9 who owns a setting and who uses it (LM_SETTINGS_SCHEMA owner / consumers)
-{
+if (groups.on()) {
     const walk = (d: string, out: string[]): string[] => {
         for (const f of fs.readdirSync(path.join(root, d))) {
             const p = d + '/' + f;
@@ -3139,7 +3145,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 // ── S10 #124 OBS statistics output (LMexpress/modules/obs-stats.js, run in a vm with fakes): its saved
 //    settings say only how it looks (no setting starts it, an import of hostile values starts nothing),
 //    nothing runs until Start, only allowlisted numbers reach the window, bounded updates, clean stop
-{
+if (groups.on()) {
     const obsKeys = Object.keys(D).filter((k) => /^obsStats/.test(k)).sort();
     check('obs: its settings are only the look and the fields (none starts the output)', J(obsKeys) === J(['obsStatsBg', 'obsStatsFields', 'obsStatsFontSize', 'obsStatsLayout', 'obsStatsOther']), J(obsKeys));
     check('obs: default fields mass, rank, cells, time; other contexts off', rd(D, 'obsStatsFields') === 'mass,rank,cells,time' && rd(D, 'obsStatsOther') === false);
@@ -3347,7 +3353,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 //    start; the radio's address only from the station; bounded sampling (4 packets a second at most, 200 ms
 //    apart); a blocked autoplay, a failing station and a silent analyser end cleanly; teammates validated,
 //    capped, interpolated, faded and cleared; drawing from a bounded pool of ring points
-{
+if (groups.on()) {
     const mfxKeys = Object.keys(D).filter((k) => /^musicFx/.test(k)).sort();
     check('mfx: its settings, off by default (radio off, teammates shown)', J(mfxKeys) === J(['musicFx', 'musicFxColor', 'musicFxIntensity', 'musicFxMuted', 'musicFxShowOthers', 'musicFxStyle', 'musicFxVolume']) &&
         rd(D, 'musicFx') === false && rd(D, 'musicFxShowOthers') === true && V('musicFxStyle', 'evil') === undefined && V('musicFxIntensity', 9) === 1, J(mfxKeys));
@@ -4154,8 +4160,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('mfx: a sender that left the relay list is dropped at the next tick (MFX-R07)', got612 && left612 && (run(300), idle()), J({ got612, left612 }));
 }
 
+groups.at('sync');
 // ── settings history Undo and the cross-site sync pull (the real modules/settings/settings-io.js)
-{
+if (groups.on()) {
     const g = ctx as unknown as Record<string, unknown>;
     ctx.localStorage = makeStorage();
     g['lmWinGet'] = (n: string) => g[n];
@@ -4304,7 +4311,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #146 LM-ORG-02/03/04/06/10/13: the cross-site sync of the real settings-io.js in a page of its own
  * (www.legendmod.ml, auto-sync on), with a storage that can refuse a key, the peer frames of an
  * exchange and the messages they send */
-{
+if (groups.on()) {
     const st = makeStorage(), refuse = new Set<string>(), refuseRemove = new Set<string>();
     const store = {
         getItem: st.getItem, removeItem: (k: string) => { if (refuseRemove.has(k)) throw new Error('removal refused'); st.removeItem(k); },
@@ -4528,7 +4535,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #146 LM-ORG-09: the real importSettings (app-menu.js) with a gameplay change still waiting for its
  * save (a slider, _lmSettingsSaveSoon): an import refused as damaged JSON keeps it (it is written
  * first); it was dropped and the change lost at the next load */
-{
+if (groups.on()) {
     const g = ctx as unknown as Record<string, unknown>;
     const imp = vm.runInContext('({\n' + mainAst.symbol('importSettings') + ',\n' + mainAst.symbol('_lmSettingsSaveFlush') + '\n})', ctx) as {
         importSettings(): void; _lmSettingsSaveFlush(): void; saveSettings(o: unknown, n: string): void; _lmSettingsSaveT: number | null;
@@ -4547,7 +4554,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #146 LM-ORG-02/04: the real settings-sync-frame.js (the page another site opens): a pushed key the
  * storage refuses keeps the revision, so the same push is taken again; the command list is a synced key */
-{
+if (groups.on()) {
     const st = makeStorage(), refuse = new Set<string>();
     let onMsgF: ((ev: unknown) => void) | null = null;
     const fctx: Record<string, unknown> = {
@@ -4662,7 +4669,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 INT-RUNTIME-04/05: exercise actual import ownership through public settings API. */
-{
+if (groups.on()) {
     const st = makeStorage(), stopped: number[] = [], errors: string[] = [];
     const scope: Record<string, unknown> = {
         console, localStorage: st, document: { readyState: 'loading' },
@@ -4756,7 +4763,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 RA-16-06 / INT-RUNTIME-06: notifications.js compacts exhausted MAX_SAFE_INTEGER IDs and preserves mutes on refused reload */
-{
+if (groups.on()) {
     const store = makeStorage();
     let refusePrefsRead = false;
     let now = 1000;
@@ -4801,7 +4808,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #146 LM-ORG-01: the real cloud-settings.js: of two cloud downloads of the same login, only the later
  * one is imported; the earlier one's answer, arriving after it, imports nothing */
-{
+if (groups.on()) {
     const xhrs: Array<{ onload: () => void; status: number; response: string }> = [];
     let field = '';
     const clicks: string[] = [];
@@ -4829,7 +4836,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* the cloud upload and download on www.legendmod.ml with a full or blocked storage: the account number is
  * kept for the page only and a download's user scripts are compared with nothing stored (both threw, and
  * the upload sent nothing, the download imported nothing) */
-{
+if (groups.on()) {
     const xhrs: Array<{ onload: () => void; status: number; response: string }> = [];
     const fields: Record<string, string> = { '#UserProfileID2a': '42', '#export-settings': J({ ogarioSettings: {} }) };
     const clicks: string[] = [];
@@ -4862,7 +4869,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #223 the Daily Challenges award copy (live-game.ts cloudSync) uses the same cloud request with a deadline:
  * the request gets the timeout, a timed-out request calls back null once (its late answer calls nothing); the
  * headers (lm-auth, lm-record) are sent as given. Without a deadline the settings buttons' request is unchanged. */
-{
+if (groups.on()) {
     type FakeXhr = { onload: () => void; onerror: () => void; ontimeout: (() => void) | null; timeout: number; status: number; headers: Record<string, string> };
     const xhrs: FakeXhr[] = [];
     const cctx5: Record<string, unknown> = {
@@ -4899,7 +4906,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * and asks nothing); a newer download ends the older one's request and wait; the consent of the import in progress
  * is its own; a refused consent strips the scripts; every request has a deadline and one outcome (a late answer
  * after the deadline imports nothing); the upload clears the legacy copies through the same bounded request */
-{
+if (groups.on()) {
     type FX = {
         onload: () => void; onabort: (() => void) | null; ontimeout: (() => void) | null; timeout: number; status: number; response: string;
         headers: Record<string, string>; method: string; body: unknown; aborted: boolean;
@@ -5005,7 +5012,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * changes in generation order; the same value and a refused step tell nothing; a listener removed during a change
  * still gets that one, not the next; a throwing listener stops nobody; a listener that keeps setting ends after
  * 32 changes (refused, counted); the window identity names (accessors over the cells) keep the order too */
-{
+if (groups.on()) {
     type Cell = { get(): unknown; set(v: unknown, why: string): boolean; onChange(fn: (v: unknown, p: unknown, w: string) => void): () => void; readonly generation: number };
     const counts: Record<string, number> = {}, evs: unknown[] = [];
     const c7: Record<string, unknown> = { console: { warn() { }, log() { } }, Date, Object, Array, String, Number, isFinite };
@@ -5080,7 +5087,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 //    name by name, so only a synchronous listener of one identity cell could see the other names not written yet.
 //    No page script has one: the cells carry no LMEvents event, no registered source but agar-identity.ts reaches
 //    their store, and once the call returns every name holds the new tuple
-{
+if (groups.on()) {
     const c8: Record<string, unknown> = { console: { warn() { }, log() { } }, Date, Object, Array, String, Number, isFinite };
     c8['window'] = c8;
     vm.createContext(c8);
@@ -5124,7 +5131,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 //    defaultSettings and its ogario mirror keep the chosen width and top; the theme applied again (setTheme ->
 //    setMiniMap: a Theme workshop preset, a sync pull, an Undo) with that width keeps it, another width (a
 //    preset, an import) or the width slider (setMiniMapWidth) ends it; turning it off gives the chosen width back
-{
+if (groups.on()) {
     const dsT: Record<string, unknown> = { miniMapWidth: 222, miniMapTop: 22 };
     const ogT: Record<string, unknown> = { miniMapWidth: 222 };
     const store: Record<string, string> = {};
@@ -5176,7 +5183,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 // ── Settings > Voice (modules/voice/voice-chat.js, run as built): the prefix is kept within the 32
 //    characters the settings export carries (LM_EXPORT_KEYS); a longer one made the export fail
-{
+if (groups.on()) {
     const vls = makeStorage();
     vls.setItem('prefix', 'p'.repeat(40));
     const vals: Record<string, unknown> = {}, on: Record<string, () => void> = {};
@@ -5204,7 +5211,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 // ── the Theme tab's auto-save (app-theme-controls.js setThemeMenu, run as built): a change still waiting
 //    for it when the page is left or reloaded is saved (pagehide), as the Settings tab's and the Hotkeys window's
-{
+if (groups.on()) {
     const a = main.indexOf('var _lmThemeSaveT'), b = main.indexOf("$('#theme').append(", a);
     let saves = 0, onInput: (() => void) | null = null;
     const page: Array<() => void> = [], timers: Array<() => void> = [];
@@ -5231,7 +5238,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * theme. The ask limit is per 10 s window, not for the frame's whole life: a frame that reloaded
  * 51 times, or navigated to another Legend origin, is answered again and later sends go to its
  * current origin. A burst is still cut at 50. */
-{
+if (groups.on()) {
     let now = 1000;
     const onMsg: Array<(e: unknown) => void> = [];
     const tCtx: Record<string, unknown> = {
@@ -5265,7 +5272,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #146 LM-MED-HUD-ESC: the real onKey of hudeditor-ui.js with a dirty draft: a held Esc (repeat) never
  * confirms the discard, a second press within 3 s does, and an edit after the warning warns again */
-{
+if (groups.on()) {
     const heSrc = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8');
     const onKeySrc = sourceAst.symbols(heSrc, 'hudeditor-ui.js').symbol('onKey');
     const hCtx: Record<string, unknown> = { now: 10000, draftSig: 'A', warns: 0, closes: 0 };
@@ -5287,7 +5294,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * a bigger screen) is resized from the size it is drawn at (the real scaleBy / startDrag of hudeditor-ui.js): from the
  * saved size a smaller step showed nothing and computed a rect too big (the box jumped). A boosted box (phone minimap
  * tap) still starts from its saved size, and a move keeps the saved size */
-{
+if (groups.on()) {
     const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
     const sCtx: Record<string, unknown> = {};
     vm.createContext(sCtx);
@@ -5310,7 +5317,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* a resize or rotation during a box drag of the HUD editor (the real onResize / endDrag of hudeditor-ui.js) ends the drag:
  * its start (drag.m) was measured in the old viewport, and the next move placed the box from it (the touch editor's #79) */
-{
+if (groups.on()) {
     const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
     const rCtx: Record<string, unknown> = {};
     vm.createContext(rCtx);
@@ -5327,7 +5334,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * edits (it closed and the edits were gone), and a named layout loaded in the dialog becomes the active one with the Save
  * (#77 deferred it from the Load to the Save, which never recorded it: the dialog kept the old one's check mark and its
  * name in the Save as field, so Save as overwrote that layout); Cancel records nothing */
-{
+if (groups.on()) {
     const edJs2 = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
     const es = sourceAst.symbols(edJs2, 'LMmobile-editor.js');
     const L = { controls: { split: { cx: 0.5, cy: 0.5, s: 1 } } }, N = { landscape: null, portrait: null };
@@ -5354,7 +5361,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 LM-ORG-05: an explicit user choice equal to a forced override updates held.user and survives override clear */
-{
+if (groups.on()) {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
     const origCustomSkins = S['customSkins'];
@@ -5385,7 +5392,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #222 Legend 3D: one setting, 3D Graphics (graphics3d), off by default, owned by the graphics
  * section and read by the renderer; written by lmSettingSet, saved with the others, loaded back, a
  * wrong value refused (the choice stays) */
-{
+if (groups.on()) {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const stored = () => JSON.parse(ctx.localStorage.getItem('ogarioSettings')!) as Record<string, unknown>;
     const keep = S['graphics3d'];
@@ -5404,7 +5411,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 LM-ORG-07: rollbackHistory is transactional across domains and history store failure */
-{
+if (groups.on()) {
     const backing = new Map<string, string>();
     let failSetKey = '';
     let failRemoveKey = '';
@@ -5621,7 +5628,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 LM-ORG-08: non-history synced keys (profiles, commands, scale, language) advance _lmSyncMeta revision */
-{
+if (groups.on()) {
     const st = makeStorage();
     st.setItem('_lmSyncMeta', J({ updatedAt: 10, origin: 'https://www.legendmod.ml' }));
     st.setItem('ogarioPlayerProfiles', J([{ nick: 'original' }]));
@@ -5716,7 +5723,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #146 LM-ORG-12: active Theme Workshop preview does not leak into gameplay save or settings export */
-{
+if (groups.on()) {
     const st = makeStorage();
     const sLive: Record<string, unknown> = Object.assign({}, D, { messageSound: 'https://example.com/confirmed.mp3', showGrid: false });
     const tLive: Record<string, unknown> = { mainColor: '#111111' };
@@ -6015,7 +6022,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // #184 SOCK-13: retired relayDeltaV7 removed from defaults, schema, storage loader & UI; old saved/imported true/false discarded cleanly
-{
+if (groups.on()) {
     const g = ctx as unknown as Record<string, unknown>;
     const defs = g['defaultmapsettings'] as Record<string, unknown>;
     const schema = g['LM_SETTINGS_SCHEMA'] as Record<string, unknown>;
@@ -6039,7 +6046,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 // settings-ui openHistoryModal + cloud-settings IdfromLegendmod / _lmCloudLogin / concurrent SNEZOgarDownload + unchecked _lmCloudConfirmedScripts
-{
+if (groups.on()) {
     /* 1. openHistoryModal replaces existing backdrop via close() so keydown listener never leaks on document */
     let docKeyListeners = 0;
     let backdropNode: { id: string; parentNode: unknown; remove(): void; addEventListener(): void; appendChild(): void } | null = null;
@@ -6108,6 +6115,9 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     uiCtx['window'] = uiCtx;
     vm.createContext(uiCtx);
+    /* the shared window controller (the real modal-chrome.js LmWindowControl): the history window's close key (#266 FX-UI-19) */
+    vm.runInContext(sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/theme/modal-chrome.js'), 'utf8'), 'modal-chrome.js').symbol('LmWindowControl') +
+        '\nLM.ui.windowControl = function (o) { return new LmWindowControl(o); };', uiCtx);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/settings/settings-ui.js'), 'utf8'), uiCtx, { filename: 'settings-ui.js' });
     const lms = (uiCtx['LM'] as { settings: { initUI(): void; importSettings(sw: unknown): void; isImportPending(): boolean } }).settings;
     lms.initUI();
@@ -6297,7 +6307,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             }), J(r02));
     }
 }
-{
+if (groups.on()) {
     /* #264 DCE-08a/d/e: the real settings-ui.js (its Export copy, the history window's Clear and Apply) with a recording
      * page, and the real settings-io.js clearHistory: a copy the browser refused, a history removal the storage refused
      * and a restore the history owner refused are told (they were silent: no message, the rows redrawn as before);
@@ -6388,11 +6398,12 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         ok8, J({ exp, histOk, histRefused, ioRefused, ioKept, ioOk }));
 }
 
+groups.at('menus');
 /* #197: Hotkeys and API/Tools are native menu tabs: six tabs in one order, one panel each, one shared
  * switch path (only one panel shown, also when switching fast); the Hotkeys tab is built once into its
  * panel (no window, title, Close or footer), keeps the exact key field class, clear, Restore with its
  * confirmation and autosave, and a key field leaves no focus or held modifier behind when the tab is left */
-{
+if (groups.on()) {
     const rd = (p: string) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
     const mb = rd('LMexpress/engine/core/app/app-menu-build.js');
     const at = mb.indexOf("'<div id=\"main-menu\"");
@@ -6504,13 +6515,15 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     };
     hs.setHotkeysMenu(); hs.setHotkeysMenu();
     const html = appended.join('\n');
-    const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 3 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
+    const builtOnce = appended.filter((h) => h.indexOf('id="hotkeys-cfg"') >= 0).length === 1 && ons.length === 2 && pagehides === 1 && i18nSubs === 1 && scrollbars === 1;
     const noWindowParts = !/hotkeys-inst|close-hotkeys|lm-hk-title|hotkeys-menu/.test(html) && /^<div class="submenu-panel"><div id="hotkeys-cfg"><\/div><\/div><div class="restore-settings"><a href="#" id="reset-hotkeys" data-i18n="pkg.hksave.restore">/.test(appended[0] || '');
     const exactClass = (html.match(/class="custom-key-in form-control input-sm"/g) || []).length === 4 && html.indexOf('value="Hi &quot;there&quot;"') > 0 && hs.inputClassName === 'custom-key-in form-control input-sm';
     const help = attrs.some((a) => /lmHkKeyboard/.test(a[0]) && J(a[1]).indexOf('"id":"hotkeys-help"') >= 0 && J(a[1]).indexOf('T:pkg.mb.hkInstMouse') >= 0) &&
         attrs.some((a) => /lmHkGamepad/.test(a[0]) && J(a[1]).indexOf('T:pkg.rm3w.hkInstPad') >= 0);
     const on = (ev: string, s: string) => (ons.find((o) => o[0] === ev && o[1] === s) || [])[2];
-    const tabClick = on('click', '.menu-tabs a'), resetClick = on('click', '#reset-hotkeys'), cmdInput = on('input', '#hotkeys .command-in');
+    /* #253 ROOT-A12-05: the Hotkeys tab is entered and left on the one tab transition's menuTab hook (no tab click listener) */
+    const tabHook = hooks['menuTab'] as unknown as ((d: { panel: string }) => void) | undefined, resetClick = on('click', '#reset-hotkeys'), cmdInput = on('input', '#hotkeys .command-in');
+    const tabClick = tabHook ? { call(c: { cls: string }) { tabHook({ panel: c.cls === 'hotkeys-link' ? '#hotkeys' : '#og-settings' }); } } : null;
     let leave = false, open = false, autosave = false, restore = false, clear = false;
     if (tabClick && resetClick && cmdInput) {
         tabClick.call({ cls: 'hotkeys-link' });
@@ -6820,7 +6833,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #198 the phone settings are a section of the Settings tab (Settings > Mobile / Touch): the gear button and its
  * floating panel are gone; the same controls, storage key, defaults, slider ranges, save, reset, export / import
  * and the touch controls editor stay (the real LMmobile.js functions) */
-{
+if (groups.on()) {
     const mobJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile.js'), 'utf8');
     const mbJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-mb.js'), 'utf8');
     const edJs = fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8');
@@ -7163,7 +7176,8 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
          * follow a language change, the close button has the touch control height */
         const r04 = {
             dialog: hist.indexOf("box.setAttribute('role', 'dialog');") > 0 && hist.indexOf("box.setAttribute('aria-labelledby', 'lm-history-title');") > 0,
-            esc: hist.indexOf('ws.escFor(backdrop, ev)') > 0 && hist.indexOf("window.addEventListener('keydown', onKey, true);") > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
+            /* the shared window controller (modal-chrome.js LM.ui.windowControl: window capture, the stack's escFor) */
+            esc: /lmUi\.windowControl\(\{\s*root: function \(\) \{ return backdrop; \}/.test(hist) && hist.indexOf('if (ctl) ctl.listen();') > 0 && hist.indexOf("document.addEventListener('keydown', onKey)") < 0 &&
                 /if \(pvOpen\) closePreview\(pvOpen\);\s*else close\(\);/.test(hist) &&
                 /* a window of the window stack (#209 browser check: untracked, one Esc over the Shop closed the Shop and left it open) */
                 hist.indexOf("box.className = 'lm-w lm-modal-container';") > 0,
@@ -7729,7 +7743,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #210 SET-R01: every stats line value is computed with only its own switch on (no helper, no STE):
  * the smallest / biggest cell and the cell count of the main player (player-metrics.js) and of a
  * multibox unit (spect/unit-own.js), with the shared thresholds (lmApplyMassThresholds) */
-{
+if (groups.on()) {
     const rd = (p: string): string => fs.readFileSync(path.join(root, p), 'utf8');
     const pm = sourceAst.symbols(rd('LMexpress/engine/core/world/player-metrics.js'), 'player-metrics.js');
     const uo = sourceAst.symbols(rd('LMexpress/engine/spect/unit-own.js'), 'unit-own.js');
@@ -7772,7 +7786,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #210 SET-R03 / R04: the stats line names the main connection's ping and packet rate while a unit
  * without its own is controlled (P1), and marks an inferred piece limit (n/~16); a unit with its own
  * ping shows it as it is; nothing of a dead unit */
-{
+if (groups.on()) {
     const hud = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-hud.js'), 'utf8'), 'app-hud.js');
     const on: Record<string, unknown> = { showStats: true, showStatsMass: true, showStatsN16: true, showStatsPING: true, showStatsPPS: true, showStatsFPS: false };
     const unitP2: Record<string, unknown> = { playerMass: 0, playerSplitCells: 0, ping: null, active: true };
@@ -7823,7 +7837,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #210 SET-R07: Copy debug info is privacy-safe by construction: without the redaction (missing,
  * throwing or returning nothing) only the fixed-field report goes out; synthetic private values only */
-{
+if (groups.on()) {
     const pr = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
     const secret = ['SyntheticNick42', 'ROOMSECRET9', 'tok_SYNTH_123', 'clanSYNTH'];
     const dctx: Record<string, unknown> = {
@@ -7854,7 +7868,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #210 SET-R05 / R06: cross-site sync switched off and on again in the same page pulls first (the newer copy
  * wins) and holds the pushes until that pull ended; switched off during it, nothing more is written; a reset
  * is stamped as the newest change only while sync is on */
-{
+if (groups.on()) {
     const st = makeStorage();
     interface RFrame { src: string; removed: boolean; contentWindow: { posted: Array<Record<string, unknown>>; postMessage(m: Record<string, unknown>): void } }
     const frames: RFrame[] = [], onMsg: Array<(ev: unknown) => void> = [];
@@ -8345,9 +8359,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     }
 }
 
+groups.at('storage');
 /* #211 Theme audit: zero values that the Theme sliders allow are kept, and a whole theme applied live
  * refreshes the cached teammate indicators */
-{
+if (groups.on()) {
     /* TH-R01: Border Glow Size 0 turns the blur off on Canvas2D and in the PixiJS preflight; only a
      * missing or invalid value takes the fallback 15 (the real render-2d-borders-food.js) */
     const ds: Record<string, unknown> = { bordersColor: '#ff0000', bordersWidth: 20, borderGlowColor: '#00d0ff' };
@@ -8475,7 +8490,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * kept in the Theme Workshop before the key existed takes its x4 colour (lmThemeInherit), a theme that names both
  * keeps both; the real setCellOppColor puts each class on its boundary and the inline per-frame copy uses the same
  * colours; both are Theme tab colour boxes with English labels */
-{
+if (groups.on()) {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const defs = run('LM_THEME_DEFAULTS') as Record<string, unknown>;
     const schema = run('LM_THEME_SCHEMA') as Record<string, { color?: boolean }>;
@@ -8524,7 +8539,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #217: the Settings search's Modified only filter (#206) is gone: no toggle, per-setting reset, its state,
  * listeners, helpers or texts; the plain search keeps its empty note */
-{
+if (groups.on()) {
     const run = (code: string) => vm.runInContext(code, ctx) as unknown;
     const rd = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
     const mb = rd('LMexpress/engine/core/app/app-menu-build.ts');
@@ -8606,7 +8621,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * without the setting and a stored old button value (SHOSHOBtn "true" / "false") gets the row shown once, on load
  * and on import (owner decision 2026-12-12: the old loader's double click left "false" for players who never chose
  * it); no stored value keeps the default; a save that has the setting keeps it, so a later switch-off stays */
-{
+if (groups.on()) {
     const F = (ctx as unknown as { lmFoldShortcutsRow(s: unknown, legacy: unknown): boolean }).lmFoldShortcutsRow;
     const fold = (s: Record<string, unknown>, legacy: unknown) => ({ changed: F(s, legacy), v: s['showShortcuts'] });
     const cases = {
@@ -8643,7 +8658,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * real exportSettings and importSettings (app-menu.js; only its live apply and notices are left out), and an older
  * partial export: no switches and the old button value (legendSettings SHOSHOBtn) shows the row once and leaves Show
  * Everything as the export or the default has it; a switch the export or the save has is never overruled by it */
-{
+if (groups.on()) {
     const g = ctx as unknown as Record<string, unknown>;
     const ls = ctx.localStorage;
     const io = vm.runInContext('({\n' + mainAst.symbol('exportSettings') + ',\n' + mainAst.symbol('importSettings') + '\n})', ctx) as {
@@ -8722,7 +8737,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* Backspace opens the server search as a key of the Hotkeys window (hk-serverSearch, default BACKSPACE):
  * the real command runs the search button, getPressedKey names the key, a saved hotkey map without the
  * command gets its default, and event-bindings.js has no listener of its own any more */
-{
+if (groups.on()) {
     const clicks: string[] = [];
     const hcCtx = vm.createContext({ window: {}, chatCommand: {}, textLanguage: {}, keyBlind: {}, hotkeys: {}, hotkeysCommand: {}, application: null, lmT: (k: string) => k,
         $: (sel: string) => ({ click() { clicks.push(sel); } }) });
@@ -8754,7 +8769,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * map, the Theme Workshop collection, the touch control preferences and layouts) runs over one storage:
  * an older version's save, a load that fails, a save (refused: the old data stays), a load, a save, a
  * reload (the data survives); with nothing stored, the save after a failed read is written. */
-{
+if (groups.on()) {
     const mem: Record<string, string> = {};
     /* blocked: every call throws; readBlocked: only the reads (a transient refusal) */
     let blocked = false, readBlocked = false;
@@ -9063,7 +9078,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * both tabs is the last tab's, and the first tab's later save of another key leaves it; a refused read or write
  * at any step loses nothing and writes no part of an object; an older version's whole-object save, then this
  * one, keeps both; a Restore in another tab stays; one tab alone writes the same bytes as before. */
-{
+if (groups.on()) {
     const mem = new Map<string, string>();
     let failGet = false, failSet = false;
     const store = {
@@ -9092,7 +9107,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         if (!t['lmUtil']) t['lmUtil'] = testHelpers.realLmUtil(store);
         const theme = vm.runInContext('({\n' + mainAst.symbol('loadThemeSettings') + ',\n' + mainAst.symbol('saveThemeSettings') + ',\n' + opt('_lmHudFold') + opt('_lmHudKeep') +
             '_lmHudKept: null, _lmHudUnread: null, _lmHudShown: null,\n_lmThemeLoadPending: true })', t) as { loadThemeSettings(): void; saveThemeSettings(): void };
-        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') +
+        const hk = vm.runInContext('({\n' + mainAst.symbol('loadHotkeys') + ',\n' + mainAst.symbol('_lmCommitBindings') + ',\n' + opt('_lmHotkeyRows') + opt('_lmHotkeyMerge') + opt('_lmCommandsMerge') +
             mainAst.symbol('saveCommands') + ',\n' + mainAst.symbol('syncMessageKey') + ',\n' + mainAst.symbol('isMouseKey') + ',\n' + mainAst.symbol('loadDefaultHotkeys') + ',\n' + opt('resetHotkeys') +
             'pad() { return null; }, showAllKeys() { }, queueSave() { }, flushSave() { this._lmCommitBindings(); },\n' +
             'migrateBrowserSpecificHotkeys() { }, addMissingDefaultHotkeys() { }, migrateMouseControls() { return 0; }, defaultMessageKey: "ENTER", defaultFreeSpectateKey: "Q", _lmHotkeysLoadPending: true })', t) as { loadHotkeys(): void; _lmCommitBindings(): boolean; saveCommands(): void; resetHotkeys?: () => void };
@@ -9812,7 +9827,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * or family; a file with storage calls on a computed key must be listed in dynamicAccess with the reason.
  * The policies agree with the trust boundaries: export "extras" is exactly LM_EXPORT_KEYS, "legend" the
  * legendSettings registry, sync both sync allowlists, and a sensitive entry is never exported or synced. */
-{
+if (groups.on()) {
     interface StorageEntry { key: string; owner: string; domain: string; export: string; sync?: boolean; sensitive?: boolean; status?: string; note?: string }
     interface StorageFamily { pattern: string; sample: string; owner: string; domain: string; export: string }
     const cat = JSON.parse(fs.readFileSync(path.join(root, 'developers/audit/storage.json'), 'utf8')) as { keys: StorageEntry[]; families: StorageFamily[]; dynamicAccess: Record<string, string> };
@@ -9891,7 +9906,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 /* #212 import boundary: an LM_EXPORT_KEYS value without the fields its owner needs (need) is refused for
  * that key alone before anything is written; the other keys of the import go in, a well-formed value of
  * every key goes in, and a stored value exported goes back in unchanged */
-{
+if (groups.on()) {
     const xc = ctx as unknown as { LM_EXPORT_KEYS: Array<{ key: string; need?: Record<string, unknown> }>; lmImportExtras(src: Record<string, unknown>, set: (k: string, t: string) => void, remove: (k: string) => void, step?: (k: string) => void, get?: (k: string) => string | null): void };
     const run = (src: Record<string, unknown>): { set: Record<string, unknown>; removed: string[] } => {
         const set: Record<string, unknown> = {}, removed: string[] = [];
@@ -9922,7 +9937,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * history stays on the device; an older export without them leaves the device's own; a value the owner
  * cannot use is refused for its key alone; a damaged stored one is left out of the export (lax) and the
  * export still works */
-{
+if (groups.on()) {
     const xc = ctx as unknown as { lmExportExtras(ls: { getItem(k: string): string | null }, strict?: boolean): Record<string, unknown>;
         lmImportExtras(src: Record<string, unknown>, set: (k: string, t: string) => void, remove: (k: string) => void, step?: (k: string) => void, get?: (k: string) => string | null): void };
     const store = (o: Record<string, string>) => ({ m: o, getItem(k: string): string | null { return Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null; } });
@@ -9969,7 +9984,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * writes the own keys for older versions; the export (defaultSettings) carries them; an older version's
  * later change of an own key wins at the next load; a value the theme does not take stays in its own key
  * and no theme save writes over it; a preview shows them without writing anything. */
-{
+if (groups.on()) {
     const mem = new Map<string, string>();
     /* #212 F05: keys whose write (failW) or read (failR) is refused */
     const failW = new Set<string>(), failR = new Set<string>();
@@ -10116,7 +10131,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * (raw at most 65536 characters). The real Practice loadStore / saveStore and the core's readLocalStorageJSON
  * run over one storage: the original bytes survive the save, a second malformed value replaces the copy, the
  * same text writes nothing again, and a full storage for the copy does not stop the owner's own save. */
-{
+if (groups.on()) {
     const mem: Record<string, string> = {};
     let quotaBroken = false, writes = 0;
     const ls = {
@@ -10174,7 +10189,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* S10 #212: the reset and clear actions, the keys with several writers and the other persistence APIs
  * (extension chrome.storage, userscript GM storage, cookies) of developers/audit/storage.json stay true */
-{
+if (groups.on()) {
     interface ResetEntry { action: string; owner: string; call?: string; removes?: string[]; rewrites?: string[] }
     interface WriterEntry { key: string; writers: Array<{ file: string }> }
     interface BackendEntry { backend: string; key: string; sample?: string; owner: string; readers: string[] }
@@ -10246,7 +10261,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #219 one interface scale (the saved hudScale, the Theme slider and the phone pinch) for the menu, the HUD and the
  * windows: the real _lmUiScale / _lmMenuFitPlan (input-handlers.js) and setHudScale (app-theme-apply.js) */
-{
+if (groups.on()) {
     const ih = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8'), 'input-handlers.js');
     const tp = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
     const css: Record<string, string> = {}, cls: Array<[string, boolean]> = [];
@@ -10326,7 +10341,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * A setter must change the CSS variable, rule, inline style, class or redraw it claims (the table below); a control
  * without a setter is drawn from the theme each frame, so a renderer or consumer file reads its key (a font: its
  * family key). A setter or a control the table does not know fails the check */
-{
+if (groups.on()) {
     const tpS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/theme-presets.js'), 'utf8'), 'theme-presets.js');
     const ihS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/input-handlers.js'), 'utf8'), 'input-handlers.js');
     const stS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8'), 'settings-theme.js');
@@ -10563,6 +10578,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     }
 }
 
+groups.at('writer');
 /* #232 ARCH-01: one validated write of a gameplay setting (setting-writer.js lmSettingWrite) under every writer:
  * a refused (invalid, unknown) value writes nothing, the same value is reported same, the old keys and values are
  * mapped (not on a load, which is folded already), the copy in ogario follows every write (lmSettingSet too), the
@@ -10570,7 +10586,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * forced value unless the stored player's value changed), lmSettingSet and loadSettings and setSettings go through
  * it; no first-party file writes defaultmapsettings itself; each Settings text box's key has the setSettings case
  * that runs its setter (addInputBox applies through setSettings) */
-{
+if (groups.on()) {
     const X = ctx as unknown as Record<string, unknown>;
     type WR = { key: string; value: unknown; previous: unknown; same: boolean } | null;
     const LW = X['lmSettingWrite'] as (k: string, v: unknown, m: string) => WR;
@@ -10650,7 +10666,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 
 /* #241 the video skin preview's enlarged popover plays muted: the real _lmSkinPopoverMedia (app-menu.js) on a
  * fake #skin-popover, its Bootstrap popover tip and fake videos; the markup and the release before a replacement */
-{
+if (groups.on()) {
     const menuJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
     const menuAst = sourceAst.symbols(menuJs, 'app-menu.js');
     /* the menuVisibility hook (app-menu-visibility.js) and $('#skin-popover') of _lmSkinPopoverClose */
@@ -10827,7 +10843,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
  * click toggle right, exactly one playing video (muted, in the tip, played once), the earlier ones freed, nothing
  * playing detached; closed (A) or replaced (B): nothing plays, everything freed. With the fade (the old markup)
  * the same steps detach the playing reopened tip (the review's fixture) */
-{
+if (groups.on()) {
     const menuJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8').replace(/\r\n/g, '\n');
     const menuAst = sourceAst.symbols(menuJs, 'app-menu.js');
     const bsSrc = fs.readFileSync(path.join(root, 'LMexpress/vendor/bootstrap-3.4.1.min.js'), 'utf8');
@@ -10996,7 +11012,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
 }
 
 /* #265 / #264 / #254 wave 8 intakes: profiles, Quick HUD, Theme Workshop history, touch layouts, HUD editor, reset */
-{
+if (groups.on()) {
     /* BGI-R26 / BGI-R28 / MED-PROFILE-PREVIEW: the real skin field handlers of app-ui-bindings.js */
     const ub = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-ui-bindings.js'), 'utf8').replace(/\r\n/g, '\n');
     const skinM = /\$\(document\)\.on\(`input click`, `#skin`, [^\n]*?(function \(ev\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
@@ -11026,7 +11042,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#254 BGI-R26: a skin example picked is saved in the profile at once (only typing saved the field; a reload brought the old skin back)',
         !!onEx && saves === 1, J({ found: !!onEx, saves }));
 }
-{
+if (groups.on()) {
     /* BGI-R27: the real saveProfileFields / setPlayerSettings: '' is the server's colour (a profile without one was given
      * the last profile's colour at Play, and an emptied field kept the old one) */
     const idSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profile-identity.js'), 'utf8'), 'app-profile-identity.js');
@@ -11048,7 +11064,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#254 BGI-R27: an empty profile colour (the server\'s) is kept at Play and saved from the field; a picked one as before',
         play && cleared && picked, J({ play, cleared, picked, list, ogar: pc['ogarcopythelb'] }));
 }
-{
+if (groups.on()) {
     /* #254 BGI-R22/R23: the real _lmReadProfileList with the real lmUtil (utils/_namespace.js): a stored visible or hidden
      * list that is no list (damaged JSON, an object) reads as empty, so the next write replaces it; its raw text is kept
      * first in '<key>.lmBroken' (#212). A good list, an empty one and none keep no copy. */
@@ -11074,7 +11090,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         vis.list.length === 0 && hid.list.length === 0 && kept.vis === '[{"nick":"Kept","clanTag":"T"},' && kept.hid === '{"nick":"Hidden"}' && good && noCopies,
         J({ kept, good, noCopies, keys: Object.keys(ls) }));
 }
-{
+if (groups.on()) {
     /* #254 BGI-R10: the real application.setSettings with the real lmDiagSetting / lmDiagOwnSwitch (rooms/private-rooms.js):
      * once the error reports are off, a write that brings them back on outside the player's own switch (an import, a sync
      * pull, a settings history Restore and a script all go through setSettings) is refused: the setting, its switch and
@@ -11114,7 +11130,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#254 BGI-R10: once the error reports are off, an import, a sync pull, a history Restore or a script that writes them on is refused (the setting and its switch stay off, nothing starts); only the player\'s own switch turns them on again; off works from anywhere',
         ok, J(info));
 }
-{
+if (groups.on()) {
     /* #254 BGI-R21: the profile view names coins and DNA only while each is known (an economy message before the wallet
      * showed "💰 ? · 🧬 ?"; owner order 2026-12-15: nothing shown for an unknown value) */
     const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
@@ -11125,6 +11141,100 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         !!wallet && J(res) === J(['', '💰 ' + (1200).toLocaleString(), '🧬 0', '💰 5 · 🧬 7']) && !/toLocaleString\(\) : '\?'/.test(ps), J({ found: !!wallet, res }));
 }
 {
+    /* #253 UI5-01 / ROOT-A12-06: the language pack (utils/LanguagePackHandler.js, the whole file in a page whose jQuery
+     * records every call) binds no second copy-button hover or leaderboard-menu leave (their one owner is
+     * event-bindings.js) and clicks no #MAINBTBtn (the old code did both, twice the click) */
+    const lp = fs.readFileSync(path.join(root, 'LMexpress/utils/LanguagePackHandler.js'), 'utf8');
+    const calls: string[] = [];
+    const mkQ = (sel: unknown): unknown => {
+        const q: unknown = new Proxy(function () { }, {
+            get(_t, k: string | symbol) {
+                if (k === 'length') return 1;
+                if (k === 'val') return () => '';
+                if (k === Symbol.toPrimitive || k === 'toString' || k === 'valueOf') return () => '';
+                if (typeof k !== 'string' || /^\d+$/.test(k)) return undefined;
+                return (...a: unknown[]) => { calls.push(String(sel) + ' ' + k + (typeof a[0] === 'string' ? ' ' + a[0] : '')); return q; };
+            }
+        });
+        return q;
+    };
+    const lc: Record<string, unknown> = { $: mkQ, jQuery: mkQ, console, setTimeout: () => 0, clearTimeout() { },
+        document: { getElementById: () => null, querySelectorAll: () => [], createTextNode: (t: string) => ({ t }) }, languagemod: 1, translator: 'T' };
+    for (const m of lp.matchAll(/\b((?:Language|Premade|External)letter\w*)\b/g)) lc[m[1]!] = 'x';
+    lc['window'] = lc;
+    let lpErr = '';
+    /* the page's other globals the pack reads (counters, flags): given as 0 when it asks for one */
+    for (let tries = 0; tries < 40; tries++) {
+        calls.length = 0; lpErr = '';
+        try { vm.runInNewContext(lp + '\n;if (typeof window.lmApplyLanguagePack === "function") window.lmApplyLanguagePack();', lc); break; } catch (e) {
+            lpErr = String(e);
+            const miss = /ReferenceError: (\w+) is not defined/.exec(lpErr);
+            if (!miss) break;
+            lc[miss[1]!] = 0;
+        }
+    }
+    const dupHover = calls.filter((c) => /^#copySIPBtn (on|mouseenter)|^#leaderboard-menu (on|mouseleave)/.test(c));
+    const mainBt = calls.filter((c) => /^#MAINBTBtn /.test(c));
+    const sipTexts = calls.filter((c) => /^#copySIPBtn text/.test(c)).length, lbTexts = calls.filter((c) => /^#copyLBBtn text/.test(c)).length;
+    const ebSrc = fs.readFileSync(path.join(root, 'LMexpress/modules/boot/event-bindings.js'), 'utf8');
+    check('#253 UI5-01 / ROOT-A12-06: the language pack binds no second copy-button hover or leaderboard-menu leave (event-bindings.js is their one owner) and clicks no #MAINBTBtn; it sets the copy button once per run',
+        !lpErr && calls.length > 20 && !dupHover.length && !mainBt.length && sipTexts >= 1 && sipTexts === lbTexts && /\$\('#copySIPBtn'\)\.mouseenter\(/.test(ebSrc) && /\$\('#leaderboard-menu'\)\.mouseleave\(/.test(ebSrc),
+        J({ lpErr, calls: calls.length, dupHover, mainBt, sipTexts, lbTexts }));
+}
+{
+    /* #253 UI5-04: the boxes' fields (a select, a text, colour or range field) are named by their box's title
+     * (aria-labelledby), the real application._lmLabelControls over a model of the builders' boxes; a field that has a
+     * name keeps it, a box without a title or field is left alone. Before, only the switches had a name. */
+    type FEl = { id: string; attrs: Record<string, string>; hasAttribute(k: string): boolean; setAttribute(k: string, v: string): void };
+    const fel = (id: string, attrs?: Record<string, string>): FEl => {
+        const a: Record<string, string> = Object.assign({}, attrs || {});
+        return { id, attrs: a, hasAttribute: (k) => k in a, setAttribute: (k, v) => { a[k] = v; } };
+    };
+    const box = (title: FEl | null, ctl: FEl | null) => ({ querySelector: (sel: string) => (/title-box/.test(sel) ? title : ctl) });
+    const sTitle = fel(''), sCtl = fel('zoomSpeedValue2-slider'), cTitle = fel('t1'), cCtl = fel('massFormat');
+    const named = fel('x', { 'aria-label': 'X' }), nTitle = fel('');
+    const boxes = [box(sTitle, sCtl), box(cTitle, cCtl), box(nTitle, named), box(null, fel('lonely')), box(fel(''), null)];
+    let lblOk = false, lblInfo: unknown = null;
+    try {
+        const lab = vm.runInNewContext('({' + mainAst.symbol('_lmLabelControls') + '})', {}) as { _lmLabelControls(r: unknown): void };
+        lab._lmLabelControls({ querySelectorAll: () => boxes });
+        lblInfo = { s: [sTitle.id, sCtl.attrs['aria-labelledby']], c: [cTitle.id, cCtl.attrs['aria-labelledby']], named: named.attrs['aria-labelledby'], nTitle: nTitle.id };
+        lblOk = sTitle.id === 'zoomSpeedValue2-slider-lbl' && sCtl.attrs['aria-labelledby'] === sTitle.id && cTitle.id === 't1' && cCtl.attrs['aria-labelledby'] === 't1' &&
+            named.attrs['aria-labelledby'] === undefined && nTitle.id === '';
+    } catch (e) { lblInfo = String(e); }
+    check('#253 UI5-04: a Settings / Theme box\'s field is named by its box\'s title (aria-labelledby, the title given an id when it has none); a named field and a box without a title or field are left alone',
+        lblOk, J(lblInfo));
+}
+{
+    /* #253 A2-04: the profile tab's 5 s menu sync (profile-sync.js, its real start code) starts only while the menu is
+     * shown: a menu already hidden when it starts (the old code started it anyway) waits for the menuVisibility hook */
+    const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
+    const a = ps.indexOf('var syncT = 0;'), b = ps.indexOf("_lmHooks.on('menuVisibility'", a);
+    const end = b > 0 ? ps.indexOf('});', b) + 3 : -1;
+    const run = (shown: boolean) => {
+        let started = 0, cleared = 0;
+        const hooks: Record<string, (d: { visible: boolean }) => void> = {};
+        const c: Record<string, unknown> = {
+            document: { hidden: false, getElementById: () => null },
+            application: { _lmMenuVisibleNow: () => shown },
+            _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void) { hooks[n] = f; } },
+            setInterval() { started++; return 7; }, clearInterval() { cleared++; },
+            initMenuButtons: () => true, syncProfileTabUI() { }, revealFriendsBtnFromData() { }
+        };
+        c['window'] = c;
+        vm.runInNewContext(ps.slice(a, end), c);
+        const atStart = started;
+        hooks['menuVisibility']?.({ visible: true });
+        const afterShow = started;
+        hooks['menuVisibility']?.({ visible: false });
+        return { atStart, afterShow, cleared };
+    };
+    const hidden = a > 0 && end > 0 ? run(false) : null, shownRun = a > 0 && end > 0 ? run(true) : null;
+    check('#253 A2-04: the profile sync starts at load only with the menu shown; a hidden menu starts it on its show, a hide stops it',
+        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1,
+        J({ hidden, shownRun }));
+}
+if (groups.on()) {
     /* MED-QUICK-HUD-RESTORE-01: the real Quick HUD switch with a storage that refuses everything: the Quick Menu open
      * before Battle Royale comes back after it (it was lost) */
     const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
@@ -11143,7 +11253,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#265 MED-QUICK-HUD-RESTORE-01: with a storage that refuses everything the Quick Menu open before Battle Royale comes back after it (it was closed for good)',
         inBr === 'br' && after === 'menu' && dms['showQuickMenu'] === true, J({ inBr, after, dms }));
 }
-{
+if (groups.on()) {
     /* DCE-10a: a Theme Workshop history button names its version (place and time): after another tab changed the
      * history the place holds another version, which is not previewed or restored */
     const twS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), 'themeworkshop.js');
@@ -11164,7 +11274,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         check('#264 DCE-10a: a history row\'s Preview / Restore name the version they were drawn for (histAt)', false, String(eH));
     }
 }
-{
+if (groups.on()) {
     /* DCE-11a: the real deleteNamed of LMmobile-editor.js: a deletion the storage refused keeps the layout (and active) */
     const es = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile', 'LMmobile-editor.js'), 'utf8'), 'LMmobile-editor.js');
     let ok = false;
@@ -11185,7 +11295,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#264 DCE-11b: the HUD editor\'s Snap and Grid changes warn when their save is refused (they were not stored, silently)',
         /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
 }
-{
+if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
      * again from its start (the suggestion mixed both), no pad left ends it with "no pad" (a suggestion came from none) */
     const gs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
@@ -11216,7 +11326,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"',
         !mixed && single && gone, J({ mixed, single, gone }));
 }
-{
+if (groups.on()) {
     /* DCE-12b: the real Test Vibration button (gamepad-ui.js buildTuning, note) on the real rumble (engine/gamepad.js):
      * only a pad that played the rumble counts. Every pad's effect rejected said nothing (a rejection counted as
      * played); a pad that lists no 'dual-rumble' effect is not asked; no pad or no vibration API says it at once */
@@ -11269,7 +11379,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
         res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
 }
-{
+if (groups.on()) {
     /* MED-SETTINGS-RESET-PENDING: the real restoreSettings: a reset the storage or the sync stamp refused (nothing
      * reloads) saves the slider change that was waiting (it was dropped, also at pagehide); a reset that went keeps it off */
     const rsS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8'), 'app-menu.js');
@@ -11286,7 +11396,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#265 MED-SETTINGS-RESET-PENDING: a refused Restore saves the change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing',
         refusedSaved && soon === 1, J({ refusedSaved, soon }));
 }
-{
+if (groups.on()) {
     /* #257 TT-R21: the real shotOn (Show/hide HUD) in a fake DOM. A canvas added to the page in this mode is hidden like
      * every other new element unless it is a game canvas: the HUD's edge arrows (#lm-hh-edge, made on first use) were
      * left showing because every CANVAS was exempt; PixiJS's waiting canvas and the renderer's stay */
@@ -11329,7 +11439,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#257 TT-R21: Show/hide HUD hides the HUD\'s edge-arrow canvas made while it is on (it stayed shown: every canvas was exempt), as it hides a new toast; the game canvases (PixiJS\'s waiting canvas, the renderer\'s) stay shown',
         !!cb && got.startHidden && got.edge && got.toast && !got.pixi && !got.gl, J(got));
 }
-{
+if (groups.on()) {
     /* #264 DCE-10c: the real restoreThemeSettings, the same for Restore theme: a refused reset (nothing stored, or the
      * storage refused it: nothing reloads) saves the Theme tab change that was waiting; a reset that went keeps it off */
     const thS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8'), 'settings-theme.js');
@@ -11347,7 +11457,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#264 DCE-10c: a refused Restore theme saves the Theme tab change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing',
         refusedSaved && wentOff && soon === 1, J({ refusedSaved, wentOff, soon }));
 }
-{
+if (groups.on()) {
     /* Settings > Accessibility (modules/accessibility.js, the whole script, here without a page: only its pure core):
      * a text scale is kept between 1 and 1.6 in hundredths (anything else: 1), and a text rule scales an element
      * relative to its parent by its measured ratio */
@@ -11361,7 +11471,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('accessibility: text scales kept within 1-1.6 in hundredths (others 1); a text rule scales by its ratio to the parent, none without a ratio or scale',
         J(scales) === J([1.25, 1.6, 1, 1, 1.23, 1]) && J(rules) === J(['#a{font-size:100% !important;}', '', '#c{font-size:165% !important;}', '']), J({ scales, rules }));
 }
-{
+if (groups.on()) {
     /* the theme of the Legend pages (modules/theme/theme-data.js, the whole script): colours and the background image
      * are cleaned (a colour that is not one: the default; an image only https, without a login, with only its size and
      * version query), the theme travels as UTF-8 base64url in the #lm= of Legend pages only (not play.html, files or
@@ -11393,7 +11503,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('theme data: colours and the background image cleaned; the theme as UTF-8 base64url in #lm= of Legend pages only, replacing an older lm= and keeping the rest of the hash',
         themeOk, J({ colours, images, themed, data, untouched }));
 }
-{
+if (groups.on()) {
     /* the object helpers (modules/utils/object.js, the whole script): a shallow equality of own properties, a plain
      * object test and the checked form of a DOM cast */
     class OEl { }
@@ -11409,10 +11519,10 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('object helpers: isEquivalent compares own properties shallowly, isObject is true only for a non-array object, asType gives the node only for an instance of the type',
         J(got) === J([true, false, false, false, false, true, false, false, false, true, true, true]), J(got));
 }
-{
+if (groups.on()) {
     /* the early HUD fixes (modules/ui/hud-fixes.js, the whole script): before the profile name and the command rows
-     * exist each fix waits on a MutationObserver; once they are mounted the name's inline vertical-align is cleared,
-     * the command rows 15-30 are hidden when #comm15 holds "undefined", and both observers stop */
+     * exist the fix waits on a MutationObserver; once it is mounted the name's inline vertical-align is cleared and the
+     * observer stops (#266 FX-UI-03: no command rows are hidden any more, whatever #comm15 holds) */
     const hlog: string[] = [];
     const cbs: Array<() => void> = [];
     let mounted = false, observing = 0, disconnected = 0;
@@ -11431,15 +11541,23 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     hc['window'] = hc;
     vm.createContext(hc);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/ui/hud-fixes.js'), 'utf8'), hc);
-    const waiting = observing === 2 && hlog.length === 0;
+    const waiting = observing === 1 && hlog.length === 0;
     mounted = true;
     cbs.forEach((cb) => cb());
     const hidden = hlog.filter((l) => l.indexOf('hide #comm') === 0).map((l) => +l.slice(10));
-    check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment, hide command rows 15-30 of an "undefined" #comm15 and stop observing',
-        waiting && disconnected === 2 && hlog[0] === 'css vertical-align=' && J(hidden) === J(Array.from({ length: 16 }, (_, i) => 15 + i)) && Array.isArray(hc['bannedUserUIDs']),
+    check('HUD fixes: wait on an observer until mounted, then clear the profile name alignment and stop observing; no command row hidden',
+        waiting && disconnected === 1 && hlog[0] === 'css vertical-align=' && hidden.length === 0 && Array.isArray(hc['bannedUserUIDs']),
         J({ observing, disconnected, hlog }));
+    /* #266 FX-UI-03: a chat command stored as the text "undefined" (old saves) keeps its default where the commands are read
+     * (load and import, hotkeys-setup.js _lmCommandsMerge); other stored texts replace theirs, unknown ids and non-texts do not */
+    const ccm: Record<string, string> = { comm15: 'Feed me!', comm16: 'Split', comm17: 'x' };
+    const hsMerge = vm.runInContext('({' + sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/input/hotkeys-setup.js'), 'utf8'), 'hotkeys-setup.js').members('_lmCommandsMerge') + '})',
+        vm.createContext({ chatCommand: ccm, Object })) as { _lmCommandsMerge(s: Record<string, unknown>): void };
+    hsMerge._lmCommandsMerge({ comm15: 'undefined', comm16: 'Go', comm17: 5, comm99: 'z' });
+    check('#266 FX-UI-03: a command stored as "undefined" keeps its default (rows 15-30 were hidden for it after the fact); a stored text replaces its default',
+        J(ccm) === J({ comm15: 'Feed me!', comm16: 'Go', comm17: 'x' }), J(ccm));
 }
-{
+if (groups.on()) {
     /* the menu helpers (modules/ui/menu.js, the whole script, after utils/html-escape.js): the menu opens on its main
      * tab and closes; the bot names list escapes each nick, its count and the server (one "none found" line without
      * bots); showMenu2 is showMenu */
@@ -11458,15 +11576,25 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     for (const f of ['utils/html-escape.js', 'ui/menu.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules', f), 'utf8'), mc);
     const mu = (mc['LM'] as { ui: Record<string, () => void> }).ui;
     mu['showMenu']!(); mu['hideMenu']!();
-    const menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    let menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    /* #253 UI5-07: with the application there, the helpers go through its showMenu / hideMenu (the one visibility
+     * owner) and do not write #overlays themselves */
+    mlog.length = 0;
+    mc['application'] = { showMenu() { mlog.push('app show'); }, hideMenu() { mlog.push('app hide'); } };
+    mu['showMenu']!(); mu['hideMenu']!();
+    const ownerOk = mlog.join() === 'app show,click a[href="#main-panel"],app hide';
+    menuOk = menuOk && ownerOk;
+    delete mc['application'];
+    mlog.length = 0;
     mu['showBotNameHud']!();
     (mc['legendmod'] as { botNicks: unknown[] }).botNicks = [];
     mu['showBotNameHud']!();
     const botsOk = lines.length === 2 && lines[0]!.indexOf('&lt;b&gt;Bot&lt;/b&gt;') > 0 && lines[0]!.indexOf('2&lt;') > 0 && lines[0]!.indexOf('wss://x&quot;y') > 0 &&
         lines[0]!.indexOf('<b>Bot') < 0 && lines[1]!.indexOf('lmx.ex.noBotsFound') > 0;
-    check('menu helpers: the menu opens on its main tab and closes; bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu',
+    check('menu helpers: the menu opens on its main tab and closes (#253 UI5-07: through application.showMenu / hideMenu when the application is there); bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu',
         menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
 }
 
+groups.done();
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);
