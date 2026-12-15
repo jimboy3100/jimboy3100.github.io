@@ -34,10 +34,12 @@ interface NodeTsProject {
      * compiler strictness); required true from then on, so the ratchet only goes up */
     readonly adopted: readonly ('noUncheckedIndexedAccess' | 'noPropertyAccessFromIndexSignature')[];
 }
-/* every *.ts / *.cts (not .d.ts) file directly in baseDir/dir, less the exclusions (file names in dir) */
+/* every *.ts / *.cts (not .d.ts) file directly in baseDir/dir, less the exclusions (file names in dir); with nested,
+ * instead every file below dir (any depth) whose path relative to dir matches it */
 interface SourceGlob {
     readonly dir: string;
     readonly exclude: readonly string[];
+    readonly nested?: RegExp;
 }
 interface GeneratedProduct {
     source: string;
@@ -57,8 +59,17 @@ type TypecheckMod = typeof import('./typecheck');
 
 const GLOB_NAME = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.c?ts$/;
 const isGlobName = (name: string): boolean => GLOB_NAME.test(name) && !/\.d\.c?ts$/.test(name);
+/* the files below dir (relative to it, '/'-separated; a missing folder has none) */
+function walkFiles(dir: string, prefix = ''): string[] {
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch (e: unknown) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
+    return entries.flatMap(e => e.isDirectory() ? walkFiles(path.join(dir, e.name), prefix + e.name + '/') : e.isFile() ? [prefix + e.name] : []);
+}
 /* the glob's file names on disk, sorted (a missing folder has none) */
 function globNames(baseDir: string, g: SourceGlob): string[] {
+    const nested = g.nested;
+    if (nested) return walkFiles(path.join(baseDir, g.dir)).filter(rel => nested.test(rel)).sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(path.join(baseDir, g.dir), { withFileTypes: true }); }
     catch (e: unknown) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []; throw e; }
@@ -70,8 +81,8 @@ function globSources(baseDir: string, globs: readonly SourceGlob[]): string[] {
 }
 /* rel (relative to the project folder) is a file name a glob of the project decides on */
 function inGlobDomain(proj: Pick<NodeTsProject, 'globs'>, rel: string): boolean {
-    return proj.globs.some(g => rel.startsWith(g.dir) && !rel.slice(g.dir.length).includes('/') &&
-        isGlobName(rel.slice(g.dir.length)));
+    return proj.globs.some(g => rel.startsWith(g.dir) && (g.nested ? g.nested.test(rel.slice(g.dir.length)) :
+        !rel.slice(g.dir.length).includes('/') && isGlobName(rel.slice(g.dir.length))));
 }
 /* every exclusion names a file the glob would otherwise take (a stale exclusion fails) */
 function validateGlobs(proj: NodeTsProject): void {
@@ -87,6 +98,11 @@ const TEST_GLOBS: readonly SourceGlob[] = Object.freeze([
     { dir: '', exclude: Object.freeze([]) },
     { dir: 'lib/', exclude: Object.freeze(['bench-scene.ts']) },
     { dir: 'fixtures/', exclude: Object.freeze([]) }
+]);
+/* the package tests of the daily trophy packages (days/MM-DD/rN/tests.ts, LMexpress/challenges/days/README.md) */
+const CHALLENGES = path.join(ROOT, 'LMexpress/challenges');
+const TROPHY_TEST_GLOBS: readonly SourceGlob[] = Object.freeze([
+    { dir: 'days/', exclude: Object.freeze([]), nested: /^\d\d-\d\d\/r\d+\/tests\.ts$/ }
 ]);
 
 const PROJECTS: readonly NodeTsProject[] = Object.freeze([
@@ -164,6 +180,28 @@ const PROJECTS: readonly NodeTsProject[] = Object.freeze([
         globs: Object.freeze([]),
         extraTracked: Object.freeze(['types/node-lm-server.d.ts', 'tsconfig.lm-server.json']),
         adopted: Object.freeze(['noUncheckedIndexedAccess', 'noPropertyAccessFromIndexSignature'] as const)
+    },
+    {
+        /* The package tests of the daily trophy packages (and of the SDK candidates that ship one), each run by node
+           from the checkout (developers/tests/trophy-sdk.js runs the published days' tests). They load the SDK core,
+           the Legend Mod adapter and their day.js as the page does, and require the harness of developers/tests/lib
+           (trophy-day-kit.js) by path, typed by its declarations (tests/lib/trophy-day-kit-api.d.ts). */
+        owner: 'native-typescript-trophy-tests',
+        config: path.join(DEV, 'tsconfig.trophy-tests.json'),
+        baseDir: CHALLENGES,
+        cacheDir: path.join(DEV, 'node_modules/.cache/lm-trophy-tests-emit'),
+        outPrefix: 'LMexpress/challenges/',
+        lib: Object.freeze(['lib.es2022.d.ts']),
+        types: Object.freeze(['node']),
+        sources: Object.freeze([
+            'sdk/candidates/01-05-r1/tests.ts', 'sdk/candidates/01-06-r1/tests.ts', 'sdk/candidates/01-12-r2/tests.ts',
+            ...globSources(CHALLENGES, TROPHY_TEST_GLOBS)
+        ]),
+        globs: TROPHY_TEST_GLOBS,
+        extraTracked: Object.freeze(['tsconfig.trophy-tests.json', 'tests/lib/trophy-day-kit-api.d.ts',
+            '../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts', '../LMexpress/challenges/core/live-api.d.ts',
+            '../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter-api.d.ts']),
+        adopted: Object.freeze(['noPropertyAccessFromIndexSignature'] as const)
     }
 ]);
 const SOURCES = PROJECTS[0].sources;

@@ -31,6 +31,11 @@ const path = require("node:path");
 const root = path.resolve(__dirname, '..', '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+/* Slot coverage (#223 certification) for a package test: proxy(C) is the SDK as the day's day.js sees it,
+ * with authoring.defineGroupedDay wrapped once at registration, so that every state machine the day makes
+ * (the test's own and the SDK's) reports the slots completed after each message it accepted. With report (the package tests
+ * that do not use load()), the process prints the coverage at its exit and fails when a slot was never
+ * completed by any executed scenario. */
 function coverage(report = true) {
     let cover = 0;
     const missing = () => [1, 2, 3, 4, 5].filter(n => !(cover & (1 << (n - 1))));

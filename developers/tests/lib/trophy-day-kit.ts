@@ -23,34 +23,20 @@ const root = path.resolve(__dirname, '..', '..', '..');
 const SDK = 'LMexpress/challenges/sdk/';
 const read = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8');
 
-interface AdapterApi {
-    readonly mode: string; readonly experimentalMode: string; readonly partyLocalMode: string;
-    readonly descriptor: TrophyAdapterDescriptor; readonly partyLocalDescriptor: TrophyAdapterDescriptor;
-}
-export interface Description {
-    readonly date: string; readonly revision: number; readonly apiVersion: number; readonly title: string; readonly introduction: string;
-    readonly capabilities: readonly string[];
-    readonly trials: readonly { readonly slot: number; readonly title: string; readonly instructions: string; readonly trophies: number }[];
-}
-/* a fixture frame: the canonical frame fields a test writes; header fields are filled in */
-export type Fixture = Partial<Omit<TrophyDayFrame, 'kind' | 'version'>> & { readonly life: string };
-
-export interface Kit {
-    readonly C: TrophySdkGlobal; readonly A: AdapterApi; readonly day: TrophyGroupedDay; readonly desc: Description; readonly name: string;
-    /* the slots (bit n-1 for slot n) any of the day's machines completed so far */
-    covered(): number;
-    check(label: string, ok: boolean, detail?: unknown): void;
-    eq(label: string, actual: unknown, expected: unknown): void;
-    throws(label: string, fn: () => unknown): void;
-    finish(): void;
-}
+/* the types are declared in trophy-day-kit-api.d.ts (the package tests compile in their own project) */
+export type Description = TrophyKitDescription;
+export type Fixture = TrophyKitFixture;
+export type Kit = TrophyKit;
+export type Coverage = TrophyKitCoverage;
+export type LedgerResult = TrophyKitLedgerResult;
+/* this module, as the package tests require it by path (TrophyDayKitModule): a change that breaks it fails here */
+export type TrophyDayKitConformance<M extends TrophyDayKitModule = typeof import('./trophy-day-kit')> = M;
 
 /* Slot coverage (#223 certification) for a package test: proxy(C) is the SDK as the day's day.js sees it,
  * with authoring.defineGroupedDay wrapped once at registration, so that every state machine the day makes
  * (the test's own and the SDK's) reports the slots completed after each message it accepted. With report (the package tests
  * that do not use load()), the process prints the coverage at its exit and fails when a slot was never
  * completed by any executed scenario. */
-export interface Coverage { proxy(C: TrophySdkGlobal): TrophySdkGlobal; covered(): number; missing(): number[] }
 export function coverage(report = true): Coverage {
     let cover = 0;
     const missing = (): number[] => [1, 2, 3, 4, 5].filter(n => !(cover & (1 << (n - 1))));
@@ -87,7 +73,7 @@ export async function load(dir: string, name: string): Promise<Kit> {
     const rel = path.relative(root, dir).replace(/\\/g, '/') + '/';
     const desc = JSON.parse(read(rel + 'description.json')) as Description;
     const env = (new Function(read(SDK + 'src/core/trophy-core.js') + '\n' + read(SDK + 'adapters/legend-mod/legend-mod-adapter.js') +
-        '\nreturn { C: DailyTrophies, A: LMTrophyAdapter };') as () => { C: TrophySdkGlobal; A: AdapterApi })();
+        '\nreturn { C: DailyTrophies, A: LMTrophyAdapter };') as () => { C: TrophySdkGlobal; A: LmTrophyAdapterApi })();
     const C = env.C;
     const cov = coverage(false), proxy = cov.proxy(C);
     const day = await C.loadDay(desc.date, desc.revision, async () => { (new Function('DailyTrophies', read(rel + 'day.js')) as (d: TrophySdkGlobal) => void)(proxy); });
@@ -120,7 +106,7 @@ export async function load(dir: string, name: string): Promise<Kit> {
 }
 
 /* description.json is the canonical text of the package: it must describe what the day registers */
-export function contract(k: Kit, modes: readonly { readonly label: string; readonly descriptor: TrophyAdapterDescriptor; readonly mode: string; readonly ok: boolean }[]): void {
+export function contract(k: Kit, modes: readonly TrophyKitMode[]): void {
     const d = k.desc, ids = k.day.requiredCapabilities.map(c => c.id);
     k.check('description: API 3, date ' + k.day.date + ', revision ' + k.day.revision + ', five trials in slot order worth 1-5 trophies, with titles and instructions',
         d.apiVersion === 3 && d.date === k.day.date && d.revision === k.day.revision && k.day.apiVersion === 3 && d.trials.length === 5 &&
@@ -232,7 +218,6 @@ function implied(C: TrophySdkGlobal, ids: readonly string[]): string[] {
     }
     return [...all].sort();
 }
-export interface LedgerResult { readonly awards: readonly TrophyAward[]; readonly announced: readonly TrophyAward[]; readonly counters: TrophyIngressCounters; readonly states: readonly string[] }
 /* runs: one list of fixtures per attachment (the second and later are reloads of the page with the
  * same store). Each fixture becomes a transaction (source 'competition' when it carries competition);
  * a new life starts with a life.start lifecycle message. */

@@ -48,6 +48,8 @@
     "tests/fixtures/trophy-day-fixture.ts",
     "../LMexpress/challenges/core/live-api.d.ts",
     "../LMexpress/challenges/sdk/spec/trophy-sdk.d.ts",
+    "../LMexpress/challenges/sdk/adapters/legend-mod/legend-mod-adapter-api.d.ts",
+    "tests/lib/trophy-day-kit-api.d.ts",
     "tests/settings.ts",
     "tests/replaystudio.ts",
     "tests/shopentry.ts",

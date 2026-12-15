@@ -24,7 +24,6 @@ type LmLiveDayRecord = TrophyDayRecord;
 type LmLiveAward = TrophyAward;
 type LmLiveWrite = TrophyLedgerWrite;
 type LmLiveStore = TrophyLedgerStore;
-type LmLiveEvidenceInputV2 = LmLiveEvidenceV2 extends infer E ? E extends LmLiveEvidenceV2 ? Omit<E, 'seq' | 'session'> : never : never;
 type LmLiveStatus = 'loading' | 'tracking' | 'saveFailed' | 'conflict' | 'failed' | 'stopped';
 interface LmLiveSlotView {
     readonly slot: number;

@@ -163,6 +163,8 @@ interface LmLiveGapV2 extends LmLiveEvidenceBaseV2 {
 
 type LmLiveEvidenceV2 = LmLiveLifeStartV2 | LmLiveLifeEndV2 | LmLiveWorldV2 | LmLiveEatV2 | LmLiveLossV2 |
     LmLiveMergeV2 | LmLiveOwnCellV2 | LmLiveRankV2 | LmLiveRankTimeV2 | LmLiveGapV2;
+/** A record as the collector gives it (live.ts and the Legend Mod adapter's record()): the runtime adds seq and session. */
+type LmLiveEvidenceInputV2 = LmLiveEvidenceV2 extends infer E ? E extends LmLiveEvidenceV2 ? Omit<E, 'seq' | 'session'> : never : never;
 
 /** One objective line of a slot's progress, rendered by the generic UI as "label: current / target".
  * id: /^[a-z0-9][a-z0-9_-]{0,31}$/, stable across revisions of the day when the meaning is the same
