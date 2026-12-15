@@ -8,16 +8,16 @@
    "probes": ["boot-screen"]
   },
   "types": {
-   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/tsconfig.loader-userscript.json", "developers/tsconfig.loader-extension.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json"],
+   "paths": ["developers/types/**", "developers/tsconfig.check.json", "developers/tsconfig.node.json", "developers/tools/typecheck.js", "developers/tools/build-typescript.js", "developers/tools/build-node-typescript.js", "developers/tools/build-node-typescript.ts", "developers/tools/typecheck.ts", "developers/tools/doctor.js", "developers/tools/doctor.ts", "developers/tsconfig.tests.json", "developers/tsconfig.loader-userscript.json", "developers/tsconfig.loader-extension.json", "developers/typescript.sources.json", "developers/tools/gen-settings-types.js", "developers/package.json", "developers/package-lock.json", "developers/tests/doctor.test.cts", "developers/tests/doctor.test.cjs"],
    "tsconfig": "developers/tsconfig.check.json",
    "tests": ["tools/typecheck", "generated", "doctor.test"]
   },
   "multibox": {
-   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js"],
+   "paths": ["LMexpress/engine/core/multibox/**", "LMexpress/engine/core/spectator/**", "LMexpress/engine/spect.js", "LMexpress/engine/spect/**", "LMexpress/engine/core/input/**", "developers/tests/lib/mbplayers.js", "developers/tests/lib/lifecycle-cover.js", "developers/tests/mbswap.ts", "developers/tests/mbswap.js"],
    "tests": ["mbswap"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/protocols/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/protocols/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js", "developers/tests/malformed.ts", "developers/tests/malformed.js", "developers/tests/reconnect.ts", "developers/tests/reconnect.js", "developers/tests/fblogin.ts", "developers/tests/fblogin.js", "developers/tests/chatunnamed.ts", "developers/tests/chatunnamed.js"],
    "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"]
   },
   "render": {
@@ -31,7 +31,7 @@
    "probes": ["settings-menu"]
   },
   "shop": {
-   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**"],
+   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**", "developers/tests/shopentry.ts", "developers/tests/shopentry.js", "developers/tests/lib/differential.ts", "developers/tests/lib/differential.js"],
    "tests": ["shopentry"]
   },
   "i18n": {
@@ -39,7 +39,7 @@
    "tests": ["generated"]
   },
   "loaders": {
-   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/engine/bundle/**", "developers/tools/build-core-bundle.ts", "developers/tools/build-core-bundle.js", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json", "developers/audit/ownership.json"],
+   "paths": ["LMexpress/LMexpress.js", "LMexpress/LMexpress.user.js", "LMexpress/engine/ogario.v4.js", "LMexpress/lm_extended_ui.js", "LMexpress/LMexpress.html", "play.html", "LMexpress/engine/core/loader/**", "LMexpress/engine/core/boot/**", "LMexpress/engine/bundle/**", "developers/tools/build-core-bundle.ts", "developers/tools/build-core-bundle.js", "LMexpress/extension/**", "LMexpress/addons/**", "ExampleScripts/**", "developers/audit/public-urls.json", "developers/audit/manifest.json", "LMexpress/utils/legendhelper.js", "developers/loader/**", "developers/tools/packaging/extension-zip.js", "developers/audit/audit.js", "developers/audit/references.js", "developers/audit/reachability.js", "developers/audit/network.js", "developers/audit/duplicates.js", "developers/audit/html-execution.js", "developers/audit/exceptions.json", "developers/audit/ownership.json", "developers/tests/loader-contract.ts", "developers/tests/loader-contract.js", "developers/tests/public-url-contract.ts", "developers/tests/public-url-contract.js", "developers/tests/repo-integrity.ts", "developers/tests/repo-integrity.js", "developers/tests/release-identity.ts", "developers/tests/release-identity.js", "developers/tests/lib/inline-fixture.ts", "developers/tests/lib/inline-fixture.js", "developers/tests/lib/inline-owner.ts", "developers/tests/lib/inline-owner.js", "developers/tests/lib/tracked-ignored.ts", "developers/tests/lib/tracked-ignored.js"],
    "tests": ["loader-contract", "public-url-contract", "repo-integrity", "release-identity"]
   },
   "bots": {
@@ -52,36 +52,36 @@
    "probes": ["hotkeys"]
   },
   "replay": {
-   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js"],
+   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js", "developers/tests/replaystudio.ts", "developers/tests/replaystudio.js", "developers/tests/cine.ts", "developers/tests/cine.js", "developers/tests/lib/host-helpers.ts", "developers/tests/lib/host-helpers.js"],
    "tests": ["replaystudio", "cine"]
   },
   "autoplay": {
-   "paths": ["LMexpress/engine/autoplay.js"],
+   "paths": ["LMexpress/engine/autoplay.js", "developers/tests/autoplay.ts", "developers/tests/autoplay.js"],
    "tests": ["autoplay"]
   },
   "practice": {
-   "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js"],
+   "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js", "developers/tests/practice.ts", "developers/tests/practice.js", "developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js"],
    "tests": ["practice"],
    "probes": ["zzz-practice"]
   },
   "live-trophies": {
-   "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js", "developers/tests/fixtures/trophy-day-fixture.ts", "developers/tests/fixtures/trophy-day-fixture.js"],
+   "paths": ["LMexpress/challenges/**", "developers/tests/fixtures/live-day-fixture.ts", "developers/tests/fixtures/live-day-fixture.js", "developers/tests/fixtures/trophy-day-fixture.ts", "developers/tests/fixtures/trophy-day-fixture.js", "developers/tests/live-trophies.ts", "developers/tests/live-trophies.js", "developers/tests/trophy-sdk.ts", "developers/tests/trophy-sdk.js", "developers/tests/trophy-jan04.ts", "developers/tests/trophy-jan04.js", "developers/tests/lib/trophy-day-kit.ts", "developers/tests/lib/trophy-day-kit.js"],
    "tests": ["live-trophies", "trophy-sdk", "trophy-jan04"]
   },
   "audio": {
-   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js", "LMexpress/modules/notifications.ts", "LMexpress/modules/notifications.js"],
+   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js", "LMexpress/modules/notifications.ts", "LMexpress/modules/notifications.js", "developers/tests/audio.ts", "developers/tests/audio.js"],
    "tests": ["audio"]
   },
   "bugintel": {
-   "paths": ["LMexpress/engine/core/rooms/private-rooms.ts", "LMexpress/engine/core/rooms/private-rooms.js", "server/lm-server/diagnostics.ts", "server/lm-server/diagnostics.js"],
+   "paths": ["LMexpress/engine/core/rooms/private-rooms.ts", "LMexpress/engine/core/rooms/private-rooms.js", "server/lm-server/diagnostics.ts", "server/lm-server/diagnostics.js", "developers/tests/bugintel.ts", "developers/tests/bugintel.js"],
    "tests": ["bugintel"]
   },
   "legend-legacy": {
-   "paths": ["LMexpress/modules/leagues/legend-legacy.ts", "LMexpress/modules/leagues/legend-legacy.js", "server/lm-server/career.ts", "server/lm-server/career.js"],
+   "paths": ["LMexpress/modules/leagues/legend-legacy.ts", "LMexpress/modules/leagues/legend-legacy.js", "server/lm-server/career.ts", "server/lm-server/career.js", "developers/tests/legend-legacy.ts", "developers/tests/legend-legacy.js"],
    "tests": ["legend-legacy"]
   },
   "webanalytics": {
-   "paths": ["lib/lm-web-analytics.ts", "lib/lm-web-analytics.js", "server/lm-server/web-analytics.ts", "server/lm-server/web-analytics.js", "server/lm-server/web-events.ts", "server/lm-server/web-events.js", "lib/lm-monitor-website.ts", "lib/lm-monitor-website.js"],
+   "paths": ["lib/lm-web-analytics.ts", "lib/lm-web-analytics.js", "server/lm-server/web-analytics.ts", "server/lm-server/web-analytics.js", "server/lm-server/web-events.ts", "server/lm-server/web-events.js", "lib/lm-monitor-website.ts", "lib/lm-monitor-website.js", "developers/tests/webanalytics.ts", "developers/tests/webanalytics.js"],
    "tests": ["webanalytics"]
   },
   "sourcepaths": {
@@ -95,6 +95,10 @@
   "vmglobal": {
    "paths": ["developers/tests/lib/vm-global.js"],
    "tests": ["practice"]
+  },
+  "testhelpers": {
+   "paths": ["developers/tests/lib/test-helpers.ts", "developers/tests/lib/test-helpers.js"],
+   "tests": ["audio", "cine", "replaystudio"]
   },
   "public-site": {
    "paths": ["lib/lm-public-media.ts", "lib/lm-public-media.js", "lib/lm-public-site.ts", "lib/lm-public-site.js", "lib/lm-server-status.ts", "lib/lm-server-status.js", "developers/tests/public-media.test.cts", "developers/tests/public-media.test.cjs", "developers/tests/public-server-status.test.cts", "developers/tests/public-server-status.test.cjs", "developers/tests/public-theme.test.cts", "developers/tests/public-theme.test.cjs", "lib/lm-knowledge-assistant.ts", "lib/lm-knowledge-assistant.js", "knowledge/**", "developers/website/build-setting-knowledge.cts", "developers/website/build-setting-knowledge.cjs", "developers/website/build-hotkey-knowledge.cts", "developers/website/build-hotkey-knowledge.cjs", "developers/news/**", "developers/tools/site/editorial-news.ts", "developers/tools/site/editorial-news.js", "developers/tools/changelog-releases.ts", "developers/tools/changelog-releases.js", "tools/delta-legendmod-converter/**", "developers/tests/converter.ts", "developers/tests/converter.js"],

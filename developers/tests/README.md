@@ -597,13 +597,13 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 
 | Test | Features | Runs in | Header |
 | --- | --- | --- | --- |
-| [audio](audio.ts) | audio | Node | Legend Audio 2.0 (#144) unit & regression suite: runs real compiled app-audio.js plus |
+| [audio](audio.ts) | audio, testhelpers | Node | Legend Audio 2.0 (#144) unit & regression suite: runs real compiled app-audio.js plus |
 | [autoplay](autoplay.ts) | autoplay | Node | Autoplay decisions (LMexpress/engine/autoplay.js calcTarget, #129): the real script runs in a vm |
 | [bench-dense](bench-dense.ts) | release only (no feature) | Node | Dense-scene jelly physics benchmark and harness. |
 | [bot-update-check.test](bot-update-check.test.cts) | bots | Node | node:test, first case: native updater reads the response and follows relative redirects |
 | [bugintel](bugintel.ts) | bugintel | Node | #254 Bug Intelligence offline fixtures: client error groups and the VPS diagnostics store (synthetic data only) |
 | [chatunnamed](chatunnamed.ts) | world, sourcepaths, i18nenv | Node | Chat of Expanding Land players without a nick, with real code cut out of ogario/ogario.v4.js: |
-| [cine](cine.ts) | replay | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
+| [cine](cine.ts) | replay, testhelpers | Node | Legend Cinematic Studio (#145) unit & lifecycle regression suite: runs real compiled |
 | [converter](converter.ts) | public-site | Node | The Delta \<-\> Legend Mod settings converter page (tools/delta-legendmod-converter/index.html, by New Jack; |
 | [csp](csp.ts) | csp | Node | Content Security Policy of the static site pages and the inline-handler ratchet (SEC-05). |
 | [doctor.test](doctor.test.cts) | types | Node | The toolchain doctor (developers/tools/doctor.js) and the toolchain resolution and source globs of |
@@ -626,7 +626,7 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [release-bump.test](release-bump.test.cts) | release | Node | The version step (developers/tools/release.js --bump, build-release G5) on a temporary copy of this checkout |
 | [release-gate.test](release-gate.test.cts) | release | Node | The release gate (developers/tools/release.js --gate / --changelog, build-release G6), in temporary git |
 | [release-identity](release-identity.ts) | loaders | Node | Release identity check: the version strings of one release agree with each other. |
-| [replaystudio](replaystudio.ts) | replay | Node | Replay Studio logic: packet times, bookmarks, clip cutting, .lm files and library entries. |
+| [replaystudio](replaystudio.ts) | replay, testhelpers | Node | Replay Studio logic: packet times, bookmarks, clip cutting, .lm files and library entries. |
 | [repo-integrity](repo-integrity.ts) | loaders, vendor | Node | Repository integrity: no reference to a file that is not on the site. |
 | [secrets](secrets.ts) | architecture | Node | Secret scanning: no credential is committed to the repository (SEC-11). |
 | [settings](settings.ts) | architecture, settings | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
