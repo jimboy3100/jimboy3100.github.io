@@ -675,7 +675,7 @@ type LmGcSections = { [section: string]: LmAgarConfigRows | undefined };
 declare function _lmUR(key: string, vars?: LmShopI18nVars): string;
 declare function _lmUE(key: string, vars?: LmShopI18nVars): string;
 /* the legacy texts of the language packs (languages/*: var Premadeletter...) the shop modal prints */
-declare var Premadeletter24: string, Premadeletter25: string, Premadeletter90: string, Premadeletter91a: string,
+declare var Premadeletter24: string, Premadeletter25: string,
     Premadeletter92: string, Premadeletter93: string, Premadeletter114: string, Premadeletter116: string, Premadeletter117: string;
 
 /* TYPE-W3: the window globals modules/shop, modules/store and shop/ read or write, under the file(s)

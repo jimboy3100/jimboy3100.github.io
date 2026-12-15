@@ -28,10 +28,10 @@ interface LmRotatingSprite {
  * keeps on window (Languageletter*, Premadeletter*, Externalletter*; translator: the pack's author)
  * and the times-opened counter of modules/boot/boot-state.js (localStorage text, then counted up) */
 declare var timesopened: any; /* untyped page global: localStorage text that boot-state.js then counts up with ++ (any keeps its window.timesopened as before) */
-declare var Externalletter6: string, Externalletter7: string, Externalletter8: string, Externalletter9: string, Languageletter0: string, Languageletter1: string, Languageletter2: string,
-    Languageletter3: string, Languageletter4: string, Languageletter5: string, Languageletter6: string, Languageletter6a2: string, Languageletter7: string, Languageletter7a: string, Languageletter8: string,
-    Languageletter8a: string, Languageletter9: string, Languageletter9a: string, Languageletter10: string, Languageletter11: string, Languageletter12: string, Languageletter12a: string, Languageletter13: string,
-    Languageletter14: string, Languageletter15: string, Languageletter16: string, Languageletter17: string, Languageletter18: string, Languageletter19: string, Languageletter20: string, Languageletter21: string,
+declare var Externalletter6: string, Externalletter7: string, Externalletter8: string, Externalletter9: string,
+    Languageletter6a2: string, Languageletter7: string, Languageletter7a: string,
+    Languageletter9: string, Languageletter9a: string, Languageletter12: string, Languageletter12a: string, Languageletter13: string,
+    Languageletter16: string, Languageletter20: string, Languageletter21: string,
     Languageletter22: string, Languageletter23: string, Languageletter24: string, Languageletter25: string, Languageletter25a: string, Languageletter25b: string, Languageletter26: string, Languageletter26a: string,
     Languageletter31: string, Languageletter32: string, Languageletter33: string, Languageletter34: string, Languageletter35: string, Languageletter36: string, Languageletter37a: string, Languageletter37b: string,
     Languageletter39: string, Languageletter40: string, Languageletter41: string, Languageletter41a: string, Languageletter41d: string, Languageletter42: string, Languageletter43: string, Languageletter44: string,
@@ -50,7 +50,7 @@ declare var Externalletter6: string, Externalletter7: string, Externalletter8: s
     Languageletter117: string, Languageletter118: string, Languageletter119: string, Languageletter120: string, Languageletter121: string, Languageletter122: string, Languageletter123: string, Languageletter124: string,
     Languageletter125: string, Languageletter126: string, Languageletter127: string, Languageletter128: string, Languageletter129: string, Languageletter130: string, Languageletter131: string, Languageletter132: string,
     Languageletter133: string, Languageletter134: string, Languageletter136: string, Languageletter137: string, Languageletter170: string, Languageletter190: string, Languageletter231: string, Languageletter232: string,
-    Languageletter278: string, Languageletter279: string, Languageletter280: string, Languageletter281: string, Languageletter282: string, Languageletter283: string, Languageletter284: string, Languageletter284a: string,
+    Languageletter282: string, Languageletter283: string, Languageletter284: string, Languageletter284a: string,
     Languageletter285: string, Languageletter287: string, Languageletter288: string, Languageletter289: string, Languageletter290: string, Languageletter290a: string, Languageletter290b: string, Languageletter290c: string,
     Languageletter291: string, Languageletter291a: string, Languageletter291b: string, Languageletter291c: string, Languageletter292: string, Languageletter293: string, Languageletter294: string, Languageletter295: string,
     Languageletter295a: string, Languageletter295b: string, Languageletter298: string, Languageletter299: string, Languageletter300: string, Languageletter301: string, Languageletter302: string, Languageletter303: string,
@@ -61,7 +61,7 @@ declare var Externalletter6: string, Externalletter7: string, Externalletter8: s
     Languageletter336: string, Languageletter337: string, Languageletter338: string, Languageletter339: string, Languageletter340: string, Languageletter341: string, Languageletter342: string, Languageletter342a: string,
     Languageletter342b: string, Languageletter342c: string, Languageletter342d: string, Languageletter343: string, Languageletter344: string, Languageletter347: string, Languageletter348: string, Languageletter349: string,
     Languageletter352: string, Languageletter354: string, Languageletter355: string, Languageletter356: string, Languageletter357: string, Languageletter358: string, Languageletter359: string,
-    Languageletter361: string, Languageletter362: string, Languageletter363: string, Languageletter364: string, Premadeletter130: string, Premadeletter141: string, Premadeletter142: string, Premadeletter143: string, Premadeletter144: string,
+    Languageletter362: string, Languageletter363: string, Languageletter364: string, Premadeletter130: string, Premadeletter141: string, Premadeletter142: string, Premadeletter143: string, Premadeletter144: string,
     Premadeletter145: string, translator: string;
 
 /* engine/autoplay.js (the autoplay bot): the point calcTarget sends (unset: no point) */
@@ -83,12 +83,6 @@ interface LmApState {
 
 /* engine/wasm_quadtree.js (the jelly collision index): a query box */
 interface LmQtBox { x: number; y: number; w: number; h: number; }
-interface Window {
-    /* engine/wasm_quadtree.js (var WasmQuadTree, the packed point grid): where that file is compiled
-     * (tsconfig.check.json) window.WasmQuadTree has its own type; the browser probes, which do not
-     * compile it, see unknown and narrow it */
-    WasmQuadTree?: unknown;
-}
 
 /* utils/DiscordSIP.user.js: the userscript manager function it registers its menu command with
  * (@grant; absent when the page loads the file itself) */

@@ -320,7 +320,6 @@ type LmBanKeyState = 'none' | 'ok' | 'rejected' | 'unavailable';
 /* modules/boot/boot-state.js: localStorage 'languagemod', a language number as text ('1'..) or null; i18n-bridge.js
  * writes the Choose Language value or LMi18n.num(), and page scripts may write a number (compared loosely) */
 declare var languagemod: string | number | null;
-declare var Premadeletter113: string;                /* a language pack text set on window (languages/lm-i18n.js) */
 /* LMexpress/utils/ProLicenceUsersTableJS.js: the premium licences by user id (server JSON) */
 declare var ProLicenceUsersTable: { ProLicenceUsers?: Record<string, { reason: string; [key: string]: unknown }> } | undefined;
 /* vendor/switchery.min.js: switch toggle constructor and stand-in contract (lib-guard.ts) */
@@ -1599,10 +1598,6 @@ interface Window {
     webkitSpeechRecognition?: new () => unknown;
     Premadeletter109?: string;
     Premadeletter109a?: string;
-    Premadeletter119?: string;
-    Premadeletter120?: string;
-    Premadeletter121?: string;
-    Premadeletter122?: string;
     Premadeletter13?: string;
     Premadeletter14?: string;
     Premadeletter18?: string;
@@ -1620,12 +1615,7 @@ interface Window {
     Premadeletter31: string;
     Premadeletter32: string;
     Premadeletter36?: string;
-    Premadeletter39?: string;
     Premadeletter4: string;
-    Premadeletter42?: string;
-    Premadeletter43?: string;
-    Premadeletter48?: string;
-    Premadeletter49?: string;
     Premadeletter5?: string;
     Premadeletter6?: string;
     Premadeletter63?: string;
@@ -1733,8 +1723,6 @@ interface Window {
     _lmBootEventBindingsLoaded?: boolean;
     CopyTkPwLb2?: string;
     searching?: boolean;
-    semiurl2?: string;
-    url2?: string;
     /* modules/boot/init.js */
     _lmBootInitLoaded?: boolean;
     _lmImmediateStartupDone?: boolean;
@@ -1771,8 +1759,6 @@ interface Window {
     /* modules/chat/chat-embeds.js */
     _lmChatEmbedsLoaded?: boolean;
     _lmEmbedObserverInit?: boolean;
-    _lmHelloNick?: string | null;
-    _lmHelloT?: number | null;
     _lmHostIs?: (value: string, re: RegExp) => boolean;
     _lmSafeChatUrl?: (value: unknown) => boolean;
     _lmYoutubeId?: (url: string) => string | null;

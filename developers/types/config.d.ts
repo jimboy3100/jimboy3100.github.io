@@ -599,9 +599,8 @@ declare var master: LmMaster;
 interface LmChallengeContext { gameEnded?: boolean; finalLevel?: unknown; [key: string]: unknown; }
 /* agar-config/agar-actions.js (checked): a GameConfiguration section by name (server JSON) */
 declare function getAgarConfigSection(name: string): unknown;
-/* agar-actions.js defines these on window; called bare inside autoRandomPotionDigger (agar-actions.js) / getOfficialAgarXpState (app/xp-panel.js) (`let` keeps window.* typed as before for other files) */
+/* agar-actions.js defines it on window; called bare inside autoRandomPotionDigger (agar-actions.js) (`let` keeps window.* typed as before for other files) */
 declare let openPotion: (slot: number | string, isUserAction?: boolean) => boolean | void;
-declare let brewPotion: (slot: number | string) => boolean | void;
 interface LmAgarApp {
     storageInfo?: { userInfo?: { xpNeeded?: unknown } | null; context?: unknown } | null;
     API?: LmMiniclipApi | null;
@@ -1165,8 +1164,6 @@ interface LmBotBuffers {
     ghostRef(cells: ReadonlyArray<{ rawX?: number; rawY?: number; mass: number }>, offsetX: number, offsetY: number, scaleX?: number, scaleY?: number): ArrayBuffer;
     captchabots(x: number): ArrayBuffer;
 }
-/* world/economy-handlers.js window._lmTimedEventState: event id -> its timer (raw: the server's event) */
-interface LmTimedEventState { eventId: string; nextAvailableInSeconds: number; receivedAt: number; readyAt: number; raw: unknown; }
 /* agar-auth.js window._lwAuth: the login attempt (attemptId: its number; state: idle | waiting_oauth |
  * processing_oauth | waiting_server | logged_in; tabId: the tab that started it; googleAttemptId /
  * discordAttemptId: the attempt a Google / Discord callback was armed for) */

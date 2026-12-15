@@ -22,13 +22,6 @@ type LmMbStartResult =
 type LmQuickPhase = 'waiting-connection' | 'waiting-ready' | 'auth-pending' | 'waiting-ack';
 type LmQuickResult = 'spawned' | 'cancelled' | 'failed';
 type LmQuickReason = 'solo-dead' | 'solo-connecting' | 'solo-alive-restart' | 'mb-p1-dead';
-type LmMainQuickIdentity = Readonly<{
-    target: LmConnection;
-    socket: LmConnection['socket'];
-    generation: number;
-    lifeGen: number;
-    focusSeq: number;
-}>;
 interface LmQuickRequest {
     id: number;
     reason: LmQuickReason;
@@ -507,10 +500,8 @@ interface Window {
     /* app/app-skins.js: the queue all skin downloads share (made by the first loadSkin, which checks it) */
     _skinLoadQueue: LmSkinLoadQueue;
     /* app/app-skin-upload.js: the leagues request type asked last (1 current, 2 last week), the
-     * potion opened last (unset before the first open; world/proto-economy.js checks it), the player
-     * opened it (not the auto brew) and the skin create request */
+     * player opened it (not the auto brew) and the skin create request */
     _leaguesRequestType: number;
-    _lmLastPotionOpen: { slot: number; at: number };
     /* the potion open requests sent and not answered yet, oldest first (app-skin-upload.js openPotion,
      * world/proto-economy.js reads them; at most 3, each for 15 s) */
     _lmPotionOpens?: LmPotionOpenEntry[];

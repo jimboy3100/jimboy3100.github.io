@@ -1142,7 +1142,6 @@ interface LmLiveEffectBudget {
     frame: number; glows: number; glowPixels: number; n: number; pixels: number; polySlots: number; polyPixels: number;
 }
 type LmLargeSpecialName = 'iconSpecialSkinEffectsHero1' | 'iconSpecialSkinEffectsBabyBoss1';
-type LmLiveSuffixKind = 'band' | 'body' | 'contour' | 'jelly' | 'jellySkin' | 'virusFill' | 'virusStroke' | 'clippedSkin' | 'clippedVideo' | 'skin' | 'badge' | 'special' | 'ring' | 'indicator' | 'nick' | 'mass' | 'merge' | 'chat';
 interface LmLiveCircleClip {
     x: number;
     y: number;
@@ -1304,12 +1303,6 @@ interface LmPixiBridgeLive extends LmPixiBridgeState {
 }
 /* a PixiJS backend LM can run on (render-pixi-init.js _lmPixiChain) */
 type LmPixiBackendKind = 'webgl' | 'webgpu' | 'canvas';
-interface LmPixiInitOptions {
-    /* the WebGL2 context made for PixiJS (the WebGL backend only) */
-    context?: WebGL2RenderingContext; canvas: HTMLCanvasElement;
-    width: number; height: number; resolution: number; autoDensity: boolean; antialias: boolean;
-    backgroundAlpha: number; premultipliedAlpha: boolean; preserveDrawingBuffer: boolean;
-}
 /* an uncaptured error of the WebGPU device (renderer.gpu.device), as far as LM reads it */
 interface LmPixiGpuErrorEvent { error?: { message?: string } }
 /* the members of one backend LM reads on any renderer: absent (undefined) on the other two backends */
