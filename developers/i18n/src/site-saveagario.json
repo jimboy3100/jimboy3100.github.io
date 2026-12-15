@@ -1,0 +1,86 @@
+{
+  "site.saveagario.heroTitle": {
+    "en": "SAVE AGAR.IO"
+  },
+  "site.saveagario.heroTagline": {
+    "en": "Real players. Real competition. A real future."
+  },
+  "site.saveagario.heroMotto": {
+    "en": "No bots. No crashers. Play fair."
+  },
+  "site.saveagario.independent": {
+    "en": "An independent community initiative. Not official and not endorsed by Miniclip."
+  },
+  "site.saveagario.readPledge": {
+    "en": "Read the pledge"
+  },
+  "site.saveagario.playAgario": {
+    "en": "Play Agar.io"
+  },
+  "site.saveagario.missionTitle": {
+    "en": "Our mission"
+  },
+  "site.saveagario.mission": {
+    "en": "Agar.io is worth keeping alive. Every real player deserves a fair chance to compete, improve and enjoy the game. We invite players, clans, creators and developers to stop unfair automation, protect stable games and welcome people back."
+  },
+  "site.saveagario.problemTitle": {
+    "en": "The problem"
+  },
+  "site.saveagario.problem": {
+    "en": "Players report mass-feeding bots, automated play and deliberate attempts to disrupt games. They take the fun away from everyone, and new players are the first to leave."
+  },
+  "site.saveagario.skill": {
+    "en": "Mass can be obtained automatically. Skill must be earned."
+  },
+  "site.saveagario.pledgeTitle": {
+    "en": "The Fair Play Pledge"
+  },
+  "site.saveagario.pledge1": {
+    "en": "I play by hand in public matches."
+  },
+  "site.saveagario.pledge2": {
+    "en": "I do not use, buy or promote bots, and I never disrupt servers."
+  },
+  "site.saveagario.pledge3": {
+    "en": "I respect other players and welcome new ones."
+  },
+  "site.saveagario.pledge4": {
+    "en": "I report real violations only through the official channels."
+  },
+  "site.saveagario.pledgeNote": {
+    "en": "The pledge is a personal promise: nothing to sign and no data collected."
+  },
+  "site.saveagario.joinTitle": {
+    "en": "Join without Legend Mod"
+  },
+  "site.saveagario.joinIntro": {
+    "en": "Every player can take part, whatever they play with:"
+  },
+  "site.saveagario.join1": {
+    "en": "Take the pledge and play fair."
+  },
+  "site.saveagario.join2": {
+    "en": "Bring a friend back to the game and help new players."
+  },
+  "site.saveagario.join3": {
+    "en": "Report suspected cheating to <a href=\"https://support.miniclip.com/hc/en-us/sections/4404466387217-Agar-io\">Agar.io support</a> with the time, the mode and what you saw. Never organise mass reports."
+  },
+  "site.saveagario.join4": {
+    "en": "Share the campaign with #SaveAgario and #PlayFair."
+  },
+  "site.saveagario.lmNote": {
+    "en": "Legend Mod has optional bot features of its own: what counts is the pledge, not the mod you use."
+  },
+  "site.saveagario.share": {
+    "en": "Share the campaign"
+  },
+  "site.saveagario.shareX": {
+    "en": "Share on X"
+  },
+  "site.saveagario.shareFacebook": {
+    "en": "Share on Facebook"
+  },
+  "site.saveagario.shareReddit": {
+    "en": "Share on Reddit"
+  }
+}

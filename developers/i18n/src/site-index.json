@@ -14737,5 +14737,17 @@
   },
   "site.index.legendVoiceUse": {
     "en": "page (other mods and vanilla) for voice and camera rooms that Legend Mod players can join too."
+  },
+  "site.index.saveAgarioKicker": {
+    "en": "No bots · No crashers · Play fair"
+  },
+  "site.index.saveAgarioTitle": {
+    "en": "Save Agar.io"
+  },
+  "site.index.saveAgarioText": {
+    "en": "Real players. Real competition. A real future."
+  },
+  "site.index.saveAgarioJoin": {
+    "en": "Join the campaign"
   }
 }

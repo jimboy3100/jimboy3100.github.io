@@ -53,6 +53,7 @@ const pages = {
         'lib/lm-server-status.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     'Lc/Lc.html': [...shared, 'lib/lm-clan-quote.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
     'compare.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
+    'extras/nobots.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
     'privacy.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
     'terms.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js'],
     'knowledge/index.html': ['css/website/public-fonts.css', 'css/website/public-site.css', 'lib/lm-public-site.js', 'lib/lm-knowledge-assistant.js', 'css/website/knowledge-assistant.css'],
@@ -80,6 +81,7 @@ const bridgePages = [
     'compare.html',
     'developers/videoskins.html',
     'extras/legendffa.html',
+    'extras/nobots.html',
     'index.html',
     'knowledge/index.html',
     'monitor/bugs.html',
@@ -166,6 +168,7 @@ const translationPages = [
     'compare.html',
     'developers/videoskins.html',
     'extras/legendffa.html',
+    'extras/nobots.html',
     'index.html',
     'knowledge/index.html',
     'monitor/bugs.html',
@@ -226,7 +229,7 @@ const projectKnowledgeFile = 'knowledge/project-pages.json';
 const externalKnowledgeFile = 'developers/website/project-external-pages.json';
 const projectPages = [
     'index.html', 'Lc/Lc.html', 'Lc/Afewthings.html', 'Lc/LcPartyMode.html', 'Lc/members.html', 'Lc/rules.html',
-    'LMmobile/index.html', 'LMexpress/addons/expanding-land-description.html', 'extras/legendffa.html',
+    'LMmobile/index.html', 'LMexpress/addons/expanding-land-description.html', 'extras/legendffa.html', 'extras/nobots.html',
     'developers/videoskins.html', 'nicks/index.html', 'nicks/nicknamechars.html', 'nicks/emoji/index.html',
     'skins/index.html', 'skins/skinchecker.html', 'skinrotator.html', 'themes/index.html', 'compare.html',
     'privacy.html', 'terms.html', 'knowledge/index.html'
