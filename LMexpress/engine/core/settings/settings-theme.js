@@ -335,10 +335,12 @@
                 catch (eTw) { }
             }
             /* a waiting auto-save of the Theme tab must not write the old theme back (also when a
-             * script calls this without the tab's link) */
-            if (typeof this._lmThemeSaveCancel === 'function')
-                this._lmThemeSaveCancel();
-            application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
+             * script calls this without the tab's link); saved again when the reset is refused and nothing reloads
+             * (#264 DCE-10c: it was lost, also at pagehide, as Restore settings' was, #265 MED-SETTINGS-RESET-PENDING) */
+            var pendingSave = typeof this._lmThemeSaveCancel === 'function' && this._lmThemeSaveCancel() === true;
+            var reset = application._lmResetStoredSettings(['ogarioThemeSettings', 'MAINBTBtn']);
+            if (!reset && pendingSave && typeof this._lmThemeSaveSoon === 'function')
+                this._lmThemeSaveSoon();
         },
         setFont(id, fontFamily) {
             var ds = defaultSettings;

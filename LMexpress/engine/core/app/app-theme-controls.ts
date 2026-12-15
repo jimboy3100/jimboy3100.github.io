@@ -490,16 +490,22 @@
                     _lmThemeUnsaved = true;
                 }
             };
+            /* the auto-save, 600 ms after the last change (also a refused Restore theme's, restoreThemeSettings) */
+            Settings._lmThemeSaveSoon = function () {
+                clearTimeout(((_lmThemeSaveT) as number)); /* clearTimeout(null) does nothing */
+                _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; _lmThemeAutoSave(); }, 600);
+            };
             $(document).on('changeColor.colorpicker input change', '#theme input, #theme select, #theme .input-group', function () {
                 /* the Theme workshop setting the controls for a preview or its Revert is not input */
                 if (Settings._lmThemeQuiet) return;
-                clearTimeout(((_lmThemeSaveT) as number)); /* clearTimeout(null) does nothing */
-                _lmThemeSaveT = setTimeout(function () { _lmThemeSaveT = null; _lmThemeAutoSave(); }, 600);
+                if (Settings._lmThemeSaveSoon) Settings._lmThemeSaveSoon();
             });
-            /* a pending auto-save is dropped (restoreThemeSettings) */
+            /* a pending auto-save is dropped (restoreThemeSettings); true: one was waiting */
             Settings._lmThemeSaveCancel = function () {
+                var was = _lmThemeSaveT != null;
                 clearTimeout(((_lmThemeSaveT) as number)); /* clearTimeout(null) does nothing */
                 _lmThemeSaveT = null;
+                return was;
             };
             /* a pending auto-save is done now (the Theme workshop, before a preview changes the controls) */
             Settings.lmFlushThemeSave = function () {

@@ -11107,6 +11107,24 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#257 TT-R21: Show/hide HUD hides the HUD\'s edge-arrow canvas made while it is on (it stayed shown: every canvas was exempt), as it hides a new toast; the game canvases (PixiJS\'s waiting canvas, the renderer\'s) stay shown',
         !!cb && got.startHidden && got.edge && got.toast && !got.pixi && !got.gl, J(got));
 }
+{
+    /* #264 DCE-10c: the real restoreThemeSettings, the same for Restore theme: a refused reset (nothing stored, or the
+     * storage refused it: nothing reloads) saves the Theme tab change that was waiting; a reset that went keeps it off */
+    const thS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/settings-theme.js'), 'utf8'), 'settings-theme.js');
+    let resetOk = false, soon = 0, waiting = false;
+    const tc: Record<string, unknown> = { application: { _lmResetStoredSettings: () => resetOk } };
+    tc['window'] = tc;
+    vm.createContext(tc);
+    const th = vm.runInContext('({' + thS.symbol('restoreThemeSettings') + '})', tc) as Record<string, unknown> & { restoreThemeSettings(): void };
+    Object.assign(th, { _lmThemeSaveCancel() { const w = waiting; waiting = false; return w; }, _lmThemeSaveSoon() { soon++; waiting = true; } });
+    waiting = true; th.restoreThemeSettings();
+    const refusedSaved = soon === 1 && waiting;
+    waiting = true; resetOk = true; th.restoreThemeSettings();
+    const wentOff = !waiting;
+    waiting = false; resetOk = false; th.restoreThemeSettings();
+    check('#264 DCE-10c: a refused Restore theme saves the Theme tab change that was waiting to be saved; a reset that went, or nothing waiting, saves nothing',
+        refusedSaved && wentOff && soon === 1, J({ refusedSaved, wentOff, soon }));
+}
 
 console.log(fail ? fail + ' settings check(s) FAILED' : 'all settings checks passed');
 process.exit(fail ? 1 : 0);

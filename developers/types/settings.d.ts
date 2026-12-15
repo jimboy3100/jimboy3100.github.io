@@ -82,9 +82,10 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     _lmMiniMapFit(): void;
     /* set while the Theme workshop sets the controls (the tab's auto-save skips its input) */
     _lmThemeQuiet?: boolean | undefined;
-    /* setThemeMenu: drop / run now the pending auto-save of the Theme tab */
-    _lmThemeSaveCancel?: () => void;
+    /* setThemeMenu: drop (true: one was waiting) / run now / start the pending auto-save of the Theme tab */
+    _lmThemeSaveCancel?: () => boolean;
     lmFlushThemeSave?: () => void;
+    _lmThemeSaveSoon?: () => void;
     loadThemeSettings(): void;
     saveThemeSettings(): void;
     /* #212 settings-theme.js: the HUD pictures and titles in the theme and their own keys */
