@@ -4162,6 +4162,21 @@ function verifyServerSearch(): void {
     realSearch('192.0.2.1:443');
     assert(!ctx.searching && classes['#searchSpan>i']!.has('fa-search') && !classes['#searchSpan>i']!.has('fa-times'),
         '#229 F4: ...and its cancel shows the search icon again');
+    /* #253 A6-05: a search ended while its first server hop runs (a synchronous #server-reconnect handler
+     * closes the HUD) arms no hop timer: before, the address and the player search went on hopping
+     * servers every 1.8 s with the search ended and the HUD gone */
+    for (const run of [() => realSearch('192.0.2.7:443'), () => ctx.searchPlayer('NobodyHere')]) {
+        reset();
+        lbConn.leaderboard = [{ nick: 'Other' }];
+        const closeOnHop = () => { (handlers['#closeBtn click'] || []).forEach((h) => h({})); };
+        (handlers['#server-reconnect click'] = handlers['#server-reconnect click'] || []).push(closeOnHop);
+        run();
+        handlers['#server-reconnect click'] = (handlers['#server-reconnect click'] || []).filter((h) => h !== closeOnHop);
+        const hops = clicks.filter((c) => c === '#server-reconnect').length;
+        for (let k = 0; k < 6; k++) fire(1800);
+        assert(!ctx.searching && [...timers.values()].every((t) => !t.every) && clicks.filter((c) => c === '#server-reconnect').length === hops,
+            '#253 A6-05: a search ended during its first hop leaves no hop timer and hops no more');
+    }
     reset();
     delete lbConn.leaderboard;
     timers.clear();

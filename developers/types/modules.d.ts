@@ -653,6 +653,8 @@ interface LmServer {
     urlIpWhenOpened?: () => void;
     play?: () => void;
     changeServer?: (fromSearchTimer?: boolean) => void;
+    /* the one owner of a running server search and its end (#253 A6-05) */
+    search?: LmServerSearchApi;
     searchHandler?: (str: string) => void;
     connectTo?: (message2: string, origin?: 'lm-launch') => void;
     /* a value of an address bar or share link query (encoded; ':' and '/' stay readable) */
@@ -1145,6 +1147,13 @@ type HeApi = {
 
 /* ------------------------------------------------------------------ player profile (map-settings.js ogarcopythelb) */
 /** what ui/leaderboard-skins.js fakeSkinReport did (it also shows it as a toast) */
+/* server/server-search.js LmServerSearch (#253 A6-05): window.searching / window.timerId's one writer */
+interface LmServerSearchApi {
+    readonly running: boolean;
+    start(): number;
+    stop(): void;
+    hop(gen: number, tries: number, found: () => boolean, seen: (tries: number) => void): void;
+}
 type LmFakeReportResult = 'sent' | 'empty' | 'offline' | 'practice' | 'failed';
 
 /* ------------------------------------------------------------------ module APIs on window */
