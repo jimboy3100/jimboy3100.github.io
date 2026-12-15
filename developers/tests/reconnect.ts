@@ -23755,6 +23755,26 @@ if (groups.on()) {
     }
 }
 
+/* #266 FX-WORLD-21: a login's wallet while a quest runs activates no quest item again; the fact is the login's
+ * argument of updateWalletInfo (economy-handlers.js), not a connection field set around the call */
+groups.on() && (() => {
+    let activated = 0;
+    const ctx: Record<string, unknown> = { console: { log() { }, warn() { }, error() { } }, Math, Number, Object, Array, String, Date,
+        legendmod: {}, activateQuest: () => { activated++; return true; },
+        _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)) };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/economy-handlers.js'), 'utf8'), ctx);
+    const lm = ctx['legendmod'] as { updateWalletInfo(items: unknown[], questRuns?: boolean): void; _questActivationSent?: unknown };
+    const quest = [{ type: 4, productId: 'quest_1', amount: 1 }];
+    let err = '';
+    try { lm.updateWalletInfo(quest, true); } catch (e) { err = String(e); }
+    const whileRuns = activated;
+    lm._questActivationSent = {};
+    try { lm.updateWalletInfo(quest); } catch (e) { err = err || String(e); }
+    check('#266 FX-WORLD-21: a login wallet while a quest runs activates nothing; a later wallet with the quest item activates it once (' + whileRuns + ', ' + activated + ')',
+        !err && whileRuns === 0 && activated === 1, err);
+})();
 groups.done();
 testHelpers.finishPromise(
     Promise.all(pending).catch((e: unknown) => check('the checks that wait for promises ran to the end', false, e && typeof e === 'object' && 'stack' in e ? (e as { stack?: string }).stack : String(e))),

@@ -182,7 +182,6 @@
                  * but send their own border, read as the generic private servers' below) */
                 this.mapSize = 14142;
                 this.mapOffset = this.mapSize / 2;
-                LM.mapOffset = this.mapOffset;
             } else {
                 /*
                  * MultiOgar / generic private servers:
@@ -204,7 +203,6 @@
                 }
 
                 this.mapOffset = this.mapSize / 2;
-                LM.mapOffset = this.mapOffset;
             }
 
             /*
@@ -308,18 +306,7 @@
                 }
             }
 
-            /* Synchronize legendmod (LM) map boundary state */
-            LM.mapSize = this.mapSize;
-            LM.mapOffset = this.mapOffset;
-            LM.mapOffsetX = this.mapOffsetX;
-            LM.mapOffsetY = this.mapOffsetY;
-            LM.mapMinX = this.mapMinX;
-            LM.mapMinY = this.mapMinY;
-            LM.mapMaxX = this.mapMaxX;
-            LM.mapMaxY = this.mapMaxY;
-            LM.mapMidX = this.mapMidX;
-            LM.mapMidY = this.mapMidY;
-            LM.mapOffsetFixed = this.mapOffsetFixed;
+            /* this is legendmod (LM): its map state is written above once (#266 FX-WORLD-18: the LM copies were self-assignments) */
             if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = this.mapOffsetFixed;
             this.addSpect();
         }
