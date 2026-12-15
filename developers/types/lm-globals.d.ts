@@ -206,6 +206,8 @@ interface LmModules {
     leagues?: LmLeagues; social?: LmSocial; economy?: LmEconomy;
     store?: LmStore; profile?: LmProfile; userscripts?: LmUserscripts;
     voice?: LmVoice; boot?: LmBoot; launch?: LmLaunch;
+    /* engine/core/protocols/deltio.ts: the player's Delta account and items */
+    delta?: LmDeltaApi;
     VERSION?: string;
     /* the namespace's copy of the Expanding Land flag: written only by lmSetLegendWorld (world-state.js) */
     readonly isLegendWorld?: boolean;

@@ -59,6 +59,14 @@ order, the same in `play.html` and the `lm-core-modules` list of
   `lmMbCapacity`, `lmDeltio.unitAllowed`), no spectators. A close 1007 (the server refused this client) does not
   retry; before the server's border it hides that Private list entry for the session (`_lmDeltioListHide`).
   Every refusal or failure is logged with `[delt.io]`.
+  `LM.delta` (same file, one owner) is the player's Delta account and P1's Delta items, for the Delta HUD panel:
+  `account.signIn(email, password)`, `signUp(email, password, name)`, `signInGoogle()`, `signOut()`, `refresh()`,
+  `signedIn`, `name`, `pending` call Delta's better-auth at `api.delt.io/api/auth` as Delta's client does
+  (credentials included, bearer token, `set-auth-token`); the token is kept only in `lmDeltaAuth` (sensitive, never
+  exported or synced) and sent as Delta's [100][token\0] after the hello of every delt.io player socket.
+  `inventory` (items with counts and cooldowns, buffs, last use result; from 71-73, 76), `useItem(id)`,
+  `unuseItem(id)`, `toggleBuff(family)` (Delta's 70 / 74 / 75), `openShop()`, `supporter`, `useCodes`, and
+  `on('account' | 'items' | 'supporter', fn)` (returns its remover).
 - `senpa.js`: no client hello (the server's Init comes first), the 5 s ping (opcode 30) and Senpa's own
   little-endian reader of its opcodes; its world update (opcode 20) is walked by `_lmSenpaWorldWalk`
   (`../world/ws-receive.js`).

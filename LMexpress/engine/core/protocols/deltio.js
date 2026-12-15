@@ -19,6 +19,10 @@
  *     made once for this browser;
  *   - 241: the Handshake challenge is answered with algorithmHandshake, a Tamper with the timer
  *     resolution class; remote code (Repl, 251) is never run;
+ *   - 100: the player's Delta sign-in (LM.delta below) goes once after the hello, as Delta's client sends its
+ *     bearer token (DeltaProtocol.obf.ts sendToken), on P1 and a player unit only;
+ *   - 71-73, 76: Delta's items (use result, inventory, buff slots, catalog) are kept per link; the player uses
+ *     an item by hand through LM.delta (70 use, 74 unuse, 75 toggle), as Delta's DeltaItems.tsx does;
  *   - 226 / 227: Delta's ping both ways (the server drops a client without a ping for 10 s);
  *   - a world update (16) keeps Delta's record layout (the agar.io one) with the eat and remove lists
  *     counted; a player cell gets its colour and name from the player table (7), own cells (the
@@ -348,9 +352,16 @@ var LM_DELTIO_PING_MS = 3000;
             key: 0,
             pids: [], players: new Map(), own: new Set(),
             pingId: 0, pingAt: 0, rtt: -1,
-            established: false, serverName: '', spawnNick: null, unknown: 0
+            established: false, serverName: '', spawnNick: null, unknown: 0,
+            tokenSent: false, items: itemsState()
         };
     }
+    /* a link's items (Delta's DeltaProtocol fields catalog, inventory, buffs, lastUse) */
+    function itemsState() {
+        return { families: new Map(), defs: new Map(), inventory: new Map(), buffs: new Map(), lastUse: null, reqId: 1, action: null, seen: false };
+    }
+    /* at most this many entries per list of one link (a bigger message keeps the first ones) */
+    var LM_DELTA_MAX_ENTRIES = 1024;
     /* the hello: the two plain packets (the xor key starts after the 255, as Delta's Session does) */
     function hello() {
         var a = Out();
@@ -754,8 +765,124 @@ var LM_DELTIO_PING_MS = 3000;
             case 251:
                 log('repl', 'The server sent code to run: Legend Mod never runs remote code (ignored)');
                 return r;
+            /* Delta's items, read as DeltaProtocol.obf.ts reads them: a message too short for its fields ends
+             * the reading where it is (as Delta's reader), never the connection */
+            case 71: {
+                /* a use, unuse or toggle result: [u32 request][u8 code][u32 item][u32 family][i32 count][u32 ready in s] */
+                if (at + 21 > n)
+                    return r;
+                var it71 = l.items;
+                u32();
+                var code = b[at++] || 0, uItem = u32(), uFam = u32(), uCount = u32() | 0, uReady = u32();
+                var owned = it71.inventory.get(uItem);
+                if (owned) {
+                    owned.count = uCount;
+                    owned.readyAt = uReady > 0 ? now + uReady * 1000 : 0;
+                }
+                it71.lastUse = { code: code, itemId: uItem, family: uFam, action: it71.action };
+                it71.action = null;
+                r.items = true;
+                return r;
+            }
+            case 72: {
+                /* the inventory: [u32 request] then [u32 item][i32 count][u32 ready in s] until item 0, then the
+                 * deleted items until 0 */
+                if (at + 4 > n)
+                    return r;
+                var inv = l.items.inventory;
+                u32();
+                while (at + 4 <= n) {
+                    var iid = u32();
+                    if (!iid)
+                        break;
+                    if (at + 8 > n)
+                        break;
+                    var iCount = u32() | 0, iReady = u32();
+                    if (inv.size >= LM_DELTA_MAX_ENTRIES && !inv.has(iid))
+                        continue;
+                    inv.set(iid, { id: iid, count: iCount, readyAt: iReady > 0 ? now + iReady * 1000 : 0 });
+                }
+                while (at + 4 <= n) {
+                    var del = u32();
+                    if (!del)
+                        break;
+                    inv.delete(del);
+                }
+                l.items.seen = true;
+                r.items = true;
+                return r;
+            }
+            case 73: {
+                /* the buff slots: [u32 request] then [u32 family][u32 item][u32 left s][u8 flags] until family 0
+                 * (flags: 1 on, 2 can toggle, 4 can unuse) */
+                if (at + 4 > n)
+                    return r;
+                var bf = l.items.buffs;
+                u32();
+                bf.clear();
+                while (at + 4 <= n) {
+                    var fam = u32();
+                    if (!fam)
+                        break;
+                    if (at + 9 > n)
+                        break;
+                    var bItem = u32(), left = u32(), bFlags = b[at++] || 0;
+                    if (bf.size >= LM_DELTA_MAX_ENTRIES)
+                        continue;
+                    bf.set(fam, {
+                        family: fam, itemId: bItem, expiresAt: left > 0 ? now + left * 1000 : 0,
+                        enabled: (bFlags & 1) !== 0, canToggle: (bFlags & 2) !== 0, canUnuse: (bFlags & 4) !== 0
+                    });
+                }
+                l.items.seen = true;
+                r.items = true;
+                return r;
+            }
+            case 76: {
+                /* the catalog: families [u32 id][code\0][title\0][icon\0] until id 0, then items [u32 id][u32 family]
+                 * [u8 flags][i32 cost][u32 cooldown s][u32 duration s][code\0][title\0][icon\0] until id 0
+                 * (flags: 1 clear on death, 2 clear on spawn, 4 can unuse, 8 can toggle) */
+                var zs = function () { var e = zEnd(b, at); if (e < 0) {
+                    at = n;
+                    return null;
+                } var s = text(b.subarray(at, e)); at = e + 1; return s; };
+                var families = new Map(), defs = new Map();
+                while (at + 4 <= n) {
+                    var fid = u32();
+                    if (!fid)
+                        break;
+                    var fc = zs(), ft = zs(), fi = zs();
+                    if (fc === null || ft === null || fi === null)
+                        break;
+                    if (families.size < LM_DELTA_MAX_ENTRIES)
+                        families.set(fid, { id: fid, code: fc, title: ft, icon: fi });
+                }
+                while (at + 4 <= n) {
+                    var did = u32();
+                    if (!did)
+                        break;
+                    if (at + 21 > n)
+                        break;
+                    var dFam = u32(), dFlags = b[at++] || 0, cost = u32() | 0, cd = u32(), dur = u32();
+                    var dc = zs(), dt = zs(), dIcon = zs();
+                    if (dc === null || dt === null || dIcon === null)
+                        break;
+                    if (defs.size >= LM_DELTA_MAX_ENTRIES)
+                        continue;
+                    defs.set(did, {
+                        id: did, family: dFam, cost: cost, cooldownSec: cd, durationSec: dur,
+                        clearOnDeath: (dFlags & 1) !== 0, clearOnSpawn: (dFlags & 2) !== 0,
+                        canUnuse: (dFlags & 4) !== 0, canToggle: (dFlags & 8) !== 0,
+                        code: dc, title: dt, icon: dIcon
+                    });
+                }
+                l.items.families = families;
+                l.items.defs = defs;
+                r.items = true;
+                return r;
+            }
             default:
-                /* widgets (2), stats (13), positions (55), quadtree (56), items (71-76), captcha result (15) */
+                /* widgets (2), stats (13, 74), positions (55), quadtree (56), captcha result (15) */
                 l.unknown++;
                 return r;
         }
@@ -787,12 +914,57 @@ var LM_DELTIO_PING_MS = 3000;
             if (l.key !== 0 && now - l.pingAt >= LM_DELTIO_PING_MS)
                 lmSendViewBytes(sock, wire(l, ping(l, now)));
         }
+        if (res.items)
+            delta.linkItems(l);
         return res.agar;
     }
-    /* The hello on an open socket; true when both packets went out */
+    /* The hello on an open socket, then the player's Delta sign-in when there is one (Delta's onOpen:
+     * version, protocol, token); true when the hello went out */
     function open(sock, l) {
         var h = hello();
-        return !!sock && lmSendViewBytes(sock, wire(l, h[0])) && lmSendViewBytes(sock, wire(l, h[1]));
+        var ok = !!sock && lmSendViewBytes(sock, wire(l, h[0])) && lmSendViewBytes(sock, wire(l, h[1]));
+        if (ok)
+            sendToken(sock, l);
+        return ok;
+    }
+    /* [100][token\0]: Delta's sendToken. The server reads it only at 33 to 100 bytes (canRead(32), maxLength(100));
+     * null for a token it would refuse */
+    function tokenPacket(token) {
+        var tb = utf8(String(token || ''));
+        if (tb.length + 2 < 33 || tb.length + 2 > 100 || tb.indexOf(0) !== -1)
+            return null;
+        var o = Out();
+        o.u8(100);
+        o.bytes(tb);
+        o.u8(0);
+        return o.done();
+    }
+    /* The player's Delta sign-in on one delt.io socket, once per link and only after the hello (the server takes
+     * a token only once per connection); true when it went out */
+    function sendToken(sock, l) {
+        if (!sock || l.tokenSent || l.key === 0)
+            return false;
+        var t = delta.gameToken();
+        if (!t)
+            return false;
+        var p = tokenPacket(t);
+        if (!p) {
+            log('token', 'The Delta sign-in has an unexpected form: not sent to the server', true);
+            return false;
+        }
+        if (!lmSendViewBytes(sock, wire(l, p)))
+            return false;
+        l.tokenSent = true;
+        return true;
+    }
+    /* One item request of the player (Delta's useItem 70, unuseItem 74, toggleBuff 75): [op][u32 request][u32 id] */
+    function itemPacket(l, op, id) {
+        var o = Out();
+        o.u8(op);
+        o.u32(l.items.reqId);
+        o.u32(id);
+        l.items.reqId = (l.items.reqId + 1) >>> 0 || 1;
+        return o.done();
     }
     /* A delt.io socket closed. A close 1007 (Delta: "Unexpected message format", e.g. "Invalid
      * protocol") is this client rejected: one [delt.io] line, and true (the caller does not retry).
@@ -838,13 +1010,443 @@ var LM_DELTIO_PING_MS = 3000;
         }
         return others + 2 <= LM_DELTIO_MAX_PLAYERS;
     }
+    /* ---- LM.delta: the player's Delta account and items (one owner, #267) ----
+     * The account is Delta's own: its better-auth at api.delt.io, called as Delta's client calls it
+     * (DeltaClient/js/Providers/Delta/DeltaApi.ts): credentials included, the bearer token in Authorization, a
+     * new token from the set-auth-token header. Email and password go only to that API and are never kept.
+     * Google: Delta's own popup (GoogleAuthApi.loginWithGoogle, Delta's client id), then its ID token to the
+     * same API; Google accepts that only on the origins Delta registered for its client.
+     * The token is a secret: kept only in lmDeltaAuth (never exported or synced: settings-io.ts
+     * SYNC_SECRET_RE), sent only to api.delt.io and to delt.io game sockets (opcode 100 above).
+     * The items are what the delt.io server sends P1's connection (71-73, 76); the player uses them by hand.
+     * Supporter (decided, reversible): signed in, and a delt.io server showed this account owning an item or
+     * an active buff in the last 30 days. Cosmetic only: the Premium line with a Delta supporter badge
+     * (boot/premium.ts) and the special effects of a licence (app-ppv7.ts); never score, rank or gameplay. */
+    var DELTA_API = 'https://api.delt.io/api/auth';
+    var DELTA_SHOP = 'https://i.delt.io/shop';
+    var DELTA_GOOGLE_CLIENT = '231339435300-bul8uu00l2vki36imo79s9rvecdgkjs6.apps.googleusercontent.com';
+    var DELTA_KEY = 'lmDeltaAuth';
+    var DELTA_TIMEOUT_MS = 15000;
+    var DELTA_GOOGLE_MS = 120000;
+    var DELTA_SUPPORTER_MS = 30 * 24 * 3600 * 1000;
+    /* Delta's UseCode names, by code (DeltaProtocol.obf.ts) */
+    var DELTA_USE_CODES = ['Ok', 'Unknown', 'NotOwned', 'FamilyBusy', 'Cooldown', 'Unusable', 'NotActive', 'NotEnough', 'Syncing'];
+    function rec() {
+        try {
+            var raw = localStorage.getItem(DELTA_KEY);
+            var v = raw ? JSON.parse(raw) : null;
+            if (v && typeof v === 'object') {
+                var o = v;
+                if (typeof o['t'] === 'string' && o['t']) {
+                    var s = o['s'];
+                    return { t: o['t'], s: typeof s === 'number' && isFinite(s) && s > 0 ? s : 0, n: typeof o['n'] === 'string' ? o['n'].slice(0, 64) : '' };
+                }
+            }
+        }
+        catch (e) { }
+        return null;
+    }
+    function keep(r) {
+        try {
+            if (r)
+                localStorage.setItem(DELTA_KEY, JSON.stringify(r));
+            else
+                localStorage.removeItem(DELTA_KEY);
+        }
+        catch (e) { }
+    }
+    function field(d, k) {
+        return d && typeof d === 'object' ? d[k] : undefined;
+    }
+    function strOf(v) { return typeof v === 'string' ? v : ''; }
+    /* One call of Delta's auth API; every call settles (an answer, or status 0 for no answer: offline, refused by
+     * the browser (CORS), or DELTA_TIMEOUT_MS) */
+    function api(path, method, body, token) {
+        var none = { status: 0, data: null, token: '' };
+        if (typeof fetch !== 'function')
+            return Promise.resolve(none);
+        var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctl)
+            ctl.abort(); }, DELTA_TIMEOUT_MS);
+        var headers = {};
+        if (token)
+            headers['Authorization'] = 'Bearer ' + token;
+        var init = { method: method, headers: headers, credentials: 'include' };
+        if (body !== undefined) {
+            headers['Content-Type'] = 'application/json';
+            init.body = JSON.stringify(body);
+        }
+        if (ctl)
+            init.signal = ctl.signal;
+        var call;
+        try {
+            call = fetch(DELTA_API + path, init).then(function (res) {
+                var t = '';
+                try {
+                    t = String(res.headers.get('set-auth-token') || '');
+                }
+                catch (e) { }
+                return res.text().then(function (tx) {
+                    var d = null;
+                    try {
+                        d = tx ? JSON.parse(tx) : null;
+                    }
+                    catch (e) { }
+                    return { status: res.status, data: d, token: t };
+                });
+            });
+        }
+        catch (e) {
+            call = Promise.resolve(none);
+        }
+        return call.catch(function () { return none; }).then(function (x) { clearTimeout(timer); return x; });
+    }
+    function result(ok, code, message) {
+        return { ok: ok, code: code, message: message || '' };
+    }
+    /* P1's delt.io connection while it is open */
+    function p1() {
+        var lm = window.legendmod;
+        if (!lm || lm.serverType !== 'deltio' || !lm._lmDl)
+            return null;
+        var s = lm.socket;
+        if (!s || s.readyState !== 1)
+            return null;
+        return { l: lm._lmDl, sock: s };
+    }
+    /* every open delt.io player socket: P1 and its player unit */
+    function openLinks() {
+        var out = [], c = p1();
+        if (c)
+            out.push(c);
+        var list = window.spects || [];
+        for (var i = 0; i < list.length; i++) {
+            var u = list[i];
+            if (u && u._lmDl && u.socket && u.socket.readyState === 1)
+                out.push({ l: u._lmDl, sock: u.socket });
+        }
+        return out;
+    }
+    class LmDeltaAccount {
+        constructor(changed) {
+            this.r = null;
+            this.loaded = false;
+            this.user = null;
+            this.gen = 0;
+            this.busy = false;
+            this.changed = changed;
+        }
+        load() {
+            if (!this.loaded) {
+                this.loaded = true;
+                this.r = rec();
+            }
+            return this.r;
+        }
+        get signedIn() { return !!this.load(); }
+        get name() { var u = this.user, r = this.load(); return r ? (u && u.name) || r.n || (u && u.email) || '' : ''; }
+        get email() { return this.load() && this.user ? this.user.email : ''; }
+        get image() { return this.load() && this.user ? this.user.image : ''; }
+        get pending() { return this.busy; }
+        token() { var r = this.load(); return r ? r.t : ''; }
+        supporterAt() { var r = this.load(); return r ? r.s : 0; }
+        seenOwning(at) {
+            var r = this.load();
+            if (!r || at - r.s < 3600000)
+                return;
+            r.s = at;
+            keep(r);
+        }
+        begin() { this.busy = true; return ++this.gen; }
+        /* the answer of a sign-in or sign-up: the token (header first, as Delta's onSuccess, then the body's) */
+        signedWith(g, h) {
+            if (g !== this.gen)
+                return result(false, 'cancelled');
+            this.busy = false;
+            if (h.status === 0) {
+                this.changed();
+                return result(false, 'network');
+            }
+            if (h.status < 200 || h.status > 299) {
+                this.changed();
+                return result(false, 'refused', strOf(field(h.data, 'message')) || strOf(field(h.data, 'code')) || 'HTTP ' + h.status);
+            }
+            var tok = h.token || strOf(field(h.data, 'token'));
+            if (!tok) {
+                this.changed();
+                return result(false, 'verify');
+            }
+            this.user = pickUser(field(h.data, 'user'));
+            var old = this.load();
+            this.r = { t: tok, s: old ? old.s : 0, n: this.user ? this.user.name : '' };
+            this.loaded = true;
+            keep(this.r);
+            this.changed();
+            var links = openLinks();
+            for (var i = 0; i < links.length; i++) {
+                var x = links[i];
+                if (x)
+                    sendToken(x.sock, x.l);
+            }
+            return result(true, 'ok');
+        }
+        signIn(email, password) {
+            if (this.busy)
+                return Promise.resolve(result(false, 'busy'));
+            email = String(email || '').trim();
+            if (!email || !password)
+                return Promise.resolve(result(false, 'invalid'));
+            var g = this.begin(), self = this;
+            this.changed();
+            return api('/sign-in/email', 'POST', { email: email, password: String(password), rememberMe: true }, this.token())
+                .then(function (h) { return self.signedWith(g, h); });
+        }
+        signUp(email, password, name) {
+            if (this.busy)
+                return Promise.resolve(result(false, 'busy'));
+            email = String(email || '').trim();
+            var nm = String(name || '').trim().slice(0, 64) || email.split('@')[0] || '';
+            if (!email || !password)
+                return Promise.resolve(result(false, 'invalid'));
+            var g = this.begin(), self = this;
+            this.changed();
+            return api('/sign-up/email', 'POST', { email: email, password: String(password), name: nm }, '')
+                .then(function (h) { return self.signedWith(g, h); });
+        }
+        /* Delta's Google popup; call it from the click (a popup opened later is blocked) */
+        signInGoogle() {
+            if (this.busy)
+                return Promise.resolve(result(false, 'busy'));
+            if (typeof window.open !== 'function')
+                return Promise.resolve(result(false, 'popup'));
+            var params = {
+                redirect_uri: 'storagerelay://https/' + location.hostname + '?id=auth' + Math.random().toString(10).substring(2, 8),
+                response_type: 'permission token id_token',
+                scope: 'email profile openid',
+                'openid.realm': '',
+                include_granted_scopes: 'true',
+                client_id: DELTA_GOOGLE_CLIENT,
+                ss_domain: location.origin,
+                fetch_basic_profile: 'true',
+                gsiwebsdk: '2',
+                theme: 'glif',
+                login_hint: ''
+            };
+            var w = 400, h = 600;
+            var left = Math.max(0, ((window.screenX || 0) + ((window.outerWidth || w) - w) / 2) | 0);
+            var top = Math.max(0, ((window.screenY || 0) + ((window.outerHeight || h) - h) / 2) | 0);
+            var pop = null;
+            try {
+                pop = window.open('https://accounts.google.com/o/oauth2/auth?' + new URLSearchParams(params).toString(), 'Auth', 'width=' + w + ',height=' + h + ',left=' + left + ',top=' + top);
+            }
+            catch (e) { }
+            if (!pop)
+                return Promise.resolve(result(false, 'popup'));
+            var g = this.begin(), self = this, popup = pop;
+            this.changed();
+            return new Promise(function (resolve) {
+                var done = false, poll = 0, dog = 0;
+                var settle = function (v) {
+                    if (done)
+                        return;
+                    done = true;
+                    window.removeEventListener('message', onMsg);
+                    clearInterval(poll);
+                    clearTimeout(dog);
+                    resolve(v);
+                };
+                var onMsg = function (e) {
+                    if (e.source !== popup)
+                        return;
+                    var m = null;
+                    try {
+                        m = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+                    }
+                    catch (x) { }
+                    settle(strOf(field(field(field(m, 'params'), 'authResult'), 'id_token')));
+                };
+                window.addEventListener('message', onMsg);
+                poll = window.setInterval(function () { if (popup.closed)
+                    settle(''); }, 500);
+                dog = window.setTimeout(function () { settle(''); }, DELTA_GOOGLE_MS);
+            }).then(function (idToken) {
+                if (g !== self.gen)
+                    return result(false, 'cancelled');
+                if (!idToken) {
+                    self.busy = false;
+                    self.changed();
+                    return result(false, 'closed');
+                }
+                return api('/sign-in/social', 'POST', { provider: 'google', idToken: { token: idToken } }, self.token())
+                    .then(function (hh) { return self.signedWith(g, hh); });
+            });
+        }
+        /* Delta's logout: the session ends at api.delt.io, the token is forgotten here */
+        signOut() {
+            var t = this.token();
+            this.gen++;
+            this.busy = false;
+            this.r = null;
+            this.loaded = true;
+            this.user = null;
+            keep(null);
+            this.changed();
+            if (t)
+                void api('/sign-out', 'POST', {}, t);
+        }
+        /* Delta's getSession: the account behind the kept token; a session the server no longer has signs out */
+        refresh() {
+            var t = this.token();
+            if (!t)
+                return Promise.resolve(result(false, 'invalid'));
+            var g = this.gen, self = this;
+            return api('/get-session', 'GET', undefined, t).then(function (h) {
+                if (g !== self.gen)
+                    return result(false, 'cancelled');
+                if (h.status === 0)
+                    return result(false, 'network');
+                var u = pickUser(field(h.data, 'user'));
+                if ((h.status === 200 && !u) || h.status === 401) {
+                    self.signOut();
+                    return result(false, 'refused');
+                }
+                if (h.status !== 200 || !u)
+                    return result(false, 'refused', 'HTTP ' + h.status);
+                self.user = u;
+                var r = self.load();
+                if (r && r.n !== u.name) {
+                    r.n = u.name;
+                    keep(r);
+                }
+                self.changed();
+                return result(true, 'ok');
+            });
+        }
+    }
+    function pickUser(u) {
+        if (!u || typeof u !== 'object')
+            return null;
+        return { id: strOf(field(u, 'id')), name: strOf(field(u, 'name')).slice(0, 64), email: strOf(field(u, 'email')), image: strOf(field(u, 'image')) };
+    }
+    class LmDelta {
+        constructor() {
+            this.shopUrl = DELTA_SHOP;
+            this.useCodes = DELTA_USE_CODES.slice();
+            this.subs = { account: [], items: [], supporter: [] };
+            this.wasSupporter = false;
+            var self = this;
+            this.account = new LmDeltaAccount(function () { self.emit('account'); self.checkSupporter(); });
+        }
+        on(kind, fn) {
+            var list = this.subs[kind];
+            if (!list || typeof fn !== 'function')
+                return function () { };
+            list.push(fn);
+            return function () { var i = list.indexOf(fn); if (i !== -1)
+                list.splice(i, 1); };
+        }
+        emit(kind) {
+            var list = (this.subs[kind] || []).slice();
+            for (var i = 0; i < list.length; i++) {
+                try {
+                    list[i]();
+                }
+                catch (e) {
+                    log('', 'LM.delta ' + kind + ' listener failed: ' + e, true);
+                }
+            }
+        }
+        get supporter() {
+            var at = this.account.supporterAt();
+            return this.account.signedIn && at > 0 && Date.now() - at < DELTA_SUPPORTER_MS;
+        }
+        checkSupporter() {
+            var now = this.supporter;
+            if (now === this.wasSupporter)
+                return;
+            this.wasSupporter = now;
+            this.emit('supporter');
+            var b = window.LM && window.LM.boot;
+            if (b && typeof b.premiumMark === 'function') {
+                try {
+                    b.premiumMark();
+                }
+                catch (e) { }
+            }
+        }
+        /* P1's items as Delta's DeltaItems.tsx shows them (empty while P1 is not on a delt.io server) */
+        get inventory() {
+            var c = p1();
+            if (!c)
+                return { connected: false, seen: false, items: [], buffs: [], lastUse: null };
+            var it = c.l.items, items = [], buffs = [];
+            it.inventory.forEach(function (o) {
+                var d = it.defs.get(o.id), fam = d ? d.family : 0, slot = fam ? it.buffs.get(fam) : undefined;
+                items.push({ id: o.id, count: o.count, readyAt: o.readyAt, title: (d && d.title) || '#' + o.id, icon: (d && d.icon) || 'fa-circle', family: fam, familyBusy: !!slot && slot.itemId !== 0 });
+            });
+            it.buffs.forEach(function (s) {
+                if (!s.itemId)
+                    return;
+                var d = it.defs.get(s.itemId), f = it.families.get(s.family);
+                buffs.push({ family: s.family, itemId: s.itemId, expiresAt: s.expiresAt, enabled: s.enabled, canToggle: s.canToggle, canUnuse: s.canUnuse,
+                    title: (d && d.title) || '#' + s.itemId, familyTitle: f ? f.title : String(s.family), icon: (f && f.icon) || 'fa-circle' });
+            });
+            return { connected: true, seen: it.seen, items: items, buffs: buffs, lastUse: it.lastUse };
+        }
+        act(op, id, action) {
+            var c = p1();
+            if (!c || c.l.key === 0 || !(id >= 1 && id <= 0xffffffff) || Math.floor(id) !== id)
+                return false;
+            c.l.items.action = action;
+            return lmSendViewBytes(c.sock, wire(c.l, itemPacket(c.l, op, id)));
+        }
+        useItem(id) { return this.act(70, id, 'use'); }
+        unuseItem(id) { return this.act(74, id, 'unuse'); }
+        toggleBuff(family) { return this.act(75, family, 'toggle'); }
+        /* Delta's "Shop extras" link (DeltaItems.tsx); the purchase is made on Delta's page, signed in there */
+        openShop() {
+            /* noopener: window.open returns null even when the tab opened */
+            try {
+                window.open(DELTA_SHOP, '_blank', 'noopener,noreferrer');
+                return true;
+            }
+            catch (e) {
+                return false;
+            }
+        }
+        /* the sign-in for a delt.io socket (sendToken) */
+        gameToken() { return this.account.token(); }
+        /* a link's items changed (receive): P1's are shown; any player link may show the account owning items */
+        linkItems(l) {
+            var it = l.items, owns = false;
+            it.inventory.forEach(function (o) { if (o.count > 0)
+                owns = true; });
+            it.buffs.forEach(function (s) { if (s.itemId)
+                owns = true; });
+            if (owns)
+                this.account.seenOwning(Date.now());
+            var c = p1();
+            if (c && c.l === l)
+                this.emit('items');
+            this.checkSupporter();
+        }
+        /* P1's delt.io connection closed: its items are gone from view */
+        closed() { this.emit('items'); }
+    }
+    var delta = new LmDelta();
+    var LMns = window.LM = window.LM || {};
+    LMns.delta = delta;
+    /* Delta's client checks its session at start (DeltaApi constructor): only with a kept sign-in */
+    if (delta.account.signedIn)
+        setTimeout(function () { void delta.account.refresh(); }, 0);
     window.lmDeltio = {
         PROTOCOL: LM_DELTIO_PROTOCOL, VERSION: LM_DELTIO_VERSION, MAX_PLAYERS: LM_DELTIO_MAX_PLAYERS,
         murmur2: murmur2, rotateKey: rotateKey, handshakeSum: handshakeSum, parseUrl: parseUrl,
         validFp: validFp, makeFp: makeFp, fingerprint: fingerprint, inflate: inflate,
         link: link, hello: hello, wire: wire, toServer: toServer,
         fromServer: function (l, b, now) { var x = fromServer(l, b, now); return { agar: x.agar, reply: x.reply }; },
-        send: send, receive: receive, open: open, closed: closed, noAuto: noAuto, unitAllowed: unitAllowed
+        send: send, receive: receive, open: open, closed: closed, noAuto: noAuto, unitAllowed: unitAllowed,
+        tokenPacket: tokenPacket, sendToken: sendToken, itemPacket: itemPacket
     };
     adapters.deltio = {
         name: 'deltio',
@@ -907,8 +1509,8 @@ var LM_DELTIO_PING_MS = 3000;
                 conn.handleMessage(new DataView(p.buffer, p.byteOffset, p.byteLength));
             }
         },
-        /* no timer of its own: the ping goes with the traffic (send / receive) */
-        onClose() { }
+        /* no timer of its own: the ping goes with the traffic (send / receive); P1's items leave the view */
+        onClose() { delta.closed(); }
     };
     window._lmCore_protocol_deltio = true;
 })();

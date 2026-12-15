@@ -826,6 +826,14 @@
       "export": "no"
     },
     {
+      "key": "lmDeltaAuth",
+      "owner": "LMexpress/engine/core/protocols/deltio.ts",
+      "domain": "sensitive",
+      "export": "no",
+      "sensitive": true,
+      "note": "the player's Delta sign-in {t: better-auth bearer token, s: when a delt.io server last showed the account owning items, n: name}; sent only to api.delt.io and delt.io game sockets; never exported, imported or synced"
+    },
+    {
       "key": "lmDeltioFp",
       "owner": "LMexpress/engine/core/protocols/deltio.ts",
       "domain": "device",
