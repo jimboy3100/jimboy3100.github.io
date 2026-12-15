@@ -4468,6 +4468,31 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         fRev() === baseRev + 1 && st.getItem('ogarioPlayerProfiles') === profPair.ogarioPlayerProfiles && st.getItem('ogarioHotkeysKnown') === hkPair.ogarioHotkeysKnown,
         J({ frameRefuseSetOk, frameRefuseProfOk, frameRefuseHkOk, frameRefuseKnownOk, rev: fRev() }));
 
+    /* #265 CRIT-SYNC-03 (#240 PACC-R08): a pushed profile list is a foreign list in the frame too: this device's
+     * account bindings change in the same transaction (no visible place keeps one; a hidden place keeps its own while
+     * the count stays), so a new tab never finds the old Guest / account choice on another site's profile */
+    {
+        const PK = 'lmMbProfileAcc', two = J([{ n: 1 }, { n: 2 }]);
+        const bind = J({ v: 1, b: { '0': { k: 'guest' }, '1': { k: 'acc', id: 'g:1' }, '2': { k: 'guest' } } });
+        st.setItem('ogarioSettings', J({ profileCount: 2 }));
+        st.setItem('ogarioPlayerProfiles', two);
+        st.setItem(PK, bind);
+        let rev = fRev();
+        push(++rev, { ogarioPlayerProfiles: two });
+        const sameKept = st.getItem(PK) === bind;
+        push(++rev, { ogarioSettings: J({ profileCount: 2 }), ogarioPlayerProfiles: J([{ n: 7 }, { n: 8 }]) });
+        const sameCount = st.getItem(PK) === J({ v: 1, b: { '2': { k: 'guest' } } }) && fRev() === rev;
+        st.setItem(PK, bind);
+        refuse.add('ogarioPlayerProfiles');
+        push(rev + 1, { ogarioPlayerProfiles: J([{ n: 3 }, { n: 4 }]) });
+        refuse.clear();
+        const rolledBack = st.getItem(PK) === bind && fRev() === rev;
+        push(++rev, { ogarioPlayerProfiles: J([{ n: 3 }, { n: 4 }, { n: 5 }]) });
+        const countChanged = st.getItem(PK) === null && fRev() === rev;
+        check('#265 CRIT-SYNC-03 sync frame: a pushed profile list drops this device\'s account bindings of the visible places with it (same list: kept; count changed: none; refused list: bindings back)',
+            sameKept && sameCount && rolledBack && countChanged, J({ sameKept, sameCount, rolledBack, countChanged, now: st.getItem(PK) }));
+    }
+
     /* #212: this site's own sync switched off: its frame gives nothing to another site and takes nothing;
      * damaged stored settings count as off; on again, both work as before */
     const offMsgs: Array<Record<string, unknown>> = [];

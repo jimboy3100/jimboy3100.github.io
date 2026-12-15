@@ -129,6 +129,64 @@
         }
         return out;
     }
+    /* #265 CRIT-SYNC-03 (#240 review PACC-R08): this device's account choices per profile place (lmMbProfileAcc,
+     * engine/spect/mb-login.js) name its own profile list. A pushed list from another site is a foreign list: the
+     * bindings change in the same storage transaction as the list, as the page's own pull does (settings-io.js
+     * paccBeforePulledList -> lmMbPaccForeignText, whose rule this is: no visible place keeps its binding; a hidden
+     * place, past the visible list, keeps its own while the visible count stays, since a push never carries the hidden
+     * profiles). This frame runs no game engine, so that rule is applied here on the stored text. Returns the text to
+     * store (null: removed), undefined: nothing to change, false: the bindings cannot be read (the list is not taken). */
+    var PACC_KEY = 'lmMbProfileAcc', PACC_MAX = 108;
+    function listCount(text) {
+        if (text === null)
+            return 0;
+        try {
+            var a = JSON.parse(text);
+            return Array.isArray(a) ? a.length : 0;
+        }
+        catch (e) {
+            return 0;
+        }
+    }
+    function paccForeignNext(oldList, newList) {
+        if (oldList === newList)
+            return undefined;
+        var text;
+        try {
+            text = localStorage.getItem(PACC_KEY);
+        }
+        catch (e) {
+            return false;
+        }
+        if (text === null)
+            return undefined;
+        var o = null;
+        try {
+            o = JSON.parse(text);
+        }
+        catch (e) {
+            o = null;
+        }
+        var rec = isPlainRecord(o) ? o : null;
+        /* a newer version than the page knows: never written over (PACC-R11) */
+        if (rec && rec['v'] !== 1)
+            return undefined;
+        var before = listCount(oldList), b = rec ? rec['b'] : null, out = {}, n = 0;
+        if (isPlainRecord(b) && before === listCount(newList)) {
+            var br = b;
+            Object.keys(br).forEach(function (k) {
+                var v = br[k], id = v ? v['id'] : null;
+                var clean = !v || typeof v !== 'object' ? null : v['k'] === 'guest' ? { k: 'guest' } :
+                    v['k'] === 'acc' && typeof id === 'string' && id.length <= 200 && /^[gf]:/.test(id) ? { k: 'acc', id: id } : null;
+                if (clean && /^\d{1,3}$/.test(k) && +k >= before && +k < PACC_MAX) {
+                    out[String(+k)] = clean;
+                    n++;
+                }
+            });
+        }
+        var next = n ? JSON.stringify({ v: 1, b: out }) : null;
+        return next === text ? undefined : next;
+    }
     /** @param {Record<string, unknown>} data @param {number} updatedAt @param {string} srcOrigin */
     function writeSafePayload(data, updatedAt, srcOrigin) {
         if (!isPlainRecord(data))
@@ -155,20 +213,44 @@
         var handled = Object.create(null);
         var hotkeysWriteFailed = false;
         var hotkeysPresent = Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeys');
+        /* the values to store: the pushed keys, and with a pushed profile list the account bindings (null: removed) */
+        var vals = Object.create(null);
+        for (var di = 0; di < SYNC_KEYS.length; di++)
+            if (Object.prototype.hasOwnProperty.call(data, SYNC_KEYS[di]))
+                vals[SYNC_KEYS[di]] = data[SYNC_KEYS[di]];
+        var profilesPresent = Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles');
+        if (profilesPresent) {
+            var oldList;
+            try {
+                oldList = localStorage.getItem('ogarioPlayerProfiles');
+            }
+            catch (eOl) {
+                return;
+            }
+            var paccNext = paccForeignNext(oldList, data['ogarioPlayerProfiles']);
+            /* bindings that cannot be read: the list is not taken (the revision stays, the push comes again) */
+            if (paccNext === false)
+                return;
+            if (paccNext !== undefined)
+                vals[PACC_KEY] = paccNext;
+        }
         /* Write a logically coupled domain pair atomically across storage failures (#146 RA-16-05, LM-ORG-04).
          * Returns false when either write fails after rolling back only values still owned by this attempt. */
         function writeCoupled(keys) {
-            /** @type {Array<{ k: string, prev: string | null, next: string }>} */
+            /** @type {Array<{ k: string, prev: string | null, next: string | null }>} */
             var wrote = [];
             try {
                 for (var ci = 0; ci < keys.length; ci++) {
                     var ck = keys[ci];
-                    if (!Object.prototype.hasOwnProperty.call(data, ck))
+                    if (!(ck in vals))
                         continue;
-                    var nextV = data[ck];
+                    var nextV = vals[ck];
                     var prevV = localStorage.getItem(ck);
                     if (prevV !== nextV) {
-                        localStorage.setItem(ck, nextV);
+                        if (nextV === null)
+                            localStorage.removeItem(ck);
+                        else
+                            localStorage.setItem(ck, nextV);
                         wrote.push({ k: ck, prev: prevV, next: nextV });
                     }
                 }
@@ -190,11 +272,13 @@
                 return false;
             }
         }
-        if (Object.prototype.hasOwnProperty.call(data, 'ogarioPlayerProfiles') &&
-            Object.prototype.hasOwnProperty.call(data, 'ogarioSettings')) {
+        if (profilesPresent) {
             handled['ogarioPlayerProfiles'] = true;
-            handled['ogarioSettings'] = true;
-            if (!writeCoupled(['ogarioPlayerProfiles', 'ogarioSettings']))
+            var withSettings = Object.prototype.hasOwnProperty.call(data, 'ogarioSettings');
+            if (withSettings)
+                handled['ogarioSettings'] = true;
+            /* the bindings first, as the page's own pull does: no tab finds the old bindings with the new list */
+            if (!writeCoupled(withSettings ? [PACC_KEY, 'ogarioPlayerProfiles', 'ogarioSettings'] : [PACC_KEY, 'ogarioPlayerProfiles']))
                 failed = true;
         }
         if (hotkeysPresent && Object.prototype.hasOwnProperty.call(data, 'ogarioHotkeysKnown')) {
