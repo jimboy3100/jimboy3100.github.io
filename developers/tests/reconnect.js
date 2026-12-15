@@ -8246,8 +8246,13 @@ pending.push((async () => {
         b.acc('c3').unit = p5.u;
         const started = b.fn('lmMbAccLogin')(p5.u);
         b.advance(20000);
-        const at20 = p5.log.join(), order = b.held.map((h) => h.email.split('@')[0]).join();
-        check('#146 LM-ACC-03: a unit\'s saved-account refresh goes before the queued background ones and its wait ends 20 s after its request (the old flow then)', started === true && at20 === 'old flow' && order === 'c1,c3', JSON.stringify({ started, at20, order, now: b.now() }));
+        const at20 = p5.log.join();
+        /* #240 PACC-R19: c1's request still open at its run's 20 s ends by Google's answer (One Tap's own 15 s), here
+         * never: by the run's 16 s grace; then the unit's account goes next */
+        const order20 = b.held.map((h) => h.email.split('@')[0]).join();
+        b.advance(16000);
+        const order = b.held.map((h) => h.email.split('@')[0]).join();
+        check('#146 LM-ACC-03: a unit\'s saved-account refresh goes before the queued background ones and its wait ends 20 s after its request (the old flow then)', started === true && at20 === 'old flow' && order20 === 'c1' && order === 'c1,c3', JSON.stringify({ started, at20, order20, order, now: b.now() }));
     }
 })();
 /* 115 P13 B007: a multibox unit's held camera box (mb-camera-hud.js lmMbCameraCollect / lmMbCameraHeld,
