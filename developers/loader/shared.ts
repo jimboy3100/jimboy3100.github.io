@@ -42,7 +42,7 @@ try { lmxTimeOrigin = String(performance.timeOrigin || performance.timing.naviga
  * timeOrigin is from an earlier page load in this tab) */
 function lmxLiveOwner(value: unknown): string {
     var m = /^(extension|userscript):(.*)$/.exec(String(value || ''));
-    return m && m[2] === lmxTimeOrigin ? m[1] : '';
+    return m && m[2] === lmxTimeOrigin ? m[1]! : '';
 }
 /* the owner records of this page: sessionStorage, then the <html> attribute */
 function lmxOwnerRecords(): (string | null)[] {
@@ -96,7 +96,7 @@ function lmxAgarScriptRan(): boolean {
      * <html> itself at document start, before agar.io's <head> existed) and non-JS ones (JSON data, modules). */
     var list = document.getElementsByTagName('script');
     for (var i = 0; i < list.length; i++) {
-        var s = list[i];
+        var s = list[i]!;
         if (s === document.currentScript || s.async || s.defer) continue;
         if ((s.type && !/javascript/i.test(s.type)) || (s.src ? !/^https?:/i.test(s.src) : s.parentNode === document.documentElement)) continue;
         for (var n: Node | null = s; n && n !== document; n = n.parentNode) if (n.nextSibling) return true;
@@ -197,7 +197,7 @@ function lmxIsLegendHtml(html: unknown): html is string {
 function lmxMakeRelease(html: unknown, page: string): LmxRelease | null {
     if (!lmxIsLegendHtml(html)) return null;
     var v = /\?v=(\d+(?:\.\d+)*)/.exec(html);
-    return { format: LMX_CACHE_FORMAT, page: page, release: v ? v[1] : '', length: html.length, sum: lmxChecksum(html), time: Date.now(), html: html };
+    return { format: LMX_CACHE_FORMAT, page: page, release: v ? v[1]! : '', length: html.length, sum: lmxChecksum(html), time: Date.now(), html: html };
 }
 function lmxUsableRelease(r: unknown, page: string): r is LmxRelease {
     var rec = r as LmxReleaseFields | null | undefined;
@@ -306,7 +306,7 @@ function lmxParseScriptAttrs(raw: string): LmxScriptAttrs {
     var out: LmxScriptAttrs = { list: [] }, seen: Record<string, true | undefined> = {};
     var re = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g, m;
     while ((m = re.exec(raw || ''))) {
-        var name = m[1].toLowerCase();
+        var name = m[1]!.toLowerCase();
         if (name === '/') continue;
         var val = m[2] !== undefined ? m[2] : (m[3] !== undefined ? m[3] : (m[4] !== undefined ? m[4] : ''));
         var decoded = lmxDecodeAttr(val);
@@ -319,7 +319,7 @@ function lmxParseScriptAttrs(raw: string): LmxScriptAttrs {
 
 function lmxIsJsScriptType(type: unknown): boolean {
     if (!type) return true;
-    var mime = String(type).split(';')[0].replace(/^\s+|\s+$/g, '').toLowerCase();
+    var mime = String(type).split(';')[0]!.replace(/^\s+|\s+$/g, '').toLowerCase();
     return !mime || /^(?:text|application)\/(?:x-)?(?:ecma|java|live|j)?script$/i.test(mime);
 }
 
@@ -337,8 +337,8 @@ function lmxIsOptionalScriptUrl(src: unknown, hasOpt: boolean): boolean {
     } catch (e) { }
     if (!p) {
         var m = /^[a-z]+:\/\/([^/?#:]+)(?::\d+)?(\/[^?#]*)?/i.exec(s);
-        if (m) { h = m[1]; p = m[2] || '/'; }
-        else { p = s.split(/[?#]/)[0]; if (p.charAt(0) !== '/') p = '/' + p; }
+        if (m) { h = m[1]!; p = m[2] || '/'; }
+        else { p = s.split(/[?#]/)[0]!; if (p.charAt(0) !== '/') p = '/' + p; }
     }
     /* #253 A3-01: a 'recoverable' vendor plugin is not required here either: the runner goes on to lib-guard.js
      * (it downloads the plugin again; the page's boot screen keeps the failed tag pending until that verdict)
@@ -371,24 +371,24 @@ function lmxPrepareOrderedWrite(html: string): string {
     var tokens: LmxScriptToken[] = [], m, firstBlockingExt = -1;
     while ((m = tokRe.exec(html))) {
         if (!m[2]) continue;
-        var attrs = lmxParseScriptAttrs(m[3]);
+        var attrs = lmxParseScriptAttrs(m[3]!);
         var isClassicJs = lmxIsJsScriptType(attrs.type);
         var hasSrc = typeof attrs.src === 'string' && attrs.src.length > 0;
         var nonBlock = ('async' in attrs) || ('defer' in attrs) || /^module$/i.test(String(attrs.type || '').trim());
         var isInert = !isClassicJs && !/^module$/i.test(String(attrs.type || '').trim());
         if (!isInert && hasSrc && !nonBlock && firstBlockingExt < 0) firstBlockingExt = tokens.length;
-        tokens.push({ start: m.index, end: tokRe.lastIndex, rawAttrs: m[3], body: m[4], attrs: attrs, hasSrc: hasSrc, nonBlock: nonBlock, isInert: isInert });
+        tokens.push({ start: m.index, end: tokRe.lastIndex, rawAttrs: m[3]!, body: m[4]!, attrs: attrs, hasSrc: hasSrc, nonBlock: nonBlock, isInert: isInert });
     }
     if (firstBlockingExt < 0) return html;
     var out = '', last = 0, steps: LmxScriptStep[] = [], id = 0;
     for (var i = 0; i < tokens.length; i++) {
-        var t = tokens[i];
+        var t = tokens[i]!;
         if (i < firstBlockingExt || t.isInert) continue;
         out += html.slice(last, t.start);
         last = t.end;
         var extra: LmxAttrPair[] = [];
         for (var j = 0; j < t.attrs.list.length; j++) {
-            var pair = t.attrs.list[j], k = pair[0], v = pair[1];
+            var pair = t.attrs.list[j]!, k = pair[0], v = pair[1];
             if (k === 'src' || k === 'type' || k === 'async' || k === 'defer') continue;
             extra.push([k, v]);
         }

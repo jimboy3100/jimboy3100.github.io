@@ -651,6 +651,6 @@ function showLoading(): void {
 function showLoadError(url: string, problem: string): void {
     writePage(lmxLoadErrorPage(url, problem, {
         couldNotLoad: text('lmx.ext.couldNotLoad'), tryAgain: text('lmx.ext.tryAgain'), other: text('lmx.ext.switchOff'),
-        lang: lang === 13 ? 'pt-BR' : lang === 7 ? 'zh-Hant' : LMX_EXT_CODES[lang - 1], rtl: lang === 6
+        lang: lang === 13 ? 'pt-BR' : lang === 7 ? 'zh-Hant' : LMX_EXT_CODES[lang - 1]!, rtl: lang === 6
     }));
 }
