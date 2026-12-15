@@ -112,8 +112,10 @@ https://www.legendmod.ml (also jimboy3100.github.io). There is no build step on 
     `build-typescript.js`;
   - settings types `developers/types/settings.generated.d.ts`: by `developers/tools/gen-settings-types.js`;
   - language packs, skin registry and the `lmx-shared` bootstrap of the userscript and extension;
-  - not a generator: the `lm-loader bootstrap` block is copied identically into every public loader
-    (`developers/tests/loader-contract.js` keeps the copies equal): change all of them together.
+  - the `lm-loader bootstrap` and `lm-required-failure` regions of the public loaders and the
+    `lm-script-policy` region: edit only their canonical copies (`engine/core/loader/feature-loaders.ts`,
+    `modules/boot/inline/boot-screen.ts`), then `node developers/loader/build.js --core` copies them into the
+    other `.ts` loaders (`--core --check` and `developers/tests/loader-contract.js` keep the copies equal).
 - **New user-visible text**: English only, added with `developers/i18n/add.js` and used through
   `lmT(...)` / `data-i18n` (see [developers/i18n/README.md](developers/i18n/README.md)); the other
   languages fall back to English. `node developers/i18n/scan.js --strict` stays at 0.
