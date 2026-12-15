@@ -276,8 +276,8 @@
             /* a family play.html does not load at startup: its stylesheet now (text shows the fallback font
              * until its faces arrive) */
             this._lmThemeFontLoad(this._lmThemeFont(String(fontFamily || '')));
-            if (ogario.hasOwnProperty(id + 'Family')) ogario[id + 'Family'] = ds[id + 'Family'];
-            if (ogario.hasOwnProperty(id + 'Weight')) ogario[id + 'Weight'] = ds[id + 'Weight'];
+            lmThemeMirror(id + 'Family');
+            lmThemeMirror(id + 'Weight');
         },
         setFontFamily(name: string): string {
             return this._lmThemeFont(String(name || '')).family;

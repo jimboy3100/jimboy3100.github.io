@@ -733,9 +733,9 @@
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name]))
                             continue;
-                        ds[name] = tv[name];
-                        if (own(ogario, name) && ogario.hasOwnProperty(name))
-                            ogario[name] = tv[name];
+                        /* the one theme write (lmThemeWrite: fitted, with its ogario copy) */
+                        if (lmThemeWrite(name, tv[name]) === undefined)
+                            continue;
                         try {
                             var pk = $('#theme .' + name + '-picker');
                             if (pk.length && pk.colorpicker)

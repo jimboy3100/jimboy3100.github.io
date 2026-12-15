@@ -2641,7 +2641,10 @@ async function runRest() {
         for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs'])
             vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), sCtx, { filename: f + '.js' });
         const app = sCtx.application;
-        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], _lmTrimSkinCache() { } });
+        /* #266 FX-SKIN-02: an 'animatedSkins' load (older scripts, the leaderboard) made only a whole-picture canvas
+         * under '_cached[object Object]', which nothing reads; it makes the canvas a cell draws */
+        check('#266 FX-SKIN-02: an animatedSkins load makes the canvas a cell draws, not a canvas under a key nothing reads', app._lmSkinWantOf('animatedSkins') === app._lmSkinWantOf(undefined));
         /* 120 skins whose cell canvas was made at the 'low' size (64 px) */
         const urls = [];
         for (let i = 0; i < 120; i++) {
@@ -5213,7 +5216,7 @@ async function runRest() {
         for (const f of ['app-helpers', 'app-skins', 'app-skin-jobs'])
             vm.runInContext(rd('LMexpress/engine/core/app/' + f + '.js'), memCtx, { filename: f + '.js' });
         const app = memCtx['application'];
-        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], cacheQueueSkinAnimated: [], _lmTrimSkinCache() { } });
+        Object.assign(app, { customSkinsCache: {}, cacheQueue: [], cacheQueue2: [], cacheQueue3: [], cacheQueue4: [], _lmTrimSkinCache() { } });
         const url = 'https://skins.example/memfail.png';
         memCtx['_skinMemoryCache'].set(url, { width: 256, height: 256, naturalWidth: 256, naturalHeight: 256, complete: true });
         const origJobAdd = app._lmSkinJobAdd;

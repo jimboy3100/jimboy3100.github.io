@@ -114,7 +114,7 @@
     }
     function esc(s: unknown): string {
         var fn = LM.utils && LM.utils.escapeHtml;
-        return typeof fn === 'function' ? fn(s) : String(s == null ? '' : s).replace(/[&<>"'`]/g, '');
+        return typeof fn === 'function' ? fn(s) : String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;'); /* owner: utils/html-escape.js */
     }
     function warn(msg: string): void {
         if (window.toastr && msg) window.toastr.warning(esc(msg));

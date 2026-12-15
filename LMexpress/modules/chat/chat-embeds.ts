@@ -989,6 +989,8 @@
     LM.chat.universalChatFix   = Universalchatfix;
     LM.chat.initEmbedObserver  = initEmbedObserver;
 
+    /* the old window names of the same functions: public names older scripts and addons call (#266
+     * FX-CHAT-08: kept as thin aliases; LM.chat is the owner, Legend Mod's own code calls it) */
     if (typeof window._lmYoutubeId !== 'function')           window._lmYoutubeId           = _lmYoutubeId;
     if (typeof window._lmHostIs !== 'function')              window._lmHostIs              = _lmHostIs;
     if (typeof window._lmSafeChatUrl !== 'function')         window._lmSafeChatUrl         = _lmSafeChatUrl;

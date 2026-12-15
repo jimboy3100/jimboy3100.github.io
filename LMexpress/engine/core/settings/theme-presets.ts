@@ -959,6 +959,23 @@ function lmThemeInherit(src: unknown, dst: Record<string, unknown>): string[] {
     }
     return set;
 }
+/* #266 FX-SET-06: the one write of a theme value by its controls (sliders, switches, colour boxes, text
+ * fields) and the import, as lmSettingWrite for the gameplay settings: fitted (lmThemeValue; a key outside
+ * the theme schema is taken as it is, undefined refused), written to defaultSettings and to its copy on
+ * window.ogario (older scripts read the theme there). Returns the value written, else undefined. */
+function lmThemeWrite(name: string, value: unknown): unknown {
+    var own = Object.prototype.hasOwnProperty;
+    var v = own.call(LM_THEME_DEFAULTS, name) ? lmThemeValue(name, value) : value;
+    if (v === undefined) return undefined;
+    (defaultSettings as LmThemeByName)[name] = v;
+    lmThemeMirror(name);
+    return v;
+}
+/* the copy of a theme value on window.ogario, when it has one */
+function lmThemeMirror(name: string): void {
+    var og = window.ogario as unknown as Record<string, unknown> | undefined;
+    if (og && Object.prototype.hasOwnProperty.call(og, name)) og[name] = (defaultSettings as LmThemeByName)[name];
+}
 /* #212: the HUD pictures and titles of the theme and the key each had before (and keeps: older versions, the
  * legendSettings export, lmHudBg and the boot fields read it). settings-theme.js owns both: the own key, when
  * it holds another usable value, wins at the load (an older version or an import of the old format wrote

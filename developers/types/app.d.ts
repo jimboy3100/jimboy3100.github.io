@@ -858,9 +858,8 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
 interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmVariant?: never }
 /* #74 PX-SKIN-VARIANT-DEMAND 2: what a skin canvas is for (its customSkinsCache suffix): the first frame
  * a cell draws ('_cached'), the second frame of a 2-frame sheet ('_cached3'), the 64 px thumbnail
- * ('_cached2'), the Facebook badge ('_cached4') and the whole picture of loadSkin's 'animatedSkins'
- * ('_cached[object Object]') */
-type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'legacy-whole';
+ * ('_cached2') and the Facebook badge ('_cached4') */
+type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge';
 /* the semantic variant of a skin canvas (_lmSkinVariantOf), kept on the canvas (_lmVariant): its purpose,
  * the picture it is cut from (src: customSkinsCache[url] when it was made), the part of it (crop: x, y,
  * w, h in its pixels; null: the whole picture), its side (depth), its quality revision (rev: the
@@ -930,7 +929,6 @@ interface LmApplication {
     cacheSkin2(skinCache: LmSkinCache): void;
     cacheSkin3(skinCache: LmSkinCache): void;
     cacheSkin4(skinCache: LmSkinCache): void;
-    cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', purpose: 'cell-first' | 'cell-second', animated: LmSkinAnim): void;
     /* the variant of src for purpose at depth (sheet: src is a 2-frame sheet); a pure function */
     _lmSkinVariantOf(src: LmSkinPic, purpose: LmSkinPurpose, depth: number, sheet: boolean): LmSkinVariant;
@@ -1215,7 +1213,6 @@ interface LmApplication {
     cacheQueue2: string[];
     cacheQueue3: string[];
     cacheQueue4: string[];
-    cacheQueueSkinAnimated: string[];
     /* (app-skins.js) render-frame.js: the frame's start time while a frame is drawn (0: none);
      * render-pixi-skin-gpu.js: the skin jobs' average ms (lmSkinJobsRun), shared with the GPU uploads */
     _lmTouchNow?: number;

@@ -11620,7 +11620,7 @@ if (groups.on()) {
     };
     tw['window'] = tw;
     vm.createContext(tw);
-    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'),
+    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'), tpS.symbol('lmThemeWrite'), tpS.symbol('lmThemeMirror'),
         ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
@@ -11641,6 +11641,31 @@ if (groups.on()) {
     rec['addPresetBox'] = take('preset', 4);
     rec['addCursorBox'] = () => { };
     S['setThemeMenu'].call(rec);
+    /* #266 FX-SET-06: a theme text box writes through the one theme write (lmThemeWrite): a value the setting
+     * refuses changes nothing (it was taken raw), a taken one is written with its ogario copy (it had none) */
+    {
+        const handlers = {};
+        const keep$ = tw['$'];
+        tw['$'] = (sel) => { const o = jqT(sel); o['on'] = (ev, fn) => { handlers[String(sel) + ':' + ev] = fn; return o; }; return o; };
+        let runs = 0;
+        S['_lmT266'] = () => { runs++; };
+        const og = tw['ogario'];
+        const was = ds['menuBg'], bad = 'javascript:alert(1)', good = 'https://example.com/bg.png';
+        og['menuBg'] = was;
+        S['addInputBox'].call(S, '#theme-menu', 'menuBg', 'x', '_lmT266');
+        const h = handlers['#menuBg:input'];
+        if (h)
+            h.call({ value: bad });
+        const afterBad = [ds['menuBg'] === was, og['menuBg'] === was, runs].join();
+        if (h)
+            h.call({ value: good });
+        const afterGood = [ds['menuBg'], og['menuBg'], runs].join();
+        tw['$'] = keep$;
+        delete S['_lmT266'];
+        ds['menuBg'] = was;
+        delete og['menuBg'];
+        check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy', TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
+    }
     /* a value other than the default, as the control sets it */
     const valueFor = (c) => {
         if (c.kind === 'color')

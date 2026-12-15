@@ -45,7 +45,6 @@
         cacheQueue2: [],
         cacheQueue3: [],
         cacheQueue4: [],
-        cacheQueueSkinAnimated: [],
         deathLocations: [],
         playerID: null,
         playerMass: 0,
