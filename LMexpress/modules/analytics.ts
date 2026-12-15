@@ -879,7 +879,9 @@
      * me in the Legend ranking") with the Legend Mod login that was current when they were stored, so a later login
      * never takes them (LL-R04); its script loads on demand, after the games are stored, and nothing here waits */
     function legacyHand(list: AnGame[]) {
-        if (defaultmapsettings.legendRanking === false) return;
+        /* the setting (map-settings.ts legendRanking, on by default); read guarded as legend-legacy.ts enabled() does:
+         * analytics can run where the settings global is not there yet (and the node fixtures have none) */
+        if (typeof defaultmapsettings === 'object' && defaultmapsettings && defaultmapsettings.legendRanking === false) return;
         var S = window.LM && window.LM.settings, who: LmLegacyLogin | null = null;
         try { var l = S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null; who = l ? { user: l.user, auth: l.auth, session: String((l as { session?: string }).session || '') } : null; } catch (e) { who = null; }
         if (!who) return;
