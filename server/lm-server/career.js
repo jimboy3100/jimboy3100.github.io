@@ -65,8 +65,8 @@
  * when its owner opens it. Clans are not part of the career store (no explicit membership exists).
  * Championships (LL-05): archive() (hourly, from career-service.js, never in a request) archives every ended
  * month and year once, ARCHIVE_GRACE_MS after its UTC end: the ranked published profiles of each category
- * (CHAMPIONSHIP_CATEGORIES), competition ranks with the rankings' deterministic order, the first RESULTS_KEPT
- * and the earned cosmetic titles of TITLE_RULES (Daily Challenges trophies only). Season ids are the period
+ * (CHAMPIONSHIP_CATEGORIES), competition ranks with the rankings' deterministic order, every entrant's place
+ * (LL-R25; the public season pages show the first RESULTS_KEPT) and the earned cosmetic titles of TITLE_RULES (Daily Challenges trophies only). Season ids are the period
  * keys (m2026-12, y2026); a season and category is archived in one transaction and never again, so a title is
  * never given twice. Titles are cosmetic: no coins, DNA, potions, XP or wallet; nothing is bought.
  * Premium (LL-07): opts.premiumOf, a verified entitlement check of the host, only tells /me whether the
@@ -115,7 +115,9 @@ exports.OFFSET_MAX = 950; // the first 1000 places; the own rank is answered bey
 const CACHE_MS = 60 * 1000;
 const CACHE_MAX = 200;
 const NICK_MAX = 24;
-const STREAK_DAYS_MAX = 4000;
+/* #259 LL-R14: the streaks read every day row an award can have: an award date is a real date from 2000-01-01 to
+ * today (validateBatch), so this many rows are all of them and a best streak is never cut (bounded by the calendar) */
+function streakDaysMax(t0) { return Math.max(1, Math.floor((t0 - Date.UTC(2000, 0, 1)) / DAY) + 2); }
 const MAX_LIFE_MS = 6 * 3600 * 1000;
 const MAX_PEAK = 1000000;
 exports.NAMESPACES = Object.freeze(['agario', 'el']);
@@ -287,7 +289,9 @@ function validateBatch(body, now) {
         if (!Array.isArray(l) || l.length !== 6)
             return 'life';
         const [id, t, ms, peak, mode, kind] = l;
-        if (typeof id !== 'string' || !/^L\d{10,14}-\d{1,2}$/.test(id))
+        /* #259 LL-R15: 'L<t>-<slot>-<8 hex>' (the life's own key: two lives ending in the same millisecond on the same
+         * slot, on two devices or tabs, are two lives); 'L<t>-<slot>' of the clients before stays valid */
+        if (typeof id !== 'string' || !/^L\d{10,14}-\d{1,2}(?:-[0-9a-f]{8})?$/.test(id))
             return 'life id';
         if (!isInt(t, 0, now + FUTURE_SLACK_MS))
             return 'life time';
@@ -510,6 +514,20 @@ function createCareer(db, opts) {
                 return { status: 200, body: { ok: true, replayed: true } };
             }
         }
+        const res = syncWrite(acct, b, t0);
+        /* #259 LL-R24: a ranked player's new records change the rankings of the namespace: its cached pages go now, so a
+         * list read after this batch, the own place and the details agree (a player not ranked changes no ranking) */
+        const sum = res.body;
+        if (res.status === 200 && ((sum.lives && sum.lives.added) || (sum.awards && sum.awards.added))) {
+            const p = profileOf(acct, false);
+            if (p && p.public && p.ranked)
+                for (const k of Array.from(cache.keys()))
+                    if (k.split('|')[0] === b.ns)
+                        cache.delete(k);
+        }
+        return res;
+    }
+    function syncWrite(acct, b, t0) {
         return inTransaction(db, () => {
             /* LL-R03: a deleted career stays deleted until its owner enrols again; what was before the delete stays out */
             const tomb = db.prepare('SELECT at, active FROM career_deleted WHERE acct = ?').get(acct);
@@ -607,7 +625,7 @@ function createCareer(db, opts) {
             const masks = new Map();
             for (const r of rows)
                 masks.set(r.date, Number(r.mask));
-            const days = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(acct, STREAK_DAYS_MAX);
+            const days = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(acct, streakDaysMax(t0));
             const today = dayNumber(p.year, p.date);
             body['challenges'] = {
                 month: dc(acct, mKey), year: dc(acct, yKey), all: dc(acct, 'all'), dayMax: 15,
@@ -674,7 +692,9 @@ function createCareer(db, opts) {
         return db.prepare("SELECT season, category, title, rank, value FROM career_results WHERE acct = ? AND title != '' ORDER BY season DESC, category LIMIT 200").all(acct).map(r => ({ season: r.season, category: r.category, title: r.title, rank: Number(r.rank), value: Number(r.value) }));
     }
     /* one season and category, archived once: the ranked published profiles, ordered as the rankings (value, who
-     * reached it first, the opaque id), competition ranks, the first RESULTS_KEPT, the titles of TITLE_RULES */
+     * reached it first, the opaque id), competition ranks, the titles of TITLE_RULES. #259 LL-R25: every entrant's
+     * place is kept (each player's rank history, ties at any place whole); the public season pages show the first
+     * RESULTS_KEPT. Bounded by the ranked profiles of the season, once per season and category, in the hourly job. */
     function archiveOne(season, category, t0) {
         return inTransaction(db, () => {
             if (db.prepare('SELECT 1 AS x FROM career_seasons WHERE season = ? AND category = ?').get(season, category))
@@ -683,7 +703,7 @@ function createCareer(db, opts) {
             const where = 'p.public = 1 AND p.ranked = 1 AND s.period = ? AND ' + value + ' > 0';
             const entrants = Number(db.prepare('SELECT COUNT(*) AS n FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE ' + where).get(season).n);
             const rows = db.prepare('SELECT s.acct AS acct, ' + value + ' AS value, ' + at + ' AS reached FROM career_dc s JOIN career_profiles p ON p.acct = s.acct WHERE ' + where +
-                ' ORDER BY value DESC, reached ASC, p.public_id ASC LIMIT ?').all(season, exports.RESULTS_KEPT);
+                ' ORDER BY value DESC, reached ASC, p.public_id ASC').all(season);
             const ranks = competitionRanks(rows.map(r => Number(r.value)));
             const put = db.prepare('INSERT INTO career_results(season, category, acct, rank, value, reached, title) VALUES (?, ?, ?, ?, ?, ?, ?)');
             rows.forEach((r, i) => { const rank = ranks[i]; put.run(season, category, r.acct, rank, Number(r.value), Number(r.reached), titleFor(season, category, rank, Number(r.value))); });
@@ -723,10 +743,11 @@ function createCareer(db, opts) {
         if (!meta)
             return { status: 404, body: { error: 'not archived' } };
         const offset = Math.max(0, Math.min(exports.RESULTS_KEPT - 1, Math.floor(Number(req.query.get('offset')) || 0)));
-        const limit = Math.max(1, Math.min(exports.PAGE_MAX, Math.floor(Number(req.query.get('limit')) || 25)));
+        const limit = Math.max(1, Math.min(exports.PAGE_MAX, exports.RESULTS_KEPT - offset, Math.floor(Number(req.query.get('limit')) || 25)));
         const rows = db.prepare('SELECT r.rank AS rank, r.value AS value, r.title AS title, p.public AS pub, p.public_id AS public_id, p.nick AS nick FROM career_results r LEFT JOIN career_profiles p ON p.acct = r.acct ' +
             'WHERE r.season = ? AND r.category = ? ORDER BY r.rank ASC, r.reached ASC, p.public_id ASC LIMIT ? OFFSET ?').all(season, category, limit, offset);
-        const total = Number(db.prepare('SELECT COUNT(*) AS n FROM career_results WHERE season = ? AND category = ?').get(season, category).n);
+        /* the public pages cover the first RESULTS_KEPT places (every entrant's own place is kept and answered in own) */
+        const total = Math.min(exports.RESULTS_KEPT, Number(db.prepare('SELECT COUNT(*) AS n FROM career_results WHERE season = ? AND category = ?').get(season, category).n));
         let own = null;
         if (acct) {
             const r = db.prepare('SELECT rank, value, title FROM career_results WHERE season = ? AND category = ? AND acct = ?').get(season, category, acct);
@@ -891,14 +912,25 @@ function createCareer(db, opts) {
                 }
                 m.set(r.date, Number(r.mask));
             }
-            const all = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(a, STREAK_DAYS_MAX);
+            const all = db.prepare('SELECT year, date, mask FROM career_days WHERE acct = ? ORDER BY year DESC, date DESC LIMIT ?').all(a, streakDaysMax(now()));
             const today = dayNumber(p.year, p.date);
+            /* #259 LL-R14: the months with awards and the complete months of the whole career (every day row, above), not
+             * only of the DETAIL_MONTHS newest whose collections are answered (monthsAll tells how many there are) */
+            const fullDays = new Map();
+            for (const d of all) {
+                const key = Number(d.year) + '-' + d.date.slice(0, 2);
+                fullDays.set(key, (fullDays.get(key) || 0) + (Number(d.mask) === exports.FULL_MASK ? 1 : 0));
+            }
+            let fullMonths = 0;
+            fullDays.forEach((n, key) => { if (n === monthLength(Number(key.slice(0, 4)), Number(key.slice(5))))
+                fullMonths++; });
             challenges = {
                 month: dc(a, mKey), year: dc(a, yKey), all: dc(a, 'all'),
                 streaks: {
                     complete: streaks(all.filter(d => Number(d.mask) === exports.FULL_MASK).map(d => dayNumber(Number(d.year), d.date)), today),
                     active: streaks(all.map(d => dayNumber(Number(d.year), d.date)), today)
                 },
+                monthsAll: fullDays.size, fullMonths,
                 months: Array.from(months.entries()).map(([key, masks]) => {
                     const y = Number(key.slice(0, 4)), mo = Number(key.slice(5)), slots = monthCollection(y, mo, masks);
                     return { month: key, len: monthLength(y, mo), masks: slots.map(s => s.mask), total: dc(a, 'm' + key) };
@@ -924,7 +956,10 @@ function createCareer(db, opts) {
                 id: (target.public || target.friends || !mine) && target.public_id ? target.public_id : null, nick: target.nick || null, access,
                 hidden: hiddenOf(mask), reported: true, verified: false, month: mKey.slice(1),
                 firstSeen, lastActive, namespaces: cov.map(c => ({ ns: c.ns, since: Number(c.since), lives: Number(c.lives), awards: Number(c.awards) })),
-                challenges, records, titles: shows('titles') ? titlesOf(a) : null, results, rank
+                challenges, records, titles: shows('titles') ? titlesOf(a) : null, results, rank,
+                /* LL-R14: how many archived places there are (results answers the RESULTS_SHOWN newest) */
+                resultsAll: shows('titles') ? Number(db.prepare('SELECT COUNT(*) AS n FROM career_results WHERE acct = ?').get(a).n) : null,
+                titlesAll: shows('titles') ? Number(db.prepare("SELECT COUNT(*) AS n FROM career_results WHERE acct = ? AND title != ''").get(a).n) : null
             }
         };
     }

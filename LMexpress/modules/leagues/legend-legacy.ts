@@ -53,6 +53,12 @@
  *   this script or by a settings import); on while signed out is a new enrolment of every login known here.
  * - LL-R20: a failed queue write or an error is tried again like a failed send; each login has its own count.
  * - LL-R30: an accepted batch reads an open tab's list again.
+ * - LL-R15: a life id carries a key of the life and of this page ('L<t>-<slot>-<8 hex>'), so two lives ending in the
+ *   same millisecond on one slot (two tabs or devices of an account) are two lives; a retry sends the queued id.
+ * Details window: the answer is checked part by part (#265 MED-LEGACY-DETAIL-FAILURE: a part that is not right is n/a,
+ * a failure shows the failure line with Retry); a list that shows only the newest says how many there are (LL-R14);
+ * own values asked for and missing are said so in one line (LL-R21); the month grid's label counts the partly done
+ * days too and the dates are the player's own calendar dates (LL-R29).
  * Tab: one ranked list, as the other tabs' rows (rank, avatar, nick, trophy points of this month); the own row is
  * marked, or added below the page. A row opens the details window: everything the store keeps of that player
  * (GET details), next to the own values when logged in. A failure shows in the tab or the window only; closing
@@ -88,13 +94,22 @@
     function nsOf(mk: unknown): string {
         return mk === 'el' ? 'el' : typeof mk === 'string' && AGARIO_MODES.indexOf(mk) >= 0 ? 'agario' : '';
     }
+    /* LL-R15: this page's own key (random per page load): a life id is 'L<t>-<slot>-<8 hex>' of its values and this
+     * key, so two lives that end in the same millisecond on the same slot (two tabs, two devices of one account) are
+     * two lives; the id is made once, when the life is queued, and a retry sends the queued tuple, so it never changes */
+    const PAGE_KEY = (function (): string {
+        let r = '';
+        try { const b = new Uint8Array(8); crypto.getRandomValues(b); for (let i = 0; i < b.length; i++) r += ((b[i] || 0) + 256).toString(16).slice(1); } catch (e) { r = Math.random().toString(16).slice(2); }
+        return r;
+    })();
     /* one committed analytics record as a career life; null when it is not one (range, mode, before the enrolment) */
     function lifeOf(g: LmLegacyGame, since: number, now: number): { ns: string; l: LifeTuple } | null {
         if (!g || g.src !== 'lm') return null;
         const ns = nsOf(g.mk), t = Math.floor(+g.t), ms = Math.round(+g.ms), peak = Math.round(+g.peak), slot = Math.floor(+(g.slot || 0));
         if (!ns || !(t >= since) || t > now + 60000 || !(ms >= 0 && ms <= MAX_LIFE_MS) || !(peak >= 0 && peak <= MAX_PEAK)) return null;
-        const kind = slot >= 2 && slot <= 54 ? 'multibox' : g.ap === 1 ? 'assisted' : 'manual';
-        return { ns, l: ['L' + t + '-' + (slot >= 2 && slot <= 54 ? slot : 1), t, ms, peak, String(g.mk), kind] };
+        const kind = slot >= 2 && slot <= 54 ? 'multibox' : g.ap === 1 ? 'assisted' : 'manual', s = slot >= 2 && slot <= 54 ? slot : 1;
+        const key = ('0000000' + hash([PAGE_KEY, t, s, ms, peak, String(g.mk), kind].join('|')).slice(1)).slice(-8);
+        return { ns, l: ['L' + t + '-' + s + '-' + key, t, ms, peak, String(g.mk), kind] };
     }
     function awardOf(a: LmDailyAward): AwardTuple | null {
         if (!a || typeof a.id !== 'string' || !(a.slot >= 1 && a.slot <= 5) || !/^\d\d-\d\d$/.test(String(a.date))) return null;
@@ -150,8 +165,9 @@
             s['dMonth'] = c.month.days; s['dYear'] = c.year.days; s['dAll'] = c.all.days; s['trials'] = c.all.trials;
             s['streak'] = c.streaks.complete.current; s['streakBest'] = c.streaks.complete.best;
             s['active'] = c.streaks.active.current; s['activeBest'] = c.streaks.active.best;
-            s['months'] = c.months.length;
-            s['fullMonths'] = c.months.filter(m => m.masks.slice(0, m.len).every(x => x === 31)).length;
+            /* LL-R14: the whole career's counts (the server's; months holds the newest only), else what is there */
+            s['months'] = typeof c.monthsAll === 'number' ? c.monthsAll : c.months.length;
+            s['fullMonths'] = typeof c.fullMonths === 'number' ? c.fullMonths : c.months.filter(m => m.masks.slice(0, m.len).every(x => x === 31)).length;
         }
         const recs = d.records;
         if (recs && recs.length) {
@@ -168,8 +184,67 @@
             const top = (m: Map<string, number>): string | null => { let k: string | null = null, n = 0; m.forEach((v, key) => { if (v > n) { n = v; k = key; } }); return k; };
             s['mode'] = top(by); s['game'] = top(byNs);
         }
-        if (d.titles) s['titles'] = d.titles.length;
+        if (d.titles) s['titles'] = typeof d.titlesAll === 'number' ? d.titlesAll : d.titles.length;
         return s;
+    }
+    /* #265 MED-LEGACY-DETAIL-FAILURE: the details answer as the window uses it, checked part by part at the boundary
+     * (another server version, a broken answer): a section that is not what it should be is null (shown n/a, never
+     * 0), a bad row of a list is left out, a time that is not a real date is null; null when it is no answer at all */
+    const num = (v: unknown, min = 0): number | null => typeof v === 'number' && isFinite(v) && v >= min ? v : null;
+    const when = (v: unknown): number | null => { const t = num(v, 1); return t !== null && t <= 8.64e15 ? t : null; };
+    const str = (v: unknown, re?: RegExp): string | null => typeof v === 'string' && (!re || re.test(v)) ? v : null;
+    function cleanDc(v: unknown): LmLegacyDc | null {
+        if (!isRec(v)) return null;
+        const trophies = num(v['trophies']), trials = num(v['trials']), days = num(v['days']);
+        return trophies === null || trials === null || days === null ? null : { trophies, trials, days };
+    }
+    function cleanStreak(v: unknown): LmLegacyStreak | null {
+        if (!isRec(v)) return null;
+        const current = num(v['current']), best = num(v['best']);
+        return current === null || best === null ? null : { current, best };
+    }
+    function cleanList<T>(v: unknown, f: (x: Record<string, unknown>) => T | null): T[] | null {
+        if (!Array.isArray(v)) return null;
+        const out: T[] = [];
+        for (const x of v as unknown[]) { const c = isRec(x) ? f(x) : null; if (c) out.push(c); }
+        return out;
+    }
+    function cleanPlace(x: Record<string, unknown>): LmLegacyTitle | null {
+        const season = str(x['season'], /^[my]\d{4}(-\d\d)?$/), category = str(x['category']), rank = num(x['rank'], 1), value = num(x['value']), title = typeof x['title'] === 'string' ? x['title'] : '';
+        return season === null || category === null || rank === null || value === null ? null : { season, category, title, rank, value };
+    }
+    function cleanDetails(v: unknown): LmLegacyDetails | null {
+        if (!isRec(v)) return null;
+        let challenges: LmLegacyDetails['challenges'] = null;
+        const c = v['challenges'], st = isRec(c) ? c['streaks'] : null;
+        if (isRec(c) && isRec(st)) {
+            const month = cleanDc(c['month']), year = cleanDc(c['year']), all = cleanDc(c['all']);
+            const complete = cleanStreak(st['complete']), active = cleanStreak(st['active']);
+            const months = cleanList(c['months'], (m): LmLegacyMonth | null => {
+                const key = str(m['month'], /^\d{4}-(0[1-9]|1[0-2])$/), len = num(m['len'], 28), total = cleanDc(m['total']);
+                if (key === null || len === null || len > 31 || !total || !Array.isArray(m['masks'])) return null;
+                return { month: key, len, total, masks: (m['masks'] as unknown[]).slice(0, 31).map(x => (num(x) || 0) & 31) };
+            });
+            if (month && year && all && complete && active && months) {
+                const monthsAll = num(c['monthsAll']), fullMonths = num(c['fullMonths']);
+                challenges = { month, year, all, streaks: { complete, active }, months, ...(monthsAll !== null ? { monthsAll } : {}), ...(fullMonths !== null ? { fullMonths } : {}) };
+            }
+        }
+        const records = cleanList(v['records'], (r): LmLegacyRecordRow | null => {
+            const ns = str(r['ns']), period = str(r['period'], /^(month|year|all)$/), mode = str(r['mode']), kind = str(r['kind']);
+            const lives = num(r['lives']), msTotal = num(r['msTotal']), peak = num(r['peak']), longest = num(r['longest']);
+            return ns === null || period === null || mode === null || kind === null || lives === null || msTotal === null || peak === null || longest === null ? null : { ns, period, mode, kind, lives, msTotal, peak, longest };
+        });
+        const namespaces = cleanList(v['namespaces'], (n) => {
+            const ns = str(n['ns']), since = num(n['since']), lives = num(n['lives']), awards = num(n['awards']);
+            return ns === null || since === null || lives === null || awards === null ? null : { ns, since, lives, awards };
+        }) || [];
+        return {
+            id: str(v['id']), nick: str(v['nick']), access: str(v['access']) || '', hidden: Array.isArray(v['hidden']) ? (v['hidden'] as unknown[]).filter((x): x is string => typeof x === 'string') : [],
+            firstSeen: when(v['firstSeen']), lastActive: when(v['lastActive']), month: str(v['month']) || '', namespaces,
+            challenges, records, titles: cleanList(v['titles'], cleanPlace), results: cleanList(v['results'], cleanPlace), rank: num(v['rank'], 1),
+            resultsAll: num(v['resultsAll']), titlesAll: num(v['titlesAll'])
+        };
     }
 
     /* ---------------------------------------------------------------- the sync, made over an environment (the tests give a fake one) */
@@ -763,10 +838,19 @@
         try { h.focus({ preventScroll: true }); } catch (e) { /* not focusable yet */ }
         return body;
     }
-    function dateOf(t: number): string { return new Date(t).toISOString().slice(0, 10); }
+    /* LL-R29: the player's own calendar date (no time zone to name), and the age in whole calendar months */
+    function dateOf(t: number): string {
+        const d = new Date(t), p = (n: number): string => (n < 10 ? '0' : '') + n;
+        return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    }
+    function monthsSince(t: number, now: number): number {
+        const a = new Date(t), b = new Date(now);
+        const m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth() - (b.getDate() < a.getDate() ? 1 : 0);
+        return Math.max(0, m);
+    }
     function ageOf(t: number): string {
-        const days = Math.max(0, Math.floor((Date.now() - t) / DAY_MS));
-        return days < 60 ? T('legacy.ageDays', [days]) : T('legacy.ageMonths', [Math.floor(days / 30.44)]);
+        const now = Date.now(), days = Math.max(0, Math.floor((now - t) / DAY_MS));
+        return days < 60 ? T('legacy.ageDays', [days]) : T('legacy.ageMonths', [monthsSince(t, now)]);
     }
     function modeLabel(m: string): string { return T('legacy.mode' + (m === 'el' ? 'El' : m.charAt(0).toUpperCase() + m.slice(1))); }
     function titleName(t: LmLegacyTitle): string { return T('legacy.titleEarned', [T('legacy.title.' + t.title), t.season.slice(1)]); }
@@ -791,8 +875,9 @@
     function grid(m: LmLegacyMonth): HTMLElement {
         const box = el('div', 'lm-legend-grid');
         box.setAttribute('role', 'img');
-        const complete = m.masks.slice(0, m.len).filter(x => x === 31).length;
-        box.setAttribute('aria-label', T('legacy.monthLabel', [m.month, complete, m.len]));
+        /* LL-R29: the label says the partly done days too, as the grid shows them */
+        const days = m.masks.slice(0, m.len), complete = days.filter(x => x === 31).length, part = days.filter(x => x > 0 && x !== 31).length;
+        box.setAttribute('aria-label', T('legacy.monthLabel', [m.month, complete, m.len, part]));
         for (let d = 1; d <= 31; d++) {
             const mask = Number(m.masks[d - 1]) || 0;
             const c = el('div', 'lm-legend-day' + (d > m.len ? ' lm-legend-out' : mask === 31 ? ' lm-legend-full' : mask ? ' lm-legend-part' : ''), String(d));
@@ -801,9 +886,15 @@
         }
         return box;
     }
-    function renderDetails(body: HTMLElement, them: LmLegacyDetails, me: LmLegacyDetails | null, name: string): void {
+    /* LL-R14 / LL-R21: one short line when a list shows only the newest of more */
+    function newestOf(body: HTMLElement, shown: number, all: number | null | undefined): void {
+        if (typeof all === 'number' && all > shown) body.appendChild(note(T('legacy.newestOf', [shown, all])));
+    }
+    function renderDetails(body: HTMLElement, them: LmLegacyDetails, me: LmLegacyDetails | null, name: string, ownMissing: boolean): void {
         body.textContent = '';
         const a = summaryOf(them), b = me ? summaryOf(me) : null;
+        /* LL-R21: the own values were asked for and did not come: one column, and the line says why */
+        if (ownMissing) body.appendChild(note(T('legacy.ownUnavailable')));
         for (const [sec, key] of SECTIONS) {
             body.appendChild(el('div', 'lm-legend-h', T(key)));
             const g = el('div', 'lm-legend-cmp' + (b ? '' : ' lm-legend-one'));
@@ -828,10 +919,14 @@
         if (!them.titles || !them.results) body.appendChild(note(T('legacy.na')));
         else {
             const box = el('div', '');
-            for (const t of them.titles.slice(0, 24)) box.appendChild(el('span', 'lm-legend-badge', titleName(t)));
+            const shown = them.titles.slice(0, 24), titlesAll = typeof them.titlesAll === 'number' ? them.titlesAll : them.titles.length;
+            for (const t of shown) box.appendChild(el('span', 'lm-legend-badge', titleName(t)));
+            /* LL-R21: the titles not shown are counted, never dropped silently */
+            if (titlesAll > shown.length) box.appendChild(el('span', 'lm-legend-badge', '+' + fmtNum(titlesAll - shown.length)));
             if (box.firstChild) body.appendChild(box);
             if (!them.results.length) body.appendChild(note(T('legacy.noPlaces')));
             for (const r of them.results) body.appendChild(note(T('legacy.place', [r.season.slice(1), T(r.category === 'days' ? 'legacy.rowDAll' : 'legacy.rowTrophiesAll'), r.rank, fmtNum(r.value)]) + (r.title ? ' · ' + T('legacy.title.' + r.title) : '')));
+            newestOf(body, them.results.length, them.resultsAll);
         }
         /* every month with awards: its 31-slot collection, the complete-month badge, the month's totals */
         body.appendChild(el('div', 'lm-legend-h', T('legacy.secCollections')));
@@ -846,11 +941,12 @@
                 body.appendChild(head);
                 body.appendChild(grid(m));
             }
+            newestOf(body, c.months.length, c.monthsAll);
         }
         body.appendChild(note(T('legacy.reported')));
     }
     function detailsOf(r: Answer): LmLegacyDetails | null {
-        return r && r.status === 200 && r.body && typeof r.body === 'object' ? r.body as LmLegacyDetails : null;
+        return r && r.status === 200 ? cleanDetails(r.body) : null;
     }
     /* one player's window: id null is the own career; logged in, the own values stand next to the other's */
     function openDetails(id: string | null, name: string): void {
@@ -859,13 +955,22 @@
         body.appendChild(note(T('lmx.ui.pleaseWait')));
         if (!id && !who) { body.textContent = ''; body.appendChild(note(T('legacy.loginToJoin'))); return; }
         const them = env.request('GET', id ? 'details?id=' + encodeURIComponent(id) : 'details?self=1', null, who);
-        const me: Promise<Answer> = id && who ? env.request('GET', 'details?self=1', null, who) : Promise.resolve(null);
+        const own = !!id && !!who, me: Promise<Answer> = own ? env.request('GET', 'details?self=1', null, who) : Promise.resolve(null);
+        /* MED-LEGACY-DETAIL-FAILURE: an answer that cannot be shown, or a failure while it is drawn, leaves the window
+         * with the failure line and Retry (never blank, never an unhandled rejection) */
+        const failed = function (): void {
+            if (g !== dialogGen || !body.isConnected) return;
+            body.textContent = '';
+            body.appendChild(note(T('legacy.failed')));
+            body.appendChild(button(T('retry'), function () { openDetails(id, name); }));
+        };
         void Promise.all([them, me]).then(function (res) {
             if (g !== dialogGen || !body.isConnected || !same(who, login())) return;
             const d = detailsOf(res[0]);
-            if (!d) { body.textContent = ''; body.appendChild(note(T('legacy.failed'))); return; }
-            renderDetails(body, d, detailsOf(res[1]), name || T('legacy.you'));
-        });
+            if (!d) { failed(); return; }
+            const mine = detailsOf(res[1]);
+            renderDetails(body, d, mine, name || T('legacy.you'), own && !mine);
+        }).catch(failed);
     }
     function same(a: LmLegacyLogin | null, b: LmLegacyLogin | null): boolean {
         return a === b || (!!a && !!b && a.user === b.user && a.auth === b.auth && (a.session || '') === (b.session || ''));
@@ -891,6 +996,6 @@
 
     W.LMLegendLegacy = Object.freeze({
         lives: sync.lives, open, close, status: sync.status, setEnabled: sync.setEnabled, dataLink,
-        core: Object.freeze({ make, hash, nsOf, lifeOf, awardOf, readQueue, readEnrol, summaryOf, SERVICE, QUEUE_MAX, LIVES_PER_BATCH, SYNC_DELAY_MS, RETRY_MS, RETRIES, ACKED_MAX })
+        core: Object.freeze({ make, hash, nsOf, lifeOf, awardOf, readQueue, readEnrol, summaryOf, cleanDetails, SERVICE, QUEUE_MAX, LIVES_PER_BATCH, SYNC_DELAY_MS, RETRY_MS, RETRIES, ACKED_MAX })
     });
 })();

@@ -401,6 +401,81 @@ function passportChecks(): void {
         J((rk['rows'] as Array<{ rank: number }>).slice(0, 2).map(r => r.rank)) === J([1, 1]), [prem(P1), prem(P2), rk['rows']]);
 }
 
+/* 1c. the closing audit of #259 (LL-R14, LL-R15, LL-R24, LL-R25) on a store of its own */
+function auditServerChecks(): void {
+    const { DatabaseSync } = require('node:sqlite') as typeof import('node:sqlite');
+    const crypto = require('crypto') as typeof import('crypto');
+    const mod = require(path.join(root, 'server', 'lm-server', 'career.js')) as CareerModule;
+    let clock = Date.UTC(2028, 1, 10, 12);
+    const db = new DatabaseSync(':memory:');
+    const store = mod.createCareer(db, { gateKey: 'gate-key', salt: 'salt-9', now: () => clock });
+    const acctOf = (account: string): string => crypto.createHash('sha256').update('salt-9|' + account).digest('hex').slice(0, 40);
+    let ip = 0, seq = 0;
+    const call = (method: string, route: string, account: string | null, body: unknown = null): Answer => {
+        const u = new URL(route, 'http://x');
+        const headers: Record<string, string> = { 'x-lm-career-gate': 'gate-key' };
+        if (account) headers['x-lm-career-account'] = account;
+        return store.handle({ method, path: u.pathname, query: u.searchParams, headers, body: body === null ? '' : J(body), ip: '203.0.113.' + (++ip % 200) });
+    };
+    const batch = (o: Record<string, unknown>): Record<string, unknown> => ({ v: 1, ns: 'agario', batch: 'audit' + String(++seq).padStart(8, '0'), ...o });
+
+    /* LL-R15: two lives that end in the same millisecond on the same slot (two tabs or devices) are two lives; the
+     * id of the clients before stays valid; a malformed key is refused */
+    const t = clock - 60000;
+    const two = call('POST', '/career/v1/sync', 'google:r15', batch({ lives: [['L' + t + '-1-0a1b2c3d', t, 60000, 900, 'ffa', 'manual'], ['L' + t + '-1-99887766', t, 30000, 400, 'ffa', 'manual'], ['L' + (t + 1) + '-1', t + 1, 1000, 100, 'ffa', 'manual']] }));
+    const bad = call('POST', '/career/v1/sync', 'google:r15', batch({ lives: [['L' + t + '-1-XYZ', t, 1000, 100, 'ffa', 'manual']] }));
+    check('LL-R15 two lives ending in the same millisecond on one slot with their own keys are both counted; the old id form is still accepted; a malformed key is refused (400)',
+        two.status === 200 && J(two.body['lives']) === J({ added: 3, duplicate: 0, old: 0 }) && bad.status === 400, [two.body, bad.body]);
+
+    /* LL-R24: a ranked player's new batch drops the cached pages of its namespace: the list, the own place and the
+     * details agree right after it (the cache no longer shows the old order for up to 60 s) */
+    const A = 'google:r24a', B = 'google:r24b';
+    const aw = (date: string, slots: number[]): unknown[] => slots.map(s => [2028, date, s, 1, clock - 1000]);
+    call('POST', '/career/v1/sync', A, batch({ scope: 'agario:r24a', awards: aw('02-01', [1, 2]) }));
+    call('POST', '/career/v1/sync', B, batch({ scope: 'agario:r24b', awards: aw('02-01', [1, 2, 3, 4]) }));
+    call('POST', '/career/v1/profile', A, { public: true, nick: 'Alpha', ranked: true });
+    call('POST', '/career/v1/profile', B, { public: true, nick: 'Beta', ranked: true });
+    const before = call('GET', '/career/v1/rankings?metric=trophies&period=month&limit=50', A).body as { rows: Array<{ rank: number; nick: string; value: number }>; own: { rank: number; value: number } };
+    clock += 5000;
+    call('POST', '/career/v1/sync', A, batch({ scope: 'agario:r24a', awards: aw('02-02', [1, 2, 3, 4, 5]).concat(aw('02-03', [1, 2, 3, 4, 5])) }));
+    const after = call('GET', '/career/v1/rankings?metric=trophies&period=month&limit=50', A).body as { rows: Array<{ rank: number; nick: string; value: number }>; own: { rank: number; value: number } };
+    const ownRow = after.rows.find(r => r.nick === 'Alpha');
+    const det = call('GET', '/career/v1/details?self=1', A).body as { rank: number };
+    check('LL-R24 after a ranked player\'s batch the list read next agrees with the own place and the details (rank 1, 33 points), not the cached order of before',
+        before.own.rank === 2 && !!ownRow && ownRow.rank === 1 && ownRow.value === 33 && after.own.rank === 1 && after.own.value === 33 && det.rank === 1,
+        [before.rows, before.own, after.rows, after.own, det.rank]);
+
+    /* LL-R25: a season with 105 ranked entrants keeps every place: the 105th sees its own place; the public pages
+     * cover the first 100 */
+    const ins = db.prepare('INSERT INTO career_profiles(acct, public_id, public, nick, created, updated, ranked) VALUES (?, ?, 1, ?, 0, 0, 1)');
+    const dcIns = db.prepare('INSERT INTO career_dc(acct, period, trophies, trophies_at, trials, days, days_at) VALUES (?, ?, ?, ?, 1, 0, 0)');
+    for (let i = 1; i <= 105; i++) { const a = acctOf('google:p' + i); ins.run(a, 'pid' + String(i).padStart(9, '0'), 'P' + i); dcIns.run(a, 'm2028-01', 200 - i, i); }
+    clock = Date.UTC(2028, 1, 3, 12);
+    store.archive();
+    const last = call('GET', '/career/v1/details?self=1', 'google:p105').body as { results: Array<{ season: string; rank: number }> | null };
+    const page = call('GET', '/career/v1/seasons?season=m2028-01&category=trophies&offset=99&limit=50', null).body as { total: number; entrants: number; rows: unknown[] };
+    check('LL-R25 every entrant\'s championship place is kept: the 105th of 105 sees its place (#105) in its details; the public season pages cover the first 100 of the 105 entrants',
+        !!last.results && last.results.some(r => r.season === 'm2028-01' && r.rank === 105) && page.total === 100 && page.entrants === 105 && page.rows.length === 1,
+        [last.results, page.total, page.entrants, page.rows.length]);
+
+    /* LL-R14: the whole career's counts: more months than the newest 60 shown, a complete month and a best streak
+     * older than 4000 day rows, and more archived places than the newest 48 shown */
+    const L = 'google:r14', la = acctOf(L);
+    const dayIns = db.prepare('INSERT INTO career_days(acct, year, date, mask, first_at, complete_at) VALUES (?, ?, ?, ?, 0, NULL)');
+    const months = new Set<string>();
+    const put = (d: Date, mask: number): void => { const y = d.getUTCFullYear(), md = String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); dayIns.run(la, y, md, mask); months.add(y + '-' + md.slice(0, 2)); };
+    for (let d = 1; d <= 29; d++) put(new Date(Date.UTC(2004, 1, d)), 31);              /* February 2004: a complete month, a 29-day streak */
+    for (let i = 0; i < 4000; i++) put(new Date(Date.UTC(2006, 0, 1) + i * 2 * 86400000), 1);
+    dcIns.run(la, 'all', 1, 1);
+    const resIns = db.prepare("INSERT INTO career_results(season, category, acct, rank, value, reached, title) VALUES (?, 'trophies', ?, 1, 1, 0, '')");
+    for (let i = 0; i < 50; i++) resIns.run('m' + (2020 + Math.floor(i / 12)) + '-' + String(1 + (i % 12)).padStart(2, '0'), la);
+    clock = Date.UTC(2028, 1, 10, 12);
+    const d14 = call('GET', '/career/v1/details?self=1', L).body as { challenges: { monthsAll?: number; fullMonths?: number; months: unknown[]; streaks: { complete: { best: number } } }; results: unknown[]; resultsAll?: number };
+    check('LL-R14 the details count the whole career: ' + months.size + ' months with awards (60 collections shown), 1 complete month, the best complete-day streak (29) older than 4000 day rows, 50 archived places (48 shown)',
+        d14.challenges.monthsAll === months.size && d14.challenges.months.length === 60 && d14.challenges.fullMonths === 1 && d14.challenges.streaks.complete.best === 29 &&
+        d14.results.length === 48 && d14.resultsAll === 50, [d14.challenges.monthsAll, months.size, d14.challenges.fullMonths, d14.challenges.streaks.complete, d14.results.length, d14.resultsAll]);
+}
+
 /* 2. the client sync over a fake environment whose requests go to a real career store (the proxy is played by
  *    the fake: the login's user becomes the verified account) */
 interface Login { user: string; auth: string; session?: string }
@@ -485,7 +560,7 @@ async function clientChecks(): Promise<void> {
     check('LL-C-DEFAULT a logged-in player is enrolled by default (the setting legendRanking, on): his lives from the enrolment on are queued, of Agar.io modes and Expanding Land, in range, with kind multibox (a unit), assisted (autoplay) or manual; nothing is queued or sent while the service (SERVICE empty) or the setting is off; the shipped file names the gated route https://api.legendmod.ml/career/v1/',
         core.SERVICE === 'https://api.legendmod.ml/career/v1/' && off.ls.size === 0 && off.sent.length === 0 && offSetting.sent.length === 0 && offSetting.ls.size === 0 && offRun === 'off' && queuedBefore === 0 &&
         J(q1.map(x => [x.ns, x.l[4], x.l[5]])) === J([['agario', 'ffa', 'multibox'], ['agario', 'teams', 'assisted'], ['el', 'el', 'manual'], ['agario', 'ffa', 'manual']]) &&
-        q1.every(x => /^L\d{13}-\d{1,2}$/.test(String(x.l[0]))) && d1.timers.indexOf(core.SYNC_DELAY_MS) >= 0, q1);
+        q1.every(x => /^L\d{13}-\d{1,2}-[0-9a-f]{8}$/.test(String(x.l[0]))) && d1.timers.indexOf(core.SYNC_DELAY_MS) >= 0, q1);
 
     /* one batch per delay, one namespace per batch, then the rest; the profile is published under the game nick */
     const r1 = await d1.s.sync();
@@ -831,9 +906,135 @@ async function clientChecks(): Promise<void> {
         sum['games'] === 8 && sum['peak'] === 4000 && sum['game'] === 'agario' && sum['mode'] === 'ffa' && typeof sum['since'] === 'number' && sum['trAll'] === 360 + 1 &&
         Object.keys(none).every(k => none[k] === null) && hidden['games'] === null && hidden['trMonth'] === null && hidden['titles'] === null, [sum, hidden]);
 }
+/* 3. the Legend tab and the details window of the built client in a minimal DOM, its requests answered by a fake
+ *    fetch (#265 MED-LEGACY-DETAIL-FAILURE, #259 LL-R14, LL-R15, LL-R21, LL-R29) */
+interface FakeEl {
+    tagName: string; id: string; className: string; type: string; title: string; tabIndex: number; style: Record<string, string>; parentNode: FakeEl | null; kids: FakeEl[];
+    attrs: Record<string, string>; listeners: Record<string, Array<(e: unknown) => void>>; ownText: string;
+    readonly isConnected: boolean; readonly firstChild: FakeEl | null; textContent: string; innerHTML: string;
+    appendChild(c: FakeEl): FakeEl; remove(): void; setAttribute(k: string, v: string): void; getAttribute(k: string): string | null;
+    addEventListener(n: string, f: (e: unknown) => void): void; focus(): void; querySelectorAll(sel: string): FakeEl[];
+}
+async function detailsWindowChecks(): Promise<void> {
+    const vm = require('vm') as typeof import('vm');
+    const fs = require('fs') as typeof import('fs');
+    let root0: FakeEl | null = null;
+    const all = (e: FakeEl): FakeEl[] => [e].concat(...e.kids.map(all));
+    const mk = (tag: string): FakeEl => {
+        const e: FakeEl = {
+            tagName: tag.toUpperCase(), id: '', className: '', type: '', title: '', tabIndex: -1, style: {}, parentNode: null, kids: [], attrs: {}, listeners: {}, ownText: '',
+            get isConnected() { let x: FakeEl | null = e; while (x) { if (x === root0) return true; x = x.parentNode; } return false; },
+            get firstChild() { return e.kids[0] || null; },
+            get textContent() { return e.ownText + e.kids.map(k => k.textContent).join(''); },
+            set textContent(v: string) { for (const k of e.kids) k.parentNode = null; e.kids = []; e.ownText = String(v); },
+            get innerHTML() { return ''; },
+            /* the league rows' markup (leagues-core.js): the fake _leagueRowsHtml gives 'ROWS:<n>', made into n rows */
+            set innerHTML(v: string) { e.textContent = ''; const m = /^ROWS:(\d+)$/.exec(v); if (m) for (let i = 0; i < Number(m[1]); i++) { const r = mk('div'); r.className = 'lm-lg-row'; e.appendChild(r); } },
+            appendChild(c: FakeEl) { if (c.parentNode) c.parentNode.kids = c.parentNode.kids.filter(x => x !== c); c.parentNode = e; e.kids.push(c); return c; },
+            remove() { if (e.parentNode) { e.parentNode.kids = e.parentNode.kids.filter(x => x !== e); e.parentNode = null; } },
+            setAttribute(k: string, v: string) { e.attrs[k] = String(v); }, getAttribute(k: string) { return k in e.attrs ? e.attrs[k] as string : null; },
+            addEventListener(n: string, f: (ev: unknown) => void) { (e.listeners[n] = e.listeners[n] || []).push(f); }, focus() { return undefined; },
+            querySelectorAll(sel: string) { const c = sel.replace(/^\./, ''); return all(e).slice(1).filter(x => (' ' + x.className + ' ').indexOf(' ' + c + ' ') >= 0); }
+        };
+        return e;
+    };
+    const html = mk('html'), head = mk('head'), body = mk('body');
+    root0 = html; html.appendChild(head); html.appendChild(body);
+    const document = { body, head, documentElement: html, createElement: mk, getElementById: (id: string) => all(html).find(x => x.id === id) || null };
+    let answers: Record<string, () => { status: number; body: unknown }> = {};
+    const asked: string[] = [];
+    const rejections: unknown[] = [];
+    const onRejection = (r: unknown): void => { rejections.push(r); };
+    process.on('unhandledRejection', onRejection);
+    let who: { user: string; auth: string; session: string } | null = null;
+    const ctx: Record<string, unknown> = {
+        Math, Number, String, JSON, Object, Date, Promise, Set, Map, Array, Uint8Array, RegExp, Error, isFinite, encodeURIComponent, crypto: (require('crypto') as typeof import('crypto')).webcrypto,
+        document, setTimeout: () => 0, clearTimeout: () => undefined, defaultmapsettings: { legendRanking: false },
+        lmT: (k: string, v?: unknown) => (v === undefined ? k : k + ' ' + J(v)),
+        LM: { settings: { cloudLogin: () => who } },
+        _leagueRowsHtml: (o: { rows: unknown[] }) => 'ROWS:' + o.rows.length,
+        fetch: (url: string) => {
+            const p = url.replace('https://api.legendmod.ml/career/v1/', '');
+            asked.push(p);
+            const f = answers[p.split('?')[0] + (p.indexOf('self=1') >= 0 ? '?self' : '')] || (() => ({ status: 404, body: { error: 'not found' } }));
+            const a = f();
+            return Promise.resolve({ status: a.status, text: () => Promise.resolve(typeof a.body === 'string' ? a.body : J(a.body)) });
+        }
+    };
+    ctx['window'] = ctx;
+    vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/leagues/legend-legacy.js'), 'utf8'), ctx, { filename: 'legend-legacy.js' });
+    const api = ctx['LMLegendLegacy'] as { open(a: unknown): void; close(): void; core: { lifeOf(g: unknown, since: number, now: number): { l: unknown[] } | null } };
+    const settle = async (): Promise<void> => { for (let i = 0; i < 10; i++) await new Promise<void>((r) => { setImmediate(r); }); };
+    const month = (key: string, masks: number[], len = 31): Record<string, unknown> => ({ month: key, len, masks, total: { trophies: 3, trials: 2, days: masks.filter(x => x === 31).length } });
+    const dc = { trophies: 18, trials: 6, days: 1 };
+    const good = (o: Record<string, unknown> = {}): Record<string, unknown> => ({
+        id: 'bobid0000000', nick: 'Bob', access: 'public', hidden: [], reported: true, verified: false, month: '2028-02', firstSeen: Date.UTC(2027, 10, 20, 12), lastActive: Date.UTC(2028, 1, 9, 12), namespaces: [],
+        challenges: { month: dc, year: dc, all: dc, streaks: { complete: { current: 1, best: 1 }, active: { current: 2, best: 2 } }, monthsAll: 75, fullMonths: 4,
+            months: [month('2028-02', [31, 3, 0].concat(new Array(28).fill(0)), 29)] },
+        records: [{ ns: 'agario', period: 'all', mode: 'ffa', kind: 'manual', lives: 2, msTotal: 60000, peak: 900, longest: 40000 }],
+        titles: new Array(30).fill(0).map((_x, i) => ({ season: 'm2027-' + String(1 + (i % 12)).padStart(2, '0'), category: 'trophies', title: 'golden', rank: 1, value: 200 })), titlesAll: 30,
+        results: [{ season: 'm2028-01', category: 'trophies', rank: 3, value: 120, title: 'silver' }], resultsAll: 51, rank: 2, ...o
+    });
+    answers['rankings'] = () => ({ status: 200, body: { rows: [{ rank: 1, id: 'bobid0000000', nick: 'Bob', value: 18 }], own: null, total: 1 } });
+    const area = mk('div');
+    body.appendChild(area);
+    const openBob = async (): Promise<FakeEl | null> => {
+        api.open(area);
+        await settle();
+        const row = area.querySelectorAll('.lm-lg-row')[0];
+        if (row) for (const f of row.listeners['click'] || []) f({});
+        await settle();
+        const dlg = document.getElementById('lm-legend-compare-modal');
+        return dlg ? dlg.querySelectorAll('.lm-modal-body')[0] || null : null;
+    };
+    /* MED-LEGACY-DETAIL-FAILURE: an answer of another shape (a server version mismatch) and one with a broken date */
+    answers['details'] = () => ({ status: 200, body: { challenges: { month: {} }, records: 'x', titles: 5, firstSeen: 'soon' } });
+    const odd = await openBob();
+    const oddText = odd ? odd.textContent : '';
+    answers['details'] = () => ({ status: 200, body: good({ firstSeen: 1e300, lastActive: -5 }) });
+    const badDate = await openBob();
+    const badDateText = badDate ? badDate.textContent : '';
+    answers['details'] = () => ({ status: 200, body: '<html>proxy error</html>' });
+    const junk = await openBob();
+    const junkText = junk ? junk.textContent : '';
+    const retry = junk ? junk.querySelectorAll('lm-lg-btn')[0] : undefined;
+    answers['details'] = () => ({ status: 200, body: good() });
+    if (retry) for (const f of retry.listeners['click'] || []) f({});
+    await settle();
+    const retried = document.getElementById('lm-legend-compare-modal');
+    const retriedText = retried ? (retried.querySelectorAll('.lm-modal-body')[0] || mk('div')).textContent : '';
+    check('MED-LEGACY-DETAIL-FAILURE (#265) the details window checks the answer: one of another shape shows its parts as n/a (no blank window, no unhandled rejection), a date that is not a real date is n/a, an answer that is no JSON object says it failed with Retry, and Retry reads again',
+        /legacy\.secProfile/.test(oddText) && /legacy\.na/.test(oddText) && !/pleaseWait/.test(oddText) && /legacy\.rowSince/.test(badDateText) && /legacy\.rowTrophiesAll/.test(badDateText) &&
+        /legacy\.failed/.test(junkText) && !!retry && /legacy\.rowGames/.test(retriedText) && rejections.length === 0, [oddText.slice(0, 300), badDateText.slice(0, 200), junkText, !!retry, retriedText.slice(0, 120), rejections.map(String)]);
+    /* LL-R21 and LL-R14: logged in, the own values do not come: one column and the line saying so; the 30 titles show
+     * 24 and +6; 51 archived places of which 1 is shown and 75 months of which 1 is shown say so */
+    who = { user: 'me1', auth: 'google:tokMe', session: '1:0' };
+    answers['details?self'] = () => ({ status: 503, body: null });
+    const mine = await openBob();
+    const mineText = mine ? mine.textContent : '';
+    const badges = mine ? mine.querySelectorAll('lm-legend-badge').map(b => b.textContent) : [];
+    check('LL-R21 / LL-R14 the own values asked for and not received are said so in one line (one column); the titles over 24 are counted (+6), and the places and months that only show the newest say how many there are',
+        /legacy\.ownUnavailable/.test(mineText) && !!mine && mine.querySelectorAll('lm-legend-one').length === 3 && badges.indexOf('+6') >= 0 &&
+        mineText.indexOf('legacy.newestOf [1,51]') >= 0 && mineText.indexOf('legacy.newestOf [1,75]') >= 0 && /legacy\.rowMonths/.test(mineText), [mineText.slice(0, 400), badges.slice(-3)]);
+    /* LL-R29: the month grid's label counts the partly done days too; the age is whole calendar months */
+    const grid = mine ? mine.querySelectorAll('lm-legend-grid')[0] : undefined;
+    const label = grid ? grid.getAttribute('aria-label') : null;
+    check('LL-R29 the month grid\'s accessible label says the complete and the partly done days (1 of 29 complete, 1 partly done)',
+        label === 'legacy.monthLabel ["2028-02",1,29,1]', label);
+    api.close();
+    /* LL-R15: the id of a queued life carries its own key */
+    const lf = api.core.lifeOf({ src: 'lm', t: 1830000000000, ms: 1000, peak: 100, mk: 'ffa' }, 0, 1830000000000);
+    const lg = api.core.lifeOf({ src: 'lm', t: 1830000000000, ms: 2000, peak: 100, mk: 'ffa' }, 0, 1830000000000);
+    check('LL-R15 a life id is L<t>-<slot>-<8 hex>: two lives ending in the same millisecond on one slot have two ids; the same life gives the same id',
+        !!lf && !!lg && /^L1830000000000-1-[0-9a-f]{8}$/.test(String(lf.l[0])) && lf.l[0] !== lg.l[0] &&
+        String((api.core.lifeOf({ src: 'lm', t: 1830000000000, ms: 1000, peak: 100, mk: 'ffa' }, 0, 1830000000000) as { l: unknown[] }).l[0]) === lf.l[0], [lf, lg]);
+    process.removeListener('unhandledRejection', onRejection);
+}
 careerChecks();
 passportChecks();
-clientChecks().catch((e: unknown) => { check('client checks ran', false, String(e && (e as Error).stack || e)); }).then(() => {
+auditServerChecks();
+clientChecks().catch((e: unknown) => { check('client checks ran', false, String(e && (e as Error).stack || e)); }).then(() => detailsWindowChecks()).catch((e: unknown) => { check('details window checks ran', false, String(e && (e as Error).stack || e)); }).then(() => {
     console.log('\n' + passed + ' passed, ' + failed + ' failed');
     process.exitCode = failed ? 1 : 0;
 });

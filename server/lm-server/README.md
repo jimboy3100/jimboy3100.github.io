@@ -70,7 +70,7 @@ batch ids (7 days). `agario` and `el` are separate namespaces. It never sees a l
 `x-lm-career-gate` equal to `LM_CAREER_GATE_KEY` and the verified account in `x-lm-career-account` (set by the proxy after the
 existing account check) are served; accounts are stored as salted hashes (`LM_CAREER_SALT`); either variable unset: 503.
 Routes: `POST /career/v1/sync` (16 KiB, 50 lives, 60 awards), `GET /career/v1/me`, `POST /career/v1/profile` (opt-in to the
-rankings, private by default), `GET /career/v1/rankings` (published profiles only, cached 60 s, pages of 50, the first 1000
+rankings, private by default), `GET /career/v1/rankings` (published profiles only, cached 60 s and dropped for a namespace when a ranked player's batch adds records there (LL-R24), pages of 50, the first 1000
 places, the own rank beyond them; every value is labelled reported), `GET /career/v1/export`, `POST /career/v1/delete`.
 Passport, championships and friends (LL-04..LL-06, schema 2, migrated in place): `POST /career/v1/profile` also takes
 `ranked`, `friends` and `hide` (challenges, records, titles, history); `GET /career/v1/passport?id=` (a published passport
@@ -78,7 +78,7 @@ by its opaque id, or a mutual friend's, self=1 the asker's own; anything else 40
 (own and other values, same namespace, mode and period), `GET /career/v1/search?q=` (published nicknames, 20, login
 needed), `GET|POST /career/v1/friends` (mutual add, remove, block; both owners' consent; read on open, never polled),
 `GET /career/v1/seasons[?season=&category=]` (archived months and years). `archive()` runs hourly in the service: every
-ended month and year, a day after its UTC end, once (ranked published profiles, competition ranks, the first 100,
+ended month and year, a day after its UTC end, once (ranked published profiles, competition ranks, every entrant's place kept (LL-R25; the public season pages show the first 100),
 cosmetic titles of `TITLE_RULES`: Golden Legend, Silver, Bronze per month, Hall of Fame and Grandmaster per year).
 `premiumOf` (a verified entitlement) only marks `/me`; none exists, so it is unset.
 Tests: `node developers/tests/legend-legacy.js`.

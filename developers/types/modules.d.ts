@@ -918,11 +918,15 @@ interface LmLegacyDetails {
         readonly month: LmLegacyDc; readonly year: LmLegacyDc; readonly all: LmLegacyDc;
         readonly streaks: { readonly complete: LmLegacyStreak; readonly active: LmLegacyStreak };
         readonly months: readonly LmLegacyMonth[];
+        /* #259 LL-R14: the whole career's months with awards and complete months (months: the newest only) */
+        readonly monthsAll?: number | undefined; readonly fullMonths?: number | undefined;
     } | null;
     readonly records: readonly LmLegacyRecordRow[] | null;
     readonly titles: readonly LmLegacyTitle[] | null;
     readonly results: readonly LmLegacyTitle[] | null;
     readonly rank: number | null;
+    /* LL-R14: how many archived places and titles there are (results and titles may be the newest only) */
+    readonly resultsAll?: number | null | undefined; readonly titlesAll?: number | null | undefined;
 }
 /* GET /career/v1/rankings */
 interface LmLegacyRanking {
