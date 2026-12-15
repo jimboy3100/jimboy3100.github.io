@@ -5090,6 +5090,81 @@ async function runRest() {
         }
         check('LM-R01 skin storage: an IndexedDB open that never answers settles the waiting sound and skin reads with null at its 8 s deadline (later reads at once); a late open serves the reads after it', beforeDeadline === 0 && atDeadline === 'audio:null,skin:null' && answers.join(',') === 'audio:null,skin:null,after:null,db:STORED' &&
             store.queue.length === 0 && dbGets.length === 1 && !!dbGet && dbGet.url === 'https://skins.example/stored.png', { beforeDeadline, atDeadline, answers, queued: store.queue.length, dbGets: dbGets.map((g) => g.url) });
+        const txs = [];
+        const reopenOpens = [];
+        const mkDb = (tag) => {
+            const db = {
+                tag, onclose: null, onversionchange: null, close() { },
+                objectStoreNames: { contains: () => true },
+                transaction: () => {
+                    const tx = {
+                        cleared: [],
+                        objectStore: (n) => ({
+                            get: () => { const r = { result: { data: tag } }; Promise.resolve().then(() => { if (r.onsuccess)
+                                r.onsuccess(); }); return r; },
+                            clear: () => { tx.cleared.push(n); },
+                            count: () => ({})
+                        })
+                    };
+                    txs.push(tx);
+                    return tx;
+                }
+            };
+            return db;
+        };
+        const rCtx = {
+            console: { log() { }, warn() { }, error() { } }, navigator: {},
+            setTimeout: () => 0, clearTimeout: () => { },
+            indexedDB: { open: () => { const r = {}; reopenOpens.push(r); return r; } }
+        };
+        rCtx['window'] = rCtx;
+        vm.createContext(rCtx);
+        vm.runInContext(idSrc.slice(sa, sb), rCtx, { filename: 'agar-identity.js' });
+        const rs = rCtx['LMSkinStorage'];
+        const db1 = mkDb('db1');
+        reopenOpens[0].onsuccess({ target: { result: db1 } });
+        if (db1.onclose)
+            db1.onclose();
+        const reopened = reopenOpens.length === 2 && !rs.ready;
+        const got = [];
+        rs.get('https://skins.example/again.png', (d) => { got.push(d); });
+        const db2 = mkDb('db2');
+        if (reopenOpens[1] && reopenOpens[1].onsuccess)
+            reopenOpens[1].onsuccess({ target: { result: db2 } });
+        await Promise.resolve();
+        await Promise.resolve();
+        const acks = [];
+        rs.clear((ok) => { acks.push(ok); });
+        const ctx1 = txs[txs.length - 1];
+        const beforeCommit = acks.length;
+        if (ctx1.onabort)
+            ctx1.onabort();
+        if (ctx1.oncomplete)
+            ctx1.oncomplete();
+        rs.clear((ok) => { acks.push(ok); });
+        const ctx2 = txs[txs.length - 1];
+        if (ctx2.oncomplete)
+            ctx2.oncomplete();
+        const counts = [];
+        rs.count((n) => { counts.push(n); });
+        const ctx3 = txs[txs.length - 1];
+        if (ctx3.onerror)
+            ctx3.onerror();
+        if (ctx3.onabort)
+            ctx3.onabort();
+        /* the bound: three more closes open at most twice more (3 in all), then the cache answers null */
+        let last = db2;
+        for (let k = 0; k < 3; k++) {
+            if (last.onclose)
+                last.onclose();
+            const r = reopenOpens[reopenOpens.length - 1];
+            const next = mkDb('db' + (k + 3));
+            if (r && r.onsuccess && !rs.ready)
+                r.onsuccess({ target: { result: next } });
+            last = next;
+        }
+        const bounded = reopenOpens.length === 4;
+        check('#253 A8-05/A8-06 skin storage: a connection the browser closes is opened again and serves the next read (at most 3 reopens); clear answers once after its commit (false on abort, true on complete); a failed count answers once', reopened && got.join() === 'db2' && bounded && beforeCommit === 0 && acks.join() === 'false,true' && ctx1.cleared.join() === 'skins,audio' && counts.length === 1, { reopened, got, opens: reopenOpens.length, beforeCommit, acks, counts: counts.length });
     }
     /* #146 LM-B16 & LM-B17: Pixi skin decode per-GL-generation isolation and negative node retry */
     {

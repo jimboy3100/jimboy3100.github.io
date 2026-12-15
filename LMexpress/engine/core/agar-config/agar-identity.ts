@@ -600,6 +600,8 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
 }
 /* ─── Persistent Skin & Audio Storage (IndexedDB) ─── */
 (function () {
+    /* #253 A8-05: how often a connection the browser closed was opened again (bounded) */
+    var reopens = 0;
     window.LMSkinStorage = {
         db: null,
         ready: false,
@@ -654,7 +656,20 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
                     }
                 };
                 req.onsuccess = function (e) {
-                    self.db =  ((e.target) as IDBOpenDBRequest).result;
+                    var db = self.db =  ((e.target) as IDBOpenDBRequest).result;
+                    /* #253 A8-05: a connection the browser closes (its storage cleared, another tab's
+                     * upgrade) is dropped and opened again, at most 3 times a session, instead of
+                     * answering every later read with null (the network) for the rest of the session */
+                    var dropped = function () {
+                        if (self.db !== db) return;
+                        self.db = null;
+                        if (reopens >= 3) return;
+                        reopens++;
+                        self.ready = false;
+                        self.init();
+                    };
+                    db.onclose = dropped;
+                    db.onversionchange = function () { try { db.close(); } catch (err) { } dropped(); };
                     answerQueue();
                     if (navigator.storage && navigator.storage.persist) {
                         navigator.storage.persisted().then(function (already) {
@@ -835,29 +850,34 @@ function readLocalStorageJSON(key: string, fallbackValue: unknown, throwReadErro
         },
         clear: function (cb?: (ok: boolean) => void) {
             if (!this.db) return cb && cb(false);
+            /* #253 A8-06: answered once, after the deletion is committed (false when it aborts) */
+            var done = false, end = function (ok: boolean) { if (done) return; done = true; if (cb) cb(ok); };
             try {
                 var tx = this.db.transaction(["skins", "audio"], "readwrite");
                 tx.objectStore("skins").clear();
                 tx.objectStore("audio").clear();
-                console.log("[LM Skin & Audio Storage] Persistent cache cleared.");
-                if (cb) cb(true);
-            } catch (e) { if (cb) cb(false); }
+                tx.oncomplete = function () { console.log("[LM Skin & Audio Storage] Persistent cache cleared."); end(true); };
+                tx.onabort = tx.onerror = function () { end(false); };
+            } catch (e) { end(false); }
         },
         count: function (cb?: (n: { skins: number, audio: number }) => void) {
             if (!this.db) return cb && cb({ skins: 0, audio: 0 });
             var result = { skins: 0, audio: 0 };
+            /* #253 A8-06: answered once, also when a count fails (the counts known so far) */
+            var done = false, end = function () { if (done) return; done = true; if (cb) cb(result); };
             try {
                 var tx = this.db.transaction(["skins", "audio"], "readonly");
+                tx.onabort = tx.onerror = end;
                 var reqSkins = tx.objectStore("skins").count();
                 reqSkins.onsuccess = function () {
                     result.skins = reqSkins.result;
                     var reqAudio = tx.objectStore("audio").count();
                     reqAudio.onsuccess = function () {
                         result.audio = reqAudio.result;
-                        if (cb) cb(result);
+                        end();
                     };
                 };
-            } catch (e) { if (cb) cb(result); }
+            } catch (e) { end(); }
         }
     };
     window.LMSkinStorage.init();
