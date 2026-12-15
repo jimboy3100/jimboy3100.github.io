@@ -20,9 +20,18 @@
             var _lmApp = this;
             /* auto-respawn just pressed Play (_lmMenuAwaitRespawn): the death handlers' showMenu(300) faded the
              * menu back in over the respawn (for the whole captcha / round trip). Put off; if the respawn did
-             * not happen within 3 s, the menu is shown after all. */
+             * not happen within 3 s, auto-respawn presses Play once more (_lmAutoRespRetry: a refused or lost
+             * join) and the menu waits again; after that it is shown. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
-                pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
+                var due = function () {
+                    if (typeof _lmApp._lmAutoRespRetry === 'function' && _lmApp._lmAutoRespRetry()) {
+                        if (!ogario.play)
+                            pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
+                        return;
+                    }
+                    _lmApp.showMenu(value, mode);
+                };
+                pending.defer(3000, due);
                 return;
             }
             /* EXPANDING LAND CINEMATIC LOCK: while a 600 ms death absorption, particle burst or screen shake

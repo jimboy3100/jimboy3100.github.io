@@ -214,6 +214,11 @@
             }
             this._lmQuickCancel('superseded');
             this._lmQuickReq = r;
+            /* no Game Over card stays for the life a Quick Respawn replaces (#270 RESP-02; showSessionStats opens
+             * none while it runs) */
+            var goLm = window.legendmod;
+            if (goLm && goLm._lmGameOverCard)
+                goLm._lmGameOverCard.retire();
             this._lmQuickPump(r);
         },
         _lmQuickPump(r) {
@@ -503,6 +508,9 @@
             };
             this._lmQuickCancel('superseded');
             this._lmQuickReq = plannedReq;
+            var goLm = window.legendmod;
+            if (goLm && goLm._lmGameOverCard)
+                goLm._lmGameOverCard.retire();
             this._lmQuickConnecting = true;
             try {
                 if (!ogario.play && curLm && curLm._lmConnState === 'gave-up' && typeof curLm._lmReopenLost === 'function' && curLm._lmReopenLost()) {
@@ -535,18 +543,60 @@
                 this._lmQuickPump(plannedReq);
             }
         },
-        autoResp() {
-            /* a death Replay Studio handles again to rebuild is no reason to respawn (lmReplayChatCut) */
-            if (defaultmapsettings.autoResp !== true || window._lmReplayQuiet) {
-                return;
-            }
-            /* multibox units open: the main player is one of the players, and "Background
-             * auto-respawn" decides for it as for the units (the Multibox preset leaves auto-respawn
-             * on: P1 respawned by itself after every death). Selecting it still spawns it (_lmMbFocus). */
+        /* Whether auto-respawn presses Play for the main player after its death now (autoResp below): the
+         * setting is on, the death is not one Replay Studio handles again to rebuild (lmReplayChatCut) and,
+         * with multibox units open, "Background auto-respawn" decides for it as for the units (the Multibox
+         * preset leaves auto-respawn on: P1 respawned by itself after every death; selecting it still spawns
+         * it, _lmMbFocus). The Game Over card asks it too: no card for a death that respawns by itself. */
+        _lmAutoRespawnDue() {
+            if (defaultmapsettings.autoResp !== true || window._lmReplayQuiet)
+                return false;
             var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
-            if (mbUnits && mbUnits.length && !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true))) {
+            return !(mbUnits && mbUnits.length && !(typeof lmEffectiveAutoRespawn === 'function' ? lmEffectiveAutoRespawn() : (defaultmapsettings.autoResp === true && defaultmapsettings.mbAutoRespawn === true)));
+        },
+        autoResp() {
+            if (!this._lmAutoRespawnDue())
+                return;
+            /* a Quick Respawn on the way owns this respawn: no second Play beside it (#270 RESP-06) */
+            if (this._lmQuickReq) {
+                /* the death menu waits for it as for auto-respawn's own Play (no fade over the respawn) */
+                this._lmAutoRespFor = null;
+                this._lmMenuAwaitRespawn(false);
                 return;
             }
+            var lm = window.legendmod;
+            var goLm = window.legendmod;
+            if (goLm && goLm._lmGameOverCard)
+                goLm._lmGameOverCard.retire();
+            /* the death this Play is for: one more press if it has not respawned when the menu's put-off show
+             * comes due (_lmAutoRespRetry) */
+            this._lmAutoRespFor = lm ? { conn: lm, seq: lm._connectSeq || 0, sock: lm.socket || null, life: +lm._lmLife || 0, tries: 0 } : null;
+            this._lmAutoRespPress();
+        },
+        /* The menu's put-off show came due and P1 is still dead (app-menu-visibility.js): a Play the server refused or
+         * lost (Expanding Land's join right after a death, a dropped packet) is pressed once more, for the same death on
+         * the same connection while auto-respawn is still due. Returns whether it pressed (the menu waits again then);
+         * the second time it returns false and the menu shows. */
+        _lmAutoRespRetry() {
+            var f = this._lmAutoRespFor, lm = window.legendmod;
+            if (!f || f.tries >= 1 || !lm || lm !== f.conn || lm.play || ogario.play)
+                return false;
+            if ((lm._connectSeq || 0) !== f.seq || (lm.socket || null) !== f.sock || (+lm._lmLife || 0) !== f.life)
+                return false;
+            if (!this._lmAutoRespawnDue() || this._lmQuickReq)
+                return false;
+            /* a captcha the server asked for holds the request (its answer sends the spawn): no Play under it */
+            if (lm._lmCaptchaDone)
+                return false;
+            var v2 = lm._lmV2CaptchaReq, v3 = lm._lmV3CaptchaReq;
+            if ((v2 && !v2.settled && v2.sock === lm.socket) || (v3 && !v3.settled && v3.sock === lm.socket))
+                return false;
+            f.tries++;
+            this._lmAutoRespPress();
+            return true;
+        },
+        _lmAutoRespPress() {
+            var mbUnits = typeof lmMbUnits === 'function' ? lmMbUnits() : null;
             this.setAutoResp();
             /* the death callers run showMenu(300) right after this: the menu owner puts it off */
             var bg = !!(mbUnits && mbUnits.length);

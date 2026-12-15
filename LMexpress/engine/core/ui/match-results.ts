@@ -82,16 +82,20 @@
                     card = el;
                     return isCurrent();
                 }
+                /* closes the card (its ✕, Watch killer, its timers). A card whose life, connection or socket is
+                 * over (a respawn, a reconnect or a Quick Respawn while it was shown) goes at once: its ✕ did
+                 * nothing and it stayed on the screen for good. A fade that started ends with the card gone,
+                 * whatever came meanwhile (a life that changed kept the faded card over the page, taking taps). */
                 function dismiss() {
                     var el = card;
-                    if (!el || !isCurrent() || phase === 'fading') return;
+                    if (!el || phase === 'fading' || phase === 'retired') return;
+                    if (!isCurrent()) { retire(); return; }
                     invalidate();
                     phase = 'fading';
-                    var token = revision, life = conn._lmLife;
+                    var token = revision;
                     el.style.animation = 'lmGoSlideOut 0.3s ease forwards';
                     setTimeout(function () {
-                        if (!isCurrent() || revision !== token || phase !== 'fading' ||
-                            conn._lmLife !== life) return;
+                        if (revision !== token || phase !== 'fading') return;
                         retire();
                     }, 350);
                 }
@@ -101,11 +105,9 @@
                         (el.dataset && el.dataset['lmInteracted'] === '1')) return;
                     invalidate();
                     phase = 'waiting';
-                    var token = revision, life = conn._lmLife;
+                    var token = revision;
                     var id = setTimeout(function () {
-                        if (!isCurrent() || revision !== token || phase !== 'waiting' ||
-                            conn._lmLife !== life || timer !== id ||
-                            conn._gameOverDismissTimer !== id) return;
+                        if (revision !== token || phase !== 'waiting' || timer !== id) return;
                         dismiss();
                     }, ms);
                     timer = id;
@@ -143,6 +145,11 @@
             }
             var goSelf = this;
             if (typeof goSelf._lmEmitGameStats === 'function') goSelf._lmEmitGameStats(u);
+            /* no card for a death that respawns by itself (auto-respawn: app-respawn.ts _lmAutoRespawnDue) nor for the
+             * life a Quick Respawn ends (_lmQuickReq): the player plays on (owner 2026-12-15); the gameStats event
+             * above still goes out */
+            var goApp = window.application;
+            if (goApp && ((typeof goApp._lmAutoRespawnDue === 'function' && goApp._lmAutoRespawnDue()) || goApp._lmQuickReq)) return;
             var previous = goSelf._lmGameOverCard;
             if (previous && typeof previous.isCurrent === 'function' && previous.isCurrent()) {
                 return;

@@ -200,13 +200,19 @@
                                  * Auto-respawn owns the screen when enabled.
                                  *
                                  * onPlayerDeath() -> autoResp() may start a
-                                 * new spawn. Never reopen death UI over it.
+                                 * new spawn. Never reopen death UI over it:
+                                 * the death screen goes through the menu owner,
+                                 * which puts it off while auto-respawn's Play
+                                 * is on the way (presses once more, then shows
+                                 * it if the player is still dead), as on the
+                                 * other servers. Before, nothing showed it: a
+                                 * refused join left the player dead with no menu.
                                  */
-                                if (
-                                    defaultmapsettings
-                                        .autoResp ||
-                                    _elDeadClient.play
-                                ) {
+                                if (_elDeadClient.play) return;
+                                /* the effective policy (#270 RESP-03): with "Background auto-respawn" off beside
+                                 * multibox units auto-respawn presses nothing, and the manual death screen below shows */
+                                if (typeof application._lmAutoRespawnDue === 'function' ? application._lmAutoRespawnDue() : defaultmapsettings.autoResp) {
+                                    if (typeof lmMbDeathMenuDue !== 'function' || lmMbDeathMenuDue()) application.showMenu(0, 'death');
                                     return;
                                 }
 
