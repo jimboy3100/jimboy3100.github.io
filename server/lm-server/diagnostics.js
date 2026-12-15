@@ -709,6 +709,26 @@ function createDiagnostics(db, opts) {
         if (n > batchRowsMax)
             db.prepare('DELETE FROM diag_batches WHERE batch_id IN (SELECT batch_id FROM diag_batches ORDER BY at LIMIT ?)').run(n - batchRowsMax);
     }
+    /* #254 BGI-R13: a full store makes room for a new incident: the one seen least recently that nothing holds (no
+     * GitHub issue, no publisher work, no family, status new or triage) leaves with its reporting sessions (audited,
+     * counted as evictedIncidents). With none such the new incident is counted as overflow and the answer says so. */
+    const maxIncidents = Math.max(1, opts.maxIncidents || MAX_INCIDENTS);
+    function makeRoom() {
+        const count = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_incidents').get().n);
+        if (count < maxIncidents)
+            return true;
+        const old = db.prepare(`SELECT id FROM diag_incidents c WHERE issue_number IS NULL AND merged_into = '' AND status IN ('new', 'triage')
+      AND NOT EXISTS (SELECT 1 FROM diag_incidents m WHERE m.merged_into = c.id)
+      AND NOT EXISTS (SELECT 1 FROM diag_publish p WHERE p.incident = c.id)
+      ORDER BY last_seen LIMIT 1`).get();
+        if (!old)
+            return false;
+        db.prepare('DELETE FROM diag_incidents WHERE id = ?').run(old.id);
+        db.prepare('DELETE FROM diag_sessions WHERE incident = ?').run(old.id);
+        audit(old.id, 'evicted', 'the store was full (' + maxIncidents + ' incidents)');
+        addMeta('evictedIncidents', 1);
+        return true;
+    }
     /** One accepted batch: every incident's delta counts, once per batch id. */
     function ingest(b) {
         return inTransaction(db, () => {
@@ -728,8 +748,7 @@ function createDiagnostics(db, opts) {
                 const id = incidentId(inc);
                 let r = row(id);
                 if (!r) {
-                    const count = db.prepare('SELECT COUNT(*) AS n FROM diag_incidents').get().n;
-                    if (Number(count) >= MAX_INCIDENTS) {
+                    if (!makeRoom()) {
                         overflow++;
                         addMeta('overflowIncidents', 1);
                         continue;
@@ -777,8 +796,13 @@ function createDiagnostics(db, opts) {
                 if (status !== c.status || regressionBuild !== c.regression_build) {
                     db.prepare('UPDATE diag_incidents SET status = ?, regression_build = ? WHERE id = ?').run(status, regressionBuild, c.id);
                 }
-                const seen = db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id).n;
-                if (Number(seen) < SESSIONS_PER_INCIDENT) {
+                let seen = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_sessions WHERE incident = ?').get(id).n);
+                /* #254 BGI-R14: a full session list first lets go of the sessions outside the 24 h the threshold counts (kept
+                 * for the 48 h retention otherwise), so a continuing fault's new reporting sessions still count */
+                if (seen >= SESSIONS_PER_INCIDENT) {
+                    seen -= Number(db.prepare('DELETE FROM diag_sessions WHERE incident = ? AND last_at < ? AND session <> ?').run(id, t - DAY, b.session).changes);
+                }
+                if (seen < SESSIONS_PER_INCIDENT) {
                     db.prepare('INSERT INTO diag_sessions(incident, session, last_at) VALUES (?, ?, ?) ON CONFLICT(incident, session) DO UPDATE SET last_at = excluded.last_at').run(id, b.session, t);
                 }
                 else
@@ -849,6 +873,9 @@ function createDiagnostics(db, opts) {
             events: meta('events'), batches: meta('batches'), duplicateBatches: meta('duplicateBatches'), rejected: meta('rejected'),
             rateLimited: meta('rateLimited'), clientDropped: meta('clientDropped'), overflowIncidents: meta('overflowIncidents'),
             oldBuildAfterFix: meta('oldBuildAfterFix'), fixedBuildAfterFix: meta('fixedBuildAfterFix'), incidents: n('SELECT COUNT(*) AS n FROM diag_incidents'),
+            /* #254 BGI-R13/R17: the incidents with a GitHub issue (the Bugs page's counts are the whole store's, not its
+             * list's) and the incidents a full store let go */
+            linked: n('SELECT COUNT(*) AS n FROM diag_incidents WHERE issue_number IS NOT NULL'), evictedIncidents: meta('evictedIncidents'),
             published: n("SELECT COUNT(*) AS n FROM diag_publish WHERE state = 'done'"), suppressed: n("SELECT COUNT(*) AS n FROM diag_incidents WHERE status = 'ignored'"),
             publisherPaused: !!meta('publisherPaused'), mode: opts.autoPublish ? 'auto' : 'review', writesToday: meta('writesToday'),
             /* the stored rows of every table: the retention bounds made visible */
@@ -1421,7 +1448,8 @@ function createDiagnostics(db, opts) {
                 return { status: 400, body: { error: 'invalid report' } };
             }
             const res = ingest(clean);
-            return { status: 202, body: { ok: true, duplicate: res.duplicate } };
+            /* #254 BGI-R13: what was kept and what a full store could not take (counted in the summary, overflowIncidents) */
+            return { status: 202, body: { ok: true, duplicate: res.duplicate, stored: res.stored, overflow: res.overflow } };
         }
         if (req.path === '/diag/v1/health' && req.method === 'GET')
             return { status: 200, body: { ok: true } };

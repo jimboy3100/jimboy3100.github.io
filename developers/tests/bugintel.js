@@ -1046,6 +1046,164 @@ async function senderChecks(mod, DatabaseSync) {
         const afterRetry = (bs.view(mod.incidentId({ kind: 'code', cls: 'code', src: 'render.fallback', fn: '', text: '' })) || { occurrences: 0 }).occurrences;
         check('#254 volume: the batch ids kept for the duplicate test stay bounded (1000 batches, limit 100: 100 kept, the oldest gone), a retry of a recent batch is still counted once', ok === 1000 && rows === 100 && oldest > 'cap000000000000800' && before === 1000 && afterRetry === 1000, JSON.stringify({ ok, rows, oldest, before, afterRetry }));
     }
+    await closingAuditChecks(mod, DatabaseSync);
+}
+/* #254 closing audit (review 7721578575, BGI-R13..R17; review 7720675888, BGI-R10): each fails on the code before */
+async function closingAuditChecks(mod, DatabaseSync) {
+    const tick = () => new Promise((r) => setImmediate(r));
+    const env = { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' };
+    let seq = 0;
+    const codeId = (src) => mod.incidentId({ kind: 'code', cls: 'code', src, fn: '', text: '' });
+    const poster = (store) => (src, session = 'sessionaudit001') => store.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {},
+        body: JSON.stringify({ v: 1, batchId: 'audit' + String(++seq).padStart(15, '0'), session, build: '3.999', env, incidents: [{ kind: 'code', cls: 'code', src, n: 1 }] }), ip: '198.51.100.' + (seq % 250) });
+    /* BGI-R13: a full store (3 here) lets go of the incident seen least recently that nothing holds, so a new fault is
+     * stored and its 202 says what was kept; an incident with a GitHub issue stays; with nothing to let go the answer
+     * names the overflow */
+    {
+        let clock = Date.UTC(2026, 11, 15, 12);
+        const db = new DatabaseSync(':memory:');
+        const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => clock, maxIncidents: 3 });
+        const post = poster(store);
+        for (const c of ['render.fallback', 'render.context-lost', 'loader.feature-failed']) {
+            clock += 60000;
+            post(c);
+        }
+        db.prepare('UPDATE diag_incidents SET issue_number = 7 WHERE id = ?').run(codeId('render.fallback'));
+        clock += 60000;
+        const a1 = post('settings.save-failed');
+        const kept1 = ['render.fallback', 'render.context-lost', 'loader.feature-failed', 'settings.save-failed'].map((c) => !!store.view(codeId(c)));
+        db.prepare('UPDATE diag_incidents SET issue_number = 8 WHERE issue_number IS NULL').run();
+        clock += 60000;
+        const a2 = post('replay.storage-full');
+        const sum = store.summary();
+        check('BGI-R13 a full incident store lets go of the least recently seen incident without an issue (audited, counted) so a new fault is kept, and its answer says what was stored; with every incident holding an issue the new one is overflow and the answer says so', J(kept1) === J([true, false, true, true]) && a1.status === 202 && a1.body['stored'] === 1 && a1.body['overflow'] === 0 &&
+            a2.status === 202 && a2.body['stored'] === 0 && a2.body['overflow'] === 1 && !store.view(codeId('replay.storage-full')) &&
+            sum['evictedIncidents'] === 1 && sum['overflowIncidents'] === 1 && sum['incidents'] === 3 && sum['linked'] === 3, J({ kept1, a1: a1.body, a2: a2.body, sum: { e: sum['evictedIncidents'], o: sum['overflowIncidents'], i: sum['incidents'], l: sum['linked'] } }));
+    }
+    /* BGI-R14: 200 reporting sessions (the per-incident list is full), then 25 h later 5 new ones: they count in the 24 h
+     * the threshold reads (before, the full list of old sessions refused them until the 48 h retention ran) */
+    {
+        let clock = Date.UTC(2026, 11, 15, 12);
+        const db = new DatabaseSync(':memory:');
+        const store = mod.createDiagnostics(db, { adminKey: 'k', now: () => clock });
+        const post = poster(store);
+        for (let i = 0; i < 200; i++) {
+            clock += 200;
+            post('world.stall', 'oldsession' + String(i).padStart(6, '0'));
+        }
+        clock += 25 * 3600 * 1000;
+        for (let i = 0; i < 5; i++) {
+            clock += 200;
+            post('world.stall', 'newsession' + String(i).padStart(6, '0'));
+        }
+        const v = store.view(codeId('world.stall'));
+        const rows = Number(db.prepare('SELECT COUNT(*) AS n FROM diag_sessions').get().n);
+        check('BGI-R14 a full reporting-session list lets go of the sessions outside the 24 h window, so a continuing fault\'s new sessions count (5 in 24 h, not 0); the list stays bounded', !!v && v.reportingSessions24h === 5 && rows <= 200, J({ s24: v && v.reportingSessions24h, rows }));
+    }
+    /* BGI-R15 / R16 / R10 on the real sender (private-rooms.js) */
+    let s;
+    try {
+        s = senderContext();
+    }
+    catch (e) {
+        check('closing audit: the sender', false, String(e));
+        return;
+    }
+    const lmF = 'https://www.legendmod.ml/LMexpress/engine/core/render/render-frame.js?v=3999';
+    s.run('lmDiagSetEnabled(true)');
+    s.run('lmNoteErrorGroup("error", "storm", ' + JSON.stringify(lmF) + ', 10, "TypeError: x\\n    at drawStorm (' + lmF + ':10:3)", "", Date.now())');
+    /* two inline-page faults (no script path): both go as one count-only incident, so their counts add up on the wire */
+    s.run('lmNoteErrorGroup("error", "inline a", "https://www.legendmod.ml/play.html", 1, "", "", Date.now()); lmNoteErrorGroup("error", "inline b", "https://www.legendmod.ml/play.html", 2, "", "", Date.now())');
+    s.run('_lmErrorGroups.list.forEach(function (g) { g.n = (g.sent || 0) + (g.text === "storm" ? 1500000 : 700000); })');
+    const b1 = s.run('var _b = lmDiagBuild(); _b ? JSON.stringify(JSON.parse(_b.body).incidents.map(function (i) { return i.n; })) : ""');
+    s.run('lmDiagSettle(_b)');
+    const b2 = s.run('var _c = lmDiagBuild(); _c ? JSON.stringify(JSON.parse(_c.body).incidents.map(function (i) { return i.n; })) : ""');
+    check('BGI-R15 a count above the schema\'s 1,000,000 (alone or added up with an equal incident) is settled only as far as it was sent: 1,500,000 goes as 1,000,000 now and 500,000 in the next batch, two 700,000 inline faults as 1,000,000 then 400,000 (before, the rest was marked sent and lost)', b1 === J([1000000, 1000000]) && b2 === J([500000, 400000]), J({ b1, b2 }));
+    /* BGI-R16: no AbortController and a request that never settles: the 15 s timeout still ends it, the batch is tried again
+     * (same id) and a late answer of the first request changes nothing */
+    try {
+        const t = senderContext();
+        t.run('AbortController = undefined');
+        t.run('lmDiagSetEnabled(true)');
+        t.run('lmNoteErrorGroup("error", "hang", ' + JSON.stringify(lmF) + ', 10, "TypeError: x\\n    at drawHang (' + lmF + ':10:3)", "", Date.now())');
+        t.advance(5000);
+        const n1 = t.fetches.length, ctrlDuring = t.run('lmDiagState.ctrl !== null');
+        t.advance(15000);
+        const after = { ctrl: t.run('lmDiagState.ctrl'), retried: t.run('lmDiagState.stats.retried') };
+        t.advance(20000);
+        const n2 = t.fetches.length;
+        const ids = t.fetches.map((f) => JSON.parse(f.body).batchId);
+        t.fetches[0].resolve(202);
+        await tick();
+        const late = t.run('lmDiagState.stats.sent');
+        check('BGI-R16 without AbortController a request that never answers is ended by the 15 s timeout (the request slot is free, the same batch id is sent again) and its late answer changes nothing', n1 === 1 && ctrlDuring === true && after.ctrl === null && after.retried === 1 && n2 === 2 && ids[0] === ids[1] && late === 0, J({ n1, ctrlDuring, after, n2, ids, late }));
+    }
+    catch (e) {
+        check('BGI-R16 sender timeout', false, String(e));
+    }
+    /* BGI-R10: another tab's saved switch-off also shows in this page: its setting and its switch are off (before, the
+     * sender stopped but the switch and the setting said on), also when this page's sender was not running */
+    try {
+        const o = senderContext();
+        o.run('var _w = []; defaultmapsettings = { errorReports: true }; lmSettingWrite = function (k, v, m) { defaultmapsettings[k] = v; _w.push(k + "=" + v + ":" + m); return {}; }; application = { _lmOptionUi: function (k) { _w.push("ui:" + k + "=" + defaultmapsettings[k]); } };');
+        o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: false }) })');
+        const shown = { value: o.run('defaultmapsettings.errorReports'), w: o.run('_w.join()') };
+        o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: JSON.stringify({ errorReports: true }) })');
+        check('BGI-R10 another tab\'s saved switch-off sets this page\'s setting and switch off too (in memory; the stored value is already off); a switch-on elsewhere changes nothing here', shown.value === false && shown.w === 'errorReports=false:repair,ui:errorReports=false' && o.run('defaultmapsettings.errorReports') === false && o.run('lmDiagState.on') === false, J(shown));
+    }
+    catch (e) {
+        check('BGI-R10 another tab', false, String(e));
+    }
+    /* BGI-R17: the Bugs page's three counts are the whole store's (summary), and a list shorter than the store says so */
+    try {
+        class El {
+            constructor() {
+                this.id = '';
+                this.textContent = '';
+                this.hidden = false;
+                this.disabled = false;
+                this.className = '';
+                this.tabIndex = 0;
+                this.children = [];
+                this.classList = { add: () => undefined, toggle: () => undefined };
+            }
+            appendChild(c) { this.children.push(c); return c; }
+            replaceChildren() { this.children.length = 0; }
+            setAttribute() { }
+            addEventListener() { }
+        }
+        const els = {};
+        const byId = (id) => els[id] || (els[id] = Object.assign(new El(), { id }));
+        const pend = [];
+        let cfg = null;
+        const gate = { bind: () => undefined, isAuthorized: () => true, checkAuth: () => false,
+            apiJson: () => new Promise((res) => { pend.push(res); }), apiFetch: () => new Promise(() => undefined), readJson: () => Promise.resolve({}) };
+        const mctx = {
+            document: { getElementById: byId, createElement: () => new El() }, URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
+            LMMonitorCommon: { translate: (_k, en) => en, createGate: (c) => { cfg = c; return gate; } },
+            HTMLInputElement: El, HTMLSelectElement: El, HTMLButtonElement: El, confirm: () => false
+        };
+        mctx['window'] = mctx;
+        vm.createContext(mctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.js'), 'utf8'), mctx);
+        const inc = (id, issue) => ({ id, kind: 'code', cls: 'code', src: 'render.fallback', fn: '', text: '', at: [],
+            firstSeen: 1, lastSeen: 2, occurrences: 1, reportingSessions24h: 1, builds: {}, status: 'new', component: 'render', issue });
+        cfg?.onAuthorized();
+        pend[pend.length - 1]({ incidents: [inc('aaaa', null), inc('bbbb', 9)], summary: { incidents: 350, linked: 20 } });
+        for (let i = 0; i < 5; i++)
+            await tick();
+        const counts = ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'].map((id) => byId(id).textContent);
+        const line = byId('lm-bugs-status').textContent;
+        cfg?.onAuthorized();
+        pend[pend.length - 1]({ incidents: [inc('aaaa', null), inc('bbbb', 9)] });
+        for (let i = 0; i < 5; i++)
+            await tick();
+        const older = ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'].map((id) => byId(id).textContent);
+        check('BGI-R17 the Bugs page counts the whole store (350 incidents, 330 without an issue, 20 with one), not the 2 listed, and says the list shows 2 of 350; an older service without the summary keeps the list\'s counts', J(counts) === J(['350', '330', '20']) && line === 'The list shows 2 of 350 incidents.' && J(older) === J(['2', '1', '1']) && byId('lm-bugs-status').textContent === '', J({ counts, line, older }));
+    }
+    catch (e) {
+        check('BGI-R17 Bugs page counts', false, String(e));
+    }
 }
 let harnessSeq = 0;
 async function reviewChecks(mod, DatabaseSync, idOf) {

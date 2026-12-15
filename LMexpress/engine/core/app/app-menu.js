@@ -1177,9 +1177,15 @@
                         }
                         break;
                     case 'errorReports':
-                        /* #254 "Send anonymous error reports": off stops the sender at once (rooms/private-rooms.js lmDiag) */
-                        if (window.lmDiag)
-                            window.lmDiag.setEnabled(!!checked);
+                        /* #254 "Send anonymous error reports": off stops the sender at once (rooms/private-rooms.js lmDiag);
+                         * BGI-R10: once off, only the player's own switch turns it on again: an import, a sync pull, a
+                         * history Restore or a script that brings it back on is refused and the setting stays off */
+                        if (window.lmDiag && !window.lmDiag.setting(!!checked, _lmSetWas)) {
+                            lmSettingWrite('errorReports', false, 'repair');
+                            this._lmOptionUi('errorReports');
+                            checked = false;
+                            _lmSame = true;
+                        }
                         break;
                     /* Issue #19: clear trail data when the minimap trail is turned off */
                     case 'showMiniMapTrail':

@@ -59,6 +59,8 @@ interface LmDiagState {
 interface LmDiagApi {
     enabled(): boolean;
     setEnabled(on: boolean): boolean;
+    /* #254 BGI-R10: the setting as application.setSettings wrote it (was: its value before); false: refused, it stays off */
+    setting(on: boolean, was: unknown): boolean;
 }
 interface LmErrorGroups { byKey: Record<string, LmErrorGroup>; list: LmErrorGroup[]; dropped: number }
 interface LmChatRepeat { count: number; at: number; line: LmChatLine | null; row: Element | null; toast: Element | null }

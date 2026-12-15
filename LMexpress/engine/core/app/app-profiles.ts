@@ -137,6 +137,12 @@
             var raw = window.localStorage.getItem(key);
             var list = null;
             if (raw !== null) { try { list = JSON.parse(raw); } catch (e) { } }
+            /* #254 BGI-R22/R23: a stored list that is no list (damaged JSON, another shape) reads as empty and the next
+             * write replaces it: one raw copy first, '<key>.lmBroken' (lmUtil.lsKeepBroken, #212), as every other
+             * store does with a value it cannot use (the visible and the hidden profiles alike) */
+            if (raw !== null && !Array.isArray(list)) {
+                try { if (window.lmUtil && typeof window.lmUtil.lsKeepBroken === 'function') window.lmUtil.lsKeepBroken(key, raw); } catch (eKeep) { }
+            }
             return { raw: raw, list: Array.isArray(list) ? /** @type {LmPlayerProfile[]} */ ((list) as LmPlayerProfile[]) : [] };
         },
         _lmProfileStorageFailed() {

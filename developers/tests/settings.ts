@@ -10798,6 +10798,82 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         play && cleared && picked, J({ play, cleared, picked, list, ogar: pc['ogarcopythelb'] }));
 }
 {
+    /* #254 BGI-R22/R23: the real _lmReadProfileList with the real lmUtil (utils/_namespace.js): a stored visible or hidden
+     * list that is no list (damaged JSON, an object) reads as empty, so the next write replaces it; its raw text is kept
+     * first in '<key>.lmBroken' (#212). A good list, an empty one and none keep no copy. */
+    const ls: Record<string, string> = {};
+    const rc: Record<string, unknown> = { console, localStorage: { getItem: (k: string) => (k in ls ? ls[k] : null), setItem: (k: string, v: string) => { ls[k] = String(v); }, removeItem: (k: string) => { delete ls[k]; } } };
+    rc['window'] = rc;
+    vm.createContext(rc);
+    vm.runInContext(_lmReadSource('LMexpress/modules/utils/_namespace.js'), rc);
+    const pSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-profiles.js'), 'utf8'), 'app-profiles.js');
+    const rd = vm.runInContext('({' + pSyms.symbol('_lmReadProfileList') + '})', rc) as { _lmReadProfileList(k: string): { raw: string | null; list: unknown[] } };
+    ls['ogarioPlayerProfiles'] = '[{"nick":"Kept","clanTag":"T"},';
+    ls['ogarioPlayerProfilesExtra'] = '{"nick":"Hidden"}';
+    const vis = rd._lmReadProfileList('ogarioPlayerProfiles'), hid = rd._lmReadProfileList('ogarioPlayerProfilesExtra');
+    const copy = (k: string): string => { try { return String((JSON.parse(ls[k + '.lmBroken'] || 'null') as { raw?: string } | null)?.raw ?? ''); } catch (e) { return ''; } };
+    const kept = { vis: copy('ogarioPlayerProfiles'), hid: copy('ogarioPlayerProfilesExtra') };
+    delete ls['ogarioPlayerProfiles.lmBroken']; delete ls['ogarioPlayerProfilesExtra.lmBroken'];
+    ls['ogarioPlayerProfiles'] = '[{"nick":"A"}]'; ls['ogarioPlayerProfilesExtra'] = '[]';
+    const good = rd._lmReadProfileList('ogarioPlayerProfiles').list.length === 1 && rd._lmReadProfileList('ogarioPlayerProfilesExtra').list.length === 0;
+    delete ls['ogarioPlayerProfilesExtra'];
+    rd._lmReadProfileList('ogarioPlayerProfilesExtra');
+    const noCopies = !Object.keys(ls).some((k) => /\.lmBroken$/.test(k));
+    check('#254 BGI-R22/R23: a damaged visible or hidden profile list keeps its raw text in <key>.lmBroken before it is replaced (it was overwritten with no copy); good, empty and absent lists keep none',
+        vis.list.length === 0 && hid.list.length === 0 && kept.vis === '[{"nick":"Kept","clanTag":"T"},' && kept.hid === '{"nick":"Hidden"}' && good && noCopies,
+        J({ kept, good, noCopies, keys: Object.keys(ls) }));
+}
+{
+    /* #254 BGI-R10: the real application.setSettings with the real lmDiagSetting / lmDiagOwnSwitch (rooms/private-rooms.js):
+     * once the error reports are off, a write that brings them back on outside the player's own switch (an import, a sync
+     * pull, a settings history Restore and a script all go through setSettings) is refused: the setting, its switch and
+     * the sender stay off. The switch itself turns them on; off works from anywhere. */
+    let ok = false, info: unknown = null;
+    try {
+        class El { id = ''; closest(sel: string): El | null { return sel === '[data-lm-key="errorReports"]' && this.id === 'row' ? this : null; } }
+        const dms: Record<string, unknown> = { errorReports: false };
+        const sent: boolean[] = [], ui: string[] = [];
+        const sc: Record<string, unknown> = { console, Element: El, defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { errorReports: true },
+            lmSettingWrite: (k: string, v: unknown) => { const prev = dms[k]; dms[k] = v; return { key: k, value: v, previous: prev, same: prev === v }; },
+            lmDiagSetEnabled: (on: boolean) => { sent.push(on); return on; } };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        const prSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8'), 'private-rooms.js');
+        vm.runInContext(prSyms.symbol('lmDiagOwnSwitch') + '\n' + prSyms.symbol('lmDiagSetting'), sc);
+        sc['lmDiag'] = { setting: sc['lmDiagSetting'], setEnabled: sc['lmDiagSetEnabled'], enabled: () => false };
+        const a = vm.runInContext('({' + mainAst.symbol('setSettings') + '})', sc) as { setSettings(id: string, v: unknown): void } & Record<string, unknown>;
+        Object.assign(a, { _lmOptionUi: (k: string) => { ui.push(k + '=' + String(dms[k])); }, saveSettings: () => undefined });
+        a.setSettings('errorReports', true);                                    /* an import, a pull, a Restore, a script */
+        const refused = { value: dms['errorReports'], sent: J(sent), ui: ui.slice(-1)[0] };
+        sc['event'] = { type: 'change', target: Object.assign(new El(), { id: 'errorReports' }) };
+        a.setSettings('errorReports', true);                                    /* the player's own switch */
+        const own = { value: dms['errorReports'], last: sent[sent.length - 1] };
+        sc['event'] = undefined;
+        a.setSettings('errorReports', false);                                   /* off: from anywhere */
+        const off = { value: dms['errorReports'], last: sent[sent.length - 1] };
+        a.setSettings('errorReports', true);                                    /* a script again: refused */
+        const again = dms['errorReports'];
+        sc['event'] = { type: 'click', target: Object.assign(new El(), { id: 'row' }) };
+        a.setSettings('errorReports', true);                                    /* a click on the switch's row */
+        const row = dms['errorReports'];
+        info = { refused, own, off, again, row };
+        ok = refused.value === false && refused.sent === J([false]) && refused.ui === 'errorReports=false' && own.value === true && own.last === true &&
+            off.value === false && off.last === false && again === false && row === true;
+    } catch (e) { info = String(e); }
+    check('#254 BGI-R10: once the error reports are off, an import, a sync pull, a history Restore or a script that writes them on is refused (the setting and its switch stay off, nothing starts); only the player\'s own switch turns them on again; off works from anywhere',
+        ok, J(info));
+}
+{
+    /* #254 BGI-R21: the profile view names coins and DNA only while each is known (an economy message before the wallet
+     * showed "💰 ? · 🧬 ?"; owner order 2026-12-15: nothing shown for an unknown value) */
+    const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
+    const m = /var wallet = ([^\n]+);\n/.exec(ps);
+    const wallet = m ? vm.runInNewContext('(function (eco) { var known = function (n) { return typeof n === "number" && isFinite(n); }; return ' + m[1] + '; })', { Number, isFinite }) as (e: unknown) => string : null;
+    const res = wallet ? [wallet({ coins: null, dna: null }), wallet({ coins: 1200, dna: null }), wallet({ coins: null, dna: 0 }), wallet({ coins: 5, dna: 7 })] : [];
+    check('#254 BGI-R21: the profile view\'s wallet names each value only while it is known (nothing for an unknown one, a confirmed 0 shown)',
+        !!wallet && J(res) === J(['', '💰 ' + (1200).toLocaleString(), '🧬 0', '💰 5 · 🧬 7']) && !/toLocaleString\(\) : '\?'/.test(ps), J({ found: !!wallet, res }));
+}
+{
     /* MED-QUICK-HUD-RESTORE-01: the real Quick HUD switch with a storage that refuses everything: the Quick Menu open
      * before Battle Royale comes back after it (it was lost) */
     const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };

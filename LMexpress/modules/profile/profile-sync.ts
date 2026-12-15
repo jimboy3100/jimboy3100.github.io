@@ -288,10 +288,12 @@
         var prov = pk === 'google' ? 'Google' : pk === 'facebook' ? 'Facebook' : '';
         var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state)].filter(Boolean).join(' · ');
         var eco = v.state === 'signedIn' && v.unit && v.acc ? v.unit._lmEconomy : null;
-        var num = function (n: number | null | undefined): string { return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : '?'; };
-        /* coins and DNA only while known (owner order 2026-12-15: nothing shown for an unknown value) */
+        var known = function (n: number | null | undefined): boolean { return typeof n === 'number' && isFinite(n); };
+        /* coins and DNA only while known (owner order 2026-12-15: nothing shown for an unknown value; #254 BGI-R21: each
+         * on its own, an economy message before the wallet showed "?" for both) */
+        var wallet = eco ? [known(eco.coins) ? '💰 ' + Number(eco.coins).toLocaleString() : '', known(eco.dna) ? '🧬 ' + Number(eco.dna).toLocaleString() : ''].filter(Boolean).join(' · ') : '';
         var parts = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? [L('game2.pacc.viewGuest')] :
-            eco ? ['💰 ' + num(eco.coins) + ' · 🧬 ' + num(eco.dna)] : [];
+            wallet ? [wallet] : [];
         if (v.pending) parts.push(L('game2.pacc.st.pending') + ' (' + wantWho + ')');
         /* PACC-R09: a confirmed connection whose account this device does not list: said, no wallet */
         if (v.anon) parts.push(L('game2.pacc.st.anon'));

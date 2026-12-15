@@ -1362,7 +1362,9 @@ function lmErrorWireIncidents(): Array<{ kind: string; cls: string; src: string;
     var list = (window._lmErrorGroups && window._lmErrorGroups.list) || [];
     return lmErrorWireOf(list.map(function (g) { return { g: g, n: g.n }; }));
 }
-/* the wire incidents of the given groups with the given counts (the sender gives the counts not yet sent) */
+/* the wire incidents of the given groups with the given counts (the sender gives the counts not yet sent). #254 BGI-R15:
+ * a count is at most the schema's 1000000, also for equal incidents added together; an entry's n is cut to what its
+ * incident carries, so the sender settles exactly what was sent and the rest goes in a later batch */
 function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number }>): Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }> {
     var out: Array<{ kind: string; cls: string; src: string; text?: string; at?: string[]; n: number }> = [];
     var seen: Record<string, { n: number }> = {};
@@ -1382,8 +1384,13 @@ function lmErrorWireOf(entries: Array<{ g: LmErrorGroup; n: number }>): Array<{ 
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
         var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '') + '|' + why;
         var known = seen[key];
-        if (known) { known.n = Math.min(1000000, known.n + e.n); continue; }
-        var inc: { kind: string; cls: string; src: string; text?: string; at?: string[]; why?: string; ctx?: string; n: number } = { kind: g.kind, cls: cls, src: src, n: Math.min(1000000, e.n) };
+        if (known) {
+            e.n = Math.min(e.n, 1000000 - known.n);
+            known.n += e.n;
+            continue;
+        }
+        e.n = Math.min(1000000, e.n);
+        var inc: { kind: string; cls: string; src: string; text?: string; at?: string[]; why?: string; ctx?: string; n: number } = { kind: g.kind, cls: cls, src: src, n: e.n };
         if (first) { inc.text = text; inc.at = frames; }
         if (why) inc.why = why;
         if (g.ctx && LM_DIAG_CTX.test(g.ctx)) inc.ctx = g.ctx;
@@ -1608,8 +1615,14 @@ function lmDiagFlush(): void {
     var gen = st.gen, ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     st.ctrl = ctrl || { abort: function () { } };
     st.lastAt = Date.now();
-    var timeout = setTimeout(function () { if (ctrl) ctrl.abort(); }, LM_DIAG_TIMEOUT_MS);
+    /* #254 BGI-R16: after 15 s the abort rejects the fetch (the Fetch standard: an aborted request settles at once);
+     * without AbortController the timeout itself ends the request (it kept the one request slot for good). done runs
+     * once, a late answer changes nothing (a retry has the same batch id, which the server counts once) */
+    var finished = false;
+    var timeout = setTimeout(function () { if (ctrl) ctrl.abort(); else done(0); }, LM_DIAG_TIMEOUT_MS);
     var done = function (status: number) {
+        if (finished) return;
+        finished = true;
         clearTimeout(timeout);
         if (gen !== st.gen) return;            /* switched off meanwhile: everything was cleared */
         st.ctrl = null;
@@ -1690,19 +1703,45 @@ function lmDiagStop(): void {
     for (var i = 0; i < list.length; i++) { var g = list[i]; if (g) g.sent = g.n; }
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }
+/* #254 BGI-R10: is the event being handled now the player's own use of the switch "Send anonymous error reports"
+ * (its change or click, on the switch or its row)? A settings import, a sync pull, a settings history Restore or a
+ * script writes the setting outside such an event. */
+function lmDiagOwnSwitch(): boolean {
+    try {
+        var ev = typeof window.event === 'object' && window.event ? window.event : null;
+        var tg = ev && ev.target instanceof Element ? ev.target : null;
+        return !!tg && (tg.id === 'errorReports' || !!tg.closest('[data-lm-key="errorReports"]'));
+    } catch (e) { return false; }
+}
+/* #254 BGI-R10: the setting errorReports was written (application.setSettings: the switch, an import, a sync pull, a
+ * settings history Restore, a script). Off stops the sender at once, from anywhere. Once off, only the player's own
+ * switch turns the reports on again: any other writer that brings back on is refused (false: the setting stays off,
+ * the caller writes it back). The value loaded at the start (on by default, owner 2026-12-15) is setEnabled's. */
+function lmDiagSetting(on: boolean, was: unknown): boolean {
+    if (on && was === false && !lmDiagOwnSwitch()) { lmDiagSetEnabled(false); return false; }
+    lmDiagSetEnabled(on);
+    return true;
+}
 window.lmDiag = {
     enabled: function () { return lmDiagState.on; },
-    setEnabled: lmDiagSetEnabled
+    setEnabled: lmDiagSetEnabled,
+    setting: lmDiagSetting
 };
 /* #254 BGI-R08: another tab of the site whose saved settings switch the reports off stops them in this page at once
- * (the request in flight too); this page's own switch or a reload decides again. A switch-on elsewhere starts nothing
- * here. (A switch-off the browser storage refused to keep is in effect for the page and the settings owner warns
- * that it was not kept: application.saveSettings.) */
+ * (the request in flight too); BGI-R10: this page's setting and its switch show the off too (in memory: the stored
+ * value is already off). This page's own switch decides again. A switch-on elsewhere starts nothing here. (A
+ * switch-off the browser storage refused to keep is in effect for the page and the settings owner warns that it was
+ * not kept: application.saveSettings.) */
 function lmDiagOtherTab(e: { key: string | null; newValue: string | null }): void {
-    if (e.key !== 'ogarioSettings' || !lmDiagState.on) return;
+    if (e.key !== 'ogarioSettings') return;
     try {
         var v: unknown = JSON.parse(String(e.newValue || 'null'));
-        if (v && typeof v === 'object' && (v as Record<string, unknown>)['errorReports'] === false) lmDiagSetEnabled(false);
+        if (!(v && typeof v === 'object' && (v as Record<string, unknown>)['errorReports'] === false)) return;
+        if (lmDiagState.on) lmDiagSetEnabled(false);
+        if (typeof defaultmapsettings === 'undefined' || !defaultmapsettings || defaultmapsettings.errorReports === false || typeof lmSettingWrite !== 'function') return;
+        lmSettingWrite('errorReports', false, 'repair');
+        var app = window.application;
+        if (app && typeof app._lmOptionUi === 'function') app._lmOptionUi('errorReports');
     } catch (eP) { }
 }
 try { if (typeof window.addEventListener === 'function') window.addEventListener('storage', lmDiagOtherTab); } catch (e) { }

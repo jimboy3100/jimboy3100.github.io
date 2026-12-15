@@ -24,7 +24,8 @@
         /* #264 DCE-02: other caller chains of the same fault (the service keeps up to 3) */
         variants?: Array<{ at: string[]; build: string; ctx: string }>;
     }
-    interface ListAnswer { incidents: Incident[] }
+    /* #254 BGI-R17: the whole store's counts (summary); the list holds at most 200 of its incidents */
+    interface ListAnswer { incidents: Incident[]; summary?: { incidents?: number; linked?: number } }
     const t = (key: string, english: string): string => C.translate('site.monitor.history.bugs.' + key, english);
     function el(id: string): HTMLElement {
         const node = document.getElementById(id);
@@ -129,6 +130,8 @@
         return false;
     }
     let list: Incident[] = [];
+    /* BGI-R17: the counts of every incident the service keeps (-1: not given, an older service: the list's) */
+    let totals = { all: -1, linked: -1 };
     let selected = '';
     let generation = 0;
     /* a sign-out (or a new sign-in) ends every answer of the session before it */
@@ -163,10 +166,14 @@
         if (controller) opts.signal = controller.signal;
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
             if (mine !== generation) return;
-            const incidents = (raw as ListAnswer).incidents;
+            const incidents = (raw as ListAnswer).incidents, sum = (raw as ListAnswer).summary;
             /* without an issue first, then the newest */
             list = (Array.isArray(incidents) ? incidents : []).slice().sort((a, b) => Number(!issueOf(b)) - Number(!issueOf(a)) || b.lastSeen - a.lastSeen);
-            status(after, false);
+            const count = (v: unknown): number => typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : -1;
+            totals = { all: count(sum && sum.incidents), linked: count(sum && sum.linked) };
+            if (totals.all < list.length || totals.linked > totals.all) totals = { all: -1, linked: -1 };
+            /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
+            status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
             render();
         }).catch((e: unknown) => {
             if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized'))) return;
@@ -174,9 +181,11 @@
         });
     }
     function render(): void {
-        el('lm-bugs-total').textContent = fmt(list.length);
-        el('lm-bugs-noissue').textContent = fmt(list.filter((i) => !issueOf(i)).length);
-        el('lm-bugs-issue').textContent = fmt(list.filter((i) => !!issueOf(i)).length);
+        const all = totals.all >= 0 ? totals.all : list.length;
+        const linked = totals.linked >= 0 ? totals.linked : list.filter((i) => !!issueOf(i)).length;
+        el('lm-bugs-total').textContent = fmt(all);
+        el('lm-bugs-noissue').textContent = fmt(all - linked);
+        el('lm-bugs-issue').textContent = fmt(linked);
         const body = el('lm-bugs-rows');
         body.replaceChildren();
         if (!list.length) {
@@ -353,6 +362,7 @@
         busy = '';
         controller?.abort();
         list = [];
+        totals = { all: -1, linked: -1 };
         selected = '';
         el('lm-bugs-rows').replaceChildren();
         el('lm-bugs-detail').hidden = true;
