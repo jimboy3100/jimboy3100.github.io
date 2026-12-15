@@ -23941,7 +23941,8 @@ if (groups.on()) {
         const empty = ['mouse', 'touch', 'keyboard'].every((how) => {
             ['#set-targeting', '#change-target', '#set-private-minimap', '#cancel-targeting'].forEach((sel) => press(he[sel], how));
             return e.app.targetID === 0 && !e.app.targeting && !e.world.targeting && !e.app.privateMiniMap;
-        }) && !e.node('#target-status').shown && e.app._lmTargetMenuOpen === true;
+            /* Cancel targeting closes the actions panel too (owner 2026-12-15) */
+        }) && !e.node('#target-status').shown && e.app._lmTargetMenuOpen === false;
         const c = make();
         const hc = actionHandlers(c.ctx, c.app);
         c.app.teamPlayers = [c.mate(11, 'A', true, 2000, 0, 500), c.mate(12, 'B', true, 900, 900, 400), c.mate(13, 'C', true, -3000, 0, 300)];
