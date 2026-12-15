@@ -380,6 +380,10 @@
                  * (owner 2026-12-15): _lmLbFit keeps the clock's height free under the leaderboard */
                 if (top + h + 4 > rowsTop) top = Math.max(0, Math.floor(rowsTop - h - 4));
             }
+            /* no room left under the leaderboard (it is already drawn at its smallest): the clock goes behind it
+             * (owner 2026-12-15), inside #overlays-hud's own stacking layer, never beside the minimap */
+            var behind = lbBottom > 0 && top < lbBottom + 4 ? '-1' : '';
+            if (t.style.zIndex !== behind) t.style.zIndex = behind;
             if (t.style.top !== top + 'px') t.style.top = top + 'px';
             if (t.style.right !== right) t.style.right = right;
             this._lmClockDirty = false;
