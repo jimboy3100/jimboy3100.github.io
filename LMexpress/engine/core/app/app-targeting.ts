@@ -5,7 +5,6 @@
  * keeps its member order.
  */
 (function () {
-    var LM = /** @type {LmConnection} */ ((window.legendmod) as LmConnection);
     var application = /** @type {LmApplication} */ ((window.application) as LmApplication);
     var ogario = window.ogario;
 
@@ -27,9 +26,7 @@
             return this.setShowFullSpectator();
         },
         setIngameSpectator() {
-            var wasFull = window.lmSpecMode === 'full';
-            LM._lmSpecSetMode(window.lmSpecMode === 'ingame' ? 'off' : 'ingame');
-            if (wasFull && typeof lmWorldDom === 'function') lmWorldDom('specStatus');
+            return this.setShowIngameSpectator();
         },
         /* #228 Team Target: four separate pieces of state, each with one writer here:
          *  - targetID: the selected teammate (0: none; an AgarTool teammate's id is its text key);
