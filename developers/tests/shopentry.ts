@@ -4747,6 +4747,57 @@ async function runRest(): Promise<void> {
                 { removed: wins.map((w) => w.id + ':' + w.removed), reserved, afterReset, sends: d.h.sends });
         }
 
+        /* #253 A2-V01: the Leagues window closed and opened again 5 times while its current-week request waits out
+         * the cooldown: one queued send, every waiter settled once with its send time, only the newest window
+         * reacts (one answer timer, its answer shown), nothing left behind; an account reset during the wait
+         * sends nothing and leaves no timer */
+        {
+            type Sent = (s: boolean, at: number) => void;
+            const wrap = (hx: ReturnType<typeof harness>) => {
+                const real = hx.ctx['_lmSendLeaguesRequest'] as (t: number, f?: Sent) => number;
+                const w = { added: 0, settled: 0, at: [] as number[] };
+                hx.ctx['_lmSendLeaguesRequest'] = (t: number, f?: Sent) => { w.added++; return real(t, (s, at) => { w.settled++; w.at.push(at); if (f) f(s, at); }); };
+                return w;
+            };
+            const reopen = (hx: ReturnType<typeof harness>, n: number, from: number) => {
+                for (let i = 0; i < n; i++) {
+                    hx.h.clock = from + i * 200;
+                    hx.ctx['_leaguesModalToken'] = (Number(hx.ctx['_leaguesModalToken']) || 0) + 1;
+                    hx.ctx['_leaguesRequestState'] = 'idle';
+                    hx.call('_startCurrentLeaguesRequest');
+                }
+            };
+            const q = harness({ agarioUID: 'ME1' });
+            q.mk('lm-leagues-modal'); q.mk('lm-leagues-content-area'); q.mk('lm-leagues-status');
+            const Q = q.h.clock;
+            q.call('_lmSendLeaguesRequest', 2);
+            const qw = wrap(q);
+            reopen(q, 5, Q + 100);
+            const queuedTimers = q.counts().timers;
+            q.runTo(Q + 5100);
+            const sends1 = q.h.sends.filter((s) => s[0] === 1).length, timersAfterSend = q.counts().timers, stateAfterSend = q.ctx['_leaguesRequestState'];
+            q.h.clock = Q + 5300;
+            q.accept({ leagueRequestType: 1, league: [{ userId: 'ME1', displayName: 'Me', rank: 1, trophies: 5 }], world: [], country: [], friends: [] });
+            q.runTo(Q + 30000);
+            const qEnd = { state: q.ctx['_leaguesRequestState'], timers: q.counts().timers, sends: q.h.sends.length };
+
+            const r = harness({ agarioUID: 'ME1' });
+            r.mk('lm-leagues-modal'); r.mk('lm-leagues-content-area'); r.mk('lm-leagues-status');
+            const R = r.h.clock;
+            r.call('_lmSendLeaguesRequest', 2);
+            const rw = wrap(r);
+            reopen(r, 3, R + 100);
+            r.h.clock = R + 1000;
+            r.fire('accountDomainRuntimeReset', {});
+            r.runTo(R + 30000);
+            const rEnd = { sends: r.h.sends.length, timers: r.counts().timers, state: r.ctx['_leaguesRequestState'], settled: rw.settled };
+            check('#253 A2-V01: 5 reopens while the current week waits: 1 queued send, 5 waiters each settled once at the send time, one answer timer (the newest window), the answer shown, no timer left; an account reset during the wait sends nothing and leaves no timer',
+                queuedTimers === 1 && sends1 === 1 && qw.added === 5 && qw.settled === 5 && qw.at.every((t) => t === Q + 5100) &&
+                timersAfterSend === 1 && stateAfterSend === 'loading' && qEnd.state === 'success' && qEnd.timers === 0 && qEnd.sends === 2 &&
+                rw.added === 3 && rEnd.sends === 1 && rEnd.timers === 0 && rEnd.state === 'idle',
+                { queuedTimers, sends1, qw, timersAfterSend, stateAfterSend, qEnd, rw, rEnd });
+        }
+
         /* L7-01: a league file loaded before its owners is not marked loaded (a later load registers it) */
         {
             const e = harness({}, true);

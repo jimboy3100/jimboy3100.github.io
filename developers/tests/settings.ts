@@ -5042,6 +5042,49 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         J({ nestedOk, sameOk, rejectOk, removeOk, boundOk, fresh, idOk, a, cSeen, evs, idSeen, counts }));
 }
 
+// ── #253 A2-V02: lmIdentitySet writes a multi-name identity (a new account: UID and encoded UID; a logout: four names)
+//    name by name, so only a synchronous listener of one identity cell could see the other names not written yet.
+//    No page script has one: the cells carry no LMEvents event, no registered source but agar-identity.ts reaches
+//    their store, and once the call returns every name holds the new tuple
+{
+    const c8: Record<string, unknown> = { console: { warn() { }, log() { } }, Date, Object, Array, String, Number, isFinite };
+    c8['window'] = c8;
+    vm.createContext(c8);
+    vm.runInContext(sourcePaths.readStateTable() + '\nwindow.lmStateCell = lmStateCell;\n', c8);
+    type Mk = ((n: string, init: unknown, o?: { event?: string }) => unknown) & { _event?: unknown };
+    const realMk = c8['lmStateCell'] as Mk, made: Array<[string, string | undefined]> = [];
+    const wrapMk: Mk = (n, init, o) => { made.push([n, o && o.event]); return realMk(n, init, o); };
+    wrapMk._event = realMk._event;
+    c8['lmStateCell'] = wrapMk;
+    Object.assign(c8, { agarioUID: 'OLDACCOUNT01', agarioEncodedUID: 'enc-old', agarioProfileName: 'Old', loggedIn: true });
+    vm.runInContext(sourcePaths.readIdentityOwner(), c8);
+    const idSet8 = c8['lmIdentitySet'] as (p: Record<string, unknown>, why: string) => string[];
+    const tuple = () => J([c8['agarioUID'], c8['agarioEncodedUID'], c8['agarioProfileName'], c8['loggedIn']]);
+    idSet8({ agarioUID: 'NEWACCOUNT02', agarioEncodedUID: '', loggedIn: false }, 'test');
+    const afterSwitch = tuple();
+    idSet8({ agarioUID: '', agarioEncodedUID: '', agarioProfileName: '', loggedIn: false }, 'logout');
+    const afterLogout = tuple();
+    const reg = (JSON.parse(fs.readFileSync(path.join(root, 'developers/typescript.sources.json'), 'utf8')) as { sources: Array<{ source: string }> }).sources;
+    const texts = reg.map((e) => e.source).filter((s) => fs.existsSync(path.join(root, s))).map((s) => [s, fs.readFileSync(path.join(root, s), 'utf8')] as const);
+    const reach = texts.filter(([s, t]) => !/agar-identity\.ts$/.test(s) &&
+        /lmIdentitySet\.store|['"]identity\.(agarioUID|agarioEncodedUID|agarioID|agarioProfileName|expandingLandUID|loggedIn)['"]/.test(t)).map(([s]) => s);
+    const idCells = made.filter((m) => m[0].indexOf('identity.') === 0);
+    check('#253 A2-V02: the identity cells have no event and no page source but agar-identity.ts reaches their store (no listener can see a half-written account); after a switch and a logout every name holds the new tuple',
+        idCells.length === 12 && idCells.every((m) => m[1] === undefined) && reach.length === 0 &&
+        afterSwitch === J(['NEWACCOUNT02', '', 'Old', false]) && afterLogout === J(['', '', '', false]),
+        J({ idCells, reach, afterSwitch, afterLogout }));
+    /* #253 ROOT-A11-08: lmSettingsOverride / lmSettingsClearOverrides write the live value without lmSettingMirror (the
+     * copy on window.ogario, the connection object). That copy is read by no page source for any gameplay setting
+     * but autoZoom (the gamepad add-on), which no owner holds; so a held key's stale copy changes nothing */
+    const keyRe = new RegExp('\\b(?:ogario|legendmod)\\.(' + Object.keys(D).join('|') + ')\\b(?!\\s*\\()', 'g');
+    const mirrorUse: string[] = [];
+    texts.forEach(([s, t]) => { let m: RegExpExecArray | null; keyRe.lastIndex = 0; while ((m = keyRe.exec(t))) mirrorUse.push(m[1] + '@' + s); });
+    const heldSrc = texts.filter(([, t]) => /lmSettingsOverride\(/.test(t)).map(([, t]) => t).join('\n');
+    check('#253 ROOT-A11-08: no page source reads a gameplay setting through window.ogario / legendmod but autoZoom, and no override owner holds autoZoom: the override layer skipping the ogario copy has no effect',
+        mirrorUse.length > 0 && mirrorUse.every((u) => u.indexOf('autoZoom@') === 0) && !/autoZoom/.test(heldSrc) && /lmSettingsOverride\('autoplay'/.test(heldSrc),
+        J({ mirrorUse }));
+}
+
 // ── the big minimap (settings-theme.js lmToggleBigMinimap) is temporary and no theme value (#253 ROOT-A11-03):
 //    only the effective geometry (lmMiniMapW / lmMiniMapTop, what draws and sizes the minimap) is enlarged,
 //    defaultSettings and its ogario mirror keep the chosen width and top; the theme applied again (setTheme ->

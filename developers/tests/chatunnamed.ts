@@ -2344,6 +2344,32 @@ const msgText = (html: string): string | null => {
         (winOn['blur'] || []).length > 0 && hkSetup._lmShiftPending === '', JSON.stringify({ blur: (winOn['blur'] || []).length, pending: hkSetup._lmShiftPending }));
 }
 
+/* #253 A6-07: chat-embeds.js initEmbedObserver observes #chat-box once, with no replace/dispose path. That holds
+ * because the box is never rebuilt: application.setMenu (run once by application.init) appends it right after
+ * #message-box, which startLM waits for before it calls initEmbedObserver, and no page source removes or replaces
+ * the box (only its .message rows go, which the subtree observer sees and hands to _lmDisposeChatMedia) */
+{
+    const reg = (JSON.parse(fs.readFileSync(path.join(_root, 'developers', 'typescript.sources.json'), 'utf8')) as { sources: Array<{ source: string }> }).sources;
+    const made: string[] = [], gone: string[] = [];
+    for (const e of reg) {
+        const p = path.join(_root, e.source);
+        if (!fs.existsSync(p)) continue;
+        const t = fs.readFileSync(p, 'utf8');
+        if (/id=\\?["']chat-box\\?["']/.test(t)) made.push(e.source);
+        if (/#chat-box['"]\)\s*\.\s*(remove|replaceWith|detach|empty)\(|getElementById\(['"]chat-box['"]\)[^;\n]*\.(remove|replaceWith)\(/.test(t)) gone.push(e.source);
+    }
+    const mb = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-build.ts'), 'utf8');
+    const up = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-skin-upload.ts'), 'utf8');
+    const boot = fs.readFileSync(path.join(_root, 'LMexpress', 'modules', 'boot', 'init.ts'), 'utf8');
+    const msgAt = mb.indexOf('<div id="message-box">'), boxAt = mb.indexOf('<div id="chat-box"></div>');
+    const between = msgAt >= 0 && boxAt > msgAt ? mb.slice(msgAt, boxAt) : '';
+    check('#253 A6-07: #chat-box is built once (setMenu, right after #message-box, which startLM waits for before initEmbedObserver) and no page source removes or replaces it',
+        JSON.stringify(made) === JSON.stringify(['LMexpress/engine/core/app/app-menu-build.ts']) && gone.length === 0 && !!between && !/\n\s{8}[A-Za-z_]\w*\([^)]*\)\s*\{\r?\n/.test(between) &&
+        /_lmAppInitState === 'starting' \|\| this\._lmAppInitState === 'complete'\) return;[\s\S]{0,400}this\.setMenu\(\);/.test(up) &&
+        /getElementById\('message-box'\) && !window\._lmStaticInitPending\) \{\s*startLM/.test(boot) && boot.indexOf('LM.chat.initEmbedObserver()') > 0,
+        JSON.stringify({ made, gone, msgAt, boxAt }));
+}
+
 /* LMEvents.api.sendChat (lib-guard.js): a chat 99 line that did not go out (delt.io takes none, sendMessage
  * gives false) is not sent: sendChat answered true with the relay closed, and on Expanding Land started
  * the 2 s window and kept an echo that never comes, as the chat box's line did before (310fb869ee) */
@@ -4540,6 +4566,22 @@ unnamedLeaderboard();
         cmdsFired.length = 0;
         check('#248 review HK248-R01: a focused category tab of the shown menu owns Left / Right / Up / Down / Home / End (no team command, none cancelled by the dispatcher); Ctrl+Left, another menu control\'s arrow and, with the menu hidden, the tab\'s arrows still play',
             tabOwnsNav && ctrlPlays && headArrowPlays && tabHiddenPlays, JSON.stringify({ tabOwnsNav, tabOwnedFired, navPrev, ctrlPlays, headArrowPlays, tabHiddenPlays }));
+        /* #253 UI5-08: the row of the arbitration matrix not covered above: a typing target (a textarea, a select, a
+         * contenteditable box) in a modeless window with the menu hidden takes Space / Enter / Tab / Up as text or a
+         * choice: no gameplay command, none cancelled (a button there plays, as Practice's above: the #197 policy) */
+        {
+            hkMap['ARROWUP'] = 'hk-mb';
+            const typing = (tag: string, ce: boolean) => ({ id: '', tagName: tag, className: '', isContentEditable: ce, matches: () => false, closest: (sel: string) => (sel === WIN_SEL ? prBox : null) });
+            winMenu = false; prBox.rects = 1; cmdsFired.length = 0;
+            const typPrev = [typing('TEXTAREA', false), typing('SELECT', false), typing('DIV', true)].map((t) =>
+                ([[' ', 32], ['Enter', 13], ['Tab', 9], ['ArrowUp', 38]] as const).map(([k, c]) => fireNav(t, k, c)));
+            const typingOwns = cmdsFired.length === 0 && typPrev.every((r) => r.every((p) => !p));
+            const typFired = cmdsFired.join();
+            delete hkMap['ARROWUP'];
+            cmdsFired.length = 0;
+            check('#253 UI5-08: a textarea, a select or a contenteditable box in a modeless window with the menu hidden runs no gameplay command for Space / Enter / Tab / Up and cancels none',
+                typingOwns, JSON.stringify({ typPrev, typFired }));
+        }
         delete appWin._lmMenuVisibleNow;
         cmdsFired.length = 0;
         check('windows: a focused control of a shown modal dialog (Daily Challenges) owns Tab / Enter / Space, of a menu page\'s window (Practice) while the menu is shown; closed, or the menu hidden, every key plays',
