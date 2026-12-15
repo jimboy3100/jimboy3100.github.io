@@ -1414,6 +1414,11 @@
                     this._lmRejectPkt();
                 return;
             }
+            /* The player has left this server: its socket stays open only for the logout wait before the
+             * next one (_lmConnAccountSwitch, 500 ms). Its chat is not the next server's: a Garix notice
+             * came up under "Delta EU Party" as "[SERVER] : d... SERVER" (owner 2026-12-15) */
+            if (this._accountDomainSwitchTimer)
+                return;
             window.testobjectsOpcode99 = data;
             var server = !!(flag & 128), admin = !!(flag & 64), 
             // Imsolo/Agar2 uses bit 2 (0x04) for moderator, Garix uses its own flags

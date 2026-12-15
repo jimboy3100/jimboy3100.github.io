@@ -425,6 +425,17 @@ check('the label is in the language packs (English and Greek differ)', label() &
     check('#58: truncated opcode 99 chat leaves chatableServer, echo queue, history and restart timer untouched; valid messages work', noSideFx && emptyAccepted && b.app.chatHistory.length === 1, JSON.stringify({ noSideFx, emptyAccepted, hist: b.app.chatHistory.length, box: b.box.length, echo: b.app._lmElSentChat.length, timers: timers.length }));
 }
 {
+    /* owner 2026-12-15: a server picked from the list (Delta EU Party) while logged in logs out and connects 500 ms
+     * later (_lmConnAccountSwitch); the server left (Garix) is still open in that wait and its server notice came
+     * up as "[SERVER] : d... SERVER". A line of the server being left is not shown; the same line is otherwise */
+    const b = boot();
+    const garix = { serverType: 'garix', isLegendWorld: false, ws: 'wss://instant.garix.io' };
+    b.send('SERVER', 'Welcome', 128, Object.assign({}, b.client, garix, { _accountDomainSwitchTimer: 41 }));
+    const leaving = b.box.length + b.app.commandHistory.length + b.app.chatHistory.length;
+    b.send('SERVER', 'Welcome', 128, Object.assign({}, b.client, garix, { _accountDomainSwitchTimer: null }));
+    check('owner 12-15: a chat line of the server being left (logout wait before the next server) is not shown; on the server itself it is', leaving === 0 && b.app.commandHistory.length === 1, JSON.stringify({ leaving, cmd: b.app.commandHistory.length }));
+}
+{
     /* a recorded "[SERVER] ... restarting" line played back in a replay reconnects nothing: the replay
      * socket (imsolo.pro.replay) is never open, so the 5 s timer connected to the replay URL, which
      * flushed the world and stopped the replay; a live server's line still arms the reconnect */
