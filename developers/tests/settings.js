@@ -12297,9 +12297,9 @@ if (groups.on()) {
     const shown = {}, on = {};
     const dms = { showQuickMenu: true, showQuickBots: false };
     const lm = { integrity: false, ws: 'wss://x', gameMode: ':ffa', serverType: 'deltio' };
-    const body = { innerHTML: '' }, win = { legendmod: lm, LM: {} };
+    const accB = { innerHTML: '', querySelectorAll: () => [] }, itB = { innerHTML: '', querySelectorAll: () => [] }, win = { legendmod: lm, LM: {} };
     const sc = { defaultmapsettings: dms, window: win, lmSettingSet: (k, v) => { dms[k] = v; },
-        document: { getElementById: (id) => id === 'quick-delta' ? { querySelector: () => body } : null },
+        document: { getElementById: (id) => id === 'quick-delta' ? { querySelector: (q) => q === '.lm-delta-acc' ? accB : itB } : null },
         lmT: (k, v) => k + (v ? ':' + v.join() : ''), _lmG1e: (s) => String(s), _lmG1a: (a, k) => ' ' + a + '="' + k + '"',
         setInterval: () => 1, clearInterval() { },
         $: (sel) => { const j = { stop() { return j; }, toggle(v) { shown[sel] = v; return j; }, toggleClass(_c, v) { on[sel] = v; return j; } }; return j; } };
@@ -12312,10 +12312,11 @@ if (groups.on()) {
     sq.syncQuickPanels();
     sq.toggleQuickPanel('delta');
     const opened = sq.quickOpenPanel() === 'delta' && shown['#quick-delta'] === true && shown['#quick-menu'] === false && on['.quick.quick-purchase'] === true;
-    const empty = body.innerHTML;
-    win['LM']['delta'] = { account: { name: 'Ann' }, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1 }], useItem() { }, signOut() { } };
+    const empty = accB.innerHTML + itB.innerHTML;
+    win['LM']['delta'] = { shopUrl: 'https://i.delt.io/shop', useCodes: [], on: () => () => { }, useItem() { }, account: { signedIn: true, name: 'Ann', email: 'a@b', pending: false },
+        inventory: { connected: true, seen: true, lastUse: null, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1, familyBusy: false }] } };
     sq.renderDeltaHud();
-    const full = body.innerHTML;
+    const full = accB.innerHTML + itB.innerHTML;
     sq.toggleQuickPanel('delta');
     const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
     sq.toggleQuickPanel('delta');

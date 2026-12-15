@@ -11257,9 +11257,9 @@ if (groups.on()) {
     const shown: Record<string, boolean> = {}, on: Record<string, boolean> = {};
     const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
     const lm: Record<string, unknown> = { integrity: false, ws: 'wss://x', gameMode: ':ffa', serverType: 'deltio' };
-    const body = { innerHTML: '' }, win: Record<string, unknown> = { legendmod: lm, LM: {} };
+    const accB = { innerHTML: '', querySelectorAll: () => [] }, itB = { innerHTML: '', querySelectorAll: () => [] }, win: Record<string, unknown> = { legendmod: lm, LM: {} };
     const sc: Record<string, unknown> = { defaultmapsettings: dms, window: win, lmSettingSet: (k: string, v: unknown) => { dms[k] = v; },
-        document: { getElementById: (id: string) => id === 'quick-delta' ? { querySelector: () => body } : null },
+        document: { getElementById: (id: string) => id === 'quick-delta' ? { querySelector: (q: string) => q === '.lm-delta-acc' ? accB : itB } : null },
         lmT: (k: string, v?: unknown[]) => k + (v ? ':' + v.join() : ''), _lmG1e: (s: string) => String(s), _lmG1a: (a: string, k: string) => ' ' + a + '="' + k + '"',
         setInterval: () => 1, clearInterval() { },
         $: (sel: string) => { const j = { stop() { return j; }, toggle(v: boolean) { shown[sel] = v; return j; }, toggleClass(_c: string, v: boolean) { on[sel] = v; return j; } }; return j; } };
@@ -11272,10 +11272,11 @@ if (groups.on()) {
     lm['serverType'] = 'deltio'; sq.syncQuickPanels();
     sq.toggleQuickPanel('delta');
     const opened = sq.quickOpenPanel() === 'delta' && shown['#quick-delta'] === true && shown['#quick-menu'] === false && on['.quick.quick-purchase'] === true;
-    const empty = body.innerHTML;
-    (win['LM'] as Record<string, unknown>)['delta'] = { account: { name: 'Ann' }, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1 }], useItem() { }, signOut() { } };
+    const empty = accB.innerHTML + itB.innerHTML;
+    (win['LM'] as Record<string, unknown>)['delta'] = { shopUrl: 'https://i.delt.io/shop', useCodes: [], on: () => () => { }, useItem() { }, account: { signedIn: true, name: 'Ann', email: 'a@b', pending: false },
+        inventory: { connected: true, seen: true, lastUse: null, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1, familyBusy: false }] } };
     sq.renderDeltaHud();
-    const full = body.innerHTML;
+    const full = accB.innerHTML + itB.innerHTML;
     sq.toggleQuickPanel('delta');
     const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
     sq.toggleQuickPanel('delta');

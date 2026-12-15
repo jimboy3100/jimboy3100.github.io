@@ -92,36 +92,47 @@
                 var $b = $(this);
                 app.toggleQuickPanel($b.hasClass("quick-br") ? "br" : $b.hasClass("quick-bots") ? "bots" : $b.hasClass("quick-purchase") ? "delta" : "menu");
             });
-            /* the Delta HUD's buttons: LM.delta's actions (its owner sends them; nothing while it is absent) */
+            /* the Delta HUD's buttons: LM.delta's actions (protocols/deltio.ts sends them; nothing while it is absent);
+             * Enter in its form presses its main button */
             $(document).on("click", "#quick-delta .lm-delta-act", /** @this {HTMLElement} @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 var api = window.LM && window.LM.delta, act = this.getAttribute('data-delta-act'), id = Number(this.getAttribute('data-delta-id')) || 0;
                 if (!api)
                     return;
-                if (act === 'signin' || act === 'signup') {
-                    if (api.signIn)
-                        api.signIn(act);
+                var val = (n) => String($('#quick-delta [data-delta-in="' + n + '"]').val() || '').trim();
+                var done = (r) => { app._lmDeltaResult(r); };
+                if (act === 'mode') {
+                    app._lmDeltaSignup = id === 1;
+                    app._lmDeltaMsg = '';
+                    app.renderDeltaHud();
+                }
+                else if (act === 'signin') {
+                    app._lmDeltaMsg = '';
+                    api.account.signIn(val('email'), String($('#quick-delta [data-delta-in="password"]').val() || '')).then(done);
+                    app.renderDeltaHud();
+                }
+                else if (act === 'signup') {
+                    app._lmDeltaMsg = '';
+                    api.account.signUp(val('email'), String($('#quick-delta [data-delta-in="password"]').val() || ''), val('name')).then(done);
+                    app.renderDeltaHud();
                 }
                 else if (act === 'signout') {
-                    if (api.signOut)
-                        api.signOut();
+                    app._lmDeltaMsg = '';
+                    api.account.signOut();
                 }
-                else if (act === 'use') {
-                    if (api.useItem)
-                        api.useItem(id);
-                }
-                else if (act === 'unuse') {
-                    if (api.unuseItem)
-                        api.unuseItem(id);
-                }
-                else if (act === 'toggle') {
-                    if (api.toggleBuff)
-                        api.toggleBuff(id);
-                }
+                else if (act === 'use')
+                    api.useItem(id);
+                else if (act === 'unuse')
+                    api.unuseItem(id);
+                else if (act === 'toggle')
+                    api.toggleBuff(id);
             });
-            /* the Delta account or items changed: the open Delta HUD draws again (a closed one draws nothing) */
-            if (window._lmHooks)
-                window._lmHooks.on('deltaChange', () => { app.renderDeltaHud(); });
+            $(document).on("keydown", "#quick-delta .lm-delta-in", /** @param {LmJqEvent} event */ function (event) {
+                if (event.key !== 'Enter')
+                    return;
+                event.preventDefault();
+                $('#quick-delta .lm-delta-act[data-delta-act="signin"], #quick-delta .lm-delta-act[data-delta-act="signup"]').first().trigger('click');
+            });
             $(document).on("click", ".quick-replay", /** @param {LmJqEvent} event */ function (event) {
                 event.preventDefault();
                 if (typeof window.lmReplayStudio === 'function')

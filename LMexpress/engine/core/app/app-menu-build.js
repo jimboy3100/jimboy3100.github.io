@@ -217,7 +217,8 @@
             /* the Delta HUD (delt.io only): its contents drawn by renderDeltaHud while it is open */
             $(".left-container").append(`<div id="quick-delta" class="agario-panel agario-side-panel" style="display:none">
 					<h5 class="main-color">${_lmG1s('lmx.dh.title')}</h5>
-					<div class="lm-delta-body"></div>
+					<div class="lm-delta-acc"></div>
+					<div class="lm-delta-items"></div>
 					</div>`);
             if (!this.protocolMode)
                 $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_shop']) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_free_coins']) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_gifts']) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_dailyquests']) + '"></a>');

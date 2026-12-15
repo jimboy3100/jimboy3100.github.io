@@ -1724,7 +1724,9 @@
                 var sk = anim[p];
                 return !!(sk && sk.id === p && Array.isArray(sk.frames) && sk.frames[0] && sk.frames[0].id);
             };
-            var hasLic = typeof window !== 'undefined' && !!window.proLicenceUID;
+            /* a Delta supporter (LM.delta, protocols/deltio.ts) has a licence's effects too: cosmetic only */
+            var dlt = typeof window !== 'undefined' && window.LM ? window.LM.delta : undefined;
+            var hasLic = typeof window !== 'undefined' && (!!window.proLicenceUID || !!(dlt && dlt.supporter));
             var nick = typeof $ === 'function' ? String($('#nick').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.nick) || '');
             var tag = typeof $ === 'function' ? String($('#clantag').val() || '') : String((typeof ogarcopythelb !== 'undefined' && ogarcopythelb && ogarcopythelb.clanTag) || '');
             var lcTag = typeof window !== 'undefined' && typeof window.clanTagLc === 'string' ? window.clanTagLc : '';
@@ -2477,9 +2479,14 @@
                 }
                 if (from.length) {
                     total = from[0].head;
+                    /* #255 R16 (reassessment 7729977752): the record's player is named by its owner's nick, which is his P1's
+                     * (sendPlayerNick). A send whose block carries slot 1 has P1 there, so its record is another of his players,
+                     * whose nick opcode 30 does not carry: that player keeps no nick rather than P1's (the row keeps the
+                     * owner's nick; the leaderboard and the video skins read only named players) */
                     slots.push({ nick: from[0].nick, mass: from[0].head });
                     for (k = 0; k < from.length; k++) {
                         for (i = 0; i < from[k].slots.length; i++) {
+                            if (from[k].slots[i].slot === 1) slots[0].nick = '';
                             total += from[k].slots[i].mass;
                             slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
                         }

@@ -315,6 +315,25 @@
                 if (ui && typeof ui.fitToolbarSoon === 'function') ui.fitToolbarSoon();
             }
         },
+        /* #257 TT-R28: the phone's top centre column (LMmobile.js: the clock, this box, the Expanding Land event banner)
+         * kept a fixed 72 px for the box, but the box with the teammate's summary line (and the open actions) is taller:
+         * at 740 x 360 the banner lay over his distance line. The banner's top (--lm-ph-tgb) follows the box as drawn,
+         * measured with the box's other placement (each sync: a selection, the team list's tick, the actions), never per
+         * frame. With no box shown, without the phone layout (its --lm-ph-t0) or with a HUD layout placing the box, the
+         * column's own values stay. */
+        _lmTargetBannerRoom() {
+            if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
+            var body = document.body, el = document.getElementById('target-hud'), top = '';
+            if (el && el.getClientRects().length && getComputedStyle(body).getPropertyValue('--lm-ph-t0')) {
+                var he = window.LMHudEditor;
+                var r = el.getBoundingClientRect();
+                if (!(he && typeof he.owns === 'function' && he.owns('target')) && r.height > 0) top = Math.ceil(r.bottom + 4) + 'px';
+            }
+            if (top !== (this._lmTgBannerTop || '')) {
+                this._lmTgBannerTop = top;
+                if (top) body.style.setProperty('--lm-ph-tgb', top); else body.style.removeProperty('--lm-ph-tgb');
+            }
+        },
         /* Targeting on / off for the selected teammate. Without one the actions open and say why. */
         setTargeting() {
             if (!this.targetID) {
@@ -698,6 +717,7 @@
             }
             this._lmTargetBoxPlace();
             if (open) this._lmTargetActionsPlace();
+            this._lmTargetBannerRoom();
             /* #257: the minimap toolbar's dismissal (panel-toggles.js) closes the open actions too: bound while they
              * are open (once: its listeners are added only when not bound), let go after they close */
             var dui = window.LM && window.LM.ui;

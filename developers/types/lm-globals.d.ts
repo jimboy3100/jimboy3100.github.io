@@ -206,6 +206,8 @@ interface LmModules {
     leagues?: LmLeagues; social?: LmSocial; economy?: LmEconomy;
     store?: LmStore; profile?: LmProfile; userscripts?: LmUserscripts;
     voice?: LmVoice; boot?: LmBoot; launch?: LmLaunch;
+    /* engine/core/protocols/deltio.ts: the player's Delta account and items */
+    delta?: LmDeltaApi;
     VERSION?: string;
     /* the namespace's copy of the Expanding Land flag: written only by lmSetLegendWorld (world-state.js) */
     readonly isLegendWorld?: boolean;
@@ -216,41 +218,6 @@ interface LmModules {
     playerCells?: LmCell[];                       /* LMmobile.js, after legendmod.playerCells */
     /* spect-controller.js & agar-actions.js publish Full Map / Bots flags; modules/server/snez-relay.js reads them */
     presenceFeatures?: { fullMap?: boolean; bots?: boolean };
-    /* the Delta account and perks on delt.io (written by its owner, the Delta account module; read by the
-     * Delta HUD, app-menu-panels.js renderDeltaHud): a change is announced with the hook deltaChange */
-    delta?: LmDeltaApi;
-}
-/* one owned item of the delt.io inventory (Delta's DeltaItems.tsx ItemRow) */
-interface LmDeltaItemView {
-    readonly id: number;
-    readonly title: string;
-    readonly icon?: string | undefined;     /* a Font Awesome icon name (fa-bolt); none: a circle */
-    readonly count: number;
-    readonly readyAt: number;               /* Date.now() ms when it can be used again; 0: now */
-    readonly family: number;                /* its buff slot: Use is not offered while that slot is busy */
-}
-/* one active buff slot (Delta's SlotRow) */
-interface LmDeltaBuffView {
-    readonly family: number;
-    readonly familyTitle?: string | undefined;
-    readonly itemId: number;
-    readonly title: string;
-    readonly icon?: string | undefined;
-    readonly expiresAt: number;             /* Date.now() ms; 0: no end */
-    readonly enabled: boolean;
-    readonly canToggle: boolean;
-    readonly canUnuse: boolean;
-}
-interface LmDeltaApi {
-    /* the signed-in Delta account; null: signed out */
-    readonly account: { readonly name: string } | null;
-    readonly items: readonly LmDeltaItemView[];
-    readonly buffs: readonly LmDeltaBuffView[];
-    signIn?(mode: 'signin' | 'signup'): void;
-    signOut?(): void;
-    useItem?(id: number): void;
-    unuseItem?(id: number): void;
-    toggleBuff?(family: number): void;
 }
 interface Window {
     LM?: LmModules;                               /* LMexpress/modules/utils/_namespace.js */
