@@ -156,11 +156,8 @@
                 window._elPendingGameSessionStats = null;
                 window._elPendingGameSessionStatsForced = false;
                 window._forceGameOverStats = false;
+                /* the death effects' and UI lock's one owner (render-pixi-deathfx.js, #253 A1-09) */
                 if (typeof window.lmClearElDeathEffects === 'function') window.lmClearElDeathEffects();
-                else {
-                    if (typeof drawRender !== 'undefined' && drawRender && typeof drawRender.resetDeathScreen === 'function') drawRender.resetDeathScreen();
-                    window._elDeathUiLockedUntil = 0;
-                }
                 if (window.application && window.application._lmMmView) window.application._lmMmView.at = 0;
                 if (typeof legendmod !== 'undefined' && legendmod && !legendmod.play && window.lmMbPlayers && !window.mainPlayerDeadMbActive) {
                     if (typeof legendmod._lmWorldReset === 'function') legendmod._lmWorldReset('main-only', 'unit spawn while main dead');

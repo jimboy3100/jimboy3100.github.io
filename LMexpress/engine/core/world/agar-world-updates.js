@@ -802,7 +802,7 @@
                  * NO other death path is allowed to open stats,
                  * overlays or helloContainer.
                  */
-                window._elDeathUiLockedUntil = Date.now() + _DEATH_SLOWMO_ANIM + 50;
+                lmElDeathUiLock.acquire(Date.now(), false);
                 console.log('[EL DEATH FX] eater/victim path fired', {
                     eaterID: eaterRawID,
                     victimID: victimRawID,
@@ -1554,7 +1554,7 @@
              * LOCK DEATH UI UNTIL CINEMATIC FINISHES
              * ----------------------------------------------------
              */
-            window._elDeathUiLockedUntil = Date.now() + _DEATH_SLOWMO_ANIM + 50;
+            lmElDeathUiLock.acquire(Date.now(), false);
             /*
              * Keep this diagnostic for the first test.
              *
