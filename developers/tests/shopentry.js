@@ -6837,17 +6837,17 @@ async function runRest() {
         const noClaim = block.length > 2000 && !/claim|Request|sendBuffer|\.send\(|activate|productUpdates/i.test(block.replace(/\/\*[\s\S]*?\*\//g, ''));
         const inProfiles = /\$\("\.agario-profile-panel[^"]*"\)\.appendTo\(\$\("#profile"\)\)/.test(rd('LMexpress/engine/core/app/app-menu-build.js')) &&
             (qSrc.match(/\$\('#[a-z-]+'\)/g) || []).every((s) => s === "$('#quest-active')");
-        check('#236 item 3 quest progress in Profiles: estimate (best finished game) or unknown per quest, kept per quest instance and account, never a claim, fed once per life', J(start) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) && n1 === 2 && n2 === 2 &&
-            J(after2) === J(['game2.questEstBest[37,50,2] | bar 74.0%', 'game2.questUnknown', 'game2.questEstTop[5,3,2]']) &&
+        check('#236 item 3 quest progress in Profiles: estimate (best finished game) per quest, no line while unknown (owner 2026-12-15), kept per quest instance and account, never a claim, fed once per life', J(start) === J([]) && n1 === 2 && n2 === 2 &&
+            J(after2) === J(['game2.questEstBest[37,50,2] | bar 74.0%', 'game2.questEstTop[5,3,2]']) &&
             J(kept) === J(after2) &&
-            J(reached) === J(['game2.questEstBest[55,50,3] | bar 100.0% | game2.questEstReached', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstReached']) &&
-            J(stillListed) === J(['game2.questEstBest[55,50,3] | bar 100.0% | game2.questEstNotConfirmed', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstNotConfirmed']) &&
+            J(reached) === J(['game2.questEstBest[55,50,3] | bar 100.0% | game2.questEstReached', 'game2.questEstTop[2,3,3] | game2.questEstReached']) &&
+            J(stillListed) === J(['game2.questEstBest[55,50,3] | bar 100.0%', 'game2.questEstTop[2,3,3]']) &&
             /* the food quest was replaced (new goal): a new estimate; the position quest is the same one and keeps its own */
-            J(replaced) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstTop[2,3,3] | game2.questEstNotConfirmed']) &&
-            J(otherAcc) === J(['game2.questEstNone', 'game2.questUnknown', 'game2.questEstNone']) &&
+            J(replaced) === J(['game2.questEstTop[2,3,3]']) &&
+            J(otherAcc) === J([]) &&
             loggedOut === 0 && otherServer === 0 && expired === 0 && cleared === 0 && fed && noClaim && inProfiles, { start, n1, n2, after2, kept, reached, stillListed, replaced, otherAcc, loggedOut, otherServer, expired, cleared, fed, noClaim, inProfiles });
-        /* #236 review (item 3): a quest bound to one game mode (gameType, values not published) shows unknown with
-         * that reason and counts nothing; an estimate never passes to a same-looking quest listed after its instance
+        /* #236 review (item 3): a quest bound to one game mode (gameType, values not published) shows no progress
+         * line and counts nothing; an estimate never passes to a same-looking quest listed after its instance
          * ran out (near its expiry); a life whose account changed (another login on the same connection, the account
          * reset epoch) counts for nobody */
         Q.displayActiveQuests([{ type: 'food_eaten', goal: 50, expiresInSeconds: 3600, productId: 'm', gameType: 2 }, { type: 'food_eaten', goal: 50, expiresInSeconds: 30, productId: 'q' }]);
@@ -6872,8 +6872,8 @@ async function runRest() {
         const nextLife = Q.lmQuestObserveGame({ foodEaten: 12 });
         flush();
         const afterSwitch = lines();
-        check('#236 review item 3: a mode-bound quest is unknown (with the reason) and counts nothing; an estimate never passes to a same-looking quest listed after its instance ran out; a life with a changed account counts for nobody, the next life of the new account counts', modeN === 1 && J(modeLines) === J(['game2.questModeUnknown', 'game2.questEstBest[40,50,1] | bar 80.0%']) &&
-            J(nearExpiry) === J(['game2.questEstNone']) && switched === 0 && nextLife === 1 && J(afterSwitch) === J(['game2.questEstBest[12,50,1] | bar 24.0%']), { modeN, modeLines, nearExpiry, switched, nextLife, afterSwitch });
+        check('#236 review item 3: a mode-bound quest shows no progress line and counts nothing; an estimate never passes to a same-looking quest listed after its instance ran out; a life with a changed account counts for nobody, the next life of the new account counts', modeN === 1 && J(modeLines) === J(['game2.questEstBest[40,50,1] | bar 80.0%']) &&
+            J(nearExpiry) === J([]) && switched === 0 && nextLife === 1 && J(afterSwitch) === J(['game2.questEstBest[12,50,1] | bar 24.0%']), { modeN, modeLines, nearExpiry, switched, nextLife, afterSwitch });
         /* #236 review ECO-R06: a quest activated during a life (listed after its spawn) counts from the next life on;
          * one listed at the spawn counts that game; one replaced before the game ends counts nothing that game */
         Q.displayActiveQuests([]);
@@ -6887,7 +6887,7 @@ async function runRest() {
         const replacedMid = Q.lmQuestObserveGame({ foodEaten: 60 });
         flush();
         const r06Lines = lines();
-        check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it', midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J(['game2.questEstNone']), { midLife, atSpawn, replacedMid, r06Lines });
+        check('#236 review ECO-R06: a quest activated or replaced during a life counts nothing for that game; one listed at the spawn counts it', midLife === 0 && atSpawn === 1 && replacedMid === 0 && J(r06Lines) === J([]), { midLife, atSpawn, replacedMid, r06Lines });
         Q.displayActiveQuests([]);
     }
     console.log(fail ? fail + ' FAILED' : 'all shop entry & validation checks passed');

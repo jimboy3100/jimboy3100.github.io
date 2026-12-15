@@ -271,7 +271,7 @@
             var css = document.createElement('style');
             css.id = 'lm-pview-css';
             css.textContent = '#lm-pview{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--lm-pc2,rgba(255,255,255,.25));border-radius:var(--lm-radius,6px);background:rgba(12,16,24,.6);font-size:12px;line-height:1.4}' +
-                '#lm-pview b{font-weight:700}#lm-pview .lm-pview-p1note{opacity:.75;font-size:11px}#lm-pview button{margin-top:4px;padding:1px 8px;color:inherit;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.4);border-radius:var(--lm-radius-s,4px)}' +
+                '#lm-pview b{font-weight:700}#lm-pview button{margin-top:4px;padding:1px 8px;color:inherit;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.4);border-radius:var(--lm-radius-s,4px)}' +
                 '.lm-pview-p1{opacity:.45;filter:grayscale(40%)}';
             (document.head || document.documentElement).appendChild(css);
         }
@@ -289,11 +289,13 @@
         var first = [v.slot ? 'P' + v.slot : '', pName, (prov ? prov + ' ' : '') + who, (window.lmMbPaccStateText as (s: LmMbProfAccView['state']) => string)(v.state)].filter(Boolean).join(' · ');
         var eco = v.state === 'signedIn' && v.unit && v.acc ? v.unit._lmEconomy : null;
         var num = function (n: number | null | undefined): string { return typeof n === 'number' && isFinite(n) ? n.toLocaleString() : '?'; };
-        var second = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? L('game2.pacc.viewGuest') :
-            '💰 ' + num(eco ? eco.coins : null) + ' · 🧬 ' + num(eco ? eco.dna : null) + (eco ? '' : ' · ' + L('game2.pacc.viewUnknown'));
-        if (v.pending) second += ' · ' + L('game2.pacc.st.pending') + ' (' + wantWho + ')';
+        /* coins and DNA only while known (owner order 2026-12-15: nothing shown for an unknown value) */
+        var parts = !v.acc && (v.policy === 'guest' || v.state === 'guest') ? [L('game2.pacc.viewGuest')] :
+            eco ? ['💰 ' + num(eco.coins) + ' · 🧬 ' + num(eco.dna)] : [];
+        if (v.pending) parts.push(L('game2.pacc.st.pending') + ' (' + wantWho + ')');
         /* PACC-R09: a confirmed connection whose account this device does not list: said, no wallet */
-        if (v.anon) second += ' · ' + L('game2.pacc.st.anon');
+        if (v.anon) parts.push(L('game2.pacc.st.anon'));
+        var second = parts.join(' · ');
         if (!head) {
             head = document.createElement('div');
             head.id = 'lm-pview';
@@ -306,8 +308,7 @@
                 if (t) { ev.preventDefault(); inspect(null); }
             });
         }
-        var html = '<div><b>' + esc(first) + '</b></div><div>' + esc(second) + '</div>' +
-            '<div class="lm-pview-p1note">' + esc(L('game2.pacc.viewP1Below')) + '</div>' +
+        var html = '<div><b>' + esc(first) + '</b></div>' + (second ? '<div>' + esc(second) + '</div>' : '') +
             '<button type="button" data-lm-pview-back="1">' + esc(L('game2.pacc.viewBack')) + '</button>';
         if (head.innerHTML !== html) head.innerHTML = html;
         var note = L('game2.pacc.viewP1Below');

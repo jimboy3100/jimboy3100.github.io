@@ -771,7 +771,7 @@ interface LmConnection {
     _lmQuestLife?: { seq: number; life: number; acc: string; epoch: number; est: LmQuestEstimate[] } | undefined;
     _lmQuestLifeNote(): void;
     _lmQuestRepaint(): void;
-    _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number, modeBound?: boolean): LmJQuery;
+    _lmQuestProgressNode(type: string, est: LmQuestEstimate | null, divisor: number, displayGoal: number): LmJQuery | null;
     /* LMexpress/engine/core/input/input-handlers.ts */
     innerH?: number | undefined;
     innerW?: number | undefined;

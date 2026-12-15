@@ -27,9 +27,9 @@
         /* #236 item 3: live quest progress, shown in the Profiles tab only (#quest-active, under each quest's text
          * and time left; no in-game box, HUD, minimap, stats line, leaderboard or overlay). The server sends no
          * quest progress (userActiveQuests and userQuest carry type, goal and expiry only), so a kind the
-         * end-of-game stats measure (_lmQuestKind) gets an estimate, labelled so: the best value of one finished
+         * end-of-game stats measure (_lmQuestKind) gets an estimate: the best value of one finished
          * game (the server's gameSessionStats, once per life: _lmEmitGameStats) since this tab saw the quest, for
-         * the account that played it; any other kind shows unknown. An estimate never completes a quest or claims a
+         * the account that played it; any other kind shows no progress line. An estimate never completes a quest or claims a
          * reward: only the server's quest list and its rewards do.
          * One estimate per quest instance of one account (agarioUID, type, goal, productId, expiry within 90 s): a
          * quest list without it (replaced, expired, completed), another account or no account drops it; a reconnect
@@ -39,9 +39,8 @@
             return window.loggedIn && typeof window.agarioUID === 'string' ? window.agarioUID : '';
         },
         /* #236 review: the quest's game mode (userQuest gameType). Its values are not published and a finished
-         * game's mode cannot be matched to them, so a quest bound to a mode (non-zero) gets no estimate: its
-         * progress shows as unknown, with that reason; 0 (the protocol default, none sent) counts every mode,
-         * and the estimate says so */
+         * game's mode cannot be matched to them, so a quest bound to a mode (non-zero) gets no estimate and no
+         * progress line; 0 (the protocol default, none sent) counts every mode */
         _lmQuestModeBound(q) {
             var raw = q ? q['raw'] : undefined;
             return !!raw && Number(raw.gameType) > 0;
@@ -138,18 +137,15 @@
             }
             this.displayActiveQuests(raws);
         },
-        /* the progress line under a quest (Profiles tab): an estimate with its bar, or unknown (a quest bound to one
-         * game mode: unknown, with that reason) */
-        _lmQuestProgressNode(type, est, divisor, displayGoal, modeBound) {
-            var box = $('<div class="lm-quest-progress">').css({ fontSize: '11px', opacity: 0.85, margin: '1px 0 4px' });
+        /* the progress line under a quest (Profiles tab): an estimate with its bar; null (no line) while the
+         * progress is not known: a kind the stats do not measure, a mode-bound quest (no estimate) or no game counted
+         * yet (owner order 2026-12-15) */
+        _lmQuestProgressNode(type, est, divisor, displayGoal) {
             var kind = this._lmQuestKind(type);
-            if (kind && modeBound)
-                return box.text(lmT('game2.questModeUnknown'));
-            if (!kind || !est)
-                return box.text(lmT('game2.questUnknown'));
+            if (!kind || !est || est.best === null)
+                return null;
+            var box = $('<div class="lm-quest-progress">').css({ fontSize: '11px', opacity: 0.85, margin: '1px 0 4px' });
             box.attr('title', lmT('game2.questEstNote'));
-            if (est.best === null)
-                return box.text(lmT('game2.questEstNone'));
             var shown = this._lmQuestShown(est.best, divisor);
             box.append($('<div>').text(lmT(kind.lower ? 'game2.questEstTop' : 'game2.questEstBest', [shown, displayGoal, est.games])));
             if (!kind.lower) {
@@ -157,8 +153,8 @@
                 $('<div>').css({ height: '4px', background: 'rgba(255,255,255,0.15)', borderRadius: '2px', overflow: 'hidden', margin: '2px 0' })
                     .append($('<div>').css({ height: '100%', width: pct.toFixed(1) + '%', background: 'currentColor' })).appendTo(box);
             }
-            if (est.reachedAt)
-                box.append($('<div>').text(lmT(est.listedAfterReach ? 'game2.questEstNotConfirmed' : 'game2.questEstReached')));
+            if (est.reachedAt && !est.listedAfterReach)
+                box.append($('<div>').text(lmT('game2.questEstReached')));
             return box;
         },
         /* A quest's configured text: its 'Visual - Quests' row, the goal converted by its
@@ -357,13 +353,15 @@
                     raw: item
                 });
             }
-            /* #236: each quest's estimate (or unknown) under its text, in the Profiles tab only */
+            /* #236: each quest's estimate under its text, in the Profiles tab only (nothing while unknown) */
             this._lmQuestEstimateSync(window._lmActiveQuests, questFresh);
             for (var qr = 0; qr < questRows.length; qr++) {
                 var aq = window._lmActiveQuests[qr];
                 if (!aq)
                     continue;
-                questRows[qr].after(this._lmQuestProgressNode(String(aq['type'] || ''), aq['estimate'] || null, Number(aq['serverConversionDivisor']) || 1, Number(aq['displayGoal']) || 0, this._lmQuestModeBound(aq)));
+                var progress = this._lmQuestProgressNode(String(aq['type'] || ''), aq['estimate'] || null, Number(aq['serverConversionDivisor']) || 1, Number(aq['displayGoal']) || 0);
+                if (progress)
+                    questRows[qr].after(progress);
             }
             /* The "... remaining" text was built once and never counted down (boosts redraw every
              * 30 s). Redraw the quests the same way from expiresAt; expired ones drop out.
