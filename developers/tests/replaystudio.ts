@@ -463,7 +463,13 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         eviction: cut4('function lmRecCanEvict(', '/* called every MiB of recorded packets'),
         /* the Join box value replayfunctions names the recording after (missing in older cores) */
         tbv: cut4('function _lmTokenBoxValue(id) {', '/* The Private list entries') || '',
-        death: cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {')
+        death: cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {'),
+        /* P1's life owner (app-life-events.js _lmP1LifeTo, _lmP1Life, _lmP1LifeEnd: #266 FX-BOOT-10) that
+         * onPlayerSpawn and onPlayerDeath write through. A core whose death has no life owner needs none. */
+        life: ((): string | null => {
+            if (!/\._lmP1LifeTo\(/.test(cut4('        onPlayerDeath(late) {\n', '        findOwnedVanillaSkin() {') || '')) return '/* no P1 life owner */';
+            return cut4('        _lmP1LifeTo(next, step) {\n', '        onPlayerSpawn() {\n');
+        })()
     };
     check('game replay hooks found in ogario.v4.js', Object.values(coreSrc).every(Boolean));
     /* the main client's connect() (realConnect below) */
@@ -483,7 +489,18 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         spawn: cut4('        onPlayerSpawn() {\n', '        onPlayerDeath(late) {\n'),
         playTrig: cut4('        _lmPlayButton(sel) {\n', '        _lmQuickAudit('),
         resp: cut4('        autoResp() {\n', '        setAutoResp() {'),
-        menu: cut4('        showMenu(value) {\n', '        escapeHTML: function'),
+        /* showMenu(value, mode): its Expanding Land death mode (#266 FX-WORLD-25); an older core: showMenu(value) */
+        menu: cut4('        showMenu(value, mode) {\n', '        escapeHTML: function') || cut4('        showMenu(value) {\n', '        escapeHTML: function'),
+        /* the menu owner's put-off show (app-menu-visibility.js lmNow, sessionNow, LmMenuPending, pending: #266
+         * FX-UI-01 / FX-UI-02) that showMenu and hideMenu use; outside the merged block, so not in ogario.v4.js.
+         * A core whose menu has no put-off show needs none. */
+        menuOwn: ((): string | null => {
+            const m = cut4('        showMenu(value', '        escapeHTML: function') || '';
+            if (!/\bpending\./.test(m)) return '/* no put-off show */';
+            const mv = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8');
+            const end = 'var pending = new LmMenuPending();', a = mv.indexOf('    function lmNow() {'), b = mv.indexOf(end, a);
+            return a < 0 || b < 0 ? null : mv.slice(a, b + end.length);
+        })(),
         render: cut4('        render() {\n', '        init() {\n'),
         /* the FPS count the game loop calls after a shown frame */
         fps: cut4('        countFps() {\n', '        render() {\n')
@@ -1011,7 +1028,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.ogario = l; /* the game's ogario is its protocol object (window.legendmod) */
             const noop = (): void => { };
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: (tgt, k) => (typeof k === 'string' && k in tgt ? Reflect.get(tgt, k) : noop) });
-            const app = vm.runInContext('with (__env) { ({' + [sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
+            const app = vm.runInContext('with (__env) { ' + sideSrc.menuOwn + '\n({' + [coreSrc.life, sideSrc.chat, sideSrc.sound, sideSrc.spawn, sideSrc.playTrig, coreSrc.death, sideSrc.resp, sideSrc.menu].join('').replace(/,\s*$/, '') + '}) }', g) as Record<string, unknown>;
             Object.assign(g.application, app, {
                 chatHistory: [], commandHistory: [], teamPlayers: [], messageSound: { currentTime: 0, pause() { }, play() { hooks.push('sound'); } },
                 parseMessage: (x: unknown) => x, escapeHTML: (x: unknown) => String(x), addChatUser: noop, isChatUserMuted: () => false,
@@ -2574,7 +2591,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             g.window = g;
             g.__env = new Proxy({}, { has: (_t, k) => typeof k === 'string' && !(k in g) && !(k in globalThis), get: () => noop });
             vm.createContext(g);
-            const app = vm.runInContext('with (__env) { ({' + coreSrc.death!.replace(/,\s*$/, '') + '}) }', g) as {
+            const app = vm.runInContext('with (__env) { ({' + coreSrc.life! + coreSrc.death!.replace(/,\s*$/, '') + '}) }', g) as {
                 _lmLifeStartAt?: number;
                 _lmDeathOf?: unknown;
                 onPlayerDeath(): void;
@@ -3873,6 +3890,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
     };
     c.window = c;
     c.deactivateView = () => { };
+    (c as unknown as Record<string, unknown>)['rampOff'] = () => { };   /* the smart ramp is off in this window */
     /* the core's window hooks (RS.ui) and the live state the window reads (RS.core) */
     c.RS = { ui: { hide: () => c.hide!(), isOpen: () => c.isShown!() } };
     c.C = { get tab() { return c.tab; }, get selGen() { return c.selectionGeneration || 0; } };
@@ -4161,7 +4179,7 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
         };
         c['window'] = c;
         vm.createContext(c);
-        vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
+        vm.runInContext(['smartRamp', 'HIGHLIGHT_KINDS', 'computeSmartSpeed', 'toggleSmartRamp', 'rampBase', 'rampOff', 'tickSmartRamp'].map((n) => uiAst.symbol('/' + n)).join('\n'), c);
         (c['toggleSmartRamp'] as Fn)();
         const fwd = P.speed;
         P.dir = -1;
@@ -4861,6 +4879,7 @@ pending.push((async () => {
         W: null,
         smartRamp: false,
         rampSavedSpeed: 1,
+        rampOff: () => { },
         libraryGeneration: 0,
         deactivateView: () => { },
         clearDeleteArm: () => { },

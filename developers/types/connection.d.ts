@@ -152,6 +152,72 @@ interface LmDeltioLink {
     serverName: string;
     spawnNick: string | null;
     unknown: number;
+    /* the player's Delta sign-in went out on this socket (opcode 100, once per connection) */
+    tokenSent: boolean;
+    /* Delta's items of this connection (71-73, 76) */
+    items: LmDeltaLinkItems;
+}
+/* Delta's item catalog, inventory and buff slots (DeltaClient/js/Providers/Protocols/DeltaProtocol.obf.ts) */
+interface LmDeltaFamily { id: number; code: string; title: string; icon: string; }
+interface LmDeltaItemDef {
+    id: number; family: number; cost: number; cooldownSec: number; durationSec: number;
+    clearOnDeath: boolean; clearOnSpawn: boolean; canUnuse: boolean; canToggle: boolean;
+    code: string; title: string; icon: string;
+}
+/* readyAt / expiresAt: Date.now() ms, 0 none */
+interface LmDeltaOwned { id: number; count: number; readyAt: number; }
+interface LmDeltaBuff { family: number; itemId: number; expiresAt: number; enabled: boolean; canToggle: boolean; canUnuse: boolean; }
+type LmDeltaAction = 'use' | 'unuse' | 'toggle';
+/* the last use result (71): code is an index of LM.delta.useCodes */
+interface LmDeltaUse { code: number; itemId: number; family: number; action: LmDeltaAction | null; }
+/* seen: an inventory or buff list came on this connection */
+interface LmDeltaLinkItems {
+    families: Map<number, LmDeltaFamily>;
+    defs: Map<number, LmDeltaItemDef>;
+    inventory: Map<number, LmDeltaOwned>;
+    buffs: Map<number, LmDeltaBuff>;
+    lastUse: LmDeltaUse | null;
+    reqId: number;
+    action: LmDeltaAction | null;
+    seen: boolean;
+}
+/* LM.delta (protocols/deltio.ts): the player's Delta account and P1's Delta items, for the Delta HUD panel */
+interface LmDeltaUser { id: string; name: string; email: string; image: string; }
+/* ok; network: no answer (offline, refused by the browser, timeout); refused: the server said no (message: its
+ * text); verify: the account needs its email confirmed first; invalid: email or password missing, or no sign-in
+ * to check; busy: another sign-in runs; popup: blocked; closed: the Google popup closed without an answer;
+ * cancelled: a sign-out or a newer sign-in came first */
+type LmDeltaResultCode = 'ok' | 'network' | 'refused' | 'verify' | 'invalid' | 'busy' | 'popup' | 'closed' | 'cancelled';
+interface LmDeltaResult { ok: boolean; code: LmDeltaResultCode; message: string; }
+type LmDeltaEvent = 'account' | 'items' | 'supporter';
+interface LmDeltaAccountApi {
+    readonly signedIn: boolean;
+    readonly name: string;
+    readonly email: string;
+    readonly image: string;
+    /* a sign-in or sign-up is running */
+    readonly pending: boolean;
+    signIn(email: string, password: string): Promise<LmDeltaResult>;
+    signUp(email: string, password: string, name: string): Promise<LmDeltaResult>;
+    signInGoogle(): Promise<LmDeltaResult>;
+    signOut(): void;
+    refresh(): Promise<LmDeltaResult>;
+}
+interface LmDeltaItemView extends LmDeltaOwned { title: string; icon: string; family: number; familyBusy: boolean; }
+interface LmDeltaBuffView extends LmDeltaBuff { title: string; familyTitle: string; icon: string; }
+/* connected: P1 is on an open delt.io connection */
+interface LmDeltaInventory { connected: boolean; seen: boolean; items: LmDeltaItemView[]; buffs: LmDeltaBuffView[]; lastUse: LmDeltaUse | null; }
+interface LmDeltaApi {
+    readonly shopUrl: string;
+    readonly useCodes: readonly string[];
+    readonly account: LmDeltaAccountApi;
+    readonly supporter: boolean;
+    readonly inventory: LmDeltaInventory;
+    on(kind: LmDeltaEvent, fn: () => void): () => void;
+    useItem(id: number): boolean;
+    unuseItem(id: number): boolean;
+    toggleBuff(family: number): boolean;
+    openShop(): boolean;
 }
 type LmDeltioSocket = { send(data: ArrayBufferLike): void } | null | undefined;
 /* window.lmDeltio (protocols/deltio.ts): Delta's codec, ported with its author's permission */
@@ -178,6 +244,9 @@ interface LmDeltioApi {
     closed(l: LmDeltioLink | null | undefined, url: string, ev: { code?: number; reason?: string } | null | undefined): boolean;
     noAuto(kind?: string): boolean;
     unitAllowed(unit: { player?: boolean; socket?: WebSocket | null; _lmRemoved?: boolean }): boolean;
+    tokenPacket(token: string): Uint8Array | null;
+    sendToken(sock: LmDeltioSocket, l: LmDeltioLink): boolean;
+    itemPacket(l: LmDeltioLink, op: number, id: number): Uint8Array;
 }/* engine/core/protocols/registry.js (each family's file adds its adapter: agario.js, garix.js, senpa.js, sigmally.js) */
 interface Window {
     lmProtocolAdapters: LmProtocolAdapters;
@@ -197,7 +266,7 @@ interface Window {
  * under the spawn gate, the main death beside a living unit: the units' cells and the identity keep rule),
  * 'main-lost' the main connection's socket lost or opening again on the same server while the multibox
  * units keep theirs (#137 gap 1: the main world goes, the units' cells and the colours per nick stay). */
-type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only' | 'main-lost';
+type LmWorldResetScope = 'connection' | 'connection-keep-spect' | 'replay' | 'main-only' | 'main-lost' | 'spawn-gate' | 'el-resync';
 /* #137 gap 1, the multibox units' part when the main connection's socket ends or is replaced
  * (world-session.js _lmMbCarryFor): 'keep' they keep their sockets, 'move' they reconnect to the new
  * server of the same game, '' the session ends (every unit closes) */
@@ -1062,6 +1131,13 @@ interface LmConnection {
     /* #232 ARCH-03 D5: the life whose deferred Expanding Land death is still to be finalised */
     _lmElDeathLife?: number | null | undefined;
     _lmElDeathFlush(): boolean;
+    /* #253 ROOT-A02-04: P1's life starts (own-cell-lifecycle.ts), shared by the protocol families; ack: the
+     * server acknowledged the spawn. Returns whether it ran to the end */
+    _lmLifeStart(ack: boolean): boolean;
+    /* #266 FX-WORLD-17 / FX-WORLD-16 (ws-lifecycle.ts): a socket dropped as lost (laterSeq: onClose after the
+     * message in progress, for that generation); the one reset of the retry backoff */
+    _lmDropAsLost(sock: WebSocket, code: number, why: string, laterSeq?: number): void;
+    _lmConnStable(): void;
     _lmOwnCellAdopt(cell: LmCell, color: string | null, rawServerColor: string | null): void;
     _lmOwnColorsRestore(): void;
     _lmOwnDeathCheck(): void;
@@ -1169,7 +1245,7 @@ interface LmConnection {
     _colorByRawMap?: Map<unknown, unknown> | undefined;
     _colorByRawNick?: Map<unknown, unknown> | undefined;
     _lmMbStop(): number;
-    flushCellsData(preserveMapGeometry?: boolean | undefined): void | false;
+    flushCellsData(preserveMapGeometry?: boolean | undefined, resync?: boolean): void | false;
     flushSpecsData(carry?: LmMbCarry): void;
     /* #137 gap 1 (multibox README "Main connection lost, server change"): the units' part of the flush in
      * progress (only _lmFlushConnection sets it), the decision, the connection-level flush with it, P1's

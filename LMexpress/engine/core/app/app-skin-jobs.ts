@@ -217,22 +217,18 @@
                 if (own) this._lmTrimSkinCache();
             }
         },
-        /* what a finished download of each kind makes (bits of lmSkinWant): the whole picture for
-         * 'animatedSkins', the badge for 'fbSkin', else a cell's first frame. The 64 px thumbnail is
+        /* what a finished download of each kind makes (bits of lmSkinWant): the badge for 'fbSkin', else a
+         * cell's first frame (also for 'animatedSkins' of older scripts: its whole-picture canvas was kept under a
+         * key nothing read, '_cached[object Object]', #266 FX-SKIN-02). The 64 px thumbnail is
          * made only when asked for (_lmSkinThumb, #74 PX-SKIN-VARIANT-DEMAND 3), the second frame of
          * a 2-frame sheet only when a cell draws it (_lmSkinFrameNeed, 5). */
         _lmSkinWantOf(animated) {
-            if (animated === "animatedSkins") return lmSkinWant['legacy-whole'];
             if (animated === "fbSkin") return lmSkinWant.badge;
             return lmSkinWant['cell-first'];
         },
         /* the canvases of url a job makes: want (bits of lmSkinWant), 0 what its kind makes (_lmSkinWantOf) */
         _lmSkinCanvases(url, animated, want) {
             var w = want || this._lmSkinWantOf(animated);
-            if (w & lmSkinWant['legacy-whole']) {
-                this.cacheQueueSkinAnimated.push(url);
-                if (this.cacheQueueSkinAnimated.length === 1) this.cacheSkinAnimated(this.customSkinsCache, animated);
-            }
             if (w & lmSkinWant['cell-first']) {
                 this.cacheQueue.push(url);
                 if (this.cacheQueue.length === 1) this.cacheSkin(this.customSkinsCache, animated);
@@ -257,7 +253,7 @@
                 var e = queue.shift();
                 /* (a canvas made at another graphics size is made again: _lmBuildSkinRaster) */
                 /* a 2-frame sheet is animated === true (loadSkin): a merged job of another kind
-                 * ('fbSkin', 'animatedSkins') of a square picture makes its whole picture */
+                 * ('fbSkin') of a square picture makes its whole picture */
                 if (e) this._lmBuildSkinRaster(e, purpose, animated === true, purpose === 'cell-second' ? e + lmSkinSuffix[purpose] : e);
             }
         },
@@ -369,10 +365,7 @@
             /* fbSkin pictures are square (never 2-frame sheets): the whole image */
             this._lmCacheWholeSkin(this.cacheQueue4, 'badge');
         },
-        cacheSkinAnimated(_skinCache, _animated) {
-            this._lmCacheWholeSkin(this.cacheQueueSkinAnimated, 'legacy-whole');
-        },
-        /* the whole picture in a circle canvas, kept as url + the purpose's suffix (cacheSkin4, cacheSkinAnimated) */
+        /* the whole picture in a circle canvas, kept as url + the purpose's suffix (cacheSkin4) */
         _lmCacheWholeSkin(queue, purpose) {
             while (0 !== queue.length) {
                 var e = queue.shift();
@@ -423,7 +416,7 @@
             if (!src || src._failed) return;
             raster._lmDepthAsk = d;
             raster._lmDepthAskAt = now;
-            var animated: LmSkinAnim = v.purpose === 'badge' ? 'fbSkin' : v.purpose === 'legacy-whole' ? 'animatedSkins' : v.sheet ? true : undefined;
+            var animated: LmSkinAnim = v.purpose === 'badge' ? 'fbSkin' : v.sheet ? true : undefined;
             this._lmSkinJobAdd(this.customSkinsCache, url, /** @type {LmSkinImage} */ ((src) as LmSkinImage), animated, true, lmSkinWant[v.purpose]);
         },
         /*
@@ -561,8 +554,8 @@
      * reader, addon and the cache trim know) and its bit in what a skin job makes (LmAppSkinJob.want);
      * read by the methods above when they run (here: the merge call stays at the top of the file) */
     const lmSkinSuffix: Record<LmSkinPurpose, string> = {
-        'cell-first': '_cached', 'cell-second': '_cached3', thumbnail: '_cached2', badge: '_cached4', 'legacy-whole': '_cached[object Object]'
+        'cell-first': '_cached', 'cell-second': '_cached3', thumbnail: '_cached2', badge: '_cached4'
     };
-    const lmSkinWant: Record<LmSkinPurpose, number> = { 'cell-first': 1, 'cell-second': 2, thumbnail: 4, badge: 8, 'legacy-whole': 16 };
+    const lmSkinWant: Record<LmSkinPurpose, number> = { 'cell-first': 1, 'cell-second': 2, thumbnail: 4, badge: 8 };
     window._lmCore_app_skin_jobs = true;
 })();

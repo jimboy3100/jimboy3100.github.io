@@ -171,7 +171,6 @@ function loadCineVm(withDom) {
     /* the session override layer the Cinematic tools force their settings through: the real
      * setting-writer.js (lmSettingsOverride / lmSettingsOverrideView), its schema helpers stubbed */
     ctx['lmSettingValue'] = (_k, v) => v;
-    ctx['lmCellPhysicsSync'] = () => { };
     ctx['lmSchemaBoolean'] = (v) => !!v;
     ctx['lmCellPhysicsFromJelly'] = () => undefined;
     ctx['window'] = ctx;

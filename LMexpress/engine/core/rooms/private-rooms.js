@@ -1710,8 +1710,54 @@ function lmResourceCategory(file, pageHost) {
         return 'image';
     return 'page';
 }
-/* the last error's raw parts and its group key (see lmNoteErrorGroup) */
+/* the last error's raw parts, its group key and the sample it counted on (see lmNoteErrorGroup) */
 var lmErrorGroupMemo = { last: null };
+/* #264 DCE-R02 / DCE-13: a group keeps its first occurrence's frames (at) or evidence (ev), and up to 3 other samples
+ * of another shape: a first-party fault's other caller chains (paths and functions; lines alone are no new one), a
+ * code's other episodes (its evidence's fixed words). Each sample has its own count (the group's n is their total;
+ * the first sample's is what is left), so the wire sends each one with exactly its occurrences. A repeat of a sample's
+ * shape keeps the newest values of it; a fourth other shape counts on the first sample. */
+var LM_ERROR_SAMPLES_MAX = 3;
+function lmErrorShape(at, ev) {
+    if (ev)
+        return LM_DIAG_EVIDENCE_SHAPE.map(function (k) { return k + '=' + (ev[k] === undefined ? '' : ev[k]); }).join(',');
+    return (at || []).map(function (f) { return f.replace(/:\d+(?::\d+)?/, ''); }).join('|');
+}
+function lmErrorGroupSample(g, at, ev) {
+    if (g.cls !== 'first' && !ev)
+        return null;
+    var shape = lmErrorShape(at, ev);
+    if (shape === lmErrorShape(g.at, g.ev))
+        return null;
+    var list = g.alt || (g.alt = []);
+    for (var i = 0; i < list.length; i++) {
+        var s = list[i];
+        if (s && s.shape === shape) {
+            s.n++;
+            s.at = at;
+            if (ev)
+                s.ev = ev;
+            return s;
+        }
+    }
+    if (list.length >= LM_ERROR_SAMPLES_MAX)
+        return null;
+    var ns = { at: at, shape: shape, n: 1, sent: 0 };
+    if (ev)
+        ns.ev = ev;
+    list.push(ns);
+    return ns;
+}
+/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too */
+function lmErrorGroupSettled(g) {
+    g.sent = g.n;
+    if (g.alt)
+        for (var i = 0; i < g.alt.length; i++) {
+            var s = g.alt[i];
+            if (s)
+                s.sent = s.n;
+        }
+}
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var store = window._lmErrorGroups;
     var host = String((window.location && location.host) || '');
@@ -1725,6 +1771,8 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
         if (lg) {
             lg.n++;
             lg.last = now;
+            if (last.alt)
+                last.alt.n++;
             return lg;
         }
     }
@@ -1755,13 +1803,16 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     }
     var fn = at.length ? ((at[0] || '').split(' ')[1] || '') : why;
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
-    lmErrorGroupMemo.last = { raw: raw, key: key };
     var g = store.byKey[key];
     if (g) {
+        /* #264 DCE-R02: another caller chain of the same fault is a sample of its own (it was lost here) */
+        var alt = lmErrorGroupSample(g, at, undefined);
+        lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
         g.n++;
         g.last = now;
         return g;
     }
+    lmErrorGroupMemo.last = { raw: raw, key: key, alt: null };
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
     if (why)
         g.why = why;
@@ -1802,14 +1853,17 @@ function lmErrorWireOf(entries) {
         var first = g.cls === 'first' && lmErrorWirePath(g.src);
         var cls = g.cls === 'first' && !first ? 'unknown' : g.cls;
         var src = cls === 'unknown' ? '-' : g.src;
-        var frames = first ? g.at.filter(function (f) {
+        /* #264 DCE-R02 / DCE-13: the sample this entry counts (another caller chain, another episode's evidence) */
+        var sampleAt = e.alt ? e.alt.at : g.at;
+        var ev = cls === 'code' ? (e.alt ? e.alt.ev : g.ev) : undefined;
+        var frames = first ? sampleAt.filter(function (f) {
             var m = /^([^:]+):\d{1,7}(?::\d{1,7})?(?: [A-Za-z_$][\w$.]{0,60})?$/.exec(f);
             return !!m && lmErrorWirePath(m[1] || '');
         }).slice(0, 5) : [];
         var text = first ? g.text : '';
         /* #264 DCE-02: a code's reason or stage, a resource's kind (fixed words only) */
         var why = (cls === 'code' || cls === 'resource') && g.why && LM_DIAG_WHY.test(g.why) ? g.why : '';
-        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + (frames[0] || '') + '|' + why;
+        var key = g.kind + '|' + cls + '|' + src + '|' + text + '|' + frames.join('>') + '|' + why + '|' + (ev ? JSON.stringify(ev) : '');
         var known = seen[key];
         if (known) {
             e.n = Math.min(e.n, 1000000 - known.n);
@@ -1826,6 +1880,8 @@ function lmErrorWireOf(entries) {
             inc.why = why;
         if (g.ctx && LM_DIAG_CTX.test(g.ctx))
             inc.ctx = g.ctx;
+        if (ev)
+            inc.ev = ev;
         seen[key] = inc;
         out.push(inc);
     }
@@ -1866,7 +1922,45 @@ var LM_DIAG_CODES = {
 };
 /* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
 var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
-function lmDiagCode(code, why, extra) {
+/* #264 DCE-13: the evidence a code may carry, registered per code: each field a list of fixed words or an integer
+ * range [min, max]; it equals EVIDENCE of server/lm-server/diagnostics.ts (bugintel.js compares them). A field that
+ * does not fit is left out (not available), never sent. */
+var LM_DIAG_EV_COUNT = [0, 99];
+var LM_DIAG_EV_SECONDS = [0, 86400];
+var LM_DIAG_RECONNECT_EVIDENCE = {
+    obj: ['tile', 'spectator', 'follow', 'player'],
+    close: ['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown'],
+    clean: ['yes', 'no', 'unknown'],
+    phase: ['not-created', 'never-opened', 'opened', 'hello', 'world'],
+    tries: LM_DIAG_EV_COUNT, max: LM_DIAG_EV_COUNT, nRefused: LM_DIAG_EV_COUNT, nNoOpen: LM_DIAG_EV_COUNT, nOpen: LM_DIAG_EV_COUNT, nWorld: LM_DIAG_EV_COUNT,
+    worldAgeS: LM_DIAG_EV_SECONDS, episodeS: LM_DIAG_EV_SECONDS,
+    net: ['online', 'offline'], vis: ['visible', 'hidden'], next: ['slow-retry', 'stop'], main: ['ok', 'down'],
+    tiles: LM_DIAG_EV_COUNT, tilesOpen: LM_DIAG_EV_COUNT
+};
+var LM_DIAG_EVIDENCE = {
+    'fullmap.reconnect-gave-up': LM_DIAG_RECONNECT_EVIDENCE,
+    'multibox.reconnect-gave-up': LM_DIAG_RECONNECT_EVIDENCE
+};
+/* the fields that make two episodes different samples (the server's EVIDENCE_SHAPE) */
+var LM_DIAG_EVIDENCE_SHAPE = ['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main'];
+function lmDiagEvidence(code, ev) {
+    var schema = ev ? LM_DIAG_EVIDENCE[code] : undefined;
+    if (!ev || !schema)
+        return undefined;
+    var out = {}, any = false;
+    for (var k in schema) {
+        var rule = schema[k], v = ev[k];
+        if (!rule || v === undefined)
+            continue;
+        if (typeof rule[0] === 'string' ? typeof v === 'string' && rule.indexOf(v) >= 0
+            : typeof v === 'number' && Math.floor(v) === v && v >= rule[0] && v <= rule[1]) {
+            out[k] = v;
+            any = true;
+        }
+    }
+    return any ? out : undefined;
+}
+function lmDiagCode(code, why, extra, evidence) {
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code))
             return;
@@ -1878,15 +1972,21 @@ function lmDiagCode(code, why, extra) {
             return;
         var w = typeof why === 'string' && LM_DIAG_WHY.test(why) ? why : '';
         var key = 'code|code|' + code + (w ? '|' + w : ''), now = Date.now();
+        var ev = lmDiagEvidence(code, evidence);
         var g = store.byKey[key];
+        /* #264 DCE-13: a repeat with evidence of another shape is a sample of its own (it was only counted) */
         if (g) {
             g.n++;
             g.last = now;
+            if (ev)
+                lmErrorGroupSample(g, [], ev);
             return;
         }
         var ng = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
         if (w)
             ng.why = w;
+        if (ev)
+            ng.ev = ev;
         ng.ctx = lmDiagCtx(extra);
         lmErrorGroupAdd(store, ng);
     }
@@ -2011,13 +2111,29 @@ function lmDiagBuild() {
         if (!g || !lmDiagCategory(g))
             continue;
         var d = g.n - (g.sent || 0);
+        /* #264 DCE-R02 / DCE-13: the first sample with what its other samples do not count, then each other sample with
+         * its own unsent count */
+        var others = [];
+        for (var a = 0; g.alt && a < g.alt.length && d > 0; a++) {
+            var smp = g.alt[a], sd = smp ? Math.min(d, smp.n - smp.sent) : 0;
+            if (smp && sd > 0) {
+                others.push({ g: g, n: sd, alt: smp });
+                d -= sd;
+            }
+        }
         if (d > 0)
             parts.push({ g: g, n: d });
+        for (var o = 0; o < others.length; o++) {
+            var op = others[o];
+            if (op)
+                parts.push(op);
+        }
     }
     parts.sort(function (a, b) { return rank(a.g) - rank(b.g); });
     parts = parts.slice(0, 50);
     var dropped = Math.max(0, Math.min(1000000, store.dropped - st.droppedSent));
-    if (!parts.length)
+    /* #264 DCE-R01: groups dropped while every kept one is settled still go (a batch of the dropped count alone) */
+    if (!parts.length && !dropped)
         return null;
     if (!st.session)
         st.session = lmDiagRandom(16);
@@ -2037,8 +2153,11 @@ function lmDiagBuild() {
 function lmDiagSettle(b) {
     for (var i = 0; i < b.parts.length; i++) {
         var p = b.parts[i];
-        if (p)
+        if (p) {
             p.g.sent = (p.g.sent || 0) + p.n;
+            if (p.alt)
+                p.alt.sent += p.n;
+        }
     }
     lmDiagState.droppedSent += b.dropped;
     lmDiagState.pending = null;
@@ -2201,7 +2320,7 @@ function lmDiagSetEnabled(on) {
     for (var i = 0; i < list.length; i++) {
         var g = list[i];
         if (g)
-            g.sent = g.n;
+            lmErrorGroupSettled(g);
     }
     st.session = lmDiagRandom(16);
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
@@ -2232,7 +2351,7 @@ function lmDiagStop() {
     for (var i = 0; i < list.length; i++) {
         var g = list[i];
         if (g)
-            g.sent = g.n;
+            lmErrorGroupSettled(g);
     }
     st.droppedSent = window._lmErrorGroups ? window._lmErrorGroups.dropped : 0;
 }

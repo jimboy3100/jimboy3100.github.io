@@ -13,15 +13,15 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `application.saveSettings` unless `save` is false (STATE-11). The session override layer (STATE-10):
   `lmSettingsOverride(owner, map)` forces values that readers see while `lmSettingsUserView()` (save,
   load commit, export) keeps the player's, `lmSettingsClearOverrides(owner)` gives them back; autoplay
-  (`lmSetAutoPlay`, `auto-join.js`) is its owner (the `?autoplayplayer=` launch settings; autoplay forces no
-  display, #129). `lmSettingWrite(key, value, mode)` (#232 ARCH-01) is the one validated write under every
+  (`lmSetAutoPlay`, `auto-join.js`) is one owner (the `?autoplayplayer=` launch settings; autoplay forces no
+  display, #129); the others are the Replay cinema, Dying Light and the Theme Workshop's sound preview (Keep
+  makes the previewed sounds the player's, Revert ends the override; #253 Workstream D). `lmSettingWrite(key, value, mode)` (#232 ARCH-01) is the one validated write under every
   writer (`lmSettingSet`, `application.setSettings`, `loadSettings`, a slider fitted to its range,
   `syncHotkeyOption`, the gamepad tuning, the Dying Light options, the old mouse switch migration, the Theme
-  Workshop's sound preview): it maps the old keys and values (`jellyPhisycs`, Mass format 0), fits the value
+  Workshop's sound Keep): it maps the old keys and values (`jellyPhisycs`, Mass format 0), fits the value
   (`lmSettingValue`), writes it with its copies (the old Jelly switch, `window.ogario`) and runs nothing else.
   `mode` is what the write is: `load` (a stored value: a held key keeps its forced value unless the player's
-  stored one changed), `repair` (the owner fits or puts back a value), `preview` (shown for a while, not the
-  player's), `user` (the player's choice, kept under an override). Effects and `settingApplied` stay in
+  stored one changed), `repair` (the owner fits or puts back a value), `user` (the player's choice, kept under an override). Effects and `settingApplied` stay in
   `setSettings` (once per call), the save and the one `settingsChange` per changed key in `saveSettings`, a
   batch (preset, Undo, import, hotkey toggles) saves once at its end.
 - `render-backend-pref.js` (loaded just after `setting-writer.js`): the renderer setting `renderBackend`:
@@ -60,8 +60,11 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
   `consumers`.
 - `lmSetting(key)` (`map-settings.ts`, class `LmSetting`, #253 Workstream D) is the one model of a setting: `def`,
   `range`, `menuEntries()`, `fit(value)` (the validation; `lmSettingValue` is its wrapper), `saved()` (the player's
-  value, `lmSettingsUserView`) and `effective()` (the live value an override may force). The menu controls
-  (`addChoiceBox`, `_lmChoiceSync`, `addSliderBox`, `addInputBox`) and the gamepad window's sliders use it.
+  value, `lmSettingsUserView`), `effective()` (the live value an override may force) and `orDefault(value)` (a value
+  fitted, else the default). Its users: the menu controls (`addChoiceBox`, `_lmChoiceSync`, `addSliderBox(id, key[,
+  callback])`, `addInputBox`), the gamepad (`engine/gamepad.ts` `OPTS`, the gamepad window's sliders), the HUD blur, the
+  OBS output's look, Music FX and the Dying Light options. A test harness gets the real model from
+  `realSettingModel()` (`developers/tests/lib/test-helpers.ts`).
 - A dropdown setting declares its options in the schema: `menu` (each offered value as text, in menu order, to the
   text key of its name; the title is `settings.<key>`). `addChoiceBox(id, key)` builds it from there.
 - `range` and `choices` are the one rule for loading, importing, profiles, the Theme Workshop, the cloud

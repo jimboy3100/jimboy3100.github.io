@@ -222,6 +222,9 @@ interface LmHookMap {
      * and the sender reads right after emit (a change that froze payloads would break them).
      * connectStarted: world/ws-client.js connect, the new connection sequence seq to url */
     connectStarted: { readonly conn: LmConnection; readonly seq: number; readonly url: string };
+    /* disconnectRequested: boot/core-init.js core.disconnect, before the main connection leaves (#266 FX-BOOT-02:
+     * the address bar and the videos follow it, boot/event-bindings.js) */
+    disconnectRequested: { readonly conn: LmConnection };
     /* socketOpened: world/ws-client.js _lmConnAdopt, the socket of connection seq was CREATED and
      * adopted (sent before it opens, not from onopen) */
     socketOpened: { readonly conn: LmConnection; readonly seq: number; readonly socket: WebSocket | null };
@@ -1056,7 +1059,10 @@ interface CanvasRenderingContext2D {
  * callback, where an optional one would be undefined to the checker). Each file types its own
  * variable with these. */
 /* a HUD box the editor knows (hudeditor.js COMPONENTS); extra: parts drawn outside its box */
-type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean };
+type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean;
+    /* host: a hidden ancestor shown invisibly with the box for a measurement; noHide: never hidden (no hide flag);
+     * desktop: not offered nor drawn on a phone */
+    host?: string; noHide?: boolean; desktop?: boolean };
 /* one box of a layout (hudeditor.js cleanEntry): placed against an edge (h / v: l r c, t b c),
  * x / y px from it (or of its centre from the screen centre), scale s ... */
 type HePlaced = { h: 'l' | 'r' | 'c'; x: number; v: 't' | 'b' | 'c'; y: number; s: number; lock?: boolean; hide?: boolean };
@@ -1124,6 +1130,7 @@ type HeApi = {
     saveLayout(name: unknown, c: unknown): string;
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
+    usable(id: string): boolean;
     boost(id: string, f: number): void;
     boosted(id: string): boolean;
     refresh(): void;
@@ -1440,7 +1447,6 @@ interface LmThemeWorkshopApi {
     open(): void;
     toggle(): void;
     settle?: (gameplayReplaced?: boolean) => boolean;
-    cleanGameplayView?: <T extends LmSettingsValues>(view: T) => T;
     cleanThemeView?: <T extends LmThemeValues>(theme: T) => T;
 }
 /* window.LegendJSON (settings/settings-ui.js): a Legend settings file being imported (parsed JSON) */
@@ -1751,7 +1757,7 @@ interface Window {
     _lmBootPremiumLoaded?: boolean;
     _lmLegacyPremiumCheck?: (ls: Storage) => boolean;
     _lmLegacyPremiumToast?: (tries: number) => void;
-    /* the premium licence (localStorage proLicenceUID; also boot/init.js): null when none */
+    /* the premium licence (localStorage proLicenceUID, owned by boot/premium.js): null when none */
     proLicenceUID?: string | null;
     /* modules/boot/version.js */
     _lmBootVersionLoaded?: boolean;

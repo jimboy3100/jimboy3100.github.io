@@ -891,6 +891,14 @@
       "note": "#269 a section of lmStore"
     },
     {
+      "key": "lmDeltaAuth",
+      "owner": "LMexpress/engine/core/protocols/deltio.ts",
+      "domain": "sensitive",
+      "export": "no",
+      "sensitive": true,
+      "note": "the player's Delta sign-in {t: better-auth bearer token, s: when a delt.io server last showed the account owning items, n: name}; sent only to api.delt.io and delt.io game sockets; never exported, imported or synced"
+    },
+    {
       "key": "lmDeltioFp",
       "owner": "LMexpress/engine/core/protocols/deltio.ts",
       "domain": "device",
@@ -1715,7 +1723,7 @@
     },
     {
       "key": "proLicenceUID",
-      "owner": "LMexpress/modules/boot/init.ts",
+      "owner": "LMexpress/modules/boot/premium.ts",
       "domain": "account",
       "export": "no",
       "sensitive": true,
@@ -2761,7 +2769,8 @@
       "userid": "account data read with the login keys",
       "userlastname": "account data of the login owners (other pages read it too): device-only, never exported or synced",
       "<key>.lmBroken": "the raw copy of a damaged value (#212 recovery), kept beside the document so a damaged document can be copied too",
-      "lmPluginSettings.<id>": "per plugin settings under a name made at run time (the store registers fixed sections)"
+      "lmPluginSettings.<id>": "per plugin settings under a name made at run time (the store registers fixed sections)",
+      "lmDeltaAuth": "a secret (the Delta sign-in token): device-only, never exported or synced, kept out of the document"
     }
   }
 }

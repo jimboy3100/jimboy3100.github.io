@@ -1589,6 +1589,13 @@ if (!(window as LmStandbyWindow).recovery) {
             return isCurrentReadyAlt(self.sockets[altIdx]);
         };
 
+        /* #235 ORI-R235-12: an Agile-only frame (opcode 43) sent now reaches the current, ready Agile connection with room
+         * in its queue (send routes it there only); false: send only caches it */
+        this.canSendAgile = function (): boolean {
+            var alt = self.sockets[altIdx];
+            return isCurrentReadyAlt(alt) && alt.queue.length < 512;
+        };
+
         this.ensureVoiceSocket = function (this: LmRelayWrapper): boolean {
             if (_lmClosed || self._lmClosed || !altUrl) return false;
             if (altIdx >= 0 && isCurrentReadyAlt(self.sockets[altIdx])) return true;
@@ -2323,6 +2330,7 @@ interface LmRelayWrapper {
     sendAltCmdNow(data: ArrayBuffer): boolean;
     sendVoiceNow(data: ArrayBuffer): boolean;
     canSendVoice(): boolean;
+    canSendAgile(): boolean;
     ensureVoiceSocket?(): boolean;
     canSendChat(): boolean;
     getRelayState(): LmRelayReadiness;

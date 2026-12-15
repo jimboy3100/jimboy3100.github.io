@@ -18,6 +18,8 @@
  *   realStoreRules()                window.lmStoreRules of the real _namespace.js (#269 section rules)
  *   realLmUtil(storage?, over?)     window.lmUtil of the real _namespace.js for a harness that stubs the
  *                                   page: every helper over one storage stand-in, `over` replacing single ones
+ *   realSettingModel()              lmSetting / lmSettingValue of the real engine/core/settings/map-settings.js
+ *                                   (LM_SETTINGS_SCHEMA, the defaults) run in a context of its own
  * const { codeBlock } = require('./lib/test-helpers.js'); */
 'use strict';
 const fs = require("fs");
@@ -241,6 +243,16 @@ function realStoreRules() {
         throw new Error('modules/utils/_namespace.js set no window.lmStoreRules');
     return win.lmStoreRules;
 }
+function realSettingModel() {
+    const root = path.join(__dirname, '..', '..', '..');
+    const win = { navigator: { language: 'en' }, displayText: {}, defaultSettings: { mainColor: '#01d9cc' } };
+    win['window'] = win;
+    const ctx = vm.createContext(win);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/map-settings.js'), 'utf8'), ctx, { filename: 'map-settings.js' });
+    if (typeof win['lmSetting'] !== 'function')
+        throw new Error('map-settings.js set no lmSetting');
+    return { lmSetting: win['lmSetting'], lmSettingValue: win['lmSettingValue'] };
+}
 /* fail loudly if a top-level async Promise chain never settles before Node drains its event loop */
 function finishPromise(p, onDone, label = 'async checks') {
     let settled = false;
@@ -291,5 +303,5 @@ function scenarioGroups(names, argv = process.argv) {
         partial: want.length < names.length
     };
 }
-const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realStoreRules, finishPromise, scenarioGroups };
+const api = { braceBlock, codeBlock, needBlock, TestCell, advanceClock, sccs, loadNamespace, actionPolicySource, loadActionPolicy, coordSpacesSource, loadCoordSpaces, realLmUtil, realStoreRules, realSettingModel, finishPromise, scenarioGroups };
 module.exports = api;

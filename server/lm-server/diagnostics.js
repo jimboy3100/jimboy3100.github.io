@@ -57,7 +57,10 @@
  */
 'use strict';
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.STATUSES = exports.ISSUE_REPOSITORY = exports.ROLES = exports.PRODUCERS = exports.EVIDENCE = exports.ENV_VALUES = exports.RESOURCE_CATEGORIES = exports.DIAG_CODES = exports.CLASSES = exports.KINDS = exports.MAX_BODY_BYTES = exports.NORMALIZATION_VERSION = exports.SCHEMA_VERSION = void 0;
+exports.cleanEvidence = cleanEvidence;
+exports.addEvidence = addEvidence;
+exports.evidenceText = evidenceText;
 exports.sourceMapAt = sourceMapAt;
 exports.mapBundleFrame = mapBundleFrame;
 exports.tsSourceOf = tsSourceOf;
@@ -196,7 +199,97 @@ exports.ENV_VALUES = Object.freeze({
     renderer: Object.freeze(['webgl2', 'webgpu', 'canvas', 'other'])
 });
 const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', 'incidents', 'dropped']);
-const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'n']);
+const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'ev', 'n']);
+const EV_COUNT = Object.freeze({ min: 0, max: 99 });
+const EV_SECONDS = Object.freeze({ min: 0, max: 86400 });
+/* a connection's reconnect episode, captured by its retry owner (unit-socket.ts) before the close resets its state:
+ * the failing object (not the role in control), the last close (its CloseEvent code as a class, clean or not; none: the
+ * browser refused to construct the socket), the furthest phase the last attempt reached, the attempts of the budget and
+ * what each reached, the age of the last world update and the episode's length, the network and tab, what happens
+ * next (a passive view's slow retry in 3 min, a player stops), the main connection and the Full Map tiles at that time */
+const RECONNECT_EVIDENCE = Object.freeze({
+    obj: ['tile', 'spectator', 'follow', 'player'],
+    close: ['normal', 'away', 'abnormal', 'policy', 'too-big', 'server-error', 'restart', 'try-later', 'app', 'other', 'none', 'unknown'],
+    clean: ['yes', 'no', 'unknown'],
+    phase: ['not-created', 'never-opened', 'opened', 'hello', 'world'],
+    tries: EV_COUNT, max: EV_COUNT, nRefused: EV_COUNT, nNoOpen: EV_COUNT, nOpen: EV_COUNT, nWorld: EV_COUNT,
+    worldAgeS: EV_SECONDS, episodeS: EV_SECONDS,
+    net: ['online', 'offline'], vis: ['visible', 'hidden'], next: ['slow-retry', 'stop'], main: ['ok', 'down'],
+    tiles: EV_COUNT, tilesOpen: EV_COUNT
+});
+exports.EVIDENCE = Object.freeze({
+    'fullmap.reconnect-gave-up': RECONNECT_EVIDENCE,
+    'multibox.reconnect-gave-up': RECONNECT_EVIDENCE
+});
+/* the fields that make two episodes different samples (the counts and times of one shape are its latest values) */
+const EVIDENCE_SHAPE = Object.freeze(['obj', 'close', 'clean', 'phase', 'next', 'net', 'vis', 'main']);
+/* the registered call site of a code (this service's own table, never the client's word): a code site, not a stack */
+exports.PRODUCERS = Object.freeze({
+    'fullmap.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (the retry budget of a Full Map tile, the in-game spectator or a follow view; evidence: Spect#_lmRcNote / _lmRcEvidence)',
+    'multibox.reconnect-gave-up': 'LMexpress/engine/spect/unit-socket.ts Spect#onclose (the retry budget of a multibox unit; evidence: Spect#_lmRcNote / _lmRcEvidence)'
+});
+/** The evidence of an incident as its schema allows it (in the schema's order), or null when it does not fit. */
+function cleanEvidence(src, raw) {
+    const schema = exports.EVIDENCE[src];
+    if (!schema || !isRecord(raw))
+        return null;
+    const keys = Object.keys(raw);
+    if (!keys.length || keys.some(k => !Object.prototype.hasOwnProperty.call(schema, k)))
+        return null;
+    const out = {};
+    for (const k of Object.keys(schema)) {
+        if (!Object.prototype.hasOwnProperty.call(raw, k))
+            continue;
+        const rule = schema[k], v = raw[k];
+        if (Array.isArray(rule)) {
+            if (typeof v !== 'string' || rule.indexOf(v) < 0)
+                return null;
+        }
+        else {
+            const r = rule;
+            if (typeof v !== 'number' || !Number.isInteger(v) || v < r.min || v > r.max)
+                return null;
+        }
+        out[k] = v;
+    }
+    return out;
+}
+const evidenceShape = (ev) => EVIDENCE_SHAPE.map(k => k + '=' + (ev[k] === undefined ? '' : ev[k])).join(',');
+const EVIDENCE_MAX = 6;
+function parseEvidence(json) {
+    try {
+        const p = JSON.parse(json || '{}');
+        if (!isRecord(p))
+            return { samples: [], other: 0 };
+        const samples = Array.isArray(p['samples']) ? p['samples'].filter((x) => isRecord(x) && isRecord(x['ev']) &&
+            typeof x['n'] === 'number' && typeof x['build'] === 'string' && typeof x['first'] === 'number' && typeof x['last'] === 'number').slice(0, EVIDENCE_MAX) : [];
+        return { samples, other: typeof p['other'] === 'number' ? p['other'] : 0 };
+    }
+    catch (e) {
+        return { samples: [], other: 0 };
+    }
+}
+/** The evidence store after a report of n occurrences with this evidence. */
+function addEvidence(json, ev, build, n, t) {
+    const st = parseEvidence(json), shape = evidenceShape(ev);
+    const same = st.samples.find(s => evidenceShape(s.ev) === shape);
+    if (same) {
+        same.n += n;
+        same.ev = ev;
+        same.build = build;
+        same.last = t;
+    }
+    else if (st.samples.length < EVIDENCE_MAX)
+        st.samples.push({ ev, n, build, first: t, last: t });
+    else
+        st.other += n;
+    return JSON.stringify(st);
+}
+/** One sample as text: every field with its unit, "not available" for a field the report did not carry. */
+function evidenceText(src, ev) {
+    const schema = exports.EVIDENCE[src] || {};
+    return Object.keys(schema).map(k => k + '=' + (ev[k] === undefined ? 'n/a' : String(ev[k]) + (/S$/.test(k) ? ' s' : ''))).join(', ');
+}
 /* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
  * or a small number; never a name, address or text of a player */
 const CTX = /^(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,8}$/;
@@ -451,7 +544,8 @@ function validateBatch(body) {
     const dropped = data['dropped'] === undefined ? 0 : data['dropped'];
     if (typeof dropped !== 'number' || !Number.isInteger(dropped) || dropped < 0 || dropped > MAX_COUNT)
         return 'dropped';
-    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_INCIDENTS_PER_BATCH)
+    /* #264 DCE-R01: a batch may carry only the client's dropped count (groups it could not keep), never nothing at all */
+    if (!Array.isArray(list) || list.length > MAX_INCIDENTS_PER_BATCH || (list.length < 1 && dropped < 1))
         return 'incidents';
     const incidents = [];
     for (const raw of list) {
@@ -503,7 +597,17 @@ function validateBatch(body) {
          * source are counts only (#254 BGI-R02: an unverifiable source keeps no free text) */
         const keep = cls === 'first';
         const fn = keep && frames.length ? ((frames[0] || '').split(' ')[1] || '') : why;
-        incidents.push({ kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], ctx, n });
+        /* #264 DCE-13: a registered code's evidence, field by field against its schema */
+        let ev = null;
+        if (raw['ev'] !== undefined) {
+            ev = cls === 'code' ? cleanEvidence(src, raw['ev']) : null;
+            if (!ev)
+                return 'ev';
+        }
+        const inc = { kind, cls, src, fn, text: keep ? normalizeText(text) : '', at: keep ? frames : [], ctx, n };
+        if (ev)
+            inc.ev = ev;
+        incidents.push(inc);
     }
     return { batchId, session, build, env: envParts.join('/'), incidents, dropped };
 }
@@ -595,6 +699,9 @@ function ensureSchema(db) {
     /* #264 DCE-02: up to VARIANTS_MAX other caller chains of a first-party incident (representative variants) */
     if (cols.indexOf('variants') < 0)
         db.exec("ALTER TABLE diag_incidents ADD COLUMN variants TEXT NOT NULL DEFAULT '[]'");
+    /* #264 DCE-13: the distinct evidence samples of a registered code (addEvidence) */
+    if (cols.indexOf('evidence') < 0)
+        db.exec("ALTER TABLE diag_incidents ADD COLUMN evidence TEXT NOT NULL DEFAULT '{}'");
     db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 function inTransaction(db, fn) {
@@ -767,6 +874,9 @@ function createDiagnostics(db, opts) {
                 const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
                 if (variants !== null)
                     db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
+                /* #264 DCE-13: and the evidence of a registered code, per distinct episode shape */
+                if (inc.ev)
+                    db.prepare('UPDATE diag_incidents SET evidence = ? WHERE id = ?').run(addEvidence(r.evidence, inc.ev, b.build, inc.n, t), id);
                 /* ... the decisions are the canonical incident's (#254 BGI-R03) */
                 const c = canonicalOf(r);
                 let status = c.status, regressionBuild = c.regression_build;
@@ -837,6 +947,15 @@ function createDiagnostics(db, opts) {
             reasons.push(sessions24h + ' of ' + sessionsNeeded + ' reporting sessions in 24 h');
         return { candidate: reasons.length === 0, sessions24h, reasons };
     }
+    function evidenceView(r) {
+        const st = parseEvidence(r.evidence);
+        const counted = st.samples.reduce((a, s) => a + s.n, 0) + st.other;
+        const registered = r.cls === 'code' && !!exports.EVIDENCE[r.src];
+        return {
+            evidence: st.samples, evidenceOther: st.other, evidenceMissing: Math.max(0, r.occurrences - counted),
+            evidenceState: !registered ? '' : !st.samples.length ? 'symptom-only' : counted < r.occurrences ? 'partial' : 'complete'
+        };
+    }
     function view(r, t = now()) {
         const ev = evaluate(r, t);
         const pub = pubRow(r.id);
@@ -859,6 +978,9 @@ function createDiagnostics(db, opts) {
             id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at),
             sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
             expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
+            /* #264 DCE-13: the registered call site, the evidence samples (their counts and the occurrences that came without
+             * any: reports of older builds) and whether the evidence is complete for the code's contract */
+            producer: r.cls === 'code' ? exports.PRODUCERS[r.src] || '' : '', ...evidenceView(r),
             normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
             ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
             reportingSessions24h: ev.sessions24h, builds, environments: envs, status: r.status,
@@ -1061,6 +1183,17 @@ function createDiagnostics(db, opts) {
             .map(k => codeSafe(k) + ': ' + (v.environments[k] || 0)).join(', ');
         const renderers = Object.keys(v.environments).map(k => k.split('/')[3] || '').filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
         const code = r.cls === 'code' ? exports.DIAG_CODES[r.src] : undefined;
+        /* #264 DCE-13: the newest evidence sample, and every sample as one line */
+        const lastEv = v.evidence.slice().sort((a, b) => b.last - a.last)[0]?.ev;
+        const evidenceRows = v.evidenceState ? [
+            '',
+            '### Evidence of the failure (per distinct episode)',
+            'Evidence: ' + (v.evidenceState === 'complete' ? 'complete for this code\'s contract' : v.evidenceState === 'partial' ? 'partial: ' + v.evidenceMissing + ' occurrence(s) came from builds that sent no evidence' : 'symptom only: these reports came from builds that sent no evidence (it cannot be rebuilt afterwards)') + '. Values are client data; a probable cause is never confirmed by them.',
+            '```',
+            ...v.evidence.map(s => s.n + 'x, build ' + codeSafe(s.build) + ', received ' + new Date(s.first).toISOString() + ' .. ' + new Date(s.last).toISOString() + ': ' + codeSafe(evidenceText(r.src, s.ev))),
+            ...(v.evidenceOther ? [v.evidenceOther + 'x more with other shapes (not kept: at most ' + EVIDENCE_MAX + ' shapes)'] : []),
+            '```'
+        ] : [];
         const howTo = first
             ? 'Open ' + (place0 && place0.module ? codeSafe(place0.module.replace(/:(\d+):\d+$/, '')) + ' near line ' + codeSafe(place0.module.split(':')[1] || '') + (place0.ts ? ' (its source: ' + codeSafe(place0.ts) + ')' : '')
                 : codeSafe(r.src) + (top ? ' near line ' + top[2] : '')) + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
@@ -1093,7 +1226,10 @@ function createDiagnostics(db, opts) {
             field('Module file:line:column (built .js)', moduleAt),
             field('TypeScript source', tsAt),
             field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
-            field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(r.src) ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA) : ''),
+            field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(r.src) ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
+                : lastEv ? codeSafe(String(lastEv['close'] || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? NA : lastEv['tries'])) + ' of ' + codeSafe(String(lastEv['max'] === undefined ? NA : lastEv['max'])) + ' / ' + codeSafe(String(lastEv['next'] || NA)) : ''),
+            field('Producer (registered code site, not a stack)', v.producer ? codeSafe(v.producer) : ''),
+            ...evidenceRows,
             '',
             '### Builds and context',
             '| | |', '|---|---|',

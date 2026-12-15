@@ -52,9 +52,11 @@ type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml
  * src: the first-party path or a fixed word; text: the normalized message; at: up to 3 first-party frames
  * (path:line, function) of the first time; build: OgVer then; first/last: ms; n: occurrences */
 /* sent: the count the error report sender has settled (#254 BGI-03; absent: none) */
-interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string }
+interface LmErrorGroup { key: string; kind: string; cls: string; src: string; text: string; at: string[]; build: string; first: number; last: number; n: number; sent?: number; why?: string; ctx?: string; ev?: Record<string, string | number>; alt?: LmErrorSample[] }
+/* #264 DCE-R02 / DCE-13: another sample of a group (a caller chain, a code's episode evidence) with its own counts */
+interface LmErrorSample { at: string[]; ev?: Record<string, string | number>; shape: string; n: number; sent: number }
 /* #254 BGI-03: the error report sender (rooms/private-rooms.js; the setting errorReports) */
-interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number }>; dropped: number }
+interface LmDiagBatch { id: string; body: string; parts: Array<{ g: LmErrorGroup; n: number; alt?: LmErrorSample }>; dropped: number }
 interface LmDiagState {
     on: boolean; session: string; timer: ReturnType<typeof setTimeout> | null; timerAt: number; ctrl: { abort(): void } | null;
     pending: LmDiagBatch | null; tries: number; retryAt: number; lastAt: number; droppedSent: number;
@@ -503,8 +505,9 @@ interface LmApplication {
     _lmLbFit(): void;
     buildHotkeysControls(): void;
     /* id: the container selector; name: the setting; callback: the application method (app-menu.d.ts
-     * LmAppCallback) run on a change (min / max / step: the schema's range wins) */
-    addSliderBox(id: string, name: LmSettingKey, min: number, max: number, step: number | string, callback?: LmAppCallback): void;
+     * LmAppCallback) run on a change. The range and step are the schema's (lmSetting); the old form with
+     * min, max, step before the callback is still taken (used only for a name without a schema range) */
+    addSliderBox(id: string, name: LmSettingKey, minOrCallback?: number | LmAppCallback, max?: number, step?: number | string, callback?: LmAppCallback): void;
     /* app-menu.js: refreshes the Settings items that depend on another setting (set once the
      * Settings tab is built) */
     _lmDepRefresh?: () => void;
@@ -830,6 +833,10 @@ interface LmApplication {
     /* #235 ORI-N01: a pending client asks its teammates for the team frame (43 255, bounded); ORI-R235-01: spectating,
      * a founder that founded degraded asks on (bounded); true: sent */
     _lmOriAsk(spectating?: boolean): boolean;
+    /* #235 ORI-R235-12: an opcode 43 through the relay wrapper is handed to Agile only while it is ready (canSendAgile) */
+    _lmOriHanded(): boolean;
+    /* #235 ORI-R235-12: an answer (43 with our quadrant); true only when handed to Agile */
+    _lmOriSend(v: DataView): boolean;
     updatevnr(): void;
     updateTeamPlayers(): void;
     updateParties(t: DataView): void;
@@ -851,9 +858,8 @@ interface LmMbTrail { pts: { x: number; y: number }[]; p: unknown; epoch: number
 interface LmSkinImage extends HTMLImageElement { _failed?: boolean; _lmBlob?: Blob; videoWidth?: number; videoHeight?: number; _lmCircle?: never; _lmVariant?: never }
 /* #74 PX-SKIN-VARIANT-DEMAND 2: what a skin canvas is for (its customSkinsCache suffix): the first frame
  * a cell draws ('_cached'), the second frame of a 2-frame sheet ('_cached3'), the 64 px thumbnail
- * ('_cached2'), the Facebook badge ('_cached4') and the whole picture of loadSkin's 'animatedSkins'
- * ('_cached[object Object]') */
-type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge' | 'legacy-whole';
+ * ('_cached2') and the Facebook badge ('_cached4') */
+type LmSkinPurpose = 'cell-first' | 'cell-second' | 'thumbnail' | 'badge';
 /* the semantic variant of a skin canvas (_lmSkinVariantOf), kept on the canvas (_lmVariant): its purpose,
  * the picture it is cut from (src: customSkinsCache[url] when it was made), the part of it (crop: x, y,
  * w, h in its pixels; null: the whole picture), its side (depth), its quality revision (rev: the
@@ -923,7 +929,6 @@ interface LmApplication {
     cacheSkin2(skinCache: LmSkinCache): void;
     cacheSkin3(skinCache: LmSkinCache): void;
     cacheSkin4(skinCache: LmSkinCache): void;
-    cacheSkinAnimated(skinCache: LmSkinCache, animated: LmSkinAnim): void;
     _lmCacheGameSkin(queueKey: 'cacheQueue' | 'cacheQueue3', purpose: 'cell-first' | 'cell-second', animated: LmSkinAnim): void;
     /* the variant of src for purpose at depth (sheet: src is a 2-frame sheet); a pure function */
     _lmSkinVariantOf(src: LmSkinPic, purpose: LmSkinPurpose, depth: number, sheet: boolean): LmSkinVariant;
@@ -1064,6 +1069,8 @@ interface LmApplication {
     /* fresh: a new relay socket (holds nothing yet); else the relay may hold older values (_lmRelayStale) */
     _lmResetSentPartyData(fresh?: boolean): void;
     flushPartyData(): void;
+    /* #266 FX-CHAT-03: the teammate nicks, their Set and skins from the team list, built with it */
+    _lmTeamDerivedSync(): void;
     flushCells(): void;
     sendResyncRequest(): boolean | void;
     flushSkinsMap(): void;
@@ -1208,7 +1215,6 @@ interface LmApplication {
     cacheQueue2: string[];
     cacheQueue3: string[];
     cacheQueue4: string[];
-    cacheQueueSkinAnimated: string[];
     /* (app-skins.js) render-frame.js: the frame's start time while a frame is drawn (0: none);
      * render-pixi-skin-gpu.js: the skin jobs' average ms (lmSkinJobsRun), shared with the GPU uploads */
     _lmTouchNow?: number;
@@ -1631,7 +1637,7 @@ interface Window {
     /* the same errors grouped by a normalized signature (rooms/private-rooms.js, #254), in memory only */
     _lmErrorGroups: LmErrorGroups;
     /* #254: a typed diagnostic code of a subsystem boundary (counted only) and the error report sender's switch (the setting errorReports) */
-    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>) => void;
+    lmDiagCode: (code: string, why?: string, extra?: Record<string, string>, evidence?: Record<string, string | number>) => void;
     lmDiag: LmDiagApi;
     /* stats/history-badges.js */
     _lmLoginHint: () => string;

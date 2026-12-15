@@ -25,6 +25,8 @@
                 '<li class="hotkeys-tab"><a href="#hotkeys" class="hotkeys-link ogicon-keyboard" data-toggle="tab-tooltip" title=""' +
                 _lmG1a('data-original-title', 'pack.hotkeys') + _lmG1a('aria-label', 'pack.hotkeys') + '></a></li><li class="profile-tab"><a href="#profile" class="ogicon-user" data-toggle="tab-tooltip" title=""' + _lmG1a('data-original-title', 'pack.user') + _lmG1a('aria-label', 'pack.user') + '></a></li></ul><div id="main-panel" class="menu-panel"></div><div id="profile" class="menu-panel"></div><div id="legend" class="menu-panel"></div><div id="og-settings" class="menu-panel"><div class="submenu-panel"></div></div><div id="theme" class="menu-panel"></div><div id="hotkeys" class="menu-panel"></div></div>');
             $("#main-panel").append('<a href="#" class="quick quick-menu ogicon-menu"' + _lmG1a('aria-label', 'pack.menu') + '></a><a href="#" class="quick quick-bots ogicon-trophy" style="display: none;"' + _lmG1a('aria-label', 'game1.bots.title') + '></a><a href="#" class="quick quick-br ogicon-target" style="display: none;"' + _lmG1a('aria-label', 'pack.battleRoyale') + '></a><a href="#" class="quick quick-custom-skin ogicon-trophy" style="display: none;"></a>' +
+                /* Purchase: opens and closes the Delta HUD (#quick-delta) as the bots button its HUD; shown on delt.io only (syncQuickPanels) */
+                '<a href="#" class="quick quick-purchase ogicon-cart" style="display: none;"' + _lmG1a('title', 'lmx.ex.purchase') + _lmG1a('aria-label', 'lmx.ex.purchase') + '></a>' +
                 '<a href="#" class="quick quick-replay ogicon-file-play"' + _lmG1a('aria-label', 'modules.replaystudio.title') + '></a>' +
                 '<a href="#" class="quick quick-skins ogicon-images"' + _lmG1a('aria-label', 'pack.skins') + '></a><div id="profiles"><div id="prev-profile"' + _lmG1a('aria-label', 'modules.profile.prev') + '></div><div id="skin-preview"></div><div id="next-profile"' + _lmG1a('aria-label', 'modules.profile.next') + '></div></div>');
             $("#mainPanel div[role=form]").appendTo($("#main-panel"));
@@ -171,7 +173,8 @@
             $(".center-container").append('<div id="menu-footer" class="menu-main-color"> <a href="https://www.legendmod.ml" target="_blank">jimboy3100.github.io</a> | ' + this.escapeHTML(this.version) + ' <a href="https://www.legendmod.ml" class="release ogicon-info" target="_blank"></a></div>');
             $("#leftPanel, #rightPanel").addClass("ogario-menu").removeAttr("id");
             $(".agario-profile-panel, .agario-panel-freecoins, .agario-panel-gifting, .agario-shop-panel, #dailyquests-panel").appendTo($("#profile")).removeClass("agario-side-panel");
-            $(".agario-profile-panel").after('<div id="block-warn">' + this.escapeHTML(textLanguage['blockWarn']) + '<br><a href="#" id="unblock-popups">' + this.escapeHTML(textLanguage['unblockPopups']) + "</a></div>");
+            /* data-i18n: LMi18n puts both texts in the chosen language on every change (#266 FX-OTHER-18) */
+            $(".agario-profile-panel").after('<div id="block-warn"><span data-i18n="settings.blockWarn">' + this.escapeHTML(textLanguage['blockWarn']) + '</span><br><a href="#" id="unblock-popups" data-i18n="settings.unblockPopups">' + this.escapeHTML(textLanguage['unblockPopups']) + "</a></div>");
             $("#exp-bar").addClass("agario-profile-panel");
             $(".left-container").empty();
             //$(".agario-shop-panel").after('<div class="agario-panel ogario-yt-panel"><h5 class="menu-main-color">The Legend Mod Project</h5><div class="g-ytsubscribe" data-channelid="UCoj-ZStcJ0jLMOSK7FOBTbA" data-layout="full" data-theme="dark" data-count="default"></div></div>');
@@ -211,6 +214,12 @@
 					<button id="brFillLobby" class="btn btn-warning btn-sm" style="margin-top:4px" data-i18n="game2.brFillLobby">${_lmG1e(lmT('game2.brFillLobby'))}</button>
 					<button id="brStopFill" class="btn btn-danger btn-sm" style="margin-top:4px;display:none" data-i18n="game2.brStop">${_lmG1e(lmT('game2.brStop'))}</button>
 					</div>
+					</div>`);
+            /* the Delta HUD (delt.io only): its contents drawn by renderDeltaHud while it is open */
+            $(".left-container").append(`<div id="quick-delta" class="agario-panel agario-side-panel" style="display:none">
+					<h5 class="main-color">${_lmG1s('lmx.dh.title')}</h5>
+					<div class="lm-delta-acc"></div>
+					<div class="lm-delta-items"></div>
 					</div>`);
             if (!this.protocolMode)
                 $("#quick-menu").prepend('<a href="#" class="quick-shop ogicon-cart" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_shop']) + '"></a><a href="#" class="quick-free-coins ogicon-coin-dollar" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_free_coins']) + '"></a><a href="#" class="quick-free-gifts ogicon-gift" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_gifts']) + '"></a><a href="#" class="quick-quests ogicon-trophy" data-toggle="tab-tooltip" data-placement="left" title="' + this.escapeHTML(textLanguage['page_menu_main_dailyquests']) + '"></a>');
@@ -732,11 +741,12 @@
                 if (!document.getElementById('lm-presets-style')) {
                     var st2 = document.createElement('style');
                     st2.id = 'lm-presets-style';
-                    st2.textContent = '.lm-presets-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px}' +
-                        '.lm-presets-row .lm-presets-title{font-size:11px;opacity:.8;margin-right:2px}' +
-                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;background:rgba(127,127,127,.15);color:inherit;border:1px solid rgba(127,127,127,.35);border-radius:var(--lm-radius-s,4px)}' +
-                        '.lm-presets-row .btn:hover{background:rgba(127,127,127,.3)}' +
-                        '.lm-presets-row .lm-preset-undo{border-color:#e6a23c}';
+                    /* owner 2026-12-15: the theme's colours (as the small buttons of the windows, .lm-mini-btn), a row's 12px name */
+                    st2.textContent = '.lm-presets-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding-top:4px;padding-bottom:4px;font-size:12px}' +
+                        '.lm-presets-row .lm-presets-title{margin-right:2px}' +
+                        '.lm-presets-row .btn{padding:1px 6px;font-size:11px;line-height:1.5;color:var(--lm-tc,#fff);background:var(--lm-w-btn,rgba(255,255,255,.12));border:1px solid var(--lm-pc2,rgba(255,255,255,.2));border-radius:var(--lm-radius-s,4px)}' +
+                        '.lm-presets-row .btn:hover,.lm-presets-row .btn:focus{color:var(--lm-tc,#fff);background:var(--lm-w-btn-h,rgba(255,255,255,.2))}' +
+                        '.lm-presets-row .lm-preset-undo{border-color:var(--lm-mc,#01d9cc)}';
                     document.head.appendChild(st2);
                 }
             })();
@@ -760,7 +770,7 @@
             /* the merge timer is in Merging, the potions in Macros (#226) */
             this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
             this.addChoiceBox(".massGroup", "virMassType");
-            this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
+            this.addSliderBox(".massGroup", "massUpdateInterval");
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
             this.addOptions(["autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
@@ -779,19 +789,19 @@
             this.addChoiceBox(".soundsGroup", "audioPack");
             this.addChoiceBox(".soundsGroup", "audioListener");
             this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
-            this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volCommands", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volGameplay", 0, 1, 0.01);
-            this.addSliderBox(".soundsGroup", "volNotifications", 0, 1, 0.01);
+            this.addSliderBox(".soundsGroup", "volMaster");
+            this.addSliderBox(".soundsGroup", "volChat");
+            this.addSliderBox(".soundsGroup", "volCommands");
+            this.addSliderBox(".soundsGroup", "volGameplay");
+            this.addSliderBox(".soundsGroup", "volNotifications");
             /* Music FX (#243, experimental, off): its switch (a click starts or stops the radio), the look, the radio's
              * own volume and mute, the teammates' effects; the panel (Play / Stop, the track and its artist's
              * channel, the station) is filled by modules/musicfx.js */
             this.addOptions(["musicFx", "musicFxMuted", "musicFxShowOthers"], "musicFxGroup");
             this.addChoiceBox(".musicFxGroup", "musicFxStyle");
             this.addChoiceBox(".musicFxGroup", "musicFxColor");
-            this.addSliderBox(".musicFxGroup", "musicFxIntensity", 0.2, 1, 0.05);
-            this.addSliderBox(".musicFxGroup", "musicFxVolume", 0, 1, 0.05);
+            this.addSliderBox(".musicFxGroup", "musicFxIntensity");
+            this.addSliderBox(".musicFxGroup", "musicFxVolume");
             $(".musicFxGroup").append('<div id="lm-musicfx-panel"></div>');
             if (window.LMMusicFx && typeof window.LMMusicFx.mount === 'function')
                 window.LMMusicFx.mount();
@@ -816,14 +826,10 @@
             this.addOptions(["showShortcuts", "showEverything", "showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins"].filter(function (k) { return k !== "showShortcuts" || window.isMobile !== true; }), "hudGroup");
             this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime"], "statsGroup");
             this.addChoiceBox(".statsGroup", "timeHudTemplate");
-            /* the six thresholds are estimates from the selected cell's mass (lmApplyMassThresholds), not
-             * outcomes: one small note under them, the OBS link's style (#210 SET-R08) */
-            $('<div class="lm-stats-estimate-note" style="margin-top:4px;font-size:11px;line-height:1.35;opacity:.75;"></div>')
-                .attr('data-i18n', 'settings.statsEstimateNote').text(lmT('settings.statsEstimateNote'))
-                .insertAfter($('#showStatsPTE').closest('label'));
             /* OBS statistics output (#124): one plain text link, no switch; its panel (modules/obs-stats.js)
-             * loads on the first click and starts nothing by itself */
-            var _lmObsRow = $('<div class="lm-obs-entry" style="margin-top:6px;font-size:11px;opacity:.8;"></div>');
+             * loads on the first click and starts nothing by itself. A normal row in the panel's text
+             * colour (.lm-obs-entry, ogario.v3.css) */
+            var _lmObsRow = $('<div class="lm-obs-entry"></div>');
             $('<a href="#" role="button"></a>').attr('data-i18n', 'pkg.obs.entry').text(lmT('pkg.obs.entry')).appendTo(_lmObsRow)
                 .on('click', /** @param {Event} e */ function (e) {
                 e.preventDefault();
@@ -842,26 +848,29 @@
             this.addOptions(["mobileVibration"], "vibrationGroup");
             /* Line split section; its key is set in Hotkeys ("Line split"). */
             this.addOptions([], "lineSplitGroup");
-            this.addSliderBox(".lineSplitGroup", "lineSplitCount", 2, 4, 1);
-            this.addSliderBox(".lineSplitGroup", "lineSplitHold", 0, 3000, 100);
+            this.addSliderBox(".lineSplitGroup", "lineSplitCount");
+            this.addSliderBox(".lineSplitGroup", "lineSplitHold");
             /* Starburst (its key is set in Hotkeys, "Starburst") */
-            this.addSliderBox(".lineSplitGroup", "starburstSpokes", 2, 4, 1);
-            var _lmSplitHelp = document.createElement('div');
-            _lmSplitHelp.className = 'line-split-help';
-            _lmSplitHelp.style.cssText = 'margin-top:8px;padding:8px 10px;font-size:11px;line-height:1.45;opacity:.82;border-left:3px solid #ff2fd6;background:rgba(0,0,0,.18);';
-            _lmSplitHelp.innerHTML = _lmG1h('game1.set.lineSplitHelp');
-            $(".lineSplitGroup").append(_lmSplitHelp);
+            this.addSliderBox(".lineSplitGroup", "starburstSpokes");
+            /* its usage note is the tooltip of the section's heading (owner 2026-12-15: notes are tooltips, one row per
+             * setting); the heading takes the keyboard focus so the note is reachable without a mouse */
+            var _lmSplitHead = $(".lineSplitGroup > h5").first();
+            var _lmSplitTip = function () { _lmSplitHead.attr('title', String(lmT('game1.set.lineSplitHelp')).replace(/<[^>]*>/g, '')); };
+            _lmSplitHead.attr('tabindex', '0');
+            _lmSplitTip();
+            if (window.LMi18n && typeof window.LMi18n.onChange === 'function')
+                window.LMi18n.onChange(_lmSplitTip);
             /* Expanding Land: options that do something only there. The world size, decay and
-             * server Hz parts of the stats line (still dimmed while the stats line is off) */
+             * server Hz parts of the stats line (still marked while the stats line is off) */
             this.addOptions(["showStatsWorldSize", "showStatsDecayInfo", "showStatsServerHz"], "expandingLandGroup");
             /* Accessibility section (LMexpress/modules/accessibility.js applies these; all off = unchanged).
              * Reduced motion (#226, it was in Expanding Land): the same setting, read where it was (the death
              * shake and particles, the Expanding Land entrance spin, the small tools' flash) */
             /* HEX colour fields (off by default): a text field in every in-game colour picker (app-theme-controls.js) */
             this.addOptions(["reducedMotion", "hexColorFields"], "accessibilityGroup");
-            this.addSliderBox(".accessibilityGroup", "a11yTextScale", 1, 1.6, 0.05);
+            this.addSliderBox(".accessibilityGroup", "a11yTextScale");
             /* HUD text size is in Theme > HUD, next to the HUD scale (setThemeMenu) */
-            /* the potions (#226, they were in Mass): still dimmed on servers without them (SRV below) */
+            /* the potions (#226, they were in Mass): still marked on servers without them (SRV below) */
             this.addOptions(["potionsDrinker", "autobrewing", "autoOpenFullPotions", "autoSkipBrewTokens"], "macroGroup");
             /* Configuration: keeps the 'profiles' class (the probes find the section by it); the cross-domain
              * settings sync (#226, it was in HUD) and the presets row (built above, beside the search before) */
@@ -894,26 +903,27 @@
                 $("#options").remove();
                 $("#settingsChoice").appendTo($(".extrasGroup")).addClass("select-wrapper");
             }
-            this.addSliderBox(".animationGroup", "animation", 5, 200, 1);
-            this.addSliderBox(".animationGroup", "fpsLimit", 0, 240, 10);
+            this.addSliderBox(".animationGroup", "animation");
+            this.addSliderBox(".animationGroup", "fpsLimit");
             /* one choice for the mass text ("Short mass" was a second switch for the same) */
             this.addChoiceBox(".massGroup", "massFormat");
-            this.addSliderBox(".hudGroup", "hudBlur", 0, 8, 1, "applyHudBlur");
+            this.addSliderBox(".hudGroup", "hudBlur", "applyHudBlur");
             this.applyHudBlur();
-            this.addSliderBox(".zoomGroup", "zoomSpeedValue2", -0.90, 0.90, 0.01);
-            this.addSliderBox(".zoomGroup", "cameraSmoothness", 0, 10, 0.1);
-            this.addSliderBox(".skinsGroup", "videoSkinSoundLevel", 0, 1, 0.01);
-            this.addSliderBox(".boardGroup", "leaderboardlimit", 10, 30, 5);
-            this.addSliderBox(".boardGroup", "teamboardlimit", 5, 40, 5);
-            this.addSliderBox(".profiles", "profileNumber", 10, 54, 1, "setProfileCount");
-            this.addSliderBox(".macroGroup", "macroFeeding", 1, 160, 1);
-            this.addSliderBox(".macroGroup", "macroSplitDelay", 20, 120, 1);
-            this.addSliderBox(".macroGroup", "macroPopSplitDelay", 100, 400, 10);
+            this.addSliderBox(".zoomGroup", "zoomSpeedValue2");
+            this.addSliderBox(".zoomGroup", "cameraSmoothness");
+            this.addSliderBox(".skinsGroup", "videoSkinSoundLevel");
+            this.addSliderBox(".boardGroup", "leaderboardlimit");
+            this.addSliderBox(".boardGroup", "teamboardlimit");
+            this.addSliderBox(".profiles", "profileNumber", "setProfileCount");
+            this.addSliderBox(".macroGroup", "macroFeeding");
+            this.addSliderBox(".macroGroup", "macroSplitDelay");
+            this.addSliderBox(".macroGroup", "macroPopSplitDelay");
             /* no Hotkeys, mouse or gamepad controls here: they are only in the Hotkeys window (the
              * gamepad dead zone only in the Gamepad window) */
             /* Options that do something only while another option is on, or only on some servers.
-             * They stay saved and can still be changed; while they have no effect they are dimmed
-             * and say why. Nothing here changes a setting. */
+             * They stay saved and can still be changed; while they have no effect their row is marked
+             * (lm-dep-off, data-lm-why) and its tooltip says why; it looks like any other row. Nothing here
+             * changes a setting. */
             (function (app) {
                 /** @type {Record<string, string[]>} */
                 var DEPS = {
@@ -1057,13 +1067,8 @@
                         mark(it, why);
                     });
                 };
-                if (!document.getElementById('lm-dep-style')) {
-                    var st = document.createElement('style');
-                    st.id = 'lm-dep-style';
-                    st.textContent = '#og-options .lm-dep-off{opacity:.5}#og-options .lm-dep-off:hover{opacity:.8}' +
-                        '#og-options .lm-dep-off[data-lm-why]::after{content:attr(data-lm-why);display:block;font-size:10px;font-style:italic;line-height:1.3;padding-top:2px}';
-                    document.head.appendChild(st);
-                }
+                /* owner 2026-12-15: a dependent row looks like every other row (no fading, no line of its own: the
+                 * same name, switch and dropdown) and stays usable; its why is the row's tooltip (title, set by mark) */
                 /* the change handler that saves the setting may run after this one */
                 $(document).on('change', '#og-options input[type="checkbox"], #og-options select', function () { setTimeout(refresh, 0); });
                 /* hotkeys, profiles and the server change it without a change event: check again on view */
@@ -1085,13 +1090,13 @@
             })(this);
             /* how many players Add Player may open (it opens nothing itself); #240: up to 54, used up to
              * the profile count (lmMbCapacity) */
-            this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);
+            this.addSliderBox(".multiBox", "multiboxAmount");
             /* the saved multibox accounts: list, add, remove (spect/mb-login.js lmMbAccRender fills it) */
             if (!document.getElementById('lm-mb-accounts'))
                 $(".multiBox").first().append('<div id="lm-mb-accounts"></div>');
             if (typeof window.lmMbAccRender === 'function')
                 window.lmMbAccRender();
-            //this.addSliderBox(".massGroup", "hideSizes", 0, 37, 1);
+            //this.addSliderBox(".massGroup", "hideSizes");
             $("#og-settings").append('<button class="btn btn-block btn-success btn-export">' + this.escapeHTML(textLanguage['exportImport']) + "</button>");
             $("#og-settings").append('<div class="restore-settings"><a href="#" id="lm-restore-settings">' + this.escapeHTML(textLanguage['restoreSettings']) + "</a></div>");
             /* Bug reports: copy versions, browser, GPU, server and the last errors to the

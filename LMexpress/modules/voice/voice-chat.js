@@ -313,7 +313,7 @@
         voiceStopDictation = voiceIdle;
         $('#og-options').append('<div id="voice-config" class="options-box voiceGroup"></div>');
         $('#voice-config').append('<h5 class="menu-main-color" data-i18n="lmx.vo.title">' + escHtml(_lmvoT('lmx.vo.title')) + '</h5>');
-        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" maxlength="32" style="width:4em; float:none;"/></label>');
+        $('#voice-config').append('<label><span data-i18n="lmx.vo.prefix">' + escHtml(_lmvoT('lmx.vo.prefix')) + '</span><input type="text" id="voice-prefix" maxlength="32" style="width:4em"/></label>');
         $('#voice-prefix').val(cfg.prefix);
         $('#voice-prefix').blur(function () { fnConfigSave(); });
         $('#voice-config').append('<label><span data-i18n="lmx.vo.lang">' + escHtml(_lmvoT('lmx.vo.lang')) + '</span><select id="voice-lang"/></select></label>');

@@ -602,8 +602,9 @@
             app._lmImportSlotsPending = adoptImportedSlots || !!wasSlotsPending;
             try {
                 if (hasSettings && lmStoredObjectView(v['ogarioSettings'])) {
-                    /* an export from before the cell physics choice: its old switch literally (#126) */
-                    var sv = lmCellPhysicsImport(v['ogarioSettings']);
+                    /* folded already (importSettings: lmFoldLegacySettings), so an export from before the
+                     * cell physics choice has the choice its old switch gives, literally (#126) */
+                    var sv = v['ogarioSettings'];
                     var keys = Object.keys(sv).filter(function (k) { return own(defaultmapsettings, k); });
                     /** @type {Record<string, LmAppSetter>} */
                     var AFTER = { streamMode: 'setStreamMode', hideSkinUrl: 'setHideSkinUrl', showQuickMenu: 'setShowQuickMenu', showQuickBots: 'setShowQuickBots', showSkinsPanel: 'setShowSkinsPanel', hideChat: 'setHideChat' };
@@ -803,9 +804,9 @@
                     for (var name in tv) {
                         if (!own(tv, name) || !own(defaultSettings, name) || same(ds[name], tv[name]))
                             continue;
-                        ds[name] = tv[name];
-                        if (own(ogario, name) && ogario.hasOwnProperty(name))
-                            ogario[name] = tv[name];
+                        /* the one theme write (lmThemeWrite: fitted, with its ogario copy) */
+                        if (lmThemeWrite(name, tv[name]) === undefined)
+                            continue;
                         try {
                             var pk = $('#theme .' + name + '-picker');
                             if (pk.length && pk.colorpicker)
@@ -1352,29 +1353,15 @@
                     //case 'normalLb':
                     //this.setNormalLb();
                     //break;
-                    /* "Short mass" is a copy of Mass format now: a script (or an older addon) setting
-                     * it picks 12.3k or exact; it never had an effect in auto (3) */
-                    case 'shortMass':
-                        if (defaultmapsettings.massFormat !== 3)
-                            lmSettingSet('massFormat', checked ? 2 : 1, 'shortMass', false);
-                        this._lmChoiceSync('massFormat');
-                        break;
+                    /* the choices whose old switches are their copies (lmSettingWrite writes the copies,
+                     * also in ogario, and maps a write of a copy to its choice: "Short mass" picks 12.3k or
+                     * exact, the virus mass shots switch Full or the mass). The cell physics (#126): the
+                     * renderer reads it per frame (render-frame.js _lmFrameJelly), so a switch needs no
+                     * reload. Here only their dropdowns. */
                     case 'massFormat':
-                        this._lmChoiceSync('massFormat');
-                        break;
-                    /* the cell physics (#126): its copy jellyPhisycs (also in ogario) and the player's choice
-                     * under an override (autoplay) followed in lmSettingWrite; here its dropdown. The renderer
-                     * reads it per frame (render-frame.js _lmFrameJelly), so a switch needs no reload */
                     case 'cellPhysicsMode':
-                        this._lmChoiceSync('cellPhysicsMode');
-                        break;
-                    case 'virMassShots':
-                        lmSettingSet('virMassType', checked ? 2 : 1, 'virMassShots', false);
-                        this._lmChoiceSync('virMassType');
-                        break;
                     case 'virMassType':
-                        lmSettingSet('virMassShots', checked === 2, 'virMassType', false);
-                        this._lmChoiceSync('virMassType');
+                        this._lmChoiceSync(id);
                         break;
                     case 'showStatsPING':
                     case 'showStatsScore':

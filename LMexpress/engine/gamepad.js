@@ -55,28 +55,35 @@
     /** @type {Record<number, number>} */
     var TRIGGERS = { 6: 1, 7: 1 }; // LT, RT: analog, pressed from the trigger threshold
     var AXIS_MOVE_X = 0, AXIS_MOVE_Y = 1, AXIS_ZOOM = 3;
-    var DEAD_ZONE = 0.2;
     var ZOOM_INTERVAL = 50; // ms between zoom wheel steps
     var ZOOM_STRENGTH = 24; // wheel deltaY at full tilt per step (120 = one mouse wheel notch)
     /* actions that still work while the menu is open */
     /** @type {Record<string, number>} */
     var MENU_ACTIONS = { menu: 1, 'hk-quickResp': 1, 'hk-closeWindow': 1 };
     var STORE_KEY = 'lmGamepad';
-    /* the tuning settings: [min, max, default] for numbers, the default for toggles. The
-     * defaults give the behaviour from before they existed (stick range 0.45 of the screen,
-     * linear, zoom 24 per step, triggers at half way, no vibration). */
-    /** @type {LmGamepadOptsDef} */
-    var OPTS = {
-        gamepadDeadzone: [0.05, 0.5, 0.2],
-        gamepadMoveRange: [0.15, 1, 0.45],
-        gamepadMoveCurve: [0.5, 3, 1],
-        gamepadZoomSens: [0.2, 4, 1],
-        gamepadTrigger: [0.1, 0.95, 0.5],
-        gamepadInvertX: false,
-        gamepadInvertY: false,
-        gamepadInvertZoom: false,
-        gamepadVibrate: false
-    };
+    /* the tuning settings: [min, max, default] for numbers, the default for toggles, read from the settings
+     * model (#253 Workstream D: lmSetting, the range and shipped default of LM_SETTINGS_SCHEMA; this file loads
+     * after the core). LMGamepad.OPTS keeps this shape for scripts. The defaults give the behaviour from before
+     * they existed (stick range 0.45 of the screen, linear, zoom 24 per step, triggers at half way, no vibration). */
+    var NUM_OPTS = ['gamepadDeadzone', 'gamepadMoveRange', 'gamepadMoveCurve', 'gamepadZoomSens', 'gamepadTrigger'];
+    var BOOL_OPTS = ['gamepadInvertX', 'gamepadInvertY', 'gamepadInvertZoom', 'gamepadVibrate'];
+    var OPTS = (function () {
+        var o = {};
+        NUM_OPTS.forEach(function (k) {
+            var s = window.lmSetting(k), r = s && s.range;
+            if (!s || !r || typeof s.def !== 'number')
+                throw new Error('gamepad: no range for ' + k);
+            o[k] = [r[0], r[1], s.def];
+        });
+        BOOL_OPTS.forEach(function (k) {
+            var s = window.lmSetting(k);
+            if (!s || typeof s.def !== 'boolean')
+                throw new Error('gamepad: no default for ' + k);
+            o[k] = s.def;
+        });
+        /* every key of LmGamepadOptsDef set just above */
+        return o;
+    })();
     var running = false;
     /* per pad index: its buttons' last state, the frame that last saw it; reused each frame (no garbage) */
     var prevPressed = [], padSeen = [], frameNo = 0, padList = [], holdWanted = {};
@@ -156,14 +163,10 @@
             return typeof v === 'boolean' ? v : undefined;
         if (typeof v !== 'number' || !isFinite(v))
             return undefined;
-        /* the settings schema of the core (range and slider step), so a value set here is the
+        /* the settings model of the core (range and slider step), so a value set here is the
          * one the menu slider shows and the next load keeps */
-        if (typeof window.lmSettingValue === 'function') {
-            var w = window.lmSettingValue(k, v);
-            if (typeof w === 'number')
-                return w;
-        }
-        return Math.min(d[1], Math.max(d[0], v));
+        var s = window.lmSetting(k), w = s ? s.fit(v) : undefined;
+        return typeof w === 'number' ? w : undefined;
     }
     /** @param {unknown} o @returns {Partial<LmGamepadOpts>} */
     function cleanOpts(o) {
@@ -285,16 +288,11 @@
     function settings() {
         return window.legendmod5 || null;
     }
-    var dzVal = DEAD_ZONE, optRaw = new Map(), optVal = new Map(); // last reads: a frame boxes no number
-    /* stick dead zone from the settings slider (0.05-0.5), else the default */
+    var optRaw = new Map(), optVal = new Map(); // last reads: a frame boxes no number
+    /* stick dead zone from the settings slider (its range in the schema), else the default */
     /** @returns {number} */
     function deadZone() {
-        var s = window.legendmod5, v = s ? +s.gamepadDeadzone : 0;
-        if (!(v >= 0.02 && v <= 0.6))
-            v = DEAD_ZONE;
-        if (v !== dzVal)
-            dzVal = v; // a new number object only when the slider moved
-        return dzVal;
+        return opt('gamepadDeadzone');
     }
     /* a tuning value from the settings, else its default */
     /**
@@ -303,8 +301,6 @@
      * @returns {LmGamepadOpts[K]}
      */
     function opt(k) {
-        if (k === 'gamepadDeadzone')
-            return /** @type {LmGamepadOpts[K]} */ (deadZone());
         var s = settings(), raw = s ? s[k] : undefined;
         if (optRaw.get(k) !== raw || !optVal.has(k)) {
             var v = s ? cleanOpt(k, raw) : undefined, d = OPTS[k];

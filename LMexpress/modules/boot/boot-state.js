@@ -19,10 +19,17 @@
     }
     function _lmLaunchLink() {
         var link = null, origin = 0;
-        try {
-            link = localStorage.getItem('url');
+        /* #266 FX-BOOT-11: the link a loader stored only on agar.io's own launch pages (it opens agar.io/legendmod);
+         * elsewhere this page's address (launch-params.js no longer stores it first only for this read) */
+        var href = location.href;
+        if (href === 'https://agar.io/legendmod' || href === 'http://agar.io/legendmod' || href === 'https://agar.io/') {
+            try {
+                link = localStorage.getItem('url');
+            }
+            catch (e) { }
         }
-        catch (e) { }
+        else
+            link = href;
         try {
             origin = performance.timeOrigin || performance.timing.navigationStart;
         }
@@ -135,7 +142,7 @@
     window.timesdisconnected = 0;
     window.AdminRights = 0;
     window.LegendClanSymbol = '0';
-    window.dyinglight1load = readBootValue('dyinglight1load');
+    /* dyinglight1load: read once by launch-params.js (#266 FX-BOOT-11) */
     window.usedonceSkin = 0;
     window.detailed = '';
     /* JSON.parse(null) is null (no stored data): the || {} covers it */

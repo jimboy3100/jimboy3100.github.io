@@ -25,9 +25,9 @@ declare var defaultmapsettings: LmSettingsValues;
  * is typed where it is defined (map-settings.js, JSDoc @overload): a declaration here and the checked
  * function there would be two definitions of one function. */
 /* lmSettingWrite (setting-writer.js, #232 ARCH-01): what a write of a gameplay setting is. 'load': a stored
- * value read again; 'repair': the owner fits or puts back a value; 'preview': a value shown for a while,
- * not the player's; 'user': the player's (a script's, a preset's, an import's, Undo's) choice */
-type LmSettingWriteMode = 'load' | 'repair' | 'preview' | 'user';
+ * value read again; 'repair': the owner fits or puts back a value; 'user': the player's (a script's, a
+ * preset's, an import's, Undo's) choice. A value shown for a while is an override (lmSettingsOverride) */
+type LmSettingWriteMode = 'load' | 'repair' | 'user';
 /* a write done: the key written (cellPhysicsMode for the old jellyPhisycs), the value, the one before, unchanged */
 interface LmSettingWriteResult {
     readonly key: LmSettingKey;
@@ -147,6 +147,8 @@ interface LmSettingsTheme extends LmThemeCssSlots {
     setMenuOpacity(): void;
     setMenuBlur(): void;
     setMenuMainColor(): void;
+    /* #266 FX-SET-05: the one writer of the menu colour variables and the window accent */
+    _lmMenuVars(): void;
     setMenuPanelColor(): void;
     setMenuTextColor(): void;
     setMenuButtons(): void;

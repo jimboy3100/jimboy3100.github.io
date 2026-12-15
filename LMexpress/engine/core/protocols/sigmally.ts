@@ -9,7 +9,6 @@
  * the connection (_lmResetSigHandshake, ws-close.js).
  */
 (function () {
-    var application = window.application;
     var adapters = window.lmProtocolAdapters = window.lmProtocolAdapters || /** @type {LmProtocolAdapters} */ (({}) as LmProtocolAdapters);
 
     adapters.sigmally = {
@@ -167,17 +166,10 @@
                     if (_sigOwnC && !_sigOwnC.removed && !_sigOwnC.isPlayerCell && !_sigOwnC.isFood && !_sigOwnC.isVirus && !_sigOwnC.isEjected && !((_sigOwnC.spectator || 0) > 0)) {
                         conn._lmOwnCellAdopt(_sigOwnC, _sigOwnC.color, _sigOwnC._lmRawColor || null);
                     }
+                    /* P1's life starts, acknowledged (own-cell-lifecycle.ts) */
                     if (!conn.play) {
-                        conn._lmSpawnRetrySeq = (conn._lmSpawnRetrySeq || 0) + 1;
-                        conn._lmLife = (conn._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                        conn.play = true;
-                        conn._lmSpawnEndsSpectate();
-                        application.hideMenu();
                         conn.playerColor = null;
-                        if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: conn });
-                        application.onPlayerSpawn();
-                        window.userBots.isAlive = true;
-                        if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                        conn._lmLifeStart(true);
                     }
                     break;
                 }

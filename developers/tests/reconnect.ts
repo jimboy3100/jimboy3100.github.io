@@ -2517,7 +2517,7 @@ groups.on() && (() => {
         h.m.accessToken = 'valid-fb';
         h.s.loggedIn = true;
         const lmOpenObj = (new Function('window', 'Date', 'setTimeout', 'clearTimeout', 'console',
-            'return {' + onOpenPrefix + '};') as (...a: unknown[]) => { onOpen(): void })(h.s, h.s.Date, h.s.setTimeout, h.s.clearTimeout, h.s.console);
+            'return {' + onOpenPrefix + ',\n' + wsAst.symbol('_lmConnStable') + '};') as (...a: unknown[]) => { onOpen(): void; _lmConnStable(): void })(h.s, h.s.Date, h.s.setTimeout, h.s.clearTimeout, h.s.console);
         Object.assign(h.s.legendmod, {
             _reconnAttempts: 4,
             _reconnStartTime: h.now(),
@@ -2525,7 +2525,7 @@ groups.on() && (() => {
             _lmLastWorldUpdate: 0,
             _lmResetFreezeDetector() { this._lmLastWorldUpdate = 0; },
             _lmNetDiagStart() { },
-            onOpen: lmOpenObj.onOpen
+            onOpen: lmOpenObj.onOpen, _lmConnStable: lmOpenObj._lmConnStable
         });
 
         /* 18a: Account socket stays open 6s with loginConfirmed=false (even with world updates): recovery budget stays armed */
@@ -3856,6 +3856,9 @@ groups.on() && (() => {
  * message; no closeConnection with a connect of its own. A connect or disconnect meanwhile keeps it. */
 groups.on() && pending.push((async () => {
     const code = fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'proto-account.js'), 'utf8');
+    /* the real drop as lost (ws-lifecycle.js _lmDropAsLost, #266 FX-WORLD-17) the overflow uses */
+    const dropSrc = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'ws-lifecycle.js'), 'utf8').replace(/\r\n/g, '\n'), 'ws-lifecycle.js').members('_lmDropAsLost');
+    const withDrop = (o: Record<string, unknown>): void => { Object.assign(o, (new Function('setTimeout', 'return ({' + dropSrc + '});') as (st: typeof setTimeout) => object)(setTimeout)); };
     const run = async (moveOn: boolean): Promise<string> => {
         const log: string[] = [];
         const noop = (): void => { };
@@ -3870,15 +3873,17 @@ groups.on() && pending.push((async () => {
         const win: Record<string, unknown> = { legendmod: LM, decodeMobileData: () => ({ compressedData: [1] }),
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)) };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        withDrop(LM);
         (LM['onMobileData'] as (m: Uint8Array) => void)(new Uint8Array([8]));
-        const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null;
+        /* #266 FX-WORLD-17: marked closed by us as the watchdog's drop marks it (the old copy did not) */
+        const gone = sock.onopen === null && sock.onmessage === null && sock.onerror === null && sock.onclose === null && LM['_lmConnWatchClosed'] === sock;
         const before = log.join();
         if (moveOn) LM['_connectSeq'] = 6;
         await new Promise((r) => setTimeout(r, 80));
         return (gone ? '' : 'handlers kept;') + before + '|' + log.join();
     };
     const same = await run(false), moved = await run(true);
-    check('102 queue overflow: the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it',
+    check('102 queue overflow (#266 FX-WORLD-17: the watchdog\'s drop, marked closed by us): the socket is dropped as a lost connection (handlers, close, then onClose once: the one reconnect path); a newer connection meanwhile keeps it',
         same === 'close|close,onClose 4413 own' && moved === 'close|close', JSON.stringify({ same, moved }));
     /* #146 LM-B55 (pass 14a): a message the shared inflate queue refused (full: native-proto.js lmOverload) is not
      * skipped like a broken one: the session's queue ends there (the later messages of it are not applied over
@@ -3900,6 +3905,7 @@ groups.on() && pending.push((async () => {
             _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
         };
         vm.runInNewContext(code, { window: win, console: { warn: noop, log: noop, error: noop }, setTimeout, Promise });
+        withDrop(LMq);
         LMq['_lmAccountResponseContext'] = () => () => true;
         LMq['unpackageMessage'] = (r: { uncompressedData: { id: number } }) => { log.push('apply ' + r.uncompressedData.id); };
         for (let i = 0; i < 4; i++) (LMq['onMobileData'] as (m: Uint8Array) => void)(new Uint8Array([8]));
@@ -4907,6 +4913,80 @@ groups.on() && (() => {
         [none, rep, rem, thr].join(' | '));
 })();
 
+/* #265 CRIT-MB-SOCKET-RETRY: the real Spect connect and onclose (unit-socket.js). A player's reconnect whose socket
+ * the browser refuses to construct (a blocked URL or port after a server change) is a failed attempt through
+ * onclose: the next retry is armed on the backoff, a later attempt that works installs its socket, and a refusal
+ * every time gives up after the 8 attempts (FAILED, the diagnostic code). Before, the throw escaped the retry
+ * timer: no retry, the unit left RECONNECTING with no socket and no timer. A spectator's throw and a new unit's
+ * first one still go to their caller (_lmRetryPassiveConnect, the constructor: addBox frees the slot) */
+(() => {
+    const rdU = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
+    const us = sourceAst.symbols(rdU('LMexpress/engine/spect/unit-socket.js'), 'unit-socket.js');
+    interface RSock { url: string; readyState: number }
+    interface RUnit { player: boolean; socket: RSock | null; connectionGeneration: number; reconnectTimer: number | null; _reconnectAttempts: number; onclose(s: RSock | null, g: number): void; connect(): void }
+    const run = (fails: number, over?: Partial<RUnit> & Record<string, unknown>, evOut?: string[]): string => {
+        const timers = new Map<number, { fn: () => void; ms: number }>(), delays: number[] = [], sync: string[] = [], codes: string[] = [];
+        let tid = 0, gen = 10, made = 0, tries = 0, escaped = 0;
+        const win: Record<string, unknown> = {
+            multiboxPlayerEnabled: 0, MultiPending: null,
+            createLegendWebSocket(url: string): RSock { tries++; if (fails > 0) { fails--; throw new Error('blocked port'); } made++; return { url, readyState: 0 }; },
+            lmDiagCode(c: string, _w?: string, _x?: unknown, ev?: unknown) { codes.push(c); if (evOut) evOut.push(JSON.stringify(ev === undefined ? null : ev)); },
+            /* another Full Map tile, open (the evidence counts the tiles) */
+            spects: [{ tile: 4, socket: { readyState: 1 } }]
+        };
+        const S = { _lmOffline: () => false, LM_NET_OFFLINE_RETRY_MS: 15000, _lmNoUnitServer: () => '' };
+        const proto = (new Function('setTimeout', 'clearTimeout', 'performance', 'window', 'legendmod', 'Spect', 'lmMbPlayerEvent', 'lmMbFallbackUnit', 'drawRender', 'console', 'lmSpectNextGen',
+            'return ({' + ['connect', 'onclose', '_lmRcNote', '_lmRcEvidence'].map((n) => { try { return us.symbol(n); } catch (e) { return ''; } }).filter(Boolean).join(',\n') + '});') as (...a: unknown[]) => object)(
+            (fn: () => void, ms: number) => { timers.set(++tid, { fn, ms }); delays.push(ms); return tid; }, (id: number) => { timers.delete(id); }, { now: () => 1000 },
+            win, { ws: 'wss://blocked.example:6000', serverType: 'agario', integrity: true }, S, () => { }, () => 0, undefined,
+            { log() { }, warn() { }, error() { } }, () => ++gen);
+        const sockA: RSock = { url: 'old', readyState: 1 };
+        const u = Object.assign(Object.create(proto) as object, {
+            number: 3, player: true, socket: sockA, connectionGeneration: 4, closedByUser: false, reconnectTimer: null, _reconnectAttempts: 0, _openedAt: 0,
+            active: null, tile: null,
+            resetConnectionState(this: Record<string, unknown>) { this['ws'] = null; this['active'] = null; },
+            _lmUnitSync(r: string) { sync.push(r); }, _lmTileSync() { }, _lmTileTo() { }, _lmFocusTo() { }, _lmFocusDrop() { }, _lmLoginEnd() { },
+            _armMultiPendingTimeout() { }, _lmDropOtherGenerations() { }, _lmArmElStartupNotice() { }, flushCellsData() { }, _lmDropLooks() { }, terminate() { },
+            _lmPassiveView: () => false, _lmTileQuarantined: () => false, _lmPassiveRetryAllowed: () => false
+        }, over || {}) as unknown as RUnit;
+        if (over && over.connectionGeneration === 0) {
+            /* a new unit's first connect (the constructor) or a spectator's: the throw goes to the caller */
+            try { u.connect(); return 'nothrow'; } catch (e) { return 'throws'; }
+        }
+        u.onclose(sockA, 4);
+        for (let n = 0; n < 20 && timers.size; n++) {
+            const [id, t] = timers.entries().next().value as [number, { fn: () => void; ms: number }];
+            timers.delete(id);
+            try { t.fn(); } catch (e) { escaped++; }
+        }
+        return [tries + 'try', made + 'made', escaped + 'escaped', u.socket ? 'socket:' + u.socket.url : 'nosocket', timers.size + 'pending', delays.join(','),
+            sync[sync.length - 1], codes.join(',') || '-'].join(' ');
+    };
+    const ok = run(0), once = run(1), always = run(99);
+    const first = run(1, { connectionGeneration: 0 }), spect = run(1, { connectionGeneration: 0, player: false });
+    check('#265 CRIT-MB-SOCKET-RETRY: a unit reconnect whose socket cannot be constructed is a failed attempt (next retry on the backoff, then its socket; given up after 8 with FAILED and the code), never an escaped throw that leaves no retry; a new unit\'s first connect and a spectator\'s still throw to their caller',
+        ok === '1try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000 connect -' &&
+        once === '2try 1made 0escaped socket:wss://blocked.example:6000 0pending 1000,2000 connect -' &&
+        always === '8try 0made 0escaped nosocket 0pending 1000,2000,4000,8000,16000,30000,30000,30000 socket close multibox.reconnect-gave-up' &&
+        first === 'throws' && spect === 'throws',
+        [ok, once, always, first, spect].join(' | '));
+
+    /* #264 DCE-13: the give-up's code carries the evidence of its episode, captured by the retry owner before the close
+     * resets the state: the failing object, the last close (CloseEvent code class, clean), the phase each attempt reached,
+     * the budget, what comes next, the main connection and the Full Map tiles. Before: a bare code */
+    const J = (v: unknown): string => JSON.stringify(v);
+    const evP: string[] = [], evT: string[] = [], evW: string[] = [];
+    run(99, undefined, evP);
+    run(0, { player: false, tile: 3, _reconnectAttempts: 8, _lmCloseEv: { code: 1006, clean: false } }, evT);
+    run(0, { player: false, tile: 5, _reconnectAttempts: 8, _openedAt: 500, _lmWorldAt: 400, _lmCloseEv: { code: 1000, clean: true } }, evW);
+    const base = { net: 'online', vis: 'visible' };
+    const wantP = { obj: 'player', tries: 9, max: 8, ...base, next: 'stop', close: 'none', clean: 'unknown', phase: 'not-created', nRefused: 8, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantT = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'abnormal', clean: 'no', phase: 'never-opened', nRefused: 0, nNoOpen: 1, nOpen: 0, nWorld: 0, episodeS: 0, main: 'down', tiles: 1, tilesOpen: 1 };
+    const wantW = { obj: 'tile', tries: 9, max: 8, ...base, next: 'slow-retry', close: 'normal', clean: 'yes', phase: 'world', nRefused: 0, nNoOpen: 0, nOpen: 0, nWorld: 1, episodeS: 0, worldAgeS: 1, main: 'down', tiles: 1, tilesOpen: 1 };
+    check('#264 DCE-13: a reconnect give-up carries its episode\'s evidence from the retry owner (failing object, close code class and cleanliness before the reset, the phase each attempt reached, budget, next step, main connection, Full Map tiles); a player\'s 8 refused constructions, a tile closed 1006 before it opened, a tile that had its world',
+        J(evP) === J([J(wantP)]) && J(evT) === J([J(wantT)]) && J(evW) === J([J(wantW)]), [evP, evT, evW].map((x) => x.join()).join(' | '));
+})();
+
 /* #232 ARCH-R06a / R07 / R08 (#253 RC-01): the real connect, close wait, _finishConnect, _lmConnBind, _lmConnAdopt
  * and _lmConnWatch (world()). A newer choice that opens no socket yet (master's newer attempt, an account-domain
  * logout wait) made in connectTarget, connectStarted or the link reset's flush owns the connection: the older
@@ -5112,7 +5192,7 @@ groups.on() && (() => {
         _lmOp16(d: DataView): void; accept: boolean; _lmWuBadN: number; _reconnAttempts: number; _reconnStartTime: number; pps: number;
         _lmND: { live: boolean; seq: number; msgAt: number; wMsgAt: number; worldApplied: boolean };
     }
-    const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {')].join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
+    const lm = Object.assign((new Function('scope', 'with (scope) { return ({' + [block(src, '        _lmOp16(data) {'), block(src, '        _lmWuRx() {'), block(src, '        _lmConnStable() {')].join(',\n') + '}); }') as (s: unknown) => Record<string, unknown>)(scope), {
         serverType: 'private', _connectSeq: 3, _reconnAttempts: 6, _reconnStartTime: 1000, _connOpenTime: 4000, _reconnStabilityTimer: null,
         _lmND: { live: true, seq: 3, msgAt: 9000, wMsgAt: 0, worldApplied: false },
         _lmWuBadN: 0, _spawnTransitGate: false, accept: false, pps: 0,
@@ -5140,7 +5220,7 @@ groups.on() && (function foundationPacketReadiness(): void {
         'world/byte-reader.js', 'protocols/world-reader.js', 'protocols/registry.js', 'protocols/agario.js',
         'world/ws-receive.js', 'world/ws-codec.js', 'world/ws-packet-guard.js',
         'world/packet-dispatcher.js', 'world/proto-arena.js', 'world/private-world-updates.js',
-        'world/cell-identity-scan.js', 'world/agar-world-updates.js', 'world/ws-lifecycle.js'
+        'world/cell-identity-scan.js', 'world/agar-world-updates.js', 'world/ws-client.js', 'world/ws-lifecycle.js'
     ];
     const code = files.map(f => fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8')).join('\n');
     const install = new Function('window', 'performance', 'Date', 'clearTimeout', 'console', 'consoleMsgLM',
@@ -5779,7 +5859,7 @@ groups.on() && (() => {
     const ogario = { play: true, playerColor: '#ff0000' as string | null };
     const log: string[] = [];
     const body = ['connect'].map((n) => ppv7.symbol('application/' + n))
-        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
+        .concat(['flushData', '_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushSkinsMap', 'flushChatData'].map((n) => party.symbol('application/' + n))).join(',\n');
     interface RelayApp {
         publicIP: string; socket: FakeWs | null; customSkinsMap: Record<string, string>; chatUsers: Record<string, string>; teamPlayers: unknown[]; parties: unknown[];
         connect(): void; flushData(keep?: boolean): void;
@@ -5959,7 +6039,7 @@ groups.on() && (() => {
 groups.on() && (() => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriHanded', '_lmOriSend', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamSnapDrop', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     type Pt = [number, number];
@@ -6004,7 +6084,7 @@ groups.on() && (() => {
         const app = Object.assign((new Function('window', 'LM', 'ogario', 'lmSessionType', 'lmT', 'defaultSettings', 'defaultmapsettings', 'ogarcopythelb', 'Date', 'lmPpv7Codec',
             'return ({' + body + '});') as (...a: unknown[]) => object)(win, lm, lm, () => 'live', (k: string) => k, { splitRangeColor: '#00e6ff' }, {}, { color: '#ff0000' }, FakeDate, codec), {
             playerID: id, socket: {}, teamPlayers: [] as Mate[],
-            _lmTeamRoom: () => true, _lmTeamSkinUrl: () => '', cacheCustomSkin() { }, lmTeamWorldIn: () => false, _lmTeamUnitsIn() { },
+            _lmTeamRoom: () => true, _lmTeamSkinUrl: () => '', cacheCustomSkin() { }, lmTeamWorldIn: () => false, _lmTeamUnitsIn() { }, _lmTeamDerivedSync() { },
             isSocketOpen: () => st.relay, createView: (n: number) => new DataView(new ArrayBuffer(n)),
             sendBuffer: (v: DataView) => { out.push(v); return true; },
             lmTeamWorldOut: () => ({ x: 0, y: 0, mass: lm.play ? lm.playerMass : (lm.playerCellsMulti.length ? mass : 0) }),
@@ -6687,7 +6767,7 @@ groups.on() && (() => {
         const statuses: number[] = [], chat: number[] = [];
         const app = Object.assign(c.app, {
             targetID: 401, targetStatus: 1, chatUsers: {}, top5: [] as { id: number }[],
-            isChatUserMuted: () => false, addChatUser: (id: number) => { chat.push(id); }, _lmTeamUnitsTick() { }, displayTop5() { },
+            isChatUserMuted: () => false, addChatUser: (id: number) => { chat.push(id); }, _lmTeamUnitsTick() { }, _lmTeamDerivedSync() { }, displayTop5() { },
             cancelTargeting() { }, setTargetStatus(st2: number) { statuses.push(st2); (this as { targetStatus: number }).targetStatus = st2; }, _lmTargetFeed() { }
         }) as unknown as RotApp & { updateTeamPlayers(): void; top5: { id: number }[] };
         const pos30 = () => { const pv = new DataView(new ArrayBuffer(17)); pv.setUint8(0, 30); pv.setUint32(1, 401, true); pv.setInt32(5, 100, true); pv.setInt32(9, 200, true); pv.setUint32(13, 5000, true); return pv; };
@@ -7026,7 +7106,91 @@ groups.on() && (() => {
     /* manual rotation lock and an established frame: nothing turns */
     dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
     dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
-    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)',
+    /* ORI-R235-11 (review 7730801968): the clock goes back 60 s. A pending client (raw quadrant 0) and one teammate
+     * (quadrant 2: a turn) through the real readPpv7. ops per tick: p a position, q a quadrant record */
+    const rbRun = (pid: number, before: string[], back: string[]) => {
+        const c = mk(pid, 0, 1000);
+        c.app.teamPlayers = [mate(pid + 1)];
+        const commitAt: number[] = [];
+        const step = (i: number, ops: string) => {
+            if (ops.indexOf('p') >= 0) c.app.readPpv7([{ playerID: pid + 1, posX: 10, posY: 10, mass: 5000, alive: true }]);
+            if (ops.indexOf('q') >= 0) c.app.readPpv7([{ playerID: pid + 1, quadrant: 2 }]);
+            if (ops.indexOf('t') < 0) return;
+            c.lm.bgpi = 0;
+            const b = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== b) commitAt.push(i);
+        };
+        let i = 0;
+        for (const ops of before) { clock.t += 1000; step(++i, ops); }
+        clock.t -= 60000;
+        for (const ops of back) { step(++i, ops); clock.t += 1000; }
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    /* a position from before the clock went back is dated after now: no fresh life. Quadrant records with no new
+     * position count nothing: no turn (the founder fallback may set our own frame; before: its negative age passed,
+     * the records turned us at tick 4) */
+    z['rollbackNoPosition'] = (() => { const r = rbRun(730, ['pqt'], ['qt', 'qt', 'qt', 'qt', 'qt', 'qt']); return r.flips === 0 && r.vnr === 0 ? true : r; })();
+    /* control: positions come again after it: two records align once */
+    dz('rollbackWithPositions', rbRun(740, ['pqt'], ['pqt', 'pqt', 'pqt', 'pqt', 'pqt']), '4');
+    /* a record received before the clock went back and read by the first tick after it is dated after now: no fresh
+     * sample (before: dated now, one more record corroborated it: a commit at tick 6) */
+    dz('futureReceipt', rbRun(750, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pt', 'pt', 'pt']), '');
+    /* control: two records after it align once */
+    dz('futureReceiptThenTwo', rbRun(760, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pqt', 'pt', 'pt']), '7');
+    /* the answer side (sendPlayerPosition) and _lmQNeeds: a teammate whose position is dated after now is not heard
+     * alive, so it gets no paced refresh of ours; heard again (a new position), it does */
+    z['rollbackAnswer'] = (() => {
+        const c = mk(770, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = 0;
+        const m: Mate = { id: 771, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1, updateTime: clock.t + 60000 };
+        c.app.teamPlayers = [m];
+        const sent = () => { clock.t += 1000; c.out.length = 0; c.app.sendPlayerPosition(); return c.out.filter((v2) => v2.getUint8(0) === 43).length; };
+        const future = [sent(), sent(), sent()];
+        m.updateTime = clock.t + 1000;
+        const heard = sent();
+        return future.join() === '0,0,0' && heard === 1 ? true : { future: future.join(), heard };
+    })();
+    /* ORI-R235-12: through the relay wrapper an opcode 43 goes to Agile only; while Agile is not ready the wrapper only
+     * caches it (canSendAgile false). Such a send is no ask of the budget and no answer of the pacing */
+    z['askAgileDown'] = (() => {
+        const { P, S, room } = unjoinedSpect(781, 782);
+        let up = false;
+        (S.c.app as unknown as { socket: unknown }).socket = { isFake: true, canSendAgile: () => up };
+        const o = ori(S.c) as Ori & { retries?: number };
+        const r0 = o.retries || 0;
+        const cachedOnly = (src: Net, op: number) => src === S && op === 43 && !up;
+        for (let i = 0; i < 400; i++) netTick(room, 0, undefined, cachedOnly);
+        const kept = (o.retries || 0) === r0 && o.flips === 0 && !o.joined;
+        up = true;
+        let mergedAt = -1;
+        for (let i = 1; i <= 60 && mergedAt < 0; i++) { netTick(room, 0); if (ori(S.c).why === 'merge') mergedAt = i; }
+        const spent = (o.retries || 0) - r0;
+        return kept && mergedAt > 0 && spent >= 1 && spent <= 4 && ori(S.c).flips === 1 && frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0 ? true :
+            { kept, retries: o.retries, mergedAt, spent, flips: ori(S.c).flips };
+    })();
+    z['answerAgileDown'] = (() => {
+        const c = mk(790, 0, 1000);
+        c.lm.bgpi = 0; c.lm.setrot = 1;
+        let up = false;
+        (c.app as unknown as { socket: unknown }).socket = { isFake: true, canSendAgile: () => up };
+        (c.app as unknown as { _lmSentBgpi: number })._lmSentBgpi = 0;
+        const m: Mate = { id: 791, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+        c.app.teamPlayers = [m];
+        const counts: number[] = [], frames: number[] = [];
+        for (let i = 0; i < 10; i++) {
+            if (i === 5) up = true;
+            clock.t += 1000; m.updateTime = clock.t; c.out.length = 0;
+            c.app.sendPlayerPosition();
+            frames.push(c.out.filter((v2) => v2.getUint8(0) === 43).length);
+            counts.push(m._lmQAsk || 0);
+        }
+        /* down: the frame still goes to the wrapper (its cache) each tick, nothing is counted; up: counted */
+        return counts.slice(0, 5).join() === '0,0,0,0,0' && frames.slice(0, 5).join() === '1,1,1,1,1' && counts[5] === 1 && counts[9]! >= 2 ? true :
+            { counts: counts.join(), frames: frames.join() };
+    })();
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing); ORI-R235-11 (review 7730801968) after the clock goes back a position dated after now is no fresh life (no turn on quadrant records alone, no paced answer) and a record received before it is no fresh sample, while new positions and records still align once; ORI-R235-12 an ask or answer that the relay wrapper only caches (Agile not ready) spends no budget and no pacing, and the asks then merge once',
         Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 
@@ -7083,7 +7247,7 @@ groups.on() && (() => {
         const legendmod = { _connectSeq: 4, _lmConnState: 'open' };
         const win: Record<string, unknown> = {};
         const body = ['connect', 'closeConnection', 'isSocketOpen', 'sendPlayerState', 'sendPlayerSpawn', 'sendPlayerDeath', 'sendPlayerJoin'].map((n) => ppv7.symbol('application/' + n))
-            .concat(['_lmRelayFlush', '_lmResetSentPartyData', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
+            .concat(['_lmRelayFlush', '_lmResetSentPartyData', '_lmTeamDerivedSync', 'flushPartyData', 'flushChatData'].map((n) => party.symbol('application/' + n)))
             .concat(['_lmCancelPendingJoin', 'play', 'onJoin', 'join'].map((n) => entry.symbol('application/' + n)), opt('_lmRelayJoinReady')).join(',\n');
         const app = Object.assign((new Function('window', 'ogario', 'legendmod', 'WebSocket', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'consoleMsgLM', 'return ({' + body + '});') as
             (...a: unknown[]) => object)(win, ogario, legendmod, FakeWsCtor,
@@ -13254,7 +13418,7 @@ groups.on() && (function teamRelayTransports(): void {
         const tick = () => new Promise((r) => setTimeout(r, 10));
         type NMesh = {
             mode: string; membershipConfirmed: boolean; roster: { epoch: string } | null; stalePreOffEpoch: string | null;
-            peers: Map<string, unknown>; listen(): void; leave(): void; applyRoster(r: unknown): void; receive(s: unknown): void;
+            peers: Map<string, unknown>; listen(): void; leave(): void; reset(kind?: 'room'): void; applyRoster(r: unknown): void; receive(s: unknown): void;
         };
         vm.runInContext((rd('LMexpress/modules/voice/voice-core.js') + '\n' + rd('LMexpress/modules/voice/voice-room.js')), pN.win);
         const NV = (pN.win['LM'] as { voice: { onTransportReset(k?: 'transport' | 'room'): void; onRoomReady(): void;
@@ -13399,6 +13563,19 @@ groups.on() && (function teamRelayTransports(): void {
         sm.leave();
         check('#192 VR-N02: after the old room OFF roster, old-epoch rosters stay rejected until the new room epoch is accepted',
             oldRejected && newAccepted, JSON.stringify({ oldRejected, newAccepted }));
+        /* #266 FX-CHAT-09: the mesh's reset owns the stale epoch: a room reset keeps the roster's, another reset none
+         * (voice-room wrote it from outside before) */
+        {
+            const rm = mkMesh([], []);
+            rm.listen();
+            rm.applyRoster(susp('v_room', 1));
+            const had = rm.roster?.epoch;
+            rm.reset('room');
+            const roomStale = rm.stalePreOffEpoch;
+            rm.reset();
+            check('#266 FX-CHAT-09: mesh.reset(\'room\') keeps the old roster\'s epoch as stale itself; a transport reset keeps none',
+                had === 'v_room' && roomStale === 'v_room' && rm.stalePreOffEpoch === null, JSON.stringify({ had, roomStale, after: rm.stalePreOffEpoch }));
+        }
 
         /* VR-N07: a peer whose offer or answer never arrives fails its negotiation under the bounded
          * recoverPeer policy; an offer that arrives during the answerer's rebuild backoff is answered. */
@@ -14002,6 +14179,8 @@ groups.on() && (function teamRelayTransports(): void {
             close() { this.closed = true; }
         }
         const historyCalls: unknown[][] = [];
+        /* V246-R19: the page's window listeners (pagehide, pageshow), fired by the test */
+        const winEv = new Map<string, Array<(e: unknown) => void>>();
         const store = new Map<string, string>();
         const invite = Buffer.from(JSON.stringify({ s: 'tok1', t: 'TAG', p: 'P1' })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         const win: Record<string, unknown> = {
@@ -14028,7 +14207,8 @@ groups.on() && (function teamRelayTransports(): void {
             MediaStream: class { tracks: unknown[]; constructor(t: unknown[]) { this.tracks = t; } },
             setTimeout: (fn: () => void, ms: number) => addTimer(fn, ms, false), clearTimeout: clearTimer,
             setInterval: (fn: () => void, ms: number) => addTimer(fn, ms, true), clearInterval: clearTimer,
-            addEventListener() { }, btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'), atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
+            addEventListener(k: string, fn: (e: unknown) => void) { const l = winEv.get(k) || []; l.push(fn); winEv.set(k, l); },
+            btoa: (s: string) => Buffer.from(s, 'binary').toString('base64'), atob: (s: string) => Buffer.from(s, 'base64').toString('binary'),
             TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, Uint8Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
             encodeURIComponent, decodeURIComponent, unescape, escape, isFinite, console: { log() { }, warn() { } }
         };
@@ -14931,6 +15111,77 @@ groups.on() && (function teamRelayTransports(): void {
         click('vp-leave-room');
         check('#246 V246-R18: an unconfirmed listen keeps its confirmation deadline through a pending Mic press: a cancel before it still fails at the deadline, a cancel or a refusal after it fails at once (OFF sent, the listen retry joins again); repeated presses add no deadline; a late grant joins with its own and is confirmed',
             Object.keys(r18).length === 6 && Object.values(r18).every(Boolean), JSON.stringify({ r18, status: els.get('vp-status')!.textContent, mode: pm.mode, confirms: confirms() }));
+
+        /* V246-R19: leaving the page (pagehide) shows the room left, as Leave Room does; a page restored from the
+         * back-forward cache (pageshow, persisted) shows it again without the old error and joins or captures nothing */
+        const r19: Record<string, boolean> = {};
+        const leftUi = (): boolean => els.get('vp-room')!.disabled === false && els.get('vp-join')!.disabled === false && els.get('vp-leave-room')!.disabled === true &&
+            els.get('vp-mic')!.disabled === true && els.get('vp-listen')!.disabled === true && els.get('vp-leave-voice')!.disabled === true && statusIs('stIdle');
+        const fireWin = (k: string, e: unknown): void => { for (const fn of winEv.get(k) || []) fn(e); };
+        const wH19 = joinAs('TAG', true);
+        click('vp-listen');
+        wH19.recv(rosterOf('h19', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const wsN19 = FakeWs.all.length, gum19 = gum;
+        r19['listening'] = pm.mode === 'listen' && statusIs('stListening') && els.get('vp-leave-room')!.disabled === false;
+        fireWin('pagehide', { persisted: true });
+        await tick3();
+        r19['pagehideLeft'] = leftUi() && pm.mode === 'off' && wH19.readyState === 3 && !pageApi!.connected();
+        els.get('vp-error')!.textContent = 'stale';
+        fireWin('pageshow', { persisted: true });
+        await tick3();
+        r19['restoredIdle'] = leftUi() && els.get('vp-error')!.textContent === '' && FakeWs.all.length === wsN19 && gum === gum19 && pm.mode === 'off';
+        fireWin('pageshow', { persisted: false });
+        await tick3();
+        r19['firstShowNothing'] = leftUi() && FakeWs.all.length === wsN19;
+        const wJ19 = joinAs('TAG', true);
+        click('vp-listen');
+        r19['manualJoin'] = FakeWs.all.length === wsN19 + 1 && wJ19.sent.some((b) => is48(b, 1) && b[2] === 1);
+        click('vp-leave-room');
+        r19['ordinaryLeave'] = leftUi();
+        check('#246 V246-R19: pagehide leaves the room as Leave Room does (room form and Join enabled, Leave Room, Listen and Mic disabled, status idle, socket closed); a page restored from the back-forward cache shows the same without the old error and opens no socket or microphone; a manual join then works',
+            Object.keys(r19).length === 6 && Object.values(r19).every(Boolean), JSON.stringify({ r19, status: els.get('vp-status')!.textContent }));
+
+        /* V246-R20: the listen retry budget (6) belongs to the room session: an exhausted budget is whole again after an
+         * explicit join of a new room, and after an explicit Listen press; a reconnect (an automatic re-entry) keeps it */
+        const r20: Record<string, boolean> = {};
+        const failListen = async (): Promise<void> => { fire(5000); await tick3(); };
+        const retryListen = async (): Promise<void> => { fire(10000); await tick3(); };
+        const inactive = (): boolean => els.get('vp-error')!.textContent === 'site.voice.errInactive';
+        joinAs('TAG', true);
+        click('vp-listen');
+        let schedA = 0;
+        for (let i = 0; i < 6; i++) { await failListen(); if (listenRetry()) schedA++; await retryListen(); }
+        await failListen();
+        r20['exhaustedA'] = schedA === 6 && !listenRetry() && inactive() && pm.mode === 'off';
+        /* an explicit join of another room: a fresh budget */
+        joinAs('TAG2', true);
+        click('vp-listen');
+        await failListen();
+        r20['newRoomFresh'] = listenRetry() && !inactive();
+        let schedB = 1;
+        await retryListen();
+        for (let i = 0; i < 5; i++) { await failListen(); if (listenRetry()) schedB++; await retryListen(); }
+        await failListen();
+        r20['newRoomBounded'] = schedB === 6 && !listenRetry() && inactive();
+        /* an explicit Listen press in the same room after the budget ended: a fresh budget too */
+        click('vp-listen');
+        await failListen();
+        r20['pressFresh'] = listenRetry();
+        await retryListen();
+        /* a reconnect keeps the count: 2 used (press, then one more), the drop and the automatic resume do not reset it */
+        await failListen();
+        const wR20 = lastWs();
+        wR20.drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        let schedC = 2;
+        for (let i = 0; i < 6; i++) { await failListen(); if (listenRetry()) schedC++; await retryListen(); }
+        r20['reconnectKeeps'] = lastWs() !== wR20 && schedC === 6 && inactive();
+        click('vp-leave-room');
+        check('#246 V246-R20: the listen retry budget (6) belongs to the room session: exhausted in room A, an explicit join of room B starts a whole budget again (bounded at 6), an explicit Listen press after it ended does too; a reconnect\'s automatic resume keeps the count (no endless retry)',
+            Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), JSON.stringify({ r20, schedA, schedB, schedC, error: els.get('vp-error')!.textContent, mode: pm.mode }));
 
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
@@ -17057,6 +17308,8 @@ groups.on() && (function teamRelayTransports(): void {
                 clearTimeout: (id: number) => { const t = timers[id - 1]; if (t) t.done = true; },
                 setInterval: () => 0, clearInterval() { }
             };
+            /* the team list's skins (team-panels.js, not loaded here): none */
+            win['lmTeamSkinMap'] = () => ({});
             win['window'] = win; win['self'] = win;
             const ctx = vm.createContext(win);
             vm.runInContext('var application = window.application, ogario = window.ogario, legendmod = window.legendmod, LM = window.LM, ogarcopythelb = window.ogarcopythelb, defaultmapsettings = window.defaultmapsettings, defaultSettings = window.defaultSettings, lmPpv7Codec;\n' +
@@ -18844,10 +19097,21 @@ groups.on() && (function teamboardIdentity(): void {
         g['teammatenicks'] = ['old']; g['teammatelegendmodnicks'] = ['old']; g['_lmTeammateNickSet'] = new Set(['old']);
         (app as unknown as { flushPartyData(): void }).flushPartyData();
         res['flush'] = (g['teammatenicks'] as string[]).length + '/' + (g['_lmTeammateNickSet'] as Set<string>).has('old');
+        /* #266 FX-CHAT-03: the nicks are built with the team list (no leaderboard needed): a row and its Multibox players */
+        {
+            const ap = app as unknown as { top5: Row[]; _lmTeamDerivedSync(): void };
+            ap.top5 = [{ ...mate(), nick: 'Mate', _lmSlots: [{ nick: 'Mate', mass: 1 }, { nick: 'MateP2', mass: 1 }] } as unknown as Row];
+            ap._lmTeamDerivedSync();
+            res['derived'] = (g['teammatenicks'] as string[]).join('+') + '/' + (g['_lmTeammateNickSet'] as Set<string>).has('MateP2') + '/' + !!g['_lmTeamSkins'];
+            ap.top5 = [];
+            ap._lmTeamDerivedSync();
+        }
         check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
             ['p', 's'].every((t) => res[t + 'Both'] === '2000/2' && res[t + 'P2'] === '1400/2' && res[t + 'None'] === '1000/1' && res[t + 'Temp'] === '1' && res[t + 'Multi'] === 'E5' &&
                 res[t + 'NoDot'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
-            res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false',
+            res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false' &&
+            /* #266 FX-CHAT-03: built where the list is built */
+            res['derived'] === 'Mate+MateP2/true/true',
             JSON.stringify(res));
     }
 
@@ -19071,6 +19335,19 @@ groups.on() && (function elDeferredDeath(): void {
         const own = [a, b, c, d, f].every((x) => x.log.every((y) => y.indexOf(':other') < 0));
         check('#232 ARCH-03 D5: an Expanding Land respawn inside the 650 ms deferred death finalises the old life\'s death once, before the new life (stats, history, death / playerDied, relay death, lifeEnded; no death screen or auto-respawn; the start time does not carry over); after the window, multibox on, a double report, a server change, a reconnect and a stale life as before',
             inWindow && after && multibox && double && serverChange && reconnect && stale && own, JSON.stringify(r));
+        /* #253 ROOT-A02-10 / #266 FX-BOOT-10: P1's life state (application._lmP1Life) and its clock follow the life's
+         * own steps: a life left without a death (flushData) clears the start at once, so a spawn within the next
+         * second starts a new clock (the old code kept the old life's start until a 1 s check ran); a death sets
+         * dead and clears it, a spawn sets alive */
+        const p = make();
+        type LifeApp = ElApp & { _lmP1Life?(): string };
+        const pa = p.app as LifeApp, steps: string[] = [];
+        const st = (): string => (typeof pa._lmP1Life === 'function' ? pa._lmP1Life() : 'none') + ':' + pa._lmLifeStartAt;
+        pa.flushData(); steps.push(st());
+        p.runMs(200); p.spawn(21); const pAt = p.now(); steps.push(st());
+        p.die(); p.runMs(700); steps.push(st());
+        check('#253 ROOT-A02-10 / #266 FX-BOOT-10: P1\'s life state and start follow its steps at once: flushData lobby (start 0), a spawn 200 ms later alive with a new start, a death dead (start 0)',
+            steps.join() === 'lobby:0,alive:' + pAt + ',dead:0', JSON.stringify(steps));
     } catch (err) {
         check('#232 ARCH-03 D5: the deferred death fixture runs', false, err instanceof Error ? (err.stack || err.message) : String(err));
     }
@@ -19444,7 +19721,9 @@ groups.on() && (function relayGolden(): void {
             lmMyPosition: () => ({ x: LM.viewXTrue, y: LM.viewYTrue, mass: LM.playerMass }), lmPlayerPoint: () => null,
             lmSessionType: () => ctl.session, lmMbUnits: (out: RgUnit[]) => { out.length = 0; for (const u of units) out.push(u); return out; },
             lmMbAlive: (u: RgUnit) => u.player === true && u.active === true, lmMbSlotOf: (u: RgUnit) => u.slotId, lmMbProfileIdx: () => 1, getActiveSpect: () => null,
-            profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w: string) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {}
+            profiles: [], RecordedArenasSpecifications: {}, changeUrl: noop, _lmHostOnly: (w: string) => String(w), LMEvents: { _has: () => false, emit: noop }, _lmBlankSkins: {},
+            /* the team list's skins (team-panels.js, not loaded here): none */
+            lmTeamSkinMap: () => ({})
         };
         g['window'] = g; g['self'] = g;
         const ctx = vm.createContext(g);
@@ -19914,7 +20193,8 @@ groups.on() && (() => {
      * and obsolete Game Over dismissal callbacks protect replacement connections & timers. */
     {
         const leSrc = rd('LMexpress/engine/core/app/app-life-events.js');
-        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('onPlayerSpawn');
+        /* with P1's life state owner (_lmP1LifeTo, _lmP1Life, _lmP1LifeEnd) before it */
+        const spawn = sourceAst.symbols(leSrc, 'app-life-events.js').members('_lmP1LifeTo', 'onPlayerDeath');
         const run = (replace: boolean): { play: boolean; notes: number; held: number; acks: number; spawnSent: number; skins: number; lb: string | null; timers: number; tries: number } => {
             const timers: Timer[] = [];
             let notes = 0, held = 0, acks = 0, spawnSent = 0, skins = 0;
@@ -20563,7 +20843,9 @@ groups.on() && (() => {
         pdCtx['legendmod'] = pdCtx['LM'] = pdLm;
         pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx); testHelpers.loadActionPolicy(pdCtx);
-        vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
+        /* with P1's shared life start (_lmLifeStart, own-cell-lifecycle.js) that opcode 32 calls */
+        const oclJs = rd('LMexpress/engine/core/world/own-cell-lifecycle.js');
+        vm.runInContext(pdJs + '\n' + oclJs + '\n' + aaJs, pdCtx);
         const lma = pdLm as {
             _lmOp85(dv: DataView): void; sendRecaptcha(t: string): void;
             _lmOp32(dv: DataView): void; _lmOp21(): void;
@@ -20705,12 +20987,42 @@ groups.on() && (() => {
             };
             spCtx['window'] = spCtx;
             vm.createContext(spCtx);
-            vm.runInContext(pdJs, spCtx);
+            vm.runInContext(pdJs + '\n' + oclJs, spCtx);
             (spLmA as { _lmOp32(d: DataView): void })._lmOp32(new DataView(new Uint8Array([32, 9, 0, 0, 0]).buffer));
             check('#146 RA-02-01: connection replacement during spawnAcked hook skips onPlayerSpawn and bots live mark on B',
                 spFx.indexOf('onSpawn') === -1 && spFx.indexOf('botsSend') === -1 &&
                 (spCtx['userBots'] as { isAlive: boolean }).isAlive === false && spLmB['play'] === false,
                 JSON.stringify({ spFx, alive: (spCtx['userBots'] as { isAlive: boolean }).isAlive, playB: spLmB['play'] }));
+
+            /* #253 ROOT-A02-04: Garix's life start is the shared one (_lmLifeStart): a menu hide that replaces the
+             * connection stops it there (no spawn, no bots), and it sends no acknowledgement (Garix has none). The
+             * old copy went on with onPlayerSpawn and the bots for the replaced connection. */
+            const gxFx: string[] = [];
+            const gxLm: Record<string, unknown> = {
+                _connectSeq: 1, socket: { id: 'G' }, play: false, playerCellIDs: [], playerCells: [], _playerIdx: null,
+                _lmSpawnEndsSpectate() { gxFx.push('endsSpec'); }
+            };
+            const gxCtx: Record<string, unknown> = {
+                console: { log() { }, warn() { }, error() { } }, Date, Math, Object, Array, Uint8Array,
+                _lmReplayQuiet: 0, _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+                userBots: { startedBots: true, isAlive: false },
+                connectionBots: { send() { gxFx.push('botsSend'); } },
+                application: {
+                    hideMenu() { gxFx.push('hideMenu'); gxCtx['legendmod'] = { _connectSeq: 2 }; },
+                    onPlayerSpawn() { gxFx.push('onSpawn'); }
+                },
+                _lmHooks: { emit(ev: string) { gxFx.push('hook:' + ev); } },
+                lmIdxOf: () => 0, legendmod: gxLm, LM: gxLm, ogario: gxLm
+            };
+            gxCtx['window'] = gxCtx;
+            vm.createContext(gxCtx);
+            vm.runInContext(oclJs, gxCtx);
+            const gxAdopt = vm.runInContext('({' + sourceAst.symbols(rd('LMexpress/engine/core/world/private-world-updates.js'), 'private-world-updates.js').symbol('_lmGarixOwnAdopt') + '})', gxCtx) as { _lmGarixOwnAdopt(this: unknown, c: unknown, col: string | null): void };
+            gxAdopt._lmGarixOwnAdopt.call(gxLm, { id: 7 }, '#ff0000');
+            check('#253 ROOT-A02-04: Garix starts P1\'s life through the shared owner: a connection replaced by the menu hide gets no spawn or bots, and no acknowledgement (Garix sends none)',
+                gxFx.join() === 'endsSpec,hideMenu' && gxLm['_lmLife'] === 1 && gxLm['_lmSpawnRetrySeq'] === undefined &&
+                (gxCtx['userBots'] as { isAlive: boolean }).isAlive === false,
+                JSON.stringify({ gxFx, life: gxLm['_lmLife'], retry: gxLm['_lmSpawnRetrySeq'] }));
 
             /* RA-02-02: DOM widget isolation binds grecaptcha callback per request even when A already rendered */
             const regCbs: Array<(t: string) => void> = [];
@@ -21254,7 +21566,8 @@ groups.on() && (() => {
             buttons: Array.from({ length: 16 }, (_v, i) => ({ pressed: down.indexOf(i) >= 0, value: down.indexOf(i) >= 0 ? 1 : 0 }))
         });
         const gpSrc = rd('LMexpress/engine/gamepad.js');
-        const runPads = (padsNow: Pad[], frames: number): { log: string[]; ev: string[] } => {
+        const settingModel = testHelpers.realSettingModel();
+        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting): { log: string[]; ev: string[]; gp: unknown } => {
             const log: string[] = [], ev: string[] = [];
             let menu = false, raf: (() => void) | null = null;
             const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
@@ -21265,6 +21578,8 @@ groups.on() && (() => {
                 console: quiet, Math, Date, JSON, Object, Array, Number, String, Map, isFinite,
                 /* the real window.lmUtil over the saved map of this check's localStorage */
                 lmUtil: testHelpers.realLmUtil({ getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { } }), _lmG1e: (s: string) => s,
+                /* the real settings model (the tuning values' ranges and defaults, #253 Workstream D) */
+                lmSetting: model || settingModel.lmSetting,
                 navigator: { getGamepads: () => padsNow }, innerWidth: 1000, innerHeight: 800,
                 MouseEvent: Ev, WheelEvent: Ev, Event: Ev,
                 requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
@@ -21285,7 +21600,7 @@ groups.on() && (() => {
             vm.createContext(ctx);
             vm.runInContext(gpSrc, ctx);
             for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
-            return { log, ev };
+            return { log, ev, gp: ctx['LMGamepad'] };
         };
         /* B52: pad 0 moves (left stick), pad 1 zooms (right stick Y): both apply in the same frame */
         const twoPads = runPads([mkPad(0, [1, 0, 0, 0], []), mkPad(1, [0, 0, 0, 1], [])], 1);
@@ -21300,6 +21615,19 @@ groups.on() && (() => {
         check('gamepad LM-B53 (pass 14b): Start opening the menu in a sample drops that sample\'s later split, the collected feed hold and the stick (control without Start: both run)',
             withStart.log.join() === 'menu' && withStart.ev.length === 0 && control.log.join() === 'split,feedDown',
             JSON.stringify({ withStart, control: control.log }));
+        /* #253 Workstream D: the tuning values' ranges and defaults are the settings model's (lmSetting), not a copy in
+         * gamepad.js: a model with another dead zone default and trigger range is what LMGamepad.OPTS and getOpts give */
+        const moved = (k: string) => {
+            const s = settingModel.lmSetting(k);
+            if (!s || (k !== 'gamepadDeadzone' && k !== 'gamepadTrigger')) return s;
+            return { key: s.key, def: k === 'gamepadDeadzone' ? 0.3 : s.def, range: k === 'gamepadTrigger' ? [0.2, 0.9, 0.05] as const : s.range, fit: (v: unknown) => s.fit(v) };
+        };
+        const gpm = runPads([], 0, moved).gp as { OPTS: Record<string, unknown>; getOpts(): Record<string, unknown> };
+        const real = runPads([], 0).gp as { OPTS: Record<string, unknown> };
+        check('#253 D gamepad: LMGamepad.OPTS and the dead zone default come from the settings model (lmSetting), no copied ranges or defaults',
+            JSON.stringify(gpm.OPTS['gamepadTrigger']) === '[0.2,0.9,0.5]' && JSON.stringify(gpm.OPTS['gamepadDeadzone']) === '[0.05,0.5,0.3]' && gpm.getOpts()['gamepadDeadzone'] === 0.3 &&
+            JSON.stringify(real.OPTS) === JSON.stringify({ gamepadDeadzone: [0.05, 0.5, 0.2], gamepadMoveRange: [0.15, 1, 0.45], gamepadMoveCurve: [0.5, 3, 1], gamepadZoomSens: [0.2, 4, 1], gamepadTrigger: [0.1, 0.95, 0.5], gamepadInvertX: false, gamepadInvertY: false, gamepadInvertZoom: false, gamepadVibrate: false }),
+            JSON.stringify({ moved: gpm.OPTS, dz: gpm.getOpts()['gamepadDeadzone'], real: real.OPTS }));
     }
 
     /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
@@ -21714,6 +22042,29 @@ groups.on() && (() => {
         check('world LM-B44 (pass 11): a packet flush of the main socket keeps P2\'s fade (slot 0) and marks the main one absent; a connection change marks every dropped fade absent',
             packet.list === '99:0' && packet.main === -1 && conn.list === '' && conn.main === -1 && conn.p2 === -1,
             JSON.stringify({ packet, conn }));
+        /* #266 FX-WORLD-07 / FX-WORLD-06: the spawn gate's end and the Expanding Land resync are scopes of the one world
+         * reset (the old code had an inline copy in _lmOp32 without the jelly grid and GPU list, and _lmOp18 put the own
+         * ids back after the flush): 'spawn-gate' keeps P2's cell and the own ids, clears the jelly grid and GPU list,
+         * leaves the pending spawn effect and adds no identities; 'el-resync' keeps the own ids */
+        const fx: string[] = [];
+        const lmS: Record<string, unknown> = {};
+        const sCtx: Record<string, unknown> = { console: quiet, Object, Array, Math, Date, Map, _isExpandingLandClient: () => false, legendmod: lmS,
+            _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+            drawRender: { _lmGpuListDrop() { fx.push('gpu'); }, _lmClearPendingSpawn() { fx.push('pendingSpawn'); }, _lmResetSpawnEffects() { fx.push('spawnFx'); } } };
+        sCtx['window'] = sCtx;
+        vm.createContext(sCtx);
+        vm.runInContext(rd('LMexpress/engine/core/world/cell-index.js') + '\n' + rd('LMexpress/engine/core/world/world-session.js'), sCtx);
+        const scoped = (scope: string): string => {
+            fx.length = 0;
+            const own = { id: 5, spectator: 0, color: '#f00' }, p2c = { id: 99, spectator: 2 };
+            Object.assign(lmS, { indexedCells: { 5: own, 99: p2c }, cells: [own, p2c], food: [], viruses: [], playerCells: [], playerCellsMulti: [],
+                playerCellIDs: [5], removedCells: [], connectionIntegrity: true, isLegendWorld: false, _lmCellIdentity: null, clearJellyIndex() { fx.push('jelly'); } });
+            try { (lmS as { _lmWorldReset(s: string, w: string): void })._lmWorldReset(scope, 'test'); } catch (e) { return 'throws: ' + String(e); }
+            return Object.keys(lmS['indexedCells'] as object).join() + '|' + (lmS['playerCellIDs'] as number[]).join() + '|' + fx.join() + '|' + (lmS['_lmCellIdentity'] ? 'ids' : '');
+        };
+        const gateR = scoped('spawn-gate'), resyncR = scoped('el-resync');
+        check('#266 FX-WORLD-07 / FX-WORLD-06: the world reset scopes of the spawn gate\'s end (P2 and the own ids kept, jelly grid and GPU list cleared, no pending spawn cleared, no identities) and of the Expanding Land resync (own ids kept)',
+            gateR === '99|5|jelly,gpu|' && resyncR === '99|5|jelly,gpu,pendingSpawn|', JSON.stringify({ gateR, resyncR }));
 
         /* pass 11 LM-B45 (a): the real flushSpecsData: a server move ends Add Player's pending profile question
          * (as the end of the session), the same server's socket opening again ('keep') leaves it */
@@ -22399,7 +22750,7 @@ if (groups.on()) {
             teamPlayers: [], top5: [], chatUsers: {}, targetID: 0, targetStatus: 0, targeting: false, privateMiniMap: false, pause: false,
             escapeHTML: (s: unknown) => String(s), shortMassFormat: (m: number) => String(m),
             lmTeamWorldIn: () => false, lmTeamScale: () => 1, sendPlayerPosition() { }, updatevnr() { }, isChatUserMuted: () => false, addChatUser() { },
-            _lmTeamUnitsTick() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
+            _lmTeamUnitsTick() { }, _lmTeamDerivedSync() { }, displayTop5() { }, _lmSyncPauseHud() { }, flushPartyData() { }, flushChatData() { },
             /* the skin cache: nothing ready; loadSkin counts the requests */
             customSkinsCache: {}, _pendingSkinLoads: new Set<string>(), _failedSkinURLs: {}, _lmSkinShown: () => null, skinLoads: 0,
             loadSkin(this: Record<string, number>) { this['skinLoads']!++; },

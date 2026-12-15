@@ -432,7 +432,7 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     pixiRenderer: { owner: 'graphics', alias: 'renderBackend', consumers: ['render-backend-pref'] },
     /* one choice for the renderer (owner decision D7, #74 PX-09); webgpu stays out of the menu until
      * WebGPU measurably wins, the page address (?renderer=webgpu) or an import can still ask for it */
-    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], menu: { auto: 'settings.renderBackendAuto', webgl: 'settings.renderBackendWebgl', canvas: 'settings.renderBackendCanvas' }, from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref'] },
+    renderBackend: { owner: 'graphics', choices: ['auto', 'webgl', 'webgpu', 'canvas'], menu: { auto: 'settings.renderBackendAuto', webgl: 'settings.renderBackendWebgl', canvas: 'settings.renderBackendCanvas' }, from: ['pixiRenderer', 'webgl2Acceleration'], consumers: ['render-backend-pref', 'setting-writer'] },
     fpsLimit: { owner: 'graphics', range: [0, 240, 10], consumers: ['map-settings', 'render-2d-overlays'] },
     reducedMotion: { owner: 'expanding land', consumers: ['app-menu-build', 'musicfx', 'render-frame-layers', 'render-pixi-deathfx', 'smalltools', 'standby-server', 'utils/dyinglight'] },
     autoHideNames: { owner: 'names', consumers: ['render-frame', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -464,10 +464,10 @@ var LM_SETTINGS_SCHEMA: Readonly<Record<LmSettingKey, LmSettingRule>> = Object.f
     mbOffscreenDistance: { owner: 'multibox', consumers: ['hudhelpers'] },
     centerWeightCamera: { owner: 'camera', consumers: ['render-frame'] },
     mergeTimer: { owner: 'merge timer (engine/mergetimer)', from: ['optimizedMass'], consumers: ['anti', 'render-2d-guides', 'render-frame-layers', 'render-scene-gate', 'map-settings', 'cell-model', 'cell-labels', 'mergetimer'] },
-    shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
+    shortMass: { owner: 'mass', alias: 'massFormat', consumers: ['render-frame', 'render-pixi-label-atlas', 'map-settings', 'cell-labels', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect', 'director', 'hudhelpers'] },
     cellContours: { owner: 'cells', consumers: ['render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-scene-gate', 'render-pixi-cells', 'cell-model'] },
     cellStrokePlayer: { owner: 'cells', consumers: ['mb-camera-hud', 'render-scene-gate', 'render-pixi-cells', 'render-pixi-fx'] },
-    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['app-menu', 'render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
+    virMassShots: { owner: 'mass', alias: 'virMassType', consumers: ['render-frame', 'render-pixi-label-atlas', 'cell-labels', 'map-settings', 'agar-world-updates', 'private-world-updates', 'senpa', 'spect'] },
     virMassType: { owner: 'mass', choices: [0, 1, 2, 3], menu: { 0: 'settings.virMassOff', 1: 'settings.virMassFull', 2: 'settings.virMassShort', 3: 'settings.virMassSimple' }, consumers: ['app-menu', 'app-menu-build', 'cell-labels', 'cell-model', 'render-pixi-label-atlas'] },
     hideMyMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
     hideEnemiesMass: { owner: 'mass', consumers: ['app-menu-build', 'render-pixi-label-atlas', 'cell-model', 'cell-labels'] },
@@ -792,6 +792,12 @@ class LmSetting {
         }
         return typeof value === typeof def ? value : undefined;
     }
+    /* value made to fit the setting, else the default: what a reader that needs a usable value takes (a
+     * value a script wrote unchecked, a missing one) */
+    orDefault(value: unknown): unknown {
+        var f = this.fit(value);
+        return f !== undefined ? f : this.def;
+    }
     /* the value the game uses now (an override's forced value while one holds the key) */
     effective(): unknown { return (defaultmapsettings as LmSettingsByName)[this.key]; }
     /* the player's value: the one a save keeps (the live one while no override holds the key) */
@@ -989,22 +995,6 @@ function lmCellPhysicsRollback(diff: Record<string, unknown>, cur: Record<string
     if (j === undefined) return;
     cur['cellPhysicsMode'] = j ? 'jelly' : 'classic';
     delete del['cellPhysicsMode'];
-}
-/* An imported settings set (app-menu.js _lmImportLive) from before the choice has only the old switch:
- * it is followed literally (owner decision): false gives Classic, also while Liquid is selected, true
- * Jelly. Returns a folded copy (the import keeps its own object), else s itself. */
-/** @param {LmStoredSettings} s @returns {LmStoredSettings} */
-function lmCellPhysicsImport(s: LmStoredSettings): LmStoredSettings {
-    var own = Object.prototype.hasOwnProperty;
-    if (!own.call(s, 'jellyPhisycs') || own.call(s, 'cellPhysicsMode') || lmSchemaBoolean(s['jellyPhisycs']) === undefined) return s;
-    var c: LmStoredSettings = Object.assign({}, s);
-    lmFoldCellPhysics(c);
-    return c;
-}
-/* the old switch follows the choice (after a write of cellPhysicsMode) */
-/** @param {LmSettingsValues} s */
-function lmCellPhysicsSync(s: LmSettingsValues): void {
-    s.jellyPhisycs = s.cellPhysicsMode === 'jelly';
 }
 /* The cell physics a frame runs (#126, render-frame.js _lmFrameJelly): the choice, Liquid for every
  * player who picks it (owner decision); the old switch decides Jelly or Classic otherwise, as it

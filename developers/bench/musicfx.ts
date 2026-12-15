@@ -19,7 +19,10 @@
  *  2. teardown after the switch goes off: state, timers, element, audio requests, the shared AudioContext;
  *  3. Director: the Full Map scene spectated, the Spectator Director's auto camera and broadcast HUD on, a
  *     teammate's packets (those of step 1) received: its effect drawn without any audio, faded when they stop;
- *  4. phone (915x412 at DPR 2, mobile, touch, coarse pointer, no hover): b100-f2000-s1 with Music FX on, then off.
+ *  4. Replay: a recording made of a bench scene's packets, joined through Replay Studio (window.lmReplayStudio('watch'))
+ *     while the radio plays: shown and hidden, the radio plays on, watched by the maintenance tick, with nothing drawn,
+ *     no analyser read and no packet; after Back to game and a bench scene the effect is drawn again (MFX-R19);
+ *  5. phone (915x412 at DPR 2, mobile, touch, coarse pointer, no hover): b100-f2000-s1 with Music FX on, then off.
  * Writes developers/tests/out/musicfx-<label>.json (or --out FILE) and screenshots next to it; exit 1 when a check
  * fails. Takes about 4 minutes. A Chrome test: not for every change (AGENTS.md); take the Chrome lock first. */
 'use strict';
@@ -245,6 +248,62 @@ async function shot(p: Page, file: string): Promise<void> {
 }
 const median = (a: number[]): number => { const s = a.slice().sort((x, y) => x - y); return s.length ? +(s.length % 2 ? s[(s.length - 1) / 2]! : (s[s.length / 2 - 1]! + s[s.length / 2]!) / 2).toFixed(3) : NaN; };
 
+/* ---------------- 4. Replay ---------------- */
+type CheckFn = (name: string, ok: boolean, info?: unknown) => void;
+interface ReplayLook { sess: string; active: boolean; state: string; frames: number; reads: number; captured: number; timers: Record<string, boolean>; t: number; paused: boolean; rs: { driving?: boolean; playing?: boolean; pos?: number } | null }
+async function replayStep(p: Page, check: CheckFn): Promise<Record<string, unknown>> {
+    const look = async (): Promise<ReplayLook> => JSON.parse(String(await p.eval('(function () { var s = LMMusicFx.stats(), e = window.__mfxEl, rs = window.LMReplayStudio; return JSON.stringify({ sess: typeof lmSessionType === "function" ? lmSessionType() : "", active: !!LMMusicFx.active, state: s.state, frames: s.frames, reads: s.reads, captured: window.__mfxSent.length, timers: LMMusicFx._test.timers(), t: e ? +e.currentTime.toFixed(2) : -1, paused: e ? e.paused : true, rs: rs && rs.state ? rs.state() : null }); })()'))) as ReplayLook;
+    const hide = (h: boolean): Promise<unknown> => p.eval('(function () { ' + (h ? 'Object.defineProperty(document, "hidden", { configurable: true, get: function () { return true; } });' : 'Reflect.deleteProperty(document, "hidden");') + ' document.dispatchEvent(new Event("visibilitychange")); return true; })()');
+    const until = async (expr: string, ms: number): Promise<boolean> => { for (const end = Date.now() + ms; Date.now() < end;) { if (await p.eval(expr)) return true; await sleep(200); } return false; };
+    const res: Record<string, unknown> = {};
+    /* the recording: the packets a small bench scene hands to legendmod.handleMessage (the layer the recorder of
+     * packet-dispatcher.js keeps), copied, under a key of their own */
+    await p.eval('(function () { var LM = legendmod, own = Object.prototype.hasOwnProperty.call(LM, "handleMessage"), orig = LM.handleMessage, rec = []; window.__mfxRec = rec; LM.handleMessage = function (dv) { if (rec.length < 6000 && dv && dv.byteLength) rec.push(new DataView(dv.buffer.slice(dv.byteOffset, dv.byteOffset + dv.byteLength))); return orig.apply(this, arguments); }; window.__mfxRecStop = function () { if (own) LM.handleMessage = orig; else delete LM.handleMessage; }; return true; })()');
+    const recRun = await runScene(p, SCENES.phone, 500, 2500);
+    res['recording'] = JSON.parse(String(await p.eval('(function () { window.__mfxRecStop(); var k = "lm-bench-mfx-replay"; window.RecordedProtocol = window.RecordedProtocol || {}; window.RecordedProtocolArenas = window.RecordedProtocolArenas || []; window.RecordedArenasSpecifications = window.RecordedArenasSpecifications || {}; window.RecordedProtocol[k] = window.__mfxRec; if (window.RecordedProtocolArenas.indexOf(k) < 0) window.RecordedProtocolArenas.push(k); window.RecordedArenasSpecifications[k] = [Date.now(), ":ffa", "EU", "Bench"]; return JSON.stringify({ key: k, packets: window.__mfxRec.length }); })()')));
+    check('replay: a recording of a bench scene', !recRun.error && Number((res['recording'] as Record<string, unknown>)['packets']) > 50, res['recording']);
+    /* the radio plays, then the recording is joined as Replay Studio joins it (Death recap, a link) */
+    const st = await setMusicFx(p, true);
+    await sleep(1500);
+    const live = await look();
+    res['live'] = live;
+    check('replay: radio playing and effect active before the replay', st === 'playing' && live.active && live.timers['tick'] === true, live);
+    /* the page's own entry (feature-loaders.js lmReplayStudio: loads Replay Studio on demand, then runs it) */
+    await p.eval('(window.lmReplayStudio("watch", ["lm-bench-mfx-replay", 0]), true)');
+    const entered = await until('typeof lmSessionType === "function" && lmSessionType() === "replay" && !!(window.LMReplayStudio && LMReplayStudio.state().driving)', 20000);
+    await sleep(1500);
+    const a = await look();
+    await sleep(2500);
+    const b = await look();
+    res['replayShown'] = { entered, a, b };
+    check('replay shown: in a replay, the radio plays on, nothing drawn, read or sent, the tick kept', entered && b.sess === 'replay' && !b.active && b.state === 'playing' && !b.paused && b.t > a.t && b.frames === a.frames && b.reads === a.reads && b.captured === a.captured && b.timers['tick'] === true, res['replayShown']);
+    /* hidden: the sampler stops, the tick still watches the playback */
+    await hide(true);
+    await sleep(500);
+    const h0 = await look();
+    await sleep(4000);
+    const h1 = await look();
+    res['replayHidden'] = { h0, h1 };
+    check('replay hidden: no sampler, the tick watches, the radio plays on, nothing read or sent', h1.sess === 'replay' && !h1.timers['sampler'] && h1.timers['tick'] === true && h1.state === 'playing' && h1.t > h0.t && h1.reads === h0.reads && h1.captured === h0.captured && h1.frames === h0.frames, res['replayHidden']);
+    /* Back to game (hidden), then a game again: the effect comes back with no restart. Back to game ends the
+     * session and joins the previous server, which this offline run cannot reach; the replay is left as that
+     * join leaves it (replay-runtime.js lmReplayLeave, called by ws-replay.js when a live server is joined) */
+    await p.eval('(LMReplayStudio.core.backToGame(), lmReplayLeave(legendmod), true)');
+    const runP = runScene(p, SCENES.phone, 500, 4000);
+    const back = await until('typeof lmSessionType === "function" && lmSessionType() !== "replay" && LMMusicFx.active === true', 8000);
+    const x0 = await look();
+    await hide(false);
+    const r = await runP;
+    const x1 = await look();
+    res['back'] = { back, x0, x1, run: pick(r) };
+    check('replay left: active again while hidden, then drawn, sampled and sent when shown, no restart', back && x0.active && x1.state === 'playing' && x1.frames > x0.frames && x1.reads > x0.reads && x1.captured > x0.captured && x1.timers['sampler'] === true && !r.error, res['back']);
+    const off = await setMusicFx(p, false);
+    const td = await look();
+    res['stop'] = { off, td };
+    check('replay: the switch off after it leaves no timer', off === 'off' && !td.timers['tick'] && !td.timers['sampler'] && !td.timers['retry'] && !td.timers['next'], res['stop']);
+    return res;
+}
+
 function chromePath(): string {
     if (process.env['CHROME_PATH'] && fs.existsSync(process.env['CHROME_PATH'])) return process.env['CHROME_PATH'];
     for (const b of [process.env['ProgramFiles'], process.env['ProgramFiles(x86)'], process.env['LOCALAPPDATA']])
@@ -367,7 +426,12 @@ async function main(): Promise<number> {
         check('director: no scene errors', !specRun.error && !specRun.errors, out['directorRun']);
         await D.eval('(function () { var d = window.LMDirector; if (d && d.setAuto) d.setAuto(false); if (d && d.setBroadcast) d.setBroadcast(false); return true; })()');
 
-        /* 4. phone layout */
+        /* 4. Replay (#243 MFX-R19): the radio plays on through a Replay Studio session (its own join of a recording,
+         * made here from the packets of a bench scene), shown and hidden; nothing drawn, read or sent there; back in a
+         * game the effect is drawn again with no restart */
+        out['replay'] = await replayStep(D, check);
+
+        /* 5. phone layout */
         const bws = new (globalThis as unknown as { WebSocket: MiniWsCtor }).WebSocket(ver.webSocketDebuggerUrl || '');
         await new Promise<void>((r) => { bws.onopen = () => r(); });
         const made = await new Promise<{ targetId: string }>((r) => { bws.onmessage = (ev) => { const m = JSON.parse(ev.data) as { id?: number; result?: { targetId: string } }; if (m.id === 1 && m.result) r(m.result); }; bws.send(JSON.stringify({ id: 1, method: 'Target.createTarget', params: { url: 'about:blank', newWindow: true } })); });

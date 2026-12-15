@@ -59,6 +59,9 @@ window.LM_CUSTOM_SKINS_CDN =
     "https://configs.agario.miniclippt.com/live/custom_skins";
 /* This file loads before ogario.v4.js sets window.agarversion: build the same
  * value from the stored config version/id (as ogario.v4.js does) before the literal. */
+/* #266 FX-WORLD-31: the one default config version (no stored, detected or set one yet); the never-written
+ * Lmagarversion it was read after is gone */
+window.LM_DEFAULT_AGARVERSION = "v15/10935/";
 window.LM_STORED_AGARVERSION = function() {
     try {
         var cv = localStorage.getItem("EnvConfig.configVersion");
@@ -69,7 +72,7 @@ window.LM_STORED_AGARVERSION = function() {
 };
 // Computed after agarversion is known:
 window.LM_CDN_BASE = function() {
-    var v = window.agarversion || (typeof Lmagarversion !== 'undefined' && Lmagarversion) || window.LM_STORED_AGARVERSION() || "v15/10935/";
+    var v = window.agarversion || window.LM_STORED_AGARVERSION() || window.LM_DEFAULT_AGARVERSION;
     if (!v.endsWith('/')) v += '/';
     return window.LM_CONFIG_CDN + "/" + v;
 };
@@ -333,11 +336,10 @@ if (window.EnvConfig.master_url != null) {
 	}
 	window.LMagarioheaders=headers;
 })(window);
-var Lmagarversion = "";
 window.LMGameConfiguration = null;
 /* : legacy direct overrides */
 window.LMGameConfigurationReady = (function() {
-    var version = window.agarversion || (typeof Lmagarversion !== 'undefined' && Lmagarversion) || window.LM_STORED_AGARVERSION() || "v15/10935/";
+    var version = window.agarversion || window.LM_STORED_AGARVERSION() || window.LM_DEFAULT_AGARVERSION;
     if (!version.endsWith('/')) version += '/';
     var primaryUrl = window.LM_CONFIG_CDN + "/" + version + "GameConfiguration.json";
     var fallbackUrl = window.LM_CONFIG_URL();

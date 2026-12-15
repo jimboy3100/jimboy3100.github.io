@@ -40,7 +40,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:fd3a5d9f1f6b"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:1008642ea25e"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -1073,6 +1073,19 @@
             line(dl, t('d.loaderBy', 'Feature or file / start time'), (ctx['by'] || NA) + ' / ' + (ctx['took'] || NA));
         if (/\.illegal-step$/.test(i.src))
             line(dl, t('d.step', 'Step (from-to-next)'), ctx['stage'] || NA);
+        /* #264 DCE-13: the registered call site and the evidence of each distinct episode (n times, build, fields) */
+        if (i.producer)
+            line(dl, t('d.codeSite', 'Code site (registered, not a stack)'), i.producer);
+        if (i.evidenceState) {
+            const evBox = make('div');
+            evBox.appendChild(make('div', i.evidenceState === 'complete' ? t('d.evComplete', 'Complete') : i.evidenceState === 'partial'
+                ? t('d.evPartial', 'Partial: {0} times from versions that sent none').replace('{0}', fmt(i.evidenceMissing || 0))
+                : t('d.evNone', 'Symptom only: these versions sent no evidence')));
+            for (const s of (i.evidence || []).slice(0, 6)) {
+                evBox.appendChild(make('div', fmt(s.n) + '× ' + s.build + ' (' + when(s.last) + '): ' + Object.keys(s.ev).map((k) => k + '=' + String(s.ev[k])).join(', ')));
+            }
+            line(dl, t('d.evidence', 'Evidence per episode'), evBox);
+        }
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
         const n = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';

@@ -318,7 +318,7 @@ interface AppMenuObj extends AppSaveObj {
     _lmPresetUndoSync(): void;
     _lmLoadOptSounds(): void;
     _lmChoiceSync(name: string): void;
-    addSliderBox(sel: string, name: string, min: number, max: number, step: number, cb?: string): void;
+    addSliderBox(sel: string, name: string, minOrCb?: number | string, max?: number, step?: number, cb?: string): void;
     escapeHTML?(s: unknown): string;
     setProfileCount(): void;
     _lmKnobSync?: boolean;
@@ -557,7 +557,7 @@ check('zero where the range allows it', V('lineSplitHold', 0) === 0 && V('zoomSp
 check('#233 Camera smoothness: default 1 (today\'s glide), 0 (no glide) to 10, steps of 0.1, out of range fitted, text and NaN refused, a slider in the zoom group',
     D['cameraSmoothness'] === 1 && V('cameraSmoothness', 0) === 0 && V('cameraSmoothness', 10) === 10 && V('cameraSmoothness', 2.34) === 2.3 &&
     V('cameraSmoothness', -3) === 0 && V('cameraSmoothness', 50) === 10 && V('cameraSmoothness', NaN) === undefined && V('cameraSmoothness', 'smooth') === undefined &&
-    main.includes('this.addSliderBox(".zoomGroup", "cameraSmoothness", 0, 10, 0.1);'));
+    main.includes('this.addSliderBox(".zoomGroup", "cameraSmoothness");'));
 check('NaN, Infinity, -Infinity refused (the default stays)', [NaN, Infinity, -Infinity].every((x) => V('animation', x) === undefined && V('volMaster', x) === undefined));
 check('numeric strings from old saves converted and fitted, other strings refused', V('fpsLimit', '60') === 60 && V('fpsLimit', ' 65 ') === 70 && V('fpsLimit', '') === undefined && V('fpsLimit', '6O') === undefined && V('fpsLimit', true) === undefined);
 const SCAN_OLD = ['scanTrick', 'scanTrickRounded', 'scanTrickOnlyWhileLMB', 'scanTrickDirections', 'scanTrickDistance', 'scanTrickRoundedDistance', 'scanTrickStatus'];
@@ -569,7 +569,7 @@ check('free text kept, unknown keys refused', V('messageSound', 'a,b') === 'a,b'
 /* #240 (owner 2026-12-14): as many slots as profiles, so the limit reaches 54 (used up to the profile count, lmMbCapacity) */
 check('maximum Multibox players 2-54 (the players Add Player may open): an old 3, 4 or 6 stays as it was, 9 and 54 are valid, 60 is 54, 1 is 2', V('multiboxAmount', 3) === 3 && V('multiboxAmount', 4) === 4 && V('multiboxAmount', 6) === 6 && V('multiboxAmount', 9) === 9 && V('multiboxAmount', 54) === 54 && V('multiboxAmount', 60) === 54 && V('multiboxAmount', 1) === 2);
 check('maximum Multibox players: shipped 2 (P1 + P2), the slider range 2-54 step 1', D.multiboxAmount === 2 && J(SCH['multiboxAmount'].range) === J([2, 54, 1]) &&
-    main.includes('this.addSliderBox(".multiBox", "multiboxAmount", 2, 54, 1);'));
+    main.includes('this.addSliderBox(".multiBox", "multiboxAmount");'));
 
 // ── S1 the import path
 const impLoop = mainAst.block('_impS');
@@ -607,7 +607,7 @@ if (groups.on()) {
         getElementById: (id: string) => hb.head.kids.find((e) => e.id === id) || null,
         createElement: (): HbStyle => ({ id: '', textContent: '' })
     };
-    const hctx = vm.createContext({ Math, document: hb, defaultmapsettings: { hudBlur: 0 } }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
+    const hctx = vm.createContext({ Math, Number, document: hb, defaultmapsettings: { hudBlur: 0 }, lmSetting: testHelpers.realSettingModel().lmSetting }) as vm.Context & { defaultmapsettings: { hudBlur: number } };
     const A = vm.runInContext('({\n' + mainAst.span('applyHudBlur') + '\n})', hctx) as { applyHudBlur(): void };
     A.applyHudBlur();
     const off = hb.head.kids.length === 0;
@@ -728,10 +728,10 @@ if (groups.on()) {
     const badText = menus.filter((k) => Object.values(SCH[k]!.menu!).some((x) => !/^(settings|pkg)\.[\w.]+$/.test(x)));
     const calls = Array.from(main.matchAll(/addChoiceBox\("[^"]+", "(\w+)"([^)]*)\)/g), (m) => [m[1]!, m[2]!] as const);
     const noMenu = calls.filter((c) => menus.indexOf(c[0]) < 0 || c[1] !== '').map((c) => c[0]);
-    const model = vm.runInContext('(function () { var s = lmSetting("massFormat"), n = lmSetting("noSuchSetting"); return [n === null, s === lmSetting("massFormat"), s.fit("2") === lmSettingValue("massFormat", "2"), s.fit(9), s.def === LM_SETTINGS_DEFAULTS.massFormat, JSON.stringify(s.range), s.saved() === lmSettingsUserView().massFormat, s.effective() === defaultmapsettings.massFormat, JSON.stringify(lmSetting("renderBackend").menuEntries().map(function (e) { return e[0]; }))]; })()', ctx) as unknown[];
+    const model = vm.runInContext('(function () { var s = lmSetting("massFormat"), n = lmSetting("noSuchSetting"); return [n === null, s === lmSetting("massFormat"), s.fit("2") === lmSettingValue("massFormat", "2"), s.fit(9), s.def === LM_SETTINGS_DEFAULTS.massFormat, JSON.stringify(s.range), s.saved() === lmSettingsUserView().massFormat, s.effective() === defaultmapsettings.massFormat, JSON.stringify(lmSetting("renderBackend").menuEntries().map(function (e) { return e[0]; })), s.orDefault("x") === s.def, lmSetting("hudBlur").orDefault(99), lmSetting("obsStatsBg").orDefault("url(x)")]; })()', ctx) as unknown[];
     check('#253 D: dropdowns from the schema menu (' + menus.length + ' settings, ' + calls.length + ' dropdowns): valid values, text keys, every dropdown declared; lmSetting is the one setting model',
         menus.length >= 12 && calls.length >= 12 && !badVal.length && !badText.length && !noMenu.length &&
-        J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]']), J([badVal, badText, noMenu, model]));
+        J(model) === J([true, true, true, 3, true, '[1,3,1]', true, true, '["auto","webgl","canvas"]', true, 8, 'green']), J([badVal, badText, noMenu, model]));
 }
 if (groups.on()) {
     const keep = S.mbInactive;
@@ -897,7 +897,7 @@ if (groups.on()) {
     delete pwin['LMHudEditor'];
     /* the editor frames the clock where its owner puts it (hudeditor-ui measure runs _lmClockClear first) */
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.ts'), 'utf8');
-    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /visibility', 'hidden', 'important'\);\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
+    const framed = /if \(comp\.id === 'time'\) placeClock\(\);\s*var r = el\.getBoundingClientRect\(\)/.test(heUi) && /(visibility', 'hidden', 'important'\)|back\.push\(unhide\(el, [^\n]*\)\));\s*if \(comp\.id === 'time'\) placeClock\(\);/.test(heUi);
     check('clock place: below the leaderboard, beside the minimap without room, its own top without a leaderboard above it; a layout Time place wins; Edit HUD frames the default place (' + places3.join(' ') + ' ' + custom + ' ' + other + ')',
         J(places3) === J(['564px|', '600px|216px', '530px|', '576px|', '530px|', '600px|316px', '544px|']) && custom === '77px|' && other === '564px|' && framed, places3.join(' ') + ' ' + custom + ' ' + other + ' ' + framed);
 }
@@ -1629,7 +1629,7 @@ if (groups.on()) {
         };
         return w;
     };
-    const slSrc = main.slice(main.lastIndexOf('        addSliderBox(', main.indexOf('/* the range and step come from the settings schema, not from the call */')), main.indexOf('        setLang() {'));
+    const slSrc = main.slice(main.indexOf('        /* addSliderBox(id, name[, callback]): the range and step'), main.indexOf('        setLang() {'));
     const A3 = vm.runInContext('({\n' + ss + slSrc + '\n})', ctx) as AppMenuObj;
     let saves = 0, feeds = 0, counts = 0, timer: (() => void) | null = null;
     A3.saveSettings = function (this: AppMenuObj, o: unknown, n: string) { saves++; return app.saveSettings.call(this, o, n); };
@@ -1659,7 +1659,8 @@ if (groups.on()) {
                 lastHtml.indexOf('data-lm-key="leaderboardlimit">' + want + ': </span>') > 0 && !/undefined/.test(lastHtml) && !!want, lastHtml.slice(0, 160));
         }
         A3.addSliderBox('.macroGroup', 'macroFeeding', 1, 160, 1, '_lmTestFeedCb');
-        A3.addSliderBox('.profiles', 'profileNumber', 10, 54, 1, 'setProfileCount');
+        /* #253 D: the menu's form (id, name, callback): the range from the schema, the callback still runs (the old form above stays for scripts) */
+        A3.addSliderBox('.profiles', 'profileNumber', 'setProfileCount');
         const sl = fakeQ('#macroFeeding-slider');
         saves = 0;
         sl.val(4); sl.trigger('input');
@@ -2391,10 +2392,15 @@ const setCount = (n: number) => { S.profileNumber = n; P.setProfileCount(); };
 const r29Ctx = ctx as unknown as Record<string, unknown>;
 const r29Was = r29Ctx['LM'];
 let r29Pushes = 0;
-r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; } } });
+/* #266 FX-SET-10: the transaction hands its stored record before and after to the history owner (the gameplay save after
+ * it compares with the stored record, which has the new count already): one entry with the count change */
+const r29Hist: Array<[string, unknown, unknown]> = [];
+r29Ctx['LM'] = Object.assign({}, r29Was as object, { settings: { syncPushNow() { r29Pushes++; }, recordHistory(bag: string, cur: Record<string, unknown>, _c: boolean, base: Record<string, unknown>) { r29Hist.push([bag, base && base['profileNumber'], cur && cur['profileNumber']]); } } });
 setCount(30);
 setCount(30);
 check('#254 BGI-R29: a profile count change tells the cross-domain sync once it is stored; the same count again tells nothing', r29Pushes === 1, J({ r29Pushes }));
+check('#266 FX-SET-10: a count-only change is recorded in the settings history once, from the stored count before it to the new one',
+    J(r29Hist) === J([['ogarioSettings', 15, 30]]), J(r29Hist));
 if (r29Was === undefined) delete r29Ctx['LM']; else r29Ctx['LM'] = r29Was;
 check('15 -> 30: 15 new default profiles, the list shows 30, the selection stays', nicks().length === 30 && J(nicks().slice(0, 15)) === J(range(0, 15)) && nicks()[29] === 'Profile #30' && dom.skins.length === 30 && P.selectedProfile === 12);
 check('the typed nick/skin were kept before the change', (P.savedFields || 0) >= 1);
@@ -2938,6 +2944,29 @@ if (groups.on()) {
     const w1 = st();
     run("lmSettingSet('cellPhysicsMode', 'liquid', 'test', false)");
     check('cell physics lmSettingSet: the old switch writes the choice, the choice its copy', w1 === 'jelly,true' && st() === 'liquid,false');
+    /* #266 FX-SET-02/03: lmSettingWrite and the override layer are the one writer of the old copies, also of
+     * their ogario copy: an override and its end leave both right (they stayed stale before), and a write of
+     * a copy writes its choice without a second fold of the live settings */
+    {
+        const og = ctx.ogario as unknown as Record<string, unknown>, keepOg = Object.assign({}, og);
+        const mf = (): string => [S['massFormat'], S['shortMass'], og['massFormat'], og['shortMass']].join();
+        app2.setSettings('massFormat', 2);
+        Object.assign(og, { massFormat: S['massFormat'], shortMass: S['shortMass'] });
+        run("lmSettingsOverride('t266', { massFormat: 1 })");
+        const held = mf();
+        run("lmSettingsClearOverrides('t266')");
+        const back = mf();
+        app2.setSettings('shortMass', false);
+        const sw = mf();
+        app2.setSettings('virMassType', 2);
+        const vt = [S['virMassType'], S['virMassShots']].join();
+        app2.setSettings('virMassShots', false);
+        const vs = [S['virMassType'], S['virMassShots']].join();
+        Object.keys(og).forEach((k) => { delete og[k]; });
+        Object.assign(og, keepOg);
+        check('#266 FX-SET-03: an override and its end write the old copies and the ogario copy; a copy written gives its choice',
+            held === '1,false,1,false' && back === '2,true,2,true' && sw === '1,false,1,false' && vt === '2,true' && vs === '1,false', [held, back, sw, vt, vs]);
+    }
     run("lmSettingsOverride('t126', { jellyPhisycs: false })");
     const o1 = st(), u1 = (run('lmSettingsUserView()') as Record<string, unknown>);
     run("lmSettingsClearOverrides('t126')");
@@ -2969,17 +2998,15 @@ if (groups.on()) {
     {
         const imp = (o: Record<string, unknown>): string => {
             app2.setSettings('cellPhysicsMode', 'liquid');
-            ctx['__imp'] = o;
-            const sv = run("typeof lmCellPhysicsImport === 'function' ? lmCellPhysicsImport(__imp) : __imp") as Record<string, unknown>;
-            delete ctx['__imp'];
-            /* as _lmImportLive applies it: each key of the set through setSettings, in its order */
+            /* as importSettings folds it once (lmFoldLegacySettings) and _lmImportLive applies it: each key
+             * of the set through setSettings, in its order (#266 FX-SET-02: no second fold of the import) */
+            const sv = lfold(o);
             Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
-            return st() + (sv === o ? '' : '|copy') + (o['cellPhysicsMode'] === undefined && 'cellPhysicsMode' in o ? '|mutated' : '');
+            return st();
         };
         const r1 = imp({ jellyPhisycs: false, showMass: true }), r2 = imp({ jellyPhisycs: true }), r3 = imp({ cellPhysicsMode: 'liquid', jellyPhisycs: false }), r4 = imp({ showMass: true });
-        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice; the import is read through lmCellPhysicsImport',
-            r1 === 'classic,false|copy' && r2 === 'jelly,true|copy' && r3 === 'liquid,false' && r4 === 'liquid,false' &&
-            mainAst.span('_lmImportLive').indexOf("lmCellPhysicsImport(v['ogarioSettings'])") >= 0, [r1, r2, r3, r4]);
+        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice',
+            r1 === 'classic,false' && r2 === 'jelly,true' && r3 === 'liquid,false' && r4 === 'liquid,false', [r1, r2, r3, r4]);
     }
     const bat = (o: Record<string, unknown>): unknown => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f['highDPI']; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not',
@@ -3057,7 +3084,21 @@ if (groups.on()) {
             run("lmSettingsOverride('t126', { cellPhysicsMode: 'classic' })");
             const held = build() + ';' + String(S['cellPhysicsMode']);
             check('cell physics dropdown: built into its group as a select (form-control) with the three choices, it shows the setting; under an override the player\'s choice',
-                plain === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid' && held === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid;classic', [plain, held]);
+                plain === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid' && held === 'SELECT:form-control:OPTION=classic,OPTION=jelly,OPTION=liquid:liquid;classic', [plain, held]);            /* #253 RECHECK-253-01: the older four-argument form of scripts: its title key and pairs are used (a value the
+             * setting refuses is left out), also for a setting without a schema menu */
+            run("lmSettingsClearOverrides('t126')");
+            const legacy = (name: string, label: string, pairs: unknown[]): string => {
+                page.kids.length = 0;
+                const builder = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as { addChoiceBox(...a: unknown[]): void };
+                builder.addChoiceBox('.animationGroup', name, label, pairs);
+                const box = all(page, []).find((x) => x.attrs['class'] === 'input-box lm-choice-box');
+                const sel = all(page, []).find((x) => x.attrs['id'] === name);
+                return !box || !sel ? 'none' : all(box, []).filter((x) => x.attrs['data-i18n']).map((x) => (x.attrs['value'] !== undefined ? x.attrs['value'] + '=' : '') + x.attrs['data-i18n']).join();
+            };
+            const oldMenu = legacy('cellPhysicsMode', 'my.title', [['classic', 'my.a'], ['bogus', 'my.b'], ['liquid', 'my.c']]);
+            const noMenu = legacy('fpsLimit', 'my.fps', [[0, 'my.off'], [60, 'my.60'], [-5, 'my.bad']]);
+            check('#253 RECHECK-253-01 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu',
+                oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60', [oldMenu, noMenu]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
@@ -3250,6 +3291,8 @@ if (groups.on()) {
             api: { getContext: () => ctxName, isPlaying: () => !!LMf.play }
         }
     };
+    /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
+    g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/obs-stats.js'), 'utf8'), vm.createContext(g), { filename: 'obs-stats.js' });
     type ObsLine = { label: string; value: string };
@@ -3525,6 +3568,8 @@ if (groups.on()) {
         lmMbUnits: (out: unknown[]) => { out.length = 0; for (const u of mbUnits) out.push(u); return out; },
         LMEvents: { on: (n: string, fn: (d: { key: string }) => void) => { if (n === 'settingsChange') settingsCbs.push(fn); } }
     };
+    /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
+    g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
     type MfxApi = {
@@ -4021,6 +4066,76 @@ if (groups.on()) {
         doc.hidden = false;
         check('mfx: a replay draws and samples none of it but still watches the playing radio (a hidden stall retries, healthy media plays on); back in a live game, hidden or shown, the own effect is active and drawn again; a stop in a replay ends all (MFX-R19)',
             Object.keys(r19).length === 10 && Object.values(r19).every(Boolean), J({ r19, st: M.state() }));
+        /* #243 review 7730756430 MFX-R20: "no analysis" (silence for 6 s) only from reads with no gap: a silent read,
+         * then time nobody read (a hidden tab, a replay) or a suspended context, then one more silent read is no
+         * evidence; a short quiet part is not either; 7 s of silence read all along still ends it (control) */
+        const r20: Record<string, boolean> = {};
+        const quiet = (): void => { binLevel = 0; run(200); };
+        M.start();
+        run(1000);
+        quiet();
+        doc.hidden = true; vis()?.();
+        binLevel = 200; run(10000); binLevel = 0;
+        doc.hidden = false; vis()?.();
+        run(400);
+        r20['hiddenGap'] = M.state() === 'playing';
+        binLevel = 200; run(500);
+        quiet();
+        curSess = 'replay'; run(10000);
+        curSess = 'live'; run(400);
+        r20['replayGap'] = M.state() === 'playing';
+        binLevel = 200; run(500);
+        quiet();
+        ctxA.state = 'suspended'; run(10000);
+        ctxA.state = 'running'; run(400);
+        r20['suspendedGap'] = M.state() === 'playing';
+        binLevel = 200; run(500);
+        binLevel = 0; run(3000); binLevel = 200; run(500);
+        binLevel = 0; run(3000); binLevel = 200; run(500);
+        r20['shortQuiet'] = M.state() === 'playing';
+        binLevel = 0; run(7000); binLevel = 200;
+        r20['sustained'] = M.state() === 'nocors' && timers.length === 0 && noListener();
+        check('mfx: "no analysis" needs 6 s of silence read without a gap: a hidden tab, a replay or a suspended context between two silent reads, or short quiet parts, keep the radio playing; 7 s of silence read all along still stops it (MFX-R20)',
+            Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), J({ r20, st: M.state() }));
+        /* MFX-R21: a station request that never answers fails at its 8 s deadline by itself (no AbortController, or
+         * one whose abort is never answered); its late answer plays nothing; a stop with a request out leaves no timer */
+        const r21: Record<string, boolean> = {};
+        fetchMode = 'defer';
+        deferredFetches.length = 0;
+        M.start();
+        run(7900);
+        r21['waits'] = M.state() === 'loading';
+        run(200);
+        r21['deadline'] = M.state() === 'retry' && T17().retry;
+        const playsLate = elR.plays;
+        /* the next request still out, if any (the old code made no retry) */
+        const nextFetch = (st: 'ok' | 'err', v: unknown): void => { const d = deferredFetches.shift(); if (d) SP.settle(d, st, v); };
+        nextFetch('ok', { ok: true, json: () => SP.resolve(np('late')) });
+        r21['lateIgnored'] = M.state() === 'retry' && elR.plays === playsLate;
+        run(2100);
+        nextFetch('ok', { ok: true, json: () => SP.resolve(np('ontime')) });
+        r21['retryPlays'] = M.state() === 'playing';
+        run(9000);
+        r21['noLateDeadline'] = M.state() === 'playing';
+        M.stop();
+        M.start();
+        M.stop();
+        r21['stopOwnsDeadline'] = M.state() === 'off' && timers.length === 0;
+        let aborts = 0;
+        g['AbortController'] = function (this: { signal: object; abort(): void }) { this.signal = {}; this.abort = () => { aborts++; }; };
+        deferredFetches.length = 0;
+        M.start();
+        run(8100);
+        const retries = timers.filter((x) => !x.every).length;
+        nextFetch('err', new Error('aborted'));
+        r21['abortOnce'] = aborts >= 1 && M.state() === 'retry' && timers.filter((x) => !x.every).length === retries;
+        M.stop();
+        delete g['AbortController'];
+        deferredFetches.length = 0;
+        fetchMode = 'ok';
+        r21['stopped'] = M.state() === 'off' && timers.length === 0 && noListener();
+        check('mfx: a station request that never answers fails at its 8 s deadline with or without an AbortController, its late answer or error changes nothing, the retry plays, and a stop with a request out leaves no timer (MFX-R21)',
+            Object.keys(r21).length === 8 && Object.values(r21).every(Boolean), J({ r21, st: M.state(), aborts }));
     }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
@@ -5616,7 +5731,6 @@ if (groups.on()) {
         LM_THEME_DEFAULTS: {},
         lmSettingValue: (_k: string, v: unknown) => v,
         lmSchemaBoolean: (v: unknown) => (typeof v === 'boolean' ? v : undefined),
-        lmCellPhysicsSync() { },
         lmSettingsUserView: () => (pCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
         application: {
             saveSettings: () => false,
@@ -5701,7 +5815,6 @@ if (groups.on()) {
                 LM_SETTINGS_DEFAULTS: { showGrid: true, showStats: true }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
                 lmSettingValue: (_k: string, v: unknown) => v, lmThemeValue: (_k: string, v: unknown) => v,
                 lmSchemaBoolean: (v: unknown) => typeof v === 'boolean' ? v : undefined,
-                lmCellPhysicsSync() { },
                 lmSettingsUserView: () => (hCtx['defaultmapsettings'] as Record<string, unknown>),
                 application: { saveSettings: () => true, setSettings() { } },
                 location: { origin: 'https://www.legendmod.ml' },
@@ -5867,7 +5980,10 @@ if (groups.on()) {
         LM_THEME_SCHEMA: { mainColor: { color: true } },
         lmThemeValue: (_k: string, v: unknown) => v,
         lmThemeValueEqual: (a: unknown, b: unknown) => a === b,
-        lmSettingsUserView: () => sLive,
+        /* the real session override layer (setting-writer.js, run below): the preview's sounds are held there */
+        lmSettingsUserView: () => (twCtx['lmSettingsOverrideView'] as () => Record<string, unknown>)(),
+        lmSettingValue: (_k: string, v: unknown) => v, lmSchemaBoolean: (v: unknown) => v === true,
+        lmCellPhysicsFromJelly: () => undefined,
         lmSettingsCommit() { }, lmStoredObjectView: (v: unknown) => !!v && typeof v === 'object',
         readLocalStorageJSON: () => null, lmEndPerfMode: () => false, lmFoldLegacySettings: () => false,
         lmHudAdoptOld: () => false, lmRenderBackendNote: () => false, lmExportExtras: () => ({}),
@@ -5895,6 +6011,7 @@ if (groups.on()) {
     (twCtx['application'] as Record<string, unknown>)['setCommandSound'] = () => { };
     (twCtx['application'] as Record<string, unknown>)['setvirusSound'] = () => { };
     vm.createContext(twCtx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/settings/setting-writer.js'), 'utf8'), twCtx, { filename: 'setting-writer.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-settings-storage.js'), 'utf8'), twCtx, { filename: 'app-settings-storage.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/themeworkshop.js'), 'utf8'), twCtx, { filename: 'themeworkshop.js' });
     const appTw = twCtx['application'] as { saveSettings(o: unknown, k: string): unknown; exportSettings(): void };
@@ -5905,6 +6022,8 @@ if (groups.on()) {
     };
     const started = twApi.preview({ theme: { mainColor: '#222222' }, sounds: { messageSound: 'https://example.com/preview.mp3' } }, 'PvTest', 15000);
     const liveDuringPv = sLive['messageSound'] === 'https://example.com/preview.mp3' && tLive['mainColor'] === '#222222';
+    const heldOf = (): string => Object.entries((twCtx['lmSettingsHeldSnapshot'] as () => Record<string, { owner: string }>)()).map(([k, h]) => k + ':' + h.owner).join();
+    const heldDuring = heldOf();
     sLive['showGrid'] = true;
     appTw.saveSettings(sLive, 'ogarioSettings');
     const storedSoundDuringPv = (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'];
@@ -5915,9 +6034,19 @@ if (groups.on()) {
     twApi.keep();
     const storedAfterKeep = (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'];
     const themeAfterKeep = (JSON.parse(st.getItem('ogarioThemeSettings')!) as Record<string, unknown>)['mainColor'];
+    const heldAfterKeep = heldOf();
+    /* #253 Workstream D: Revert gives the player's sound back through the same layer, nothing stored changes */
+    (twCtx['LMThemeWorkshop'] as { revert(): void }).revert();
+    twApi.preview({ theme: { mainColor: '#333333' }, sounds: { messageSound: 'https://example.com/other.mp3' } }, 'PvTest2', 15000);
+    const liveDuringPv2 = sLive['messageSound'];
+    (twCtx['LMThemeWorkshop'] as { revert(): void }).revert();
+    const afterRevert = [sLive['messageSound'], (JSON.parse(st.getItem('ogarioSettings')!) as Record<string, unknown>)['messageSound'], heldOf()];
     check('#146 LM-ORG-12: active Theme Workshop preview does not leak unconfirmed sounds or theme into saveSettings or exportSettings',
-        started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222',
-        J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep }));
+        started && liveDuringPv && storedSoundDuringPv === 'https://example.com/confirmed.mp3' && storedGridDuringPv === true && expClean && storedAfterKeep === 'https://example.com/preview.mp3' && themeAfterKeep === '#222222' &&
+        /* #253 D: the preview's sound is an override of the shared layer (owner themeworkshop), Keep and Revert end it */
+        heldDuring === 'messageSound:themeworkshop' && heldAfterKeep === '' && liveDuringPv2 === 'https://example.com/other.mp3' &&
+        J(afterRevert) === J(['https://example.com/preview.mp3', 'https://example.com/preview.mp3', '']),
+        J({ started, liveDuringPv, storedSoundDuringPv, storedGridDuringPv, expClean, storedAfterKeep, themeAfterKeep, heldDuring, heldAfterKeep, liveDuringPv2, afterRevert }));
     /* #253 RC-10/11 (ROOT-A11-03): with the big minimap on (temporary, only the effective geometry: settings-theme.js
      * lmMiniMapW) the Theme Workshop's capture of the current theme (its package, a saved preset, a share) and the
      * settings export carry the chosen width the theme keeps, as the save does; they read the theme (a chosen 400: 400) */
@@ -6677,6 +6806,40 @@ if (groups.on()) {
         !/#reset-hotkeys/.test(rd('LMexpress/utils/LanguagePackHandler.js').split('\n').filter((l) => !/^\s*\/[*\/]/.test(l)).join('\n'));
     check('#197 review: hiding the menu on any path leaves the Hotkeys tab (blur, modifier, save, tip) through one cleanup; heading help shows on tap, click and keyboard focus; Restore and the search hint have their own texts in every language',
         menuHide && helpTip && texts, J({ menuHide, helpTip, tipOnce, fixed, tips: tips.length, texts }));
+    /* #266 FX-OTHER-18: the language pack (the real LanguagePackHandler.js, run on a stand-in jQuery) starts no late
+     * timer and writes no old global over the data-i18n texts of the user scripts window (before: 4 s and 1.5 s
+     * timers, #Backtomenu written twice); #block-warn carries its data-i18n texts */
+    {
+        const lphSrc = rd('LMexpress/utils/LanguagePackHandler.js');
+        const lphTimers: number[] = [], lphTexts: string[] = [];
+        const lphQ = (sel: unknown): unknown => {
+            const q: unknown = new Proxy(function () { }, {
+                get(_t, k) {
+                    if (k === 'length') return 1;
+                    if (typeof k === 'string' && /^\d+$/.test(k)) return undefined;
+                    if (k === 'text') return (v?: unknown) => { if (v !== undefined) lphTexts.push(String(sel)); return v === undefined ? '' : q; };
+                    if (k === 'val' || k === 'attr' || k === 'html' || k === 'css') return (...a: unknown[]) => a.length > 1 || (a.length === 1 && typeof a[0] === 'object') ? q : '';
+                    if (k === 'is') return () => false;
+                    return () => q;
+                },
+                apply() { return q; }
+            });
+            return q;
+        };
+        const lphCtx: Record<string, unknown> = {
+            console, timesopened: 0, $: lphQ,
+            setTimeout: (_f: unknown, ms: number) => { lphTimers.push(ms); return 1; }, clearTimeout() { },
+            document: new Proxy({}, { get(_t, k) { return k === 'getElementById' ? () => null : () => lphQ('doc'); } })
+        };
+        for (const id of new Set(lphSrc.match(/\b(?:[A-Z][A-Za-z]*letter\w*|translator)\b/g))) lphCtx[id] = 'x';
+        lphCtx['window'] = lphCtx;
+        let lphErr = '';
+        try { vm.runInNewContext(lphSrc, lphCtx); } catch (e) { lphErr = String(e); }
+        const lphWrites = lphTexts.filter((s) => /^#(Backtomenu|userscripter1|userscriptpages|EraseScripter)$/.test(s));
+        const blockWarn = /id="block-warn"><span data-i18n="settings\.blockWarn">[^]*?data-i18n="settings\.unblockPopups"/.test(rd('LMexpress/engine/core/app/app-menu-build.js'));
+        check('#266 FX-OTHER-18: the language pack starts no late timer and writes no old text over the data-i18n texts of the user scripts window; the popup warning has data-i18n texts',
+            !lphErr && lphTimers.length === 0 && lphWrites.length === 0 && blockWarn, J({ lphErr, lphTimers, lphWrites, blockWarn }));
+    }
     /* #197 follow-up (review 7650730377): the menu's effective visibility (the real app-menu-visibility.js, its one
      * detector and predicate). MC's hideMenu hides only the menu inside (#helloContainer, .ogario-menu) and leaves
      * #overlays laid out: that is a dismissal (menuVisibility false, so leaveHotkeys runs: blur, modifier, save);
@@ -8675,7 +8838,7 @@ if (groups.on()) {
     {
         const unnamed = ['href="#main-panel" class="active ogicon-home"', 'href="#og-settings" class="ogicon-cog"', 'href="#legend" class="fa fa-puzzle-piece fa-lg"', 'href="#theme" class="ogicon-droplet"',
             'href="#hotkeys" class="hotkeys-link ogicon-keyboard"', 'href="#profile" class="ogicon-user"', 'quick quick-menu ogicon-menu', 'quick quick-bots ogicon-trophy', 'quick quick-br ogicon-target',
-            'quick quick-replay ogicon-file-play', 'quick quick-skins ogicon-images', 'id="themesBtn"', 'id="ModInfoQuick"', 'id="PrivacyLink"']
+            'quick quick-replay ogicon-file-play', 'quick quick-skins ogicon-images', 'quick quick-purchase ogicon-cart', 'id="themesBtn"', 'id="ModInfoQuick"', 'id="PrivacyLink"']
             .filter((m) => { const i = mb.indexOf(m), e = i < 0 ? -1 : mb.indexOf('</a>', i); return i < 0 || e < 0 || mb.slice(i, e).indexOf("_lmG1a('aria-label', '") < 0; });
         check('#233 DLM-15 the icon-only menu tabs, quick buttons and side links carry a translated aria-label', unnamed.length === 0, unnamed.join(', '));
         /* the Switchery switches (role switch, Tab stops) had no name and no state: every maker names each by its label and
@@ -10703,7 +10866,7 @@ if (groups.on()) {
     };
     tw['window'] = tw;
     vm.createContext(tw);
-    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'),
+    vm.runInContext(['var _lmThemeOv = null;', tpS.symbol('_lmCssVal'), tpS.symbol('_lmCssNum'), tpS.symbol('_lmCssUrl'), tpS.symbol('lmThemeEffective'), tpS.symbol('lmThemeWrite'), tpS.symbol('lmThemeMirror'),
         ihS.symbol('_lmHudScaleLimit'), ihS.symbol('_lmHudScaleNow'), ihS.symbol('_lmUiScale')].join('\n'), tw);
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-apply.js'), 'utf8'), tw, { filename: 'app-theme-apply.js' });
     vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.js'), 'utf8'), tw, { filename: 'app-theme-controls.js' });
@@ -10720,6 +10883,37 @@ if (groups.on()) {
     rec['addColorBox'] = take('color', 2); rec['addRgbaColorBox'] = take('rgba', 2); rec['addSliderBox'] = take('slider', 5); rec['addThemeCheckBox'] = take('switch', 2);
     rec['addInputBox'] = take('input', 3); rec['addFontBox'] = take('font', 2); rec['addPresetBox'] = take('preset', 4); rec['addCursorBox'] = () => { };
     (S['setThemeMenu'] as () => void).call(rec);
+    /* #266 FX-SET-06: a theme text box writes through the one theme write (lmThemeWrite): a value the setting
+     * refuses changes nothing (it was taken raw), a taken one is written with its ogario copy (it had none) */
+    {
+        const handlers: Record<string, (this: { value: string }) => void> = {};
+        const keep$ = tw['$'];
+        tw['$'] = (sel: unknown) => { const o = jqT(sel); o['on'] = (ev: string, fn: (this: { value: string }) => void) => { handlers[String(sel) + ':' + ev] = fn; return o; }; return o; };
+        let runs = 0;
+        S['_lmT266'] = () => { runs++; };
+        const og = tw['ogario'] as Record<string, unknown>;
+        const was = ds['menuBg'], bad = 'javascript:alert(1)', good = 'https://example.com/bg.png';
+        og['menuBg'] = was;
+        (S['addInputBox'] as (...a: unknown[]) => void).call(S, '#theme-menu', 'menuBg', 'x', '_lmT266');
+        const h = handlers['#menuBg:input'];
+        if (h) h.call({ value: bad });
+        const afterBad = [ds['menuBg'] === was, og['menuBg'] === was, runs].join();
+        if (h) h.call({ value: good });
+        const afterGood = [ds['menuBg'], og['menuBg'], runs].join();
+        tw['$'] = keep$; delete S['_lmT266']; ds['menuBg'] = was; delete og['menuBg'];
+        check('#266 FX-SET-06: a theme text box writes through lmThemeWrite: a refused value changes nothing, a taken one also its ogario copy',
+            TVAL('menuBg', bad) === undefined && afterBad === 'true,true,0' && afterGood === [good, good, 1].join(), [TVAL('menuBg', bad), afterBad, afterGood]);
+    }
+    /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
+     * observer of the html style did it before) */
+    {
+        let acc = 0;
+        tw['LM'] = { theme: { uiAccent() { acc++; } } };
+        (S['setMenuMainColor'] as () => void).call(S);
+        delete tw['LM'];
+        check('#266 FX-SET-05: the menu colour variables are written inline by their one writer, which derives the window accent; no :root rule copy',
+            acc === 1 && typeof rootVars['--lm-mc'] === 'string' && (sheets['menuMainColorCSS'] || '').indexOf(':root{') < 0, [acc, sheets['menuMainColorCSS'] || ''].join(' '));
+    }
     /* a value other than the default, as the control sets it */
     const valueFor = (c: Ctl): unknown => {
         if (c.kind === 'color') return '#1a2b3c';
@@ -10755,9 +10949,10 @@ if (groups.on()) {
         setGameFilter: (k, v) => !!els['lm-game-filter'] && els['lm-game-filter'].textContent.indexOf((k === 'gameBrightness' ? 'brightness(' : 'saturate(') + String(v) + '%)') >= 0,
         setMenuOpacity: (_k, v) => logged('#helloContainer', 'opacity', v) && sheetHas('lmWinCSS', '--lm-op:' + String(v)),
         setMenuBlur: (_k, v) => sheetHas('menuBlurCSS', 'blur(' + String(v) + 'px)'),
-        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
-        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
-        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', VARS[k] + ':' + String(v)) && rootVars[VARS[k]!] === v,
+        /* #266 FX-SET-05: the variables inline once (Settings._lmMenuVars), not also in a :root rule */
+        setMenuMainColor: (k, v) => sheetHas('menuMainColorCSS', String(v)) && !sheetHas('menuMainColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
+        setMenuPanelColor: (k, v) => sheetHas('menuPanelColorCSS', String(v)) && !sheetHas('menuPanelColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
+        setMenuTextColor: (k, v) => sheetHas('menuTextColorCSS', String(v)) && !sheetHas('menuTextColorCSS', VARS[k] + ':') && rootVars[VARS[k]!] === v,
         setMenuButtons: (k, v) => sheetHas('menuButtonsCSS', VARS[k] + ':' + String(v)),
         setMenuBg: (_k, v) => sheetHas('menuBgVarCSS', '--lm-menu-bg:url("' + String(v) + '")') && sheetHas('menuBgCSS', 'background-image:url("' + String(v) + '")'),
         setHudColors: (k, v) => (VARS[k] ? sheetHas('hudCSS', VARS[k] + ':' + String(v)) : sheetHas('hudCSS', HUD_RULE[k] + String(v))) && (k !== 'hudMainColor' || logged('.top5-mass-bar', 'background-color', v)),
@@ -11571,7 +11766,7 @@ if (groups.on()) {
         $: () => { const j = { stop() { return j; }, toggle() { return j; }, toggleClass() { return j; } }; return j; } };
     vm.createContext(qc);
     const q = vm.runInContext('({' + ['quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', '_lmQuickBefore', '_lmQuickSwitchBR'].map((n) => mainAst.symbol(n)).join(',\n') + '})', qc) as Record<string, unknown> & { _lmQuickSwitchBR(b: boolean): void; setQuickPanel(w: string | null): void; quickOpenPanel(): string | null };
-    Object.assign(q, { _lmQuickIds: { menu: ['#a', '.a'], bots: ['#b', '.b'], br: ['#c', '.c'] }, _lmQuickBotsShown: () => false, saveSettings() { } });
+    Object.assign(q, { _lmQuickIds: { menu: ['#a', '.a'], bots: ['#b', '.b'], br: ['#c', '.c'] }, _lmQuickBotsShown: () => false, saveSettings() { }, renderDeltaHud() { } });
     q._lmQuickSwitchBR(true);
     const inBr = q.quickOpenPanel();
     q._lmQuickSwitchBR(false);
@@ -11579,6 +11774,46 @@ if (groups.on()) {
     const after = q.quickOpenPanel();
     check('#265 MED-QUICK-HUD-RESTORE-01: with a storage that refuses everything the Quick Menu open before Battle Royale comes back after it (it was closed for good)',
         inBr === 'br' && after === 'menu' && dms['showQuickMenu'] === true, J({ inBr, after, dms }));
+}
+if (groups.on()) {
+    /* owner orders 2026-12-15: the Purchase quick button shows on a delt.io server only and hides on every other one (the
+     * connection sets serverType before the quick buttons follow the server); it opens and closes the Delta HUD as the bots
+     * button its HUD (one HUD open at a time), the HUD closes when the main connection leaves delt.io, and it draws
+     * LM.delta's account, Delta's shop, the buffs and the items with Use (sign in buttons and empty lists without it) */
+    const shown: Record<string, boolean> = {}, on: Record<string, boolean> = {};
+    const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
+    const lm: Record<string, unknown> = { integrity: false, ws: 'wss://x', gameMode: ':ffa', serverType: 'deltio' };
+    const accB = { innerHTML: '', querySelectorAll: () => [] }, itB = { innerHTML: '', querySelectorAll: () => [] }, win: Record<string, unknown> = { legendmod: lm, LM: {} };
+    const sc: Record<string, unknown> = { defaultmapsettings: dms, window: win, lmSettingSet: (k: string, v: unknown) => { dms[k] = v; },
+        document: { getElementById: (id: string) => id === 'quick-delta' ? { querySelector: (q: string) => q === '.lm-delta-acc' ? accB : itB } : null },
+        lmT: (k: string, v?: unknown[]) => k + (v ? ':' + v.join() : ''), _lmG1e: (s: string) => String(s), _lmG1a: (a: string, k: string) => ' ' + a + '="' + k + '"',
+        setInterval: () => 1, clearInterval() { },
+        $: (sel: string) => { const j = { stop() { return j; }, toggle(v: boolean) { shown[sel] = v; return j; }, toggleClass(_c: string, v: boolean) { on[sel] = v; return j; } }; return j; } };
+    vm.createContext(sc);
+    const sq = vm.runInContext('({' + ['syncQuickPanels', 'quickOpenPanel', 'applyQuickPanels', 'setQuickPanel', 'toggleQuickPanel', 'renderDeltaHud'].map((n) => mainAst.symbol(n)).join(',\n') + '})', sc) as
+        Record<string, unknown> & { syncQuickPanels(): void; toggleQuickPanel(w: string): void; quickOpenPanel(): string | null; renderDeltaHud(): void };
+    Object.assign(sq, { _lmQuickBotsShown: () => false, _lmQuickInBR: false, _lmQuickBR: false, saveSettings() { },
+        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] } });
+    const seen = ['deltio', 'agar', 'private', ''].map((t) => { lm['serverType'] = t; sq.syncQuickPanels(); return shown['.quick.quick-purchase']; });
+    lm['serverType'] = 'deltio'; sq.syncQuickPanels();
+    sq.toggleQuickPanel('delta');
+    const opened = sq.quickOpenPanel() === 'delta' && shown['#quick-delta'] === true && shown['#quick-menu'] === false && on['.quick.quick-purchase'] === true;
+    const empty = accB.innerHTML + itB.innerHTML;
+    (win['LM'] as Record<string, unknown>)['delta'] = { shopUrl: 'https://i.delt.io/shop', useCodes: [], on: () => () => { }, useItem() { }, account: { signedIn: true, name: 'Ann', email: 'a@b', pending: false },
+        inventory: { connected: true, seen: true, lastUse: null, buffs: [], items: [{ id: 7, title: 'Mass Boost', icon: 'fa-bolt', count: 2, readyAt: 0, family: 1, familyBusy: false }] } };
+    sq.renderDeltaHud();
+    const full = accB.innerHTML + itB.innerHTML;
+    sq.toggleQuickPanel('delta');
+    const closed = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
+    sq.toggleQuickPanel('delta');
+    lm['serverType'] = 'agar'; sq.syncQuickPanels();
+    const left = sq.quickOpenPanel() === null && shown['#quick-delta'] === false;
+    const hud = /lmx\.dh\.signIn/.test(empty) && /lmx\.dh\.signUp/.test(empty) && /lmx\.dh\.noItems/.test(empty) && /href="https:\/\/i\.delt\.io\/shop" target="_blank" rel="noopener noreferrer"/.test(empty) &&
+        /lmx\.dh\.signedIn:Ann/.test(full) && /Mass Boost/.test(full) && /x2/.test(full) && /data-delta-act="use" data-delta-id="7">lmx\.dh\.use</.test(full) && /fa fa-bolt/.test(full);
+    const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');
+    const order = wsc.indexOf('this.serverType = r.type;') >= 0 && wsc.indexOf('this.serverType = r.type;') < wsc.indexOf('application.displayPartyBots();');
+    check('owner 2026-12-15: the Purchase quick button shows on a delt.io server only and opens / closes the Delta HUD like the bots HUD; the HUD closes off delt.io and draws LM.delta (sign in, Shop extras, items with Use); serverType is set before the quick buttons sync',
+        J(seen) === J([true, false, false, false]) && order && opened && closed && left && hud, J({ seen, order, opened, closed, left, hud, empty, full }));
 }
 if (groups.on()) {
     /* DCE-10a: a Theme Workshop history button names its version (place and time): after another tab changed the
@@ -11621,6 +11856,94 @@ if (groups.on()) {
     const heUi = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor-ui.js'), 'utf8');
     check('#264 DCE-11b: the HUD editor\'s Snap and Grid changes warn when their save is refused (they were not stored, silently)',
         /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
+}
+if (groups.on()) {
+    /* owner 2026-12-15: the main menu (#helloContainer) is a box of the HUD editor. The whole hudeditor.js on a
+     * page stub: a saved menu position is drawn by the layout's !important rules (over the menu fit's inline
+     * centring), at load (the menu closed: its last saved place) and kept on screen when the menu opens; it
+     * survives a reload; a reset (the layout without it) gives the menu back to the fit; a hide flag is dropped
+     * (never hidden); a phone neither draws nor offers it. The real measure of hudeditor-ui.js measures the closed
+     * menu with its host #overlays shown invisibly, and puts both back. */
+    type MStyle = { p: Record<string, [string, string]>; getPropertyValue(n: string): string; getPropertyPriority(n: string): string;
+        setProperty(n: string, v: string, pr?: string): void; removeProperty(n: string): void };
+    const mStyle = (init: Record<string, string>): MStyle => {
+        const s: MStyle = { p: {}, getPropertyValue: (n) => (s.p[n] || ['', ''])[0], getPropertyPriority: (n) => (s.p[n] || ['', ''])[1],
+            setProperty: (n, v, pr) => { s.p[n] = [v, pr || '']; }, removeProperty: (n) => { delete s.p[n]; } };
+        for (const k in init) s.p[k] = [init[k]!, ''];
+        return s;
+    };
+    const heJs = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8');
+    const KEY = 'lmHudLayouts';
+    type MmHe = { owns(id: string): boolean; usable(id: string): boolean; saveLayout(n: string, c: unknown): string; applyLayout(n: string, q?: boolean): boolean;
+        core: { cleanComps(c: unknown): Record<string, Record<string, unknown>> } };
+    const page = (mem: Map<string, string>, mobile: boolean) => {
+        type Node0 = { id: string; textContent: string; parentNode: unknown };
+        const head = { kids: [] as Node0[], appendChild(n: Node0) { head.kids.push(n); n.parentNode = head; return n; },
+            removeChild(n: Node0) { head.kids = head.kids.filter((k) => k !== n); n.parentNode = null; return n; } };
+        let rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+        const menu = { style: mStyle({}), dataset: {}, offsetWidth: 920, offsetHeight: 600, getBoundingClientRect: () => rect };
+        let raf: (() => void) | null = null;
+        const hooks: Record<string, (d: unknown) => void> = {};
+        const ctx: Record<string, unknown> = {
+            localStorage: { getItem: (k: string) => mem.has(k) ? mem.get(k)! : null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } },
+            document: { head, documentElement: head, hidden: false, createElement: () => ({ id: '', textContent: '', parentNode: null }),
+                getElementById: (id: string) => head.kids.find((k) => k.id === id) || null,
+                querySelector: (sel: string) => sel === '#helloContainer' ? menu : null, querySelectorAll: () => [], addEventListener() { } },
+            innerWidth: 1280, innerHeight: 720, LM_IS_MOBILE: mobile, console,
+            setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
+            addEventListener() { }, lmT: (k: string) => k, _lmHooks: { on: (n: string, f: (d: unknown) => void) => { hooks[n] = f; } }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(heJs, ctx, { filename: 'hudeditor.js' });
+        return {
+            he: ctx['LMHudEditor'] as MmHe,
+            css: () => { const s = head.kids.find((k) => k.id === 'lm-hud-layout'); return s ? s.textContent : ''; },
+            /* the menu opens, drawn 920 x 600 */
+            open: () => { rect = { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 }; if (hooks['menuVisibility']) hooks['menuVisibility']({ visible: true }); const f = raf; raf = null; if (f) f(); }
+        };
+    };
+    const mm: Record<string, unknown> = {};
+    let ok = false;
+    try {
+        /* saved far to the right of a 1280 px window (a layout made on a wider screen) */
+        const far = { h: 'c', x: 2000, v: 'c', y: 0, s: 1 };
+        const mem = new Map<string, string>([[KEY, J({ v: 1, active: 'Mine', list: [{ name: 'Mine', c: { mainMenu: far } }], prefs: { snap: true, grid: 0 } })]]);
+        const p1 = page(mem, false);
+        const atLoad = p1.css();
+        p1.open();
+        const opened = p1.css();
+        mm['load'] = /html body #helloContainer\{position:fixed!important;margin:0!important;left:calc\(50% \+ 2000px\)!important;[^}]*transform:translate\(-50%,-50%\) scale\(1\)!important/.test(atLoad) && p1.he.owns('mainMenu') && p1.he.usable('mainMenu');
+        /* on screen when it opens: 920 px wide in 1280 at most 180 px right of the centre */
+        mm['clampedOnOpen'] = /#helloContainer\{[^}]*left:calc\(50% \+ 180px\)!important/.test(opened) && !/display:none/.test(opened);
+        /* a reload draws it again (the saved place, not the clamped one) */
+        mm['reload'] = /#helloContainer\{[^}]*left:calc\(50% \+ 2000px\)/.test(page(mem, false).css());
+        /* reset: the layout without it, the menu is the fit's again (no rule left), also after a reload */
+        mm['reset'] = !!p1.he.saveLayout('Mine', {}) && p1.he.applyLayout('Mine', true) && p1.css() === '' && !p1.he.owns('mainMenu') && page(mem, false).css() === '';
+        /* never hidden: a hide flag is dropped (alone: no entry; with a place: the place stays) */
+        const cc = p1.he.core.cleanComps({ mainMenu: { hide: true }, time: { hide: true } });
+        const cp = p1.he.core.cleanComps({ mainMenu: Object.assign({ hide: true }, far) });
+        mm['noHide'] = !cc['mainMenu'] && cc['time']!['hide'] === true && cp['mainMenu']!['h'] === 'c' && !('hide' in cp['mainMenu']!);
+        /* a phone: not drawn, not offered (the stored place stays for the desktop) */
+        const memP = new Map<string, string>([[KEY, J({ v: 1, active: 'Mine', list: [{ name: 'Mine', c: { mainMenu: far, time: far } }], prefs: { snap: true, grid: 0 } })]]);
+        const pp = page(memP, true);
+        mm['phone'] = !/#helloContainer/.test(pp.css()) && /#time-hud/.test(pp.css()) && !pp.he.owns('mainMenu') && !pp.he.usable('mainMenu') && /mainMenu/.test(memP.get(KEY)!);
+        /* the editor measures the closed menu with #overlays shown invisibly, and puts both back */
+        const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+        const ov = { style: mStyle({ display: 'none' }) }, hc = { style: mStyle({ display: 'none' }), offsetWidth: 920,
+            getBoundingClientRect: () => ov.style.getPropertyValue('display') === 'block' && hc.style.getPropertyValue('display') === 'block'
+                ? { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 } : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } };
+        const uc: Record<string, unknown> = { Math, HE: { usable: () => true },
+            D: { querySelector: (s: string) => s === '#overlays' ? ov : s === '#helloContainer' ? hc : null, querySelectorAll: () => [] },
+            W: { getComputedStyle: (el: { style: MStyle }) => ({ display: el.style.getPropertyValue('display') || 'block', width: '920px', boxSizing: 'border-box' }) } };
+        vm.createContext(uc);
+        vm.runInContext(['measure', 'unhide', 'usable', 'layoutWidth'].map((n) => hs.symbol(n)).join('\n'), uc, { filename: 'hudeditor-ui.js#measure' });
+        const m = (uc['measure'] as (c: unknown) => { main: { width: number }; ghost: boolean } | null)({ id: 'mainMenu', sel: '#helloContainer', host: '#overlays', noHide: true, desktop: true });
+        mm['ghostMeasure'] = !!m && m.ghost && m.main.width === 920 && J(ov.style.p) === J({ display: ['none', ''] }) && J(hc.style.p) === J({ display: ['none', ''] });
+        ok = Object.keys(mm).every((k) => mm[k] === true);
+    } catch (eM) { mm['error'] = String(eM); }
+    check('owner 2026-12-15 HUD editor Main menu: a saved menu position is drawn over the menu fit at load and kept on screen when the menu opens, survives a reload, a reset gives it back to the fit, it is never hidden, a phone neither draws nor offers it, and the editor measures the closed menu with #overlays',
+        ok, J(mm));
 }
 if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures

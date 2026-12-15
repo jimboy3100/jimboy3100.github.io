@@ -71,8 +71,16 @@
 
     var FIELDS: ObsField[] = ['mass', 'rank', 'cells', 'time', 'slot', 'living'];
     var DEFAULT_FIELDS: ObsField[] = ['mass', 'rank', 'cells', 'time'];
-    var LAYOUTS: ObsLayout[] = ['row', 'stack', 'minimal'];
-    var BGS: ObsBg[] = ['green', 'magenta', 'black', 'theme'];
+    /* the look settings' definitions (#253 Workstream D: lmSetting, LM_SETTINGS_SCHEMA; this file loads after the core):
+     * their choices, range and default are the schema's, not a copy here */
+    function setting(k: 'obsStatsLayout' | 'obsStatsBg' | 'obsStatsFontSize'): LmSetting {
+        var s = window.lmSetting(k);
+        if (!s) throw new Error('obs-stats: no setting ' + k);
+        return s;
+    }
+    /* the schema's choices of a list setting (obsStatsLayout, obsStatsBg) */
+    var LAYOUTS = (setting('obsStatsLayout').rule!.choices || []) as ObsLayout[];
+    var BGS = (setting('obsStatsBg').rule!.choices || []) as ObsBg[];
     var MIN_MS = 500;       /* at most 2 updates a second */
     var BEAT_MS = 1000;     /* heartbeat: time alive moves on, the window's fade-out is re-armed */
     var TTL_MS = 3000;      /* the window blanks itself 3 s after the last heartbeat */
@@ -100,11 +108,11 @@
         return FIELDS.filter(function (f) { return want.indexOf(f) >= 0; });
     }
     /** @param {unknown} v @returns {ObsLayout} */
-    function asLayout(v: unknown): ObsLayout { var i = LAYOUTS.indexOf(v as ObsLayout); return i >= 0 ? LAYOUTS[i] : 'row'; }
+    function asLayout(v: unknown): ObsLayout { return setting('obsStatsLayout').orDefault(v) as ObsLayout; }
     /** @param {unknown} v @returns {ObsBg} */
-    function asBg(v: unknown): ObsBg { var i = BGS.indexOf(v as ObsBg); return i >= 0 ? BGS[i] : 'green'; }
+    function asBg(v: unknown): ObsBg { return setting('obsStatsBg').orDefault(v) as ObsBg; }
     /** @param {unknown} v @returns {number} */
-    function asFont(v: unknown): number { return typeof v === 'number' && Number.isFinite(v) ? Math.min(96, Math.max(12, Math.round(v))) : 32; }
+    function asFont(v: unknown): number { var s = setting('obsStatsFontSize'); return (typeof v === 'number' && Number.isFinite(v) ? s.fit(v) : s.def) as number; }
 
     /** The snapshot, by a positive allowlist: each field is read on its own and checked; nothing of
      * the raw object is copied. Not playing: no numbers at all. @param {ObsRaw} r @returns {ObsSnapshot} */
@@ -505,9 +513,9 @@
         var fs = mk('label', 'font-weight:400;margin:0 12px 6px 0;display:inline-flex;align-items:center;gap:6px;', t('font'));
         var fi = mk('input', 'width:60px;color:#000;');
         fi.type = 'number';
-        fi.min = '12';
-        fi.max = '96';
-        fi.step = '1';
+        fi.min = String(setting('obsStatsFontSize').range![0]);
+        fi.max = String(setting('obsStatsFontSize').range![1]);
+        fi.step = String(setting('obsStatsFontSize').range![2]);
         fi.value = String(o.font);
         fi.addEventListener('change', function () { var n = asFont(Math.round(Number(fi.value))); fi.value = String(n); save('obsStatsFontSize', n); showPreview(); });
         fs.appendChild(fi);

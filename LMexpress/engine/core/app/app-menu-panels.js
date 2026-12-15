@@ -228,16 +228,18 @@
          * saved: it opens by itself on agar.io Battle Royale, and the HUD open before it
          * (localStorage lmQuickBeforeBR, kept apart from the flags) comes back when the player
          * leaves Battle Royale with it still open or closed by hand; a HUD the player opened himself
-         * in Battle Royale stays. Shown and hidden at once (no queued fades). */
-        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'] },
-        /* the open HUD: 'menu', 'bots', 'br' or null */
+         * in Battle Royale stays. The Delta HUD (its button: Purchase) is not saved either: it opens from
+         * its button on a delt.io server only and closes when the main connection leaves delt.io.
+         * Shown and hidden at once (no queued fades). */
+        _lmQuickIds: { menu: ['#quick-menu', '.quick.quick-menu'], bots: ['#quick-bots', '.quick.quick-bots'], br: ['#quick-br', '.quick.quick-br'], delta: ['#quick-delta', '.quick.quick-purchase'] },
+        /* the open HUD: 'menu', 'bots', 'br', 'delta' or null */
         quickOpenPanel() {
             var s = defaultmapsettings;
-            return this._lmQuickBR ? 'br' : s.showQuickBots ? 'bots' : s.showQuickMenu ? 'menu' : null;
+            return this._lmQuickBR ? 'br' : this._lmQuickDelta ? 'delta' : s.showQuickBots ? 'bots' : s.showQuickMenu ? 'menu' : null;
         },
         applyQuickPanels() {
             var s = defaultmapsettings, ids = this._lmQuickIds;
-            if (this._lmQuickBR) {
+            if (this._lmQuickBR || this._lmQuickDelta) {
                 lmSettingSet('showQuickMenu', false, 'quick panels', false);
                 lmSettingSet('showQuickBots', false, 'quick panels', false);
             }
@@ -255,13 +257,117 @@
             /* the bots panel's players line is written while it is open only: fresh when it opens */
             if (open === 'bots' && typeof window._lmBotsServerPlayersRefresh === 'function')
                 window._lmBotsServerPlayersRefresh();
+            /* the Delta HUD is drawn while it is open only: fresh when it opens, its timer stopped when it closes */
+            this.renderDeltaHud();
         },
-        /* open one HUD ('menu', 'bots', 'br') or none (null); the flags are saved when they change */
+        /* The Delta HUD (#quick-delta), as Delta's own client shows it on delt.io (DeltaItems.tsx, DeltaAccount.tsx):
+         * the Delta account (signed out: email sign-in, or Create Delta account; signed in: its name and Sign out),
+         * Open Delta shop (Delta's page in a new tab: the purchase is made there, signed in there), the active buffs
+         * and P1's items with Use. Data and actions: LM.delta (protocols/deltio.ts, its one owner; events 'account'
+         * and 'items'). Nothing is drawn while it is closed; while it is open a 1 s timer redraws the items (never the
+         * sign-in form) as long as a cooldown or a buff counts down. part 'items': the items only. */
+        renderDeltaHud(part) {
+            var app = this, box = document.getElementById('quick-delta');
+            var open = !!box && this.quickOpenPanel() === 'delta';
+            if (this._lmDeltaHudTimer) {
+                clearInterval(this._lmDeltaHudTimer);
+                this._lmDeltaHudTimer = null;
+            }
+            var api = window.LM && window.LM.delta;
+            if (api && !this._lmDeltaHudSubs) {
+                this._lmDeltaHudSubs = true;
+                api.on('account', () => { app.renderDeltaHud(); });
+                api.on('items', () => { app._lmDeltaUseNote(); app.renderDeltaHud('items'); });
+            }
+            if (!box || !open)
+                return;
+            var now = Date.now(), e = _lmG1e, h = '';
+            var btn = (act, id, text, off, cls) => '<button type="button" class="btn ' + (cls || 'btn-primary') + ' btn-xs lm-delta-act"' + (off ? ' disabled' : '') + ' data-delta-act="' + act + '" data-delta-id="' + id + '">' + e(text) + '</button>';
+            if (part !== 'items') {
+                var acc = api ? api.account : null, busy = !api || !!(acc && acc.pending), up = !!this._lmDeltaSignup;
+                var inp = (n, type, auto) => '<input class="form-control input-sm lm-delta-in" data-delta-in="' + n + '" type="' + type + '" autocomplete="' + auto + '" spellcheck="false"' + _lmG1a('placeholder', 'lmx.dh.' + n) + '>';
+                if (acc && acc.signedIn)
+                    h += '<div>' + e(lmT('lmx.dh.signedIn', [acc.name || acc.email])) + '</div>' + btn('signout', 0, lmT('lmx.dh.signOut'), false, 'btn-default');
+                else {
+                    h += (up ? inp('name', 'text', 'nickname') : '') + inp('email', 'email', 'username') + inp('password', 'password', up ? 'new-password' : 'current-password');
+                    h += up ? btn('signup', 0, lmT('lmx.dh.signUp'), busy) + ' ' + btn('mode', 0, lmT('lmx.dh.signIn'), false, 'btn-default')
+                        : btn('signin', 0, lmT('lmx.dh.signIn'), busy) + ' ' + btn('mode', 1, lmT('lmx.dh.signUp'), false, 'btn-default');
+                }
+                if (this._lmDeltaMsg)
+                    h += '<div class="lm-delta-msg">' + e(this._lmDeltaMsg) + '</div>';
+                var accBox = box.querySelector('.lm-delta-acc');
+                if (accBox) {
+                    /* what the player typed stays through a redraw (a sign-in that failed keeps it) */
+                    var typed = {};
+                    accBox.querySelectorAll('input[data-delta-in]').forEach((el) => { typed[el.getAttribute('data-delta-in') || ''] = el.value; });
+                    accBox.innerHTML = h;
+                    accBox.querySelectorAll('input[data-delta-in]').forEach((el) => { var v = typed[el.getAttribute('data-delta-in') || '']; if (v)
+                        el.value = v; });
+                }
+                h = '';
+            }
+            var icon = (n) => 'fa ' + (/^fa-[a-z0-9-]+$/.test(String(n || '')) ? n : 'fa-circle');
+            var left = (at) => at > now ? Math.ceil((at - now) / 1000) * 1000 : 0;
+            var fmt = (ms) => window.lmUtil && typeof window.lmUtil.fmtDuration === 'function' ? window.lmUtil.fmtDuration(ms) : String(Math.ceil(ms / 1000));
+            var inv = api ? api.inventory : null, buffs = inv ? inv.buffs.filter((b) => b.itemId !== 0) : [], items = inv ? inv.items : [], ticking = false;
+            h += '<a class="btn btn-warning btn-xs lm-delta-shop" href="' + e(api ? api.shopUrl : 'https://i.delt.io/shop') + '" target="_blank" rel="noopener noreferrer"' + _lmG1a('title', 'lmx.dh.shopTip') + '><i class="fa fa-gift"></i> ' + e(lmT('lmx.dh.shop')) + '</a>';
+            h += '<h5 class="main-color">' + e(lmT('lmx.dh.buffs')) + '</h5>';
+            if (!buffs.length)
+                h += '<div class="lm-delta-empty">' + e(lmT('lmx.dh.noBuffs')) + '</div>';
+            buffs.forEach((b) => {
+                var l = left(b.expiresAt);
+                if (l)
+                    ticking = true;
+                h += '<div class="lm-delta-row' + (b.canToggle && !b.enabled ? ' lm-delta-off' : '') + '"><i class="' + icon(b.icon) + '"></i> <span>' + e(b.title) + '</span> <small>' + e(b.familyTitle || '') + ' ' + (l ? fmt(l) : '-') + '</small>' +
+                    (b.canToggle ? ' ' + btn('toggle', b.family, lmT(b.enabled ? 'lmx.dh.off' : 'lmx.dh.on')) : '') + (b.canUnuse ? ' ' + btn('unuse', b.itemId, lmT('lmx.dh.unuse')) : '') + '</div>';
+            });
+            h += '<h5 class="main-color">' + e(lmT('lmx.dh.inventory')) + '</h5>';
+            if (!items.length)
+                h += '<div class="lm-delta-empty">' + e(lmT('lmx.dh.noItems')) + '</div>';
+            items.forEach((it) => {
+                var w = left(it.readyAt);
+                if (w)
+                    ticking = true;
+                h += '<div class="lm-delta-row"><i class="' + icon(it.icon) + '"></i> <span>' + e(it.title) + '</span> <small>x' + (+it.count || 0) + '</small>' +
+                    (it.familyBusy ? '' : ' ' + (w ? btn('use', it.id, fmt(w), true) : btn('use', it.id, lmT('lmx.dh.use')))) + '</div>';
+            });
+            var itBox = box.querySelector('.lm-delta-items');
+            if (itBox)
+                itBox.innerHTML = h;
+            if (ticking)
+                this._lmDeltaHudTimer = window.setInterval(() => { app.renderDeltaHud('items'); }, 1000);
+        },
+        /* a sign-in, sign-up or refresh answered: its short note under the form (none when it worked) */
+        _lmDeltaResult(r) {
+            var keys = { network: 'lmx.dh.err.network', refused: 'lmx.dh.err.refused', verify: 'lmx.dh.err.verify', invalid: 'lmx.dh.err.invalid', busy: 'lmx.dh.err.busy' };
+            var k = r.code === 'refused' && r.message ? '' : keys[r.code] || 'lmx.dh.err.failed';
+            this._lmDeltaMsg = r.code === 'ok' ? '' : k ? lmT(k) : r.message;
+            this.renderDeltaHud();
+        },
+        /* Delta's use result (DeltaItems.tsx: a toast per new result): Used / Removed / on / off, or why it failed */
+        _lmDeltaUseNote() {
+            var api = window.LM && window.LM.delta, inv = api ? api.inventory : null, last = inv ? inv.lastUse : null;
+            if (!api || !inv || !last || last === this._lmDeltaUseShown)
+                return;
+            this._lmDeltaUseShown = last;
+            if (typeof toastr === 'undefined')
+                return;
+            var u = last;
+            var item = inv.items.filter((i) => i.id === u.itemId)[0], buff = inv.buffs.filter((b) => b.family === u.family)[0];
+            var name = item ? item.title : buff ? buff.title : '#' + last.itemId;
+            if (last.code === 0)
+                toastr.success(lmT(last.action === 'unuse' ? 'lmx.dh.removed' : last.action === 'toggle' ? (buff && buff.enabled ? 'lmx.dh.turnedOn' : 'lmx.dh.turnedOff') : 'lmx.dh.used', [name]));
+            else
+                toastr.error(lmT(['', 'lmx.dh.useFail.unknown', 'lmx.dh.useFail.notOwned', 'lmx.dh.useFail.busy', 'lmx.dh.useFail.cooldown', 'lmx.dh.useFail.unusable',
+                    'lmx.dh.useFail.notActive', 'lmx.dh.useFail.notEnough', 'lmx.dh.useFail.syncing'][last.code] || 'lmx.dh.useFail.unknown') + ' · ' + name);
+        },
+        /* open one HUD ('menu', 'bots', 'br', 'delta') or none (null); the flags are saved when they change */
         setQuickPanel(which) {
             var s = defaultmapsettings, before = !!s.showQuickMenu + ',' + !!s.showQuickBots;
             lmSettingSet('showQuickMenu', which === 'menu', 'quick panels', false);
             lmSettingSet('showQuickBots', which === 'bots', 'quick panels', false);
             this._lmQuickBR = which === 'br';
+            this._lmQuickDelta = which === 'delta';
             if (before !== s.showQuickMenu + ',' + s.showQuickBots)
                 this.saveSettings(s, 'ogarioSettings');
             this.applyQuickPanels();
@@ -323,6 +429,12 @@
             /* no cache: it runs on events only, and a button made after an earlier sync gets its state too */
             $('.quick.quick-bots.ogicon-trophy').toggle(bots);
             $('.quick.quick-br').toggle(inBR);
+            /* Purchase (the Delta HUD): on a delt.io server only, as Delta's own client shows its account and items there;
+             * its HUD closes when the main connection leaves delt.io */
+            var delta = !!(lm && lm.serverType === 'deltio');
+            $('.quick.quick-purchase').toggle(delta);
+            if (!delta && this._lmQuickDelta)
+                this.setQuickPanel(null);
             if (known && inBR !== this._lmQuickInBR)
                 this._lmQuickSwitchBR(inBR);
             if (known && !inBR && this._lmQuickBR)

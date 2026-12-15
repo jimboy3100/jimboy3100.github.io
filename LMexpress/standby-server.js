@@ -1928,6 +1928,12 @@ if (!window.recovery) {
         this.canSendVoice = function () {
             return isCurrentReadyAlt(self.sockets[altIdx]);
         };
+        /* #235 ORI-R235-12: an Agile-only frame (opcode 43) sent now reaches the current, ready Agile connection with room
+         * in its queue (send routes it there only); false: send only caches it */
+        this.canSendAgile = function () {
+            var alt = self.sockets[altIdx];
+            return isCurrentReadyAlt(alt) && alt.queue.length < 512;
+        };
         this.ensureVoiceSocket = function () {
             if (_lmClosed || self._lmClosed || !altUrl)
                 return false;

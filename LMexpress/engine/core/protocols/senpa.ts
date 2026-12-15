@@ -74,12 +74,9 @@
             url = url.replace('mi.com', 'senpa.io');
             conn.ws = url;
             var self = conn;
-            // Senpa client/player stores
-            self._senpaClients = {};  // clientID -> {name, color, team, isBot}
-            self._senpaPlayers = {};  // playerID -> {clientID, color, skin}
-            self._senpaMyClientID = -1;
-            self._senpaSpectate = false;
-            self._senpaAuthSent = false;
+            /* the client and player stores and the auth flag (_senpaClients: clientID -> {name, color, team,
+             * isBot}, _senpaPlayers: playerID -> {clientID, color, skin}) were reset by connect() right before
+             * this step (ws-client.ts _lmConnResetServer, #266 FX-WORLD-19: once) */
 
             /* The WASM load is async: a later connect() (another server, or another
              * Senpa room) must win, and an old socket's callbacks must not reach app. */
@@ -491,17 +488,10 @@
                                         self.playerCellIDs.push(cellID);
                                         if (self._playerCellIDSet) self._playerCellIDSet.add(cellID);
                                     }
+                                    /* P1's life starts, acknowledged (own-cell-lifecycle.ts) */
                                     if (!self.play) {
-                                        self._lmSpawnRetrySeq = (self._lmSpawnRetrySeq || 0) + 1;
-                                        self._lmLife = (self._lmLife || 0) + 1; /* a new life (lifeGeneration) */
-                                        self.play = true;
-                                        self._lmSpawnEndsSpectate();
-                                        application.hideMenu();
                                         self.playerColor = null;
-                                        if (window._lmHooks) window._lmHooks.emit('spawnAcked', { conn: self });
-                                        application.onPlayerSpawn();
-                                        window.userBots.isAlive = true;
-                                        if (window.userBots.startedBots) window.connectionBots.send(new Uint8Array([5, Number(window.userBots.isAlive)]).buffer);
+                                        self._lmLifeStart(true);
                                     }
                                 }
                             }

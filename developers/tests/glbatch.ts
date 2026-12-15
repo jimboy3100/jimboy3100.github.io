@@ -104,6 +104,7 @@ import bench = require('./bench-dense');
 import offline = require('./lib/offline');
 import MB = require('./lib/mbplayers');
 import cellProto = require('./lib/cell-proto');
+import testHelpers = require('./lib/test-helpers');
 
 const { readSource: _lmReadSource } = sourcePaths;
 const { spawn, execFileSync } = cp;
@@ -7511,6 +7512,42 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     check('#222 food (stage 5): the food meshes and translucent runs take the 3D food program only while the 3D programs draw (on, linked, not failed); the classic shader is kept to go back to',
         fOn && fLinking && fFail && fOff && /Fd\.mesh\.shader = f3 \? Fd\.sh3 : Fd\.sh0;/.test(worldSrc) && /var shs = f3 && P\.foodSh3 \? P\.foodSh3 : P\.foodSh;/.test(worldSrc),
         JSON.stringify({ fOn, fLinking, fFail, fOff }));
+    /* #252 L3D-R18: lm3dState().food says that some food list of the frame was drawn by the 3D food program. The real
+     * drawPixiFood and _lmPixiFoodRuns of render-pixi-world.js: a translucent list Canvas2D draws instead (no AlphaFilter
+     * here) leaves it false; an opaque list drawn sets it; a declined list after a drawn one does not take it back */
+    {
+        const wsb: Record<string, unknown> = { drawRender: {}, _lmMergeDescriptors: sb['_lmMergeDescriptors'] };
+        wsb['window'] = wsb;
+        vm.createContext(wsb);
+        vm.runInContext(worldSrc, wsb, { filename: 'render-pixi-world.js' });
+        class StubShader { constructor(public o: object) { } }
+        wsb['PIXI'] = { Shader: StubShader };
+        const W = wsb['drawRender'] as Record<string, unknown> & { drawPixiFood(l: unknown[]): boolean; _lm3dFoodF?: number };
+        const Fd = { S: { n: 1, data: new Float32Array(7) }, mesh: { shader: { id: 'classic-food' }, visible: false }, geom: { instanceCount: 0 }, buf: { data: null, update: (): void => { } } };
+        const FP = { food: [Fd], foodU: { uniforms: { u_viewCenter: [0, 0], u_viewScale: [0, 0], u_pad: 0, u_px: 0 }, update: (): void => { } }, canvas: { width: 1600 }, foodProg: { id: 'food2d' } };
+        let tl = { tr: true, cols: [[1, 1, 1, 0.5]] };
+        Object.assign(W, { _lmPixi: FP, scale: 1, camX: 0, camY: 0, canvasWidth: 1600, canvasHeight: 900, _lmFoodMain: true, _jellyFrameId: 41,
+            _lmPixiActive: (): boolean => true, _lmFoodPrep: (): object => tl, _lmFoodFill: (): boolean => false, _lm3dFoodProg: (): object => fprog });
+        const declined = W.drawPixiFood([1]);
+        const stampDeclined = W._lm3dFoodF;
+        tl = { tr: false, cols: [[1, 1, 1, 1]] };
+        const drawn = W.drawPixiFood([1]);
+        const stampDrawn = W._lm3dFoodF;
+        tl = { tr: true, cols: [[1, 1, 1, 0.5]] };
+        const declinedAfter = W.drawPixiFood([1]);
+        const stampKept = W._lm3dFoodF;
+        const f0 = dr._jellyFrameId;
+        dr._jellyFrameId = 41;
+        (R as unknown as { _lm3dFoodF?: number | undefined })._lm3dFoodF = stampDeclined;
+        const stDeclined = R.lm3dState().food;
+        (R as unknown as { _lm3dFoodF?: number | undefined })._lm3dFoodF = stampKept;
+        const stKept = R.lm3dState().food;
+        dr._jellyFrameId = f0;
+        check('#252 L3D-R18: lm3dState().food is true only when a food list of the frame was drawn by the 3D food program: a translucent list Canvas2D draws instead (more than 32 colours or no AlphaFilter) does not count, an opaque list drawn does, a list declined after it does not take it back',
+            declined === false && stampDeclined === undefined && stDeclined === false && drawn === true && stampDrawn === 41 && Fd.mesh.shader instanceof StubShader &&
+            declinedAfter === false && stampKept === 41 && stKept === true,
+            JSON.stringify({ declined, stampDeclined, stDeclined, drawn, stampDrawn, declinedAfter, stampKept, stKept }));
+    }
     /* the nick printed on its ball */
     const atlas = { code: [5] };
     R._lmTextAtlas = atlas;
@@ -7659,6 +7696,8 @@ function frameClockChecks(check: (name: string, ok: boolean, info?: string) => v
     };
     sb['window'] = sb;
     vm.createContext(sb);
+    /* the coordinate converter (lmCoords): setView's World Spectate pan clamp (#253 ROOT-A09-04) */
+    testHelpers.loadCoordSpaces(sb);
     for (const f of ['world/frame-step.js', 'world/cell-motion.js', 'render/render-frame.js']) {
         vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', f), 'utf8'), sb, { filename: f });
     }
