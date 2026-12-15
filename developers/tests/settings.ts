@@ -11107,6 +11107,35 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         !!wallet && J(res) === J(['', '💰 ' + (1200).toLocaleString(), '🧬 0', '💰 5 · 🧬 7']) && !/toLocaleString\(\) : '\?'/.test(ps), J({ found: !!wallet, res }));
 }
 {
+    /* #253 A2-04: the profile tab's 5 s menu sync (profile-sync.js, its real start code) starts only while the menu is
+     * shown: a menu already hidden when it starts (the old code started it anyway) waits for the menuVisibility hook */
+    const ps = fs.readFileSync(path.join(root, 'LMexpress/modules/profile/profile-sync.js'), 'utf8');
+    const a = ps.indexOf('var syncT = 0;'), b = ps.indexOf("_lmHooks.on('menuVisibility'", a);
+    const end = b > 0 ? ps.indexOf('});', b) + 3 : -1;
+    const run = (shown: boolean) => {
+        let started = 0, cleared = 0;
+        const hooks: Record<string, (d: { visible: boolean }) => void> = {};
+        const c: Record<string, unknown> = {
+            document: { hidden: false, getElementById: () => null },
+            application: { _lmMenuVisibleNow: () => shown },
+            _lmHooks: { on(n: string, f: (d: { visible: boolean }) => void) { hooks[n] = f; } },
+            setInterval() { started++; return 7; }, clearInterval() { cleared++; },
+            initMenuButtons: () => true, syncProfileTabUI() { }, revealFriendsBtnFromData() { }
+        };
+        c['window'] = c;
+        vm.runInNewContext(ps.slice(a, end), c);
+        const atStart = started;
+        hooks['menuVisibility']?.({ visible: true });
+        const afterShow = started;
+        hooks['menuVisibility']?.({ visible: false });
+        return { atStart, afterShow, cleared };
+    };
+    const hidden = a > 0 && end > 0 ? run(false) : null, shownRun = a > 0 && end > 0 ? run(true) : null;
+    check('#253 A2-04: the profile sync starts at load only with the menu shown; a hidden menu starts it on its show, a hide stops it',
+        !!hidden && !!shownRun && hidden.atStart === 0 && hidden.afterShow === 1 && hidden.cleared === 1 && shownRun.atStart === 1 && shownRun.afterShow === 1,
+        J({ hidden, shownRun }));
+}
+{
     /* MED-QUICK-HUD-RESTORE-01: the real Quick HUD switch with a storage that refuses everything: the Quick Menu open
      * before Battle Royale comes back after it (it was lost) */
     const dms: Record<string, unknown> = { showQuickMenu: true, showQuickBots: false };
@@ -11440,13 +11469,22 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     for (const f of ['utils/html-escape.js', 'ui/menu.js']) vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules', f), 'utf8'), mc);
     const mu = (mc['LM'] as { ui: Record<string, () => void> }).ui;
     mu['showMenu']!(); mu['hideMenu']!();
-    const menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    let menuOk = mlog.join() === 'show #overlays,click a[href="#main-panel"],hide #overlays';
+    /* #253 UI5-07: with the application there, the helpers go through its showMenu / hideMenu (the one visibility
+     * owner) and do not write #overlays themselves */
+    mlog.length = 0;
+    mc['application'] = { showMenu() { mlog.push('app show'); }, hideMenu() { mlog.push('app hide'); } };
+    mu['showMenu']!(); mu['hideMenu']!();
+    const ownerOk = mlog.join() === 'app show,click a[href="#main-panel"],app hide';
+    menuOk = menuOk && ownerOk;
+    delete mc['application'];
+    mlog.length = 0;
     mu['showBotNameHud']!();
     (mc['legendmod'] as { botNicks: unknown[] }).botNicks = [];
     mu['showBotNameHud']!();
     const botsOk = lines.length === 2 && lines[0]!.indexOf('&lt;b&gt;Bot&lt;/b&gt;') > 0 && lines[0]!.indexOf('2&lt;') > 0 && lines[0]!.indexOf('wss://x&quot;y') > 0 &&
         lines[0]!.indexOf('<b>Bot') < 0 && lines[1]!.indexOf('lmx.ex.noBotsFound') > 0;
-    check('menu helpers: the menu opens on its main tab and closes; bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu',
+    check('menu helpers: the menu opens on its main tab and closes (#253 UI5-07: through application.showMenu / hideMenu when the application is there); bot names, counts and the server are escaped, no bots: one "none found" line; showMenu2 is showMenu',
         menuOk && botsOk && mc['showMenu2'] === mc['showMenu'] && typeof mc['showMenu'] === 'function', J({ mlog, lines }));
 }
 
