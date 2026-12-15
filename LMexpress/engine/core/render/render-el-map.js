@@ -8,15 +8,9 @@
     var drawRender = window.drawRender;
     window._lmMergeDescriptors(drawRender, {
         resetDeathScreen() {
-            if (typeof window !== 'undefined' && typeof window.lmClearElDeathEffects === 'function') {
+            /* its one owner (render-pixi-deathfx.js, loaded before; #253 A1-09) */
+            if (typeof window.lmClearElDeathEffects === 'function')
                 window.lmClearElDeathEffects();
-            }
-            else {
-                _elDeathVisual = null;
-                _screenShakeStart = 0;
-                if (typeof window !== 'undefined')
-                    window._elDeathUiLockedUntil = 0;
-            }
         },
         canvas: null,
         ctx: null,

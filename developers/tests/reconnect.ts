@@ -17241,6 +17241,8 @@ pending.push((async () => {
     };
     gCtx['window'] = gCtx;
     vm.createContext(gCtx);
+    /* the death effects' owner the death-screen reset calls (lmClearElDeathEffects, #253 A1-09) */
+    vm.runInContext(rd('LMexpress/engine/core/render/render-pixi-deathfx.js'), gCtx);
     vm.runInContext(rd('LMexpress/engine/core/render/render-el-map.js'), gCtx);
 
     const dr = gCtx['drawRender'] as {
@@ -18805,7 +18807,8 @@ pending.push((async () => {
     const rd = (rel: string): string => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     let src = '', flushSrc = '';
     try {
-        src = rd('LMexpress/engine/core/world/packet-dispatcher.js') + '\n' + rd('LMexpress/engine/core/world/own-cell-lifecycle.js') + '\n' +
+        /* render-pixi-deathfx.js: the death UI lock's owner (lmElDeathUiLock, #253 A1-09) */
+        src = rd('LMexpress/engine/core/render/render-pixi-deathfx.js') + '\n' + rd('LMexpress/engine/core/world/packet-dispatcher.js') + '\n' + rd('LMexpress/engine/core/world/own-cell-lifecycle.js') + '\n' +
             rd('LMexpress/engine/core/app/app-life-events.js');
         /* #232 ARCH-03 items 2 / 4: the real flushData (app-party-state.js), where a life ends without a death */
         flushSrc = sourceAst.symbols(rd('LMexpress/engine/core/app/app-party-state.js'), 'app-party-state.js').symbol('application/flushData');

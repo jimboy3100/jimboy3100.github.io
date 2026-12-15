@@ -7936,6 +7936,21 @@ const p1Lobby = (c) => {
     };
     uo05Ctx['Spect'].prototype._lmAdoptOwn.call(uo05Inst, { id: 202, spectator: 1, _lmGen: 1, targetNick: '', skin: '' });
     check('#186 MB-R05: P2 activation immediately cancels running Expanding Land death visual, screen shake, overlay canvas and UI lock', fxCtx['_elDeathVisual'] === null && fxCtx['_screenShakeStart'] === 0 && fxCtx['_elDeathUiLockedUntil'] === 0 && clearedRects === 1, JSON.stringify({ vis: fxCtx['_elDeathVisual'], shake: fxCtx['_screenShakeStart'], lock: fxCtx['_elDeathUiLockedUntil'], clearedRects }));
+    /* #253 A1-09: the death UI lock's one owner (lmElDeathUiLock): a new death sets it to the
+     * cinematic's end, the cinematic keeps a later lock, release clears it */
+    const uiLock = fxCtx['lmElDeathUiLock'];
+    const lockAt = [];
+    if (uiLock) {
+        uiLock.acquire(1000, false);
+        lockAt.push(Number(fxCtx['_elDeathUiLockedUntil']));
+        uiLock.acquire(500, true);
+        lockAt.push(Number(fxCtx['_elDeathUiLockedUntil']));
+        uiLock.acquire(500, false);
+        lockAt.push(Number(fxCtx['_elDeathUiLockedUntil']));
+        uiLock.release();
+        lockAt.push(Number(fxCtx['_elDeathUiLockedUntil']));
+    }
+    check('#253 A1-09: lmElDeathUiLock acquires the Expanding Land death UI lock for the cinematic (650 ms), keeps a later one on request, releases it (' + lockAt.join() + ')', lockAt.join() === '1650,1650,1150,0', lockAt.join());
     /* the death burst of the same script (_spawnDeathBurst): 10 fragments of the victim's colour (grey without one) at
      * the death point, none with reduced motion or with death particles off; Dying Light gives its palette, a virus
      * (keepColour) keeps its own; at most 300 live fragments. Its picture (_getParticleBlob): one canvas per colour */

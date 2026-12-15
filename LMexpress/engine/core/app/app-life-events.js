@@ -87,9 +87,7 @@
                 'undefined' &&
                 legendmod &&
                 _isExpandingLandClient(legendmod)) {
-                window
-                    ._elDeathUiLockedUntil =
-                    0;
+                lmElDeathUiLock.release();
                 window
                     ._elPendingGameSessionStats =
                     null;
