@@ -898,6 +898,8 @@ interface LmLegacyEnv {
     daily(): LmDailyApi | null;
     timer(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
     clear(handle: ReturnType<typeof setTimeout>): void;
+    /* a batch was accepted (LL-R30: an open Legend tab reads its list again) */
+    synced?(): void;
 }
 interface LmLegacyDc { readonly trophies: number; readonly trials: number; readonly days: number }
 interface LmLegacyStreak { readonly current: number; readonly best: number }

@@ -1000,9 +1000,14 @@
      * never takes them (LL-R04); its script loads on demand, after the games are stored, and nothing here waits */
     function legacyHand(list) {
         /* the setting (map-settings.ts legendRanking, on by default); read guarded as legend-legacy.ts enabled() does:
-         * analytics can run where the settings global is not there yet (and the node fixtures have none) */
-        if (typeof defaultmapsettings === 'object' && defaultmapsettings && defaultmapsettings.legendRanking === false)
-            return;
+         * analytics can run where the settings global is not there yet (and the node fixtures have none).
+         * Off: nothing is queued; only while a login is still enrolled on this device do the lives go on, so that
+         * Legend Legacy withdraws its profile (LL-R27: the switch went off while signed out or without its script) */
+        if (typeof defaultmapsettings === 'object' && defaultmapsettings && defaultmapsettings.legendRanking === false) {
+            var c = U.lsGetJson ? U.lsGetJson('lmLegacyConsent') : null;
+            if (!c || !c.users || typeof c.users !== 'object' || !Object.keys(c.users).length)
+                return;
+        }
         var S = window.LM && window.LM.settings, who = null;
         try {
             var l = S && typeof S.cloudLogin === 'function' ? S.cloudLogin() : null;
