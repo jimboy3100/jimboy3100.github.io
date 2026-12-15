@@ -35,7 +35,12 @@
             /* Expanding Land keeps its border only through its packet flushes (ClearAll resync, respawn:
              * preserveMapGeometry); its connection-level flush (onClose / onError run it before the flag is
              * reset) resets the geometry below, so the border is no longer valid either */
-            if ((!LM.isLegendWorld || !preserveMapGeometry) && !keep) {
+            /* #266 FX-WORLD-03: agar.io sends its full border only at the handshake: a ClearAll on the same socket keeps
+             * it (the view rects that follow used to become the map). Decided here, once: the border stays fixed (it was
+             * cleared here and set again below) */
+            var _lmKeepFull = !preserveMapGeometry && !_connectionLevelFlush && !LM.isLegendWorld && this.connectionIntegrity &&
+                this.serverType !== 'deltio' && this.serverType !== 'raga' && this._lmFullBorderNow();
+            if ((!LM.isLegendWorld || !preserveMapGeometry) && !keep && !_lmKeepFull) {
                 this.mapOffsetFixed = false;
                 LM.mapOffsetFixed = false;
                 if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = false;
@@ -155,14 +160,10 @@
              * Real connection/server changes still call flushCellsData() without
              * preserveMapGeometry, so stale borders are still removed there.
              */
-            /* agar.io sends its full border only at the handshake: a ClearAll on the same socket
-             * keeps it (the view rects that follow used to become the map) */
-            var _lmKeepFull = !preserveMapGeometry && !_connectionLevelFlush && !LM.isLegendWorld && this.connectionIntegrity &&
-                this.serverType !== 'deltio' && this.serverType !== 'raga' && this._lmFullBorderNow();
+            /* the full border kept (decided above, FX-WORLD-03): its geometry again, fixed (no longer cleared first) */
             if (_lmKeepFull) {
                 this._lmApplyFullBorder(_lmKeepFull.minX, _lmKeepFull.minY, _lmKeepFull.maxX, _lmKeepFull.maxY);
                 this.mapOffsetFixed = true;
-                if (typeof ogario !== 'undefined') ogario.mapOffsetFixed = true;
                 this.viewX = this.mapMidX;
                 this.viewY = this.mapMidY;
             } else if (!preserveMapGeometry) {

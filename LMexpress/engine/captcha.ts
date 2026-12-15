@@ -74,7 +74,8 @@ function CaptchaRouter(arg?: unknown) {
      * queue: past it the newest most passive request is dropped (its failed() told, never toasted). */
     var CAPTCHA_V3_MAX_PASSED = 4, CAPTCHA_V3_MAX_QUEUE = 32;
     /* the requests waiting for reCAPTCHA v3 to load (requestCaptchaV3's poll; onloadCallbackV3 wakes them) */
-    var _captchaLoadWait: Array<() => void> = [];
+    /* #266 FX-WORLD-23: each one's request and its 1 s poll; the load queues them directly (_captchaWait) */
+    var _captchaLoadWait: Array<{ t: string; e: LmCaptchaCallback; owner: LmCaptchaOwner | undefined; retried: boolean; at: number; timer: ReturnType<typeof setTimeout> | null }> = [];
     function _captchaCount(name: LmCounterName) {
         if (window.lmCounters) window.lmCounters.inc(name);
     }
@@ -166,17 +167,15 @@ function CaptchaRouter(arg?: unknown) {
             }
             /* reCAPTCHA's load (onloadCallbackV3) runs it at once; the 1 s poll stays the bounded
              * fallback; either one, once (#136 DEP-01) */
-            var woke = false, tries = _tries;
-            var go = function () {
-                if (woke) return;
-                woke = true;
-                clearTimeout(pollTimer);
-                var k = _captchaLoadWait.indexOf(go);
-                if (k >= 0) _captchaLoadWait.splice(k, 1);
+            var tries = _tries;
+            var lw = { t: t, e: e, owner: owner, retried: !!_retried, at: at, timer: null as ReturnType<typeof setTimeout> | null };
+            lw.timer = setTimeout(function () {
+                var k = _captchaLoadWait.indexOf(lw);
+                if (k < 0) return;
+                _captchaLoadWait.splice(k, 1);
                 requestCaptchaV3(t, e, tries, _retried, owner, at);
-            };
-            var pollTimer = setTimeout(go, 1000);
-            _captchaLoadWait.push(go);
+            }, 1000);
+            _captchaLoadWait.push(lw);
             return;
         }
         if (_captchaV3Busy) {
@@ -266,15 +265,18 @@ function CaptchaRouter(arg?: unknown) {
         /* the requests that waited for this load go now, not at their next 1 s poll: with the widget
          * held while they are woken, they all wait in the queue by class, so the most urgent one runs
          * first (in their wait order a passive tile's check ran before the controlled player's) */
+        /* #266 FX-WORLD-23: queued directly (no busy flag forced around their requests); a stale one is skipped */
         var waiting = _captchaLoadWait.splice(0);
         if (!waiting.length) return;
-        var wasBusy = _captchaV3Busy;
-        _captchaV3Busy = true;
         for (var i = 0; i < waiting.length; i++) {
-            try { waiting[i]!(); } catch (err) { console.warn("[Captcha] a waiting request failed:", err); }
+            var w = waiting[i]!;
+            if (w.timer) clearTimeout(w.timer);
+            try {
+                if (w.owner && !w.owner.alive()) { _captchaCount('captchaStaleSkip'); continue; }
+                _captchaWait(w.t, w.e, w.owner, w.retried, w.at);
+            } catch (err) { console.warn("[Captcha] a waiting request failed:", err); }
         }
-        _captchaV3Busy = wasBusy;
-        if (wasBusy) return;
+        if (_captchaV3Busy) return;
         var first = _captchaTake();
         if (first) requestCaptchaV3(first.t, first.e, 0, first.retried, first.owner, first.at);
         //var t = document.createElement("script");
@@ -315,14 +317,9 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
     this.hide = function(this: Recaptcha) {
         /** @type {HTMLElement} as in show() */ ((document.getElementById(this.curtin)) as HTMLElement).style.display = "none"
     }
-    this.reset = function(this: Recaptcha) {
-		//if (window.captchawidget){
-			//grecaptcha.reset(window.captchawidget);
-			//window.captchawidget=null;
-		//}
-        console.log('grecaptcha.reset()')
-        //grecaptcha.reset()
-    }
+    /* #266 FX-WORLD-24: the v2 widget is not reset after a solve (that reset was commented out long ago): a no-op kept
+     * for window.myCaptcha's callers; a solve no longer calls it (it only logged) */
+    this.reset = function(this: Recaptcha) { }
     /** @param {string} t the v2 token @param {LmRecaptchaV2Ticket | null} [boundTicket] */
     this.onRender = function(this: Recaptcha, t: string, boundTicket?: LmRecaptchaV2Ticket | null) {
         var v2Ticket = boundTicket !== undefined ? boundTicket : (i._lmV2Ticket || null);
@@ -352,7 +349,6 @@ function Recaptcha(this: Recaptcha, curtin: string, e: string, _n?: unknown) {
         if (v2Ticket && v2Ticket.onToken) v2Ticket.onToken(t);
         else window.core.recaptchaResponse(t);
         i.hide();
-        i.reset();
 
     }
     this.validateExpire = function(this: Recaptcha) {

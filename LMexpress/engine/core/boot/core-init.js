@@ -27,6 +27,10 @@
             //LM.connect(url); //for multibox with new Protocol and Client
         },
         disconnect() {
+            /* #266 FX-BOOT-02: its listeners first (boot/event-bindings.js: the address bar and the videos; it wrapped
+             * this function before) */
+            if (LM && window._lmHooks)
+                window._lmHooks.emit('disconnectRequested', { conn: LM });
             if (LM &&
                 typeof LM.closeConnection ===
                     "function") {
