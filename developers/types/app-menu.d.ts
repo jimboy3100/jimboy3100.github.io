@@ -93,6 +93,8 @@ interface LmApplication {
     _lmSettingsCategory?: (cat: string) => void;
     /* a jump to a setting: chooses its category (a search hiding its row is cleared); false when it is no Settings row */
     _lmSettingsReveal?: (id: string) => boolean;
+    /* the one search of a menu list (Settings, Theme, Hotkeys): its box, match, debounce, hidden rows and no-match line */
+    _lmListSearch(o: LmListSearchOpts): LmListSearch;
 
     /* ---- the player profiles ---- */
     profiling(): void;
@@ -304,6 +306,35 @@ interface LmApplication {
  * settings it sets and the text keys of those that have no menu label */
 /* #226 a category of the Settings tab: id, the text key of its name, its icon class, the classes of its sections */
 interface LmSettingsCategory { id: string; key: string; icon: string; groups: string[] }
+/* application._lmListSearch: the box's input id, its no-match line's id, the placeholder's text key, an extra class
+ * of the box; the list's sections, the rows of a section, a section's heading (a hit shows all its rows), a row's text
+ * (default: its own text without dropdown choices); before: run first with the folded query, returns the hits listed
+ * elsewhere (no no-match line beside them); after: run last; quiet: the box's input and change events stay in it */
+interface LmListSearchOpts {
+    id: string;
+    emptyId: string;
+    placeholder: string;
+    wrapClass?: string;
+    quiet?: boolean;
+    sections(): ArrayLike<HTMLElement>;
+    items(sec: HTMLElement): ArrayLike<HTMLElement>;
+    head?(sec: HTMLElement): string;
+    text?(row: HTMLElement): string;
+    before?(q: string): number;
+    after?(q: string): void;
+}
+/* box: the search box (with input), empty: the no-match line, both for the caller to place; query: the folded typed
+ * text; fold: the accent and case folding; apply: filter now; reset(keep): a pending filter dropped, the typed text
+ * cleared (keep: it stays), filtered again */
+interface LmListSearch {
+    box: HTMLElement;
+    input: HTMLInputElement;
+    empty: HTMLElement;
+    query(): string;
+    fold(s: unknown): string;
+    apply(): void;
+    reset(keep?: boolean): void;
+}
 interface LmPreset { key: string; en: string; tip?: string; set: Record<string, boolean | number | string>; lbl?: Record<string, string> }
 
 /* defaultmapsettings read or written under a key the code has as a string (a key that is no

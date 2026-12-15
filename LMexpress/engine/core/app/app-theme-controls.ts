@@ -314,6 +314,31 @@
                 '\"></a></li><li class=\"theme-minimap-tab\"><a href=\"#theme-minimap\" class=\"ogicon-location2\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['miniMapTheming']) +
                 '\"></a></li><li class=\"theme-images-tab\"><a href=\"#theme-images\" class=\"ogicon-compass\" data-toggle=\"tab-tooltip\" title=\"' + _lmG1e(textLanguage['imagesTheming']) +
                 '\"></a></li></ul><div id=\"theme-main\" class=\"submenu-panel\"></div><div id=\"theme-menu\" class=\"submenu-panel\"></div><div id=\"theme-hud\" class=\"submenu-panel\"></div><div id=\"theme-chat\" class=\"submenu-panel\"></div><div id=\"theme-minimap\" class=\"submenu-panel\"></div><div id=\"theme-images\" class=\"submenu-panel\"></div>');
+            /* the Theme search (the shared list search, application._lmListSearch): typing looks in all six parts
+             * (shown together, lm-ts-all, ogario.v3.css), a part's name shows all its rows; clearing it or a part tab
+             * shows the chosen part again. quiet: its typing is no theme change (the auto-save below) */
+            var appl = window.application;
+            if (appl && typeof appl._lmListSearch === 'function') {
+                var themeEl = document.getElementById('theme');
+                var partTitle = function (sec: HTMLElement): string {
+                    var a = $('#theme > .submenu-tabs a[href="#' + sec.id + '"]');
+                    return a.attr('data-original-title') || a.attr('title') || '';
+                };
+                var ts = appl._lmListSearch({
+                    id: 'lm-theme-search', emptyId: 'lm-ts-empty', placeholder: 'settings.searchThemes', quiet: true,
+                    sections: function () { return $('#theme > .submenu-panel').get(); },
+                    items: function (sec) { return $(sec).children().get(); },
+                    head: partTitle,
+                    before: function (q) { if (themeEl) themeEl.classList.toggle('lm-ts-all', !!q); return 0; },
+                    after: function () {
+                        $('#theme > .submenu-panel').each(function (this: HTMLElement) {
+                            if (this.getClientRects().length) { try { appl._lmPanelWidgets(this); } catch (eW) { } }
+                        });
+                        try { $('#theme .submenu-panel').perfectScrollbar('update'); } catch (eP) { }
+                    }
+                });
+                $('#theme > .submenu-tabs').after(ts.box, ts.empty).on('click', 'a', function () { ts.reset(); });
+            }
             /* the shipped game and menu presets are in the Theme workshop (ogario/modules/themeworkshop.js),
              * whose button goes at the top of this part */
             this.addColorBox('#theme-main', 'bgColor', 'setBgColor');

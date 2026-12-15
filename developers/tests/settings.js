@@ -9341,12 +9341,52 @@ if (groups.on()) {
     const mb = rd('LMexpress/engine/core/app/app-menu-build.ts');
     const gone = {
         menu: !/lm-ss-modified|lm-ss-reset|lm-ss-mod\b|modOnly|lmSettingIsModified|ssModified|ssResetOne|ssResetAlso|ssNoModified/.test(mb),
-        searchNote: /data-i18n="settings\.ssNoMatch"/.test(mb) && /empty\.toggle\(shown === 0 && !!q && !crossHits\)/.test(mb),
+        searchNote: /empty\.setAttribute\('data-i18n', 'settings\.ssNoMatch'\)/.test(mb) && /empty\.style\.display = shown === 0 && !!q && !crossHits \? '' : 'none'/.test(mb),
         helpers: !/lmSettingIsModified/.test(rd('LMexpress/engine/core/settings/map-settings.ts')) && !/_lmOptionKey/.test(rd('LMexpress/engine/core/app/app-menu-controls.ts')) &&
             !/prefRow|PREF_CTL|lm-ss-modified/.test(rd('LMmobile/LMmobile.ts')),
         texts: !/"settings\.ss(ModifiedOnly|ModifiedTip|NoModified|NoModifiedMatch|ResetOne|ResetAlso)"/.test(rd('developers/i18n/src/settings.json'))
     };
     check('#217 Modified only is removed: no toggle, reset, state or listener in the menu, no lmSettingIsModified / _lmOptionKey / prefRow helper, no texts; the search keeps its empty note', Object.values(gone).every(Boolean), J(gone));
+    /* the one list search (application._lmListSearch, the real member) filters Theme rows (own text, not a dropdown's
+     * choices; a part's name shows the part) and Hotkeys rows (name and bound key); clearing restores every row */
+    {
+        const el = (name, kids = [], label = '') => {
+            const n = { nodeType: 1, nodeName: name, nodeValue: null, firstChild: null, nextSibling: null, id: '', value: '', style: {}, cls: [], label,
+                classList: { remove: (c) => { n.cls = n.cls.filter((x) => x !== c); }, toggle: (c, on) => { n.classList.remove(c); if (on)
+                        n.cls.push(c); } },
+                setAttribute() { }, appendChild: (c) => c, addEventListener() { } };
+            const ks = kids.map((k) => typeof k === 'string' ? { ...el('#text'), nodeType: 3, nodeValue: k } : k);
+            ks.forEach((k, i) => { k.nextSibling = ks[i + 1] || null; });
+            n.firstChild = ks[0] || null;
+            return n;
+        };
+        const sctx = { lmT: (k) => k, setTimeout: () => 0, clearTimeout() { },
+            document: { createElement: (t) => el(t.toUpperCase()), getElementById: () => null, head: { appendChild() { } } } };
+        sctx['window'] = sctx;
+        vm.createContext(sctx);
+        const LS = vm.runInContext('({' + mainAst.symbol('_lmListSearch') + '})', sctx);
+        const ring = el('DIV', [el('SPAN', ['Player 1 ring color'])]), scale = el('DIV', ['Names scale: ', el('SPAN', ['1'])]);
+        const font = el('DIV', ['Names font', el('SELECT', [el('OPTION', ['Arial'])])]), cursor = el('DIV', [el('A')]);
+        const basic = el('DIV', [ring, scale, font], 'Basic theming'), images = el('DIV', [cursor], 'Images');
+        const th = LS._lmListSearch({ id: 't', emptyId: 'te', placeholder: 'p', sections: () => [basic, images], items: (s) => s === basic ? [ring, scale, font] : [cursor], head: (s) => s.label });
+        const hid = (...ns) => ns.map((n) => n.cls.indexOf('lm-ss-hide') >= 0 ? 1 : 0).join('');
+        const run = (s, q) => { s.input.value = q; s.apply(); return s.empty.style['display']; };
+        const theme = { ring: run(th, 'PLÁYER 1 ring') === 'none' && hid(ring, scale, font, basic, images) === '01101',
+            part: run(th, 'images') === 'none' && hid(ring, scale, font, cursor, basic, images) === '111010',
+            choice: run(th, 'arial') === '' && hid(basic, images) === '11',
+            clear: (() => { th.reset(); return th.input.value === '' && th.empty.style['display'] === 'none' && hid(ring, scale, font, cursor, basic, images) === '000000'; })() };
+        const feed = el('DIV', ['Feed'], 'W'), split = el('DIV', ['Split'], 'SHIFT+Q'), list = el('DIV');
+        let lifted = '';
+        const hk = LS._lmListSearch({ id: 'h', emptyId: 'he', placeholder: 'p', sections: () => [list], items: () => [feed, split],
+            text: (r) => (r.firstChild ? r.firstChild.nodeValue : '') + ' ' + r.label, before: (q) => { lifted += q ? '1' : '0'; return q === 'mouse' ? 1 : 0; } });
+        const hot = { name: run(hk, 'feed') === 'none' && hid(feed, split, list) === '010',
+            key: run(hk, 'shift+q') === 'none' && hid(feed, split) === '10',
+            crossHit: run(hk, 'mouse') === 'none' && hid(list) === '1',
+            clear: (() => { hk.reset(); return hid(feed, split, list) === '000' && lifted === '1110'; })() };
+        check('list search: one shared helper filters Theme rows and parts and Hotkeys rows by name and key, shows the no-match line, and clearing restores every row', Object.values(theme).every(Boolean) && Object.values(hot).every(Boolean) &&
+            ['LMexpress/engine/core/app/app-theme-controls.ts', 'LMexpress/engine/core/input/hotkeys-setup.ts'].every((p) => /_lmListSearch\(\{/.test(rd(p))) &&
+            /application\._lmListSearch\(\{\s*id: 'lm-settings-search'/.test(mb), J({ theme, hot }));
+    }
     /* #217 browser check 2: with a query typed, a language change matches it again against the renamed rows (the rows of
      * the old language stayed shown, the Greek labels never matched) */
     /* #217 browser check 6a: a text box's own reset button sits clear of the tab's 15 px scroll rail (at right:3px the rail,
@@ -9375,7 +9415,8 @@ if (groups.on()) {
             (su.match(/_lmSwitchA11y\(elemLegendSwitch2?\)/g) || []).length === 2 &&
             /document\.addEventListener\('change', function \(ev\) \{[\s\S]{0,400}?setAttribute\('aria-checked', String\(!!box!\.checked\)\);\s*\}, true\);/.test(ub), '');
     }
-    check('#217 a language change during a query refilters the Settings search (LMi18n.onChange re-runs the filter while a query is typed)', /LMi18n\.onChange\(function \(\) \{\s*if \(!norm\(inp\.val\(\)\)\.trim\(\)\) return;\s*clearTimeout\(timer\); timer = setTimeout\(apply, 120\);/.test(mb), '');
+    check('#217 a language change during a query refilters the Settings search (LMi18n.onChange re-runs the filter while a query is typed)', /LMi18n\.onChange\(function \(\) \{\s*input\.setAttribute\('placeholder', ph\(\)\);\s*if \(query\(\)\) soon\(\);/.test(mb) &&
+        /var soon = function \(\) \{ clearTimeout\(timer\); timer = setTimeout\(apply, 120\); \};/.test(mb), '');
     /* review 7644314661 MOD-R01: the presets' setter (setOpt, the one the presets and Undo use) skipped the setter
      * when the value in effect already was the asked one, so under a session override (Cinematic's FPS limit,
      * autoplay) a preset or Undo left the player's own value; the real setOpt of app-menu-build.js */
