@@ -13187,6 +13187,18 @@ pending.push((async () => {
         const noMediaYet = SpkApi.readInboundLevel(new Map(), SpkApi.newSpeakState()) === 0;
         const unsupported = SpkApi.readInboundLevel(new Map([['x', { type: 'inbound-rtp', kind: 'audio' }]]), SpkApi.newSpeakState()) === null;
         check('speaking glow: the poll stops with the setting and on leave (a pass in flight is discarded); energy deltas give the RMS level, no level means no indicator', settingStops && settingResumes && leaveStops && baseline && Math.abs(rms - 0.5) < 1e-9 && noMediaYet && unsupported, JSON.stringify({ settingStops, settingResumes, leaveStops, baseline, rms, noMediaYet, unsupported }));
+        /* #262: the speaker's sound waves from the smoothed received level (1: under 0.06, 2: under 0.15, 3),
+         * none in silence or before the hysteresis turns speaking on; a short gap keeps them, the release clears them */
+        const wst = SpkApi.newSpeakState();
+        const wave = (lv, t) => { SpkApi.stepSpeaking(wst, lv, t); return wst.waves; };
+        const silentNone = wave(0, 30000) === 0 && wave(0.01, 30200) === 0 && wave(0.03, 30400) === 0;
+        const quietOne = wave(0.03, 30600) === 1 && wave(0.03, 30800) === 1;
+        const normalTwo = wave(0.1, 31000) === 2 && wave(0.1, 31200) === 2;
+        const loudThree = wave(0.3, 31400) === 3;
+        const gapHeld = wave(0.001, 31600) === 3 && wave(0.001, 32000) === 3 && wave(0.3, 32100) === 3 && wst.speaking;
+        const released = wave(0.001, 32200) === 3 && wave(0.001, 32800) === 0 && !wst.speaking && wst.at === 32800;
+        const invalidZero = wave(NaN, 32900) === 0 && wave(-1, 33000) === 0;
+        check('#262: speaker waves 1/2/3 from the smoothed level, none in silence or before speaking starts; syllable gaps keep them, the release clears them', silentNone && quietOne && normalTwo && loudThree && gapHeld && released && invalidZero, JSON.stringify({ silentNone, quietOne, normalTwo, loudThree, gapHeld, released, invalidZero }));
         /* #194 AGV-R09: a getStats() that never answers ends its pass after the bounded timeout (the
          * poll is not stuck), is not repeated for that connection while unsettled (its mark cleared,
          * other speakers still sampled), its late answer publishes nothing, and the indicator recovers. */
@@ -13233,6 +13245,36 @@ pending.push((async () => {
         const recovered = (calls2.get('b') || 0) === 3 && names2() === 'Fast,Slow';
         sm2.leave();
         check('#194 AGV-R09: a stalled getStats ends its pass after the timeout, is not repeated while unsettled, its late answer publishes nothing, and the indicator recovers', stuckBeforeTimeout && passEnded && slowSkipped && lateIgnored && recovered, JSON.stringify({ stuckBeforeTimeout, passEnded, slowSkipped, lateIgnored, recovered, calls: Array.from(calls2), names: names2() }));
+        const pub3 = [];
+        const sm3 = new SpkApi.LegendVoiceMesh({
+            getConfig: () => ({ iceServers: [] }), sendMembership: () => true, sendSignal: () => true,
+            isRelayOnly: () => false, isBlockedNick: () => false, onUpdate() { }, onError() { }, speakingEnabled: () => true,
+            onSpeaking: (list, changed) => { pub3.push({ list: list.map((x) => ({ nick: x.nick, level: x.level, at: x.at })), changed }); }
+        });
+        sm3.listen();
+        sm3.applyRoster({ epoch: 'vs3', revision: 1, self: 'a', active: true, phase: 'active', trusted: true, peers: [
+                { id: 'a', mode: 'listen', nick: 'Me' }, { id: 'b', mode: 'speak', nick: 'Mate' }
+            ] });
+        let lv3 = 0.03;
+        for (const [, p] of sm3.peers)
+            p.pc.getStats = async () => new Map([['in', { type: 'inbound-rtp', kind: 'audio', audioLevel: lv3 }]]);
+        const last3 = () => pub3[pub3.length - 1];
+        await sm3.pollSpeaking(40000);
+        const silentList = last3().list.length === 0;
+        await sm3.pollSpeaking(40200);
+        const startChanged = last3().changed && last3().list[0]?.level === 1 && last3().list[0]?.at === 40200;
+        lv3 = 0.3;
+        const from3 = pub3.length;
+        await sm3.pollSpeaking(40400);
+        await sm3.pollSpeaking(40600);
+        const louder = pub3.length > from3 && last3().list[0]?.level === 3 && last3().list[0]?.at === 40600 &&
+            !pub3.slice(from3).some((x) => x.changed);
+        lv3 = 0.001;
+        await sm3.pollSpeaking(40800);
+        await sm3.pollSpeaking(41400);
+        const endChanged = last3().changed && last3().list.length === 0;
+        sm3.leave();
+        check('#262: the speaking publication carries the waves and their sample time; a volume change is no membership change (no team list redraw)', silentList && startChanged && louder && endChanged, JSON.stringify({ silentList, startChanged, louder, endChanged, pub3 }));
     })());
     pending.push((async () => {
         /* #192 follow-up review of 3384d3e (VR-N02/N04/N07/N08/N09) on a public room (no clan tag) */

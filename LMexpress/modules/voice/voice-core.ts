@@ -49,6 +49,9 @@ interface LmVoiceTurnConfig {
 interface LmVoiceSpeaker {
     nick: string;
     since: number;
+    /* #262: the sound waves of the speaker's last sample (1-3) and that sample's time (the poll's clock) */
+    level: number;
+    at: number;
 }
 
 /* one decoded opcode 48 frame of the relay */
@@ -118,6 +121,10 @@ var LmVoiceCoreLib = (function () {
     var SPEAK_LEVEL = 0.02;
     var SPEAK_ON_MS = 150;
     var SPEAK_OFF_MS = 600;
+    // #262: the sound waves of a speaker (1, 2 or 3) from the smoothed received level (normalised RMS):
+    // under SPEAK_WAVES2 one, under SPEAK_WAVES3 two, else three. Reversible design values (issue #262).
+    var SPEAK_WAVES2 = 0.06;
+    var SPEAK_WAVES3 = 0.15;
     // Server TURN credentials are renewed this long before they expire while voice is active. A renewal request
     // that is not answered within TURN_RENEW_REPLY_MS (or cannot be sent) is retried after TURN_RENEW_RETRY_MS,
     // doubled per attempt, at most TURN_RENEW_MAX_ATTEMPTS times (about 3 minutes in all, well inside the renewal
@@ -175,6 +182,10 @@ var LmVoiceCoreLib = (function () {
         energy: number;
         duration: number;
         unsupported: boolean;
+        /* #262: the smoothed level, the sound waves while speaking (0: not speaking) and the last sample's time */
+        rms: number;
+        waves: number;
+        at: number;
         /* #225 3E: the counters of the last quality sample (packets lost / received, jitter-buffer delay s / emitted; -1: none) */
         qLost: number;
         qRecv: number;
@@ -290,7 +301,7 @@ var LmVoiceCoreLib = (function () {
     }
 
     function newSpeakState(): SpeakState {
-        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1, qEp: -1 };
+        return { speaking: false, since: 0, above: 0, below: 0, energy: 0, duration: -1, unsupported: false, rms: 0, waves: 0, at: 0, qLost: -1, qRecv: -1, qJbd: -1, qJbe: -1, qEp: -1 };
     }
 
     function clearSpeaking(st: SpeakState): void {
@@ -298,6 +309,8 @@ var LmVoiceCoreLib = (function () {
         st.since = 0;
         st.above = 0;
         st.below = 0;
+        st.rms = 0;
+        st.waves = 0;
     }
 
     // The received audio level (0..1) of a stats report, from the level only, never from content:
@@ -352,9 +365,14 @@ var LmVoiceCoreLib = (function () {
         net.voice(jit, rt, dl, dr, jb);
     }
 
-    // One hysteresis step at time now; true when the speaking state changed.
+    // One hysteresis step at time now; true when the speaking state changed. #262: the waves follow the
+    // smoothed level (the mean of this sample and the last) while it is at or above SPEAK_LEVEL; a short gap
+    // keeps them (no flicker) and the end of speaking clears them.
     function stepSpeaking(st: SpeakState, level: number, now: number): boolean {
         var was = st.speaking;
+        if (!(level >= 0) || !isFinite(level)) level = 0;
+        st.rms = (st.rms + level) / 2;
+        st.at = now;
         if (level >= SPEAK_LEVEL) {
             st.below = 0;
             if (!st.above) st.above = now;
@@ -369,7 +387,14 @@ var LmVoiceCoreLib = (function () {
                 if (now - st.below >= SPEAK_OFF_MS) clearSpeaking(st);
             }
         }
+        if (!st.speaking) st.waves = 0;
+        else if (level >= SPEAK_LEVEL || !st.waves) st.waves = speakWaves(st.rms);
         return was !== st.speaking;
+    }
+
+    // #262: the sound waves (1-3) of a smoothed level while speaking
+    function speakWaves(rms: number): number {
+        return rms >= SPEAK_WAVES3 ? 3 : rms >= SPEAK_WAVES2 ? 2 : 1;
     }
 
     // One capture of the microphone (kind 'audio', the default) or the camera (#246, kind 'video'). Off until
@@ -859,7 +884,9 @@ var LmVoiceCoreLib = (function () {
         }
 
         // The speaking peers whose nick is unique in the roster (self included): a repeated nick
-        // cannot name one player, so it is not shown anywhere.
+        // cannot name one player, so it is not shown anywhere. #262: each with its own sample's waves
+        // and time (a later publication does not make an old sample fresh); changed: the nicks or their
+        // start only, so a new volume does not redraw the team list.
         private publishSpeakers(): void {
             var counts = new Map<string, number>();
             var rosterPeers = this.roster ? this.roster.peers : [];
@@ -874,7 +901,7 @@ var LmVoiceCoreLib = (function () {
                     clearSpeaking(p.talk);
                     return;
                 }
-                if (p.talk.speaking && p.nick && counts.get(p.nick) === 1) list.push({ nick: p.nick, since: p.talk.since });
+                if (p.talk.speaking && p.nick && counts.get(p.nick) === 1) list.push({ nick: p.nick, since: p.talk.since, level: p.talk.waves, at: p.talk.at });
             });
             var changed = list.length !== this.speakers.length;
             for (var j = 0; !changed && j < list.length; j++) {

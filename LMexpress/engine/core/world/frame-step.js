@@ -322,13 +322,15 @@ function lmWorldTypingIndicator(map, anchors, cells, now, since) {
     map.set(best.targetNick, { time: since, message: '\u2026', typingActivity: true });
     anchors.set(best.targetNick, best);
 }
-/* Legend Voice, show who is speaking: the same marker on a teammate who is speaking now. voice-room.js
- * publishes the speaking nicks from the received audio level only (never speech content), without
- * muted, chat-muted or deafened peers and without nicks repeated in the voice room. A remote cell has
- * no player id: the marker goes on a cell only while exactly one cell of the world carries that nick
- * and it is none of this client's own (main or multibox) cells; otherwise no cell gets it (the team
- * list may still show it). A real chat line or a local marker keeps precedence; a list not
- * published for 2 s (voice off, a stopped poll) shows nothing. Never in Replay. */
+/* Legend Voice, show who is speaking: a speaker with 1, 2 or 3 sound waves on a teammate who is speaking
+ * now (#262). voice-room.js publishes the speaking nicks with the waves of their own last sample of the
+ * received audio level (never speech content), without muted, chat-muted or deafened peers and without
+ * nicks repeated in the voice room. A remote cell has no player id: the speaker goes on a cell only while
+ * exactly one cell of the world carries that nick and it is none of this client's own (main or multibox)
+ * cells; otherwise no cell gets it (the team list may still show it). With a chat line or the typing
+ * dots of that nick it goes before them on the same line (a frame copy: the history line is not
+ * changed); a local speech marker keeps precedence. A list not published for 2 s (voice off, a stopped
+ * poll) or a speaker sample older than 1.5 s shows nothing. Never in Replay. */
 function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
     if (!defaultmapsettings.showChat || defaultmapsettings.voiceShowSpeaking === false ||
         window._lmReplayQuiet || (typeof window.lmReplayActive === 'function' && window.lmReplayActive()))
@@ -344,8 +346,8 @@ function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
     if (match.size)
         match.clear();
     for (var s = 0; s < list.length; s++) {
-        var nick = list[s].nick;
-        if (nick && !map.has(nick))
+        var nick = list[s].nick, held = map.get(nick);
+        if (nick && lmWorldVoiceWaves(list[s], now) && !(held && held['voiceActivity'] === true))
             match.set(nick, false);
     }
     if (!match.size)
@@ -365,7 +367,12 @@ function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
         var cell = match.get(sp.nick);
         if (!cell || cell.invisible === true || cell._lmDrawNoText || !(cell.size > 40) || !cell.isInView())
             continue;
-        map.set(sp.nick, { time: Math.min(sp.since, now), message: '\u{1F3A4}', voiceActivity: true });
+        var anchor = anchors.get(sp.nick);
+        if (anchor !== undefined && anchor !== cell)
+            continue;
+        var line = map.get(sp.nick);
+        map.set(sp.nick, line ? Object.assign({}, line, { voiceLevel: lmWorldVoiceWaves(sp, now) })
+            : { time: Math.min(sp.since, now), message: '\u{1F50A}', voiceActivity: true, voiceLevel: lmWorldVoiceWaves(sp, now) });
         anchors.set(sp.nick, cell);
     }
     /* emptied by key: Map.clear would make a new table every frame */
@@ -374,6 +381,13 @@ function lmWorldRemoteVoiceIndicator(map, anchors, cells, now) {
 }
 /* the reused nick -> cell Map of lmWorldRemoteVoiceIndicator (made at its first use) */
 lmWorldRemoteVoiceIndicator._lmMatch = null;
+/* #262: the sound waves (1-3) of a published speaker at now; 0 (nothing shown) for a sample that is
+ * missing, invalid, from the future or older than 1.5 s */
+function lmWorldVoiceWaves(sp, now) {
+    var w = sp.level, t = sp.at;
+    return typeof w === 'number' && (w === 1 || w === 2 || w === 3) && typeof t === 'number' &&
+        now >= t && now - t < 1500 ? w : 0;
+}
 function lmWorldChatActivityAnchor(cells) {
     var lm = window.legendmod;
     var owner = window.multiboxPlayerEnabled ? getActiveSpect(window.multiboxPlayerEnabled) : lm;
