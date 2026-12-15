@@ -39,11 +39,14 @@
             $('#messages').empty();
             if (this._lmChatRepeats) this._lmChatRepeats.clear();
             if (on) {
+                /* #270 CHAT-05: only the chat's own popups (a line with a nick, as _lmTrimChatToasts tells them); the
+                 * other notices stay */
+                var chatToasts = $('#toast-container > .toast').filter(function (this: HTMLElement) { return $(this).find('.message-nick, .command-nick').length > 0; });
                 if (typeof this._lmDisposeChatMedia === 'function') {
-                    this._lmDisposeChatMedia(document.getElementById('toast-container'));
+                    this._lmDisposeChatMedia(chatToasts);
                     this._lmDisposeChatMedia(document.getElementById('chat-box'));
                 }
-                toastr.clear();
+                chatToasts.remove();
                 if (defaultmapsettings.showChatBox) {
                     $('#chat-box .message').remove();
                     this.chatHistory.length = 0;

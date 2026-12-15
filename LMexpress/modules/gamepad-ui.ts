@@ -108,6 +108,17 @@
         return Math.round(v * 100) / 100;
     }
 
+    /* #270 INPUT-06: a slider value shown live (input) whose release (change) never came: the window closed during the
+     * drag, a cancelled pointer, the page left. It is the value the player sees and plays with, so it is saved once,
+     * as a release saves it, when the window closes or the page goes (settlePreview) */
+    var previewed: Partial<LmGamepadOpts> | null = null;
+    function settlePreview(): void {
+        var p = previewed, g = G();
+        previewed = null;
+        if (p && g && Object.keys(p).length) g.setOpts(p);
+    }
+    if (typeof window.addEventListener === 'function') window.addEventListener('pagehide', settlePreview);
+
     /** @param {string} [text] */
     function note(text?: string) {
         if (!msgEl) return;
@@ -158,16 +169,18 @@
             r.max = d[2];
             r.step = d[3];
             r.value = o[k];
-            /* live while dragging, saved on release */
+            /* live while dragging, saved on release (or by settlePreview when no release comes) */
             r.addEventListener('input', function () {
                 var v = parseFloat(r.value);
                 val.textContent = String(v);
+                (previewed || (previewed = {}))[k] = v;
                 if (window.legendmod5) lmSettingSet(k, v, 'gamepad preview', false);
             });
             r.addEventListener('change', function () {
                 /** @type {Partial<LmGamepadOpts>} */
                 var p: Partial<LmGamepadOpts> = {};
                 p[k] = parseFloat(r.value);
+                if (previewed) delete previewed[k];
                 g.setOpts(p);
             });
             box.appendChild(top);
@@ -209,7 +222,7 @@
         });
         var reset = btn(t('resetTuning'), 'btn-warning');
         reset.id = 'lm-gp-reset-tuning';
-        reset.addEventListener('click', function () { g.resetOpts(); show('tuning'); });
+        reset.addEventListener('click', function () { previewed = null; g.resetOpts(); show('tuning'); });
         foot.appendChild(vib);
         foot.appendChild(reset);
         wrap.appendChild(foot);
@@ -440,6 +453,7 @@
     }
 
     function close() {
+        settlePreview();
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
         measure = null;

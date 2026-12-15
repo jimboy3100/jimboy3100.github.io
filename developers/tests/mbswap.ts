@@ -3306,7 +3306,7 @@ if (groups.on()) {
  * again, and the switch key neither releases a held feed nor switches again on its auto-repeat. */
 if (groups.on()) {
     const ihSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
-    interface IhEv { keyCode?: number; which?: number; timeStamp?: number; key?: string; repeat?: boolean; shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; target?: { tagName: string; className?: string }; preventDefault?(): void }
+    interface IhEv { detail?: string; keyCode?: number; which?: number; timeStamp?: number; key?: string; repeat?: boolean; shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; target?: { tagName: string; className?: string }; preventDefault?(): void }
     interface IhCtx extends vm.Context {
         window: IhCtx;
         document: { hidden: boolean; onkeydown?: (e: IhEv) => void; onkeyup?: (e: IhEv) => void };
@@ -3326,7 +3326,7 @@ if (groups.on()) {
             console, Object, Number, String, Math, isFinite, parseFloat, log, performance: { now: () => 1000 },
             setTimeout: (f: () => void) => { later.push(f); return later.length; },
             document: { hidden: false, addEventListener: add('doc:'), activeElement: null, getElementById: () => null },
-            addEventListener: add('win:'), location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
+            addEventListener: add('win:'), LMEvents: { on: add('ev:') }, location: { pathname: '/' }, requestAnimationFrame: () => 0, screen: { height: 1000 },
             keyBlind: {}, hotkeys: { E: 'hk-macroFeed', TAB: 'hk-multiboxswap', 'MOUSE 4': 'hk-macroFeed' },
             hotkeysCommand: { 'hk-macroFeed': cmd('feed', true), 'hk-multiboxswap': cmd('tab', false), 'hk-other': cmd('other', true) },
             hotkeysSetup: {
@@ -3368,7 +3368,11 @@ if (groups.on()) {
         ['mouse 4 on macro feed, a click 500 ms after the focus came back (Alt+Tab) and one with the focus all along: both feed', (h) => { const m = (t: number) => { h.c.onmousedown!({ which: 4, timeStamp: t, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.c.onmouseup!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }; m(900); h.fire('win:blur'); h.fire('win:focus'); m(1500); }, 'feed:down,feed:up,feed:down,feed:up'],
         /* #266 FX-INPUT-02: a hold command without a check of its own (the stand-in, as the radial menu) bound to E and mouse 4:
          * its keyUp runs once, at the last release (the release of E while mouse 4 held it ended it) */
-        ['E and mouse 4 on one hold command: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.down(69); h.c.onmousedown!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.up(69); h.log.push('|'); h.c.onmouseup!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'other:down,other:down,|,other:up']
+        ['E and mouse 4 on one hold command: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.c.hotkeys['MOUSE 4'] = 'hk-other'; h.down(69); h.c.onmousedown!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); h.up(69); h.log.push('|'); h.c.onmouseup!({ which: 4, target: { tagName: 'CANVAS' }, preventDefault() { } }); }, 'other:down,other:down,|,other:up'],
+        /* #272 HK-272-R01: an add-on button (lm-command) holds through the same press owner: let go in either order with E,
+         * the keyUp runs at the last release; a replay start ends its hold with the keys, its late up runs nothing */
+        ['E and an add-on button on one hold command, E let go first: its keyUp at the last release only', (h) => { h.c.hotkeys['E'] = 'hk-other'; h.down(69); h.fire('doc:lm-command', { detail: 'hk-other:down' }); h.up(69); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-other:up' }); }, 'other:down,other:down,|,other:up'],
+        ['an add-on button on macro feed held (a second down ignored), a replay starts: one feed up; the late up none', (h) => { h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('doc:lm-command', { detail: 'hk-macroFeed:down' }); h.fire('ev:replayStart'); h.log.push('|'); h.fire('doc:lm-command', { detail: 'hk-macroFeed:up' }); }, 'feed:down,feed:up,|']
     ];
     const bad: string[] = [];
     for (const [name, run, want] of cases) {
@@ -3482,7 +3486,7 @@ if (groups.on()) {
     const sc: Record<string, unknown> = {
         console, Date, Math, proLicenceUID: null, lmSpecMode: 'off', spects: [], legendmod: lmo,
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
-        lmSpects: { retain: () => undefined },
+        lmSpects: { retain: () => undefined }, lmMbSyncExists: () => false,
         lmWorldDom: (op: string, noSp?: boolean) => { dom.push(op + (noSp ? ':noSp' : '')); return op === 'specShow'; },
         lmFullMapTilePlan: () => ({ tiles: [0, 1, 2] }),
         $: () => { throw new Error('the nick / clan tag is read'); },
@@ -3532,7 +3536,7 @@ if (groups.on()) {
     const settings = { spectFollowViews: 4 };
     const sc: Record<string, unknown> = {
         console, Date, Math, Map, Set, performance, lmSpecMode: 'off', spects, legendmod: lmo, defaultmapsettings: settings,
-        LM_WORLD_SIZE: 14142.135623730952, lmDisplayFlip: (v: number) => v, lmMainCentre: () => 0, lmMainScale: () => 1,
+        LM_WORLD_SIZE: 14142.135623730952, lmDisplayFlip: (v: number) => v, lmMainCentre: () => 0, lmMainScale: () => 1, lmMbSyncExists: () => false,
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d)),
         lmSpects: {
             add: (s: FView) => { spects.push(s); return true; },
@@ -5179,6 +5183,19 @@ if (groups.on()) {
             r04 && r05,
             JSON.stringify({ r04Runs, r04Max, stayed, shLevel, shMin, shMax, shLast: shOff[shOff.length - 1], slLevel, slMin, slMax, slLast: slFade[slFade.length - 1], slBack: slv.volume,
                 split: { cand: split.cand, log: split.log }, others: { cand: others.cand, n: others.log.length, t: others.log.indexOf('dl/T') }, ours: ours.log, refused, many: { cand: many.cand, n: many.log.length } }));
+        /* #255 R16 (review 7747996565): a teammate row's first player (the record's) is unnamed in _lmSlots; the row's own
+         * nick still hears that player, as for a row without players, unless a named player of the row has that nick */
+        {
+            const rows16: VsRow[] = [{ nick: 'Owner', mass: 1000, _lmSlots: [{ nick: '', mass: 600 }, { nick: 'Two', mass: 400 }] },
+                { nick: 'Mate', mass: 900, _lmSlots: [{ nick: '', mass: 400 }, { nick: 'Mate', mass: 500 }] }];
+            const v16 = vsRig({ top5: rows16, syncPlay: true });
+            v16.own = ownOf(1, 'u1', 'u2', false);
+            v16.reg.draw('dl', 'Owner', 0);
+            advanceClock(v16.clock, 520);
+            const got16 = ['Owner', 'Two', 'Mate'].map((n) => v16.reg.eligible(n)).join() + '/' + (v16.reg.eligibleCount ? v16.reg.eligibleCount() : -1);
+            check('video skins (#255 R16): a teammate row whose record\'s player is unnamed is heard by the row\'s nick and each named player (Owner, Two, Mate: 3 eligible nicks, none counted twice)',
+                got16 === 'true,true,true/3', got16);
+        }
         /* #244 review 7711133004 / 7715920762. R244-09: 64 eligible contributors (each nick its own, #255: two teammate
          * rows of 33 players each, one row without a nick of its own) left a 65th eligible one unconfirmed; R244-10: a
          * muted camera stream took one of the 64. The built registry and _lmVidShownMark / _lmVidShownFlush /
@@ -5558,7 +5575,7 @@ if (groups.on()) {
             playerCells: [], playerCellsMulti: [], playerCellIDs: [],
             mapOffsetX: 3200, mapOffsetY: -1800, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
             viewXTrue: 9000, viewYTrue: -9000, playerX: 9000, playerY: -9000,
-            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario', _lmElGameOverCancel() { },
             vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr: 0,
             indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: [],
             translateX: (x: number) => -x,
@@ -5789,7 +5806,7 @@ if (groups.on()) {
             play: false, playerColor: null, gameMode: ':ffa',
             playerCells: [], playerCellsMulti: [], playerCellIDs: [],
             mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071,
-            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario',
+            _connectSeq: 1, _lmLife: 0, _lmAliveEnd: 0, isLegendWorld: false, serverType: 'agario', _lmElGameOverCancel() { },
             vector: [[0, 0]], vnr: 0, indexedCells: {}, ghostCells: [], removedCells: [], deathLocations: []
         };
         const spCtx: Record<string, unknown> = {
@@ -5922,6 +5939,7 @@ if (groups.on()) {
         };
         rCtx['window'] = rCtx;
         vm.createContext(rCtx);
+        testHelpers.loadCoordSpaces(rCtx);
         vm.runInContext(sourcePaths.readStateTable(), rCtx);
         vm.runInContext([
             'var spects = window.spects = [];',
@@ -5936,8 +5954,10 @@ if (groups.on()) {
             'function Cell(id, x, y, size, color, isFood, isVirus) { this.id = id; this.x = x; this.y = y; this.size = size; this.color = color; this.isFood = isFood; this.isVirus = isVirus; this.removed = false; }',
             'Cell.prototype.removeCell = function () { if (this.removed) return; this.removed = true; var L = window.legendmod, i = L.cells.indexOf(this); if (i >= 0) L.cells.splice(i, 1); if (L.indexedCells[this.id] === this) delete L.indexedCells[this.id]; if (typeof lmObsUntrack === "function") lmObsUntrack(this); };',
             'window.legendmod1 = Cell;',
-            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
+            'var legendmod = window.legendmod = { ws: "wss://x", serverType: "agario", integrity: true, cells: [], indexedCells: {}, foodMulti: [], viruses: [], removedCells: [], playerCellsMulti: [], fbOnline: [], cellcolors: {}, gameMode: ":ffa", mapOffsetFixed: true, mapOffsetX: 0, mapOffsetY: 0, mapMinX: -7071, mapMinY: -7071, mapMaxX: 7071, mapMaxY: 7071, vector: [[0,0]], vnr: 0, _lmElGameOverCancel() {}, vanillaskins() {}, rgb2Hex(r, g, b) { return "#" + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1); } }, ogario = legendmod;',
             'function _lmFoodFeeds() { return false; } function lmFoodAdd() {} function lmFoodTouch() {} function lmMbWorldPacket() {}',
+            /* the slot profile (mb-players.js, a required core file the page loads before unit-profile.js): none here */
+            'function lmMbProfileIdx() { return -1; }',
             'function lmUnitCellId(id, n) { return id + n * 4294967296; }',
             'function lmMbLookPut() { return null; } function lmMbApplyLook() {} function lmMbRawNote() {}',
             'function lmMbCellColor() { return null; } function lmTimeAlive() {} function lmPreloadUnitSkin() {} function loadMultiCellSkin() {} function lmMbPlayerEvent() {}',
@@ -7298,6 +7318,7 @@ if (groups.on()) {
         } as unknown as Lat08Ctx;
         ctx.window = ctx;
         vm.createContext(ctx);
+        testHelpers.loadCoordSpaces(ctx);
         vm.runInContext(sourcePaths.NET_TICK_PER_ENTRY + v4.slice(a, b), ctx);
         const uxfAst = sourceAst.symbols(R('LMexpress/engine/spect/unit-transform.js'));
         const uxfMethods = ['transformReady', '_lmOriSet', '_lmOriIndex', '_lmOriVote', '_lmOwnCellVote', '_lmXf', '_lmApplyTransform', '_lmReproject', '_lmForEachUnitCell', '_lmSetElBorder', 'setMapOffset']
@@ -7840,6 +7861,7 @@ if (groups.on()) {
             play: false, playerCellsMulti: [],
             /* #253 ROOT-A02-03: what the life start's first effect finds (its life and written step) */
             _lmGameOverCard: { retire() { uoState.retired++; uoState.atRetire = 'life ' + String(uoInst['_lmLife']) + ' synced ' + String(uoInst['synced']); } },
+            _lmElGameOverCancel() { },
             _lmWorldReset: (scope: string) => { if (scope === 'main-only') uoState.resets++; }
         },
         application: { _lmMmView: { at: 999 } },
@@ -8012,7 +8034,7 @@ if (groups.on()) {
     fxCtx['_elDeathUiLockedUntil'] = Date.now() + 2000;
     const uo05Ctx: Record<string, unknown> = {
         window: null, Spect: function () { }, spects: [],
-        legendmod: { play: false, _lmWorldReset() { } },
+        legendmod: { play: false, _lmWorldReset() { }, _lmElGameOverCancel() { } },
         lmMbPlayers: { setMainHeld() { } },
         drawRender: fxCtx['drawRender'],
         lmClearElDeathEffects: fxCtx['lmClearElDeathEffects'],
@@ -8443,6 +8465,8 @@ if (groups.on()) {
         Date, Math, console: { warn() { }, error() { }, log() { } },
         lmMbPlayers: { ST: { RESPAWN_REQUESTED: 'respawn', CONNECTING: 'connect' }, isCurrent: () => true, unitCan: () => allowCan },
         lmSpectNextGen: () => 2,
+        /* the focus choice's steady clock (mb-players.js, #266 FX-MB-09) */
+        lmMbWantNow: () => Date.now(),
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
     spCtx['window'] = spCtx;
@@ -9292,6 +9316,49 @@ if (groups.on()) {
             !!elM && autoGuest && /lmMbAccList\(\)/.test(elM[1] || '') && /game2\.mbAcc\.addGoogle/.test(elM[1] || '') && /game2\.pacc\.reauth/.test(elM[1] || ''));
     }
 
+    /* #240 PACC-UI-02 (owner 2026-12-15): one Play button in the main menu and no sign-in panel; P1 signs in from
+     * its profile badge's menu, which presses the main login's own entry points (#gplusLogin, master.facebookLogin,
+     * the Discord button): the game's providers (Agar.io Google + Facebook, Expanding Land Google + Discord), only
+     * while P1 is logged out, never while a Multibox player's sign-in popup is open */
+    {
+        type El = { id: string; clicks: number; click(): void };
+        const el = (id: string): El => ({ id, clicks: 0, click() { this.clicks++; } });
+        const uiOf = (s: ReturnType<typeof scene>, o: { loggedIn?: boolean; discord?: boolean; app?: boolean }) => {
+            const g = el('gplusLogin'), d = el('discord'), fb: unknown[][] = [];
+            const ids: Record<string, unknown> = { gplusLogin: g, helloContainer: { getAttribute: (a: string) => (a === 'data-logged-in' ? (o.loggedIn ? '1' : '0') : null) } };
+            if (o.app) ids['lm-android-hide-gplus'] = {};
+            s.ctx['document'] = { getElementById: (id: string) => ids[id] || null, querySelector: (q: string) => (o.discord && q === '#socialLoginContainer .btn-discord' ? d : null), addEventListener() { } };
+            (s.ctx['master'] as Record<string, unknown>)['facebookLogin'] = function (...a: unknown[]) { fb.push(a); };
+            return { g, d, fb, prov: () => s.fn<Fn<[], string[]>>('lmMbMainSignInProviders')().join(), go: (p: string) => s.fn<Fn<[string], boolean>>('lmMbMainSignIn')(p) };
+        };
+        const sA = scene([], null, Object.assign({}, p1));
+        const a = uiOf(sA, {});
+        const agarList = a.prov(), okG = a.go('google') && a.g.clicks === 1, okF = a.go('facebook') && a.fb.length === 1 && a.fb[0]!.length === 0;
+        const inList = uiOf(sA, { loggedIn: true }).prov();
+        const appList = uiOf(sA, { app: true }).prov();
+        sA.ctx['MultiPending'] = {};
+        const busy = uiOf(sA, {}), busyGo = busy.go('google');
+        const okBusy = busyGo === false && busy.g.clicks === 0 && sA.toasts.some((t) => /game2\.mbAcc\.busy/.test(t));
+        const sE = scene([], null, Object.assign({}, p1));
+        sE.lm['serverType'] = 'expandingland';
+        const e = uiOf(sE, { discord: true });
+        const elList = e.prov(), okD = e.go('discord') && e.d.clicks === 1 && e.fb.length === 0;
+        const elNoDiscord = uiOf(sE, {}).prov();
+        const page = fs.readFileSync(path.join(__dirname, '..', '..', 'play.html'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'master.css'), 'utf8');
+        const uiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+        const menuBtns = /<div class="form-group" id="agario-main-buttons">([\s\S]*?)<div id="settings"/.exec(page);
+        const mb = menuBtns ? menuBtns[1] || '' : '';
+        const okPage = (mb.match(/class="btn btn-play btn-primary/g) || []).length === 1 && /class="btn btn-play-guest[^"]*" hidden aria-hidden="true" tabindex="-1"/.test(mb) &&
+            mb.indexOf('btn-login-play') === -1 && /<div id="socialLoginContainer">/.test(mb) && /id="gplusLogin"/.test(mb) &&
+            /#socialLoginContainer \.btn-login,\.btn-play-guest\[hidden\] \{\s*display: none !important;/.test(css) &&
+            !/\[data-logged-in="0"\] \.btn-play[ ,{]/.test(css) && !/\[data-logged-in="0"\] \.btn-play-guest/.test(css);
+        const okMenu = /if \(v\.slot === 1\) \{[\s\S]{0,400}?lmMbMainSignInProviders\(\)\.forEach\([\s\S]{0,300}?closeAccMenu\(\);\s*lmMbMainSignIn\(prov\);/.test(uiSrc2);
+        const okLists = agarList === 'google,facebook' && inList === '' && appList === 'facebook' && elList === 'google,discord' && elNoDiscord === 'google';
+        check('#240 PACC-UI-02: one Play button in the main menu (Play as Guest kept hidden for the scripts that press it, no Login and Play, no visible sign-in panel: its entry points stay); P1\'s badge menu signs in with the game\'s providers (Agar.io Google + Facebook, Expanding Land Google + Discord) through those same entry points, only while P1 is logged out, no Google where the app hides it, and not while a Multibox player\'s popup is open',
+            okLists && okG && okF && okD && okBusy && okPage && okMenu, JSON.stringify({ agarList, inList, appList, elList, elNoDiscord, okG, okF, okD, okBusy, okPage, okMenu }));
+    }
+
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
     const get9 = s9.fn<Fn<[number], { k: string; id?: string } | null>>('lmMbPaccGet');
@@ -9748,6 +9815,49 @@ if (groups.on()) {
     const outside = C.mapCircleClamp(LMc, 20000, -3000, on), r = Math.hypot(on.x - 5000, on.y + 3000), inside = C.mapCircleClamp(LMc, 5000, -3000, { x: 0, y: 0 });
     check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it',
         flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
+}
+/* #266 FX-MB-09: a focus choice's 25 s grace runs on the monotonic clock: a wall clock set forward or back during
+ * it neither ends it nor keeps it longer; the writers stamp with the same clock */
+{
+    let wall = 1.7e12, mono = 5000;
+    const gctx: Record<string, unknown> = { console, Math, Number, String, Object, Array, Map, Set, WeakMap, Error, Date: { now: () => wall }, performance: { now: () => mono } };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8'), gctx);
+    const grace = gctx['lmMbWantGrace'] as (p: unknown) => boolean;
+    const stamp = typeof gctx['lmMbWantNow'] === 'function' ? (gctx['lmMbWantNow'] as () => number)() : wall;
+    const u = { _lmWantFocusAt: stamp };
+    wall += 3600000; mono += 1000;
+    const forward = grace(u);
+    wall -= 7200000; mono += 1000;
+    const back = grace(u);
+    mono += 24000;
+    const over = grace(u);
+    check('#266 FX-MB-09: a focus choice keeps its grace when the wall clock jumps an hour forward or back, and ends 25 s after the choice',
+        forward && back && !over, JSON.stringify({ forward, back, over }));
+}
+/* #266 FX-MB-10-R01: the death menu latch's release listeners are one set per page: a second run of mb-players.js
+ * (the registry is kept) adds none, and a press in the menu still ends the current latch */
+{
+    const added: Array<[string, unknown]> = [];
+    const doc = { addEventListener(type: string, fn: unknown) { added.push([type, fn]); } };
+    const gctx: Record<string, unknown> = { console, Math, Number, String, Object, Array, Map, Set, WeakMap, Error, Date, performance: { now: () => 1 }, document: doc, spects: [] };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    const src = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8');
+    vm.runInContext(src, gctx);
+    const reg1 = gctx['lmMbPlayers'] as { setDeathMenuAt(at: number): void };
+    reg1.setDeathMenuAt(1000); reg1.setDeathMenuAt(1500);
+    const first = added.length;
+    vm.runInContext(src, gctx);
+    const reg2 = gctx['lmMbPlayers'] as { setDeathMenuAt(at: number): void };
+    reg2.setDeathMenuAt(2000);
+    const fns = new Set(added.map((a) => a[1]));
+    const types = added.map((a) => a[0]).sort().join();
+    (added[0]![1] as (e: unknown) => void)({ target: { closest: () => ({}) } });
+    check('#266 FX-MB-10-R01: one set of death-menu release listeners per page (a second run of mb-players.js adds none); a press in the menu ends the current latch',
+        reg1 === reg2 && first === 5 && added.length === 5 && fns.size === 1 && types === 'focusin,input,keydown,mousedown,touchstart' && gctx['_lmMbDeathMenuAt'] === 0,
+        JSON.stringify({ same: reg1 === reg2, first, total: added.length, fns: fns.size, latch: gctx['_lmMbDeathMenuAt'] }));
 }
 
 groups.done();

@@ -217,6 +217,8 @@
             /* Legacy Classic: preserve exact pause/reset/play/volume/pan semantics while tracking for session reset. */
             if (profile === 'classic' && !mono && !(opts && opts.bypassClassicRestart)) {
                 var cEl = audio;
+                /* #270 AUD-01: the element's volume is its channel's volume here (_lmAudioMixChanged) */
+                cEl._lmVolK = 1;
                 if (cEl._lmActivePlay)
                     cEl._lmActivePlay.cleanup(false);
                 if (cEl._lmClassicDone)
@@ -296,6 +298,7 @@
             var st = this._lmAudioState();
             var myTok = ++st.nextPlayTok;
             var releaseVoice = null;
+            var playVoiceId = 0;
             var trackedClassic = false;
             var doneFired = false;
             var onDone = null;
@@ -340,6 +343,7 @@
                 if (!acquired)
                     return;
                 releaseVoice = acquired.release;
+                playVoiceId = acquired.id;
             }
             else if (st.classicMedia) {
                 if (st.classicMedia.indexOf(playEl) === -1)
@@ -359,12 +363,34 @@
                 var gEntry = this._lmAudioGraphMap ? this._lmAudioGraphMap.get(playEl) : null;
                 routeHandled = !!(gEntry && gEntry.gain);
             }
+            /* #270 AUD-01: the element's volume is its channel's volume times volK (its distance gain when no Web Audio route
+             * holds it); a mixer change re-levels it by the same rule (the voice's relevel, or _lmAudioMixChanged's
+             * classic list), so its pan and distance stay */
+            var volK = routeHandled ? 1 : distGain;
+            playEl._lmVolK = volK;
             try {
-                var elVol = routeHandled ? _lmVol : Math.max(0, Math.min(1, _lmVol * distGain));
+                var elVol = Math.max(0, Math.min(1, _lmVol * volK));
                 if (playEl.volume !== elVol)
                     playEl.volume = elVol;
             }
             catch (eVol3) { }
+            if (releaseVoice) {
+                for (var pv = st.voices.length - 1; pv >= 0; pv--) {
+                    var pVoice = st.voices[pv];
+                    if (pVoice && pVoice.id === playVoiceId) {
+                        pVoice.ch = _lmCh;
+                        pVoice.relevel = function (v) {
+                            try {
+                                var nv = Math.max(0, Math.min(1, v * volK));
+                                if (playEl.volume !== nv)
+                                    playEl.volume = nv;
+                            }
+                            catch (eRl) { }
+                        };
+                        break;
+                    }
+                }
+            }
             if (typeof playEl.addEventListener === 'function' && onDone) {
                 playEl.addEventListener('ended', onEnded);
                 playEl.addEventListener('error', onDone);
@@ -567,8 +593,9 @@
             var lg = typeof window !== 'undefined' ? window.legendmod : null;
             var dr = typeof window !== 'undefined' ? window.drawRender : null;
             var halfW = 0;
-            if (lg && typeof lg.camMaxX === 'number' && typeof lg.camMinX === 'number') {
-                halfW = (lg.camMaxX - lg.camMinX) * 0.5;
+            /* the visible box, not the processing box calMinMax grows by the server views (#253 ROOT-A09-07) */
+            if (lg && typeof lg.screenMaxX === 'number' && typeof lg.screenMinX === 'number') {
+                halfW = (lg.screenMaxX - lg.screenMinX) * 0.5;
             }
             if (!(halfW > 0) && dr && dr.canvasWidth && dr.scale) {
                 halfW = (dr.canvasWidth / dr.scale) * 0.5;
@@ -1255,25 +1282,50 @@
                     gainNode.connect(ctx.destination);
                 }
                 var startedOsc = osc;
-                stopHandle = function () {
+                var handle = function () {
                     try {
                         startedOsc.stop();
                     }
                     catch (eS) { }
                     cleanup();
                 };
+                stopHandle = handle;
+                /* #270 AUD-01: a mixer change while the cue sounds scales what is left of its envelope by the new volume
+                 * (its pan, distance and gain stay) */
+                var envGain = gainNode.gain, envBase = spec.gain * distGain * (opts && typeof opts.gain === 'number' ? opts.gain : 1), envEnd = now + spec.dur;
+                var actx = ctx;
+                var relevel = function (v) {
+                    var t = actx.currentTime;
+                    if (!(t < envEnd) || v === vol)
+                        return;
+                    var was = Math.min(0.24, envBase * vol), to = Math.min(0.24, envBase * v);
+                    vol = v;
+                    if (!(was > 0))
+                        return;
+                    try {
+                        var cur = envGain.value * (to / was);
+                        envGain.cancelScheduledValues(t);
+                        envGain.setValueAtTime(Math.max(0.0001, cur), t);
+                        envGain.exponentialRampToValueAtTime(0.0001, envEnd);
+                    }
+                    catch (eRl) { }
+                };
                 if (acq) {
                     for (var vi = 0; vi < st.voices.length; vi++) {
                         if (st.voices[vi].id === acq.id) {
-                            st.voices[vi].stop = stopHandle;
+                            st.voices[vi].stop = handle;
+                            st.voices[vi].ch = ch;
+                            st.voices[vi].relevel = relevel;
                             break;
                         }
                     }
                 }
                 else {
+                    handle.ch = ch;
+                    handle.relevel = relevel;
                     if (!st.unmanagedStops)
                         st.unmanagedStops = [];
-                    st.unmanagedStops.push(stopHandle);
+                    st.unmanagedStops.push(handle);
                 }
                 osc.onended = cleanup;
                 osc.start(now);
@@ -1321,9 +1373,9 @@
             });
         },
         /* #270 AUD-01: a mixer volume changed while sounds play. Every channel at 0 (Master 0): every ordinary
-         * sound stops now, the session's one stop (synthesized cues, pooled and classic elements). Else a classic
-         * element playing takes its channel's new volume, or stops when its channel is at 0 (its pan and
-         * distance gain stay in its Web Audio route) */
+         * sound stops now, the session's one stop (synthesized cues, pooled and classic elements). Else each sound
+         * playing (a classic element, a pooled or spatial element, a synthesized cue) takes its channel's new volume,
+         * or stops when its channel is at 0; its pan, distance gain and own gain stay */
         _lmAudioMixChanged(_key) {
             var st = this._lmAudioState(), self = this, mix = window.LMNotifications;
             var volOf = function (ch) {
@@ -1344,9 +1396,10 @@
                 var el = list[i];
                 var v = volOf(this._lmSoundChannel(el));
                 if (v > 0) {
+                    var nv = Math.max(0, Math.min(1, v * (typeof el._lmVolK === 'number' ? el._lmVolK : 1)));
                     try {
-                        if (el.volume !== v)
-                            el.volume = v;
+                        if (el.volume !== nv)
+                            el.volume = nv;
                     }
                     catch (eV) { }
                     continue;
@@ -1355,12 +1408,60 @@
                     el.pause();
                 }
                 catch (eP) { }
+                if (el._lmActivePlay) {
+                    try {
+                        el._lmActivePlay.cleanup(true);
+                    }
+                    catch (eA) { }
+                }
                 if (el._lmClassicDone) {
                     try {
                         el._lmClassicDone();
                     }
                     catch (eD) { }
                 }
+            }
+            /* the voices (pooled and spatial elements, synthesized cues) and the cues outside the voice limits: a channel
+             * at 0 stops its sounds now; another volume re-levels them (relevel keeps their pan and distance) */
+            for (var vi = st.voices.length - 1; vi >= 0; vi--) {
+                var vo = st.voices[vi];
+                if (!vo || !vo.ch)
+                    continue;
+                var vv = volOf(vo.ch);
+                if (vv > 0) {
+                    if (vo.relevel) {
+                        try {
+                            vo.relevel(vv);
+                        }
+                        catch (eRv) { }
+                    }
+                    continue;
+                }
+                st.voices.splice(vi, 1);
+                try {
+                    vo.stop();
+                }
+                catch (eSv) { }
+            }
+            var us = st.unmanagedStops;
+            for (var ui = us ? us.length - 1 : -1; ui >= 0; ui--) {
+                var h = us ? us[ui] : undefined;
+                if (!h || !h.ch)
+                    continue;
+                var hv = volOf(h.ch);
+                if (hv > 0) {
+                    if (h.relevel) {
+                        try {
+                            h.relevel(hv);
+                        }
+                        catch (eRh) { }
+                    }
+                    continue;
+                }
+                try {
+                    h();
+                }
+                catch (eSh) { }
             }
         },
         _lmResetAudioSession() {

@@ -183,15 +183,19 @@
             var def = lmSetting(name);
             if (!def || document.getElementById(name))
                 return;
-            /* a pair's value is kept when the setting takes it unchanged; a numeric setting's value may come as its
-             * number string ("60", as an <option> value: #253 RECHECK-253-03, it was left out) */
-            var d = def, menu = Array.isArray(oldChoices)
-                ? oldChoices.filter(function (c) {
-                    if (!Array.isArray(c))
-                        return false;
-                    var f = d.fit(c[0]);
-                    return f !== undefined && (f === c[0] || (typeof f === 'number' && typeof c[0] === 'string' && f === Number(c[0])));
-                }).map(function (c) { return [String(d.fit(c[0])), String(c[1])]; })
+            /* a pair's value is kept when the setting takes it unchanged (LmSetting.exact: a numeric setting's value
+             * may come as its number string, "60" as an <option> value; blank, malformed, off-range and off-step
+             * values are left out, not clamped: #253 RECHECK-253-03); the first of two equal values stays, with its
+             * text (RECHECK-253-04: equal values gave one option each) */
+            var d = def, seen = Object.create(null), menu = Array.isArray(oldChoices)
+                ? oldChoices.reduce(function (out, c) {
+                    var v = Array.isArray(c) ? d.exact(c[0]) : undefined;
+                    if (v !== undefined && !seen[String(v)]) {
+                        seen[String(v)] = true;
+                        out.push([String(v), String(c[1])]);
+                    }
+                    return out;
+                }, [])
                 : def.menuEntries();
             if (!menu || !menu.length)
                 return;

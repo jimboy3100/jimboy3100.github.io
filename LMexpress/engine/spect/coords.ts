@@ -57,8 +57,25 @@ function lmWorldToRaw(world: number, c: number, s: number, d: number, k: number)
 var LmCoordSpaces = class LmCoordSpaces {
     /* the frame camera lmViewCamera fills, kept between calls (the projection runs per frame: no allocation) */
     private readonly cam: LmViewCamera;
+    /* the clamped point of the pan methods (per frame: no allocation) */
+    private readonly panPt: { x: number, y: number };
+    /* the border mapCircleClamp reads (mapBounds), kept between calls */
+    private readonly bnd: LmMapBounds;
     constructor() {
         this.cam = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, scale: 1, w: 0 as ScreenPx, h: 0 as ScreenPx };
+        this.panPt = { x: 0, y: 0 };
+        this.bnd = { minX: 0 as DisplayCoord, maxX: 0 as DisplayCoord, minY: 0 as DisplayCoord, maxY: 0 as DisplayCoord };
+    }
+    /** #266 FX-MB-19: the one border rule of every connection (the main client's _lmBorderValid, a unit's or
+     * tile's _lmAcceptBorder and setMapOffset): four finite numbers with max at least 1 above min on both
+     * axes, a finite span (-1e308 .. 1e308 is four finite numbers whose span is Infinity: a frame of scale 0)
+     * and a finite centre (-1e308 .. -9.7e307: min + max is -Infinity, the offset, the camera and every cell
+     * at Infinity). A reversed border (min > max) is no border either.
+     * @param {number} l @param {number} t @param {number} r @param {number} b @returns {boolean} */
+    borderValid(l: number, t: number, r: number, b: number): boolean {
+        return Number.isFinite(l) && Number.isFinite(t) && Number.isFinite(r) && Number.isFinite(b) &&
+            r - l >= 1 && b - t >= 1 && r - l < Infinity && b - t < Infinity &&
+            Number.isFinite(l + r) && Number.isFinite(t + b);
     }
     /** the main connection's border centre on an axis (its raw frame); an older core: its mapOffsetX
      * @param {number} axis 0: x, 1: y @returns {RawCoord} */
@@ -167,14 +184,95 @@ var LmCoordSpaces = class LmCoordSpaces {
      * minimap click. @param {LmConnection} LM @param {number} x @param {number} y
      * @param {{ x: number, y: number }} out @returns {boolean} */
     mapCircleClamp(LM: LmConnection, x: number, y: number, out: { x: number, y: number }): boolean {
-        var mnX = Number(LM.mapMinX), mxX = Number(LM.mapMaxX), mnY = Number(LM.mapMinY), mxY = Number(LM.mapMaxY);
-        if (!(Number.isFinite(mnX) && Number.isFinite(mxX) && mxX > mnX && Number.isFinite(mnY) && Number.isFinite(mxY) && mxY > mnY)) return false;
+        var b = this.bnd;
+        if (!this.mapBounds(LM, b)) return false;
+        var mnX = b.minX, mxX = b.maxX, mnY = b.minY, mxY = b.maxY;
         var cx = (mnX + mxX) / 2, cy = (mnY + mxY) / 2, rad = Math.min(mxX - mnX, mxY - mnY) / 2;
         var dx = x - cx, dy = y - cy, dist = Math.sqrt(dx * dx + dy * dy);
         if (!(dist > rad && dist > 0)) return false;
         out.x = cx + dx * rad / dist;
         out.y = cy + dy * rad / dist;
         return true;
+    }
+    /*
+     * A1-07: World Spectate's pan (LM._worldSpecPanX / Y: the camera's offset from the centre it pans around, in
+     * the drawn frame). Its value is set here only: setView's mouse pan (panBy), the director's camera and the
+     * minimap click (panTo), Rotate Map's turn (panFlip). A mode change (Spectate, Free Spectate, a spawn, a new
+     * session or server: ws-actions, world-session, ws-client) sets it back to 0 together with the mode.
+     */
+    /** the mouse pan of one frame: the pan moved by (dx, dy), then kept on the map circle around (cx, cy), the
+     * centre it pans around @param {LmConnection} LM @param {number} dx @param {number} dy @param {number} cx
+     * @param {number} cy */
+    panBy(LM: LmConnection, dx: number, dy: number, cx: number, cy: number): void {
+        LM._worldSpecPanX += dx;
+        LM._worldSpecPanY += dy;
+        if (this.mapCircleClamp(LM, cx + LM._worldSpecPanX, cy + LM._worldSpecPanY, this.panPt)) {
+            LM._worldSpecPanX = this.panPt.x - cx;
+            LM._worldSpecPanY = this.panPt.y - cy;
+        }
+    }
+    /** the camera to the drawn point (x, y): the pan from (cx, cy) to it; clamp: the point is kept on the map
+     * circle first (the minimap click; the director's camera is taken as it is) @param {LmConnection} LM
+     * @param {number} x @param {number} y @param {number} cx @param {number} cy @param {boolean} clamp */
+    panTo(LM: LmConnection, x: number, y: number, cx: number, cy: number, clamp: boolean): void {
+        LM._worldSpecPanX = x - cx;
+        LM._worldSpecPanY = y - cy;
+        if (clamp && this.mapCircleClamp(LM, x, y, this.panPt)) {
+            LM._worldSpecPanX = this.panPt.x - cx;
+            LM._worldSpecPanY = this.panPt.y - cy;
+        }
+    }
+    /** Rotate Map turned the map on x (fx) and / or y (fy): the pan is a vector, so only its sign turns there
+     * (translate(view + pan) = translate(view) - pan: the camera stays on the same place) @param {LmConnection} LM
+     * @param {boolean} fx @param {boolean} fy */
+    panFlip(LM: LmConnection, fx: boolean, fy: boolean): void {
+        if (fx && Number.isFinite(LM._worldSpecPanX)) LM._worldSpecPanX = -LM._worldSpecPanX;
+        if (fy && Number.isFinite(LM._worldSpecPanY)) LM._worldSpecPanY = -LM._worldSpecPanY;
+    }
+    /** #267: the main connection's map border in the drawn frame (LM.mapMinX .. mapMaxY), into out, when it is
+     * known: four finite numbers, max above min on both axes. false: no border yet (out untouched). The one
+     * test of the World Spectate clamp (mapCircleClamp) and the Replay Cinematic camera's bounds.
+     * @param {LmConnection} LM @param {LmMapBounds} out @returns {boolean} */
+    mapBounds(LM: LmConnection, out: LmMapBounds): boolean {
+        var mnX = Number(LM.mapMinX), mxX = Number(LM.mapMaxX), mnY = Number(LM.mapMinY), mxY = Number(LM.mapMaxY);
+        if (!(Number.isFinite(mnX) && Number.isFinite(mxX) && mxX > mnX && Number.isFinite(mnY) && Number.isFinite(mxY) && mxY > mnY)) return false;
+        out.minX = mnX as DisplayCoord; out.maxX = mxX as DisplayCoord; out.minY = mnY as DisplayCoord; out.maxY = mxY as DisplayCoord;
+        return true;
+    }
+    /** #267: the minimap's projection of the main connection (drawMiniMap and everything it draws, the team
+     * drawings, the World Spectate minimap click): a drawn point x lands at (x + r) * n MinimapPx from the map
+     * corner of the minimap (and y at (y + l) * n). r / l: the connection's offsets (ogario.mapOffsetX/Y, plus
+     * LM.mapOffset off Expanding Land), n: side / LM.mapSize (0 without a map size). Into out; true when the
+     * projection is usable (the offset fixed, a positive finite scale, finite offsets).
+     * @param {LmConnection} LM @param {LmConnection} og the connection holding the offsets (ogario: the same object on the page)
+     * @param {number} side the map's side in MinimapPx @param {LmMinimapFrame} out @returns {boolean} */
+    minimapFrame(LM: LmConnection, og: LmConnection, side: number, out: LmMinimapFrame): boolean {
+        var off = LM.isLegendWorld ? 0 : (LM.mapOffset || 0);
+        out.n = LM.mapSize > 0 ? side / LM.mapSize : 0;
+        out.r = og.mapOffsetX + off;
+        out.l = og.mapOffsetY + off;
+        return !!og.mapOffsetFixed && LM.mapSize > 0 && out.n > 0 && Number.isFinite(out.n) && Number.isFinite(out.r) && Number.isFinite(out.l);
+    }
+    /** #267: a minimap point (MinimapPx from the map corner) back to the drawn point under it, into out; the
+     * inverse of minimapFrame's projection. @param {LmMinimapFrame} f @param {number} px @param {number} py
+     * @param {{ x: number, y: number }} out @returns {{ x: number, y: number }} out */
+    minimapToDisplay(f: LmMinimapFrame, px: number, py: number, out: { x: number, y: number }): { x: number, y: number } {
+        out.x = px / f.n - f.r;
+        out.y = py / f.n - f.l;
+        return out;
+    }
+    /** #267: the camera the Replay recording sees (render-frame.js keeps it beside a Cinematic camera:
+     * drawRender._lmRecCamX / _lmRecCamY / _lmRecScale while a replay plays), else the camera on screen
+     * (drawRender.camX / camY / scale), else the view centre (LM.viewX / viewY), else 0 and zoom 1. Into out;
+     * true when the recording's own centre is known. The one reading of the Cinematic camera's fallback, its
+     * new keys and its restore. @param {LmRecCamera} out @returns {boolean} */
+    recordedCamera(out: LmRecCamera): boolean {
+        var dr = window.drawRender, lm = window.legendmod;
+        var rec = !!dr && Number.isFinite(dr._lmRecCamX) && Number.isFinite(dr._lmRecCamY);
+        out.x = (rec ? dr!._lmRecCamX as number : dr && Number.isFinite(dr.camX) ? dr.camX : lm && Number.isFinite(lm.viewX) ? lm.viewX : 0) as DisplayCoord;
+        out.y = (rec ? dr!._lmRecCamY as number : dr && Number.isFinite(dr.camY) ? dr.camY : lm && Number.isFinite(lm.viewY) ? lm.viewY : 0) as DisplayCoord;
+        out.zoom = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1;
+        return rec;
     }
 };
 var lmCoords = new LmCoordSpaces();

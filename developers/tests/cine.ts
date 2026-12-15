@@ -178,6 +178,8 @@ function loadCineVm(withDom?: boolean) {
     ctx['window'] = ctx;
     vm.createContext(ctx);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'engine', 'core', 'settings', 'setting-writer.js'), 'utf8'), ctx);
+    /* the coordinate converter (lmCoords: the recorded camera and the map border), loaded before it on the page */
+    testHelpers.loadCoordSpaces(ctx);
     const code = fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'replaystudio', 'replaystudio-cine.js'), 'utf8');
     vm.runInContext(code, ctx);
     const rs = ctx['LMReplayStudio'] as { cine: { _pure: CinePure; mount(h: unknown): void; paint(): void; onDispose(r: string): void; onHide(): void; isBusy(): boolean; cancel(r?: string): void } };
@@ -1255,12 +1257,19 @@ void (async function () {
         const audMix = (stored15[key15] as { audio: { gain: number; trimMs: number; fadeInMs: number; fadeOutMs: number } }).audio;
         const audioMixOk = Math.abs(audMix.gain - 1.2) < 1e-6 && audMix.trimMs === 2500 && audMix.fadeInMs === 900 && audMix.fadeOutMs === 1500;
 
-        /* Scoped keyboard shortcuts on wrapEl (K adds cam key, [ nudges, typing inside input is ignored, Delete removes) */
-        const wrapDiv = divs15.find((d) => !!d._cbs && !!d._cbs['keydown'])!;
+        /* #272: the editor's keys are Hotkeys window commands (RS.cine.key: add camera key, the 1 s nudge, delete key),
+         * run only while the editor is shown; the editor binds no key of its own */
+        const wrapKeys = divs15.some((d) => !!d._cbs && !!d._cbs['keydown']);
+        const cineKey = (a: string): boolean => (env15.cine as unknown as { key(a: string): boolean }).key(a);
+        const hostEl15 = host15 as unknown as { isConnected?: boolean; getClientRects?: () => { length: number } };
+        hostEl15.isConnected = false;
+        const hiddenNoop = !cineKey('addKey') && (stored15[key15] as { cameraTrack: unknown[] }).cameraTrack.length === 0;
+        hostEl15.isConnected = true;
+        hostEl15.getClientRects = () => ({ length: 1 });
         const dr15 = env15.ctx['drawRender'] as { camX: number; camY: number };
         dr15.camX = 9500; dr15.camY = 200; /* beyond [-7000..7000] map bounds -> triggers out-of-bounds warning */
         let keyPrevented = 0;
-        wrapDiv._cbs!['keydown'].forEach((fn) => fn({ key: 'k', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        if (cineKey('addKey')) keyPrevented++;
         const camAddedByKey = (stored15[key15] as { cameraTrack: Array<{ sourceMs: number; x: number; easing: string }> }).cameraTrack.length === 1;
         const covDiv = divs15.find((d) => String(d.textContent || '') === 'cineOutOfBounds')!;
         const covWarnShown = covDiv.style['display'] === '';
@@ -1269,14 +1278,13 @@ void (async function () {
         easeSel.value = 'cubic';
         easeSel._ch!.forEach((f) => f());
         const easeUpdated = (stored15[key15] as { cameraTrack: Array<{ easing: string }> }).cameraTrack[0].easing === 'cubic';
-        /* Typing target guard: 'k' in <input> does NOT add a second key */
-        wrapDiv._cbs!['keydown'].forEach((fn) => fn({ key: 'k', target: { tagName: 'INPUT' }, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
-        const inputIgnored = (stored15[key15] as { cameraTrack: unknown[] }).cameraTrack.length === 1;
-        /* Shift+[ nudges -1000ms */
-        wrapDiv._cbs!['keydown'].forEach((fn) => fn({ key: '[', shiftKey: true, target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        /* no key listener of its own: a hidden editor and an unknown action do nothing */
+        const inputIgnored = !wrapKeys && hiddenNoop && !cineKey('nope') && (stored15[key15] as { cameraTrack: unknown[] }).cameraTrack.length === 1;
+        /* the large nudge moves the key -1000 ms */
+        if (cineKey('nudgeBackBig')) keyPrevented++;
         const keyNudged = (stored15[key15] as { cameraTrack: Array<{ sourceMs: number }> }).cameraTrack[0].sourceMs === 9000;
-        /* Delete removes selected camera key and hides bounds warning */
-        wrapDiv._cbs!['keydown'].forEach((fn) => fn({ key: 'Delete', target: wrapDiv, preventDefault() { keyPrevented++; }, stopPropagation() { } }));
+        /* delete removes selected camera key and hides bounds warning */
+        if (cineKey('deleteKey')) keyPrevented++;
         const keyDeleted = (stored15[key15] as { cameraTrack: unknown[] }).cameraTrack.length === 0;
         const covWarnCleared = covDiv.style['display'] === 'none';
 

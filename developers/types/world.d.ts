@@ -128,11 +128,18 @@ interface LmConnection {
     /* the server's view centre (opcode 17, or the multibox frame's centre) */
     viewX: number;
     viewY: number;
-    /* this frame's view box (world units), set right after the camera moved */
+    /* this frame's processing box (drawn frame): the screen's box, set right after the camera moved, then grown
+     * by the server views that overlap it (calMinMax). Cells inside it keep moving their jelly (isInView) */
     camMinX: number;
     camMinY: number;
     camMaxX: number;
     camMaxY: number;
+    /* #253 ROOT-A09-07: this frame's visible box (drawn frame): the part of the world on screen, never grown.
+     * Readers that mean what is shown (the audio pan's width, a chat bubble's on-screen piece) read this */
+    screenMinX: number;
+    screenMinY: number;
+    screenMaxX: number;
+    screenMaxY: number;
     /* the game mode with its leading ':' (e.g. ':ffa', ':party', ':expandingland'); '' while not
      * known. Readonly: its one writer is lmSetGameMode (world-state.js, through LmGameModeWrite) */
     readonly gameMode: string;

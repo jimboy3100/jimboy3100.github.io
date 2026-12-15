@@ -465,6 +465,8 @@ interface LmConnection {
     _lmProtoArenaPhase(brp: LmProtoFields | null | undefined): void;
     _lmProtoLogin(u: LmProtoLoginResponse | null | undefined): void;
     _lmProtoGameOver(u: LmProtoFields | null | undefined, fromPrevLife?: boolean, accountOk?: boolean): void;
+    /* #266 FX-MB-12: the one cancel of the put-off Expanding Land game-over card (proto-arena.js) */
+    _lmElGameOverCancel(): void;
     _lmProtoTail?: Promise<void> | null;
     _lmProtoTailKey?: string;
     _lmProtoTailLen?: number;

@@ -9,6 +9,7 @@ var Converter = (function () {
     var FONT_SIZE = '2500px'; // size token Delta uses in its font shorthand
     // Every command of LegendMod's Hotkeys window (LMexpress/engine/hotkeysCommand.ts).
     var LM_ACTIONS = ['hk-Autoplay', 'hk-autoResp', 'hk-bots-ai', 'hk-bots-feed', 'hk-bots-macrofeed', 'hk-bots-split', 'hk-chatMessage',
+        'hk-cineAddKey', 'hk-cineDeleteKey', 'hk-cineNudgeBack', 'hk-cineNudgeBackBig', 'hk-cineNudgeFwd', 'hk-cineNudgeFwdBig', 'hk-cinePreview',
         'hk-clearChat', 'hk-closeWindow', 'hk-copyLb', 'hk-crazyDoubleSplit', 'hk-customMapTexture', 'hk-dance', 'hk-doubleBotSplit', 'hk-tripleBotSplit',
         'hk-doubleSplit', 'hk-feed', 'hk-freeSpectate', 'hk-GhostCellsInfo', 'hk-hideBots', 'hk-hideChat', 'hk-ingameSpectatorMode', 'hk-limitposition',
         'hk-lineSplit', 'hk-macroFeed', 'hk-macroFeedPerm', 'hk-middleMultiView', 'hk-minimapDraw', 'hk-multiboxFollowMouse',
@@ -85,8 +86,8 @@ var Converter = (function () {
     SAME_KEYS.forEach(function (k) { LM_KEYS[k] = DELTA_KEYS[k] = true; });
     Object.keys(KEY_L2D).forEach(function (k) { LM_KEYS[k] = true; });
     Object.keys(KEY_D2L).forEach(function (k) { DELTA_KEYS[k] = true; });
-    // LegendMod refuses these keys in its Hotkeys window (kept by the browser; Esc is Close window's own)
-    var LM_REFUSED = /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4|ESC)$/;
+    // LegendMod refuses these keys in its Hotkeys window (kept by the browser; Escape is bindable since 6f3ca0d0b)
+    var LM_REFUSED = /^(CTRL\+W|CTRL\+T|CTRL\+N|CTRL\+TAB|ALT\+TAB|ALT\+F4)$/;
     // Settings: Delta key, LegendMod key, value type (b true/false, n number, s text), the LegendMod
     // range (lr) and the Delta slider range (dr) as [min, max, step], LegendMod's list of values (lchoices),
     // invert = opposite meaning, d2 = a second Delta key with the same LegendMod setting, guess = not confirmed.
@@ -649,8 +650,8 @@ var Converter = (function () {
                 var lk = keyD2L(k);
                 if (!keyOk(k, DELTA_KEYS))
                     skip(rep, 'hotkeys', action + ' = ' + k, 'not a Delta key name this page can match to a LegendMod key: not converted');
-                else if (LM_REFUSED.test(lk) && !(lk === 'ESC' && target.name === 'hk-closeWindow'))
-                    skip(rep, 'hotkeys', action + ' = ' + k, 'LegendMod refuses ' + lk + ' in its Hotkeys window (' + (lk === 'ESC' ? 'Esc is its Close window key' : 'the browser keeps it') + ')');
+                else if (LM_REFUSED.test(lk))
+                    skip(rep, 'hotkeys', action + ' = ' + k, 'LegendMod refuses ' + lk + ' in its Hotkeys window (the browser keeps it)');
                 else if (bind(lk, target.name, action + ' = ' + k))
                     decided = true;
             }

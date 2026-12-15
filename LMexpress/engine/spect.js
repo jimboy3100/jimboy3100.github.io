@@ -2008,19 +2008,10 @@ class Spect {
                 return;
             /* the unit's own background respawn (after a lost socket: the one after its reconnect)
              * may hide this menu again (beforecalculation), unless the player uses it first (nick,
-             * server list, death card) or it is older than LM_MB_DEATH_MENU_MS */
+             * server list, death card) or it is older than LM_MB_DEATH_MENU_MS: the latch and its release
+             * by the player's use of the menu are lmMbPlayers' (setDeathMenuAt, #266 FX-MB-10) */
             if (window.lmMbPlayers)
                 window.lmMbPlayers.setDeathMenuAt(Date.now());
-            if (!window._lmMbMenuUse && typeof document !== 'undefined' && document && document.addEventListener) {
-                window._lmMbMenuUse = /** @param {Event} e */ function (e) {
-                    var /** @type {Partial<Element> | null | undefined} */ t = e && e.target;
-                    if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer') && window.lmMbPlayers)
-                        window.lmMbPlayers.setDeathMenuAt(0);
-                };
-                ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
-                    document.addEventListener(type, window._lmMbMenuUse, { capture: true, passive: true });
-                });
-            }
         }
     }
     respawn() {
@@ -2061,7 +2052,7 @@ class Spect {
             connectionGeneration: this.connectionGeneration,
             life: +this._lmLife || 0
         };
-        this._lmWantFocusAt = Date.now();
+        this._lmWantFocusAt = lmMbWantNow();
         this._lmFocusOnSpawn = true;
         /* asked for: its socket's hello / login answer spawns it also with Background auto-respawn
          * off; that connection attempt only (_lmIdleReq, by connection generation: the one being

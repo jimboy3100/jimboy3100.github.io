@@ -488,6 +488,8 @@
         _cineDragMoved?: boolean | undefined;
     };
     var selKey: CineSelKey | null = null;
+    /* the editor's key actions (set when its UI is built; RS.cine.key) */
+    var cineKeyAct: ((action: string) => boolean) | null = null;
     var tlZoom = 1;
     var tlPanStartMs = 0;
     var dragCleanup: (() => void) | null = null;
@@ -835,14 +837,19 @@
         if (stateMode === 'preview' && curProj) applyPrivacyMasks(true, curProj.output);
     }
 
+    /* the recorded camera and the map border (lmCoords.recordedCamera / mapBounds), kept between calls */
+    var recCam: LmRecCamera = { x: 0 as DisplayCoord, y: 0 as DisplayCoord, zoom: 1 };
+    var mapB: LmMapBounds = { minX: 0 as DisplayCoord, maxX: 0 as DisplayCoord, minY: 0 as DisplayCoord, maxY: 0 as DisplayCoord };
     function restoreRuntimeState(shouldPause: boolean, skipTransport?: boolean): void {
         window._lmReplayCineCam = null;
         applyPrivacyMasks(false, null);
-        var dr = window.drawRender;
-        if (dr && Number.isFinite(dr._lmRecCamX) && Number.isFinite(dr._lmRecCamY)) {
-            dr.camX = dr._lmRecCamX as number;
-            dr.camY = dr._lmRecCamY as number;
-            if (dr._lmRecScale && dr._lmRecScale > 0) dr.scale = dr._lmRecScale;
+        /* the camera back on the recorded one (#267: lmCoords.recordedCamera, its zoom the drawn one when the
+         * recording has none) */
+        var dr = window.drawRender, rc = recCam;
+        if (dr && lmCoords.recordedCamera(rc)) {
+            dr.camX = rc.x;
+            dr.camY = rc.y;
+            if (dr._lmRecScale && dr._lmRecScale > 0) dr.scale = rc.zoom;
         }
         var bak = savedStateBackup;
         savedStateBackup = null;
@@ -1025,15 +1032,12 @@
     }
 
     function computeCameraStateForTime(proj: RsCineProject, srcMs: number): { x: number; y: number; zoom: number; active: boolean; cut: boolean; clamped: boolean } {
-        var lg = window.legendmod, dr = window.drawRender;
+        var lg = window.legendmod;
         if (!proj.cameraTrack.length) return { x: 0, y: 0, zoom: 1, active: false, cut: false, clamped: false };
-        var rx = dr && Number.isFinite(dr._lmRecCamX) ? (dr._lmRecCamX as number) : (dr && Number.isFinite(dr.camX) ? dr.camX : (lg && Number.isFinite(lg.viewX) ? lg.viewX : 0));
-        var ry = dr && Number.isFinite(dr._lmRecCamY) ? (dr._lmRecCamY as number) : (dr && Number.isFinite(dr.camY) ? dr.camY : (lg && Number.isFinite(lg.viewY) ? lg.viewY : 0));
-        var rz = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && Number.isFinite(dr.scale) && dr.scale > 0 ? dr.scale : 1);
-        var fb = { x: rx, y: ry, zoom: rz };
-        var bnd = lg && Number.isFinite(lg.mapMinX) && Number.isFinite(lg.mapMaxX) && lg.mapMaxX > lg.mapMinX
-            ? { minX: lg.mapMinX, maxX: lg.mapMaxX, minY: lg.mapMinY, maxY: lg.mapMaxY }
-            : null;
+        /* the fallback: the recorded camera (lmCoords.recordedCamera); the bounds: the map border (lmCoords.mapBounds) */
+        lmCoords.recordedCamera(recCam);
+        var fb = { x: recCam.x as number, y: recCam.y as number, zoom: recCam.zoom };
+        var bnd = lg && lmCoords.mapBounds(lg, mapB) ? { minX: mapB.minX as number, maxX: mapB.maxX as number, minY: mapB.minY as number, maxY: mapB.maxY as number } : null;
         var resolveCell = function (cellId: number, followNick?: string): { x: number; y: number } | null {
             var cells = lg && lg.indexedCells;
             if (!cells) return null;
@@ -1051,13 +1055,12 @@
     }
 
     function hasOutOfBoundsCamKey(proj: RsCineProject): boolean {
-        var lg = window.legendmod;
-        if (!lg || !Number.isFinite(lg.mapMinX) || !Number.isFinite(lg.mapMaxX) || lg.mapMaxX <= lg.mapMinX ||
-            !Number.isFinite(lg.mapMinY) || !Number.isFinite(lg.mapMaxY) || lg.mapMaxY <= lg.mapMinY) return false;
+        var lg = window.legendmod, b = mapB;
+        if (!lg || !lmCoords.mapBounds(lg, b)) return false;
         for (var i = 0; i < proj.cameraTrack.length; i++) {
             var k = proj.cameraTrack[i];
             if (k.followCellId || k.followCam) continue;
-            if (k.x < lg.mapMinX || k.x > lg.mapMaxX || k.y < lg.mapMinY || k.y > lg.mapMaxY) return true;
+            if (k.x < b.minX || k.x > b.maxX || k.y < b.minY || k.y > b.maxY) return true;
         }
         return false;
     }
@@ -1807,10 +1810,10 @@
             var p = ensureProject(); if (!p) return;
             if (p.cameraTrack.length >= MAX_CAM_KEYS) { toast('warning', T('cineMaxCam')); return; }
             var camMode = selCamMode.value === 'track' || selCamMode.value === 'recorded' ? selCamMode.value : 'fixed';
-            var cur = core.tAt(core.shownPos()), dr = window.drawRender, lgCam = window.legendmod;
-            var camX = dr && Number.isFinite(dr._lmRecCamX) ? (dr._lmRecCamX as number) : (dr && Number.isFinite(dr.camX) ? dr.camX : 0);
-            var camY = dr && Number.isFinite(dr._lmRecCamY) ? (dr._lmRecCamY as number) : (dr && Number.isFinite(dr.camY) ? dr.camY : 0);
-            var camZ = dr && dr._lmRecScale && dr._lmRecScale > 0 ? dr._lmRecScale : (dr && dr.scale > 0 ? dr.scale : 1);
+            var cur = core.tAt(core.shownPos()), lgCam = window.legendmod;
+            /* the key at the recorded camera (lmCoords.recordedCamera) */
+            lmCoords.recordedCamera(recCam);
+            var camX = recCam.x as number, camY = recCam.y as number, camZ = recCam.zoom;
             var camEntry: RsCineCameraKey = {
                 sourceMs: Math.round(cur),
                 x: Math.round(camX),
@@ -2148,27 +2151,21 @@
         rowKeyEdit.appendChild(btnDelSelKey);
         editArea.appendChild(rowKeyEdit);
 
-        wrapEl.addEventListener('keydown', function (ev) {
-            if (!canEnterCinematic().ok || activeExport) return;
-            var tgt = ev.target as { tagName?: string; isContentEditable?: boolean } | null;
-            if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'SELECT' || tgt.tagName === 'TEXTAREA' || tgt.isContentEditable)) return;
-            var ke = ev as KeyboardEvent;
-            if (ke.key === 'k' || ke.key === 'K') {
-                ke.preventDefault(); ke.stopPropagation();
-                addCameraKeyAtPlayhead();
-            } else if (ke.key === '[') {
-                ke.preventDefault(); ke.stopPropagation();
-                nudgeSelectedKey(ke.shiftKey ? -1000 : -200);
-            } else if (ke.key === ']') {
-                ke.preventDefault(); ke.stopPropagation();
-                nudgeSelectedKey(ke.shiftKey ? 1000 : 200);
-            } else if (ke.key === 'Delete' || ke.key === 'Backspace') {
-                if (selKey) { ke.preventDefault(); ke.stopPropagation(); deleteSelectedKey(); }
-            } else if (ke.key === ' ') {
-                ke.preventDefault(); ke.stopPropagation();
-                if (stateMode === 'preview') { stopPreview(true); paint(); } else startPreview();
+        /* #272: the editor's keys are Hotkeys window commands (hk-cineAddKey, hk-cineNudgeBack / Fwd, the large nudges,
+         * hk-cineDeleteKey, hk-cinePreview), run through RS.cine.key while the editor is shown; no key of its own */
+        cineKeyAct = function (action: string): boolean {
+            if (!canEnterCinematic().ok || activeExport) return false;
+            switch (action) {
+                case 'addKey': addCameraKeyAtPlayhead(); return true;
+                case 'nudgeBack': nudgeSelectedKey(-200); return true;
+                case 'nudgeFwd': nudgeSelectedKey(200); return true;
+                case 'nudgeBackBig': nudgeSelectedKey(-1000); return true;
+                case 'nudgeFwdBig': nudgeSelectedKey(1000); return true;
+                case 'deleteKey': if (!selKey) return false; deleteSelectedKey(); return true;
+                case 'preview': if (stateMode === 'preview') { stopPreview(true); paint(); } else startPreview(); return true;
             }
-        });
+            return false;
+        };
 
         /* Preview & Export bar + miniature compositor preview */
         var rowExp = document.createElement('div');
@@ -2546,6 +2543,12 @@
         onDispose: onDispose,
         onHide: onHide,
         isBusy: function () { return stateMode === 'preview' || !!activeExport; },
-        cancel: cancelExport
+        cancel: cancelExport,
+        /* #272: a cine editor command of the Hotkeys window (hotkeysCommand hk-cine*): runs only while the editor is
+         * shown; false when it did nothing */
+        key: function (action: string): boolean {
+            if (!cineKeyAct || !hostEl || !hostEl.isConnected || !hostEl.getClientRects().length) return false;
+            return cineKeyAct(action);
+        }
     };
 })();

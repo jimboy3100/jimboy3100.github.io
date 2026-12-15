@@ -2605,6 +2605,11 @@
         camMaxY: 0,
         camMinX: 0,
         camMinY: 0,
+        /* the visible box (frame-step; camMin/Max is the processing box, #253 ROOT-A09-07) */
+        screenMaxX: 0,
+        screenMaxY: 0,
+        screenMinX: 0,
+        screenMinY: 0,
         //
         canvasWidth: 0,
         canvasHeight: 0,

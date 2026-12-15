@@ -1867,6 +1867,51 @@ void sourcePaths;
     const stopped = el.paused && st.classicMedia.indexOf(el) < 0;
     check('#270 AUD-01: a classic sound playing follows its channel volume saved meanwhile, and stops when Master goes to 0', playing && followed && stopped, JSON.stringify({ playing, followed, stopped, ch, vol: el.volume }));
 }
+/* #270 AUD-01 (rest): with another channel still audible, a pooled / spatial element and a synthesized cue playing take
+ * their channel's new volume (the element keeps its distance factor; the cue's envelope is scaled from now to its end),
+ * and a channel at 0 stops its voices and its cues outside the voice limits */
+{
+    const e = createAudioEnv({ profile: 'spatial' });
+    const on = {};
+    e.ctx['LMEvents'] = { on(ev, fn) { on[ev] = fn; } };
+    e.app['_lmBindSwapAudio']();
+    const actx = e.app['_lmEnsureAudioCtx'].call(e.app, true);
+    /* the scheduled stop (now + dur) keeps the cue sounding; an immediate stop() ends it (as A21) */
+    const mkOsc = actx['createOscillator'];
+    actx['createOscillator'] = function () {
+        const osc = mkOsc.call(this);
+        osc['stop'] = function (when) { if (when === undefined && typeof osc['onended'] === 'function')
+            osc['onended'](); };
+        return osc;
+    };
+    const st = e.app['_lmAudioState']();
+    const save = (key, v) => { e.defaults[key] = v; if (on['settingsChange'])
+        on['settingsChange']({ key }); };
+    const el = new e.MockAudio();
+    el.src = 'https://my.custom.example/fx.mp3';
+    e.app['playSound'](el, 300, 0, { channel: 'gameplay', family: 'fx', priority: 80 });
+    const k0 = el.volume, elVoice = st.voices.length === 1 && !el.paused;
+    /* the cue's gain envelope (the last gain node made): what a re-level asks of it */
+    const cue = e.app['_lmPlayAudioCue'];
+    const cueOk = cue.call(e.app, 'kill', 0, 0, { priority: 80, family: 'cueF' });
+    const gains = e.nodes.filter((n) => n.kind === 'gain');
+    const g = gains[gains.length - 1].gain;
+    const envCalls = [];
+    g.value = 0.08;
+    g.cancelScheduledValues = () => { envCalls.push('cancel'); };
+    g.setValueAtTime = (v) => { envCalls.push('set:' + v.toFixed(3)); };
+    g.exponentialRampToValueAtTime = (v) => { envCalls.push('ramp:' + v); };
+    save('volGameplay', 0.5);
+    const relevelEl = Math.abs(el.volume - 0.5 * k0) < 1e-9 && !el.paused;
+    const relevelCue = envCalls.join() === 'cancel,set:0.040,ramp:0.0001';
+    const menuOk = cue.call(e.app, 'menu', undefined, undefined, { channel: 'notifications', family: 'menu', priority: 20, bypassScheduler: true });
+    const bypassOn = !!st.unmanagedStops && st.unmanagedStops.length === 1;
+    save('volGameplay', 0);
+    const gameplayStopped = el.paused && st.voices.length === 0 && e.nodes.filter((n) => n.kind === 'osc' && !n.disconnected).length === 1;
+    save('volNotifications', 0);
+    const bypassStopped = !!st.unmanagedStops && st.unmanagedStops.length === 0;
+    check('#270 AUD-01: a pooled / spatial element and a synthesized cue follow a non-zero channel change (distance factor and envelope kept); a channel at 0 stops its voices and its bypass cues', elVoice && relevelEl && relevelCue && bypassOn && gameplayStopped && bypassStopped, JSON.stringify({ cueOk, menuOk, elVoice, k0, vol: el.volume, envCalls, bypassOn, gameplayStopped, bypassStopped, voices: st.voices.length }));
+}
 /* #270 AUD-02: the scripts' mixer (LMNotifications.play) starts nothing at an effective volume of 0 (Master, the channel
  * or the gain) and leaves the element as it was; an audible one plays */
 {
@@ -2024,6 +2069,9 @@ let mfxRun = Promise.resolve();
         /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
         lmSetting: testHelpers.realSettingModel().lmSetting
     });
+    /* the feature scopes (utils/_namespace.js lmUtil.scope: an attempt's timers and request), as on the page */
+    if (!g['lmUtil'])
+        testHelpers.loadNamespace(g);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     const M = g['LMMusicFx'];
     const mediaSrc = e.app['_lmMediaSource'];

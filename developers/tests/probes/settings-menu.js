@@ -4,6 +4,10 @@
     const fail = [];
     const info = {};
     const sRec = defaultmapsettings;
+    /* a search box takes typing as the browser sends it (a native input event): the shared list search (_lmListSearch)
+     * listens with addEventListener, which jQuery's trigger('input') does not reach */
+    const typed = (j) => { const el = j.get(0); if (el)
+        el.dispatchEvent(new Event('input', { bubbles: true })); };
     info['groups'] = $('#og-options').children().length;
     info['inputs'] = $('#og-options input').length;
     if (info['groups'] < 10)
@@ -95,15 +99,15 @@
         fail.push('main banner fields hidden');
     // the moved field still works: stored and shown on the game view, then put back
     try {
-        const cbOld = localStorage.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
+        const cbOld = window.lmStore.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
         $('#canvasPicture').val('https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png');
         window.setcanvasbgname();
-        if (localStorage.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0)
+        if (window.lmStore.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0)
             fail.push('screen background image from Theme not applied');
         if (cbOld === null)
-            localStorage.removeItem('canvasbimg');
+            window.lmStore.removeItem('canvasbimg');
         else
-            localStorage.setItem('canvasbimg', cbOld);
+            window.lmStore.setItem('canvasbimg', cbOld);
         $('#canvasPicture').val(cbOld || '');
         $('#canvas').css('background-image', cbBg);
     }
@@ -291,7 +295,8 @@
                 fail.push('#217 the search box does not take the full width: ' + info['searchWidth']);
             const vis = () => $('#og-options > .options-box').not('.lm-ss-hide').length;
             const allGroups = vis();
-            inp.val('zzzz-no-such-option').trigger('input');
+            inp.val('zzzz-no-such-option');
+            typed(inp);
             await wait(300);
             if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0)
                 fail.push('#217 a search that finds nothing has no empty note');
@@ -299,7 +304,8 @@
                 return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, this.id.slice(0, -7));
             }).first().closest('.slider-box').find('.value-label').first().text().trim().replace(/:$/, '');
             if (thLab) {
-                inp.val(thLab).trigger('input');
+                inp.val(thLab);
+                typed(inp);
                 await wait(300);
                 if ($('#lm-ss-hk').css('display') === 'none' || (vis() === 0 && $('#lm-ss-empty').css('display') !== 'none'))
                     fail.push('#217 a Theme-tab hit is not a result: ' + thLab);
@@ -314,7 +320,8 @@
                 }
                 toSettings();
                 await wait(100);
-                inp.val(lab).trigger('input');
+                inp.val(lab);
+                typed(inp);
                 await wait(300);
                 const go = $('#lm-ss-hk .lm-ss-hk-go').filter(function () { return $.trim($(this).text()) === lab; }).first();
                 if (!go.length) {
@@ -347,7 +354,8 @@
                 /* a row label of the Settings tab that the language renames (its English text as the query) */
                 const row = $('#og-options [data-lm-key]').filter(function () { return $.trim($(this).text()).length > 3; }).first();
                 const q0 = $.trim(row.text()).replace(/:$/, '').split(/\s+/).slice(0, 2).join(' ');
-                inp.val(q0).trigger('input');
+                inp.val(q0);
+                typed(inp);
                 await wait(300);
                 const langRes = { q0 };
                 for (const c of ['el', 'ar', lang0]) {
@@ -355,7 +363,7 @@
                     const ok = await setLang(c);
                     await wait(400);
                     const after = sig();
-                    inp.trigger('input');
+                    typed(inp);
                     await wait(300);
                     const fresh = sig();
                     const r = { width: inp[0].offsetWidth }, w2 = wrap[0].clientWidth - parseFloat(getComputedStyle(wrap[0]).paddingLeft) - parseFloat(getComputedStyle(wrap[0]).paddingRight);
@@ -377,7 +385,8 @@
             }
             else
                 fail.push('#217 no LMi18n.setLang for the language check');
-            inp.val('').trigger('input');
+            inp.val('');
+            typed(inp);
             await wait(300);
             if (vis() !== allGroups || $('#lm-ss-empty').css('display') !== 'none')
                 fail.push('#217 clearing the search does not show every group');
@@ -416,7 +425,8 @@
             const secs = () => $('#og-options > .options-box').get();
             const shownCats = () => secs().filter((s) => getComputedStyle(s).display !== 'none').map((s) => catOf(s));
             const activeCat = () => $('#og-settings > .lm-set-cats li.active a').map(function () { return this.getAttribute('data-lm-cat'); }).get().join();
-            inp.val('').trigger('input');
+            inp.val('');
+            typed(inp);
             await w8(200);
             r226['default'] = activeCat();
             const seen = {};
@@ -470,19 +480,22 @@
                 fail.push('#226 fast switching left ' + shownCats().join('/'));
             /* the search looks in every category: a Graphics row while Gameplay is chosen; clearing gives Gameplay back */
             const gridLab = $.trim($('#showGrid').closest('label').text());
-            inp.val(gridLab).trigger('input');
+            inp.val(gridLab);
+            typed(inp);
             await w8(300);
             if (!$('#showGrid').closest('label').is(':visible'))
                 fail.push('#226 the search does not find ' + gridLab + ' in another category');
             if (activeCat() !== 'gameplay')
                 fail.push('#226 a search changed the category');
             await shot('search');
-            inp.val('').trigger('input');
+            inp.val('');
+            typed(inp);
             await w8(300);
             if (shownCats().some((x) => x !== 'gameplay') || !shownCats().length)
                 fail.push('#226 clearing the search shows ' + shownCats().join('/'));
             /* a category clicked during a search: the search is cleared, the category opens */
-            inp.val(gridLab).trigger('input');
+            inp.val(gridLab);
+            typed(inp);
             await w8(300);
             links.filter('[data-lm-cat="hud"]').first().trigger('click');
             await w8(150);
@@ -499,7 +512,8 @@
             if (activeCat() !== 'gameplay' || !$('#clanTrophyReports').closest('label').is(':visible'))
                 fail.push('#226 the jump to clanTrophyReports: ' + r226['jump']);
             /* a jump while a search hides the row: the search is cleared */
-            inp.val(gridLab).trigger('input');
+            inp.val(gridLab);
+            typed(inp);
             await w8(300);
             app._lmSettingsReveal('showDevConsole');
             await w8(150);
@@ -518,11 +532,13 @@
                 await shot('multibox');
                 const hid = $(sp).children('label').filter(function () { return this.style.display === 'none'; }).first();
                 if (hid.length) {
-                    inp.val($.trim(hid.text())).trigger('input');
+                    inp.val($.trim(hid.text()));
+                    typed(inp);
                     await w8(300);
                     if (getComputedStyle(hid[0]).display !== 'none')
                         fail.push('#226 a row this device hides shows under a search');
-                    inp.val('').trigger('input');
+                    inp.val('');
+                    typed(inp);
                     await w8(200);
                 }
                 r226['mobileSection'] = 'checked';

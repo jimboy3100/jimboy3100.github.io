@@ -52,9 +52,9 @@ function releases(repo: string): ReleaseCommit[] {
     const seen: Record<string, ReleaseCommit> = {};
     git(repo, ['log', '--format=%H%x09%aI%x09%s', '--grep=^Version [0-9]\\.[0-9][0-9][0-9]', '--grep=^Legend Mod [0-9]\\.[0-9][0-9][0-9]:']).split('\n').forEach((l) => {
         const p = l.split('\t'), m = RELEASE_SUBJECT.exec(p[2] || ''), v = m && (m[1] || m[2]);
-        if (v && !seen[v]) seen[v] = { v, hash: p[0], iso: p[1], date: p[1].slice(0, 10) };
+        if (v && !seen[v]) seen[v] = { v, hash: p[0]!, iso: p[1]!, date: p[1]!.slice(0, 10) };
     });
-    return Object.keys(seen).map((k) => seen[k]).sort((a, b) => parseFloat(a.v) - parseFloat(b.v));
+    return Object.keys(seen).map((k) => seen[k]!).sort((a, b) => parseFloat(a.v) - parseFloat(b.v));
 }
 
 /* what a "Version 3.xxx" commit says besides the number ("Version 3.618 - Theme/HUD fixes, ..." ->
@@ -80,7 +80,7 @@ function noteOf(subject: string): ReleaseNote {
     /* a file or code name (ogario.v4.js, skinsAndDeals) keeps its case */
     const cap = (s: string): string => /^\S*\.\S|^[a-z]+[A-Z]/.test(s) ? s : s.charAt(0).toUpperCase() + s.slice(1);
     const m = /^([A-Za-z0-9][^:;]{1,58}?): (.+)$/.exec(rest);
-    if (m && !/[.(]$/.test(m[1])) { area = cap(m[1]); rest = m[2]; }
+    if (m && !/[.(]$/.test(m[1]!)) { area = cap(m[1]!); rest = m[2]!; }
     /* the first sentence: up to a "; " or ". X" outside brackets */
     for (let i = 0, d = 0; i < rest.length; i++) {
         const c = rest[i];
@@ -106,7 +106,7 @@ function notesOf(repo: string, prev: ReleaseCommit, rel: ReleaseCommit, seen?: S
     const used = seen || new Set<string>();
     const out = git(repo, ['log', '--no-merges', '--reverse', '--format=%x01%H%x09%s', '--name-only', prev.hash + '..' + rel.hash]);
     return out.split('\x01').filter(Boolean).map((b) => {
-        const lines = b.split('\n'), head = lines[0].split('\t');
+        const lines = b.split('\n'), head = lines[0]!.split('\t');
         return { hash: head[0], subject: head.slice(1).join('\t'), files: lines.slice(1).map((s) => s.trim()).filter(Boolean) };
     }).filter((c) => !devOnly(c.subject, c.files)).map((c) => noteOf(c.subject)).filter((n) => {
         const k = (n.area ? n.area + ' — ' : '') + n.text;
@@ -124,12 +124,12 @@ function titleOf(notes: ReleaseNote[]): string {
      * colon, semicolon, dash), whole: a cut after six words gave titles such as "The Lab is part of the" */
     if (!areas.length) {
         if (!notes.length) return 'Build update';
-        let t = (notes[0].area || notes[0].text).split(/,| \(|: |; | \u2014 | - /)[0].trim().replace(/[,;:\u2026]+$/, '');
+        let t = (notes[0]!.area || notes[0]!.text).split(/,| \(|: |; | \u2014 | - /)[0]!.trim().replace(/[,;:\u2026]+$/, '');
         if (t.length > 100) t = t.slice(0, 100).replace(/\s+\S*$/, '') + '\u2026';
         return t;
     }
     const a = areas.slice(0, 3);
-    return a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' & ' + a[a.length - 1];
+    return a.length === 1 ? a[0]! : a.slice(0, -1).join(', ') + ' & ' + a[a.length - 1];
 }
 function blockOf(rel: ReleaseCommit, prev: ReleaseCommit | undefined, notes: ReleaseNote[]): string {
     const li = notes.length ? notes.map((n) => '            <li><span class="tag tag-' + n.tag + '">' + TAGS[n.tag] + '</span> ' +
@@ -147,7 +147,7 @@ function blockOf(rel: ReleaseCommit, prev: ReleaseCommit | undefined, notes: Rel
 }
 
 const ANCHOR = /<div class="version" id="(v\d+)"[^>]*>/g;
-const anchors = (html: string): string[] => { const a: string[] = []; let m: RegExpExecArray | null; ANCHOR.lastIndex = 0; while ((m = ANCHOR.exec(html))) a.push(m[1]); return a; };
+const anchors = (html: string): string[] => { const a: string[] = []; let m: RegExpExecArray | null; ANCHOR.lastIndex = 0; while ((m = ANCHOR.exec(html))) a.push(m[1]!); return a; };
 
 /* changelog.html with every released build that has no anchor yet, in version order, and
  * with each release's date element giving the date of its "Version" commit */
@@ -158,7 +158,7 @@ function updateChangelog(repo: string, html: string): string {
     if (!have.size) throw new Error('No release blocks in changelog template');
     const seen = new Set(changelogEntries(html).reduce<string[]>((a, e) => a.concat(e.items), []));
     for (let i = 0; i < rels.length; i++) {
-        const rel = rels[i];
+        const rel = rels[i]!;
         if (have.has(rel.v)) continue;
         const prev = rels[i - 1];
         // The earliest recorded release has no known previous release boundary.
@@ -170,14 +170,14 @@ function updateChangelog(repo: string, html: string): string {
         const notes: ReleaseNote[] = prev ? notesOf(repo, prev, rel, seen) : bullets.length ? bullets.map((text) => {
             // Preserve explicit historical release notes, including clauses that commit-subject summaries shorten.
             const m = /^([^:]{1,60}): (.+)$/.exec(text);
-            return { area: m ? m[1] : '', text: m ? m[2] : text, tag: noteOf(text).tag };
+            return { area: m ? m[1]! : '', text: m ? m[2]! : text, tag: noteOf(text).tag };
         }) : versionText(subject) ? [noteOf(subject)] : [];
         const block = blockOf(rel, prev, notes);
         const re = /^    <div class="version" id="(v\d+)"[^>]*>[\s\S]*?^    <\/div>\r?\n/gm;
         let m: RegExpExecArray | null, at = -1, end = -1;
         while ((m = re.exec(html))) {
             end = re.lastIndex;
-            if (parseFloat(versionOf(m[1])) < parseFloat(rel.v)) { at = m.index; break; }
+            if (parseFloat(versionOf(m[1]!)) < parseFloat(rel.v)) { at = m.index; break; }
         }
         if (at < 0 && end < 0) throw new Error('Cannot locate release block boundaries');
         if (at < 0) { at = end; html = html.slice(0, at) + '\n' + block + html.slice(at); }
@@ -196,9 +196,9 @@ function changelogEntries(html: string): ChangelogEntry[] {
     const re = /<div class="version" id="(v\d+)"[^>]*>([\s\S]*?)\n    <\/div>/g;
     let m: RegExpExecArray | null;
     while ((m = re.exec(html))) {
-        const b = m[2], plain = (s: string): string => unesc(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+        const b = m[2]!, plain = (s: string): string => unesc(s.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
         out.push({
-            id: m[1], v: versionOf(m[1]),
+            id: m[1]!, v: versionOf(m[1]!),
             title: plain((b.match(/class="version-title">([\s\S]*?)<\/span>/) || [])[1] || ''),
             date: (b.match(/class="version-date" datetime="([\d-]+)"/) || [])[1] || '',
             items: (b.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) || []).map((l) => plain(l.replace(/<span class="tag[^"]*">[^<]*<\/span>/, '')))
@@ -221,7 +221,7 @@ function updateRss(repo: string, rss: string, html: string): string {
         if (!byV[e.v]) throw new Error('Missing version commit for ' + e.v + '; refusing to truncate the feed');
         if (seen.has(e.id)) throw new Error('Duplicate release anchor: ' + e.id);
         if (parseFloat(e.v) >= previousVersion) throw new Error('Release order is invalid at ' + e.v);
-        if (!e.title || e.date !== byV[e.v].date) throw new Error('Missing title or mismatched release date: ' + e.v);
+        if (!e.title || e.date !== byV[e.v]!.date) throw new Error('Missing title or mismatched release date: ' + e.v);
         previousVersion = parseFloat(e.v);
         seen.add(e.id);
     }
@@ -234,14 +234,14 @@ function updateRss(repo: string, rss: string, html: string): string {
             '      <title>' + esc('v' + e.v + ' — ' + e.title) + '</title>',
             '      <link>' + url + '</link>',
             '      <guid isPermaLink="true">' + url + '</guid>',
-            '      <pubDate>' + rfc822(byV[e.v].iso) + '</pubDate>',
+            '      <pubDate>' + rfc822(byV[e.v]!.iso) + '</pubDate>',
             '      <description>' + esc(d) + '</description>',
             '    </item>'].join('\n');
     }).join('\n\n');
     const a = rss.indexOf('    <item>'), b = rss.lastIndexOf('</item>');
     if (a < 0 || b < a) throw new Error('Cannot locate existing RSS items');
     rss = rss.slice(0, a) + items + rss.slice(b + '</item>'.length);
-    return rss.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/, '<lastBuildDate>' + rfc822(byV[entries[0].v].iso) + '</lastBuildDate>');
+    return rss.replace(/<lastBuildDate>[^<]*<\/lastBuildDate>/, '<lastBuildDate>' + rfc822(byV[entries[0]!.v]!.iso) + '</lastBuildDate>');
 }
 
 // Static release pages are derived from the same changelog, never from a second notes database.
@@ -321,7 +321,7 @@ function updateSitemap(xml: string, entries: ChangelogEntry[]): string {
         if (at < 0) throw new Error('Invalid sitemap');
         xml = xml.slice(0, at) + block + '\n' + xml.slice(at);
     }
-    const day = entries[0].date;
+    const day = entries[0]!.date;
     return xml.replace(/(<loc>https:\/\/www\.legendmod\.ml\/changelog\.html<\/loc><lastmod>)([\d-]+)(<\/lastmod>)/,
         (_all, p: string, d: string, suffix: string) => p + (day && day > d ? day : d) + suffix);
 }
@@ -340,8 +340,8 @@ const BUILD_FACTS: Record<string, RegExp> = {
 function buildFacts(repo: string): Record<string, string | null> {
     const out: Record<string, string | null> = {};
     Object.keys(BUILD_FACTS).forEach((f) => {
-        const m = BUILD_FACTS[f].exec(fs.readFileSync(path.join(repo, f), 'utf8'));
-        out[f] = m ? m[2] : null;
+        const m = BUILD_FACTS[f]!.exec(fs.readFileSync(path.join(repo, f), 'utf8'));
+        out[f] = m ? m[2]! : null;
     });
     return out;
 }
@@ -350,9 +350,9 @@ function updateBuildFacts(repo: string, v: string, day: string): Record<string, 
     const out: Record<string, string> = {};
     Object.keys(BUILD_FACTS).forEach((f) => {
         const s = fs.readFileSync(path.join(repo, f), 'utf8');
-        const m = BUILD_FACTS[f].exec(s);
+        const m = BUILD_FACTS[f]!.exec(s);
         if (!m || m[2] === v) return;
-        let t = s.slice(0, m.index) + m[1] + v + s.slice(m.index + m[1].length + m[2].length);
+        let t = s.slice(0, m.index) + m[1] + v + s.slice(m.index + m[1]!.length + m[2]!.length);
         if (f === 'llms-full.txt' && day) t = t.replace(/\nUpdated: [\d-]+/, '\nUpdated: ' + day);
         out[f] = t;
     });
@@ -366,7 +366,7 @@ const README_BADGE = /(https:\/\/img\.shields\.io\/badge\/version-)([^-?"\s]*)(-
 function readmeBadge(md: string): string {
     const all = [...md.matchAll(README_BADGE)];
     if (all.length !== 1) throw new Error('README.md must have exactly one version badge (https://img.shields.io/badge/version-<build>-...), found ' + all.length);
-    return all[0][2];
+    return all[0]![2]!;
 }
 function updateReadmeBadge(md: string, v: string): string {
     readmeBadge(md);
@@ -421,12 +421,12 @@ if (require.main === module) {
         console.log(stale.length ? 'not up to date: ' + stale.join(', ') : 'changelog.html, rss.xml, release/editorial pages, sitemap, project facts and README badge are up to date');
         process.exit(stale.length ? 1 : 0);
     }
-    Object.keys(facts).forEach((f) => fs.writeFileSync(path.join(REPO, f), facts[f]));
+    Object.keys(facts).forEach((f) => fs.writeFileSync(path.join(REPO, f), facts[f]!));
     if (html2 !== html) fs.writeFileSync(cl, html2);
     if (sitemap2 !== sitemap) fs.writeFileSync(path.join(REPO, 'sitemap.xml'), sitemap2);
     changedPages.forEach((f) => {
         fs.mkdirSync(path.dirname(path.join(REPO, f)), { recursive: true });
-        fs.writeFileSync(path.join(REPO, f), pages[f]);
+        fs.writeFileSync(path.join(REPO, f), pages[f]!);
     });
     if (rss2 !== rss) fs.writeFileSync(rs, rss2);
     console.log(stale.length ? 'updated: ' + stale.join(', ') + ' (' + (anchors(html2).length - anchors(html).length) + ' new releases)' : 'nothing to update');

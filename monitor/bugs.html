@@ -19,7 +19,8 @@
         .btn { min-height: 34px; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--lmweb-line, #e8eaed); font: 600 13px inherit; cursor: pointer; background: var(--lmweb-button, #f0f0f5); color: var(--lmweb-ink, #2d3436); }
         .btn:disabled { opacity: .45; cursor: default; }
         .btn-primary { background: #7c3aed; border-color: #7c3aed; color: #fff; }
-        :is(#lm-bugs-status, #lm-bugs-act-status) { font-size: 12px; color: var(--lmweb-muted, #636e72); }
+        :is(#lm-bugs-status, #lm-bugs-checked, #lm-bugs-act-status) { font-size: 12px; color: var(--lmweb-muted, #636e72); }
+        .lm-web-panel .lm-bugs-check { width: 1%; }
         :is(#lm-bugs-status, #lm-bugs-act-status).lm-web-warn { color: var(--lmweb-red, #d63031); font-weight: 600; }
         .lm-web-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin: 16px 0 24px; }
         .lm-web-panel { min-width: 0; padding: 14px 16px; border: 1px solid var(--lmweb-line, #e8eaed); border-radius: 12px; background: var(--lmweb-panel, #fff); }
@@ -40,7 +41,7 @@
     </style>
     <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
-    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:3619bbbc90bb"></script>
+    <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:d749b3159262"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
     <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
@@ -73,7 +74,9 @@
         <section class="lm-web-panel lm-web-wide">
             <h2 data-i18n="site.monitor.history.bugs.list">Incidents</h2>
             <p id="lm-bugs-status" role="status" aria-live="polite"></p>
+            <p id="lm-bugs-checked" aria-live="polite"></p>
             <div class="lm-web-scroll" tabindex="0"><table><thead><tr>
+                <th class="lm-bugs-check"><input type="checkbox" id="lm-bugs-all" aria-label="Select all loaded incidents" data-i18n-aria-label="site.monitor.history.bugs.checkAll"></th>
                 <th data-i18n="site.monitor.history.bugs.statusCol">Status</th><th data-i18n="site.monitor.history.bugs.d.where">Where</th>
                 <th data-i18n="site.monitor.history.bugs.d.what">What happened</th><th class="lm-web-num" data-i18n="site.monitor.history.bugs.times">Times</th>
                 <th data-i18n="site.monitor.history.bugs.lastSeen">Last seen</th>
@@ -83,7 +86,7 @@
             <dl class="lm-bugs-fields" id="lm-bugs-detail-fields"></dl>
             <div class="lm-web-filters">
                 <button type="button" class="btn btn-primary" id="lm-bugs-create" data-i18n="site.monitor.history.bugs.createBtn">Create GitHub issue</button>
-                <button type="button" class="btn" id="lm-bugs-delete" data-i18n="site.monitor.history.bugs.deleteBtn">Delete</button>
+                <button type="button" class="btn" id="lm-bugs-delete">Delete</button>
                 <p id="lm-bugs-act-status" role="status" aria-live="polite"></p>
             </div>
         </section>
@@ -765,7 +768,8 @@
  * untrusted and is shown as text only. A failure here touches no other Monitor page, and nothing polls.
  * Kept simple on purpose (owner orders 2026-12-15): three counts, one list in plain words, and a click shows the
  * details with two actions: Create GitHub issue (the service's publisher; no GitHub credential is ever here) and
- * Delete (the incident leaves the Monitor; its GitHub issue stays). The list loads on sign-in and after a confirmed
+ * Delete (the incident leaves the Monitor; its GitHub issue stays). Checkboxes (one per row, one for all loaded
+ * rows) turn Delete into Delete selected; Create stays one incident. The list loads on sign-in and after a confirmed
  * action. The other admin routes of the service stay, unused here. */
 (function () {
     'use strict';
@@ -894,6 +898,9 @@
     /* BGI-R17: the counts of every incident the service keeps (-1: not given, an older service: the list's) */
     let totals = { all: -1, linked: -1 };
     let selected = '';
+    /* #254 BGI-07 checkboxes (owner 2026-12-15): the checked incidents, kept apart from the open details; only rows
+     * of the list as last loaded (select-all never covers unloaded or later incidents) */
+    const checked = new Set();
     let generation = 0;
     /* a sign-out (or a new sign-in) ends every answer of the session before it */
     let session = 0;
@@ -919,11 +926,30 @@
             return t('err.notConfigured', 'The diagnostics service has no admin access configured.');
         return t('err.unavailable', 'The diagnostics service is not available. Nothing else is affected.');
     }
+    /* BGI-R33/R34: remove confirmed deleted/absent rows immediately so stale rows and counts never linger on slow or failed refreshes */
+    function removeLocal(id) {
+        const idx = list.findIndex((x) => x.id === id);
+        if (idx >= 0) {
+            const removed = list[idx];
+            list.splice(idx, 1);
+            if (totals.all >= 0) {
+                totals.all = Math.max(list.length, totals.all - 1);
+                if (issueOf(removed) && totals.linked > 0)
+                    totals.linked--;
+                if (totals.linked > totals.all)
+                    totals.linked = totals.all;
+            }
+        }
+        checked.delete(id);
+        if (selected === id)
+            selected = '';
+    }
     /* after: the line shown once the list is loaded (an action's confirmed answer whose details are closed) */
     function load(after = '') {
         if (!gate.isAuthorized())
             return;
         const mine = ++generation;
+        const mineSession = session;
         controller?.abort();
         controller = typeof AbortController === 'function' ? new AbortController() : null;
         status(t('loading', 'Loading…'), false);
@@ -931,7 +957,7 @@
         if (controller)
             opts.signal = controller.signal;
         gate.apiJson(ADMIN + '/incidents?limit=200', opts).then((raw) => {
-            if (mine !== generation)
+            if (mine !== generation || mineSession !== session)
                 return;
             const incidents = raw.incidents, sum = raw.summary;
             /* #264 DCE-R13: preserve server triage priority (regressions/failed-fixes -> candidates -> high severity -> without an issue -> sessions -> recency) */
@@ -941,13 +967,23 @@
             totals = { all: count(sum && sum.incidents), linked: count(sum && sum.linked) };
             if (totals.all < list.length || totals.linked > totals.all)
                 totals = { all: -1, linked: -1 };
+            /* a checked incident that is no longer listed is no longer checked */
+            for (const id of Array.from(checked))
+                if (!list.some((x) => x.id === id))
+                    checked.delete(id);
+            if (busy === 'checked' || busy === 'reload')
+                busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
             status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
             render();
         }).catch((e) => {
-            if (mine !== generation || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
+            if (mine !== generation || mineSession !== session || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
                 return;
-            status(failure(e), true);
+            if (busy === 'checked' || busy === 'reload')
+                busy = '';
+            const msg = t('refreshFailed', 'List could not be refreshed ({0}). Counts may exclude unseen changes.').replace('{0}', failure(e));
+            status(after ? after + ' ' + msg : failure(e), true);
+            render();
         });
     }
     function render() {
@@ -972,7 +1008,7 @@
         if (!list.length) {
             const tr = make('tr');
             const td = make('td', t('empty', 'Nothing reported.'), 'lm-web-empty');
-            td.setAttribute('colspan', '5');
+            td.setAttribute('colspan', '6');
             tr.appendChild(td);
             body.appendChild(tr);
         }
@@ -987,6 +1023,28 @@
                 tr.classList.add('lm-bugs-selected');
             if (focusId && i.id === focusId)
                 restoreEl = tr;
+            /* the row's checkbox: a click or Space checks it and never opens or closes the details */
+            const box = input();
+            box.type = 'checkbox';
+            box.checked = checked.has(i.id);
+            box.disabled = !!busy;
+            box.setAttribute('aria-label', t('checkOne', 'Select this incident'));
+            box.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (busy) {
+                    box.checked = checked.has(i.id);
+                    return;
+                }
+                if (box.checked)
+                    checked.add(i.id);
+                else
+                    checked.delete(i.id);
+                showChecked();
+            });
+            box.addEventListener('keydown', (e) => { e.stopPropagation(); });
+            const boxCell = make('td', undefined, 'lm-bugs-check');
+            boxCell.appendChild(box);
+            tr.appendChild(boxCell);
             const cells = [[statusWord(i), ''], [where(i.component), ''], [what(i), 'lm-bugs-text'],
                 [fmt(i.occurrences), 'lm-web-num'], [when(i.lastSeen), '']];
             for (const [text, cls] of cells)
@@ -1029,6 +1087,22 @@
             restoreEl = body.children[0];
         if (restoreEl && typeof restoreEl.focus === 'function')
             restoreEl.focus();
+        showChecked();
+    }
+    function input(id) {
+        const node = id ? el(id) : document.createElement('input');
+        if (node instanceof HTMLInputElement)
+            return node;
+        throw Error('Bugs: not a checkbox');
+    }
+    /* the header checkbox (all / none / some), the checked count and the Delete button's label */
+    function showChecked() {
+        const n = list.filter((x) => checked.has(x.id)).length;
+        const all = input('lm-bugs-all');
+        all.checked = n > 0 && n === list.length;
+        all.indeterminate = n > 0 && n < list.length;
+        all.disabled = !!busy || !list.length;
+        el('lm-bugs-checked').textContent = n ? t('checkedCount', '{0} of {1} loaded incidents checked.').replace('{0}', fmt(n)).replace('{1}', fmt(list.length)) : '';
         showDetail();
     }
     function line(dl, label, value) {
@@ -1060,11 +1134,18 @@
     function showDetail() {
         const i = list.find((x) => x.id === selected);
         const box = el('lm-bugs-detail');
-        box.hidden = !i;
-        if (!i)
-            return;
+        /* BGI-07: checked incidents keep the actions open without details (Delete then deletes the checked ones) */
+        const n = list.filter((x) => checked.has(x.id)).length;
+        box.hidden = !i && !n;
+        const del = button('lm-bugs-delete');
+        del.textContent = n ? t('deleteChecked', 'Delete selected ({0})').replace('{0}', fmt(n)) : t('deleteBtn', 'Delete');
+        del.disabled = !!busy;
         const dl = el('lm-bugs-detail-fields');
         dl.replaceChildren();
+        if (!i) {
+            button('lm-bugs-create').disabled = true;
+            return;
+        }
         line(dl, t('d.what', 'What happened'), what(i));
         line(dl, t('d.where', 'Where'), where(i.component) + (i.cls === 'first' ? ' (' + (i.src.split('/').pop() || i.src) + ')' : ''));
         /* #264 DCE-04: occurrences, reports and reporting sessions are different counts (sessions are random
@@ -1229,13 +1310,12 @@
                             : t('d.unkCode', 'Bounded boundary event; runtime state outside the registered schema is not collected.');
         line(dl, t('d.unknowns', 'What is unknown / limits'), unknowns);
         /* the GitHub issue: a plain link; a create GitHub has not confirmed yet is shown, never as created */
-        const n = issueOf(i);
+        const issue = issueOf(i);
         const unconfirmed = i.publish === 'uncertain' || i.publish === 'reconcile' || i.publish === 'stuck';
         /* what cannot be published is said here and its button is off (owner 2026-12-15: every other incident can be) */
         const blocked = i.privateReview ? t('err.private', 'It may hold private data, so it is never published.') : i.mergedInto ? t('err.merged', 'It is part of another incident: create the issue from that one.') : '';
-        line(dl, t('d.issue', 'GitHub issue'), n ? issueLink(n) : blocked ? blocked : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
-        button('lm-bugs-create').disabled = !!busy || !!n || !!blocked;
-        button('lm-bugs-delete').disabled = !!busy;
+        line(dl, t('d.issue', 'GitHub issue'), issue ? issueLink(issue) : blocked ? blocked : unconfirmed ? t('d.issueUnconfirmed', 'Not confirmed by GitHub yet: Create GitHub issue checks again') : '—');
+        button('lm-bugs-create').disabled = !!busy || !!issue || !!blocked;
     }
     /* the service's refusals in plain words (its code; anything else with its own short text) */
     function refusal(answer, httpStatus) {
@@ -1264,25 +1344,36 @@
         const finish = (text, warn, reload) => {
             if (mine !== session)
                 return;
+            const here = selected === id;
+            if (reload) {
+                /* BGI-R33: keep conflicting controls disabled until reconciliation load() settles */
+                busy = 'reload';
+                if (here)
+                    actStatus(text, warn);
+                else
+                    actStatus('', false);
+                render();
+                load(here ? '' : text);
+                return;
+            }
             busy = '';
             /* the details' line while this incident's details stay open; otherwise (deleted, gone, another row
              * chosen meanwhile) the list's line */
-            const here = selected === id;
             if (here)
                 actStatus(text, warn);
-            else if (!reload)
-                status(text, warn);
-            if (reload)
-                load(here ? '' : text);
             else
-                showDetail();
+                status(text, warn);
+            showDetail();
         };
         gate.apiFetch(ADMIN + '/incidents/' + id + path, { timeoutMs: 20000, post: JSON.stringify(body) }).then(async (r) => {
+            if (mine !== session)
+                return;
             const answer = await gate.readJson(r).catch(() => ({}));
-            /* gone already (deleted elsewhere): the list is loaded again */
+            if (mine !== session)
+                return;
+            /* gone already (deleted elsewhere): remove stale row and reconcile list */
             if (r.status === 404) {
-                if (selected === id)
-                    selected = '';
+                removeLocal(id);
                 finish(t('gone', 'It is no longer in the list.'), true, true);
                 return;
             }
@@ -1290,14 +1381,85 @@
                 finish(refusal(answer, r.status), true, false);
                 return;
             }
+            if (body['action'] === 'delete')
+                removeLocal(id);
             finish(done(answer, id), false, true);
         }).catch((e) => {
-            if (e instanceof Error && e.message === 'unauthorized')
+            if (mine !== session || (e instanceof Error && e.message === 'unauthorized'))
                 return;
             finish(failure(e), true, false);
         });
     }
+    /* BGI-07 / BGI-R33 / BGI-R34 / BGI-R35 Delete selected: the checked incidents as confirmed (a fixed list),
+     * one request at a time through the same per-incident delete. Confirmed deletions leave the list at once;
+     * controls stay locked until the single reconciliation load() finishes; timeouts are reported as unconfirmed */
+    function deleteChecked(ids) {
+        const mine = session;
+        busy = 'checked';
+        render();
+        let deleted = 0, absent = 0, unconfirmed = 0;
+        const kept = [];
+        const next = (k, stop) => {
+            if (mine !== session)
+                return;
+            if (stop || k >= ids.length) {
+                for (const id of ids.slice(k))
+                    kept.push(id);
+                busy = 'reload';
+                const text = unconfirmed
+                    ? t('deletedCheckedUnconfirmed', 'Deleted {0}, already gone {1}, unconfirmed (no response) {2}, not deleted {3}.')
+                        .replace('{0}', fmt(deleted)).replace('{1}', fmt(absent)).replace('{2}', fmt(unconfirmed)).replace('{3}', fmt(kept.length - unconfirmed))
+                    : t('deletedChecked', 'Deleted {0}, already gone {1}, not deleted {2}.').replace('{0}', fmt(deleted)).replace('{1}', fmt(absent)).replace('{2}', fmt(kept.length));
+                actStatus('', false);
+                render();
+                load(text);
+                return;
+            }
+            const id = ids[k] || '';
+            actStatus(t('deletingChecked', 'Deleting {0} of {1}…').replace('{0}', fmt(k + 1)).replace('{1}', fmt(ids.length)), false);
+            gate.apiFetch(ADMIN + '/incidents/' + id, { timeoutMs: 20000, post: JSON.stringify({ action: 'delete' }) }).then((r) => {
+                /* BGI-R36: verify session ownership BEFORE any local list, total, selection or DOM mutation */
+                if (mine !== session)
+                    return;
+                if (r.status === 404) {
+                    absent++;
+                    removeLocal(id);
+                    render();
+                }
+                else if (r.ok) {
+                    deleted++;
+                    removeLocal(id);
+                    render();
+                }
+                else
+                    kept.push(id);
+                next(k + 1, r.status === 403 || r.status === 503);
+            }).catch((e) => {
+                if (mine !== session || (e instanceof Error && e.message === 'unauthorized'))
+                    return;
+                /* BGI-R35: no response (timeout/network failure) — server may already have deleted it; distinguish as unconfirmed */
+                unconfirmed++;
+                kept.push(id);
+                next(k + 1, true);
+            });
+        };
+        next(0, false);
+    }
     function bind() {
+        /* the header checkbox: every loaded incident, or none when all are checked */
+        input('lm-bugs-all').addEventListener('click', () => {
+            if (busy) {
+                showChecked();
+                return;
+            }
+            const all = list.length > 0 && list.every((x) => checked.has(x.id));
+            for (const x of list)
+                if (all)
+                    checked.delete(x.id);
+                else
+                    checked.add(x.id);
+            render();
+        });
         /* Create GitHub issue: the service's publisher, for this incident only; the answer is GitHub's issue number */
         el('lm-bugs-create').addEventListener('click', () => {
             act('/issue', {}, t('creating', 'Creating the GitHub issue…'), (a) => {
@@ -1307,7 +1469,16 @@
         });
         /* Delete: from the Monitor only (its GitHub issue stays), after a confirmation */
         el('lm-bugs-delete').addEventListener('click', () => {
-            if (busy || !selected)
+            if (busy)
+                return;
+            /* with checked incidents: those (one confirmation with their exact count) */
+            const ids = list.filter((x) => checked.has(x.id)).map((x) => x.id);
+            if (ids.length) {
+                if (window.confirm(t('deleteCheckedConfirm', 'Delete {0} incidents from the Monitor? Their GitHub issues, if any, stay. A new report of one shows it again.').replace('{0}', fmt(ids.length))))
+                    deleteChecked(ids);
+                return;
+            }
+            if (!selected)
                 return;
             if (!window.confirm(t('deleteConfirm', 'Delete this incident from the Monitor? Its GitHub issue, if any, stays. A new report of it shows it again.')))
                 return;
@@ -1323,6 +1494,10 @@
         list = [];
         totals = { all: -1, linked: -1 };
         selected = '';
+        checked.clear();
+        el('lm-bugs-checked').textContent = '';
+        const all = input('lm-bugs-all');
+        all.checked = all.indeterminate = false;
         el('lm-bugs-rows').replaceChildren();
         el('lm-bugs-detail').hidden = true;
         actStatus('', false);

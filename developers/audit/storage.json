@@ -660,6 +660,13 @@
       "note": "userscript for Delta, its own page"
     },
     {
+      "key": "lmDeltaSearchKey",
+      "owner": "LMexpress/addons/LmAddonForDelta.user.ts",
+      "domain": "addon",
+      "export": "no",
+      "note": "userscript for Delta, its own page: the key that opens the player search (#272)"
+    },
+    {
       "key": "lmBadges",
       "owner": "LMexpress/engine/core/loader/feature-loaders.ts",
       "domain": "retired",
@@ -2707,6 +2714,7 @@
       "lm_referrer": "retired: only removed by the cleanup, never written",
       "LM_Server_History": "a public add-on userscript reads and writes it by name",
       "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
+      "lmDeltaSearchKey": "a public add-on userscript reads and writes it by name",
       "lmBadges": "retired: only removed by the cleanup, never written",
       "lmBleedingModAudio": "a public add-on userscript reads and writes it by name",
       "lmCineProjects": "recordings and files (owner 2026-12-15: they stay as today, not in the document)",

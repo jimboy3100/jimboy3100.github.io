@@ -4017,6 +4017,25 @@
             this._lm3dWhy = 'aborted';
             this._lm3dWhyF = f;
         },
+        /* #252 L3D-R20: the PixiJS stage of this frame was not shown (its render failed, the context was lost, the
+         * backend inactive or let go): food the 3D food program drew into it this frame was not drawn after all
+         * (lm3dState food false). A cell scene given up alone (_lm3dAbort) keeps it: the food pass is shown on its own */
+        _lm3dFoodUnshown(): void {
+            if (this._lm3dFoodF === (this._jellyFrameId || 0)) this._lm3dFoodF = -1;
+        },
+        /* #252 L3D-R21: the PixiJS stage let go (_lmPixiDrop): nothing of it is drawn now (lm3dState on and food
+         * false). This frame's 3D bodies set up but never presented (_lmPixiPresent stamps _lm3dShownF) are taken
+         * back as _lm3dAbort does; a frame already presented stays counted, only no longer reported as drawn */
+        _lm3dDrop(): void {
+            var f = this._jellyFrameId || 0;
+            this._lm3dFoodUnshown();
+            if (!this._lm3dDrawnF || this._lm3dDrawnF !== f) return;
+            if (this._lm3dShownF !== f) { this._lm3dAbort(); return; }
+            this._lm3dDrawnF = 0;
+            this._lm3dDrawnOrd = false;
+            this._lm3dWhy = 'backend';
+            this._lm3dWhyF = f;
+        },
         /* the ordered runs' cell arena with the orientation stream (once: an attribute only the 3D
          * program reads; the classic one's vertex array leaves it out) */
         _lm3dCellArena(P: LmPixiCellState): void {

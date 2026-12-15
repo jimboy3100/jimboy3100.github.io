@@ -355,10 +355,16 @@
             var seen = this.nickSkinSeen;
             var self = this;
             pm.forEach(function (prov, mappedKey) {
-                if (map[mappedKey] !== prov.url || vk[mappedKey] !== prov.url) {
+                /* re-classified by its owner (_lmSkinSet drops the provenance itself, vanillaSkinKeys changed): not config any more */
+                if (vk[mappedKey] !== prov.url) {
                     pm.delete(mappedKey);
                     return;
                 }
+                /* #270 RP-02: covered for now by a direct writer (a replay's recorded skin), as vanillaSkinKeys keeps it: the
+                 * provenance stays and the entry is refreshed once the stored mapping is the config's again (Replay's
+                 * restoreSkins asks for that refresh) */
+                if (map[mappedKey] !== prov.url)
+                    return;
                 var nextUrl = '';
                 if (prov.kind === 'free') {
                     var img = freeIdx ? freeIdx[prov.id.toLowerCase()] : '';

@@ -37,9 +37,9 @@ function extract(text: string): Record<string, HotkeyFact> {
         const cmd = block.match(/application\.sendCommand\((\d+)\)/);
         let label = labelKey ? labels[labelKey]?.en : undefined;
         if (cmd && type[1] === 'command') label = 'Chat command ' + cmd[1];
-        if (/^hk-zoom[1-5]$/.test(m[1])) label = (label || '') + ' ' + m[1].slice(-1);
+        if (/^hk-zoom[1-5]$/.test(m[1]!)) label = (label || '') + ' ' + m[1]!.slice(-1);
         if (!label) throw Error('Missing label ' + m[1]);
-        return [m[1], { label, key: key[1], type: type[1], release: /\bkeyUp\s*\(\)/.test(block) }];
+        return [m[1]!, { label, key: key[1]!, type: type[1]!, release: /\bkeyUp\s*\(\)/.test(block) }];
     });
     if (entries.length !== (text.match(/\bdefaultKey:/g) || []).length || entries.length < 90) throw Error('Incomplete hotkey export');
     return Object.fromEntries(entries);

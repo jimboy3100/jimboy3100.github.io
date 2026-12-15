@@ -581,6 +581,40 @@ const events = (env) => env.sent.flatMap((s) => s.body.e);
         laterOn === 'on' && laterOff === 'off' && JSON.stringify(events(later)) === JSON.stringify(['entry']), { blockedOn, blockedOff, gpcShown, gpcBound, gpcAfter, gpcSent: gpcPage.sent.length, laterOn, laterOff, later: events(later) });
 }
 {
+    /* WA-R10 (review 7742527403): a page opened with a stored allow and an earlier tab session, but under Global Privacy
+     * Control, retires that session; the next page without the signal starts a new one (its own entry), never the old one */
+    const ss = new Map(), shared10 = new Map([['lm_wa_measure', '1']]);
+    const first = measureEnv({ path: '/', local: shared10, sessionStore: ss });
+    first.run();
+    first.advance(5000);
+    const kept = ss.size;
+    const denied = measureEnv({ path: '/', local: shared10, sessionStore: ss, gpc: true, clock: first.clock });
+    denied.run();
+    denied.advance(1000);
+    const retired = ss.size, deniedSent = denied.sent.length;
+    const next = measureEnv({ path: '/', local: shared10, sessionStore: ss, clock: first.clock });
+    next.run();
+    next.advance(5000);
+    check('consent (WA-R10): a stored allow under Global Privacy Control removes the tab session kept from before (nothing sent while denied); the next page without the signal starts a new session with its own entry', kept > 0 && retired === 0 && deniedSent === 0 && JSON.stringify(events(next)) === JSON.stringify(['entry']), { kept, retired, deniedSent, next: events(next) });
+    /* WA-R11: readable storage: a late "stop" message after a newer stored allow changes nothing (the stored choice is read);
+     * a stop that could not be stored (its message says so) still stops; a blocked storage keeps the message (WA-R01 above) */
+    const bus11 = [], sh = new Map();
+    const tab1 = measureEnv({ path: '/', local: sh, bus: bus11 });
+    tab1.run();
+    const page = measureEnv({ path: '/privacy.html', controls: true, local: sh, bus: bus11, clock: tab1.clock });
+    page.run();
+    page.controls[1]?.click();
+    page.controls[0]?.click();
+    tab1.advance(2000);
+    bus11[0]?.onmessage?.({ data: { c: '0', s: true } });
+    tab1.advance(15000);
+    const lateOk = events(tab1).indexOf('v10') >= 0 && tab1.pendingTimers() > 0;
+    bus11[0]?.onmessage?.({ data: { c: '0', s: false } });
+    tab1.advance(60000);
+    const unstoredStops = tab1.pendingTimers() === 0 && tab1.sessionStore.size === 0;
+    check('consent (WA-R11): with readable storage a late stop message after a newer stored allow leaves the tab measuring (the stored choice wins); a stop whose write failed still stops it', lateOk && unstoredStops, { events: events(tab1), lateOk, unstoredStops });
+}
+{
     /* WA-R02: play time is foreground live play, resumed from the authoritative state */
     const h = measureEnv({ path: '/play.html', choice: '1', lmEvents: true });
     h.run();
@@ -799,7 +833,7 @@ async function monitorChecks() {
     const pages = node('lm-web-pages').innerHTML;
     check('monitor: landing pages: the top 10, both host names together', (pages.match(/<tr>/g) || []).length === 10 && /<td>\/<\/td><td class="lm-web-num">55<\/td>/.test(pages), pages.slice(0, 200));
     check('monitor: cards: visits, average and median time on site with "from N visitors"', node('lm-web-visits').textContent === '160' && node('lm-web-avg').textContent === '≈ 3 min 7 s' && node('lm-web-median').textContent === '30 s – 1 min' &&
-        node('lm-web-avg-sub').textContent === 'from 25 opted-in sessions' && node('lm-web-median-sub').textContent === 'from 25 opted-in sessions', { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, sub: node('lm-web-avg-sub').textContent });
+        node('lm-web-avg-sub').textContent === 'estimate from daily totals (25 opted-in entries)' && node('lm-web-median-sub').textContent === 'estimate from daily totals (25 opted-in entries)', { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, sub: node('lm-web-avg-sub').textContent });
     /* a failed new request clears only its own panels: old values are never shown as the new period's */
     node('lm-web-range').value = '30d';
     (node('lm-web-range').listeners['change'] || []).forEach((fn) => fn());
@@ -836,8 +870,8 @@ async function monitorChecks() {
         await flush();
     }
     check('monitor (WA-R06): a new period shows "—" in every panel until its own answers arrive (never the old period\'s values), one settled answer fills only its panels, rapid changes keep only the newest answers', shownBefore && pendingBoth && oneSettled && rapid && node('lm-web-visits').textContent === '210', { shownBefore, pendingBoth, oneSettled, rapid, visits: node('lm-web-visits').textContent });
-    /* WA-R05: entry and mark counts that are not one nested population, or no mark at all, show "—" (no clamp); a population
-     * past the last mark shows a lower bound */
+    /* WA-R05: entry and mark counts that are not one nested population, or no mark at all, show "—" (no clamp); otherwise
+     * an aggregate estimate, never a cohort bound (review 7748073096) */
     const waRows = (n, counts) => ({ status: 200, json: { ok: true, range: { from: '2026-12-08', to: '2026-12-14' }, sessions: n,
             engagement: { sessions: n, visible: [10, 30, 60, 180, 600, 1800].map((seconds, i) => ({ seconds, sessions: counts[i] ?? 0 })) } } });
     const timeFor = async (n, counts) => {
@@ -851,8 +885,13 @@ async function monitorChecks() {
     const noMarks = await timeFor(20, [0, 0, 0, 0, 0, 0]);
     const allLong = await timeFor(20, [20, 20, 20, 20, 20, 20]);
     const coherent = await timeFor(25, [20, 15, 12, 5, 2, 0]);
-    check('monitor (WA-R05): time cards show "—" for marks above the entries, marks that are not nested or no mark at all; sessions past the last mark give a lower bound (≥); a coherent population its estimate', above === '— | — | ' && notNested === '— | — | ' && noMarks === '— | — | ' && allLong === '≥ 30 min | ≥ 30 min | from 20 opted-in sessions' &&
-        coherent === '≈ 3 min 7 s | 30 s – 1 min | from 25 opted-in sessions', { above, notNested, noMarks, allLong, coherent });
+    check('monitor (WA-R05, review 7748073096): time cards show "—" for marks above the entries, marks that are not nested or no mark at all; otherwise an aggregate estimate (≈, never a ≥ cohort bound) labelled as one', above === '— | — | ' && notNested === '— | — | ' && noMarks === '— | — | ' && allLong === '≈ 30 min | 30 min+ | estimate from daily totals (20 opted-in entries)' &&
+        coherent === '≈ 3 min 7 s | 30 s – 1 min | estimate from daily totals (25 opted-in entries)', { above, notNested, noMarks, allLong, coherent });
+    /* review 7742527403 (P3): the whole seconds first (an estimate of 119.75 s read "1 min 60 s"); a lower bound of 119.5 s
+     * is floored ("≥ 1 min 59 s", never rounded up to 2 min) */
+    const carry = await timeFor(20, [20, 18, 17, 1, 0, 0]);
+    const floored = await timeFor(20, [13, 11, 10, 1, 1, 1]);
+    check('monitor (#260 reviews 7742527403, 7748073096): durations carry seconds into minutes (119.75 s is "≈ 2 min", not "1 min 60 s"); sessions past the last mark are an estimate at its edge, never a ≥ bound', carry.indexOf('≈ 2 min |') === 0 && floored === '≈ 2 min 30 s | 30 s – 1 min | estimate from daily totals (20 opted-in entries)' && !/≥/.test(carry + floored), { carry, floored });
     /* WA-R07: a sampled answer is marked ≈, visits past the top source list are a row that counts in the shares, a cut page list says so */
     const cfPartial = cf(160);
     cfPartial.json['overview']['notInTopSources'] = 20;

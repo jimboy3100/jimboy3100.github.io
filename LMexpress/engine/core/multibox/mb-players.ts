@@ -151,8 +151,8 @@ window.lmMbSlotOf = lmMbSlotOf;
  * @param {number | null} unit a unit's connection number; 0 / null: the main player
  * @param {LmMbUnit} [sp] the unit that asks (selectPlayer): the number must still be its own */
 function lmSetMbUnit(unit: number | null, sp?: LmMbUnit) {
-    var prev = +/** @type {number} null (the main) gives +null = 0 */ ((window.multiboxPlayerEnabled) as number) || 0, reg = typeof lmMbPlayers !== 'undefined' ? lmMbPlayers : null;
-    var prevSlot = reg ? reg.activeSlot || 1 : (prev ? 2 : 1);
+    var prev = +/** @type {number} null (the main) gives +null = 0 */ ((window.multiboxPlayerEnabled) as number) || 0, reg = lmMbPlayers;
+    var prevSlot = reg.activeSlot || 1;
     var takes = /** @param {LmMbUnit | null} s */ function (s: LmMbUnit | null) { return lmMbUnitValid(s) && lmMbStatus(s, true) !== 'offline'; };
     unit = +/** @type {number} null gives 0 (the main) */ ((unit) as number) || 0;
     if (unit) {
@@ -162,15 +162,15 @@ function lmSetMbUnit(unit: number | null, sp?: LmMbUnit) {
     window.multiboxPlayerEnabled = unit || null;
     /** @type {PlayerSlotId} */
     var slot: PlayerSlotId = unit ? lmMbSlotOf(getActiveSpect(unit) || {}) : 1;
-    if (reg) reg._activeSlot = slot;
+    reg._activeSlot = slot;
     if (unit === prev) return;
-    if (reg) reg.focusSeq = (+reg.focusSeq || 0) + 1;
+    reg.focusSeq = (+reg.focusSeq || 0) + 1;
     /* #225 3C: a focus switch, timed to the first queued aim of the player switched to (with a role timing capture on) */
     if (window.clientProfiler && window.clientProfiler.netOn) { try { window.clientProfiler.net.focus(); } catch (eN) { } }
     /* the unit that leaves the control was the last one controlled (_lmCtlSeq: the focusSeq of
      * that change; Quick Respawn's refresh of a unit, application.quickResp, takes the latest) */
     var left = prev ? getActiveSpect(prev) : null;
-    if (left) left._lmCtlSeq = reg ? reg.focusSeq : 1;
+    if (left) left._lmCtlSeq = reg.focusSeq;
     /* "Move to last target" (lmMbInactiveMode): the player switched to drops its point; this turn
      * in control takes it again from its own aims, one of an earlier turn is never reused */
     var to = unit ? getActiveSpect(unit) : window.legendmod;
@@ -213,7 +213,7 @@ function lmEffectiveAutoRespawn(): boolean {
             if (s && s.player === true && !s._lmRemoved) { hasMb = true; break; }
         }
     }
-    if (!hasMb && typeof lmMbPlayers !== 'undefined' && lmMbPlayers && typeof lmMbPlayers.count === 'function') {
+    if (!hasMb) {
         hasMb = lmMbPlayers.count() > 1;
     }
     return hasMb ? ms.mbAutoRespawn === true : true;
@@ -283,15 +283,19 @@ function lmMbFocusLater(sp: LmMbUnit | null | undefined) {
 /* how long a unit the player chose keeps its claim on the focus while it spawns again or its place
  * is found (its _lmWantFocusAt) */
 var LM_MB_WANT_FOCUS_MS = 25000;
-/** #266 FX-MB-09: is the focus choice of p (its _lmWantFocusAt, the Date.now() of the choice) still in
- * its grace? A stamp from before a wall clock set back (a negative age) is over: it lasted the whole
- * jump. The one test of that grace: lmMbPendingUnit, lmMbAutoFocusOk, Spect#_lmAdoptOwn and
- * Spect#beforecalculation. Nothing allocated.
- * @param {LmConnection | LmMbUnit | null | undefined} p @param {number} [now] Date.now() @returns {boolean} */
+/* #266 FX-MB-09: the clock of a focus choice (_lmWantFocusAt and its grace): monotonic, performance.now(), so
+ * a wall clock set back or forward neither ends a grace early nor makes one last; Date.now() where there is none */
+function lmMbWantNow(): number {
+    return typeof performance === 'object' && performance && typeof performance.now === 'function' ? performance.now() : Date.now();
+}
+/** #266 FX-MB-09: is the focus choice of p (its _lmWantFocusAt, the lmMbWantNow() of the choice) still in
+ * its grace? A negative age (a stamp of another clock) is over. The one test of that grace:
+ * lmMbPendingUnit, lmMbAutoFocusOk, Spect#_lmAdoptOwn and Spect#beforecalculation. Nothing allocated.
+ * @param {LmConnection | LmMbUnit | null | undefined} p @param {number} [now] lmMbWantNow() @returns {boolean} */
 function lmMbWantGrace(p: LmConnection | LmMbUnit | null | undefined, now?: number): boolean {
     var at = p ? +(p._lmWantFocusAt || 0) : 0;
     if (!at) return false;
-    var age = (now === undefined ? Date.now() : now) - at;
+    var age = (now === undefined ? lmMbWantNow() : now) - at;
     return age >= 0 && age < LM_MB_WANT_FOCUS_MS;
 }
 /** @type {LmMbUnit[]} */
@@ -301,7 +305,7 @@ var _lmMbPendList: LmMbUnit[] = [];
  * _lmFocusOnSpawn or _lmFocusWait), null when none. At most one: a new choice ends the others.
  * @returns {LmMbUnit | null} */
 function lmMbPendingUnit(): LmMbUnit | null {
-    var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0, now = Date.now();
+    var u = lmMbUnits(_lmMbPendList), f = +/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) || 0, now = lmMbWantNow();
     for (var i = 0; i < u.length; i++) {
         var s = u[i];
         /* its grace is over (lmMbWantGrace) */
@@ -1141,8 +1145,23 @@ window.lmMbTokenSlot = lmMbTokenSlot;
      * change's reason (debugging). */
     function setMainHeld(on: boolean, why: string): void { window.mainPlayerDeadMbActive = !!on; reg.mainHeldWhy = why; }
     /* STATE-13: the one writer of window._lmMbDeathMenuAt, the death menu's latch (0: none; else
-     * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS) */
-    function setDeathMenuAt(at: number): void { window._lmMbDeathMenuAt = +at || 0; }
+     * when it showed: a unit's spawn may hide it for LM_MB_DEATH_MENU_MS). #266 FX-MB-10: the latch
+     * owns its release too: the player using that menu first (a key, a press, a typed nick, a focus in
+     * #overlays, .ogario-menu or #helloContainer) ends it, through one capture listener per event type,
+     * added at the first latch (spect.js terminate added them for its own latch only). The listener is kept
+     * on the registry (reg._menuUse), which a second run of this file keeps too: one set per page, never a
+     * second one (#266 FX-MB-10-R01); it ends the latch through the registry's current writer */
+    function setDeathMenuAt(at: number): void {
+        window._lmMbDeathMenuAt = +at || 0;
+        if (!window._lmMbDeathMenuAt || reg._menuUse || typeof document === 'undefined' || !document || !document.addEventListener) return;
+        var use = reg._menuUse = function (e: Event) {
+            var /** @type {Partial<Element> | null | undefined} */ t: Partial<Element> | null | undefined = e && e.target as Partial<Element> | null;
+            if (t && t.closest && t.closest('#overlays, .ogario-menu, #helloContainer')) reg.setDeathMenuAt(0);
+        };
+        ['keydown', 'mousedown', 'touchstart', 'input', 'focusin'].forEach(function (type) {
+            document.addEventListener(type, use, { capture: true, passive: true });
+        });
+    }
     var /** @type {ReturnType<typeof setInterval> | null} */ watch: ReturnType<typeof setInterval> | null = null, /** @type {boolean[]} by invariant id (0: the drift) */ warned: boolean[] = [];
     /** Developer use, off by default: checkInvariants and stateDrift every ms (at least 250; 0
      * stops), what they find added to lmCounters 'mbInvariantViolations', one warning per kind.
@@ -1197,13 +1216,8 @@ window.lmMbTokenSlot = lmMbTokenSlot;
     reg.setMainHeld = setMainHeld;
     reg.mainHeldWhy = reg.mainHeldWhy || '';
     reg.setDeathMenuAt = setDeathMenuAt;
-    /* a registry kept from an older copy of this file (_lm 1) has activeSlot as a plain field: the
-     * read-only getter over _activeSlot, which lmSetMbUnit writes, replaces it */
-    var asd = Object.getOwnPropertyDescriptor(reg, 'activeSlot');
-    if (asd && !asd.get) {
-        reg._activeSlot = /** @type {PlayerSlotId} the old field's value */ ((+asd.value || 1) as PlayerSlotId);
-        delete /** @type {{ activeSlot?: unknown }} a plain field here (asd has no getter) */ ((reg) as { activeSlot?: unknown }).activeSlot;
-        Object.defineProperty(reg, 'activeSlot', { get: function (this: typeof reg) { return this._activeSlot; }, enumerable: true, configurable: true });
-    }
+    /* #266 FX-MB-20: the rewrite of a registry kept from an older copy of this file (activeSlot as a plain
+     * field) is gone: one version of this file runs on a page (play.html core bundle core-01 and its
+     * fallback carry the same ?v=), and a second run of it keeps the registry with its getter */
 })(lmMbPlayers);
 window._lmCore_mb_players = true;

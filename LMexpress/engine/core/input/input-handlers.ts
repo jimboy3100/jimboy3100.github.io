@@ -356,6 +356,8 @@
     interface LmInputPress { cmd?: string; focus: number; epoch: number; }
     var _lmKeyPress: Record<string, LmInputPress> = {};
     var _lmMousePress: Record<number, LmInputPress> = {};
+    /* #272 HK-272-R01: the press of an add-on's button (the lm-command event below), by the command it runs */
+    var _lmAddonPress: Record<string, LmInputPress> = {};
     function _lmPressNew(): LmInputPress { return { focus: _lmFocusNow(), epoch: window._lmFeedInputEpoch || 0 }; }
     /* The holds a change of the player you control ends (application._lmFocusInputEnd): a key, mouse or
      * pad button still down from before the change starts nothing on the player switched to, so it does
@@ -499,8 +501,10 @@
          * visibility (#253 ROOT-A12-01, the one predicate _lmMenuShownNow; MC's hide of the menu inside a laid out
          * #overlays is hidden, the game plays and its browser keys are cancelled) */
         if (!_isTypingTarget && !_isUiKey && Object.prototype.hasOwnProperty.call(_lmBrowserKeys, pressedKey) && !_lmMenuShownNow(null)) event.preventDefault();
-        /* ESC always reaches the handler (opening the menu), as before. */
-        var _isEscOutsideInput = pressedKey === 'ESC' && _hkTarget.tagName !== 'INPUT';
+        /* Escape on "Close window" (its default) reaches the handler from a text area, a select or an editable element
+         * too (opening the menu), as before; on another command it is a key like the others (owner 2026-12-15: no
+         * reserved keys, every key runs only the command it is bound to in the Hotkeys window) */
+        var _isEscOutsideInput = pressedKey === 'ESC' && hotkeys['ESC'] === 'hk-closeWindow' && _hkTarget.tagName !== 'INPUT';
         /* ESC in the chat input did nothing: cancel the message and close the box */
         if (pressedKey === 'ESC' && _hkTarget.id === 'message') {
             event.preventDefault();
@@ -520,6 +524,12 @@
             if ((!_isTypingTarget && !_isUiKey && hotkeys[_lmHeldName]) || _hkTarget.className === hotkeysSetup.inputClassName) event.preventDefault();
             return;
         }
+        /* #272: the auto-repeat of a press released early (the menu shown, a replay, a server change, _lmReleaseHeldInputs)
+         * starts nothing: the key runs its command again only when pressed again */
+        if (event.repeat && !_isTypingTarget && _hkTarget.className !== hotkeysSetup.inputClassName && '' !== pressedKey && hotkeys[pressedKey]) {
+            if (!_isUiKey) event.preventDefault();
+            return;
+        }
         /* the chat input sends its message on Enter always (also with the chat key unbound, or
          * when the box was opened by clicking a nick), and on the chat key (spec-messageKey)
          * only when that key types no character: chat on T sent half a message on every "t"
@@ -529,19 +539,6 @@
         if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
 
             var press = _lmKeyTake(pressedKey, event.keyCode);
-            if ('ESC' === pressedKey) {
-                /* #233: Esc pressed on the "Close window" field binds it (Esc is that command's key only) */
-                if (_hkTarget.className === hotkeysSetup.inputClassName && _hkTarget.id === 'hk-closeWindow') {
-                    event.preventDefault();
-                    press.cmd = '';
-                    hotkeysSetup.setHotkey(pressedKey, _hkTarget.id);
-                    return;
-                }
-                /* the menu opened by hand is the player's: no unit's spawn hides it (the death
-                 * menu's latch, Spect.beforecalculation) */
-                if (application && application._lmMbMenuByHand) application._lmMbMenuByHand();
-                return event.preventDefault(), void (application && application.showMenu());
-            }
             /* casts: a key event of the page always has its target element */
             if (/** @type {HTMLElement} */ ((event.target) as HTMLElement).className === hotkeysSetup.inputClassName) {
                 event.preventDefault();
@@ -560,7 +557,9 @@
                 event.preventDefault();
                 var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
                 press.cmd = i;
-                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].byKey !== false && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
+                /* a command's own key press (keyPress: Close window, the close route had it first) else its keyDown */
+                var _lmCmdNow = '' !== i ? hotkeysCommand[i] : undefined;
+                if (_lmCmdNow) (_lmCmdNow.keyPress || _lmCmdNow.keyDown).call(_lmCmdNow);
             }
         } else if (!_isTypingTarget && !_isUiKey && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {
             /* auto-repeat of a held hotkey: the first keydown cancelled the browser
@@ -641,6 +640,8 @@
             try { /** @type {(ev: MouseEvent) => void} */ ((window.onmouseup) as (ev: MouseEvent) => void)(/** @type {MouseEvent} */ (({ which: Number(which) }) as MouseEvent)); } catch (e) { }
         });
         _lmMousePress = {};
+        /* an add-on button's hold ends with the keys and mouse buttons; its late up event releases nothing again */
+        Object.keys(_lmAddonPress).forEach(function (cmd) { delete _lmAddonPress[cmd]; try { _lmCommandUp(cmd); } catch (e) { } });
     }
     window.spectateBlind = spectateBlind;
     window._lmMenuFitPlan = _lmMenuFitPlan;
@@ -684,6 +685,8 @@
             var mp = _lmMousePress[w];
             if (mp && mp.cmd === command && _lmFeedPressValid(command, mp.epoch) && (f < 0 || mp.focus === f)) return true;
         }
+        var ap = Object.prototype.hasOwnProperty.call(_lmAddonPress, command) ? _lmAddonPress[command] : undefined;
+        if (ap && _lmFeedPressValid(command, ap.epoch) && (f < 0 || ap.focus === f)) return true;
         try { if (window.LMGamepad && typeof window.LMGamepad.isHeld === 'function' && window.LMGamepad.isHeld(command, f)) return true; } catch (e) { }
         return false;
     }
@@ -766,6 +769,37 @@
             _lmFocusBackAt = performance.now();
         });
         document.addEventListener('visibilitychange', function () { if (document.hidden) _lmReleaseHeldInputs(); });
+        /* #272: the menu shown (Esc, a death, the gamepad's Start), a replay started or ended and a server change end
+         * the held keys and buttons as a focus loss does: no macro feed or hold goes on into the menu, the replay or the
+         * new server (a key still down then starts nothing until it is pressed again) */
+        if (window._lmHooks && typeof window._lmHooks.on === 'function') window._lmHooks.on('menuVisibility', function (d) { if (d && d.visible) _lmReleaseHeldInputs(); });
+        if (window.LMEvents && typeof window.LMEvents.on === 'function') {
+            window.LMEvents.on('replayStart', _lmReleaseHeldInputs);
+            window.LMEvents.on('replayStop', _lmReleaseHeldInputs);
+            window.LMEvents.on('serverChange', _lmReleaseHeldInputs);
+        }
+        /* #272: an add-on's button (the neo gamepad's touch buttons, a sandboxed userscript) runs a Hotkeys command by
+         * its id, not by a key: the document event lm-command, detail 'hk-split:down' / 'hk-split:up' (a string crosses
+         * the userscript sandbox). A command this version does not have does nothing. Its press is recorded as a key's
+         * (_lmAddonPress: _lmInputHeld counts it, _lmReleaseHeldInputs ends it with the keys on a focus loss, the menu,
+         * a replay or a server change); its release is the one release of a hold (_lmCommandUp: a key or button still
+         * holding it keeps it). A second down while held and an up with no press do nothing */
+        document.addEventListener('lm-command', function (ev) {
+            var d = (ev as CustomEvent).detail, m = typeof d === 'string' ? /^(hk-[A-Za-z0-9_-]{1,40}):(down|up)$/.exec(d) : null;
+            var id = m ? m[1]! : '', c = id && Object.prototype.hasOwnProperty.call(hotkeysCommand, id) ? hotkeysCommand[id] : undefined;
+            if (!m || !c) return;
+            var held = Object.prototype.hasOwnProperty.call(_lmAddonPress, id);
+            if (m[2] === 'down') {
+                if (held || typeof c.keyDown !== 'function') return;
+                var press = _lmPressNew();
+                press.cmd = id;
+                _lmAddonPress[id] = press;
+                c.keyDown();
+            } else if (held) {
+                delete _lmAddonPress[id];
+                _lmCommandUp(id);
+            }
+        });
         window.addEventListener('auxclick', function (event) {
             if (_lmNoNav(event)) event.preventDefault();
         });
@@ -890,6 +924,8 @@
                 if (key === _lmLastResizeKey) return;
                 _lmLastResizeKey = key;
                 drawRender.resizeCanvas();
+                /* #270 MM-06: the big minimap's cap follows the window */
+                if (window.Settings && typeof window.Settings._lmMiniBigRefit === 'function') window.Settings._lmMiniBigRefit();
                 ogarhusettings();
                 ogarhusettingsImportExportMobile();
             });
@@ -899,6 +935,9 @@
         if (window.visualViewport) window.visualViewport.addEventListener('resize', _lmScheduleViewportResize);
         spectateBlind();
         window._lmInputHandlersBound = true;
+        /* #272: the page's keys are the Hotkeys window's: add-on userscripts (LM Tiny, the IO Toolkit, sandboxed
+         * from window) see it on the page and bind no key of their own beside it */
+        try { document.documentElement.setAttribute('data-lm-hotkeys', '1'); } catch (eAttr) { }
         inputInit = 'idle';
         } catch (e) {
             inputInit = 'failed';

@@ -44,7 +44,7 @@ type LmToastType = 'success' | 'info' | 'warning' | 'error';
  * messageHtml was parsed from (#193 SH-V01: the history parses a line with media again with the media
  * settings of now); noBubble: the
  * sender's cells are not known, a chat picture was taken out, or a command holds markup; rp / rpi: the Replay session and packet of a replayed line (-1: live) */
-type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
+type LmChatLine = { nick: string; message: string; nickHtml: string; messageHtml: string; rawText?: string; time: number; noBubble?: boolean; cellText?: string; ownCellChat?: boolean; senderKnown?: boolean; command?: boolean; urgent?: boolean; rp: number; rpi: number; count?: number };
 /* the group of one sender's repeated chat line (_lmChatRepeat): how often it came, when last, and the first
  * line's history entry, chat box row and popup that show the count (null: not shown or gone) */
 /* #254: one group of the same errors (rooms/private-rooms.js lmNoteErrorGroup). kind: error | rejection |
@@ -123,7 +123,12 @@ interface LmAudioRtVoice {
     endAt: number;
     stop: () => void;
     isAlive?: () => boolean;
+    /* #270 AUD-01: its mixer channel, and what takes that channel's new volume (> 0) while it plays */
+    ch?: LmSoundChannel;
+    relevel?: (vol: number) => void;
 }
+/* a synthesized cue outside the voice limits (bypassScheduler): its stop, with its channel and re-level (#270 AUD-01) */
+type LmAudioStopHandle = (() => void) & { ch?: LmSoundChannel; relevel?: (vol: number) => void };
 interface LmAudioRtState {
     ctx: AudioContext | null;
     gestured: boolean;
@@ -140,7 +145,7 @@ interface LmAudioRtState {
     cueMap?: Map<string, { at: number; cd: number }> | null;
     cueOrder: string[];
     classicMedia: HTMLAudioElement[];
-    unmanagedStops?: (() => void)[] | undefined;
+    unmanagedStops?: LmAudioStopHandle[] | undefined;
     pools: WeakMap<HTMLAudioElement, HTMLAudioElement[]> | null;
     hrtfWarned: boolean;
 }
@@ -349,6 +354,10 @@ interface LmApplication {
     _lmTargetReapply(): void;
     /* protobuf varint bytes */
     writeVarint(value: number): number[];
+    /* a custom skin's metadata colour (0xRRGGBB) of a #RRGGBB: black is 1, an invalid value orange (#271) */
+    skinMetaColorInt(colorHex: string): number;
+    /* the metadata colour of a full #RRGGBB as '#RRGGBB' (black '#000001'); '' when not one (#271) */
+    skinMetaColorHex(colorHex: string): string;
     /* the plist footer field of a skin upload: [tag 18, length varint, XML bytes] */
     generateStrictFooter(name: string, colorHex: string): number[];
     /* opcode 70 (DNA buy); false: not sent */
@@ -481,7 +490,7 @@ interface LmApplication {
     canvasScale: number;
     /* the menu shown / hidden; value: the fade in ms (none: at once) */
     /* mode 'death': the Expanding Land death screen (app-menu-visibility.js) */
-    showMenu(value?: number, mode?: 'death'): void;
+    showMenu(value?: number, mode?: 'death' | 'user'): void;
     hideMenu(value?: number): void;
     /* option: the settings object to store under the localStorage key name ('ogarioSettings':
      * defaultmapsettings, which goes through lmSettingsCommit) */
@@ -643,9 +652,8 @@ interface LmTeamMateExtra {
 /* #255: one block of a teammate (version 1 or 2): gen its send, sure whether that send is proven (both bound to the
  * same plain position record of the route, _lmTeamSendOf) or only inferred (a version 2 block right behind the
  * version 1 block of the same 17 bytes, extras-only route), head the mass of the 17-byte record in front (the player
- * his position is of), key that record's x, y and mass, at when it came (Date.now()), nick the owner's nick then,
- * slots its players */
-interface LmTeamSnapBlock { gen: number; sure: boolean; head: number; key: string; at: number; nick: string; slots: Array<{ slot: number; nick: string; mass: number }> }
+ * his position is of), key that record's x, y and mass, at when it came (Date.now()), slots its players */
+interface LmTeamSnapBlock { gen: number; sure: boolean; head: number; key: string; at: number; slots: Array<{ slot: number; nick: string; mass: number }> }
 /* #255 R06-R08: what _lmTeamSendOf decides for a position packet: ok false refuses all of it (record and block); gen
  * the send its block belongs to (0: no block to take), sure as in LmTeamSnapBlock */
 interface LmTeamBind { ok: boolean; gen: number; sure: boolean }
@@ -1278,6 +1286,8 @@ interface LmApplication {
     _lmMmSectorsErr?: boolean;
     /* the pixel ratio the minimap was last sized at (drawMiniMap; the sectors canvas follows it) */
     _lmMmK?: number;
+    /* the minimap projection drawMiniMap draws with (lmCoords.minimapFrame), kept between frames */
+    _lmMmFr?: LmMinimapFrame;
     currentSector: string;
     pi2: number;
     /* the camera position drawMiniMap and the teamboard last used */
@@ -1569,7 +1579,7 @@ declare var lmCounters: LmCounters;
 /* modules/smalltools.js (window.LMSmallTools); lmDebugReport checks it and redactReport before the call */
 /* the module's other tools too, and _core (the pure parts, developers/tests/smalltools.js) */
 /* keyCheck: a key the hotkeys window is given (hotkeys-setup.js setHotkey): null = fine, level 'block' =
- * the browser or Legend Mod keeps it, 'warn' = the browser may still act on it; what: the reason, msg: the toast */
+ * the browser keeps it, 'warn' = the browser may still act on it; what: the reason, msg: the toast */
 declare var LMSmallTools: {
     redactReport?(text: string): string;
     keyCheck?(key: string | null | undefined): { level: string; what: string; msg: string } | null;

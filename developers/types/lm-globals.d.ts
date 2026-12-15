@@ -77,6 +77,9 @@ interface LmStoreApi {
     get(k: string): unknown;                            /* the parsed value (untrusted), null when none or unreadable */
     set(k: string, v: unknown): boolean;                /* false when refused */
     rule(k: string, fit: (v: unknown) => boolean): void; /* the owner's check of the section's whole value */
+    /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: the owner's merge of a json section another tab wrote while this tab changed it:
+     * (mine, theirs, base: the value this tab last read or wrote, null when none) => the value to write */
+    merge(k: string, fn: (mine: unknown, theirs: unknown, base: unknown) => unknown): void;
     on(k: string, fn: (text: string | null) => void): () => void; /* another tab changed the section; returns the unsubscribe */
     load(): void;
     migrate(): boolean;                                 /* moves the old keys in; false when one stays outside for now */
@@ -130,7 +133,14 @@ interface LmFeatureScope {
     /* a listener of window.LMEvents / window._lmHooks, passed by the caller (nothing when it is not there) */
     event<K extends LmEventName>(E: LmEvents | null | undefined, name: K, fn: (data: LmEventMap[K]) => void): () => void;
     hook<K extends LmHookName>(H: LmHooks | null | undefined, name: K, fn: (data: LmHookMap[K]) => void): () => void;
+    /* a request held by the scope (its fetch's signal): aborted by abort() or dispose(); done() lets it go */
+    request(): LmScopeRequest;
     dispose(): void;
+}
+interface LmScopeRequest {
+    readonly signal: AbortSignal | null;                /* null where the browser has no AbortController */
+    abort(): void;
+    done(): void;
 }
 /* the exports of the explicit module source modules/utils/css-color.ts (a type-only import: no runtime module) */
 type LmCssColorModule = typeof import('../../LMexpress/modules/utils/css-color');

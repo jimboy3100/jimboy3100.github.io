@@ -66,7 +66,7 @@ function parseIndexEvidence(raw: string, worktree: boolean): IndexEntry[] {
         const tab = row.indexOf('\t');
         const m = /^([A-Za-z]) ([0-7]{6}) ([0-9a-f]{40}|[0-9a-f]{64}) ([0-3])$/.exec(row.slice(0, tab));
         if (tab < 0 || !m || !row.slice(tab + 1)) throw new Error('Malformed Git index entry');
-        const [, tag, mode, blob, stage] = m;
+        const [, tag, mode, blob, stage] = m as RegExpExecArray & [string, string, string, string, string];
         const file = row.slice(tab + 1);
         if (stage !== '0') {
             problems.push('Unmerged Git index path: ' + JSON.stringify(file));
@@ -105,7 +105,7 @@ function ext(p: string): string {
 function globToRegex(g: string): RegExp {
     let s = '';
     for (let i = 0; i < g.length; i++) {
-        const c = g[i];
+        const c = g[i]!;
         if (c === '*' && g[i + 1] === '*') {
             i++;
             if (g[i + 1] === '/') { s += '(?:.*/)?'; i++; } else s += '.*';
@@ -272,7 +272,7 @@ function changedFiles(repo: string, base?: string): ChangedPaths {
         const baseCommit = git(repo, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']).trim();
         from = git(repo, ['merge-base', baseCommit, head]).trim();
     } catch (e: unknown) {
-        why = (e instanceof Error ? e.message : String(e)).split('\n')[0];
+        why = (e instanceof Error ? e.message : String(e)).split('\n')[0]!;
     }
     const fallback = !from;
     if (fallback) {

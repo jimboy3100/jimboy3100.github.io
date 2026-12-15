@@ -1567,16 +1567,18 @@
 
     /* ═══ Enable / loop ═══ */
 
-    var listening = false;
+    /* #267: what the Director listens to while it is on (Rotate Map's turn, the pointer), in its feature scope:
+     * one dispose() at disable takes it all back */
+    var on: LmFeatureScope | null = null;
     function ensureEnabled() {
         if (st.enabled) return;
         st.enabled = api.enabled = true;
         hookLb(true);
-        if (!listening) {
-            listening = true;
-            if (W._lmHooks) W._lmHooks.on('mapFlip', onMapFlip);
-            W.addEventListener('pointermove', onPointerMove, { passive: true, capture: true });
-            W.addEventListener('pointerdown', onPointerDown, true);
+        if (!on) {
+            on = W.lmUtil.scope('director');
+            on.hook(W._lmHooks, 'mapFlip', onMapFlip);
+            on.listen(W, 'pointermove', onPointerMove, { passive: true, capture: true });
+            on.listen(W, 'pointerdown', onPointerDown, true);
         }
         if (!st.raf) st.raf = raf(loop);
     }
@@ -1587,12 +1589,7 @@
         st.sel = { key: null, partner: null, since: 0, lostAt: null, changed: false };
         hookLb(false);
         clearHistory();        /* boards are not seen while off: on again, the history starts fresh */
-        if (listening) {
-            listening = false;
-            if (W._lmHooks) W._lmHooks.off('mapFlip', onMapFlip);
-            W.removeEventListener('pointermove', onPointerMove, { capture: true });
-            W.removeEventListener('pointerdown', onPointerDown, true);
-        }
+        if (on) { var s = on; on = null; s.dispose(); }
         bcSync(false);
         if (ui.open) ui.close();
         refresh();
@@ -2501,8 +2498,10 @@
     api.followed = function () { return followed(LMo()); };
 
     W.addEventListener('resize', function () { if (ui.open) ui.place(); bc.placedSig = ''; });
+    /* the Hotkeys window's "Close window" key (Escape by default, LMWinStack.closeKey) ends the picking */
     D.addEventListener('keydown', function (e) {
-        if (st.picking && e.key === 'Escape') { setPicking(false); e.stopPropagation(); }
+        var ws = W.LMWinStack;
+        if (st.picking && (ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape')) { setPicking(false); e.stopPropagation(); }
     }, true);
     /* Esc closes the panel wherever the focus is, as Analytics and Custom macros do: it closed only with
      * the focus inside, so after a click on the game Esc opened the game menu instead. While a player is

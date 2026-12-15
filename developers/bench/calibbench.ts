@@ -89,7 +89,7 @@ interface LoadedSpectApi {
 
 const { readSource, resolvePath, readStateTable } = require('../tests/lib/source-paths') as SourcePathsMod;
 
-const arg = (n: string, d: string): string => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : d; };
+const arg = (n: string, d: string): string => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1]! : d; };
 const SPECT = arg('--spect', resolvePath('ogario/spect.js')), SECS = +arg('--secs', '120'), RUNS = +arg('--runs', '3');
 const W = 14142.135623730952, STEP = 4294967296;
 
@@ -164,7 +164,7 @@ function run(src: string, seed0: number) {
     const h = W / 2, pel = Array.from({ length: 6000 }, (): [number, number, number] => [-h + rnd() * W, -h + rnd() * W, 10 + Math.floor(rnd() * 3)]);
     const mw = W + (rnd() - 0.5) * 80, mh = W + (rnd() - 0.5) * 80, mcx = (rnd() - 0.5) * 6000, mcy = (rnd() - 0.5) * 6000;
     const LM = mainClient(mcx - mw / 2, mcy - mh / 2, mw, mh), S = load(src, LM, clock);
-    const inV = (p: readonly [number, number, number], r: readonly number[]): boolean => p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
+    const inV = (p: readonly [number, number, number], r: readonly number[]): boolean => p[0] >= r[0]! && p[0] <= r[2]! && p[1] >= r[1]! && p[1] <= r[3]!;
     const mv = [-h + 2200 - 2125, -h + 1400 - 1280, -h + 2200 + 2125, -h + 1400 + 1280];
     LM.food = pel.filter((p) => inV(p, mv)).map((p) => {
         const rx = Math.round(LM._lmBorderCX + p[0] / LM._lmBorderKX), ry = Math.round(LM._lmBorderCY + p[1] / LM._lmBorderKY);
@@ -178,9 +178,9 @@ function run(src: string, seed0: number) {
         sp.resetConnectionState();
         sp.setMapOffset(cx - w / 2, cy - hh / 2, cx + w / 2, cy + hh / 2);
         S.win.spects.push(sp);
-        sp.setOrientation(o[0], o[1]);
+        sp.setOrientation(o[0]!, o[1]!);
         const view = [-h + c * tw - 100, -h + r * th - 100, -h + (c + 1) * tw + 100, -h + (r + 1) * th + 100];
-        const mine = pel.filter((p) => inV(p, view)).map((p): [number, number, number] => [Math.round(cx + o[0] * p[0] * w / W), Math.round(cy + o[1] * p[1] * hh / W), p[2]]);
+        const mine = pel.filter((p) => inV(p, view)).map((p): [number, number, number] => [Math.round(cx + o[0]! * p[0] * w / W), Math.round(cy + o[1]! * p[1] * hh / W), p[2]]);
         sp.updateCells(packet(mine.map((p, i) => ({ id: 10 + i, x: p[0], y: p[1], size: p[2], food: true }))), 0);
         tiles.push({ sp, ph: rnd() * 40, verifiedAt: -1 });
     }

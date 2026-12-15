@@ -83,7 +83,7 @@ function pngCells(buf: Buffer): DecodedCells | null {
     for (let o = 8; o + 8 <= buf.length;) {
         const len = buf.readUInt32BE(o), kind = buf.toString('latin1', o + 4, o + 8), d = o + 8;
         if (d + len > buf.length) break;
-        if (kind === 'IHDR') { w = buf.readUInt32BE(d); h = buf.readUInt32BE(d + 4); depth = buf[d + 8]; type = buf[d + 9]; interlace = buf[d + 12]; }
+        if (kind === 'IHDR') { w = buf.readUInt32BE(d); h = buf.readUInt32BE(d + 4); depth = buf[d + 8]!; type = buf[d + 9]!; interlace = buf[d + 12]!; }
         else if (kind === 'PLTE') plte = buf.subarray(d, d + len);
         else if (kind === 'tRNS') trns = buf.subarray(d, d + len);
         else if (kind === 'IDAT') idat.push(buf.subarray(d, d + len));
@@ -102,7 +102,7 @@ function pngCells(buf: Buffer): DecodedCells | null {
     for (let y = 0; y < h; y++) {
         const f = raw[y * (stride + 1)], s = y * (stride + 1) + 1;
         for (let i = 0; i < stride; i++) {
-            const x = raw[s + i], a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+            const x = raw[s + i]!, a = i >= bpp ? cur[i - bpp]! : 0, b = prev[i]!, c = i >= bpp ? prev[i - bpp]! : 0;
             let v: number;
             if (f === 0) v = x;
             else if (f === 1) v = x + a;
@@ -116,45 +116,45 @@ function pngCells(buf: Buffer): DecodedCells | null {
         for (let x = 0; x < w; x++) {
             let r: number, g: number, bl: number, al = 255;
             if (type === 3 || depth < 8) {
-                const v = depth < 8 ? (cur[(x * depth) >> 3] >> (8 - depth - ((x * depth) & 7))) & maxV : cur[x];
-                if (type === 3 && plte) { r = plte[v * 3]; g = plte[v * 3 + 1]; bl = plte[v * 3 + 2]; if (trns && v < trns.length) al = trns[v]; }
+                const v = depth < 8 ? (cur[(x * depth) >> 3]! >> (8 - depth - ((x * depth) & 7))) & maxV : cur[x]!;
+                if (type === 3 && plte) { r = plte[v * 3]!; g = plte[v * 3 + 1]!; bl = plte[v * 3 + 2]!; if (trns && v < trns.length) al = trns[v]!; }
                 else { r = g = bl = v * 255 / maxV; }
             } else {
                 const o = x * ch * k;
-                if (type === 0) { r = g = bl = cur[o]; }
-                else if (type === 4) { r = g = bl = cur[o]; al = cur[o + k]; }
-                else { r = cur[o]; g = cur[o + k]; bl = cur[o + 2 * k]; if (type === 6) al = cur[o + 3 * k]; }
+                if (type === 0) { r = g = bl = cur[o]!; }
+                else if (type === 4) { r = g = bl = cur[o]!; al = cur[o + k]!; }
+                else { r = cur[o]!; g = cur[o + k]!; bl = cur[o + 2 * k]!; if (type === 6) al = cur[o + 3 * k]!; }
             }
             const A = al / 255, cell = row + Math.floor(x * 9 / w);
-            sum[cell * 3] += r * A + 128 * (1 - A);
-            sum[cell * 3 + 1] += g * A + 128 * (1 - A);
-            sum[cell * 3 + 2] += bl * A + 128 * (1 - A);
-            cnt[cell]++;
+            sum[cell * 3]! += r * A + 128 * (1 - A);
+            sum[cell * 3 + 1]! += g * A + 128 * (1 - A);
+            sum[cell * 3 + 2]! += bl * A + 128 * (1 - A);
+            cnt[cell]!++;
         }
         const t = prev; prev = cur; cur = t;
     }
     const rgb: number[] = [];
-    for (let i = 0; i < 216; i++) rgb.push(cnt[(i / 3) | 0] ? sum[i] / cnt[(i / 3) | 0] : 128);
+    for (let i = 0; i < 216; i++) rgb.push(cnt[(i / 3) | 0] ? sum[i]! / cnt[(i / 3) | 0]! : 128);
     return { w, h, rgb };
 }
 
 /** dHash of the cells' brightness: [hi, lo] 32-bit halves; null when the picture is flat */
 function dhash(rgb: readonly number[]): DHashPair | null {
     const L: number[] = [];
-    for (let i = 0; i < 72; i++) L.push(0.299 * rgb[i * 3] + 0.587 * rgb[i * 3 + 1] + 0.114 * rgb[i * 3 + 2]);
+    for (let i = 0; i < 72; i++) L.push(0.299 * rgb[i * 3]! + 0.587 * rgb[i * 3 + 1]! + 0.114 * rgb[i * 3 + 2]!);
     if (Math.max(...L) - Math.min(...L) < 8) return null;
     let hi = 0, lo = 0;
     for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-        const bit = L[y * 9 + x] > L[y * 9 + x + 1] ? 1 : 0, n = y * 8 + x;
+        const bit = L[y * 9 + x]! > L[y * 9 + x + 1]! ? 1 : 0, n = y * 8 + x;
         if (n < 32) hi = (hi | (bit << n)) >>> 0; else lo = (lo | (bit << (n - 32))) >>> 0;
     }
     return [hi, lo];
 }
 
 function pop(v: number): number { let x = v - ((v >>> 1) & 0x55555555); x = (x & 0x33333333) + ((x >>> 2) & 0x33333333); return (((x + (x >>> 4)) & 0x0f0f0f0f) * 0x01010101) >>> 24; }
-function distance(a: readonly number[], b: readonly number[]): number { return pop((a[0] ^ b[0]) >>> 0) + pop((a[1] ^ b[1]) >>> 0); }
+function distance(a: readonly number[], b: readonly number[]): number { return pop((a[0]! ^ b[0]!) >>> 0) + pop((a[1]! ^ b[1]!) >>> 0); }
 /** mean absolute difference of the cell colours (0..255) */
-function colourDiff(a: readonly number[], b: readonly number[]): number { let s = 0; for (let i = 0; i < 216; i++) s += Math.abs(a[i] - b[i]); return s / 216; }
+function colourDiff(a: readonly number[], b: readonly number[]): number { let s = 0; for (let i = 0; i < 216; i++) s += Math.abs(a[i]! - b[i]!); return s / 216; }
 
 /* ---- decoding in headless Chrome (every format the browser reads) ---- */
 const PAGE_FN = 'async function (b64) {' +
@@ -192,7 +192,7 @@ async function chromeCells(rels: readonly string[], read: (p: string) => Buffer)
     try {
         let port = 0;
         for (const until = Date.now() + 30000; !port && !exited && Date.now() < until;) {
-            try { const l = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/); if (+l[0] > 0) port = +l[0]; } catch (e) { }
+            try { const l = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split(/\r?\n/); if (+l[0]! > 0) port = +l[0]!; } catch (e) { }
             if (!port) await sleep(200);
         }
         if (!port) return null;
@@ -287,11 +287,11 @@ async function perceptualGroups(
     }
     /* union-find over close pairs of the same shape and colours */
     const parent = items.map((_, i) => i);
-    const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const find = (i: number): number => { while (parent[i] !== i) i = parent[i] = parent[parent[i]!]!; return i; };
     const far = new Map<number, number>();
     for (let i = 0; i < items.length; i++) {
         for (let j = i + 1; j < items.length; j++) {
-            const a = items[i], b = items[j];
+            const a = items[i]!, b = items[j]!;
             if (Math.abs(a.ratio - b.ratio) > 0.05 * Math.max(a.ratio, b.ratio)) continue;
             const dd = distance(a.hash, b.hash);
             if (dd > max || colourDiff(a.rgb, b.rgb) > maxColour) continue;
@@ -315,7 +315,7 @@ async function perceptualGroups(
         const size = list.reduce((a, x) => a + x.size, 0) - Math.max(...list.map((x) => x.size));
         groups.push({ paths: list.map((x) => x.path).sort(), blobs: blobs.size, size, distance: far.get(r) || 0 });
     }
-    groups.sort((a, b) => b.size - a.size || a.paths[0].localeCompare(b.paths[0]));
+    groups.sort((a, b) => b.size - a.size || a.paths[0]!.localeCompare(b.paths[0]!));
     return { groups, hashed: items.length, decoder: viaChrome ? 'chrome' : 'png', skipped };
 }
 
@@ -325,7 +325,7 @@ Object.assign(module.exports, api);
 if (require.main === module) {
     const { inventory } = require('./inventory') as InventoryMod;
     const args = process.argv.slice(2);
-    const opt = (n: string, d: number): number => { const i = args.indexOf(n); return i >= 0 ? +args[i + 1] : d; };
+    const opt = (n: string, d: number): number => { const i = args.indexOf(n); return i >= 0 ? +args[i + 1]! : d; };
     const repo = args.find((a, i) => a[0] !== '-' && args[i - 1] !== '--max' && args[i - 1] !== '--top') || path.resolve(__dirname, '..', '..');
     const t0 = Date.now();
     perceptualGroups(inventory(repo), repo, { max: opt('--max', 5), chrome: args.indexOf('--no-chrome') < 0 }).then((res) => {

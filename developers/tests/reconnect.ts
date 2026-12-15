@@ -41,7 +41,9 @@ const HOST = hostHelpers.hostHelpers();
 Object.assign(global, HOST);
 /* the effective minimap geometry (settings-theme.js lmMiniMapW / lmMiniMapTop, #253 ROOT-A11-03) of the minimap code
  * cut below: no big minimap, so the chosen width and top of the defaultSettings it is given */
-const MM_GEOM = 'var Settings = { lmMiniMapW: function () { return defaultSettings.miniMapWidth; }, lmMiniMapTop: function () { return defaultSettings.miniMapTop; } };\n';
+const MM_GEOM = 'var Settings = { lmMiniMapW: function () { return defaultSettings.miniMapWidth; }, lmMiniMapTop: function () { return defaultSettings.miniMapTop; } };\n' +
+    /* the real converter (its minimap projection, lmCoords.minimapFrame), unless the harness passes its own */
+    'var lmCoords = typeof lmCoords !== "undefined" ? lmCoords : (function () {\n' + testHelpers.coordSpacesSource() + 'return lmCoords; })();\n';
 const root = path.join(__dirname, '..', '..');
 /* ws-client.js and its #80 C1 slices, in load order */
 const wsClientSrc = (): string => ['ws-client', 'ws-receive', 'ws-lifecycle', 'ws-replay', 'ws-close', 'ws-actions', 'ws-spawn', 'ws-aim-auth', 'ws-codec', 'map-event', 'ws-packet-guard']
@@ -2853,7 +2855,9 @@ groups.on() && (() => {
                 LM: { integrity: false },
                 lmSetMbUnit: () => {}, lmMbChoicesEnd: () => {}, _isExpandingLandClient: () => false,
                 setTimeout: () => 0, console: { log() {}, warn() {}, error() {} },
-                URL
+                URL,
+                /* the real spawn packet (runtime-globals.js lmActionPolicy.spawnView, #267 MB-A01) */
+                lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder })
             };
             const lm = Object.assign((new Function(...Object.keys(base), 'return ({' + nickFull + '});') as (...a: unknown[]) => { sendNick(n: string): void; sendNick2(n: string): void })(...Object.values(base)), {
                 serverType: 'private', isLegendWorld: false,
@@ -3190,8 +3194,9 @@ groups.on() && (() => {
             unescape: typeof unescape; encodeURIComponent: typeof encodeURIComponent;
             ArrayBuffer: ArrayBufferConstructor; Uint8Array: Uint8ArrayConstructor; DataView: DataViewConstructor; TextEncoder: typeof TextEncoder;
             JSON: JSON; String: StringConstructor; Object: ObjectConstructor; Array: ArrayConstructor; undefined: undefined;
-            LM?: unknown;
+            LM?: unknown; lmActionPolicy: unknown;
         } = {
+            lmActionPolicy: vm.runInNewContext(testHelpers.actionPolicySource() + 'lmActionPolicy', { TextEncoder }),
             window: { unescape, encodeURIComponent }, ogario: { play: false }, ogarcopythelb: { skinURL: '' },
             application: { FacebookIDs: null }, document: { getElementById: () => null },
             console: { log() { }, warn() { }, error() { } }, clearInterval() { }, clearTimeout() { },
@@ -5679,6 +5684,7 @@ groups.on() && (() => {
     };
     ctx.window = ctx;
     vm.createContext(ctx);
+    testHelpers.loadActionPolicy(ctx);
     vm.runInContext(isElFn + '\n' + (sendBufFn || '') + '\n' +
         'var ogario = window.ogario = window.legendmod = window.LM = { play: false, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, integrity: true, clientKey: 0, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs(s) { return this._lmConnState === s; }, isSocketOpen() { return !!this.socket && this.socket.readyState === 1; }, createView(n) { return new DataView(new ArrayBuffer(n)); }, sendMessage(v) { this._sent.push(v); return true; }, ' +
         readyFn + ',\n' + nickFn + ',\n' + nick2Fn + ',\n' + recaptchaFn + ' };\n' +
@@ -5978,7 +5984,7 @@ groups.on() && (() => {
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
                 .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
-            'Object.assign(drawRender, {' + rf.symbol('setView') + '});\n' +
+            'Object.assign(drawRender, {' + rf.symbol('setView') + ',\n' + rf.symbol('_lmCamFrame') + '});\n' +
             'var LM_OBS_UNAVAILABLE = 0, LM_OBS_RESOLVED = 1, LM_OBS_AMBIGUOUS = 2, LM_OBS_NEAR = 3;\n' + mg.symbol('lmGhostObsAtRow'), ctx);
         const L2 = lm as unknown as SecLm, A = app as unknown as SecApp;
         const packets = () => {
@@ -18934,8 +18940,8 @@ groups.on() && (() => {
             feed(tick());
             const gone = board(), s = snapOf(owner);
             const fmt = (l: Array<{ nick: string; mass: number }> | undefined): string => (l || []).map((x) => x.nick + ':' + x.mass).join();
-            check('#255 further checks: the row lists the players of one send, the first with the nick its record was sent under (not a later one, also when empty), each with its own nick; with all his other players gone no total is held',
-                fmt(before) === 'Owner:600,Two:400' && fmt(renamed) === 'Owner:600,Two:400' && fmt(unnamed) === 'Owner:600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1,
+            check('#255 further checks: the row lists the players of one send, the first (the record\'s player) unnamed whatever the owner\'s nick (R16, review 7747996565), the others each with its own nick; with all his other players gone no total is held',
+                fmt(before) === ':600,Two:400' && fmt(renamed) === ':600,Two:400' && fmt(unnamed) === ':600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1,
                 JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
 
             /* #255 R16 (reassessment 7729977752): P1 'Owner' 600 and P2 'Two' 400, the focus P1 -> P2 -> P1 through the real
@@ -18955,8 +18961,27 @@ groups.on() && (() => {
                 clock += 1000;
             }
             ctl.focus = 1;
-            check('#255 R16: a focus round trip P1 -> P2 -> P1 (P1 Owner 600, P2 Two 400): one row Owner = 1,000; focused on P2 the record\'s player (P2) is not named after P1, whose own entry keeps his nick',
-                r16.join(' ') === 'Owner=1000[Owner:600,Two:400] Owner=1000[:400,Owner:600] Owner=1000[Owner:600,Two:400]', r16.join(' '));
+            /* R16 follow-up (review 7747996565): P1 dies with P2 focused and P3 alive: the record is P2's (400) and the block
+             * carries P3 only (no slot 1), as a send with P1 in front would; P1 then returns focused */
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'), mk(3, -900, 300, 500, 'Three'));
+            const lifeR16: string[] = [];
+            for (const [f, alive] of [[1, true], [2, false], [1, true]] as Array<[number, boolean]>) {
+                ctl.focus = f;
+                LMs['playerCells'] = alive ? [{}] : [];
+                feed(tick());
+                const row16 = rowsAt(clock)[0]!;
+                lifeR16.push(row16.nick + '=' + row16.mass + '[' + fmt(row16._lmSlots) + ']');
+                clock += 1000;
+            }
+            LMs['playerCells'] = [{}];
+            ctl.focus = 1;
+            check('#255 R16: a focus round trip P1 -> P2 -> P1 (P1 Owner 600, P2 Two 400): one row Owner = 1,000; the record\'s player is never named after P1 (P1 focused or not), P1 in the block keeps his nick',
+                r16.join(' ') === 'Owner=1000[:600,Two:400] Owner=1000[:400,Owner:600] Owner=1000[:600,Two:400]', r16.join(' '));
+            check('#255 R16 follow-up (review 7747996565): P1 dead with P2 focused and P3 alive: one row Owner = 900 whose record\'s player (P2, 400) is not named after P1 (it was Owner:400), P3 keeps his nick; P1 back focused: 1,500, P2 and P3 named',
+                lifeR16.join(' ') === 'Owner=1500[:600,Two:400,Three:500] Owner=900[:400,Three:500] Owner=1500[:600,Two:400,Three:500]', lifeR16.join(' '));
 
             /* #255 reviews 7721583750 .. 7721811891: R18 a version lost in one life is not held against the next (here the empty
              * version 2 block that would clear it is lost too: he has no seventh player again, so no later block clears it); R36 a player
@@ -19012,7 +19037,7 @@ groups.on() && (() => {
             r55['r39'] = now39.length + '/' + now39.filter((x) => kept39.indexOf(x) >= 0).length + '/' + (c39.length === 4 && Math.max(...c39) - Math.min(...c39) <= 1);
             R.teamPlayers.splice(R.teamPlayers.indexOf(mates39[0]!), 3);
             check('#255 R18 / R36 / R28 / R39 (reviews 7721583750 .. 7721811891): after a version expired and his death, his next life of version 1 only is exact again (the lost version stayed held against him); a player sent without a nick keeps none on the row and the minimap (he got his owner\'s); a clock set back 10 s drops the minimap entries as it drops the blocks (they stayed); at the 159-entry cap four teammates of 54 players keep the same 159 entry objects from one send to the next, shared fairly (every entry was made again each send)',
-                r55['r18'] === '3:1000:exact' && r55['r36'] === 'Owner:600,:400/[]' && r55['r28'] === '1/0' && r55['r39'] === '159/159/true',
+                r55['r18'] === '3:1000:exact' && r55['r36'] === ':600,:400/[]' && r55['r28'] === '1/0' && r55['r39'] === '159/159/true',
                 JSON.stringify(r55));
         } finally {
             Date.now = realNow;
@@ -19162,13 +19187,45 @@ groups.on() && (function teamboardIdentity(): void {
                 approx.push(masses + '/' + (w2 ? w2.approx : 'none'));
             }
         }
+        /* #255 (owner report 2026-12-15, the Agarbot.ovh ? mass): a row of unknown mass shows [?], its placeholder 1 is not
+         * counted and the team total is approximate (it was an exact 1,001), in both styles */
+        const unknownMass: string[] = [];
+        a['_lmTop5Write'] = (html: string, m: number, c: number, ap?: boolean) => {
+            unknownMass.push((html.replace(/<[^>]*>/g, ' ').match(/\[[~?\d]+\]/g) || []).join('') + '/' + m + '/' + c + '/' + !!ap);
+        };
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            a.top5 = [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, { id: 'ovh:b', nick: 'B', x: 100, y: 0, mass: 1, lbgpi: 0, _lmMassUnknown: true }] as unknown as Row[];
+            app.displayTop5();
+        }
+        check('#255 (owner report 2026-12-15, real displayTop5, both styles): an Agarbot.ovh row of unknown mass shows [?], is not counted in the team total and makes it approximate; the other row and the player count as before',
+            unknownMass.join(';') === '[1000][?]/1000/2/true;[1000][?]/1000/2/true', unknownMass.join(';'));
+        /* #255 R41 (review 7747996565): the skinned style's mass bars share the known remote mass only: a row of unknown
+         * mass has no fill (its [?] says so) and is not in the bars' denominator; a real known mass of 1 is a share */
+        const bars: string[] = [];
+        a['_lmTop5Write'] = (html: string) => {
+            bars.push((html.match(/top5-mass-bar" style="width: ([\d.]+)%/g) || []).map((x) => Number(x.slice(x.indexOf('width: ') + 7, -1)).toFixed(2)).join(','));
+        };
+        settings['top5skins'] = true;
+        const unk = (id: string, nick: string) => ({ id, nick, x: 100, y: 0, mass: 1, lbgpi: 0, _lmMassUnknown: true });
+        for (const rowsIn of [
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, unk('ovh:b', 'B')],
+            [unk('ovh:b', 'B')],
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1, lbgpi: 0 }, unk('ovh:b', 'B')],
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, { id: 'ovh:b', nick: 'B', x: 100, y: 0, mass: 500, lbgpi: 0, _lmMassUnknown: false }]
+        ]) {
+            a.top5 = rowsIn as unknown as Row[];
+            app.displayTop5();
+        }
+        check('#255 R41 (review 7747996565, real displayTop5, skinned style): the mass bars share the known remote mass: known 1,000 and unknown 100%/0%, unknown alone 0%, a known 1 and unknown 100%/0%, the unknown row known again (500) 66.67%/33.33%',
+            bars.join(';') === '100.00,0.00;0.00;100.00,0.00;66.67,33.33', bars.join(';'));
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];
         a.teamPlayers = []; a.top5 = [];
         settings['top5skins'] = false;
         check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass',
-            out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
+            out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === ':600,X2:400', JSON.stringify({ out, slotNicks }));
         check('#255 R12 (review 7720683191, real displayTop5, both styles): a teammate total that is not of one proven send shows [~1500] and makes the team total approximate; a proven total and a plain record show as before, and with no such row the team total is exact',
             approx.join(';') === '[~1500][900][300]/true;[900][300]/false;[~1500][900][300]/true;[900][300]/false', approx.join(';'));
     }
@@ -19413,7 +19470,7 @@ groups.on() && (function elDeferredDeath(): void {
         const lm = {
             serverType: 'expandingland', multiBoxPlayerExists: multibox, play: true, _lmLife: 1, _connectSeq: 1, socket: { id: 1 },
             removePlayerCell: false, playerCells: [{}], playerCellIDs: [], indexedCells: {}, playerX: 0, playerY: 0, playerColor: '#ff0000',
-            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }
+            playerScore: 500, _lmSpawnEndsSpectate() { }, _lmWorldReset() { log.push('mainOnlyReset'); }, _lmElGameOverCancel() { }
         } as unknown as ElConn;
         const app = {
             _lmLifeStartAt: 9000, _lmSpawnGen: 0,
@@ -20612,7 +20669,7 @@ groups.on() && (() => {
 
         /* Expanding Land _elGameOverStatsTimer ignores obsolete connection/socket/life */
         const prSrc = rd('LMexpress/engine/core/world/proto-arena.js');
-        const goMethod = sourceAst.symbols(prSrc, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod = (() => { const pa = sourceAst.symbols(prSrc, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const prTimers: Array<{ id: number; fn: () => void }> = [];
         let prShown = 0, prTid = 1;
         const prConn: { _connectSeq: number; _lmLife: number; socket: { id: number }; play: boolean; showSessionStats(): void; updateProducts(): void; displayStats(): void } = {
@@ -20839,7 +20896,7 @@ groups.on() && (() => {
             spects: [] as unknown[], lmFmGrid: () => [], lmMbCanRunFullMap: () => ({ ok: true }),
             lmFollowPlans: () => [], lmSetSpecMode(m: string) { scCtx['lmSpecMode'] = m; }, lmSpecMode: 'off',
             lmSpects: { retain(fn: (s: unknown) => boolean) { const arr = scCtx['spects'] as unknown[]; for (let i = arr.length - 1; i >= 0; i--) if (!fn(arr[i])) arr.splice(i, 1); } },
-            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { },
+            _lmSpecKeepOwn: () => true, _lmSpecKeepUnits: () => true, _lmSpecClose() { }, lmMbSyncExists: () => false,
             addSpectator() { added++; (scCtx['spects'] as unknown[]).push({ player: false, tile: null }); return true; },
             lmReplayActive: () => false, lmReplayPlaybackPaused: () => false,
             defaultmapsettings: {}, application: {}, toastr: { info() { }, warning() { } },
@@ -20972,6 +21029,7 @@ groups.on() && (() => {
         aCtx['legendmod'] = aCtx['LM'] = conn;
         aCtx['window'] = aCtx;
         vm.createContext(aCtx);
+        testHelpers.loadCoordSpaces(aCtx);
         vm.runInContext(mbJs + '\n' + recJs + '\n' + guardJs + '\n' + sigJs + '\n' + spJs, aCtx);
         const onMsg = (conn as { onMessage(m: { data: unknown }): void }).onMessage.bind(conn);
 
@@ -22075,6 +22133,22 @@ groups.on() && (() => {
             lockHeld && lockShown === 'fadeIn:#overlays+show:#helloContainer' && lockHidden === '' &&
             deathMode === 'show:#overlays+show:#helloContainer+show:.ogario-menu+show:#main-panel',
             JSON.stringify({ lockHeld, lockShown, lockHidden, deathMode }));
+        /* #270 RESP-08 (second half): a menu the player asks for (Escape, Start, the phone's menu button: mode 'user')
+         * during the death lock or right after auto-respawn's Play is shown at once, so a spawn or a living unit cannot
+         * drop it with the put-off death menu; the automatic death menu asked before it is retired (no second show). */
+        delete mCtx['MC'];
+        const SM = A as { showMenu(v?: number, m?: string): void };
+        shown.length = 0; now += 1000; mCtx['_elDeathUiLockedUntil'] = now + 600; A._lmAutoRespAt = now;
+        SM.showMenu(300);
+        const autoHeld = shown.length === 0;
+        SM.showMenu(0, 'user');
+        const userAt = shown.join('+'), pend = timers.size;
+        shown.length = 0; mCtx['lmMbSteersLiving'] = () => true; now += 3100; fire();
+        const after = shown.join('+');
+        mCtx['_elDeathUiLockedUntil'] = 0; A._lmAutoRespAt = 0; mCtx['lmMbSteersLiving'] = () => false;
+        check('#270 RESP-08: an explicit menu request during the death lock / auto-respawn wait is shown at once and the put-off death menu is retired',
+            autoHeld && userAt === 'show:#overlays+show:#helloContainer' && after === '' && pend === 0,
+            JSON.stringify({ autoHeld, userAt, after, pend }));
     }
 
     /* pass 13 LM-B50: a unit's split, feed and atomic double split go only with their aim (the real unit-send.js
@@ -22452,11 +22526,13 @@ groups.on() && (() => {
         const dr2: Record<string, unknown> = { getMultiboxFrame: () => ({ x: 100, y: 100 }), camX: 0, camY: 0 };
         const lm2: Record<string, unknown> = { viewX: -400, viewY: -300, playerSize: 100 };
         const rCtx: Record<string, unknown> = {
-            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, application: {},
+            console: quiet, Object, Math, Number, drawRender: dr2, legendmod: lm2, LM: lm2, application: {},
             _lmMergeDescriptors: (t: object, s: object) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s))
         };
         rCtx['window'] = rCtx;
         vm.createContext(rCtx);
+        /* setView's own rule of the multibox frame and the view centre (render-frame.js _lmCamFrame, #253 ROOT-A09-06) */
+        vm.runInContext('Object.assign(drawRender, {' + sourceAst.symbols(rd('LMexpress/engine/core/render/render-frame.js'), 'render-frame.js').symbol('_lmCamFrame') + '});', rCtx);
         vm.runInContext(rd('LMexpress/engine/core/render/render-2d-overlays.js'), rCtx);
         (dr2 as { _lmResumeCam(): void })._lmResumeCam();
         const resumed = dr2['camX'] + ',' + dr2['camY'] + '|' + lm2['viewX'] + ',' + lm2['viewY'];
@@ -22597,6 +22673,18 @@ groups.on() && (() => {
         (skCtx['VanillaSkinUrlMap'] as Record<string, string>)['skin_cfg'] = 'https://v2.example/cfg1.png';
         appSk._lmRefreshConfigSkins();
         const cfgRefreshed = appSk.customSkinsMap['skin_cfg'] === 'https://v2.example/cfg1.png' && appSk.customSkinsMap['user_override'] === 'https://v1.example/cfg1.png';
+        /* #270 RP-02 (review 7748084156): a replay covers the config skin with its recorded one (a direct write) while the
+         * configuration is rebuilt: the covered entry is left alone, its provenance stays, and once the replay gives the
+         * config URL back the refresh (restoreSkins asks for it) brings it to the new configuration */
+        appSk.customSkinsMap['skin_cfg'] = 'https://rec.example/cfg1.png';
+        (skCtx['VanillaSkinUrlMap'] as Record<string, string>)['skin_cfg'] = 'https://v3.example/cfg1.png';
+        appSk._lmRefreshConfigSkins();
+        const coveredKept = appSk.customSkinsMap['skin_cfg'] === 'https://rec.example/cfg1.png';
+        appSk.customSkinsMap['skin_cfg'] = 'https://v2.example/cfg1.png';
+        appSk._lmRefreshConfigSkins();
+        const rp02 = coveredKept && appSk.customSkinsMap['skin_cfg'] === 'https://v3.example/cfg1.png' && appSk.vanillaSkinKeys['skin_cfg'] === 'https://v3.example/cfg1.png';
+        check('#270 RP-02: a config skin covered by a replay keeps its provenance through a configuration rebuild and is refreshed once given back',
+            rp02, JSON.stringify({ coveredKept, now: appSk.customSkinsMap['skin_cfg'], vk: appSk.vanillaSkinKeys['skin_cfg'] }));
 
         appSk._lmScheduleSkinRecovery();
         const recTimer = timers.find((t) => t.ms === 0);
@@ -22804,7 +22892,9 @@ groups.on() && (() => {
             application: { _lmAutoRespDispatch: false, _lmBackgroundPlayDispatch: false, _lmManualPlayDispatch: false }
         };
         ctx07['window'] = ctx07;
+        if (!ctx07['TextEncoder']) ctx07['TextEncoder'] = TextEncoder;
         vm.createContext(ctx07);
+        testHelpers.loadActionPolicy(ctx07);
         vm.runInContext(
             'var ogario = window.ogario = window.legendmod = { play: false, _lmLife: 1, _connectSeq: 1, _lmConnState: "live", connectionOpened: true, connectionIntegrity: true, clientKey: 7, serverType: "official", socket: { readyState: 1, OPEN: 1 }, _lmConnIs: function (s) { return this._lmConnState === s; }, isSocketOpen: function () { return true; }, createView: function (n) { return new DataView(new ArrayBuffer(n)); }, sendMessage: function (v) { this._sent.push(v); return true; }, flushCellsData: function () {}, ' +
             readyFn + ',\n' + nickFn + ' }; legendmod._sent = [];',
@@ -22847,7 +22937,7 @@ groups.on() && (() => {
         const mrSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/ui/match-results.js'), 'utf8');
         const prSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-arena.js'), 'utf8');
         const uoSrc09 = fs.readFileSync(path.join(root, 'LMexpress/engine/spect/unit-own.js'), 'utf8');
-        const goMethod09 = sourceAst.symbols(prSrc09, 'proto-arena.js').members('_lmProtoGameOver');
+        const goMethod09 = (() => { const pa = sourceAst.symbols(prSrc09, 'proto-arena.js'); return pa.members('_lmElGameOverCancel') + ',\n' + pa.members('_lmProtoGameOver'); })();
         const emitted09: Array<Record<string, unknown>> = [];
         const timers09: Array<{ id: number; fn: () => void; cleared: boolean }> = [];
         let tid09 = 1, modalShows09 = 0;
@@ -23893,13 +23983,46 @@ if (groups.on()) {
             info
         };
     });
+    /* #255 (owner report 2026-12-15, the Agarbot.ovh ? mass) and the #235 handoff (7734473565, clock set back): the real
+     * _lmTargetFeed and updateTeamPlayers. A teammate whose mass is unknown (row ?) shows no mass in the Team Target box
+     * (it showed [1], the list's placeholder); a known mass still shows. A teammate whose last update is dated after now
+     * leaves the list at the next tick (he stayed alive until the clock caught up); one dated a second ago stays, and his
+     * next position brings him back at once */
+    scen('#255 / #235 follow-ups: an Agarbot.ovh player of unknown mass shows no mass in Team Target (not [1]); after the clock was set back, a teammate whose last update is dated after now leaves the team list at the next tick, a fresh one stays, and his next position brings him back', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        const st = (): string => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        const o = s.mate('ovh:big', 'Big', true, 2000, 0, 1) as TgMate & { _lmMassUnknown?: boolean };
+        o._lmMassUnknown = true; o.updateTime = clock.now;
+        s.app.teamPlayers = [o];
+        s.app.setTarget('ovh:big');
+        const unknown = { status: s.app.targetStatus, st: st(), mass: s.app._lmTargetMass };
+        o._lmMassUnknown = false; o.mass = 59976;
+        s.app._lmTargetFeed(o);
+        const known = st();
+        const c = make(clock);
+        const late = c.mate(12, 'Late', true, 2000, 0, 500), ok = c.mate(13, 'Ok', true, 2000, 0, 400);
+        late.updateTime = clock.now + 60000; ok.updateTime = clock.now - 1000;
+        c.app.teamPlayers = [late, ok];
+        c.app.updateTeamPlayers();
+        const tick = { late: late.alive, ok: ok.alive, top5: ((c.app as unknown as { top5: Array<{ id: number }> }).top5).map((r) => r.id).join() };
+        c.app.readMessage(c.pos30(12, 2100, 0, 500));
+        c.app.updateTeamPlayers();
+        const back = { late: late.alive, top5: ((c.app as unknown as { top5: Array<{ id: number }> }).top5).map((r) => r.id).join() };
+        const info = { unknown, known, tick, back };
+        return {
+            ok: unknown.status === 1 && unknown.mass === null && !/\[1\]/.test(unknown.st) && known === '[59976]' &&
+                tick.late === false && tick.ok === true && tick.top5 === '13' && back.late === true && back.top5 === '12,13',
+            info
+        };
+    });
     /* #257 reviews 7721561137 .. 7721781549 and #255 R21: TT-R29 a selection is no death report; TT-R30 a first record that
      * reports a death keeps no place; TT-R14 a metadata record renames the box without touching the place's time; #255 R21
      * such records do not keep a silent teammate alive; TT-R32 a write that threw is tried again; TT-R19 no combined mass
      * from the camera's fallback; TT-R23 every close gives the keys back; TT-R24 the actions stay on the screen and only a
      * row beside them is in their way; TT-R13 raw coordinates are decided where positions are taken; TT-R16 the ring keeps
      * the canvas state and a culled dot says so; TT-R17 the arrow's sector follows the map */
-    scen('#257 TT-R13 / R14 / R16 / R17 / R19 / R23 / R24 / R29 / R30 / R32, #255 R19 / R21: a leave takes his row at once, selection no death report, first-record death, metadata rename, silent teammate expires, failed write retried, no camera mass, closes blur, actions on screen, raw frame at the position, ring state, sector refresh', () => {
+    scen('#257 TT-R13 / R14 / R16 / R17 / R19 / R23 / R24 / R29 / R30 / R32, #255 R19 / R21: a leave takes his row at once, selection no death report, first-record death, metadata rename, silent teammate expires, failed write retried, no camera mass, closes blur, actions on screen, TT-R34 / R35 phone event banner on the screen and its failed write retried, raw frame at the position, ring state, sector refresh', () => {
         const clock = { now: 900000 };
         const s = make(clock);
         type StApp = TgApp & { top5: unknown[]; displayTop5(): void; _lmTgSet(sel: string, what: string, v: string): boolean; _lmTargetMyMass(): number; toggleTargetMenu(): void;
@@ -23988,6 +24111,35 @@ if (groups.on()) {
         const apart = place(rect(0, 230, 80, 390), [rect(230, 210, 320, 300)], 600);
         app._lmTargetMenuOpen = false;
         const r24 = { noRoom: noRoom['marginTop'] + '/' + noRoom['maxHeight'] + '/' + noRoom['overflowY'], apart: apart['marginTop'] || '' };
+        /* #257 TT-R34 (review 7742558315): the phone's event banner below the target box only when it fits on the screen
+         * (a box ending at 348 of 360 put a 20 px banner at 352-372), else above the box, else the column's own value.
+         * TT-R35: a CSS write that threw is written again by the next sync (the value was kept before the write) */
+        const bodyVars: Record<string, string> = {};
+        let failWrite = false, writes = 0;
+        const bodyEl = { style: { setProperty: (k: string, v: string) => { writes++; if (failWrite) { failWrite = false; throw new Error('write failed'); } bodyVars[k] = v; }, removeProperty: (k: string) => { writes++; delete bodyVars[k]; } } };
+        let hudBox = rect(250, 24, 490, 112), bannerBox: ReturnType<typeof rect> | null = rect(300, 0, 440, 20);
+        const keepDoc = s.g['document'], keepCs = s.g['getComputedStyle'];
+        s.g['innerHeight'] = 360;
+        s.g['getComputedStyle'] = () => ({ marginTop: '0px', getPropertyValue: (k: string) => (k === '--lm-ph-t0' ? '24px' : '') });
+        s.g['document'] = { body: bodyEl, documentElement: { clientHeight: 360 }, getElementById: (id: string) => (id === 'target-hud' ? { getClientRects: () => [1], getBoundingClientRect: () => hudBox }
+            : id === 'lm-event-banner' && bannerBox ? { getClientRects: () => [1], getBoundingClientRect: () => bannerBox } : null) };
+        const roomApp = app as unknown as { _lmTargetBannerRoom(): void };
+        roomApp._lmTargetBannerRoom();
+        const fits = bodyVars['--lm-ph-tgb'];
+        hudBox = rect(250, 24, 490, 348);
+        roomApp._lmTargetBannerRoom();
+        const tall = bodyVars['--lm-ph-tgb'];
+        hudBox = rect(250, 10, 490, 348);
+        roomApp._lmTargetBannerRoom();
+        const noSpace = bodyVars['--lm-ph-tgb'] === undefined ? 'none' : bodyVars['--lm-ph-tgb'];
+        bannerBox = null;
+        hudBox = rect(250, 24, 490, 300);
+        failWrite = true;
+        let r35Threw = false;
+        try { roomApp._lmTargetBannerRoom(); } catch (e) { r35Threw = true; }
+        roomApp._lmTargetBannerRoom();
+        s.g['document'] = keepDoc; s.g['getComputedStyle'] = keepCs;
+        const r34 = { fits, tall, noSpace, retried: bodyVars['--lm-ph-tgb'], r35Threw, writes };
         /* TT-R13: Expanding Land raw coordinates are known from the position taken, whether the minimap draws or not */
         s.world['isLegendWorld'] = true;
         const rc = s.cell(43, 'C') as TgMate & { _elRawCoords?: boolean };
@@ -24036,9 +24188,10 @@ if (groups.on()) {
         (app as unknown as Record<string, unknown>)['_lmTeamUnits'] = [unit23];
         app.readMessage(new DataView(Uint8Array.from([16, 46, 0, 1, 32, 0x11, 0x22, 0x33, 0, 0]).buffer));
         const r23 = String(unit23.color);
-        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r13, r16, r17, r19rm, r23 };
+        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r34, r13, r16, r17, r19rm, r23 };
         return {
-            ok: r19rm === '1/1' && r23 === String(owner23.color) && r23 === '#112233' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
+            ok: r34.fits === '116px' && r34.tall === '2px' && r34.noSpace === 'none' && r34.r35Threw && r34.retried === '304px' &&
+                r19rm === '1/1' && r23 === String(owner23.color) && r23 === '#112233' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
                 r32.threw && r32.again === true && r32.shown === true && r19 === 0 && r19Ready === 800 && r23Toggle === 1 && r23Pref === 2 &&
                 r24.noRoom === '-226px/116px/auto' && r24.apart === '' && r13 && r16.ringState === '4/#123456' && r16.culled === false && r16.drawn === true &&
                 / \[B2\]$/.test(l1) && l2 === l1 && / \[C3\]$/.test(l3),
@@ -24229,8 +24382,56 @@ if (groups.on()) {
             const narrow = { textMax: textMax.slice(), textX: textX.slice(), labels: labels.slice() };
             const iT = narrow.labels.indexOf(label), iD = narrow.labels.indexOf(distText);
             const narrowOk = iT >= 0 && iD >= 0 && narrow.textMax[iT] === 224 && narrow.textMax[iD] === 224 && narrow.textX[iT] === 120 && narrow.textX[iD] === 120;
-            r08Ok = geoOk && narrowOk;
-            r08Info = { geo, narrow, narrowOk };
+            /* #257 TT-R33 (review 7742558315): on a 740 x 360 landscape phone the arrow and its label lay under the 4x / 16x
+             * buttons at the right edge. With the phone controls' boxes (LMmobile menuAvoid; the soft HUD boxes not avoided)
+             * the arrow keeps its direction and neither it nor its label meets a control, on the right, left and diagonal
+             * rays, landscape and portrait, HUD scale 1 and 2; the boxes are read at most once a second */
+            s5['mbOffscreenArrows'] = false; conn.multiBoxPlayerExists = false; distText = 'Distance: 4791 [B2]';
+            let avoidRects: Array<{ left: number; top: number; right: number; bottom: number; soft: boolean }> = [], avoidCalls = 0;
+            hc['_lmMobileHost'] = { menuAvoid: () => { avoidCalls++; return avoidRects.map((q) => Object.assign({}, q)); } };
+            const r33: Record<string, unknown> = {};
+            let r33Ok = true;
+            const ctl = (name: string, W: number, H: number, k: number, rects: typeof avoidRects, dx: number, dy: number): void => {
+                render.canvasWidth = W; render.canvasHeight = H; conn.canvasWidth = W; conn.canvasHeight = H; hc['innerWidth'] = W; hc['innerHeight'] = H;
+                hc['lmUiScale'] = () => k; perfNow += 1000; avoidRects = rects;
+                tgtPt = { x: render.camX + dx, y: render.camY + dy };
+                frame();
+                const ts = 2 * (arcs[0] ?? NaN), reach = 1.05 * ts + 2.5 * k;
+                const p = tr[tr.length - 1] || [NaN, NaN], want = Math.atan2(dy, dx);
+                const hit = (l: number, t: number, r: number, b: number): boolean => rects.some((q) => !q.soft && l < q.right && r > q.left && t < q.bottom && b > q.top);
+                const arrowHit = hit(p[0]! - reach, p[1]! - reach, p[0]! + reach, p[1]! + reach);
+                /* each label line: centred on its x, 7 px a character (the fake measureText), the font's height */
+                const fs = parseFloat(font.split(' ')[1] || '13');
+                const labelHit = labels.some((str, j) => hit(textX[j]! - Math.min(str.length * 7, textMax[j] ?? Infinity) / 2, textY[j]! - fs / 2, textX[j]! + Math.min(str.length * 7, textMax[j] ?? Infinity) / 2, textY[j]! + fs / 2));
+                const dirOk = rot.length === 1 && Math.abs(rot[0]! - want) < 1e-9 && Math.abs(Math.atan2(p[1]! - H / 2, p[0]! - W / 2) - want) < 1e-6;
+                const onScreen = p[0]! > 0 && p[0]! < W && p[1]! > 0 && p[1]! < H;
+                r33[name] = { p, arrowHit, labelHit, dirOk, onScreen, labels: labels.length };
+                if (arrowHit || labelHit || !dirOk || !onScreen || labels.length !== 2) r33Ok = false;
+            };
+            /* boxes as LMmobile draws them at 740 x 360: 4x / 16x above the minimap, Split / Feed beside it, the left row */
+            const land = [{ left: 600, top: 150, right: 640, bottom: 190, soft: false }, { left: 650, top: 150, right: 690, bottom: 190, soft: false },
+                { left: 520, top: 260, right: 580, bottom: 320, soft: false }, { left: 520, top: 196, right: 580, bottom: 250, soft: false },
+                { left: 2, top: 316, right: 42, bottom: 356, soft: false }, { left: 50, top: 316, right: 90, bottom: 356, soft: false },
+                { left: 630, top: 260, right: 740, bottom: 360, soft: true }];
+            ctl('land right k1', 740, 360, 1, [{ left: 690, top: 160, right: 736, bottom: 200, soft: false }], 2000, 0);
+            ctl('land right-down k1', 740, 360, 1, land.concat([{ left: 690, top: 150, right: 736, bottom: 190, soft: false }]), 2000, 300);
+            ctl('land right-down k2', 740, 360, 2, land.concat([{ left: 690, top: 150, right: 736, bottom: 190, soft: false }]), 2000, 300);
+            ctl('land down-right k1', 740, 360, 1, land, 900, 2000);
+            ctl('land left-down k1', 740, 360, 1, land, -2000, 2000);
+            ctl('land left k2', 740, 360, 2, [{ left: 0, top: 160, right: 44, bottom: 200, soft: false }], -2000, 0);
+            ctl('portrait down k1', 360, 740, 1, [{ left: 150, top: 690, right: 210, bottom: 736, soft: false }, { left: 290, top: 600, right: 350, bottom: 660, soft: false }], 0, 2000);
+            /* the soft HUD box (the minimap) is not avoided: the arrow keeps its edge place there */
+            const softCalls0 = avoidCalls;
+            ctl('soft only', 740, 360, 1, [{ left: 600, top: 140, right: 740, bottom: 220, soft: true }], 2000, 0);
+            const softAt = r33['soft only'] as { p: number[] };
+            const softOk = softAt.p[0]! > 690;
+            /* read at most once a second: three frames in 300 ms, one read */
+            const calls0 = avoidCalls;
+            frame(); perfNow += 100; frame(); perfNow += 200; frame();
+            const throttleOk = avoidCalls === calls0 && softCalls0 > 0;
+            hc['_lmMobileHost'] = undefined;
+            r08Ok = geoOk && narrowOk && r33Ok && softOk && throttleOk;
+            r08Info = { geo, narrow, narrowOk, r33, r33Ok, softOk, throttleOk, avoidCalls };
             distText = ''; hc['lmUiScale'] = undefined; s5['mbOffscreenArrows'] = false; conn.multiBoxPlayerExists = false;
             render.canvasWidth = 800; render.canvasHeight = 600; conn.canvasWidth = 800; conn.canvasHeight = 600; hc['innerWidth'] = 800; hc['innerHeight'] = 600;
             drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
@@ -24240,7 +24441,7 @@ if (groups.on()) {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
         check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom; in view (TT-R01) one reticle on the reported point instead (no label, no arrow; the arrow kept until 24 px inside), nothing with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
-        check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen', r08Ok, JSON.stringify(r08Info));
+        check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen; TT-R33 the arrow and its label off the phone touch controls (direction kept, right/left/diagonal, landscape/portrait, scale 1 and 2; soft HUD boxes not avoided; the boxes read at most once a second)', r08Ok, JSON.stringify(r08Info));
         check('#257 TT-R15 / TT-R25 (real hudhelpers frame): no teammate arrow to an unverified-frame (_lmNoDot) or never-observed place, also for the selected teammate whose cue is withheld (it got an ordinary arrow); the Team Target label follows Settings\' HUD text size (19.5 px at 1.5, 13 px at 1), the arrow keeps the HUD scale',
             tt1525.ok, JSON.stringify(tt1525.info));
     }

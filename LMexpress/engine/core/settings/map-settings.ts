@@ -746,7 +746,7 @@ function lmSchemaNumber(value: unknown): number | undefined {
 function lmSettingValue<K extends LmSettingKey>(key: K, value: unknown): LmSettingsValues[K] | undefined;
 function lmSettingValue(key: string, value: unknown): unknown;
 function lmSettingValue(key: string, value: unknown): unknown {
-    var s = lmSetting(key);
+    var s: LmSetting | null = lmSetting(key);
     return s ? s.fit(value) : undefined;
 }
 /* #253 Workstream D: one gameplay setting as its definition (LM_SETTINGS_DEFAULTS and LM_SETTINGS_SCHEMA) and
@@ -754,16 +754,18 @@ function lmSettingValue(key: string, value: unknown): unknown {
  * and effective() the value the game uses now (defaultmapsettings, where an owner's override may force another
  * for a while: lmSettingsOverride). fit() is the one validation (lmSettingValue is its wrapper); a write goes
  * through lmSettingWrite (setting-writer.js), effects and the save stay with their owners. One instance per
- * key, from lmSetting(key); the public globals (defaultmapsettings, LM_SETTINGS_SCHEMA, lmSettingValue) stay. */
-class LmSetting {
-    readonly key: LmSettingKey;
+ * key, from lmSetting(key); the public globals (defaultmapsettings, LM_SETTINGS_SCHEMA, lmSettingValue) stay.
+ * #267: typed by its key (K): fit / orDefault / effective / saved give that setting's value type
+ * (LmSettingsValues[K]), not unknown; lmSetting('autoResp').effective() is a boolean. */
+class LmSetting<K extends LmSettingKey = LmSettingKey> {
+    readonly key: K;
     readonly rule: LmSettingRule | null;
-    constructor(key: LmSettingKey) {
+    constructor(key: K) {
         this.key = key;
         this.rule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, key) ? LM_SETTINGS_SCHEMA[key] : null;
     }
     /* the shipped default */
-    get def(): LmSettingsValues[LmSettingKey] { return LM_SETTINGS_DEFAULTS[this.key]; }
+    get def(): LmSettingsValues[K] { return LM_SETTINGS_DEFAULTS[this.key]; }
     /* [min, max, step] of a number setting with a range, else null */
     get range(): readonly [number, number, number] | null { return this.rule && Array.isArray(this.rule.range) ? this.rule.range : null; }
     /* the Settings dropdown: [value as text, text key of its name] in menu order, else null */
@@ -774,8 +776,12 @@ class LmSetting {
     /* A stored/imported value made to fit the setting, or undefined when it cannot be used (the default
      * stays). "true"/"false" and numeric strings from old saves are converted; NaN/Infinity and values
      * outside a list of choices are refused; a number outside its range or between steps is brought onto it. */
-    fit(value: unknown): unknown {
-        var def = this.def, rule = this.rule;
+    fit(value: unknown): LmSettingsValues[K] | undefined {
+        return this.fitAny(value) as LmSettingsValues[K] | undefined; /* fitAny returns a value of the default's type: K's */
+    }
+    /* fit's checks by the type of the default (boolean, number, string, else the same type) */
+    private fitAny(value: unknown): unknown {
+        var def: unknown = this.def, rule = this.rule;
         if (typeof def === 'boolean') return lmSchemaBoolean(value);
         if (typeof def === 'number') {
             var n = lmSchemaNumber(value);
@@ -792,19 +798,29 @@ class LmSetting {
         }
         return typeof value === typeof def ? value : undefined;
     }
+    /* #253 RECHECK-253-03: value as the setting keeps it when the setting takes it unchanged, else undefined: a
+     * numeric string of a number setting counts as its number ("2" is 2), while a blank, malformed, off-range or
+     * off-step value is refused instead of being brought onto the range (a script's dropdown choice) */
+    exact(value: unknown): unknown {
+        var f = this.fit(value);
+        if (f === undefined) return undefined;
+        return f === (typeof this.def === 'number' ? lmSchemaNumber(value) : value) ? f : undefined;
+    }
     /* value made to fit the setting, else the default: what a reader that needs a usable value takes (a
      * value a script wrote unchecked, a missing one) */
-    orDefault(value: unknown): unknown {
+    orDefault(value: unknown): LmSettingsValues[K] {
         var f = this.fit(value);
         return f !== undefined ? f : this.def;
     }
     /* the value the game uses now (an override's forced value while one holds the key) */
-    effective(): unknown { return (defaultmapsettings as LmSettingsByName)[this.key]; }
+    effective(): LmSettingsValues[K] { return defaultmapsettings[this.key]; }
     /* the player's value: the one a save keeps (the live one while no override holds the key) */
-    saved(): unknown { return (lmSettingsUserView() as LmSettingsByName)[this.key]; }
+    saved(): LmSettingsValues[K] { return lmSettingsUserView()[this.key]; }
 }
 var _lmSettingDefs: Record<string, LmSetting> = Object.create(null) as Record<string, LmSetting>;
-/* the definition of gameplay setting key, or null for a key that is no setting */
+/* the definition of gameplay setting key (typed by it), or null for a key that is no setting */
+function lmSetting<K extends LmSettingKey>(key: K): LmSetting<K>;
+function lmSetting(key: string): LmSetting | null;
 function lmSetting(key: string): LmSetting | null {
     if (!Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, key)) return null;
     return _lmSettingDefs[key] || (_lmSettingDefs[key] = new LmSetting(key as LmSettingKey));

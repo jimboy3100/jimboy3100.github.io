@@ -913,7 +913,7 @@
         return n;
     }
     function button(key, act) {
-        var b = el('button', 'btn btn-xs lm-mini-btn', T(key));
+        var b = el('button', 'btn btn-xs btn-default lm-mini-btn', T(key));
         b.type = 'button';
         b.setAttribute('data-lm-mini', act);
         refs['btn-' + act] = b;

@@ -320,18 +320,27 @@
          * at 740 x 360 the banner lay over his distance line. The banner's top (--lm-ph-tgb) follows the box as drawn,
          * measured with the box's other placement (each sync: a selection, the team list's tick, the actions), never per
          * frame. With no box shown, without the phone layout (its --lm-ph-t0) or with a HUD layout placing the box, the
-         * column's own values stay. */
+         * column's own values stay. #257 TT-R34: a box too tall for the banner below it (a short screen, the open actions
+         * at a large HUD scale) has it above the box, in the clock's row (it ran off the screen's bottom); with no room
+         * there either the column's own value. TT-R35: the value is kept as written only once the write went through. */
         _lmTargetBannerRoom() {
             if (typeof document === 'undefined' || !document.body || typeof getComputedStyle !== 'function') return;
             var body = document.body, el = document.getElementById('target-hud'), top = '';
             if (el && el.getClientRects().length && getComputedStyle(body).getPropertyValue('--lm-ph-t0')) {
                 var he = window.LMHudEditor;
                 var r = el.getBoundingClientRect();
-                if (!(he && typeof he.owns === 'function' && he.owns('target')) && r.height > 0) top = Math.ceil(r.bottom + 4) + 'px';
+                if (!(he && typeof he.owns === 'function' && he.owns('target')) && r.height > 0) {
+                    /* the banner's height as drawn (its one 13 px line and padding before it first shows) */
+                    var bn = document.getElementById('lm-event-banner'), bq = bn && bn.getClientRects().length ? bn.getBoundingClientRect() : null;
+                    var bh = bq && bq.height > 0 ? bq.height : 21, vh = window.innerHeight || document.documentElement.clientHeight || 0;
+                    var below = Math.ceil(r.bottom + 4), above = Math.floor(r.top - 2 - bh);
+                    if (!vh || below + bh <= vh - 4) top = below + 'px';
+                    else if (above >= 0) top = above + 'px';
+                }
             }
             if (top !== (this._lmTgBannerTop || '')) {
-                this._lmTgBannerTop = top;
                 if (top) body.style.setProperty('--lm-ph-tgb', top); else body.style.removeProperty('--lm-ph-tgb');
+                this._lmTgBannerTop = top;
             }
         },
         /* Targeting on / off for the selected teammate. Without one the actions open and say why. */
@@ -451,11 +460,11 @@
                 /* a life with no observed position yet (a PPv7 alive-only record, before or after a death that
                  * left the old coordinates) has none: nothing of an earlier life is used */
                 var seen = this._lmTgSeen(tp);
-                if (!seen) {
-                    this._lmTargetPos = null;
-                    this._lmTargetMass = null;
-                }
-                this.updateTarget(tp.nick, this._lmTargetSkinUrl(tp), seen ? tp.x : null, seen ? tp.y : null, seen ? tp.mass : null, tp.color, tp.lbgpi,
+                /* #255: an Agarbot.ovh mass that is not believable (the team list's ?) is no mass: none is shown, not its 1 */
+                var massKnown = seen && !tp._lmMassUnknown;
+                if (!seen) this._lmTargetPos = null;
+                if (!massKnown) this._lmTargetMass = null;
+                this.updateTarget(tp.nick, this._lmTargetSkinUrl(tp), seen ? tp.x : null, seen ? tp.y : null, massKnown ? tp.mass : null, tp.color, tp.lbgpi,
                     typeof tp._lmPosAt === 'number' ? tp._lmPosAt : undefined);
                 if (this._lmTargetPos) {
                     if (this.targetStatus !== 1) this.setTargetStatus(1);

@@ -165,12 +165,8 @@
                 /* A living secondary player ends the all-dead session's automatic modal and holds a dead main client. */
                 if (legendmod._lmGameOverCard)
                     legendmod._lmGameOverCard.retire();
-                if (window._elGameOverStatsTimer != null)
-                    clearTimeout(window._elGameOverStatsTimer);
-                window._elGameOverStatsTimer = null;
-                window._elPendingGameSessionStats = null;
-                window._elPendingGameSessionStatsForced = false;
-                window._forceGameOverStats = false;
+                /* and the last death's put-off Expanding Land game-over card (its one cancel, proto-arena.js) */
+                legendmod._lmElGameOverCancel();
                 /* the death effects' and UI lock's one owner (render-pixi-deathfx.js, #253 A1-09) */
                 if (typeof window.lmClearElDeathEffects === 'function')
                     window.lmClearElDeathEffects();

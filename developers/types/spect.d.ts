@@ -610,8 +610,6 @@ interface Window {
     /* spect/fullmap-health.js: the Full Map health and its retry (the number of tiles asked again) */
     lmFullMapHealth?: () => LmFullMapHealth;
     lmFullMapRetry?: () => number;
-    /* spect.js: the capture listener that marks a menu use (made and added at the first death menu) */
-    _lmMbMenuUse: (e: Event) => void;
     /* spect-controller.js lmSpecSetMode: the Full Map spectator mode is on (WF-3) */
     fullSpectator?: boolean;
     /* no writer in the program: the socket factory spect.js connect() calls with legendmod.ws when it is

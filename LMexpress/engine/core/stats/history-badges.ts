@@ -607,12 +607,15 @@ interface LmDcView {
     hist: LmDailyAward[]; next: string | null; histScope: string; histPage: number;
     detail: { day: number; slot: number; from: string } | null;
     today: LmDailyToday | null; liveSig: string; shownEpoch: number; painting: number;
+    /* #251 DC-251-R11: the page's reason (LMLiveGame.reason) when the shown Today was read: with no day running, a
+     * change of it alone (a failed load, an unpublished or unsupported day...) reads Today again */
+    host: string;
     /* #238 DC-R05: the shown challenge page is today's category (null: another day, historical): the scope, the
      * day, whether it showed live counters, their signature, the ledger epoch and the next UTC midnight it was read for */
     detailLive: { scope: string; day: number; on: boolean; sig: string; epoch: number; resetAt: number } | null;
 }
 function _lmDcFresh(): LmDcView {
-    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, detailLive: null };
+    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, host: '', detailLive: null };
 }
 var _lmDcView: LmDcView = _lmDcFresh();
 var _lmDcTabs = ['today', 'month', 'collection', 'history'];
@@ -1118,6 +1121,7 @@ function _lmDcPaint(gen: number, keep?: boolean) {
             show(_lmDcDetailHtml(G, dd, ds, r[0], r[1], lv));
             if (cur) _lmDcTick(true);
         }); }
+        var host = G.reason();
         if (tab === 'today') return _lmDcTodayRead(G).then(function (r) {
             if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope) return;
             /* #251 DC-251-R10: reads of two UTC days (or years) are never one view, even after the bounded re-read: the
@@ -1131,7 +1135,7 @@ function _lmDcPaint(gen: number, keep?: boolean) {
             }
             /* MED-DC-LEDGER-EPOCH: the older of the two reads' start epochs, so an award committed during either read
              * reads the view again (the 15 s clock compares it) */
-            v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.shownEpoch = Math.min(r[1].epoch, typeof r[0].epoch === 'number' ? r[0].epoch : r[1].epoch);
+            v.today = r[0]; v.liveSig = _lmDcLiveSig(r[0].state, r[0].live); v.host = host; v.shownEpoch =Math.min(r[1].epoch, typeof r[0].epoch === 'number' ? r[0].epoch : r[1].epoch);
             show(_lmDcStats(r[1]) + _lmDcToday(G, r[0], r[1]));
         });
         if (tab === 'month') return G.daily.summary().then(function (s) {
@@ -1215,7 +1219,7 @@ function _lmDcTicked() {
     if (!document.getElementById('lm-daily-modal') || v.tab !== 'today' || v.detail || !G) { _lmDcTick(false); return; }
     if (document.hidden || v.painting || !d) return;
     var now = Date.now(), lv = G.daily.live();
-    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state || (!!lv && lv.joined) !== d.joined) { _lmDcPaint(++_lmDcGen, true); return; }
+    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state || (!!lv && lv.joined) !== d.joined || (!lv && G.reason() !== v.host)) { _lmDcPaint(++_lmDcGen, true); return; }
     var r = document.getElementById('lm-dc-reset');
     if (r) { var txt = lmT('modules.daily.resetIn', { time: _lmDcLeft(d.resetAt - now) }); if (r.textContent !== txt) r.textContent = txt; }
     if (!lv) return;

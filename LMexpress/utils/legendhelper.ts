@@ -94,7 +94,7 @@ function _lmMiNewsShow() {
     }, function () {
         if (sess !== _lmMiSession) return;
         box.attr('aria-busy', 'false').html('<p class="lm-mi-muted">' + _lmHTx('misc.modInfo.newsFailed') +
-            ' <button type="button" class="btn btn-xs lm-mi-retry">' + _lmHTx('retry') + '</button></p>');
+            ' <button type="button" class="btn btn-xs btn-default lm-mi-retry">' + _lmHTx('retry') + '</button></p>');
     });
 }
 

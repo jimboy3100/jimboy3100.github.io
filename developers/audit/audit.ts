@@ -271,7 +271,7 @@ function classify(ctx: AuditContext): ClassifyResult {
         for (const l of xml.match(/<loc>[^<]+<\/loc>/g) || []) {
             const u = /^(?:https?:)?\/\/([^/]+)(\/[^?#]*)?/i.exec(l.replace(/<\/?loc>/g, '').trim());
             if (!u) continue;
-            const c = R.classifyUrl(u[1], u[2], cfg);
+            const c = R.classifyUrl(u[1]!, u[2], cfg);
             if (!c || c.kind !== 'url') continue;
             const res = R.resolvePath(c.path.replace(/^\/+/, ''), inv);
             if (res.status === 'ok' && !roots.has(res.path)) roots.set(res.path, 'page in ' + sm);
@@ -400,7 +400,7 @@ function classify(ctx: AuditContext): ClassifyResult {
         let { cls, why, from } = c;
         if (!cls) {
             const gi = groupOf.get(p);
-            const partner = gi === undefined ? null : groups[gi].paths.find((q) => q !== p && usedClass(q));
+            const partner = gi === undefined ? null : groups[gi]!.paths.find((q) => q !== p && usedClass(q));
             if (partner) { cls = 'DUPLICATE'; why = 'same bytes as ' + partner; }
             else if (A.candidates.has(p)) { const k = A.candidates.get(p)!; cls = 'UNKNOWN'; why = 'fits the dynamic path ' + k.pattern + ' of ' + k.from + ':' + k.line + ', name not found'; }
             else if (commentMention.has(p)) { cls = 'UNKNOWN'; why = 'only in a comment of ' + commentMention.get(p); }
@@ -412,7 +412,7 @@ function classify(ctx: AuditContext): ClassifyResult {
         const ext = external.get(p);
         if (ext) rec.externalUsers = ext;
         const gi = groupOf.get(p);
-        if (gi !== undefined) rec.duplicates = groups[gi].paths.filter((q) => q !== p).slice(0, 10);
+        if (gi !== undefined) rec.duplicates = groups[gi]!.paths.filter((q) => q !== p).slice(0, 10);
         if (c.rule && c.rule.class === 'HISTORICAL' && cls === 'ACTIVE') rec.note = 'listed as historical in exceptions.json but an active file uses it';
         if (archived[p] && cls === 'ACTIVE') rec.note = 'archived in scan-config.json but an active file uses it';
         files.push(rec);
@@ -428,13 +428,13 @@ function summarize(ctx: AuditContext, res: ClassifyResult, missing: readonly Mis
     const lines: string[] = [];
     const totals: Record<string, { files: number; bytes: number }> = {};
     CLASSES.forEach((c) => { totals[c] = { files: 0, bytes: 0 }; });
-    for (const f of res.files) { totals[f.class].files++; totals[f.class].bytes += f.size; }
+    for (const f of res.files) { totals[f.class]!.files++; totals[f.class]!.bytes += f.size; }
     const all = res.files.reduce((a, f) => a + f.size, 0);
     lines.push('Legend Mod repository audit');
     lines.push(res.files.length + ' tracked files, ' + mib(all));
     lines.push('');
     lines.push('Classes');
-    CLASSES.forEach((c) => lines.push('  ' + c.padEnd(14) + String(totals[c].files).padStart(6) + ' files ' + mib(totals[c].bytes).padStart(12)));
+    CLASSES.forEach((c) => lines.push('  ' + c.padEnd(14) + String(totals[c]!.files).padStart(6) + ' files ' + mib(totals[c]!.bytes).padStart(12)));
     lines.push('');
     const waste = res.groups.reduce((a, g) => a + g.redundant, 0);
     lines.push('Identical files: ' + res.groups.length + ' groups, ' + res.groups.reduce((a, g) => a + g.count - 1, 0) + ' extra copies, ' + mib(waste));
@@ -500,7 +500,7 @@ function summarize(ctx: AuditContext, res: ClassifyResult, missing: readonly Mis
 
 function main(argv?: string[]): { ctx: AuditContext; res: ClassifyResult; missing: MissingRefRecord[] } {
     const args = argv || process.argv.slice(2);
-    const opt = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
+    const opt = (n: string, d: string): string => { const i = args.indexOf(n); return i >= 0 ? args[i + 1]! : d; };
     const repo = path.resolve(opt('--repo', path.join(__dirname, '..', '..')));
     const out = path.resolve(opt('--out', path.join(repo, 'developers', 'tests', 'out', 'audit')));
     const top = +opt('--top', '25');
@@ -683,8 +683,8 @@ function checkOwnership(files: readonly string[], ledger: OwnershipLedger, ev: O
         if (!inScope(p)) { outside++; continue; }
         const i = matchers.findIndex((m) => !!m(p));
         if (i < 0) { problems.push('unclassified file under scope: ' + p + ' (add a record to developers/audit/ownership.json)'); continue; }
-        hits[i]++;
-        const r = ledger.records[i];
+        hits[i]!++;
+        const r = ledger.records[i]!;
         const pname = (r.profiles || {})[ext(p)];
         const prof = pname ? ledger.profiles[pname] : undefined;
         if (!prof) { problems.push(p + ': record ' + (r.path || r.glob) + ' has no profile for .' + ext(p)); continue; }
@@ -728,9 +728,9 @@ function loadOwnership(repo: string, files?: readonly string[]): { ledger: Owner
             if (!/\.d\.ts$/.test(f)) continue;
             let text = '';
             try { text = fs.readFileSync(path.join(repo, f), 'utf8'); } catch (e) { continue; }
-            for (const r of text.matchAll(/^\/\/\/\s*<reference\s+path="([^"]+)"/gm)) listed.add(path.posix.join(path.posix.dirname(f), r[1]));
+            for (const r of text.matchAll(/^\/\/\/\s*<reference\s+path="([^"]+)"/gm)) listed.add(path.posix.join(path.posix.dirname(f), r[1]!));
         }
-        tsconfigs.set(m[1], { strict: co.strict === true && co.allowJs !== true, files: listed });
+        tsconfigs.set(m[1]!, { strict: co.strict === true && co.allowJs !== true, files: listed });
     }
     const gen = readJson<{ generators: { id: string; outputs?: string[]; edits?: string[]; inputs?: string[] }[] }>(dev('tests/fixtures/generated.json')).generators;
     const feats = readJson<{ features: Record<string, { paths?: string[]; tests?: string[] }> }>(dev('tests/fixtures/features.json')).features;
@@ -791,7 +791,7 @@ Object.assign(module.exports, api);
 
 if (require.main === module && process.argv.indexOf('--ownership') >= 0) {
     const ri = process.argv.indexOf('--repo');
-    const o = loadOwnership(path.resolve(ri >= 0 ? process.argv[ri + 1] : path.join(__dirname, '..', '..')));
+    const o = loadOwnership(path.resolve(ri >= 0 ? process.argv[ri + 1]! : path.join(__dirname, '..', '..')));
     const rep = checkOwnership(o.files, o.ledger, o.ev);
     process.stdout.write(ownershipSummary(rep, o.ledger));
     if (rep.problems.length) process.exitCode = 1;
@@ -800,7 +800,7 @@ if (require.main === module && process.argv.indexOf('--ownership') >= 0) {
     const r = main(argv);
     if (argv.indexOf('--perceptual') >= 0) {
         const oi = argv.indexOf('--out');
-        const out = path.resolve(oi >= 0 ? argv[oi + 1] : path.join(r.ctx.repo, 'developers', 'tests', 'out', 'audit'));
+        const out = path.resolve(oi >= 0 ? argv[oi + 1]! : path.join(r.ctx.repo, 'developers', 'tests', 'out', 'audit'));
         const cls = (p: string): string | undefined => (r.res.byPath.get(p) || {}).class;
         (require('./perceptual') as PerceptualMod).perceptualGroups(r.ctx.inv, r.ctx.repo).then((pg) => {
             pg.groups.forEach((g) => { g.classes = g.paths.map(cls); });

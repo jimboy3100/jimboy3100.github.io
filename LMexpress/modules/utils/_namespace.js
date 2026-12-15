@@ -190,6 +190,9 @@
             /* old keys removed once the batch that holds their section is written and verified */
             this.pendingOld = Object.create(null);
             this.rules = Object.create(null);
+            /* #265: the owners' merges (merge()) and each section's text as this tab last read or wrote it in the document */
+            this.mergers = Object.create(null);
+            this.synced = Object.create(null);
             this.listeners = Object.create(null);
             this.loaded = false;
             this.broken = false;
@@ -246,6 +249,11 @@
         get blocked() { this.load(); return this.broken; }
         isSection(k) { return this.spec(k) !== null; }
         rule(k, fit) { this.rules[k] = fit; }
+        /* #265 CRIT-ANALYTICS-CONCURRENT-LOSS: a json section of records another tab adds to (the games, the tracks). A flush
+         * finds the section changed in the document since this tab last read it (another tab wrote it while this one
+         * had changes): it writes fn(mine, theirs, base) instead of its own value, so both tabs' records stay. Without
+         * a merge the section is written whole, as before (settings, profiles: the last write wins) */
+        merge(k, fn) { this.mergers[k] = fn; }
         on(k, fn) {
             var list = this.listeners[k] || (this.listeners[k] = []);
             list.push(fn);
@@ -328,6 +336,7 @@
                 if (!all && lmStoreOwn(this.dirty, k))
                     continue;
                 var p = this.pick(doc, k), t = p.has ? this.textOf(k, p.v) : null;
+                this.synced[k] = t;
                 var before = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
                 if (t === before)
                     continue;
@@ -517,8 +526,16 @@
             if (base === false && !this.resetDoc)
                 return false;
             base = base || {};
+            var merged = [], held = [];
             for (var i = 0; i < keys.length; i++) {
-                var k = keys[i];
+                var k = keys[i], how = this.mergeIn(base, k);
+                /* an unresolved conflict: the document keeps the other tab's newer section, this tab's stays to write */
+                if (how === 2) {
+                    held.push(k);
+                    continue;
+                }
+                if (how === 1)
+                    merged.push(k);
                 this.put(base, k, lmStoreOwn(this.texts, k) ? this.texts[k] : undefined);
             }
             try {
@@ -537,6 +554,8 @@
             }
             for (i = 0; i < keys.length; i++) {
                 k = keys[i];
+                if (held.indexOf(k) >= 0)
+                    continue;
                 var p = this.pick(back, k), t = p.has ? this.textOf(k, p.v) : null, want = lmStoreOwn(this.texts, k) ? this.texts[k] : null;
                 if (t !== want && !(t !== null && want !== null && this.spec(k).kind === 'json' && t === JSON.stringify(JSON.parse(want)))) {
                     this.failed();
@@ -546,14 +565,51 @@
             this.dirty = Object.create(null);
             var ls = this.store();
             for (k in this.pendingOld) {
+                if (held.indexOf(k) < 0) {
+                    try {
+                        ls.removeItem(k);
+                    }
+                    catch (e) { }
+                    delete this.pendingOld[k];
+                }
+            }
+            held.forEach((h) => { this.dirty[h] = 1; });
+            var told = this.adopt(back, false);
+            merged.forEach(function (m) { if (told.indexOf(m) < 0)
+                told.push(m); });
+            told.forEach((c) => this.emit(c));
+            if (held.length) {
                 try {
-                    ls.removeItem(k);
+                    if (typeof window.lmDiagCode === 'function')
+                        window.lmDiagCode('storage.merge-conflict');
                 }
                 catch (e) { }
             }
-            this.pendingOld = Object.create(null);
-            this.adopt(back, false).forEach((c) => this.emit(c));
-            return true;
+            return !held.length;
+        }
+        /* #265: section k of this tab (json, with an owner's merge) when the document holds another tab's newer value.
+         * 0: no conflict (this tab's value is written); 1: merged (the merged value becomes this tab's); 2: unresolved
+         * (the merge throws or gives a value the section refuses, its rule or its size): the newer stored section stays
+         * and this tab's value is not acknowledged as written */
+        mergeIn(doc, k) {
+            var fn = this.mergers[k];
+            if (!fn || !lmStoreOwn(this.texts, k) || this.spec(k).kind !== 'json')
+                return 0;
+            var p = this.pick(doc, k), theirs = p.has ? this.textOf(k, p.v) : null, was = lmStoreOwn(this.synced, k) ? this.synced[k] : null;
+            if (theirs === null || theirs === was)
+                return 0;
+            try {
+                var v = fn(JSON.parse(this.texts[k]), JSON.parse(theirs), was === null ? null : JSON.parse(was)), text = JSON.stringify(v);
+                if (typeof text !== 'string' || text.length > LM_STORE_SECTION_MAX || (lmStoreOwn(this.rules, k) && !this.rules[k](v)))
+                    return 2;
+                if (text === this.texts[k])
+                    return 0;
+                this.setText(k, text);
+                return 1;
+            }
+            catch (e) {
+                return 2;
+            }
         }
         failed() {
             if (this.warned)
@@ -829,6 +885,24 @@
                 return function () { };
             H.on(name, fn);
             return this.undoer(this.keep(function () { H.off(name, fn); }));
+        }
+        /* a request held by the scope: its signal (null where the browser has no AbortController) is aborted by
+         * abort() or by dispose(); done() lets it go without aborting it (it answered). A scope already disposed
+         * gives one aborted at once. */
+        request() {
+            var ac = typeof AbortController === 'function' ? new AbortController() : null;
+            var stop = function () { if (ac) {
+                try {
+                    ac.abort();
+                }
+                catch (e) { }
+            } };
+            if (this.done) {
+                stop();
+                return { signal: ac ? ac.signal : null, abort: function () { }, done: function () { } };
+            }
+            var e = this.keep(stop), self = this;
+            return { signal: ac ? ac.signal : null, abort: this.undoer(e), done: function () { self.forget(e); } };
         }
         dispose() {
             if (this.done)

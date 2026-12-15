@@ -316,14 +316,40 @@
             for (var i = 0; i < codes.length; i++) {
                 dispatchKey('keyup', Number(codes[i]));
             }
+            Object.keys(activeCmds).forEach(function (id) { sendCommand(id, 'up'); });
+        }
+        /* #272: with Legend Mod's Hotkeys on the page (data-lm-hotkeys) a button is its action, not a physical key: it runs
+         * the Hotkeys command of that action through the page's command event (a string crosses the userscript sandbox),
+         * so a rebound key changes nothing here and the key's new command does not run. On agar.io alone the buttons press
+         * agar.io's own keys (Esc, Enter, E, Space, Q, R, Shift, K). */
+        var LM_BUTTON_CMDS = { 27: 'hk-closeWindow', 13: 'hk-chatMessage', 69: 'hk-macroFeed', 32: 'hk-split', 81: 'hk-doubleSplit', 82: 'hk-pause', 16: 'hk-split16', 75: 'hk-GhostCellsInfo' };
+        var activeCmds = Object.create(null);
+        function lmOwnsKeys() { return document.documentElement.hasAttribute('data-lm-hotkeys'); }
+        function sendCommand(id, phase) {
+            if (phase === 'down')
+                activeCmds[id] = true;
+            else
+                delete activeCmds[id];
+            document.dispatchEvent(new CustomEvent('lm-command', { detail: id + ':' + phase }));
         }
         /* the buttons' own handlers, not window.keyDown / window.keyUp any more: page globals another
          * script could replace or call (#133 D2) */
         function keyDown() {
-            dispatchKey('keydown', ~~this);
+            var code = ~~this, cmd = LM_BUTTON_CMDS[code];
+            if (cmd && lmOwnsKeys()) {
+                if (!activeCmds[cmd])
+                    sendCommand(cmd, 'down');
+                return;
+            }
+            dispatchKey('keydown', code);
         }
         function keyUp() {
-            dispatchKey('keyup', ~~this);
+            var code = ~~this, cmd = LM_BUTTON_CMDS[code];
+            if (cmd && activeCmds[cmd]) {
+                sendCommand(cmd, 'up');
+                return;
+            }
+            dispatchKey('keyup', code);
         }
         var ownedButtons = buttons.querySelectorAll('[key]');
         for (var i = 0; ownedButtons.length > i; i++) {

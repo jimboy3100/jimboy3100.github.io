@@ -131,7 +131,9 @@ so a slow or stopped intake never touches the relay, gameplay or the Monitor's o
 takes one batch from `lib/lm-web-analytics.js` after the visitor allowed measurement (at most 1 KiB, strict schema,
 the site's origins only, 60 batches per address and 6000 in all per 10 minutes, the address only as a salted hash in
 memory): entry, visible-time marks (10 s to 30 min), game connection ready, first real play, 5 and 15 minutes of
-real play, each sent once per tab session by the browser. Stored: daily counters only, by event and campaign code
+real play, each sent once per tab session by the browser. A tab the browser duplicates (or opens from this one)
+starts with a copy of that tab session and counts its own later marks without a second entry: the counts are
+sessions, not unique visitors, and the time cards are not deduplicated across tabs. Stored: daily counters only, by event and campaign code
 (registered codes; others "(unregistered)"), landing page group, channel (`classifySource`, AI by provider) and
 utm source/medium from fixed lists; at most 4000 keys a day (the rest counted as overflow), kept 366 days. No
 session id, address, user agent, account, path or referring host is stored, so there is no per-person data to

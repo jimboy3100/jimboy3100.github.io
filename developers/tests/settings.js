@@ -2112,6 +2112,10 @@ if (groups.on()) {
             this.kids.splice(i, 0, c); return c; }
         removeChild(c) { this.kids = this.kids.filter((k) => k !== c); c.parentNode = null; return c; }
         contains(n) { return !!n && (n === this || this.kids.some((k) => k.contains(n))); }
+        /* the element or its nearest parent with the attribute ('[name]' only) */
+        closest(sel) { const a = /^\[([\w-]+)\]$/.exec(sel); for (let e = this; e; e = e.parentNode)
+            if (a && a[1] in e.attrs)
+                return e; return null; }
     }
     const body = new HEl('body');
     const hexOf = (v) => { const m = /^#([0-9a-f]{6})$/i.exec(v); const r = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(v); return m ? { r: parseInt(m[1].slice(0, 2), 16), g: parseInt(m[1].slice(2, 4), 16), b: parseInt(m[1].slice(4, 6), 16), a: 1 } : r ? { r: +r[1], g: +r[2], b: +r[3], a: +r[4] } : { r: 0, g: 0, b: 0, a: 1 }; };
@@ -2195,6 +2199,18 @@ if (groups.on()) {
     dms.hexColorFields = true;
     HS['_lmHexFieldsApply']();
     check('HEX colour fields: turned on again without a reload, the open picker gets its field now, the closed one when it opens', ring.box.querySelectorAll('input.lm-cp-hex').length === 1 && !hud.box.querySelector('input.lm-cp-hex') && ring.box.querySelector('input.lm-cp-hex').value === '#ABCDEF');
+    /* #271 SC-R02 (review 7747987769): the shop's skin border picker has its own HEX field (data-lm-own-hex): with the
+     * setting on, opening it, dragging it and turning the setting on while it is open give it no second field */
+    const shopPk = picker('legendSkinColor-picker', false, '#ffff00');
+    shopPk.el.setAttribute('data-lm-own-hex', '1');
+    shopPk.cp.show();
+    shopPk.drag('#ff5733');
+    dms.hexColorFields = false;
+    HS['_lmHexFieldsApply']();
+    dms.hexColorFields = true;
+    HS['_lmHexFieldsApply']();
+    check('#271 SC-R02: the shop skin border picker (its own HEX field) gets no generic field: opened, dragged, the setting turned on while open; other pickers still do', !shopPk.box.querySelector('input.lm-cp-hex') && ring.box.querySelectorAll('input.lm-cp-hex').length === 1);
+    shopPk.cp.hide();
     /* the switch: Settings > Accessibility, and setSettings runs the apply for a change from anywhere (an import, a profile) */
     const hm = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.ts'), 'utf8'), hb = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-build.ts'), 'utf8');
     const ht = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-theme-controls.ts'), 'utf8');
@@ -3325,6 +3341,25 @@ if (groups.on()) {
             /* #253 RECHECK-253-03: a numeric setting's choices given as number strings (as an <option> value) are its numbers */
             const strMenu = legacy('fpsLimit', 'my.fps2', [['0', 'my.off'], ['60', 'my.60'], ['-5', 'my.bad'], ['x', 'my.bad2']]);
             check('#253 RECHECK-253-01/03 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu and for number strings', oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60' && strMenu === 'my.fps2,0=my.off,60=my.60', [oldMenu, noMenu, strMenu]);
+            /* #253 RECHECK-253-04: mixed number strings and numbers: the first of two equal values is kept with its text;
+             * blank, malformed, off-range, off-step and padded duplicates are left out; a change writes the number */
+            const mixMenu = legacy('massFormat', 'my.mf', [['1', 'my.one'], [3, 'my.auto'], ['2', 'my.two'], [2, 'my.dup'], ['', 'my.blank'], ['x', 'my.bad'], ['9', 'my.off'], ['1.5', 'my.step'], [' 2 ', 'my.space']]);
+            page.kids.length = 0;
+            let changeFn = null;
+            const wasOn = ctx.$;
+            const writes = [];
+            ctx.$ = ((x) => { const w = wasOn(x); w['on'] = (_e, f) => { changeFn = f; return w; }; return w; });
+            try {
+                const b2 = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx);
+                b2.setSettings = (k, v) => { writes.push(k + '=' + typeof v + ':' + String(v)); };
+                b2.addChoiceBox('.massGroup', 'massFormat', 'my.mf', [['1', 'my.one'], ['3', 'my.auto']]);
+            }
+            finally {
+                ctx.$ = wasOn;
+            }
+            if (changeFn)
+                changeFn.call({ value: '3' });
+            check('#253 RECHECK-253-04 dropdown: mixed equal choices of the older addChoiceBox give one option each (the first label), invalid ones none, and a change writes the number', mixMenu === 'my.mf,1=my.one,3=my.auto,2=my.two' && writes.join() === 'massFormat=number:3', [mixMenu, writes]);
         }
         finally {
             run("lmSettingsClearOverrides('t126')");
@@ -3853,7 +3888,10 @@ if (groups.on()) {
     /* the real settings model (#253 Workstream D): the module reads its choices, ranges and defaults there */
     g['lmSetting'] = testHelpers.realSettingModel().lmSetting;
     g['window'] = g;
-    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), vm.createContext(g), { filename: 'musicfx.js' });
+    const gMfx = vm.createContext(g);
+    /* the feature scopes (utils/_namespace.js lmUtil.scope: an attempt's timers and request) on the fake clock, as on the page */
+    testHelpers.loadNamespace(gMfx);
+    vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/musicfx.js'), 'utf8'), gMfx, { filename: 'musicfx.js' });
     const M = g['LMMusicFx'];
     const S = g['defaultmapsettings'];
     const run = (ms) => {
@@ -3921,7 +3959,7 @@ if (groups.on()) {
     check('mfx: Practice sends no packet', sent.length === 0);
     /* drawing: own cell from pooled points, nothing grows once warm, bounded by the budget */
     const batches = [];
-    const dr = { scale: 1, canvasWidth: 1000, canvasHeight: 800, camX: 0, camY: 0, _lmPixi: { rings: {} }, _lmPixiActive: () => true,
+    const dr = { scale: 1, canvasWidth: 1000, canvasHeight: 800, camX: 0, camY: 0, _lmPixi: { rings: {} }, _lmPixiActive: () => true, _lmGlGen: 1,
         drawPixiRingsBatch(list) { let n = 0; for (const p of list) {
             if (!p)
                 break;
@@ -4028,6 +4066,26 @@ if (groups.on()) {
     console.warn = warnOrig;
     dr.drawPixiRingsBatch = okBatch;
     check('mfx: a failed frame (its batch, its points or the 3-failure stop) leaves none of its points to the next one: that draws its own points once each, the pool the same (MFX-R22)', !!base22 && base22.n > 0 && Object.keys(r22).length === 4 && Object.values(r22).every(Boolean), J({ r22, base22, subm }));
+    /* #243 review 7747984372 MFX-R24: a context restored in place keeps the same _lmPixi and backend but a new
+     * _lmGlGen; with no draw in between, the stopped effect draws again there, and stays stopped on the faulty one */
+    let throws24 = 0;
+    dr.drawPixiRingsBatch = () => { throws24++; throw new Error('context lost'); };
+    console.warn = () => { };
+    for (let i = 0; i < 5; i++) {
+        clock += 16;
+        M.draw(dr);
+    }
+    console.warn = warnOrig;
+    dr.drawPixiRingsBatch = okBatch;
+    const stopped24 = throws24 === 3 && M.stats().drawStopped === true;
+    batches.length = 0;
+    clock += 16;
+    M.draw(dr);
+    const sameGenStopped = batches.length === 0;
+    dr._lmGlGen += 2;
+    clock += 16;
+    M.draw(dr);
+    check('mfx: 3 failed frames stay stopped on the same context generation; a context restored in place (same renderer, new _lmGlGen) draws it again (MFX-R24)', stopped24 && sameGenStopped && batches.length === 1 && M.stats().drawStopped === false, J({ throws24, sameGenStopped, b: batches.length }));
     /* stop, start again: still one element, one source node; the radio's state all gone */
     M.stop();
     const afterStop = M._test.timers();
@@ -5892,7 +5950,7 @@ if (groups.on()) {
     catch (e) {
         return '';
     } };
-    const BT = vm.runInContext('({\n' + optM('_lmThemeKept') + optM('lmMiniMapW') + optM('lmMiniMapTop') + optM('_lmMiniMapFit') +
+    const BT = vm.runInContext('({\n' + optM('_lmThemeKept') + optM('lmMiniMapW') + optM('lmMiniMapTop') + optM('_lmMiniMapFit') + optM('_lmMiniBigRefit') +
         mainAst.symbol('saveThemeSettings') + ',\n' + mainAst.symbol('_lmHudKeep') + ',\n_lmHudKept: null,\n' + mainAst.symbol('lmToggleBigMinimap') + ',\n' +
         mainAst.symbol('Settings/setMiniMap') + ',\n' + mainAst.symbol('setMiniMapWidth') +
         ',\nsetMiniMapFont() { }, setGameFilter() { }, setMiniMapSectorsOpacity() { }, _lmThemeLoadPending: false })', bctx);
@@ -5917,6 +5975,24 @@ if (groups.on()) {
     const saved2 = savedW();
     BT.lmToggleBigMinimap();
     const on2 = geo();
+    /* #270 MM-06: the viewport resize owner fits the big minimap again: a window of 500x400 caps it at 320 (80% of
+     * 400); 300x300 (cap 240, not bigger than 300) ends it; the chosen width stays */
+    const win = bctx.window;
+    const refit = BT._lmMiniBigRefit;
+    win.innerWidth = 500;
+    win.innerHeight = 400;
+    if (refit)
+        refit.call(BT);
+    const shrunk = geo();
+    win.innerWidth = 300;
+    win.innerHeight = 300;
+    if (refit)
+        refit.call(BT);
+    const ended = geo();
+    check('#270 MM-06: the big minimap follows the window on resize (500x400: 320; 300x300: ended), the chosen width stays 300', J(shrunk) === J([320, 32, 320, 352, 300, 30, 222]) && J(ended) === J([300, 30, 300, 330, 300, 30, 222]), J({ shrunk, ended }));
+    win.innerWidth = 1600;
+    win.innerHeight = 900;
+    BT.lmToggleBigMinimap();
     dsT['miniMapWidth'] = 250;
     BT.setMiniMap();
     const preset = geo();
@@ -6058,7 +6134,7 @@ if (groups.on()) {
     const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
     const sCtx = {};
     vm.createContext(sCtx);
-    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, panel = { style: {} }, M = null;\n' +
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, cur = null, got = [], drag = null, pdrag = null, panel = { style: {} }, M = null;\n' +
         'function byId(id) { return { id: id }; } function measure() { return M; } function entry() { return cur; }\n' +
         'function positioned(id, r, s) { return { r: r, s: s }; } function setEntry(id, e) { got.push(e); } function update() { }\n' +
         'function select() { } function otherRects() { return []; } function heUiNeed(v) { return v; }\n' +
@@ -6092,6 +6168,34 @@ if (groups.on()) {
         ['endDrag', 'onResize'].map((n) => hs.symbol(n)).join('\n') + '\nonResize();', rCtx, { filename: 'hudeditor-ui.js#onResize' });
     const got = vm.runInContext('[drag === null, panel.style.opacity, refreshed].join(",")', rCtx);
     check('HUD editor: a resize or rotation mid-drag ends the box drag (its start was measured in the old viewport)', got === 'true,,1', got);
+}
+/* #270 LAYOUT-04 / LAYOUT-05: the real startDrag / endDrag / onResize of hudeditor-ui.js: one gesture owner. A second
+ * pointer neither takes over a box drag nor starts one under a panel drag; the same pointer starts again; a release of
+ * another pointer leaves the drag; a resize ends the panel drag too. The editor binds lostpointercapture (root and panel
+ * head, the head's end checks the pointer) and close clears the open's 400 ms timer. */
+if (groups.on()) {
+    const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+    const gCtx = {};
+    vm.createContext(gCtx);
+    vm.runInContext('var core = { S_MIN: 0.3, S_MAX: 3 }, drag = null, pdrag = null, frames = {}, panel = { style: {} }, M = { main: {}, union: {}, scale: 1 }, refreshed = 0;\n' +
+        'var HE = { refreshNow: function () { refreshed++; } };\n' +
+        'function isOpen() { return true; } function placeFrames() { } function renderList() { } function clampPanel() { } function dockPanel() { }\n' +
+        'function guides() { } function update() { } function heUiNeed(v) { return v; } function byId(id) { return { id: id }; } function measure() { return M; }\n' +
+        'function entry() { return null; } function select() { } function otherRects() { return []; } function baseScale() { return 1; }\n' +
+        'function pe(id) { return { button: 0, pointerId: id, clientX: 0, clientY: 0, preventDefault() { }, stopPropagation() { }, currentTarget: { setPointerCapture() { }, classList: { contains() { return false; } } } }; }\n' +
+        ['endDrag', 'onResize', 'startDrag'].map((n) => hs.symbol(n)).join('\n'), gCtx, { filename: 'hudeditor-ui.js#gesture' });
+    const run = (code) => vm.runInContext(code, gCtx);
+    const r = {
+        second: run('startDrag(pe(1), { id: "a" }, "move"); startDrag(pe(2), { id: "b" }, "move"); drag && drag.comp.id + ":" + drag.id'),
+        otherUp: run('endDrag(pe(2)); drag ? "held" : "ended"'),
+        samePtr: run('startDrag(pe(1), { id: "c" }, "move"); drag.comp.id'),
+        underPanel: run('endDrag(pe(1)); pdrag = { id: 5, x0: 0, y0: 0, l: 0, t: 0 }; startDrag(pe(6), { id: "d" }, "move"); drag ? "started" : "none"'),
+        resize: run('onResize(); pdrag ? "panel held" : "panel ended"')
+    };
+    const src = fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8');
+    const binds = /root\.addEventListener\('lostpointercapture'/.test(src) && /'lostpointercapture', endP/.test(src) &&
+        /ev\.pointerId === pdrag\.id\)\s*pdrag = null/.test(src) && /drag = null;\s*pdrag = null;\s+if \(hintT\) \{\s*clearTimeout\(hintT\);\s*hintT = 0;\s*\}/.test(src);
+    check('#270 LAYOUT-04/05: HUD editor: one gesture owner (a second pointer is ignored, another release leaves it, the same pointer restarts, none under a panel drag, a resize ends the panel drag); capture loss bound; close clears the 400 ms timer ' + J(r), r.second === 'a:1' && r.otherUp === 'held' && r.samePtr === 'c' && r.underPanel === 'none' && r.resize === 'panel ended' && binds, J({ binds }));
 }
 /* #270 LAYOUT-01/02/03: the real saveDraft / done of hudeditor-ui.js. Done with an unchanged draft whose layout cannot be
  * chosen stays open (it closed as if kept); Save stores the layout with its choice (activate); a store that refuses the
@@ -7994,6 +8098,29 @@ if (groups.on()) {
                 mp['freeSpecBtn'] === false && mp['lbCompact'] === false && mp['quickCmds'] === true;
             check('#270 MOB-01: mobile on/off preferences read "false"/0 as off, "true"/1 as on, any other value as the default', mobOk, J({ targetMode: mp['targetMode'], swipeSplit: mp['swipeSplit'], respawnBtn: mp['respawnBtn'], zoomBtns: mp['zoomBtns'], freeSpecBtn: mp['freeSpecBtn'], lbCompact: mp['lbCompact'] }));
         }
+        /* #270 MOB-02 (decided): the real shouldUsePowerSaver: the app's own battery report decides when it gives one (a
+         * charging or 50% app report is no low battery even when the browser's Battery API latched low); without an app
+         * battery value the browser's feed decides as before; the app's low battery, low power and heat still turn it on */
+        {
+            let pr2 = {};
+            try {
+                const ps = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMmobile/LMmobile.js'), 'utf8'), 'LMmobile.js').symbol('shouldUsePowerSaver');
+                const pw = (dev, webLow) => {
+                    const c = { prefs: { powerSaver: 'auto' }, _lmmTouchOnly: true, _webBatteryLow: webLow, __lmxDeviceState: dev };
+                    c['window'] = c;
+                    vm.createContext(c);
+                    return vm.runInContext(ps + '\nshouldUsePowerSaver()', c);
+                };
+                pr2 = {
+                    charging: pw({ batteryPct: 15, charging: true }, true), half: pw({ batteryPct: 50 }, true), noBat: pw({ thermalState: 'nominal' }, true),
+                    noDev: pw(null, true), low: pw({ batteryPct: 15 }, false), hot: pw({ batteryPct: 80, thermalState: 'serious' }, false)
+                };
+            }
+            catch (eP) {
+                pr2 = { error: String(eP) };
+            }
+            check('#270 MOB-02: the app\'s battery report decides over the browser\'s when it has one; the browser\'s decides without it ' + J(pr2), pr2['charging'] === false && pr2['half'] === false && pr2['noBat'] === true && pr2['noDev'] === true && pr2['low'] === true && pr2['hot'] === true);
+        }
         /* #202 review R06: the iOS bridge's delayed second pulse is one pending timer; Mobile vibration off, the event's own
          * switch off, a server change, a replay, a hidden page or a higher-priority pulse in between: no stale pulse */
         const iosCase = (between) => {
@@ -8254,8 +8381,10 @@ if (groups.on()) {
             /'\.lm-hist-row\{[^}']*background:var\(--lm-w-field,var\(--lm-pc2,#002f52\)\);/.test(hist) && hist.indexOf('background:var(--lm-w-btn,rgba(255,255,255,.04))') < 0 &&
             pot.indexOf("background:linear-gradient(' + colors.bg + ',' + colors.bg + '),var(--lm-w-field,' + t.pc2 + ');") > 0 &&
             pot.indexOf(";background:' + colors.bg + ';") < 0 &&
-            /* the preview's Cancel (btn-default) is not white on white (headless Chrome: contrast 1:1) */
-            hist.indexOf("'.lm-hist-pbtns .btn-default{background:var(--lm-w-btn,rgba(255,255,255,.06));") > 0;
+            /* the preview's Cancel (btn-default) is not white on white (headless Chrome: contrast 1:1): the one
+             * .btn-default rule of setMenuButtons gives it the menu text colour on a light tint of it */
+            hist.indexOf('.lm-hist-pbtns .btn-default{') < 0 &&
+            rdJs('LMexpress/engine/core/app/app-theme-apply.ts').indexOf("'.btn.btn-default{color:var(--lm-tc,#fff)!important;background-color:var(--lm-w-btn,rgba(255,255,255,.12))!important;border:1px solid var(--lm-pc2,rgba(255,255,255,.2))!important}'") > 0;
         check('#200 follow-up UI200-R02/R04/R06: the shared modal Tab trap (wraps both ways, takes the Tab from the game, live controls, front window only, released), Settings History uses it and keeps the focus in it, touch-size game over header buttons in their own row, no referral link on the game over card (Share: the plain site address), fields, title bars, Settings History rows and potion cards backed by panel colour 2', Object.values(trap).every(Boolean) && Object.keys(trap).length === 9 && histFocus && goTouch && goNoRef && fieldBacking && restBacking, J({ trap, histFocus, goTouch, goNoRef, fieldBacking, restBacking }));
     }
     /* #200 review 7657309104 */
@@ -12338,6 +12467,38 @@ if (groups.on()) {
         const fitted = TVAL('miniMapWidth', 401);
         check('#253 ROOT-A11-01: Settings.lmThemeApply writes an imported theme value fitted (lmThemeWrite, with its ogario copy; the import kept the raw one), leaves a refused one out, applies the theme once and quietly', typeof apply === 'function' && fitted !== 401 && fit === ['miniMapWidth', fitted, fitted, true, 1, true, true].join() && asIs === 'mainColor,#123456', [fit, asIs, fitted]);
     }
+    /* #253 ROOT-A11-05: a colour picker not made yet (its panel not shown, data-lm-lazy) is not made by a shown value
+     * (showThemeControl): its box takes the value and the colour's own setter runs, as the picker's change would; a
+     * made picker gets the value through the plugin as before */
+    {
+        const keep$ = tw['$'];
+        const calls = [];
+        let lazyAttr = true;
+        tw['$'] = (sel) => {
+            const o = jqT(sel);
+            if (String(sel) === '#theme .miniMapSectorsColor-picker') {
+                o['length'] = 1;
+                o['each'] = (fn) => { fn.call({ hasAttribute: (n) => lazyAttr && n === 'data-lm-lazy' }); return o; };
+                o['colorpicker'] = (m, v) => { calls.push('picker:' + m + ':' + v); return o; };
+                o['data'] = (k) => (k === 'lmThemeCb' ? '_lmT1105' : undefined);
+                o['find'] = () => ({ val: (v) => { calls.push('box:' + v); } });
+            }
+            return o;
+        };
+        S['_lmT1105'] = () => { calls.push('setter'); };
+        const wasC = ds['miniMapSectorsColor'];
+        ds['miniMapSectorsColor'] = '#abcdef';
+        S['showThemeControl'].call(S, 'miniMapSectorsColor');
+        const lazyRun = calls.join();
+        calls.length = 0;
+        lazyAttr = false;
+        S['showThemeControl'].call(S, 'miniMapSectorsColor');
+        const madeRun = calls.join();
+        tw['$'] = keep$;
+        delete S['_lmT1105'];
+        ds['miniMapSectorsColor'] = wasC;
+        check('#253 ROOT-A11-05: a shown theme value does not make a lazy colour picker (its box takes the value, its colour setter runs); a made picker gets setValue', lazyRun === 'box:#abcdef,setter' && madeRun === 'picker:setValue:#abcdef', [lazyRun, madeRun]);
+    }
     /* #266 FX-SET-05: the menu colour variables have one writer, which also derives the window accent (an
      * observer of the html style did it before) */
     {
@@ -13089,6 +13250,27 @@ if (groups.on()) {
         onEx.call({ href: 'https://i.imgur.com/x.png' }, { preventDefault() { } });
     check('#265 MED-PROFILE-PREVIEW / #254 BGI-R28: a skin typed shows on its profile after 300 ms, but not on a list an import or a sync loaded meanwhile (the old edit replaced the new profile\'s preview)', !!onSkin && typed === 'skin-preview=new,profile-2=new' && replaced === '', J({ typed, replaced }));
     check('#254 BGI-R26: a skin example picked is saved in the profile at once (only typing saved the field; a reload brought the old skin back)', !!onEx && saves === 1, J({ found: !!onEx, saves }));
+    /* #270 PROFILE-01: the real colour picker handler and its pagehide settle: a colour picked within the 250 ms before the
+     * page goes is saved at pagehide and the store's batch written (flush); nothing waiting: nothing saved */
+    const pickM = /\$\(document\)\.on\("changeColor\.colorpicker", "\.skin", (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    const hideM = /window\.addEventListener\('pagehide', (function \(\) \{[\s\S]*?\n {12}\})\);/.exec(ub);
+    let flushes = 0;
+    saves = 0;
+    const pApp = { _lmProfColorT: null, saveProfileFields() { saves++; this['_lmProfColorT'] = null; } };
+    const pc0 = { app: pApp, clearTimeout() { }, setTimeout: () => 7, lmStore: { flush() { flushes++; return true; } } };
+    pc0['window'] = pc0;
+    vm.createContext(pc0);
+    const pr = {};
+    if (pickM && hideM) {
+        const onPick = vm.runInContext('(' + pickM[1] + ')', pc0);
+        const onHide = vm.runInContext('(' + hideM[1] + ')', pc0);
+        onHide();
+        pr['idle'] = saves + '/' + flushes;
+        onPick();
+        onHide();
+        pr['picked'] = saves + '/' + flushes;
+    }
+    check('#270 PROFILE-01: a profile colour picked within 250 ms of a reload is saved at pagehide and written (flush); nothing waiting saves nothing ' + J(pr), !!pickM && !!hideM && pr['idle'] === '0/0' && pr['picked'] === '1/1');
 }
 if (groups.on()) {
     /* BGI-R27: the real saveProfileFields / setPlayerSettings: '' is the server's colour (a profile without one was given
@@ -13664,6 +13846,57 @@ if (groups.on()) {
     }
     check('#264 DCE-12b: Test Vibration counts only a pad that played the rumble: every effect rejected (or a pulse answering false) says noVibration (it said nothing); one that played says nothing; a pad that lists no dual-rumble effect is not asked; no pad or no vibration API says it as before ' + J(res), res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
         res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
+    /* #270 INPUT-06: the real buildTuning slider and settlePreview: a value dragged (input) with no release (change) is saved
+     * once when the window closes or the page goes; a released value is not saved twice; Reset tuning drops the preview */
+    let r6 = {};
+    try {
+        const ui6 = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
+        const saves = [];
+        let range = null;
+        const v6 = { SLIDERS: [['gamepadDeadzone', 0, 1, 0.05]], TOGGLES: [], t: (k) => k, msgEl: null, Object, parseFloat, String };
+        v6['window'] = v6;
+        vm.createContext(v6);
+        vm.runInContext('var previewed = null;\n' + ui6.symbol('settlePreview') + '\n' + ui6.symbol('buildTuning'), v6);
+        Object.assign(v6, {
+            el: mkEl, btn: (text) => mkEl('button', '', text),
+            document: { createElement: () => (range = mkEl()) },
+            G: () => ({ getOpts: () => ({ gamepadDeadzone: 0.1 }), setOpts(p) { saves.push(JSON.stringify(p)); }, resetOpts() { saves.push('reset'); }, pads: () => [] }),
+            show() { }
+        });
+        const fire = (n, ev) => (n ? n._ls[ev] || [] : []).forEach((f) => f());
+        const settle = v6['settlePreview'];
+        const w6 = v6['buildTuning']({ mc: '#fff' });
+        const rg = range;
+        if (rg) {
+            rg.value = '0.3';
+            fire(rg, 'input');
+        }
+        settle();
+        r6['dragged'] = saves.join('|');
+        saves.length = 0;
+        settle();
+        r6['once'] = saves.length;
+        if (rg) {
+            rg.value = '0.4';
+            fire(rg, 'input');
+            fire(rg, 'change');
+        }
+        settle();
+        r6['released'] = saves.join('|');
+        saves.length = 0;
+        if (rg) {
+            rg.value = '0.5';
+            fire(rg, 'input');
+        }
+        fire(find(w6, 'lm-gp-reset-tuning'), 'click');
+        settle();
+        r6['reset'] = saves.join('|');
+        r6['closeSettles'] = /function close\(\) \{\s+settlePreview\(\);/.test(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'));
+    }
+    catch (e6) {
+        r6 = { error: String(e6) };
+    }
+    check('#270 INPUT-06: a gamepad slider dragged without a release is saved once at close / pagehide; a released one is not saved again; Reset tuning drops the preview ' + J(r6), r6['dragged'] === '{"gamepadDeadzone":0.3}' && r6['once'] === 0 && r6['released'] === '{"gamepadDeadzone":0.4}' && r6['reset'] === 'reset' && r6['closeSettles'] === true);
 }
 if (groups.on()) {
     /* MED-SETTINGS-RESET-PENDING: the real restoreSettings: a reset the storage or the sync stamp refused (nothing

@@ -15,6 +15,22 @@ if (typeof chatCommand === 'undefined')
 function _lmBotsServer() {
     return !!(window.legendmod && legendmod.ws && legendmod.ws.includes("imsolo.pro") && application);
 }
+/* the menu opened by hand: the player's, no unit's spawn hides it (the death menu's latch, Spect.beforecalculation) */
+function _lmOpenMenuByHand() {
+    if (!application)
+        return;
+    if (application._lmMbMenuByHand)
+        application._lmMbMenuByHand();
+    /* the player's own request: shown at once, not put off like the automatic death menu (#270 RESP-08) */
+    application.showMenu(0, 'user');
+}
+/* #272: the Replay Studio cine editor's keys (they were K, [, ], Delete / Backspace and Space inside the editor
+ * only, K beside Ghost Cell Info): Hotkeys window commands, run while the editor is shown */
+function _lmCineKey(action) {
+    var rs = window.LMReplayStudio, cine = rs && rs.cine;
+    if (cine && typeof cine.key === 'function')
+        cine.key(action);
+}
 hotkeysCommand = {
     'hk-feed': {
         get label() { return lmT('settings.hk-feed'); },
@@ -567,20 +583,74 @@ hotkeysCommand = {
         type: 'normal'
     },
     /* #233 (owner 2026-12-14: "the esc-close itself i would like it as hotkey"): the key that closes the
-     * Legend Mod window in front, one per press. Its key press is the close route's (modal-chrome.js, on
-     * window before the game's keys: byKey false, the key handler does not run it); Escape keeps its menu
-     * meaning when no window takes it. A mouse or gamepad button bound to it is one press of the route
-     * (LM.ui.closePress, #266 FX-INPUT-06). */
+     * Legend Mod window in front, one per press, and opens the menu when no window takes the press. Owner
+     * 2026-12-15: no reserved keys, Escape is only this command's default (another command may take it, this
+     * one may have another key). Its key press is the close route's first (modal-chrome.js, on window before
+     * the game's keys); a press the route lets through reaches the key handler, which runs keyPress (the
+     * menu). A mouse or gamepad button bound to it is one press of the route (LM.ui.closePress, #266
+     * FX-INPUT-06), then the menu when it closed nothing. */
     'hk-closeWindow': {
         get label() { return lmT('settings.hk-closeWindow'); },
         get desc() { return lmT('settings.hk-closeWindowDesc'); },
         defaultKey: 'ESC',
-        byKey: false,
         keyDown() {
             var u = window.LM && window.LM.ui;
-            if (u && typeof u.closePress === 'function')
-                u.closePress();
+            if (u && typeof u.closePress === 'function' && u.closePress())
+                return;
+            _lmOpenMenuByHand();
         },
+        keyPress() {
+            _lmOpenMenuByHand();
+        },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineAddKey': {
+        get label() { return lmT('settings.hk-cineAddKey'); },
+        defaultKey: 'ALT+K',
+        keyDown() { _lmCineKey('addKey'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineNudgeBack': {
+        get label() { return lmT('settings.hk-cineNudgeBack'); },
+        defaultKey: '[',
+        keyDown() { _lmCineKey('nudgeBack'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineNudgeFwd': {
+        get label() { return lmT('settings.hk-cineNudgeFwd'); },
+        defaultKey: ']',
+        keyDown() { _lmCineKey('nudgeFwd'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineNudgeBackBig': {
+        get label() { return lmT('settings.hk-cineNudgeBackBig'); },
+        defaultKey: 'ALT+[',
+        keyDown() { _lmCineKey('nudgeBackBig'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineNudgeFwdBig': {
+        get label() { return lmT('settings.hk-cineNudgeFwdBig'); },
+        defaultKey: 'ALT+]',
+        keyDown() { _lmCineKey('nudgeFwdBig'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cineDeleteKey': {
+        get label() { return lmT('settings.hk-cineDeleteKey'); },
+        defaultKey: 'ALT+DEL',
+        keyDown() { _lmCineKey('deleteKey'); },
+        keyUp: null,
+        type: 'normal'
+    },
+    'hk-cinePreview': {
+        get label() { return lmT('settings.hk-cinePreview'); },
+        defaultKey: 'ALT+P',
+        keyDown() { _lmCineKey('preview'); },
         keyUp: null,
         type: 'normal'
     },

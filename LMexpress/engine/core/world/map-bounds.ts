@@ -8,11 +8,8 @@
     var ogario = window.ogario;
 
     window._lmMergeDescriptors(LM, {
-        /* A map border is four finite numbers with max above min on both axes, and a finite width and
-         * height: -1e308 .. 1e308 is four finite numbers whose span is Infinity (mapSize Infinity on a
-         * private server; on agar.io a full border with scale 0 that fixed the map for the connection),
-         * and a finite centre: -1e308 .. -9.7e307 spans a finite width whose centre overflows (min + max
-         * is -Infinity: mapOffsetX/Y, the camera and every cell at Infinity), as spect/unit-transform.js. */
+        /* A map border: the one rule of every connection, lmCoords.borderValid (spect/coords.js, #266
+         * FX-MB-19; play.html loads it before any socket opens). */
         /**
          * @param {number} minX
          * @param {number} minY
@@ -20,9 +17,7 @@
          * @param {number} maxY
          */
         _lmBorderValid(minX: number, minY: number, maxX: number, maxY: number) {
-            return Number.isFinite(minX) && Number.isFinite(minY) && Number.isFinite(maxX) && Number.isFinite(maxY) &&
-                maxX - minX >= 1 && maxY - minY >= 1 && maxX - minX < Infinity && maxY - minY < Infinity &&
-                Number.isFinite(minX + maxX) && Number.isFinite(minY + maxY);
+            return lmCoords.borderValid(minX, minY, maxX, maxY);
         },
         /* Opcode 64 (map border), plain and compressed. The server's raw border is kept as a frozen
          * snapshot of this connection (_lmServerBorder, epoch = connect sequence); the beacon and the

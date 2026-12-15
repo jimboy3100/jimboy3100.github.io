@@ -113,7 +113,7 @@ function regexAllowed(t: string, _i: number, last: string, lastAt: number): bool
     if (REGEX_AFTER.has(last)) return true;
     if (/[\w$]/.test(last)) {
         let s = lastAt;
-        while (s > 0 && /[\w$]/.test(t[s - 1])) s--;
+        while (s > 0 && /[\w$]/.test(t[s - 1]!)) s--;
         return REGEX_WORDS.has(t.slice(s, lastAt + 1));
     }
     return false;
@@ -126,7 +126,7 @@ function skipRegex(t: string, i: number, to: number): number {
         if (c === '\n') return -1;
         if (cls) { if (c === ']') cls = false; continue; }
         if (c === '[') { cls = true; continue; }
-        if (c === '/') { j++; while (j < to && /[a-z]/i.test(t[j])) j++; return j; }
+        if (c === '/') { j++; while (j < to && /[a-z]/i.test(t[j]!)) j++; return j; }
     }
     return -1;
 }
@@ -152,7 +152,7 @@ function jsComments(t: string, from: number, to: number, out: [number, number][]
             if (c === 123) depth++;
             else if (c === 125) { if (depth === 0) return i + 1; depth--; }
         }
-        if (c > 32) { last = t[i]; lastAt = i; }
+        if (c > 32) { last = t[i]!; lastAt = i; }
         i++;
     }
     return to;
@@ -176,9 +176,9 @@ function htmlBlocks(t: string): { scripts: [number, number, string][]; styles: [
     const re = /<(script|style)\b([^>]*)>/gi, lt = t.toLowerCase();
     let m: RegExpExecArray | null;
     while ((m = re.exec(t))) {
-        const close = lt.indexOf('</' + m[1].toLowerCase(), re.lastIndex);
+        const close = lt.indexOf('</' + m[1]!.toLowerCase(), re.lastIndex);
         const end = close < 0 ? t.length : close;
-        (m[1].toLowerCase() === 'script' ? scripts : styles).push([re.lastIndex, end, m[2]]);
+        (m[1]!.toLowerCase() === 'script' ? scripts : styles).push([re.lastIndex, end, m[2]!]);
         re.lastIndex = end;
     }
     return { scripts, styles };
@@ -200,15 +200,15 @@ function inRanges(ranges: readonly [number, number][], at: number): boolean {
     let lo = 0, hi = ranges.length - 1;
     while (lo <= hi) {
         const mid = (lo + hi) >> 1;
-        if (ranges[mid][1] <= at) lo = mid + 1;
-        else if (ranges[mid][0] > at) hi = mid - 1;
+        if (ranges[mid]![1] <= at) lo = mid + 1;
+        else if (ranges[mid]![0] > at) hi = mid - 1;
         else return true;
     }
     return false;
 }
 
 /* ---------- dynamic concatenation ---------- */
-function skipWs(t: string, i: number): number { while (i < t.length && /\s/.test(t[i])) i++; return i; }
+function skipWs(t: string, i: number): number { while (i < t.length && /\s/.test(t[i]!)) i++; return i; }
 function balanced(t: string, i: number): number {
     const open = t[i], close = open === '(' ? ')' : ']';
     let d = 0;
@@ -225,7 +225,7 @@ function exprEnd(t: string, i: number): number {
     let j = i;
     if (t[j] === '!' || t[j] === '-') j++;
     while (j < t.length) {
-        const c = t[j];
+        const c = t[j]!;
         if (/[\w$.]/.test(c)) { j++; continue; }
         if (c === '(' || c === '[') { const e = balanced(t, j); if (e < 0) return j; j = e; continue; }
         if (c === '?' && t[j + 1] === '.') { j += 2; continue; }
@@ -286,7 +286,7 @@ function resolvePath(p: string, inv: { exist: Set<string>; dirs: Set<string>; lo
     for (const c of cands) {
         const k = c.replace(/\/$/, '').toLowerCase();
         const l = inv.lower.get(k) || inv.lower.get(k + '.html') || inv.lower.get(k + '/index.html');
-        if (l && l[0] !== c.replace(/\/$/, '')) return { status: 'case', path: c, actual: l[0] };
+        if (l && l[0] !== c.replace(/\/$/, '')) return { status: 'case', path: c, actual: l[0]! };
     }
     return { status: 'missing', path: dec };
 }
@@ -337,7 +337,7 @@ function classifyUrl(host: string, upath: string | undefined, cfg: RefConfig): {
     }
     if (h === 'github.com' && lp.startsWith(r)) {
         const m = /^\/(blob|raw|tree)\/(.+)$/.exec(u.slice(r.length - 1));
-        if (m) return Object.assign({ kind: m[1] === 'raw' ? 'raw' : 'github' }, splitRepositoryRef(m[2]));
+        if (m) return Object.assign({ kind: m[1] === 'raw' ? 'raw' : 'github' }, splitRepositoryRef(m[2]!));
         return null;
     }
     return null;
@@ -347,7 +347,7 @@ function classifyUrl(host: string, upath: string | undefined, cfg: RefConfig): {
 function lineIndex(t: string): (at: number) => number {
     const nl: number[] = [];
     for (let i = t.indexOf('\n'); i >= 0; i = t.indexOf('\n', i + 1)) nl.push(i);
-    return (at) => { let lo = 0, hi = nl.length; while (lo < hi) { const m = (lo + hi) >> 1; if (nl[m] < at) lo = m + 1; else hi = m; } return lo + 1; };
+    return (at) => { let lo = 0, hi = nl.length; while (lo < hi) { const m = (lo + hi) >> 1; if (nl[m]! < at) lo = m + 1; else hi = m; } return lo + 1; };
 }
 
 function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
@@ -378,7 +378,7 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
         refs.push(full);
     };
     const addPattern = (prefix: string, suffix: string, raw: string, at: number, how: string): void => {
-        patterns.push({ prefix, suffix: cutQuery((suffix || '').split(/["'\s\\<>]/)[0]), raw, at, line: line(at), comment: inRanges(comments, at), how });
+        patterns.push({ prefix, suffix: cutQuery((suffix || '').split(/["'\s\\<>]/)[0]!), raw, at, line: line(at), comment: inRanges(comments, at), how });
     };
     /* a site path (no leading '/'), checked */
     const sitePath = (kindName: string, p: string, raw: string, at: number, strict: boolean, extra?: { script?: boolean }): void => {
@@ -409,11 +409,11 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
     URL_RE.lastIndex = 0;
     while ((m = URL_RE.exec(t))) {
         if (!m[1] && !/['"(=\s,[]/.test(t[m.index - 1] || '')) continue; /* "//" not a protocol-relative URL */
-        urlHits.push({ at: m.index, end: m.index + m[0].length, raw: m[0], host: m[2], port: !!m[3], upath: m[4], escaped: false });
+        urlHits.push({ at: m.index, end: m.index + m[0].length, raw: m[0], host: m[2]!, port: !!m[3], upath: m[4], escaped: false });
     }
     if (t.indexOf(':\\/\\/') >= 0) {
         ESC_URL_RE.lastIndex = 0;
-        while ((m = ESC_URL_RE.exec(t))) urlHits.push({ at: m.index, end: m.index + m[0].length, raw: m[0].replace(/\\\//g, '/'), host: m[1], port: false, upath: (m[2] || '').replace(/\\\//g, '/'), escaped: true });
+        while ((m = ESC_URL_RE.exec(t))) urlHits.push({ at: m.index, end: m.index + m[0].length, raw: m[0].replace(/\\\//g, '/'), host: m[1]!, port: false, upath: (m[2] || '').replace(/\\\//g, '/'), escaped: true });
     }
     for (const h of urlHits) {
         const at = h.at;
@@ -473,9 +473,9 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
         const bm = /<base\s[^>]*href\s*=\s*["']([^"']+)["']/i.exec(t);
         let baseRel: string | null = null;
         if (bm) {
-            const bu = /^(?:https?:)?\/\/([^/]+)(\/.*)?$/i.exec(bm[1]);
-            if (bu) { const c = classifyUrl(bu[1], bu[2], cfg); if (c && c.kind === 'url') baseRel = c.path.replace(/^\/+/, ''); }
-            else baseRel = joinRel(rel, bm[1]);
+            const bu = /^(?:https?:)?\/\/([^/]+)(\/.*)?$/i.exec(bm[1]!);
+            if (bu) { const c = classifyUrl(bu[1]!, bu[2], cfg); if (c && c.kind === 'url') baseRel = c.path.replace(/^\/+/, ''); }
+            else baseRel = joinRel(rel, bm[1]!);
             if (baseRel !== null && !baseRel.endsWith('/') && baseRel !== '') baseRel = path.posix.dirname(baseRel) === '.' ? '' : path.posix.dirname(baseRel) + '/';
         }
         const htmlValue = (v: string, at: number): void => {
@@ -493,23 +493,23 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
         while ((tm = tagRe.exec(t))) {
             if (blocks.scripts.some((b) => tm!.index >= b[0] && tm!.index < b[1])) continue;
             if (blocks.styles.some((b) => tm!.index >= b[0] && tm!.index < b[1])) continue;
-            const tag = tm[1].toLowerCase();
+            const tag = tm[1]!.toLowerCase();
             if (tag === 'base') continue;
             attrRe.lastIndex = 0;
             let am: RegExpExecArray | null;
-            while ((am = attrRe.exec(tm[2]))) {
-                const name = am[1].toLowerCase();
+            while ((am = attrRe.exec(tm[2]!))) {
+                const name = am[1]!.toLowerCase();
                 const js = /^on[a-z]+$/.test(name) || /^\s*javascript:/i.test(am[2] !== undefined ? am[2] : am[3] !== undefined ? am[3] : am[4] || '');
                 if (js) {
-                    const vs = tm.index + 1 + tm[1].length + am.index + am[0].indexOf('=') + 1;
-                    handlerZones.push([vs, tm.index + 1 + tm[1].length + am.index + am[0].length]);
+                    const vs = tm.index + 1 + tm[1]!.length + am.index + am[0].indexOf('=') + 1;
+                    handlerZones.push([vs, tm.index + 1 + tm[1]!.length + am.index + am[0].length]);
                     continue;
                 }
                 if (!ATTRS.has(name)) continue;
-                if (tag === 'link' && /rel\s*=\s*["']?(preconnect|dns-prefetch)/i.test(tm[2])) continue;
-                const val = (am[2] !== undefined ? am[2] : am[3] !== undefined ? am[3] : am[4]).trim().replace(/&amp;/g, '&');
-                const at = tm.index + 1 + tm[1].length + am.index + 1;
-                const vals = name.indexOf('srcset') >= 0 ? val.split(',').map((s) => s.trim().split(/\s+/)[0]) : [val];
+                if (tag === 'link' && /rel\s*=\s*["']?(preconnect|dns-prefetch)/i.test(tm[2]!)) continue;
+                const val = (am[2] !== undefined ? am[2] : am[3] !== undefined ? am[3] : am[4]!).trim().replace(/&amp;/g, '&');
+                const at = tm.index + 1 + tm[1]!.length + am.index + 1;
+                const vals = name.indexOf('srcset') >= 0 ? val.split(',').map((s) => s.trim().split(/\s+/)[0]!) : [val];
                 for (const v of vals) htmlValue(v, at);
             }
         }
@@ -528,7 +528,7 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
     if (kind === 'css' || kind === 'html' || kind === 'js') {
         const cssRe = /url\(\s*(['"]?)([^'")\s]+)\1\s*\)|@import\s+(['"])([^'"]+)\3/gi;
         while ((m = cssRe.exec(t))) {
-            const v = (m[2] || m[4]).replace(/\\/g, '');
+            const v = (m[2] || m[4]!).replace(/\\/g, '');
             if (/^(data:|#|about:|blob:)/i.test(v) || /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith('//')) continue;
             if (/\$\{|['"+]/.test(v) || /^\s*$/.test(v)) continue;
             const strict = kind === 'css' || (kind === 'html' && !inScript(m.index));
@@ -598,20 +598,20 @@ function extract(rel: string, t: string, ctx: ExtractContext): ExtractResult {
             while ((m = REL_RE.exec(s))) {
                 const at = z[0] + m.index;
                 if (seenAt.has(at + 1)) continue;
-                weakRel(m[2], at + 1);
+                weakRel(m[2]!, at + 1);
                 REL_RE.lastIndex = m.index + m[0].length - 1;
             }
             if (e === 'json') continue;
             ATTR_IN_STR_RE.lastIndex = 0;
             while ((m = ATTR_IN_STR_RE.exec(s))) {
-                const v = m[2], at = z[0] + m.index + m[0].indexOf(v);
+                const v = m[2]!, at = z[0] + m.index + m[0].indexOf(v);
                 if (seenAt.has(at) || v.startsWith('//') || /^(#|[a-z][a-z0-9+.-]*:)/i.test(v) || v.indexOf('${') >= 0) continue;
                 if (cutQuery(v) && /\.[a-z0-9]{2,5}$/i.test(cutQuery(v))) weakRel(v, at);
             }
             DIR_PREFIX_RE.lastIndex = 0;
             while ((m = DIR_PREFIX_RE.exec(s))) {
                 const at = z[0] + m.index;
-                const v = m[2];
+                const v = m[2]!;
                 const tail = concatTail(t, at + m[0].length);
                 if (!tail.dynamic) continue;
                 const cands = v[0] === '/' ? [v.replace(/^\/+/, '')] : [joinRel(rel, v) + '/', joinRel('x', v) + '/'];
@@ -652,7 +652,7 @@ Object.assign(module.exports, api);
 if (require.main === module) {
     const repo = path.resolve(process.argv[3] || path.join(__dirname, '..', '..'));
     const inv = invMod.inventory(repo, { sizes: false });
-    const rel = path.relative(repo, path.resolve(process.argv[2])).replace(/\\/g, '/');
+    const rel = path.relative(repo, path.resolve(process.argv[2]!)).replace(/\\/g, '/');
     const r = extract(rel, fs.readFileSync(path.join(repo, rel), 'utf8'), { cfg: loadConfig(repo), inv });
     r.refs.forEach((x) => console.log(x.line + '\t' + x.kind + (x.comment ? ' (comment)' : '') + '\t' + x.status + '\t' + x.raw + (x.target ? ' -> ' + x.target : '') + (x.actual ? ' (case: ' + x.actual + ')' : '')));
     r.patterns.forEach((x) => console.log(x.line + '\tpattern ' + x.how + (x.comment ? ' (comment)' : '') + '\t' + x.prefix + '*' + x.suffix));

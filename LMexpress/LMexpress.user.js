@@ -1104,7 +1104,7 @@ function launchUrl() {
     if (startedLate) {
         try {
             var nav = performance.getEntriesByType('navigation')[0];
-            var navUrl = nav && String(nav.name || '');
+            var navUrl = nav ? String(nav.name || '') : '';
             if (navUrl.indexOf(location.origin + '/') === 0 && navUrl.split('#')[0] !== location.href.split('#')[0]) {
                 return navUrl.indexOf('#') < 0 ? navUrl + location.hash : navUrl;
             }

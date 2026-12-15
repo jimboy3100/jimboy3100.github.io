@@ -7401,6 +7401,78 @@ function legend3dChecks(check: (name: string, ok: boolean, info?: string) => voi
     IR['_lmPxRunDraw']!.call(runThis, rr, { A: runA, shader: { glProgram: { _attributeData: {} } }, base: 3, n: 4 });
     check('#222 on (L3D-R05): an ordered body run of the 3D program reads the orientations from its first instance (a_orient at 3 x 16 bytes); the classic program\'s run points nothing more',
         p3d === JSON.stringify([[7, 4, 5126, false, 16, 48]]) && oriBound && ptr.length === 0, p3d + ' ' + JSON.stringify(ptr));
+    /* #252 L3D-R20: the real _lmPixiPresent and _lmPixiDrop (render-pixi-init.js) with lm3dState and _lm3dFoodUnshown
+     * (render-pixi-cells.js): food the 3D food program drew this frame (stamp 41) stays food only when the stage is
+     * shown; a whole-stage render that throws, an inactive backend or a drop take it back; a cell scene given up alone
+     * (_lmPixiAbortCellScene) with the stage shown keeps it; a stamp of an earlier frame is left alone */
+    {
+        const r20 = (o: { throwRender?: boolean; active?: boolean; abortCells?: boolean; drop?: boolean; stamp?: number }): { shown: unknown; frames: number; food: boolean; fails: number; stamp: number | undefined } => {
+            let fails = 0;
+            const P20 = { frames: 0, frameN: 1, ink: true, bridge: { sprite: { visible: false } }, canvas: { style: { display: '' } },
+                renderer: { render: (): void => { if (o.throwRender) throw new Error('stage render'); }, destroy: (): void => { } } };
+            const T: Record<string, unknown> = {
+                _lmPixi: P20, _lmFrameGL: true, _jellyFrameId: 41, _lm3dFoodF: o.stamp === undefined ? 41 : o.stamp,
+                _lmPixiPollLost: (): boolean => false, _lmPixiActive: (): boolean => o.active !== false, _lmPxSettle: (): void => { },
+                _lmPixiBackendOf: (): string => 'webgl', _lmPixiBridgeSync: (): void => { }, _lmPixiExtras: (): void => { },
+                _lmPixiFail: (): void => { fails++; }, _lmPixiBridgeFree: (): void => { },
+                _lm3dFoodUnshown: (R as unknown as Record<string, unknown>)['_lm3dFoodUnshown'],
+                _lm3dDrop: (R as unknown as Record<string, unknown>)['_lm3dDrop'],
+                _lm3dAbort: (R as unknown as Record<string, unknown>)['_lm3dAbort'],
+                _lmPixiAbortCellScene: o.abortCells ? (R as unknown as Record<string, unknown>)['_lm3dAbort'] : undefined
+            };
+            if (o.abortCells) (T['_lmPixiAbortCellScene'] as (this: unknown) => void).call(T);
+            const shown = o.drop ? (IR['_lmPixiDrop']!.call(T), null) : IR['_lmPixiPresent']!.call(T);
+            const food = (R as unknown as { lm3dState(this: unknown): { food: boolean } }).lm3dState.call(T).food;
+            return { shown, frames: P20.frames, food, fails, stamp: T['_lm3dFoodF'] as number | undefined };
+        };
+        const normal = r20({}), cellsOnly = r20({ abortCells: true }), thrown = r20({ throwRender: true }), inactive = r20({ active: false }), dropped = r20({ drop: true });
+        const older = r20({ throwRender: true, stamp: 40 });
+        check('#252 L3D-R20: lm3dState().food after the real presentation: shown (food true, one frame), a cell scene given up alone with the stage shown (food kept), the whole stage render throwing (not shown, food false, the failure chain told once), an inactive backend and a drop (food false); an earlier frame\'s stamp is not touched',
+            normal.shown === true && normal.frames === 1 && normal.food && cellsOnly.shown === true && cellsOnly.food &&
+            thrown.shown === false && thrown.frames === 0 && !thrown.food && thrown.fails === 1 && !inactive.food && inactive.shown === false && !dropped.food && older.stamp === 40,
+            JSON.stringify({ normal, cellsOnly, thrown, inactive, dropped, older }));
+    }
+    /* #252 L3D-R21: the real _lmPixiPresent and _lmPixiDrop with lm3dState, _lm3dAbort and _lm3dDrop: frame 41's 3D
+     * bodies (one ordered frame counted) were set up; a drop before the stage is presented takes the frame back as an
+     * abort (once, also on a second teardown), a drop after a presented frame keeps it counted but reports nothing
+     * drawn now; a stamp of an earlier frame, an inactive backend, a loss and a thrown render are left to their own owners */
+    {
+        type S21 = { on: boolean; why: string; frames: number; classic: number; ordered: number; food: boolean };
+        const r21 = (o: { present?: boolean; throwRender?: boolean; active?: boolean; lost?: boolean; drawn?: number; shown?: number; drops?: number }): { shown: unknown; pf: number; fails: number; st: S21 } => {
+            let fails = 0;
+            const P21 = { frames: 0, frameN: 1, ink: true, bridge: { sprite: { visible: false } }, canvas: { style: { display: '' } },
+                renderer: { render: (): void => { if (o.throwRender) throw new Error('stage render'); }, destroy: (): void => { } } };
+            const T: Record<string, unknown> = {
+                _lmPixi: P21, _lmFrameGL: true, _jellyFrameId: 41, _lm3dFoodF: 41, _lm3dDrawnF: o.drawn === undefined ? 41 : o.drawn,
+                _lm3dDrawnOrd: true, _lm3dN: { on: 1, classic: 0, ordered: 1, made: 1 }, _lm3dWhy: '', _lm3dWhyF: 41,
+                _lmPixiPollLost: (): boolean => !!o.lost, _lmPixiActive: (): boolean => o.active !== false, _lmPxSettle: (): void => { },
+                _lmPixiBackendOf: (): string => 'webgl', _lmPixiBridgeSync: (): void => { }, _lmPixiExtras: (): void => { },
+                _lmPixiFail: (): void => { fails++; }, _lmPixiBridgeFree: (): void => { },
+                _lm3dFoodUnshown: (R as unknown as Record<string, unknown>)['_lm3dFoodUnshown'],
+                _lm3dDrop: (R as unknown as Record<string, unknown>)['_lm3dDrop'],
+                _lm3dAbort: (R as unknown as Record<string, unknown>)['_lm3dAbort'],
+                _lmPixiAbortCellScene: (R as unknown as Record<string, unknown>)['_lm3dAbort']
+            };
+            if (o.shown !== undefined) T['_lm3dShownF'] = o.shown;
+            const shown = o.present || o.throwRender || o.active === false || o.lost ? IR['_lmPixiPresent']!.call(T) : null;
+            for (let d = 0; d < (o.drops === undefined ? 1 : o.drops); d++) {
+                IR['_lmPixiDrop']!.call(T);
+                /* (the 3D owner itself told twice: a repeated teardown changes nothing more) */
+                if (d > 0 && typeof T['_lm3dDrop'] === 'function') (T['_lm3dDrop'] as (this: unknown) => void).call(T);
+            }
+            const st = (R as unknown as { lm3dState(this: unknown): S21 }).lm3dState.call(T);
+            return { shown, pf: P21.frames, fails, st };
+        };
+        const taken = (x: { st: S21 }): boolean => !x.st.on && !x.st.food && x.st.frames === 0 && x.st.ordered === 0 && x.st.classic === 1 && x.st.why === 'aborted';
+        const kept = (x: { st: S21 }): boolean => !x.st.on && !x.st.food && x.st.frames === 1 && x.st.ordered === 1 && x.st.classic === 0;
+        const prepared = r21({}), presented = r21({ present: true }), olderStamp = r21({ drawn: 40 }), olderShown = r21({ shown: 40 });
+        const thrown = r21({ throwRender: true }), inactive = r21({ active: false }), lost = r21({ lost: true }), twice = r21({ drops: 2 });
+        check('#252 L3D-R21: a drop of a stage whose 3D bodies were set up but never presented takes them back once (on false, frames and ordered down, classic up, why aborted), also after a repeated teardown or with an older presented stamp; a presented frame dropped later stays counted (on false, why backend); an earlier frame\'s body stamp is not counted down; a thrown render, an inactive backend and a loss are taken back once by the abort and not again by the drop; the setting is kept',
+            taken(prepared) && presented.shown === true && presented.pf === 1 && kept(presented) && presented.st.why === 'backend' &&
+            kept(olderStamp) && taken(olderShown) && thrown.shown === false && thrown.fails === 1 && taken(thrown) &&
+            inactive.shown === false && taken(inactive) && lost.shown === false && lost.fails === 0 && taken(lost) && taken(twice) && ms['graphics3d'] === true,
+            JSON.stringify({ prepared, presented, olderStamp, olderShown, thrown, inactive, lost, twice }));
+    }
     /* review L3D-R03: failures are kept for the context generation, passing states are asked again */
     const mkP = (): L3P => ({ ...P, lm3d: null, lm3dBad: undefined, cells: { shader: c0 }, cellOri: { data: new Float32Array(4), ups: [], update(): void { } }, ordSegs: [] });
     const P2 = mkP();

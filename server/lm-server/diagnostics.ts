@@ -1214,6 +1214,9 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       addMeta('batches', 1);
       addMeta('clientDropped', b.dropped);
       let stored = 0, overflow = 0;
+      /* #254 BGI-R31: one batch is one report of each incident it names, however many entries (caller chains, evidence
+       * shapes) it sends for it: reports and environments count once per incident, a context once per incident and
+       * context; occurrences, variants and evidence still count per entry */
       const seenReport = new Set<string>();
       const seenCtx = new Set<string>();
       for (const inc of b.incidents) {

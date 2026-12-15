@@ -74,7 +74,7 @@ readline.createInterface({ input: process.stdin, crlfDelay: Infinity, terminal: 
     try {
         if (Object.hasOwn(files, name)) {
             if (Object.keys(args).length) return error(id, -32602, 'No arguments supported');
-            return reply(id, result(read(files[name])));
+            return reply(id, result(read(files[name]!)));
         }
         if (name === 'search_documentation') {
             if (Object.keys(args).some(k => k !== 'query') || typeof args['query'] !== 'string' || !args['query'].trim() || args['query'].length > 200) return error(id, -32602, 'Invalid query');

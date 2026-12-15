@@ -1936,6 +1936,52 @@ void sourcePaths;
         playing && followed && stopped, JSON.stringify({ playing, followed, stopped, ch, vol: el.volume }));
 }
 
+/* #270 AUD-01 (rest): with another channel still audible, a pooled / spatial element and a synthesized cue playing take
+ * their channel's new volume (the element keeps its distance factor; the cue's envelope is scaled from now to its end),
+ * and a channel at 0 stops its voices and its cues outside the voice limits */
+{
+    const e = createAudioEnv({ profile: 'spatial' });
+    const on: Record<string, (d: { key: string }) => void> = {};
+    e.ctx['LMEvents'] = { on(ev: string, fn: (d: { key: string }) => void) { on[ev] = fn; } };
+    e.app['_lmBindSwapAudio']();
+    const actx = (e.app['_lmEnsureAudioCtx'] as (u: boolean) => Record<string, unknown>).call(e.app, true);
+    /* the scheduled stop (now + dur) keeps the cue sounding; an immediate stop() ends it (as A21) */
+    const mkOsc = actx['createOscillator'] as () => Record<string, unknown>;
+    actx['createOscillator'] = function () {
+        const osc = mkOsc.call(this);
+        osc['stop'] = function (when?: number) { if (when === undefined && typeof osc['onended'] === 'function') (osc['onended'] as () => void)(); };
+        return osc;
+    };
+    const st = (e.app['_lmAudioState'] as () => { voices: unknown[]; unmanagedStops?: unknown[] })();
+    const save = (key: string, v: number) => { e.defaults[key] = v; if (on['settingsChange']) on['settingsChange']({ key }); };
+    const el = new e.MockAudio();
+    el.src = 'https://my.custom.example/fx.mp3';
+    e.app['playSound'](el, 300, 0, { channel: 'gameplay', family: 'fx', priority: 80 });
+    const k0 = el.volume, elVoice = st.voices.length === 1 && !el.paused;
+    /* the cue's gain envelope (the last gain node made): what a re-level asks of it */
+    const cue = e.app['_lmPlayAudioCue'] as (c: string, x?: number, y?: number, o?: Record<string, unknown>) => boolean;
+    const cueOk = cue.call(e.app, 'kill', 0, 0, { priority: 80, family: 'cueF' });
+    const gains = e.nodes.filter((n) => n.kind === 'gain');
+    const g = gains[gains.length - 1]!.gain as MockParam & { cancelScheduledValues?: (t: number) => void };
+    const envCalls: string[] = [];
+    g.value = 0.08;
+    g.cancelScheduledValues = () => { envCalls.push('cancel'); };
+    g.setValueAtTime = (v: number) => { envCalls.push('set:' + v.toFixed(3)); };
+    g.exponentialRampToValueAtTime = (v: number) => { envCalls.push('ramp:' + v); };
+    save('volGameplay', 0.5);
+    const relevelEl = Math.abs(el.volume - 0.5 * k0) < 1e-9 && !el.paused;
+    const relevelCue = envCalls.join() === 'cancel,set:0.040,ramp:0.0001';
+    const menuOk = cue.call(e.app, 'menu', undefined, undefined, { channel: 'notifications', family: 'menu', priority: 20, bypassScheduler: true });
+    const bypassOn = !!st.unmanagedStops && st.unmanagedStops.length === 1;
+    save('volGameplay', 0);
+    const gameplayStopped = el.paused && st.voices.length === 0 && e.nodes.filter((n) => n.kind === 'osc' && !n.disconnected).length === 1;
+    save('volNotifications', 0);
+    const bypassStopped = !!st.unmanagedStops && st.unmanagedStops.length === 0;
+    check('#270 AUD-01: a pooled / spatial element and a synthesized cue follow a non-zero channel change (distance factor and envelope kept); a channel at 0 stops its voices and its bypass cues',
+        elVoice && relevelEl && relevelCue && bypassOn && gameplayStopped && bypassStopped,
+        JSON.stringify({ cueOk, menuOk, elVoice, k0, vol: el.volume, envCalls, bypassOn, gameplayStopped, bypassStopped, voices: st.voices.length }));
+}
+
 /* #270 AUD-02: the scripts' mixer (LMNotifications.play) starts nothing at an effective volume of 0 (Master, the channel
  * or the gain) and leaves the element as it was; an audible one plays */
 {
@@ -2100,6 +2146,8 @@ let mfxRun: Promise<void> = Promise.resolve();
         /* the real settings model (Music FX's choices, ranges and defaults, #253 Workstream D) */
         lmSetting: testHelpers.realSettingModel().lmSetting
     });
+    /* the feature scopes (utils/_namespace.js lmUtil.scope: an attempt's timers and request), as on the page */
+    if (!g['lmUtil']) testHelpers.loadNamespace(g);
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress', 'modules', 'musicfx.js'), 'utf8'), g, { filename: 'musicfx.js' });
     type Mfx = { start(): boolean; stop(): void; state(): string; _test: { timers(): { sampler: boolean } } };
     const M = g['LMMusicFx'] as Mfx;

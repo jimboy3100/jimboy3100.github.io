@@ -66,8 +66,8 @@ function addBox(): Spect | null {
         }
     }
     if (!spect) return null;
-    if (typeof lmMbSyncExists === 'function') lmMbSyncExists();
-    else legendmod.multiBoxPlayerExists = true;
+    /* the one writer of multiBoxPlayerExists (mb-players.js, core bundle core-01: loaded before this file) */
+    lmMbSyncExists();
     if (typeof lmMbPlayerEvent === 'function') lmMbPlayerEvent('playerAdded', spect);
     return spect;
 }
@@ -100,7 +100,7 @@ if (typeof Spect === 'function') Spect.prototype.rejoin = function (this: Spect)
     this._lmIdleReq = this.connectionGeneration;
     this._lmDeadIdle = false;
     if (focused) {
-        this._lmWantFocusAt = Date.now();
+        this._lmWantFocusAt = lmMbWantNow();
         this._lmFocusOnSpawn = true;
     }
     this._lmUnitSync('respawn');

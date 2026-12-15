@@ -2354,7 +2354,7 @@
             /* #255 R36: a player sent without a nick keeps none (the sender sends an empty one on purpose): not his owner's */
             for (k = 0; k < recs.length; k++)
                 snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick, mass: recs[k].mass });
-            var blk = { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots };
+            var blk = { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, slots: snapSlots };
             /* #255 R11: a block of a newer send settles the one before (the sender writes a send's blocks at once): its
              * versions (bits 1 and 2) are kept for the open-send rule of _lmTeamUnitsTick */
             var o1 = S.v1 || S.e1 || null, o2 = S.v2 || S.e2 || null, og = Math.max(o1 ? o1.gen : 0, o2 ? o2.gen : 0);
@@ -2479,7 +2479,7 @@
          * owner whose own record went stale while his blocks still come (another route) keeps a row from them.
          * The minimap entries, the Team Target and the row's place stay per player (the owner's record: the
          * player he controls). _lmSlots: each player's nick and mass of that same send (the first: the record's,
-         * with the owner's nick of that send) */
+         * unnamed, R16) */
         _lmTeamUnitsTick(now) {
             var list = this._lmTeamUnits;
             var st = typeof lmSessionType === 'function' ? lmSessionType() : '';
@@ -2578,15 +2578,13 @@
                 }
                 if (from.length) {
                     total = from[0].head;
-                    /* #255 R16 (reassessment 7729977752): the record's player is named by its owner's nick, which is his P1's
-                     * (sendPlayerNick). A send whose block carries slot 1 has P1 there, so its record is another of his players,
-                     * whose nick opcode 30 does not carry: that player keeps no nick rather than P1's (the row keeps the
-                     * owner's nick; the leaderboard and the video skins read only named players) */
-                    slots.push({ nick: from[0].nick, mass: from[0].head });
+                    /* #255 R16 (reassessments 7729977752, 7747996565): the record's player has no nick of his own: opcode 30
+                     * carries his owner's, which is his P1's (sendPlayerNick), and the block leaves the record's player out
+                     * by slot, so a block without slot 1 is either P1 in front or P1 dead (_lmTeamUnitsOut). He is listed
+                     * unnamed; the row keeps the owner's nick and the total (video-skins.ts names him by the row) */
+                    slots.push({ nick: '', mass: from[0].head });
                     for (k = 0; k < from.length; k++) {
                         for (i = 0; i < from[k].slots.length; i++) {
-                            if (from[k].slots[i].slot === 1)
-                                slots[0].nick = '';
                             total += from[k].slots[i].mass;
                             slots.push({ nick: from[k].slots[i].nick, mass: from[k].slots[i].mass });
                         }
@@ -3070,10 +3068,7 @@
              * (translate(view + pan) = translate(view) - pan): the spectate view stays
              * on the same place.
              */
-            if (xFlipped && Number.isFinite(legendmod._worldSpecPanX))
-                legendmod._worldSpecPanX = -legendmod._worldSpecPanX;
-            if (yFlipped && Number.isFinite(legendmod._worldSpecPanY))
-                legendmod._worldSpecPanY = -legendmod._worldSpecPanY;
+            lmCoords.panFlip(legendmod, xFlipped, yFlipped);
             /*
              * 5b. What is sent between frames: the cursor (getCursorPosition, each
              * frame), a running line split's locked target, and each placed unit's
@@ -3859,7 +3854,10 @@
                 /* positions arrive once per second: two lost updates (2 s) hid a live teammate */
                 /* an alive teammate has its updateTime (set with alive); a temporary (socket 3) one has none
                  * and leaves 6 s after its last update (lmTempTeammateExpired, team-panels.js) */
-                if (e.alive && (Date.now() - /** @type {number} */ (e.updateTime) >= 3000 || 0 === e.mass ||
+                /* #235 / #255 (clock set back, as R235-11 and R28): a last update dated after now is no fresh life either;
+                 * otherwise unchanged (an entry without updateTime, a temporary one, is left to lmTempTeammateExpired) */
+                var _lmUt = e.updateTime, _lmNow = Date.now();
+                if (e.alive && (_lmNow - /** @type {number} */ (_lmUt) >= 3000 || (typeof _lmUt === 'number' && _lmNow < _lmUt) || 0 === e.mass ||
                     (typeof lmTempTeammateExpired === 'function' && lmTempTeammateExpired(e, Date.now())))) {
                     e.alive = false;
                     /* #228 TT-R06: with targeting off too (it stays off; the point is not moved) */

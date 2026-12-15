@@ -239,7 +239,41 @@ function boot(lang?: string) {
     b.app.displayChatMessage('10:00', 101, 7, 'Me: other');
     check('own bubble provenance is based on sender id, not nickname',
         b.app.chatHistory[0].ownCellChat === true && b.app.chatHistory[1].ownCellChat === false);
-    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100 };
+    /* #270 CHAT-04: Show my own chat off (boot's default) hides only our own line; another player with our nick (a
+     * relay id that is not ours) keeps his bubble. A line without a sender id (server chat 99) still goes by the nick. */
+    const sameNick = b.bubbles().get('Me');
+    b.send('Me', 'server line');
+    const srvSelf = b.bubbles().get('Me');
+    check('#270 CHAT-04: Show my own chat off keeps the bubble of another player with the same nick (by sender id); a line with no sender id goes by the nick',
+        !!sameNick && sameNick.message === 'other' && !!srvSelf && srvSelf.message === 'other', JSON.stringify({ sameNick, srvSelf }));
+    /* #270 CHAT-05: Clear chat (hk-clearChat: clearChatHistory(true)) takes the chat popups only (a nick in them); an
+     * ordinary notice stays and toastr.clear() is not called. The chat box mode still empties the box and the history. */
+    {
+        type T = { name: string; nick: boolean };
+        const removed: string[] = []; let clearedAll = 0;
+        const toastEls: T[] = [{ name: 'chat', nick: true }, { name: 'notice', nick: false }, { name: 'cmd', nick: true }];
+        const coll = (list: T[]): Record<string, unknown> => ({
+            length: list.length,
+            filter(fn: (this: T, i: number, t: T) => boolean) { return coll(list.filter((t, i) => fn.call(t, i, t))); },
+            remove() { list.forEach((t) => removed.push(t.name)); return this; }
+        });
+        const jq5 = (sel: unknown) => {
+            if (sel === '#toast-container > .toast') return coll(toastEls);
+            if (sel && typeof sel === 'object') return { find: () => ({ length: (sel as T).nick ? 1 : 0 }) };
+            return { empty() { return this; }, remove() { removed.push(String(sel)); return this; } };
+        };
+        const cc = vm.runInContext('({' + mainAst.members('clearChatHistory') + '})', vm.createContext({
+            $: jq5, document: { getElementById: () => null }, defaultmapsettings: { showChatBox: true },
+            toastr: { clear() { clearedAll++; } }
+        })) as { clearChatHistory(on: boolean): void; chatHistory: unknown[] };
+        cc.chatHistory = [1, 2];
+        cc.clearChatHistory(true);
+        check('#270 CHAT-05: Clear chat removes only the chat popups, not other notices; the chat box and its history are still cleared',
+            removed.join() === 'chat,cmd,#chat-box .message' && clearedAll === 0 && cc.chatHistory.length === 0,
+            JSON.stringify({ removed, clearedAll }));
+    }
+    const lm = { _playerCellIDSet: new Set([1, 2, 3]), camMinX: -100, camMaxX: 100, camMinY: -100, camMaxY: 100,
+        screenMinX: -100, screenMaxX: 100, screenMinY: -100, screenMaxY: 100 };
     const owner = {}, otherOwner = {};
     const voice = { speakingSince: 1000 };
     const win = { legendmod: lm, voiceStarted: true, LM: { voice }, multiboxPlayerEnabled: 0, _lmReplayQuiet: 0 };
@@ -265,6 +299,12 @@ function boot(lang?: string) {
     check('own split: select largest visible live piece, ignoring same-nick enemies and stale ownership', anchors.get('Me') === bigger);
     fn(map, anchors, [a, { ...bigger, invisible: true }, offscreen]);
     check('hidden and offscreen pieces do not take a visible bubble', anchors.get('Me') === a);
+    /* #253 ROOT-A09-07: a piece centred in the processing box (grown by the server view) but off screen does not
+     * win over a smaller one on screen */
+    lm.camMaxX = 400;
+    fn(map, anchors, [a, c(2, 120, { isPlayerCell: true, x: 300 })]);
+    lm.camMaxX = 100;
+    check('#253 ROOT-A09-07 the bubble prefers a piece on screen (visible box), not one only inside the grown processing box', anchors.get('Me') === a);
     fn(map, anchors, [multi, multiSplit, proxy]);
     check('multibox: current owner and visible proxy share one bubble', anchors.get('Me') === proxy);
     fn(map, anchors, [multi, multiSplit, multiOther]);
@@ -4749,6 +4789,12 @@ unnamedLeaderboard();
         };
         kCtx['window'] = kCtx;
         vm.createContext(kCtx);
+        /* the real command list (owner 2026-12-15: Esc is "Close window"'s default key, no key of its own): its
+         * keyPress opens the menu by hand */
+        kCtx['chatCommand'] = {};
+        vm.runInContext(_lmReadSource('LMexpress/engine/hotkeysCommand.js'), kCtx, { filename: 'hotkeysCommand.js' });
+        kCtx['keyBlind'] = {};
+        kCtx['hotkeys'] = { ESC: 'hk-closeWindow' };
         vm.runInContext(escSlice, kCtx, { filename: 'input-handlers.js#keys' });
         const onDown = kDoc['onkeydown'] as (e: unknown) => void, onUp = kDoc['onkeyup'] as (e: unknown) => void;
         const page = { id: '', tagName: 'BODY' };
@@ -4784,6 +4830,25 @@ unnamedLeaderboard();
         const evOk = evs.length > 0 && evs.every((v, i) => i === 0 || v !== evs[i - 1]) && evs[evs.length - 1] === true;
         check('#197 item 4: fast Esc (six presses, one auto-repeated), Play / Esc toggling and Esc in the death menu with the real key handlers and menu owner: Esc always shows the menu (never hides it) and marks it opened by hand, Play hides it, a keyup a window kept is released so the next Esc works; no stuck Esc or menu state, one menuVisibility per change',
             fastOk && toggleOk && afterKept && deathOk && evOk, JSON.stringify({ fast, toggles, keptReleased, afterKept, deathShown, deathPlay, byHand, evs }));
+        /* owner 2026-12-15 ("all reserved buttons should just be default on hotkeys"): Esc bound to another command runs
+         * only that command (no menu; typed in a text area nothing), and the key now on "Close window" opens the menu */
+        const hcK = kCtx['hotkeysCommand'] as Record<string, { label: string; defaultKey: string; keyDown(): void; keyUp: null; type: string }>, hkK = kCtx['hotkeys'] as Record<string, string>;
+        let ranK = 0;
+        hcK['hk-escTest'] = { label: 'test', defaultKey: '', keyDown() { ranK++; }, keyUp: null, type: 'normal' };
+        delete hkK['ESC'];
+        hkK['ESC'] = 'hk-escTest';
+        hkK['X'] = 'hk-closeWindow';
+        play();
+        const byK = byHand;
+        escDown(); escUp();
+        const escOther = ranK === 1 && !shown() && byHand === byK;
+        onDown({ key: 'Escape', keyCode: 27, target: { id: '', tagName: 'TEXTAREA' }, repeat: false, preventDefault() { }, stopPropagation() { } }); escUp(); flush();
+        const escTyped = ranK === 1 && !shown();
+        onDown({ key: 'x', keyCode: 88, target: page, repeat: false, preventDefault() { }, stopPropagation() { } }); flush();
+        onUp({ key: 'x', keyCode: 88, target: page }); flush();
+        const xMenu = shown() && byHand === byK + 1 && ranK === 1;
+        check('owner 2026-12-15 reserved keys: Esc bound to another command runs only that command (no menu, nothing typed in a text area); the key bound to Close window opens the menu by hand',
+            escOther && escTyped && xMenu, JSON.stringify({ escOther, escTyped, xMenu, ranK, byHand, byK }));
     }
     /* a mouse click on a join link blurs it (the keys stay the game's); a keyboard activation (detail 0) keeps it */
     let blurred = 0;

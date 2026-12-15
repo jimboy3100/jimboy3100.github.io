@@ -127,14 +127,14 @@ function rank(p: SkinPath): number[] {
     const n = nameOf(p);
     const base = n.replace(IMG, '');
     const unclean = /[\s%]/.test(n) || /^_/.test(base) || /_$/.test(base) ? 1 : 0;
-    return [DIR_RANK[dirOf(p)] != null ? DIR_RANK[dirOf(p)] : 9, unclean, CONFIG.has(n) ? 0 : 1, n.length];
+    return [DIR_RANK[dirOf(p)] != null ? DIR_RANK[dirOf(p)]! : 9, unclean, CONFIG.has(n) ? 0 : 1, n.length];
 }
 function pickCanonical(paths: SkinPath[]): SkinPath {
     return paths.slice().sort((a, b) => {
         const ra = rank(a), rb = rank(b);
-        for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i] - rb[i];
+        for (let i = 0; i < ra.length; i++) if (ra[i] !== rb[i]) return ra[i]! - rb[i]!;
         return cmp(a, b);
-    })[0];
+    })[0]!;
 }
 
 function scanLocal(): SkinFile[] {
@@ -293,7 +293,7 @@ function build(): SkinBuildResult {
     if (errors.length) throw new Error('registry does not resolve: ' + errors.slice(0, 10).join(', '));
 
     const aliasSorted: Record<SkinPath, SkinPath> = {};
-    Object.keys(a).sort(cmp).forEach((k) => { aliasSorted[k] = a[k]; });
+    Object.keys(a).sort(cmp).forEach((k) => { aliasSorted[k] = a[k]!; });
     const digest = crypto.createHash('sha1').update(JSON.stringify([local, mirror])).digest('hex').slice(0, 16);
     const data = { v: 1, src: digest, lr: lr.join('|'), a: aliasSorted, x: x.join('|'), j: j.join('|') };
     return { data, groups, conflicts, local, mirrorOnly, mirrorAlias, canonOf, onMirror, legacy };
@@ -433,15 +433,15 @@ function writeManifest(records: AuditRecord[], keepPaths?: SkinPath[], prune?: b
  * byte-identical to <canonical>; it did not keep the copy. The record keeps <path> resolvable. */
 function addAlias(spec: string | undefined): void {
     const m = /^(.+)=(.+)@([0-9a-f]{40})$/.exec(spec || '');
-    if (!m || !MANAGED_DIR.test(m[1])) throw new Error('--alias wants <path>=<canonical path>@<40-hex git blob sha>');
-    const file = repoFile(m[2]);
+    if (!m || !MANAGED_DIR.test(m[1]!)) throw new Error('--alias wants <path>=<canonical path>@<40-hex git blob sha>');
+    const file = repoFile(m[2]!);
     if (!fs.existsSync(file) || blobSha(fs.readFileSync(file)) !== m[3]) throw new Error('--alias: ' + m[2] + ' does not have the hash ' + m[3]);
     writeManifest([{
-        oldPath: m[1], canonicalPath: sitePath(m[2]), reason: 'byte-identical copy (downloaded, not kept)', sha: m[3].slice(0, 16),
+        oldPath: m[1]!, canonicalPath: sitePath(m[2]!), reason: 'byte-identical copy (downloaded, not kept)', sha: m[3]!.slice(0, 16),
         internalReferencesMigrated: true, legacyResolverSupported: true, legacyResolverNeeded: true,
         externalUrlSupported: false, externalUrlNeeded: false, approvedForDeletion: true,
         deleted: true, evidence: 'skin-download-copy', package: 'CL3W', verification: verification('skin-download-copy')
-    }], [m[1]]);
+    }], [m[1]!]);
 }
 
 async function main(): Promise<void> {

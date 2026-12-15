@@ -561,7 +561,10 @@
                     //console.log(.top5.length);
                     //console.log(.teamPlayers.length);
                     for (var t = '', e = 0, s = this.top5.length, o = 0, approx = false; o < s; o++) {
-                        e += this.top5[o].mass;
+                        /* #255: an Agarbot.ovh mass that is not believable (shown as ?) is not counted (its 1 only keeps the
+                         * row on the list) and makes the team total approximate */
+                        if (this.top5[o]._lmMassUnknown) approx = true;
+                        else e += this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false) approx = true;
                         /* #255 R29: the row limit holds for every row (a mass-1 row, AgarTool's or Agarbot.ovh's unknown mass,
                          * passed it); the team's total and count still take all rows */
@@ -606,7 +609,9 @@
                     var o = 0;
                     var totalMass, barColor, textColor, approx2 = false;
                     for (; o < s; o++) {
-                        e = e + this.top5[o].mass;
+                        /* #255: as the plain list, a mass shown as ? is not counted and makes the total approximate */
+                        if (this.top5[o]._lmMassUnknown) approx2 = true;
+                        else e = e + this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false) approx2 = true;
                         if (o < defaultmapsettings.teamboardlimit) {
                             var p = this.top5[o];
@@ -637,7 +642,8 @@
                             /* the team total and the bar colour are the same for every row:
                              * worked out on the first row instead of once per row */
                             if (totalMass === undefined) {
-                                totalMass = this.top5.map(top5 => top5.mass).reduce((accumulator, playerMass) => accumulator + playerMass);
+                                /* #255 R41: the bars share the known remote mass (a row of unknown mass, [?], is not in it) */
+                                totalMass = this.top5.reduce((sum, r) => r._lmMassUnknown ? sum : sum + r.mass, 0);
                                 /* the HUD colour as shown (an expansion's while it is on) */
                                 var hudTheme = lmThemeEffective();
                                 barColor = typeof hudTheme.hudMainColor === 'string' && LM_THEME_COLOR.test(hudTheme.hudMainColor) ? hudTheme.hudMainColor : '#01d9cc';
@@ -649,7 +655,7 @@
                                         <div style="color: ` + this.escapeHTML(textColor) + `; display: inline-block">` + playersNickName + this._lmTop5SpeakingHtml(p) +
                                         (rowSel ? ' <span class="ogicon-target lm-tgt-sel" aria-hidden="true" style="color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '"></span>' : '') + `</div>
                                         <div class="top5-mass-bar-container">
-                                            <div class="top5-mass-bar" style="width: ` + (Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
+                                            <div class="top5-mass-bar" style="width: ` + (!p._lmMassUnknown && Number.isFinite(totalMass) && totalMass > 0 && Number.isFinite(p.mass) ? p.mass / totalMass * 100 : 0) + `%; background-color:` + this.escapeHTML(barColor) + `"></div>
                                         </div>
                                         </span>
                                     </div>`);

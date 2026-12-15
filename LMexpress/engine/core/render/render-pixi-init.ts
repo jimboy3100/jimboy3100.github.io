@@ -694,6 +694,8 @@
             var P = this._lmPixi as LmPixiInitState | null | undefined;
             if (!P) return;
             P.state = 'off';
+            /* #252 L3D-R20/R21: nothing of this stage is shown from now on (an unpresented 3D body frame is taken back) */
+            if (typeof this._lm3dDrop === 'function') this._lm3dDrop();
             if (P.unwatchLoss) P.unwatchLoss();
             if (P.unwatchLink) P.unwatchLink();
             if (P.unwatchGpu) P.unwatchGpu();
@@ -1862,6 +1864,8 @@
                     if (P.linkFail) throw new Error(P.linkFail);
                     P.frames = (P.frames || 0) + 1;
                     P.presentErr = 0;
+                    /* #252 L3D-R21: the frame whose stage was presented (_lm3dDrop keeps its 3D bodies counted) */
+                    this._lm3dShownF = this._jellyFrameId || 0;
                     /* unused virus shadow pictures go after a presented frame, also with the ordered pass off (its own try: the frame stays presented) */
                     try { if (cp.vshPics && cp.vshPics.size) this._lmPixiVirusShadowSweep(cp, false); } catch (es) { }
                 } catch (e) {
@@ -1902,6 +1906,8 @@
             /* Discard unpublished GPU and cell ownership on presentation failure or loss so the next
              * scheduled frame owns recovery, while preserving Canvas frames prepared while lost. */
             var discarded = !on && preparedGPU;
+            /* #252 L3D-R20: nothing of the stage was shown: no food of this frame was drawn by the 3D food program */
+            if (!on && typeof this._lm3dFoodUnshown === 'function') this._lm3dFoodUnshown();
             if (discarded) {
                 if (typeof this._lmPixiAbortCellScene === 'function') this._lmPixiAbortCellScene(P);
                 this._lmFrameGL = false;

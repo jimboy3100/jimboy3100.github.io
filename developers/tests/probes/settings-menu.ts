@@ -3,6 +3,9 @@
   const fail: string[] = [];
   const info: Record<string, unknown> = {};
   const sRec = defaultmapsettings as unknown as Record<string, unknown>;
+  /* a search box takes typing as the browser sends it (a native input event): the shared list search (_lmListSearch)
+   * listens with addEventListener, which jQuery's trigger('input') does not reach */
+  const typed = (j: { get(i: number): HTMLElement | undefined }): void => { const el = j.get(0); if (el) el.dispatchEvent(new Event('input', { bubbles: true })); };
   info['groups'] = $('#og-options').children().length;
   info['inputs'] = $('#og-options input').length;
   if ((info['groups'] as number) < 10) fail.push('#og-options has only ' + info['groups'] + ' groups');
@@ -63,11 +66,11 @@
   if (!$('#legend #imgUrl').is(':visible') && $('#legend').is(':visible')) fail.push('main banner fields hidden');
   // the moved field still works: stored and shown on the game view, then put back
   try {
-    const cbOld = localStorage.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
+    const cbOld = window.lmStore.getItem('canvasbimg'), cbBg = $('#canvas').css('background-image');
     $('#canvasPicture').val('https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png');
     window.setcanvasbgname!();
-    if (localStorage.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
-    if (cbOld === null) localStorage.removeItem('canvasbimg'); else localStorage.setItem('canvasbimg', cbOld);
+    if (window.lmStore.getItem('canvasbimg') !== 'https://www.legendmod.ml/LMexpress/assets/icons/IconCustomServer1.png' || String($('#canvas').css('background-image')).indexOf('IconCustomServer1') < 0) fail.push('screen background image from Theme not applied');
+    if (cbOld === null) window.lmStore.removeItem('canvasbimg'); else window.lmStore.setItem('canvasbimg', cbOld);
     $('#canvasPicture').val(cbOld || '');
     $('#canvas').css('background-image', cbBg);
   } catch (e) { fail.push('screen image check: ' + e); }
@@ -206,13 +209,13 @@
       else if (Math.abs(iw - inner) > 2) fail.push('#217 the search box does not take the full width: ' + info['searchWidth']);
       const vis = (): number => $('#og-options > .options-box').not('.lm-ss-hide').length;
       const allGroups = vis();
-      inp.val('zzzz-no-such-option').trigger('input'); await wait(300);
+      inp.val('zzzz-no-such-option'); typed(inp); await wait(300);
       if ($('#lm-ss-empty').css('display') === 'none' || !$('#lm-ss-empty').text() || vis() !== 0) fail.push('#217 a search that finds nothing has no empty note');
       const thLab = $('#theme .slider-box input[type="range"][id$="-slider"]').filter(function (this: HTMLInputElement) {
         return Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, this.id.slice(0, -7));
       }).first().closest('.slider-box').find('.value-label').first().text().trim().replace(/:$/, '');
       if (thLab) {
-        inp.val(thLab).trigger('input'); await wait(300);
+        inp.val(thLab); typed(inp); await wait(300);
         if ($('#lm-ss-hk').css('display') === 'none' || (vis() === 0 && $('#lm-ss-empty').css('display') !== 'none')) fail.push('#217 a Theme-tab hit is not a result: ' + thLab);
       }
       /* the hint buttons open their tab at the option: a Hotkeys label opens the Hotkeys tab, a Theme label the Theme tab */
@@ -221,7 +224,7 @@
       for (const [lab, tab] of [[hkLab, '#hotkeys'], [thLab, '#theme']] as Array<[string, string]>) {
         if (!lab) { fail.push('#217 no ' + tab + ' label to search for'); continue; }
         toSettings(); await wait(100);
-        inp.val(lab).trigger('input'); await wait(300);
+        inp.val(lab); typed(inp); await wait(300);
         const go = $('#lm-ss-hk .lm-ss-hk-go').filter(function (this: HTMLElement) { return $.trim($(this).text()) === lab; }).first();
         if (!go.length) { fail.push('#217 no hint button for ' + tab + ' label ' + lab); continue; }
         go.trigger('click'); await wait(250);
@@ -246,13 +249,13 @@
         /* a row label of the Settings tab that the language renames (its English text as the query) */
         const row = $('#og-options [data-lm-key]').filter(function (this: HTMLElement) { return $.trim($(this).text()).length > 3; }).first();
         const q0 = $.trim(row.text()).replace(/:$/, '').split(/\s+/).slice(0, 2).join(' ');
-        inp.val(q0).trigger('input'); await wait(300);
+        inp.val(q0); typed(inp); await wait(300);
         const langRes: Record<string, unknown> = { q0 };
         for (const c of ['el', 'ar', lang0]) {
           const before = sig();
           const ok = await setLang(c); await wait(400);
           const after = sig();
-          inp.trigger('input'); await wait(300);
+          typed(inp); await wait(300);
           const fresh = sig();
           const r = { width: inp[0]!.offsetWidth }, w2 = wrap[0]!.clientWidth - parseFloat(getComputedStyle(wrap[0]!).paddingLeft) - parseFloat(getComputedStyle(wrap[0]!).paddingRight);
           langRes[c] = { ok, staleWouldDiffer: before !== fresh, dir: document.documentElement.getAttribute('dir') || getComputedStyle(inp[0]!).direction, width: Math.round(r.width) + '/' + Math.round(w2) };
@@ -265,7 +268,7 @@
         info['searchLang'] = langRes;
         if (L.lang() !== lang0) fail.push('#217 the probe did not restore the language ' + lang0);
       } else fail.push('#217 no LMi18n.setLang for the language check');
-      inp.val('').trigger('input'); await wait(300);
+      inp.val(''); typed(inp); await wait(300);
       if (vis() !== allGroups || $('#lm-ss-empty').css('display') !== 'none') fail.push('#217 clearing the search does not show every group');
       $('.menu-tabs a[href="' + ssTabWas + '"]').first().trigger('click');
     }
@@ -293,7 +296,7 @@
       const secs = () => $('#og-options > .options-box').get() as HTMLElement[];
       const shownCats = () => secs().filter((s) => getComputedStyle(s).display !== 'none').map((s) => catOf(s));
       const activeCat = () => $('#og-settings > .lm-set-cats li.active a').map(function (this: HTMLElement) { return this.getAttribute('data-lm-cat'); }).get().join();
-      inp.val('').trigger('input'); await w8(200);
+      inp.val(''); typed(inp); await w8(200);
       r226['default'] = activeCat();
       const seen: Record<string, number> = {};
       for (const c of ['gameplay', 'graphics', 'hud', 'chat', 'multibox', 'general']) {
@@ -333,14 +336,14 @@
       if (shownCats().some((x) => x !== 'gameplay') || activeCat() !== 'gameplay') fail.push('#226 fast switching left ' + shownCats().join('/'));
       /* the search looks in every category: a Graphics row while Gameplay is chosen; clearing gives Gameplay back */
       const gridLab = $.trim($('#showGrid').closest('label').text());
-      inp.val(gridLab).trigger('input'); await w8(300);
+      inp.val(gridLab); typed(inp); await w8(300);
       if (!$('#showGrid').closest('label').is(':visible')) fail.push('#226 the search does not find ' + gridLab + ' in another category');
       if (activeCat() !== 'gameplay') fail.push('#226 a search changed the category');
       await shot('search');
-      inp.val('').trigger('input'); await w8(300);
+      inp.val(''); typed(inp); await w8(300);
       if (shownCats().some((x) => x !== 'gameplay') || !shownCats().length) fail.push('#226 clearing the search shows ' + shownCats().join('/'));
       /* a category clicked during a search: the search is cleared, the category opens */
-      inp.val(gridLab).trigger('input'); await w8(300);
+      inp.val(gridLab); typed(inp); await w8(300);
       links.filter('[data-lm-cat="hud"]').first().trigger('click'); await w8(150);
       if (String(inp.val()) !== '' || shownCats().some((x) => x !== 'hud')) fail.push('#226 a category click during a search: query ' + inp.val() + ', shows ' + shownCats().join('/'));
       /* a jump to a row of another category (Gameplay > Team and clan from HUD) chooses its category and shows it */
@@ -350,7 +353,7 @@
       r226['jump'] = (jump ? 'jump ' : 'reveal ') + activeCat();
       if (activeCat() !== 'gameplay' || !$('#clanTrophyReports').closest('label').is(':visible')) fail.push('#226 the jump to clanTrophyReports: ' + r226['jump']);
       /* a jump while a search hides the row: the search is cleared */
-      inp.val(gridLab).trigger('input'); await w8(300);
+      inp.val(gridLab); typed(inp); await w8(300);
       app._lmSettingsReveal!('showDevConsole'); await w8(150);
       if (String(inp.val()) !== '' || activeCat() !== 'general' || !$('#showDevConsole').closest('label').is(':visible')) fail.push('#226 a jump under a search: ' + activeCat() + ' ' + inp.val());
       /* a phone: Mobile / Touch only in Multibox & Touch; a row its device hides stays hidden under a search */
@@ -363,9 +366,9 @@
         await shot('multibox');
         const hid = $(sp).children('label').filter(function (this: HTMLElement) { return this.style.display === 'none'; }).first();
         if (hid.length) {
-          inp.val($.trim(hid.text())).trigger('input'); await w8(300);
+          inp.val($.trim(hid.text())); typed(inp); await w8(300);
           if (getComputedStyle(hid[0]!).display !== 'none') fail.push('#226 a row this device hides shows under a search');
-          inp.val('').trigger('input'); await w8(200);
+          inp.val(''); typed(inp); await w8(200);
         }
         r226['mobileSection'] = 'checked';
       }

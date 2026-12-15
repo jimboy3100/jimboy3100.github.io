@@ -68,9 +68,9 @@ const COMPONENTS: Record<string, ComponentSpec> = {
 function parseArgs(argv: string[]): ConcatOptions {
     const o: ConcatOptions = {};
     for (let i = 0; i < argv.length; i++) {
-        const m = /^--(out|only|repo|legendworld|discord)$/.exec(argv[i]);
+        const m = /^--(out|only|repo|legendworld|discord)$/.exec(argv[i]!);
         if (!m || i + 1 >= argv.length) throw new Error('unknown or incomplete option: ' + argv[i]);
-        o[m[1] as keyof ConcatOptions] = argv[++i];
+        o[m[1] as keyof ConcatOptions] = argv[++i]!;
     }
     return o;
 }
@@ -111,10 +111,10 @@ function run(opts: ConcatOptions): string[] {
     }
     const written: string[] = [];
     names.forEach((n) => {
-        const c = COMPONENTS[n];
+        const c = COMPONENTS[n]!;
         const files = sourcesOf(c, roots[c.from]);
         if (!files.length) { console.log('skipped ' + n + ': no sources under ' + roots[c.from]); return; }
-        const text = c.raw ? fs.readFileSync(files[0], 'utf8')
+        const text = c.raw ? fs.readFileSync(files[0]!, 'utf8')
             : files.map((f) => '\n/* --- ' + path.relative(roots[c.from], f).replace(/\\/g, '/') + ' --- */\n' + fs.readFileSync(f, 'utf8')).join('');
         const dest = path.join(out as string, c.file);
         fs.writeFileSync(dest, text, 'utf8');

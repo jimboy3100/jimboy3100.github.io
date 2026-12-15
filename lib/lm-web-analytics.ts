@@ -93,7 +93,8 @@
     function getChoice(): string {
         try { return win.localStorage.getItem(CHOICE) || ''; } catch (_) { return 'blocked'; }
     }
-    function setChoice(v: string): void { try { win.localStorage.setItem(CHOICE, v); } catch (_) { /* not kept: asked again next time */ } }
+    /* true when stored (false: not kept, asked again next time) */
+    function setChoice(v: string): boolean { try { win.localStorage.setItem(CHOICE, v); return true; } catch (_) { return false; } }
     /* WA-R01: fail-closed check before every mark, send, resume and timer step. The choice is shared by every
      * open tab of the same origin (localStorage), so a stop in another tab ends this one too; www.legendmod.ml and
      * legendmod.ml are separate origins with separate choices (no cross-origin identifier is made to join them).
@@ -286,8 +287,9 @@
     }
     function choose(allow: boolean): void {
         memChoice = allow ? '1' : '0';
-        setChoice(memChoice);
-        try { if (bus) bus.postMessage({ c: memChoice }); } catch (_) { /* the storage event still tells the other tabs */ }
+        /* s: the choice is stored, so a tab that can read the storage takes it from there (WA-R11) */
+        var stored = setChoice(memChoice);
+        try { if (bus) bus.postMessage({ c: memChoice, s: stored }); } catch (_) { /* the storage event still tells the other tabs */ }
         apply();
     }
     /* the choice now in force, after a choice here or in another tab of this origin */
@@ -310,9 +312,13 @@
                 var channel = new Channel(CHOICE);
                 bus = channel;
                 channel.onmessage = function (e: MessageEvent) {
-                    var c = e && e.data ? (e.data as { c?: unknown }).c : '';
+                    var data = e && e.data ? e.data as { c?: unknown; s?: unknown } : null;
+                    var c = data ? data.c : '';
                     if (c !== '1' && c !== '0') return;
-                    memChoice = c;
+                    /* WA-R11: a choice that was stored is read from the storage, the one in force now: a late message
+                     * (a stop after a newer allow) changes nothing. Only a choice that could not be stored, or a tab
+                     * whose storage is blocked, takes the message's value (a stop there still stops) */
+                    memChoice = data && data.s === true && getChoice() !== 'blocked' ? '' : c;
                     apply();
                 };
             }
@@ -381,7 +387,9 @@
             bindControls();
             listenChoice();
             var c = getChoice();
-            if (c !== '1') { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
+            /* WA-R10: not measuring now (no allow, or Global Privacy Control / Do Not Track): a session kept from before
+             * is retired, so a later page without the signal does not resume it */
+            if (!allowed()) { try { win.sessionStorage.removeItem(SESSION); } catch (_) { /* nothing kept */ } }
             if (c === '1') start();
             else if (c === '' && !signal() && !doc.querySelector('[data-lm-wa-choice]')) { showNotice(); hook(); }
         } catch (_) { /* measurement never breaks a page */ }

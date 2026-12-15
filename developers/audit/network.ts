@@ -37,7 +37,7 @@ Object.assign(module.exports, api);
 if (require.main === module) {
     const args = process.argv.slice(2);
     const ri = args.indexOf('--repo');
-    const repo = ri >= 0 ? path.resolve(args[ri + 1]) : path.resolve(__dirname, '..', '..');
+    const repo = ri >= 0 ? path.resolve(args[ri + 1]!) : path.resolve(__dirname, '..', '..');
     const dir = args.find((a, i) => a[0] !== '-' && args[i - 1] !== '--repo') || path.join(repo, 'developers', 'tests', 'out');
     const res = runtimeLoaded(dir);
     console.log(res.runs + ' recorded runs below ' + dir + ', ' + res.paths.size + ' repository files loaded');

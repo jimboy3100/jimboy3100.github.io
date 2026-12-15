@@ -23,7 +23,7 @@ if (!area || !/^[a-z0-9-]+$/.test(area) || !a2) {
 }
 /* JSON input may contain a single English string or an object with metadata. The existing per-row English validation is authoritative. */
 let items: Record<string, string | Record<string, unknown> | null | undefined>;
-if (a2 === '--file') items = JSON.parse(fs.readFileSync(a3, 'utf8'));
+if (a2 === '--file') items = JSON.parse(fs.readFileSync(a3!, 'utf8'));
 else { items = {}; items[a2] = a3; }
 const file = path.join(I.SRC, area + '.json');
 const data: Record<string, Record<string, unknown>> = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -32,7 +32,7 @@ let added = 0, changed = 0;
 const errors: string[] = [];
 Object.keys(items).forEach((k) => {
     if (k.indexOf(I.areaPrefix(area)) !== 0) { errors.push(k + ': must start with "' + I.areaPrefix(area) + '"'); return; }
-    Object.keys(all).forEach((a) => { if (a !== area && all[a][k]) errors.push(k + ': already in ' + a + '.json'); });
+    Object.keys(all).forEach((a) => { if (a !== area && all[a]![k]) errors.push(k + ': already in ' + a + '.json'); });
     const v = items[k];
     const row = typeof v === 'string' ? { en: v } : v;
     if (!row || typeof row['en'] !== 'string' || !row['en']) { errors.push(k + ': no English text'); return; }

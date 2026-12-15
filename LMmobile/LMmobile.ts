@@ -2137,7 +2137,7 @@
                     hc.style.display = 'block';
                     if (typeof window.lmMenuFit === 'function') window.lmMenuFit(); /* scale instantly */
                     if (typeof application !== 'undefined' && application.showMenu) {
-                        application.showMenu();
+                        application.showMenu(0, 'user');
                     }
                 } else if (typeof application !== 'undefined' && application.hideMenu) {
                     /* hides #overlays too: left visible it covers the canvas and blocks the joystick */
@@ -4277,6 +4277,9 @@
                 if (dev.lowPowerMode) return true;
                 if (dev.thermalState === 'serious' || dev.thermalState === 'critical') return true;
                 if (typeof dev.batteryPct === 'number' && dev.batteryPct >= 0 && dev.batteryPct <= 20 && !dev.charging) return true;
+                /* #270 MOB-02: the app's own battery report decides when it gives one (charging, or above 20%): the
+                 * browser's Battery API is asked only when the app has no battery value */
+                if (typeof dev.batteryPct === 'number' && dev.batteryPct >= 0) return false;
             }
             return _webBatteryLow;
         }

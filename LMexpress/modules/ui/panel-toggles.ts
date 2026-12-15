@@ -257,12 +257,13 @@
     }
     /** @param {KeyboardEvent} e */
     function onKey(e: KeyboardEvent) {
-        if (!(e.key === 'Escape' || e.keyCode === 27)) return;
+        /* the Hotkeys window's "Close window" key (Escape by default, LMWinStack.closeKey; Escape without the stack) */
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27)) return;
         var name = openName();
         if (!name && !targetOpen()) return;
         var t = asEl(e.target);
         if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || (t as HTMLElement).isContentEditable)) return;
-        var ws = window.LMWinStack;
         if (!name) {
             /* #257: only the Team Target actions are open: Escape closes them as it closes a row */
             if (ws && typeof ws.escFor === 'function' && !ws.escFor(document.getElementById('lm-target-actions'), e)) return;

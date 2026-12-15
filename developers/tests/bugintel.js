@@ -495,6 +495,33 @@ async function senderChecks(mod, DatabaseSync) {
     catch (e) {
         check('BGI-R08 another tab\'s switch-off', false, String(e));
     }
+    /* #254 BGI-CLOSE-02 (review 7742443221): since #269 the other tab's save arrives through the one stored document: the
+     * real lmStore (modules/utils/_namespace.js) turns that tab's storage event into the ogarioSettings section's text,
+     * which private-rooms.js hands to lmDiagOtherTab (its lmStore.on registration): the reports in this page stop */
+    try {
+        const mem = new Map();
+        const ls = { getItem: (k) => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => { mem.set(k, String(v)); }, removeItem: (k) => { mem.delete(k); },
+            key: (i) => [...mem.keys()][i] ?? null, get length() { return mem.size; } };
+        const storageFns = [];
+        const sctx = { localStorage: ls, sessionStorage: ls, document: { addEventListener() { return undefined; }, visibilityState: 'visible' }, setTimeout, clearTimeout,
+            addEventListener: (n, f) => { if (n === 'storage')
+                storageFns.push(f); } };
+        sctx['window'] = sctx;
+        vm.createContext(sctx);
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress/modules/utils/_namespace.js'), 'utf8'), sctx, { filename: '_namespace.js' });
+        const store = sctx['lmStore'];
+        const o = senderContext();
+        o.run('lmDiagSetEnabled(true)');
+        store.on('ogarioSettings', (t) => { o.run('lmDiagOtherTab({ key: "ogarioSettings", newValue: ' + JSON.stringify(t) + ' })'); });
+        store.getItem('ogarioSettings');
+        const doc = { ogarioSettings: { errorReports: false, showMass: true } };
+        storageFns.forEach((f) => f({ key: 'lmStore', newValue: JSON.stringify(doc), storageArea: ls }));
+        const prSrc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/rooms/private-rooms.js'), 'utf8');
+        check('#254 BGI-CLOSE-02 another tab\'s switch-off through the real lmStore document (#269): its storage event gives the settings section to the lmStore.on listener private-rooms.js registers, and this page\'s reports stop', storageFns.length === 1 && o.run('lmDiagState.on') === false && /window\.lmStore\.on\('ogarioSettings', function \(text\) \{ lmDiagOtherTab\(\{ key: 'ogarioSettings', newValue: text \}\); \}\)/.test(prSrc), JSON.stringify({ handlers: storageFns.length, on: o.run('lmDiagState.on') }));
+    }
+    catch (e) {
+        check('#254 BGI-CLOSE-02 lmStore path', false, String(e));
+    }
     /* #264 DCE-01: the 50-group store never starves. 50 groups delivered, then a new code: it gets a group and is sent
      * (before, a delivered group was never retired: the store stayed full and every later fault was only counted).
      * While a batch is in flight its groups stay (a newcomer then is counted in `dropped`, and that count is sent);
@@ -624,12 +651,58 @@ async function senderChecks(mod, DatabaseSync) {
         const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'Cannot read properties of undefined (reading `boom`)' });
         const v = vs.view(id);
         const wire = b.incidents.map((x) => (x.at || []).join(' > ') + ' n' + x.n);
+        /* #254 BGI-R31 (review 7742443221): the first batch's two chains are one report (not two); the second batch adds
+         * one; the same batch again changes nothing; one reporting session */
+        const repost = f ? post(f.body) : 0;
+        const vAgain = vs.view(id);
+        check('#254 BGI-R31 one batch with two caller chains of one fault counts one report (occurrences 3, reports 1, the environment once), the next batch one more (occurrences 4, reports 2), the same batch id again nothing; one reporting session', !!v && v.reports === 2 && v.ownReports === 2 && v.reportingSessions24h === 1 && J(Object.values(v.environments)) === J([2]) &&
+            repost === 202 && !!vAgain && vAgain.reports === 2 && vAgain.occurrences === 4, JSON.stringify({ reports: v && v.reports, own: v && v.ownReports, sessions: v && v.reportingSessions24h, envs: v && v.environments, repost, again: vAgain && vAgain.reports }));
         check('#264 DCE-R02 a fault\'s two caller chains go through the real collector and wire each with its own count (2 + 1 = 3), the server keeps the other chain as a variant, the same chain at other lines is no new one, a later occurrence after the ACK keeps its chain', st1 === 202 && st2 === 202 && J(wire) === J(['LMexpress/a.js:10:5 drawCells > LMexpress/b.js:20:1 frame n1', 'LMexpress/a.js:10:5 drawCells > LMexpress/c.js:6:2 tick n2']) &&
             b2.incidents.length === 1 && J((b2.incidents[0] || { at: [] }).at) === J(['LMexpress/a.js:10:5 drawCells', 'LMexpress/c.js:7:3 tick']) && (b2.incidents[0] || { n: 0 }).n === 1 &&
             !!v && v.occurrences === 4 && (v.variants || []).length === 1 && J(((v.variants || [])[0] || { at: [] }).at) === J(['LMexpress/a.js:10:5 drawCells', 'LMexpress/c.js:6:2 tick']), JSON.stringify({ st1, st2, wire, b2: b2.incidents, occ: v && v.occurrences, variants: v && v.variants }));
     }
     catch (e) {
         check('#264 DCE-R02 caller chains end to end', false, String(e));
+    }
+    /* #254 BGI-R32 (review 7742443221): a fault seen while reporting was off, then the same fault (the same caller chain at
+     * other lines) after switching on: its one batch entry carries the frames and context of the occurrence after the
+     * switch, never the earlier ones; again after off and on (another line); a code's evidence likewise; no earlier count */
+    try {
+        const c = senderContext();
+        const aFile = 'https://www.legendmod.ml/LMexpress/a.js';
+        const fault = (line, second) => c.run('lmNoteErrorGroup("error", "boom", ' + JSON.stringify(aFile) + ', ' + line + ', ' +
+            JSON.stringify('Error: boom\n    at drawCells (' + aFile + ':' + line + ':5)\n    at ' + second) + ', "", Date.now())');
+        const ev = (o) => c.run('lmDiagCode("fullmap.reconnect-gave-up", "", undefined, { obj: ' + JSON.stringify(o) + ' })');
+        fault(10, 'frame (https://www.legendmod.ml/LMexpress/b.js:20:1)');
+        fault(10, 'tick (https://www.legendmod.ml/LMexpress/c.js:5:1)');
+        ev('tile');
+        c.run('lmDiagSetEnabled(true)');
+        fault(30, 'frame (https://www.legendmod.ml/LMexpress/b.js:25:1)');
+        c.advance(60000);
+        const f1 = c.fetches[c.fetches.length - 1];
+        const b1 = f1 ? JSON.parse(f1.body) : { incidents: [] };
+        f1?.resolve(202);
+        await tick();
+        c.run('lmDiagSetEnabled(false)');
+        c.run('lmDiagSetEnabled(true)');
+        fault(40, 'frame (https://www.legendmod.ml/LMexpress/b.js:26:1)');
+        c.advance(60000);
+        const f2 = c.fetches[c.fetches.length - 1];
+        const b2 = f2 && f2 !== f1 ? JSON.parse(f2.body) : { incidents: [] };
+        const one = (b) => J(b.incidents.map((x) => ({ at: x.at || [], n: x.n })));
+        check('#254 BGI-R32 the first occurrence after switching on of the same caller chain carries its own frames (lines 30 and 25), not the ones seen while off (lines 10 and 20), and counts 1; after off and on again the next one carries line 40; nothing of before is sent', one(b1) === J([{ at: ['LMexpress/a.js:30:5 drawCells', 'LMexpress/b.js:25:1 frame'], n: 1 }]) && one(b2) === J([{ at: ['LMexpress/a.js:40:5 drawCells', 'LMexpress/b.js:26:1 frame'], n: 1 }]), JSON.stringify({ b1: b1.incidents, b2: b2.incidents }));
+        /* the code's evidence seen while off ('tile') is not sent with a later episode that has none */
+        c.run('lmDiagSetEnabled(false)');
+        ev('tile');
+        c.run('lmDiagSetEnabled(true)');
+        c.run('lmDiagCode("fullmap.reconnect-gave-up")');
+        c.advance(60000);
+        const f3 = c.fetches[c.fetches.length - 1];
+        const b3 = f3 && f3 !== f2 ? JSON.parse(f3.body) : { incidents: [] };
+        check('#254 BGI-R32 a code\'s evidence seen while off is not sent with the first episode after switching on (it has none): one entry, no evidence, count 1', J(b3.incidents.map((x) => ({ ev: x.ev, n: x.n }))) === J([{ n: 1 }]), JSON.stringify(b3.incidents));
+    }
+    catch (e) {
+        check('#254 BGI-R32 fresh evidence after the switch', false, String(e));
     }
     /* #264 DCE-13 (owner escalation 7731245713): a Full Map reconnect give-up's evidence travels end to end: the
      * collector keeps each distinct episode with its own count (fields outside the code's schema are never sent), the
@@ -1032,7 +1105,8 @@ async function senderChecks(mod, DatabaseSync) {
     /* owner orders 2026-12-15 (#254 comment 7720896022 and the lone "1" button): a simple page. Three cards, one list
      * and the details with only two actions, Create GitHub issue (the service's publisher) and Delete; no Refresh box,
      * no Fixed / Ignore / Reopen, no form field, filter, merge or publishing switch; no control shows a bare number */
-    const actions = (ctl.match(/action: '([a-z-]+)'/g) || []).map((a) => a.slice(9, -1)).sort();
+    /* the distinct actions (Delete and Delete selected both send delete) */
+    const actions = Array.from(new Set((ctl.match(/action: '([a-z-]+)'/g) || []).map((a) => a.slice(9, -1)))).sort();
     const body = page.split('<!-- lm-monitor-common:start -->')[0] || '';
     const buttonIds = (body.split('id="login-overlay"')[0] || '').match(/<button type="button" class="btn[^"]*" id="lm-bugs-[a-z-]+"/g) || [];
     const en = (() => { try {
@@ -1046,7 +1120,8 @@ async function senderChecks(mod, DatabaseSync) {
     check('Bugs page is simple: three cards, the list and the details with only Create GitHub issue and Delete (the controller sends only delete and the issue route); no Refresh box, no Fixed / Ignore / Reopen; no button or English text is a bare number', J(actions) === J(['delete']) && /'\/issue'/.test(ctl) && (body.match(/class="stat-card"/g) || []).length === 3 &&
         J(buttonIds.map((b) => (/id="([a-z-]+)"/.exec(b) || ['', ''])[1])) === J(['lm-bugs-create', 'lm-bugs-delete']) &&
         !/lm-bugs-(refresh|fixed|ignore|reopen)/.test(body + ctl) && !/action: '(resolve|ignore|reopen)'/.test(ctl) &&
-        !/<(input|select)\b/.test(body.split('id="login-overlay"')[0] || '') && !/approve|unlink|reclassify|unmerge|\/forget|\/publisher/.test(ctl) &&
+        /* BGI-07 (#254 comment 7746152846): the one form field is the header's select-all checkbox */
+        J((body.split('id="login-overlay"')[0] || '').match(/<(input|select|textarea)\b[^>]*>/g) || []) === J(['<input type="checkbox" id="lm-bugs-all" aria-label="Select all loaded incidents" data-i18n-aria-label="site.monitor.history.bugs.checkAll">']) && !/approve|unlink|reclassify|unmerge|\/forget|\/publisher/.test(ctl) &&
         !/lm-bugs-(forget|approve|merge|pause|audit)/.test(body) && bareNumbers.length === 0 && labels.every((l) => !/^\d+$/.test(l)), [actions, buttonIds, bareNumbers, labels]);
     /* BGI-R09 (review 7715949903) and the two actions (#254 comment 7720896022), on the simple Bugs page: an action goes
      * only to the incident whose details are shown while it is in the list as last loaded, one at a time (a double click
@@ -1064,6 +1139,10 @@ async function senderChecks(mod, DatabaseSync) {
                 this.className = '';
                 this.tabIndex = 0;
                 this.dataset = {};
+                this.checked = false;
+                this.indeterminate = false;
+                this.type = '';
+                this.stopped = 0;
                 this.children = [];
                 this.listeners = {};
                 this.warn = false;
@@ -1073,7 +1152,8 @@ async function senderChecks(mod, DatabaseSync) {
             replaceChildren() { this.children.length = 0; }
             setAttribute() { }
             addEventListener(n, f) { (this.listeners[n] = this.listeners[n] || []).push(f); }
-            click() { (this.listeners['click'] || []).forEach((f) => f({ key: '' })); }
+            fire(n, key) { (this.listeners[n] || []).forEach((f) => f({ key, stopPropagation: () => { this.stopped++; } })); }
+            click() { this.fire('click', ''); }
         }
         const els = {};
         const byId = (id) => els[id] || (els[id] = Object.assign(new FakeEl(), { id }));
@@ -1081,18 +1161,18 @@ async function senderChecks(mod, DatabaseSync) {
         const pend = [];
         const posts = [];
         let gateCfg = null;
-        let confirmAnswer = true, confirms = 0;
+        let confirmAnswer = true, confirms = 0, confirmText = '';
         const gateObj = {
             bind: () => undefined, isAuthorized: () => true, checkAuth: () => false,
-            apiJson: (url) => new Promise((res) => { pend.push({ url, res }); }),
-            apiFetch: (url, o) => new Promise((res) => { posts.push({ url, body: String(o.post), res }); }),
+            apiJson: (url) => new Promise((res, rej) => { pend.push({ url, res, rej }); }),
+            apiFetch: (url, o) => new Promise((res, rej) => { posts.push({ url, body: String(o.post), res, rej }); }),
             readJson: (r) => Promise.resolve(r.json)
         };
         const mctx = {
             document: { getElementById: byId, createElement: () => new FakeEl() }, URLSearchParams, Number, Math, Object, Date, String, JSON, Promise, Error, Array,
             LMMonitorCommon: { translate: (_k, en) => en, createGate: (c) => { gateCfg = c; return gateObj; } },
             HTMLInputElement: FakeEl, HTMLSelectElement: FakeEl, HTMLButtonElement: FakeEl,
-            confirm: () => { confirms++; return confirmAnswer; }
+            confirm: (m) => { confirms++; confirmText = m; return confirmAnswer; }
         };
         mctx['window'] = mctx;
         vm.createContext(mctx);
@@ -1160,6 +1240,172 @@ async function senderChecks(mod, DatabaseSync) {
             cancelled === 0 && confirms === 3 && del === 1 && /\/incidents\/aaaa$/.test(delPost.url) && J(JSON.parse(delPost.body)) === J({ action: 'delete' }) &&
             delReload === 1 && afterDel.hidden && afterDel.list === 'Deleted.' && afterDel.rows === 1 &&
             signedOut.hidden && signedOut.reloads === 0 && signedOut.posts === 0 && signedOut.text === '' && privOff && codeOn && evid, JSON.stringify({ counts, before, twice, firstPost: firstPost.url, busyDisabled, refused, created, linkedDisabled, cancelled, confirms, del, delPost: delPost.body, delReload, afterDel, signedOut, privOff, codeOn, evid }));
+        /* BGI-07 checkboxes (#254 comment 7746152846): a checkbox per row and one for all loaded rows; checked ids are
+         * apart from the open details; Delete becomes Delete selected (N) with one exact-count confirmation, one request
+         * at a time through the per-incident delete, one final reload and truthful counts; failures stay checked; a
+         * sign-out stops the rest and clears the checks; Create stays one incident; no other button */
+        g.onUnauthorized();
+        g.onAuthorized();
+        /* a capped list: 4 of 10 loaded (select-all covers the loaded rows only); d3 has GitHub issue 77 */
+        pend[pend.length - 1].res({ incidents: [inc('d1', 9), inc('d2', 8), inc('d3', 7, 77), inc('d4', 6)], summary: { incidents: 10, linked: 1 } });
+        await flush();
+        const rowOf = (id) => rows().find((tr) => tr.children.some((c) => c.textContent === 'Error: fault ' + id));
+        const boxOf = (id) => rowOf(id).children[0].children[0];
+        /* the browser flips a checkbox, then its click runs */
+        const toggle = (b) => { b.checked = !b.checked; b.click(); };
+        const allBox = byId('lm-bugs-all'), countLine = () => byId('lm-bugs-checked').textContent, delLabel = () => byId('lm-bugs-delete').textContent;
+        const fields = () => byId('lm-bugs-detail-fields').children.length;
+        const order = rows().map((tr) => tr.children[3].textContent).join(',');
+        toggle(boxOf('d1'));
+        const one = { stopped: boxOf('d1').stopped, line: countLine(), mixed: allBox.indeterminate && !allBox.checked, label: delLabel(), panel: !byId('lm-bugs-detail').hidden,
+            fields: fields(), createOff: byId('lm-bugs-create').disabled };
+        boxOf('d2').fire('keydown', ' ');
+        boxOf('d2').fire('keydown', 'Enter');
+        const keys = { stopped: boxOf('d2').stopped, fields: fields() };
+        rowOf('d2').fire('keydown', 'Enter');
+        const rowKey = fields() > 0;
+        rowOf('d2').click(); /* closes them again */
+        toggle(allBox);
+        const allOn = { line: countLine(), on: allBox.checked && !allBox.indeterminate, label: delLabel() };
+        toggle(boxOf('d2'));
+        const uncheckOne = { mixed: allBox.indeterminate, label: delLabel() };
+        toggle(allBox); /* some checked: all of them */
+        toggle(allBox); /* all checked: none */
+        const none = { line: countLine(), off: !allBox.checked && !allBox.indeterminate, label: delLabel(), panel: byId('lm-bugs-detail').hidden };
+        toggle(boxOf('d1'));
+        toggle(boxOf('d3'));
+        toggle(boxOf('d4'));
+        const postsBefore = posts.length;
+        confirmAnswer = false;
+        const cancel = click('lm-bugs-delete');
+        const cancelText = confirmText;
+        confirmAnswer = true;
+        /* the details of an unchecked row are open: Delete still takes the checked ones; Create takes the open one */
+        rowOf('d2').click();
+        const createUrl = click('lm-bugs-create') ? posts[posts.length - 1].url : '';
+        await answer(false, 503, { error: 'GitHub publishing is not configured on the server', code: 'no-github' });
+        const loads0 = pend.length, confirms0 = confirms;
+        const bulk = click('lm-bugs-delete') + click('lm-bugs-delete'), asked = confirms - confirms0;
+        const during = { boxOff: boxOf('d2').disabled && allBox.disabled, buttonsOff: byId('lm-bugs-delete').disabled && byId('lm-bugs-create').disabled, act: act().text };
+        await answer(true, 200, { deleted: 'd1' });
+        await answer(false, 404, { error: 'not found' });
+        await answer(false, 409, { error: 'pending', code: 'pending' });
+        const bulkPosts = posts.slice(postsBefore + 1).map((p) => p.url.replace(/^.*\/incidents\//, '') + ' ' + p.body);
+        const reloads = pend.length - loads0;
+        const duringReload = {
+            gone: !rows().some((tr) => tr.children[3].textContent === 'Error: fault d1') && !rows().some((tr) => tr.children[3].textContent === 'Error: fault d4'),
+            locked: boxOf('d2').disabled && boxOf('d3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled && byId('lm-bugs-create').disabled,
+            extraDeleteBlocked: click('lm-bugs-delete') === 0
+        };
+        /* the reload: d1 and d4 gone, d3 still there (its delete was refused), d5 new */
+        pend[pend.length - 1].res({ incidents: [inc('d2', 8), inc('d3', 7, 77), inc('d5', 10)], summary: { incidents: 9, linked: 1 } });
+        await flush();
+        const after = { line: byId('lm-bugs-status').textContent, kept: boxOf('d3').checked, fresh: !boxOf('d5').checked && !boxOf('d2').checked, count: countLine(), label: delLabel(),
+            linkedShown: rows().some((tr) => tr.children[1].textContent === '#77') };
+        /* a sign-out in the middle stops the rest, sends nothing more, reloads nothing and clears the checks */
+        toggle(boxOf('d2'));
+        const p0 = posts.length, l0 = pend.length;
+        click('lm-bugs-delete');
+        g.onUnauthorized();
+        posts[posts.length - 1].rej(new Error('unauthorized'));
+        await flush();
+        const authLoss = { posts: posts.length - p0, reloads: pend.length - l0, line: countLine(), all: allBox.checked || allBox.indeterminate };
+        check('BGI-07 checkboxes: a row checkbox and Space never open the details, the header is checked / some / none over the loaded rows only (4 of 10), Delete selected (N) asks once with the exact count (cancel sends nothing), deletes exactly the checked ids one request at a time with the details of another row open, then reloads once and says deleted / already gone / not deleted; the refused one stays checked, new and unchecked rows stay unchecked, the linked issue is untouched; Create stays one incident; a sign-out stops the rest and clears the checks', order === 'Error: fault d1,Error: fault d2,Error: fault d4,Error: fault d3' &&
+            one.stopped === 1 && one.line === '1 of 4 loaded incidents checked.' && one.mixed && one.label === 'Delete selected (1)' && one.panel && one.fields === 0 && one.createOff &&
+            keys.stopped === 2 && keys.fields === 0 && rowKey &&
+            allOn.line === '4 of 4 loaded incidents checked.' && allOn.on && allOn.label === 'Delete selected (4)' && uncheckOne.mixed && uncheckOne.label === 'Delete selected (3)' &&
+            none.line === '' && none.off && none.label === 'Delete' && none.panel &&
+            cancel === 0 && /^Delete 3 incidents from the Monitor\?/.test(cancelText) && /\/incidents\/d2\/issue$/.test(createUrl) &&
+            bulk === 1 && asked === 1 && during.boxOff && during.buttonsOff && during.act === 'Deleting 1 of 3…' &&
+            duringReload.gone && duringReload.locked && duringReload.extraDeleteBlocked &&
+            J(bulkPosts) === J(['d1 {"action":"delete"}', 'd4 {"action":"delete"}', 'd3 {"action":"delete"}']) && reloads === 1 &&
+            after.line === 'Deleted 1, already gone 1, not deleted 1.' && after.kept && after.fresh && after.count === '1 of 3 loaded incidents checked.' && after.label === 'Delete selected (1)' && after.linkedShown &&
+            authLoss.posts === 1 && authLoss.reloads === 0 && authLoss.line === '' && !authLoss.all, JSON.stringify({ order, one, keys, rowKey, allOn, uncheckOne, none, cancel, cancelText, createUrl, bulk, asked, during, duringReload, bulkPosts, reloads, after, authLoss }));
+        /* BGI-R33 / BGI-R34 / BGI-R35: immediate removal of confirmed deletes, controls stay locked until refresh completes,
+         * timeout stops cleanly as unconfirmed (distinct from not deleted), and failed refresh leaves updated totals & error notice */
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('r1', 9), inc('r2', 8, 55), inc('r3', 7)], summary: { incidents: 5, linked: 1 } });
+        await flush();
+        toggle(allBox);
+        const rPosts0 = posts.length, rLoads0 = pend.length;
+        click('lm-bugs-delete');
+        await answer(true, 200, { deleted: 'r1' });
+        const afterR1 = {
+            r1Gone: !rows().some((tr) => tr.children[3].textContent === 'Error: fault r1'),
+            totalNow: byId('lm-bugs-total').textContent,
+            boxesLocked: boxOf('r2').disabled && boxOf('r3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled
+        };
+        const toErr = Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+        posts[posts.length - 1].rej(toErr);
+        await flush();
+        const rDuringLoad = {
+            postsSent: posts.length - rPosts0,
+            reloads: pend.length - rLoads0,
+            r2StillLocked: boxOf('r2').disabled && boxOf('r3').disabled && allBox.disabled && byId('lm-bugs-delete').disabled,
+            noToggleDuringReload: (() => { toggle(allBox); return byId('lm-bugs-delete').disabled && boxOf('r2').checked && boxOf('r3').checked; })()
+        };
+        pend[pend.length - 1].rej(new Error('HTTP 500'));
+        await flush();
+        const rFailedLoad = {
+            rows: rows().length,
+            r1StillGone: !rows().some((tr) => tr.children[3].textContent === 'Error: fault r1'),
+            counts: ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'].map((id) => byId(id).textContent),
+            unlocked: !boxOf('r2').disabled && !boxOf('r3').disabled && !allBox.disabled && !byId('lm-bugs-delete').disabled,
+            keptChecked: boxOf('r2').checked && boxOf('r3').checked,
+            warn: byId('lm-bugs-status').warn,
+            msg: byId('lm-bugs-status').textContent
+        };
+        check('#254 BGI-R33 / BGI-R34 / BGI-R35: confirmed delete leaves list immediately, controls remain disabled through reload, timeout reports unconfirmed distinctly from not deleted, and failed refresh keeps removed rows gone with updated counts and unlocked controls', afterR1.r1Gone && afterR1.totalNow === '4' && afterR1.boxesLocked &&
+            rDuringLoad.postsSent === 2 && rDuringLoad.reloads === 1 && rDuringLoad.r2StillLocked && rDuringLoad.noToggleDuringReload &&
+            rFailedLoad.rows === 2 && rFailedLoad.r1StillGone && J(rFailedLoad.counts) === J(['4', '3', '1']) &&
+            rFailedLoad.unlocked && rFailedLoad.keptChecked && rFailedLoad.warn &&
+            rFailedLoad.msg.indexOf('Deleted 1, already gone 0, unconfirmed (no response) 1, not deleted 1.') >= 0 &&
+            rFailedLoad.msg.indexOf('List could not be refreshed') >= 0, JSON.stringify({ afterR1, rDuringLoad, rFailedLoad }));
+        /* BGI-R36: delayed bulk and single deletion responses from a signed-out session cannot alter a newly signed-in session */
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        toggle(boxOf('s1'));
+        click('lm-bugs-delete');
+        const oldBulkPost = posts[posts.length - 1];
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        rowOf('s1').click();
+        const loadsBeforeStaleBulk = pend.length;
+        oldBulkPost.res({ ok: true, status: 200, json: { deleted: 's1' } });
+        await flush();
+        const afterStaleBulk = {
+            rows: rows().length,
+            s1Present: rows().some((tr) => tr.children[3].textContent === 'Error: fault s1'),
+            total: byId('lm-bugs-total').textContent,
+            detailOpen: !byId('lm-bugs-detail').hidden && byId('lm-bugs-detail-fields').children.some((c) => /fault s1/.test(c.textContent)),
+            reloads: pend.length - loadsBeforeStaleBulk
+        };
+        /* Same race on single-incident Delete */
+        rowOf('s2').click();
+        click('lm-bugs-delete');
+        const oldSinglePost = posts[posts.length - 1];
+        g.onUnauthorized();
+        g.onAuthorized();
+        pend[pend.length - 1].res({ incidents: [inc('s1', 9), inc('s2', 8)], summary: { incidents: 2, linked: 0 } });
+        await flush();
+        rowOf('s2').click();
+        const loadsBeforeStaleSingle = pend.length;
+        oldSinglePost.res({ ok: true, status: 200, json: { deleted: 's2' } });
+        await flush();
+        const afterStaleSingle = {
+            rows: rows().length,
+            s2Present: rows().some((tr) => tr.children[3].textContent === 'Error: fault s2'),
+            total: byId('lm-bugs-total').textContent,
+            detailOpen: !byId('lm-bugs-detail').hidden && byId('lm-bugs-detail-fields').children.some((c) => /fault s2/.test(c.textContent)),
+            reloads: pend.length - loadsBeforeStaleSingle
+        };
+        check('#254 BGI-R36: delayed bulk and single deletion responses from an earlier session never modify the new session list, totals, or selection', afterStaleBulk.rows === 2 && afterStaleBulk.s1Present && afterStaleBulk.total === '2' && afterStaleBulk.detailOpen && afterStaleBulk.reloads === 0 &&
+            afterStaleSingle.rows === 2 && afterStaleSingle.s2Present && afterStaleSingle.total === '2' && afterStaleSingle.detailOpen && afterStaleSingle.reloads === 0, JSON.stringify({ afterStaleBulk, afterStaleSingle }));
     }
     catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));

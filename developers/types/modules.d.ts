@@ -949,6 +949,9 @@ interface LmLegacyRanking {
 interface LmLegendLegacyApi {
     /* the lives analytics.js just stored, with the login that was current then (another login drops them) */
     lives(games: readonly LmLegacyGame[], who?: LmLegacyLogin | null): void;
+    /* an award committed or merged into the daily ledger on this page (live-game.js, once per batch): the award pass
+     * walks again after the usual delay (#259 LL-R39) */
+    ledger(): void;
     /* the Legend tab into the Leagues window's area; close() drops every late answer */
     open(area: HTMLElement): void;
     close(): void;
@@ -1268,6 +1271,9 @@ interface RsCineApi {
     onHide(): void;
     isBusy(): boolean;
     cancel(reason?: string): void;
+    /* #272: a cine editor command of the Hotkeys window (addKey, nudgeBack, nudgeFwd, nudgeBackBig, nudgeFwdBig,
+     * deleteKey, preview) while the editor is shown; false when it did nothing */
+    key?(action: string): boolean;
 }
 /* Replay Studio (modules/replaystudio.js and its window modules/replaystudio/replaystudio-ui.js, ARCH-A19).
  * RsFlat: flat tuples whose element type depends on the position (events [ms, type letter, value],

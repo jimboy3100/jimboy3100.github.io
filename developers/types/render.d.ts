@@ -2085,6 +2085,9 @@ interface DrawRender {
     _lm3dShow(st: LmRoll3d): void;
     /* #252 L3D-I01: the frame's 3D bodies given up with its scene */
     _lm3dAbort(): void;
+    _lm3dFoodUnshown(): void;
+    /* #252 L3D-R21: the stage let go (_lmPixiDrop) */
+    _lm3dDrop(): void;
     _lm3dInherit(piece: LmCell, parent: LmCell): void;
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;
@@ -2102,7 +2105,7 @@ interface DrawRender {
     /* the frame (_jellyFrameId) last drawn 3D, and the one _lm3dWhy was decided in */
     _lm3dDrawnF?: number; _lm3dWhyF?: number; _lm3dNoted?: boolean;
     /* #252: whether the frame drawn 3D was ordered (L3D-I01), the frame whose food was lit (L3D-I02), the seed scratch */
-    _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dU?: number[]; _lm3dWs?: string; _lm3dWk?: number;
+    _lm3dDrawnOrd?: boolean; _lm3dFoodF?: number; _lm3dShownF?: number; _lm3dU?: number[]; _lm3dWs?: string; _lm3dWk?: number;
     /* the orientation arrays (body instances, jelly fill vertices) and the queued nicks */
     _lm3dCO?: Float32Array; _lm3dJO?: Float32Array; _lm3dNickN?: number; _lm3dNickData?: Float32Array;
     _lmPixiAbortCellScene?(P: LmPixiState): void;
@@ -2680,6 +2683,9 @@ interface DrawRender {
     _glJellyVertexCount: number;
     _lmJellySkinRes: LmJellySkinResult;
     _lmVirusHex: string[];
+    /* #253 A4-D02: the look of one pack (_lmPackLook), kept between packs */
+    _lmPackLk?: LmPackLook;
+    _lmPackLook(): LmPackLook;
     _lmJellyScratchXY: Float64Array;
     glJellyDrawBands: Int32Array;
     glJellyDrawCapacity: number;
@@ -2716,6 +2722,8 @@ interface DrawRender {
     _lmCamJ?: { size: number; target: number; zoom: number; w: number; h: number; on: boolean } | null;
     /* the multibox camera, null: only the player you control */
     getMultiboxFrame(mainSize: number): LmMbCameraOut | null;
+    /* the multibox frame when it owns the camera, with LM.viewX / Y moved onto it (setView, _lmResumeCam) */
+    _lmCamFrame(mainSize: number): LmMbCameraOut | null;
     /* the largest valid camera scale (setScale's glide and getMultiboxFrame's fit, #253 ROOT-A09-06) */
     _lmScaleCap(): number;
     getZoom(): number;
@@ -2824,8 +2832,6 @@ interface DrawRender {
     _lmViewT?: number;
     /* the next setView snaps the camera onto its target (set by _lmResumeCam on a tab return) */
     _lmCamSnap?: boolean;
-    /* World Spectate's pan point kept on the map circle (setView through lmCoords.mapCircleClamp), kept between frames */
-    _lmPanPt?: { x: number; y: number };
     _skinHalf: boolean;
     /* the 2-frame sheet switch fade (1 outside a switch) and whether the second frame is shown now or within 2 s */
     _skinFade: number;
@@ -2998,4 +3004,16 @@ interface DrawRender {
     /* #125 NET-04: the jitter of the main connection's last round trips (ms, null below two) and their count */
     pingJitter?: number | null;
     pingSamples?: number;
+}
+
+/* #253 A4-D02: the look of one cell or jelly pack (drawRender._lmPackLook): half the cell contour width (0: off),
+ * the virus stroke width, spike size and ratio, glow size (0: Virus glow off), the unit quad's extra radius and the glow colour [r, g, b, 1] */
+interface LmPackLook {
+    contour: number;
+    stroke: number;
+    spikesSize: number;
+    spikesRatio: number;
+    glow: number;
+    extraRadius: number;
+    glowRGB: number[];
 }

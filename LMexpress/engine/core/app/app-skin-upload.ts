@@ -19,9 +19,27 @@
             var v = (typeof value === 'number' && isFinite(value) && value >= 0) ? (value >>> 0) : 0;
             return encodeProtoVarint(v);
         },
-        generateStrictFooter(name, colorHex) {
+        /* The <integer> colour of a custom skin's metadata (0xRRGGBB, as agar.io's own editor writes it), the
+         * one writer for generateStrictFooter and uploadCustomSkin: a full #RRGGBB (the # optional), else
+         * orange #E05A00. Black is written as 1 (#000001): agar.io's desktop client reads the colour with
+         * Haxe Std.parseInt twice (agario/mc/agario.js addCustomSkin: Std.parseInt(obj.color) on the number
+         * its plist reader gave), and for the number 0 that call throws (HxOverrides.cca(0, 1): a number
+         * has no charCodeAt), so a skin with colour 0 never reached its skin list and was not shown on PC
+         * (#271). agar.io's editor never writes 0 (its darkest border is #C3C3C3). */
+        skinMetaColorInt(colorHex) {
+            var hex = application.skinMetaColorHex(colorHex);
+            return hex ? parseInt(hex.slice(1), 16) : 14703104;
+        },
+        /* #271: the colour the metadata gets for a full #RRGGBB (the # optional), as '#RRGGBB' (black: '#000001', see
+         * above); '' when it is not one. The uploader shows it before an upload, and an upload refuses '' */
+        skinMetaColorHex(colorHex) {
             var hex = typeof colorHex === 'string' ? colorHex.trim().replace(/^#/, '') : '';
-            var colorInt = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : 14703104;
+            if (!/^[0-9a-fA-F]{6}$/.test(hex)) return '';
+            hex = hex.toUpperCase();
+            return '#' + (hex === '000000' ? '000001' : hex);
+        },
+        generateStrictFooter(name, colorHex) {
+            var colorInt = application.skinMetaColorInt(colorHex);
             const timestamp = 1766099274; // Matches your sniffer
             var rawName = typeof name === 'string' ? name.replace(/[^\x20-\x7E]/g, "").substring(0, 15) : "";
             if (rawName.trim() === "") rawName = "test";
@@ -374,6 +392,11 @@
             );
 
             /* ── Pre-flight: basic argument validation ── */
+            /* #271: a paid upload takes only a full #RRGGBB border colour, never a default in place of another value */
+            if (!application.skinMetaColorHex(skinColorHex)) {
+                toastr.error(_lmG1tag('game1.tag.skin', 'lmx.sd.hexInvalid'));
+                return false;
+            }
             if (
                 !imageUint8Array ||
                 !(imageUint8Array instanceof Uint8Array) ||
@@ -841,13 +864,7 @@
             }
 
             /* ── Build the plist meta XML ── */
-            var colorInt = parseInt(
-                (skinColorHex || "#FFFF00").replace("#", ""),
-                16
-            );
-            if (!Number.isFinite(colorInt)) {
-                colorInt = 14703104;
-            }
+            var colorInt = application.skinMetaColorInt(skinColorHex);
 
             var safeName = _lmEscapeSkinXml(
                 String(skinName || "My Skin")

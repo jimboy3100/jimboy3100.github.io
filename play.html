@@ -1238,13 +1238,14 @@ var _lmBootMessages = {
                                     class="btn btn-info btn-settings" aria-label="Settings" title="Settings" data-i18n-aria-label="pack.settings" data-i18n-title="pack.settings"><i class="glyphicon glyphicon-cog"></i></button>
                                 <button type="submit" class="btn btn-play btn-primary btn-needs-server"
                                     data-itr="page_play" data-i18n="pack.play"></button>
-                                <button type="submit" class="btn btn-play-guest btn-success btn-needs-server"
+                                <!-- #240 PACC-UI-02 (owner 2026-12-15): one Play button; P1 signs in from its profile badge.
+                                     Kept hidden for the scripts that press it by this class (same handler as Play). -->
+                                <button type="submit" class="btn btn-play-guest btn-success btn-needs-server" hidden aria-hidden="true" tabindex="-1"
                                     data-itr="page_play_as_guest" data-i18n="pack.playAsGuest"></button>
-                                <button type="submit" onclick="toggleSocialLogin(); return false"
-                                    class="btn btn-warning btn-login-play btn-needs-server"
-                                    data-itr="page_login_and_play" data-i18n="pack.loginAndPlay"></button>
                             </div>
-                            <div id="socialLoginContainer" style="display:none;">
+                            <!-- the main login's entry points (Google, Facebook, Discord), pressed by the profile badge's menu;
+                                 their buttons are not shown (master.css), Google's own fallback button shows here when asked -->
+                            <div id="socialLoginContainer">
                                 <div class="row">
                                     <button onclick="master.facebookLogin(); return false;"
                                         class="btn btn-primary btn-login btn-fb">
