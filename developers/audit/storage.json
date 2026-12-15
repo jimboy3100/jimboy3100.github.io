@@ -674,6 +674,13 @@
       "note": "standalone tool page (Mystery Skin Maker by New Jack, #273), outside the game and its one store: the chosen EN / FR language"
     },
     {
+      "key": "lm-stale-page-reload",
+      "owner": "LMexpress/engine/core/stats/history-badges.ts",
+      "domain": "boot",
+      "export": "no",
+      "note": "per tab, set before the one store loads: an old saved game page reloads once per release"
+    },
+    {
       "key": "lmBadges",
       "owner": "LMexpress/engine/core/loader/feature-loaders.ts",
       "domain": "retired",
@@ -2725,6 +2732,7 @@
       "lmAutoDiscord": "a public add-on userscript reads and writes it by name",
       "lmDeltaSearchKey": "a public add-on userscript reads and writes it by name",
       "mystery-skin-maker-lang": "a standalone tool page outside the game (no one store there): its EN / FR choice",
+      "lm-stale-page-reload": "read before the one store exists (first core file): the reload-once guard of an old saved page",
       "lmBadges": "retired: only removed by the cleanup, never written",
       "lmBleedingModAudio": "a public add-on userscript reads and writes it by name",
       "lmCineProjects": "recordings and files (owner 2026-12-15: they stay as today, not in the document)",
