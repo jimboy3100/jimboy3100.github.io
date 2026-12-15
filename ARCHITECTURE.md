@@ -8,6 +8,8 @@ Paths are relative to the repository root.
 
 Each folder belongs to one layer. The third column names the dependency directions each layer keeps
 (conventions for review: no new use in a forbidden direction, and the existing ones only go down).
+The rule names (`world-dom`, `core-ui`, `raw-gl` and the others) are the ids of the boundary checker removed with
+the ratchet checks in 85d11316c: no test enforces them now (the ledger's `moduleBoundaries` gate is outstanding).
 Engine paths are under `LMexpress/engine/`.
 
 | Layer | Folders and files | Dependency rules |
