@@ -1160,6 +1160,44 @@ function banPage(stored, uid) {
         tlEmpty.status === 200 && tlEmpty.rows.length === 2 &&
         tlOne.status === 200 && tlOne.rows.length === 1 && tlOne.rows[0].player_id === 'p-play' &&
         tlZero.status === 200 && tlZero.rows.length === 1 && tlZero.rows[0].player_id === 'p-spec', JSON.stringify({ tlInvalid, tlEmpty, tlOne, tlZero }));
+    const callHistoryJson = (urlPath) => {
+        let status = 0, body = 'null';
+        const res = {
+            setHeader() { },
+            writeHead(code) { status = code; },
+            end(chunk) { if (chunk)
+                body = chunk; }
+        };
+        httpHandler({ method: 'GET', url: urlPath, headers: { 'x-monitor-key': monAuthVal }, socket: { remoteAddress: '198.51.100.8' } }, res);
+        return { status, data: JSON.parse(body) };
+    };
+    raw.prepare('INSERT INTO player_profiles (player_id, agario_uid, first_nickname) VALUES (?, ?, ?)').run('p-priv-1', 'fb-uid-999', 'PrivOne');
+    raw.prepare('INSERT INTO player_events (player_id, session_id, event_type, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-priv-1', 101, 'play_start', 'PrivOne', '', '', 'custom.example.org:443', 'Private', '', 1, 20, 'GR', nowSec);
+    raw.prepare('INSERT INTO player_events (player_id, session_id, event_type, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-priv-1', 101, 'play_stop', 'PrivOne', '', '', 'custom.example.org:443', 'Private', '', 0, 20, 'GR', nowSec + 5);
+    raw.prepare('INSERT INTO player_events (player_id, session_id, event_type, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run('p-priv-legacy', 102, 'play_start', 'PrivLegacy', '', '', 'legacy.example.org:443', 'legacy.example.org', '', 1, 15, 'GR', nowSec + 1);
+    raw.exec('BEGIN');
+    const insBulk = raw.prepare('INSERT INTO player_events (player_id, session_id, event_type, nickname, tag, tag_plain, server, region, mode, is_playing, agario_level, country, timestamp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (let i = 0; i < 5020; i++) {
+        insBulk.run('p-old-' + (i % 50), 200 + i, 'play_start', 'Old' + (i % 50), '', '', 'srv-old', 'NA', ':ffa', 1, 5, 'US', nowSec - 1000 + Math.floor(i / 10));
+    }
+    insBulk.run('p-newest', 9999, 'play_start', 'NewestNick', '', '', 'srv-new', 'NA', ':ffa', 1, 30, 'US', nowSec + 50);
+    insBulk.run('p-newest', 9999, 'play_stop', 'NewestNick', '', '', 'srv-new', 'NA', ':ffa', 0, 30, 'US', nowSec + 90);
+    raw.exec('COMMIT');
+    const tlPriv = callHistoryJson('/history/timeline?region=Private&from=' + (nowSec - 10) + '&to=' + (nowSec + 100));
+    const psPriv = callHistoryJson('/history/play-sessions?region=Private&from=' + (nowSec - 10) + '&to=' + (nowSec + 100));
+    const psNewest = callHistoryJson('/history/play-sessions?region=NA&from=' + (nowSec - 2000) + '&to=' + (nowSec + 100));
+    const profByUid = callHistoryJson('/history/player?id=fb-uid-999');
+    const psByUid = callHistoryJson('/history/play-sessions?player=fb-uid-999&from=' + (nowSec - 10) + '&to=' + (nowSec + 100));
+    const privIds = new Set(psPriv.data.map((r) => r.player_id));
+    const tlPrivIds = new Set(tlPriv.data.map((r) => r.player_id));
+    check('    ... /history/play-sessions & /history/timeline match region=Private (new + legacy private hosts), keep newest sessions beyond 5000 events, and resolve ?id=/player=<agario_uid>', tlPriv.status === 200 && tlPrivIds.has('p-priv-1') && tlPrivIds.has('p-priv-legacy') &&
+        psPriv.status === 200 && privIds.has('p-priv-1') && privIds.has('p-priv-legacy') &&
+        psNewest.status === 200 && psNewest.data.some((r) => r.player_id === 'p-newest') &&
+        profByUid.status === 200 && profByUid.data.profile?.player_id === 'p-priv-1' && profByUid.data.events.some((e) => e.player_id === 'p-priv-1') &&
+        psByUid.status === 200 && psByUid.data.some((r) => r.player_id === 'p-priv-1'), JSON.stringify({ tlPriv: tlPriv.data.length, psPriv: psPriv.data.length, hasNewest: psNewest.data.some((r) => r.player_id === 'p-newest'), profPid: profByUid.data.profile?.player_id, psByUid: psByUid.data.length }));
 }
 console.log(fail ? fail + ' FAILED' : 'all passed');
 process.exit(fail ? 1 : 0);

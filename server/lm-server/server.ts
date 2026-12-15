@@ -554,7 +554,7 @@ const stmtTimelineQuery = db.prepare(`
   SELECT DISTINCT player_id, nickname, tag, tag_plain AS tagPlain, server, region, mode, is_playing, agario_level, country, timestamp
   FROM player_events
   WHERE timestamp >= @from AND timestamp <= @to
-    AND (@region = '' OR region LIKE @region)
+    AND (@region = '' OR region LIKE @region OR (LOWER(@region) LIKE '%private%' AND LENGTH(server) > 5 AND LOWER(server) NOT LIKE '%agar.io%' AND LOWER(server) NOT LIKE 'live-arena-%' AND INSTR(server, '.') > 0))
     AND (@playing = -1 OR is_playing = @playing)
   ORDER BY timestamp DESC LIMIT 500
 `);
@@ -728,12 +728,19 @@ function readPopulationAnalytics(days: number) {
   return result;
 }
 
-// Helper: parse server string to extract region and mode
+// Helper: parse server string to extract region and mode (private hosts default to 'Private', matching client parseServer)
 function parseServerString(raw: string) {
   if (!raw || raw.length < 5) return { region: '', mode: '' };
   let region = '', mode = '';
-  const rMatch = raw.match(/[&?]r=([^&]+)/);
-  if (rMatch) region = rMatch[1]!;
+  if (!/live-arena-[^.]+/.test(raw)) {
+    const rawHost = raw.split('&')[0] || '';
+    const host = (rawHost.trim().toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').split(/[/?#]/)[0] || '').replace(/:(443|80)$/, '');
+    if (host.indexOf('.') >= 0 && !/(^|\.)agar\.io(:\d+)?$/.test(host)) region = 'Private';
+  }
+  if (!region) {
+    const rMatch = raw.match(/[&?]r=([^&]+)/);
+    if (rMatch) region = rMatch[1]!;
+  }
   const mMatch = raw.match(/[&?]m=:?([^&]+)/);
   if (mMatch) mode = mMatch[1]!;
   return { region, mode };
@@ -750,7 +757,7 @@ function getPlaySessions(playerIdFilter: string | null, fromTs: number | null, t
   `;
   const params: Record<string, string | number> = {};
   if (playerIdFilter) {
-    query += ' AND e.player_id = @pid';
+    query += ' AND (e.player_id = @pid OR p.agario_uid = @pid)';
     params['pid'] = playerIdFilter;
   }
   if (fromTs) {
@@ -762,12 +769,12 @@ function getPlaySessions(playerIdFilter: string | null, fromTs: number | null, t
     params['to'] = toTs;
   }
   if (regionFilter) {
-    query += ' AND e.region LIKE @region';
+    query += " AND (e.region LIKE @region OR (LOWER(@region) LIKE '%private%' AND LENGTH(e.server) > 5 AND LOWER(e.server) NOT LIKE '%agar.io%' AND LOWER(e.server) NOT LIKE 'live-arena-%' AND INSTR(e.server, '.') > 0))";
     params['region'] = '%' + regionFilter + '%';
   }
-  query += ' ORDER BY e.timestamp ASC, e.id ASC LIMIT 5000';
+  query += ' ORDER BY e.timestamp DESC, e.id DESC LIMIT 5000';
 
-  const events = db.prepare<EventRow>(query).all(params);
+  const events = db.prepare<EventRow>(query).all(params).reverse();
 
   // Never pair events across separate connections or trust an unknown historical end.
   const bySession = new Map<string, EventRow[]>();
@@ -1339,12 +1346,13 @@ const httpServer = http.createServer((req, res) => {
         const offset = historyInteger(params.get('offset'), 0, 0, 100000);
         if (!id) { result = { error: 'Missing ?id= parameter' }; }
         else {
-          const profile = db.prepare('SELECT * FROM player_profiles WHERE player_id = ? OR agario_uid = ?').get(id, id);
-          const events = stmtPlayerEvents.all({ pid: id, limit, offset });
-          const sessions = stmtPlayerSessions.all({ pid: id });
+          const profile = db.prepare<{ player_id?: string }>('SELECT * FROM player_profiles WHERE player_id = ? OR agario_uid = ?').get(id, id);
+          const resolvedPid = (profile && typeof profile.player_id === 'string' && profile.player_id) ? profile.player_id : id;
+          const events = stmtPlayerEvents.all({ pid: resolvedPid, limit, offset });
+          const sessions = stmtPlayerSessions.all({ pid: resolvedPid });
           const nicknames = db.prepare<{ nickname: string }>(
             "SELECT DISTINCT nickname FROM player_events WHERE player_id = @pid AND nickname != '' ORDER BY timestamp DESC LIMIT 500"
-          ).all({ pid: id }).map(r => r.nickname);
+          ).all({ pid: resolvedPid }).map(r => r.nickname);
           result = { profile, nicknames, sessions, events };
         }
 

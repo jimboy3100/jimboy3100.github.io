@@ -121,6 +121,8 @@
     const PAGE_SIZE=50;
     let lastSearchResults:SearchResults|null=null;
     let lastPlayerSessions:HistorySession[]|null=null;
+    let lastPlayerDetail:{profile:HistoryPlayer;nicknames:string[]}|null=null;
+    let lastPopulationView:{data:PopulationData;days:number;raw:unknown}|null=null;
     let resultsPage=0,detailPage=0;
     // Generation counters contain no credential or identifying information.
     // They invalidate UI publication, not authorize a request.
@@ -136,6 +138,7 @@
     }
     function clearPlayerDetail(): void {
         lastPlayerSessions = null;
+        lastPlayerDetail = null;
         detailPage = 0;
         for (const id of ['detail-header', 'events-body', 'detail-pagination']) {
             required(id).textContent = '';
@@ -1050,6 +1053,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
 
     function clearPopulation():void {
         ++populationEpoch;
+        lastPopulationView = null;
         populationController?.abort();
         populationController = null;
         const popBody = document.getElementById('lm-pop-body');
@@ -1088,6 +1092,7 @@ const modeColors:Record<string,string> = Object.assign(Object.create(null), { ff
                 required('lm-pop-status').textContent=_lmMonT('site.monitor.history.pop.unavailableApi','Historical analytics unavailable on this API version. The existing history search is unaffected.');
                 return;
             }
+            lastPopulationView = { data, days, raw };
             renderPopulation(data,days);
             renderRetention(LMMonitorCommon.record(raw)?.['retention'],data.coverage<data.to);
             renderVersionHistory(LMMonitorCommon.record(raw)?.['versionHistory']);
@@ -1337,7 +1342,7 @@ function renderResultsPage() {
             const uid = p.aid || '';
             const playTimeSecs = p.total_play_secs || 0;
             const totalSessions = p.total_sessions || 0;
-            return `<tr class="clickable" data-pid="${esc(p.player_id)}">
+            return `<tr class="clickable" data-pid="${esc(p.player_id)}" tabindex="0" role="button">
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td class="nick">${esc(p.nickname || p.first_nickname || '—')}</td>
                 <td>${lmMonTagCell(p)}</td>
@@ -1372,7 +1377,7 @@ function renderResultsPage() {
             const durText = s.incomplete ? esc(_lmMonT('site.monitor.history.unknown', 'Unknown')) : s.ongoing
                 ? '<span style="color:#00b894;font-weight:600">▶ ' + formatDuration(s.duration_secs) + '</span>'
                 : formatDuration(s.duration_secs);
-            return `<tr class="clickable" data-pid="${esc(s.player_id)}">
+            return `<tr class="clickable" data-pid="${esc(s.player_id)}" tabindex="0" role="button">
                 <td style="color:#b2bec3;font-size:11px">${globalIdx}</td>
                 <td class="nick">${esc(s.nickname || '—')}</td>
                 <td><span style="font-size:11px; font-family:monospace; color:#636e72;">${esc(s.aid || '')}</span></td>
@@ -1391,10 +1396,17 @@ function renderResultsPage() {
     // Bind only the currently rendered result snapshot and page.
     const renderedResults = lastSearchResults, renderedPage = resultsPage;
     document.querySelectorAll<HTMLElement>('tr.clickable').forEach(tr => {
-        tr.addEventListener('click', () => {
+        const activate = () => {
             const id = tr.dataset['pid'];
             if (id && renderedResults === lastSearchResults && renderedPage === resultsPage) {
                 void loadPlayer(id);
+            }
+        };
+        tr.addEventListener('click', activate);
+        tr.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                activate();
             }
         });
     });
@@ -1406,6 +1418,30 @@ function renderResultsPage() {
     });
 }
 
+function renderDetailHeader(p:HistoryPlayer,nicknames:string[]):void {
+    const detailHeader = required('detail-header');
+    const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
+    const uid = p.aid || '';
+    detailHeader.innerHTML = `
+        <h2>${esc(p.first_nickname || '—')} ${name ? '— <span>' + esc(name) + '</span>' : ''}</h2>
+        <div class="detail-meta">
+            ${uid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(uid) + '</span>' : ''}
+            <span><strong>${_lmMonT('site.monitor.history.firstSeen', 'First Seen:')}</strong> ${formatTime(p.first_seen)}</span>
+            <span><strong>${_lmMonT('site.monitor.history.lastSeen', 'Last Seen:')}</strong> ${formatTime(p.last_seen)}</span>
+            <span><strong>${_lmMonT('site.monitor.history.totalPlayTime', 'Total Play Time:')}</strong> ${formatDuration(p.total_play_secs)}</span>
+            <span><strong>${_lmMonT('site.monitor.history.sessionsLabel', 'Sessions:')}</strong> ${p.total_sessions}</span>
+        </div>
+        ${nicknames.length > 0 ? `
+            <div style="margin-top:12px;">
+                <span style="font-size:11px;color:#999;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">${_lmMonT('site.monitor.history.allNicknamesUsed', 'All Nicknames Used')}</span>
+                <div class="nicknames-list">
+                    ${nicknames.map(n => '<span class="nickname-tag">' + esc(n) + '</span>').join('')}
+                </div>
+            </div>
+        ` : ''}
+    `;
+}
+
 // --- Player Detail ---
 async function loadPlayer(playerId:string):Promise<void> {
     invalidateView();
@@ -1413,6 +1449,7 @@ async function loadPlayer(playerId:string):Promise<void> {
     viewController = controller;
     const options = controller ? { signal: controller.signal } : undefined;
     lastPlayerSessions = null;
+    lastPlayerDetail = null;
     const session=sessionEpoch,request=viewEpoch;
     const current=()=>session===sessionEpoch&&request===viewEpoch;
     showSection('detail');
@@ -1439,27 +1476,8 @@ async function loadPlayer(playerId:string):Promise<void> {
         const p=decodePlayer(data['profile']);
         const nicknames=Array.isArray(data['nicknames'])?data['nicknames'].filter((n:unknown):n is string=>typeof n==='string'):[];
         const playSessions=rawSessions==null?[]:decodeRows(rawSessions,decodeSession);
-        const name = [p.first_name, p.last_name].filter(Boolean).join(' ');
-
-        const uid = p.aid || '';
-        detailHeader.innerHTML = `
-            <h2>${esc(p.first_nickname || '—')} ${name ? '— <span>' + esc(name) + '</span>' : ''}</h2>
-            <div class="detail-meta">
-                ${uid ? '<span><strong>' + _lmMonT('site.monitor.history.agarIdLabel', 'Agar ID:') + '</strong> ' + esc(uid) + '</span>' : ''}
-                <span><strong>${_lmMonT('site.monitor.history.firstSeen', 'First Seen:')}</strong> ${formatTime(p.first_seen)}</span>
-                <span><strong>${_lmMonT('site.monitor.history.lastSeen', 'Last Seen:')}</strong> ${formatTime(p.last_seen)}</span>
-                <span><strong>${_lmMonT('site.monitor.history.totalPlayTime', 'Total Play Time:')}</strong> ${formatDuration(p.total_play_secs)}</span>
-                <span><strong>${_lmMonT('site.monitor.history.sessionsLabel', 'Sessions:')}</strong> ${p.total_sessions}</span>
-            </div>
-            ${nicknames.length > 0 ? `
-                <div style="margin-top:12px;">
-                    <span style="font-size:11px;color:#999;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">${_lmMonT('site.monitor.history.allNicknamesUsed', 'All Nicknames Used')}</span>
-                    <div class="nicknames-list">
-                        ${nicknames.map(n => '<span class="nickname-tag">' + esc(n) + '</span>').join('')}
-                    </div>
-                </div>
-            ` : ''}
-        `;
+        lastPlayerDetail = { profile: p, nicknames };
+        renderDetailHeader(p, nicknames);
 
         // Store and paginate play sessions
         lastPlayerSessions=playSessions;
@@ -1554,5 +1572,26 @@ function init():void {
     control('lm-vh-cut').addEventListener('change', renderVersionComparison);
     required('lm-pop-csv').addEventListener('click',()=>downloadAggregate('csv'));
     required('lm-pop-json').addEventListener('click',()=>downloadAggregate('json'));
+    if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
+        window.LMi18n.onChange(() => {
+            syncSearchMode();
+            if (!gate.isAuthorized()) return;
+            if (lastPlayerDetail) {
+                renderDetailHeader(lastPlayerDetail.profile, lastPlayerDetail.nicknames);
+                renderDetailPage();
+            } else if (lastSearchResults) {
+                renderResultsPage();
+            } else {
+                resetResults();
+            }
+            if (lastPopulationView) {
+                renderPopulation(lastPopulationView.data, lastPopulationView.days);
+                renderRetention(LMMonitorCommon.record(lastPopulationView.raw)?.['retention'], lastPopulationView.data.coverage < lastPopulationView.data.to);
+                renderVersionHistory(LMMonitorCommon.record(lastPopulationView.raw)?.['versionHistory']);
+                renderOperationalHistory(LMMonitorCommon.record(LMMonitorCommon.record(lastPopulationView.raw)?.['versionHistory'])?.['operations']);
+                renderHistoryChart(aggregateExport);
+            }
+        });
+    }
 if (checkAuth()) init();
 })();

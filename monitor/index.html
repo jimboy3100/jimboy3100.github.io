@@ -111,7 +111,7 @@
         thead th {
             background: #fafbfc;
             padding: 10px 14px;
-            text-align: left;
+            text-align: start;
             font-size: 11px;
             text-transform: uppercase;
             letter-spacing: 0.5px;
@@ -289,11 +289,11 @@
         .flag-btn:hover, .flag-btn:focus-visible { background: #f0f4ff; outline: none; }
         .ip-pop { position: absolute; z-index: 900; background: #fff; border: 1px solid #e8eaed; border-radius: 10px; box-shadow: 0 4px 24px rgba(0,0,0,0.12); padding: 12px 14px; width: 300px; max-width: calc(100vw - 16px); font-size: 12px; color: #2d3436; }
         .ip-pop-head { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-bottom: 8px; }
-        .ip-pop-x { margin-left: auto; background: none; border: 0; font-size: 18px; line-height: 1; color: #b2bec3; cursor: pointer; padding: 0 2px; }
+        .ip-pop-x { margin-inline-start: auto; background: none; border: 0; font-size: 18px; line-height: 1; color: #b2bec3; cursor: pointer; padding: 0 2px; }
         .ip-pop-x:hover { color: #e94560; }
         .ip-pop-row { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
         .ip-pop-row .k { color: #999; white-space: nowrap; }
-        .ip-pop-row .v { font-weight: 600; text-align: right; word-break: break-all; }
+        .ip-pop-row .v { font-weight: 600; text-align: end; word-break: break-all; }
         .ip-pop .mono { font-family: monospace; font-weight: 600; }
         .ip-pop .na { color: #b2bec3; font-weight: 400; }
         .ip-pop-sub { margin-top: 10px; padding-top: 8px; border-top: 1px solid #f0f1f3; font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #999; font-weight: 600; }
@@ -388,11 +388,11 @@
         .lm-monitor .ip-pop-link {display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:var(--lmweb-link);text-decoration:none;}
         .lm-monitor .ip-pop-link:hover {text-decoration:underline;}
     </style>
-    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" data-lm-css="site" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor:e52490a01531"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=1ef0b925432c">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
     <script src="/lib/lm-public-monitor.js?v=cbb7be8ba100"></script>
 </head>
@@ -674,15 +674,19 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
                 catch (e) { }
             }
         }
+        function text(p) {
+            const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
+            return p.tagPlain || learned || p.tag || '';
+        }
         function cell(p) {
             const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
-            const text = p.tagPlain || learned || p.tag || '';
-            if (!text)
+            const val = p.tagPlain || learned || p.tag || '';
+            if (!val)
                 return '';
             const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
-            return '<span class="tag-badge"' + title + '>' + escape(text) + '</span>';
+            return '<span class="tag-badge"' + title + '>' + escape(val) + '</span>';
         }
-        return Object.freeze({ learn, cell });
+        return Object.freeze({ learn, cell, text });
     }
     function countryCode(value) {
         const v = String(value || 'un').toLowerCase();
@@ -1863,6 +1867,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         worldMapOpen = false;
         worldMapResetNames();
         worldMapDrag = null;
+        if (!restoreFocus) {
+            worldMapZoom = 1;
+            const canvas = required('lm-world-map-canvas');
+            canvas.style.width = '';
+            canvas.style.minWidth = '';
+            const viewport = required('lm-world-map-scroll');
+            viewport.scrollLeft = 0;
+            viewport.scrollTop = 0;
+            required('lm-world-map-zoom-level').textContent = '100%';
+        }
         required('lm-world-map-scroll').classList.remove('is-dragging');
         required('lm-world-map').hidden = true;
         const toggle = required('lm-world-map-toggle');
@@ -2331,7 +2345,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     function sortLiveRows(rows, column, ascending) {
         const numeric = column === 'agario_level' || column === 'updated';
         const keyed = rows.map(row => {
-            const value = (column === 'skin' ? row.skinURL || row.skin : row[column] || '').toString().toLowerCase();
+            const value = (column === 'skin' ? row.skinURL || row.skin : column === 'tag' ? lmMonTagText(row) : row[column] || '').toString().toLowerCase();
             return { row, value: numeric ? parseInt(value) || 0 : value };
         });
         keyed.sort((a, b) => {
@@ -2504,7 +2518,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (!url) {
             return '<span class="skin-none">—</span>';
         }
-        const attrs = ' data-skin-url="' + esc(url) + '" data-skin-nick="' + esc(nick) + '"';
+        const label = esc(nick ? nick + ' — ' + _lmMonT('site.monitor.skin', 'Skin') : _lmMonT('site.monitor.skin', 'Skin'));
+        const attrs = ' tabindex="0" role="button" aria-label="' + label + '" data-skin-url="' + esc(url) + '" data-skin-nick="' + esc(nick) + '"';
         if (isVideoSkin(url)) {
             return '<video class="skin-thumb" muted loop playsinline preload="none"' + attrs + '></video>';
         }
@@ -2700,7 +2715,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         renderLiveDashboard(enriched, sorted.length, analytics);
     }
     /* The clan tag column (LMMonitorCommon.createTags: the plain tag learned from its hash, kept in this browser) */
-    const { learn: lmMonLearnTags, cell: lmMonTagCell } = LMMonitorCommon.createTags();
+    const { learn: lmMonLearnTags, cell: lmMonTagCell, text: lmMonTagText } = LMMonitorCommon.createTags();
     /* country code goes into a class name and the page: only two letters */
     // --- Flag popover: the player's IP and connection facts (monitor key only) ---
     const IP_INFO_URL = API_URL.replace(/\/stats$/, '') + '/history/ip-info';
@@ -2851,12 +2866,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         });
     }
     // --- Skin lightbox: click a skin thumbnail to enlarge ---
+    let skinLightboxTrigger = null;
     function openSkinLightbox(img) {
         const url = img.dataset['skinUrl'];
         if (!url) {
             return;
         }
-        closeSkinLightbox();
+        closeSkinLightbox(false);
+        skinLightboxTrigger = img;
         const overlay = document.createElement('div');
         overlay.className = 'skin-lightbox';
         overlay.setAttribute('role', 'dialog');
@@ -2906,11 +2923,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
             }
         });
     }
-    function closeSkinLightbox() {
+    function closeSkinLightbox(restoreFocus = true) {
         const lb = document.querySelector('.skin-lightbox');
         if (lb) {
             releaseSkinVideos(lb);
             lb.remove();
+        }
+        const trigger = skinLightboxTrigger;
+        skinLightboxTrigger = null;
+        if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+            trigger.focus();
         }
     }
     document.addEventListener('click', function (e) {
@@ -2932,10 +2954,21 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
         if (ipPop && (!target || !ipPop.contains(target) || target.closest('.ip-pop-x')))
             closeIpPop();
     }, true);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') {
-        closeSkinLightbox();
-        closeIpPop();
-    } });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') {
+            closeSkinLightbox();
+            closeIpPop();
+            return;
+        }
+        if (e.key === 'Enter' || e.key === ' ') {
+            const target = e.target instanceof Element ? e.target : null;
+            const skinImg = target?.closest('.skin-thumb');
+            if (skinImg) {
+                e.preventDefault();
+                openSkinLightbox(skinImg);
+            }
+        }
+    });
     // --- Init & Lifecycle ---
     let lifecycleBound = false;
     function bindLiveLifecycle() {
@@ -2979,6 +3012,33 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     }
     bindWorldMap();
     bindLiveDashboard();
+    if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
+        window.LMi18n.onChange(() => {
+            document.querySelectorAll('th[data-col]').forEach(h => {
+                h.classList.remove('sorted');
+                h.textContent = (h.textContent || '').replace(/ [▲▼]$/, '');
+                if (h.dataset['col'] === sortCol) {
+                    h.classList.add('sorted');
+                    h.textContent = (h.textContent || '') + (sortState.sortAsc ? ' ▼' : ' ▲');
+                }
+            });
+            const wsDot = document.getElementById('ws-dot');
+            const wsStatus = document.getElementById('ws-status');
+            if (wsDot && wsStatus) {
+                if (wsDot.classList.contains('on'))
+                    wsStatus.textContent = _lmMonT('site.monitor.live', 'Live');
+                else if (ws && ws.readyState === 0)
+                    wsStatus.textContent = _lmMonT('site.monitor.connecting', 'Connecting...');
+                else
+                    wsStatus.textContent = _lmMonT('site.monitor.offline', 'Offline');
+            }
+            if (monitorGate.isAuthorized()) {
+                updateUI();
+                if (worldMapOpen)
+                    renderWorldMap();
+            }
+        });
+    }
     if (checkAuth())
         startApp();
 })();
