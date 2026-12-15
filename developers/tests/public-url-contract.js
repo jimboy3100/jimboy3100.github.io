@@ -3422,7 +3422,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.2\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.3\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3552,7 +3552,7 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     };
     const ctx = vm.createContext({ URL, btoa: (s) => Buffer.from(s, 'binary').toString('base64') });
     vm.runInContext(region, ctx);
-    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey })', ctx);
+    const L = vm.runInContext('({ ldaCreateCompanion, ldaHistoryLoad, ldaHistoryEntry, ldaHistoryExport, ldaVideoCheck, ldaApplySkin, ldaVoiceLink, ldaTrophyDescriptor, ldaNegotiate, ldaReadManifest, ldaReadDay, ldaServerKey, ldaStatsEmpty, ldaStatsRecord, ldaStatsSummary, ldaDur })', ctx);
     const plain = (v) => JSON.parse(JSON.stringify(v));
     /* ---- LDA-05 history: old entries load unchanged, bounded with favourites, no tag or nick exported ---- */
     const old = Array.from({ length: 12 }, (_, i) => ({ nick: 'N' + i, tag: 'SECRET', server: 'tok' + i, region: 'EU-London', mode: ':ffa', time: '12/1/2026, 10:0' + (i % 10) + ':00 PM' }));
@@ -3693,11 +3693,11 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     server.emit('gameMode', 1, 3);
     unit.cells = [{}];
     unit.mass = 100;
+    rank = 3;
     app.emit('spawn');
     app.emit('spawn');
     assert.equal(intervals(), 1, 'one sampler for the life');
     now += 1000;
-    rank = 3;
     unit.mass = 250;
     tick();
     now += 10000;
@@ -3821,6 +3821,124 @@ checkAsync('Legend Mod for Delta: the Legend Companion on synthetic Delta APIs a
     assert(!c3.observer.available() && c3.observer.connection() === '' && intervals() === 0 && timeouts() === 0 && app4.count() === 0 && server4.count() === 0, 'a removed app: nothing is left');
     assert.equal(lastLife()['how'], 'stopped');
     c3.stop();
+    /* #258 LDA-04-R04: "Longest life" counts only a life seen from its spawn to its confirmed death; an interrupted
+       or joined life keeps its observed time in the history and the weekly time */
+    const st5 = L.ldaStatsEmpty();
+    const life5 = (o) => Object.assign({ start: now, end: now + 60000, how: 'death', mode: ':ffa', key: 'k', peak: 100, sum: 100, n: 1, rank: 0, lbMs: 0, series: [], stride: 1, gaps: 0, last: 0, partial: false, keep: true }, o);
+    L.ldaStatsRecord(st5, life5({ end: now + 10000 }));
+    for (const how of ['stopped', 'connection', 'server'])
+        L.ldaStatsRecord(st5, life5({ how }));
+    L.ldaStatsRecord(st5, life5({ partial: true }));
+    assert.equal(st5.records[':ffa'].ms, 10000, 'R04: an interrupted or joined life is no longest full life');
+    assert.equal(Object.values(st5.weeks)[0].ms, 10000 + 4 * 60000, 'R04: the observed time of every life stays in the weekly time');
+    assert.deepEqual(plain(st5.lives.map(x => x['ms'])), [60000, 60000, 60000, 60000, 10000], 'R04: the history keeps each observed duration');
+    assert(L.ldaStatsSummary(st5.lives).includes('Longest life ' + L.ldaDur(10000)), 'R04: the session summary uses full lives only');
+    // the reviewer's case on the real observer: a life seen from its spawn, its app replaced while alive after 1 s
+    const store5 = new Map();
+    const env5 = (appOf) => Object.assign({}, env, { app: appOf, doc: fakedom.makeDoc(),
+        store: () => ({ getItem: (k) => store5.get(k) ?? null, setItem: (k, v) => { store5.set(k, String(v)); }, removeItem: (k) => { store5.delete(k); } }) });
+    const stats5 = () => JSON.parse(store5.get('LM_Delta_Stats') || '{"lives":[],"records":{}}');
+    const server5 = Object.assign(emitter(), { ws: 'wss://live-arena-r04abc.agar.io:443', connected: true });
+    const unit5 = { mass: 0, cells: [] };
+    const app5 = Object.assign(emitter(), { server: server5, unitManager: { activeUnit: unit5 } });
+    const app5b = Object.assign(emitter(), { server: server5, unitManager: { activeUnit: { mass: 0, cells: [] } } });
+    let cur5 = app5;
+    const c5 = L.ldaCreateCompanion(env5(() => cur5));
+    c5.ensure();
+    server5.emit('gameMode', 1, 0);
+    unit5.cells = [{}];
+    unit5.mass = 100;
+    app5.emit('spawn');
+    now += 1000;
+    tick();
+    cur5 = app5b;
+    c5.ensure();
+    const l5 = stats5().lives[0];
+    assert(l5['how'] === 'stopped' && l5['partial'] !== true && l5['ms'] === 1000, 'R04: the interrupted life keeps its observed 1 s, as stopped');
+    assert.equal((stats5().records[':ffa'] || { ms: 0 }).ms, 0, 'R04: an interrupted life is no personal longest-life record');
+    c5.stop();
+    /* #258 LDA-04-R05: leaderboard time counts an interval only when the samples on both of its ends saw the own row
+       (same tab, same mode, no gap); anything else breaks the run */
+    store5.clear();
+    const server6 = Object.assign(emitter(), { ws: 'wss://live-arena-r05abc.agar.io:443', connected: true });
+    const unit6 = { mass: 100, cells: [{}] };
+    const app6 = Object.assign(emitter(), { server: server6, unitManager: { activeUnit: unit6 } });
+    const c6 = L.ldaCreateCompanion(env5(() => app6));
+    c6.ensure();
+    server6.emit('gameMode', 1, 0);
+    const lb6 = () => Number(c6.observer.life().lbMs);
+    rank = 0;
+    app6.emit('spawn');
+    now += 1000;
+    rank = 1;
+    tick();
+    assert.equal(lb6(), 0, 'R05: rank 0 -> 1 credits nothing before the first ranked sample');
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 1000, 'R05: rank 1 -> 1 credits the interval');
+    now += 1000;
+    rank = 0;
+    tick();
+    now += 1000;
+    rank = 1;
+    tick();
+    assert.equal(lb6(), 1000, 'R05: rank 1 -> 0 -> 1 (a hidden or unlisted row) credits nothing');
+    now += 1000;
+    unit6.mass = 0;
+    tick();
+    now += 1000;
+    unit6.mass = 100;
+    tick();
+    assert.equal(lb6(), 1000, 'R05: a sample without mass breaks the run');
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 2000);
+    now += 8000;
+    tick();
+    assert.equal(lb6(), 2000, 'R05: a throttled background gap is not credited');
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 3000);
+    app6.unitManager.activeUnit = { mass: 200, cells: [{}] };
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 3000, 'R05: a switch of the active tab breaks the run');
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 4000);
+    server6.emit('gameMode', 5, 1);
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 4000, 'R05: a mode change breaks the run');
+    now -= 500;
+    tick();
+    assert.equal(lb6(), 4000, 'R05: a clock that went back credits nothing');
+    now += 1000;
+    tick();
+    assert.equal(lb6(), 5000);
+    app6.emit('death');
+    flush();
+    assert.equal(stats5().lives[0]['lbMs'], 5000, 'R05: the stored life carries the conservative leaderboard time');
+    c6.stop();
+    /* the server export is part of the observed identity: a replaced one is re-attached, the old one's listeners are
+       removed and its late calls do nothing */
+    const server7 = Object.assign(emitter(), { ws: 'wss://live-arena-srv7aa.agar.io:443', connected: true });
+    const server7b = Object.assign(emitter(), { ws: server7.ws, connected: true });
+    const app7 = Object.assign(emitter(), { server: server7, unitManager: { activeUnit: { mass: 100, cells: [{}] } } });
+    const c7 = L.ldaCreateCompanion(env5(() => app7));
+    c7.ensure();
+    assert(server7.count() === 3 && c7.observer.connection() === 'srv7aa', 'listening on the server export');
+    app7.server = server7b;
+    c7.ensure();
+    assert(server7.count() === 0 && server7b.count() === 3, 'a replaced server export is re-attached');
+    assert.equal(c7.observer.connection(), 'srv7aa', 'the same server through the new export stays one connection');
+    server7.connected = false;
+    server7.emit('connected', false, true);
+    assert.equal(c7.observer.connection(), 'srv7aa', 'a late call of the old export does nothing');
+    server7b.connected = false;
+    server7b.emit('connected', false, true);
+    assert.equal(c7.observer.connection(), '', 'the current export ends the connection');
+    c7.stop();
     /* ---- LDA-05 history panel: rejoin, share, favourite, note, filter ---- */
     session.history = [{ nick: 'A', tag: '', server: 'aaa', region: 'EU-London', mode: ':teams', at: now - 3 * 86400000 }, { nick: 'B', tag: '', server: 'bbb', region: 'US-Atlanta', mode: ':ffa' }];
     c.open('history');
