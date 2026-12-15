@@ -152,6 +152,72 @@ interface LmDeltioLink {
     serverName: string;
     spawnNick: string | null;
     unknown: number;
+    /* the player's Delta sign-in went out on this socket (opcode 100, once per connection) */
+    tokenSent: boolean;
+    /* Delta's items of this connection (71-73, 76) */
+    items: LmDeltaLinkItems;
+}
+/* Delta's item catalog, inventory and buff slots (DeltaClient/js/Providers/Protocols/DeltaProtocol.obf.ts) */
+interface LmDeltaFamily { id: number; code: string; title: string; icon: string; }
+interface LmDeltaItemDef {
+    id: number; family: number; cost: number; cooldownSec: number; durationSec: number;
+    clearOnDeath: boolean; clearOnSpawn: boolean; canUnuse: boolean; canToggle: boolean;
+    code: string; title: string; icon: string;
+}
+/* readyAt / expiresAt: Date.now() ms, 0 none */
+interface LmDeltaOwned { id: number; count: number; readyAt: number; }
+interface LmDeltaBuff { family: number; itemId: number; expiresAt: number; enabled: boolean; canToggle: boolean; canUnuse: boolean; }
+type LmDeltaAction = 'use' | 'unuse' | 'toggle';
+/* the last use result (71): code is an index of LM.delta.useCodes */
+interface LmDeltaUse { code: number; itemId: number; family: number; action: LmDeltaAction | null; }
+/* seen: an inventory or buff list came on this connection */
+interface LmDeltaLinkItems {
+    families: Map<number, LmDeltaFamily>;
+    defs: Map<number, LmDeltaItemDef>;
+    inventory: Map<number, LmDeltaOwned>;
+    buffs: Map<number, LmDeltaBuff>;
+    lastUse: LmDeltaUse | null;
+    reqId: number;
+    action: LmDeltaAction | null;
+    seen: boolean;
+}
+/* LM.delta (protocols/deltio.ts): the player's Delta account and P1's Delta items, for the Delta HUD panel */
+interface LmDeltaUser { id: string; name: string; email: string; image: string; }
+/* ok; network: no answer (offline, refused by the browser, timeout); refused: the server said no (message: its
+ * text); verify: the account needs its email confirmed first; invalid: email or password missing, or no sign-in
+ * to check; busy: another sign-in runs; popup: blocked; closed: the Google popup closed without an answer;
+ * cancelled: a sign-out or a newer sign-in came first */
+type LmDeltaResultCode = 'ok' | 'network' | 'refused' | 'verify' | 'invalid' | 'busy' | 'popup' | 'closed' | 'cancelled';
+interface LmDeltaResult { ok: boolean; code: LmDeltaResultCode; message: string; }
+type LmDeltaEvent = 'account' | 'items' | 'supporter';
+interface LmDeltaAccountApi {
+    readonly signedIn: boolean;
+    readonly name: string;
+    readonly email: string;
+    readonly image: string;
+    /* a sign-in or sign-up is running */
+    readonly pending: boolean;
+    signIn(email: string, password: string): Promise<LmDeltaResult>;
+    signUp(email: string, password: string, name: string): Promise<LmDeltaResult>;
+    signInGoogle(): Promise<LmDeltaResult>;
+    signOut(): void;
+    refresh(): Promise<LmDeltaResult>;
+}
+interface LmDeltaItemView extends LmDeltaOwned { title: string; icon: string; family: number; familyBusy: boolean; }
+interface LmDeltaBuffView extends LmDeltaBuff { title: string; familyTitle: string; icon: string; }
+/* connected: P1 is on an open delt.io connection */
+interface LmDeltaInventory { connected: boolean; seen: boolean; items: LmDeltaItemView[]; buffs: LmDeltaBuffView[]; lastUse: LmDeltaUse | null; }
+interface LmDeltaApi {
+    readonly shopUrl: string;
+    readonly useCodes: readonly string[];
+    readonly account: LmDeltaAccountApi;
+    readonly supporter: boolean;
+    readonly inventory: LmDeltaInventory;
+    on(kind: LmDeltaEvent, fn: () => void): () => void;
+    useItem(id: number): boolean;
+    unuseItem(id: number): boolean;
+    toggleBuff(family: number): boolean;
+    openShop(): boolean;
 }
 type LmDeltioSocket = { send(data: ArrayBufferLike): void } | null | undefined;
 /* window.lmDeltio (protocols/deltio.ts): Delta's codec, ported with its author's permission */
@@ -178,6 +244,9 @@ interface LmDeltioApi {
     closed(l: LmDeltioLink | null | undefined, url: string, ev: { code?: number; reason?: string } | null | undefined): boolean;
     noAuto(kind?: string): boolean;
     unitAllowed(unit: { player?: boolean; socket?: WebSocket | null; _lmRemoved?: boolean }): boolean;
+    tokenPacket(token: string): Uint8Array | null;
+    sendToken(sock: LmDeltioSocket, l: LmDeltioLink): boolean;
+    itemPacket(l: LmDeltioLink, op: number, id: number): Uint8Array;
 }/* engine/core/protocols/registry.js (each family's file adds its adapter: agario.js, garix.js, senpa.js, sigmally.js) */
 interface Window {
     lmProtocolAdapters: LmProtocolAdapters;
