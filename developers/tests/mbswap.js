@@ -3557,7 +3557,7 @@ if (groups.on()) {
     const cb = testHelpers.codeBlock;
     const need = (h, src) => { const b = cb(src, h); if (!b)
         throw new Error('CARRY: ' + h.trim() + ' not found'); return b; };
-    const members = ['        flushCellsData(preserveMapGeometry) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
+    const members = ['        flushCellsData(preserveMapGeometry, resync) {', '        _lmFlushConnection(carry) {', '        _lmMbCarryFor(next, nextType) {', '        _lmMbMainLost() {',
         '        _lmMbReattach() {', '        _lmMbHandshakeChanged() {', '        _lmWorldReset(scope, why) {'].map((h) => need(h, v4));
     const coords = ['function lmRawToWorld(', 'function lmWorldToRaw(', 'function lmMainCentre(', 'function lmMainScale(', 'function lmDisplayFlip(', 'function lmXfFwd(', 'function lmXfInv('].map((h) => need(h, sp));
     const HOST = hostHelpers.hostHelpers();

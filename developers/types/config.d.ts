@@ -967,6 +967,7 @@ interface Window {
     LM_CONFIG_CDN: string;
     LM_CUSTOM_SKINS_CDN: string;
     LM_STORED_AGARVERSION: () => string;
+    LM_DEFAULT_AGARVERSION: string;
     LM_CDN_BASE: () => string;
     LM_CONFIG_URL: () => string;
     EnvConfig: LmEnvConfig;

@@ -354,23 +354,11 @@
              * no own look, mass or camera, and its death never ended the life). The camera
              * stays where it is too: reset to 0, it glided again from the map centre. */
             var _lmEl18 = LM.isLegendWorld === true;
-            var _lmOwn18 = _lmEl18 && this.play && this.playerCellIDs ? this.playerCellIDs.slice() : null;
-            var _lmDr18 = _lmEl18 ? window.drawRender : null;
-            var _lmCam18 = _lmDr18 ? [_lmDr18.camX, _lmDr18.camY] : null;
             var clearSock = this.socket, clearSeq = this._connectSeq;
-            /* #146 Tab 01 re-audit: never restore old own ids, camera or identities after a reentrant flush. */
-            if (this.flushCellsData(_lmEl18) === false || this.socket !== clearSock || this._connectSeq !== clearSeq)
+            /* #266 FX-WORLD-06: the flush itself keeps them (resync); #146 Tab 01 re-audit: no identity clear
+             * after a reentrant flush */
+            if (this.flushCellsData(_lmEl18, _lmEl18) === false || this.socket !== clearSock || this._connectSeq !== clearSeq)
                 return;
-            if (_lmOwn18 && _lmOwn18.length) {
-                this.playerCellIDs = _lmOwn18;
-                if (this._playerCellIDSet)
-                    for (var _lmO18 = 0; _lmO18 < _lmOwn18.length; _lmO18++)
-                        this._playerCellIDSet.add(_lmOwn18[_lmO18]);
-            }
-            if (_lmDr18 && _lmCam18) {
-                _lmDr18.camX = _lmCam18[0];
-                _lmDr18.camY = _lmCam18[1];
-            }
             /* the server forgets what it sent us too: every cell is added again */
             if (this._lmCellIdentity)
                 this._lmCellIdentity.clear();
@@ -400,23 +388,10 @@
              * next opcode-16 (force_full_diff from server) populates
              * a clean world with proper color/skin/name ADDs. */
             if (this._spawnTransitGate) {
-                /* Multibox/spectator unit cells (spectator > 0) belong to other sockets: keep them. */
-                this.cells = lmIdxFilter(this.cells, '_cellsIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                /** @type {Record<string, LmCell>} */
-                var _lmKept32 = {};
-                for (var _lmK32 in this.indexedCells) {
-                    if (this.indexedCells[_lmK32] && (this.indexedCells[_lmK32].spectator || 0) > 0)
-                        _lmKept32[_lmK32] = this.indexedCells[_lmK32];
-                }
-                this.indexedCells = _lmKept32;
-                /* and their fades (#146 LM-B44, as the world reset's packet flush) */
-                this.removedCells = lmIdxFilter(this.removedCells || [], '_removedIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                this.food = lmIdxClear(this.food, '_foodIdx');
-                if (typeof lmFoodRebuild === 'function')
-                    lmFoodRebuild();
-                /* the units' viruses stay listed (spect.js lists a virus once, when it is added) */
-                this.viruses = lmIdxFilter(this.viruses, '_virusIdx', function (c) { return c && typeof c.spectator === 'number' && c.spectator > 0; });
-                this.playerCells = lmIdxClear(this.playerCells, '_playerIdx');
+                /* #266 FX-WORLD-07: the world reset (world-session.ts, scope 'spawn-gate'): the multibox and spectator
+                 * sockets' cells, pellets, viruses and fades stay, this socket's go, with the jelly grid, the liquid
+                 * and the GPU list (the inline copy here left those) */
+                this._lmWorldReset('spawn-gate', 'spawn gate ends');
                 if (this._cellsDirty !== undefined)
                     this._cellsDirty = true;
                 this._spawnTransitGate = false;

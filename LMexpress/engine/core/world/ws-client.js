@@ -864,24 +864,10 @@
                     return;
                 var why = phase === 'open' ? 'connection timeout: not open after ' + ms / 1000 + ' s' : 'no data from the server ' + ms / 1000 + ' s after it opened';
                 console.warn('[LM] ' + (app.ws || '') + ': ' + why + ', closing and retrying');
-                /* its handlers dropped before onClose, as closeConnection does; it stays app.socket, as after
-                 * any close (the play gate reads its readyState: 'closed' until the retry, lmPlayBlockReason).
-                 * A Senpa WASM socket's callbacks are closures (_senpaOurs: app.socket is that socket), so
-                 * its own close callback after close() would run onClose a second time: _lmConnWatchClosed
-                 * marks it closed here. ws stays for the retry, target for master */
-                try {
-                    sock.onopen = null;
-                    sock.onmessage = null;
-                    sock.onerror = null;
-                    sock.onclose = null;
-                }
-                catch (e) { }
-                app._lmConnWatchClosed = sock;
-                try {
-                    sock.close();
-                }
-                catch (e) { }
-                app.onClose({ code: 4408, reason: why, target: sock });
+                /* dropped as lost (ws-lifecycle.ts _lmDropAsLost): it stays app.socket, as after any close (the
+                 * play gate reads its readyState: 'closed' until the retry, lmPlayBlockReason); ws stays for the
+                 * retry, target for master */
+                app._lmDropAsLost(sock, 4408, why);
             }, ms);
             this._lmConnWatchTimer = watchTimer;
         },
@@ -930,10 +916,8 @@
                 var _stableReady = self.integrity && self.serverType !== 'deltio' && self.serverType !== 'expandingland'
                     ? (_hasWorld || self.loginConfirmed === true)
                     : (_hasWorld || _hasValidTraffic);
-                if (_stableReady) {
-                    self._reconnAttempts = 0;
-                    self._reconnStartTime = 0;
-                }
+                if (_stableReady)
+                    self._lmConnStable();
                 if (self === window.legendmod && window.master && typeof window.master._lmResetRealmRecovery === 'function') {
                     /* AUTH-R01: opening a socket for 5 s without world data or server login
                      * is not recovery; require loginConfirmed for accounts or a fresh world
@@ -1006,6 +990,13 @@
                 window._lwUpdateWorldSpecBtn();
             if (window._lmHooks)
                 window._lmHooks.emit('connectionKeyed', { conn: this });
+        },
+        /* #266 FX-WORLD-16: the connection held long enough with evidence (onOpen's stability timer above: world
+         * data or the server login; ws-lifecycle.ts _lmWuRx: world data after that timer passed without it): the
+         * one reset of this connection's retry backoff */
+        _lmConnStable() {
+            this._reconnAttempts = 0;
+            this._reconnStartTime = 0;
         },
     });
     window._lmCore_ws_client = true;
