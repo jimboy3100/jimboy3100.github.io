@@ -126,14 +126,20 @@ export const DIAG_CODES: Readonly<Record<string, { component: string; category: 
   'caught.connect': { component: 'world', category: 'errors' },
   'caught.settings': { component: 'settings', category: 'errors' },
   'replay.clip-empty': { component: 'replay', category: 'errors' },
-  'replay.clip-failed': { component: 'replay', category: 'errors' }
+  'replay.clip-failed': { component: 'replay', category: 'errors' },
+  /* #264 DCE-03: the page's start, and a state step its table forbids (at the one transition writer) */
+  'loader.boot-failed': { component: 'loader', category: 'errors' },
+  'loader.boot-degraded': { component: 'loader', category: 'errors' },
+  'world.illegal-step': { component: 'world', category: 'errors' },
+  'multibox.illegal-step': { component: 'multibox', category: 'errors' },
+  'fullmap.illegal-step': { component: 'multibox', category: 'errors' }
 });
 /* #264 DCE-02: what each code's boundary expects and what the code means was observed instead (fixed text of this
  * service, the same for every report; the reason word of the report says which case) */
 const EXPECT: Readonly<Record<string, readonly [string, string]>> = Object.freeze({
   'render.context-lost': ['the WebGL/WebGPU context stays alive', 'the browser took the graphics context away'],
   'render.fallback': ['the chosen PixiJS backend starts', 'it failed (reason: backend-library, -timeout or -init) and the next backend took over'],
-  'loader.feature-failed': ['a feature script downloads and starts', 'its download or start failed (online)'],
+  'loader.feature-failed': ['a feature script downloads and starts', 'its download failed or did not end in 20 s while online (reason: download or timeout; by: the feature id)'],
   'settings.save-failed': ['the settings are written to the browser storage', 'the storage refused the write'],
   'challenges.ledger-failed': ['challenge progress is written', 'the write failed'],
   'challenges.ledger-corrupt': ['saved challenge progress reads back valid', 'it read back damaged'],
@@ -159,7 +165,12 @@ const EXPECT: Readonly<Record<string, readonly [string, string]>> = Object.freez
   'caught.connect': ['a game socket opens', 'the browser refused to open it'],
   'caught.settings': ['saved settings read back and migrate', 'they were not a settings object, or the migration failed (reason)'],
   'replay.clip-empty': ['a video clip the player stopped is saved', 'the recorder delivered no data, nothing was saved'],
-  'replay.clip-failed': ['a video clip the player stopped is saved', 'the recorder failed while stopping, nothing was saved']
+  'replay.clip-failed': ['a video clip the player stopped is saved', 'the recorder failed while stopping, nothing was saved'],
+  'loader.boot-failed': ['the page starts and shows the menu', 'the boot screen stopped (reason: failed, a required file or the start failed; stalled, no progress for 30 s; stage: its reason word; by: the first file it named)'],
+  'loader.boot-degraded': ['the page starts without a fallback and within 30 s', 'it started only after a supported fallback (fallback), with an optional file failed (optional-failed: a core bundle file, its modules then came one by one) or after 30 s (slow); took: the start time bucket'],
+  'world.illegal-step': ['every step of the main connection follows its transition table (ws-lifecycle.ts _lmConnTable)', 'a step outside the table was refused (reason: the step\'s word; stage: from-to-next)'],
+  'multibox.illegal-step': ['every step of a multibox unit follows its table (mb-players.ts unitTable)', 'a step outside the table was refused (reason: the step\'s word; stage: from-to-next)'],
+  'fullmap.illegal-step': ['every step of a Full Map tile or the in-game spectator follows its table (spect.ts Spect._lmTileTable)', 'a step outside the table was counted and applied (reason: the step\'s word; stage: from-to-next)']
 });
 /* #264 DCE-02: a code's reason or stage and a resource's kind: one fixed word (the client's LM_DIAG_WHY); a resource
  * kind is one of these (the client's LM_RESOURCE_CATEGORIES). Part of the incident's identity (kept as its fn). */
@@ -178,7 +189,13 @@ const BATCH_FIELDS = Object.freeze(['v', 'batchId', 'session', 'build', 'env', '
 const INCIDENT_FIELDS = Object.freeze(['kind', 'cls', 'src', 'text', 'at', 'why', 'ctx', 'n']);
 /* #264 DCE-02: the context of a group's first occurrence (the client's lmDiagCtx): fixed keys, each value one word
  * or a small number; never a name, address or text of a player */
-const CTX = /^(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,6}$/;
+const CTX = /^(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,8}$/;
+/* #264 DCE-02: the role in control (the client's lmDiagRole): one of these words only */
+export const ROLES = Object.freeze(['main', 'unit', 'spectator', 'main-fullmap', 'unit-fullmap', 'spectator-fullmap']);
+function ctxRoleOk(ctx: string): boolean {
+  const m = /(?:^|,)role=([^,]*)/.exec(ctx);
+  return !m || ROLES.indexOf(m[1] || '') >= 0;
+}
 const ACTIONS = Object.freeze(['approve', 'link', 'unlink', 'ignore', 'unignore', 'resolve', 'reopen', 'merge', 'unmerge', 'reclassify', 'delete']);
 /** The one repository the publisher writes to (fixed here, never the client's). */
 export const ISSUE_REPOSITORY = 'jimboy3100/jimboy3100.github.io';
@@ -207,6 +224,111 @@ export interface GithubClient {
   upsertComment(issue: number, marker: string, body: string): Promise<void>;
   /** #264 DCE-02: the commit titled "Version <build>" (the release of that build), to pin source links; null when none */
   findVersionCommit?(build: string): Promise<string | null>;
+  /** #264 DCE-02: a file of the repository at that commit (a core bundle's source map, the TypeScript registry); null
+   *  when it is not there or too large */
+  readFileAt?(sha: string, path: string): Promise<string | null>;
+}
+
+/* #264 DCE-02: source mapping against the release's own artifacts only. The core bundle files of play.html
+ * (LMexpress/engine/bundle/core-NN.js, developers/tools/build-core-bundle.ts) each have a source map to the modules'
+ * built .js files; the map of the release commit maps a frame of a bundle file to its module, line and column. The
+ * classic TypeScript build (build-typescript.ts) emits no source map, so a TypeScript line is never given: the
+ * module's .ts file comes from developers/typescript.sources.json of the same commit. Nothing is mapped against
+ * another commit, and a map that does not name the frame's file as its output is not used. */
+const BUNDLE_FILE = /^LMexpress\/engine\/bundle\/core-\d{2}\.js$/;
+const B64_DIGITS: Record<string, number> = {};
+'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((c, i) => { B64_DIGITS[c] = i; });
+/** The [source index, source line, source column] (0-based) of a generated line and column (0-based) in the
+ *  mappings of a source map v3, or null (no segment at or before that column, or a segment without a source). */
+export function sourceMapAt(mappings: string, line0: number, col0: number): [number, number, number] | null {
+  let gl = 0, gc = 0, si = 0, sl = 0, sc = 0, i = 0;
+  let best: [number, number, number] | null = null;
+  const n = mappings.length, vals: number[] = [];
+  while (i < n && gl <= line0) {
+    const ch = mappings.charAt(i);
+    if (ch === ';') { gl++; gc = 0; i++; continue; }
+    if (ch === ',') { i++; continue; }
+    vals.length = 0;
+    while (i < n && mappings.charAt(i) !== ',' && mappings.charAt(i) !== ';') {
+      let value = 0, shift = 0, more = true;
+      while (more) {
+        const d = B64_DIGITS[mappings.charAt(i++)];
+        if (d === undefined || shift > 30) return null;
+        more = (d & 32) !== 0;
+        value += (d & 31) * Math.pow(2, shift);
+        shift += 5;
+      }
+      vals.push(value % 2 ? -Math.floor(value / 2) : value / 2);
+    }
+    gc += vals[0] || 0;
+    if (vals.length >= 4) {
+      si += vals[1] || 0; sl += vals[2] || 0; sc += vals[3] || 0;
+      if (gl === line0 && gc <= col0) best = [si, sl, sc];
+    } else if (gl === line0 && gc <= col0) best = null;
+  }
+  return best;
+}
+/** The module location (repository path, 1-based line and column) of a core bundle frame (1-based line and column, as
+ *  the browser gives them) through that bundle's map text, or null when it cannot be verified. */
+export function mapBundleFrame(mapText: string, file: string, line: number, column: number): { path: string; line: number; column: number } | null {
+  if (!BUNDLE_FILE.test(file) || !(line >= 1) || !(column >= 1)) return null;
+  let map: unknown;
+  try { map = JSON.parse(mapText); } catch (e) { return null; }
+  if (!isRecord(map) || map['version'] !== 3 || map['file'] !== file.split('/').pop() || typeof map['mappings'] !== 'string' ||
+    !Array.isArray(map['sources']) || (map['sourceRoot'] !== undefined && map['sourceRoot'] !== '')) return null;
+  const at = sourceMapAt(map['mappings'] as string, line - 1, column - 1);
+  const rel = at ? (map['sources'] as unknown[])[at[0]] : undefined;
+  if (!at || typeof rel !== 'string' || !/^\.\.\/core\/[A-Za-z0-9._/-]{1,90}\.js$/.test(rel)) return null;
+  const p = 'LMexpress/engine/core/' + rel.slice('../core/'.length);
+  return firstPartyPath(p) ? { path: p, line: at[1] + 1, column: at[2] + 1 } : null;
+}
+/** The registered TypeScript source of a built .js file in the text of developers/typescript.sources.json, or ''. */
+export function tsSourceOf(registryText: string, jsPath: string): string {
+  try {
+    const reg: unknown = JSON.parse(registryText);
+    const list = isRecord(reg) && Array.isArray(reg['sources']) ? reg['sources'] as unknown[] : [];
+    for (const e of list) {
+      if (isRecord(e) && e['output'] === jsPath && typeof e['source'] === 'string' && /^[A-Za-z0-9._/-]{1,120}\.ts$/.test(e['source'] as string) &&
+        (e['source'] as string).split('/').every(s => s !== '' && s !== '.' && s !== '..')) return e['source'] as string;
+    }
+  } catch (e) { /* not the registry */ }
+  return '';
+}
+/** One frame's places: the built file as reported, the module's built .js through the bundle's map (a bundle frame
+ *  only; '' when it could not be verified), and the registered .ts file of that .js ('' when none). */
+export interface FramePlace { frame: string; module: string; ts: string }
+/** The places of up to 5 frames at the release commit sha (the publisher, on an admin's Create click: at most one map
+ *  per bundle file and the registry are read; nothing is read without a resolved release commit). */
+export async function locateFrames(github: GithubClient, sha: string, frames: readonly string[]): Promise<FramePlace[]> {
+  const read = github.readFileAt;
+  if (!/^[0-9a-f]{40}$/.test(sha) || typeof read !== 'function') return [];
+  const maps: Record<string, string | null> = {};
+  let registry: string | null | undefined;
+  const out: FramePlace[] = [];
+  for (const f of frames.slice(0, 5)) {
+    const m = /^([^: ]+):(\d+)(?::(\d+))?/.exec(f);
+    if (!m) continue;
+    const file = m[1] || '', line = Number(m[2]), col = m[3] ? Number(m[3]) : 0;
+    let js = file, module = '';
+    if (BUNDLE_FILE.test(file)) {
+      if (!Object.prototype.hasOwnProperty.call(maps, file)) {
+        try { maps[file] = await read.call(github, sha, file + '.map'); } catch (e) { maps[file] = null; }
+      }
+      const text = maps[file];
+      const hit = text && col ? mapBundleFrame(text, file, line, col) : null;
+      js = hit ? hit.path : '';
+      module = hit ? hit.path + ':' + hit.line + ':' + hit.column : '';
+    }
+    let ts = '';
+    if (js) {
+      if (registry === undefined) {
+        try { registry = await read.call(github, sha, 'developers/typescript.sources.json'); } catch (e) { registry = null; }
+      }
+      ts = registry ? tsSourceOf(registry, js) : '';
+    }
+    out.push({ frame: f, module, ts });
+  }
+  return out;
 }
 
 export interface DiagnosticsOptions {
@@ -231,7 +353,30 @@ interface IncidentRow {
   builds: string; envs: string; status: string; component: string; severity: string; private_review: number;
   issue_number: number | null; fixed_build: string; regression_build: string;
   suppress_until: number | null; suppress_reason: string; suppress_build: string; merged_into: string;
-  summary_at: number | null; summary_digest: string; sample_build: string; sample_ctx: string; ctxs: string;
+  summary_at: number | null; summary_digest: string; sample_build: string; sample_ctx: string; ctxs: string; variants?: string;
+}
+/** #264 DCE-02: a representative variant of a first-party incident: another caller chain (its frames, the build and
+ *  context of the report that brought it) */
+export interface Variant { at: string[]; build: string; ctx: string }
+const VARIANTS_MAX = 3;
+/* a stack's shape without its lines and columns (they change with every build: not a new variant) */
+const stackShape = (at: readonly string[]): string => at.map(f => f.replace(/:\d+(?::\d+)?/, '')).join('|');
+function parseVariants(json: string | undefined): Variant[] {
+  try {
+    const v: unknown = JSON.parse(json || '[]');
+    return Array.isArray(v) ? (v as unknown[]).filter((x): x is Variant => isRecord(x) && Array.isArray(x['at']) && typeof x['build'] === 'string' && typeof x['ctx'] === 'string').slice(0, VARIANTS_MAX) : [];
+  } catch (e) { return []; }
+}
+/** The variants after a report with these frames: one more (at most VARIANTS_MAX) when its shape is new, else the same. */
+export function addVariant(json: string | undefined, sampleAt: string, at: readonly string[], build: string, ctx: string): string | null {
+  if (!at.length) return null;
+  const list = parseVariants(json);
+  let sample: string[] = [];
+  try { const s: unknown = JSON.parse(sampleAt || '[]'); if (Array.isArray(s)) sample = s.filter((x): x is string => typeof x === 'string'); } catch (e) { sample = []; }
+  const shape = stackShape(at);
+  if (list.length >= VARIANTS_MAX || shape === stackShape(sample) || list.some(v => stackShape(v.at) === shape)) return null;
+  list.push({ at: at.slice(0, 5), build, ctx });
+  return JSON.stringify(list);
 }
 interface PublishRow { incident: string; state: string; issue_number: number | null; at: number; attempts: number }
 
@@ -316,7 +461,7 @@ export function validateBatch(body: string): CleanBatch | string {
     if (typeof why !== 'string' || (why !== '' && (!WHY.test(why) || (cls !== 'code' && cls !== 'resource') ||
       (cls === 'resource' && RESOURCE_CATEGORIES.indexOf(why) < 0)))) return 'why';
     const ctx = raw['ctx'] === undefined ? '' : raw['ctx'];
-    if (typeof ctx !== 'string' || (ctx !== '' && (ctx.length > 300 || !CTX.test(ctx)))) return 'ctx';
+    if (typeof ctx !== 'string' || (ctx !== '' && (ctx.length > 300 || !CTX.test(ctx) || !ctxRoleOk(ctx)))) return 'ctx';
     const frames: string[] = [];
     for (const f of at) {
       /* path:line, the column where the browser gave it (#264 DCE-02), the function */
@@ -399,6 +544,8 @@ export function ensureSchema(db: SqlDb): void {
   /* #264 DCE-02: the context of the first sample and the contexts seen (a bounded map, like the environments) */
   if (cols.indexOf('sample_ctx') < 0) db.exec("ALTER TABLE diag_incidents ADD COLUMN sample_ctx TEXT NOT NULL DEFAULT ''");
   if (cols.indexOf('ctxs') < 0) db.exec("ALTER TABLE diag_incidents ADD COLUMN ctxs TEXT NOT NULL DEFAULT '{}'");
+  /* #264 DCE-02: up to VARIANTS_MAX other caller chains of a first-party incident (representative variants) */
+  if (cols.indexOf('variants') < 0) db.exec("ALTER TABLE diag_incidents ADD COLUMN variants TEXT NOT NULL DEFAULT '[]'");
   db.exec('CREATE INDEX IF NOT EXISTS diag_incidents_merged_idx ON diag_incidents(merged_into)');
 }
 
@@ -529,6 +676,9 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
         /* the evidence counts on its own signature (a merge or unmerge never moves it) ... */
         db.prepare('UPDATE diag_incidents SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1, builds = ?, envs = ?, ctxs = ? WHERE id = ?')
           .run(t, inc.n, bump(r.builds, b.build, inc.n), bump(r.envs, b.env, 1), inc.ctx ? bump(r.ctxs, inc.ctx, 1) : r.ctxs, id);
+        /* #264 DCE-02: another caller chain of the same fault is kept as a variant (bounded; lines alone are not one) */
+        const variants = inc.cls === 'first' ? addVariant(r.variants, r.sample_at, inc.at, b.build, inc.ctx) : null;
+        if (variants !== null) db.prepare('UPDATE diag_incidents SET variants = ? WHERE id = ?').run(variants, id);
         /* ... the decisions are the canonical incident's (#254 BGI-R03) */
         const c = canonicalOf(r);
         let status = c.status, regressionBuild = c.regression_build;
@@ -592,7 +742,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     }
     return {
       id: r.id, kind: r.kind, cls: r.cls, src: r.src, fn: r.fn, text: r.text, at: JSON.parse(r.sample_at) as string[],
-      sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs),
+      sampleBuild: r.sample_build, sourceMapping: 'unverified', sampleContext: r.sample_ctx || '', contexts: parseMap(r.ctxs), variants: parseVariants(r.variants),
       expected: (EXPECT[r.src] || ['', ''])[0], observed: (EXPECT[r.src] || ['', ''])[1],
       normalization: r.norm_version, firstSeen, lastSeen, occurrences, reports,
       ownOccurrences: r.occurrences, ownReports: r.reports, members: fam.length, memberIds: fam.slice(0, 20).map(m => m.id),
@@ -745,7 +895,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
   /** The issue body: every piece of evidence the incident has, one row per field, "not available" where the reports
    *  carry none (#264 DCE-04, owner 2026-12-15: "as many things as possible"). Only fixed words, counts, builds and
    *  first-party paths the intake checked: never an address, nick, IP or chat. */
-  function issueBody(r: IncidentRow, marker: string, sha = ''): string {
+  function issueBody(r: IncidentRow, marker: string, sha = '', places: readonly FramePlace[] = []): string {
     const v = view(r);
     const NA = 'not available';
     const field = (label: string, value: string): string => '| ' + label + ' | ' + (value ? value : NA) + ' |';
@@ -755,6 +905,18 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const pin = /^[0-9a-f]{40}$/.test(sha) ? sha : '';
     const ctxOf = (key: string): string => { const m = new RegExp('(?:^|,)' + key + '=([^,]+)').exec(r.sample_ctx || ''); return m ? m[1] || '' : ''; };
     const linkOf = (frame: string): string => { const m = /^([^:]+):(\d+)/.exec(frame); return pin && m ? 'https://github.com/' + ISSUE_REPOSITORY + '/blob/' + pin + '/' + m[1] + '#L' + m[2] : ''; };
+    const fileLink = (p: string): string => pin && p ? 'https://github.com/' + ISSUE_REPOSITORY + '/blob/' + pin + '/' + p : '';
+    /* #264 DCE-02: the top frame's places at the release (a core bundle frame through that bundle's map) */
+    const place0 = places.length && places[0] && places[0].frame === v.at[0] ? places[0] : null;
+    const bundled = !!top && BUNDLE_FILE.test(top[1] || '');
+    const mapping = !first ? '' : !pin ? NA + ' (the release commit was not resolved: nothing is mapped against another commit)'
+      : bundled ? (place0 && place0.module ? 'verified: the frames of core bundle files are mapped with that bundle\'s own source map at the release commit (' + codeSafe(top ? top[1] || '' : '') + '.map)'
+        : NA + ' (the bundle\'s source map of the release could not be read, does not name this file, or the frame has no column)')
+        : 'none needed: the frame names the module\'s built file itself';
+    const moduleAt = !first ? '' : place0 && place0.module ? codeSafe(place0.module) + (fileLink(place0.module.split(':')[0] || '') ? ' (' + linkOf(place0.module) + ')' : '')
+      : top && !bundled ? codeSafe(top[0]) : '';
+    const tsAt = !first ? '' : place0 && place0.ts ? codeSafe(place0.ts) + ' (' + fileLink(place0.ts) + '); TypeScript line ' + NA + ': the classic build emits no TypeScript source map'
+      : NA + (pin ? ' (no registered .ts source for this file at the release)' : '');
     const contexts = Object.keys(v.contexts).sort((a, b) => (v.contexts[b] || 0) - (v.contexts[a] || 0)).slice(0, 5).map(k => codeSafe(k) + ': ' + (v.contexts[k] || 0)).join('; ');
     const sample = r.sample_build || '';
     const versionSearch = sample ? 'https://github.com/' + ISSUE_REPOSITORY + '/search?q=%22Version+' + encodeURIComponent(sample) + '%22&type=commits' : '';
@@ -763,7 +925,8 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
     const renderers = Object.keys(v.environments).map(k => k.split('/')[3] || '').filter((x, i, a) => x && a.indexOf(x) === i).join(', ');
     const code = r.cls === 'code' ? DIAG_CODES[r.src] : undefined;
     const howTo = first
-      ? 'Open ' + codeSafe(r.src) + (top ? ' near line ' + top[2] : '') + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
+      ? 'Open ' + (place0 && place0.module ? codeSafe(place0.module.replace(/:(\d+):\d+$/, '')) + ' near line ' + codeSafe(place0.module.split(':')[1] || '') + (place0.ts ? ' (its source: ' + codeSafe(place0.ts) + ')' : '')
+        : codeSafe(r.src) + (top ? ' near line ' + top[2] : '')) + (r.fn ? ' (' + codeSafe(r.fn) + ')' : '') + ' at the commit "Version ' + codeSafe(sample || '?') + '", read the frames above for the caller chain, and write a node test that drives that function with the failing input the message names.'
       : r.cls === 'code'
         ? 'Find the call lmDiagCode(\'' + codeSafe(r.src) + '\'' + (r.fn ? ', \'' + codeSafe(r.fn) + '\'' : '') + ') in the source (LM_DIAG_CODES in private-rooms.ts lists the owners); its comment there names the condition. Reproduce that condition offline with the owner\'s existing node test.'
         : r.cls === 'resource'
@@ -789,7 +952,9 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       field('Line', top ? top[2] || '' : ''),
       field('Column', top ? top[3] || '' : ''),
       field('Source link pinned to the release', first && top && pin ? linkOf(v.at[0] || '') : versionSearch ? NA + ' (release commit not resolved); find it: ' + versionSearch : ''),
-      field('Source mapping', first ? 'unverified: paths and lines of the built file of build ' + codeSafe(sample || '?') + ', no source map applied' : ''),
+      field('Source mapping', mapping),
+      field('Module file:line:column (built .js)', moduleAt),
+      field('TypeScript source', tsAt),
       field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
       field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|deltio\.refused|relay\.)/.test(r.src) ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA) : ''),
       '',
@@ -801,7 +966,8 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       field('Renderer backends', renderers),
       field('Game mode / state / tab visibility (first sample)', ctxOf('mode') ? codeSafe(ctxOf('mode')) + ' / ' + codeSafe(ctxOf('state') || NA) + ' / ' + codeSafe(ctxOf('vis') || NA) : ''),
       field('Contexts seen (reports)', contexts),
-      field('Role (main player, multibox unit, Full Map)', ''),
+      field('Role in control (first sample; main, unit, spectator, -fullmap: Full Map on)', codeSafe(ctxOf('role'))),
+      ...(/^loader\./.test(r.src) ? [field('Feature or file (by) / start time bucket', codeSafe(ctxOf('by') || NA) + ' / ' + codeSafe(ctxOf('took') || NA))] : []),
       '',
       '### How often',
       '| | |', '|---|---|',
@@ -813,7 +979,17 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       '### Message and first-party stack',
       ...(first
         ? ['Normalized message and up to 5 first-party frames (path:line:column function) of the first report (normalization v' + r.norm_version + '):', '```', codeSafe(r.text), ...v.at.map(codeSafe), '```',
-          ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => '- ' + linkOf(f)).filter(x => x !== '- ')] : [])]
+          ...(pin ? ['Pinned to the release commit ' + pin + ':', ...v.at.map(f => {
+            const pl = places.find(p => p.frame === f);
+            const link = linkOf(f);
+            if (!link) return '';
+            /* a core bundle frame: its module place through the bundle's map of that release, and the module's .ts file */
+            return '- ' + link + (pl && pl.module ? ' -> module ' + linkOf(pl.module) + ' (' + codeSafe(pl.module) + ')' : BUNDLE_FILE.test(f.split(':')[0] || '') ? ' -> module ' + NA : '') +
+              (pl && pl.ts ? ' -> TypeScript file ' + fileLink(pl.ts) : '');
+          }).filter(x => x !== '')] : []),
+          /* #264 DCE-02: other caller chains of the same fault (up to 3; the same chain at other lines is not one) */
+          ...(v.variants.length ? ['', 'Other caller chains seen (' + v.variants.length + ' of at most ' + VARIANTS_MAX + '; build and context of the report that brought each):',
+            ...v.variants.flatMap(x => ['```', '# build ' + codeSafe(x.build) + (x.ctx ? ', ' + codeSafe(x.ctx) : ''), ...x.at.map(codeSafe), '```'])] : ['', 'Other caller chains seen: none'])]
         : [NA + ': no message, stack or address is collected for this class.']),
       '',
       '### How to check (a suggestion, not a reproduction)',
@@ -886,6 +1062,11 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       if (r && r.sample_build && typeof github.findVersionCommit === 'function') {
         try { sha = (await github.findVersionCommit(r.sample_build)) || ''; } catch (e) { sha = ''; }
       }
+      /* #264 DCE-02: the frames' module and TypeScript file through that release's own artifacts (none: not available) */
+      let places: FramePlace[] = [];
+      if (r && r.cls === 'first' && sha) {
+        try { places = await locateFrames(github, sha, JSON.parse(r.sample_at) as string[]); } catch (e) { places = []; }
+      }
       /* a create whose answer was lost: find it by its marker before anything else */
       const found = await github.findIssueByMarker(marker);
       /* the await may have let an admin act: read the current state again */
@@ -918,7 +1099,7 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       addMeta('writesToday', 1);
       let created: { number: number };
       try {
-        created = await github.createIssue(issueTitle(r), issueBody(r, marker, sha),['auto-reported', 'component:' + r.component, 'severity:' + r.severity]);
+        created = await github.createIssue(issueTitle(r), issueBody(r, marker, sha, places), ['auto-reported', 'component:' + r.component, 'severity:' + r.severity]);
       } catch (e) {
         log('diagnostics: create failed for ' + id + ' (left uncertain; the marker is searched first next time)');
         out.skipped.push(id + ': uncertain');

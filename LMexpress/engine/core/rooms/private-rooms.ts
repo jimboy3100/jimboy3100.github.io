@@ -1236,21 +1236,32 @@ function lmErrorGroupAdd(store: LmErrorGroups, g: LmErrorGroup): boolean {
     return true;
 }
 /* #264 DCE-02: the context of a group's first occurrence, as fixed words: the game mode (the connection's serverType,
- * or replay), whether a life is played, the tab's visibility, and what the call site adds (a failed file's producer:
- * the nearest app element id; a relay's attempt and next step). Read once per new group, never per repeat or frame.
- * Keys and values equal the server's CTX_KEYS rule (diagnostics.ts); a value that does not fit is left out. */
+ * or replay), whether a life is played, the tab's visibility, the role in control, and what the call site adds (a
+ * failed file's producer: the nearest app element id; a relay's attempt and next step; a stage; a duration bucket).
+ * Read once per new group, never per repeat or frame. Keys and values equal the server's CTX rule (diagnostics.ts);
+ * a value that does not fit is left out. */
 var LM_DIAG_CTX_VALUE = /^[A-Za-z][A-Za-z0-9_-]{0,40}$|^[0-9]{1,6}$/;
 /* the whole context as sent (the same form the server checks) */
-var LM_DIAG_CTX = /^(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|by|try|next|stage)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,6}$/;
+var LM_DIAG_CTX = /^(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})(,(mode|state|vis|role|by|try|next|stage|took)=([A-Za-z][A-Za-z0-9_-]{0,40}|[0-9]{1,6})){0,8}$/;
+/* #264 DCE-02: the role in control when a group first occurred, from the role owners: a multibox unit when
+ * window.multiboxPlayerEnabled names one (lmSetMbUnit, its only writer), else the main connection spectating
+ * (isSpectateEnabled, not playing) or the main player; "-fullmap" while the spectator mode is Full Map
+ * (window.lmSpecMode, lmSpecSetMode). It is the session's role, not proof of which connection raised it (a code of a
+ * unit or a Full Map tile names that itself). The server accepts these six words only. */
+function lmDiagRole(lm: { play?: unknown; isSpectateEnabled?: unknown } | undefined): string {
+    var role = window.multiboxPlayerEnabled != null ? 'unit' : lm && !lm.play && lm.isSpectateEnabled === true ? 'spectator' : 'main';
+    return window.lmSpecMode === 'full' ? role + '-fullmap' : role;
+}
 function lmDiagCtx(extra?: Record<string, string>): string {
     var out: string[] = [];
     try {
-        var lm = window.legendmod as unknown as { serverType?: unknown; play?: unknown; isSocketOpen?: () => boolean } | undefined;
+        var lm = window.legendmod as unknown as { serverType?: unknown; play?: unknown; isSocketOpen?: () => boolean; isSpectateEnabled?: unknown } | undefined;
         var st = lm && typeof lm.serverType === 'string' && /^[a-z0-9]{1,20}$/.test(lm.serverType) ? lm.serverType : 'none';
         out.push('mode=' + (window._lmReplayQuiet ? 'replay' : st));
         out.push('state=' + (lm && lm.play ? 'playing' : lm && typeof lm.isSocketOpen === 'function' && lm.isSocketOpen() ? 'menu' : 'offline'));
         out.push('vis=' + (typeof document !== 'undefined' && document.visibilityState === 'hidden' ? 'hidden' : 'visible'));
-        if (extra) for (var k in extra) if (/^(by|try|next|stage)$/.test(k) && LM_DIAG_CTX_VALUE.test(String(extra[k]))) out.push(k + '=' + extra[k]);
+        out.push('role=' + lmDiagRole(lm));
+        if (extra) for (var k in extra) if (/^(by|try|next|stage|took)$/.test(k) && LM_DIAG_CTX_VALUE.test(String(extra[k]))) out.push(k + '=' + extra[k]);
     } catch (e) { }
     return out.join(',');
 }
@@ -1405,7 +1416,14 @@ var LM_DIAG_CODES: Record<string, string> = {
      * socket open, settings load); a Replay Studio clip that saved nothing (empty) or failed (DCE-09) */
     'world.refused': 'connection', 'world.closed-abnormal': 'connection', 'world.packet-rejected': 'errors', 'world.stall': 'performance',
     'deltio.refused': 'connection', 'deltio.captcha': 'connection', 'login.failed': 'errors', 'shop.purchase-failed': 'errors',
-    'caught.render': 'errors', 'caught.connect': 'errors', 'caught.settings': 'errors', 'replay.clip-empty': 'errors', 'replay.clip-failed': 'errors'
+    'caught.render': 'errors', 'caught.connect': 'errors', 'caught.settings': 'errors', 'replay.clip-empty': 'errors', 'replay.clip-failed': 'errors',
+    /* #264 DCE-03, at existing boundaries only: the page's start as the boot screen recorded it (lmDiagBootNote: failed
+     * or stalled; or done only after a fallback, a failed optional file or 30 s); a feature download that failed or
+     * timed out (L.load of feature-loaders.ts, by: the feature id); a state step its table forbids (lmStateTable of
+     * lib-guard.ts, the one transition writer: the main connection, a multibox unit, a Full Map tile or the in-game
+     * spectator; why: the step's word, stage: from-to-to) */
+    'loader.boot-failed': 'errors', 'loader.boot-degraded': 'errors',
+    'world.illegal-step': 'errors', 'multibox.illegal-step': 'errors', 'fullmap.illegal-step': 'errors'
 };
 /* a code's reason: a fixed lower-case word of its call site (the server checks the same form) */
 var LM_DIAG_WHY = /^[a-z][a-z0-9-]{0,23}$/;
@@ -1413,7 +1431,7 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>):
     try {
         if (!Object.prototype.hasOwnProperty.call(LM_DIAG_CODES, code)) return;
         var cat = LM_DIAG_CODES[code];
-        if ((cat === 'connection' || code === 'loader.feature-failed') && typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        if ((cat === 'connection' || code.indexOf('loader.') === 0) && typeof navigator !== 'undefined' && navigator.onLine === false) return;
         var store = window._lmErrorGroups;
         if (!store) return;
         var w = typeof why === 'string' && LM_DIAG_WHY.test(why) ? why : '';
@@ -1485,12 +1503,45 @@ function lmDiagEnv(): { browser: string; os: string; device: string; renderer: s
 function lmDiagCategory(g: LmErrorGroup): string {
     return g.kind === 'code' ? (LM_DIAG_CODES[g.src] || '') : 'errors';
 }
+/* #264 DCE-03: the start of this page, from the record the boot screen keeps (window._lmBootStatus,
+ * modules/boot/inline/boot-screen.ts: its stage, reason, failed files, fallbacks and elapsed time). The sender reads it
+ * once a page, when it builds a batch (so only while the reports are on, and after the boot): a boot that failed or
+ * stalled (loader.boot-failed, why: the stage, stage: the boot screen's reason word, by: the first file named), or one
+ * that ended only after a supported fallback, a failed optional file (a core bundle file: its modules came one by one)
+ * or 30 s (loader.boot-degraded). A boot that never ran this script reports nothing (no sender ran). Only a
+ * first-party file's name goes, any other host as "external"; never an address. */
+var lmDiagBoot = { seen: false };
+function lmDiagBootFile(paths: unknown): string {
+    var p = Array.isArray(paths) && typeof paths[0] === 'string' ? paths[0] : '';
+    if (!p) return '';
+    if (!/^(www\.)?legendmod\.ml\/|^jimboy3100\.github\.io\//i.test(p)) return 'external';
+    var base = (p.split('?')[0] || '').split('/').pop() || '';
+    return base.replace(/\.js$/i, '').replace(/[^A-Za-z0-9_-]+/g, '-');
+}
+function lmDiagBootNote(): void {
+    if (lmDiagBoot.seen) return;
+    var bs = window._lmBootStatus;
+    if (!bs || (bs.stage !== 'ready' && bs.stage !== 'stalled' && bs.stage !== 'failed')) return;
+    lmDiagBoot.seen = true;
+    var ms = typeof bs.elapsedMs === 'number' ? bs.elapsedMs : 0;
+    var took = ms >= 60000 ? 'over-60s' : ms >= 30000 ? 'over-30s' : ms >= 10000 ? 'over-10s' : 'under-10s';
+    if (bs.stage !== 'ready') {
+        var named = (bs.failures || []).concat(bs.executionFailures || [], bs.waiting || []);
+        lmDiagCode('loader.boot-failed', bs.stage, { stage: String(bs.reason || ''), by: lmDiagBootFile(named), took: took });
+        return;
+    }
+    var why = bs.recovered > 0 ? 'fallback' : bs.optionalFailed > 0 ? 'optional-failed' : ms >= 30000 ? 'slow' : '';
+    if (!why) return;
+    var file = why === 'fallback' ? lmDiagBootFile((bs.recoveries || []).map(function (r) { return r.path; })) : why === 'optional-failed' ? lmDiagBootFile(bs.optionalFailures) : '';
+    lmDiagCode('loader.boot-degraded', why, file ? { by: file, took: took } : { took: took });
+}
 /* the next batch: the counts not yet sent, first-party faults first, cut to 16 KB (what does not fit waits for
  * the next batch); null when there is nothing to send */
 function lmDiagBuild(): LmDiagBatch | null {
     var st = lmDiagState, store = window._lmErrorGroups;
     var build = String(window.OgVer || '');
     if (!store || !/^\d{1,2}\.\d{1,4}(\.\d{1,4})?$/.test(build)) return null;
+    lmDiagBootNote();
     var rank = function (g: LmErrorGroup): number { return g.cls === 'first' ? 0 : g.cls === 'code' ? 1 : 2; };
     var parts: Array<{ g: LmErrorGroup; n: number }> = [];
     for (var i = 0; i < store.list.length; i++) {

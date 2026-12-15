@@ -312,6 +312,12 @@
             el?: HTMLScriptElement;
         }
         var feats: Record<string, Feature | undefined> = Object.create(null);
+        /* #264 DCE-03: a confirmed failed download or a caller timeout of a feature is a typed diagnostic code (why:
+         * download or timeout, by: the feature id; the address never goes). The code is not counted while the device is
+         * offline, and nothing is sent while the reports are off (private-rooms.ts). */
+        function diag(id: string, why: string): void {
+            try { if (typeof window.lmDiagCode === 'function') window.lmDiagCode('loader.feature-failed', why, { by: id }); } catch (e) { }
+        }
         L.load = function (id, url) {
             var f = feats[id];
             if (f && f.state !== 'failed') {
@@ -361,6 +367,7 @@
                 var wasTimedOut = n.state === 'timedout';
                 n.state = ok ? 'loaded' : 'failed';
                 clearDeadline();
+                if (!ok) diag(id, 'download');
                 try {
                     if (n.el) n.el.onload = n.el.onerror = null;
                 } catch (er) { } finally {
@@ -376,6 +383,7 @@
                 if (feats[id] !== n || n.state !== 'loading') return;
                 timer = undefined;
                 n.state = 'timedout';
+                diag(id, 'timeout');
                 var error = new Error('[LM] ' + id + ' load timed out');
                 error.name = 'LmFeatureLoadTimeout';
                 // Keep the pending element and callbacks attached: timeout does not authorize duplicate injection.
