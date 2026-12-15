@@ -7568,7 +7568,7 @@ function teamFramesCtx(lm) {
         const el = {
             id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
             setAttribute(k, v) { attrs[k] = v; }, getAttribute(k) { return attrs[k]; }, hasAttribute(k) { return k in attrs; },
-            focus() { active = el; }, contains(o) { return o === el; }, querySelectorAll() { return []; },
+            focus() { active = el; }, contains(o) { return o === el; }, querySelectorAll() { return []; }, getClientRects() { return [1]; },
             addEventListener: add(l), click() { el.clicks++; }, fire(e) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
         };
         return el;

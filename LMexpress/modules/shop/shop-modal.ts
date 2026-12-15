@@ -509,29 +509,23 @@
                 closeSpecialShopModal();
             });
 
-        if (!window._lmShopSubEsc) {
+        /* the Hotkeys window's "Close window" key (#233), through the shared window controller on the close route for
+         * the page's life (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19), each with its own rule:
+         * - the newest sub-window first (a skin pack, the deal's or the skin's Buy confirmation, shop-buy-skin.js):
+         *   Esc closed the shop under it and left it open over the game with a working Buy button;
+         * - then the special shop while it is shown (the press goes on, as before) */
+        var lmUi = window.LM && window.LM.ui;
+        if (!window._lmShopSubEsc && lmUi && typeof lmUi.windowControl === 'function') {
             window._lmShopSubEsc = true;
-            window.addEventListener('keydown', function (e) {
-                /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-                var ws = window.LMWinStack;
-                if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.keyCode === 27 || e.key === 'Escape')) return;
-                /* the skin's Buy confirmation (shop-buy-skin.js) too: Esc closed the shop under it and
-                 * left it open over the game with a working Buy button */
-                var sub = $('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last();
-                if (!sub.length) return;
-                e.preventDefault();
-                e.stopPropagation();
-                sub.remove();
-            }, true);
+            var subOf = function (): HTMLElement | null { return ($('#skin-packs-modal, #deal-buy-confirm-modal, #skin-confirm-modal').last()[0] as HTMLElement | undefined) || null; };
+            lmUi.windowControl({ root: subOf, shown: function () { return true; }, close: function () { $(subOf() as HTMLElement).remove(); }, stack: false }).listen();
+            lmUi.windowControl({
+                root: function () { return document.getElementById('specialShopModal'); },
+                shown: function () { return $('#specialShopModal').is(':visible'); },
+                close: function () { closeSpecialShopModal(); },
+                stack: false, passOn: true
+            }).listen();
         }
-
-        $(document).off('keydown.shopModal').on('keydown.shopModal', /** @param {KeyboardEvent} e */ function (e: KeyboardEvent) {
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack (e: a jQuery event) */
-            var ws = window.LMWinStack, oe = (e as KeyboardEvent & { originalEvent?: Event }).originalEvent || e;
-            if ((ws && typeof ws.closeKey === 'function' ? ws.closeKey(oe) : e.which === 27) && $('#specialShopModal').is(':visible')) {
-                closeSpecialShopModal();
-            }
-        });
 
         $('#FAQSpecialDeals').off('click').on('click', /** @param {Event} [e] */ function (e?: Event) {
             if (e) e.stopPropagation();

@@ -1089,7 +1089,8 @@ compressedLimits('');
         docEsc.overlays = [lower, topPlain];
         const lowerWhy = [];
         lower._lmCloseCallback = (w) => { lowerWhy.push(w); lower.remove(); };
-        escHandlers.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        /* the close key on the close route (#266 FX-UI-19: no jQuery keydown handler): one press, as a pad button's */
+        mcEsc.LM.ui['closePress']();
         check('modal Escape fallback (no LMWinStack): closes only topmost overlay without skipping to underlying modal (' + JSON.stringify({ topRemoved: topPlain.removed, lowerRemoved: lower.removed, lowerWhy }) + ')', topPlain.removed && !lower.removed && lowerWhy.length === 0);
     }
     /* #232 ARCH-05: the one close / dispose route (modal-chrome.js closeModalOverlay). Replacement by id runs the old
@@ -1181,7 +1182,7 @@ compressedLimits('');
         top._lmCloseCallback = () => { escCalls.top++; top.remove(); };
         order = [lower, top];
         escOwner = top;
-        keys.forEach((fn) => fn({ which: 27, key: 'Escape' }));
+        mcR.LM.ui['closePress']();
         const afterFirstEsc = { ...escCalls, lowerOpen: lower.isConnected };
         let bn = 0;
         const b = put(create('lm-b'), 'lm-b');

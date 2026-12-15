@@ -477,54 +477,156 @@
     }
     LM.ui.trapFocus = trapFocus;
     /* ---- Window controller (#253 RC-11, #267) --------------------------- */
-    /* One window's close key, focus and Tab, on the window stack (winstack.js, looked up at each press: it may
-     * load later) and trapFocus above. Each window keeps its own build, open, close and look; this owns:
-     * - the close key: the Hotkeys window's "Close window" command (LMWinStack.closeKey; Escape without the stack,
-     *   plainEsc: the Escape default without Ctrl, Alt or Meta), only while the window is shown and in front
-     *   (LMWinStack.escFor, which takes the press: one press closes one window); that press is prevented and not
-     *   passed on, then the window's own close runs;
-     * - its keydown listener (capture, on window): for the page's life (listen) or while open (opened / closed);
-     * - a modal window (modal): the focus goes into it when it opens, Tab stays inside (trapFocus), and the focus
-     *   goes back to what had it when it closes (when that is still on the page).
-     * The windows used to repeat the close key test, the stack question and the listener each (#253 RC-11). */
-    class LmWindowControl {
-        constructor(o) {
+    /* The focus goes back to the element that had it before a window opened (#209 SHOP-F08, now every window's
+     * rule): only while the focus is still the window's (in it, or nowhere) and no other window is in front of it
+     * (a late close under another dialog leaves that dialog's focus alone), and only to an opener still on the
+     * page and shown. */
+    function focusBack(root, back) {
+        if (!back || !back.isConnected || back.getClientRects().length === 0 || typeof back.focus !== 'function')
+            return;
+        var at = document.activeElement;
+        if (at && at !== document.body && !(root && root.contains(at)))
+            return;
+        var ws = window.LMWinStack;
+        if (root && root.isConnected && ws && typeof ws.escFor === 'function' && !ws.escFor(root))
+            return;
+        try {
+            back.focus({ preventScroll: true });
+        }
+        catch (e) { }
+    }
+    LM.ui.focusBack = focusBack;
+    /* One listener of the close key for every Legend window (capture, on window: before the game's handler, which
+     * opens the menu on Escape). A press goes, in this order, to:
+     * 1. the menu brought in front of windows (LMWinStack.menuEsc): the windows come back in front;
+     * 2. the windows that listen (LmWindowControl.listen / opened), the stack picking the one in front
+     *    (LMWinStack.escFor), in the order they started listening;
+     * 3. the windows with their own front rule (stack: false: a press inside them, or their own test);
+     * 4. the .lm-modal-overlay windows (createModalOverlay, the Leaderboards, the shop modals made without it): the
+     *    one in front closes, the press goes on to the game as before.
+     * One press closes one window. A mouse or gamepad button bound to "Close window" is one press (press(): no key
+     * event, nothing reaches the game's key handler). The windows each had a listener, the order they were added in
+     * decided between them, and the command sent a made-up key event for the buttons. */
+    class LmCloseRoute {
+        constructor() {
+            this.list = [];
             this.on = false;
-            this.untrap = null;
-            this.back = null;
-            this.o = o;
-            this.onKey = (e) => {
-                if (!this.isCloseKey(e))
-                    return;
-                e.preventDefault();
-                e.stopPropagation();
-                this.o.close();
-            };
         }
-        isCloseKey(e) {
-            if (!e || e._lmEscTaken)
-                return false;
-            var ws = window.LMWinStack, plain = !!this.o.plainEsc;
-            var key = ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, plain)
-                : (e.key === 'Escape' || e.keyCode === 27) && !(plain && (e.ctrlKey || e.altKey || e.metaKey));
-            if (!key)
-                return false;
-            if (this.o.fieldsKeepEsc) {
-                var t = e.target;
-                if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
-                    return false;
-            }
-            var root = this.o.root();
-            if (!root || !(this.o.shown ? this.o.shown() : root.isConnected !== false && root.style.display !== 'none'))
-                return false;
-            return !(ws && typeof ws.escFor === 'function' && !ws.escFor(root, e));
-        }
-        listen() {
+        /* the listener is added with the first window (the userscripts window, for the page's life, at its load) */
+        add(c) {
+            if (this.list.indexOf(c) < 0)
+                this.list.push(c);
             if (this.on)
                 return;
             this.on = true;
-            window.addEventListener('keydown', this.onKey, true);
+            window.addEventListener('keydown', (e) => { this.route(e); }, true);
         }
+        remove(c) { var i = this.list.indexOf(c); if (i >= 0)
+            this.list.splice(i, 1); }
+        route(e) {
+            if (!e || e._lmEscTaken)
+                return false;
+            var ws = window.LMWinStack;
+            if (ws && typeof ws.menuEsc === 'function' && ws.menuEsc(e))
+                return true;
+            var all = this.list.slice();
+            for (var pass = 0; pass < 2; pass++) {
+                for (var i = 0; i < all.length; i++) {
+                    var c = all[i];
+                    if (c.ownRule() === (pass === 1) && c.take(e))
+                        return true;
+                }
+            }
+            return overlayEsc(e);
+        }
+        /* the press "Close window" makes for a mouse or gamepad button: at the focused element (the page when that
+         * is a text field, whose own rules would keep it) */
+        press() {
+            var at = document.activeElement;
+            if (!at || at.tagName === 'INPUT' || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || at.isContentEditable)
+                at = document.body;
+            var noop = function () { };
+            this.route({ type: 'keydown', key: '', keyCode: 0, which: 0, repeat: false, ctrlKey: false, altKey: false, metaKey: false, shiftKey: false,
+                target: at, _lmCloseCmd: true, preventDefault: noop, stopPropagation: noop, stopImmediatePropagation: noop });
+        }
+    }
+    /* step 4: the overlays (with the window stack the newest one whose press it is: the one in front, an older one
+     * brought to the front, a store detail over its modal; without it the newest) */
+    function overlayEsc(e) {
+        if (typeof window.$ !== 'function')
+            return false;
+        var ws = window.LMWinStack;
+        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27 || !!e._lmCloseCmd))
+            return false;
+        var overlays = $('.lm-modal-overlay').toArray().reverse();
+        if (ws && typeof ws.escFor === 'function') {
+            for (var j = 0; j < overlays.length; j++) {
+                var ov = overlays[j];
+                if (!ov || !ws.escFor(ov, e))
+                    continue;
+                closeModalOverlay(ov, 'escape');
+                return true;
+            }
+            return false;
+        }
+        if (!overlays[0])
+            return false;
+        closeModalOverlay(overlays[0], 'escape');
+        return true;
+    }
+    var closeRoute = new LmCloseRoute();
+    LM.ui.closePress = function () { closeRoute.press(); };
+    /* One window's close key, focus and Tab, on the close route above, the window stack (winstack.js, looked up at
+     * each press: it may load later) and trapFocus. Each window keeps its own build, open, close and look; this owns:
+     * - the close key: the Hotkeys window's "Close window" command (LMWinStack.closeKey; Escape without the stack,
+     *   plainEsc: the Escape default without Ctrl, Alt or Meta), only while the window is shown and in front
+     *   (LMWinStack.escFor, which takes the press: one press closes one window; stack: false, its own rule: inside,
+     *   a press inside it only, accept, its own test); that press is prevented and not passed on (passOn: it goes on
+     *   to the game's keys), then the window's own close runs;
+     * - its place on the close route: for the page's life (listen) or while open (opened / closed);
+     * - a modal window (modal): the focus goes into it when it opens, Tab stays inside (trapFocus), and the focus
+     *   goes back to what had it when it closes (focusBack).
+     * The windows used to repeat the close key test, the stack question and the listener each (#253 RC-11). */
+    class LmWindowControl {
+        constructor(o) {
+            this.untrap = null;
+            this.back = null;
+            this.o = o;
+        }
+        ownRule() { return this.o.stack === false; }
+        isCloseKey(e) {
+            /* a held key's auto-repeat is the same press (also without the window stack) */
+            if (!e || e._lmEscTaken || e.repeat)
+                return false;
+            var ws = window.LMWinStack, plain = !!this.o.plainEsc;
+            var key = ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, plain)
+                : !!e._lmCloseCmd || (e.key === 'Escape' || e.keyCode === 27) && !(plain && (e.ctrlKey || e.altKey || e.metaKey));
+            if (!key)
+                return false;
+            var t = e.target;
+            if (this.o.fieldsKeepEsc && t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
+                return false;
+            var root = this.o.root();
+            if (!root || !(this.o.shown ? this.o.shown() : root.isConnected !== false && root.style.display !== 'none'))
+                return false;
+            if (this.o.inside && !(t && typeof t.nodeType === 'number' && root.contains(t)))
+                return false;
+            if (this.o.accept && !this.o.accept(e))
+                return false;
+            return this.o.stack === false || !(ws && typeof ws.escFor === 'function' && !ws.escFor(root, e));
+        }
+        /* the press is this window's: taken, prevented, not passed on (passOn: it goes on), and the window closes */
+        take(e) {
+            if (!this.isCloseKey(e))
+                return false;
+            e._lmEscTaken = true;
+            e.preventDefault();
+            if (!this.o.passOn)
+                e.stopPropagation();
+            this.o.close(e);
+            return true;
+        }
+        listen() { closeRoute.add(this); }
         opened() {
             this.listen();
             var root = this.o.root();
@@ -541,22 +643,14 @@
             this.untrap = trapFocus(root);
         }
         closed() {
-            if (this.on) {
-                this.on = false;
-                window.removeEventListener('keydown', this.onKey, true);
-            }
+            closeRoute.remove(this);
             if (this.untrap) {
                 this.untrap();
                 this.untrap = null;
             }
             var back = this.back;
             this.back = null;
-            if (back && back.isConnected && typeof back.focus === 'function') {
-                try {
-                    back.focus({ preventScroll: true });
-                }
-                catch (e) { }
-            }
+            focusBack(this.o.root(), back);
         }
     }
     LM.ui.windowControl = function (o) { return new LmWindowControl(o); };
@@ -588,30 +682,6 @@
                 return;
             closeModalOverlay(this, 'backdrop');
         });
-        $(document)
-            .off('keydown.lmModal')
-            .on('keydown.lmModal', /** @param {{ which: number, key: string, originalEvent?: Event }} e jQuery event */ function (e) {
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            var wsk = window.LMWinStack;
-            if (!(wsk && typeof wsk.closeKey === 'function' ? wsk.closeKey((e.originalEvent || e)) : e.which === 27 || e.key === 'Escape'))
-                return;
-            var overlays = $('.lm-modal-overlay').toArray().reverse();
-            /* with the window stack (winstack.js): the newest overlay whose Esc it is closes, i.e. the
-             * one in front (an older overlay brought to the front, a store detail over its modal); a
-             * window in front of all of them closes instead. escFor takes the key press, so only one
-             * closes; it was asked of the newest overlay only, and then Esc closed nothing */
-            var ws = window.LMWinStack && typeof window.LMWinStack.escFor === 'function' ? window.LMWinStack : null;
-            if (ws) {
-                for (var j = 0; j < overlays.length; j++) {
-                    var ov = overlays[j];
-                    if (!ov || !ws.escFor(ov, e.originalEvent))
-                        continue;
-                    closeModalOverlay(ov, 'escape');
-                    return;
-                }
-                return;
-            }
-            closeModalOverlay(overlays[0], 'escape');
-        });
+        /* the close key: the close route (overlayEsc) */
     }
 })();

@@ -1556,9 +1556,29 @@ function _lmDcTicked() {
     v.today = Object.freeze(Object.assign({}, d, { live: lv.slots, state: lv.state, joined: lv.joined }));
     _lmDcPatchToday(v.today);
 }
+/* the Hotkeys window's "Close window" key (#233) on a press inside the window: a challenge's page first, then the
+ * window; the press goes on (the game's Escape as before). The shared window controller on the close route while it
+ * is open (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19) */
+var _lmDcCtl = null;
+function _lmDcCloseKey() {
+    var u = window.LM && window.LM.ui;
+    if (!_lmDcCtl && u && typeof u.windowControl === 'function')
+        _lmDcCtl = u.windowControl({
+            root: function () { return document.getElementById('lm-daily-modal'); },
+            close: function () { if (_lmDcView.detail)
+                _lmDailyOpen(_lmDcView.detail.from);
+            else
+                _lmDcClose(); },
+            inside: true, stack: false, passOn: true
+        });
+    if (_lmDcCtl)
+        _lmDcCtl.listen();
+}
 function _lmDcClose() {
     _lmDcGen++;
     _lmDcTick(false);
+    if (_lmDcCtl)
+        _lmDcCtl.closed();
     _lmDcView.detail = null;
     var w = document.getElementById('lm-daily-modal');
     if (w && w.parentNode)
@@ -1673,18 +1693,7 @@ function _lmDailyOpen(tab, day, slot) {
         });
         /* _lmEsc: it closes on the "Close window" key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
         m._lmEsc = true;
-        m.addEventListener('keydown', function (e) {
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-            var ws = window.LMWinStack;
-            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape'))
-                return;
-            e.preventDefault();
-            /* Escape leaves a challenge's page first, then the window */
-            if (_lmDcView.detail)
-                _lmDailyOpen(_lmDcView.detail.from);
-            else
-                _lmDcClose();
-        });
+        _lmDcCloseKey();
         /* in the page body, not in the menu (#overlays): its unlock notice opens it during a game, when the
          * game has hidden the menu (a window there was opened but never seen) */
         document.body.appendChild(m);

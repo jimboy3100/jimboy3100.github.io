@@ -206,13 +206,13 @@
      * first) and no other window took the press. Not while typing in a slot's editor or another field: Esc
      * there keeps its meaning (it closed nothing before). Escape without the window stack. */
     /* DLM-R04: no Ctrl, Alt or Meta with the Escape default; a bound combination (ALT+X) closes it. The shared
-     * window controller (LM.ui.windowControl, modal-chrome.js: made at the first press, this file can load before
-     * it) for the page's life; the press is taken (_lmEscTaken, by the stack's escFor or here without it) so no
-     * other window closes on it */
+     * window controller (LM.ui.windowControl, modal-chrome.js) on the close route for the page's life: made now, or
+     * at the first key press when this file loads before modal-chrome.js (the route's listener comes after that
+     * one, so the press is routed) */
     var usCtl = null;
-    function _lmUsCloseKey(e) {
+    function _lmUsCloseKey() {
         var usLm = window.LM && window.LM.ui;
-        if (!usCtl && usLm && usLm.windowControl)
+        if (!usCtl && usLm && usLm.windowControl) {
             usCtl = usLm.windowControl({
                 root: function () { return document.getElementById('userscripts'); },
                 shown: function () { var u = document.getElementById('userscripts'); return !!u && u.style.display !== 'none' && u.getClientRects().length > 0; },
@@ -220,14 +220,13 @@
                 plainEsc: true,
                 fieldsKeepEsc: true
             });
-        if (!usCtl || !usCtl.isCloseKey(e))
-            return;
-        e._lmEscTaken = true;
-        e.preventDefault();
-        e.stopPropagation();
-        closeuserscripts();
+            usCtl.listen();
+        }
+        if (usCtl && typeof window.removeEventListener === 'function')
+            window.removeEventListener('keydown', _lmUsCloseKey, true);
     }
-    if (typeof window.addEventListener === 'function')
+    _lmUsCloseKey();
+    if (!usCtl && typeof window.addEventListener === 'function')
         window.addEventListener('keydown', _lmUsCloseKey, true);
     function userscriptpages() {
         var selected = Number($('#Userscriptpages3').val()) || 1;

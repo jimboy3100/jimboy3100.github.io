@@ -7396,7 +7396,7 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         const el = {
             id, isConnected: true, style: { display: '' }, tabIndex: -1, clicks: 0, tagName: 'DIV',
             setAttribute(k: string, v: string) { attrs[k] = v; }, getAttribute(k: string) { return attrs[k]; }, hasAttribute(k: string) { return k in attrs; },
-            focus() { active = el; }, contains(o: unknown) { return o === el; }, querySelectorAll() { return []; },
+            focus() { active = el; }, contains(o: unknown) { return o === el; }, querySelectorAll() { return []; }, getClientRects() { return [1]; },
             addEventListener: add(l), click() { el.clicks++; }, fire(e: Ev) { (l[e.type] || []).forEach((f) => f(e)); }, attrs
         };
         return el;

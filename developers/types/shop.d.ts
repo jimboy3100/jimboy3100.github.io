@@ -79,20 +79,32 @@ interface LmUi {
     trapFocus?: (box: HTMLElement, win?: HTMLElement) => () => void;
     /* #253 RC-11 / #267: one window's close key, focus and Escape (modal-chrome.js LmWindowControl) */
     windowControl?: (o: LmWindowControlOptions) => LmWindowControlApi;
+    /* #266 FX-INPUT-06: one press of the "Close window" command for a mouse or gamepad button (the close route) */
+    closePress?: () => void;
+    /* the focus back to a window's opener when it closes, while the focus is still the window's and it is in front */
+    focusBack?: (root: HTMLElement | null, back: HTMLElement | null) => void;
     /* a div control the keyboard reaches and presses (role, tabindex 0, Enter / Space click; modal-chrome.js) */
     pressable?: (b: HTMLElement, role?: string) => void;
 }
 interface LmWindowControlOptions {
     /* the window root the stack is asked about (LMWinStack.escFor); null: not built */
     root(): HTMLElement | null;
-    /* the window's own close */
-    close(): void;
+    /* the window's own close (e: the press, or the button press of the close route) */
+    close(e?: KeyboardEvent): void;
     /* the window is shown (default: its root on the page and not display:none) */
     shown?(): boolean;
     /* the Escape default only without Ctrl, Alt or Meta (#233 DLM-R04) */
     plainEsc?: boolean;
     /* Escape in a text field is the field's: it closes nothing */
     fieldsKeepEsc?: boolean;
+    /* #266 FX-UI-19: only a press inside the window (the focus in it) */
+    inside?: boolean;
+    /* false: the window stack is not asked (the window's own rule decides); asked after the windows the stack picks */
+    stack?: boolean;
+    /* the window's own extra test of the press */
+    accept?(e: KeyboardEvent): boolean;
+    /* the press goes on to the game's keys after the close (not stopped) */
+    passOn?: boolean;
     /* a modal window: the focus goes into it on open, Tab stays inside, the focus comes back on close */
     modal?: boolean;
 }

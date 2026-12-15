@@ -276,20 +276,19 @@ function openLegendHelper() {
     /* _lmEsc: it closes on that key, so a window under it (User Scripts in the menu) leaves the key to it (#233) */
     var miRoot = document.getElementById('legendhelper') as (HTMLElement & { _lmEsc?: boolean }) | null;
     if (miRoot) miRoot._lmEsc = true;
-    if (!_lmMiEscOff) {
-        var onEsc =function (e: KeyboardEvent & { _lmEscTaken?: boolean }) {
-            var ws = window.LMWinStack;
-            /* the Hotkeys window's "Close window" key (#233), Escape without the window stack; no Ctrl, Alt or
-             * Meta with the Escape default, a bound combination closes it (DLM-R04) */
-            if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || e._lmEscTaken) return;
-            if (ws && typeof ws.escFor === 'function' && !ws.escFor(document.getElementById('legendhelper'), e)) return;
-            e._lmEscTaken = true;
-            e.preventDefault();
-            e.stopPropagation();
-            closeLegendHelper();
-        };
-        window.addEventListener('keydown', onEsc, true);
-        _lmMiEscOff = function () { window.removeEventListener('keydown', onEsc, true); };
+    /* the Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, a bound
+     * combination closes it, DLM-R04): the shared window controller on the close route while it is open
+     * (LM.ui.windowControl, modal-chrome.js, #266 FX-UI-19) */
+    var miUi = window.LM && window.LM.ui;
+    if (!_lmMiEscOff && miUi && typeof miUi.windowControl === 'function') {
+        var miCtl = miUi.windowControl({
+            root: function () { return document.getElementById('legendhelper'); },
+            shown: function () { return true; },
+            close: function () { closeLegendHelper(); },
+            plainEsc: true
+        });
+        miCtl.listen();
+        _lmMiEscOff = function () { miCtl.closed(); };
     }
     /* Tab and Shift+Tab stay inside it while it is the window in front (the shared modal trap) */
     if (_lmMiUntrap) { _lmMiUntrap(); _lmMiUntrap = null; }

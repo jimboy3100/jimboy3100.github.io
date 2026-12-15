@@ -580,9 +580,6 @@
         return !!e && typeof e.matches === 'function' && e.matches('.submenu-tabs[role="tablist"] a[role="tab"]');
     }
     document.onkeydown = function (event) {
-        /* #233: the press "Close window" sends the windows for a mouse or pad button (LMWinStack.closePress) is no key */
-        if (event._lmCloseCmd)
-            return;
         var pressedKey = hotkeysSetup.getPressedKey(event);
         /* Typing in any text field (input, textarea such as #import-settings, select, contenteditable) must not trigger hotkeys.
          * A focused <select> uses letters and arrows to pick options (UP/DOWN are command keys). */
@@ -671,7 +668,7 @@
                 event.preventDefault();
                 var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
                 press.cmd = i;
-                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
+                '' !== i && hotkeysCommand[i] && hotkeysCommand[i].byKey !== false && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
             }
         }
         else if (!_isTypingTarget && !_isUiKey && '' !== pressedKey && keyBlind[pressedKey] && hotkeys[pressedKey]) {

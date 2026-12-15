@@ -33,23 +33,21 @@ if (typeof lmPromoChrome === 'function')
 /* Esc closes it as it closes Mod Info: a window in front of it (winstack.js escFor) closes first. A key
  * pressed inside the cross-origin page of characters stays in that page (a browser limit); the close
  * button remains. */
-function _lmNcEsc(e) {
-    var ws = window.LMWinStack;
-    /* the Hotkeys window's "Close window" key (#233), Escape without the window stack; no Ctrl, Alt or Meta
-     * with the Escape default, a bound combination closes it (DLM-R04) */
-    if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey) || e._lmEscTaken)
-        return;
-    var win = document.getElementById('legendchars');
-    if (!win || win.style.display === 'none')
-        return;
-    if (ws && typeof ws.escFor === 'function' && !ws.escFor(win, e))
-        return;
-    e._lmEscTaken = true;
-    e.preventDefault();
-    e.stopPropagation();
-    window.closecustomskinsIframe();
-}
-window.addEventListener('keydown', _lmNcEsc, true);
+/* The Hotkeys window's "Close window" key (#233; no Ctrl, Alt or Meta with the Escape default, a bound combination
+ * closes it, DLM-R04): the shared window controller on the close route while it is open (LM.ui.windowControl,
+ * modal-chrome.js, #266 FX-UI-19); shown: on the page and not hidden */
+var _lmNcCtl = (function () {
+    var ncUi = window.LM && window.LM.ui;
+    if (!ncUi || typeof ncUi.windowControl !== 'function')
+        return null;
+    var c = ncUi.windowControl({
+        root: function () { return document.getElementById('legendchars'); },
+        close: function () { window.closecustomskinsIframe(); },
+        plainEsc: true
+    });
+    c.listen();
+    return c;
+})();
 (function () {
     var closeBtn = document.querySelector('#legendchars .close');
     if (closeBtn instanceof HTMLElement) {
@@ -60,7 +58,8 @@ window.addEventListener('keydown', _lmNcEsc, true);
     }
 })();
 window.closecustomskinsIframe = function closecustomskinsIframe() {
-    window.removeEventListener('keydown', _lmNcEsc, true);
+    if (_lmNcCtl)
+        _lmNcCtl.closed();
     $("#legendchars").remove();
     if (typeof lmMenuPanelsRestore === 'function')
         lmMenuPanelsRestore();
