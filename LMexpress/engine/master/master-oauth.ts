@@ -756,8 +756,31 @@
         gapiAttemptGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
         (api as LmGapiAuthView).currentUser.get();
         if ("1" === options.loginIntent && options.context === "google" && !(api as LmGapiAuthView).isSignedIn.get()) {
-            (api as LmGapiAuthView).signIn();
+            /* refused (Chrome's FedCM switched off for the site, a blocked popup, no Google session): the saved login
+             * is not real, the login buttons come back now (before, an uncaught rejection and a menu that looked
+             * logged in while P1 played as a guest) */
+            var signGen = gapiAttemptGen;
+            var signing = (api as LmGapiAuthView).signIn();
+            if (signing && typeof (signing as { then?: unknown }).then === "function") (signing as PromiseLike<unknown>).then(undefined, function (err: unknown) {
+                console.warn("[Master] Google sign-in of the saved login refused:", err);
+                _lmGapiNoLogin(signGen);
+            });
         }
+    }
+    /* agar.io (gapi.auth2): the saved Google login (earlyRestore showed it logged in, data-logged-in="1") did not
+     * sign in: Google refused or never answered (owner report 2026-12-16: the menu without login buttons, P1's
+     * badge "Guest", the game played as a guest). The login buttons come back with one notice, as GIS's
+     * startupNoLogin; the saved login stays, so the Google button signs in again inside the player's click.
+     * Only while that saved login is still the one wanted (no click, logout or other login since gen). */
+    var _lmGapiNoLoginShown = false;
+    /** @param {number} gen the auth generation of the startup sign-in */
+    function _lmGapiNoLogin(gen: number) {
+        var liveGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+        if (_lmGapiNoLoginShown || _lmSdkMissingShown.google || liveGen !== gen || options.loginIntent !== "1" || options.context !== "google") return;
+        if (typeof master !== "undefined" && master && master.context === "google" && master.accessToken) return;
+        _lmGapiNoLoginShown = true;
+        $("#helloContainer").attr("data-logged-in", "0");
+        if (window.toastr) toastr.info('<b>[' + _lmG1e(_lmMT('pack.server', 'SERVER')) + ']:</b> ' + _lmG1e(_lmMT("misc.login.googleAgain", "Click Google to sign in again.")));
     }
 
     /* the multibox unit of the last Google click (gapi.auth2; spect.js lmMbLoginReq), until answered */
@@ -1002,6 +1025,12 @@
             if (restored) setTimeout(function () {
                 if (options.context === "google" && !(_lmUseGis() ? (self.google && self.google.accounts && self.google.accounts.id) : api)) _lmLoginSdkMissing("google");
             }, 10000);
+            /* agar.io's gapi.auth2: its silent sign-in has as long as GIS's startup wait (15 s); no Google token by
+             * then (its init failed, its answer never came) is not signed in (_lmGapiNoLogin) */
+            if (restored && options.context === "google" && !_lmUseGis()) {
+                var restoreGen = (typeof master !== "undefined" && master) ? (master.authGeneration || 0) : (self._lmAuthGen || 0);
+                setTimeout(function () { _lmGapiNoLogin(restoreGen); }, 15000);
+            }
         };
         if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", sdkCheck);
         else sdkCheck();
