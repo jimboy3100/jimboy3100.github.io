@@ -2839,6 +2839,21 @@ if (groups.on()) {
     c.application.mbRemovePlayer(2);
     check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')',
         inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
+    /* #266 FX-MB-07 stage 1: a dead unit in focus (no terminate) is written REMOVED before its focus move too */
+    const d = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+    MB.populate(d); d.step(2);
+    const dc = d.ctx as unknown as DiedCtx & { application: { mbRemovePlayer(slot: number): boolean }; multiboxPlayerEnabled: number | null };
+    const du = d.player(2)!.unit as unknown as { _lmUnitState: number; number: number; active: unknown };
+    d.kill(2);
+    /* (the switch key's pick that met a captcha on its spawn: a dead unit holds the focus) */
+    dc.multiboxPlayerEnabled = du.number;
+    let deadSwap = '';
+    dc.LMEvents.on('multiboxSwap', () => { if (!deadSwap) deadSwap = dc.lmMbPlayers.stateNames[du._lmUnitState] + '/' + dc.lmMbPlayers.stateName(du); });
+    const dIll = dc.lmMbPlayers.illegalSteps || 0;
+    dc.application.mbRemovePlayer(2);
+    check('#266 FX-MB-07: the focus move of a dead unit\'s removal finds it already written REMOVED (' + deadSwap + ', active ' + du.active + ')',
+        deadSwap === 'REMOVED/REMOVED' && (dc.lmMbPlayers.illegalSteps || 0) === dIll && dc.lmMbPlayers.stateDrift() === 0,
+        deadSwap + ' illegal +' + ((dc.lmMbPlayers.illegalSteps || 0) - dIll) + ' drift ' + dc.lmMbPlayers.stateDrift());
 }
 
 /* #266 FX-MB-05: the dead main client's view held for a living unit (mainPlayerDeadMbActive, held at P1's

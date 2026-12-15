@@ -263,9 +263,10 @@ session types of the main connection (`lmSessionType`).
 | 5 | Replay and Practice as their own session kinds instead of flags of the main connection (`_lmEvReplayOn`, `LMPractice.on`). | unchanged | `replaystudio.js`, `practice.js` |
 
 Each stage is its own commit with its generated outputs and can be reverted alone. Stage 1 starts with the
-transitions that have no reader between the flag write and the state write; it is not done yet because
-`onclose`, `_lmOwnLost` and `lmMbRemoveUnit` write flags that other owners read before the step ends (#266
-FX-MB-07: the reasons are in the row).
+transitions that have no reader between the flag write and the state write. Done: the removal
+(`lmMbRemoveUnit` writes REMOVED before every effect, `terminate` no longer writes it). Not done yet:
+`onclose` and `_lmOwnLost` write flags that other owners read before the step ends (#266 FX-MB-07: the
+reasons are in the row).
 
 ## Remaining loose globals
 
