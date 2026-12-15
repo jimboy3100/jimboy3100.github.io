@@ -206,8 +206,9 @@
         '#target-panel-hud a{display:inline-block;min-width:37px;height:37px;line-height:37px;padding:0 4px!important;text-align:center;vertical-align:top;box-sizing:border-box}' +
         /* the target's name below those buttons (its desktop 20 px top space was the old row) */
         '#target-hud{padding-top:40px!important;padding-bottom:0!important}' +
-        /* the Expanding Land event banner below the target HUD (it lay over the buttons) */
-        '#lm-event-banner{top:calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px))!important}' +
+        /* the Expanding Land event banner below the target HUD (it lay over the buttons); #257 TT-R28: below the
+         * target box as drawn while it shows (--lm-ph-tgb, app-targeting.js _lmTargetBannerRoom) */
+        '#lm-event-banner{top:var(--lm-ph-tgb,calc(var(--lm-ph-t0,24px) + var(--lm-ph-tg,72px)))!important}' +
 
         /* GPU acceleration for smooth rendering on mobile */
         'canvas,#minimap-hud,#leaderboard-hud,#top5-hud,#stats-hud{will-change:transform}' +
