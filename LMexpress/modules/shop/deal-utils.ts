@@ -369,19 +369,10 @@
         }
         var cdnBase = window.LM_CONFIG_CDN || 'https://configs-web.agario.miniclippt.com/live';
         var newUrl = cdnBase + '/' + ver + 'GameConfiguration.json';
-        window.MiniclipConfigDestination = newUrl;
-        window._lmShopConfigUrlChosen = !(typeof window.LM_CONFIG_URL === 'function' && newUrl === window.LM_CONFIG_URL());
         var urlInput = /** @type {HTMLInputElement | null} */ ((document.getElementById('GameConfigurationUrl')) as HTMLInputElement | null);
         if (urlInput) urlInput.value = newUrl;
-        window.GameConfiguration = null;
-        if (LM.shop && typeof LM.shop._lmInvalidateConfigLoads === 'function') {
-            LM.shop._lmInvalidateConfigLoads(newUrl);
-        } else {
-            window._isLoadingGameConfig = false;
-        }
-        window._dealsShopBuilt = false;
-        window._skinShopBuilt = false;
-        if (typeof window.LoadGameConfiguration === 'function') window.LoadGameConfiguration();
+        /* the config source changes through its one owner (shop-config-loader.js, #266 FX-SHOP-11) */
+        if (LM.shop && typeof LM.shop.setConfigSource === 'function') LM.shop.setConfigSource(newUrl);
     }
 
     function searchLibraryVersions(query: string, opts: LmLibSearchOpts): () => void {
