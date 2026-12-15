@@ -330,6 +330,10 @@
             }
             if (window._lmRecLive)
                 window._lmRecEv('d', +ogario.playerScore || 0);
+            /* #253 ROOT-A02-02: P1 no longer plays before the death is announced, also when the
+             * game-over packet comes before the last own cell goes (as _lmOwnDeathCheck's order),
+             * so death / playerDied listeners and their living count see it dead */
+            ogario.play = false;
             if (window.LMEvents._has('death')) {
                 /* unit 0: the main player; scope 'unit' while a multibox unit still lives (no Game
                  * Over: only the main player was lost), 'all' when nothing of ours lives */
@@ -347,7 +351,6 @@
             var _lmSteer = +(window.multiboxPlayerEnabled) ? getActiveSpect(+(window.multiboxPlayerEnabled)) : null;
             var _lmSteerOn = !!(_lmSteer && lmMbAlive(_lmSteer));
             this._lmLifeStartAt = 0;
-            ogario.play = false;
             if (window.lmMbPlayers && typeof window.lmMbPlayers.clearP1Focus === 'function')
                 window.lmMbPlayers.clearP1Focus();
             if (this._lmMmView)

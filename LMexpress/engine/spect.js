@@ -1896,13 +1896,18 @@ class Spect {
      * Background auto-respawn spawns it, whose spawn hides the menu shown when it was the last one) or 'removed'
      * (closed for good: Remove Player, a captcha; the menu when nothing of ours lives, but a
      * later spawn does not hide it). */
-    terminate(reason) {
+    terminate(reason, why) {
         reason = reason === 'disconnect' || reason === 'removed' ? reason : 'death';
         /* a life of this unit ends here (once: a second call finds it inactive); wasActive: it was
          * the player you control */
         var wasAlive = this.player === true && this.active === true, wasActive = window.multiboxPlayerEnabled === this.number;
         var died = wasAlive && reason === 'death';
         this.active = false;
+        /* #253 ROOT-A02-01: a death's written state (why: the caller's unitTable event, _lmOwnLost) is
+         * committed before this life's notifications below (playerDied, the focus move), so their
+         * listeners find the unit dead and a respawn chosen there is a legal step */
+        if (died && why)
+            this._lmUnitSync(why);
         if (this.player === true && this.slotId && typeof window.legendmod !== 'undefined' && window.legendmod &&
             typeof window.legendmod._lmFollowRetire === 'function') {
             var _lmFk = (reason === 'removed' || reason === 'close')

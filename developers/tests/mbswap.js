@@ -39,7 +39,7 @@ const check = (name, ok, info) => {
 };
 /* LMEvents and (when present) lmSetMbUnit: from the LMEvents comment up to the version line */
 const a = v4.indexOf('/* LMEvents: hooks'), b = v4.indexOf('window.OgVer', a);
-const spectMethods = ['    terminate(reason) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
+const spectMethods = ['    terminate(reason, why) {', '    _lmFocusWithOwnCells() {', '    _lmReadyFocusDue() {', '    _lmScheduleReadyFocus() {', '    beforecalculation() {', '    _lmUnitSync(why) {', '    _lmFocusTo(target, why) {'].map((m) => block(sp, m));
 const appMethods = ['        multiboxchange() {', '        multiboxback() {', '        mbSelectAdjacent(dir) {', '        mbSelectPlayer(slot) {', '        _lmMbFocus(sp) {'].map((m) => block(v4, m)).filter((x) => Boolean(x));
 if (a < 0 || b < 0 || spectMethods.some((m) => !m) || appMethods.length < 5) {
     console.log('FAIL code not found');
@@ -2589,6 +2589,31 @@ const p1Lobby = (c) => {
         R.selectPlayer = sel0;
         c.lmSetMbUnit = set0;
     }
+}
+/* #253 ROOT-A02-01: a unit's death commits its written state before the death's notifications
+ * (Spect#terminate with _lmOwnLost's unitTable event): a playerDied listener reads the unit dead, and
+ * a respawn chosen in that listener (the roster) is a legal step, not an illegal one */
+{
+    const run = (choose) => {
+        const s = MB.scene({ players: 3, v4: process.argv[2], sp: process.argv[3], app: true });
+        MB.populate(s);
+        s.step(2);
+        const c = s.ctx, R = c.lmMbPlayers, u2 = s.player(2).unit;
+        let inDied = '';
+        c.LMEvents.on('playerDied', (d) => {
+            if (d.slot !== 2)
+                return;
+            inDied = R.stateNames[u2._lmUnitState] + '/' + R.stateName(u2);
+            if (choose)
+                c.application.mbSelectPlayer(2);
+        });
+        const ill0 = R.illegalSteps || 0;
+        s.kill(2);
+        return { inDied, after: R.stateNames[u2._lmUnitState] + '/' + R.stateName(u2) + ' drift ' + R.stateDrift(), illegal: (R.illegalSteps || 0) - ill0, last: R.illegalLast || '', spawns: +(u2.spawnRequests || 0) };
+    };
+    const read = run(false), chose = run(true);
+    check('#253 ROOT-A02-01: inside playerDied the dead unit\'s written state is already the derived one (' + read.inDied + ')', read.inDied === 'DEAD_IDLE/DEAD_IDLE' && read.illegal === 0, JSON.stringify(read));
+    check('    ... a respawn chosen in the playerDied listener is a legal step (no illegal step, one spawn request, written = derived after)', chose.illegal === 0 && chose.spawns === 1 && chose.after === 'RESPAWN_REQUESTED/RESPAWN_REQUESTED drift 0', JSON.stringify(chose));
 }
 /* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
  * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)

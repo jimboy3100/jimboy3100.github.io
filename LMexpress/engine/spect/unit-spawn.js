@@ -546,7 +546,8 @@
             console.log('[SPECT] Multibox Player ' + this.number + ' lost');
             /* dead until a respawn: a reconnect does not bring it back with Background auto-respawn off (_lmSpawn) */
             this._lmDeadIdle = true;
-            this.terminate();
+            this.terminate('death', force ? 'game over' : 'world update');
+            /* again: a listener of the death may have changed the flags (a respawn chosen) */
             this._lmUnitSync(force ? 'game over' : 'world update');
             this._lmArmAutoResp();
             return true;

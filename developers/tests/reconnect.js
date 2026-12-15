@@ -19371,6 +19371,8 @@ pending.push((async () => {
         let nowMs = 10000;
         const timers = [];
         const log = [];
+        /* #253 ROOT-A02-02: whether P1 still plays when each death notification goes out */
+        const playAt = [];
         const el = { on: true };
         /* the death's scope (lmDeathScope): 'unit' while a multibox unit of ours lives */
         const scope = { v: 'all' };
@@ -19410,8 +19412,9 @@ pending.push((async () => {
             LegendModDeath() { log.push('gameOver'); }, lmMbPlayers: { setMainHeld() { } },
             _lmSessionStats() { }, _lmPersonalBests: () => ({}), _lmMatchHistoryRefreshOpen() { },
             _lmMatchHistory() { log.push('history@' + lm._lmLife); },
-            LMEvents: { _has: (n) => n === 'death', emit: (n) => { log.push('ev:' + n + '@' + lm._lmLife); } },
-            lmMbPlayerEvent: (k, c) => { log.push(k + '@' + c._lmLife + (c === lm ? '' : ':other')); },
+            LMEvents: { _has: (n) => n === 'death', emit: (n) => { log.push('ev:' + n + '@' + lm._lmLife); playAt.push(n + ':' + lm.play); } },
+            lmMbPlayerEvent: (k, c) => { log.push(k + '@' + c._lmLife + (c === lm ? '' : ':other')); if (c === lm)
+                playAt.push(k + ':' + lm.play); },
             _lmHooks: { emit: (n) => { if (n === 'lifeEnded')
                     log.push('lifeEnded@' + lm._lmLife); } },
             LegendModSpawn() { },
@@ -19447,7 +19450,7 @@ pending.push((async () => {
         /* the official game-over packet (opcode 102, message 62) */
         const gameOver = () => { lm._lmOp102GameOver({}); };
         const quiet = (q) => { g['_lmReplayQuiet'] = q; };
-        return { lm, app, log, el, scope, runMs, die, spawn, gameOver, quiet, now: () => nowMs };
+        return { lm, app, log, playAt, el, scope, runMs, die, spawn, gameOver, quiet, now: () => nowMs };
     };
     const death1 = 'history@1,ev:death@1,playerDied@1,relayDeath@1,lifeEnded@1';
     const r = {};
@@ -19552,6 +19555,10 @@ pending.push((async () => {
         b.die();
         q['gameOverThenCells'] = b.log.join();
         const gameOverThenCells = dead(b.log) === deathOf(1);
+        /* #253 ROOT-A02-02: in either order the death and playerDied notifications find P1 no longer playing
+         * (the game-over packet first left play true, so living counted P1 and scope said 'all') */
+        q['playAt'] = { cellsFirst: a.playAt.join(), gameOverFirst: b.playAt.join() };
+        check('#253 ROOT-A02-02: P1\'s death and playerDied go out with play false in both orders (last cell first: ' + a.playAt.join() + '; game over first: ' + b.playAt.join() + ')', a.playAt.join() === 'death:false,playerDied:false' && b.playAt.join() === 'death:false,playerDied:false', JSON.stringify(q['playAt']));
         /* a death right after its spawn (spawn kill), then a quick third life; late reports of each are dropped */
         const c = other();
         c.die();
