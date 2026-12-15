@@ -291,11 +291,18 @@ function lmVideoSkinRegistry(env: LmVideoSkinEnv) {
             if (!p) continue;
             /* #255: a teammate's row with Multibox players: each player by its own nick and mass (review 7707671366:
              * also when the row's own nick is empty; a player without a nick is skipped below) */
-            var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p];
+            var slots = p._lmSlots && p._lmSlots.length ? p._lmSlots : [p], own = p.nick ? normNick(p.nick) : '', named = false;
             for (var j = 0; j < slots.length; j++) {
                 if (!slots[j] || !slots[j]!.nick) continue;
                 var k = normNick(slots[j]!.nick), m = slots[j]!.mass || 0, had = top5.get(k);
+                if (k === own) named = true;
                 if (had === undefined || m > had) top5.set(k, m);
+            }
+            /* #255 R16: the row's own player (the first, unnamed: opcode 30 has no nick of his) is heard by the row's
+             * nick, as a row without players is, unless one of the row's named players has that nick */
+            if (own && !named && slots[0] && !slots[0].nick) {
+                var hm = slots[0].mass || 0, hh = top5.get(own);
+                if (hh === undefined || hm > hh) top5.set(own, hm);
             }
         }
         var settings = env.settings();

@@ -19530,7 +19530,7 @@ groups.on() && (() => {
             feed(tick());
             const gone = board(), s = snapOf(owner);
             const fmt = (l) => (l || []).map((x) => x.nick + ':' + x.mass).join();
-            check('#255 further checks: the row lists the players of one send, the first with the nick its record was sent under (not a later one, also when empty), each with its own nick; with all his other players gone no total is held', fmt(before) === 'Owner:600,Two:400' && fmt(renamed) === 'Owner:600,Two:400' && fmt(unnamed) === 'Owner:600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1, JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
+            check('#255 further checks: the row lists the players of one send, the first (the record\'s player) unnamed whatever the owner\'s nick (R16, review 7747996565), the others each with its own nick; with all his other players gone no total is held', fmt(before) === ':600,Two:400' && fmt(renamed) === ':600,Two:400' && fmt(unnamed) === ':600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1, JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
             /* #255 R16 (reassessment 7729977752): P1 'Owner' 600 and P2 'Two' 400, the focus P1 -> P2 -> P1 through the real
              * sender and receiver. Focused on P2 the record is P2's and the block carries P1: the record's player is not
              * named Owner (opcode 30 has no nick of his own), P1 keeps his; the row and its total stay */
@@ -19548,7 +19548,25 @@ groups.on() && (() => {
                 clock += 1000;
             }
             ctl.focus = 1;
-            check('#255 R16: a focus round trip P1 -> P2 -> P1 (P1 Owner 600, P2 Two 400): one row Owner = 1,000; focused on P2 the record\'s player (P2) is not named after P1, whose own entry keeps his nick', r16.join(' ') === 'Owner=1000[Owner:600,Two:400] Owner=1000[:400,Owner:600] Owner=1000[Owner:600,Two:400]', r16.join(' '));
+            /* R16 follow-up (review 7747996565): P1 dies with P2 focused and P3 alive: the record is P2's (400) and the block
+             * carries P3 only (no slot 1), as a send with P1 in front would; P1 then returns focused */
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'), mk(3, -900, 300, 500, 'Three'));
+            const lifeR16 = [];
+            for (const [f, alive] of [[1, true], [2, false], [1, true]]) {
+                ctl.focus = f;
+                LMs['playerCells'] = alive ? [{}] : [];
+                feed(tick());
+                const row16 = rowsAt(clock)[0];
+                lifeR16.push(row16.nick + '=' + row16.mass + '[' + fmt(row16._lmSlots) + ']');
+                clock += 1000;
+            }
+            LMs['playerCells'] = [{}];
+            ctl.focus = 1;
+            check('#255 R16: a focus round trip P1 -> P2 -> P1 (P1 Owner 600, P2 Two 400): one row Owner = 1,000; the record\'s player is never named after P1 (P1 focused or not), P1 in the block keeps his nick', r16.join(' ') === 'Owner=1000[:600,Two:400] Owner=1000[:400,Owner:600] Owner=1000[:600,Two:400]', r16.join(' '));
+            check('#255 R16 follow-up (review 7747996565): P1 dead with P2 focused and P3 alive: one row Owner = 900 whose record\'s player (P2, 400) is not named after P1 (it was Owner:400), P3 keeps his nick; P1 back focused: 1,500, P2 and P3 named', lifeR16.join(' ') === 'Owner=1500[:600,Two:400,Three:500] Owner=900[:400,Three:500] Owner=1500[:600,Two:400,Three:500]', lifeR16.join(' '));
             /* #255 reviews 7721583750 .. 7721811891: R18 a version lost in one life is not held against the next (here the empty
              * version 2 block that would clear it is lost too: he has no seventh player again, so no later block clears it); R36 a player
              * sent without a nick keeps none; R28 a clock set back expires the minimap entries as the blocks; R39 at the minimap
@@ -19606,7 +19624,7 @@ groups.on() && (() => {
             const c39 = Object.values(per39);
             r55['r39'] = now39.length + '/' + now39.filter((x) => kept39.indexOf(x) >= 0).length + '/' + (c39.length === 4 && Math.max(...c39) - Math.min(...c39) <= 1);
             R.teamPlayers.splice(R.teamPlayers.indexOf(mates39[0]), 3);
-            check('#255 R18 / R36 / R28 / R39 (reviews 7721583750 .. 7721811891): after a version expired and his death, his next life of version 1 only is exact again (the lost version stayed held against him); a player sent without a nick keeps none on the row and the minimap (he got his owner\'s); a clock set back 10 s drops the minimap entries as it drops the blocks (they stayed); at the 159-entry cap four teammates of 54 players keep the same 159 entry objects from one send to the next, shared fairly (every entry was made again each send)', r55['r18'] === '3:1000:exact' && r55['r36'] === 'Owner:600,:400/[]' && r55['r28'] === '1/0' && r55['r39'] === '159/159/true', JSON.stringify(r55));
+            check('#255 R18 / R36 / R28 / R39 (reviews 7721583750 .. 7721811891): after a version expired and his death, his next life of version 1 only is exact again (the lost version stayed held against him); a player sent without a nick keeps none on the row and the minimap (he got his owner\'s); a clock set back 10 s drops the minimap entries as it drops the blocks (they stayed); at the 159-entry cap four teammates of 54 players keep the same 159 entry objects from one send to the next, shared fairly (every entry was made again each send)', r55['r18'] === '3:1000:exact' && r55['r36'] === ':600,:400/[]' && r55['r28'] === '1/0' && r55['r39'] === '159/159/true', JSON.stringify(r55));
         }
         finally {
             Date.now = realNow;
@@ -19769,13 +19787,31 @@ groups.on() && (function teamboardIdentity() {
             app.displayTop5();
         }
         check('#255 (owner report 2026-12-15, real displayTop5, both styles): an Agarbot.ovh row of unknown mass shows [?], is not counted in the team total and makes it approximate; the other row and the player count as before', unknownMass.join(';') === '[1000][?]/1000/2/true;[1000][?]/1000/2/true', unknownMass.join(';'));
+        /* #255 R41 (review 7747996565): the skinned style's mass bars share the known remote mass only: a row of unknown
+         * mass has no fill (its [?] says so) and is not in the bars' denominator; a real known mass of 1 is a share */
+        const bars = [];
+        a['_lmTop5Write'] = (html) => {
+            bars.push((html.match(/top5-mass-bar" style="width: ([\d.]+)%/g) || []).map((x) => Number(x.slice(x.indexOf('width: ') + 7, -1)).toFixed(2)).join(','));
+        };
+        settings['top5skins'] = true;
+        const unk = (id, nick) => ({ id, nick, x: 100, y: 0, mass: 1, lbgpi: 0, _lmMassUnknown: true });
+        for (const rowsIn of [
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, unk('ovh:b', 'B')],
+            [unk('ovh:b', 'B')],
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1, lbgpi: 0 }, unk('ovh:b', 'B')],
+            [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, { id: 'ovh:b', nick: 'B', x: 100, y: 0, mass: 500, lbgpi: 0, _lmMassUnknown: false }]
+        ]) {
+            a.top5 = rowsIn;
+            app.displayTop5();
+        }
+        check('#255 R41 (review 7747996565, real displayTop5, skinned style): the mass bars share the known remote mass: known 1,000 and unknown 100%/0%, unknown alone 0%, a known 1 and unknown 100%/0%, the unknown row known again (500) 66.67%/33.33%', bars.join(';') === '100.00,0.00;0.00;100.00,0.00;66.67,33.33', bars.join(';'));
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];
         a.teamPlayers = [];
         a.top5 = [];
         settings['top5skins'] = false;
-        check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === 'X:600,X2:400', JSON.stringify({ out, slotNicks }));
+        check('#255 teamboard (real updateTeamPlayers, _lmTeamUnitsTick, displayTop5, both styles): a teammate with P2 controlled and a block of the send before is one row of 1,000 (not 400 and 400), 1 teammate, team total 1,000; the row lists each player\'s nick and mass', out.join(';') === '1/1000/1/1000/1/0;1/1000/1/1000/1/0' && slotNicks === ':600,X2:400', JSON.stringify({ out, slotNicks }));
         check('#255 R12 (review 7720683191, real displayTop5, both styles): a teammate total that is not of one proven send shows [~1500] and makes the team total approximate; a proven total and a plain record show as before, and with no such row the team total is exact', approx.join(';') === '[~1500][900][300]/true;[900][300]/false;[~1500][900][300]/true;[900][300]/false', approx.join(';'));
     }
     /* #257 TT-R02 (review 7710282902): the real displayTop5 marks the selected Team Target teammate's row, by his relay
