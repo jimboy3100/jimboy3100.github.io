@@ -1819,6 +1819,77 @@ void sourcePaths;
     const stoppedOnReset = forcedStops === 2 && oscs.every((o) => o.disconnected) && (st.unmanagedStops ? st.unmanagedStops.length === 0 : false);
     check('A21: legacy Classic bypassScheduler oscillators still bypass voice caps and are stopped/disconnected by _lmResetAudioSession', runningBeforeReset && stoppedOnReset, JSON.stringify({ runningBeforeReset, stoppedOnReset, forcedStops, oscs: oscs.length }));
 }
+/* #270 AUD-04: a synthesized cue whose start fails after its graph was built retires it through its one cleanup: its
+ * nodes disconnected, no voice or unmanaged stop left; the next cue plays */
+{
+    const e = createAudioEnv({ profile: 'spatial' });
+    const ensure = e.app['_lmEnsureAudioCtx'];
+    const realCtx = ensure.call(e.app, true);
+    const origCreateOsc = realCtx['createOscillator'];
+    let failStart = true;
+    realCtx['createOscillator'] = function () {
+        const osc = origCreateOsc.call(this);
+        osc['start'] = function () { if (failStart)
+            throw new Error('start refused'); };
+        return osc;
+    };
+    const cue = e.app['_lmPlayAudioCue'];
+    const st = e.app['_lmAudioState']();
+    const managed = cue.call(e.app, 'kill', 100, 0, { priority: 80, family: 'f1' });
+    const bypass = cue.call(e.app, 'kill', 100, 0, { bypassScheduler: true });
+    const left = e.nodes.filter((n) => (n.kind === 'osc' || n.kind === 'gain') && !n.disconnected).length;
+    const noVoice = st.voices.length === 0 && (!st.unmanagedStops || st.unmanagedStops.length === 0);
+    failStart = false;
+    const next = cue.call(e.app, 'kill', 100, 0, { priority: 80, family: 'f2' });
+    check('#270 AUD-04: a cue whose oscillator start throws leaves no connected node, voice or unmanaged stop (managed and bypass); the next cue plays', managed === false && bypass === false && left === 0 && noVoice && next === true, JSON.stringify({ managed, bypass, left, noVoice, next }));
+}
+/* #270 AUD-01: a mixer volume saved while a classic sound plays (settingsChange): it takes its channel's new volume;
+ * every channel at 0 (Master 0) stops it at once */
+{
+    const e = createAudioEnv({ profile: 'classic' });
+    const on = {};
+    e.ctx['LMEvents'] = { on(ev, fn) { on[ev] = fn; } };
+    e.app['_lmBindSwapAudio']();
+    const el = new e.MockAudio();
+    el.src = 'https://my.custom.example/long.mp3';
+    e.app['playSound'](el);
+    const ch = e.app['_lmSoundChannel'].call(e.app, el);
+    const key = e.app['_lmSoundVolKeys'][ch];
+    const st = e.app['_lmAudioState']();
+    const playing = !el.paused && st.classicMedia.indexOf(el) >= 0;
+    e.defaults[key] = 0.4;
+    if (on['settingsChange'])
+        on['settingsChange']({ key });
+    const followed = Math.abs(el.volume - 0.4) < 1e-9 && !el.paused;
+    e.defaults['volMaster'] = 0;
+    if (on['settingsChange'])
+        on['settingsChange']({ key: 'volMaster' });
+    const stopped = el.paused && st.classicMedia.indexOf(el) < 0;
+    check('#270 AUD-01: a classic sound playing follows its channel volume saved meanwhile, and stops when Master goes to 0', playing && followed && stopped, JSON.stringify({ playing, followed, stopped, ch, vol: el.volume }));
+}
+/* #270 AUD-02: the scripts' mixer (LMNotifications.play) starts nothing at an effective volume of 0 (Master, the channel
+ * or the gain) and leaves the element as it was; an audible one plays */
+{
+    const dms = { notificationCentre: false, volMaster: 0, volNotifications: 1, volGameplay: 1 };
+    const c = {
+        console, defaultmapsettings: dms, lmUtil: testHelpers.realLmUtil(() => c['localStorage']),
+        _lmVol01: (v) => { const n = Number(v); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 1; },
+        localStorage: { getItem: () => null, setItem() { } },
+        setTimeout: () => 1, clearTimeout() { }, setInterval: () => 1, clearInterval() { }
+    };
+    c['window'] = c;
+    vm.createContext(c);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'LMexpress/modules/notifications.js'), 'utf8'), c);
+    const nt = c['LMNotifications'];
+    let plays = 0;
+    const a = { volume: 0.8, currentTime: 3, muted: false, paused: false, play() { plays++; return undefined; } };
+    nt.play(a, 'notifications');
+    dms['volMaster'] = 1;
+    nt.play(a, 'gameplay', 0);
+    const silent = plays === 0 && a.volume === 0.8 && a.currentTime === 3;
+    nt.play(a, 'notifications');
+    check('#270 AUD-02: the mixer starts no sound at volume 0 (Master 0, a gain of 0) and leaves the element as it was; at a volume it plays', silent && plays === 1 && a.volume === 1 && a.currentTime === 0, JSON.stringify({ plays, vol: a.volume, t: a.currentTime }));
+}
 /* 11. Directional team alerts (directionalTeamAlerts): a teammate's alert sounds from its side of the
  * screen, relative to the player you control (lmMyPosition), clamped to +-0.8, the centre when the
  * point is unknown or the setting is off, plain playback without StereoPannerNode */

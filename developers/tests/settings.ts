@@ -949,6 +949,19 @@ if (groups.on()) {
     const restarted = cam.scale === 0.5 + (Math.pow(0.64, 0.4) - 0.5) * (1 - Math.pow(0.9, 1));
     check('#116 B3: Auto zoom exactly as before for ' + n + ' valid size / zoom / fit / frame inputs; an invalid own size keeps the scale (one fault per episode); a NaN scale restarts from the last valid one',
         same === n && kept === 5 && episode === 'camera-size-invalid' && restarted && zc.faults.join() === 'camera-size-invalid,camera-scale-invalid', same + '/' + n + ' ' + kept + ' ' + zc.faults.join());
+    /* #270 CAM-01: a Replay frame whose ordinary zoom target is invalid (no size) still takes the Cinematic camera's zoom,
+     * as its position does; off again, the scale stays where it was */
+    {
+        const zr = zc as unknown as Record<string, unknown> & { LM: Record<string, unknown> };
+        zr['_lmReplayCineCam'] = { x: 0, y: 0, zoom: 1.5 }; zr['_lmEvReplayOn'] = true; zr.LM['play'] = false; zr.LM['scale'] = 0;
+        cam.scale = 0.7; cam.setScale(100, 1);
+        const cineZ = cam.scale, cineView = zc.LM.viewScale;
+        zr['_lmReplayCineCam'] = null; cam.scale = 0.7; cam.setScale(100, 1);
+        const plain = cam.scale;
+        zr['_lmReplayCineCam'] = undefined; zr['_lmEvReplayOn'] = undefined; zr.LM['play'] = true; zr.LM['scale'] = 0.3;
+        check('#270 CAM-01: with an invalid ordinary zoom target a valid Cinematic zoom still applies (the position did, the zoom stayed); without it the scale is kept',
+            cineZ === 1.5 && cineView === 1.5 && plain === 0.7, J({ cineZ, cineView, plain }));
+    }
     /* #116 B4: in the developer mode a valid target or scale that changes by more than 1.5 times in a
      * frame is one 'camera-jump' per episode with its camera; the zoom itself as with it off */
     vm.runInContext('var dev = false, snaps = []; function lmFmDevOn() { return dev; } lmFmFault = function (kind, s, g, r, a, b, c, d, cam) { faults.push(kind); if (cam) snaps.push(cam); };', zc);
@@ -2359,6 +2372,32 @@ if (groups.on()) {
     ctx.lmActiveUnit = undefined; ctx.ogario['foodIsHidden'] = false; ctx.ogario['showFood'] = true; ctx.ogario['_lmFoodAutoHid'] = false;
 }
 S.autoHideFood = false;
+{
+    /* #270 PRIV-01: a history Restore, a sync pull, a profile or Undo (setSettings, not the import's AFTER list) that changes
+     * Streamer Mode or Hide chat puts its privacy layer / chat on screen; CHAT-02: Disable chat written again with the same
+     * value (a profile) leaves Hide chat alone; the same value runs nothing */
+    let calls: string[] = [], info: unknown = null;
+    try {
+        const dms: Record<string, unknown> = { streamMode: false, hideChat: false, disableChat: false };
+        const sc: Record<string, unknown> = { console, defaultmapsettings: dms, LM_SETTINGS_DEFAULTS: { streamMode: false, hideChat: false, disableChat: false },
+            lmSettingWrite: (k: string, v: unknown) => { const prev = dms[k]; dms[k] = v; return { key: k, value: v, previous: prev, same: prev === v }; } };
+        sc['window'] = sc;
+        vm.createContext(sc);
+        const a = vm.runInContext('({' + mainAst.symbol('setSettings') + '})', sc) as { setSettings(id: string, v: unknown): void } & Record<string, unknown>;
+        Object.assign(a, { _lmOptionUi() { }, saveSettings: () => undefined,
+            setStreamMode: () => { calls.push('stream=' + String(dms['streamMode'])); },
+            setHideChat: () => { calls.push('chat=' + String(dms['hideChat'])); },
+            setDisableChat: () => { calls.push('disable=' + String(dms['disableChat'])); } });
+        a.setSettings('streamMode', true);
+        a.setSettings('streamMode', true);
+        a.setSettings('hideChat', true);
+        a.setSettings('disableChat', false);
+        a.setSettings('streamMode', false);
+        info = calls;
+    } catch (e) { info = String(e); calls = []; }
+    check('#270 PRIV-01 / CHAT-02: setSettings shows Streamer Mode and Hide chat as they changed (any source, once per change); Disable chat written with its same value runs nothing',
+        J(calls) === J(['stream=true', 'chat=true', 'stream=false']), J(info));
+}
 {
     /* #266 FX-RENDER-22: the teams pie is drawn by its owner when the view is sized (no per-frame redraw) */
     const p2d = { scale() { }, beginPath() { }, moveTo() { }, arc() { }, fill() { }, fillStyle: '' };
@@ -12413,6 +12452,14 @@ if (groups.on()) {
     const got = { startHidden, edge: edge.cls.has('lm-shot-hide'), pixi: pixi.cls.has('lm-shot-hide'), gl: gl.cls.has('lm-shot-hide'), toast: toast.cls.has('lm-shot-hide') };
     check('#257 TT-R21: Show/hide HUD hides the HUD\'s edge-arrow canvas made while it is on (it stayed shown: every canvas was exempt), as it hides a new toast; the game canvases (PixiJS\'s waiting canvas, the renderer\'s) stay shown',
         !!cb && got.startHidden && got.edge && got.toast && !got.pixi && !got.gl, J(got));
+    /* #270 HUD-02: an element hidden by the mode that leaves the page (a toast container toastr removes) is let go: the
+     * mode held every one until it ended */
+    const held = (): number => (vm.runInContext('shot.h.hidden.length', sc) as number);
+    const n0 = held();
+    body.removeChild(toast);
+    if (cb) (cb as unknown as (recs: Array<{ addedNodes: FEl[]; removedNodes: FEl[] }>) => void)([{ addedNodes: [], removedNodes: [toast] }]);
+    check('#270 HUD-02: Show/hide HUD lets go of a hidden element that left the page (it kept every one until the mode ended)',
+        held() === n0 - 1, J({ n0, n1: held() }));
 }
 if (groups.on()) {
     /* #264 DCE-10c: the real restoreThemeSettings, the same for Restore theme: a refused reset (nothing stored, or the

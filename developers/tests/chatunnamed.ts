@@ -4350,6 +4350,57 @@ unnamedLeaderboard();
         played.join(',') === 'msg-sfx,cmd-sfx,msg-sfx,cmd-sfx', played.join(','));
 }
 
+{
+    /* #270 CHAT-01: a live line kept in the hidden chat box (Chat box on, Hide chat on) does not start its video
+     * (_lmYtAutoplay); the chat on screen does. CHAT-03: Disable chat takes the bubbles of lines that came before */
+    const b = boot();
+    const ext = b.app as unknown as { _lmYtAutoplay(h: string): string; displayChatMessage(t: string, c: number, id: number, m: string): void };
+    let auto = 0;
+    ext._lmYtAutoplay = (h: string) => { auto++; return h; };
+    b.ctx.defaultmapsettings['showChatBox'] = true;
+    b.ctx.defaultmapsettings['hideChat'] = true;
+    ext.displayChatMessage('12:00', 101, 7, 'Other: hidden box');
+    const hiddenAuto = auto;
+    b.ctx.defaultmapsettings['hideChat'] = false;
+    ext.displayChatMessage('12:00', 101, 7, 'Other: shown box');
+    const shownAuto = auto - hiddenAuto;
+    const before = b.bubbles().size;
+    b.ctx.defaultmapsettings['disableChat'] = true;
+    const disabled = b.bubbles().size;
+    b.ctx.defaultmapsettings['disableChat'] = false;
+    const again = b.bubbles().size;
+    check('#270 CHAT-01/03: a line in the hidden chat box starts no video (the shown chat does); Disable chat takes the bubbles of earlier lines and gives them back when off (the history stays)',
+        hiddenAuto === 0 && shownAuto === 1 && before === 1 && disabled === 0 && again === 1, JSON.stringify({ hiddenAuto, shownAuto, before, disabled, again }));
+}
+
+{
+    /* #270 CHAT-02: Disable chat on then off gives back the Hide chat choice the player had (it was always set
+     * to shown); the Hide chat key while chat is disabled changes that choice and leaves the chat hidden */
+    const dms: Record<string, unknown> = { hideChat: true, disableChat: false, showChatBox: true };
+    const shown: string[] = [];
+    const jq = (sel: string) => ({ hide() { shown.push(sel + ':hide'); }, show() { shown.push(sel + ':show'); } });
+    const cc: Record<string, unknown> = {
+        defaultmapsettings: dms, $: jq, document: { getElementById: () => null },
+        lmSettingSet: (k: string, v: unknown) => { dms[k] = v; }, toastr: { info() { }, error() { } }, textLanguage: {}
+    };
+    cc['window'] = cc;
+    vm.createContext(cc);
+    const st = vm.runInContext('({' + mainAst.through('setDisableChat', 'setShowChatBox') + '})', cc) as Record<string, unknown> &
+        { setDisableChat(): void; hideChat(): void; displayChatInfo?(): void };
+    st['displayChatInfo'] = () => { };
+    dms['disableChat'] = true; st.setDisableChat();
+    const onHidden = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    dms['disableChat'] = false; st.setDisableChat();
+    const keptHidden = dms['hideChat'] === true;
+    dms['disableChat'] = true; st.setDisableChat();
+    st.hideChat();
+    const keyWhileOff = dms['hideChat'] === true && shown[shown.length - 1] === '#chat-box:hide';
+    dms['disableChat'] = false; st.setDisableChat();
+    const shownAfter = dms['hideChat'] === false && shown[shown.length - 1] === '#chat-box:show';
+    check('#270 CHAT-02: Disable chat off gives back the Hide chat choice from before it (kept hidden; was always shown); the Hide chat key while disabled is that choice and the chat stays hidden until Disable chat goes off',
+        onHidden && keptHidden && keyWhileOff && shownAfter, JSON.stringify({ onHidden, keptHidden, keyWhileOff, shownAfter, dms, shown }));
+}
+
 /* #146 LM-B11 & LM-B15: URL scanner preserves balanced parens, query/fragment '!', and bracketed IPv6;
  * join links carry tabindex="0" and respond to Enter/Space keydown activation via delegated listener */
 {

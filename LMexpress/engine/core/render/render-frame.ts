@@ -282,12 +282,18 @@
              * the Full Map fault ring (lmFmFault), the next valid target ends the episode. */
             var prev = this.scale;
             if (!(prev > 0 && prev <= maxScale)) prev = LM.viewScale > 0 && LM.viewScale <= maxScale ? LM.viewScale : 1;
+            /* Replay Studio's Cinematic camera zoom (below), when it applies */
+            var _lmRcS = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
+            var _lmCineZ = _lmRcS && (!LM.play || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM))) && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
+                _lmRcS.zoom > 0 && _lmRcS.zoom <= maxScale ? _lmRcS.zoom : 0;
             if (!(target > 0 && target <= maxScale) || prev !== this.scale) {
                 if (!this._lmCamFault && typeof lmFmFault === 'function') lmFmFault(size > 0 && size < Infinity ? 'camera-scale-invalid' : 'camera-size-invalid', +(window.multiboxPlayerEnabled || 0), 0, 0, +size, +this.scale, target, fit);
                 this._lmCamFault = true;
                 if (!(target > 0 && target <= maxScale)) {
-                    this.scale = prev;
-                    LM.viewScale = prev;
+                    /* #270 CAM-01: the Cinematic zoom does not need the ordinary target: it applies here too, as its
+                     * position does (setView) */
+                    this.scale = _lmCineZ || prev;
+                    LM.viewScale = this.scale;
                     this._lmZoomMoving = false;
                     return;
                 }
@@ -311,11 +317,9 @@
             } else {
                 this._lmRecScale = undefined;
             }
-            var _lmRcS = typeof window !== 'undefined' ? window._lmReplayCineCam : null;
-            if (_lmRcS && (!LM.play || (typeof lmIsReplayConn === 'function' && lmIsReplayConn(LM))) && !window.multiboxPlayerEnabled && window._lmEvReplayOn && !(window.LMPractice && window.LMPractice.on) &&
-                _lmRcS.zoom > 0 && _lmRcS.zoom <= maxScale) {
-                this.scale = _lmRcS.zoom;
-                LM.viewScale = _lmRcS.zoom;
+            if (_lmCineZ) {
+                this.scale = _lmCineZ;
+                LM.viewScale = _lmCineZ;
                 return;
             }
             /* #116 B4: in the developer mode a sudden valid change is noted (_lmCamJumpNote) */

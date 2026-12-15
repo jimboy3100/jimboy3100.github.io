@@ -10152,6 +10152,26 @@ groups.on() && (function miniMapConnectionViews(): void {
         const unitTicks = uTicks.join();
         check('camera: the minimap trails (own and a unit\'s) keep a point every 500 ms after a clock set back an hour (none for an hour before)',
             ownTicks === 'true,false,true,true' && unitTicks === 'true,false,true,true' && !errs.length, JSON.stringify({ ownTicks, unitTicks, errs: errs.map(String) }));
+        /* #270 MM-02: a unit's trail with no point for over 2 s (a hidden tab, the minimap off) starts again: the places
+         * before and after the gap (maybe another life) are not joined */
+        const gapTrails: Array<{ pts: unknown[] } | null> = [null, null];
+        const step2 = (new Function('_lmMbTrails', 'LM_MINIMAP_TRAIL_MS', 'lmMiniMapTrail', 'lmMbSlotColor', 'LM_MB_MAX_PLAYERS', cam.symbol('lmMbMiniMapTrailStep') + '\nreturn lmMbMiniMapTrailStep;') as (...a: unknown[]) => (p: unknown, slot: number, b: unknown, m: unknown) => void)(
+            gapTrails, 500, (_c: unknown, tr: unknown[], _x: unknown, _y: unknown, tick: boolean): void => { if (tick) tr.push(1); }, (): string => '#0f0', 54);
+        const w2 = Object.assign({}, walk, { now: 5000000 });
+        step2(unitP, 2, box1, w2); w2.now += 500; step2(unitP, 2, box1, w2); w2.now += 500; step2(unitP, 2, box1, w2);
+        const beforeGap = gapTrails[2] ? gapTrails[2].pts.length : -1;
+        w2.now += 70000; step2(unitP, 2, box1, w2);
+        const afterGap = gapTrails[2] ? gapTrails[2].pts.length : -1;
+        check('#270 MM-02: a minimap trail with no point for over 2 s starts again (it joined the places before and after the gap)',
+            beforeGap === 3 && afterGap === 1, JSON.stringify({ beforeGap, afterGap }));
+        /* #270 HUD-01: "Show selected teammate only" filters the minimap only while Targeting is on (its control is gone
+         * with it). MM-01: the minimap draw skips a minimap Show Everything hides; with its trail on a hidden one is drawn
+         * at the trail's pace only (source checks: the draw and its 33 ms interval) */
+        const dmSrc = appAst.symbol('drawMiniMap');
+        const suSrc = rd('LMexpress/engine/core/app/app-skin-upload.js');
+        check('#270 HUD-01 / MM-01: the private minimap filter needs Targeting on; the 33 ms minimap draw skips Show Everything off and draws a hidden minimap with a trail at the trail\'s pace',
+            /_tmPriv = this\.privateMiniMap && !!defaultmapsettings\.showTargeting/.test(dmSrc) && /drawPosition\([^;]*, _tmPriv, /.test(dmSrc) &&
+            /_lmMmHid = defaultmapsettings\.showEverything === false/.test(suSrc) && /_lmHidNow - _lmHidLast < LM_MINIMAP_TRAIL_MS/.test(suSrc));
     }
 
     /* #141 items 4 and 6: the minimap's backing store at the pixel ratio (CSS size kept), and a lost
@@ -17001,16 +17021,40 @@ groups.on() && (function teamRelayTransports(): void {
             const noStroke = finished === 0;
             check('minimap drawings: draw mode leaves the pointer to the open menu (the canvas took the menu\'s taps over it and a drag there drew), takes it again when the menu hides, and the menu shown mid-stroke drops it',
                 inMenu && playing && menuAgain && noStroke, JSON.stringify({ inMenu, playing, menuAgain, noStroke, pe: css.props['pointer-events'] || '', stopped, finished }));
-            /* #265 CRIT-MMD-POINTER: the cancel of a pointer that no longer draws (a second touch took the draft
-             * over) leaves the draft alone; the drawing pointer's own cancel drops it */
+            /* #265 CRIT-MMD-POINTER / #270 MM-04: one drawing pointer: a second touch while the first one draws (it holds
+             * the capture) is left alone, and its cancel keeps the draft; the drawing pointer's own cancel (or its lost
+             * capture) drops it. A draft whose pointer lost the capture unseen gives way to a new touch. */
+            const cur = (): { id: number } | null => mb._lmMd!.cur as { id: number } | null;
             menu = false; menuHook();
+            let captured = 5;
+            (cv as Record<string, unknown>)['hasPointerCapture'] = (id: number) => id === captured;
             down();
             mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 6, clientX: 50, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
-            mb._lmMdPointer({ type: 'pointercancel', pointerId: 5, currentTarget: cv });
-            const keptOther = !!mb._lmMd!.cur && (mb._lmMd!.cur as { id: number }).id === 6;
+            const firstKept = !!cur() && cur()!.id === 5;
             mb._lmMdPointer({ type: 'pointercancel', pointerId: 6, currentTarget: cv });
-            check('#265 CRIT-MMD-POINTER: a cancel of a pointer that no longer draws keeps the draft; the drawing pointer\'s cancel drops it',
-                keptOther && mb._lmMd!.cur === null, JSON.stringify({ keptOther }));
+            const otherCancelKept = !!cur() && cur()!.id === 5;
+            mb._lmMdPointer({ type: 'lostpointercapture', pointerId: 5, currentTarget: cv });
+            const lostDropped = cur() === null;
+            down();
+            captured = 0;
+            mb._lmMdPointer({ type: 'pointerdown', button: 0, pointerId: 6, clientX: 50, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { }, cancelable: true });
+            const staleReplaced = !!cur() && cur()!.id === 6;
+            mb._lmMdPointer({ type: 'pointercancel', pointerId: 6, currentTarget: cv });
+            check('#265 CRIT-MMD-POINTER / #270 MM-04: a second touch does not take over the drawing one, its cancel keeps the draft; the drawing pointer\'s cancel or lost capture drops it; a draft that lost its capture unseen gives way',
+                firstKept && otherCancelKept && lostDropped && staleReplaced && cur() === null, JSON.stringify({ firstKept, otherCancelKept, lostDropped, staleReplaced }));
+            /* #270 MM-03: the minimap resized (or another map, connection) between the press and the release: the draft
+             * goes, nothing is sent from two projections */
+            let fin0 = finished;
+            down();
+            (mb as unknown as Record<string, unknown>)['_lmMdFrame'] = () => [0, 0, 2];
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const resizedDropped = finished === fin0 && cur() === null;
+            fin0 = finished;
+            down();
+            mb._lmMdPointer({ type: 'pointerup', button: 0, pointerId: 5, clientX: 60, clientY: 70, currentTarget: cv, stopPropagation() { }, preventDefault() { } });
+            const sameFinished = finished === fin0 + 1;
+            check('#270 MM-03: a stroke whose minimap projection changed between its press and its release is dropped (not sent); an unchanged one is finished',
+                resizedDropped && sameFinished, JSON.stringify({ resizedDropped, sameFinished, finished }));
         }
     }
 
@@ -21697,7 +21741,7 @@ groups.on() && (() => {
         });
         const gpSrc = rd('LMexpress/engine/gamepad.js');
         const settingModel = testHelpers.realSettingModel();
-        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting): { log: string[]; ev: string[]; gp: unknown } => {
+        const runPads = (padsNow: Pad[], frames: number, model?: typeof settingModel.lmSetting, extra?: Record<string, unknown>): { log: string[]; ev: string[]; gp: unknown } => {
             const log: string[] = [], ev: string[] = [];
             let menu = false, raf: (() => void) | null = null;
             const overlays = { get style() { return { display: menu ? 'block' : 'none' }; }, get offsetHeight() { return menu ? 1 : 0; }, get offsetParent() { return menu ? {} : null; } };
@@ -21727,6 +21771,7 @@ groups.on() && (() => {
                 application: { showMenu() { menu = true; log.push('menu'); }, hideMenu() { menu = false; log.push('hide'); } }
             };
             ctx['window'] = ctx;
+            if (extra) Object.assign(ctx, extra);
             vm.createContext(ctx);
             vm.runInContext(gpSrc, ctx);
             for (let f = 0; f < frames && raf; f++) { const r: () => void = raf; raf = null; r(); }
@@ -21758,6 +21803,32 @@ groups.on() && (() => {
             JSON.stringify(gpm.OPTS['gamepadTrigger']) === '[0.2,0.9,0.5]' && JSON.stringify(gpm.OPTS['gamepadDeadzone']) === '[0.05,0.5,0.3]' && gpm.getOpts()['gamepadDeadzone'] === 0.3 &&
             JSON.stringify(real.OPTS) === JSON.stringify({ gamepadDeadzone: [0.05, 0.5, 0.2], gamepadMoveRange: [0.15, 1, 0.45], gamepadMoveCurve: [0.5, 3, 1], gamepadZoomSens: [0.2, 4, 1], gamepadTrigger: [0.1, 0.95, 0.5], gamepadInvertX: false, gamepadInvertY: false, gamepadInvertZoom: false, gamepadVibrate: false }),
             JSON.stringify({ moved: gpm.OPTS, dz: gpm.getOpts()['gamepadDeadzone'], real: real.OPTS }));
+        /* #270 INPUT-01: Vibrate on death set by setSettings (Settings, an import, a history Restore: settingApplied) with a pad
+         * running: the death listener comes and goes with it (it followed the Gamepad window only).
+         * INPUT-03: a pad button save the batched store refused (its flush) is not reported as kept */
+        {
+            const s5: Record<string, unknown> = { gamepadVibrate: false };
+            const hooks: Record<string, (d: { key: string }) => void> = {}, deaths: string[] = [];
+            let flushOk = false;
+            const store = { getItem: () => JSON.stringify({ v: 1, map: { 12: 'hk-split' } }), setItem() { }, removeItem() { }, flush: () => flushOk };
+            const r = runPads([mkPad(0, [0, 0, 0, 0], [])], 1, undefined, {
+                legendmod5: s5, lmStore: store,
+                _lmHooks: { on(n: string, f: (d: { key: string }) => void) { hooks[n] = f; } },
+                LMEvents: { on(n: string) { deaths.push('on:' + n); }, off(n: string) { deaths.push('off:' + n); } }
+            });
+            const fire = (v: boolean) => { s5['gamepadVibrate'] = v; if (hooks['settingApplied']) hooks['settingApplied']({ key: 'gamepadVibrate' }); };
+            fire(true);
+            const onAfter = deaths.join();
+            fire(false);
+            const offAfter = deaths.join();
+            const gp = r.gp as { commit(): boolean };
+            const refused = gp.commit();
+            flushOk = true;
+            const kept = gp.commit();
+            check('#270 INPUT-01/03: Vibrate on death set through setSettings (settingApplied) adds and removes the death listener of a running pad; a pad save the store\'s flush refused returns false (kept: true)',
+                onAfter === 'on:playerDied' && offAfter === 'on:playerDied,off:playerDied' && refused === false && kept === true,
+                JSON.stringify({ onAfter, offAfter, refused, kept }));
+        }
     }
 
     /* pass 14a LM-B54: Sigmally free spectate's 19 (100 ms after its 18) is cancelled by a spawn in between;
