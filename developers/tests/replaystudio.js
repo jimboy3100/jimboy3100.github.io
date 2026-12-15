@@ -1844,6 +1844,30 @@ check('server label from a key', L.serverLabel('wss://eu.expanding.land:443/x?t=
             check('replay seekTo: synchronous packet refusal still shows warning toast after toasts are un-hushed (' + JSON.stringify(warnMsgs) + ')', warnMsgs.length >= 1 && !e.st().seeking);
         }
         {
+            /* #253 ROOT-A14-02 / #266 FX-OTHER-02: a toastr put in place while a seek slice runs (a packet's handler, a
+             * script that loads the vendor again) stays after the slice; only the seek's own stand-in is taken back
+             * (before: the slice's finally put back the toastr of its start over the new one); the frame hold ends with the seek */
+            const e = driverEnv();
+            const k = e.add('wss://r-toastr.example/1', big);
+            const first = { success() { }, info() { }, warning() { }, error() { }, clear() { }, options: {} };
+            const later = { success() { }, info() { }, warning() { }, error() { }, clear() { }, options: {} };
+            e.g.toastr = first;
+            e.start(k, 0, false);
+            let count = 0, hushedSeen = false;
+            const origMsg = e.l.handleMessage;
+            e.l.handleMessage = function (ev) {
+                count++;
+                if (e.g.toastr._lmHushed)
+                    hushedSeen = true;
+                if (count === 3)
+                    e.g.toastr = later;
+                return origMsg.call(this, ev);
+            };
+            e.RS.command('seekTo', 15);
+            e.advance(5000);
+            check('replay seekTo: a toastr replaced during a seek slice stays (the seek takes back only its own stand-in); the frame hold ends with the seek', hushedSeen && e.g.toastr === later && !e.st().seeking && !e.g._lmReplayHoldUntil);
+        }
+        {
             /* R2: Sigmally and Senpa are not recorded (onMessage reads them, not handleMessage): no slot, and
              * nothing of that game goes to the recording before; other servers get theirs */
             const e = driverEnv();
