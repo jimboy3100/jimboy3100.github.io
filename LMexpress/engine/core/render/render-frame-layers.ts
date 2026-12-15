@@ -598,12 +598,8 @@
                 /* nothing else draws here: clear once after the last background, then skip */
                 this._lmBgDirty !== false
             ) {
-                /* a Dying Light scene that was shown is let go with it */
-                if (legendmod._lmMidDl || legendmod._lmMidPicNext || legendmod._lmMidPicTheme || legendmod._lmDlFog) {
-                    legendmod.customMidPic = legendmod._lmMidPicNext = legendmod._lmMidPicTheme = null;
-                    legendmod._lmMidDl = false;
-                    legendmod._lmDlFog = legendmod._lmDlFogPat = legendmod._lmDlFogCtx = null;
-                }
+                /* a Dying Light scene that was shown is let go with it (the map background holder, render-2d-map.js) */
+                this._lmMapBg.letGoScene();
                 var bgClr = this.backgroundCtx;
                 bgClr.setTransform(1, 0, 0, 1, 0, 0);
                 bgClr.clearRect(0, 0, bgClr.canvas.width, bgClr.canvas.height);

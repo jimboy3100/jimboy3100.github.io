@@ -937,22 +937,6 @@ interface LmConnection {
     /* LMexpress/engine/core/render/render-2d-guides.ts */
     gridPic?: LmBgPic | undefined;
     selected?: CellId | null | undefined;
-    /* LMexpress/engine/core/render/render-2d-map.ts */
-    _lmDlAlpha?: number | undefined;
-    _lmDlFog?: HTMLImageElement | HTMLCanvasElement | null | undefined;
-    _lmDlFogA: number;
-    _lmDlFogCtx?: CanvasRenderingContext2D | null | undefined;
-    _lmDlFogPat?: CanvasPattern | null | undefined;
-    _lmDlFogStill?: boolean | undefined;
-    _lmDlGrade?: string | null | undefined;
-    _lmDlGradeA: number;
-    _lmMidAskAt: number;
-    _lmMidDl?: boolean | undefined;
-    _lmMidFadeAt?: number | undefined;
-    _lmMidNextDl?: boolean | undefined;
-    _lmMidPicNext?: LmBgPic | null | undefined;
-    _lmMidPicTheme?: LmBgPic | null | undefined;
-    customMidPic?: LmBgPic | null | undefined;
     /* LMexpress/engine/core/render/render-2d-overlays.ts */
     ghostCellsTime: number;
     /* LMexpress/engine/core/render/render-2d-pixi-removed.ts */
