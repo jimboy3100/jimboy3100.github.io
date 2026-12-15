@@ -284,6 +284,16 @@ any entry in `fail` (or a thrown error) fails the run.
 
 `crlf.js <repoDir>` restores each modified file's original line endings (CRLF or LF) after editing.
 
+**Scenario groups of the large suites.** `reconnect.js`, `mbswap.js` and `settings.js` run one group of their
+scenarios with `--group=<name>[,<name>]` (`--groups` lists them): the shared fixtures (the top-level code outside
+the scenario blocks) and that group's blocks only, a few seconds each. Without the flag every group runs, as
+before (the complete suite, as `verify.js` and `run.js` run it). The groups (`lib/test-helpers.ts`
+`scenarioGroups`): reconnect `connect`, `session`, `lifecycle`, `relay`, `captcha`, `spectate`, `transports`,
+`effects`, `team`; mbswap `focus`, `switch`, `respawn`, `profiles`, `views`, `economy`, `observations`, `input`,
+`lifecycle`, `mobile`; settings `schema`, `controls`, `sync`, `menus`, `storage`, `writer` (one shared context, so
+a group keeps the earlier blocks it builds on). A new scenario goes into the group of its topic (after that
+group's `groups.at(...)` line, guarded like its neighbours); each group passes alone.
+
 ## Expanding Land local integration (opt-in, manual)
 
 Canonical current commands (the dated `expanding-land-*-2026-12-02.js` scripts of the former root `temp/` folder
