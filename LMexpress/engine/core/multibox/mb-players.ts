@@ -603,6 +603,10 @@ window.lmMbPlayerEvent = lmMbPlayerEvent;
 function lmMbRemoveUnit(sp: LmMbUnit | null | undefined, reason?: string): boolean {
     if (!sp || sp.player !== true || sp._lmRemoved) return false;
     sp._lmRemoved = true;
+    /* #266 FX-MB-07 (stage 1 of the session plan, ARCHITECTURE.md): the removal's written state leads.
+     * It is committed here, before every effect of the removal (terminate's notifications, the focus
+     * move of a dead unit in focus, the menu), so what they read is the unit REMOVED */
+    lmMbPlayers.unitSync(sp, 'remove');
     reason = reason || 'removed';
     var live = sp.active === true && typeof sp.terminate === 'function';
     /* MB-R40: a throw in terminate (a focus switch, a listener) or closeConnection left the unit
@@ -627,7 +631,8 @@ function lmMbRemoveUnit(sp: LmMbUnit | null | undefined, reason?: string): boole
         /* the focus move may be what threw: the removed unit keeps no focus (the main player) */
         if (+/** @type {number} null (the main) gives 0 */ ((window.multiboxPlayerEnabled) as number) === +sp.number) lmMbPlayers.selectPlayer(null, reason);
     }
-    /* its lifecycle state (closeConnection wrote it; a removal undone above is written back) */
+    /* a removal undone above: its state as its flags give it now (closeConnection, which ran, leaves
+     * it REMOVED: a no-op then, as after every completed removal) */
     lmMbPlayers.unitSync(sp, 'remove');
     lmMbSyncExists();
     if (!live && reason !== 'disabled' && !lmMbLiving() && window.application && typeof window.application.showMenu === 'function') window.application.showMenu();
