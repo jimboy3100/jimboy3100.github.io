@@ -6044,9 +6044,10 @@ function skinBudgetChecks(check) {
         ['8 GB desktop, Graphics high (as before)', { gb: 8 }, 512, 128, 10, 178956800],
         ['desktop that does not tell its memory', {}, 512, 128, 10, 178956800],
         ['4 GB', { gb: 4 }, 512, 64, 10, 89478400],
-        ['phone that does not tell its memory', { mobile: true }, 512, 64, 10, 89478400],
-        ['#214 phone that does not tell its memory, arrays made before LMmobile.js set LM_IS_MOBILE', { early: true }, 512, 64, 10, 89478400],
-        ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 9, 44739072],
+        /* #268: a phone's arrays have no mip levels (the base level only) */
+        ['phone that does not tell its memory', { mobile: true }, 512, 64, 1, 67108864],
+        ['#214 phone that does not tell its memory, arrays made before LMmobile.js set LM_IS_MOBILE', { early: true }, 512, 64, 1, 67108864],
+        ['2 GB phone', { gb: 2, mobile: true }, 256, 128, 1, 33554432],
         ['1 GB', { gb: 1 }, 256, 64, 9, 22369536],
         ['0.5 GB', { gb: 0.5 }, 256, 64, 9, 22369536],
         ['8 GB desktop, Graphics medium (as before)', { gb: 8, depth: 256 }, 512, 128, 10, 178956800],
@@ -6071,7 +6072,7 @@ function skinBudgetChecks(check) {
     const first = build({ gb: 1 });
     const nodes = [];
     const layerOf = [];
-    R._glSkinFrame = 10;
+    R._lmGlAge = 10;
     for (let i = 0; i < 64; i++) {
         nodes.push({});
         layerOf.push(R.uploadSkinTexture('s' + i, nodes[i]));
@@ -6097,19 +6098,39 @@ function skinBudgetChecks(check) {
     };
     check('skin array budget, 64 layers: 64 skins take layers 0-63, the 65th (every layer drawn in two frames) stays body-only, no second array', !!first && new Set(layerOf).size === 64 && Math.min(...layerOf) === 0 && Math.max(...layerOf) === 63 && full === -1 &&
         R.glSkinMap['s64'] === undefined && R.glSkinArray2 === null && allocs[allocs.length - 1] === first && fresh() === '', 'layers ' + layerOf.join(',') + '; 65th ' + full + '; ' + fresh());
-    R._glSkinFrame = 12;
+    R._lmGlAge = 12;
     for (let i = 0; i < 32; i++)
         R._lmSkinLayerUsed(layerOf[i]);
     const took = R.uploadSkinTexture('s64', extra);
     const lost = layerOf.indexOf(took);
     check('skin array budget, 64 layers, two frames on: the 65th skin takes a layer not drawn in this or the previous frame; the skin that had it loses its keys', took >= 0 && lost >= 32 && R.glSkinMap['s' + lost] === undefined && !R.glSkinNodeMap.has(nodes[lost]) && R.glSkinMap['s64'] === took &&
         R.glSkinArray2 === null && fresh() === '', 'took ' + took + ' (skin s' + lost + '); ' + fresh());
-    R._glSkinFrame = 14;
+    R._lmGlAge = 14;
     for (let i = 0; i < 32; i++)
         R._lmSkinLayerUsed(layerOf[i]);
     R._lmSkinLayerUsed(took);
     const back = lost >= 0 ? R.uploadSkinTexture('s' + lost, nodes[lost]) : -1;
     check('skin array budget, 64 layers: the evicted skin drawn again is uploaded again into a layer not drawn in two frames, every key on its own pixels', back >= 0 && back !== took && layerOf.slice(0, 32).indexOf(back) < 0 && R.glSkinMap['s' + lost] === back && fresh() === '', 'back ' + back + '; ' + fresh());
+    /* #253 A4-R02: the skin ages count rendered frames (_lmGlFrameStart), not scene-gate attempts.
+     * Every frame here asks the gate twice (ordinary, then ordered, as _lmPixiCanScene does): a skin
+     * job a draw asked for in a frame is still wanted 30 frames later and stale only after 60 */
+    {
+        const tick = R._lmPixiTick;
+        R._lmPixiTick = () => undefined;
+        const frame = () => { R._lmGlFrameStart(0); R._glSkinFrame = (R._glSkinFrame || 0) + 2; };
+        frame();
+        const job = { seen: R._lmGlAge };
+        for (let i = 0; i < 30; i++)
+            frame();
+        const wanted30 = !R._lmSkinStale(job);
+        for (let i = 0; i < 30; i++)
+            frame();
+        const wanted60 = !R._lmSkinStale(job);
+        frame();
+        const stale61 = R._lmSkinStale(job);
+        R._lmPixiTick = tick;
+        check('#253 A4-R02 frame age: with two scene-gate attempts per frame a skin job asked for in a frame is still wanted 30 and 60 frames later and stale after 61 (the attempt stamp made it stale after 31)', wanted30 && wanted60 && stale61, 'wanted after 30 ' + wanted30 + ', after 60 ' + wanted60 + ', stale after 61 ' + stale61 + ', age ' + R._lmGlAge + ', attempt ' + R._glSkinFrame);
+    }
     /* a context restore (webglcontextrestored: _lmPixiSkinsReset, the next frame _lmPixiSkinsMake)
      * makes the array again at the same size, the old one destroyed, its layers empty */
     R._lmGlGen++;
@@ -6390,6 +6411,66 @@ function skinBudgetChecks(check) {
     const lostMip = lArr._lmMipOk !== false && noMips === 0;
     texels = () => null;
     check('#214 skin read-back: an unreadable level is not a pass (the next skin is asked; after 8 the array is marked not verified), unreadable mip levels turn them off, a lost context changes nothing', u1 && afterOne === 'false,false,,1' && afterCap === 'true,false,unread,8' && mipNull === 'true,true,true,read,false,1,2' && lostMip, 'one ' + afterOne + ', cap ' + afterCap + ', mip ' + mipNull + ', lost ' + lostMip);
+    /* #268 (owner 2026-12-15: on his phone no skin showed with WebGL, every one with Canvas): a GPU whose mip
+     * blits leave the levels empty. Sampling skins drawn small from those levels shows nothing. (1) a phone's
+     * arrays have no mip levels, so nothing is sampled from them, also with the arrays made before LM_IS_MOBILE was
+     * set (stale once, made again without them); (2) mip levels the read-back could not prove in 8 skins (no
+     * opaque block to compare) are turned off, not trusted; (3) a phone whose layers could never be read back draws
+     * its skins with Canvas2D (_lmSkinGpuNo) instead of trusting layers that may be empty; a desktop keeps them */
+    const warn3 = console.warn;
+    console.warn = () => undefined;
+    try {
+        const phone = build({ gb: 8, mobile: true });
+        const phoneNoMips = !!phone && phone.mips === 1 && R.glSkinMipLevels === 1;
+        const lateArr = build({ gb: 8 });
+        win.LM_IS_MOBILE = true;
+        const lateStale = !!lateArr && lateArr.mips === 10 && R._lmSkinPlanStale();
+        R._lmGlSkinRelease();
+        R._lmPixiSkinsMake();
+        const lateMade = R.glSkinMipLevels === 1 && !R._lmSkinPlanStale();
+        /* (2) a desktop: the base level reads back right, every mip level empty, the pictures have an opaque 2 x 2
+         * centre but no opaque 16 x 16 block: the level-3 comparison never runs */
+        build({ gb: 8 });
+        const eArr = R.glSkinArray;
+        const centreOnly = { getContext: () => ({ getImageData: (_x, _y, w, h) => {
+                    const d = new Uint8ClampedArray(w * h * 4);
+                    for (let i = 0; i < d.length; i += 4) {
+                        d[i] = 200;
+                        d[i + 1] = 40;
+                        d[i + 2] = 90;
+                        d[i + 3] = w <= 2 ? 255 : 0;
+                    }
+                    return { data: d };
+                } }) };
+        texels = (l) => fill(2, l === 0 ? good : blank);
+        noMips = 0;
+        for (let i = 0; i < 8; i++)
+            R._lmSkinVerify(gl, eArr, i, centreOnly, false);
+        const unproven = [eArr._lmSeenBy || '', eArr._lmMipOk, noMips].join();
+        /* (3) a phone whose layers cannot be read back at all (8 skins) */
+        build({ gb: 8, mobile: true });
+        const nArr = R.glSkinArray;
+        texels = () => null;
+        const gen3 = R._lmGlGen;
+        let lastOk = true;
+        for (let i = 0; i < 8; i++)
+            lastOk = R._lmSkinVerify(gl, nArr, i, pic(255), false);
+        const phoneOff = !lastOk && R._lmSkinGpuNo === gen3;
+        /* the same on a desktop: trusted as before (not verified), skins stay on the GPU */
+        R._lmSkinGpuNo = -1;
+        build({ gb: 8 });
+        const dArr = R.glSkinArray;
+        let deskOk = false;
+        for (let i = 0; i < 8; i++)
+            deskOk = R._lmSkinVerify(gl, dArr, i, pic(255), false);
+        const deskKept = deskOk && R._lmSkinGpuNo !== R._lmGlGen && dArr._lmSeenBy === 'unread';
+        texels = () => null;
+        check('#268 a GPU whose skin mip levels stay empty: a phone samples no mip levels (also arrays made before it was known a phone), unproven mip levels are turned off, a phone whose layers cannot be read back draws its skins with Canvas2D (a desktop keeps them)', phoneNoMips && lateStale && lateMade && unproven === 'unread,false,1' && phoneOff && deskKept, 'phone ' + phoneNoMips + ', late ' + lateStale + '/' + lateMade + ', unproven ' + unproven + ', phone unreadable off ' + phoneOff + ', desktop kept ' + deskKept);
+    }
+    finally {
+        console.warn = warn3;
+        win.LM_IS_MOBILE = false;
+    }
 }
 /* #214 review MS-R01: the phone stats line shows drawRender.fpsShown(): the renderer's own count
  * (countFps), 0 ("-- FPS") until a second is counted, after a resume reset of the count until a new
@@ -7951,6 +8032,39 @@ function legend3dChecks(check) {
     }
     ms['graphics3d'] = false;
 }
+/* #253 RES-09: an adoption resets the text caches once. _lmPixiAdopt runs _lmPixiCachesReset and then
+ * _lmPixiBuild, whose label layer (_lmPixiTextBuild) is made in the same context generation with no
+ * text resource made in between: it does not reset them a second time */
+function textResetChecks(check) {
+    const made = [];
+    class Px {
+        constructor(o) {
+            this.o = o;
+            made.push('px');
+        }
+        addChild() { }
+    }
+    const doc = { createElement: () => ({ getContext: () => ({}) }) };
+    const tsb = {
+        drawRender: {}, document: doc, WeakMap, Map, Float32Array,
+        _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
+        PIXI: { GlProgram: Px, Buffer: Px, BufferUsage: { VERTEX: 1 }, TextureSource: Px, RenderContainer: Px, Container: Px }
+    };
+    tsb['window'] = tsb;
+    vm.createContext(tsb);
+    for (const f of ['render-pixi-init.js', 'render-pixi-text.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', f), 'utf8'), tsb, { filename: f });
+    const R = tsb['drawRender'];
+    let resets = 0;
+    const P = { layers: { text: new Px() } };
+    Object.assign(R, {
+        _lmPixi: P, _lmPixiTextReset: () => { resets++; },
+        _lmGlslTextAtlas: () => ({ vs: '', fs: '' }), _lmGlslTextOwn: () => ({ vs: '', fs: '' })
+    });
+    R._lmPixiCachesReset();
+    R._lmPixiTextBuild(P);
+    check('#253 RES-09 adoption: the text caches are reset once (the cache reset of the adoption), the label layer is built after it (text on, its pool made)', resets === 1 && P.text === true && made.length > 0, 'resets ' + resets);
+}
 function frameClockChecks(check) {
     const clk = { perf: 0, wall: 0 };
     const LM = { cells: [], playerCells: [], viewX: 100, viewY: 100, time: 0, updateMultiboxUnitPositions() { }, getCursorPosition() { }, sortCells() { }, compareCells() { } };
@@ -9255,6 +9369,9 @@ function gpuPassChecks(check) {
     vm.createContext(sb);
     for (const f of fs.readdirSync(dir).filter((n) => /^render-.*\.js$/.test(n)))
         vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sb, { filename: f });
+    /* the world owner's jelly view test, which the packer's _lmJellyInView asks (#253 RP-03) */
+    const wsJ = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8').replace(/\r\n/g, '\n'), 'world-state.js').symbol('jellyInView');
+    vm.runInContext('Object.assign(legendmod, {' + wsJ + '});', sb);
     const R = sb['drawRender'];
     const call = (k, ...a) => R[k].apply(R, a);
     const world = (seed) => {
@@ -9463,6 +9580,15 @@ function gpuPassChecks(check) {
     drawn.length = 0;
     call('_lmFrameCells', true, false, R['ctx']);
     const regenOk = asks === notGpu;
+    /* #253 RP-05: the same camera in the next frame is a new box too, so a cell object recycled between
+     * two frames (cells are pooled; packets are applied between frames or in the frame step, before any
+     * cull of the frame) never keeps an earlier frame's "off screen" answer */
+    R['_jellyFrameId'] = R['_jellyFrameId'] + 1;
+    asks = 0;
+    drawn.length = 0;
+    call('_lmFrameCells', true, false, R['ctx']);
+    const nextFrameOk = asks === notGpu;
+    check('#253 RP-05: the cull cache holds within one box only: the next frame with the same camera asks every left-out cell again (' + asks + ' of ' + notGpu + ')', nextFrameOk);
     check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + packReads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set; the real pack list gives the bands and labels of the full walk (0 instead of ' + walkReads + ' world reads) and a PixiJS teardown keeps none of its cells (PERF256-V02)', jellyOk && passOk && regenOk && compactOk && consumersOk && teardownOk, JSON.stringify({ consumersOk, listReads, walkReads, labels: labelIds.length, bands: PB.bandGeom.instanceCount, teardownOk, dropThrew, jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));
 }
 /* #256 nick rasters during a zoom glide: the real _lmNickTexture over 121 even zoom steps 0.5 -> 2.0
@@ -9614,6 +9740,12 @@ async function selfTest() {
     }
     catch (e) {
         check('frame clock checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        textResetChecks(check);
+    }
+    catch (e) {
+        check('#253 RES-09 text reset checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         cameraSmoothnessChecks(check);

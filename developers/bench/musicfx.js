@@ -293,7 +293,7 @@ async function replayStep(p, check) {
     await sleep(2500);
     const b = await look();
     res['replayShown'] = { entered, a, b };
-    check('replay shown: in a replay, the radio plays on, nothing drawn, read or sent, the tick kept', entered && b.sess === 'replay' && !b.active && b.state === 'playing' && !b.paused && b.t > a.t && b.frames === a.frames && b.reads === a.reads && b.captured === live.captured && b.timers['tick'] === true, res['replayShown']);
+    check('replay shown: in a replay, the radio plays on, nothing drawn, read or sent, the tick kept', entered && b.sess === 'replay' && !b.active && b.state === 'playing' && !b.paused && b.t > a.t && b.frames === a.frames && b.reads === a.reads && b.captured === a.captured && b.timers['tick'] === true, res['replayShown']);
     /* hidden: the sampler stops, the tick still watches the playback */
     await hide(true);
     await sleep(500);
@@ -301,9 +301,11 @@ async function replayStep(p, check) {
     await sleep(4000);
     const h1 = await look();
     res['replayHidden'] = { h0, h1 };
-    check('replay hidden: no sampler, the tick watches, the radio plays on, nothing read or sent', h1.sess === 'replay' && !h1.timers['sampler'] && h1.timers['tick'] === true && h1.state === 'playing' && h1.t > h0.t && h1.reads === h0.reads && h1.captured === live.captured, res['replayHidden']);
-    /* Back to game (hidden), then a game again: the effect comes back with no restart */
-    await p.eval('(LMReplayStudio.core.backToGame(), true)');
+    check('replay hidden: no sampler, the tick watches, the radio plays on, nothing read or sent', h1.sess === 'replay' && !h1.timers['sampler'] && h1.timers['tick'] === true && h1.state === 'playing' && h1.t > h0.t && h1.reads === h0.reads && h1.captured === h0.captured && h1.frames === h0.frames, res['replayHidden']);
+    /* Back to game (hidden), then a game again: the effect comes back with no restart. Back to game ends the
+     * session and joins the previous server, which this offline run cannot reach; the replay is left as that
+     * join leaves it (replay-runtime.js lmReplayLeave, called by ws-replay.js when a live server is joined) */
+    await p.eval('(LMReplayStudio.core.backToGame(), lmReplayLeave(legendmod), true)');
     const runP = runScene(p, SCENES.phone, 500, 4000);
     const back = await until('typeof lmSessionType === "function" && lmSessionType() !== "replay" && LMMusicFx.active === true', 8000);
     const x0 = await look();
@@ -311,7 +313,7 @@ async function replayStep(p, check) {
     const r = await runP;
     const x1 = await look();
     res['back'] = { back, x0, x1, run: pick(r) };
-    check('replay left: active again while hidden, then drawn, sampled and sent when shown, no restart', back && x0.active && x1.state === 'playing' && x1.frames > x0.frames && x1.reads > x0.reads && x1.captured > live.captured && x1.timers['sampler'] === true && !r.error, res['back']);
+    check('replay left: active again while hidden, then drawn, sampled and sent when shown, no restart', back && x0.active && x1.state === 'playing' && x1.frames > x0.frames && x1.reads > x0.reads && x1.captured > x0.captured && x1.timers['sampler'] === true && !r.error, res['back']);
     const off = await setMusicFx(p, false);
     const td = await look();
     res['stop'] = { off, td };
