@@ -1056,7 +1056,10 @@ interface CanvasRenderingContext2D {
  * callback, where an optional one would be undefined to the checker). Each file types its own
  * variable with these. */
 /* a HUD box the editor knows (hudeditor.js COMPONENTS); extra: parts drawn outside its box */
-type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean };
+type HeComp = { id: string; sel: string; extra?: string; shownOnTap?: boolean;
+    /* host: a hidden ancestor shown invisibly with the box for a measurement; noHide: never hidden (no hide flag);
+     * desktop: not offered nor drawn on a phone */
+    host?: string; noHide?: boolean; desktop?: boolean };
 /* one box of a layout (hudeditor.js cleanEntry): placed against an edge (h / v: l r c, t b c),
  * x / y px from it (or of its centre from the screen centre), scale s ... */
 type HePlaced = { h: 'l' | 'r' | 'c'; x: number; v: 't' | 'b' | 'c'; y: number; s: number; lock?: boolean; hide?: boolean };
@@ -1124,6 +1127,7 @@ type HeApi = {
     saveLayout(name: unknown, c: unknown): string;
     deleteLayout(name: unknown): boolean;
     owns(id: string): boolean;
+    usable(id: string): boolean;
     boost(id: string, f: number): void;
     boosted(id: string): boolean;
     refresh(): void;

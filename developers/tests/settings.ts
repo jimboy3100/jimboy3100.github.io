@@ -11296,6 +11296,94 @@ if (groups.on()) {
         /if \(!HE\.setPrefs\(\{ snap: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi) && /if \(!HE\.setPrefs\(\{ grid: [^\n]*\}\)\)\s*toast\('warning', t\('saveFail'\)\)/.test(heUi));
 }
 if (groups.on()) {
+    /* owner 2026-12-15: the main menu (#helloContainer) is a box of the HUD editor. The whole hudeditor.js on a
+     * page stub: a saved menu position is drawn by the layout's !important rules (over the menu fit's inline
+     * centring), at load (the menu closed: its last saved place) and kept on screen when the menu opens; it
+     * survives a reload; a reset (the layout without it) gives the menu back to the fit; a hide flag is dropped
+     * (never hidden); a phone neither draws nor offers it. The real measure of hudeditor-ui.js measures the closed
+     * menu with its host #overlays shown invisibly, and puts both back. */
+    type MStyle = { p: Record<string, [string, string]>; getPropertyValue(n: string): string; getPropertyPriority(n: string): string;
+        setProperty(n: string, v: string, pr?: string): void; removeProperty(n: string): void };
+    const mStyle = (init: Record<string, string>): MStyle => {
+        const s: MStyle = { p: {}, getPropertyValue: (n) => (s.p[n] || ['', ''])[0], getPropertyPriority: (n) => (s.p[n] || ['', ''])[1],
+            setProperty: (n, v, pr) => { s.p[n] = [v, pr || '']; }, removeProperty: (n) => { delete s.p[n]; } };
+        for (const k in init) s.p[k] = [init[k]!, ''];
+        return s;
+    };
+    const heJs = fs.readFileSync(path.join(root, 'LMexpress/modules/hudeditor.js'), 'utf8');
+    const KEY = 'lmHudLayouts';
+    type MmHe = { owns(id: string): boolean; usable(id: string): boolean; saveLayout(n: string, c: unknown): string; applyLayout(n: string, q?: boolean): boolean;
+        core: { cleanComps(c: unknown): Record<string, Record<string, unknown>> } };
+    const page = (mem: Map<string, string>, mobile: boolean) => {
+        type Node0 = { id: string; textContent: string; parentNode: unknown };
+        const head = { kids: [] as Node0[], appendChild(n: Node0) { head.kids.push(n); n.parentNode = head; return n; },
+            removeChild(n: Node0) { head.kids = head.kids.filter((k) => k !== n); n.parentNode = null; return n; } };
+        let rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+        const menu = { style: mStyle({}), dataset: {}, offsetWidth: 920, offsetHeight: 600, getBoundingClientRect: () => rect };
+        let raf: (() => void) | null = null;
+        const hooks: Record<string, (d: unknown) => void> = {};
+        const ctx: Record<string, unknown> = {
+            localStorage: { getItem: (k: string) => mem.has(k) ? mem.get(k)! : null, setItem: (k: string, v: string) => { mem.set(k, v); }, removeItem: (k: string) => { mem.delete(k); } },
+            document: { head, documentElement: head, hidden: false, createElement: () => ({ id: '', textContent: '', parentNode: null }),
+                getElementById: (id: string) => head.kids.find((k) => k.id === id) || null,
+                querySelector: (sel: string) => sel === '#helloContainer' ? menu : null, querySelectorAll: () => [], addEventListener() { } },
+            innerWidth: 1280, innerHeight: 720, LM_IS_MOBILE: mobile, console,
+            setInterval: () => 1, clearInterval() { }, setTimeout: () => 1, requestAnimationFrame: (f: () => void) => { raf = f; return 1; },
+            addEventListener() { }, lmT: (k: string) => k, _lmHooks: { on: (n: string, f: (d: unknown) => void) => { hooks[n] = f; } }
+        };
+        ctx['window'] = ctx;
+        vm.createContext(ctx);
+        vm.runInContext(heJs, ctx, { filename: 'hudeditor.js' });
+        return {
+            he: ctx['LMHudEditor'] as MmHe,
+            css: () => { const s = head.kids.find((k) => k.id === 'lm-hud-layout'); return s ? s.textContent : ''; },
+            /* the menu opens, drawn 920 x 600 */
+            open: () => { rect = { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 }; if (hooks['menuVisibility']) hooks['menuVisibility']({ visible: true }); const f = raf; raf = null; if (f) f(); }
+        };
+    };
+    const mm: Record<string, unknown> = {};
+    let ok = false;
+    try {
+        /* saved far to the right of a 1280 px window (a layout made on a wider screen) */
+        const far = { h: 'c', x: 2000, v: 'c', y: 0, s: 1 };
+        const mem = new Map<string, string>([[KEY, J({ v: 1, active: 'Mine', list: [{ name: 'Mine', c: { mainMenu: far } }], prefs: { snap: true, grid: 0 } })]]);
+        const p1 = page(mem, false);
+        const atLoad = p1.css();
+        p1.open();
+        const opened = p1.css();
+        mm['load'] = /html body #helloContainer\{position:fixed!important;margin:0!important;left:calc\(50% \+ 2000px\)!important;[^}]*transform:translate\(-50%,-50%\) scale\(1\)!important/.test(atLoad) && p1.he.owns('mainMenu') && p1.he.usable('mainMenu');
+        /* on screen when it opens: 920 px wide in 1280 at most 180 px right of the centre */
+        mm['clampedOnOpen'] = /#helloContainer\{[^}]*left:calc\(50% \+ 180px\)!important/.test(opened) && !/display:none/.test(opened);
+        /* a reload draws it again (the saved place, not the clamped one) */
+        mm['reload'] = /#helloContainer\{[^}]*left:calc\(50% \+ 2000px\)/.test(page(mem, false).css());
+        /* reset: the layout without it, the menu is the fit's again (no rule left), also after a reload */
+        mm['reset'] = !!p1.he.saveLayout('Mine', {}) && p1.he.applyLayout('Mine', true) && p1.css() === '' && !p1.he.owns('mainMenu') && page(mem, false).css() === '';
+        /* never hidden: a hide flag is dropped (alone: no entry; with a place: the place stays) */
+        const cc = p1.he.core.cleanComps({ mainMenu: { hide: true }, time: { hide: true } });
+        const cp = p1.he.core.cleanComps({ mainMenu: Object.assign({ hide: true }, far) });
+        mm['noHide'] = !cc['mainMenu'] && cc['time']!['hide'] === true && cp['mainMenu']!['h'] === 'c' && !('hide' in cp['mainMenu']!);
+        /* a phone: not drawn, not offered (the stored place stays for the desktop) */
+        const memP = new Map<string, string>([[KEY, J({ v: 1, active: 'Mine', list: [{ name: 'Mine', c: { mainMenu: far, time: far } }], prefs: { snap: true, grid: 0 } })]]);
+        const pp = page(memP, true);
+        mm['phone'] = !/#helloContainer/.test(pp.css()) && /#time-hud/.test(pp.css()) && !pp.he.owns('mainMenu') && !pp.he.usable('mainMenu') && /mainMenu/.test(memP.get(KEY)!);
+        /* the editor measures the closed menu with #overlays shown invisibly, and puts both back */
+        const hs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'modules', 'hudeditor-ui.js'), 'utf8'), 'hudeditor-ui.js');
+        const ov = { style: mStyle({ display: 'none' }) }, hc = { style: mStyle({ display: 'none' }), offsetWidth: 920,
+            getBoundingClientRect: () => ov.style.getPropertyValue('display') === 'block' && hc.style.getPropertyValue('display') === 'block'
+                ? { left: 180, top: 60, right: 1100, bottom: 660, width: 920, height: 600 } : { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 } };
+        const uc: Record<string, unknown> = { Math, HE: { usable: () => true },
+            D: { querySelector: (s: string) => s === '#overlays' ? ov : s === '#helloContainer' ? hc : null, querySelectorAll: () => [] },
+            W: { getComputedStyle: (el: { style: MStyle }) => ({ display: el.style.getPropertyValue('display') || 'block', width: '920px', boxSizing: 'border-box' }) } };
+        vm.createContext(uc);
+        vm.runInContext(['measure', 'unhide', 'usable', 'layoutWidth'].map((n) => hs.symbol(n)).join('\n'), uc, { filename: 'hudeditor-ui.js#measure' });
+        const m = (uc['measure'] as (c: unknown) => { main: { width: number }; ghost: boolean } | null)({ id: 'mainMenu', sel: '#helloContainer', host: '#overlays', noHide: true, desktop: true });
+        mm['ghostMeasure'] = !!m && m.ghost && m.main.width === 920 && J(ov.style.p) === J({ display: ['none', ''] }) && J(hc.style.p) === J({ display: ['none', ''] });
+        ok = Object.keys(mm).every((k) => mm[k] === true);
+    } catch (eM) { mm['error'] = String(eM); }
+    check('owner 2026-12-15 HUD editor Main menu: a saved menu position is drawn over the menu fit at load and kept on screen when the menu opens, survives a reload, a reset gives it back to the fit, it is never hidden, a phone neither draws nor offers it, and the editor measures the closed menu with #overlays',
+        ok, J(mm));
+}
+if (groups.on()) {
     /* DCE-12a: the real tick of gamepad-ui.js: the dead zone measurement is of one pad: another pad chosen measures
      * again from its start (the suggestion mixed both), no pad left ends it with "no pad" (a suggestion came from none) */
     const gs = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');

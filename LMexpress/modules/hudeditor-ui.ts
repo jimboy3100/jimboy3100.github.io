@@ -96,13 +96,13 @@
             '#lm-he-p .lm-he-b.on{border-color:var(--lm-mc,#ffd200);color:var(--lm-mc,#ffd200)}' +
             '#lm-he-p .lm-he-c{display:flex;align-items:center;gap:3px;padding:2px 3px;border-radius:var(--lm-radius-s,3px)}' +
             '#lm-he-p .lm-he-c.sel{background:rgba(255,210,0,.13)}' +
-            '#lm-he-p .lm-he-c .lm-he-b{width:var(--lm-w-ctl,30px);padding:0;flex:none}' +
+            '#lm-he-p .lm-he-c .lm-he-b,#lm-he-p .lm-he-c .lm-he-sp{width:var(--lm-w-ctl,30px);padding:0;flex:none}' +
             '#lm-he-p .lm-he-c .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}' +
             '#lm-he-p .lm-he-c .st{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,rgba(238,238,238,.7))}' +
             '#lm-he-p .lm-he-c.off .nm{opacity:.55}' +
             '#lm-he-p .lm-he-note{font-size:var(--lm-w-fs-s,11px);color:var(--lm-tc2,rgba(238,238,238,.65));margin:4px 0 0}' +
             '#lm-he-p label{display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:400;cursor:pointer}' +
-            '@media (pointer:coarse){.lm-he-rs{width:28px;height:28px;right:-14px;bottom:-14px}#lm-he-p .lm-he-b{min-width:36px;min-height:36px}#lm-he-p .lm-he-c .lm-he-b{width:36px}}';
+            '@media (pointer:coarse){.lm-he-rs{width:28px;height:28px;right:-14px;bottom:-14px}#lm-he-p .lm-he-b{min-width:36px;min-height:36px}#lm-he-p .lm-he-c .lm-he-b,#lm-he-p .lm-he-c .lm-he-sp{width:36px}}';
         (D.head || D.documentElement).appendChild(s);
     }
 
@@ -143,18 +143,17 @@
      * can show it with a tap (shownOnTap: the full stats line on a phone). */
     /** @param {HeComp} comp @returns {HeMeasure | null} */
     function measure(comp: HeComp): HeMeasure | null {
+        if (!usable(comp.id)) return null;
         var el: HTMLElement | null = D.querySelector(comp.sel);
         if (!el) return null;
-        var r = el.getBoundingClientRect(), ghost = false, st = null;
+        var r = el.getBoundingClientRect(), ghost = false, back: Array<() => void> = [];
         if (!(r.width >= 1 && r.height >= 1)) {
-            var cs = W.getComputedStyle(el);
-            if (cs.display !== 'none') return null;
-            st = {
-                d: el.style.getPropertyValue('display'), dp: el.style.getPropertyPriority('display'),
-                v: el.style.getPropertyValue('visibility'), vp: el.style.getPropertyPriority('visibility')
-            };
-            el.style.setProperty('display', 'block', comp.shownOnTap ? 'important' : '');
-            el.style.setProperty('visibility', 'hidden', 'important');
+            /* the main menu: #overlays, hidden with it (the editor closes the menu), is shown invisibly too */
+            var host: HTMLElement | null = comp.host ? D.querySelector(comp.host) : null;
+            var hostOff = !!host && host !== el && W.getComputedStyle(host).display === 'none';
+            if (W.getComputedStyle(el).display !== 'none' && !hostOff) return null;
+            if (hostOff && host) back.push(unhide(host, false));
+            if (W.getComputedStyle(el).display === 'none') back.push(unhide(el, !!comp.shownOnTap));
             r = el.getBoundingClientRect();
             ghost = true;
         }
@@ -179,12 +178,23 @@
                 ghost: ghost
             };
         }
-        if (st) {
-            if (st.d) el.style.setProperty('display', st.d, st.dp); else el.style.removeProperty('display');
-            if (st.v) el.style.setProperty('visibility', st.v, st.vp); else el.style.removeProperty('visibility');
-        }
+        for (var b = back.length - 1; b >= 0; b--) back[b]();
         return out;
     }
+    /* el shown invisibly for a measurement; returns what puts its own display / visibility back */
+    /** @param {HTMLElement} el @param {boolean} imp */
+    function unhide(el: HTMLElement, imp: boolean) {
+        var s = el.style, d = s.getPropertyValue('display'), dp = s.getPropertyPriority('display'), v = s.getPropertyValue('visibility'), vp = s.getPropertyPriority('visibility');
+        s.setProperty('display', 'block', imp ? 'important' : '');
+        s.setProperty('visibility', 'hidden', 'important');
+        return function () {
+            if (d) s.setProperty('display', d, dp); else s.removeProperty('display');
+            if (v) s.setProperty('visibility', v, vp); else s.removeProperty('visibility');
+        };
+    }
+    /* a box this device offers (hudeditor.js; the main menu is not offered on a phone) */
+    /** @param {string} id */
+    function usable(id: string) { return typeof HE.usable !== 'function' || HE.usable(id); }
 
     /* ═══ Draft ═══ */
 
@@ -245,6 +255,9 @@
     }
     /** @param {string} id @param {'lock' | 'hide'} flag */
     function toggleFlag(id: string, flag: 'lock' | 'hide') {
+        /* the main menu is never hidden (it has no eye) */
+        var comp = byId(id);
+        if (flag === 'hide' && comp && comp.noHide) return;
         var e: HeEntry = clone(entry(id) || {});
         if (e[flag]) delete e[flag]; else e[flag] = true;
         setEntry(id, e);
@@ -456,6 +469,7 @@
         if (!listEl) return;
         while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
         core.COMPONENTS.forEach(function (c) {
+            if (!usable(c.id)) return;
             var e = entry(c.id) || {}, f = frames[c.id];
             var onScreen = !!(f && f.style.display !== 'none');
             var row = mk('div', 'lm-he-c' + (onScreen ? '' : ' off') + (selected === c.id ? ' sel' : ''));
@@ -472,7 +486,9 @@
             row.appendChild(btn('\u2212', t('smaller'), function () { select(c.id); scaleBy(c.id, 1 / 1.1); }));
             row.appendChild(btn('+', t('bigger'), function () { select(c.id); scaleBy(c.id, 1.1); }));
             row.appendChild(btn(e.lock ? '\ud83d\udd12' : '\ud83d\udd13', e.lock ? t('unlock') : t('lock'), function () { select(c.id); toggleFlag(c.id, 'lock'); }, e.lock ? 'on' : ''));
-            row.appendChild(btn(e.hide ? '\ud83d\udeab' : '\ud83d\udc41', e.hide ? t('show') : t('hide'), function () { select(c.id); toggleFlag(c.id, 'hide'); }, e.hide ? 'on warn' : ''));
+            /* no eye for a box that is never hidden (the main menu): an empty place keeps the columns */
+            if (c.noHide) row.appendChild(mk('span', 'lm-he-sp'));
+            else row.appendChild(btn(e.hide ? '\ud83d\udeab' : '\ud83d\udc41', e.hide ? t('show') : t('hide'), function () { select(c.id); toggleFlag(c.id, 'hide'); }, e.hide ? 'on warn' : ''));
             var rb = btn('\u21ba', t('reset'), function () { select(c.id); resetOne(c.id); });
             rb.disabled = !draft[c.id];
             row.appendChild(rb);
