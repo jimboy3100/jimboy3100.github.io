@@ -42,6 +42,8 @@ interface LmCell extends ogarbasicassembly {
     _lmFbIdKey: string | undefined;
     _lmFbIdUrl: string | undefined;
     _lmChatAt: number | undefined;
+    /* #262: whether that drawn chat line had the speaker before it (its width includes the speaker) */
+    _lmChatIc: boolean | undefined;
     _lmChatW: number | undefined;
     _lmChatH: number | undefined;
     _lmChatDy: number | undefined;
@@ -151,8 +153,9 @@ type LmTxtCanvas = HTMLCanvasElement & { _lmDrawn?: number; _lmCl?: boolean; _lm
 /* cell-model.js jellyPointType: a record of cell.points as made (LmJellyPoint with its fields set):
  * bound (_c a cell) or detached (_c null, the values in _x / _y / _rl) */
 interface LmJellyView extends LmJellyPoint { _c: LmCell | null; _i: number; _x: number; _y: number; _rl: number; parent: LmCell | null; }
-/* a chat line a cell shows as a bubble (render-frame.js _chatLookup entries) */
-interface LmChatBubbleLine { time: number; message: string; cellText?: string; command?: boolean; urgent?: boolean; voiceActivity?: boolean; typingActivity?: boolean; }
+/* a chat line a cell shows as a bubble (render-frame.js _chatLookup entries); voiceLevel: the sound waves
+ * (1-3) of a speaker drawn before it (#262; voiceActivity with it: the speaker alone) */
+interface LmChatBubbleLine { time: number; message: string; cellText?: string; command?: boolean; urgent?: boolean; voiceActivity?: boolean; typingActivity?: boolean; voiceLevel?: number; }
 /* multibox/mb-ghosts.js (checked): the ghost verdict hold _lmGhostHold (mark notes a cell that left or
  * joined LM.cells) is typed by its JSDoc */
 /* checkVideos: app/video-skins.js (checked) */

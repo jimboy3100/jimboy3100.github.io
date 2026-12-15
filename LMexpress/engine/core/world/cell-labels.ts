@@ -28,11 +28,14 @@ interface irenderfromagario {
     font: string; fontFamily: string; fontWeight: number; fontSize: number;
     margin: number; scale: number; quality: number; measuredWidth: number;
     redraw: boolean; remeasure: boolean;
+    /* #262: the speaker drawn before the text with this many sound waves (1-3; 0: none), a chat line only */
+    icon: number;
     /* what the last complete raster drew (drawTxt): its device pixel ratio, its text, its
      * baseline mode (custom: the merge timer / chat line baseline) and the font revision
      * (window._lmFontRev) it was drawn at; undefined until the first */
     _lmRasterDpr?: number; _lmRasterValue?: string; _lmRasterCustom?: boolean; _lmRasterRev?: number;
     setTxt(ogariosettxtsetter: LmLabelText): void;
+    setIcon(waves: number): void;
     setColor(ogariocolorsetter: string): void;
     setStroke(ogariostrokesetter: boolean): void;
     setStrokeWidth(ogariostrokewidthsetter: number): void;
@@ -70,7 +73,15 @@ interface irenderfromagario {
             this.measuredWidth = 0,
             this.redraw = false,
             this.remeasure = false,
-            this.setTxt = /** @this {irenderfromagario} @param {LmLabelText} ogariosettxtsetter */ function (this: irenderfromagario, ogariosettxtsetter: LmLabelText): void {
+            this.icon = 0,
+            this.setIcon = /** @this {irenderfromagario} @param {number} waves */ function (this: irenderfromagario, waves: number): void {
+                var n = waves === 1 || waves === 2 || waves === 3 ? waves : 0;
+                if (this.icon !== n) {
+                    this.icon = n;
+                    this.redraw = true;
+                }
+            },
+            this.setTxt =/** @this {irenderfromagario} @param {LmLabelText} ogariosettxtsetter */ function (this: irenderfromagario, ogariosettxtsetter: LmLabelText): void {
                 if (this.txt !== ogariosettxtsetter) {
                     this.txt = ogariosettxtsetter;
                     this.redraw = true;
@@ -240,7 +251,9 @@ interface irenderfromagario {
                  * that throws is tried again on the next call */
                 var cv = this.txtCanvas!, ctx = this.txtCtx!;
                 var w = custom ? this.measureWidthCustom(customTxt!) : this.measureWidth();
-                cv.width = w * _dpr;
+                /* #262: the speaker's slot before the text, the same width for 1-3 waves (the text never moves) */
+                var ic = this.icon || 0, slot = ic ? Math.ceil(this.fontSize * 1.5) : 0;
+                cv.width = (w + slot) * _dpr;
                 var rows = custom && typeof customTxt === 'string' && value.includes('\n') ? value.split('\n') : null;
                 var rowHeight = this.fontSize + this.margin * 2;
                 cv.height = rowHeight * (rows ? rows.length : 1) * _dpr;
@@ -253,13 +266,42 @@ interface irenderfromagario {
                 var y = custom ? ~~(this.fontSize - this.margin * 0.5) : ~~(this.fontSize + this.margin * 0.5);
                 if (rows) {
                     for (var ri = 0; ri < rows.length; ri++) {
-                        var rowText = rows[ri]!, rx = (w - ctx.measureText(rowText).width) / 2;
+                        var rowText = rows[ri]!, rx = slot + (w - ctx.measureText(rowText).width) / 2;
                         if (this.stroke) ctx.strokeText(rowText, rx, y + ri * rowHeight);
                         ctx.fillText(rowText, rx, y + ri * rowHeight);
                     }
-                } else {
-                    if (this.stroke) ctx.strokeText(value, this.strokeWidth, y);
-                    ctx.fillText(value, this.strokeWidth, y);
+                } else if (value) {
+                    if (this.stroke) ctx.strokeText(value, this.strokeWidth + slot, y);
+                    ctx.fillText(value, this.strokeWidth + slot, y);
+                }
+                if (ic) {
+                    /* the speaker (a box and a cone) and its waves: vector paths in the text's colour and stroke,
+                     * after the text so its stroke keeps its joins */
+                    var s = this.fontSize, x0 = this.strokeWidth, cy = rowHeight * (rows ? rows.length : 1) / 2;
+                    ctx.lineJoin = 'round';
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(x0, cy - 0.17 * s);
+                    ctx.lineTo(x0 + 0.25 * s, cy - 0.17 * s);
+                    ctx.lineTo(x0 + 0.55 * s, cy - 0.4 * s);
+                    ctx.lineTo(x0 + 0.55 * s, cy + 0.4 * s);
+                    ctx.lineTo(x0 + 0.25 * s, cy + 0.17 * s);
+                    ctx.lineTo(x0, cy + 0.17 * s);
+                    ctx.closePath();
+                    if (this.stroke) ctx.stroke();
+                    ctx.fill();
+                    for (var wi = 1; wi <= ic; wi++) {
+                        ctx.beginPath();
+                        ctx.arc(x0 + 0.55 * s, cy, 0.24 * s * wi, -0.85, 0.85);
+                        if (this.stroke) {
+                            ctx.lineWidth = 0.1 * s + 2 * this.strokeWidth;
+                            ctx.strokeStyle = this.strokeColor;
+                            ctx.stroke();
+                        }
+                        ctx.lineWidth = 0.1 * s;
+                        ctx.strokeStyle = this.color;
+                        ctx.stroke();
+                    }
                 }
                 /* published only after a complete raster: a new picture, so the WebGL copy of a chat
                  * bubble is made again (_lmGlMarkQuad) */
@@ -731,14 +773,17 @@ interface irenderfromagario {
             var _ce = ce || this.lmChatLine();
             if (_ce) {
                 if (!this.chatCanvas) this.chatCanvas = new (irenderfromagario as typeof irenderfromagario & { new(): irenderfromagario })();
-                /* Already prepared at receipt; old histories keep their original text. */
-                var customTxt = _ce.cellText || _ce.message;
+                /* Already prepared at receipt; old histories keep their original text. #262: a speaker
+                 * (voiceLevel 1-3 waves) goes before the text on the same line; a speaker alone has no text. */
+                var waves = _ce.voiceLevel || 0;
+                var customTxt = _ce.voiceActivity && waves ? '' : _ce.cellText || _ce.message;
                 var temp = LM.time - _ce.time;
                 var chatCanvas = this.chatCanvas;
                 chatCanvas.setDrawing(_ce.voiceActivity ? '#8ee6a5' : _ce.urgent ? '#ffdb78' : defaultSettings.massColor, defaultSettings.massFontFamily, defaultSettings.massFontWeight, this.strokeMass, this.massStrokeSize, defaultSettings.massStrokeColor);
                 chatCanvas.setFontSize(this.massSize / 2);
                 chatCanvas.setScale(this.scale);
-                if (this.redrawChat) {
+                chatCanvas.setIcon(waves);
+                if (this.redrawChat || !customTxt) {
                     chatCanvas.setTxt(customTxt);
                 }
                 var data = chatCanvas.drawTxt(customTxt);
@@ -757,6 +802,7 @@ interface irenderfromagario {
                 var textureY = this.margin === 0 ? ~~(this.y + height * 1 / 2) : ~~this.y - 4 * this.margin;
                 /* where it went, for canUseWebGLScene (it keeps WebGL only while no later cell covers it) */
                 this._lmChatAt = _ce.time;
+                this._lmChatIc = waves > 0;
                 this._lmChatW = width;
                 this._lmChatH = height;
                 this._lmChatDy = textureY - this.y;

@@ -255,22 +255,25 @@ function boot(lang) {
     /* Legend Voice, show who is speaking: the marker goes on a remote cell only while exactly one cell
      * of the world carries the speaking nick and it is not an own cell; Replay, the setting, a stale
      * list and a real chat line leave it out. */
-    const remoteFn = vm.runInContext(mainAst.symbol('lmWorldRemoteVoiceIndicator') + '\nlmWorldRemoteVoiceIndicator', ctx);
+    const remoteFn = vm.runInContext(mainAst.symbol('lmWorldRemoteVoiceIndicator') + '\n' + mainAst.symbol('lmWorldVoiceWaves') +
+        '\nlmWorldRemoteVoiceIndicator', ctx);
     const rv = voice;
-    rv.remoteSpeakers = [{ nick: 'Mate', since: 1000 }];
+    rv.remoteSpeakers = [{ nick: 'Mate', since: 1000, level: 2, at: 1050 }];
     rv.remoteSpeakersAt = 1050;
     win.multiboxPlayerEnabled = 0;
     const remoteMap = new Map();
-    const rFrame = (cells, now = 1100, chat) => {
+    const rFrame = (cells, now = 1100, chat, anchorTo) => {
         remoteMap.clear();
         anchors.clear();
         if (chat)
-            remoteMap.set('Mate', { message: chat });
+            remoteMap.set('Mate', typeof chat === 'string' ? { message: chat } : chat);
+        if (anchorTo !== undefined)
+            anchors.set('Mate', anchorTo);
         remoteFn(remoteMap, anchors, cells, now);
     };
     const mate = c(20, 120, { targetNick: 'Mate' }), mate2 = c(21, 90, { targetNick: 'Mate' }), mateFood = c(22, 10, { targetNick: 'Mate', isFood: true }), ownMate = c(1, 100, { targetNick: 'Mate', isPlayerCell: true }), multiMate = c(23, 100, { targetNick: 'Mate', live: true, _lmOwner: owner });
     rFrame([a, mate, mateFood, enemy]);
-    const uniqueGlow = remoteMap.get('Mate')?.voiceActivity === true && remoteMap.get('Mate')?.message === '\u{1F3A4}' &&
+    const uniqueGlow = remoteMap.get('Mate')?.voiceActivity === true && remoteMap.get('Mate')?.voiceLevel === 2 &&
         anchors.get('Mate') === mate;
     rFrame([mate, mate2]);
     const twoCells = !remoteMap.size && !anchors.size;
@@ -279,8 +282,42 @@ function boot(lang) {
     rFrame([mate, multiMate]);
     const multiNick = !remoteMap.size;
     check('remote speaking marker: one unique remote cell gets it; same-nick cells (split, own or multibox) are ambiguous', uniqueGlow && twoCells && ownNick && multiNick, JSON.stringify({ uniqueGlow, twoCells, ownNick, multiNick }));
-    rFrame([mate], 1100, 'real line');
-    const keepsChat = remoteMap.get('Mate')?.message === 'real line' && !anchors.size;
+    /* #262: with a chat line or the typing dots the speaker goes before them (a frame copy, the history line
+     * unchanged); a local speech marker or a line anchored to another cell keeps precedence */
+    const histLine = { message: 'real line', time: 900 };
+    rFrame([mate], 1100, histLine);
+    const withText = remoteMap.get('Mate');
+    const keepsChat = withText !== histLine && withText.message === 'real line' && withText.time === 900 && withText.voiceLevel === 2 &&
+        !withText.voiceActivity && histLine.voiceLevel === undefined && anchors.get('Mate') === mate;
+    rFrame([mate], 1100, { message: '…', typingActivity: true, time: 1000 });
+    const withTyping = remoteMap.get('Mate')?.typingActivity === true && remoteMap.get('Mate')?.message === '…' &&
+        remoteMap.get('Mate')?.voiceLevel === 2;
+    const localSpeech = { message: '\u{1F3A4}', voiceActivity: true, time: 1000 };
+    rFrame([mate], 1100, localSpeech);
+    const localKept = remoteMap.get('Mate') === localSpeech && !anchors.size;
+    rFrame([mate, enemy], 1100, 'line', enemy);
+    const otherAnchor = remoteMap.get('Mate')?.voiceLevel === undefined && anchors.get('Mate') === enemy;
+    rFrame([mate, mate2], 1100, 'line');
+    const ambiguousText = remoteMap.get('Mate')?.voiceLevel === undefined && !anchors.size;
+    const sp0 = rv.remoteSpeakers[0];
+    sp0.at = -500;
+    rFrame([mate]);
+    const staleSample = !remoteMap.size;
+    sp0.at = 1200;
+    rFrame([mate]);
+    const futureSample = !remoteMap.size;
+    sp0.at = 1050;
+    sp0.level = 0;
+    rFrame([mate]);
+    const silentNone = !remoteMap.size;
+    sp0.level = 4;
+    rFrame([mate]);
+    const invalidNone = !remoteMap.size;
+    sp0.level = 3;
+    rFrame([mate], 1100, 'line');
+    const louder = remoteMap.get('Mate')?.voiceLevel === 3;
+    sp0.level = 2;
+    check('#262 speaker with text: same line before a chat line or typing dots (history unchanged); local speech, other anchors and same-nick cells keep the old display; stale, future, silent or invalid samples show nothing', keepsChat && withTyping && localKept && otherAnchor && ambiguousText && staleSample && futureSample && silentNone && invalidNone && louder, JSON.stringify({ keepsChat, withTyping, localKept, otherAnchor, ambiguousText, staleSample, futureSample, silentNone, invalidNone, louder }));
     rFrame([{ ...mate, isInView: () => false }]);
     const offView = !remoteMap.size;
     win._lmReplayQuiet = 1;
@@ -296,7 +333,7 @@ function boot(lang) {
     rv.remoteSpeakers = [];
     rFrame([mate]);
     const noSpeakers = !remoteMap.size;
-    check('remote speaking marker: chat precedence, off-view, Replay, setting off, stale and empty lists show nothing', keepsChat && offView && replayRemote && settingOff && staleList && noSpeakers, JSON.stringify({ keepsChat, offView, replayRemote, settingOff, staleList, noSpeakers }));
+    check('remote speaking marker: chat combined (#262), off-view, Replay, setting off, stale and empty lists show nothing', keepsChat && offView && replayRemote && settingOff && staleList && noSpeakers, JSON.stringify({ keepsChat, offView, replayRemote, settingOff, staleList, noSpeakers }));
     const draftFocused = vm.runInContext(mainAst.symbol('_lmChatDraftFocused') + '\n_lmChatDraftFocused', ctx);
     const draft = { id: 'message', value: 'private draft', getClientRects: () => [1] };
     const doc = { activeElement: draft, hidden: false, hasFocus: () => true };
@@ -3412,9 +3449,11 @@ const msgText = (html) => {
     const ctx = { globalAlpha: 0.8, drawImage(_img, x, y, w, h) {
             draws.push({ x, y, w, h, alpha: this.globalAlpha });
         } };
+    const icons = [], texts = [];
     const cell = {
-        x: 50, y: 100, size: 100, margin: 20, scale: 1, massSize: 20, redrawChat: false,
-        chatCanvas: { setDrawing() { }, setFontSize() { }, setScale() { }, drawTxt() { return img; } }
+        x: 50, y: 100, size: 100, margin: 20, scale: 1, massSize: 20, redrawChat: false, _lmChatIc: undefined,
+        chatCanvas: { setDrawing() { }, setFontSize() { }, setScale() { }, setIcon(n) { icons.push(n); }, setTxt() { },
+            drawTxt(t) { texts.push(t || ''); return img; } }
     };
     const clock = { time: 1075 };
     const paint = vm.runInNewContext('(' + labelFn + ')', {
@@ -3431,6 +3470,19 @@ const msgText = (html) => {
     paint.call(cell, ctx, { time: 1000, message: 'long', cellText: 'long\\nmessage', command: true });
     const fit = draws[2];
     check('cell chat: long label fits diameter without stretching or changing anchor', fit.w === 200 && fit.h === 40 && fit.x === -50 && fit.y === 20 && ctx.globalAlpha === 0.8);
+    /* #262: a speaker before a chat line keeps the line's fade and anchor; a speaker alone has no text and no
+     * fade; the speaker leaving restores the plain line (the drawn width is marked with or without it) */
+    img = { width: 100, height: 14 };
+    clock.time = 1075;
+    icons.length = texts.length = 0;
+    paint.call(cell, ctx, { time: 1000, message: 'hello', voiceLevel: 2 });
+    const withVoice = icons[0] === 2 && texts[0] === 'hello' && Math.abs(draws[3].alpha - 0.03) < 0.0001 &&
+        draws[3].y === 20 && cell._lmChatIc === true;
+    paint.call(cell, ctx, { time: 1000, message: '\u{1F50A}', voiceActivity: true, voiceLevel: 3 });
+    const speakerAlone = icons[1] === 3 && texts[1] === '' && Math.abs(draws[4].alpha - 0.8) < 0.0001 && cell._lmChatIc === true;
+    paint.call(cell, ctx, { time: 1000, message: 'hello' });
+    const plainAgain = icons[2] === 0 && texts[2] === 'hello' && cell._lmChatIc === false && ctx.globalAlpha === 0.8;
+    check('#262 cell chat: speaker + text keeps the text fade and anchor, speaker alone has no text or fade, its end restores the plain line', withVoice && speakerAlone && plainAgain, JSON.stringify({ withVoice, speakerAlone, plainAgain, icons, texts }));
 }
 /* #208 ACC-R04: a label raster (cell-labels.js drawTxt, text only) is marked clean for each revision it
  * draws, so the Pixi stand-in's drawImage (_lmMkClean, render-pixi-label-atlas.js) never probes it with a
@@ -3457,6 +3509,16 @@ const msgText = (html) => {
     label.redraw = true;
     const r2 = drawTxt.call(label), ok2 = mk._lmMkClean(r2), again = mk._lmMkClean(r2);
     check('#208 ACC-R04: a mass label redrawn twice is clean for each revision without a getImageData probe (' + probes + ' probes)', r1 === cv && r2 === cv && r2._lmDrawn === 2 && ok1 && ok2 && again && probes === 0);
+    /* #262: the speaker is drawn in the same raster before the text, in a slot of one width for 1-3 waves (the
+     * text never moves with the volume); no speaker: the raster is as before */
+    let arcs = 0, textX = -1;
+    const ictx = { ...tctx, beginPath() { }, moveTo() { }, lineTo() { }, closePath() { }, stroke() { }, fill() { }, arc() { arcs++; },
+        fillText(_t, x) { textX = x; } };
+    const chat = { ...label, txt: '', txtCtx: ictx, icon: 2, redraw: true, txtCanvas: { width: 0, height: 0 } };
+    const ras = (waves) => { arcs = 0; textX = -1; chat.icon = waves; chat.redraw = true; const r = drawTxt.call(chat, 'hi'); return { w: r.width, arcs, textX }; };
+    const two = ras(2), three = ras(3), one = ras(1), none = ras(0);
+    check('#262: the speaker slot keeps one width for 1-3 waves, the text after it; no speaker draws the plain text', two.w === 64 && three.w === 64 && one.w === 64 && two.arcs === 2 && three.arcs === 3 && one.arcs === 1 &&
+        two.textX === 26 && three.textX === 26 && none.w === 40 && none.arcs === 0 && none.textX === 2, JSON.stringify({ one, two, three, none }));
 }
 /* "/fr text" (app-chat-upload.js sendChatMessage) sends the line once translateOutgoing settles
  * (i18n/chat-translation.js): a translation request that never answers sends it untranslated after

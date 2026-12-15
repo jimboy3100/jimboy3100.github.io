@@ -869,7 +869,9 @@
             if (hw < 60) hw = 60;
             var full = false, ce = c.lmChatLine ? c.lmChatLine() : null;
             if (ce) {
-                if (c._lmChatAt === ce.time && c._lmChatW! > 0) {
+                /* (#262: drawn with the speaker before it exactly when it has one now: a speaker that came or
+                 * went changes the width while the line's time stays) */
+                if (c._lmChatAt === ce.time && !!c._lmChatIc === !!ce.voiceLevel && c._lmChatW! > 0) {
                     hw = Math.max(hw, c._lmChatW! * 0.55 + 4);
                     hh = Math.max(hh, Math.abs(c._lmChatDy!) + 1.2 * c._lmChatH!);
                 } else {
@@ -899,7 +901,8 @@
                             if (mctx) {
                                 var dsc = typeof defaultSettings !== 'undefined' ? defaultSettings : null;
                                 mctx.font = (dsc ? dsc.massFontWeight : 'normal') + ' 10px ' + lmLabelFamily(dsc ? dsc.massFontFamily : null);
-                                m10 = mctx.measureText(ce.message).width;
+                                /* #262: the speaker's slot (1.5 em: 15 at 10 px) before the text */
+                                m10 = mctx.measureText(ce.message).width + (ce.voiceLevel ? 15 : 0);
                             }
                         } catch (measureError) { m10 = -1; }
                     }
