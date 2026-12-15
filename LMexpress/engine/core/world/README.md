@@ -92,7 +92,7 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   Sigmally, Senpa, Garix by `serverType`, else `agario` with `connectionIntegrity`, `legacy` without; the
   stream step `lmProtocolStreamMessage`: cipher, then `handleMessage`), `agario.js` (`agario`: 254 /
   255 with the keys and the ReqPing timer; `legacy`: protocol 5-10, `customProtol` / `customClient`,
-  cellz.io 80; `raga`: Raga.pw's hello, then 254 / 255 with the keys, `../../../protocols/Raga.md`), `garix.js` (opcode 171), `sigmally.js` (hello, opcode map, its parsers), `senpa.js` (its
+  cellz.io 80; `raga`: Raga.pw's hello, then 254 / 255 with the keys, `../../../protocols/Raga.md`), `garix.js` (opcode 171), `deltio.js` (delt.io: Delta's own protocol, translated to the agar.io packets `handleMessage` reads), `sigmally.js` (hello, opcode map, its parsers), `senpa.js` (its
   reader and opcodes). One stable object per family, `window.lmProtocolAdapters`: `onOpen(conn)` the
   handshake and keepalive (from `LM.onOpen`), `onMessage(conn, message)` one socket message (from
   `LM.onMessage`), `onClose(conn)` stops its keepalives (from `_clearKeepalives`, every family's). They

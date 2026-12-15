@@ -110,6 +110,7 @@
     "../LMexpress/engine/core/protocols/agario.ts",
     "../LMexpress/engine/core/protocols/garix.ts",
     "../LMexpress/engine/core/protocols/sigmally.ts",
+    "../LMexpress/engine/core/protocols/deltio.ts",
     "../LMexpress/engine/core/protocols/senpa.ts",
     "../LMexpress/engine/core/render/render-2d-pixi-ctx.ts",
     "../LMexpress/engine/core/render/render-2d-pixi-draw.ts",

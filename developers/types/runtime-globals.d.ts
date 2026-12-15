@@ -170,6 +170,7 @@ interface Window {
     _lmCore_mb_observations?: boolean;        /* engine/core/multibox/mb-observations.js */
     _lmCore_mb_twins?: boolean;               /* engine/core/multibox/mb-twins.js */
     _lmCore_protocol_agario?: boolean;        /* engine/core/protocols/agario.js */
+    _lmCore_protocol_deltio?: boolean;        /* engine/core/protocols/deltio.js */
     _lmCore_protocol_garix?: boolean;         /* engine/core/protocols/garix.js */
     _lmCore_protocol_ppv7?: boolean;          /* engine/core/protocols/ppv7.js */
     _lmCore_protocol_registry?: boolean;      /* engine/core/protocols/registry.js */

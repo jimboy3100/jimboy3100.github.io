@@ -156,10 +156,11 @@
              * A spectator of the live server still open here is closed: the connection flush of
              * Practice and of the replay join closes them all, this keeps it so if a way in skips it
              * (its cells would be drawn over the replay or the arena); multibox units stay */
-            /* Sigmally / Senpa / Raga.pw the same: spect.js has no protocol for them (addSpect hides the buttons).
+            /* Sigmally / Senpa / Raga.pw the same: spect.js has no protocol for them (addSpect hides the buttons);
+             * delt.io too: only Delta's own player sockets (at most 2 players, owner 2026-12-15), no spectators.
              * An Expanding Land private room too: its URL holds a spent single-use ticket (a spectator
              * opening it was refused and retried every 3 min for ever) */
-            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa' || this.serverType === 'raga' ||
+            if (this._lmSpecLocal() || this.serverType === 'sigmally' || this.serverType === 'senpa' || this.serverType === 'raga' || this.serverType === 'deltio' ||
                 (window._lmIsRoomUrl && window._lmIsRoomUrl(this.ws))) {
                 lmSpects.retain(_lmSpecKeepUnits, 'reconcile local');
                 return 0;
@@ -264,8 +265,8 @@
                 var pb = pend[pi] && pend[pi]._lmPendingBorder;
                 if (pb && typeof pend[pi].setMapOffset === 'function') pend[pi].setMapOffset(pb[0], pb[1], pb[2], pb[3]);
             }
-            /* no spectator on Sigmally / Senpa / Raga.pw (_lmSpecReconcile opens nothing there) */
-            var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa' || this.serverType === 'raga';
+            /* no spectator on Sigmally / Senpa / Raga.pw / delt.io (_lmSpecReconcile opens nothing there) */
+            var noSp = this.serverType === 'sigmally' || this.serverType === 'senpa' || this.serverType === 'raga' || this.serverType === 'deltio';
             if (typeof lmWorldDom === 'function') lmWorldDom('specShow', noSp);
             this._lmSpecReconcile();
             this._lmFollowKick();

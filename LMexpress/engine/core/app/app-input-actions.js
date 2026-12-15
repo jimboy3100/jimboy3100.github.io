@@ -255,7 +255,11 @@
             }
         },
         dance(on) {
-            if (on) {
+            /* delt.io: no automatic cursor (owner 2026-12-15, protocols/deltio.js noAuto: logged once) */
+            if (on && window.lmDeltio && window.lmDeltio.noAuto('dance')) {
+                LM.dance = false;
+            }
+            else if (on) {
                 LM.dance = true;
             }
             else {

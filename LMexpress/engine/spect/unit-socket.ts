@@ -170,6 +170,14 @@
                 this._lmUnitSync('connect');
                 return;
             }
+            /* delt.io: at most 2 players (P1 and one unit, owner 2026-12-15): another unit stays offline */
+            if (this.player && legendmod.serverType === 'deltio' && window.lmDeltio && !window.lmDeltio.unitAllowed(this)) {
+                console.warn('%c[delt.io]%c Unit ' + this.number + ': not connected, at most ' + window.lmDeltio.MAX_PLAYERS + ' players on delt.io servers', 'color:#e44', 'color:inherit');
+                if (window.MultiPending === this) this._lmLoginEnd(false);
+                if (typeof this._lmFocusDrop === 'function') this._lmFocusDrop();
+                this._lmUnitSync('connect');
+                return;
+            }
             this.resetConnectionState()
             this.closedByUser = false
             if (!this.player) this._lmTileTo('connecting', 'connect', '');
@@ -192,8 +200,13 @@
             try { this._lmDropOtherGenerations(generation); } catch (dropErr) {
                 console.error('[SPECT] Unit ' + this.number + ': error dropping prior generation observations:', dropErr);
             }
+            /* delt.io (protocols/deltio.js): Delta's own protocol with its fingerprint subprotocol, at most 2
+             * players there (P1 and this unit: a second unit stays offline, owner 2026-12-15) */
+            const dl = this.player && legendmod.serverType === 'deltio' && window.lmDeltio ? window.lmDeltio : null;
+            this._lmDl = null;
             const createSocket = window.createLegendWebSocket || /** @param {string | null} url */ function (url: string | null) { return new WebSocket(String(url)); };
-            const socket = createSocket(legendmod.ws);
+            const socket = dl ? new WebSocket(String(legendmod.ws), [dl.fingerprint()]) : createSocket(legendmod.ws);
+            if (dl) this._lmDl = dl.link(String(legendmod.ws), dl.fingerprint());
             this.socket = socket;
             this.integrity =
                 typeof socket._lwIntegrity === "boolean"
@@ -237,6 +250,17 @@
             const socket = this.socket;
             const gen = this.connectionGeneration;
             if (!socket || !this.isSocketOpen()) return;
+            /* delt.io: Delta's hello (protocols/deltio.js) instead of 254 / 255 */
+            if (this._lmDl) {
+                if (!window.lmDeltio.open(socket, this._lmDl)) {
+                    console.warn('%c[delt.io]%c Unit ' + this.number + ': handshake could not be sent', 'color:#e44', 'color:inherit');
+                    this.onerror(socket, gen);
+                    return;
+                }
+                this.connectionOpened = true;
+                this._lmUnitSync('socket open');
+                return;
+            }
             const el = this._lmServerType === 'expandingland';
             const failedHandshake = () => {
                 if (this.socket !== socket || this.connectionGeneration !== gen) return;
@@ -285,6 +309,20 @@
             let dispatched = false;
             const sock = this.socket, gen = this.connectionGeneration;
             try {
+                /* delt.io: Delta's message as the agar.io packets this unit reads (protocols/deltio.js); its
+                 * replies (241, pong) go out on the socket */
+                const dlLink = this._lmDl;
+                if (dlLink) {
+                    const packets = window.lmDeltio.receive(this.socket, dlLink, /** @type {MessageEvent} the socket event */ ((message) as MessageEvent).data);
+                    dispatched = true;
+                    for (let pi = 0; pi < packets.length; pi++) {
+                        if (this._lmDl !== dlLink || this.socket !== sock || this.connectionGeneration !== gen) break;
+                        const pk = packets[pi] as Uint8Array;
+                        this.handleMessage(new DataView(pk.buffer, pk.byteOffset, pk.byteLength));
+                    }
+                    if (t0 >= 0) /** @type {LmClientProfiler} on: t0 was taken */ ((window.clientProfiler) as LmClientProfiler).net.packet(this, t0, null);
+                    return;
+                }
                 message = new DataView(/** @type {MessageEvent} the socket event */ ((message) as MessageEvent).data);
                 //if (this.buffersKey) message.data = algorithm.rotateBufferBytes(message.data, this.buffersKey)
 
@@ -694,6 +732,8 @@
          * steps only after sendBuffer took the message (a send that threw stepped it for nothing). */
         sendMessage(message: DataView): boolean {
             if (!this.isSocketOpen()) return false;
+            /* delt.io: the packet as Delta's, xored with its key (no bots, no autoplay: protocols/deltio.js) */
+            if (this._lmDl) return window.lmDeltio.send(this.socket, this._lmDl, message);
             return lmSendCipherSequence(this, message, !!(this.connectionOpened && this.integrity), false);
         },
 
