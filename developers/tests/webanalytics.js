@@ -833,7 +833,7 @@ async function monitorChecks() {
     const pages = node('lm-web-pages').innerHTML;
     check('monitor: landing pages: the top 10, both host names together', (pages.match(/<tr>/g) || []).length === 10 && /<td>\/<\/td><td class="lm-web-num">55<\/td>/.test(pages), pages.slice(0, 200));
     check('monitor: cards: visits, average and median time on site with "from N visitors"', node('lm-web-visits').textContent === '160' && node('lm-web-avg').textContent === '≈ 3 min 7 s' && node('lm-web-median').textContent === '30 s – 1 min' &&
-        node('lm-web-avg-sub').textContent === 'from 25 opted-in sessions' && node('lm-web-median-sub').textContent === 'from 25 opted-in sessions', { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, sub: node('lm-web-avg-sub').textContent });
+        node('lm-web-avg-sub').textContent === 'estimate from daily totals (25 opted-in entries)' && node('lm-web-median-sub').textContent === 'estimate from daily totals (25 opted-in entries)', { avg: node('lm-web-avg').textContent, median: node('lm-web-median').textContent, sub: node('lm-web-avg-sub').textContent });
     /* a failed new request clears only its own panels: old values are never shown as the new period's */
     node('lm-web-range').value = '30d';
     (node('lm-web-range').listeners['change'] || []).forEach((fn) => fn());
@@ -870,8 +870,8 @@ async function monitorChecks() {
         await flush();
     }
     check('monitor (WA-R06): a new period shows "—" in every panel until its own answers arrive (never the old period\'s values), one settled answer fills only its panels, rapid changes keep only the newest answers', shownBefore && pendingBoth && oneSettled && rapid && node('lm-web-visits').textContent === '210', { shownBefore, pendingBoth, oneSettled, rapid, visits: node('lm-web-visits').textContent });
-    /* WA-R05: entry and mark counts that are not one nested population, or no mark at all, show "—" (no clamp); a population
-     * past the last mark shows a lower bound */
+    /* WA-R05: entry and mark counts that are not one nested population, or no mark at all, show "—" (no clamp); otherwise
+     * an aggregate estimate, never a cohort bound (review 7748073096) */
     const waRows = (n, counts) => ({ status: 200, json: { ok: true, range: { from: '2026-12-08', to: '2026-12-14' }, sessions: n,
             engagement: { sessions: n, visible: [10, 30, 60, 180, 600, 1800].map((seconds, i) => ({ seconds, sessions: counts[i] ?? 0 })) } } });
     const timeFor = async (n, counts) => {
@@ -885,13 +885,13 @@ async function monitorChecks() {
     const noMarks = await timeFor(20, [0, 0, 0, 0, 0, 0]);
     const allLong = await timeFor(20, [20, 20, 20, 20, 20, 20]);
     const coherent = await timeFor(25, [20, 15, 12, 5, 2, 0]);
-    check('monitor (WA-R05): time cards show "—" for marks above the entries, marks that are not nested or no mark at all; sessions past the last mark give a lower bound (≥); a coherent population its estimate', above === '— | — | ' && notNested === '— | — | ' && noMarks === '— | — | ' && allLong === '≥ 30 min | ≥ 30 min | from 20 opted-in sessions' &&
-        coherent === '≈ 3 min 7 s | 30 s – 1 min | from 25 opted-in sessions', { above, notNested, noMarks, allLong, coherent });
+    check('monitor (WA-R05, review 7748073096): time cards show "—" for marks above the entries, marks that are not nested or no mark at all; otherwise an aggregate estimate (≈, never a ≥ cohort bound) labelled as one', above === '— | — | ' && notNested === '— | — | ' && noMarks === '— | — | ' && allLong === '≈ 30 min | 30 min+ | estimate from daily totals (20 opted-in entries)' &&
+        coherent === '≈ 3 min 7 s | 30 s – 1 min | estimate from daily totals (25 opted-in entries)', { above, notNested, noMarks, allLong, coherent });
     /* review 7742527403 (P3): the whole seconds first (an estimate of 119.75 s read "1 min 60 s"); a lower bound of 119.5 s
      * is floored ("≥ 1 min 59 s", never rounded up to 2 min) */
     const carry = await timeFor(20, [20, 18, 17, 1, 0, 0]);
     const floored = await timeFor(20, [13, 11, 10, 1, 1, 1]);
-    check('monitor (#260 review 7742527403): durations carry seconds into minutes (119.75 s is "≈ 2 min", not "1 min 60 s") and a lower bound is floored (119.5 s is "≥ 1 min 59 s")', carry.indexOf('≈ 2 min |') === 0 && floored.indexOf('≥ 1 min 59 s |') === 0, { carry, floored });
+    check('monitor (#260 reviews 7742527403, 7748073096): durations carry seconds into minutes (119.75 s is "≈ 2 min", not "1 min 60 s"); sessions past the last mark are an estimate at its edge, never a ≥ bound', carry.indexOf('≈ 2 min |') === 0 && floored === '≈ 2 min 30 s | 30 s – 1 min | estimate from daily totals (20 opted-in entries)' && !/≥/.test(carry + floored), { carry, floored });
     /* WA-R07: a sampled answer is marked ≈, visits past the top source list are a row that counts in the shares, a cut page list says so */
     const cfPartial = cf(160);
     cfPartial.json['overview']['notInTopSources'] = 20;

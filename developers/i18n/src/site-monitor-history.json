@@ -4932,7 +4932,7 @@
     "it": ""
   },
   "site.monitor.history.web.fromVisitors": {
-    "en": "from {n} opted-in sessions",
+    "en": "estimate from daily totals ({n} opted-in entries)",
     "el": "",
     "es": "",
     "bg": "",
