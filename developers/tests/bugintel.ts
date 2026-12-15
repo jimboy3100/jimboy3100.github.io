@@ -940,7 +940,7 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
         const monitor = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
         check('#264 DCE-02 role: the role in control at the first occurrence comes from its owners (main, a multibox unit, the main connection spectating, -fullmap while Full Map is on); the server accepts the six words only; the issue body and the Monitor show it',
             J(roles) === J(['main', 'unit', 'spectator', 'main-fullmap', 'unit-fullmap']) && J(st) === J([202, 400, 202]) &&
-            /\| Role in control \(first sample[^|]*\| unit-fullmap \|/.test(body) && /ctx\['role'\] \|\| NA/.test(monitor),
+            /\| Role in control \(first sample[^|]*\| unit-fullmap \|/.test(body) && body.indexOf('Close code or category') < 0 && /ctx\['role'\] \|\| NA/.test(monitor),
             JSON.stringify({ roles, st, body: body.slice(0, 1500) }));
     } catch (err) {
         check('#264 DCE-02 role', false, String(err));
@@ -1444,6 +1444,44 @@ async function senderChecks(mod: DiagModule, DatabaseSync: typeof import('node:s
             afterStaleBulk.rows === 2 && afterStaleBulk.s1Present && afterStaleBulk.total === '2' && afterStaleBulk.detailOpen && afterStaleBulk.reloads === 0 &&
             afterStaleSingle.rows === 2 && afterStaleSingle.s2Present && afterStaleSingle.total === '2' && afterStaleSingle.detailOpen && afterStaleSingle.reloads === 0,
             JSON.stringify({ afterStaleBulk, afterStaleSingle }));
+
+        /* Monitor Bugs regressions: onUnauthorized clears summary cards & status; transient /incidents/:id fetch error is retryable;
+         * recovery row renders only for gave-up/relay incidents and not legacy deltio.refused */
+        g.onUnauthorized();
+        const afterClear = {
+            counts: ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'].map((id) => byId(id).textContent),
+            status: byId('lm-bugs-status').textContent
+        };
+        g.onAuthorized();
+        pend[pend.length - 1]!.res({
+            incidents: [
+                { ...inc('mb1', 9), kind: 'code', cls: 'code', src: 'multibox.reconnect-gave-up', fn: 'reconnect', text: '', ctx: 'try=3,next=stop', sampleBuild: '3.7093' },
+                { ...inc('dt1', 8), kind: 'code', cls: 'code', src: 'deltio.refused', fn: 'code-1006', text: '', ctx: 'try=2,next=stop', sampleBuild: '3.7093' }
+            ],
+            summary: { incidents: 2, linked: 0 }
+        });
+        await flush();
+        const findMb = (): FakeEl => rows().find((tr) => /multibox/i.test(tr.children[3]?.textContent || '')) || rows()[0]!;
+        const findDt = (): FakeEl => { const m = findMb(); return rows().find((tr) => tr !== m) || rows()[1]!; };
+        const det0 = pend.length;
+        findMb().click();
+        pend[det0]!.rej(new Error('temporary detail failure'));
+        await flush();
+        const detAfterFail = pend.length;
+        findMb().click(); // deselect
+        findMb().click(); // re-select retries failed /incidents/:id fetch
+        const retriedDetail = pend.length === detAfterFail + 1;
+        pend[pend.length - 1]!.res({ incident: { ...inc('mb1', 9), kind: 'code', cls: 'code', src: 'multibox.reconnect-gave-up', fn: 'reconnect', text: '', ctx: 'try=3,next=stop', sampleBuild: '3.7093', env: {} } });
+        await flush();
+        const mbFields = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
+        findDt().click();
+        pend[pend.length - 1]!.res({ incident: { ...inc('dt1', 8), kind: 'code', cls: 'code', src: 'deltio.refused', fn: 'code-1006', text: '', ctx: 'try=2,next=stop', sampleBuild: '3.7093', env: {} } });
+        await flush();
+        const dtFields = byId('lm-bugs-detail-fields').children.map((c) => c.textContent).join('|');
+        check('Monitor Bugs regressions: clear resets summary cards & status, failed detail load can be retried, recovery metadata shown for reconnect-gave-up and omitted for deltio.refused',
+            J(afterClear.counts) === J(['—', '—', '—']) && afterClear.status === '' &&
+            retriedDetail && mbFields.includes('Close code / attempt / next step') && !dtFields.includes('Close code / attempt / next step'),
+            JSON.stringify({ afterClear, retriedDetail, mbFields, dtFields }));
     } catch (e) {
         check('Bugs page actions (Create GitHub issue, Delete)', false, String(e));
     }

@@ -36,11 +36,11 @@
         .lm-web-empty { color: var(--lmweb-muted, #636e72); font-style: italic; }
         #login-overlay { position: fixed; inset: 0; background: #f5f6fa; z-index: 1000; display: flex; align-items: center; justify-content: center; }
     </style>
-    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" data-lm-css="site" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:d749b3159262"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=1ef0b925432c">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
     <script src="/lib/lm-public-monitor.js?v=cbb7be8ba100"></script>
 </head>
@@ -208,15 +208,19 @@
                 catch (e) { }
             }
         }
+        function text(p) {
+            const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
+            return p.tagPlain || learned || p.tag || '';
+        }
         function cell(p) {
             const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
-            const text = p.tagPlain || learned || p.tag || '';
-            if (!text)
+            const val = p.tagPlain || learned || p.tag || '';
+            if (!val)
                 return '';
             const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
-            return '<span class="tag-badge"' + title + '>' + escape(text) + '</span>';
+            return '<span class="tag-badge"' + title + '>' + escape(val) + '</span>';
         }
-        return Object.freeze({ learn, cell });
+        return Object.freeze({ learn, cell, text });
     }
     function countryCode(value) {
         const v = String(value || 'un').toLowerCase();
@@ -806,6 +810,7 @@
     let generation = 0;
     let measuredGeneration = 0;
     let controller = null;
+    let measuredController = null;
     const day = (ms) => new Date(ms).toISOString().slice(0, 10);
     /* the period as UTC days (the same days Cloudflare's range names cover) */
     function period() {
@@ -836,8 +841,12 @@
     const MIN_TIME_SAMPLE = 20;
     function loadMeasured() {
         const mine = ++measuredGeneration;
+        measuredController?.abort();
+        measuredController = typeof AbortController === 'function' ? new AbortController() : null;
         const r = period();
         const opts = { timeoutMs: 15000 };
+        if (measuredController)
+            opts.signal = measuredController.signal;
         gate.apiFetch(API + '/wa/v1/admin/report?from=' + encodeURIComponent(r.from) + '&to=' + encodeURIComponent(r.to), opts)
             .then((res) => res.status === 404 || res.status === 502 || res.status === 503 ? null : gate.readJson(res, opts))
             .then((raw) => {
@@ -853,7 +862,7 @@
             renderMeasured();
             showErrors();
         }).catch((e) => {
-            if (mine !== measuredGeneration || (e instanceof Error && e.message === 'unauthorized'))
+            if (mine !== measuredGeneration || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized')))
                 return;
             measuredFailed();
         });
@@ -975,6 +984,9 @@
         ++generation;
         ++measuredGeneration;
         controller?.abort();
+        measuredController?.abort();
+        controller = null;
+        measuredController = null;
         report = null;
         measured = null;
         cfError = waError = '';

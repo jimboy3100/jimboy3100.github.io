@@ -84,14 +84,18 @@
             });
             if (changed) { try { localStorage.setItem(TAG_KEY, JSON.stringify(tags)); } catch (e) { } }
         }
+        function text(p: LmMonitorTagRow): string {
+            const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
+            return p.tagPlain || learned || p.tag || '';
+        }
         function cell(p: LmMonitorTagRow): string {
             const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
-            const text = p.tagPlain || learned || p.tag || '';
-            if (!text) return '';
+            const val = p.tagPlain || learned || p.tag || '';
+            if (!val) return '';
             const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
-            return '<span class="tag-badge"' + title + '>' + escape(text) + '</span>';
+            return '<span class="tag-badge"' + title + '>' + escape(val) + '</span>';
         }
-        return Object.freeze({ learn, cell });
+        return Object.freeze({ learn, cell, text });
     }
     function countryCode(value: unknown): string {
         const v = String(value || 'un').toLowerCase();

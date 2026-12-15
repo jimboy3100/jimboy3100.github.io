@@ -154,6 +154,7 @@
     let busy = '';
     let controller: AbortController | null = null;
     const detailFetched: Record<string, boolean> = Object.create(null);
+    const detailInFlight: Record<string, boolean> = Object.create(null);
 
     function say(id: string, text: string, warn: boolean): void {
         const s = el(id);
@@ -207,6 +208,7 @@
             if (totals.all < list.length || totals.linked > totals.all) totals = { all: -1, linked: -1 };
             /* a checked incident that is no longer listed is no longer checked */
             for (const id of Array.from(checked)) if (!list.some((x) => x.id === id)) checked.delete(id);
+            for (const k of Object.keys(detailFetched)) delete detailFetched[k];
             if (busy === 'checked' || busy === 'reload') busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
             status(after || (totals.all > list.length ? t('shown', 'The list shows {0} of {1} incidents.').replace('{0}', fmt(list.length)).replace('{1}', fmt(totals.all)) : ''), false);
@@ -276,19 +278,22 @@
                 selected = selected === i.id ? '' : i.id;
                 if (!busy) actStatus('', false);
                 render();
-                if (selected === i.id && i.sampleBuild && !i.releaseCommit && !detailFetched[i.id]) {
-                    detailFetched[i.id] = true;
+                if (selected === i.id && i.sampleBuild && !i.releaseCommit && !detailFetched[i.id] && !detailInFlight[i.id]) {
+                    detailInFlight[i.id] = true;
                     const mine = session, gen = generation, targetId = i.id;
                     gate.apiJson(ADMIN + '/incidents/' + targetId, { timeoutMs: 12000 }).then((raw) => {
                         if (mine !== session || gen !== generation) return;
                         const detail = (raw as { incident?: Incident }).incident;
                         if (!detail) return;
+                        detailFetched[targetId] = true;
                         const idx = list.findIndex((x) => x.id === targetId);
                         if (idx >= 0) {
                             list[idx] = detail;
                             if (selected === targetId) showDetail();
                         }
-                    }).catch(() => { /* detail view keeps cached incident data cleanly */ });
+                    }).catch(() => { /* transient failures allow retry on re-selection */ }).finally(() => {
+                        delete detailInFlight[targetId];
+                    });
                 }
             };
             tr.addEventListener('click', pick);
@@ -433,7 +438,7 @@
         for (const part of (i.sampleContext || '').split(',')) { const kv = part.split('='); if (kv[0] && kv[1]) ctx[kv[0]] = kv[1]; }
         line(dl, t('d.context', 'Mode / state / tab'), ctx['mode'] ? ctx['mode'] + ' / ' + (ctx['state'] || NA) + ' / ' + (ctx['vis'] || NA) : NA);
         if (i.kind === 'resource') line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by'] || NA);
-        if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|deltio\.refused|relay\.)/.test(i.src)) {
+        if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(i.src)) {
             const lastEv = (i.evidence || []).slice().sort((a, b) => b.last - a.last)[0];
             const evMap = lastEv && lastEv.ev ? lastEv.ev : null;
             line(dl, t('d.recovery', 'Close code / attempt / next step'),
@@ -620,7 +625,8 @@
         el('lm-bugs-create').addEventListener('click', () => {
             act('/issue', {}, t('creating', 'Creating the GitHub issue…'), (a) => {
                 const n = Number(a.issue);
-                return (a.created === true ? t('created', 'GitHub issue #{0} created.') : t('linked', 'It already has GitHub issue #{0}.')).replace('{0}', String(n));
+                const issueLabel = Number.isInteger(n) && n > 0 ? String(n) : '—';
+                return (a.created === true ? t('created', 'GitHub issue #{0} created.') : t('linked', 'It already has GitHub issue #{0}.')).replace('{0}', issueLabel);
             });
         });
         /* Delete: from the Monitor only (its GitHub issue stays), after a confirmation */
@@ -646,6 +652,8 @@
         totals = { all: -1, linked: -1 };
         selected = '';
         checked.clear();
+        for (const id of ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue']) el(id).textContent = '—';
+        status('', false);
         el('lm-bugs-checked').textContent = '';
         const all = input('lm-bugs-all');
         all.checked = all.indeterminate = false;
@@ -653,6 +661,7 @@
         el('lm-bugs-detail').hidden = true;
         actStatus('', false);
         for (const k of Object.keys(detailFetched)) delete detailFetched[k];
+        for (const k of Object.keys(detailInFlight)) delete detailInFlight[k];
     }
 
     const gate = C.createGate({
@@ -661,6 +670,6 @@
     });
     gate.bind();
     bind();
-    if (window.LMi18n) LMi18n.onChange(() => { if (list.length) render(); });
+    if (window.LMi18n) LMi18n.onChange(() => { if (gate.isAuthorized()) render(); });
     if (gate.checkAuth()) load();
 })();

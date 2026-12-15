@@ -221,6 +221,7 @@ interface LmMonitorTagRow { tag: string; tagPlain: string; }
 interface LmMonitorTags {
     learn(rows: readonly LmMonitorTagRow[]): void;
     cell(row: LmMonitorTagRow): string;
+    text(row: LmMonitorTagRow): string;
 }
 interface LmMonitorCommonApi {
     createGate(options: LmMonitorGateOptions): LmMonitorGate;

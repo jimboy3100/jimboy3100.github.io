@@ -39,11 +39,11 @@
         .lm-bugs-fields dd { word-break: break-word; }
         .lm-bugs-fields + .lm-web-filters { margin-top: 12px; padding: 0; border: 0; }
     </style>
-    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" charset="utf-8"></script>
+    <script src="https://www.legendmod.ml/lib/lm-theme-bridge.js?v=6dde276317df" data-lm-css="site" charset="utf-8"></script>
     <!-- texts in the visitor's language (Legend Mod's language packs, developers/i18n) -->
     <script src="https://www.legendmod.ml/lib/lm-i18n.js?v=8c04df99d1f7" data-areas="site-monitor-history" charset="utf-8" data-bundle-versions="site:d3959a7d43bb site-monitor-history:d749b3159262"></script>
     <link rel="stylesheet" href="/css/website/public-site.css?v=a24d0855de95">
-    <link rel="stylesheet" href="/css/website/public-monitor.css?v=13497aa4d14b">
+    <link rel="stylesheet" href="/css/website/public-monitor.css?v=1ef0b925432c">
     <script src="/lib/lm-public-site.js?v=bbb22f382f4e"></script>
     <script src="/lib/lm-public-monitor.js?v=cbb7be8ba100"></script>
 </head>
@@ -86,7 +86,7 @@
             <dl class="lm-bugs-fields" id="lm-bugs-detail-fields"></dl>
             <div class="lm-web-filters">
                 <button type="button" class="btn btn-primary" id="lm-bugs-create" data-i18n="site.monitor.history.bugs.createBtn">Create GitHub issue</button>
-                <button type="button" class="btn" id="lm-bugs-delete">Delete</button>
+                <button type="button" class="btn" id="lm-bugs-delete" data-i18n="site.monitor.history.bugs.deleteBtn">Delete</button>
                 <p id="lm-bugs-act-status" role="status" aria-live="polite"></p>
             </div>
         </section>
@@ -211,15 +211,19 @@
                 catch (e) { }
             }
         }
+        function text(p) {
+            const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
+            return p.tagPlain || learned || p.tag || '';
+        }
         function cell(p) {
             const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(tags, p.tag) ? tags[p.tag] : '';
-            const text = p.tagPlain || learned || p.tag || '';
-            if (!text)
+            const val = p.tagPlain || learned || p.tag || '';
+            if (!val)
                 return '';
             const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
-            return '<span class="tag-badge"' + title + '>' + escape(text) + '</span>';
+            return '<span class="tag-badge"' + title + '>' + escape(val) + '</span>';
         }
-        return Object.freeze({ learn, cell });
+        return Object.freeze({ learn, cell, text });
     }
     function countryCode(value) {
         const v = String(value || 'un').toLowerCase();
@@ -908,6 +912,7 @@
     let busy = '';
     let controller = null;
     const detailFetched = Object.create(null);
+    const detailInFlight = Object.create(null);
     function say(id, text, warn) {
         const s = el(id);
         s.textContent = text;
@@ -971,6 +976,8 @@
             for (const id of Array.from(checked))
                 if (!list.some((x) => x.id === id))
                     checked.delete(id);
+            for (const k of Object.keys(detailFetched))
+                delete detailFetched[k];
             if (busy === 'checked' || busy === 'reload')
                 busy = '';
             /* BGI-R17: a list shorter than the store says so (the counts above are the store's) */
@@ -1055,8 +1062,8 @@
                 if (!busy)
                     actStatus('', false);
                 render();
-                if (selected === i.id && i.sampleBuild && !i.releaseCommit && !detailFetched[i.id]) {
-                    detailFetched[i.id] = true;
+                if (selected === i.id && i.sampleBuild && !i.releaseCommit && !detailFetched[i.id] && !detailInFlight[i.id]) {
+                    detailInFlight[i.id] = true;
                     const mine = session, gen = generation, targetId = i.id;
                     gate.apiJson(ADMIN + '/incidents/' + targetId, { timeoutMs: 12000 }).then((raw) => {
                         if (mine !== session || gen !== generation)
@@ -1064,13 +1071,16 @@
                         const detail = raw.incident;
                         if (!detail)
                             return;
+                        detailFetched[targetId] = true;
                         const idx = list.findIndex((x) => x.id === targetId);
                         if (idx >= 0) {
                             list[idx] = detail;
                             if (selected === targetId)
                                 showDetail();
                         }
-                    }).catch(() => { });
+                    }).catch(() => { }).finally(() => {
+                        delete detailInFlight[targetId];
+                    });
                 }
             };
             tr.addEventListener('click', pick);
@@ -1237,7 +1247,7 @@
         line(dl, t('d.context', 'Mode / state / tab'), ctx['mode'] ? ctx['mode'] + ' / ' + (ctx['state'] || NA) + ' / ' + (ctx['vis'] || NA) : NA);
         if (i.kind === 'resource')
             line(dl, t('d.producer', 'Requested by (nearest element id)'), ctx['by'] || NA);
-        if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|deltio\.refused|relay\.)/.test(i.src)) {
+        if (/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(i.src)) {
             const lastEv = (i.evidence || []).slice().sort((a, b) => b.last - a.last)[0];
             const evMap = lastEv && lastEv.ev ? lastEv.ev : null;
             line(dl, t('d.recovery', 'Close code / attempt / next step'), (evMap ? String(evMap['close'] || i.fn || NA) + ' (clean: ' + String(evMap['clean'] || NA) + ') / ' + String(evMap['tries'] === undefined ? (ctx['try'] || NA) : evMap['tries']) + (evMap['max'] !== undefined ? ' of ' + String(evMap['max']) : '') + ' / ' + String(evMap['next'] || ctx['next'] || NA)
@@ -1466,7 +1476,8 @@
         el('lm-bugs-create').addEventListener('click', () => {
             act('/issue', {}, t('creating', 'Creating the GitHub issue…'), (a) => {
                 const n = Number(a.issue);
-                return (a.created === true ? t('created', 'GitHub issue #{0} created.') : t('linked', 'It already has GitHub issue #{0}.')).replace('{0}', String(n));
+                const issueLabel = Number.isInteger(n) && n > 0 ? String(n) : '—';
+                return (a.created === true ? t('created', 'GitHub issue #{0} created.') : t('linked', 'It already has GitHub issue #{0}.')).replace('{0}', issueLabel);
             });
         });
         /* Delete: from the Monitor only (its GitHub issue stays), after a confirmation */
@@ -1497,6 +1508,9 @@
         totals = { all: -1, linked: -1 };
         selected = '';
         checked.clear();
+        for (const id of ['lm-bugs-total', 'lm-bugs-noissue', 'lm-bugs-issue'])
+            el(id).textContent = '—';
+        status('', false);
         el('lm-bugs-checked').textContent = '';
         const all = input('lm-bugs-all');
         all.checked = all.indeterminate = false;
@@ -1505,6 +1519,8 @@
         actStatus('', false);
         for (const k of Object.keys(detailFetched))
             delete detailFetched[k];
+        for (const k of Object.keys(detailInFlight))
+            delete detailInFlight[k];
     }
     const gate = C.createGate({
         kind: 'history', validationUrl: API + '/history/stats', expectedUsername: 'Jan',
@@ -1513,7 +1529,7 @@
     gate.bind();
     bind();
     if (window.LMi18n)
-        LMi18n.onChange(() => { if (list.length)
+        LMi18n.onChange(() => { if (gate.isAuthorized())
             render(); });
     if (gate.checkAuth())
         load();

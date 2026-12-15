@@ -682,6 +682,16 @@
         worldMapOpen = false;
         worldMapResetNames();
         worldMapDrag = null;
+        if (!restoreFocus) {
+            worldMapZoom = 1;
+            const canvas = required('lm-world-map-canvas');
+            canvas.style.width = '';
+            canvas.style.minWidth = '';
+            const viewport = required('lm-world-map-scroll');
+            viewport.scrollLeft = 0;
+            viewport.scrollTop = 0;
+            required('lm-world-map-zoom-level').textContent = '100%';
+        }
         required('lm-world-map-scroll').classList.remove('is-dragging');
         required('lm-world-map').hidden = true;
         const toggle = required('lm-world-map-toggle');
@@ -1137,7 +1147,7 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
     function sortLiveRows(rows: LiveEnrichedRow[], column: SortColumn, ascending: boolean): LiveEnrichedRow[] {
         const numeric = column === 'agario_level' || column === 'updated';
         const keyed = rows.map(row => {
-            const value = (column === 'skin' ? row.skinURL || row.skin : row[column] || '').toString().toLowerCase();
+            const value = (column === 'skin' ? row.skinURL || row.skin : column === 'tag' ? lmMonTagText(row) : row[column] || '').toString().toLowerCase();
             return { row, value: numeric ? parseInt(value) || 0 : value };
         });
         keyed.sort((a, b) => {
@@ -1312,7 +1322,8 @@ document.querySelectorAll<HTMLElement>('th[data-col]').forEach(th => {
         if (!url) {
             return '<span class="skin-none">—</span>';
         }
-        const attrs = ' data-skin-url="' + esc(url) + '" data-skin-nick="' + esc(nick) + '"';
+        const label = esc(nick ? nick + ' — ' + _lmMonT('site.monitor.skin', 'Skin') : _lmMonT('site.monitor.skin', 'Skin'));
+        const attrs = ' tabindex="0" role="button" aria-label="' + label + '" data-skin-url="' + esc(url) + '" data-skin-nick="' + esc(nick) + '"';
         if (isVideoSkin(url)) {
             return '<video class="skin-thumb" muted loop playsinline preload="none"' + attrs + '></video>';
         }
@@ -1517,7 +1528,7 @@ function updateUI() {
 }
 
 /* The clan tag column (LMMonitorCommon.createTags: the plain tag learned from its hash, kept in this browser) */
-const { learn: lmMonLearnTags, cell: lmMonTagCell } = LMMonitorCommon.createTags();
+const { learn: lmMonLearnTags, cell: lmMonTagCell, text: lmMonTagText } = LMMonitorCommon.createTags();
 /* country code goes into a class name and the page: only two letters */
 
 
@@ -1643,12 +1654,14 @@ function openIpPop(btn: HTMLElement): void {
     });
 }
 // --- Skin lightbox: click a skin thumbnail to enlarge ---
+    let skinLightboxTrigger: HTMLElement | null = null;
     function openSkinLightbox(img: HTMLElement): void {
         const url = img.dataset['skinUrl'];
         if (!url) {
             return;
         }
-        closeSkinLightbox();
+        closeSkinLightbox(false);
+        skinLightboxTrigger = img;
         const overlay = document.createElement('div');
         overlay.className = 'skin-lightbox';
         overlay.setAttribute('role', 'dialog');
@@ -1698,11 +1711,16 @@ function openIpPop(btn: HTMLElement): void {
             }
         });
     }
-    function closeSkinLightbox() {
+    function closeSkinLightbox(restoreFocus = true) {
         const lb = document.querySelector('.skin-lightbox');
         if (lb) {
             releaseSkinVideos(lb);
             lb.remove();
+        }
+        const trigger = skinLightboxTrigger;
+        skinLightboxTrigger = null;
+        if (restoreFocus && trigger && trigger.isConnected && typeof trigger.focus === 'function') {
+            trigger.focus();
         }
     }
 
@@ -1714,7 +1732,14 @@ document.addEventListener('click', function (e) {
     if (btn) { e.preventDefault(); e.stopPropagation(); openIpPop(btn); return; }
     if (ipPop && (!target || !ipPop.contains(target) || target.closest('.ip-pop-x'))) closeIpPop();
 }, true);
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeSkinLightbox(); closeIpPop(); } });
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { closeSkinLightbox(); closeIpPop(); return; }
+    if (e.key === 'Enter' || e.key === ' ') {
+        const target = e.target instanceof Element ? e.target : null;
+        const skinImg = target?.closest<HTMLElement>('.skin-thumb');
+        if (skinImg) { e.preventDefault(); openSkinLightbox(skinImg); }
+    }
+});
 
 // --- Init & Lifecycle ---
 let lifecycleBound = false;
@@ -1757,5 +1782,28 @@ function startApp() {
 
 bindWorldMap();
 bindLiveDashboard();
+if (window.LMi18n && typeof window.LMi18n.onChange === 'function') {
+    window.LMi18n.onChange(() => {
+        document.querySelectorAll<HTMLElement>('th[data-col]').forEach(h => {
+            h.classList.remove('sorted');
+            h.textContent = (h.textContent || '').replace(/ [▲▼]$/, '');
+            if (h.dataset['col'] === sortCol) {
+                h.classList.add('sorted');
+                h.textContent = (h.textContent || '') + (sortState.sortAsc ? ' ▼' : ' ▲');
+            }
+        });
+        const wsDot = document.getElementById('ws-dot');
+        const wsStatus = document.getElementById('ws-status');
+        if (wsDot && wsStatus) {
+            if (wsDot.classList.contains('on')) wsStatus.textContent = _lmMonT('site.monitor.live', 'Live');
+            else if (ws && ws.readyState === 0) wsStatus.textContent = _lmMonT('site.monitor.connecting', 'Connecting...');
+            else wsStatus.textContent = _lmMonT('site.monitor.offline', 'Offline');
+        }
+        if (monitorGate.isAuthorized()) {
+            updateUI();
+            if (worldMapOpen) renderWorldMap();
+        }
+    });
+}
 if (checkAuth()) startApp();
 })();

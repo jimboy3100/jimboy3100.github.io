@@ -1116,7 +1116,7 @@ function monitorSandbox(options: { denied?: boolean; inputs?: readonly string[];
         if (sel === 'th[data-col]') return [...headers];
         if (sel !== 'tr.clickable') return [];
         clickable.length = 0;
-        for (const m of el('results-body').innerHTML.matchAll(/<tr class="clickable" data-pid="([^"]*)">/g)) {
+        for (const m of el('results-body').innerHTML.matchAll(/<tr class="clickable"[^>]*data-pid="([^"]*)"/g)) {
             const row = new MonitorFakeEl('', 'tr');
             row.dataset['pid'] = m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
             clickable.push(row);
@@ -1429,15 +1429,16 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         updated: NOW / 1000 - (i % 17) * 61, isPlaying: i % 3 === 0, hidecountry: i % 5 === 1,
         ip: '192.0.2.' + (i % 250), playerId: 'pid' + i, features: i % 64
     });
-    // The pinned comparator: enriched server fields, lower-case text, parseInt for level and time, stable ties
-    const oracle = (rows: Array<Record<string, unknown>>, col: string, asc: boolean, parse: (s: string) => { id: string; region: string; mode: string }): string[] => {
+    // The pinned comparator: enriched server fields, displayed tag text, lower-case text, parseInt for level and time, stable ties
+    const oracle = (rows: Array<Record<string, unknown>>, col: string, asc: boolean, parse: (s: string) => { id: string; region: string; mode: string }, tagText?: (p: Record<string, unknown>) => string): string[] => {
         const enriched = rows.map((p): Record<string, unknown> => {
             const s = parse(String(p['server']));
             const build = [p['game_build'], p['loader_version']].filter(Boolean).join(' / ');
             return { ...p, server_id: s.id, region: s.region, mode: s.mode, build };
         });
         const value = (p: Record<string, unknown>): string | number => {
-            const text = String(p[col] || '').toLowerCase();
+            const rawVal = col === 'tag' && tagText ? tagText(p) : p[col];
+            const text = String(rawVal || '').toLowerCase();
             return col === 'agario_level' || col === 'updated' ? parseInt(text) || 0 : text;
         };
         return enriched.sort((a, b) => {
@@ -1453,6 +1454,8 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     assert.deepEqual(t.box.timers.filter(x => !x.cancelled && x.kind === 'interval').map(x => x.kind + x.ms), ['interval5000']);
     const intervalTimer = (): { fn: () => void } => t.box.timers.find(x => !x.cancelled && x.kind === 'interval')!;
     const parse = (t.box.context['LMMonitorCommon'] as { parseServer(v: string): { id: string; region: string; mode: string } }).parseServer;
+    const tagApi = (t.box.context['LMMonitorCommon'] as { createTags(): { learn(rows: ReadonlyArray<Record<string, unknown>>): void; text(p: Record<string, unknown>): string } }).createTags();
+    const tagTextOf = (p: Record<string, unknown>): string => tagApi.text(p);
     for (const count of [0, 1, 50, 51, 100]) {
         const rows = Array.from({ length: count }, (_, i) => row(i));
         if (!t.calls.length) intervalTimer().fn(); // the start request answers first
@@ -1467,6 +1470,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         if (!count) assert(t.box.el('players-body').innerHTML.includes('No players online'));
     }
     const rows = Array.from({ length: 100 }, (_, i) => row(i));
+    tagApi.learn(rows);
     const body = t.box.el('players-body').innerHTML;
     assert(body.includes('<span class="skin-none">—</span>') && body.includes('class="skin-thumb"'), 'missing and present skins');
     assert(body.includes('🌐') && body.includes('flag-icon-gr'), 'unknown and known countries');
@@ -1491,13 +1495,13 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
         assert.equal(t.nicks().length, Math.min(rows.filter(r => (Number(r['features']) & bit) !== 0).length, 50), 'filter ' + val);
     }
     actFilter.value = ''; actFilter.fire('change');
-    // All eleven columns, ascending then descending, header marks and the single sort direction
+    // All twelve columns, ascending then descending, header marks and the single sort direction
     for (const col of COLS) {
         const th = t.box.headers[COLS.indexOf(col)];
         for (const asc of col === 'nickname' ? [false, true] : [true, false]) {
             th.fire('click');
             assert.equal(t.box.context['sortAsc'], asc, col);
-            assert.deepEqual(t.nicks(), oracle(rows, col, asc, parse).slice(0, 50), col + (asc ? ' asc' : ' desc'));
+            assert.deepEqual(t.nicks(), oracle(rows, col, asc, parse, tagTextOf).slice(0, 50), col + (asc ? ' asc' : ' desc'));
             assert(th.classList.contains('sorted') && th.textContent === col + (asc ? ' ▼' : ' ▲'), col + ' header');
             assert.equal(t.box.headers.filter(h => h.classList.contains('sorted')).length, 1);
         }
@@ -1507,7 +1511,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     const next = t.box.el('pagination').children.find(c => c.textContent === '2');
     assert(next);
     next.fire('click');
-    assert.deepEqual(t.nicks(), oracle(rows, 'nickname', true, parse).slice(50, 100));
+    assert.deepEqual(t.nicks(), oracle(rows, 'nickname', true, parse, tagTextOf).slice(50, 100));
     intervalTimer().fn();
     await t.answer(rows.slice(0, 51));
     assert.equal(t.nicks().length, 1, 'still on page two');
@@ -1565,6 +1569,7 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     const thumb = new MonitorFakeEl('', 'img');
     thumb.className = 'skin-thumb';
     thumb.dataset['skinUrl'] = 'https://skins.example/1.png'; thumb.dataset['skinNick'] = 'Nick01';
+    (thumb as unknown as { isConnected: boolean }).isConnected = true;
     t.box.fireDocument('click', ev(thumb));
     const lightbox = t.box.body.children.find(c => c.className === 'skin-lightbox');
     assert(lightbox && lightbox.children[0].src === 'https://skins.example/1.png' && lightbox.children[1].textContent === 'Nick01');
@@ -1573,6 +1578,12 @@ checkAsync('live monitor rows, sorting, pagination, socket and dialogs (syntheti
     t.box.fireDocument('click', ev(thumb));
     t.box.fireDocument('keydown', { key: 'Escape' });
     assert(!t.box.body.children.some(c => c.className === 'skin-lightbox'), 'Escape closes the lightbox');
+    (t.box.context['document'] as { activeElement: unknown }).activeElement = thumb;
+    const focusedBefore = thumb.focused;
+    t.box.fireDocument('keydown', { key: 'Enter', target: thumb, preventDefault: (): void => undefined, stopPropagation: (): void => undefined });
+    assert(t.box.body.children.some(c => c.className === 'skin-lightbox'), 'Enter opens skin lightbox from keyboard');
+    t.box.fireDocument('keydown', { key: 'Escape' });
+    assert(!t.box.body.children.some(c => c.className === 'skin-lightbox') && thumb.focused === focusedBefore + 1, 'Escape closes lightbox and restores trigger focus');
 
     // 401 stops interval & socket cleanly; logging in again runs exactly one active interval and one socket
     intervalTimer().fn();
@@ -1743,6 +1754,24 @@ checkAsync('history monitor rejects stale search, detail and session commits (sy
     await flush();
     assert.equal(t.box.el('events-body').innerHTML, '', 'detail after Back is not published');
     assert.equal(t.box.el('player-detail').className, 'player-detail');
+
+    // Keyboard Enter on a clickable player row activates detail view
+    t.box.clickable[0].fire('keydown', { key: 'Enter', preventDefault: (): void => undefined });
+    const kbProf = t.take('/history/player?id=p1'), kbSess = t.take('/history/play-sessions?player=p1');
+    assert.equal(t.box.el('player-detail').className, 'player-detail active', 'Enter on result row opens player detail');
+    t.box.el('btn-back').fire('click');
+    kbProf.d.resolve(fakeResponse(200, { profile: player('p1', 'First'), nicknames: ['First'] }));
+    kbSess.d.resolve(fakeResponse(200, [session(1)]));
+    await flush();
+    assert.equal(t.box.el('player-detail').className, 'player-detail');
+
+    // Public Monitor pages carry data-lm-css="site" and responsive CSS guards (.lm-ret-table, mobile .stats-row)
+    const monitorCss = fs.readFileSync(path.join(redirectRoot, 'css/website/public-monitor.css'), 'utf8');
+    assert(monitorCss.includes('.lm-monitor table:not(.lm-ret-table)') && monitorCss.includes('.lm-monitor.lm-monitor-website .stats-row'), 'public-monitor CSS guards');
+    for (const p of ['monitor/index.html', 'monitor/history.html', 'monitor/website.html', 'monitor/bugs.html']) {
+        const html = fs.readFileSync(path.join(redirectRoot, p), 'utf8');
+        assert(html.includes('lm-theme-bridge.js') && html.includes('data-lm-css="site"'), p + ' sets data-lm-css="site"');
+    }
 
     // A detail answer publishes when it is still current; a new search during a detail drops it
     t.box.clickable[0].fire('click');

@@ -61,6 +61,7 @@
     let generation = 0;
     let measuredGeneration = 0;
     let controller: AbortController | null = null;
+    let measuredController: AbortController | null = null;
 
     const day = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
     /* the period as UTC days (the same days Cloudflare's range names cover) */
@@ -93,8 +94,11 @@
     const MIN_TIME_SAMPLE = 20;
     function loadMeasured(): void {
         const mine = ++measuredGeneration;
+        measuredController?.abort();
+        measuredController = typeof AbortController === 'function' ? new AbortController() : null;
         const r = period();
         const opts: LmMonitorRequestOptions = { timeoutMs: 15000 };
+        if (measuredController) opts.signal = measuredController.signal;
         gate.apiFetch(API + '/wa/v1/admin/report?from=' + encodeURIComponent(r.from) + '&to=' + encodeURIComponent(r.to), opts)
             .then((res) => res.status === 404 || res.status === 502 || res.status === 503 ? null : gate.readJson(res, opts))
             .then((raw) => {
@@ -106,7 +110,7 @@
                 renderMeasured();
                 showErrors();
             }).catch((e: unknown) => {
-                if (mine !== measuredGeneration || (e instanceof Error && e.message === 'unauthorized')) return;
+                if (mine !== measuredGeneration || (e instanceof Error && (e.name === 'AbortError' || e.message === 'unauthorized'))) return;
                 measuredFailed();
             });
     }
@@ -209,6 +213,9 @@
         ++generation;
         ++measuredGeneration;
         controller?.abort();
+        measuredController?.abort();
+        controller = null;
+        measuredController = null;
         report = null;
         measured = null;
         cfError = waError = '';

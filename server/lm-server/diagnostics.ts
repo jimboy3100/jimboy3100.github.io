@@ -1683,8 +1683,10 @@ export function createDiagnostics(db: SqlDb, opts: DiagnosticsOptions) {
       field('Module file:line:column (built .js)', moduleAt),
       field('TypeScript source', tsAt),
       field('File kind / element / requested by (nearest element id)', r.cls === 'resource' ? codeSafe(r.fn || NA) + ' / ' + codeSafe(r.src) + ' / ' + codeSafe(ctxOf('by') || NA) : ''),
-      field('Close code or category / attempt / next step', /^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|deltio\.refused|relay\.)/.test(r.src) && !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
-        : lastEv ? codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)) : ''),
+      ...(/^(world\.closed-abnormal|world\.refused|world\.reconnect-gave-up|fullmap\.reconnect-gave-up|multibox\.reconnect-gave-up|relay\.)/.test(r.src)
+        ? [field('Close code or category / attempt / next step', !lastEv ? codeSafe(r.fn || NA) + ' / ' + codeSafe(ctxOf('try') || NA) + ' / ' + codeSafe(ctxOf('next') || NA)
+          : codeSafe(String(lastEv['close'] || r.fn || NA)) + ' (clean: ' + codeSafe(String(lastEv['clean'] || NA)) + ') / ' + codeSafe(String(lastEv['tries'] === undefined ? (ctxOf('try') || NA) : lastEv['tries'])) + (lastEv['max'] !== undefined ? ' of ' + codeSafe(String(lastEv['max'])) : '') + ' / ' + codeSafe(String(lastEv['next'] || ctxOf('next') || NA)))]
+        : []),
       field('Producer (registered code site, not a stack)', v.producer ? codeSafe(v.producer) + (pin && v.producer.split(' ')[0] ? ' (' + fileLink(v.producer.split(' ')[0] || '') + ')' : '') : ''),
       field('What is unknown / evidence limits', r.src === 'perf.long-task' ? 'Browser Long Tasks API exposes duration & visibility only (not the blocking JS function without an opt-in profiler trace)'
         : /^(world\.|relay\.|fullmap\.|multibox\.)/.test(r.src) ? 'WebSocket close 1006 is an abnormal closure (network drop, proxy, or remote abort) and is not proof of server refusal; client telemetry cannot observe server internals'
