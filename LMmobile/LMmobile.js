@@ -884,6 +884,11 @@
                         v = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
                         return typeof v === 'number' && isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
                     };
+                    /* #270 MOB-01: one policy for the on/off preferences: true or false (also an older or imported "true" /
+                     * "false", 1 / 0); any other value keeps the default, so a wrong value never turns an optional control on */
+                    var flag = function (v, def) {
+                        return v === true || v === 'true' || v === 1 ? true : v === false || v === 'false' || v === 0 ? false : def;
+                    };
                     if (saved['jsSensitivity'] !== undefined)
                         prefs.jsSensitivity = num(saved['jsSensitivity'], 100, 600, prefs.jsSensitivity);
                     if (saved['btnOpacity'] !== undefined)
@@ -893,13 +898,13 @@
                     if (saved['hudFade'] !== undefined)
                         prefs.hudFade = num(saved['hudFade'], 0, 1, prefs.hudFade);
                     if (saved['targetMode'] !== undefined)
-                        prefs.targetMode = !!saved['targetMode'];
+                        prefs.targetMode = flag(saved['targetMode'], prefs.targetMode);
                     if (saved['swipeSplit'] !== undefined)
-                        prefs.swipeSplit = !!saved['swipeSplit'];
+                        prefs.swipeSplit = flag(saved['swipeSplit'], prefs.swipeSplit);
                     if (saved['muteVibration'] !== undefined)
-                        prefs.muteVibration = !!saved['muteVibration'];
+                        prefs.muteVibration = flag(saved['muteVibration'], prefs.muteVibration);
                     if (saved['tapHaptic'] !== undefined)
-                        prefs.tapHaptic = !!saved['tapHaptic'];
+                        prefs.tapHaptic = flag(saved['tapHaptic'], prefs.tapHaptic);
                     if (browserFeedback) {
                         prefs['hapticSplit'] = prefs.tapHaptic;
                         prefs['hapticFeed'] = prefs.tapHaptic;
@@ -917,7 +922,7 @@
                             prefs['hapticDuration'] = saved['hapticDuration'];
                     }
                     if (saved['quickCmds'] !== undefined)
-                        prefs.quickCmds = !!saved['quickCmds'];
+                        prefs.quickCmds = flag(saved['quickCmds'], prefs.quickCmds);
                     if (typeof saved['mbMode'] === 'string' && /^(auto|instant|hold)$/.test(saved['mbMode']))
                         prefs.mbMode = saved['mbMode'];
                     if (saved['mbSwipe'] !== undefined)
@@ -927,13 +932,13 @@
                             prefs[k] = saved[k] === true;
                     }
                     if (saved['stopOnRelease'] !== undefined)
-                        prefs.stopOnRelease = !!saved['stopOnRelease'];
+                        prefs.stopOnRelease = flag(saved['stopOnRelease'], prefs.stopOnRelease);
                     if (saved['pingBtn'] !== undefined)
-                        prefs.pingBtn = !!saved['pingBtn'];
+                        prefs.pingBtn = flag(saved['pingBtn'], prefs.pingBtn);
                     if (saved['fixedJoystick'] !== undefined)
-                        prefs.fixedJoystick = !!saved['fixedJoystick'];
+                        prefs.fixedJoystick = flag(saved['fixedJoystick'], prefs.fixedJoystick);
                     if (saved['lbCompact'] !== undefined)
-                        prefs.lbCompact = !!saved['lbCompact'];
+                        prefs.lbCompact = flag(saved['lbCompact'], prefs.lbCompact);
                     /* test() reads the stored value as text (a string in every stored prefs) */
                     if (saved['jsResponseCurve'] !== undefined && /^(linear|ease|aggressive)$/.test(saved['jsResponseCurve']))
                         prefs.jsResponseCurve = saved['jsResponseCurve'];
@@ -942,11 +947,11 @@
                     if (saved['jsOpacity'] !== undefined)
                         prefs.jsOpacity = num(saved['jsOpacity'], 0.2, 1, prefs.jsOpacity);
                     if (saved['respawnBtn'] !== undefined)
-                        prefs.respawnBtn = !!saved['respawnBtn'];
+                        prefs.respawnBtn = flag(saved['respawnBtn'], prefs.respawnBtn);
                     if (saved['zoomBtns'] !== undefined)
-                        prefs.zoomBtns = !!saved['zoomBtns'];
+                        prefs.zoomBtns = flag(saved['zoomBtns'], prefs.zoomBtns);
                     if (saved['freeSpecBtn'] !== undefined)
-                        prefs.freeSpecBtn = !!saved['freeSpecBtn'];
+                        prefs.freeSpecBtn = flag(saved['freeSpecBtn'], prefs.freeSpecBtn);
                     if (typeof saved['powerSaver'] === 'string' && /^(auto|on|off)$/.test(saved['powerSaver']))
                         prefs.powerSaver = saved['powerSaver'];
                 }
