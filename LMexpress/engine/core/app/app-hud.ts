@@ -442,15 +442,21 @@
          * teammate's own position by the rules below, nothing when none applies. */
         _lmTop5SectorHtml(p, pgExpired) {
             var ghost: { x: number, y: number } | null = null, found = 0, mateCount = 0;
+            /* #255 R17: a row of more than one player (his total, _lmSlots) is placed by his record (the player he
+             * controls), never by a ghost of his nick: that nick may name another of his players */
+            var multi = !!(p._lmSlots && p._lmSlots.length > 1);
             for (var mt = 0; p.nick && mt < this.top5.length; mt++) {
                 if (this.top5[mt] && this.top5[mt].nick === p.nick) mateCount++;
             }
-            for (var et = 0; !pgExpired && p.nick && mateCount <= 1 && et < legendmod.ghostCells.length; et++) {
+            for (var et = 0; !pgExpired && !multi && p.nick && mateCount <= 1 && et < legendmod.ghostCells.length; et++) {
                 var g = window.predictedGhostCells[et];
                 if (g && p.nick === g.nick) { ghost = g; found++; }
             }
             var cell = function (s: string) { return '<span class="hud-main-color">[' + s + ']</span>'; };
             if (mateCount <= 1 && found === 1 && ghost) return cell(this.calculateMapSector(ghost.x + legendmod.mapOffsetX, ghost.y + legendmod.mapOffsetY));
+            /* #255 R37: a place whose frame is not verified (AgarTool / Agarbot.ovh, _lmNoDot: no minimap dot, no Team
+             * Target place) gives no sector either; the row and its mass stay */
+            if (p._lmNoDot) return '';
             /* no lbgpi: undefined >= 0 is false */
             if (((p.lbgpi as number) >= 0) || !LM.integrity) return cell(this.calculateMapSector(p.x, p.y));
             if (this.calculateMapSector(p.x, p.y) === "C3" || legendmod.gameMode === ":party") return cell(this.calculateMapSector(p.x, p.y));
@@ -470,7 +476,10 @@
             var at = (voice && voice.remoteSpeakersAt) || 0, now = Date.now();
             if (!list || !list.length || now < at || now - at >= 2000) return '';
             var speaking = false;
-            for (var i = 0; i < list.length && !speaking; i++) speaking = list[i]!.nick === p.nick;
+            /* #255 R38: by the speaker's own sample as the mark on his cells (lmWorldVoiceWaves: none missing, from the
+             * future or 1.5 s old), not by the list's time alone */
+            var waves = typeof lmWorldVoiceWaves === 'function' ? lmWorldVoiceWaves : null;
+            for (var i = 0; i < list.length && !speaking; i++) speaking = list[i]!.nick === p.nick && (!waves || waves(list[i]!, now) > 0);
             if (!speaking) return '';
             var rows = 0;
             for (var r = 0; r < this.top5.length; r++) {
@@ -492,10 +501,13 @@
                     for (var t = '', e = 0, s = this.top5.length, o = 0, approx = false; o < s; o++) {
                         e += this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false) approx = true;
-                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                        /* #255 R29: the row limit holds for every row (a mass-1 row, AgarTool's or Agarbot.ovh's unknown mass,
+                         * passed it); the team's total and count still take all rows */
+                        if (o < defaultmapsettings.teamboardlimit) {
                             t = t + '<li style=\"height: 16px;"\><span>' + (o + 1) + '. </span>';
-                            /* #257 TT-R02: the selected teammate's target icon is his row's mark (_lmTop5Selected) */
-                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" class=\"set-target ogicon-target' +
+                            /* #257 TT-R02: the selected teammate's target icon is his row's mark (_lmTop5Selected); TT-R26: its
+                             * name says whom it targets */
+                            defaultmapsettings.showTargeting && (t += '<a href=\"#\" data-user-id=\"' + this.escapeHTML(this.top5[o].id) + '\" aria-label=\"' + this._lmTop5TargetLabel(o) + '\" class=\"set-target ogicon-target' +
                                 (this._lmTop5Selected(this.top5[o]) ? ' lm-tgt-sel\" aria-current=\"true\" style=\"color: ' + this.escapeHTML(this._lmTop5TargetColor()) + '\"' : '\"') + '></a> ');
                             //
                             this.w = this.top5[o].x;
@@ -511,8 +523,9 @@
                     }
                     /* After the loop: inside it, s++ ran past the last entry (TypeError on
                      * top5[s]) and an empty team never cleared the list. */
-                    if (ogario.play && ogario.playerMass) {
-                        e += ogario.playerMass;
+                    var ownT = this._lmTop5Own();
+                    if (ownT > 0) {
+                        e += ownT;
                         s++;
                     }
                     this._lmTop5Write(t, e, s, approx);
@@ -522,9 +535,9 @@
                 if (defaultmapsettings.showTop5) {
                     /* LB-R11: as above, an expired ghost list's positions are not read */
                     var lmPgExpired = typeof lmGhostListExpired === 'function' && lmGhostListExpired(window.legendmod, Date.now());
-                    //temp
-                    lmTop5TempTeammates(application.teamPlayers, application.top5, new Date().getTime());
-                    //
+                    /* #255 R14 / #257 TT-R20: drawing changes no team state. The temporary (socket 3) teammates are listed
+                     * and expired by updateTeamPlayers (lmTempTeammateExpired), as for the plain list; this style alone
+                     * spliced and appended top5 on every redraw (a selection, the row limit) */
                     var t = "";
                     var e = 0;
                     var s = this.top5.length;
@@ -533,7 +546,7 @@
                     for (; o < s; o++) {
                         e = e + this.top5[o].mass;
                         if (this.top5[o]._lmAggExact === false) approx2 = true;
-                        if (!(o >= defaultmapsettings.teamboardlimit && this.top5[o].mass > 1)) {
+                        if (o < defaultmapsettings.teamboardlimit) {
                             var p = this.top5[o];
                             var skinUrl = this._lmTeamboardSkinUrl(p);
                             /* no skin, a blank one, one still loading or one that failed: the Legend icon,
@@ -542,7 +555,8 @@
                             var rowColor = typeof p.color === 'string' && LM_THEME_COLOR.test(p.color) ? p.color : 'transparent';
                             /* #257 TT-R02: the selected teammate's skin gets a ring and his nick the target mark */
                             var rowSel = this._lmTop5Selected(p);
-                            t = t + ('<li><a href="#" id="pos-skin" class="set-target' + (rowSel ? ' lm-tgt-sel" aria-current="true' : '') + '" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
+                            /* #257 TT-R26: the row link's name says whom it targets */
+                            t = t + ('<li><a href="#" id="pos-skin" class="set-target' + (rowSel ? ' lm-tgt-sel" aria-current="true' : '') + '" aria-label="' + this._lmTop5TargetLabel(o) + '" data-user-id="' + this.escapeHTML(p.id) + '" style="background-color: ' + this.escapeHTML(rowColor) +
                                 (rowSel ? '; box-shadow: 0 0 0 2px ' + this.escapeHTML(this._lmTop5TargetColor()) : '') +
                                 '; width: 30px; height:30px; display: inline-block;"><span style="position: absolute; margin-left: 2px; margin-top: 2px; width: 26px; height:26px; display: inline-block;" alt=""><img src="' + this.escapeHTML(teamboardImgSrc) + '" style="width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt=""/></span></a><div style="margin-top: -30px; margin-left: 32px;">');
                             // t = t + ('<div><img src=' + teamboardskin.src + 'class="player-skin" style="border: solid 3px' + this.top5[o].color + '">' + '</a><div style="margin-top: -30px; margin-left: 32px;">');
@@ -579,8 +593,9 @@
                                     </div>`);
                         }
                     }
-                    if (ogario.play && ogario.playerMass) {
-                        e = e + ogario.playerMass;
+                    var ownS = this._lmTop5Own();
+                    if (ownS > 0) {
+                        e = e + ownS;
                         s++;
                     }
                     this._lmTop5Write(t, e, s, approx2);
@@ -591,6 +606,26 @@
          * that is not of one proven send (_lmTeamUnitsTick: row._lmAggExact false, a held total, the newest block alone,
          * an inferred pair or an open send) gets a leading ~, as does the team total that counts it; a plain record's
          * row (no _lmAggExact) and a proven total show as before */
+        /* #255 R13: our own part of the team total: the mass of all our living players (the main player while it plays and
+         * each Multibox player of ours with a life, lmMbAlive / lmMbUnitValid), counted once as one owner, whichever one
+         * the camera or the focus is on (before: P1's mass only, and nothing of ours once P1 died while P2 lived); 0 when
+         * none lives (spectating, Practice and replays as before: no living player of ours) */
+        _lmTop5Own() {
+            var m = ogario.play && ogario.playerMass > 0 ? Number(ogario.playerMass) : 0;
+            var list = window.spects;
+            if (list && typeof lmMbAlive === 'function' && typeof lmMbUnitValid === 'function') {
+                for (var i = 0; i < list.length; i++) {
+                    var u = list[i];
+                    if (u && lmMbAlive(u) && lmMbUnitValid(u) && Number(u.playerMass) > 0) m += Number(u.playerMass);
+                }
+            }
+            return Number.isFinite(m) && m > 0 ? m : 0;
+        },
+        /* #257 TT-R26: the name of a row's target link: "Team target: 2. Nick" (its rank tells two rows of one nick apart) */
+        _lmTop5TargetLabel(o) {
+            var row = this.top5[o], title = typeof lmT === 'function' ? lmT('teamtarget.title') : '';
+            return this.escapeHTML((typeof title === 'string' && title !== 'teamtarget.title' ? title + ': ' : '') + (o + 1) + '. ' + (row && row.nick ? row.nick : ''));
+        },
         _lmTop5Mass(p) {
             return (p && p._lmAggExact === false ? '~' : '') + this.shortMassFormat(p ? p.mass : 0);
         },
@@ -667,9 +702,21 @@
          * written again) and is stored only after the write (a write that throws is retried). */
         _lmTop5Write(html, mass, players, approx) {
             if (this._lastTop5Html !== html || this._lastTop5El !== this.top5pos) {
+                /* #257 TT-R27: a row link focused from the keyboard (:focus-visible) keeps the focus across the rewrite, on the
+                 * new link of the same teammate; a clicked one is let go, as before (the keys go back to the game) */
+                var fid: string | null = null, ae = typeof document !== 'undefined' ? document.activeElement : null;
+                if (ae && ae !== document.body && typeof this.top5pos.contains === 'function' && this.top5pos.contains(ae)) {
+                    try { if (ae.matches(':focus-visible')) fid = ae.getAttribute('data-user-id'); } catch (eF) { }
+                }
                 this.top5pos.innerHTML = html;
                 this._lastTop5Html = html;
                 this._lastTop5El = this.top5pos;
+                if (fid !== null) {
+                    var links = this.top5pos.querySelectorAll('.set-target');
+                    for (var li = 0; li < links.length; li++) {
+                        if (links[li]!.getAttribute('data-user-id') === fid) { try { (links[li] as HTMLElement).focus(); } catch (eF2) { } break; }
+                    }
+                }
             }
             var m = (approx ? '~' : '') + String(this.shortMassFormat(mass));
             if (this.top5totalMass.textContent !== m) this.top5totalMass.textContent = m;

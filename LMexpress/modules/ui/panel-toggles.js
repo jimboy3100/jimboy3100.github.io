@@ -670,7 +670,9 @@
     LM.ui.showPanel = showPanel;
     LM.ui.hidePanel = hidePanel;
     LM.ui.PANELS = PANELS;
-    LM.ui.closePanels = closeAll;
+    /* the hides from code (Show Everything off, Show/hide HUD, minimap off: app-visibility.js) close the open row and the
+     * Team Target actions alike (#257 TT-R22: the actions stayed open, hidden, with their dismissal bound) */
+    LM.ui.closePanels = function () { closeAll(); closeTarget(); };
     LM.ui.fitToolbar = fitToolbar;
     LM.ui.fitToolbarSoon = fitToolbarSoon;
     LM.ui.dismissSync = dismissSync;

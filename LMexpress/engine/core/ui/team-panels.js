@@ -37,14 +37,15 @@ function lmTeamSkinMap(top5, check, blank) {
         team.gameExact.set(p.nick, !team.gameExact.has(p.nick) && relayValid && relayUrl &&
             typeof p.gameSkin === 'string' && p.gameSkin && typeof p.color === 'string' && p.color ?
             { skinId: p.gameSkin, color: p.color.toLowerCase(), url: relayUrl } : null);
-        if (!valid || !u)
-            continue;
         /* two teammates of one nick with different skins: neither (as the loose map), so a teammate does not
-         * get the other's skin by the list's mass order (#146 LM-TEAM-02); a skin they share stays */
-        team.exact.set(p.nick, team.exact.has(p.nick) && team.exact.get(p.nick) !== u ? '' : u);
+         * get the other's skin by the list's mass order (#146 LM-TEAM-02); a skin they share stays. #255 R40: a row of
+         * that nick with no skin (none, or not a loadable one) is a different skin too: the name alone cannot tell
+         * which of the two a cell is ('' is kept for it, in either order) */
+        var sk = valid && u ? u : '';
+        team.exact.set(p.nick, team.exact.has(p.nick) && team.exact.get(p.nick) !== sk ? '' : sk);
         var k = lmLooseNick(p.nick);
         if (k)
-            team.loose.set(k, team.loose.has(k) && team.loose.get(k) !== u ? '' : u);
+            team.loose.set(k, team.loose.has(k) && team.loose.get(k) !== sk ? '' : sk);
     }
     return team;
 }

@@ -201,8 +201,12 @@
         if (!S.ready || !S.joined || listenOnly()) return;
         var g = root.ogario, f = frames();
         var au = typeof root.lmActiveUnit === 'function' ? root.lmActiveUnit(true) : null;
-        var alive = !!(g && (g.play || (au && au.transport === 'spect' && au.alive)));
-        var me = alive && typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null;
+        /* #255 R33: the player the relay reports (application._lmTeamLivePoint: the one you control, else a living player
+         * of ours), so a living P3 keeps us alive here too while P1 and the focused P2 are dead */
+        var a = root.application;
+        var live = a && typeof a._lmTeamLivePoint === 'function' ? a._lmTeamLivePoint() : null;
+        var alive = !!(g && (g.play || (au && au.transport === 'spect' && au.alive))) || !!(live && live.mass > 0 && (live.slot || 0) > 0);
+        var me = alive ? (live || (typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null)) : null;
         if (me && !(me.mass > 0)) me = null;
         var pos: Record<string, unknown> = { isalive: !!me, x: 0, y: 0, size: 0, name: nick(), lasttime: Date.now() };
         if (me && g && f) {

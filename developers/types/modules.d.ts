@@ -1149,7 +1149,7 @@ type LmProfileBefore = LmPlayerProfile & { skinURLBefore?: string | null; nickBe
 /* window.LMAccessibility (modules/accessibility.js): written as { _core } first, the rest once the
  * file has set up (sync: the options again, force: remeasure the HUD) */
 interface LmAccessibilityApi {
-    _core: object;
+    _core: { cleanScale?: (v: unknown) => number };
     sync?: (force?: boolean) => void;
     remeasure?: () => void;
     _hudTimerOn?: () => boolean;

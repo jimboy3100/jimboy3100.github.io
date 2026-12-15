@@ -126,6 +126,11 @@
              * later leaderboard rebuild resurrect them before the new roster arrives. */
             this.top5 = [];
             delete window._lmTeamSkins;
+            /* #255 R20: and the old roster's teammate nicks (leaderboard.js builds them again from the new list): a player
+             * of such a nick on the new server was marked a teammate until the next leaderboard */
+            window.teammatenicks = [];
+            window.teammatelegendmodnicks = [];
+            window._lmTeammateNickSet = new Set();
             /* their multibox players (#141 item 12) and whether our last position block had any */
             this._lmTeamUnits = [];
             this._lmTeamUnitsSent = false;

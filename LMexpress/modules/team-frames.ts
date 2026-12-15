@@ -354,6 +354,8 @@
         var o = ownSent[net];
         if (!o || !o.t.length || nameKey(nick) !== o.key) return false;
         for (var i = o.t.length - 1; i >= 0; i--) {
+            /* #255 R32: a place noted "after" now (the clock was set back) is no recent evidence */
+            if (now < o.t[i]!) continue;
             if (now - o.t[i]! > OWN_MS) break;
             if (o.x[i] === x && o.y[i] === y) return true;
         }
@@ -504,6 +506,17 @@
         /* a new room of a network (or every network): the frame we send it in starts again */
         reset: function (net?: string) {
             if (net) { delete frames[net]; delete ownSent[net]; } else { frames = Object.create(null); ownSent = Object.create(null); }
+            /* #255 R31: and that network's claims of list rows (twinOf: its key is the network's prefix, '|', the row id), so
+             * a player of the new room is not refused a row an old one claimed; every claim for a reset of every network */
+            if (!net) { claims = Object.create(null); claimN = 0; return; }
+            for (var ck in claims) {
+                var cnet = ck.slice(0, Math.max(0, ck.indexOf('|')));
+                if (cnet === net || cnet === net + ':') {
+                    var cp = claims[ck]!.p;
+                    if (cp && cp.twinKey === ck) cp.twinKey = null;
+                    delete claims[ck]; claimN--;
+                }
+            }
         },
         /* a player's votes start again (AgarTool: it joined the room again, perhaps from a new game connection) */
         forget: function (p: Voter) { p.vx = 0; p.vy = 0; p.calK = 0; p.calG = 0; p.calGen = gen(); },

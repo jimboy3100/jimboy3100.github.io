@@ -1039,6 +1039,62 @@ const msgText = (html: string): string | null => {
         check('#255 R04 AgarTool ids by relay: a player whose Delta id equals our Agile id is no echo of ours (it was dropped for good), ours by our ids is; a player whose Delta id equals a teammate\'s Agile id is no copy of that teammate (it was hidden), one whose Agile id is that teammate\'s is',
             memIds === 'n1,n3,n4' && shown === '55,at:n1,at:n3', JSON.stringify({ memIds, shown }));
     }
+    /* #255 review 7721706832: R30 the list's route is the relay wrapper's (our two ids may be equal); R35 a selected player
+     * whose ids now name a relay row keeps the selection there; R32 a place whose send failed is no echo evidence; R33 a
+     * living P3 keeps us alive on AgarTool while P1 and the focused P2 are dead (the relay's own choice of our player) */
+    {
+        vm.runInContext('LMTeamFrames = null', ctx);
+        type NRow = { id: string | number; nick: string; alive: boolean; x: number; y: number; mass: number; positionInitialized?: boolean };
+        const app = ctx['application'] as Record<string, unknown> & { teamPlayers: NRow[]; playerID?: number };
+        app.teamPlayers.length = 0;
+        app.teamPlayers.push({ id: 99, nick: 'Row99', alive: true, x: 0, y: 0, mass: 100, positionInitialized: true });
+        app.playerID = 42;
+        ctx['ogarioWS'] = { getRelayState: () => ({ mode: 'alt', roomRev: 0, deltaID: 42, agileID: 42 }) };
+        msg([0xc9].concat(str('r30'), str('Zed'), str(''), str(''), [1], le(1000, 4), le(1000, 4), le(300, 4), str('{"wss://chat.delt.io/ws":99,"agile":77}')));
+        ticks[0]!();
+        const r30 = app.teamPlayers.map((p) => String(p.id)).filter((s) => s === '99' || s === 'at:r30').sort().join();
+        /* R35: he is selected; his ids now name the relay row 99 (Agile 99): the selection moves there, it does not end */
+        const moved: unknown[] = [];
+        app['targetID'] = 'at:r30';
+        app['setTarget'] = (id: unknown) => { moved.push(id); app['targetID'] = id; };
+        app['_lmTargetLeft'] = () => { moved.push('left'); app['targetID'] = 0; };
+        app['setTargetStatus'] = () => { };
+        msg([0xc9].concat(str('r30'), str('Zed'), str(''), str(''), [1], le(1000, 4), le(1000, 4), le(300, 4), str('{"wss://chat.delt.io/ws":5,"agile":99}')));
+        ticks[0]!();
+        const r35 = moved.join();
+        AT._test.state.members.delete('r30');
+        for (const k of ['targetID', 'setTarget', '_lmTargetLeft', 'setTargetStatus']) delete app[k];
+        delete ctx['ogarioWS'];
+        delete app.playerID;
+        app.teamPlayers.length = 0;
+        /* R32 and R33 with the frames' own-place notes recorded */
+        const notes: string[] = [];
+        ctx['LMTeamFrames'] = {
+            forget() { }, reset() { }, isOwn: () => false, twinOf: () => null, verified: () => true, calibrate: () => false, updateFrame() { },
+            toLocal: (_p: unknown, x: number, y: number, out: number[]) => { out[0] = x; out[1] = y; return out; },
+            fromLocal: (_n: string, x: number, y: number, out: number[]) => { out[0] = x; out[1] = y; return out; },
+            noteOwn: (_n: string, _k: string, x: number, y: number) => { notes.push(x + ',' + y); }
+        };
+        game.play = true;
+        app['getPlayerX'] = () => 500; app['getPlayerY'] = () => 600;
+        throwOn = 0xa1;
+        ticks[0]!();
+        throwOn = -1;
+        const failedNoted = notes.indexOf('500,600') >= 0;
+        ticks[0]!();
+        const sentNoted = notes.indexOf('500,600') >= 0;
+        game.play = false;
+        app['_lmTeamLivePoint'] = () => ({ x: 700, y: 800, mass: 400, slot: 3 });
+        ticks[0]!();
+        const last = (AT._test.state as unknown as { last: Record<string, unknown> }).last;
+        const r33 = last['alive'] + '/' + last['mass'] + '/' + last['x'];
+        game.play = true;
+        delete app['_lmTeamLivePoint'];
+        app['getPlayerX'] = () => 10; app['getPlayerY'] = () => 20;
+        delete ctx['LMTeamFrames'];
+        check('#255 R30 / R35 / R32 / R33 AgarTool (review 7721706832): with our Delta and Agile ids equal, the wrapper\'s route (Agile) decides: a member whose Delta id is a row\'s Agile id is no copy of it (it was hidden); a selected member whose Agile id comes to name a relay row keeps the selection on that row (it ended as "left"); a place whose send failed is not noted as ours (it was), a sent one is; a living P3 keeps us alive with its mass while P1 and the focused P2 are dead (we were sent dead)',
+            r30 === '99,at:r30' && r35 === '99' && !failedNoted && sentNoted && r33 === 'true/400/700', JSON.stringify({ r30, r35, failedNoted, sentNoted, notes, r33 }));
+    }
     /* bhskinurl: an AgarTool player's skin (update flag 2) passes the team relay's test (the real checkSkinURL and
      * _lmTeamSkinUrl): a data: URL of any type and a word ("doge" -> https://doge) were taken as its skin and
      * written under its nick, in place of the good one; now they keep the last good skin */
@@ -6893,6 +6949,23 @@ function teamFramesCtx(lm: Record<string, unknown>): { ctx: Record<string, unkno
         const r = { own, afterReset, t0: t0 && t0['id'], held: held && held['id'], gone, unplaced: unplaced && unplaced['id'] };
         check('PR #247 review 7707542695 team frames: our own echo is our nick at a place we sent, within 5 s, per network, until its reset; one row per player: the same name at a mirrored place, held 3 s once far apart, skipped prefixes and other names never; #255 R04: a row with no place is no match by name alone',
             own.same && !own.other && !own.place && !own.net && !own.expired && !afterReset && r.t0 === 7 && r.held === 7 && gone === null && unplaced === null, JSON.stringify(r));
+    }
+    /* #255 review 7721706832: R31 a network's reset lets its claims of list rows go (a new room's player may be that row's
+     * copy at once), another network's claims stay; R32 a place noted after now (the clock set back) is no echo */
+    {
+        const { tf } = fresh();
+        const rows = [{ id: 42, nick: 'Bob', alive: true, x: 3000, y: 2000 }];
+        const v1 = voter('Bob', 3000, 2000, 400), v2 = voter('Bob', 3000, 2000, 400), v3 = voter('Bob', 3000, 2000, 400);
+        const first = tf.twinOf(v1, rows, ['at:'], 10000);
+        tf.reset('at');
+        const second = tf.twinOf(v2, rows, ['at:'], 10100);
+        tf.reset('ovh');
+        const third = tf.twinOf(v3, rows, ['at:'], 10200);
+        tf.noteOwn('at', 'Me', 100, 200, 10000);
+        const future = tf.isOwn('at', 'Me', 100, 200, 9000), later = tf.isOwn('at', 'Me', 100, 200, 10500);
+        const r = { first: first && first['id'], second: second && second['id'], third: third && third['id'], future, later };
+        check('#255 R31 / R32 team frames (review 7721706832): after AgarTool\'s reset a new player matching a row an old one claimed gets it at once (he was refused 1.5 s), another network\'s reset keeps AgarTool\'s claims; a place noted after now (a clock set back) is not our echo (it was), one in the last 5 s is',
+            r.first === 42 && r.second === 42 && !r.third && !future && later, JSON.stringify(r));
     }
 }
 

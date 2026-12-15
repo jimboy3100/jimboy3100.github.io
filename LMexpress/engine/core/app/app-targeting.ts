@@ -56,11 +56,14 @@
             if (!node) return false;
             var memo = node._lmTg || (node._lmTg = {});
             if (memo[what] === value) return false;
-            memo[what] = value;
             if (what === 'shown') { if (value === '1') el.show(); else el.hide(); }
             else if (what === 'html') el.html(value);
             else if (what.indexOf('class:') === 0) { if (value === '1') el.addClass(what.slice(6)); else el.removeClass(what.slice(6)); }
             else if (what.indexOf('attr:') === 0) el.attr(what.slice(5), value);
+            else return false;
+            /* #257 TT-R32 / #265 MED-TARGET-DOM-ACK-02: the memo only after the write went through (a write that throws is
+             * tried again by the next sync, as the team list's _lmTop5Write) */
+            memo[what] = value;
             return true;
         },
         /* a teammate the target can be: alive with an observed (positionInitialized; an adapter without the flag
@@ -107,7 +110,9 @@
         },
         /* the Team Target entry (#lm-target-btn): opens or closes its actions */
         toggleTargetMenu() {
-            this._lmTargetMenuOpen = !this._lmTargetMenuOpen;
+            /* #257 TT-R23: closed by its opener as by every other close (closeTargetMenu gives the keys back to the game) */
+            if (this._lmTargetMenuOpen) { this.closeTargetMenu(); return; }
+            this._lmTargetMenuOpen = true;
             /* the panel takes the menu's theme (--lm-w-bg ...: theme/ui-kit.js), as the minimap's open row */
             if (this._lmTargetMenuOpen && typeof window.lmUiKit === 'function') window.lmUiKit();
             if (this._lmTargetMenuOpen && !this._lmTgResizeBound && typeof window.addEventListener === 'function') {
@@ -125,12 +130,16 @@
         closeTargetMenu() {
             if (!this._lmTargetMenuOpen) return;
             this._lmTargetMenuOpen = false;
+            this._lmTgBlur();
+            this._lmTargetHudSync();
+        },
+        /* the keys back to the game: a focused action or the entry loses the focus (every close of the actions) */
+        _lmTgBlur() {
             if (typeof document !== 'undefined' && document.activeElement && typeof document.getElementById === 'function') {
                 var ae = document.activeElement as HTMLElement;
                 var panel = document.getElementById('lm-target-actions'), btn = document.getElementById('lm-target-btn');
                 if ((panel && panel.contains(ae)) || ae === btn) { try { ae.blur(); } catch (e) { } }
             }
-            this._lmTargetHudSync();
         },
         /* #257: where the selected teammate's edge arrow points (modules/hudhelpers.js draws it on its edge canvas
          * each frame; nothing here allocates). Only with Show targeting, a selected teammate, targeting on and
@@ -202,6 +211,8 @@
                 if (!b.getClientRects().length) return;
                 var q = b.getBoundingClientRect();
                 if (q.height <= 0 || q.width <= 0) return;
+                /* #257 TT-R24: only a row beside which the panel stands (their widths meet) is in its way */
+                if (q.left >= r.right || q.right <= r.left) return;
                 top = Math.min(top, q.top);
                 bottom = Math.max(bottom, q.bottom);
             });
@@ -213,11 +224,20 @@
             var clearsBand = function (y: number) { return !hasBand || y + h + GAP <= top || y >= bottom + GAP; };
             /** @param {number} y */
             var fits = function (y: number) { return y >= 4 && y + h <= vh - 4; };
-            var to = r.top, scroll = false;
+            var to = r.top, scroll = false, room = 0;
             if (!clearsBand(to)) {
                 if (fits(bottom + GAP)) to = bottom + GAP;
                 else if (fits(top - GAP - h)) to = top - GAP - h;
-                else { to = bottom + GAP; scroll = true; }
+                else {
+                    /* #257 TT-R24: no room for all of it on either side: the side with more room, scrolled there, always on
+                     * the screen (before, below the band even when that was past the screen's bottom); with less than 40 px
+                     * on both sides it stays where it is, over the band, cut to the screen */
+                    var below = vh - 4 - (bottom + GAP), above = top - GAP - 4;
+                    if (below >= above && below >= 40) { to = bottom + GAP; room = below; }
+                    else if (above >= 40) { to = 4; room = above; }
+                    else { to = Math.max(4, Math.min(r.top, vh - 44)); room = vh - 4 - to; }
+                    scroll = true;
+                }
             }
             /* the team list (#top5-hud, a phone held upright puts it under the panel): below it, only where there is
              * room for that and it keeps clear of the toolbar's band; else the open panel stays over it */
@@ -233,7 +253,7 @@
             if (!(s > 0)) s = 1;
             var base = parseFloat(getComputedStyle(el).marginTop) || 0;
             if (scroll) {
-                el.style.maxHeight = Math.max(40, (vh - 4 - to) / s) + 'px';
+                el.style.maxHeight = Math.max(40, room) / s + 'px';
                 el.style.overflowY = 'auto';
             }
             el.style.marginTop = (base + (to - r.top) / s) + 'px';
@@ -341,11 +361,15 @@
             var x = (tm.lastX + margin) * mult, y = (tm.lastY + margin) * mult;
             if (!Number.isFinite(x) || !Number.isFinite(y)) return;
             var th = typeof lmThemeEffective === 'function' ? lmThemeEffective() : null, c: unknown = th ? th.hudMainColor : '';
+            /* #257 TT-R16: the minimap's later layers keep their own line width and colour */
+            var lw = ctx.lineWidth, ss = ctx.strokeStyle;
             ctx.beginPath();
             ctx.arc(x, y, (Number(defaultSettings.miniMapTeammatesSize) || 5) + 2.5, 0, Math.PI * 2);
             ctx.lineWidth = 1.5;
             ctx.strokeStyle = typeof c === 'string' && LM_THEME_COLOR.test(c) ? c : '#ffffff';
             ctx.stroke();
+            ctx.lineWidth = lw;
+            ctx.strokeStyle = ss;
         },
         /* #257 TT-R07: the selected teammate left (the team list no longer has him, a leave 12, AgarTool or Agarbot.ovh
          * removed him): the selection clears as before (owner 2026-12-14), and the actions' status line says he left
@@ -391,18 +415,21 @@
             /* selecting a teammate is the choice to target it */
             this.targeting = true;
             ogario.targeting = true;
-            this._lmTargetFeed(teamPlayer);
+            this._lmTargetFeed(teamPlayer, true);
             this._lmTargetHudSync();
         },
         /* The selected teammate's entry after a relay changed it (and on a selection). A dead teammate, or one
          * without a valid position, is unavailable (2); alive with a valid position, available (1). With
          * targeting off the availability and this life's position and mass still follow (a death clears them),
          * but nothing turns targeting on and the target point is not moved (updateTarget, setTargetStatus). */
-        _lmTargetFeed(tp) {
+        _lmTargetFeed(tp, select) {
             if (!tp || !this.targetID || tp.id !== this.targetID) return;
             /* #257 TT-R07: a relay reported this life's end (a confirmed death, [Dead]); the team tick's 3 s silence is not
-             * one ([No position]). A new life starts without a position of its own ([Waiting for position]) */
-            this._lmTgDeadSeen = !tp.alive;
+             * one ([No position]). A new life starts without a position of its own ([Waiting for position]).
+             * TT-R29: a selection is no report: an entry not alive when selected (never seen alive, silent, or dead before
+             * this selection) is not called dead; the next report of his says it */
+            if (!select) this._lmTgDeadSeen = !tp.alive;
+            else if (tp.alive) this._lmTgDeadSeen = false;
             if (!tp.alive) this._lmTgHadPos = false;
             if (tp.alive) {
                 /* a life with no observed position yet (a PPv7 alive-only record, before or after a death that
@@ -425,6 +452,13 @@
             /* still unavailable, perhaps for another reason ([dead] or [no position]): the status line and whether the
              * skin shows (only while on the team list) again, each written only when it changed */
             else this._lmTargetHudSync();
+        },
+        /* #257 TT-R14: the selected teammate's nick, skin or colour changed by a record without his life or place (a PPv7
+         * metadata record, the relay's 20): the box and the arrow's label follow at once; his position, mass, their
+         * times, the status and targeting are not touched */
+        _lmTargetMeta(tp) {
+            if (!tp || !this.targetID || tp.id !== this.targetID) return;
+            this._lmTargetIdentity(tp.nick, this._lmTargetSkinUrl(tp), tp.color);
         },
         setTargetStatus(type) {
             /* #257 TT-R11 (review 7720687838): the 60 s unavailable clear (updateTeamPlayers) times the selected teammate's
@@ -493,8 +527,12 @@
             var slotAlive = !!(sp && sp.player && sp.playerCellIDs && sp.playerCellIDs.length);
             var mainAlive = !!(ogario.play && ogario.playerCells && ogario.playerCells.length);
             if (!slotAlive && !mainAlive) return 0;
-            var me = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(false, false, this._lmTgMePt || (this._lmTgMePt = { x: 0, y: 0, mass: 0 })) : null;
-            var m = me ? Number(me.mass) : Number(ogario.playerMass);
+            if (typeof lmPlayerPoint !== 'function') return mainAlive ? Math.max(0, Number(ogario.playerMass) || 0) : 0;
+            var me = lmPlayerPoint(false, false, this._lmTgMePt || (this._lmTgMePt = { x: 0, y: 0, mass: 0 }));
+            /* #257 TT-R19: the player the distance is measured from (_lmTargetMeasure: a player of yours, slot > 0), never
+             * the camera's fallback (slot 0, P1's last mass): no combined mass then */
+            if (!me || !((me.slot || 0) > 0)) return 0;
+            var m = Number(me.mass);
             return Number.isFinite(m) && m > 0 ? m : 0;
         },
         /* the HUD's status and summary lines: written only when their text changed */
@@ -537,8 +575,12 @@
             if (!pos) return '';
             var d = this._lmTargetDistNow();
             if (!Number.isFinite(d)) d = -1; /* NaN never equals itself: it would format each frame */
-            if (pos.x !== this._lmTgDlX || pos.y !== this._lmTgDlY || d !== this._lmTgDlD || word !== this._lmTgDlWord || this._lmTgDl === undefined) {
-                this._lmTgDlX = pos.x; this._lmTgDlY = pos.y; this._lmTgDlD = d; this._lmTgDlWord = word;
+            /* #257 TT-R17: the sector also follows the map (its offsets, size, sectors, the frame): formatted again at most
+             * every 250 ms as well, the distance's own bound, so a map change with the same point and distance shows */
+            var now = Date.now(), dlAt = this._lmTgDlAt || 0;
+            if (pos.x !== this._lmTgDlX || pos.y !== this._lmTgDlY || d !== this._lmTgDlD || word !== this._lmTgDlWord || this._lmTgDl === undefined ||
+                now - dlAt >= 250 || now < dlAt) {
+                this._lmTgDlX = pos.x; this._lmTgDlY = pos.y; this._lmTgDlD = d; this._lmTgDlWord = word; this._lmTgDlAt = now;
                 var v = this._lmTargetDistValue();
                 this._lmTgDl = v ? (typeof word === 'string' ? word : '') + ': ' + v : '';
             }
@@ -598,7 +640,8 @@
          * availability, targeting on/off, the open actions), after every change of them and a HUD rebuild. */
         _lmTargetHudSync() {
             var show = !!defaultmapsettings.showTargeting;
-            if (!show) this._lmTargetMenuOpen = false;
+            /* #257 TT-R23: Show targeting off closes the actions as every close does (the keys back to the game) */
+            if (!show && this._lmTargetMenuOpen) { this._lmTargetMenuOpen = false; this._lmTgBlur(); }
             var has = !!this.targetID;
             var open = !!this._lmTargetMenuOpen;
             var list = this.teamPlayers || [];

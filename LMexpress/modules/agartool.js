@@ -293,14 +293,17 @@
         var g = root.ogario, a = app();
         /* alive while the main player or the multibox unit you control plays (lmActiveUnit) */
         var au = typeof root.lmActiveUnit === 'function' ? root.lmActiveUnit(true) : null;
-        var alive = !!(g && (g.play || (au && au.transport === 'spect' && au.alive)));
+        /* #255 R33: the player the relay reports (application._lmTeamLivePoint: the one you control, else a living player
+         * of ours), so a living P3 keeps us alive here too while P1 and the focused P2 are dead */
+        var live = a && typeof a._lmTeamLivePoint === 'function' ? a._lmTeamLivePoint() : null;
+        var alive = !!(g && (g.play || (au && au.transport === 'spect' && au.alive))) || !!(live && live.mass > 0 && (live.slot || 0) > 0);
         /** @type {AtOwn} */
         var next = { nick: nick(), skin: skinUrl(), skinName: '', alive: alive, mass: 0, og: '{}' };
         if (alive && a && typeof a.getPlayerX === 'function') {
             /* where you are, as the Legend Mod team position (lmMyPosition: the player you
              * control, not the camera), and that player's mass; getPlayerX/Y and the main
              * player's mass with an older core */
-            var me = typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null;
+            var me = live || (typeof root.lmMyPosition === 'function' ? root.lmMyPosition() : null);
             var lx = me ? me.x + (+g.mapOffsetX || 0) : a.getPlayerX(), ly = me ? me.y + (+g.mapOffsetY || 0) : a.getPlayerY();
             /* in the frame of the room's biggest lined-up player (team-frames.js), else ours */
             var tf = frames();
@@ -322,12 +325,6 @@
             if (ids.agile)
                 o[AGILE_KEY] = ids.agile;
             next.og = JSON.stringify(o);
-        }
-        /* the place AgarTool may give back as another player (dropOwnEcho): also unchanged, so a standing player stays known */
-        if (next.x !== undefined && next.y !== undefined) {
-            var tfo = frames();
-            if (tfo)
-                tfo.noteOwn('at', next.nick, next.x, next.y, Date.now());
         }
         var L = S.last, f = 0;
         if (next.nick !== L['nick'])
@@ -354,8 +351,19 @@
             if (next.y !== undefined)
                 f |= 32;
         }
-        if (!f)
+        /* the place AgarTool may give back as another player (dropOwnEcho): a place it has, so one sent (#255 R32: not one
+         * whose send failed), also unchanged (nothing to send: the last one sent is this place), so a standing player stays known */
+        var noteSent = function () {
+            if (next.x === undefined || next.y === undefined)
+                return;
+            var tfo = frames();
+            if (tfo)
+                tfo.noteOwn('at', next.nick, next.x, next.y, Date.now());
+        };
+        if (!f) {
+            noteSent();
             return;
+        }
         var w = new Writer(0xa1).u8(f);
         if (f & 1)
             w.str(next.nick);
@@ -380,6 +388,7 @@
             for (var i = 0; i < keys.length; i++)
                 if (f & keys[i][0])
                     L[keys[i][1]] = next[keys[i][1]];
+            noteSent();
         }
     }
     /** @param {string} text @returns {AtOg | null} */
@@ -409,6 +418,13 @@
     /* #255 R04: which relay's ids our team list has ('d' Delta's, 'a' Agile's, '' not known): application.playerID
      * is the id of the route the list uses */
     function listRoute() {
+        /* #255 R30: the relay wrapper says which socket feeds the list (mode 'alt': Agile, 'primary': Delta); our two ids
+         * are compared only without it, and two equal ids tell nothing */
+        var ws = root.ogarioWS, st = ws && typeof ws.getRelayState === 'function' ? ws.getRelayState() : null;
+        if (st && st.mode === 'alt')
+            return 'a';
+        if (st && st.mode === 'primary')
+            return 'd';
         var a = app(), own = a && a.playerID ? (a.playerID >>> 0) : 0, ids = ownRelayIds();
         if (!own || ids.delta === ids.agile)
             return '';
@@ -416,14 +432,18 @@
     }
     /* the ids of an ogIds that can name a row of our list: with both keys (this build) only the one of our list's
      * route (a Delta id equal to another player's Agile id names nobody); an older build's every value */
-    function ogOnList(og, relay, route) {
+    /* the relay id of the list row it names, 0 for none (#255 R35: the selection follows a player to that row) */
+    function ogRelayId(og, relay, route) {
         if (!og)
-            return false;
+            return 0;
         if (og.a && route === 'a')
-            return !!relay[og.a];
+            return relay[og.a] ? og.a : 0;
         if (og.a && route === 'd')
-            return !!(og.d && relay[og.d]);
-        return og.all.some(function (id) { return relay[id]; });
+            return og.d && relay[og.d] ? og.d : 0;
+        for (var i = 0; i < og.all.length; i++)
+            if (relay[og.all[i]])
+                return og.all[i];
+        return 0;
     }
     /** @param {string} id @returns {AtMember | null} */
     function member(id) {
@@ -672,11 +692,18 @@
                 relay[ /** @type {number} */(list[i].id) >>> 0] = true; /* a number: checked before */
         var want = /** @type {Record<string, boolean>} */ ({}), now = Date.now(), kx = scale(0), ky = scale(1), f = frames();
         var route = listRoute();
+        /* #255 R35: the selected player whose ids now name a relay row (a verified id, never a name or a place): the
+         * selection moves to that row instead of ending as "left" */
+        var moveTo = 0;
         S.members.forEach(function (m, id) {
             if (echoAt.has(id))
                 return; /* our own echo (dropOwnEcho) */
-            if (ogOnList(m.og, relay, route))
-                return; /* on the relay too: shown from there */
+            var onRelay = ogRelayId(m.og, relay, route);
+            if (onRelay) {
+                if (a.targetID && String(a.targetID) === KEY + m.id)
+                    moveTo = onRelay;
+                return;
+            } /* on the relay too: shown from there */
             /* the same player as a row of another network by its name and place in either frame (team-frames.js
              * twinOf; owner report 2026-12-14, and again in #255: "why are you showing it twice for each?"): shown from
              * there, once, no row and no dot here. Not an identity (the ids above are): looked at again on every sync,
@@ -745,7 +772,9 @@
                 list.splice(i, 1);
                 /* the selected player left the team list: the target clears at once, as readPlayerRemove does
                  * (owner 2026-12-14: no skin of a player who is not on the list) */
-                if (a.targetID && String(a.targetID) === id && typeof a.setTargetStatus === 'function') {
+                if (a.targetID && String(a.targetID) === id && moveTo && typeof a.setTarget === 'function')
+                    a.setTarget(moveTo);
+                else if (a.targetID && String(a.targetID) === id && typeof a.setTargetStatus === 'function') {
                     if (typeof a._lmTargetLeft === 'function')
                         a._lmTargetLeft();
                     else

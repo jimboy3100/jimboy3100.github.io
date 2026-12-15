@@ -383,6 +383,10 @@ interface LmApplication {
     _lmTop5Write(html: string, mass: number, players: number, approx?: boolean): void;
     /* #255 R12: a row's mass as the team list shows it: a leading ~ when the sum is not of one proven send */
     _lmTop5Mass(p: LmTop5Row): string;
+    /* #255 R13: the mass of all our living players (the team total's own part), 0 for none */
+    _lmTop5Own(): number;
+    /* #257 TT-R26: the accessible name of row o's target link */
+    _lmTop5TargetLabel(o: number): string;
     /* the URL the teamboard shows for a teammate's skin (its picture's own URL or the canonical key once
      * ready); '' for no loadable skin URL, while it loads and after it failed (the Legend icon) */
     _lmTeamboardSkinSrc(skinUrl: unknown): string;

@@ -220,7 +220,20 @@ if (!(window as LmStandbyWindow).recovery) {
         /* an Agile teammate seen while Delta carries the team. #228 Option 2 (owner 2026-12-13): one with no Delta
          * alias (noAlias: its 16 has none; posSeen: its positions, a room snapshot holds one before its 16) is on
          * Agile only and is shown by its Agile id (agileOnly); one with an alias is heard over Delta and stays hidden */
-        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; pos2?: ArrayBuffer; quad?: ArrayBuffer; deltaAlias?: number; noAlias?: boolean; posSeen?: number; agileOnly?: boolean }> = {};
+        /* the positions kept (#255 R25, R26): pos / pos2 a version 1 / 2 block as it came (its 17 bytes are its own send's,
+         * never another's), plain the last plain record (17 bytes; pos too for an older peer without blocks), each with when
+         * it came (posAt, pos2At, plainAt): a replay gives what is under 3 s old, the team list's bound, and the newest
+         * record last */
+        var altBufferedPeers: Record<number, { meta?: ArrayBuffer; pos?: ArrayBuffer; pos2?: ArrayBuffer; plain?: ArrayBuffer; posAt?: number; pos2At?: number; plainAt?: number; quad?: ArrayBuffer; deltaAlias?: number; noAlias?: boolean; posSeen?: number; agileOnly?: boolean }> = {};
+        /* a peer's kept positions, as a replay gives them (oldest send first: the blocks, then the plain record), only those
+         * under 3 s old (#255 R26: a replay renewed a teammate's place and mass long after his positions stopped) */
+        function emitPeerPositions(e: { pos?: ArrayBuffer; pos2?: ArrayBuffer; plain?: ArrayBuffer; posAt?: number; pos2At?: number; plainAt?: number }): void {
+            var now = Date.now();
+            var fresh = function (at: number | undefined): boolean { return typeof at === 'number' && now >= at && now - at < 3000; };
+            if (e.pos && fresh(e.posAt)) emitSynthetic(e.pos);
+            if (e.pos2 && fresh(e.pos2At)) emitSynthetic(e.pos2);
+            if (e.plain && fresh(e.plainAt)) emitSynthetic(e.plain);
+        }
         var altBufferedCount = 0;
         /* the version of self.cached[20]; the extras mode mirrors each version once to Agile (mirrorAltMeta) */
         var metaSeq = 0;
@@ -525,8 +538,7 @@ if (!(window as LmStandbyWindow).recovery) {
             e.agileOnly = true;
             emitSynthetic(e.meta);
             if (e.quad) emitSynthetic(e.quad);
-            if (e.pos) emitSynthetic(e.pos);
-            if (e.pos2) emitSynthetic(e.pos2);
+            emitPeerPositions(e);
             return true;
         }
         /* it leaves the team list: it left Agile, got a Delta alias, its id came to a Delta teammate, the room changed */
@@ -969,8 +981,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (entry.meta) emitSynthetic(entry.meta);
                 // Preserve rich extras before a newer position restores life.
                 if (entry.quad) emitSynthetic(entry.quad);
-                if (entry.pos) emitSynthetic(entry.pos);
-                if (entry.pos2) emitSynthetic(entry.pos2);
+                emitPeerPositions(entry);
             }
             altBufferedCount = 0;
         }
@@ -1295,13 +1306,15 @@ if (!(window as LmStandbyWindow).recovery) {
                                             var buffered = altBufferedPeers[pid32]!;
                                             if (opcode === 20) buffered.meta = event.data.slice(0);
                                             else {
-                                                /* #240: a version 2 block (the players beyond the first five) is kept beside the position */
-                                                if (validExtPos30 && message.getUint8(18) === 2) buffered.pos2 = event.data.slice(0);
-                                                else if (validExtPos30) buffered.pos = event.data.slice(0);
-                                                else if (buffered.pos && buffered.pos.byteLength > 17) {
-                                                    new Uint8Array(buffered.pos, 0, 17).set(new Uint8Array(event.data, 0, 17));
-                                                } else buffered.pos = event.data.slice(0, 17);
-                                                if (buffered.pos2 && !(validExtPos30 && message.getUint8(18) === 2)) new Uint8Array(buffered.pos2, 0, 17).set(new Uint8Array(event.data, 0, 17));
+                                                /* #240: a version 2 block (the players beyond the first five) is kept beside the position.
+                                                 * #255 R25: each block as it came; a newer plain record is kept apart (plain) and no longer
+                                                 * written over a block's 17 bytes: that made an old block look like a newer record's and a
+                                                 * replay added the new record's mass to the old block's players (800, not 1,000) */
+                                                var bufNow = Date.now();
+                                                if (validExtPos30 && message.getUint8(18) === 2) { buffered.pos2 = event.data.slice(0); buffered.pos2At = bufNow; }
+                                                else if (validExtPos30) { buffered.pos = event.data.slice(0); buffered.posAt = bufNow; delete buffered.plain; delete buffered.plainAt; }
+                                                else if (buffered.pos && buffered.pos.byteLength > 17) { buffered.plain = event.data.slice(0, 17); buffered.plainAt = bufNow; }
+                                                else { buffered.pos = event.data.slice(0, 17); buffered.posAt = bufNow; }
                                             }
                                         }
                                     } else {
@@ -1323,7 +1336,9 @@ if (!(window as LmStandbyWindow).recovery) {
                                     if (typeof self.settedOnmsg === 'function') self.settedOnmsg(event);
                                     return;
                                 }
-                                if (opcode === 30) agileEntry.posSeen = Math.min(2, (agileEntry.posSeen || 0) + 1);
+                                /* #255 R27: plain records only: one send is its record and its blocks (three packets), so the
+                                 * blocks made one send count as two positions before an alias could come */
+                                if (opcode === 30 && message.byteLength === 17) agileEntry.posSeen = Math.min(2, (agileEntry.posSeen || 0) + 1);
                                 if (promoteAgileOnly(agilePid)) return;
                             }
                             if (validExtPos30 && masterActive) {
@@ -1716,8 +1731,7 @@ if (!(window as LmStandbyWindow).recovery) {
                 if (!e || !e.agileOnly || !e.meta) continue;
                 emitSynthetic(e.meta);
                 if (e.quad) emitSynthetic(e.quad);
-                if (e.pos) emitSynthetic(e.pos);
-                if (e.pos2) emitSynthetic(e.pos2);
+                emitPeerPositions(e);
                 shown++;
             }
             return shown;

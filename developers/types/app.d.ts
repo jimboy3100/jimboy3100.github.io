@@ -260,6 +260,8 @@ interface LmApplication {
     toggleTargetMenu(): void;
     /* #257: the actions closed (an outside click or tap, Escape, a mode change: panel-toggles.js); nothing else changes */
     closeTargetMenu(): void;
+    /* #257 TT-R23: every close of the actions gives the keys back to the game (a focused action or the entry blurred) */
+    _lmTgBlur(): void;
     /* #257: the selected teammate's edge arrow point in the drawn world frame into out; false: no arrow now */
     _lmTargetArrowPt(out: { x: number; y: number }): boolean;
     /* one '#id' of the HUD: what ('shown', 'html', 'class:<name>', 'attr:<name>') written only when value changed (true: written) */
@@ -273,7 +275,7 @@ interface LmApplication {
     _lmTargetLocal(out: { x: number; y: number }): boolean;
     _lmTargetPoint(): void;
     _lmTargetDistNow(): number;
-    _lmTgLoc?: { x: number; y: number }; _lmTgDmPos?: { x: number; y: number } | null; _lmTgDmAt?: number; // their scratch point and measure cache
+    _lmTgLoc?: { x: number; y: number }; _lmTgDmPos?: { x: number; y: number } | null; _lmTgDmAt?: number; _lmTgDlAt?: number; // their scratch point, measure cache and (TT-R17) when the arrow label was formatted
     /* a relay's coordinate or mass when a finite number, else null; a time of this life's last valid value still fresh (3 s) */
     _lmTgNum(v: unknown): number | null;
     _lmTgFresh(at: number | undefined): boolean;
@@ -297,7 +299,10 @@ interface LmApplication {
     /* the target box below the team list and the leaderboard where it would meet them (a narrow screen), if it then fits */
     _lmTargetBoxPlace(): void;
     _lmTgResizeBound?: boolean;
-    _lmTargetFeed(tp: LmTeamMate | null | undefined): void;
+    /* select: a selection (#257 TT-R29: no report of a death), not a relay's report */
+    _lmTargetFeed(tp: LmTeamMate | null | undefined, select?: boolean): void;
+    /* #257 TT-R14: the selected teammate's nick, skin or colour changed alone: the box follows */
+    _lmTargetMeta(tp: LmTeamMate | null | undefined): void;
     _lmTargetIdentity(nick: string | null | undefined, skinUrl: string | null | undefined, color: string | null | undefined): void;
     /* the selected teammate's skin URL as the team list shows it (_lmTeamboardSkinUrl on a copy of its row; '' none) */
     _lmTargetSkinUrl(tp: LmTeamMate | null | undefined): string;
@@ -630,7 +635,7 @@ type LmTeamUnit = LmTeamMate & { _lmTeamOwner: number | string; _lmTeamSlot: num
  * whether that sum is of one proven send (false: a held total, the newest block alone, an inferred pair, a send that
  * may still get a block or one whose other version is of an older send; #255 R12 the team list and the Team Target
  * show such a total with a leading ~) */
-interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean }
+interface LmTop5Row { nick: string; x: number; y: number; mass: number; id?: number | string; color?: string | null; skin?: string; gameSkin?: string; lbgpi?: number; _lmSlots?: Array<{ nick: string; mass: number }>; _lmAggExact?: boolean; _lmNoDot?: boolean }
 /* lmWaveStats: the team wave counters of Copy debug info (route: the way the last wave went) */
 interface LmWaveStats {
     received: number; shown: number; rendered: number; expired: number; ownEcho: number; duplicate: number;
@@ -694,6 +699,8 @@ interface LmApplication {
     lmWaveOffsetY(): number;
     /* axis 0: x, 1: y */
     lmTeamScale(axis: number): number;
+    /* #255 R33: the player every team position sender reports (the one you control, else a living player of ours) */
+    _lmTeamLivePoint(): LmPlayerPoint;
     lmTeamWorldOut(view: DataView): LmPlayerPoint;
     /* a point of lmMyPosition's frame in world units, into out ([x, y]) */
     lmTeamWorldXY(px: number, py: number, out: [number, number]): [number, number];

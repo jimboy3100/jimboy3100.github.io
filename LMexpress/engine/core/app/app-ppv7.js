@@ -430,6 +430,18 @@
                 if (idx !== null) {
                     var removedId = this.teamPlayers[idx] && this.teamPlayers[idx].id;
                     this.teamPlayers.splice(idx, 1);
+                    /* #255 R19: his team list row (and its total) goes with him, not at the next team tick: a list drawn
+                     * before it showed a teammate who left */
+                    var rows = this.top5, rowGone = false;
+                    if (rows)
+                        for (var ri = rows.length - 1; ri >= 0; ri--) {
+                            if (rows[ri] && rows[ri].id === removedId) {
+                                rows.splice(ri, 1);
+                                rowGone = true;
+                            }
+                        }
+                    if (rowGone && this.top5pos && typeof this.displayTop5 === 'function')
+                        this.displayTop5();
                     /* the stale check in updateTeamPlayers never sees a removed entry */
                     if (this.targetID && removedId === this.targetID)
                         this._lmTargetLeft();
@@ -550,13 +562,22 @@
                     /* Colours were parsed but never stored, so minimap dots used a leftover fillStyle. */
                     if (pColor || customColor) {
                         this.teamPlayers[existingIdx].setColor(pColor || customColor, customColor);
+                        /* #255 R23: his players' minimap entries take his new colour at once */
+                        var colUnits16 = this._lmTeamUnits;
+                        if (colUnits16)
+                            for (var cu16 = 0; cu16 < colUnits16.length; cu16++) {
+                                if (colUnits16[cu16]._lmTeamOwner === playerID)
+                                    colUnits16[cu16].setColor(this.teamPlayers[existingIdx].color, this.teamPlayers[existingIdx].customColor);
+                            }
                     }
                     /* updateTeamPlayers() kills entries older than 2 s; mark this one fresh. #235 ORI-R235-03: not
                      * for a record with a quadrant and no life or position (a teammate's 43: its answer or its
                      * request, the relay's rich 16 of it): orientation, not life. Its requests came every second
                      * for 8 s and kept a teammate whose positions had stopped (no death record) alive with its old
                      * place and mass on the teamboard, minimap and Team Target; its entry (chat) stays */
-                    if (!(quadrant !== undefined && isAlive === undefined && posX === undefined)) {
+                    /* #255 R21: nor for a record of his nick, skin or colour alone: membership and metadata, not his place
+                     * or mass (a teammate whose positions stopped kept his old row while such records came) */
+                    if (isAlive !== undefined || posX !== undefined || mass !== undefined) {
                         this.teamPlayers[existingIdx].updateTime = Date.now();
                     }
                     /* Same target tracking as opcode 30: without it a target that only
@@ -565,6 +586,11 @@
                     if (this.targetID && playerID === this.targetID && (isAlive !== undefined || posX !== undefined)) {
                         /* #228: the one owner of the target's state (app-targeting.js) */
                         this._lmTargetFeed(this.teamPlayers[existingIdx]);
+                    }
+                    else if (this.targetID && playerID === this.targetID && (nick !== undefined || activeSkin || pSkin !== undefined || pColor || customColor) &&
+                        typeof this._lmTargetMeta === 'function') {
+                        /* #257 TT-R14: his nick, skin or colour alone: the box follows (no life or place changed) */
+                        this._lmTargetMeta(this.teamPlayers[existingIdx]);
                     }
                     /*
                      * PPv7 flag 8 carries the sender's map-orientation
@@ -626,6 +652,12 @@
                     }
                     if (isAlive !== undefined) {
                         map.alive = isAlive;
+                        /* #257 TT-R30: a first record that reports a death keeps no place or mass of that life, as for a
+                         * known teammate above (a later alive-only record waits for a position of its own) */
+                        if (!isAlive) {
+                            map.mass = 0;
+                            map.positionInitialized = false;
+                        }
                     }
                     map.setColor(pColor || customColor, customColor);
                     if (gameSkinId)
@@ -751,9 +783,15 @@
          * plus mapOffsetX: teammates put you there on their minimap, not at your camera.
          * Returns that position (its mass goes into the same packet) and #255 R01 its player's slot (slot: 1 the
          * main player, a unit's slot, 0 none), which _lmTeamUnitsOut leaves out of the block by that identity. */
-        lmTeamWorldOut(view) {
+        /* the player our team positions report (lmMyPosition: the player you control; a new object): when that one has no
+         * mass (a dead focused unit stays selected with auto-switch off) a living player of ours, without changing the
+         * focus; else as lmMyPosition gave it. The one choice of every team position sender: the relay (lmTeamWorldOut),
+         * AgarTool and Agarbot.ovh (#255 R33: those two called us dead while P1 and the focused P2 were dead and P3 lived) */
+        _lmTeamLivePoint() {
             /* sent only while connected: window.legendmod exists (lmMyPosition is null only without it) */
             var me = /** @type {LmPlayerPoint} */ (lmMyPosition());
+            if (!me)
+                return me;
             if (typeof me.slot !== 'number')
                 me.slot = 0;
             // A dead focused unit can remain selected when auto-switch is disabled.
@@ -770,6 +808,10 @@
                     }
                 }
             }
+            return me;
+        },
+        lmTeamWorldOut(view) {
+            var me = this._lmTeamLivePoint();
             var w = this.lmTeamWorldXY(me.x, me.y, this._lmTeamXY || (this._lmTeamXY = [0, 0]));
             view.setInt32(5, w[0], true);
             view.setInt32(9, w[1], true);
@@ -2099,6 +2141,16 @@
                 this.teamPlayers[userId].skinID = skinName;
                 this.teamPlayers[userId].skinURL = skinUrl;
                 this.teamPlayers[userId].setColor(defaultColor, customColor);
+                /* #255 R23: his players' minimap entries take his new colour at once (not only with their next block) */
+                var colUnits = this._lmTeamUnits;
+                if (colUnits)
+                    for (var cu = 0; cu < colUnits.length; cu++) {
+                        if (colUnits[cu]._lmTeamOwner === id)
+                            colUnits[cu].setColor(this.teamPlayers[userId].color, this.teamPlayers[userId].customColor);
+                    }
+                /* #257 TT-R14: the selected teammate's box follows his new nick, skin and colour */
+                if (typeof this._lmTargetMeta === 'function')
+                    this._lmTargetMeta(this.teamPlayers[userId]);
             }
             else if (id) {
                 var map = new minimapCell(id, nick, skinName, skinUrl);
@@ -2286,8 +2338,9 @@
             if (!b.ok || !b.gen || !S)
                 return;
             var snapSlots = [];
+            /* #255 R36: a player sent without a nick keeps none (the sender sends an empty one on purpose): not his owner's */
             for (k = 0; k < recs.length; k++)
-                snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick || String(owner.nick || ''), mass: recs[k].mass });
+                snapSlots.push({ slot: recs[k].slot, nick: recs[k].nick, mass: recs[k].mass });
             var blk = { gen: b.gen, sure: b.sure, head: head, key: headKey, at: now, nick: String(owner.nick || ''), slots: snapSlots };
             /* #255 R11: a block of a newer send settles the one before (the sender writes a send's blocks at once): its
              * versions (bits 1 and 2) are kept for the open-send rule of _lmTeamUnitsTick */
@@ -2320,19 +2373,24 @@
                     }
                 if (at < 0) {
                     if (list.length >= cap) {
-                        /* this owner counts with the entry he is about to get */
-                        var counts = Object.create(null), most = '', mostN = 0, ok;
+                        /* #255 R39: at the cap another owner gives up his oldest entry only while he has at least two more
+                         * than this owner; else this player gets no entry. The shares settle within one of each other and
+                         * the entries kept stay (before, owners took entries from each other on every block: every entry
+                         * was made again each second, with its interpolation and nick picture) */
+                        var counts = Object.create(null), most = '', mostN = 0, ok, mine = 0;
                         for (i = 0; i < list.length; i++) {
                             ok = String(list[i]._lmTeamOwner);
                             counts[ok] = (counts[ok] || 0) + 1;
                         }
                         ok = String(owner.id);
-                        counts[ok] = (counts[ok] || 0) + 1;
-                        for (ok in counts)
-                            if (counts[ok] > mostN) {
-                                mostN = counts[ok];
-                                most = ok;
+                        mine = counts[ok] || 0;
+                        for (var oc in counts)
+                            if (oc !== ok && counts[oc] > mostN) {
+                                mostN = counts[oc];
+                                most = oc;
                             }
+                        if (mostN < mine + 2)
+                            continue;
                         var drop = -1;
                         for (i = 0; i < list.length; i++) {
                             if (String(list[i]._lmTeamOwner) !== most)
@@ -2349,7 +2407,7 @@
                     at = list.push(made) - 1;
                 }
                 var u = list[at];
-                u.nick = r.nick || owner.nick;
+                u.nick = r.nick;
                 u.setColor(owner.color, owner.customColor);
                 u.setPosition(r.x / this.lmTeamScale(0), r.y / this.lmTeamScale(1));
                 u.mass = r.mass;
@@ -2390,6 +2448,8 @@
             S.aggAt = 0;
             S.aggSlots = null;
             S.prevVer = 0;
+            /* #255 R18: a version lost in the life that ended is no evidence about the next life */
+            S.lost = 0;
         },
         /* #141 item 12, once a second (updateTeamPlayers, after the owners' rows): teammates' players with
          * no block for 3 s, or whose owner left the relay list (opcode 12, a flush), are dropped; while we
@@ -2415,7 +2475,8 @@
             if (list)
                 for (i = list.length - 1; i >= 0; i--) {
                     var u = list[i];
-                    if (off || now - (u.updateTime || 0) >= 3000 || this.checkPlayerID(u._lmTeamOwner) === null)
+                    /* #255 R28: a clock set back expires them as it expires the blocks (now < its time) */
+                    if (off || now - (u.updateTime || 0) >= 3000 || now < (u.updateTime || 0) || this.checkPlayerID(u._lmTeamOwner) === null)
                         list.splice(i, 1);
                 }
             for (var p = 0; p < this.teamPlayers.length; p++) {
@@ -3865,6 +3926,9 @@
                         "gameSkin": e._lmGameSkin || "",
                         "lbgpi": e.lbgpi
                     });
+                    /* #255 R37: an AgarTool / Agarbot.ovh place whose frame is not verified: no sector on the list */
+                    if (e._lmNoDot)
+                        this.top5[this.top5.length - 1]._lmNoDot = true;
                 }
                 /* Relay identity and chat membership survive a game death. */
                 if (typeof e.id === 'number' && e.nick && !this.isChatUserMuted(e.id)) {

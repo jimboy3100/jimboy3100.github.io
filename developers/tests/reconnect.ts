@@ -10445,7 +10445,10 @@ pending.push((async () => {
         latestBase.setUint32(1, 601, true);
         latestBase.setInt32(5, 900, true);
         p.recv(s1, hex(latestBase.buffer as ArrayBuffer));
-        bufferedExt.set(new Uint8Array(latestBase.buffer), 0);
+        /* #255 R25: the block keeps its own 17 bytes (a newer record written over them made an old block look like the
+         * newer record's send); the newer record comes after it, so the latest place still wins */
+        const extAt = (): number => p.got.indexOf(hex(bufferedExt.buffer));
+        const baseAt = (): number => p.got.indexOf(hex(latestBase.buffer as ArrayBuffer));
         // A peer may have rich extras before base metadata arrives.
         const extrasOnly = '105a0208020000';
         p.recv(s1, extrasOnly);
@@ -10467,8 +10470,8 @@ pending.push((async () => {
         const promotedId = p.got.some((h) => h === '00f9010000'); /* app switches playerID to 505 */
         const staleDeltaGone = p.got.some((h) => h.indexOf('0cf501') === 0); /* 501 removed */
         const rustPeerDelivered = p.got.some((h) => h.indexOf('1459020000') === 0); /* 601 restored */
-        check('AG-R02: promotion retains the explicit unit clear with the latest base position and extras-only peers',
-            p.got.includes(hex(bufferedExt.buffer)) && p.got.includes(extrasOnly), JSON.stringify(p.got));
+        check('AG-R02 / #255 R25: promotion retains the explicit unit clear as it came (its own 17 bytes), then the latest base position, and extras-only peers',
+            extAt() >= 0 && baseAt() > extAt() && p.got.includes(extrasOnly), JSON.stringify(p.got));
         const skinAt = p.got.indexOf(deadSkin);
         const respawnAt = p.got.indexOf(hex(respawnPos.buffer as ArrayBuffer));
         check('AG-R04/R07: promotion preserves native skin while applying fresh position after death', skinAt >= 0 && respawnAt > skinAt, JSON.stringify(p.got));
@@ -11262,6 +11265,46 @@ pending.push((async () => {
         check('#228 / #232: after a same-server party change the Agile-only teammates are given to the emptied application list again (metadata, record 16, position; not a Delta-carried alias), nothing is sent to either relay; none after a real room change or in the full mode',
             noLeave && replayed && repeatable && nothingSent && retired && afterRoom && fullNone,
             JSON.stringify({ noLeave, n1, replay1, replayed, n2, repeatable, nothingSent, retired, afterRoom, fullNone, got: p.got }));
+    }
+    {
+        /* #255 R27 (review 7721667348): an Agile peer whose alias is not known yet is shown as Agile-only after two of its
+         * position records, not after one send (its record and its block: two packets). R26: a replay gives its kept
+         * position only while under 3 s old (the team list's bound), never renewing a silent teammate; metadata always */
+        const le32 = (n: number): string => Buffer.from(Uint32Array.of(n).buffer).toString('hex');
+        const clock = { now: 50000 };
+        const p = page(false, undefined, clock), s0 = p.made[0]!;
+        const meta20 = (pid: number, nick: string): string => Buffer.from(p.C.write20(pid, nick, '', '#00ff00', '').buffer as ArrayBuffer).toString('hex');
+        const pos30 = (pid: number, x: number): string => { const v = new DataView(lmPos()); v.setUint32(1, pid, true); v.setInt32(5, x, true); return Buffer.from(v.buffer).toString('hex'); };
+        const ext30 = (pid: number, x: number): string => {
+            const b = new Uint8Array(20); b.set(new Uint8Array(lmPos())); const v = new DataView(b.buffer); v.setUint32(1, pid, true); v.setInt32(5, x, true); b.set([0x4c, 1, 0], 17);
+            return Buffer.from(b.buffer).toString('hex');
+        };
+        const relayX = p.relay as unknown as Relay & { replayAgileOnlyPeers(): number };
+        p.open(s0); p.recv(s0, '0092100000');
+        p.relay.send(new Uint8Array([43, 1]).buffer);
+        const s1 = p.made[1]!;
+        p.open(s1); p.recv(s1, '00f5010000');
+        p.got.length = 0;
+        p.recv(s1, meta20(888, 'Late')); p.recv(s1, pos30(888, 5)); p.recv(s1, ext30(888, 5));
+        const afterOneSend = p.got.some((h) => h.indexOf('14' + le32(888)) === 0);
+        clock.now += 1000;
+        p.recv(s1, pos30(888, 6));
+        const afterTwo = p.got.some((h) => h.indexOf('14' + le32(888)) === 0);
+        /* R26: silent 4 s, then a replay: metadata only; a fresh position, then a replay: with it */
+        clock.now += 4000;
+        p.got.length = 0;
+        const n1 = relayX.replayAgileOnlyPeers();
+        const stale = p.got.slice();
+        clock.now += 10;
+        p.recv(s1, pos30(888, 7));
+        p.got.length = 0;
+        relayX.replayAgileOnlyPeers();
+        const freshRe = p.got.slice();
+        const pos888 = '1e' + le32(888);
+        check('#255 R27 / R26 (review 7721667348): an Agile peer with no alias known yet is not shown after one send (its record and its block counted as two positions), but after its second record; a replay after 4 s of silence gives its metadata but not its old position (it renewed him for another 3 s), and with a fresh one its position again',
+            !afterOneSend && afterTwo && n1 === 1 && stale.some((h) => h.indexOf('14' + le32(888)) === 0) && !stale.some((h) => h.indexOf(pos888) === 0) &&
+            freshRe.some((h) => h.indexOf(pos888) === 0),
+            JSON.stringify({ afterOneSend, afterTwo, n1, stale, freshRe }));
     }
     {
         /* 10. Dual-record alias dedup + REL-11 mixed-mode isolation + REL-12 drain & 246/247 pong watchdog */
@@ -17515,8 +17558,11 @@ pending.push((async () => {
         const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
         const cellSrc = testHelpers.needBlock(rd('LMexpress/engine/core/ui/gui-context-chat.js'), 'function minimapCell(', 'gui-context-chat.js');
         MiniCell = (new Function('defaultSettings', 'defaultmapsettings', 'window', cellSrc + '\nreturn minimapCell;') as (d: unknown, m: unknown, w: unknown) => typeof MiniCell)({ miniMapTeammatesColor: '#ffffff' }, {}, {});
-        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', 'sendPlayerState', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
-            'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamUnitsIn', '_lmTeamUnitsTick', '_lmTeamSnapDrop'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
+        const body = ['isSocketOpen', 'sendBuffer', 'createView', 'lmTeamScale', '_lmTeamLivePoint', 'lmTeamWorldOut', 'lmTeamWorldXY', 'lmTeamWorldIn', 'sendPlayerPosition', 'sendPlayerState', '_lmShownBgpi', '_getRotationMatrix', '_lmTeamUnitsOut',
+            'checkPlayerID', 'readMessage', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamUnitsIn', '_lmTeamUnitsTick', '_lmTeamSnapDrop'].map((n) => {
+            /* #255 R33: the shared choice of our reported player (a build before it chose inside lmTeamWorldOut) */
+            try { return ppv7.symbol('application/' + n); } catch (e) { if (n === '_lmTeamLivePoint') return '_lmTeamLivePoint() { return null; }'; throw e; }
+        }).join(',\n');
         const build = (playerID: number) => {
             const sent: ArrayBuffer[] = [];
             const LM: Record<string, unknown> = { play: true, playerCells: [{}], playerCellsMulti: [{}], viewXTrue: 100, viewYTrue: -200, playerMass: 500, isLegendWorld: false, _lmBorderKX: 1.01, _lmBorderKY: 0.99 };
@@ -17641,7 +17687,7 @@ pending.push((async () => {
     feed(pkts);
     const shown = units2();
     const s2 = shown.find((c) => c.id === '42:2'), s3 = shown.find((c) => c.id === '42:3');
-    const shownOk = shown.length === 2 && !!s2 && !!s3 && s2.nick === 'Two' && s3.nick === 'Owner' && s2.alive && s2.color === '#ff8800' &&
+    const shownOk = shown.length === 2 && !!s2 && !!s3 && s2.nick === 'Two' && s3.nick === '' && s2.alive && s2.color === '#ff8800' &&
         Math.abs(s2.x - w2[0]! / 1.01) < 1e-9 && Math.abs(s2.y - w2[1]! / 0.99) < 1e-9 && s2.mass === 300 && R.teamPlayers.length === 1 && owner.mass === 500;
     R.top5 = [];
     R._lmTeamUnitsTick(Date.now());
@@ -18312,6 +18358,63 @@ pending.push((async () => {
             check('#255 further checks: the row lists the players of one send, the first with the nick its record was sent under (not a later one, also when empty), each with its own nick; with all his other players gone no total is held',
                 fmt(before) === 'Owner:600,Two:400' && fmt(renamed) === 'Owner:600,Two:400' && fmt(unnamed) === 'Owner:600,Two:400' && gone === '42=600' && !!s && s.v1 === null && s.agg === -1,
                 JSON.stringify({ before: fmt(before), renamed: fmt(renamed), unnamed: fmt(unnamed), gone, agg: s && s.agg }));
+
+            /* #255 reviews 7721583750 .. 7721811891: R18 a version lost in one life is not held against the next (here the empty
+             * version 2 block that would clear it is lost too: he has no seventh player again, so no later block clears it); R36 a player
+             * sent without a nick keeps none; R28 a clock set back expires the minimap entries as the blocks; R39 at the minimap
+             * cap the entries kept stay the same objects from send to send */
+            const r55: Record<string, string> = {};
+            fresh();
+            clock += 4000;
+            LMs['playerMass'] = 600;
+            units.length = 0;
+            for (let s2 = 2; s2 <= 6; s2++) units.push(mk(s2, 100 * s2, -50 * s2, 100, 'S' + s2));
+            units.push(mk(7, 700, -350, 900, 'S7'));
+            feed(tick());
+            clock += 3100;
+            rowOf(clock);
+            owner.alive = false; owner.mass = 0;
+            R._lmTeamSnapDrop(owner, clock);
+            clock += 100;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, 'Two'));
+            /* his first send of the new life: the record, version 1 and the empty version 2 (lost on the way) */
+            const nb = tick();
+            feed(nb.slice(0, 2));
+            clock += 1000;
+            feed(tick());
+            r55['r18'] = nb.length + ':' + rowOf(clock + 300);
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            units.push(mk(2, 1000, 1500, 400, ''));
+            feed(tick());
+            r55['r36'] = fmt(rowsAt(clock)[0]!._lmSlots) + '/' + units2().map((x) => '[' + x.nick + ']').join();
+            const n28 = units2().length;
+            R._lmTeamUnitsTick(clock - 10000);
+            r55['r28'] = n28 + '/' + units2().length;
+            fresh();
+            clock += 4000;
+            units.length = 0;
+            for (let s2 = 2; s2 <= 54; s2++) units.push(mk(s2, s2 * 41, -s2 * 29, 10, 'M' + s2));
+            const mates39 = [43, 44, 45].map((id) => new MiniCell(id, 'Mate' + id, 'Mate' + id, ''));
+            R.teamPlayers.push(...mates39);
+            const round = (): void => { const b = tick(); feed(b); feed(as(b, 43)); feed(as(b, 44)); feed(as(b, 45)); };
+            round();
+            clock += 1000;
+            round();
+            const kept39 = units2();
+            clock += 1000;
+            round();
+            const now39 = units2();
+            const per39: Record<string, number> = {};
+            for (const x of now39) per39[String(x._lmTeamOwner)] = (per39[String(x._lmTeamOwner)] || 0) + 1;
+            const c39 = Object.values(per39);
+            r55['r39'] = now39.length + '/' + now39.filter((x) => kept39.indexOf(x) >= 0).length + '/' + (c39.length === 4 && Math.max(...c39) - Math.min(...c39) <= 1);
+            R.teamPlayers.splice(R.teamPlayers.indexOf(mates39[0]!), 3);
+            check('#255 R18 / R36 / R28 / R39 (reviews 7721583750 .. 7721811891): after a version expired and his death, his next life of version 1 only is exact again (the lost version stayed held against him); a player sent without a nick keeps none on the row and the minimap (he got his owner\'s); a clock set back 10 s drops the minimap entries as it drops the blocks (they stayed); at the 159-entry cap four teammates of 54 players keep the same 159 entry objects from one send to the next, shared fairly (every entry was made again each send)',
+                r55['r18'] === '3:1000:exact' && r55['r36'] === 'Owner:600,:400/[]' && r55['r28'] === '1/0' && r55['r39'] === '159/159/true',
+                JSON.stringify(r55));
         } finally {
             Date.now = realNow;
             fresh();
@@ -18496,6 +18599,101 @@ pending.push((async () => {
         check('#257 TT-R02 teamboard (real displayTop5, both styles): only the selected teammate\'s row (by relay id, not his nick) carries the target mark (aria-current, the HUD colour, white without one); none without a selection or with Show targeting off; a new selection moves it',
             res.plain7 === '1c#ff7800|0' && res.plain8 === '0|1c#ffffff' && res.plainOff === '0|0' && res.plainNone === '0|0' &&
             res.skins7 === '2c#ff7800|0' && res.skins8 === '0|2c#ffffff' && res.skinsOff === '0|0' && res.skinsNone === '0|0', JSON.stringify(res));
+    }
+    /* #255 reviews 7721583750 .. 7721811891 and #257 7721683834 on the real displayTop5 (both styles): R13 our part of the team
+     * total is all our living players; R14 / TT-R20 drawing changes no team state; R17 a row of several players is placed by
+     * his record, not a ghost of his nick; R29 the row limit holds for every row; R37 an unverified place has no sector; R38
+     * the speaking mark follows the speaker's own sample; TT-R26 each target link is named; TT-R27 a keyboard focus survives
+     * the rewrite; R40 a skinless same-nick teammate makes the nick's skin ambiguous; R20 a flush drops the old teammate nicks */
+    {
+        const a = app as unknown as HudApp & Record<string, unknown>;
+        const keepWrite = a['_lmTop5Write'];
+        let last = { html: '', mass: 0, count: 0 };
+        a['_lmTop5Write'] = (html: string, mass: number, count: number) => { last = { html, mass, count }; rows.push(html); };
+        const res: Record<string, string> = {};
+        const one = (): Row => ({ id: 7, nick: 'X', x: 100, y: 0, mass: 1000, lbgpi: 0 });
+        g['lmMbAlive'] = (u: { active?: boolean }) => u.active === true;
+        g['lmMbUnitValid'] = () => true;
+        g['lmT'] = (k: string) => k;
+        /* the cells' speaking rule (world/frame-step.js), which the list's mark now shares */
+        vm.runInContext(sourceAst.symbols(rd('LMexpress/engine/core/world/frame-step.js'), 'frame-step.js').symbol('lmWorldVoiceWaves'), g);
+        const p2 = { player: true, active: true, playerMass: 400 };
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            const tag = skins ? 's' : 'p';
+            /* R13: P1 600 and P2 400 alive, a teammate of 1,000 */
+            g['spects'] = [p2]; (g['ogario'] as Record<string, unknown>)['play'] = true; (g['ogario'] as Record<string, unknown>)['playerMass'] = 600;
+            a.teamPlayers = []; a.top5 = [one()]; app.displayTop5();
+            res[tag + 'Both'] = last.mass + '/' + last.count;
+            (g['ogario'] as Record<string, unknown>)['play'] = false;
+            a.top5 = [one()]; app.displayTop5();
+            res[tag + 'P2'] = last.mass + '/' + last.count;
+            p2.active = false;
+            a.top5 = [one()]; app.displayTop5();
+            res[tag + 'None'] = last.mass + '/' + last.count;
+            p2.active = true; g['spects'] = [];
+            /* R14: a temporary (socket 3) teammate that came after the last team tick is not added by a redraw */
+            a.teamPlayers = [{ id: 9, nick: 'T', x: 0, y: 0, mass: 300, alive: true, lbgpi: -2 }];
+            a.top5 = [one()]; app.displayTop5();
+            res[tag + 'Temp'] = String(a.top5.length);
+            a.teamPlayers = [];
+            /* R17 and R37 */
+            ghosts.length = 0; ghosts.push({ nick: 'X', x: -100, y: 0 });
+            a.top5 = [{ ...one(), _lmSlots: [{ nick: 'X', mass: 600 }, { nick: 'X2', mass: 400 }] } as unknown as Row]; app.displayTop5();
+            res[tag + 'Multi'] = sectorOf();
+            ghosts.length = 0;
+            a.top5 = [{ ...one(), _lmNoDot: true } as unknown as Row]; app.displayTop5();
+            res[tag + 'NoDot'] = sectorOf();
+            /* R29: row limit 2 with mass-1 rows */
+            settings['teamboardlimit'] = 2;
+            a.top5 = [one(), { ...one(), id: 8, mass: 500 }, { ...one(), id: 10, mass: 1 }, { ...one(), id: 11, mass: 1 }]; app.displayTop5();
+            res[tag + 'Limit'] = String(last.html.split('<li').length - 1) + '/' + last.count;
+            settings['teamboardlimit'] = 10;
+            /* R38: a list published now with the speaker's sample 3 s old, then fresh */
+            const LMc = g['LM'] as Record<string, unknown>;
+            LMc['voice'] = { remoteSpeakers: [{ nick: 'X', at: Date.now() - 3000, level: 2 }], remoteSpeakersAt: Date.now() };
+            a.top5 = [one()]; app.displayTop5();
+            const oldSample = /lm-voice-speaking/.test(last.html);
+            LMc['voice'] = { remoteSpeakers: [{ nick: 'X', at: Date.now(), level: 2 }], remoteSpeakersAt: Date.now() };
+            a.top5 = [one()]; app.displayTop5();
+            res[tag + 'Voice'] = oldSample + '/' + /lm-voice-speaking/.test(last.html);
+            delete LMc['voice'];
+            /* TT-R26: each target link named (the title key is not in this pack: the rank and the nick) */
+            settings['showTargeting'] = true;
+            a.top5 = [one(), { ...one(), id: 8, mass: 500 }]; app.displayTop5();
+            res[tag + 'Label'] = (last.html.match(/aria-label="[^"]*"/g) || []).join('|');
+            settings['showTargeting'] = false;
+        }
+        a['_lmTop5Write'] = keepWrite;
+        a.top5 = []; a.teamPlayers = []; g['spects'] = []; (g['ogario'] as Record<string, unknown>)['play'] = false; settings['top5skins'] = false;
+        /* TT-R27: the real _lmTop5Write keeps a keyboard focus (:focus-visible) on the same teammate's new link; a clicked one not */
+        const hudSym = sourceAst.symbols(rd('LMexpress/engine/core/app/app-hud.js'), 'app-hud.js').symbol('application/_lmTop5Write');
+        const realWrite = vm.runInContext('({' + hudSym + '})._lmTop5Write', g) as (this: unknown, h: string, m: number, n: number, ap: boolean) => void;
+        const focusRun = (visible: boolean): boolean => {
+            const oldLink = { matches: (sel: string) => visible && sel === ':focus-visible', getAttribute: () => '7' };
+            let focused = false;
+            const newLinks = [{ getAttribute: () => '8', focus() { } }, { getAttribute: () => '7', focus() { focused = true; } }];
+            g['document'] = { activeElement: oldLink, body: {} };
+            const pos = { innerHTML: '', contains: (n: unknown) => n === oldLink, querySelectorAll: () => newLinks };
+            realWrite.call({ top5pos: pos, top5totalMass: { textContent: '' }, top5totalPlayers: { textContent: '' }, shortMassFormat: (m: number) => String(m), _lastTop5Html: 'x' }, '<li>new</li>', 1, 1, false);
+            return focused;
+        };
+        res['focusKey'] = String(focusRun(true)); res['focusClick'] = String(focusRun(false));
+        delete g['document'];
+        /* R40: a nick shared by a teammate with a skin and one without: neither gets it by name (both orders, exact and loose) */
+        const sk = 'https://s.example/a.png';
+        const map2 = g['lmTeamSkinMap'] as (top5: Row[]) => SkinMap, skinFor2 = g['lmTeamSkinFor'] as (team: SkinMap, nick: string, loose?: boolean) => string | null;
+        const m1 = map2([{ ...mate(), skinURL: sk }, { ...mate(), id: 8 }]), m2 = map2([{ ...mate(), id: 8 }, { ...mate(), skinURL: sk }]);
+        res['skin'] = [skinFor2(m1, 'X'), skinFor2(m2, 'X'), skinFor2(m1, 'X', true), skinFor2(m2, 'X', true), skinFor2(map2([{ ...mate(), skinURL: sk }]), 'X')].join(',');
+        /* R20: a flush drops the old roster's teammate nicks */
+        g['teammatenicks'] = ['old']; g['teammatelegendmodnicks'] = ['old']; g['_lmTeammateNickSet'] = new Set(['old']);
+        (app as unknown as { flushPartyData(): void }).flushPartyData();
+        res['flush'] = (g['teammatenicks'] as string[]).length + '/' + (g['_lmTeammateNickSet'] as Set<string>).has('old');
+        check('#255 R13 / R14 / R17 / R20 / R29 / R37 / R38 / R40, #257 TT-R20 / TT-R26 / TT-R27 (real displayTop5, both styles, lmTeamSkinMap, flushPartyData): our part of the team total is all our living players (P1 600 + P2 400 + 1,000 = 2,000, P2 alone 1,400; it was 1,600 and 1,000); a redraw adds no temporary teammate to the list (the skins style added one); a row of several players gets no sector from a ghost of his nick; the row limit holds for mass-1 rows (2 shown, 4 counted); an unverified place shows no sector; the speaking mark only for a fresh sample of the speaker; each target link has a name; a keyboard focus stays on the same teammate\'s link after a rewrite, a clicked one not; a skinless same-nick teammate makes the nick ambiguous; a party flush drops the old teammate nicks',
+            ['p', 's'].every((t) => res[t + 'Both'] === '2000/2' && res[t + 'P2'] === '1400/2' && res[t + 'None'] === '1000/1' && res[t + 'Temp'] === '1' && res[t + 'Multi'] === 'E5' &&
+                res[t + 'NoDot'] === '-' && res[t + 'Limit'] === '2/4' && res[t + 'Voice'] === 'false/true' && res[t + 'Label'] === 'aria-label="1. X"|aria-label="2. X"') &&
+            res['focusKey'] === 'true' && res['focusClick'] === 'false' && res['skin'] === ',,,,' + sk && res['flush'] === '0/false',
+            JSON.stringify(res));
     }
 
     const map = g['lmTeamSkinMap'] as (top5: Row[], check?: null, blank?: null) => SkinMap;
@@ -22066,7 +22264,7 @@ pending.push((async () => {
         app.setTargetStatus = function (this: TgApp, n: number) { seq.push(n); return orig.call(this, n); };
         app.setTarget(12);
         const info = { seq, status: app.targetStatus, tx: world.targetX, targeting: app.targeting, statusHtml: node('#target-status').html, sumShown: node('#target-summary').shown };
-        return { ok: seq.join() === '2' && app.targetStatus === 2 && world.targetX === -1000 && app.targeting && info.statusHtml === '[Dead]' && !info.sumShown, info };
+        return { ok: seq.join() === '2' && app.targetStatus === 2 && world.targetX === -1000 && app.targeting && info.statusHtml === '[No position]' && !info.sumShown, info };
     });
     scen('explicit OFF: relay updates of the target change neither targeting nor the target point; ON again takes the teammate as it is now', () => {
         const { app, world, mate, pos30 } = make();
@@ -22780,7 +22978,7 @@ pending.push((async () => {
             ok: waiting === '[Waiting for position]' && live === '[500]' && total === '[500] [All players: 1500]' && combined === '800' && single === '[500]' &&
                 off === '[Tracking off]' && onAgain === '[500]' && expired === '[No position]' && dead === '[Dead]' && respawn === '[Waiting for position]' &&
                 left.id === 0 && left.st === 'The selected teammate left' && after === '' &&
-                w1 === 1 && w2 === 1 && w3 === 1 && w4 === 2 && w5 === 4 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
+                w1 === 1 && w2 === 1 && w3 === 1 && w4 === 3 && w5 === 5 && ring === '550,-200,7.5 stroke:#ff7800/1.5' && noRing,
             info
         };
     });
@@ -22850,6 +23048,150 @@ pending.push((async () => {
             info
         };
     });
+    /* #257 reviews 7721561137 .. 7721781549 and #255 R21: TT-R29 a selection is no death report; TT-R30 a first record that
+     * reports a death keeps no place; TT-R14 a metadata record renames the box without touching the place's time; #255 R21
+     * such records do not keep a silent teammate alive; TT-R32 a write that threw is tried again; TT-R19 no combined mass
+     * from the camera's fallback; TT-R23 every close gives the keys back; TT-R24 the actions stay on the screen and only a
+     * row beside them is in their way; TT-R13 raw coordinates are decided where positions are taken; TT-R16 the ring keeps
+     * the canvas state and a culled dot says so; TT-R17 the arrow's sector follows the map */
+    scen('#257 TT-R13 / R14 / R16 / R17 / R19 / R23 / R24 / R29 / R30 / R32, #255 R19 / R21: a leave takes his row at once, selection no death report, first-record death, metadata rename, silent teammate expires, failed write retried, no camera mass, closes blur, actions on screen, raw frame at the position, ring state, sector refresh', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        type StApp = TgApp & { top5: unknown[]; displayTop5(): void; _lmTgSet(sel: string, what: string, v: string): boolean; _lmTargetMyMass(): number; toggleTargetMenu(): void;
+            _lmTargetActionsPlace(): void; _lmTargetMiniRing(c: unknown, t: unknown, m: number, k: number): void; _lmTargetDistLabel(): string; calculateMapSector(x: number, y: number, c?: boolean): string };
+        const app = s.app as unknown as StApp;
+        const st = (): string => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        app.displayTop5 = () => { };
+        /* TT-R29: an entry never seen alive, selected: not [Dead] */
+        app.teamPlayers = [s.cell(41, 'A')];
+        app.setTarget(41);
+        const r29 = st();
+        app.readMessage(s.rec16(41, { pos: [2000, 0, 500], alive: true }));
+        app.readMessage(s.rec16(41, { alive: false }));
+        const r29Report = st();
+        app.cancelTargeting();
+        /* TT-R30: a first record with his nick, a place and a death; then alive only */
+        const nickRec = (id: number, nick: string, extra: number[], top: number): DataView => {
+            const d: number[] = [16, id & 255, id >>> 8, 1 | top, 2, nick.length];
+            for (const ch of nick) { d.push(ch.charCodeAt(0) & 255, ch.charCodeAt(0) >>> 8); }
+            d.push(...extra, 0, 0);
+            return new DataView(Uint8Array.from(d).buffer);
+        };
+        const posBytes = (x: number, y: number, m: number): number[] => { const b = new DataView(new ArrayBuffer(8)); b.setInt16(0, x, true); b.setInt16(2, y, true); b.setUint32(4, m, true); return Array.from(new Uint8Array(b.buffer)); };
+        app.teamPlayers = [];
+        app.readMessage(nickRec(42, 'B', [...posBytes(2000, 0, 500), 0], 2 | 4));
+        app.setTarget(42);
+        app.readMessage(s.rec16(42, { alive: true }));
+        const r30 = { st: st(), pos: !!app._lmTargetPos };
+        /* TT-R14: a nick record alone renames the box; the place's time stays */
+        clock.now += 100;
+        app.readMessage(s.rec16(42, { pos: [2000, 0, 500], alive: true }));
+        const posAt = app._lmTargetPosAt;
+        clock.now += 500;
+        app.readMessage(nickRec(42, 'B2', [], 0));
+        const r14 = { nick: s.node('#target-nick').html, same: app._lmTargetPosAt === posAt };
+        /* #255 R21: nick records every second, no position: gone at the 3 s bound of his last position */
+        clock.now += 1000; app.readMessage(nickRec(42, 'B3', [], 0));
+        clock.now += 1000; app.readMessage(nickRec(42, 'B4', [], 0));
+        clock.now += 1000; app.updateTeamPlayers();
+        const r21 = (app.teamPlayers[0] as TgMate).alive;
+        /* TT-R32: a show that threw is written again by the next sync */
+        const real$ = s.g['$'] as (sel: unknown) => Record<string, unknown>;
+        let boom = true;
+        s.g['$'] = (sel: unknown) => {
+            const w = real$(sel);
+            if (sel === '#tt-x') { const sh = w['show'] as () => unknown; w['show'] = () => { if (boom) { boom = false; throw new Error('show failed'); } return sh(); }; }
+            return w;
+        };
+        let threw = false;
+        try { app._lmTgSet('#tt-x', 'shown', '1'); } catch (e) { threw = true; }
+        const again = app._lmTgSet('#tt-x', 'shown', '1');
+        s.g['$'] = real$;
+        const r32 = { threw, again, shown: s.node('#tt-x').shown };
+        /* TT-R19: a Multibox player with cells but no ready frame and no living P1: the camera's fallback (slot 0) */
+        s.g['multiboxPlayerEnabled'] = 2;
+        const keepReady = s.slots[2]!.transformReady;
+        s.slots[2]!.transformReady = () => false;
+        s.world.play = false; s.world.playerCells = [];
+        const r19 = app._lmTargetMyMass();
+        s.slots[2]!.transformReady = keepReady;
+        const r19Ready = app._lmTargetMyMass();
+        s.g['multiboxPlayerEnabled'] = null; s.world.play = true; s.world.playerCells = [{}];
+        /* TT-R23: the opener's own close and Show targeting off blur a focused entry, as an outside close does */
+        const opener = { blurred: 0, blur() { opener.blurred++; } };
+        const panel = { style: {} as Record<string, string>, getClientRects: () => [], contains: () => false };
+        s.g['document'] = { activeElement: opener, getElementById: (id: string) => (id === 'lm-target-btn' ? opener : id === 'lm-target-actions' ? panel : null), querySelectorAll: () => [] };
+        app.toggleTargetMenu(); app.toggleTargetMenu();
+        const r23Toggle = opener.blurred;
+        app.toggleTargetMenu();
+        (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = false;
+        app._lmTargetHudSync();
+        const r23Pref = opener.blurred;
+        (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = true;
+        /* TT-R24: no room for all of it on either side of the toolbar's band: on the screen, scrolled (viewport 360) */
+        const rect = (l: number, t: number, r: number, b: number) => ({ left: l, top: t, right: r, bottom: b, width: r - l, height: b - t });
+        const place = (pr: ReturnType<typeof rect>, rows: Array<ReturnType<typeof rect>>, vh: number): Record<string, string> => {
+            const el = { style: {} as Record<string, string>, offsetHeight: pr.height, getClientRects: () => [1], getBoundingClientRect: () => pr };
+            s.g['document'] = { activeElement: null, documentElement: { clientHeight: vh }, getElementById: (id: string) => (id === 'lm-target-actions' ? el : null),
+                querySelectorAll: () => rows.map((q) => ({ getClientRects: () => [1], getBoundingClientRect: () => q })) };
+            s.g['innerHeight'] = vh; s.g['getComputedStyle'] = () => ({ marginTop: '0px' });
+            app._lmTargetMenuOpen = true;
+            app._lmTargetActionsPlace();
+            return el.style;
+        };
+        const noRoom = place(rect(0, 230, 100, 390), [rect(0, 130, 100, 350)], 360);
+        const apart = place(rect(0, 230, 80, 390), [rect(230, 210, 320, 300)], 600);
+        app._lmTargetMenuOpen = false;
+        const r24 = { noRoom: noRoom['marginTop'] + '/' + noRoom['maxHeight'] + '/' + noRoom['overflowY'], apart: apart['marginTop'] || '' };
+        /* TT-R13: Expanding Land raw coordinates are known from the position taken, whether the minimap draws or not */
+        s.world['isLegendWorld'] = true;
+        const rc = s.cell(43, 'C') as TgMate & { _elRawCoords?: boolean };
+        rc.setPosition(-50, 20); rc.setPosition(60, 20);
+        s.world['isLegendWorld'] = false;
+        const r13 = rc._elRawCoords === true;
+        /* TT-R16: the ring restores the canvas state; a dot culled off the minimap is not drawn (false) */
+        const mctx = { lineWidth: 4, strokeStyle: '#123456', beginPath() { }, arc() { }, stroke() { }, drawImage() { }, closePath() { }, fill() { }, fillStyle: '' };
+        s.g['LM_THEME_COLOR'] = /^#[0-9a-f]{6}$/i; s.g['lmThemeEffective'] = () => ({ hudMainColor: '#ff7800' });
+        const rt = s.cell(44, '') as TgMate & { lastX: number; lastY: number; drawPosition(c: unknown, m: number, k: number, a: unknown, b: unknown, col: string): unknown };
+        rt.alive = true; rt.setPosition(100, 100); rt.lastX = 100; rt.lastY = 100;
+        app._lmTargetMiniRing(mctx, rt, 0, 1);
+        const ringState = mctx.lineWidth + '/' + mctx.strokeStyle;
+        s.world['mapSize'] = 100;
+        rt.setPosition(100000, 100000); rt.lastX = 100000; rt.lastY = 100000;
+        const culled = rt.drawPosition(mctx, 0, 1, false, 0, '#ffffff');
+        rt.setPosition(10, 10); rt.lastX = 10; rt.lastY = 10;
+        const drawn = rt.drawPosition(mctx, 0, 1, false, 0, '#ffffff');
+        s.world['mapSize'] = 14142;
+        const r16 = { ringState, culled, drawn };
+        /* TT-R17: same point and distance, the map's sector changes: the arrow's label follows within 250 ms */
+        app.teamPlayers = [s.cell(45, 'E')];
+        app.readMessage(s.rec16(45, { pos: [2000, 0, 500], alive: true }));
+        app.setTarget(45);
+        let sector = 'B2';
+        app.calculateMapSector = () => sector;
+        const l1 = app._lmTargetDistLabel();
+        sector = 'C3';
+        const l2 = app._lmTargetDistLabel();
+        clock.now += 250;
+        const l3 = app._lmTargetDistLabel();
+        const r17 = { l1, l2, l3 };
+        /* #255 R19: a leave 12 takes his team list row (and its total) at once, and the list is drawn again */
+        app.cancelTargeting();
+        app.top5 = [{ id: 45, nick: 'E', x: 0, y: 0, mass: 500 }, { id: 99, nick: 'Z', x: 0, y: 0, mass: 100 }];
+        let redraws = 0;
+        app.displayTop5 = () => { redraws++; };
+        (app as unknown as Record<string, unknown>)['top5pos'] = {};
+        app.readMessage(s.leave12(45));
+        const r19rm = app.top5.length + '/' + redraws;
+        const info = { r29, r29Report, r30, r14, r21, r32, r19, r19Ready, r23Toggle, r23Pref, r24, r13, r16, r17, r19rm };
+        return {
+            ok: r19rm === '1/1' && r29 === '[No position]' && r29Report === '[Dead]' && r30.st === '[Waiting for position]' && !r30.pos && r14.nick === 'B2' && r14.same && r21 === false &&
+                r32.threw && r32.again === true && r32.shown === true && r19 === 0 && r19Ready === 800 && r23Toggle === 1 && r23Pref === 2 &&
+                r24.noRoom === '-226px/116px/auto' && r24.apart === '' && r13 && r16.ringState === '4/#123456' && r16.culled === false && r16.drawn === true &&
+                / \[B2\]$/.test(l1) && l2 === l1 && / \[C3\]$/.test(l3),
+            info
+        };
+    });
     /* #257: the real edge drawing (modules/hudhelpers.js frame) with the real projection (mb-camera-hud.js
      * lmWorldToScreen): one Team Target arrow while the point is off the screen, none on it; the direction is the
      * screen direction at every zoom and side; its look is its own (an open chevron and a reticle: strokes and arcs,
@@ -22878,7 +23220,7 @@ pending.push((async () => {
             legendmod5: {}, application: app, legendmod: conn, drawRender: render, LM_THEME_COLOR: /^#[0-9a-f]{6}$/i, lmThemeEffective: () => ({ hudMainColor: '#ff7800' })
         };
         hc['window'] = hc;
-        let drawOk = false, drawInfo: unknown = null, r08Ok = false, r08Info: unknown = null;
+        let drawOk = false, drawInfo: unknown = null, r08Ok = false, r08Info: unknown = null, tt1525: { ok: boolean; info: unknown } = { ok: false, info: 'not run' };
         try {
             vm.createContext(hc);
             vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
@@ -22936,6 +23278,16 @@ pending.push((async () => {
             frame();
             const mates = labels.slice();
             const matesOk = mates.indexOf('Sel') < 0 && mates.indexOf('Other') >= 0 && mates.indexOf(label) >= 0 && rot.length === 2;
+            /* #257 TT-R15: no teammate arrow to a place whose frame is not verified (_lmNoDot) or never observed (the constructor's
+             * 0,0: positionInitialized false), the minimap's and Team Target's rule; the selected one's cue is not replaced by one */
+            app.teamPlayers = [{ id: 11, nick: 'Sel', alive: true, x: 2000, y: 1000, color: '#00ff00', _lmNoDot: true }, { id: 12, nick: 'Other', alive: true, x: 1000, y: -2000, color: '#00ff00' },
+                { id: 13, nick: 'Unver', alive: true, x: -3000, y: 1000, color: '#00ff00', _lmNoDot: true }, { id: 14, nick: 'Unseen', alive: true, x: 0, y: 0, color: '#00ff00', positionInitialized: false }];
+            const keepTgt = tgtPt;
+            tgtPt = null;
+            frame();
+            const r15Labels = labels.slice();
+            tgtPt = keepTgt;
+            const r15Ok = r15Labels.indexOf('Other') >= 0 && r15Labels.indexOf('Sel') < 0 && r15Labels.indexOf('Unver') < 0 && r15Labels.indexOf('Unseen') < 0;
             (hc['legendmod5'] as Record<string, unknown>)['hudEdgeTeammates'] = false;
             /* targeting off (or no target): the owner is not asked, nothing is drawn, the canvas hidden */
             app.targeting = false; asked = 0;
@@ -22972,6 +23324,18 @@ pending.push((async () => {
             const scaleOk = throttled && font1 === '700 13px Ubuntu, Arial, sans-serif' && font15 === '700 19.5px Ubuntu, Arial, sans-serif' && uiAt15 === 1 &&
                 Math.abs(r15! - r1! * 1.5) < 1e-9 && font05 === '700 6.5px Ubuntu, Arial, sans-serif' && Math.abs(r05! - r1! * 0.5) < 1e-9 && rot.length === 1;
             hc['lmUiScale'] = undefined; distText = '';
+            /* #257 TT-R25: Settings' HUD text size (a11yHudTextScale, accessibility.js cleanScale) sizes the label's text too */
+            hc['LMAccessibility'] = { _core: { cleanScale: (v: unknown) => (typeof v === 'number' && v > 0 ? v : 1) } };
+            (hc['legendmod5'] as Record<string, unknown>)['a11yHudTextScale'] = 1.5;
+            perfNow += 1000;
+            frame();
+            const fontText = font;
+            (hc['legendmod5'] as Record<string, unknown>)['a11yHudTextScale'] = 1;
+            perfNow += 1000;
+            frame();
+            const fontTextBack = font;
+            delete hc['LMAccessibility'];
+            const r25Ok = fontText === '700 19.5px Ubuntu, Arial, sans-serif' && fontTextBack === '700 13px Ubuntu, Arial, sans-serif';
             /* #257 TT-R03 (review 7711144796): one of our Multibox units has the selected teammate's nick. That is no
              * identity (no verified link ties a relay id to a unit), so the Team Target arrow still shows, beside P2.
              * TT-R08: its tip stays inside the other arrows' line at HUD scale 1 and 2 on a desktop and a small screen
@@ -23018,15 +23382,18 @@ pending.push((async () => {
             render.canvasWidth = 800; render.canvasHeight = 600; conn.canvasWidth = 800; conn.canvasHeight = 600; hc['innerWidth'] = 800; hc['innerHeight'] = 600;
             drawOk = rightOk && labelOk && measuredOnce && dirOk && inView && zoomedOut && matesOk && offOk && distOk && scaleOk;
             drawInfo = { right, label, rightOk, labelOk, measures, dirs, dirOk, inView, band, view, bandBack, outAgain, zoomedOut, mates, matesOk, offOk, distLabels, distLabels2, distY, m: [m0, m1, m2, m3], distOk, font1, font15, font05, r1, r15, r05, uiCalls, scaleOk };
+            tt1525 = { ok: r15Ok && r25Ok, info: { r15Labels, r15Ok, fontText, fontTextBack, r25Ok } };
         } catch (e) {
             drawInfo = e instanceof Error ? e.stack : String(e);
         }
         check('#257 Team Target edge arrow drawing (real hudhelpers frame + lmWorldToScreen): one distinct arrow off the screen in the screen direction at every zoom; in view (TT-R01) one reticle on the reported point instead (no label, no arrow; the arrow kept until 24 px inside), nothing with targeting off, the nick label cut by code points and measured once, the teammate arrow of the selected teammate skipped; the distance line under the nick (measured again only when it changed); the arrow and label at the HUD scale (read at most every 500 ms, clamped)', drawOk, JSON.stringify(drawInfo));
         check('#257 TT-R03 / TT-R08 Team Target arrow (real hudhelpers frame): shown when one of our Multibox units has the selected teammate\'s nick (no nick identity); its tip inside the other arrows\' line at HUD scale 1 and 2 on a desktop and a small screen (both tips met at W - 14 / W - 9 at scale 2), past the P2 label when P2 shares its ray; the label lines bounded to the screen width (maxWidth) and centred on a narrow screen', r08Ok, JSON.stringify(r08Info));
+        check('#257 TT-R15 / TT-R25 (real hudhelpers frame): no teammate arrow to an unverified-frame (_lmNoDot) or never-observed place, also for the selected teammate whose cue is withheld (it got an ordinary arrow); the Team Target label follows Settings\' HUD text size (19.5 px at 1.5, 13 px at 1), the arrow keeps the HUD scale',
+            tt1525.ok, JSON.stringify(tt1525.info));
     }
     /* #257: an outside click or tap closes the actions only, through their owner (closeTargetMenu, the HUD sync), by the
      * minimap toolbar's one dismissal (the real modules/ui/panel-toggles.js), with its listeners bound once while open */
-    scen('#257 outside click / tap / Escape / mode change closes #lm-target-actions only: selection, targeting and private minimap kept; inside and the opener work; the closing game press is swallowed; listeners once, gone after', () => {
+    scen('#257 outside click / tap / Escape / mode change / a hide from code (TT-R22: LM.ui.closePanels) closes #lm-target-actions only: selection, targeting and private minimap kept; inside and the opener work; the closing game press is swallowed; listeners once, gone after', () => {
         const s = make();
         type Ev = { type: string; target: unknown; key: string | undefined; pointerId?: number; cancelable: boolean; prevented: boolean; stopped: boolean; preventDefault(): void; stopImmediatePropagation(): void };
         const mkEv = (type: string, target: unknown, key?: string): Ev => ({ type, target, key, cancelable: true, prevented: false, stopped: false,
@@ -23096,12 +23463,18 @@ pending.push((async () => {
         app.toggleTargetMenu();
         (evOn['serverChange'] || []).forEach((f) => f());
         const modeClose = closed() && kept();
+        /* #257 TT-R22: a hide from code (Show Everything off, Show/hide HUD, minimap off: LM.ui.closePanels) closes them too,
+         * and lets the dismissal go */
+        app.toggleTargetMenu();
+        const ui = (s.g['LM'] as { ui?: { closePanels?: () => void } }).ui;
+        if (ui && ui.closePanels) ui.closePanels();
+        const hideClose = closed() && kept() && counts() === '00000000';
         app.toggleTargetMenu();
         (s.g['defaultmapsettings'] as Record<string, unknown>)['showTargeting'] = false;
         app._lmTargetHudSync();
         const prefClose = !app._lmTargetMenuOpen && counts() === '00000000';
-        const info = { idle, opened, once, insideOk, openerCloses, gameClose, nextFree, chatClose, fieldKeeps, escClose, modeClose, prefClose, counts: counts() };
-        return { ok: idle && opened && once && insideOk && openerCloses && gameClose && nextFree && chatClose && fieldKeeps && escClose && modeClose && prefClose, info };
+        const info = { idle, opened, once, insideOk, openerCloses, gameClose, nextFree, chatClose, fieldKeeps, escClose, modeClose, hideClose, prefClose, counts: counts() };
+        return { ok: idle && opened && once && insideOk && openerCloses && gameClose && nextFree && chatClose && fieldKeeps && escClose && modeClose && hideClose && prefClose, info };
     });
 }
 

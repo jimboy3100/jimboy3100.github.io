@@ -602,15 +602,21 @@
             _tgtScaleAt = now;
             var f = window.lmUiScale, k = typeof f === 'function' ? Number(f()) : 1;
             _tgtScale = Number.isFinite(k) && k > 0 ? Math.min(2, Math.max(0.5, k)) : 1;
+            /* #257 TT-R25: Settings' HUD text size (a11yHudTextScale, accessibility.js: its list names this canvas) for the
+             * label's text only; the arrow and the reticle keep the HUD scale alone */
+            var A = window.LMAccessibility, ms = S();
+            var t = A && A._core && typeof A._core.cleanScale === 'function' ? Number(A._core.cleanScale(ms.a11yHudTextScale)) : 1;
+            _tgtText = Number.isFinite(t) && t > 0 ? t : 1;
         }
         return _tgtScale;
     }
-    /** the label font at the scale: FONT_TARGET (FONT_NORMAL on a small screen) times k
+    var _tgtText = 1, _tgtFontT = 1;
+    /** the label font at the scale: FONT_TARGET (FONT_NORMAL on a small screen) times k and the HUD text size
      * @param {boolean} small @param {number} k */
     function targetFont(small: boolean, k: number): string {
-        if (k !== _tgtFontK || small !== _tgtFontSmall || !_tgtFont) {
-            _tgtFontK = k; _tgtFontSmall = small;
-            _tgtFont = (small ? '600 ' : '700 ') + Math.round((small ? 12 : 13) * k * 10) / 10 + 'px Ubuntu, Arial, sans-serif';
+        if (k !== _tgtFontK || small !== _tgtFontSmall || _tgtText !== _tgtFontT || !_tgtFont) {
+            _tgtFontK = k; _tgtFontSmall = small; _tgtFontT = _tgtText;
+            _tgtFont = (small ? '600 ' : '700 ') + Math.round((small ? 12 : 13) * k * _tgtText * 10) / 10 + 'px Ubuntu, Arial, sans-serif';
         }
         return _tgtFont;
     }
@@ -826,6 +832,9 @@
                 for (i = 0; i < tp.length; i++) {
                     var tm = tp[i];
                     if (!tm || !tm.alive || !Number.isFinite(tm.x) || !Number.isFinite(tm.y)) continue;
+                    /* #257 TT-R15: the minimap's and Team Target's rule: no arrow to a place never observed (the constructor's
+                     * 0,0) or whose frame is not verified (AgarTool / Agarbot.ovh _lmNoDot: perhaps mirrored) */
+                    if (tm.positionInitialized === false || tm._lmNoDot) continue;
                     /* one of our own players: its P<n> arrow stands for it */
                     if (mb && isOwnPlayerNick(tm.nick)) continue;
                     /* the selected teammate: its Team Target arrow stands for it (#257) */

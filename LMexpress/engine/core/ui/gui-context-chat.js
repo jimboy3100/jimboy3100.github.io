@@ -458,6 +458,11 @@ function minimapCell(envId, cb, i, s) {
         /* when this position was observed (#228 TT-R08: the target's position expires by it; a record
          * without a position, which refreshes updateTime, does not change it) */
         this._lmPosAt = Date.now();
+        /* Expanding Land: a teammate that ever reports a negative coordinate sends raw centred coordinates (another
+         * client); decided here, where his positions are taken, for the minimap, the arrows and Team Target alike
+         * (#257 TT-R13: the minimap's drawing loop decided it, so whether the minimap was drawing changed it) */
+        if ((px < 0 || py < 0) && window.legendmod && window.legendmod.isLegendWorld)
+            this._elRawCoords = true;
         if (!this.positionInitialized) {
             this.lastX = px;
             this.lastY = py;
@@ -540,6 +545,7 @@ function minimapCell(envId, cb, i, s) {
      * @param {string} value the dot colour
      */
     this.drawPosition = function (options, margin, mult, startcode, endcode, value) {
+        /* true: the dot was drawn (#257 TT-R16: the selected teammate's ring goes only around a drawn dot) */
         if (!(!this.alive || startcode && endcode && this.id != endcode)) {
             /*
              * Smooth interpolation: lerp animated position
@@ -563,7 +569,7 @@ function minimapCell(envId, cb, i, s) {
             var _lmMapSize = window.legendmod && window.legendmod.mapSize;
             var _lmLimit = _lmMapSize > 0 ? mult * _lmMapSize + 10 : 170;
             if (w < -10 || w > _lmLimit || h < -10 || h > _lmLimit)
-                return;
+                return false;
             /*
              * Draw nick from cached offscreen canvas.
              */
@@ -585,7 +591,9 @@ function minimapCell(envId, cb, i, s) {
                 options.fillStyle = value;
             }
             options.fill();
+            return true;
         }
+        return false;
     };
 }
 function lmCtxItem(icon, key, action) {
