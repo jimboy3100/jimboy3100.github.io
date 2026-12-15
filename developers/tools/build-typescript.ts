@@ -668,6 +668,10 @@ const CONVERTER_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'tools/delta-legendmod-converter/index.html', source: 'tools/delta-legendmod-converter/converter-core.ts', scriptOutput: 'tools/delta-legendmod-converter/converter-core.js', start: '<!-- lm-converter-core:start -->', end: '<!-- lm-converter-core:end -->', opening: '<script>' },
     { output: 'tools/delta-legendmod-converter/index.html', source: 'tools/delta-legendmod-converter/converter-ui.ts', scriptOutput: 'tools/delta-legendmod-converter/converter-ui.js', start: '<!-- lm-converter-ui:start -->', end: '<!-- lm-converter-ui:end -->', opening: '<script>' }
 ];
+/* the Mystery Skin Maker page (by New Jack): its editor script; the Spine data is the page's application/json block skin-db */
+const SKIN_MAKER_REGIONS: readonly InlineClassicRegion[] = [
+    { output: 'tools/mystery-skin-maker/index.html', source: 'tools/mystery-skin-maker/skin-maker.ts', scriptOutput: 'tools/mystery-skin-maker/skin-maker.js', start: '<!-- lm-skin-maker:start -->', end: '<!-- lm-skin-maker:end -->', opening: '<script>' }
+];
 const SKINROTATOR_REGIONS: readonly InlineClassicRegion[] = [
     { output: 'skinrotator.html', source: 'skins/skinrotator-page.ts', scriptOutput: 'skins/skinrotator-page.js', start: '<!-- lm-skinrotator:start -->', end: '<!-- lm-skinrotator:end -->', opening: '<script>' },
     { output: 'skinrotator.html', source: 'skins/skinrotator-year.ts', scriptOutput: 'skins/skinrotator-year.js', start: '<!-- lm-skinrotator-year:start -->', end: '<!-- lm-skinrotator-year:end -->', opening: '<script>' }
@@ -773,6 +777,7 @@ const INLINE_REGION_GROUPS: readonly InlineRegionGroup[] = [
     { id: 'native-typescript-skinchecker-regions', regions: SKINCHECKER_REGIONS },
     { id: 'native-typescript-skinrotator-regions', regions: SKINROTATOR_REGIONS },
     { id: 'native-typescript-converter-regions', regions: CONVERTER_REGIONS },
+    { id: 'native-typescript-skin-maker-regions', regions: SKIN_MAKER_REGIONS },
     { id: 'native-typescript-monitor-regions', regions: MONITOR_COMMON_REGIONS },
     { id: 'native-typescript-clan-regions', regions: CLAN_REGIONS },
     { id: 'native-typescript-home-regions', regions: HOME_REGIONS },
