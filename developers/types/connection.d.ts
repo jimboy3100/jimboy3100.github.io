@@ -370,6 +370,8 @@ interface LmConnection {
     sendBotSplit(): boolean;
     sendEject(): boolean;
     sendSplit(): boolean;
+    /* a double / triple / quad split (count 2 / 3 / 4, #253 MB-A03) */
+    _lmMultiSplit(count: number): boolean;
     sendDoubleSplit(): boolean;
     sendTripleSplit(): boolean;
     sendQuadSplit(): boolean;
@@ -969,6 +971,10 @@ interface LmConnection {
     SCAN_TRICK_DIRECTIONS: number;
     SCAN_TRICK_DISTANCE: number;
     _lmOwnPt?: { x: number; y: number; mass: number; } | undefined;
+    /* the Limit position / dance aim (lmLineAim, ws-aim-auth.js sendPosition), kept between sends */
+    _lmLineAimPt?: { x: number; y: number; } | undefined;
+    /* the point under the mouse (getCursorPosition through lmCoords.screenToDisplay), kept between calls */
+    _lmCursorPick?: LmScreenPick | undefined;
     getLineSplitAimPoint(cell: LmCell, cursorX: number, cursorY: number): { x: number; y: number; } | null;
     getLineSplitCell(unitNumber: number): LmCell | null;
     getLineSplitSettings(): LmLineSplitSettings;
@@ -988,7 +994,6 @@ interface LmConnection {
     /* LMexpress/engine/core/world/cell-identity-scan.ts */
     _lmCellIdentityScan(view: LmWuBuffer, offset: number): boolean;
     _lmKeepMainSuppressed(): boolean;
-    _lmMultiCellsSeenAt?: number | undefined;
     /* LMexpress/engine/core/world/cell-jelly.ts */
     _lmJellyAdoptTmp?: Float64Array | undefined;
     _lmJellyPointType?: LmJellyViewConstructor | undefined;

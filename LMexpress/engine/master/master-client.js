@@ -1719,11 +1719,9 @@
         logout() {
             this.authGeneration = (this.authGeneration || 0) + 1;
             /* a multibox unit waiting for its login popup is let go now (plays as guest, as after
-             * its 60 s wait), not left waiting for that timeout */
-            if (window.MultiPending && typeof window.MultiPending._lmLoginEnd === "function")
+             * its 60 s wait), not left waiting for that timeout: the wait's owner frees MultiPending */
+            if (window.MultiPending)
                 window.MultiPending._lmLoginEnd(true);
-            if (typeof window.MultiPending !== "undefined")
-                window.MultiPending = null;
             this._lmMonitorProfile = null;
             this.accessToken = null;
             this._lmTokenDropped = null;

@@ -52,12 +52,15 @@
                      * camera do not move it) only while it is of this life and connection, else it
                      * holds; Stay still holds; Pause holds too (the unit holds on Pause as well):
                      * it kept running. */
-                    var _lmMode = lmMbInactiveMode(), _lmPt = this._lmAimPt;
-                    if (!this.pause && _lmMode === 'target' && _lmPt && this.play && _lmPt.life === (this._lmLife || 0) && _lmPt.gen === (this._connectSeq || 0)) {
+                    /* the units' rule (lmActionPolicy.inactiveAim, #253 MB-A05) on this player's own point and offset */
+                    var _lmPt = this._lmAimPt;
+                    var _lmIa = lmActionPolicy.inactiveAim(lmMbInactiveMode(), !this.pause && !!_lmPt && this.play && _lmPt.life === (this._lmLife || 0) && _lmPt.gen === (this._connectSeq || 0),
+                        !this.pause && Number.isFinite(this.distX) && Number.isFinite(this.distY));
+                    if (_lmIa === 'target' && _lmPt) {
                         /* the same point every tick (no new send beyond what a hold sends) */
                         cursorX = _lmPt.x;
                         cursorY = _lmPt.y;
-                    } else if (!this.pause && _lmMode === 'move' && Number.isFinite(this.distX) && Number.isFinite(this.distY)) {
+                    } else if (_lmIa === 'move') {
                         //cursorX = this.playerX + this.distX;
                         //cursorY = this.playerY + this.distY;
                         cursorX = _viewServerX + this.distX;
@@ -70,63 +73,17 @@
                     }
                 } else if ((LM.dance || window.followStraight) && !this.lineSplitActive) {
                     /* (a running line split keeps its locked cursor over these) */
-                    let d = ~~((Date.now() / 40) % 8),
-                        distance = 50000;
                     /* from P1's own centre (lmPlayerPoint), not playerX/Y: that is the camera, which with
                      * "View on middle of the players" sits between the players (the line went the wrong way) */
                     var _lmOp = typeof lmPlayerPoint === 'function' ? lmPlayerPoint(true, false, this._lmOwnPt || (this._lmOwnPt = { x: 0, y: 0, mass: 0 })) : null;
                     var _lmOx = _lmOp ? _lmOp.x : this.playerX, _lmOy = _lmOp ? _lmOp.y : this.playerY;
-                    if (window.followStraight) {
-                        /* Snap to the nearest of the 8 directions (0 up, 1 up-right, 2 right,
-                         * 3 down-right, 4 down, 5 down-left, 6 left, 7 up-left). The sign-only
-                         * test could only reach the diagonals: straight needed dx or dy == 0.
-                         * Cursor on the cell: keep the last direction (it used the dance clock). */
-                        var _lmLdx = this.cursorX - _lmOx, _lmLdy = this.cursorY - _lmOy;
-                        if (_lmLdx || _lmLdy) {
-                            d = (Math.round(Math.atan2(_lmLdy, _lmLdx) / (Math.PI / 4)) + 10) % 8;
-                            this._lmLineDir = d;
-                        } else if (this._lmLineDir !== undefined) {
-                            d = this._lmLineDir;
-                        }
-                    }
-                    switch (d) {
-                        case 7:
-                            cursorX = _lmOx - distance;
-                            cursorY = _lmOy - distance;
-                            break;
-                        case 6:
-                            cursorX = _lmOx - distance;
-                            cursorY = _lmOy;
-                            break;
-                        case 5:
-                            cursorX = _lmOx - distance;
-                            cursorY = _lmOy + distance;
-                            break;
-                        case 4:
-                            cursorX = _lmOx;
-                            cursorY = _lmOy + distance;
-                            break;
-                        case 3:
-                            cursorX = _lmOx + distance;
-                            cursorY = _lmOy + distance;
-                            break;
-                        case 2:
-                            cursorX = _lmOx + distance;
-                            cursorY = _lmOy;
-                            break;
-                        case 1:
-                            cursorX = _lmOx + distance;
-                            cursorY = _lmOy - distance;
-                            break;
-                        case 0:
-                            cursorX = _lmOx;
-                            cursorY = _lmOy - distance;
-                            break;
-                        default:
-                            cursorX = this.cursorX;
-                            cursorY = this.cursorY;
-                            break;
-                    }
+                    /* the direction and its aim, the units' rule (lmActionPolicy.lineAim, #253 MB-A04): Limit position
+                     * snaps to the nearest of the 8 directions, the cursor on the cell keeps the last one */
+                    var _lmLa = this._lmLineAimPt || (this._lmLineAimPt = { x: 0, y: 0 });
+                    var _lmLd = lmActionPolicy.lineAim(_lmLa, !!window.followStraight, this.cursorX, this.cursorY, _lmOx, _lmOy, this._lmLineDir, Date.now());
+                    if (window.followStraight && _lmLd >= 0) this._lmLineDir = _lmLd;
+                    cursorX = _lmLa.x;
+                    cursorY = _lmLa.y;
                     cursorX = window.legendmod.vector[window.legendmod.vnr][0] ? this.translateX(cursorX) : cursorX; //Sonia3
                     cursorY = window.legendmod.vector[window.legendmod.vnr][1] ? this.translateY(cursorY) : cursorY; //Sonia3	
                     /* Keep moving (distX/Y, server space) runs on where the player was going: the
@@ -232,9 +189,8 @@
                  * the last one that went out) goes again only as a 1 s keepalive, as an inactive unit's
                  * (spect sendPosition hold); a changed target goes at once. Not while the bots run: they
                  * take the mouse from the end of this send. */
-                if (periodic && _lmIdle && this._lmLastCursorGen === (this._connectSeq || 0) && this._lmLastCursorLife === (this._lmLife || 0) &&
-                    this._lmLastCursorK === this.protocolKey && (Number(cursorX) | 0) === (Number(this._lmLastCursorX) | 0) &&
-                    (Number(cursorY) | 0) === (Number(this._lmLastCursorY) | 0) && _lmCursorNow - (this._lmLastCursorAt || 0) < 1000 &&
+                if (periodic && _lmIdle && lmActionPolicy.repeats(Number(cursorX), Number(cursorY), this.protocolKey, this._connectSeq || 0, this._lmLife || 0,
+                    this._lmLastCursorX, this._lmLastCursorY, this._lmLastCursorK, this._lmLastCursorGen, this._lmLastCursorLife, this._lmLastCursorAt, _lmCursorNow) &&
                     !(window.userBots.startedBots && window.userBots.isAlive)) {
                     return;
                 }

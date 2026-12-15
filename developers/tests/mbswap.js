@@ -247,7 +247,7 @@ if (groups.on()) {
     const st = v4.indexOf(head);
     const mm = st < 0 ? null : /\n        [A-Za-z_$][\w$]*\([^)]*\) \{\n/.exec(v4.slice(st + head.length));
     const sendPos = mm ? v4.slice(st, st + head.length + mm.index).trim().replace(/,\s*$/, '') : null;
-    const cursorM = block(sp, '    sendCursor() {'), rule = [block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
+    const cursorM = block(sp, '    sendCursor() {'), rule = [testHelpers.actionPolicySource(), block(v4, 'function lmMbInactiveMoves() {'), block(v4, 'function lmMbInactiveMode() {'), block(v4, 'function lmAimBackpressure(socket) {')];
     /* the unit's real aim (_lmAimSend, _lmKeepAim, _lmAimTarget): Keep moving runs on by the aim it sent */
     const aimM = ['    _lmAimSend() {', '    _lmAimLined() {', '    _lmAimHeld() {', '    _lmKeepAim(rx, ry) {', '    _lmCentreOk() {', '    _lmAimTarget() {', '    _lmAimPtOk() {'].map((m) => block(sp, m));
     if (!sendPos || !cursorM || rule.some((m) => !m) || aimM.some((m) => !m))
@@ -2192,7 +2192,7 @@ if (groups.on()) {
         '_lmRecovered() {', '_lmSelectionObsolete() {', '_lmCancelSelectionResp() {', '_lmCancelAutoResp() {', '_lmManualPend() {', '_lmFocusDrop() {', '_lmPendBound() {', '_lmLifeMark() {', '_lmOwnsLife(mark, living) {', '_lmDeadWait(why, dead) {'];
     const real = names.map((m) => block(sp, '    ' + m));
     /* MB-HOLD (below): the end of a login wait (spect/unit-spawn.js); its check fails when they are missing */
-    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
+    const holdReal = ['_lmLoginEnd(guest, timedOut) {', '_lmLoginRelease() {', '_lmGuestHolds() {'].map((m) => block(sp, '    ' + m)).filter((m) => !!m);
     const gap = (sp.match(/^var LM_MB_SPAWN_GAP_MS = .*;$/m) || [])[0];
     if (real.some((m) => !m) || !gap)
         check('MB-WAIT: Spect#onclose, respawn and _lmSpawn found', false, names.filter((_n, i) => !real[i]).join());
@@ -2255,7 +2255,7 @@ if (groups.on()) {
          * _lmLoginEnd(true, true) of _armMultiPendingTimeout). It spawned a guest at once; now it sends nothing
          * and waits connected (_lmHoldGuest, chip "dead"), a reconnect's hello spawns nothing either, and the
          * switch key (#118 'switch-respawn') spawns it. Fails on the old code (one guest spawn at the end). */
-        const holdOk = holdReal.length === 2;
+        const holdOk = holdReal.length === 3;
         e = scene({ auto: false, lived: false });
         const hp = e.p2;
         if (hp.socket)
@@ -2344,7 +2344,7 @@ if (groups.on()) {
             c['requestAnimationFrame'] = (f) => { clk.frames.push(f); return clk.frames.length; };
             c['cancelAnimationFrame'] = () => { clk.frames = []; };
             const clockFn = block(v4, 'function lmClockMs(') || '';
-            vm.runInContext(au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
+            vm.runInContext(testHelpers.actionPolicySource() + au + '\n' + clockFn + '\nwindow.core = {' + v4.slice(ca, cb) + '\n};\nObject.assign(application, {\n' + ms.map((m) => m.trim()).join(',\n') + '\n});\n' +
                 'var defaultmapsettings = { macroFeeding: 10 }, ogario = legendmod; function resetonkeydown() { } function $() { return { show() { }, hide() { } }; }\n' +
                 'window._lmSplitDelay = function (n) { return 40 * n; };', c);
             const who = (name, o) => {
@@ -2695,6 +2695,54 @@ if (groups.on()) {
     const ill0 = R.illegalSteps || 0;
     c.application.mbRemovePlayer(2);
     check('#253 ROOT-A02-03: the focus move of a removal finds the removed unit already written REMOVED (' + inSwap + ')', inSwap === 'REMOVED/REMOVED' && (R.illegalSteps || 0) === ill0, inSwap + ' illegal +' + ((R.illegalSteps || 0) - ill0));
+}
+/* #266 FX-MB-05: the dead main client's view held for a living unit (mainPlayerDeadMbActive, held at P1's
+ * death beside P2) is released by the unit lifecycle (lmMbPlayers.unitTo) at the step that leaves no unit
+ * living: P2's death, its lost socket, its removal. A watchdog on the main world updates released it 1.5 s
+ * later. Fails on the old code (the flag stayed set). */
+if (groups.on()) {
+    const held = (how) => {
+        const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+        MB.populate(s);
+        s.step(2);
+        const c = s.ctx;
+        s.kill(1);
+        c.lmMbPlayers.setMainHeld(true, 'main death, unit lives');
+        s.kill(3);
+        const one = !!c.mainPlayerDeadMbActive;
+        if (how === 'death')
+            s.kill(2);
+        else if (how === 'socket')
+            s.reconnect(2, { respawn: false });
+        else
+            c.application.mbRemovePlayer(2);
+        return one + '>' + !!c.mainPlayerDeadMbActive;
+    };
+    const d = held('death'), k = held('socket'), r = held('remove');
+    check('#266 FX-MB-05: the main view held at P1\'s death stays while P2 lives (P3 dead) and is released at P2\'s death (' + d + '), lost socket (' + k + ') and removal (' + r + ')', d === 'true>false' && k === 'true>false' && r === 'true>false');
+}
+/* #266 FX-MB-06: the end of the main session (LM.flushSpecsData) selects P1 before it closes the units, so no
+ * unit's close finds the focus on a unit already taken out (the read-time repair lmMbFocusCheck, counted as
+ * mbFocusRepairs, moved it when a close read it). Fails on the old code (one repair). */
+if (groups.on()) {
+    const s = MB.scene({ players: 3, v4: posArgs[0], sp: posArgs[1], app: true });
+    MB.populate(s);
+    s.step(2);
+    const c = s.ctx;
+    c.application.mbSelectPlayer(3);
+    s.step(2);
+    const focus0 = s.focus();
+    let repairs = 0;
+    c.lmCounters = { inc(n) { if (n === 'mbFocusRepairs')
+            repairs++; } };
+    for (const u of c.spects) {
+        if (!u || !u.player)
+            continue;
+        const close = u.closeConnection;
+        u.closeConnection = function () { vm.runInContext('lmMbFocused();', s.ctx); return close.call(this); };
+    }
+    c.legendmod.flushSpecsData();
+    check('#266 FX-MB-06: the end of the session with P3 in focus moves the focus to P1 before any unit closes (no read-time repair during the closes)', focus0 > 0 && repairs === 0 && s.focus() === 0 && c.lmMbPlayers.selectWhy === 'session', JSON.stringify({ focus0, repairs, focus: s.focus(), why: c.lmMbPlayers.selectWhy }));
 }
 /* SM: the selection operation itself (lmMbPlayers.selectPlayer): a slot without a player refuses,
  * slot 1 / null is P1, the user's choice of a dead unit asks its respawn (application._lmMbFocus)
@@ -3309,7 +3357,7 @@ if (groups.on()) {
         wfire('mousemove', move);
         out();
         const panSrc = block(rfSrc, 'var _mbAlive = typeof lmMbLiving ===');
-        const pan = panSrc ? vm.runInNewContext('(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) : null;
+        const pan = panSrc ? vm.runInNewContext(testHelpers.coordSpacesSource() + '(function (LM, window, _lmF) { var targetCamX = 0, targetCamY = 0, lmMbLiving = function() { return 0; }; ' + panSrc + ' return LM._worldSpecPanX; })', {}) : null;
         const panX = (pointerOut) => pan ? pan.call({ canvasWidth: 1920, canvasHeight: 1080 }, { _isWorldSpectating: true, isLegendWorld: true, play: false,
             clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: pointerOut }, { innerWidth: 1920, innerHeight: 1080 }, 1) : NaN;
         check('World Spectate: the pointer off the page or the window unfocused stops the cursor pan; another element\'s mouseout or a field\'s blur do not, the next mousemove pans again', seen.join() === 'in,in,out,in,in,out,in' && panX(false) > 0 && panX(true) === 0, seen.join() + ' pan ' + panX(false) + '/' + panX(true));
@@ -3567,7 +3615,7 @@ if (groups.on()) {
     const ctx = { console: { log() { }, warn() { }, error() { } }, _lmAddrParts: HOST._lmAddrParts };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    vm.runInContext([coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
+    vm.runInContext([testHelpers.coordSpacesSource(), coords.join('\n'), need('    function lmIdxFilter(', v4), need('    function lmIdxClear(', v4),
         'var calls = window.calls = [], drawRender = window.drawRender = { camX: 5, camY: 6 }, spects = window.spects = [], units = window.units = [];',
         'var lmMbPlayers = window.lmMbPlayers = { selectPlayer: function (t, w) { calls.push("select:" + t + ":" + w); window.multiboxPlayerEnabled = t || null; return true; } };',
         /* P1's life input (_lmMbMainLost) and the unit in focus (alive: lmMbAlive) */
@@ -3807,6 +3855,18 @@ if (groups.on()) {
         const keptSlot = tu.reconnectTimer === newer && newer !== null && tu.connects === 0;
         run(now + 6000);
         check('#253 ROOT-A03: a retired unit retry callback leaves the newer retry timer\'s slot alone and connects nothing; the newer timer connects once', !!retired1 && !!retired2 && keptSlot && tu.connects === 1, JSON.stringify({ keptSlot, connects: tu.connects, slot: tu.reconnectTimer, newer }));
+        /* #266 FX-MB-23: a tile's retry whose connect throws drops the socket and state (Spect#_lmDropSocket) and
+         * stays retryable: never closed for good (closeConnection set closedByUser, then the retry set it back),
+         * its state failed and its slow retry armed. Fails on the old code (closedByUser true, then false). */
+        {
+            const tt = mkN({ number: 15, player: false, tile: 5 });
+            const writes = [];
+            let cbu = false, drops = 0;
+            Object.defineProperty(tt, 'closedByUser', { get() { return cbu; }, set(v) { writes.push(v); cbu = v; }, configurable: true });
+            Object.assign(tt, { connect() { throw new Error('socket'); }, _lmDropSocket() { drops++; return null; } });
+            const ok = tt._lmRetryPassiveConnect('retry', true);
+            check('#266 FX-MB-23: a tile retry whose connect throws drops its socket and state once and is never closed for good (closedByUser untouched); failed, its slow retry armed', ok === false && drops === 1 && writes.length === 0 && !cbu && tt.log.join() === 'failed' && tt.reconnectTimer !== null, JSON.stringify({ ok, drops, writes, log: tt.log, timer: tt.reconnectTimer }));
+        }
     }
 }
 groups.at('economy');
@@ -5489,6 +5549,7 @@ if (groups.on()) {
             lmGhostOfName: () => -1,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v) => v,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5605,7 +5666,7 @@ if (groups.on()) {
         const fiveLeft = dr._spawnEffects.getEffects().length === 5 && dr._spawnEffects.getEffects().every((e) => e.slot !== 1);
         /* Rotate Map flip across active bursts */
         const rotSrc = testHelpers.needBlock(ppv7Js, '        _retranslateAllOnFlip(', 'app-ppv7.js');
-        const rotFn = vm.runInContext('(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx);
+        const rotFn = vm.runInContext(testHelpers.coordSpacesSource() + '(function(){ return ({' + rotSrc + '})._retranslateAllOnFlip; })()', sCtx);
         sCtx['_lmMbTrails'] = [];
         rotFn.call({ targetStatus: 0 }, false, false, [1, 1]);
         const afterRot = dr._spawnEffects.getEffects().slice();
@@ -5667,7 +5728,7 @@ if (groups.on()) {
             }),
             lmUnitProfileIdx: (sp) => sp.slotId || sp.number,
             lmPreloadUnitSkin() { }, loadMultiCellSkin() { }, lmMbPlayerEvent() { }, pauseVideos() { },
-            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1,
+            lmGhostListExpired: () => true, lmGhostOfName: () => -1, lmMainCentre: () => 0, lmMainScale: () => 1, lmDisplayFlip: (v) => v,
             _lmMergeDescriptors: (t, s) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s)),
             Spect: Object.assign(function () { }, { prototype: {}, _lmWallOff: () => 0 }),
             LMEvents: { _has: () => false, emit() { } },
@@ -5884,6 +5945,7 @@ if (groups.on()) {
     rCtxObj['legendmod'] = rCtxObj['LM'] = rCtxObj['ogario'] = rLM;
     rCtxObj['window'] = rCtxObj;
     const rCtx = vm.createContext(rCtxObj);
+    testHelpers.loadCoordSpaces(rCtx);
     const wcuAst = sourceAst.symbols(wcuJs, 'world-cell-updates.js');
     const ppAst = sourceAst.symbols(appPpv7, 'app-ppv7.js');
     vm.runInContext('window._lmMergeDescriptors(legendmod, {' +
@@ -7249,6 +7311,7 @@ if (groups.on()) {
             lmWorldToRaw: (x, off, s, d, k) => (x - d) / (s * k) - off,
             lmMainCentre: () => 0,
             lmMainScale: () => 1,
+            lmDisplayFlip: (v) => v,
             lmXfFwd: (raw, axis, t) => {
                 const cx = axis ? t.cy : t.cx, s = axis ? t.sy : t.sx, d = axis ? t.dy : t.dx, k = axis ? t.ky : t.kx, m = axis ? t.my : t.mx, mk = axis ? t.mky : t.mkx;
                 return t.same ? (raw - m) * mk : s * k * (raw - cx) + d;
@@ -7626,6 +7689,7 @@ if (groups.on()) {
     };
     waCtx['window'] = waCtx;
     vm.createContext(waCtx);
+    testHelpers.loadActionPolicy(waCtx);
     vm.runInContext(waSrc, waCtx);
     const sendPos = waLm['sendPosition'];
     sendPos.call(waLm, undefined, undefined, undefined, false, false); /* seed aim (250, 350) while focused */
@@ -7683,6 +7747,7 @@ if (groups.on()) {
     };
     usCtx['window'] = usCtx;
     vm.createContext(usCtx);
+    testHelpers.loadActionPolicy(usCtx);
     vm.runInContext(usSrc, usCtx);
     const uUnit = Object.assign(new UsCtor(), {
         player: true, active: true, number: 1, playerX: 100, playerY: 200, _lmLife: 1, _lmCentreLife: 1,
@@ -7770,7 +7835,7 @@ if (groups.on()) {
     const rfPan = block(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'render', 'render-frame.js'), 'utf8').replace(/\r\n/g, '\n'), 'var _mbAlive = typeof lmMbLiving ===');
     let panAlive = NaN, panAllDead = NaN;
     if (rfPan) {
-        const panTest = vm.runInNewContext('(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {});
+        const panTest = vm.runInNewContext(testHelpers.coordSpacesSource() + '(function(LM, window, lmMbLiving, _lmF) { var targetCamX = 0, targetCamY = 0; ' + rfPan + ' return LM._worldSpecPanX; })', {});
         const makeLm = () => ({ _isWorldSpectating: true, isLegendWorld: true, play: false, clientX: 1900, clientY: 540, _worldSpecPanX: 0, _worldSpecPanY: 0, _lmPointerOut: false });
         panAlive = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 1, 1);
         panAllDead = panTest.call({ canvasWidth: 1920, canvasHeight: 1080 }, makeLm(), { innerWidth: 1920, innerHeight: 1080 }, () => 0, 1);
@@ -9366,6 +9431,158 @@ if (groups.on()) {
     const newStall = at(11200, u6, 'alive');
     const p1Clean = !('_lmWuGap' in p1) || p1._lmWuGap !== u6._lmWuGap;
     check('DLM-R06 signal bars: a stall after the first update = 1 (no gap measured yet), recovery = 4, a second stall 2 s later = 1 (one long gap does not stretch the limit), a new socket starts again (4, then 1 after its own stall), no update yet = 4, another unit steady = 4', fresh === 4 && one === 4 && stall1 === 1 && steady7 === 4 && recovered === 4 && stall2 === 1 && newSock === 4 && newOne === 4 && newStall === 1 && p1Clean, JSON.stringify({ fresh, one, stall1, steady7, recovered, stall2, newSock, newOne, newStall, p1Clean }));
+}
+/* #253 RC-05: one manual action policy (runtime-globals.js LmActionPolicy, its instance lmActionPolicy) for the
+ * main player and the Multibox units. The real P1 sendPosition (ws-aim-auth.js) and the real unit aim
+ * (unit-send.js _lmAimTarget) aim alike with Limit position in all 8 directions and with the cursor on the centre
+ * (no direction yet: the cursor, MB-A04; P1 ran 50000 off in the dance clock's direction before); the inactive
+ * aim, the 1 s keepalive, the split opcodes and the player comparison are the policy's (MB-A03/05/06/07/08) */
+if (groups.on()) {
+    const pol = vm.createContext({ window: {}, Date, Math, Number });
+    testHelpers.loadActionPolicy(pol);
+    const P = vm.runInContext('lmActionPolicy', pol);
+    /* P1: the real sendPosition, its centre playerX/Y (no lmPlayerPoint here), raw = world (no Rotate Map) */
+    const p1Sent = [];
+    const p1 = {
+        play: true, pause: false, dance: false, lineSplitActive: false, socket: {}, _connectSeq: 1, _lmLife: 1, protocolKey: 9,
+        cursorX: 0, cursorY: 0, playerX: 100, playerY: 200, viewXTrue: 100, viewYTrue: 200, vector: [[false, false]], vnr: 0,
+        serverType: 'agario', integrity: false, isSocketOpen: () => true, _lmConnIs: () => true, translateX: (x) => x, translateY: (y) => y,
+        createView: (n) => new DataView(new ArrayBuffer(n)), sendMessage: (v) => { p1Sent.push([v.getInt32(1, true), v.getInt32(5, true)]); return true; }
+    };
+    const p1Ctx = {
+        console, DataView, ArrayBuffer, Date, Number, Math, legendmod: p1, application: {}, autoPlay: false, multiboxPlayerEnabled: 0, multiboxFollowMouse: false,
+        lockPosition: false, followStraight: true, userBots: { startedBots: false, isAlive: false }, lmAimBackpressure: () => false, lmMbInactiveMode: () => 'stay',
+        _lmMergeDescriptors: (o, d) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
+    };
+    p1Ctx['window'] = p1Ctx;
+    vm.createContext(p1Ctx);
+    testHelpers.loadActionPolicy(p1Ctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'world', 'ws-aim-auth.js'), 'utf8'), p1Ctx);
+    const p1Aim = (dx, dy) => {
+        p1['cursorX'] = 100 + dx;
+        p1['cursorY'] = 200 + dy;
+        p1Sent.length = 0;
+        p1['sendPosition'].call(p1, undefined, undefined, undefined, false, false);
+        return p1Sent.length ? (p1Sent[0][0] - 100) + ',' + (p1Sent[0][1] - 200) : 'none';
+    };
+    /* the unit: its real _lmAimTarget, centre (2000, 3000) of this life, the one you control */
+    const usSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'spect', 'unit-send.js'), 'utf8');
+    const uCtx = { Date, Math, Number, followStraight: true, multiboxPlayerEnabled: 2, legendmod: { cursorX: 0, cursorY: 0, dance: false, lineSplitActive: false } };
+    uCtx['window'] = uCtx;
+    vm.createContext(uCtx);
+    testHelpers.loadActionPolicy(uCtx);
+    const unit = vm.runInContext('({' + sourceAst.symbols(usSrc, 'unit-send.js').members('_lmAimTarget') + '})', uCtx);
+    Object.assign(unit, { number: 2, playerX: 2000, playerY: 3000, _lmLife: 4, _lmCentreLife: 4 });
+    const unitAim = (dx, dy) => {
+        const lm = uCtx['legendmod'];
+        lm['cursorX'] = 2000 + dx;
+        lm['cursorY'] = 3000 + dy;
+        const a = unit._lmAimTarget();
+        return (a[0] - 2000) + ',' + (a[1] - 3000);
+    };
+    /* the cursor on the centre before any direction first (no direction yet), then the 8 directions, then on the centre again (the last one kept) */
+    const offs = [[0, 0], [0, -300], [300, -300], [300, 0], [300, 300], [0, 300], [-300, 300], [-300, 0], [-300, -300], [0, 0]];
+    const p1Out = offs.map(([dx, dy]) => p1Aim(dx, dy)), unitOut = offs.map(([dx, dy]) => unitAim(dx, dy));
+    const want = ['0,0', '0,-50000', '50000,-50000', '50000,0', '50000,50000', '0,50000', '-50000,50000', '-50000,0', '-50000,-50000', '-50000,-50000'];
+    check('#253 MB-A04: Limit position aims alike for P1 (sendPosition) and a unit (_lmAimTarget) through lmActionPolicy.lineAim: the 8 directions 50000 from its own centre, the cursor on the centre before any direction: the cursor, after one: that direction', p1Out.join(' ') === want.join(' ') && unitOut.join(' ') === want.join(' '), JSON.stringify({ p1Out, unitOut }));
+    const o = { x: 0, y: 0 };
+    const dance = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => P.lineAim(o, false, 5, 5, 0, 0, undefined, 40 * k + 1) === k).every(Boolean);
+    const inactive = [['target', true, true], ['target', false, true], ['move', true, true], ['move', true, false], ['stay', true, true]]
+        .map(([m, p, f]) => P.inactiveAim(m, p, f)).join();
+    /* the keepalive: the same int32 target, key, connection and life within 1 s; anything else goes */
+    const rep = [P.repeats(10.4, 20.9, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5999), P.repeats(10, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 6000), P.repeats(11, 20, 7, 1, 2, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(10, 20, 8, 1, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 2, 2, 10, 20, 7, 1, 2, 5000, 5100), P.repeats(10, 20, 7, 1, 3, 10, 20, 7, 1, 2, 5000, 5100),
+        P.repeats(0, 0, 7, 1, 2, undefined, undefined, 7, 1, 2, undefined, 100)].join();
+    const ops = ['imsolo', 'agar2', 'garix', 'private', 'agario', 'senpa', 'expandingland'].map((t) => [2, 3, 4].map((n) => P.multiSplitOp(t, n)).join('/')).join(' ');
+    const kinds = [17, 28, 26, 27, 21, 1, 16, 22, 23].map((op) => P.actionKind(op)).join();
+    const id = { target: p1, sock: 1, gen: 2, life: 3, lifeGen: 4, focus: 5 };
+    const same = [P.sameUnit(id, { ...id }), ...['target', 'sock', 'gen', 'life', 'lifeGen', 'focus'].map((k) => P.sameUnit(id, { ...id, [k]: {} }))].join();
+    check('#253 RC-05: the policy\'s dance clock, inactive aim, 1 s keepalive (with connection and life, MB-A06), split opcodes (MB-A03), sent action kinds (MB-A07) and player comparison (MB-A08)', dance && inactive === 'target,hold,move,hold,hold' && rep === 'true,false,false,false,false,false,false' &&
+        ops === '28/26/27 28/26/27 28/26/27 28/26/27 0/0/0 0/0/0 0/0/0' && kinds === '1,2,3,4,-1,0,0,0,0' && same === 'true,false,false,false,false,false,false', JSON.stringify({ dance, inactive, rep, ops, kinds, same }));
+}
+/* #253 RC-06: one coordinate converter (spect/coords.js LmCoordSpaces, its instance lmCoords). The real generated
+ * lmWorldToScreen (mb-camera-hud.js) and getCursorPosition (aim-controller.js) are one camera projection both ways:
+ * round trips on an off-origin camera at several zooms and viewports, also before the canvas is sized (the inverse
+ * fell back to a 0 px viewport, the forward one to the window: ROOT-A09-01). A unit's getX / getY equal its
+ * snapshot transform (lmXfFwd of _lmXf) in all four Rotate Map turns, on agar.io and on an Expanding Land main
+ * frame with a stale border scale (ROOT-A09-03: the fast path took the main border's scale and centre on its
+ * own). Rotate Map's reflection of a cell and a point is self-inverse in every turn of an off-origin map
+ * (ROOT-A09-07), and the map circle keeps a pan point on the circle (ROOT-A09-04). */
+if (groups.on()) {
+    const eng = (p) => fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', p), 'utf8');
+    const cCtx = { Math, Number, Object, innerWidth: 1366, innerHeight: 768 };
+    cCtx['window'] = cCtx;
+    vm.createContext(cCtx);
+    vm.runInContext(eng('spect/coords.js'), cCtx);
+    const hudSrc = sourceAst.symbols(eng('core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen');
+    const aimSrc = sourceAst.symbols(eng('core/world/aim-controller.js'), 'aim-controller.js').symbol('getCursorPosition');
+    const ut = sourceAst.symbols(eng('spect/unit-transform.js'), 'unit-transform.js');
+    vm.runInContext(hudSrc + '\nvar legendmod = window.legendmod = { ' + aimSrc + ' };\nvar unitXf = ({' + ['getX', 'getY', '_lmXf'].map((m) => ut.members(m)).join(',\n') + '});', cCtx);
+    const LMc = cCtx['legendmod'];
+    const toScreen = cCtx['lmWorldToScreen'];
+    /* 1. the camera both ways */
+    let maxErr = 0, rounds = 0;
+    const views = [[1920, 1080, 1, 5000, -3000], [1280, 720, 0.37, -6900, 6900], [390, 844, 2.5, 123.5, -77.25], [undefined, undefined, 0.8, 4000, 2000]];
+    for (const [w, h, z, cx, cy] of views) {
+        Object.assign(LMc, { canvasWidth: w, canvasHeight: h, viewScale: z, viewX: 0, viewY: 0, lineSplitActive: false, scanTrickHeld: false });
+        cCtx['drawRender'] = { camX: cx, camY: cy };
+        for (const [px, py] of [[cx, cy], [cx + 900, cy - 400], [cx - 3333.3, cy + 1234.5], [-7071, 7071]]) {
+            const s = toScreen(LMc, { x: px, y: py });
+            LMc['clientX'] = s.x;
+            LMc['clientY'] = s.y;
+            LMc.getCursorPosition();
+            maxErr = Math.max(maxErr, Math.abs(LMc.cursorX - px), Math.abs(LMc.cursorY - py));
+            rounds++;
+        }
+    }
+    check('#253 ROOT-A09-01: the camera projection and the cursor are one converter: ' + rounds + ' round trips (off-origin camera, 4 viewports and zooms, also an unsized canvas) come back within 1e-6', rounds === 16 && maxErr < 1e-6, 'max error ' + maxErr);
+    /* 2. a unit's fast path and its snapshot, 4 turns x 2 main frames x 2 own mirrors */
+    const fwd = cCtx['lmXfFwd'];
+    const unit = cCtx['unitXf'];
+    let xfBad = 0, xfN = 0;
+    for (const el of [false, true])
+        for (let vnr = 0; vnr < 4; vnr++)
+            for (const s of [1, -1]) {
+                cCtx['legendmod'] = Object.assign(LMc, {
+                    isLegendWorld: el, serverType: el ? 'expandingland' : 'agario', vector: [[0, 0], [1, 0], [0, 1], [1, 1]], vnr,
+                    mapMinX: -2000, mapMaxX: 12000, mapMinY: -9000, mapMaxY: 3000, mapOffsetX: -5000, mapOffsetY: 3000,
+                    _lmBorderCX: 5100, _lmBorderCY: -2950, _lmBorderKX: el ? 1.02 : 0.99, _lmBorderKY: el ? 0.97 : 1.01
+                });
+                Object.assign(unit, { mapOffsetFixed: true, _lmSameFrame: false, fixX: s, fixY: -s, fix3x: 3.5, fix3y: -2.25, _lmKX: 1.003, _lmKY: 0.998,
+                    mapOffsetX: -7000, mapOffsetY: 7000, _lmServerType: 'agario' });
+                const T = unit._lmXf();
+                for (const v of [-6000, 0, 1000, 7071.5]) {
+                    xfN++;
+                    if (Math.abs(unit.getX(v) - fwd(v, 0, T)) > 1e-9 || Math.abs(unit.getY(v) - fwd(v, 1, T)) > 1e-9)
+                        xfBad++;
+                }
+            }
+    check('#253 ROOT-A09-03: a unit\'s getX / getY equal its snapshot (lmXfFwd of _lmXf) in all 4 Rotate Map turns, on agar.io and on an Expanding Land main frame with a stale border scale (' + xfN + ' points)', xfN === 64 && xfBad === 0, xfBad + ' differ');
+    /* 3. Rotate Map's reflection on an off-origin map: self-inverse for a cell and a point, a velocity changes sign */
+    const C = cCtx['lmCoords'];
+    let flipBad = 0;
+    for (let vnr = 0; vnr < 4; vnr++) {
+        LMc['vnr'] = vnr;
+        const fx = vnr === 1 || vnr === 3, fy = vnr === 2 || vnr === 3;
+        const cell = { x: 100, y: -200, targetX: 150, targetY: -250, oldX: 90, oldY: -190, startX: 80, startY: -180, _lmVX: 0.5, _lmVY: -0.25 };
+        const before = JSON.stringify(cell);
+        C.reflectCell(cell, fx, fy);
+        const once = { ...cell };
+        C.reflectCell(cell, fx, fy);
+        const pt = { x: 4000.5, y: -8999 };
+        C.reflectPoint(pt, fx, fy);
+        const ptOk = pt.x === (fx ? 12000 - (4000.5 + 2000) : 4000.5) && pt.y === (fy ? 3000 - (-8999 + 9000) : -8999);
+        const shown = [C.displayFlip(100, 0), C.displayFlip(-200, 1)];
+        if (JSON.stringify(cell) !== before || !ptOk || once['x'] !== shown[0] || once['y'] !== shown[1] || once['_lmVX'] !== (fx ? -0.5 : 0.5) || once['_lmVY'] !== (fy ? 0.25 : -0.25))
+            flipBad++;
+    }
+    const on = { x: 0, y: 0 };
+    LMc['mapMinX'] = -2000;
+    LMc['mapMaxX'] = 12000;
+    LMc['mapMinY'] = -9000;
+    LMc['mapMaxY'] = 3000;
+    const outside = C.mapCircleClamp(LMc, 20000, -3000, on), r = Math.hypot(on.x - 5000, on.y + 3000), inside = C.mapCircleClamp(LMc, 5000, -3000, { x: 0, y: 0 });
+    check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it', flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
 }
 groups.done();
 console.log(failed ? failed + ' failed' : 'all multiboxSwap checks passed');
