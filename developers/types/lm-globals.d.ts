@@ -79,6 +79,8 @@ interface LmUtilsBase {
     clamp(v: number, a: number, b: number): number;
     hasOwn(o: unknown, k: string | number): boolean;    /* own property; false for null and undefined */
 }
+/* the exports of the explicit module source modules/utils/css-color.ts (a type-only import: no runtime module) */
+type LmCssColorModule = typeof import('../../LMexpress/modules/utils/css-color');
 /* LM.utils: escapeHtml / escapeBasic are the one HTML escaper (modules/utils/html-escape.js); the
  * other utils modules add their own fields (each optional: present once its owner has loaded);
  * the LmUtilsBase helpers are copied in by modules/utils/_namespace.js */
@@ -87,14 +89,15 @@ interface LmUtils extends Partial<LmUtilsBase> {
     escapeHtml?: (value: unknown) => string;
     escHtml?: (value: unknown) => string;
     escapeBasic?: (value: unknown) => string;
-    /* modules/utils/css-color.js */
-    cssColor?: (c: unknown) => string;                  /* a value safe as a CSS color */
-    cssUrl?: (u: unknown) => string;                    /* a value safe inside CSS url() */
-    hexToRgb?: (hex: number | string) => string;        /* 0xRRGGBB -> "rgb(r,g,b)" */
-    hexToRgba?: (hex: number | string, a?: number) => string;
-    parseHex3or6?: (str: string) => number[] | null;    /* #abc / #aabbcc -> [r, g, b] */
-    rgbLuminance?: (r: number, g: number, b: number) => number;
-    luminance?: (hex: string) => number;                /* relative luminance of a #hex string */
+    /* modules/utils/css-color.js: an explicit module source, so these are the types of its exports
+     * (one declaration: the implementation's own signatures) */
+    cssColor?: LmCssColorModule['cssColor'];           /* a value safe as a CSS color */
+    cssUrl?: LmCssColorModule['cssUrl'];               /* a value safe inside CSS url() */
+    hexToRgb?: LmCssColorModule['hexToRgb'];           /* 0xRRGGBB -> "rgb(r,g,b)" */
+    hexToRgba?: LmCssColorModule['hexToRgba'];
+    parseHex3or6?: LmCssColorModule['parseHex3or6'];   /* #abc / #aabbcc -> [r, g, b] */
+    rgbLuminance?: LmCssColorModule['rgbLuminance'];
+    luminance?: LmCssColorModule['luminance'];         /* relative luminance of a #hex string */
     inject?: (type: string, code: string) => void; /* modules/utils/inject.js: a script ('javascript') or style ('stylesheet') */
     /* modules/utils/clipboard.js: copyText is the one clipboard write */
     copyText?: (text: string, done?: (ok: boolean) => void) => boolean;

@@ -1383,7 +1383,10 @@
         },
         /** @param {boolean} [onRequest] Delta's update request (opcode 1): to Delta's socket too. Otherwise (a spawn,
          * a metadata change) to the Agile relay only: Delta got its player info 20 only on its request on 2026-11-23 (#230) */
-        sendPlayerUpdate(onRequest) {
+        /* record (#253 A1-03): an explicit identity to announce, the fake report of ui/leaderboard-skins.js
+         * and its restore: its nick, skin and player colour go out as given, whatever P1's life, colour
+         * and profile are (the report rewrote them for the call before); the relay gates stay */
+        sendPlayerUpdate(onRequest, record) {
             if (window.LMPractice && window.LMPractice.on)
                 return false; /* practice arena: nothing for the team relay */
             var sock = this.socket;
@@ -1394,14 +1397,17 @@
             if (!(this.isSocketOpen() ||
                 window.ogarioWS) ||
                 !relayReady ||
-                (!secondaryOnly && (!ogario.play || !ogario.playerColor)) ||
+                (!record && !secondaryOnly && (!ogario.play || !ogario.playerColor)) ||
                 !this.playerID) {
                 return false;
             }
-            var nick = String(ogarcopythelb.nick || "");
-            var skinURL = String(ogarcopythelb.skinURL || "");
+            var nick = record ? record.nick :
+                String(ogarcopythelb.nick || "");
+            var skinURL = record ? record.skinURL :
+                String(ogarcopythelb.skinURL || "");
             var customColor = String(ogarcopythelb.color || "");
-            var playerColor = String(ogario.play ? ogario.playerColor || "" : "");
+            var playerColor = record ? record.playerColor :
+                String(ogario.play ? ogario.playerColor || "" : "");
             var sent = this.sendBuffer(lmPpv7Codec.write20(this.playerID, nick, skinURL, customColor, playerColor), !onRequest);
             if (sent && typeof this._lmMetaSyncKey === 'function') {
                 this._lmMetaSentKey = this._lmMetaSyncKey(nick, skinURL, customColor, playerColor);

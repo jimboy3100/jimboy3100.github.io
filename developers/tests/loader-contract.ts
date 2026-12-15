@@ -7469,6 +7469,49 @@ function verifyBlockedStorage(): void {
  * (LMexpress/modules/boot/inline/core-bundle-fallback.ts). A file of the bundle ends before a module whose top-level
  * name an earlier module of it mentions (hoisting would show that name early); the fallback writes the modules'
  * own tags only for a missing tail of the bundle, only while the page is parsed. */
+/* #253 workstream G: the explicit module pilot (utils/css-color.ts has export declarations, developers/REPOSITORY.md
+ * "Explicit module sources"). Its public URL still serves one classic script: the module's helpers stay private
+ * (no new global name), the facade sets the same LM.utils fields and window aliases as before, a second load
+ * keeps the first one's functions, and a module source the manifest does not mark, or one with a runtime
+ * import, is refused (a classic script has no loader for it). */
+function verifyExplicitModulePilot(): void {
+    const ts = sourceAst.loadCompiler();
+    const rel = 'LMexpress/modules/utils/css-color.ts';
+    const src = fs.readFileSync(path.join(root, rel), 'utf8');
+    const emitted = compileClassic(ts, src, rel);
+    const committed = fs.readFileSync(path.join(root, 'LMexpress/modules/utils/css-color.js'), 'utf8').replace(/\r\n/g, '\n');
+    assert(committed.endsWith(emitted), 'css-color.js is the classic emit of its module source');
+    assert(!/^\s*(?:export|import)\b/m.test(emitted), 'css-color.js has no export or import statement');
+    const ctx: Record<string, unknown> = {};
+    ctx['window'] = ctx;
+    const before = new Set(Object.keys(ctx));
+    vm.runInNewContext(committed, ctx, { filename: 'css-color.js' });
+    assert.deepEqual(Object.keys(ctx).filter(k => !before.has(k)).sort(), ['LM', '_lmCssColor', '_lmCssColorLoaded', '_lmxCssUrl'], 'css-color.js adds only its facade globals');
+    const utils = (ctx['LM'] as { utils: Record<string, (...a: unknown[]) => unknown> }).utils;
+    assert.deepEqual(Object.keys(utils).sort(), ['cssColor', 'cssUrl', 'hexToRgb', 'hexToRgba', 'luminance', 'parseHex3or6', 'rgbLuminance']);
+    assert.equal(ctx['_lmCssColor'], utils['cssColor']);
+    assert.equal(ctx['_lmxCssUrl'], utils['cssUrl']);
+    assert.equal(utils['cssColor']!('red;}<x>'), 'redx');
+    assert.equal(utils['cssUrl']!('a b"(c)'), 'abc');
+    assert.equal(utils['hexToRgb']!(0xff00aa), 'rgb(255,0,170)');
+    assert.equal(utils['hexToRgb']!('0xFF00AA'), 'rgb(255,0,170)');
+    assert.equal(utils['hexToRgba']!(0x102030, 0), 'rgba(16,32,48,0)');
+    assert.equal(utils['hexToRgba']!('zz'), 'rgba(0,0,0,1)');
+    assert.equal(JSON.stringify(utils['parseHex3or6']!('#abc')), '[170,187,204]');
+    assert.equal(utils['parseHex3or6']!('#abcd'), null);
+    assert.equal(utils['luminance']!('#ffffff'), 1);
+    assert.equal(utils['luminance']!('nope'), 0);
+    const first = utils['cssColor'];
+    vm.runInNewContext(committed, ctx, { filename: 'css-color.js' });
+    assert.equal(utils['cssColor'], first, 'a second css-color.js load keeps the first one\'s functions');
+    assert.throws(() => compileClassic(ts, 'export function a(): number { return 1; }\n', 'LMexpress/modules/utils/object.ts'), /phase 1 requires a classic script/, 'an unmarked module source is refused');
+    assert.throws(() => compileClassic(ts, "import { b } from './b';\nexport function a(): number { return b; }\n", rel), /runtime import/, 'a runtime import is refused');
+    assert.throws(() => compileClassic(ts, 'export default 1;\n', rel), /export default/, 'export default is refused');
+    const typeOnly = compileClassic(ts, "import type { B } from './b';\nexport type { B };\nexport const a: B | number = 1;\nwindow.name = String(a);\n", rel);
+    assert(!/\b(?:import|export)\b/.test(typeOnly) && /^\(function \(\) \{\n'use strict';\n/m.test(typeOnly) && typeOnly.endsWith('})();\n'), 'type-only imports and exports go, the body is one strict function');
+    console.log('ok explicit module pilot (utils/css-color.ts: classic emit, facade globals only, refusals)');
+}
+
 function verifyCoreBundle(): void {
     const bundle = require('../tools/build-core-bundle.js') as {
         plan(ts: typeof tsApi, read: (rel: string) => string): Array<{ kind: string; modules: Array<{ path: string }> }>;
@@ -7593,6 +7636,7 @@ if (require.main === module) {
     verifyMenuBackground();
     verifyRegistrations();
     verifyCoreBundle();
+    verifyExplicitModulePilot();
     verifyLoaderSources();
     verifyUserscriptConnect();
 verifyUserscriptUpdateCheck();
