@@ -205,20 +205,22 @@
      * Info, when it is the window in front (winstack.js escFor: a window over it, Mod Info included, closes
      * first) and no other window took the press. Not while typing in a slot's editor or another field: Esc
      * there keeps its meaning (it closed nothing before). Escape without the window stack. */
+    /* DLM-R04: no Ctrl, Alt or Meta with the Escape default; a bound combination (ALT+X) closes it. The shared
+     * window controller (LM.ui.windowControl, modal-chrome.js: made at the first press, this file can load before
+     * it) for the page's life; the press is taken (_lmEscTaken, by the stack's escFor or here without it) so no
+     * other window closes on it */
+    var usCtl = null;
     function _lmUsCloseKey(e) {
-        if (e._lmEscTaken)
-            return;
-        var ws = window.LMWinStack;
-        /* DLM-R04: no Ctrl, Alt or Meta with the Escape default; a bound combination (ALT+X) closes it */
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e, true) : (e.key === 'Escape' || e.keyCode === 27) && !e.ctrlKey && !e.altKey && !e.metaKey))
-            return;
-        var u = document.getElementById('userscripts');
-        if (!u || u.style.display === 'none' || !u.getClientRects().length)
-            return;
-        var t = e.target;
-        if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable))
-            return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(u, e))
+        var usLm = window.LM && window.LM.ui;
+        if (!usCtl && usLm && usLm.windowControl)
+            usCtl = usLm.windowControl({
+                root: function () { return document.getElementById('userscripts'); },
+                shown: function () { var u = document.getElementById('userscripts'); return !!u && u.style.display !== 'none' && u.getClientRects().length > 0; },
+                close: function () { closeuserscripts(); },
+                plainEsc: true,
+                fieldsKeepEsc: true
+            });
+        if (!usCtl || !usCtl.isCloseKey(e))
             return;
         e._lmEscTaken = true;
         e.preventDefault();

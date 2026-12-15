@@ -4,7 +4,8 @@
  *   node developers/loader/build.js            write both
  *   node developers/loader/build.js --check    exit 1 when one is out of date (nothing written)
  *   node developers/loader/build.js --core     copy the lm-loader bootstrap and lm-required-failure regions of
- *     engine/core/loader/feature-loaders.ts into the other .ts loaders (then build-typescript.js --write)
+ *     engine/core/loader/feature-loaders.ts into the other .ts loaders, and the lm-script-policy region of
+ *     modules/boot/inline/boot-screen.ts into LMexpress.ts and shared.ts (then build-typescript.js --write, build.js)
  *   node developers/loader/build.js --core --check   exit 1 when a .ts copy or a core-loader output is stale
  * After a change of content.js, rebuild the extension packages: node developers/tools/packaging/extension-zip.js */
 import fs = require('fs');
@@ -297,7 +298,34 @@ function buildCoreSources(read: LoaderReader = readRepo): LoaderProducts {
         if (CORE_FAILURE_SOURCES.indexOf(rel) >= 0) text = inject(text, 'lm-required-failure', fail, rel);
         if (text !== old) out[rel] = text;
     }
+    const policy = policyRegion(norm(read(POLICY_SOURCE_OWNER)), POLICY_SOURCE_OWNER);
+    for (const rel of POLICY_SOURCE_TARGETS) {
+        const old = out[rel] !== undefined ? out[rel]! : norm(read(rel));
+        const at = policyRegion(old, rel);
+        const body = policy.lines.map((line) => line ? at.indent + line : line).join('\n');
+        const text = old.slice(0, at.start) + body + (body ? '\n' : '') + old.slice(at.end);
+        if (text !== norm(read(rel))) out[rel] = text;
+        else delete out[rel];
+    }
     return out;
+}
+/* #253 ROOT-A10-01: the one declaration of required, recoverable and optional scripts (lmScriptPolicy) is the
+ * lm-script-policy region of the boot screen; LMexpress.ts and the loaders' ordered runner hold copies of it,
+ * re-indented to their place. lines: the body without its indentation; start / end: the body's bounds. */
+const POLICY_SOURCE_OWNER = 'LMexpress/modules/boot/inline/boot-screen.ts';
+const POLICY_SOURCE_TARGETS = ['LMexpress/LMexpress.ts', 'developers/loader/shared.ts'];
+function policyRegion(src: string, rel: string): { indent: string; start: number; end: number; lines: string[] } {
+    const re = /^( *)\/\* lm-script-policy:begin \*\/\n([\s\S]*?)^\1\/\* lm-script-policy:end \*\/$/m;
+    const m = re.exec(src);
+    if (!m || src.split('/* lm-script-policy:begin */').length !== 2 || src.split('/* lm-script-policy:end */').length !== 2)
+        throw new Error(rel + ': expected one lm-script-policy region');
+    const indent = m[1]!, body = m[2]!.replace(/\n$/, '');
+    const start = m.index + indent.length + '/* lm-script-policy:begin */\n'.length;
+    const lines = body ? body.split('\n').map((line) => {
+        if (line && line.indexOf(indent) !== 0) throw new Error(rel + ': lm-script-policy line not indented as its markers');
+        return line.slice(indent.length);
+    }) : [];
+    return { indent, start, end: start + m[2]!.length, lines };
 }
 
 function apply(files: LoaderProducts, check: boolean): string[] {

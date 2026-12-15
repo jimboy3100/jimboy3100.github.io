@@ -748,13 +748,13 @@
      *   list: HTMLElement | null, timer: null, placedAt: { x: number, y: number, w: number, h: number, free: boolean } | null,
      *   muteBoxes?: Record<string, HTMLInputElement>, note?: HTMLElement,
      *   changed(): void, css(): void, sync(): void, updateCount(): void, place(): void, build(): void, renderList(): void,
-     *   open(): void, close(): void, toggle(): void, syncMutes(): void, relabel(): void }} NfUi  the bell and its panel */
+     *   open(): void, close(): void, expanded(on: boolean): void, toggle(): void, syncMutes(): void, relabel(): void }} NfUi  the bell and its panel */
     /** @type {NfUi} */
     type NfUi = { bell: HTMLButtonElement | null, count: HTMLSpanElement | null, panel: (HTMLDivElement & { _lmEsc?: boolean }) | null,
   list: HTMLElement | null, timer: null, placedAt: { x: number, y: number, w: number, h: number, free: boolean } | null,
   muteBoxes?: Record<string, HTMLInputElement>, note?: HTMLElement,
   changed(): void, css(): void, sync(): void, updateCount(): void, place(): void, build(): void, renderList(): void,
-  open(): void, close(): void, toggle(): void, syncMutes(): void, relabel(): void };
+  open(): void, close(): void, expanded(on: boolean): void, toggle(): void, syncMutes(): void, relabel(): void };
     var ui: NfUi = {
         bell: null,
         count: null,
@@ -809,6 +809,7 @@
                 d.body.appendChild(b);
                 this.bell = b;
                 this.count = c;
+                this.expanded(!!this.panel && this.panel.style.display !== 'none');
                 this.placedAt = null;
                 this.updateCount();
             }
@@ -954,12 +955,21 @@
             if (!this.panel) this.build();
             /** @type {HTMLDivElement} */ ((this.panel) as HTMLDivElement).style.display = '';
             this.renderList();
-            root.addEventListener('keydown', onEsc, true);
+            var wc = winCtl();
+            if (wc) wc.opened();
+            this.expanded(true);
         },
         close: function () {
             if (this.panel) this.panel.style.display = 'none';
-            root.removeEventListener('keydown', onEsc, true);
+            if (escCtl) escCtl.closed();
+            this.expanded(false);
             saveNow();
+        },
+        /* #253 UI5-12: the bell says whether its panel is open and which panel it opens */
+        expanded: function (on: boolean) {
+            if (!this.bell) return;
+            this.bell.setAttribute('aria-expanded', on ? 'true' : 'false');
+            this.bell.setAttribute('aria-controls', 'lm-notif-panel');
         },
         toggle: function () {
             if (this.panel && this.panel.style.display !== 'none') this.close(); else this.open();
@@ -982,15 +992,19 @@
         }
     };
 
-    /** @param {KeyboardEvent} e */
-    function onEsc(e: KeyboardEvent) {
-        /* the Hotkeys window's "Close window" key (#233), Escape without the window stack */
-        var ws = root.LMWinStack;
-        if (!(ws && typeof ws.closeKey === 'function' ? ws.closeKey(e) : e.key === 'Escape' || e.keyCode === 27) || !ui.panel || ui.panel.style.display === 'none') return;
-        if (ws && typeof ws.escFor === 'function' && !ws.escFor(ui.panel, e)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        ui.close();
+    /* the Hotkeys window's "Close window" key (#233) closes the panel when it is the window in front: the shared
+     * window controller (LM.ui.windowControl, modal-chrome.js); #253 UI5-12: the focus goes back to the bell */
+    var escCtl: LmWindowControlApi | null = null;
+    function winCtl(): LmWindowControlApi | null {
+        var u = root.LM && root.LM.ui;
+        if (!escCtl && u && u.windowControl) escCtl = u.windowControl({
+            root: function () { return ui.panel; },
+            close: function () {
+                ui.close();
+                if (ui.bell && ui.bell.isConnected) { try { ui.bell.focus({ preventScroll: true }); } catch (e) { } }
+            }
+        });
+        return escCtl;
     }
     var el = function <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, text?: string | null): HTMLElementTagNameMap[K] {
         /* the one element builder, LM.ui.el (theme/ui-kit.js), looked up when called (this file can load first) */

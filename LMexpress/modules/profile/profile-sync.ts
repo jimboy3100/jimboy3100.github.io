@@ -376,8 +376,18 @@
             revealFriendsBtnFromData();
 
             /* EVT-5: the 5 s sync runs only while the menu is shown (the menuVisibility hook of
-             * app-menu-visibility.js starts and stops it); it is up at load, so it starts at once */
+             * app-menu-visibility.js starts and stops it). #253 A2-04: it starts now only when the menu is shown now
+             * (the core's effective visibility); a menu hidden in the first second waits for that hook */
             var syncT = 0;
+            var menuShownNow = function (): boolean {
+                var app = window.application;
+                if (!window._lmHooks) return true;
+                if (app && typeof app._lmMenuVisibleNow === 'function') {
+                    try { return !!app._lmMenuVisibleNow(); } catch (e) { return true; }
+                }
+                var ov = document.getElementById('overlays');
+                return !(ov && ov.style.display === 'none');
+            };
             var tick = function () {
                 if (document.hidden) return;
                 /* a page without the core detector: the menu check stays as a cheap guard */
@@ -390,7 +400,7 @@
             };
             var startSync = function () { if (!syncT) syncT = window.setInterval(tick, 5000); };
             var stopSync = function () { clearInterval(syncT); syncT = 0; };
-            startSync();
+            if (menuShownNow()) startSync();
             if (window._lmHooks) window._lmHooks.on('menuVisibility', function (d) { if (d.visible) startSync(); else stopSync(); });
         }, 1000);
 
