@@ -1518,8 +1518,8 @@ window._lmErrorGroups = window._lmErrorGroups || { byKey: {}, list: [], dropped:
 /* #254 BGI-02/03: the same errors grouped, in memory only (nothing is sent from here). One group per
  * signature: kind, origin class, source file, the top first-party function and the message with every
  * volatile or private part taken out (addresses, numbers, quoted values, long ids); a repeat only counts
- * (10,000 identical errors are one group with n = 10000). At most 50 groups; the others are counted in
- * `dropped`. Errors of other origins (extensions, user scripts, a cross-origin "Script error.") and failed
+ * (10,000 identical errors are one group with n = 10000). At most 50 groups (a settled group makes room:
+ * lmErrorGroupAdd, #264 DCE-01); what finds no room is counted in `dropped`. Errors of other origins (extensions, user scripts, a cross-origin "Script error.") and failed
  * resources are kept as their own classes: they are not Legend Mod faults. Line numbers change with every
  * build: they stay in the first sample (`at`), never in the signature. */
 var LM_ERROR_GROUPS_MAX = 50;
@@ -1575,6 +1575,61 @@ function lmErrorFrames(stack, pageHost) {
     }
     return out;
 }
+/* #264 DCE-01: a new group when the store is full. Before, a full store stayed full for the page's life (a delivered
+ * group was never retired), so after 50 signatures every new fault was only counted. Now a group whose counts are all
+ * settled (delivered, refused, given up, or cleared by a switch-off) and that no batch in flight holds goes first, the
+ * least important and the oldest first; failing that, a more important newcomer (first-party, then a code) takes the
+ * place of a less important group whose unsent count is then added to `dropped` (the batch reports it). Otherwise
+ * the newcomer is only counted in `dropped`. The store stays at 50 groups; the delta and batch rules do not change
+ * (a retired signature that comes back is a new group sending its own counts). */
+function lmErrorGroupRank(g) {
+    return g.cls === 'first' ? 0 : g.cls === 'code' ? 1 : 2;
+}
+function lmErrorGroupAdd(store, g) {
+    if (store.list.length >= LM_ERROR_GROUPS_MAX) {
+        var held = typeof lmDiagState !== 'undefined' && lmDiagState.pending ? lmDiagState.pending.parts : [];
+        var best = -1, bestScore = 0, rank = lmErrorGroupRank(g);
+        for (var i = 0; i < store.list.length; i++) {
+            var x = store.list[i];
+            if (!x)
+                continue;
+            var inFlight = false;
+            for (var j = 0; j < held.length; j++) {
+                var p = held[j];
+                if (p && p.g === x) {
+                    inFlight = true;
+                    break;
+                }
+            }
+            if (inFlight)
+                continue;
+            var settled = (x.sent || 0) >= x.n, r = lmErrorGroupRank(x);
+            if (!settled && r <= rank)
+                continue;
+            /* settled first, then the least important, then the oldest */
+            var score = (settled ? 0 : 4e15) + (2 - r) * 1e15 + x.last;
+            if (best < 0 || score < bestScore) {
+                best = i;
+                bestScore = score;
+            }
+        }
+        if (best < 0) {
+            store.dropped++;
+            return false;
+        }
+        var out = store.list[best];
+        if (out) {
+            store.dropped += Math.max(0, out.n - (out.sent || 0));
+            delete store.byKey[out.key];
+            if (typeof lmErrorGroupMemo !== 'undefined' && lmErrorGroupMemo.last && lmErrorGroupMemo.last.key === out.key)
+                lmErrorGroupMemo.last = null;
+        }
+        store.list.splice(best, 1);
+    }
+    store.byKey[g.key] = g;
+    store.list.push(g);
+    return true;
+}
 /* the last error's raw parts and its group key (see lmNoteErrorGroup) */
 var lmErrorGroupMemo = { last: null };
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
@@ -1625,13 +1680,9 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now) {
         g.last = now;
         return g;
     }
-    if (store.list.length >= LM_ERROR_GROUPS_MAX) {
-        store.dropped++;
-        return null;
-    }
     g = { key: key, kind: kind, cls: cls, src: src, text: text, at: at, build: String(window.OgVer || ''), first: now, last: now, n: 1 };
-    store.byKey[key] = g;
-    store.list.push(g);
+    if (!lmErrorGroupAdd(store, g))
+        return null;
     /* a new first-party fault may ask the sender for an earlier batch (it does nothing while off) */
     if (cls === 'first' && typeof lmDiagSoon === 'function')
         lmDiagSoon();
@@ -1717,13 +1768,7 @@ function lmDiagCode(code) {
             g.last = now;
             return;
         }
-        if (store.list.length >= LM_ERROR_GROUPS_MAX) {
-            store.dropped++;
-            return;
-        }
-        g = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
-        store.byKey[key] = g;
-        store.list.push(g);
+        lmErrorGroupAdd(store, { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 });
     }
     catch (e) { }
 }
