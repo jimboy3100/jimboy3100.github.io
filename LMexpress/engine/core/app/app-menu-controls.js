@@ -201,13 +201,10 @@
             });
             $(id).append(box);
         },
-        /* the old keys follow a choice (lmFoldLegacySettings), and its dropdown shows the player's
-         * choice: the value a save keeps (lmSettingsUserView, the live value while nothing is held),
-         * not one an override forces for a while (autoplay: Classic cell physics) */
+        /* a choice's dropdown shows the player's choice: the value a save keeps (lmSettingsUserView, the
+         * live value while nothing is held), not one an override forces for a while (autoplay: Classic
+         * cell physics). Read only: lmSettingWrite wrote the choice's old copies already (#266 FX-SET-02) */
         _lmChoiceSync(name) {
-            /* the live settings object through the stored-settings view (always an object) */
-            if (lmStoredObjectView(defaultmapsettings))
-                lmFoldLegacySettings(defaultmapsettings);
             var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ (document.getElementById(name));
             var def = lmSetting(name);
             if (!def || !sel || sel.tagName !== 'SELECT')

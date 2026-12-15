@@ -3023,6 +3023,28 @@ if (groups.on()) {
     const w1 = st();
     run("lmSettingSet('cellPhysicsMode', 'liquid', 'test', false)");
     check('cell physics lmSettingSet: the old switch writes the choice, the choice its copy', w1 === 'jelly,true' && st() === 'liquid,false');
+    /* #266 FX-SET-02/03: lmSettingWrite and the override layer are the one writer of the old copies, also of
+     * their ogario copy: an override and its end leave both right (they stayed stale before), and a write of
+     * a copy writes its choice without a second fold of the live settings */
+    {
+        const og = ctx.ogario, keepOg = Object.assign({}, og);
+        const mf = () => [S['massFormat'], S['shortMass'], og['massFormat'], og['shortMass']].join();
+        app2.setSettings('massFormat', 2);
+        Object.assign(og, { massFormat: S['massFormat'], shortMass: S['shortMass'] });
+        run("lmSettingsOverride('t266', { massFormat: 1 })");
+        const held = mf();
+        run("lmSettingsClearOverrides('t266')");
+        const back = mf();
+        app2.setSettings('shortMass', false);
+        const sw = mf();
+        app2.setSettings('virMassType', 2);
+        const vt = [S['virMassType'], S['virMassShots']].join();
+        app2.setSettings('virMassShots', false);
+        const vs = [S['virMassType'], S['virMassShots']].join();
+        Object.keys(og).forEach((k) => { delete og[k]; });
+        Object.assign(og, keepOg);
+        check('#266 FX-SET-03: an override and its end write the old copies and the ogario copy; a copy written gives its choice', held === '1,false,1,false' && back === '2,true,2,true' && sw === '1,false,1,false' && vt === '2,true' && vs === '1,false', [held, back, sw, vt, vs]);
+    }
     run("lmSettingsOverride('t126', { jellyPhisycs: false })");
     const o1 = st(), u1 = run('lmSettingsUserView()');
     run("lmSettingsClearOverrides('t126')");
@@ -3052,16 +3074,14 @@ if (groups.on()) {
     {
         const imp = (o) => {
             app2.setSettings('cellPhysicsMode', 'liquid');
-            ctx['__imp'] = o;
-            const sv = run("typeof lmCellPhysicsImport === 'function' ? lmCellPhysicsImport(__imp) : __imp");
-            delete ctx['__imp'];
-            /* as _lmImportLive applies it: each key of the set through setSettings, in its order */
+            /* as importSettings folds it once (lmFoldLegacySettings) and _lmImportLive applies it: each key
+             * of the set through setSettings, in its order (#266 FX-SET-02: no second fold of the import) */
+            const sv = lfold(o);
             Object.keys(sv).forEach((k) => app2.setSettings(k, sv[k]));
-            return st() + (sv === o ? '' : '|copy') + (o['cellPhysicsMode'] === undefined && 'cellPhysicsMode' in o ? '|mutated' : '');
+            return st();
         };
         const r1 = imp({ jellyPhisycs: false, showMass: true }), r2 = imp({ jellyPhisycs: true }), r3 = imp({ cellPhysicsMode: 'liquid', jellyPhisycs: false }), r4 = imp({ showMass: true });
-        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice; the import is read through lmCellPhysicsImport', r1 === 'classic,false|copy' && r2 === 'jelly,true|copy' && r3 === 'liquid,false' && r4 === 'liquid,false' &&
-            mainAst.span('_lmImportLive').indexOf("lmCellPhysicsImport(v['ogarioSettings'])") >= 0, [r1, r2, r3, r4]);
+        check('cell physics import: an old export (switch only) is followed literally, off Classic also from Liquid, on Jelly; a newer one keeps its choice', r1 === 'classic,false' && r2 === 'jelly,true' && r3 === 'liquid,false' && r4 === 'liquid,false', [r1, r2, r3, r4]);
     }
     const bat = (o) => { const f = lfold(Object.assign({ highDPI: false, fpsLimit: 60, videoSkins: false, suckAnimation: false }, o)); return f['highDPI']; };
     check('cell physics and the one-time High DPI step: an older Battery saver set (Jelly physics off) is still recognised, a set with Jelly on is not', bat({ jellyPhisycs: false }) === false && bat({ jellyPhisycs: true, videoSkins: true }) === true, [bat({ jellyPhisycs: false }), bat({ jellyPhisycs: true, videoSkins: true })]);
@@ -5916,7 +5936,6 @@ if (groups.on()) {
         LM_THEME_DEFAULTS: {},
         lmSettingValue: (_k, v) => v,
         lmSchemaBoolean: (v) => (typeof v === 'boolean' ? v : undefined),
-        lmCellPhysicsSync() { },
         lmSettingsUserView: () => pCtx['lmSettingsOverrideView'](),
         application: {
             saveSettings: () => false,
@@ -6004,7 +6023,6 @@ if (groups.on()) {
                 LM_SETTINGS_DEFAULTS: { showGrid: true, showStats: true }, LM_THEME_DEFAULTS: { mainColor: '#111111' },
                 lmSettingValue: (_k, v) => v, lmThemeValue: (_k, v) => v,
                 lmSchemaBoolean: (v) => typeof v === 'boolean' ? v : undefined,
-                lmCellPhysicsSync() { },
                 lmSettingsUserView: () => hCtx['defaultmapsettings'],
                 application: { saveSettings: () => true, setSettings() { } },
                 location: { origin: 'https://www.legendmod.ml' },
@@ -6166,7 +6184,7 @@ if (groups.on()) {
         lmThemeValueEqual: (a, b) => a === b,
         /* the real session override layer (setting-writer.js, run below): the preview's sounds are held there */
         lmSettingsUserView: () => twCtx['lmSettingsOverrideView'](),
-        lmSettingValue: (_k, v) => v, lmSchemaBoolean: (v) => v === true, lmCellPhysicsSync() { },
+        lmSettingValue: (_k, v) => v, lmSchemaBoolean: (v) => v === true,
         lmCellPhysicsFromJelly: () => undefined,
         lmSettingsCommit() { }, lmStoredObjectView: (v) => !!v && typeof v === 'object',
         readLocalStorageJSON: () => null, lmEndPerfMode: () => false, lmFoldLegacySettings: () => false,
