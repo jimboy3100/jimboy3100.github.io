@@ -214,6 +214,14 @@ interface LmMonitorGate {
     doLogin(): void;
     bind(): void;
 }
+/* a popover's anchor in page coordinates (LMMonitorCommon.placePopover) */
+interface LmMonitorPopupAnchor { left: number; top: number; bottom: number; }
+/* a row of the clan tag column: the plain tag and its hash (LMMonitorCommon.createTags) */
+interface LmMonitorTagRow { tag: string; tagPlain: string; }
+interface LmMonitorTags {
+    learn(rows: readonly LmMonitorTagRow[]): void;
+    cell(row: LmMonitorTagRow): string;
+}
 interface LmMonitorCommonApi {
     createGate(options: LmMonitorGateOptions): LmMonitorGate;
     translate(key: string, english: string): string;
@@ -225,6 +233,8 @@ interface LmMonitorCommonApi {
     popoverDuration(secs?: number): string;
     popoverRow(label: string, valueHtml: string): string;
     popoverFlag(cc: string): string;
+    placePopover(pop: HTMLElement, anchor: LmMonitorPopupAnchor): void;
+    createTags(): LmMonitorTags;
     countryCode(value: unknown): string;
     parseServer(raw: string | null | undefined): LmMonitorServerParts;
     timeAgo(unix: number, kind: LmMonitorPageKind): string;

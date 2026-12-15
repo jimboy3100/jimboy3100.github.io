@@ -933,6 +933,27 @@ check('shared monitor helpers preserve pagination and duration boundaries', () =
     assert.equal(api.popoverRow('<IP>', '<b>1</b>'), '<div class="ip-pop-row"><span class="k">&lt;IP&gt;</span><span class="v"><b>1</b></span></div>');
     assert.equal(api.popoverFlag('gr'), '<span class="flag-icon flag-icon-gr"></span>');
     assert.equal(api.popoverFlag('un'), '🌐');
+    // the clan tag column of both pages: a plain tag learned from its hash, kept in this browser
+    const saved = new Map<string, string>([['lmMonTagHashes', '{"h:0000000a":"OLD","bad":"x"}']]);
+    const store = { getItem: (k: string): string | null => saved.get(k) ?? null, setItem: (k: string, v: string): void => { saved.set(k, v); } };
+    const tagWin: { LMMonitorCommon?: { createTags(): { learn(rows: { tag: string; tagPlain: string }[]): void; cell(row: { tag: string; tagPlain: string }): string } } } = {};
+    vm.runInNewContext(js, { window: tagWin, URL, localStorage: store }, { timeout: 1000 });
+    const tags = tagWin.LMMonitorCommon!.createTags();
+    assert.equal(tags.cell({ tag: 'h:0000000a', tagPlain: '' }).replace(/ title="[^"]*"/, ''), '<span class="tag-badge">OLD</span>');
+    assert.match(tags.cell({ tag: 'h:0000000b', tagPlain: '' }), /^<span class="tag-badge" title="Hashed tag: [^"]*">h:0000000b<\/span>$/);
+    tags.learn([{ tag: 'h:0000000b', tagPlain: '<B>' }, { tag: 'not-a-hash', tagPlain: 'C' }]);
+    assert.equal(tags.cell({ tag: 'h:0000000b', tagPlain: '' }).replace(/ title="[^"]*"/, ''), '<span class="tag-badge">&lt;B&gt;</span>');
+    assert.equal(tags.cell({ tag: 'h:0000000b', tagPlain: 'D' }), '<span class="tag-badge">D</span>');
+    assert.equal(tags.cell({ tag: '', tagPlain: '' }), '');
+    assert.equal(saved.get('lmMonTagHashes'), '{"h:0000000a":"OLD","h:0000000b":"<B>"}');
+    // the IP popover's place: below its anchor, above it when it does not fit, inside the viewport
+    const popWin: { LMMonitorCommon?: { placePopover(pop: unknown, a: { left: number; top: number; bottom: number }): void } } & Record<string, unknown> = { scrollX: 0, scrollY: 100, innerHeight: 600 };
+    vm.runInNewContext(js, { window: popWin, URL, document: { documentElement: { clientWidth: 800 } } }, { timeout: 1000 });
+    const pop = { offsetWidth: 300, offsetHeight: 200, style: { left: '', top: '' } };
+    popWin.LMMonitorCommon!.placePopover(pop, { left: 700, top: 150, bottom: 170 });
+    assert.deepEqual([pop.style.left, pop.style.top], ['492px', '176px']);
+    popWin.LMMonitorCommon!.placePopover(pop, { left: 4, top: 600, bottom: 620 });
+    assert.deepEqual([pop.style.left, pop.style.top], ['8px', '394px']);
     const server = api.parseServer('live-arena-demo.agar.io&r=EU&m=:ffa');
     assert.equal(server.id, 'demo');
     assert.equal(server.region, 'EU');

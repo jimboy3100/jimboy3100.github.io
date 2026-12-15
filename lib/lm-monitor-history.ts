@@ -179,37 +179,8 @@
         LMMonitorCommon.renderPagination(id,count,current,onPage,'history');
     }
 
-/* The clan tag column. Current clients send the tag itself (tagPlain) and its hash (tag:
- * "h:" + FNV-1a 32); a client without the plain tag (an older Legend Mod / Legend Express
- * build still in a browser cache) sends only the hash. Players with the same clan tag have
- * the same hash, so the plain tag is learned from every row that sent both and kept in this
- * browser (lmMonTagHashes) for later visits; a hash nobody sent with its tag stays shown as
- * the hash, marked. */
-const LM_MON_TAG_KEY = 'lmMonTagHashes';
-let _lmMonTags:Record<string,string>=(function(){
-    const out:Record<string,string>=Object.create(null);
-    try {
-        const parsed=LMMonitorCommon.record(JSON.parse(localStorage.getItem(LM_MON_TAG_KEY)||'{}') as unknown);
-        if(parsed)for(const [key,value] of Object.entries(parsed)){
-            if(/^h:[0-9a-f]{8}$/.test(key)&&typeof value==='string')out[key]=value;
-        }
-    }catch(_){}
-    return out;
-})();
-function lmMonLearnTags(rows:readonly TagRow[]):void {
-    let changed = false;
-    (rows || []).forEach(function (p) {
-        if (p && p.tagPlain && /^h:[0-9a-f]{8}$/.test(p.tag || '') && (!Object.prototype.hasOwnProperty.call(_lmMonTags, p.tag) || _lmMonTags[p.tag] !== p.tagPlain)) { _lmMonTags[p.tag] = p.tagPlain; changed = true; }
-    });
-    if (changed) { try { localStorage.setItem(LM_MON_TAG_KEY, JSON.stringify(_lmMonTags)); } catch (e) { } }
-}
-function lmMonTagCell(p:TagRow):string {
-    const learned = !p.tagPlain && p.tag && Object.prototype.hasOwnProperty.call(_lmMonTags, p.tag) ? _lmMonTags[p.tag] : '';
-    const text = p.tagPlain || learned || p.tag || '';
-    if (!text) return '';
-    const title = p.tagPlain ? '' : learned ? ' title="This player\'s Legend Mod version sends only the hashed tag; the tag is known from another player with the same tag"' : ' title="Hashed tag: this player\'s Legend Mod version sends no plain tag, and no other player with this tag has been seen"';
-    return '<span class="tag-badge"' + title + '>' + esc(text) + '</span>';
-}
+/* The clan tag column (LMMonitorCommon.createTags: the plain tag learned from its hash, kept in this browser) */
+const { learn: lmMonLearnTags, cell: lmMonTagCell } = LMMonitorCommon.createTags();
 /* country code goes into a class name and the page: only two letters */
 function flagHtml(cc:string):string {
     cc = (cc || 'un').toLowerCase();
@@ -288,13 +259,7 @@ function renderIpPop(d:PopupContext,info:PopupInfo|null,state:'loading'|'done'):
     return h;
 }
 function placeIpPop(a:PopupAnchor):void {
-    if (!ipPop) return;
-    const w = ipPop.offsetWidth, ht = ipPop.offsetHeight, vw = document.documentElement.clientWidth;
-    const left = Math.max(window.scrollX + 8, Math.min(a.left, window.scrollX + vw - w - 8));
-    const below = a.bottom + 6, above = a.top - ht - 6;
-    ipPop.style.left = left + 'px';
-    const top = below + ht <= window.scrollY + window.innerHeight - 8 ? below : above;
-    ipPop.style.top = Math.max(window.scrollY + 8, Math.min(top, window.scrollY + window.innerHeight - ht - 8)) + 'px';
+    if (ipPop) LMMonitorCommon.placePopover(ipPop, a);
 }
 function closeIpPop() {
     ++ipPopToken;
