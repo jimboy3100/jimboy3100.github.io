@@ -183,6 +183,8 @@ interface LmHotkeysSetup {
      * and a jump's reveal (false: not in the list) */
     _lmHkCats: LmHotkeyCategory[];
     _lmHkCat: string;
+    /* the search box of the tab (application._lmListSearch; null before the tab is built) */
+    _lmHkSearch?: LmListSearch | null;
     _lmHkCatOf(id: string): string;
     _lmHkShow(c: string): void;
     _lmHkCategory(c: string): void;

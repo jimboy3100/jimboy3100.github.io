@@ -660,6 +660,8 @@
             $(document).on("click", "#cancel-targeting", /** @param {LmJqEvent} event */ function (event: LmJqEvent) {
                 event.preventDefault();
                 app.cancelTargeting();
+                /* the Team Target actions close with the cancel (owner 2026-12-15) */
+                app.closeTargetMenu();
             });
             $(document).on("click", "#set-private-minimap", /** @param {LmJqEvent} event */ function (event: LmJqEvent) {
                 event.preventDefault();

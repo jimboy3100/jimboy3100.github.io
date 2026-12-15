@@ -227,26 +227,19 @@
              * sections) whose text does not match; clearing the box shows everything again.
              * Display only: no setting is read or changed. */
             (function () {
-                var ph = (window.lmT && window.lmT('searchSettings')) || 'Search settings...';
-                var box = $('<div class="lm-settings-search-wrap" style="padding:6px 8px 2px;"></div>');
-                var inp = $('<input type="search" id="lm-settings-search" class="form-control input-sm" autocomplete="off">').attr('placeholder', '\uD83D\uDD0D ' + ph);
-                box.append(inp);
+                /* the shared list search (_lmListSearch): the sections of #og-options, their rows (not the heading) */
+                var search = application._lmListSearch({
+                    id: 'lm-settings-search', emptyId: 'lm-ss-empty', placeholder: 'searchSettings', wrapClass: 'lm-settings-search-wrap',
+                    sections: function () { return $('#og-options > .options-box').get(); },
+                    items: function (sec) { return $(sec).children().not('h5').get(); },
+                    head: function (sec) { return $(sec).children('h5').text(); },
+                    before: function (q) { return beforeApply(q); },
+                    after: function () { afterApply(); }
+                });
+                var box = $(search.box);
                 $('#og-options').before(box);
-                /* shown when the search finds nothing (data-i18n: follows a language change) */
-                var empty = $('<div id="lm-ss-empty" role="status" data-i18n="settings.ssNoMatch" style="display:none;padding:6px 10px;font-size:12px;opacity:.8;"></div>').text(lmT('settings.ssNoMatch'));
-                $('#og-options').before(empty);
-                /** @type {number | null} */
-                var timer: number | null = null;
-                /* the same accent and case folding as the skin shop's search (shop/skin-shop-core.js
-                 * _lmSkinFold); two copies on purpose (#80 F4.3): no low-level owner is sure to be
-                 * loaded on both paths: the standalone shop page has no engine, and the engine runs
-                 * without the LMexpress utils too (as _lmG1e's own escaping) */
-                /** @param {string | null | undefined} s */
-                var norm = function (s: string | null | undefined) {
-                    s = String(s || '');
-                    try { s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); } catch (e) { }
-                    return s.toLowerCase();
-                };
+                $('#og-options').before(search.empty);
+                var norm = search.fold;
                 /* #226: the Settings tab in six categories, as the Theme tab's six parts (its tab row, icons and
                  * tooltips). One #og-options keeps every section (options-box) with its switches and handlers; each
                  * section is in one category by its class (CATS), a section no category names is in General. The
@@ -290,10 +283,7 @@
                     if (!CATS.some(function (x) { return x.id === c; })) c = 'general';
                     cat = c;
                     application._lmTabsMark(nav[0], 'data-lm-cat', c, document.getElementById('og-options'));
-                    if (!keepQuery && norm(inp.val()).trim()) inp.val('');
-                    if (timer !== null) clearTimeout(timer);
-                    timer = null;
-                    apply();
+                    search.reset(keepQuery);
                 };
                 /* a category tab (the one .submenu-tabs click handler of app-ui-bindings.js calls it): a typed search
                  * is cleared, the category opens at its top */
@@ -308,7 +298,7 @@
                     var o = document.getElementById('og-options');
                     var el = document.getElementById(id) || document.getElementById(id + '-slider');
                     if (!o || !el || !o.contains(el)) return false;
-                    var hidden = !!norm(inp.val()).trim() && $(el).closest('.lm-ss-hide').length > 0;
+                    var hidden = !!search.query() && $(el).closest('.lm-ss-hide').length > 0;
                     setCat(catOf($(el).closest('#og-options > .options-box')[0] || null), !hidden);
                     return true;
                 };
@@ -367,48 +357,23 @@
                     else if (window.LMSmallTools && typeof window.LMSmallTools['jump'] === 'function') window.LMSmallTools['jump'](id);
                     else $('.hotkeys-link').first().trigger('click');
                 });
-                var apply = function () {
-                    var q = norm(inp.val()).trim();
+                /* the Settings part of a filter: the Hotkeys / Theme hints first, the category class off while a search is typed
+                 * (#226: the chosen category while nothing is typed, every category while a search is) */
+                var beforeApply = function (q: string): number {
                     var crossHits = hkMatches(q);
-                    var shown = 0;
-                    /* #226: the chosen category while nothing is typed, every category while a search is */
                     var optsEl = document.getElementById('og-options');
                     if (optsEl) for (var ci = 0; ci < CATS.length; ci++) optsEl.classList.toggle('lm-cat-' + CATS[ci]!.id, !q && CATS[ci]!.id === cat);
-                    $('#og-options > .options-box').each(/** @this {HTMLElement} */ function (this: HTMLElement) {
-                        var sec = $(this);
-                        var items = sec.children().not('h5');
-                        if (!q) { items.removeClass('lm-ss-hide'); sec.removeClass('lm-ss-hide'); shown++; return; }
-                        var headHit = norm(sec.children('h5').text()).indexOf(q) >= 0;
-                        var any = false;
-                        items.each(/** @this {HTMLElement} */ function (this: HTMLElement) {
-                            /* #226: a row its device does not offer (hidden in its own style, Mobile / Touch) is no result */
-                            if (this.style.display === 'none') return;
-                            /* the option's own text only: a dropdown's choices (e.g. every hotkey command) matched everything */
-                            var hit = headHit;
-                            if (!hit) { var own = $(this).clone(); own.find('select, option, script, style').remove(); hit = norm(own.text()).indexOf(q) >= 0; }
-                            $(this).toggleClass('lm-ss-hide', !hit);
-                            if (hit) any = true;
-                        });
-                        var vis = any || headHit;
-                        sec.toggleClass('lm-ss-hide', !vis);
-                        if (vis) shown++;
-                    });
-                    empty.toggle(shown === 0 && !!q && !crossHits);
-                    /* #226: the switches and sliders of the sections now shown, the first time (_lmPanelWidgets makes
-                     * only those on screen; the others wait), then the scroll bar measures the list */
+                    return crossHits;
+                };
+                /* #226: the switches and sliders of the sections now shown, the first time (_lmPanelWidgets makes
+                 * only those on screen; the others wait), then the scroll bar measures the list */
+                var afterApply = function () {
                     var p = panelEl();
                     if (p) {
                         if (p.getClientRects().length && typeof application._lmPanelWidgets === 'function') { try { application._lmPanelWidgets(p); } catch (eW) { } }
                         try { $(p).perfectScrollbar('update'); } catch (eP) { }
                     }
                 };
-                inp.on('input', function () { clearTimeout(timer); timer = setTimeout(apply, 120); });
-                /* #217: a language change renames the rows (and the hints): a typed query is matched again against the
-                 * new texts (the rows shown were those of the old language) */
-                if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
-                    if (!norm(inp.val()).trim()) return;
-                    clearTimeout(timer); timer = setTimeout(apply, 120);
-                });
                 /* keys typed here are text, not hotkeys (the hotkey handler skips inputs) */
                 if (!document.getElementById('lm-ss-style')) {
                     var st = document.createElement('style');
@@ -421,8 +386,8 @@
                         CATS.forEach(function (o) { if (o.id !== 'general') o.groups.forEach(function (g) { others.push('#og-options.lm-cat-general>.options-box.' + g); }); });
                         return others.join(',') + '{display:none!important}';
                     }).join('');
-                    st.textContent = '#og-options .lm-ss-hide{display:none!important}' + catCss +
-                        '.lm-settings-search-wrap #lm-settings-search{display:block;width:100%;max-width:none;box-sizing:border-box}';
+                    /* (the hidden rows and the box's width: _lmListSearch's own stylesheet) */
+                    st.textContent = catCss;
                     document.head.appendChild(st);
                 }
                 /* Presets, next to the search box. A preset changes only its own
@@ -1038,6 +1003,99 @@
             }
             this._lmProfileLabels();
             this.setHideUserForms();
+        },
+        /* The one search of a menu list (Settings, Theme, Hotkeys): the box, the accent and case folding, a 120 ms
+         * debounce, the rows (and sections) that do not match hidden (.lm-ss-hide), the no-match line, the clearing.
+         * Display only: no setting is read or changed. The timer is its own; the caller places box and empty. */
+        _lmListSearch(o) {
+            /* the same folding as the skin shop's search (shop/skin-shop-core.js _lmSkinFold); two copies on purpose
+             * (#80 F4.3): the standalone shop page has no engine, and the engine runs without the LMexpress utils */
+            var fold = function (s: unknown): string {
+                var t = String(s || '');
+                try { t = t.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { }
+                return t.toLowerCase();
+            };
+            /* a row's own text: a dropdown's choices (e.g. every hotkey command) matched everything */
+            var ownText = function (n: Node): string {
+                if (n.nodeType === 3) return n.nodeValue || '';
+                if (n.nodeType !== 1 || /^(SELECT|OPTION|SCRIPT|STYLE)$/i.test(n.nodeName)) return '';
+                var s = '';
+                for (var c = n.firstChild; c; c = c.nextSibling) s += ownText(c);
+                return s;
+            };
+            var ph = function () { return '🔍 ' + ((window.lmT && window.lmT(o.placeholder)) || ''); };
+            var box = document.createElement('div');
+            box.className = 'lm-list-search' + (o.wrapClass ? ' ' + o.wrapClass : '');
+            box.setAttribute('style', 'padding:6px 8px 2px;');
+            var input = document.createElement('input');
+            input.type = 'search';
+            input.id = o.id;
+            input.className = 'form-control input-sm';
+            input.setAttribute('autocomplete', 'off');
+            input.setAttribute('placeholder', ph());
+            box.appendChild(input);
+            /* shown when the search finds nothing (data-i18n: follows a language change) */
+            var empty = document.createElement('div');
+            empty.id = o.emptyId;
+            empty.setAttribute('role', 'status');
+            empty.setAttribute('data-i18n', 'settings.ssNoMatch');
+            empty.setAttribute('style', 'display:none;padding:6px 10px;font-size:12px;opacity:.8;');
+            empty.textContent = lmT('settings.ssNoMatch');
+            var timer: number | null = null;
+            var query = function (): string { return fold(input.value).trim(); };
+            var apply = function () {
+                var q = query();
+                var crossHits = o.before ? o.before(q) : 0;
+                var shown = 0;
+                var secs = o.sections();
+                for (var si = 0; si < secs.length; si++) {
+                    var sec = secs[si]!, items = o.items(sec);
+                    if (!q) {
+                        for (var ii = 0; ii < items.length; ii++) items[ii]!.classList.remove('lm-ss-hide');
+                        sec.classList.remove('lm-ss-hide');
+                        shown++;
+                        continue;
+                    }
+                    var headHit = !!o.head && fold(o.head(sec)).indexOf(q) >= 0;
+                    var any = false;
+                    for (var ri = 0; ri < items.length; ri++) {
+                        var row = items[ri]!;
+                        /* #226: a row its device does not offer (hidden in its own style, Mobile / Touch) is no result */
+                        if (row.style.display === 'none') continue;
+                        var hit = headHit || fold(o.text ? o.text(row) : ownText(row)).indexOf(q) >= 0;
+                        row.classList.toggle('lm-ss-hide', !hit);
+                        if (hit) any = true;
+                    }
+                    var vis = any || headHit;
+                    sec.classList.toggle('lm-ss-hide', !vis);
+                    if (vis) shown++;
+                }
+                empty.style.display = shown === 0 && !!q && !crossHits ? '' : 'none';
+                if (o.after) o.after(q);
+            };
+            var soon = function () { clearTimeout(timer); timer = setTimeout(apply, 120); };
+            input.addEventListener('input', function (e: Event) { if (o.quiet) e.stopPropagation(); soon(); });
+            if (o.quiet) input.addEventListener('change', function (e: Event) { e.stopPropagation(); });
+            /* #217: a language change renames the rows: a typed query is matched again against the new texts */
+            if (window.LMi18n && typeof window.LMi18n.onChange === 'function') window.LMi18n.onChange(function () {
+                input.setAttribute('placeholder', ph());
+                if (query()) soon();
+            });
+            if (!document.getElementById('lm-list-search-style')) {
+                var st = document.createElement('style');
+                st.id = 'lm-list-search-style';
+                st.textContent = '.lm-ss-hide{display:none!important}.lm-list-search input[type=search]{display:block;width:100%;max-width:none;box-sizing:border-box}';
+                document.head.appendChild(st);
+            }
+            return {
+                box: box, input: input, empty: empty, query: query, fold: fold, apply: apply,
+                reset: function (keep?: boolean) {
+                    if (!keep && query()) input.value = '';
+                    clearTimeout(timer);
+                    timer = null;
+                    apply();
+                }
+            };
         },
     });
 

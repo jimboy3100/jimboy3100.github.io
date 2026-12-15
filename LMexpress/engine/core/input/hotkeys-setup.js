@@ -612,6 +612,9 @@
             if (!this._lmHkCats.some(function (x) { return x.id === c; }))
                 c = 'gameplay';
             this.leaveHotkeys('#hotkeys-cfg');
+            /* a typed search is cleared (it showed every category) */
+            if (this._lmHkSearch)
+                this._lmHkSearch.reset();
             this._lmHkShow(c);
             var p = $('#hotkeys > .submenu-panel')[0];
             if (p) {
@@ -631,6 +634,9 @@
             var c = $(el).closest('#hotkeys-cfg > [data-lm-hk-cat]').attr('data-lm-hk-cat');
             if (c && c !== this._lmHkCat)
                 this._lmHkCategory(c);
+            /* a search that hides the row is cleared */
+            else if (this._lmHkSearch && $(el).closest('.lm-ss-hide').length)
+                this._lmHkSearch.reset();
             return true;
         },
         /* The Hotkeys tab (#197): #hotkeys is a native panel of the menu (app-menu-build.js setMenu), opened
@@ -755,6 +761,31 @@
                     .attr({ 'data-lm-hk-cat': c.id, title: t, 'aria-label': t, 'aria-selected': 'false', 'data-i18n-title': c.key, 'data-i18n-aria-label': c.key })).appendTo(nav);
             });
             panel.prepend(nav);
+            /* the Hotkeys search (the shared list search, application._lmListSearch): a row matches by its command's
+             * name, its default or its bound key (the fields' values); typing looks in every category, clearing it
+             * (or a category tab) shows the chosen category again. quiet: no key field's handler sees its typing */
+            if (application && typeof application._lmListSearch === 'function') {
+                var hs = setup._lmHkSearch = application._lmListSearch({
+                    id: 'lm-hk-search', emptyId: 'lm-hks-empty', placeholder: 'settings.searchHotkeys', quiet: true,
+                    sections: function () { return $('#hotkeys-cfg').get(); },
+                    items: function (sec) { return $(sec).children('[data-lm-hk-cat]').get(); },
+                    text: function (row) {
+                        return $(row).text() + ' ' + $(row).find('input').map(function () { return this.value; }).get().join(' ');
+                    },
+                    before: function (q) {
+                        if (q)
+                            $('#hotkeys-cfg').children('[data-lm-hk-cat]').removeClass('lm-hk-out');
+                        else
+                            setup._lmHkShow(setup._lmHkCat);
+                        return 0;
+                    },
+                    after: function () { try {
+                        $('#hotkeys > .submenu-panel').perfectScrollbar('update');
+                    }
+                    catch (eP) { } }
+                });
+                nav.after(hs.box, hs.empty);
+            }
             /* the menu's tab tips were made before this tab was built (app-ui-bindings.js setUI) */
             var navLinks = nav.find('a');
             if (typeof navLinks.tooltip === 'function')
