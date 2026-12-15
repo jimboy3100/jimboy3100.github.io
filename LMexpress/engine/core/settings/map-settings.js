@@ -473,7 +473,7 @@ var LM_SETTINGS_SCHEMA = Object.freeze({
     vanillaSkins: { owner: 'skins', consumers: ['app-visibility', 'app-visual-controls', 'app-menu', 'app-profile-identity', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'gui-context-chat'] },
     ownVanillaSkin: { owner: 'skins', consumers: ['app-menu-build', 'app-life-events', 'app-profile-identity', 'app-skin-lookup', 'runtime-globals'] },
     customSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-skin-lookup', 'runtime-globals', 'render-2d-pixi-removed', 'render-scene-gate', 'render-pixi-label-atlas', 'cell-model', 'cell-labels', 'auto-join'] },
-    noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build', 'app-ui-bindings', 'app-menu-panels'] },
+    noSkins: { owner: 'skins', consumers: ['app-visibility', 'app-menu-build'] },
     noColors: { owner: 'cells', consumers: ['app-core', 'app-menu-build', 'runtime-globals'] },
     gifSkins: { owner: 'skins', consumers: ['render-pixi-cell-pack', 'map-settings'] },
     videoSkins: { owner: 'skins', consumers: ['app-menu-build', 'render-2d-pixi-removed', 'render-pixi-cell-pack', 'render-pixi-skin-gpu', 'map-settings', 'cell-model', 'dom-setup', 'auto-join', 'camera-skins'] },

@@ -473,6 +473,8 @@ interface LmApplication {
     setShowIngameSpectator(): void;
     toggleAutoZoom(): void;
     toggleDeath(): void;
+    /* #266 FX-UI-29: noSkins, LM.showCustomSkins and LM.showCustomSkin from defaultmapsettings.noSkins */
+    _lmNoSkinsSync(): void;
     autoResp(): void;
     toggleAutoResp(): void;
     changeSpectatorMode(): void;

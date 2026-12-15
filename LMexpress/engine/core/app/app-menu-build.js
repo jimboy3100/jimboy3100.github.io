@@ -1041,7 +1041,7 @@
                         if (d.same)
                             return;
                         var ov = document.getElementById('overlays');
-                        if (ov && ov.style.display === 'none') {
+                        if (ov && ov.style && ov.style.display === 'none') {
                             app._lmDepStale = true;
                             return;
                         }

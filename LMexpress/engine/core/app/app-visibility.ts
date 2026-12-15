@@ -277,6 +277,15 @@
             if (!Number.isFinite(v)) return;
             ogario.zoomValue = Math.min(40, Math.max(0.01, v));
         },
+        /* #266 FX-UI-29: the copies of the "No skins" setting (application.noSkins, LM.showCustomSkins / showCustomSkin)
+         * derived in one place, from defaultmapsettings.noSkins: at the settings load (getDefaultSettings) and when
+         * it is applied (settingApplied below) */
+        _lmNoSkinsSync() {
+            var off = !!defaultmapsettings.noSkins;
+            this.noSkins = off;
+            LM.showCustomSkins = !off;
+            LM.showCustomSkin = !off;
+        },
         toggleDeath() {
             this.lastDeath--;
             if (this.lastDeath < 0) {
@@ -290,9 +299,7 @@
     if (window._lmHooks) window._lmHooks.on('settingApplied', function (d) {
         if (d.key !== 'noSkins' || d.same) return;
         var off = !!d.value;
-        application.noSkins = off;
-        LM.showCustomSkins = !off;
-        LM.showCustomSkin = !off;
+        application._lmNoSkinsSync();
         if (window.core && window.core.setSkins) window.core.setSkins(!off);
     });
     window._lmCore_app_visibility = true;

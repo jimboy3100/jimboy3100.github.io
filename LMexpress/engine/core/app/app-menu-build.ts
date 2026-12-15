@@ -900,7 +900,7 @@
                     window._lmHooks.on('settingApplied', function (d) {
                         if (d.same) return;
                         var ov = document.getElementById('overlays');
-                        if (ov && ov.style.display === 'none') { app._lmDepStale = true; return; }
+                        if (ov && ov.style && ov.style.display === 'none') { app._lmDepStale = true; return; }
                         if (!app._lmDepT) app._lmDepT = setTimeout(function () { app._lmDepT = null; refresh(); }, 0);
                     });
                     window._lmHooks.on('menuVisibility', function (d) { if (d.visible && app._lmDepStale) refresh(); });

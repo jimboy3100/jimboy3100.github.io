@@ -78,21 +78,14 @@
         if (_lmLastPtrType === 'mouse' || _lmLastPtrType === 'pen') return false;
         return Date.now() - _lmLastTouchAt < 700;
     };
-    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag, but the canvas
-     * was sized before the flag existed and stayed 1x until the first rotation, fullscreen or menu
-     * resize. Apply it once as soon as the renderer is there (at most 15 s of polling). Phones only
-     * (LM_IS_MOBILE): a touch laptop keeps its canvas. */
-    if (_lmmTouchOnly) (function () {
-        var tries = 0;
-        var t = setInterval(function () {
-            tries++;
-            var r = window.drawRender;
-            if (r && typeof r.resizeCanvas === 'function') {
-                clearInterval(t);
-                try { r.resizeCanvas(); } catch (e) { }
-            } else if (tries >= 60) clearInterval(t);
-        }, 250);
-    })();
+    /* drawRender.resizeCanvas gives phones their 2x backing store from this flag (LM_IS_MOBILE, set above). The
+     * renderer's init sizes the canvas with it (drawRender.init -> resizeCanvas); a renderer that started before
+     * this file sized it without the flag: once more now (#266 FX-UI-12: no 250 ms poll for up to 15 s; before its
+     * canvas exists resizeCanvas does nothing and init reads the flag). Phones only: a touch laptop keeps its canvas. */
+    if (_lmmTouchOnly) {
+        var _lmmR = window.drawRender;
+        if (_lmmR && typeof _lmmR.resizeCanvas === 'function') { try { _lmmR.resizeCanvas(); } catch (e) { } }
+    }
     /* where this file came from (an HTML <script>, never an SVG one): LMmobile-editor.js and LMmobile-mb.js load from there */
     var _lmmCur = mmAsType(document.currentScript, window.HTMLScriptElement), _lmmSrc = (_lmmCur && _lmmCur.src) || '';
     var _lmmMb = lmmLoadMb();

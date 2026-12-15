@@ -161,9 +161,9 @@ hotkeysCommand = {
         keyDown() {
             if (!application || typeof defaultmapsettings === 'undefined')
                 return;
-            lmSettingSet('middleMultiView', !defaultmapsettings.middleMultiView, 'hotkey', false);
-            if (typeof application.syncHotkeyOption === 'function')
-                application.syncHotkeyOption('middleMultiView');
+            /* one write through setSettings, as the other setting toggles (#266 FX-UI-30: no write, then a put-back and
+             * a second write through syncHotkeyOption, which stays for older scripts) */
+            application._lmSetSoon('middleMultiView', !defaultmapsettings.middleMultiView);
         },
         keyUp: null,
         type: 'normal'

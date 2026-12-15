@@ -73,9 +73,7 @@
             //this.noSkins = $("#noSkins").prop("checked");
             //this.noColors = $("#noColors").prop("checked");
             this.skipStats = $("#skipStats").prop("checked");
-            this.noSkins = !!defaultmapsettings.noSkins;
-            LM.showCustomSkins = !defaultmapsettings.noSkins;
-            LM.showCustomSkin = !defaultmapsettings.noSkins;
+            this._lmNoSkinsSync();
             /* a blocked storage throws: null, as nothing stored (a throw stopped the boot step). Inline:
              * ogario.v4.js can load this file before utils/_namespace.js (window.lmUtil) */
             var _lmSavedScale = null, _lmSavedRegion = null;

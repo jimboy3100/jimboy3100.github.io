@@ -202,8 +202,9 @@
                 '.hud-b,.hud-c,.emoji-picker{background-color:' + _lmCssVal(S.hudColor, '') + '}.hud,.hud-b,.hud-c,#top5-hud a:hover,#target-panel-hud a,#lm-target-actions a{color:' + _lmCssVal(S.hudTextColor, '') + '}.stats-hud-color{color:' + _lmCssVal(S.statsHudColor, '') + '}.time-hud-color{color:' + _lmCssVal(S.timeHudColor, '') + '}.top5-mass-color{color:' + _lmCssVal(S.top5MassColor, '') + '}#leaderboard-positions .me{color:' + _lmCssVal(S.lbMeColor, '') + '}#leaderboard-positions .teammate{color:' + _lmCssVal(S.lbTeammateColor2, '') + '}';
             /* the bars as the team top 5 builds them: effective HUD accent without reading picker DOM */
             $('.top5-mass-bar').css('background-color', mc);
-            /* in-game panels (HUD helpers, death recap, ...) read these */
-            css += ':root{--lm-hud-mc:' + mc + ';--lm-hud-bg:' + _lmCssVal(S.hudColor, 'rgba(0,0,0,0.4)') + ';--lm-hud-tc:' + _lmCssVal(S.hudTextColor, '#ffffff') + '}';
+            /* in-game panels (HUD helpers, death recap, ...) read these; --lm-top5-mc: the HUD shortcut buttons' hover
+             * (ui/button-hover.js, #266 FX-UI-26) */
+            css += ':root{--lm-hud-mc:' + mc + ';--lm-hud-bg:' + _lmCssVal(S.hudColor, 'rgba(0,0,0,0.4)') + ';--lm-hud-tc:' + _lmCssVal(S.hudTextColor, '#ffffff') + ';--lm-top5-mc:' + _lmCssVal(S.top5MassColor, 'transparent') + '}';
             this.addCustomCSS('hudCSS', css);
         },
         setHudTransparency() {
