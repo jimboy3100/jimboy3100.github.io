@@ -9126,6 +9126,26 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
             return { active: o.active, names: o.list.map((l) => l.name), c, grid: o.prefs.grid };
         };
         const heStart = () => { reset(); mem.set(HK, J(HE0)); };
+        /* #253 A6-03: a close made while the editor UI is still loading cancels the opens queued before it
+         * (the latest intent wins); an open after that close opens once when the load ends */
+        {
+            const x = tab(); let loaded: (() => void) | null = null, loads = 0; const ui: string[] = [];
+            x.t['_lmLoader'] = { load: () => { loads++; return { then(ok: () => void) { loaded = ok; } }; } };
+            vm.runInContext(heJs, x.t);
+            const he = x.t['LMHudEditor'] as { open(): void; close(): void };
+            he.open(); he.open(); he.close();
+            x.t['LMHudEditorUI'] = { open() { ui.push('open'); }, close() { ui.push('close'); }, isOpen: () => false };
+            const done1 = loaded as (() => void) | null; loaded = null;
+            if (done1) done1();
+            const afterClose = ui.join();
+            delete x.t['LMHudEditorUI'];
+            he.open(); he.close(); he.open();
+            x.t['LMHudEditorUI'] = { open() { ui.push('open'); }, close() { ui.push('close'); }, isOpen: () => false };
+            const done2 = loaded as (() => void) | null;
+            if (done2) done2();
+            check('#253 A6-03 HUD editor: a close while its UI loads cancels the queued opens (open, open, close: nothing opens); open, close, open opens once',
+                afterClose === '' && ui.join() === 'open' && loads === 2, { loads, afterClose, ui });
+        }
         const hr: Record<string, boolean> = {};
         heStart();
         { const A = heTab(), B = heTab(); A.saveLayout('A', X1); B.saveLayout('B', X2); A.saveLayout('C', X3);

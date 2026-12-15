@@ -704,7 +704,8 @@
         });
     }
     api.open = function () { withUI(function (ui) { ui.open(); }); };
-    api.close = function () { if (W.LMHudEditorUI) W.LMHudEditorUI.close(false); };
+    /* #253 A6-03: a close while the UI still loads cancels the opens queued before it (the latest intent) */
+    api.close = function () { if (W.LMHudEditorUI) W.LMHudEditorUI.close(false); else uiQueue.length = 0; };
     /* The editor is the one place for HUD positions: the removed position settings (Game stats
      * position, Chat Position) leave a saved place other than their default in lmHudAdopt
      * ({ box: entry }, ogario.v4.js lmHudAdoptOld). It goes once into the active layout (a box that
