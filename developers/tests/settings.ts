@@ -3236,6 +3236,22 @@ if (groups.on()) {
             const strMenu = legacy('fpsLimit', 'my.fps2', [['0', 'my.off'], ['60', 'my.60'], ['-5', 'my.bad'], ['x', 'my.bad2']]);
             check('#253 RECHECK-253-01/03 dropdown: the older addChoiceBox(id, name, label, choices) keeps its title and options (a refused value left out), also for a setting without a schema menu and for number strings',
                 oldMenu === 'my.title,classic=my.a,liquid=my.c' && noMenu === 'my.fps,0=my.off,60=my.60' && strMenu === 'my.fps2,0=my.off,60=my.60', [oldMenu, noMenu, strMenu]);
+            /* #253 RECHECK-253-04: mixed number strings and numbers: the first of two equal values is kept with its text;
+             * blank, malformed, off-range, off-step and padded duplicates are left out; a change writes the number */
+            const mixMenu = legacy('massFormat', 'my.mf', [['1', 'my.one'], [3, 'my.auto'], ['2', 'my.two'], [2, 'my.dup'], ['', 'my.blank'], ['x', 'my.bad'], ['9', 'my.off'], ['1.5', 'my.step'], [' 2 ', 'my.space']]);
+            page.kids.length = 0;
+            let changeFn: ((this: { value: string }) => void) | null = null;
+            const wasOn = ctx.$;
+            const writes: unknown[] = [];
+            ctx.$ = ((x: string) => { const w = (wasOn as unknown as (s: string) => Record<string, unknown>)(x); w['on'] = (_e: string, f: (this: { value: string }) => void) => { changeFn = f; return w; }; return w; }) as unknown as typeof ctx.$;
+            try {
+                const b2 = vm.runInContext('({\n' + mainAst.span('addChoiceBox') + mainAst.span('_lmChoiceSync') + '\n})', ctx) as { addChoiceBox(...a: unknown[]): void; setSettings?: (k: string, v: unknown) => void };
+                b2.setSettings = (k, v) => { writes.push(k + '=' + typeof v + ':' + String(v)); };
+                b2.addChoiceBox('.massGroup', 'massFormat', 'my.mf', [['1', 'my.one'], ['3', 'my.auto']]);
+            } finally { ctx.$ = wasOn; }
+            if (changeFn) (changeFn as (this: { value: string }) => void).call({ value: '3' });
+            check('#253 RECHECK-253-04 dropdown: mixed equal choices of the older addChoiceBox give one option each (the first label), invalid ones none, and a change writes the number',
+                mixMenu === 'my.mf,1=my.one,3=my.auto,2=my.two' && writes.join() === 'massFormat=number:3', [mixMenu, writes]);
         } finally {
             run("lmSettingsClearOverrides('t126')");
             ctx.$ = old$; ctx.document.getElementById = getWas;
