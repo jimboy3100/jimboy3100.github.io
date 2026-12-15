@@ -46,6 +46,10 @@
         return !!(isLoggedIn && hasUID);
     }
 
+    /* #253 A6-01: the reloads of skinsAndDeals.js after one of its shop scripts failed (a later click each) */
+    var DEALS_RETRIES = 2;
+    var dealsRetries = 0;
+
     /**
      * Gate-check login/UID then lazy-load skinsAndDeals.js and open the shop.
      * @param {string=} tab  Which tab to open: 'skins', 'upload', 'deals'
@@ -87,19 +91,25 @@
 
         /* the one feature loader (engine/core/loader/feature-loaders.js): skinsAndDeals.js is added
          * once; a failed download is loaded again on the next click */
-        var L = window._lmLoader;
+        var L = window._lmLoader, loadId = 'specialDeals';
         if (L && L.isLoaded && L.isLoaded('specialDeals')) {
             if (typeof window.SpecialDeals === 'function') {
                 window.SpecialDeals(targetTab);
-            } else {
-                console.warn('[SHOP] skinsAndDeals.js exists, but SpecialDeals is not ready yet.');
+                return;
             }
-            return;
+            /* its shop scripts still load: that batch opens the pending tab */
+            if (LM.shop._lmBatchPending) return;
+            /* #253 A6-01: skinsAndDeals.js ran but one of its shop scripts failed (every click only warned in the
+             * console): told, and skinsAndDeals.js runs again through the loader (it adds only the scripts still
+             * missing), at most DEALS_RETRIES times a page */
+            if (window.toastr) toastr.error(_lmxT('lmx.ex.shopLoadFailed'));
+            if (dealsRetries >= DEALS_RETRIES) return;
+            loadId = 'specialDeals.retry' + (++dealsRetries);
         }
 
         window._specialDealsScriptLoading = true;
 
-        (L && L.load ? L.load('specialDeals', 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=' + (window.OgVer || '')) :
+        (L && L.load ? L.load(loadId, 'https://www.legendmod.ml/LMexpress/skinsAndDeals.js?v=' + (window.OgVer || '')) :
             Promise.reject(new Error('[SHOP] no feature loader'))).then(function () {
             window._specialDealsScriptLoading = false;
             var pendingTab = window._pendingShopTab || targetTab;

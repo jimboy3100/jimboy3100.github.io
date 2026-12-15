@@ -635,6 +635,37 @@ async function runRest() {
         await Promise.resolve();
         await Promise.resolve();
         check('#69 auth lost during async cold load blocks real bootstrap, clears _pendingShopTab, reports needLogin', !e3.hasModal() && e3.ctx._pendingShopTab === null && e3.errors.includes('lmx.ex.shopNeedLogin'), { hasModal: e3.hasModal(), pending: e3.ctx._pendingShopTab, errors: e3.errors });
+        /* #253 A6-01: skinsAndDeals.js loaded but one of its shop scripts failed (no SpecialDeals, no batch loading):
+         * clicks only warned in the console. A click tells it and loads skinsAndDeals.js again through the one loader,
+         * at most twice; a click while its shop scripts still load waits for them */
+        {
+            const e4 = mkColdEnv();
+            const ids = [];
+            const d4 = [];
+            e4.ctx._lmLoader = {
+                isLoaded: (id) => id === 'specialDeals',
+                load: (id) => { ids.push(id); return new Promise((resolve, reject) => { d4.push({ resolve, reject }); }); }
+            };
+            const shop = e4.ctx.LM.shop;
+            shop._lmBatchPending = true;
+            e4.ctx.BeforeSpecialDeals('deals');
+            const whilePending = ids.length + '/' + e4.errors.length;
+            shop._lmBatchPending = false;
+            e4.ctx.BeforeSpecialDeals('deals');
+            e4.ctx.BeforeSpecialDeals('deals'); /* while the reload loads: nothing more */
+            if (d4[0])
+                d4[0].resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+            e4.ctx.BeforeSpecialDeals('deals');
+            if (d4[1])
+                d4[1].reject(new Error('net err'));
+            await Promise.resolve();
+            await Promise.resolve();
+            e4.ctx.BeforeSpecialDeals('deals');
+            check('#253 A6-01: a click after a shop script of skinsAndDeals.js failed shows the load error and loads it again through _lmLoader.load (at most 2 reloads); none while its scripts still load', whilePending === '0/0' && ids.join() === 'specialDeals.retry1,specialDeals.retry2' && e4.errors.length === 4 &&
+                e4.errors.every((m) => m === 'lmx.ex.shopLoadFailed') && e4.ctx._specialDealsScriptLoading === false, { whilePending, ids, errors: e4.errors, loading: e4.ctx._specialDealsScriptLoading });
+        }
     }
     /* ═══ 6. #69 soft purchase confirmation revalidation (skin & deal): fail closed, changed price/config/UID/gen ═══ */
     {
