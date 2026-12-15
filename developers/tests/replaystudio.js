@@ -4275,6 +4275,64 @@ const directLmStore = (ls) => ({
     flush();
     check('#265 CRIT-16 a life goes to the login it ended under only: A\'s life flushed while B is signed in is not handed over (it stays stored locally), B\'s own is; a life that ended signed out goes to nobody', JSON.stringify(handed) === JSON.stringify([{ slots: [11], user: 'b2' }]) && stored().slice(-3).join() === '10,11,12');
 }
+/* #265 CRIT-17/18 with the page store (#269): the store takes a write into its one document and writes that later;
+ * a life goes to Legend Legacy only once lmStore.flush() confirms the write, never while the browser refuses it */
+{
+    const store = {};
+    const timers = [];
+    const winEvents = {};
+    const handlers = {};
+    let refuse = false;
+    const handed = [];
+    const an = {
+        console: { log() { }, warn() { }, error() { } }, Date, Math, JSON, Error, isFinite, Number, String, Array, Object, RegExp, WeakMap,
+        localStorage: {
+            getItem: (k) => (k in store ? store[k] : null),
+            setItem: (k, v) => { if (refuse)
+                throw new Error('QuotaExceededError'); store[k] = String(v); },
+            removeItem: (k) => { delete store[k]; }
+        },
+        setTimeout: (f) => { timers.push(f); return timers.length; },
+        clearTimeout() { },
+        addEventListener: (type, f) => { (winEvents[type] = winEvents[type] || []).push(f); },
+        LMEvents: { on: (type, f) => { handlers[type] = f; }, off() { } },
+        defaultmapsettings: {},
+        LM: { settings: { cloudLogin: () => ({ user: 'a1', auth: 'google:A', session: '1' }) } },
+        LMLegendLegacy: { lives: (list) => { handed.push(list.map(g => g.slot || 0)); } }
+    };
+    an['window'] = an;
+    vm.createContext(an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/utils/_namespace.js')), an);
+    vm.runInContext(_lmReadSource(_lmResolvePath('ogario/modules/analytics.js')), an);
+    const pageStore = an['lmStore'];
+    pageStore.getItem('lmAnalyticsGames');
+    const stored = () => {
+        const doc = JSON.parse(store['lmStore'] || '{}');
+        return ((doc.lmAnalyticsGames && doc.lmAnalyticsGames.games) || []).map(g => g.slot || 0);
+    };
+    const unitDeath = (slot) => handlers['playerDied']({ role: 'unit', slot, msAlive: 20000, mass: 500, context: 'live' });
+    const flush = () => { while (timers.length)
+        timers.shift()(); };
+    /* the browser refuses the document's write: the store took the life, the disk did not */
+    refuse = true;
+    unitDeath(2);
+    flush();
+    const refusedHand = JSON.stringify(handed), refusedStored = stored().join();
+    /* the storage comes back; pagehide flushes: the write is confirmed, then the hand-over */
+    refuse = false;
+    (winEvents['pagehide'] || []).forEach((f) => f());
+    const afterPagehide = JSON.stringify(handed), storedPagehide = stored().join();
+    /* refused again, then the next life's flush is confirmed: both go on, once */
+    refuse = true;
+    unitDeath(3);
+    flush();
+    refuse = false;
+    unitDeath(4);
+    flush();
+    check('#265 CRIT-17/18 with the store (#269): a refused write hands nothing over (' + refusedHand + ', stored ' + refusedStored + '); a confirmed flush hands the life over once (pagehide: ' +
+        afterPagehide + ', then ' + JSON.stringify(handed) + ', stored ' + stored().join() + ')', refusedHand === '[]' && refusedStored === '' && afterPagehide === '[[2]]' && storedPagehide === '2' &&
+        JSON.stringify(handed) === '[[2],[3,4]]' && stored().join() === '2,3,4');
+}
 /* The recorded life of the main player (analytics.js recorder): its trace is P1's own place, never the
  * player you control (a focused multibox unit) or the camera, in the server's orientation also with Rotate
  * Map (#146 LM-ANALYTICS-01, LM-COMB-AN-FOCUS-01, LM-COMB-AN-FLIP-01); a split is judged on the masses seen

@@ -864,15 +864,26 @@
      * for this session (the newest UNSAVED_GAMES / UNSAVED_TRACKS): the readers see them and the next flush (the next
      * death, pagehide) writes them again; nothing is retried on a read, so there is no loop. A crash or a storage that
      * never accepts again still loses them: they are only in memory. A write that fits only after the existing
-     * halving keeps the newest records; the older ones of it were pruned on purpose (the quota) and are not kept. */
+     * halving keeps the newest records; the older ones of it were pruned on purpose (the quota) and are not kept.
+     * #269: the store (window.lmStore) takes a write into its one document and writes that later, so a life counts as
+     * stored for Legend Legacy only once lmStore.flush() confirms the write (as the profiles and Hotkeys Save do). A
+     * refused flush keeps the store's own copy (no second write here) and the lives wait in unconfirmedGames (the
+     * newest UNSAVED_GAMES): the next flush (the next death, pagehide) asks the store again and hands them over once it
+     * confirms. This runs in the deferred flush or a reader, never in the packet handler; the hand-over waits for nothing. */
     var pendingGames: AnGame[] = [], pendingTracks: AnTrack[] = [], flushT: number | null = null;
     var unsavedGames: AnGame[] = [], unsavedTracks: AnTrack[] = [], UNSAVED_GAMES = 50, UNSAVED_TRACKS = 10;
+    var unconfirmedGames: AnGame[] = [];
     function queueFlush() {
         if (flushT === null) flushT = setTimeout(flushPending, 250);
     }
+    /* true once the store has written what it took (a storage without the store's batch writes at once) */
+    function storeConfirmed(): boolean {
+        var S = window.lmStore;
+        try { return !S || typeof S.flush !== 'function' || S.flush() === true; } catch (e) { return false; }
+    }
     function flushPending(retry?: boolean) {
         if (flushT !== null) { clearTimeout(flushT); flushT = null; }
-        if (!pendingGames.length && !pendingTracks.length && !(retry === true && (unsavedGames.length || unsavedTracks.length))) return;
+        if (!pendingGames.length && !pendingTracks.length && !(retry === true && (unsavedGames.length || unsavedTracks.length || unconfirmedGames.length))) return;
         var games = pendingGames, tracks = pendingTracks;
         var gAll = unsavedGames.concat(games), tAll = unsavedTracks.concat(tracks);
         /* emptied first: the loads below (and a redraw by afterGames) find nothing waiting */
@@ -889,8 +900,13 @@
         if (tAll.length && lsSetList(KEY_TRACKS, 'tracks', loadTracks().concat(tAll).slice(-MAX_TRACKS)) < 0) unsavedTracks = tAll.slice(-UNSAVED_TRACKS);
         /* the Coach toast and the objectives once per record, when it is recorded (a write again later adds none) */
         if (games.length) afterGames(games);
-        /* #259 LL-R04 / #265 CRIT-18: only the lives that were really stored go on (not the ones a halving pruned) */
-        if (storedNew.length) legacyHand(storedNew);
+        /* #259 LL-R04 / #265 CRIT-18: only the lives that were really stored go on (not the ones a halving pruned),
+         * and only once the store confirms the write (#269) */
+        var hand = unconfirmedGames.concat(storedNew);
+        if (!hand.length) return;
+        if (!storeConfirmed()) { unconfirmedGames = hand.slice(-UNSAVED_GAMES); return; }
+        unconfirmedGames = [];
+        legacyHand(hand);
     }
     /* #265 CRIT-16: the Legend Mod login when a life ended (its user and session; memory only, never stored with the
      * record or exported, no token): a life is career data of that login only, also when it is stored later */
