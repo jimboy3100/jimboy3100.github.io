@@ -4951,6 +4951,61 @@ pending.push((async () => {
         r8s.join(' | '));
 })();
 
+/* #232 ARCH-R09 (#253 RC-01): the real onClose private retry and _lmReopenLost (world()). A newer choice that opens
+ * no socket yet (master's newer discovery: its connectionGeneration advanced) made before the close, during its
+ * notifications or in the retry wait owns the connection: the old owner's retry is not armed or is retired and
+ * opens nothing, nor does 'online' reopen the left server (before: the retry reopened it). With no newer choice
+ * the retry opens once; a newer connect and an account-domain switch keep winning; a stale retry timer is inert */
+(() => {
+    interface HookWin { _lmHooks?: { emit(n: string): void; has(): boolean; on(): void } }
+    const B = 'wss://priv-b.example:8080';
+    /* [kind, retry armed at the close, sockets opened after the close, retry timer and target after 1.5 s, extra] */
+    const r9 = (kind: 'none' | 'before' | 'close' | 'wait' | 'online' | 'immediate' | 'switch' | 'stale'): string => {
+        const w = world({ loggedIn: kind === 'switch' }), L = w.LM;
+        const master: Record<string, unknown> = { connectionGeneration: 4 };
+        w.win.master = master;
+        (w.win as HookWin)._lmHooks = { emit(n) { if (n === 'connectionClosed' && kind === 'close') master['connectionGeneration'] = 5; }, has: () => true, on() { } };
+        L.connect(EL); w.run(w.now + 600);
+        const s = L.socket!; s.readyState = 1;
+        if (kind === 'before') master['connectionGeneration'] = 5;
+        const before = w.sockets.length;
+        w.now += 1000; s.readyState = 3; s.onclose!({ code: 1006 });
+        const armed = !!L._reconnTimer;
+        const first = w.timers.find((x) => x.id === L._reconnTimer);
+        if (kind === 'wait') master['connectionGeneration'] = 5;
+        else if (kind === 'online') { master['connectionGeneration'] = 5; w.online(); }
+        else if (kind === 'immediate') L.connect(B);
+        else if (kind === 'switch') L.connect(AG);
+        w.run(w.now + 1500);
+        const urls = w.sockets.slice(before).map((x) => x.url).join('+') || '-';
+        const slots = (L._reconnTimer ? 'timer' : 'notimer') + ':' + (L._lmReconnWs ? 'target' : 'notarget');
+        let extra = '';
+        if (kind === 'wait') {
+            /* the newer choice connects itself, once */
+            const n = w.sockets.length; L.connect(B); w.run(w.now + 1500);
+            extra = w.sockets.slice(n).map((x) => x.url).join('+');
+        } else if (kind === 'stale' && first) {
+            /* the retry's socket fails again: a second retry waits; the first timer's callback run late opens nothing */
+            const n = w.sockets.length, cur = L.socket!; cur.readyState = 3; cur.onclose!({ code: 1006 });
+            const second = L._reconnTimer;
+            first.fn();
+            extra = (second && L._reconnTimer === second ? 'second' : 'nosecond') + ':' + (w.sockets.length - n);
+        }
+        return [kind, armed ? 'armed' : 'noarm', urls, slots, extra].join(' ').trim();
+    };
+    const r9s = (['none', 'before', 'close', 'wait', 'online', 'immediate', 'switch', 'stale'] as const).map(r9);
+    check('#232 ARCH-R09: a newer master discovery made before the close, during its notifications or in the retry wait owns the connection: the private retry of the closed server is not armed or is retired and opens nothing, and \'online\' does not reopen it; the newer choice connects once; with no newer choice the retry opens once; a newer connect and an account-domain switch win; a stale retry timer is inert',
+        r9s[0] === 'none armed ' + EL + ' notimer:notarget' &&
+        r9s[1] === 'before noarm - notimer:notarget' &&
+        r9s[2] === 'close noarm - notimer:notarget' &&
+        r9s[3] === 'wait armed - notimer:notarget ' + B &&
+        r9s[4] === 'online armed - notimer:notarget' &&
+        r9s[5] === 'immediate armed ' + B + ' notimer:notarget' &&
+        r9s[6] === 'switch armed ' + AG + ' notimer:notarget' &&
+        r9s[7] === 'stale armed ' + EL + ' notimer:notarget second:0',
+        r9s.join(' | '));
+})();
+
 /* #146 LM-B38: the real _lmOp16 and _lmWuRx: an opcode 16 the parser rejects (cut short: counted in
  * _lmWuBadN) marks no world applied and leaves the reconnect budget alone; an accepted one marks the first
  * world update and completes the deferred budget reset */

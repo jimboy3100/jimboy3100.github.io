@@ -21,6 +21,7 @@
             if (this._restartReconnTimer) { clearTimeout(this._restartReconnTimer); this._restartReconnTimer = null; }
             this._lmReconnWs = null;
             this._lmReconnGaveUpWs = null;
+            this._lmReconnIntent = null;
             /* no connection watchdog for a connection that is closed on purpose (Practice, disconnect) */
             if (this._lmConnWatchTimer) { clearTimeout(this._lmConnWatchTimer); this._lmConnWatchTimer = null; }
             // Clear all socket-owned keepalive intervals (imsolo, Garix, agar.io, Senpa, delt.io, Sigmally)
