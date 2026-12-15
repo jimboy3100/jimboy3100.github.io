@@ -101,6 +101,10 @@ interface LmApplication {
     _lmReadProfileList(key: string): { raw: string | null; list: LmPlayerProfile[] };
     _lmProfileStorageFailed(): void;
     _lmProfileWriteBlocked?: boolean;
+    /* #265 CRIT-PROFILE-PERSIST: the stored list changed since this tab read or wrote it (raw: the store now), so a
+     * write of this tab's list is refused and the stored profiles are loaded again; the reload's timer */
+    _lmProfilesStale(raw: string | null, list: LmPlayerProfile[]): boolean;
+    _lmProfilesReloadT?: ReturnType<typeof setTimeout> | null;
     _lmFitProfiles(n: number, visibleRaw?: string | null, stage?: LmProfilePartitionStage): boolean;
     _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]): boolean;
     setProfileCount(): void;

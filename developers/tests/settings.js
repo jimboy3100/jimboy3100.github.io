@@ -2626,6 +2626,119 @@ check('skin collections on load: a broken value is just removed', ctx.localStora
     ls.removeItem('lmMbProfileAcc');
     ls.removeItem('lmMbProfileSlots');
 }
+{
+    /* #265 CRIT-PROFILE-PERSIST: two tabs of the site (one storage, each tab its own list, baseline and selection; the
+     * real loadProfiles, saveSettings, setProfileCount and _lmImportProfilesLive). A list another tab stored after this
+     * tab read it is not written over: the write is refused, the player told once, and the stored profiles (with their
+     * count) are loaded again; one tab saves as before; a refused read writes nothing (the profiles' write gate) */
+    const ls = ctx.localStorage;
+    const PX = P;
+    const cx = ctx;
+    const seenAll = () => vm.runInContext('typeof _lmBagSeen === "object" ? _lmBagSeen : {}', ctx);
+    const FLAGS = ['_lmProfileWriteBlocked', '_lmProfilesReloadT', '_lmSettingsReadBlocked'];
+    const out = () => ({ list: vm.runInContext('profiles', ctx), seen: seenAll()['ogarioPlayerProfiles'], sel: PX.selectedProfile, old: PX.selectedOldProfile, count: S.profileNumber, flags: FLAGS.map((f) => PX[f]) });
+    const into = (t) => {
+        cx['__lmTabList'] = t.list;
+        vm.runInContext('profiles = __lmTabList', ctx);
+        delete cx['__lmTabList'];
+        const s = seenAll();
+        if (t.seen === undefined)
+            delete s['ogarioPlayerProfiles'];
+        else
+            s['ogarioPlayerProfiles'] = t.seen;
+        PX.selectedProfile = t.sel;
+        PX.selectedOldProfile = t.old;
+        S.profileNumber = t.count;
+        FLAGS.forEach((f, i) => { if (t.flags[i] === undefined)
+            delete PX[f];
+        else
+            PX[f] = t.flags[i]; });
+    };
+    const start = out();
+    const warns = [], timers = [];
+    const keep = { toastr: cx['toastr'], setTimeout: cx['setTimeout'], $: cx['$'], knob: PX['_lmSliderKnob'] };
+    cx['toastr'] = { warning: (m) => { warns.push(m); }, info() { }, success() { }, error() { } };
+    cx['setTimeout'] = (f) => { timers.push(f); return timers.length; };
+    cx['$'] = (sel) => Object.assign(box(sel), { text() { }, find: () => ({ remove() { } }) });
+    PX['_lmSliderKnob'] = () => { };
+    const flush = () => { while (timers.length)
+        timers.shift()(); };
+    const vis = () => JSON.parse(ls.getItem('ogarioPlayerProfiles') || '[]');
+    const hid = () => JSON.parse(ls.getItem('ogarioPlayerProfilesExtra') || '[]');
+    const mem = () => vm.runInContext('profiles', ctx);
+    const setup = () => {
+        ls.setItem('ogarioPlayerProfiles', J(named(15)));
+        ls.removeItem('ogarioPlayerProfilesExtra');
+        ls.setItem('ogarioSelectedProfile', '0');
+        ls.setItem('ogarioSelectedOldProfile', '1');
+        ls.removeItem('lmMbProfileSlots');
+        warns.length = 0;
+        timers.length = 0;
+    };
+    /* a tab opened now: its own list read from the storage */
+    const openTab = () => { into({ list: [], seen: undefined, sel: 0, old: 1, count: 15, flags: [] }); PX.loadProfiles(); return out(); };
+    const edit = (i, nick) => { mem()[i].nick = nick; PX.saveSettings(mem(), 'ogarioPlayerProfiles'); };
+    const nicksOf = (l, a, b) => l.slice(a, b).map((p) => p.nick).join(',');
+    /* 1: A edits profile 1, then B (opened before it) edits profile 2 */
+    setup();
+    const a1 = openTab(), b1 = openTab();
+    into(a1);
+    edit(1, 'A-new');
+    edit(1, 'A-new2');
+    const oneTab = nicksOf(vis(), 1, 2) === 'A-new2' && warns.length === 0;
+    into(b1);
+    edit(2, 'B-new');
+    edit(2, 'B-newer');
+    const s1 = { stored: nicksOf(vis(), 1, 3), warned: warns.length, timers: timers.length };
+    flush();
+    const s1Reload = nicksOf(mem(), 1, 3);
+    edit(2, 'B-again');
+    const s1After = nicksOf(vis(), 1, 3) + (PX['_lmProfileWriteBlocked'] ? ' blocked' : '');
+    const ok1 = oneTab && s1.stored === 'A-new2,P2' && s1.warned === 1 && warns[0] === 'game1.storage.profilesConflict' && s1Reload === 'A-new2,P2' && s1After === 'A-new2,B-again';
+    /* 2: A lowers the profile count to 10 (the real partition owner), then B with its older 15 edits profile 2 */
+    setup();
+    const a2 = openTab(), b2 = openTab();
+    into(a2);
+    S.profileNumber = 10;
+    PX.setProfileCount();
+    edit(0, 'A-0');
+    const aOwn = vis().length === 10 && hid().length === 5 && vis()[0].nick === 'A-0' && warns.length === 0;
+    into(b2);
+    edit(2, 'B-new');
+    const dup = () => vis().filter((v) => hid().some((h) => h.nick === v.nick)).length;
+    const s2 = { vis: vis().length, hid: hid().length, dup: dup(), warned: warns.length };
+    flush();
+    const s2Reload = { count: S.profileNumber, mem: mem().length, vis: vis().length, hid: hid().length, dup: dup(), first: mem()[0].nick };
+    const ok2 = aOwn && s2.vis === 10 && s2.hid === 5 && s2.dup === 0 && s2.warned === 1 &&
+        s2Reload.count === 10 && s2Reload.mem === 10 && s2Reload.vis === 10 && s2Reload.hid === 5 && s2Reload.dup === 0 && s2Reload.first === 'A-0';
+    /* 3: the store's read refused on a save: nothing written (an unchecked list), the profiles' write gate closes */
+    setup();
+    openTab();
+    edit(1, 'saved');
+    const realGet = ls.getItem, realSet = ls.setItem;
+    let sets = 0;
+    ls.getItem = (k) => { if (k === 'ogarioPlayerProfiles')
+        throw new Error('refused'); return realGet(k); };
+    ls.setItem = (k, v) => { if (k === 'ogarioPlayerProfiles')
+        sets++; realSet(k, v); };
+    edit(2, 'unchecked');
+    ls.getItem = realGet;
+    ls.setItem = realSet;
+    const s3 = { sets, blocked: PX['_lmProfileWriteBlocked'] === true, stored: nicksOf(vis(), 1, 3) };
+    const ok3 = s3.sets === 0 && s3.blocked && s3.stored === 'saved,P2';
+    check('#265 CRIT-PROFILE-PERSIST: a profile save whose stored list another tab changed since this tab read it is refused (the other tab\'s profiles stay), the player is told once and the stored list is loaded again (also after another tab\'s lower profile count: no hidden profile in both lists, its count taken); one tab saves as before; a refused read writes nothing and closes the profiles\' write gate', ok1 && ok2 && ok3, J({ oneTab, s1, s1Reload, s1After, aOwn, s2, s2Reload, s3 }));
+    cx['toastr'] = keep.toastr;
+    cx['setTimeout'] = keep.setTimeout;
+    cx['$'] = keep.$;
+    if (keep.knob === undefined)
+        delete PX['_lmSliderKnob'];
+    else
+        PX['_lmSliderKnob'] = keep.knob;
+    into(start);
+    ls.removeItem('ogarioPlayerProfilesExtra');
+    ls.removeItem('ogarioSelectedProfile');
+    ls.removeItem('ogarioSelectedOldProfile');
+}
 const depSrc = mainAst.span('DEPS', 'app._lmDepRefresh');
 const rows = {};
 const row = (k) => rows[k] || (rows[k] = { cls: new Set(), at: {} });

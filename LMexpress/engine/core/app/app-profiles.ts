@@ -36,6 +36,8 @@
             var loaded: { raw: string | null, list: LmPlayerProfile[] } | null = null;
             try { loaded = this._lmReadProfileList('ogarioPlayerProfiles'); }
             catch (e) { this._lmProfileStorageFailed(); }
+            /* #265 CRIT-PROFILE-PERSIST: the list as this tab read it, what its writes compare with (_lmProfilesStale) */
+            if (loaded && typeof lmBagNote === 'function') lmBagNote('ogarioPlayerProfiles', loaded.raw, {});
             if (loaded) {
                 profiles = loaded.list;
                 /* An imported or corrupted entry that is not an object (null, "x") made
@@ -151,6 +153,34 @@
             console.warn('[LM] Profile persistence paused; reload to retry.');
             try { if (window.toastr) toastr.warning(lmT('game1.storage.profilesPaused')); } catch (e) { }
         },
+        /* #265 CRIT-PROFILE-PERSIST: each tab wrote its whole list, so the tab that saved last put its older copy over
+         * the profiles another tab had changed (and over the hidden ones of its profile count). A write compares the
+         * store (raw) with the list as this tab last read or wrote it (lmBagText, the #212 baseline): changed since,
+         * the write is refused, the player is told and the stored profiles are loaded here again, with their count
+         * (a list is no flat record: no merge by place). One tab: the same bytes, the write goes on. */
+        _lmProfilesStale(raw: string | null, list: LmPlayerProfile[]) {
+            if (typeof lmBagText !== 'function') return false;
+            var stale = false;
+            lmBagText('ogarioPlayerProfiles', raw, list, {}, function () { stale = true; return { text: null, kept: false, gone: null }; });
+            if (!stale) return false;
+            if (this._lmProfilesReloadT) return true;
+            try { if (window.toastr) toastr.warning(lmT('game1.storage.profilesConflict')); } catch (e) { }
+            var app = this;
+            this._lmProfilesReloadT = setTimeout(function () {
+                app._lmProfilesReloadT = null;
+                try {
+                    var n = app._lmReadProfileList('ogarioPlayerProfiles').list.length;
+                    if (n >= 10 && n <= 54 && n !== defaultmapsettings.profileNumber) {
+                        lmSettingSet('profileNumber', n, 'load', false);
+                        $('#profileNumber-slider').val(n);
+                        $('#profileNumber-value').text(n);
+                        app._lmSliderKnob('profileNumber');
+                    }
+                    app._lmImportProfilesLive();
+                } catch (e) { app._lmProfileStorageFailed(); }
+            }, 0);
+            return true;
+        },
         /* Once, at the first load after the update: the skin links of the old Skin collections
          * window become player profiles (lmMergeSkinCollections; the selected profiles are not
          * used for them), then lmSkinCollections goes. An empty or broken value is just removed.
@@ -257,6 +287,8 @@
          * @param {boolean} extraChanged @param {boolean} hiddenFirst @param {LmProfileWrite[]} [tail] */
         _lmCommitProfilePartition(next: LmPlayerProfile[], extra: LmPlayerProfile[], visibleRaw: string | null, extraRaw: string | null, extraChanged: boolean, hiddenFirst: boolean, tail?: LmProfileWrite[]) {
             if (this._lmProfileWriteBlocked) return false;
+            /* #265 CRIT-PROFILE-PERSIST: a list another tab stored after this tab read it is not written over */
+            if (this._lmProfilesStale(visibleRaw, next)) return false;
             var visibleKey = 'ogarioPlayerProfiles', extraKey = 'ogarioPlayerProfilesExtra';
             /** @type {LmProfileWrite[]} */
             var plan: LmProfileWrite[] = [];
@@ -290,6 +322,7 @@
                 this._lmProfileStorageFailed();
                 return false;
             }
+            if (typeof lmBagNote === 'function') lmBagNote(visibleKey, visibleText, {});
             return true;
         },
         /* One profile circle in #skins: the menu build, an import and the profile count each made their own copy */

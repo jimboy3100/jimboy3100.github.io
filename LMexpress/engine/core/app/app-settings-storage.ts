@@ -174,10 +174,16 @@
              * (play, setProfile, loadProfiles) goes on */
             var _lmSyncTrack = name === 'ogarioPlayerProfiles' || name === 'scale_setting' || name === 'ogarioCommands' || name === 'languagemod';
             var _lmSyncPrev: string | null = null;
-            if (_lmSyncTrack) { try { _lmSyncPrev = window.localStorage.getItem(name); } catch (eGet) { } }
+            if (name === 'ogarioPlayerProfiles') {
+                /* #265 CRIT-PROFILE-PERSIST: a list another tab stored since this tab read it is not written over (the
+                 * stored profiles are loaded again, _lmProfilesStale); an unreadable store gets no unchecked list */
+                try { _lmSyncPrev = window.localStorage.getItem(name); } catch (eGet) { this._lmProfileStorageFailed(); return undefined; }
+                if (Array.isArray(option) && typeof this._lmProfilesStale === 'function' && this._lmProfilesStale(_lmSyncPrev, option)) return undefined;
+            } else if (_lmSyncTrack) { try { _lmSyncPrev = window.localStorage.getItem(name); } catch (eGet) { } }
             try {
                 var _lmSyncNext = JSON.stringify(option);
                 window.localStorage.setItem(name, _lmSyncNext);
+                if (name === 'ogarioPlayerProfiles' && typeof lmBagNote === 'function') lmBagNote(name, _lmSyncNext, {});
                 if (_lmSyncTrack && _lmSyncPrev !== _lmSyncNext && window.LM && window.LM.settings && typeof window.LM.settings.syncPushNow === 'function') {
                     window.LM.settings.syncPushNow(false);
                 }
