@@ -6669,9 +6669,11 @@ function miniScriptsChecks(): void {
             switchFailPrivate: /sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\), true\);/.test(sb) && !/sbWarn\(lmT\('game2\.sbSwitchFailed', \[[^\n]*\)\)\);/.test(sb),
             /* #195 MS-R09: every way into a replay or practice starts a new main connection generation, which a
              * stopped history compares when read (the open panel reads it each second): Replay Studio and replay
-             * links join a replay connection (ws-client connect), Practice bumps _connectSeq itself */
+             * links join a replay connection (ws-client connect), Practice leaves through the main connection's
+             * one exit (ws-close _lmLeave(true), #253 A6-08), which bumps _connectSeq */
             ctxGen: /this\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(this\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/engine/core/world/ws-client.ts')) &&
-                /l\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(l\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/modules/practice.ts'))
+                /_lmLeave\(newSession[^)]*\)[^{]*\{[\s\S]*?this\._connectSeq = \/\*\* @type \{ConnectionGeneration\} \*\/ \(\(\(this\._connectSeq \|\| 0\) \+ 1\)/.test(jsOf('LMexpress/engine/core/world/ws-close.ts')) &&
+                /l\._lmLeave\(true\);/.test(jsOf('LMexpress/modules/practice.ts'))
         };
         check('#195 review MS-R01/R02/R06/R07: Streamer Mode hides the private room window\'s current room, code, link, QR and their buttons; the server browser masks addresses and the party code and redraws on the change; a failed join toast and a failed server switch (MS-R08) are private; the open history is masked at once and refreshed by one panel timer, each second while it holds a stopped history (MS-R09: a replay or practice is a new connection generation)',
             Object.values(r).every(Boolean), JSON.stringify(r));

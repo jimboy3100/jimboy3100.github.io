@@ -8,30 +8,11 @@
 
     window._lmMergeDescriptors(LM, {
         /* mainPlayerDeadMbActive drops the dead main client's world updates while a multibox
-         * unit plays. It was only cleared on spawn/spectate/connect: when the unit then died or
-         * disconnected too, nothing updated the screen (frozen world) until Play. Release it once
-         * the unit has had no cells for 1.5 s. */
+         * unit plays. The unit lifecycle clears it at the step that leaves no unit of ours living
+         * (lmMbPlayers.unitTo, #266 FX-MB-05), so a unit that dies or disconnects too leaves no
+         * frozen world: this is the main client's read of it (lmMbMainHeld). */
         _lmKeepMainSuppressed() {
-            var now = Date.now();
-            /* MB-R23 fix: filter removed cells — a stale array with only removed entries
-             * kept the main client suppressed indefinitely (frozen world). */
-            if (this.playerCellsMulti && this.playerCellsMulti.length) {
-                var hasLiving = false;
-                for (var ci = 0; ci < this.playerCellsMulti.length; ci++) {
-                    if (this.playerCellsMulti[ci] && !this.playerCellsMulti[ci].removed) { hasLiving = true; break; }
-                }
-                /* MB-R23: and a unit that holds it (lmMbMainHeld: alive and valid); the cells of a
-                 * unit dead, closed or removed that are still listed hold nothing */
-                if (hasLiving && lmMbMainHeld()) {
-                    this._lmMultiCellsSeenAt = now;
-                    return true;
-                }
-            }
-            if (!this._lmMultiCellsSeenAt) this._lmMultiCellsSeenAt = now;
-            if (now - this._lmMultiCellsSeenAt < 1500) return true;
-            lmMbPlayers.setMainHeld(false, 'no unit cells');
-            console.log('[LM] Multibox unit has no cells: main client world updates resumed');
-            return false;
+            return lmMbMainHeld();
         },
         /* An Expanding Land world update (opcode 16) that is dropped (spawn transit gate, dead
          * main client while a multibox unit plays): only keeps the cell identities of updateCells

@@ -418,6 +418,18 @@
         keyBlind[name] = false;
         return press && Object.prototype.hasOwnProperty.call(press, 'cmd') ? press.cmd : hotkeys[name];
     }
+    /* #266 FX-INPUT-02: the one release of a hold command. Its keyUp runs on the last release: not while another key,
+     * mouse button or pad button (pressed at the focus that counts for it, _lmInputHoldFocus) still holds it, so a
+     * command no longer asks _lmHotkeyHeld itself (Dance, Scan Trick, Limit position, zoom, chat history, bots' feed
+     * had a copy each; the radial menu had none). Keys, mouse buttons, the gamepad and the radial menu's tap release
+     * through it; each input ends its own hold first. Returns whether the command has a keyUp. */
+    function _lmCommandUp(command: string | undefined): boolean {
+        var c = command ? hotkeysCommand[command] : undefined;
+        if (!command || !c || typeof c.keyUp !== 'function') return false;
+        if (!_lmInputHeld(command)) (c.keyUp as () => void)();
+        return true;
+    }
+    window._lmCommandUp = _lmCommandUp;
     /* Releases the keys the game took (keyBlind): the keyUp of the command each one's keydown ran.
      * Used when focus is lost (_lmReleaseHeldInputs, every key) and when Cmd (Meta) is let go
      * (keep: the bare modifiers stay held). */
@@ -426,9 +438,7 @@
         for (var heldKey in keyBlind) {
             if (!keyBlind[heldKey] || (keep && keep(heldKey))) continue;
             var heldCommand = _lmKeyRelease(heldKey);
-            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
-                try { /** @type {() => void} */ ((hotkeysCommand[heldCommand].keyUp) as () => void)(); } catch (e) { }
-            }
+            try { _lmCommandUp(heldCommand); } catch (e) { }
         }
         /* the keyUps already ran above: a later keyup of that key (e.g. typing in chat)
          * must not run them again */
@@ -599,9 +609,7 @@
         if (heldKey && heldKey !== pressedKey) {
             /* released before keyUp runs: keyUp may check which keys are still held */
             var heldCommand = _lmKeyRelease(heldKey);
-            if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
-                /** @type {() => void} */ ((hotkeysCommand[heldCommand].keyUp) as () => void)(); /* cast: checked above (keyUp casts below too) */
-            }
+            _lmCommandUp(heldCommand);
         }
         /* a key whose press was not taken under the name another key still holds (Alt let go while
          * Ctrl is down reads CTRL, the second '-' or '+' key reads the same name as the first) ends
@@ -618,9 +626,7 @@
              * must not run keyUp actions either */
             var key = keyBlind[pressedKey] ? _lmKeyRelease(pressedKey) : '';
             if (key) {
-                if ('' !== key && hotkeysCommand[key] && hotkeysCommand[key].keyUp) {
-                    /** @type {() => void} */ ((hotkeysCommand[key].keyUp) as () => void)();
-                }
+                _lmCommandUp(key);
             }
         }
         /* Cmd (Meta) let go: macOS sends no keyup for a key let go while Cmd was down, so a key
@@ -878,7 +884,7 @@
             drawRender.RMB = false;
         }
         /* the command this button started on mousedown (also when its binding changed meanwhile) */
-        if (_lmMouseCmdWas && hotkeysCommand[_lmMouseCmdWas] && hotkeysCommand[_lmMouseCmdWas].keyUp) /** @type {() => void} */ ((hotkeysCommand[_lmMouseCmdWas].keyUp) as () => void)();
+        _lmCommandUp(_lmMouseCmdWas);
     };
     /* A button pressed on the game and released over a layer that keeps mouseup from the window
      * (the radial menu its own press opened, editor windows) was never

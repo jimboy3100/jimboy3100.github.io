@@ -10,11 +10,6 @@
  */
 (function () {
     window._lmMergeDescriptors(Spect.prototype, {
-        /* Kept for older callers: orientation now comes from detectOrientation(). */
-        GhostFix() {
-            this.detectOrientation();
-        },
-
         /** border known and orientation verified (or a conflicted player) @returns {boolean} */
         /*
          * Offset and orientation known: positions (and the camera) can be trusted.
@@ -68,7 +63,6 @@
                 if (typeof _lmFood !== 'undefined' && _lmFood) _lmFood.feed.delete(this.number);
             }
             this._lmOri = state;
-            this.ghostFixed = state === 'VERIFIED';
             if (this.player === true && this.active === true && this.transformReady() &&
                 typeof drawRender !== 'undefined' && drawRender && typeof drawRender._lmOnUnitSpawn === 'function') {
                 drawRender._lmOnUnitSpawn(this);

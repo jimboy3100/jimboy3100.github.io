@@ -145,15 +145,22 @@ The scaling workstream's shared ownership read was measured without a consistent
 - Each window takes at most K = 8 / (the mean decision cost) unit decisions.
 - The turns go round the units that asked, in slot order, K per window, each unit once. Every unit
   decides every units / K windows, and none decides twice before the others.
-- Once a window has spent 8 ms, no further unit decides in it. A switch-on of many units is
-  bounded the same way.
+- Steady state: once a window has spent 8 ms, no further unit decides in it. A switch-on of many
+  units is bounded the same way.
 - A unit waiting for its turn keeps its last aim (the server holds it, as between two world
   updates) and decides at its turn on the newest view. Nothing is queued and nothing catches up.
-- Only a new socket or a new life decides at once (its first aim).
+- Fresh lives (AP249-F08): a new socket or a new life decides at once only while the window has
+  spent less than 16 ms (`_AP_UNIT_FRESH_MS`, twice the budget). A burst of new lives comes in over
+  the next windows, in slot order.
+- A unit's time is its whole entry: the collection of its view and its decision.
+- These are admission limits, not a deadline: a decision that has started is not stopped, so one
+  slow decision can still make its window longer than the budget.
 - Up to K units, nothing changes: every unit decides at every world update.
 - P1's own decision is not counted. 8 ms is a local policy, reversible in one constant.
 
-**Measured with the bound** (same fixture, 12 windows paced at 40 ms):
+**Measured with the bound, before AP249-F08** (same fixture, 12 windows paced at 40 ms; historical
+numbers: the fresh-life limit and the whole-entry accounting came later, and `autoplay.js` prints the
+current `#249 F05 aggregate` lines):
 
 | Units | 6 | 10 | 15 | 30 | 53 |
 | --- | --- | --- | --- | --- | --- |
@@ -167,8 +174,10 @@ The scaling workstream's shared ownership read was measured without a consistent
   about 4-9 units (the K of this vm), 4 a second at 15 units, under 1 a second at 53.
 - **Cooperation at large rosters.** It stops on its own once a member's safety sample is older than
   500 ms. The units still play on their own, at the reduced rate.
-- **First aims.** The first decision of a new socket is not bounded (53 at once took about 0.3 s
-  here). The Multibox opens sockets one by one.
+- **First aims.** Before AP249-F08 the first decision of a new socket was not bounded (53 at once
+  took about 0.3 s here). Since AP249-F08 a burst of first decisions stops at 16 ms of spent time
+  per window and the rest come in the next windows (`autoplay.js` "AP249-F08": 53 new lives at
+  2 ms, at most 8 decisions in any window, each life's first decision within 13 windows).
 - **Limits of these numbers.** They are offline numbers in a vm, where globals are slower than in a
   page. They are not a browser frame budget and not evidence of live capacity on any server.
 
