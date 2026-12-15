@@ -682,27 +682,14 @@
         /* the menu opening (a death on any server, a lost connection) shows the HUD again, as Esc
          * does: under the hide it opened invisible and clicks and taps went to the game. Started
          * with the menu open (a capture of the game behind it), the menu stays hidden. */
-        var ov = D.getElementById('overlays'), ovMo = null;
-        /* ov: checked here; the observer and ovOpen only run when it was found */
-        if (ov) {
-            var ovOpen = function () { return W.getComputedStyle(/** @type {HTMLElement} */ (ov)).display !== 'none'; };
-            var ovWas = ovOpen(), ovDisp = ov.style.display;
-            try {
-                ovMo = new MutationObserver(function () {
-                    if (!shot || /** @type {HTMLElement} */ (ov).style.display === ovDisp)
-                        return;
-                    ovDisp = /** @type {HTMLElement} */ (ov).style.display;
-                    var now = ovOpen();
-                    if (now && !ovWas) {
-                        shotOff();
-                        return;
-                    }
-                    ovWas = now;
-                });
-                ovMo.observe(ov, { attributes: true, attributeFilter: ['style'] });
-            }
-            catch (e) { }
-        }
+        /* the menu owner's menuVisibility hook (app-menu-visibility.js, #266 FX-UI-01): it reports the menu's effective
+         * visibility once per change, MC's nick dialog included (an #overlays observer of its own missed that) */
+        var menuOn = function (d) { if (d.visible)
+            shotOff(); };
+        var menuOff = function () { if (W._lmHooks)
+            W._lmHooks.off('menuVisibility', menuOn); };
+        if (W._lmHooks)
+            W._lmHooks.on('menuVisibility', menuOn);
         if (noMotion())
             chip.style.transition = 'none';
         var idleT = 0;
@@ -710,7 +697,7 @@
         W.addEventListener('mousemove', wake, true);
         W.addEventListener('touchstart', wake, { capture: true, passive: true });
         W.addEventListener('keydown', shotKey, true);
-        shot = { h: h, chip: chip, mo: mo, ovMo: ovMo, wake: wake, idleT: function () { clearTimeout(idleT); } };
+        shot = { h: h, chip: chip, mo: mo, menuOff: menuOff, wake: wake, idleT: function () { clearTimeout(idleT); } };
         wake();
     }
     function shotOff() {
@@ -721,8 +708,7 @@
         s.h.hidden.forEach(function (n) { n.classList.remove('lm-shot-hide'); });
         if (s.mo)
             s.mo.disconnect();
-        if (s.ovMo)
-            s.ovMo.disconnect();
+        s.menuOff();
         s.idleT();
         W.removeEventListener('mousemove', s.wake, true);
         /* passive: ignored by removeEventListener (the options match the addEventListener call) */

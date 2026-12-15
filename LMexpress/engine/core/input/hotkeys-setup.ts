@@ -73,14 +73,7 @@
                 typeof storedCommands === 'object' &&
                 !Array.isArray(storedCommands)
             ) {
-                /* merge into the defaults: commands added after the last save
-                 * (comm31-comm50) were undefined, shown as "undefined" and
-                 * sendCommand threw on them */
-                for (var commId in storedCommands) {
-                    if (Object.prototype.hasOwnProperty.call(storedCommands, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof storedCommands[commId] === 'string') {
-                        chatCommand[commId] = storedCommands[commId];
-                    }
-                }
+                this._lmCommandsMerge(storedCommands);
             } else if (storedCommands !== null) {
                 /* #212: JSON that is no command map (the defaults replace it at the next save): one raw copy first */
                 try { window.lmUtil.lsKeepBroken('ogarioCommands', window.localStorage.getItem('ogarioCommands')); } catch (eKeep) { }
@@ -96,6 +89,18 @@
          * String.fromCharCode(keyCode), which differs per browser
          * ('\u00BD' / '\u00AD' for '-', '\u00BA' for ';'). Rename those keys.
          */
+        /* The stored chat commands (the load above, an import: app-menu.js _lmImportCommandsLive) merged into the
+         * defaults: commands added after the last save (comm31-comm50) were undefined, shown as "undefined" and
+         * sendCommand threw on them. A command saved as the text "undefined" (old saves wrote a missing command so)
+         * keeps its default: hud-fixes.js hid rows 15-30 of the Hotkeys window for it after the fact (#266 FX-UI-03). */
+        _lmCommandsMerge(stored) {
+            for (var commId in stored) {
+                var v = stored[commId];
+                if (Object.prototype.hasOwnProperty.call(stored, commId) && Object.prototype.hasOwnProperty.call(chatCommand, commId) && typeof v === 'string' && v !== 'undefined') {
+                    chatCommand[commId] = v;
+                }
+            }
+        },
         migrateBrowserSpecificHotkeys() {
             /** @type {Record<string, string>} */
             var map: Record<string, string> = { '\u00BD': '-', '\u00AD': '-', '\u00BA': ';' };

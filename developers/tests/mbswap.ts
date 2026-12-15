@@ -936,7 +936,7 @@ if (groups.on()) {
         const e = env({ focus: 1, mainAlive: true, units: 1, slots: true });
         const plays = p1Lobby(e.ctx);
         e.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
-        if (ar) vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
+        if (ar) vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmMenuAwaitRespawn() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
         const app = e.ctx.application as SwapCtx['application'] & { autoResp?: () => void };
         if (app.autoResp) app.autoResp();
         const afterAuto = plays.n;
@@ -1641,7 +1641,7 @@ if (groups.on()) {
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
                     'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
-                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
+                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, _lmMenuAwaitRespawn(hide) { if (hide) $("#overlays").stop().hide(); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
                     [ar, ...meths].filter(Boolean).join(',\n') + '};', ctx);
                 ctx.log = log; ctx.__cnt = counters;
                 ctx.setTimeout = (f: () => void, ms?: number) => { const id = tid++; timers.set(id, { f, ms, at: clock + (ms || 0) }); return id; };

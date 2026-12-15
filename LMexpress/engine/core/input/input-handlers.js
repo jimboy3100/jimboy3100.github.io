@@ -439,12 +439,9 @@
      * (modifier released first); release what was really pressed. */
     /** @type {Record<number, string>} */
     var _lmHeldByCode = {};
-    /* Monotonic press tokens prevent deferred keyup/mouseup fallbacks from releasing a newer press (#134 LM-B30). */
-    var _lmPressSeq = 0;
-    /** @type {Record<string, number>} */
-    var _lmKeyPressId = {};
-    /** @type {Record<number, number>} */
-    var _lmMousePressId = {};
+    var _lmKeyPress = {};
+    var _lmMousePress = {};
+    function _lmPressNew() { return { focus: _lmFocusNow(), epoch: window._lmFeedInputEpoch || 0 }; }
     /* The holds a change of the player you control ends (application._lmFocusInputEnd): a key, mouse or
      * pad button still down from before the change starts nothing on the player switched to, so it does
      * not keep such a hold on for it either (_lmInputHeld). Zoom and chat history are the view's, not a
@@ -458,27 +455,26 @@
         return Object.prototype.hasOwnProperty.call(_lmFocusHolds, command) ? _lmFocusNow() : -1;
     }
     window._lmInputHoldFocus = _lmInputHoldFocus;
-    /* key name / mouse button -> _lmFocusNow() at its press */
-    /** @type {Record<string, number>} */
-    var _lmKeyFocus = {};
-    /** @type {Record<number, number>} */
-    var _lmMouseFocus = {};
-    var _lmKeyFeedEpoch = {};
-    var _lmMouseFeedEpoch = {};
     /* Ordinary feed alone is life-scoped: Dance and view commands keep their existing semantics. */
     function _lmFeedPressValid(command, epoch) {
         return command !== 'hk-macroFeed' || (epoch || 0) === (window._lmFeedInputEpoch || 0);
     }
-    /* hotkey name -> command its keydown ran: the keyup releases that one, also when the key
-     * was unbound or bound to another command while held (a hold such as Scan Trick or macro
-     * feed stayed on until the window lost focus) */
-    /** @type {Record<string, string>} */
-    var _lmHeldCmd = {};
-    /** @param {string} key a key name @returns {string | undefined} the command to release */
-    function _lmHeldCmdOf(key) {
-        var c = Object.prototype.hasOwnProperty.call(_lmHeldCmd, key) ? _lmHeldCmd[key] : hotkeys[key];
-        delete _lmHeldCmd[key];
-        return c;
+    /* the game takes the press of a key (keyCode -> name, the press record, keyBlind) */
+    function _lmKeyTake(name, code) {
+        var press = _lmPressNew();
+        _lmHeldByCode[code] = name;
+        _lmKeyPress[name] = press;
+        keyBlind[name] = true;
+        return press;
+    }
+    /* Ends the press of a key name and returns the command to release: the one its keydown ran, also when the key
+     * was unbound or bound to another command while held (a hold such as Scan Trick or macro feed stayed on until
+     * the window lost focus) */
+    function _lmKeyRelease(name) {
+        var press = _lmKeyPress[name];
+        delete _lmKeyPress[name];
+        keyBlind[name] = false;
+        return press && Object.prototype.hasOwnProperty.call(press, 'cmd') ? press.cmd : hotkeys[name];
     }
     /* Releases the keys the game took (keyBlind): the keyUp of the command each one's keydown ran.
      * Used when focus is lost (_lmReleaseHeldInputs, every key) and when Cmd (Meta) is let go
@@ -488,9 +484,7 @@
         for (var heldKey in keyBlind) {
             if (!keyBlind[heldKey] || (keep && keep(heldKey)))
                 continue;
-            var heldCommand = _lmHeldCmdOf(heldKey);
-            keyBlind[heldKey] = false;
-            delete _lmKeyPressId[heldKey];
+            var heldCommand = _lmKeyRelease(heldKey);
             if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
                 try { /** @type {() => void} */
                     (hotkeysCommand[heldCommand].keyUp)();
@@ -627,15 +621,12 @@
         var _lmChatSend = _hkTarget.tagName === 'INPUT' && _hkTarget.id === 'message' && !event.isComposing && (event.keyCode === 13 ||
             (pressedKey === hotkeys['spec-messageKey'] && !(event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey)));
         if (((!_isTypingTarget && !_isUiKey) || _isEscOutsideInput || _hkTarget.className === hotkeysSetup.inputClassName || _lmChatSend) && '' !== pressedKey && !keyBlind[pressedKey]) {
-            _lmHeldByCode[event.keyCode] = pressedKey;
-            _lmKeyPressId[pressedKey] = ++_lmPressSeq;
-            _lmKeyFocus[pressedKey] = _lmFocusNow();
-            _lmKeyFeedEpoch[pressedKey] = window._lmFeedInputEpoch || 0;
-            if (keyBlind[pressedKey] = true, 'ESC' === pressedKey) {
+            var press = _lmKeyTake(pressedKey, event.keyCode);
+            if ('ESC' === pressedKey) {
                 /* #233: Esc pressed on the "Close window" field binds it (Esc is that command's key only) */
                 if (_hkTarget.className === hotkeysSetup.inputClassName && _hkTarget.id === 'hk-closeWindow') {
                     event.preventDefault();
-                    _lmHeldCmd[pressedKey] = '';
+                    press.cmd = '';
                     hotkeysSetup.setHotkey(pressedKey, _hkTarget.id);
                     return;
                 }
@@ -650,7 +641,7 @@
                 event.preventDefault();
                 /* a key pressed on a hotkey field runs no command: its keyup released the command
                  * it was just bound to (binding C to Clear chat emptied the chat on release) */
-                _lmHeldCmd[pressedKey] = '';
+                press.cmd = '';
                 /* a bare Shift, Ctrl or Alt is bound when it is released alone: Shift + left click
                  * binds the left button, and the first half of Alt + J / Ctrl + U no longer takes
                  * ALT / CTRL from the command that has it */
@@ -666,7 +657,7 @@
             if (_lmChatSend || hotkeys[pressedKey]) {
                 event.preventDefault();
                 var i = _lmChatSend ? 'hk-chatMessage' : hotkeys[pressedKey];
-                _lmHeldCmd[pressedKey] = i;
+                press.cmd = i;
                 '' !== i && hotkeysCommand[i] && hotkeysCommand[i].keyDown && hotkeysCommand[i].keyDown();
             }
         }
@@ -677,10 +668,6 @@
         }
     };
     document.onkeyup = function (event) {
-        try {
-            event._lmKeyupDone = true;
-        }
-        catch (e) { }
         if ((event.keyCode === 16 || event.keyCode === 17 || event.keyCode === 18) && hotkeysSetup._lmShiftPending) {
             var _lmShiftId = hotkeysSetup._lmShiftPending;
             hotkeysSetup._lmShiftPending = '';
@@ -691,10 +678,8 @@
         var heldKey = _lmHeldByCode[event.keyCode];
         delete _lmHeldByCode[event.keyCode];
         if (heldKey && heldKey !== pressedKey) {
-            var heldCommand = _lmHeldCmdOf(heldKey);
             /* released before keyUp runs: keyUp may check which keys are still held */
-            keyBlind[heldKey] = false;
-            delete _lmKeyPressId[heldKey];
+            var heldCommand = _lmKeyRelease(heldKey);
             if (heldCommand && hotkeysCommand[heldCommand] && hotkeysCommand[heldCommand].keyUp) {
                 /** @type {() => void} */ (hotkeysCommand[heldCommand].keyUp)(); /* cast: checked above (keyUp casts below too) */
             }
@@ -715,10 +700,7 @@
         if ('' !== pressedKey && !_lmNameHeldElsewhere) {
             /* only keys whose keydown was taken (keyBlind set): typing in an input
              * must not run keyUp actions either */
-            var _lmKeyWasTaken = keyBlind[pressedKey];
-            keyBlind[pressedKey] = false;
-            delete _lmKeyPressId[pressedKey];
-            var key = _lmKeyWasTaken ? _lmHeldCmdOf(pressedKey) : '';
+            var key = keyBlind[pressedKey] ? _lmKeyRelease(pressedKey) : '';
             if (key) {
                 if ('' !== key && hotkeysCommand[key] && hotkeysCommand[key].keyUp) {
                     /** @type {() => void} */ (hotkeysCommand[key].keyUp)();
@@ -735,14 +717,14 @@
     /* A window that keeps keyup events from reaching the document (dialogs with text boxes,
      * editor windows) left a key the game had taken held: Ctrl stayed
      * down for the hotkeys, and a hold command (macro feed) kept running until that key was
-     * pressed and released again. Such a keyup is released here after the event is done. */
+     * pressed and released again. Such a keyup is released here after the event is done (the browser gives a
+     * listener no later point in the same dispatch): only the press it saw, when nothing released it meanwhile. */
     window.addEventListener('keyup', function (event) {
-        var heldKeyForCode = _lmHeldByCode[event.keyCode];
-        if (!heldKeyForCode)
+        var name = _lmHeldByCode[event.keyCode], press = name ? _lmKeyPress[name] : undefined;
+        if (!name || !press)
             return;
-        var expectedKeyPress = _lmKeyPressId[heldKeyForCode] || 0;
         setTimeout(function () {
-            if (!event._lmKeyupDone && expectedKeyPress > 0 && _lmKeyPressId[heldKeyForCode] === expectedKeyPress && typeof document.onkeyup === 'function')
+            if (_lmKeyPress[name] === press && typeof document.onkeyup === 'function')
                 document.onkeyup(event);
         }, 0);
     }, true);
@@ -765,7 +747,7 @@
          * back to the page bound ALT to the field the focus had left (#265 MED-HOTKEY-CAPTURE-LIFETIME) */
         hotkeysSetup._lmShiftPending = '';
         /* Mouse buttons held while focus leaves never get mouseup either: replay it. */
-        Object.keys(_lmMouseHeld).forEach(function (which) {
+        Object.keys(_lmMousePress).forEach(function (which) {
             /* casts: _lmInitInputHandlers set onmouseup before it added this listener; the stand-in
              * event has only which (onmouseup checks preventDefault, its target reads undefined) */
             try { /** @type {(ev: MouseEvent) => void} */
@@ -773,7 +755,7 @@
             }
             catch (e) { }
         });
-        _lmMouseHeld = {};
+        _lmMousePress = {};
     }
     window.spectateBlind = spectateBlind;
     window._lmMenuFitPlan = _lmMenuFitPlan;
@@ -784,17 +766,12 @@
     window.ogarhusettings = ogarhusettings;
     window.ogarhusettingsImportExportMobile = ogarhusettingsImportExportMobile;
     window.resetonkeydown = resetonkeydown;
-    /** @type {Record<number, boolean>} mouse button (event.which) -> held */
-    var _lmMouseHeld = {};
-    /** @type {Record<number, string>} mouse button -> the command its mousedown ran */
-    var _lmMouseCmdHeld = {};
+    /* the command a held mouse button's mousedown runs (its press record, _lmMousePress, keeps it for the mouseup) */
     /** @param {number} which @param {string} command */
     function _lmMouseCmdDown(which, command) {
         if (!hotkeysCommand[command] || !hotkeysCommand[command].keyDown)
             return;
-        _lmMouseCmdHeld[which] = command;
-        _lmMouseFocus[which] = _lmFocusNow();
-        _lmMouseFeedEpoch[which] = window._lmFeedInputEpoch || 0;
+        (_lmMousePress[which] || (_lmMousePress[which] = _lmPressNew())).cmd = command;
         hotkeysCommand[command].keyDown();
     }
     /* true while a key, mouse button or gamepad button holds this hotkey command: the input
@@ -802,11 +779,12 @@
     /* Original press-time command identity for keyboard holds (#134 LM-B31), ignoring live rebinds/bind fields.
      * focus >= 0: only a key pressed at that focus (_lmFocusNow) */
     function _lmHeldKeyboardCommand(command, focus) {
-        for (var k in keyBlind) {
+        for (var k in _lmKeyPress) {
             if (!keyBlind[k])
                 continue;
-            var cmd = Object.prototype.hasOwnProperty.call(_lmHeldCmd, k) ? _lmHeldCmd[k] : hotkeys[k];
-            if (cmd === command && _lmFeedPressValid(command, _lmKeyFeedEpoch[k]) && (focus < 0 || _lmKeyFocus[k] === focus))
+            var press = _lmKeyPress[k];
+            var cmd = Object.prototype.hasOwnProperty.call(press, 'cmd') ? press.cmd : hotkeys[k];
+            if (cmd === command && _lmFeedPressValid(command, press.epoch) && (focus < 0 || press.focus === focus))
                 return true;
         }
         return false;
@@ -820,8 +798,9 @@
         var f = _lmInputHoldFocus(command);
         if (_lmHeldKeyboardCommand(command, f))
             return true;
-        for (var w in _lmMouseCmdHeld) {
-            if (_lmMouseCmdHeld[w] === command && _lmFeedPressValid(command, _lmMouseFeedEpoch[w]) && (f < 0 || _lmMouseFocus[w] === f))
+        for (var w in _lmMousePress) {
+            var mp = _lmMousePress[w];
+            if (mp && mp.cmd === command && _lmFeedPressValid(command, mp.epoch) && (f < 0 || mp.focus === f))
                 return true;
         }
         try {
@@ -935,8 +914,7 @@
             window.onmousedown = function (event) {
                 if (event.preventDefault && _lmNoNav(event))
                     event.preventDefault();
-                _lmMouseHeld[event.which] = true;
-                _lmMousePressId[event.which] = ++_lmPressSeq;
+                _lmMousePress[event.which] = _lmPressNew();
                 /* the click that brought the focus back runs no command (checked first: it is the first mousedown) */
                 var _lmFocusTake = _lmFocusClick(event);
                 /* clicking into the chat input or a HUD button/select must not split or feed */
@@ -1022,14 +1000,9 @@
                 }
             };
             window.onmouseup = function (event) {
-                try {
-                    event._lmMouseupDone = true;
-                }
-                catch (e) { }
-                delete _lmMouseHeld[event.which];
-                delete _lmMousePressId[event.which];
-                var _lmMouseCmdWas = _lmMouseCmdHeld[event.which];
-                delete _lmMouseCmdHeld[event.which];
+                var _lmMousePressWas = _lmMousePress[event.which];
+                delete _lmMousePress[event.which];
+                var _lmMouseCmdWas = _lmMousePressWas && _lmMousePressWas.cmd;
                 /* Chromium navigates back/forward on the mouseup of the side buttons */
                 if (event.preventDefault && _lmNoNav(event))
                     event.preventDefault();
@@ -1047,14 +1020,13 @@
             /* A button pressed on the game and released over a layer that keeps mouseup from the window
              * (the radial menu its own press opened, editor windows) was never
              * released: the radial menu stayed open without running its command, macro feed kept going.
-             * Like the keyup above, such a mouseup is released here after the event is done. */
+             * Like the keyup above, such a mouseup is released here after the event is done: only the press it saw. */
             window.addEventListener('mouseup', function (event) {
-                var btnWhich = event.which;
-                if (!_lmMouseHeld[btnWhich])
+                var btnWhich = event.which, press = _lmMousePress[btnWhich];
+                if (!press)
                     return;
-                var expectedMousePress = _lmMousePressId[btnWhich] || 0;
                 setTimeout(function () {
-                    if (!event._lmMouseupDone && expectedMousePress > 0 && _lmMousePressId[btnWhich] === expectedMousePress && _lmMouseHeld[btnWhich] && typeof window.onmouseup === 'function')
+                    if (_lmMousePress[btnWhich] === press && typeof window.onmouseup === 'function')
                         window.onmouseup(event);
                 }, 0);
             }, true);
