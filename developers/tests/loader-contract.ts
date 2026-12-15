@@ -1306,7 +1306,7 @@ function verifyBootBarrier(): void {
     }
     /* the generated translation table and the controller, run in one realm as the page runs them */
     const bootCode = inlineFixture.bootFixtures(inlineFixture.readInlineFixtures(root, 'play.html', html));
-    function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean; lang?: string; browserLang?: string; theme?: string; blockedStorage?: boolean }) {
+    function runPlayBoot(opts?: { mainMenu?: boolean; detached?: boolean; disconnected?: boolean; notContained?: boolean; lang?: string; browserLang?: string; theme?: string; store?: string; blockedStorage?: boolean }) {
         opts = opts || {};
         const savedLang = opts.lang;
         let gone = false;
@@ -1352,7 +1352,7 @@ function verifyBootBarrier(): void {
             URL, Math, JSON, String, Number,
             localStorage: { getItem: (k: string) => {
                 if (opts.blockedStorage) throw Error('Storage unavailable');
-                return k === 'languagemod' ? savedLang ?? null : k === 'ogarioThemeSettings' ? opts.theme ?? null : null;
+                return k === 'languagemod' ? savedLang ?? null : k === 'ogarioThemeSettings' ? opts.theme ?? null : k === 'lmStore' ? opts.store ?? null : null;
             }, setItem() { } },
             navigator: { language: opts.browserLang || 'en-US' },
             location: { href: 'https://www.legendmod.ml/play.html', reload() { reloads++; } },
@@ -1446,6 +1446,14 @@ function verifyBootBarrier(): void {
     assert.equal(invalidTheme.bootStyle['--lm-boot-opacity'], '1');
     assert.equal(invalidTheme.bootStyle['--lm-boot-blur'], 'blur(0px)');
     assert.equal(runPlayBoot({ theme: '{"menuBg":""}' }).bootStyle['backgroundImage'], undefined);
+    /* #269 phase 3.2: a theme moved into the one stored document (lmStore) is read there first; one not moved in yet
+     * (no section, or a document that cannot be read) still from its old key */
+    const moved = runPlayBoot({ theme: '{"menuPanelColor":"#111111"}', store: JSON.stringify({ ogarioThemeSettings: { menuPanelColor: '#f0f0f0', menuMainColor: '#123456' } }) });
+    assert.equal(moved.bootStyle['backgroundColor'], '#f0f0f0');
+    assert.equal(moved.barEl.style['background'], '#123456');
+    for (const store of [JSON.stringify({ lmLastSeenOgVer: '3.7' }), '{bad']) {
+        assert.equal(runPlayBoot({ theme: '{"menuPanelColor":"#111111"}', store }).bootStyle['backgroundColor'], '#111111');
+    }
     for (const fallback of [runPlayBoot({ theme: '{bad' }), runPlayBoot({ blockedStorage: true })]) {
         assert.equal(fallback.bootStyle['backgroundColor'], '#282a33');
         assert.equal(fallback.barEl.style['background'], '#505a85');

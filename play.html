@@ -168,8 +168,16 @@ var _lmBootMessages = {
     // Match the canonical menu defaults in theme-presets.ts. These values are available
     // before the engine/theme owner loads; never wait for the theme runtime.
     let th = {};
+    /* #269: the theme is a section of the one stored document (lmStore, read here before its owner loads); a theme
+     * not moved in yet (or left for its owner's recovery) is still under its old key */
     try {
-        th = bootRecord(JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
+        let doc = null;
+        try {
+            doc = JSON.parse(localStorage.getItem('lmStore') || 'null');
+        }
+        catch (e) { }
+        const own = doc && typeof doc === 'object' && Object.prototype.hasOwnProperty.call(doc, 'ogarioThemeSettings') ? doc['ogarioThemeSettings'] : undefined;
+        th = bootRecord(own !== undefined ? own : JSON.parse(localStorage.getItem('ogarioThemeSettings') || '{}'));
     }
     catch (e) { }
     const themeColor = function (key, fallback) {
