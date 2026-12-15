@@ -806,10 +806,7 @@
                     B.set(img, e);
                     tex = next;
                 } catch (err) {
-                    try {
-                        if (next && !next.destroyed) next.destroy(true);
-                        else if (src && !src.destroyed) src.destroy();
-                    } catch (cleanup) { }
+                    this._lmPixiTexFree(next, src);
                     return null;
                 }
                 if (oldTex) (P.bigTexRetire || (P.bigTexRetire = [])).push(oldTex);
@@ -849,7 +846,7 @@
             // The age policy alone can retain a large burst of backgrounds.
             // Estimate RGBA storage, not driver memory. Keep recent textures
             // (including the working set) even if they exceed the soft budget.
-            var bytes = 0;
+            var bytes = 0, self = this;
             const cache = B;
             var cold: {img: LmFxPicture; at: number; bytes: number}[] = [];
             function drop(img: LmFxPicture) {
@@ -860,13 +857,7 @@
                     P.removedTexBytes = Math.max(0, (P.removedTexBytes || 0) - (P.removedTex.get(img) || 0));
                     P.removedTex.delete(img);
                 }
-                var tex = e && e.tex, src = e && e.src;
-                try {
-                    if (tex && !tex.destroyed) tex.destroy(true);
-                    else if (src && !src.destroyed) src.destroy();
-                } catch (err) {
-                    try { if (src && !src.destroyed) src.destroy(); } catch (cleanup) { }
-                }
+                self._lmPixiTexFree(e && e.tex, e && e.src);
             }
             B.forEach(function (e, img) {
                 var at = typeof e === 'number' ? e : (e && e.at) || 0;

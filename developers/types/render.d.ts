@@ -1989,6 +1989,8 @@ interface DrawRender {
     _lmPixiFreeOwnedDraws(P: LmPixiState): void;
     _lmPixiCanvasTexture(canvas: HTMLCanvasElement, w: number, h: number): { src: LmPixiSlotSource, tex: LmPixiSlotTexture };
     _lmPixiBridgeFree(B: LmPixiBridgeState | null | undefined): void;
+    /* a texture and its source released once (the texture with its source, else the source alone) */
+    _lmPixiTexFree(tex: LmPixiDestroyable | null | undefined, src: LmPixiDestroyable | null | undefined): void;
     _lmPixiUrl: string;
     _lmPixiStart(): LmPixiInitState['promise'];
     _lmPixiAdopt(P: LmPixiInitState): void;
@@ -2861,10 +2863,6 @@ interface DrawRender {
     pointInCircle: (x: number, y: number, cx: number, cy: number, radius: number) => boolean;
     drawRing: (ctx: CanvasRenderingContext2D, x: number, y: number, size: number, alpha: number, color: string) => void;
     drawSectors(ctx: CanvasRenderingContext2D, mapOffset: boolean, x: number, y: number, minX: number, minY: number, maxX: number, maxY: number, stroke: string, color: string, width: number, type: boolean): void;
-    drawCommander(ctx: CanvasRenderingContext2D): void;
-    drawCommander2(ctx: CanvasRenderingContext2D): void;
-    updateCommander(): void;
-    resetCommander(): void;
     /* (ctx, mapOffset, minX, minY, maxX, maxY, stroke, width) */
     _lmBorderGlowBlur(): number;
     _lmArena3dReady(): boolean;
@@ -2933,12 +2931,6 @@ interface DrawRender {
     /* assigned only */
     _cellsColoredKeys: string[];
     /* the commander pictures, each with the setting's URL it was made for (_src) */
-    _cmdrImg: LmBgPic;
-    _cmdrImg1: LmBgPic;
-    _cmdrImg2: LmBgPic;
-    _cmdrImg3: LmBgPic;
-    _cmdrImg4: LmBgPic;
-    _cmdrImg5: LmBgPic;
     _lmConnBoxes: Record<string, LmViewBox>;
     _lmFoodGpuLast: boolean;
     _lmGhostCov: number[];

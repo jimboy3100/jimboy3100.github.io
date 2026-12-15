@@ -147,12 +147,9 @@
         },
         /* cell.isInView() widened by pad (the same test LM.prepareJellyCells prepares perimeters by) */
         _lmJellyInView(cell, pad) {
-            if (cell.isInView()) return true;
-            return pad > 0 && cell.id > 0 &&
-                cell.x + cell.size + 40 + pad > LM.camMinX &&
-                cell.y + cell.size + 40 + pad > LM.camMinY &&
-                cell.x - cell.size - 40 - pad < LM.camMaxX &&
-                cell.y - cell.size - 40 - pad < LM.camMaxY;
+            /* the world owner's test, the one the jelly preparation uses (#253 RP-03: its widened box
+             * was copied here); a throw there counts as in view, as the caller's catch did */
+            return LM.jellyInView(cell, pad);
         },
         /* GLSL of the jelly fill and perimeter band programs of the PixiJS jelly meshes
          * (render-pixi-cells.js) */

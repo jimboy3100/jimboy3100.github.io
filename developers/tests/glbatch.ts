@@ -8807,6 +8807,9 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     sb['window'] = sb;
     vm.createContext(sb);
     for (const f of fs.readdirSync(dir).filter((n) => /^render-.*\.js$/.test(n))) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), sb, { filename: f });
+    /* the world owner's jelly view test, which the packer's _lmJellyInView asks (#253 RP-03) */
+    const wsJ = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'world', 'world-state.js'), 'utf8').replace(/\r\n/g, '\n'), 'world-state.js').symbol('jellyInView');
+    vm.runInContext('Object.assign(legendmod, {' + wsJ + '});', sb);
     const R = sb['drawRender'] as Record<string, unknown>;
     const call = (k: string, ...a: unknown[]): unknown => (R[k] as (...b: unknown[]) => unknown).apply(R, a);
     type P = { x: number; y: number; rl: number };
@@ -9001,6 +9004,14 @@ function gpuPassChecks(check: (name: string, ok: boolean, info?: string) => void
     asks = 0; drawn.length = 0;
     call('_lmFrameCells', true, false, R['ctx']);
     const regenOk = asks === notGpu;
+    /* #253 RP-05: the same camera in the next frame is a new box too, so a cell object recycled between
+     * two frames (cells are pooled; packets are applied between frames or in the frame step, before any
+     * cull of the frame) never keeps an earlier frame's "off screen" answer */
+    R['_jellyFrameId'] = (R['_jellyFrameId'] as number) + 1;
+    asks = 0; drawn.length = 0;
+    call('_lmFrameCells', true, false, R['ctx']);
+    const nextFrameOk = asks === notGpu;
+    check('#253 RP-05: the cull cache holds within one box only: the next frame with the same camera asks every left-out cell again (' + asks + ' of ' + notGpu + ')', nextFrameOk);
     check('#256 RP-02/05/06 render passes: the jelly writer takes the count\'s cells (' + packReads + ' world reads, one walk; the same ' + got.length + ' bodies and depths as a full walk); the Canvas2D cell pass asks ' + passAsks + ' of ' + notGpu + ' left-out cells (the ' + culledByPack + ' the packer found off screen kept), paints the same cells, asks all again for a new box; the compaction writes only the ' + flagsSet + ' flags a frame set; the real pack list gives the bands and labels of the full walk (0 instead of ' + walkReads + ' world reads) and a PixiJS teardown keeps none of its cells (PERF256-V02)',
         jellyOk && passOk && regenOk && compactOk && consumersOk && teardownOk,
         JSON.stringify({ consumersOk, listReads, walkReads, labels: labelIds.length, bands: PB.bandGeom.instanceCount, teardownOk, dropThrew, jn, reads, want: want.length, got: got.length, same: got.join() === want.join(), packAsks, culledByPack, notGpu, passAsks, drawnSame: drawn.length >= 0 && passOk, regenOk, flagWrites, flagsSet }));

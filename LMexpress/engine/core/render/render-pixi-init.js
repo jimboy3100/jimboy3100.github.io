@@ -1787,14 +1787,28 @@
                 return { src: src, tex: tex };
             }
             catch (err) {
+                this._lmPixiTexFree(tex, src);
+                throw err;
+            }
+        },
+        /* The release of a texture and the source it shows (#253 RES-12, #267): the texture with its
+         * source (destroy(true)), or the source alone when there is no live texture; a source the
+         * texture's destroy left alive (it threw) is destroyed on its own. Each at most once, never
+         * throws. The one owner of this release for the canvas textures (_lmPixiCanvasTexture), the
+         * bridges, the ordered slots, the effect pictures and the virus shadow pictures. */
+        _lmPixiTexFree(tex, src) {
+            try {
+                if (tex && !tex.destroyed && tex.destroy)
+                    tex.destroy(true);
+                else if (src && !src.destroyed && src.destroy)
+                    src.destroy();
+            }
+            catch (e) {
                 try {
-                    if (tex && !tex.destroyed)
-                        tex.destroy(true);
-                    else if (src && !src.destroyed)
+                    if (src && !src.destroyed && src.destroy)
                         src.destroy();
                 }
                 catch (cleanup) { }
-                throw err;
             }
         },
         _lmPixiBridgeFree(B) {
@@ -1807,19 +1821,7 @@
                     sp.parent.removeChild(sp);
             }
             catch (e) { }
-            try {
-                if (tx && !tx.destroyed)
-                    tx.destroy(true);
-                else if (src && !src.destroyed)
-                    src.destroy();
-            }
-            catch (e) {
-                try {
-                    if (src && !src.destroyed)
-                        src.destroy();
-                }
-                catch (cleanup) { }
-            }
+            this._lmPixiTexFree(tx, src);
             try {
                 if (sp && !sp.destroyed)
                     sp.destroy();
