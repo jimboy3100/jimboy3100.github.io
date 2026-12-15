@@ -872,7 +872,7 @@ if (groups.on()) {
         const plays = p1Lobby(e.ctx);
         e.ctx.defaultmapsettings = { autoResp: true, mbAutoRespawn: true };
         if (ar)
-            vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
+            vm.runInContext('Object.assign(application, {\n' + ar + ',\nsetAutoResp() { },\n_lmMenuAwaitRespawn() { },\n_lmTriggerMenuPlay() { if (!' + clicked + ') return false; window.play(); return true; } });', e.ctx);
         const app = e.ctx.application;
         if (app.autoResp)
             app.autoResp();
@@ -1547,7 +1547,7 @@ if (groups.on()) {
                     '\nvar lmCounters = window.lmCounters = { inc(k) { window.__cnt[k] = (window.__cnt[k] || 0) + 1; } };' +
                     '\nvar defaultmapsettings = window.defaultmapsettings = { quickResp: true, autoResp: true };\nvar ogario, legendmod;\n' +
                     'var $ = function (s) { return { length: 1, 0: { disabled: false, closest() { return null; } }, is() { return false; }, stop() { return this; }, hide() { return this; }, filter(fn) { return fn.call(this[0], 0, this[0]) ? this : { length: 0, filter() { return this; }, first() { return this; }, click() { } }; }, first() { return this; }, click() { window.clicks++; window.log.push("playClick"); if (window.__onClick) window.__onClick(); } }; };\n' +
-                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
+                    'var application = window.application = { ws: "wss://arena-a", hideMenu() { window.log.push("hideMenu"); }, showMenu(m) { window.log.push("showMenu " + m); }, unlockButtons() { window.log.push("unlock"); }, setAutoResp() { window.log.push("setAutoResp"); }, _lmMenuAwaitRespawn(hide) { if (hide) $("#overlays").stop().hide(); }, gameServerConnect(u) { window.log.push("reconnect " + u); if (window.__onConn) window.__onConn(u); }, ' +
                     [ar, ...meths].filter(Boolean).join(',\n') + '};', ctx);
                 ctx.log = log;
                 ctx.__cnt = counters;
@@ -3343,7 +3343,8 @@ if (groups.on()) {
         check('#137 gap 7: Ctrl+Alt+X runs the CTRL+ALT+X command, not CTRL+X\'s; Ctrl+X still runs CTRL+X', h.log.join() === 'other:down,other:up,tab:down' && !h.held(), h.log.join() + ' held ' + h.held());
         h.c.hotkeys['F3'] = 'hk-other';
         let menu = false;
-        h.c.$ = () => ({ is: () => menu, hide() { }, length: 0 });
+        /* the menu's effective visibility (app-menu-visibility.js, the one predicate input-handlers asks: #253 ROOT-A12-01) */
+        h.c.application._lmMenuVisibleNow = () => menu;
         const cancelled = (k, o) => {
             let n = 0;
             h.c.document.onkeydown(Object.assign({ keyCode: k, target: { tagName: 'CANVAS', className: '' }, preventDefault() { n++; } }, o));

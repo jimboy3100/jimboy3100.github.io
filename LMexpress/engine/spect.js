@@ -3092,9 +3092,7 @@ class Spect {
                 var _lmAe = typeof document !== 'undefined' && document ? document.activeElement : null;
                 if (!legendmod.play && _lmDeathMenu && !(_lmAe && _lmAe.closest && _lmAe.closest('#overlays, .ogario-menu, #helloContainer')) &&
                     typeof application !== 'undefined' && application && typeof application.hideMenu === 'function') {
-                    /* and the auto-respawn's delayed showMenu must not bring it back over the unit */
-                    clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (application._lmAutoRespMenuT));
-                    application._lmAutoRespMenuT = null;
+                    /* hideMenu also drops the auto-respawn's put-off showMenu: it does not bring it back over the unit */
                     application.hideMenu();
                 }
             }

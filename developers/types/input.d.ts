@@ -218,12 +218,6 @@ type LmOldMouseControl = [
     string
 ];
 
-/* The key and mouse events the input handlers mark as handled: the capture listener replays a
- * keyup / mouseup another layer kept from document.onkeyup / window.onmouseup only when the handler
- * did not see it (input-handlers.js) */
-interface KeyboardEvent { _lmKeyupDone?: boolean; }
-interface MouseEvent { _lmMouseupDone?: boolean; }
-
 /* input-handlers.js: the main menu fit (window.lmMenuFit.plan / .state for LMmobile and tests).
  * LmMenuFitInput: the window (vw, vh), margin, the menu's width, the wanted scale (hudScale), the
  * height of everything but the open tab's scroll list (fixedH) and of the other columns (othersH);

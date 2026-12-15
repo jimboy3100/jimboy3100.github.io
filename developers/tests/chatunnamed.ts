@@ -4386,7 +4386,7 @@ unnamedLeaderboard();
 
     /* #146 B15-R1: focused interactive chat join link keeps Tab/Space/Enter ownership across input-handlers.js + chat-embeds.js in both dispatch orders */
     const ihSrc = fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'input', 'input-handlers.js'), 'utf8');
-    const fnUiIdx = ihSrc.indexOf('function _isInteractiveUi');
+    const fnUiIdx = ihSrc.indexOf('function _lmKeyTake');
     const fnUpIdx = ihSrc.indexOf('document.onkeyup', fnUiIdx);
     const keySlice = ihSrc.slice(fnUiIdx, fnUpIdx);
     const cmdsFired: string[] = [];
@@ -4398,13 +4398,9 @@ unnamedLeaderboard();
         keyBlind: {} as Record<string, boolean>,
         _lmBrowserKeys: {} as Record<string, boolean>,
         _lmHeldByCode: {} as Record<number, string>,
-        _lmKeyPressId: {} as Record<string, number>,
-        _lmKeyFeedEpoch: {} as Record<string, number>,
-        /* the focus a key was pressed at (6134f78af7): the player you control never changes here */
-        _lmKeyFocus: {} as Record<string, number>,
-        _lmFocusNow: () => 0,
-        _lmHeldCmd: {} as Record<string, string>,
-        _lmPressSeq: 0,
+        /* the press records (#266 FX-INPUT-01): the player you control never changes here */
+        _lmKeyPress: {} as Record<string, unknown>,
+        _lmPressNew: () => ({ focus: 0, epoch: 0 }),
         hotkeys: { SPACE: 'hk-split', ENTER: 'hk-chat', TAB: 'hk-mb' } as Record<string, string>,
         hotkeysCommand: {
             'hk-split': { keyDown() { cmdsFired.push('split'); } },
@@ -4450,7 +4446,7 @@ unnamedLeaderboard();
     cmdsFired.length = 0;
     /* the canvas Space above is still held (the slice has no keyup): released */
     for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
-    ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {}; ihCtx['_lmKeyPressId'] = {}; ihCtx['_lmKeyFocus'] = {};
+    ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmKeyPress'] = {};
     const hSp = runPair('ih', ' ', 32, 'hud'), hEn = runPair('ih', 'Enter', 13, 'hud'), hTb = runPair('ih', 'Tab', 9, 'hud');
     const hudKeysPlay = cmdsFired.join() === 'split,chat,mb' && hTb.defPrev && (jToasts.length - tBefore) === 4;
     check('chat links LM-B15-R1: focused chat join link suppresses Space/Enter/Tab gameplay hotkeys in both dispatch orders while canvas Space still splits and a focused HUD link keeps every game key',
@@ -4469,7 +4465,7 @@ unnamedLeaderboard();
             let defPrev = false;
             ihDown({ key, keyCode, target: headMock, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
             for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
-            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         (ihCtx['hotkeys'] as Record<string, string>)['W'] = 'hk-split';
@@ -4517,7 +4513,7 @@ unnamedLeaderboard();
             let defPrev = false;
             ihDown({ key, keyCode, target: miBtn, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
             for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
-            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         cmdsFired.length = 0;
@@ -4544,7 +4540,7 @@ unnamedLeaderboard();
             let defPrev = false;
             ihDown({ key, keyCode, target: ctl, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
             for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
-            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         const appWin = ihCtx['application'] as { _lmMenuVisibleNow?: () => boolean };
@@ -4576,7 +4572,7 @@ unnamedLeaderboard();
             let defPrev = false;
             ihDown({ key, keyCode, ctrlKey: !!ctrlKey, altKey: false, metaKey: false, shiftKey: false, target: tgt, repeat: false, preventDefault() { defPrev = true; }, stopPropagation() { } });
             for (const k of Object.keys(ihCtx['keyBlind'] as Record<string, boolean>)) delete (ihCtx['keyBlind'] as Record<string, boolean>)[k];
-            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmHeldCmd'] = {};
+            ihCtx['_lmHeldByCode'] = {}; ihCtx['_lmKeyPress'] = {};
             return defPrev;
         };
         appWin._lmMenuVisibleNow = () => winMenu;
@@ -4660,12 +4656,12 @@ unnamedLeaderboard();
         vm.createContext(mvCtx);
         vm.runInContext(fs.readFileSync(path.join(_root, 'LMexpress', 'engine', 'core', 'app', 'app-menu-visibility.js'), 'utf8'), mvCtx, { filename: 'app-menu-visibility.js' });
         const A = menuApp as { showMenu(v?: number): void; hideMenu(v?: number): void; _lmMenuVisibleNow(): boolean };
-        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmHeldCmdOf'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
+        const escSlice = ihSrc.slice(ihSrc.indexOf('function _lmKeyTake'), ihSrc.indexOf('function _lmReleaseHeldInputs'));
         const timers: Array<() => void> = [], winUp: Array<(e: unknown) => void> = [];
         const kDoc: Record<string, unknown> = { getElementById: getById };
         const kCtx: Record<string, unknown> = {
             console: { log() { }, warn() { }, error() { } }, Object, Array, document: kDoc, application: menuApp, $: jq,
-            keyBlind: {} as Record<string, boolean>, _lmHeldByCode: {}, _lmKeyPressId: {}, _lmKeyFeedEpoch: {}, _lmKeyFocus: {}, _lmFocusNow: () => 0, _lmHeldCmd: {}, _lmPressSeq: 0,
+            keyBlind: {} as Record<string, boolean>, _lmHeldByCode: {}, _lmKeyPress: {}, _lmPressNew: () => ({ focus: 0, epoch: 0 }),
             hotkeys: {}, hotkeysCommand: {},
             hotkeysSetup: { inputClassName: 'custom-key-in', getPressedKey: (ev: { key: string }) => (ev.key === 'Escape' ? 'ESC' : ev.key.toUpperCase()) },
             setTimeout: (f: () => void) => { timers.push(f); return timers.length; },

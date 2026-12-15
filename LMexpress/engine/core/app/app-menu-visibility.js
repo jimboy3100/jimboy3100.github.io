@@ -10,58 +10,43 @@
     var ogario = window.ogario;
     window._lmMergeDescriptors(application, {
         /* ─── §4.5 Menu & Settings ─── */
-        showMenu(value) {
+        /* mode 'death': the Expanding Land death screen: the menu on its main panel (and agar.io's stats when
+         * agarStatsAfterDeath), without MC's nick dialog, which hides and shows the panels and the stats on its own
+         * (#266 FX-WORLD-25) */
+        showMenu(value, mode) {
             /* not for a death Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet)
                 return;
-            /* auto-respawn just pressed Play: the death handlers' showMenu(300) faded the menu
-            * back in over the respawn (for the whole captcha / round trip). Skip it; if the
-            * respawn did not happen within 3 s, show the menu after all. */
+            var _lmApp = this;
+            /* auto-respawn just pressed Play (_lmMenuAwaitRespawn): the death handlers' showMenu(300) faded the
+             * menu back in over the respawn (for the whole captcha / round trip). Put off; if the respawn did
+             * not happen within 3 s, the menu is shown after all. */
             if (defaultmapsettings.autoResp && this._lmAutoRespAt && Date.now() - this._lmAutoRespAt < 1000 && !ogario.play) {
-                var _lmApp = this;
-                /* the death's menu, of this kind of session and connection: hideMenu (a spawn, Spectate,
-                 * a Play, a replay or Practice started), a connection replacement, or living controlled
-                 * multibox unit drops it (#146 LM-B49 / RA-02-06) */
-                var _lmSess = typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
-                var _lmAutoLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
-                var _lmAutoSeq = _lmAutoLm ? (_lmAutoLm._connectSeq || 0) : 0;
-                var _lmAutoSock = _lmAutoLm ? (_lmAutoLm.socket || null) : null;
-                clearTimeout(/** @type {number | undefined} clearTimeout(null) does nothing */ (this._lmAutoRespMenuT));
-                this._lmAutoRespMenuT = setTimeout(function () {
-                    _lmApp._lmAutoRespAt = 0;
-                    _lmApp._lmAutoRespMenuT = null;
-                    if ((typeof window.lmSessionType === 'function' ? window.lmSessionType() : '') !== _lmSess)
-                        return;
-                    var curLm = typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
-                    if (curLm && ((curLm._connectSeq || 0) !== _lmAutoSeq || (curLm.socket || null) !== _lmAutoSock))
-                        return;
-                    if (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving())
-                        return;
-                    if (!ogario.play)
-                        _lmApp.showMenu(value);
-                }, 3000);
+                pending.defer(3000, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
-            /*
-             * ============================================================
-             * EXPANDING LAND CINEMATIC LOCK
-             * ============================================================
-             *
-             * While a 600 ms death absorption, particle burst or screen
-             * shake is playing, showMenu() MUST NOT interrupt the canvas by
-             * prematurely fading in overlays or statistics.
-             */
-            if (typeof legendmod !==
-                'undefined' &&
-                legendmod &&
-                _isExpandingLandClient(legendmod) &&
-                Number(window
-                    ._elDeathUiLockedUntil) >
-                    Date.now()) {
-                console.log('[EL DEATH] showMenu() ignored during cinematic window');
+            /* EXPANDING LAND CINEMATIC LOCK: while a 600 ms death absorption, particle burst or screen shake
+             * plays, the menu does not fade in over the canvas. The show waits for the lock's end (it was
+             * dropped, and its callers set their own timers to ask again). */
+            var lm = lmNow();
+            var lockLeft = lm && _isExpandingLandClient(lm) ? (Number(window._elDeathUiLockedUntil) || 0) - Date.now() : 0;
+            if (lockLeft > 0) {
+                pending.defer(lockLeft + 10, function () { _lmApp.showMenu(value, mode); });
                 return;
             }
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
+            if (mode === 'death') {
+                $('#overlays').stop(true, true).show();
+                $('#helloContainer').stop(true, true).show();
+                $('.ogario-menu').show();
+                $('.menu-panel').hide();
+                $('#main-panel').stop(true, true).show();
+                if (this.agarStatsAfterDeath())
+                    $('#stats').stop(true, true).show();
+                if (window.LMGamepad && typeof window.LMGamepad.cancelHolds === 'function')
+                    window.LMGamepad.cancelHolds();
+                return;
+            }
             if (window.MC && window.MC.showNickDialog) {
                 $('.ogario-menu').show();
                 if (!ogario.play && this.agarStatsAfterDeath()) {
@@ -89,11 +74,8 @@
             /* not for a spawn Replay Studio handles again to rebuild (lmReplayChatCut) */
             if (window._lmReplayQuiet)
                 return;
-            /* a death's menu auto-respawn put off (showMenu above) is not shown over what hid the menu since */
-            if (this._lmAutoRespMenuT != null) {
-                clearTimeout(/** @type {number} */ (this._lmAutoRespMenuT));
-                this._lmAutoRespMenuT = null;
-            }
+            /* a show put off (showMenu above) is not made over what hid the menu since */
+            pending.cancel();
             if (typeof this._lmCloseMbSlotMenu === 'function')
                 this._lmCloseMbSlotMenu();
             this._lmMenuRev = (this._lmMenuRev || 0) + 1;
@@ -112,6 +94,17 @@
         },
         _lmMenuVisibleNow() {
             return menuShown();
+        },
+        /* drops a show put off (showMenu above) without hiding the menu: a session flushed */
+        _lmMenuCancelPending() {
+            pending.cancel();
+        },
+        /* auto-respawn pressed Play for a death (autoResp): the death handlers' showMenu right after it waits for
+         * the respawn (showMenu above); hide: the menu goes now (not for a background respawn beside multibox units) */
+        _lmMenuAwaitRespawn(hide) {
+            this._lmAutoRespAt = Date.now();
+            if (hide)
+                $('#overlays').stop().hide();
         },
         escapeHTML: function (string) {
             return String(string).replace(/[&<>"'\/]/g, function (event) {
@@ -174,9 +167,51 @@
             return out;
         },
     });
-    /* EVT-5: the one menu-visibility detector. showMenu / hideMenu above are not the only writers:
-     * own-cell-lifecycle, modules/ui/menu and app-respawn show or hide #overlays with jQuery directly,
-     * so a MutationObserver on #overlays and #helloContainer (style / class) checks the menu after
+    function lmNow() {
+        return typeof legendmod !== 'undefined' ? legendmod : (typeof window !== 'undefined' ? window.legendmod : null);
+    }
+    function sessionNow() {
+        return typeof window.lmSessionType === 'function' ? window.lmSessionType() : '';
+    }
+    /* #266 FX-UI-01 / FX-UI-02: the one put-off show of the menu, owned here: the death menu auto-respawn put off
+     * (a showMenu within 1 s of autoResp, shown 3 s later if the player is still dead) and a show asked during the
+     * Expanding Land death UI lock (shown when the lock ends). It belongs to the session and the connection it was
+     * asked in: a session of another kind, a replaced connection or a living controlled multibox unit drops it
+     * (#146 LM-B49 / RA-02-06), a player alive again too; so do any hideMenu (a spawn, Spectate, a Play, a replay
+     * or Practice started), a newer put-off show and application._lmMenuCancelPending(). */
+    class LmMenuPending {
+        constructor() {
+            this.timer = null;
+        }
+        defer(ms, show) {
+            this.cancel();
+            var self = this, sess = sessionNow(), lm = lmNow();
+            var seq = lm ? (lm._connectSeq || 0) : 0, sock = lm ? (lm.socket || null) : null;
+            this.timer = setTimeout(function () {
+                self.timer = null;
+                if (sessionNow() !== sess)
+                    return;
+                var cur = lmNow();
+                if (cur && ((cur._connectSeq || 0) !== seq || (cur.socket || null) !== sock))
+                    return;
+                if (typeof window.lmMbSteersLiving === 'function' && window.lmMbSteersLiving())
+                    return;
+                if (!ogario.play)
+                    show();
+            }, ms);
+        }
+        cancel() {
+            if (this.timer == null)
+                return;
+            clearTimeout(this.timer);
+            this.timer = null;
+        }
+    }
+    var pending = new LmMenuPending();
+    /* EVT-5: the one menu-visibility detector. Legend Mod shows and hides the menu through showMenu / hideMenu
+     * above (#266 FX-UI-01: modules/ui/menu, auto-respawn and the death screens too), but writers outside it
+     * remain: agar.io's own menu code (MC), the page's userscripts and the fades' last step (jQuery sets
+     * display:none at the end of fadeOut), so a MutationObserver on #overlays and #helloContainer (style / class) checks the menu after
      * each change and sends the menuVisibility hook once per real change. Mutations that change
      * nothing visible (the opacity steps of a fade) send nothing. Listeners: LMmobile, profile-sync,
      * economy-panel, i18n-bridge, server-browser (LmHookMap). It also holds the screen wake lock

@@ -2269,7 +2269,7 @@ ctx.hotkeysSetup = { inputClassName: 'custom-key-in', getPressedKey: (e: { k: st
 ctx.application = { showMenu() { } };
 ctx.addEventListener = function () { };
 ctx.document.addEventListener = function () { };
-vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseHeld'), ctx);
+vm.runInContext(mainAst.span('_lmHeldByCode', '_lmMouseCmdDown'), ctx);
 const kev = (k: string) => ({ k, keyCode: k.charCodeAt(0), target: { tagName: 'CANVAS', className: '' }, preventDefault() { } });
 ctx.document.onkeydown!(kev('Q')); ctx.hotkeys['Q'] = ''; ctx.document.onkeyup!(kev('Q'));
 ctx.hotkeys['Q'] = 'hk-scanTrick'; ctx.document.onkeydown!(kev('Q')); ctx.hotkeys['Q'] = 'hk-other'; ctx.document.onkeyup!(kev('Q'));
