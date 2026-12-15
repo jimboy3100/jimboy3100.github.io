@@ -17,7 +17,7 @@
    "tests": ["mbswap"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/protocols/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js", "developers/tests/malformed.ts", "developers/tests/malformed.js", "developers/tests/reconnect.ts", "developers/tests/reconnect.js", "developers/tests/fblogin.ts", "developers/tests/fblogin.js", "developers/tests/chatunnamed.ts", "developers/tests/chatunnamed.js"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/protocols/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js", "developers/tests/malformed.ts", "developers/tests/malformed.js", "developers/tests/reconnect.ts", "developers/tests/reconnect.js", "developers/tests/fblogin.ts", "developers/tests/fblogin.js", "developers/tests/chatunnamed.ts", "developers/tests/chatunnamed.js", "LMexpress/modules/skins/gif-skins.js", "LMexpress/modules/ui/copy-tools.js", "LMexpress/modules/ui/hud-logs.js", "LMexpress/modules/ui/skin-changer.js", "LMexpress/modules/ui/visual-config.js"],
    "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"]
   },
   "render": {
@@ -26,12 +26,12 @@
    "chrome": ["glbatch"]
   },
   "settings": {
-   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "LMexpress/engine/core/app/app-theme-controls.js", "LMexpress/engine/core/app/app-theme-apply.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json", "LMexpress/engine/core/app/app-menu-panels.js", "LMexpress/engine/core/app/app-menu-visibility.js", "LMexpress/engine/core/app/app-settings-storage.js", "LMexpress/engine/core/app/app-profiles.js", "LMexpress/engine/core/app/app-visibility.js", "LMexpress/engine/core/app/app-ui-bindings.js", "LMexpress/modules/theme/hud-bg.js", "LMexpress/modules/theme/theme-sync.js", "LMexpress/modules/themeworkshop.js", "LMexpress/modules/hudeditor.js", "LMexpress/modules/hudeditor-ui.js", "LMexpress/engine/core/app/app-profile-identity.js", "LMexpress/engine/core/account/user-info.js", "LMexpress/engine/core/stats/history-badges.js"],
+   "paths": ["LMexpress/engine/core/settings/**", "LMexpress/modules/settings/**", "LMexpress/engine/core/app/app-menu.js", "LMexpress/engine/core/app/app-menu-controls.js", "LMexpress/engine/core/app/app-menu-build.js", "LMexpress/engine/core/app/app-theme-controls.js", "LMexpress/engine/core/app/app-theme-apply.js", "lib/lm-theme-bridge.js", "LMexpress/themes/catalogue.json", "LMexpress/engine/core/app/app-menu-panels.js", "LMexpress/engine/core/app/app-menu-visibility.js", "LMexpress/engine/core/app/app-settings-storage.js", "LMexpress/engine/core/app/app-profiles.js", "LMexpress/engine/core/app/app-visibility.js", "LMexpress/engine/core/app/app-ui-bindings.js", "LMexpress/modules/theme/hud-bg.js", "LMexpress/modules/theme/theme-sync.js", "LMexpress/modules/themeworkshop.js", "LMexpress/modules/hudeditor.js", "LMexpress/modules/hudeditor-ui.js", "LMexpress/engine/core/app/app-profile-identity.js", "LMexpress/engine/core/account/user-info.js", "LMexpress/engine/core/stats/history-badges.js", "LMexpress/modules/profile/profile-stats.js", "LMexpress/modules/obs-stats.js", "LMexpress/modules/theme/modal-chrome.js", "LMexpress/modules/smalltools.js", "LMmobile/LMmobile-editor.js", "LMexpress/modules/utils/_namespace.js"],
    "tests": ["settings"],
    "probes": ["settings-menu"]
   },
   "shop": {
-   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**", "developers/tests/shopentry.ts", "developers/tests/shopentry.js", "developers/tests/lib/differential.ts", "developers/tests/lib/differential.js", "LMexpress/engine/core/economy/quests.js", "LMexpress/engine/core/economy/potions.js"],
+   "paths": ["LMexpress/modules/shop/**", "LMexpress/modules/store/**", "LMexpress/skinsAndDeals.js", "LMexpress/modules/economy/**", "developers/tests/shopentry.ts", "developers/tests/shopentry.js", "developers/tests/lib/differential.ts", "developers/tests/lib/differential.js", "LMexpress/engine/core/economy/quests.js", "LMexpress/engine/core/economy/potions.js", "LMexpress/modules/auth/auth.js", "LMexpress/modules/boot/premium.js", "LMexpress/modules/leagues/leagues-core.js", "LMexpress/modules/leagues/leagues-modal.js", "LMexpress/modules/leagues/leagues-views.js", "LMexpress/modules/ui/popup-queue.js", "LMexpress/modules/utils/css-color.js", "LMexpress/modules/winstack.js", "LMexpress/shop/shop.js", "LMexpress/shop/shopscript.js"],
    "tests": ["shopentry"]
   },
   "i18n": {
@@ -52,7 +52,7 @@
    "probes": ["hotkeys"]
   },
   "replay": {
-   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js", "developers/tests/replaystudio.ts", "developers/tests/replaystudio.js", "developers/tests/cine.ts", "developers/tests/cine.js", "developers/tests/lib/host-helpers.ts", "developers/tests/lib/host-helpers.js"],
+   "paths": ["LMexpress/modules/replaystudio.js", "LMexpress/modules/replaystudio/**", "LMexpress/engine/core/replay/**", "developers/tests/lib/fakedom.js", "developers/tests/replaystudio.ts", "developers/tests/replaystudio.js", "developers/tests/cine.ts", "developers/tests/cine.js", "developers/tests/lib/host-helpers.ts", "developers/tests/lib/host-helpers.js", "LMexpress/modules/analytics.js", "LMexpress/modules/deathrecap.js"],
    "tests": ["replaystudio", "cine"]
   },
   "autoplay": {
@@ -60,7 +60,7 @@
    "tests": ["autoplay"]
   },
   "practice": {
-   "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js", "developers/tests/practice.ts", "developers/tests/practice.js", "developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js"],
+   "paths": ["LMexpress/modules/practice.js", "LMexpress/modules/practice-sim.js", "developers/tests/practice.ts", "developers/tests/practice.js", "developers/tests/lib/resource-ledger.ts", "developers/tests/lib/resource-ledger.js", "LMexpress/modules/theme/ui-kit.js"],
    "tests": ["practice"],
    "probes": ["zzz-practice"]
   },
@@ -69,11 +69,11 @@
    "tests": ["live-trophies", "trophy-sdk", "trophy-jan04"]
   },
   "audio": {
-   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js", "LMexpress/modules/notifications.ts", "LMexpress/modules/notifications.js", "developers/tests/audio.ts", "developers/tests/audio.js"],
+   "paths": ["LMexpress/engine/core/app/app-audio.ts", "LMexpress/engine/core/app/app-audio.js", "LMexpress/modules/notifications.ts", "LMexpress/modules/notifications.js", "developers/tests/audio.ts", "developers/tests/audio.js", "LMexpress/modules/musicfx.ts", "LMexpress/modules/musicfx.js", "LMexpress/modules/ui/effects.ts", "LMexpress/modules/ui/effects.js"],
    "tests": ["audio"]
   },
   "bugintel": {
-   "paths": ["LMexpress/engine/core/rooms/private-rooms.ts", "LMexpress/engine/core/rooms/private-rooms.js", "server/lm-server/diagnostics.ts", "server/lm-server/diagnostics.js", "developers/tests/bugintel.ts", "developers/tests/bugintel.js"],
+   "paths": ["LMexpress/engine/core/rooms/private-rooms.ts", "LMexpress/engine/core/rooms/private-rooms.js", "server/lm-server/diagnostics.ts", "server/lm-server/diagnostics.js", "developers/tests/bugintel.ts", "developers/tests/bugintel.js", "lib/lm-monitor-bugs.ts", "lib/lm-monitor-bugs.js"],
    "tests": ["bugintel"]
   },
   "legend-legacy": {
@@ -101,7 +101,7 @@
    "tests": ["audio", "cine", "replaystudio"]
   },
   "app": {
-   "paths": ["LMexpress/engine/core/app/app-ppv7.ts", "LMexpress/engine/core/app/app-ppv7.js", "LMexpress/engine/core/app/app-party-state.ts", "LMexpress/engine/core/app/app-party-state.js", "LMexpress/engine/core/app/app-server-session.ts", "LMexpress/engine/core/app/app-server-session.js", "LMexpress/engine/core/app/app-targeting.ts", "LMexpress/engine/core/app/app-targeting.js", "LMexpress/engine/core/app/app-life-events.ts", "LMexpress/engine/core/app/app-life-events.js", "LMexpress/engine/core/app/app-input-actions.ts", "LMexpress/engine/core/app/app-input-actions.js", "LMexpress/engine/core/app/app-respawn.ts", "LMexpress/engine/core/app/app-respawn.js", "LMexpress/engine/core/app/app-spectator-controls.ts", "LMexpress/engine/core/app/app-spectator-controls.js", "LMexpress/engine/core/app/app-multibox.ts", "LMexpress/engine/core/app/app-multibox.js", "LMexpress/engine/core/app/app-multibox-roster.ts", "LMexpress/engine/core/app/app-multibox-roster.js", "LMexpress/engine/core/app/app-hud.ts", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/app/video-skins.ts", "LMexpress/engine/core/app/video-skins.js", "LMexpress/engine/core/ui/match-results.ts", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/core/ui/server-browser.ts", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/ui/team-panels.ts", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/captcha.ts", "LMexpress/engine/captcha.js", "LMexpress/engine/core/app/app-minimap.ts", "LMexpress/engine/core/app/app-minimap.js", "LMexpress/engine/core/app/app-play-controls.ts", "LMexpress/engine/core/app/app-play-controls.js", "LMexpress/engine/core/app/app-play-entry.ts", "LMexpress/engine/core/app/app-play-entry.js", "LMexpress/engine/core/render/render-frame-layers.ts", "LMexpress/engine/core/render/render-frame-layers.js"],
+   "paths": ["LMexpress/engine/core/app/app-ppv7.ts", "LMexpress/engine/core/app/app-ppv7.js", "LMexpress/engine/core/app/app-party-state.ts", "LMexpress/engine/core/app/app-party-state.js", "LMexpress/engine/core/app/app-server-session.ts", "LMexpress/engine/core/app/app-server-session.js", "LMexpress/engine/core/app/app-targeting.ts", "LMexpress/engine/core/app/app-targeting.js", "LMexpress/engine/core/app/app-life-events.ts", "LMexpress/engine/core/app/app-life-events.js", "LMexpress/engine/core/app/app-input-actions.ts", "LMexpress/engine/core/app/app-input-actions.js", "LMexpress/engine/core/app/app-respawn.ts", "LMexpress/engine/core/app/app-respawn.js", "LMexpress/engine/core/app/app-spectator-controls.ts", "LMexpress/engine/core/app/app-spectator-controls.js", "LMexpress/engine/core/app/app-multibox.ts", "LMexpress/engine/core/app/app-multibox.js", "LMexpress/engine/core/app/app-multibox-roster.ts", "LMexpress/engine/core/app/app-multibox-roster.js", "LMexpress/engine/core/app/app-hud.ts", "LMexpress/engine/core/app/app-hud.js", "LMexpress/engine/core/app/video-skins.ts", "LMexpress/engine/core/app/video-skins.js", "LMexpress/engine/core/ui/match-results.ts", "LMexpress/engine/core/ui/match-results.js", "LMexpress/engine/core/ui/server-browser.ts", "LMexpress/engine/core/ui/server-browser.js", "LMexpress/engine/core/ui/team-panels.ts", "LMexpress/engine/core/ui/team-panels.js", "LMexpress/engine/captcha.ts", "LMexpress/engine/captcha.js", "LMexpress/engine/core/app/app-minimap.ts", "LMexpress/engine/core/app/app-minimap.js", "LMexpress/engine/core/app/app-play-controls.ts", "LMexpress/engine/core/app/app-play-controls.js", "LMexpress/engine/core/app/app-play-entry.ts", "LMexpress/engine/core/app/app-play-entry.js", "LMexpress/engine/core/render/render-frame-layers.ts", "LMexpress/engine/core/render/render-frame-layers.js", "LMexpress/modules/server/auto-join.ts", "LMexpress/modules/server/auto-join.js", "LMexpress/modules/ui/leaderboard-skins.ts", "LMexpress/modules/ui/leaderboard-skins.js", "LMexpress/modules/ui/promo.ts", "LMexpress/modules/ui/promo.js", "LMexpress/modules/hudhelpers.ts", "LMexpress/modules/hudhelpers.js", "LMexpress/modules/director.ts", "LMexpress/modules/director.js", "LMmobile/LMmobile.ts", "LMmobile/LMmobile.js"],
    "tests": ["reconnect", "mbswap"]
   },
   "skins": {
@@ -109,7 +109,7 @@
    "tests": ["shopentry"]
   },
   "chat": {
-   "paths": ["LMexpress/engine/core/app/app-chat-state.js", "LMexpress/engine/core/app/app-chat-upload.js", "LMexpress/engine/core/ui/gui-context-chat.js", "LMexpress/modules/chat/chat-commands.js", "LMexpress/modules/chat/chat-embeds.js", "LMexpress/modules/chat/chat-media.js", "LMexpress/modules/voice/voice-chat.js", "LMexpress/modules/admin/admin.js"],
+   "paths": ["LMexpress/engine/core/app/app-chat-state.js", "LMexpress/engine/core/app/app-chat-upload.js", "LMexpress/engine/core/ui/gui-context-chat.js", "LMexpress/modules/chat/chat-commands.js", "LMexpress/modules/chat/chat-embeds.js", "LMexpress/modules/chat/chat-media.js", "LMexpress/modules/voice/voice-chat.js", "LMexpress/modules/admin/admin.js", "LMexpress/modules/agartool.js", "LMexpress/modules/ovh.js", "LMexpress/modules/server/snez-relay.js", "LMexpress/modules/team-frames.js", "LMexpress/modules/ui/mini-scripts.js", "LMexpress/modules/ui/panel-toggles.js", "LMexpress/modules/utils/clipboard.js"],
    "tests": ["chatunnamed"]
   },
   "voice": {
