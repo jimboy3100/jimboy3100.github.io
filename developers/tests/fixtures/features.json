@@ -17,7 +17,7 @@
    "tests": ["mbswap"]
   },
   "world": {
-   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js"],
+   "paths": ["LMexpress/engine/core/world/**", "LMexpress/engine/core/protocols/**", "LMexpress/engine/core/agar-config/**", "LMexpress/engine/master/**", "LMexpress/engine/senpa_module.js", "LMexpress/engine/core/rooms/**", "LMexpress/standby-server.js", "LMexpress/proto.decoder.js", "LMexpress/vendor/protobuf.min.js", "LMexpress/bannedUID.js"],
    "tests": ["malformed", "reconnect", "fblogin", "chatunnamed"]
   },
   "render": {
