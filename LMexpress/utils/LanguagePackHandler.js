@@ -11,11 +11,6 @@
  * Event handlers are bound with a namespace so running it again does not add copies. */
 var _lmLangTimer1 = 0;
 var _lmLangTimer2 = 0;
-function _lmSetDisplay(id, val) {
-    var el = document.getElementById(id);
-    if (el)
-        el.style.setProperty('display', val, 'important');
-}
 window.lmApplyLanguagePack = function () {
     if (_lmLangTimer1) {
         clearTimeout(_lmLangTimer1);
@@ -35,8 +30,8 @@ window.lmApplyLanguagePack = function () {
         $("#LanguageAuthorPanel").text(Languageletter34 + ': ');
         $("#LanguageAuthor").text(translator);
     }
-    $("#MAINBTBtn").click();
-    $("#MAINBTBtn").click();
+    /* #253 UI5-01: the two clicks of #MAINBTBtn (the old Rounded / Square HUD button, gone: Theme > HUD Rounded corners
+     * took it) are gone: they clicked nothing */
     if (languagemod != 6) {
         $('#region').replace("North America", Premadeletter134).replace("South America", Premadeletter135).replace("Europe", Premadeletter136).replace("Russia", Premadeletter137).replace("Turkey", Premadeletter138).replace("East Asia", Premadeletter139).replace("China", Premadeletter139a).replace("Oceania", Premadeletter140).replace(" -- Select a Region -- ", Premadeletter140a);
     }
@@ -255,19 +250,11 @@ window.lmApplyLanguagePack = function () {
             }
         t.insertBefore(document.createTextNode(r[1]), t.firstChild);
     });
+    /* #253 UI5-01 / ROOT-A12-06: the copy button's hover and the leaderboard menu's leave have one owner,
+     * modules/boot/event-bindings.js (bindLeaderboardCopyAndServerButtons): it reads the texts in the chosen language
+     * at each event (pack.token / pack.copy are Languageletter290 / 291). This file had a second pair of the same
+     * handlers and set the button twice; it sets its text and tip once. */
     $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
-    $("#copySIPBtn").text(Languageletter291).attr('data-original-title', Languageletter289);
-    $("#copySIPBtn").off("mouseenter.lmLang").on("mouseenter.lmLang", function () {
-        _lmSetDisplay("dropDown3", "none");
-        $("#copySIPBtn").text(Languageletter290);
-        if ($("#clantag").val() != "") {
-            _lmSetDisplay("dropDown2", "block");
-        }
-        else {
-            _lmSetDisplay("dropDown", "block");
-        }
-    });
-    $("#leaderboard-menu").off("mouseleave.lmLang").on("mouseleave.lmLang", function () { _lmSetDisplay("dropDown", "none"); _lmSetDisplay("dropDown2", "none"); _lmSetDisplay("dropDown3", "none"); $("#copySIPBtn").text(Languageletter291); });
     $("#copyLBBtn").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copyLBBtn2").text(Languageletter290a).attr('data-original-title', Languageletter291a);
     $("#copySIPandPass").text(Languageletter290b).attr('data-original-title', Languageletter291b);

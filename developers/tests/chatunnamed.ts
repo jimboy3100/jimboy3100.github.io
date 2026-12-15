@@ -4495,6 +4495,16 @@ unnamedLeaderboard();
         effShown = true; cmdsFired.length = 0;
         const tabEff = fireOn('Tab', 9); fireOn(' ', 32);
         const effOwns = !tabEff && cmdsFired.length === 0;
+        /* #253 ROOT-A12-01: a browser key (F1) is cancelled by the same effective visibility: with the menu inside hidden
+         * (MC) the game plays and F1 is cancelled, with the menu shown it is the browser's (it read #overlays alone) */
+        (ihCtx['_lmBrowserKeys'] as Record<string, boolean>)['F1'] = true;
+        effShown = false;
+        const f1Playing = fireOn('F1', 112);
+        effShown = true;
+        const f1Menu = fireOn('F1', 112);
+        delete (ihCtx['_lmBrowserKeys'] as Record<string, boolean>)['F1'];
+        check('#253 ROOT-A12-01: a browser key is cancelled while playing by the menu\'s effective visibility (the menu inside hidden by MC, #overlays laid out) and left to the browser with the menu shown',
+            f1Playing && !f1Menu, JSON.stringify({ f1Playing, f1Menu }));
         delete appMv._lmMenuVisibleNow;
         /* #218: a control of the open Mod Info (#legendhelper, outside #overlays) owns Tab / Enter / Space; Mod Info closed, every key plays */
         const miMock = { rects: 1, getClientRects() { return { length: this.rects }; } };

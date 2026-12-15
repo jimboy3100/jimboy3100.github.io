@@ -9598,7 +9598,7 @@ pending.push((async () => {
             }
             const props: Record<string, string> = {}, cls: Record<string, boolean> = {};
             let sets = 0;
-            const hud = { style: { overflow: '', setProperty(k: string, v: string) { props[k] = v; sets++; } }, classList: { toggle(c: string, on: boolean) { cls[c] = on; } } };
+            const hud = { style: { overflow: '', setProperty(k: string, v: string) { props[k] = v; sets++; }, removeProperty(k: string) { delete props[k]; } }, classList: { toggle(c: string, on: boolean) { cls[c] = on; } } };
             const texts: Array<[string, number, number]> = [];
             const lctx = new Proxy({} as Record<string, unknown>, {
                 get(t, k: string | symbol): unknown {
@@ -9617,7 +9617,11 @@ pending.push((async () => {
             const sq = texts.filter((x) => x[0] === 'C3');
             const square = sq.length === 2 && sq[0]![1] === 194 && sq[0]![2] === 24 && props['--lm-mm-band'] === '24px' && props['--lm-mm-lbl'] === '28px' && sets === 2 && cls['lm-mm-circle'] === undefined;
             W2.isLegendWorld = true; texts.length = 0; run();
-            const circleOk = texts.length === 1 && texts[0]![1] === 100 && props['--lm-mm-lbl'] === '122px' && cls['lm-mm-circle'] === true && hud.style.overflow === 'visible';
+            const circleOk = texts.length === 1 && texts[0]![1] === 100 && props['--lm-mm-lbl'] === '122px' && cls['lm-mm-circle'] === true && hud.style.overflow === 'visible' && props['border-radius'] === '50%';
+            /* #253 ROOT-A13-10: back on a square map the inline corner value is gone (the theme's corners rule); it was '0' */
+            W2.isLegendWorld = false; texts.length = 0; run();
+            const squareAgain = !('border-radius' in props) && cls['lm-mm-circle'] === false;
+            W2.isLegendWorld = true; texts.length = 0; run();
             const css = rd('LMexpress/css/ogario.v3.css'), hh = rd('LMexpress/modules/hudhelpers.js');
             const cssOk = css.indexOf('#shortcuts-hud.lm-shortcut-row{top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px) + min(5px, var(--lm-tb,22px) * .2));right:var(--lm-mm-lbl,') !== -1 &&
                 css.indexOf('#minimap-hud.lm-mm-pip>#shortcuts-hud.lm-shortcut-row{right:calc(var(--lm-mm-lbl,') !== -1 && css.indexOf('+ var(--lm-tb-w,26px) + 1px)}') !== -1 &&
@@ -9626,8 +9630,8 @@ pending.push((async () => {
             const pipOk = hh.indexOf("#lm-pip-btn{position:absolute;top:calc(var(--lm-mm-band,22px) - var(--lm-tb,22px) + min(5px, var(--lm-tb,22px) * .2));right:var(--lm-mm-lbl,") !== -1 &&
                 hh.indexOf('top:4px;right:4px') === -1 && hh.indexOf("mm.classList.add('lm-mm-pip')") !== -1;
             check('#199 minimap toolbar: the sector label is whole and to the right of the picture-in-picture button and the bar at every minimap width and grid, square and circle (centred); drawMiniMap draws it there and writes --lm-mm-band / --lm-mm-lbl once; the CSS and the button use them',
-                !bad.length && square && circleOk && cssOk && pipOk && !errs.length,
-                JSON.stringify({ bad, square, circleOk, cssOk, pipOk, sq, props, sets, cls, errs: errs.map(String) }));
+                !bad.length && square && circleOk && squareAgain && cssOk && pipOk && !errs.length,
+                JSON.stringify({ bad, square, circleOk, squareAgain, cssOk, pipOk, sq, props, sets, cls, errs: errs.map(String) }));
         }
 
         /* #199 MM-R01 / MM-R02 / MM-R07: the real ui/panel-toggles.js fitToolbar over a layout model of ogario.v3.css: the

@@ -765,11 +765,12 @@
                     setup.queueSave();
                 }),
                 window.addEventListener('pagehide', function () { setup.flushSave(); }),
-                /* switchMenuTabs (app-ui-bindings.js) shows and hides the tab; this adds what the keys need
-                 * then. Opening it: the free spectate key handler is put back (resetonkeydown), as the
-                 * window did. Leaving it: leaveHotkeys below */
-                $(document).on('click', '.menu-tabs a', /** @this {HTMLElement} */ function () {
-                    if ($(this).hasClass('hotkeys-link')) {
+                /* switchMenuTabs (app-menu-panels.js), the one main tab transition, shows and hides the tab and sends
+                 * menuTab (#253 ROOT-A12-05: a tab click was the only signal); this adds what the keys need then.
+                 * Opening it: the free spectate key handler is put back (resetonkeydown), as the window did.
+                 * Leaving it: leaveHotkeys below */
+                window._lmHooks && window._lmHooks.on('menuTab', function (d) {
+                    if (d.panel === '#hotkeys') {
                         resetonkeydown();
                         return;
                     }
