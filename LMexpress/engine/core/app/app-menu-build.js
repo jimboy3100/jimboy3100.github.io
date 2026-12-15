@@ -746,7 +746,7 @@
              * Spectating, jelly physics and the eat animation from Skins to Animation). The cell physics
              * is one choice of three in a dropdown (#126; it was the Jelly physics switch). */
             this.addOptions(["highDPI", "glAntialias", "suckAnimation"], "animationGroup");
-            this.addChoiceBox(".animationGroup", "cellPhysicsMode", "settings.cellPhysicsMode", [['classic', 'settings.cellPhysicsClassic'], ['jelly', 'settings.jellyPhisycs'], ['liquid', 'settings.cellPhysicsLiquid']]);
+            this.addChoiceBox(".animationGroup", "cellPhysicsMode");
             /* Shop accessories swing with any cell physics (#208, on by default since 2026-12-13) */
             this.addOptionTo(".animationGroup", "accessoryPhysics");
             /* 3D Graphics: rolling, lit spheres (#222 Legend 3D, off by default; the PixiJS WebGL2 renderer) */
@@ -759,7 +759,7 @@
             this.addOptions(["noNames", "optimizedNames", "autoHideNames", "hideMyName", "hideTeammatesNames", "namesStroke", "fitLongNames"], "namesGroup");
             /* the merge timer is in Merging, the potions in Macros (#226) */
             this.addOptions(["showMass", "autoHideMass", "hideMyMass", "hideEnemiesMass", "virusSpikes", "massStroke", "hudRelativeMass"], "massGroup");
-            this.addChoiceBox(".massGroup", "virMassType", "settings.virMassType", [[0, 'settings.virMassOff'], [1, 'settings.virMassFull'], [2, 'settings.virMassShort'], [3, 'settings.virMassSimple']]);
+            this.addChoiceBox(".massGroup", "virMassType");
             this.addSliderBox(".massGroup", "massUpdateInterval", 0, 700, 25);
             this.addOptions(["noSkins", "customSkins", "imgurProxy", "vanillaSkins", "ownVanillaSkin", "gifSkins", "videoSkins", "videoDestorted", "videoSkinsMusic2", "videoOthersSkinSoundLevelproportion", "cameraSkinsReceive"], "skinsGroup");
             //this.addOptions(["optimizedFood", "autoHideFood", "autoHideFoodOnZoom", "rainbowFood"], "foodGroup");
@@ -775,22 +775,9 @@
              * without it; the video skin volume timer); all 1 = unchanged, audio ducking off by default.
              * The virus sound is one switch: a virus shot, and an own cell popping or eating one
              * (the separate virusPopSound / virusEatSound switches became it, lmFoldLegacySettings). */
-            this.addChoiceBox(".soundsGroup", "audioProfile", "settings.audioProfile", [
-                ['classic', 'settings.audioProfileClassic'],
-                ['spatial', 'settings.audioProfileSpatial'],
-                ['immersive', 'settings.audioProfileImmersive']
-            ]);
-            this.addChoiceBox(".soundsGroup", "audioPack", "settings.audioPack", [
-                ['classic', 'settings.audioPackClassic'],
-                ['competitive', 'settings.audioPackCompetitive'],
-                ['minimal', 'settings.audioPackMinimal'],
-                ['retro', 'settings.audioPackRetro'],
-                ['dyinglight', 'settings.audioPackDyinglight']
-            ]);
-            this.addChoiceBox(".soundsGroup", "audioListener", "settings.audioListener", [
-                ['camera', 'settings.audioListenerCamera'],
-                ['unit', 'settings.audioListenerUnit']
-            ]);
+            this.addChoiceBox(".soundsGroup", "audioProfile");
+            this.addChoiceBox(".soundsGroup", "audioPack");
+            this.addChoiceBox(".soundsGroup", "audioListener");
             this.addOptions(["menuSounds", "virusSound", "virusFeedSound", "x16Sound", "non16Sound", "splitMergeSound", "eatKillSound", "massMilestoneSound", "teammatePingSound", "directionalTeamAlerts", "playerSwapSound", "audioMono", "audioDucking"], "soundsGroup");
             this.addSliderBox(".soundsGroup", "volMaster", 0, 1, 0.01);
             this.addSliderBox(".soundsGroup", "volChat", 0, 1, 0.01);
@@ -801,16 +788,8 @@
              * own volume and mute, the teammates' effects; the panel (Play / Stop, the track and its artist's
              * channel, the station) is filled by modules/musicfx.js */
             this.addOptions(["musicFx", "musicFxMuted", "musicFxShowOthers"], "musicFxGroup");
-            this.addChoiceBox(".musicFxGroup", "musicFxStyle", "settings.musicFxStyle", [
-                ['spectrum', 'settings.musicFxStyleSpectrum'],
-                ['pulse', 'settings.musicFxStylePulse'],
-                ['particles', 'settings.musicFxStyleParticles']
-            ]);
-            this.addChoiceBox(".musicFxGroup", "musicFxColor", "settings.musicFxColor", [
-                ['pink', 'settings.musicFxColorPink'], ['cyan', 'settings.musicFxColorCyan'], ['gold', 'settings.musicFxColorGold'],
-                ['green', 'settings.musicFxColorGreen'], ['orange', 'settings.musicFxColorOrange'], ['purple', 'settings.musicFxColorPurple'],
-                ['white', 'settings.musicFxColorWhite'], ['team', 'settings.musicFxColorTeam']
-            ]);
+            this.addChoiceBox(".musicFxGroup", "musicFxStyle");
+            this.addChoiceBox(".musicFxGroup", "musicFxColor");
             this.addSliderBox(".musicFxGroup", "musicFxIntensity", 0.2, 1, 0.05);
             this.addSliderBox(".musicFxGroup", "musicFxVolume", 0, 1, 0.05);
             $(".musicFxGroup").append('<div id="lm-musicfx-panel"></div>');
@@ -836,14 +815,7 @@
              * shortcut row (owner decision 2026-12-12), so they get no Show Shortcuts switch either. */
             this.addOptions(["showShortcuts", "showEverything", "showTop5", "showTargeting", "showLbData", "showLbSectors", "showLbTotal", "showLbBots", "lbRightAlign", "lbHideBots", "lbPassToast", "centeredLb", "tweenMaxEffect", "top5skins"].filter(function (k) { return k !== "showShortcuts" || window.isMobile !== true; }), "hudGroup");
             this.addOptions(["showStats", "showStatsMass", "showStatsScore", "showStatsESTE", "showStatsEMTE", "showStatsMTE", "showStatsSTE", "showStatsTTE", "showStatsPTE", "showStatsN16", "showStatsFPS", "showStatsFrameTime", "showStatsPING", "showStatsPPS", "showStatsAlive", "gameOverStats", "coachToast", "showTime"], "statsGroup");
-            this.addChoiceBox(".statsGroup", "timeHudTemplate", "settings.timeHudTemplate", [
-                ['', 'settings.timeFmtDefault'],
-                ['%H:%i:%s', 'settings.timeFmtClock'],
-                ['%Y-%m-%d %H:%i:%s', 'settings.timeFmtIso'],
-                ['%d.%m.%Y, %H:%i:%s', 'settings.timeFmtEu'],
-                ['%m/%d/%Y %h:%i:%s %A', 'settings.timeFmtUs'],
-                ['%d/%m/%Y %h:%i:%s %A', 'settings.timeFmtUk']
-            ]);
+            this.addChoiceBox(".statsGroup", "timeHudTemplate");
             /* the six thresholds are estimates from the selected cell's mass (lmApplyMassThresholds), not
              * outcomes: one small note under them, the OBS link's style (#210 SET-R08) */
             $('<div class="lm-stats-estimate-note" style="margin-top:4px;font-size:11px;line-height:1.35;opacity:.75;"></div>')
@@ -862,9 +834,9 @@
             this.addOptions(["oneColoredSpectator", "multiBoxShadow", "middleMultiViewWhenClose", "middleMultiView", "mbSkipCameraScroll", "mbSwitchAfterDeath", "mbAutoRespawn", "cameraSmoothLerp", "mbOffscreenArrows", "mbOffscreenDistance"], "multiBox");
             /* what the players you do not control do (the old switches "Inactive unit keeps moving"
              * and "Freeze inactive multibox unit", lmFoldMbInactive) */
-            this.addChoiceBox(".multiBox", "mbInactive", "settings.mbInactive", [['target', 'settings.mbInactiveTarget'], ['move', 'settings.mbInactiveMove'], ['stay', 'settings.mbInactiveStay']]);
+            this.addChoiceBox(".multiBox", "mbInactive");
             /* spectators centred on each of your players where Full Map is refused (#137 gap 2) */
-            this.addChoiceBox(".multiBox", "spectFollowViews", "settings.spectFollowViews", [[0, 'settings.spectFollowOff'], [1, 'settings.spectFollow1'], [4, 'settings.spectFollow4']]);
+            this.addChoiceBox(".multiBox", "spectFollowViews");
             /* Vibration (#226): the gameplay switch (it was in Sounds), in Multibox & Touch on every device; the
              * phone's own feedback choices stay in Mobile / Touch (LMmobile.js, touch devices only) */
             this.addOptions(["mobileVibration"], "vibrationGroup");
@@ -925,7 +897,7 @@
             this.addSliderBox(".animationGroup", "animation", 5, 200, 1);
             this.addSliderBox(".animationGroup", "fpsLimit", 0, 240, 10);
             /* one choice for the mass text ("Short mass" was a second switch for the same) */
-            this.addChoiceBox(".massGroup", "massFormat", "settings.massFormat", [[1, 'pkg.mg.massExact'], [2, 'pkg.mg.massShort'], [3, 'pkg.mg.massAuto']]);
+            this.addChoiceBox(".massGroup", "massFormat");
             this.addSliderBox(".hudGroup", "hudBlur", 0, 8, 1, "applyHudBlur");
             this.applyHudBlur();
             this.addSliderBox(".zoomGroup", "zoomSpeedValue2", -0.90, 0.90, 0.01);

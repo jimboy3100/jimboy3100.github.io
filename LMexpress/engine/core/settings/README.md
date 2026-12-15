@@ -58,6 +58,12 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 - S9 (`developers/tests/settings.js`): fails for a setting nothing uses, a listed consumer that no longer
   uses it, and a file that reads a setting without being listed. Adding a use means adding the file to
   `consumers`.
+- `lmSetting(key)` (`map-settings.ts`, class `LmSetting`, #253 Workstream D) is the one model of a setting: `def`,
+  `range`, `menuEntries()`, `fit(value)` (the validation; `lmSettingValue` is its wrapper), `saved()` (the player's
+  value, `lmSettingsUserView`) and `effective()` (the live value an override may force). The menu controls
+  (`addChoiceBox`, `_lmChoiceSync`, `addSliderBox`, `addInputBox`) and the gamepad window's sliders use it.
+- A dropdown setting declares its options in the schema: `menu` (each offered value as text, in menu order, to the
+  text key of its name; the title is `settings.<key>`). `addChoiceBox(id, key)` builds it from there.
 - `range` and `choices` are the one rule for loading, importing, profiles, the Theme Workshop, the cloud
   download and the sliders (`application.addSliderBox` builds its range from the schema).
   `lmSettingValue` fits a value onto it or returns undefined (the default stays).

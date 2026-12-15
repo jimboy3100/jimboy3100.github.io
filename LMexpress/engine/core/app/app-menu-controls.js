@@ -128,7 +128,8 @@
             }).on('change', /** @this {HTMLInputElement} */ function () {
                 apply(this);
             });
-            this._lmAddInputReset(document.getElementById(name), LM_SETTINGS_DEFAULTS[name], 'change');
+            var _lmDef = lmSetting(name);
+            this._lmAddInputReset(document.getElementById(name), _lmDef ? _lmDef.def : undefined, 'change');
         },
         /* The small reset button inside a text box (this addInputBox and the Theme tab's): it puts the
          * default value back into the box and fires the box's own event (change: Settings, input: Theme), so
@@ -173,19 +174,21 @@
         /* A setting with a few named values as one dropdown (Mass format, Game stats position, Cell
          * physics). The select has the setting's id, so the Settings search, the presets and the profiles
          * find it as they find a slider, and a change goes through setSettings like a switch.
-         * choices: [[value, text key], ...]; label: the text key of its title. It shows the player's
-         * choice (lmSettingsUserView, _lmChoiceSync), not a value an override forces for a while. */
-        addChoiceBox(id, name, label, choices) {
-            if (!defaultmapsettings.hasOwnProperty(name) || document.getElementById(name))
+         * Its options and their names are the setting's menu in LM_SETTINGS_SCHEMA, its title settings.<name>.
+         * It shows the player's choice (lmSettingsUserView, _lmChoiceSync), not a value an override forces
+         * for a while. */
+        addChoiceBox(id, name) {
+            var def = lmSetting(name), menu = def ? def.menuEntries() : null;
+            if (!def || !menu || document.getElementById(name))
                 return;
-            var app = this, num = typeof LM_SETTINGS_DEFAULTS[name] === 'number';
+            var app = this, num = typeof def.def === 'number', label = 'settings.' + name;
             var box = $('<div class="input-box lm-choice-box"></div>');
             $('<span class="title-box"></span>').attr('data-i18n', label).text(lmT(label)).appendTo(box);
             var sel = $('<select class="form-control"></select>').attr('id', name).appendTo(box);
-            choices.forEach(function (c) {
-                $('<option></option>').attr({ value: String(c[0]), 'data-i18n': c[1] }).text(lmT(c[1])).appendTo(sel);
+            menu.forEach(function (c) {
+                $('<option></option>').attr({ value: c[0], 'data-i18n': c[1] }).text(lmT(c[1])).appendTo(sel);
             });
-            sel.val(String(lmSettingsUserView()[name]));
+            sel.val(String(def.saved()));
             sel.on('change', /** @this {HTMLSelectElement} */ function () {
                 app.setSettings(name, num ? Number(this.value) : this.value);
             });
@@ -199,15 +202,16 @@
             if (lmStoredObjectView(defaultmapsettings))
                 lmFoldLegacySettings(defaultmapsettings);
             var sel = /** @type {HTMLSelectElement | null} used only when it is a SELECT */ (document.getElementById(name));
-            if (!sel || sel.tagName !== 'SELECT')
+            var def = lmSetting(name);
+            if (!def || !sel || sel.tagName !== 'SELECT')
                 return;
-            var v = String(lmSettingsUserView()[name]);
+            var v = String(def.saved());
             if (sel.value !== v)
                 sel.value = v;
         },
         addSliderBox(id, name, min, max, step, callback) {
             /* the range and step come from the settings schema, not from the call */
-            var _lmRule = Object.prototype.hasOwnProperty.call(LM_SETTINGS_SCHEMA, name) && Array.isArray(LM_SETTINGS_SCHEMA[name].range) ? LM_SETTINGS_SCHEMA[name].range : null;
+            var _lmDef = lmSetting(name), _lmRule = _lmDef ? _lmDef.range : null;
             if (_lmRule) {
                 min = _lmRule[0];
                 max = _lmRule[1];
@@ -219,10 +223,10 @@
              * it (animation delay -10, gamepad dead zone 4) or between its steps is brought onto
              * it and saved, so the game and the slider show the same value. */
             var _lmMin = Number(min), _lmMax = Number(max), _lmCur = defaultmapsettings[name];
-            if (Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) && Number.isFinite(_lmMin) && Number.isFinite(_lmMax) && _lmMin <= _lmMax) {
-                var _lmFit = lmSettingValue(name, _lmCur);
+            if (_lmDef && Number.isFinite(_lmMin) && Number.isFinite(_lmMax) && _lmMin <= _lmMax) {
+                var _lmFit = _lmDef.fit(_lmCur);
                 if (_lmFit === undefined)
-                    _lmFit = LM_SETTINGS_DEFAULTS[name];
+                    _lmFit = _lmDef.def;
                 else if (!_lmRule && typeof _lmFit === 'number')
                     _lmFit = Math.min(_lmMax, Math.max(_lmMin, _lmFit));
                 /* a repair (#232 ARCH-01 lmSettingWrite: with its copy in ogario), then saved */
@@ -250,7 +254,7 @@
                     return;
                 /* the schema again: a value set from a script (val() + input) may be off the steps */
                 var t = parseFloat($(this).val());
-                var fit = Object.prototype.hasOwnProperty.call(LM_SETTINGS_DEFAULTS, name) ? lmSettingValue(name, t) : (Number.isFinite(t) ? t : undefined);
+                var fit = _lmDef ? _lmDef.fit(t) : (Number.isFinite(t) ? t : undefined);
                 if (fit === undefined)
                     return;
                 t = /** @type {number} a slider's setting is a number */ (fit);
