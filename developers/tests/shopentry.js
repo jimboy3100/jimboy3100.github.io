@@ -3202,7 +3202,7 @@ async function runRest() {
                 testHelpers.needBlock(partyState, '_lmRelayFlush() {', 'app-party-state.js') + ',\n' +
                 testHelpers.needBlock(partyState, '_lmResetSentPartyData(fresh) {', 'app-party-state.js') + ',\n' +
                 testHelpers.needBlock(partyState, 'flushPartyData() {', 'app-party-state.js') + ',\n' +
-                'flushChatData() {}, cancelTargeting() {} })', sCtx);
+                'flushChatData() {}, cancelTargeting() {}, _lmTeamDerivedSync() {} })', sCtx);
             const ppv7 = rd('LMexpress/engine/core/app/app-ppv7.js');
             const relayFns = vm.runInContext('({' + testHelpers.needBlock(ppv7, 'connect() {', 'app-ppv7.js') + ',\n' +
                 testHelpers.needBlock(ppv7, 'closeConnection(keepRecovery) {', 'app-ppv7.js') + '})', sCtx);
