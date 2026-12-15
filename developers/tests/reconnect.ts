@@ -19166,6 +19166,19 @@ groups.on() && (function teamboardIdentity(): void {
                 approx.push(masses + '/' + (w2 ? w2.approx : 'none'));
             }
         }
+        /* #255 (owner report 2026-12-15, the Agarbot.ovh ? mass): a row of unknown mass shows [?], its placeholder 1 is not
+         * counted and the team total is approximate (it was an exact 1,001), in both styles */
+        const unknownMass: string[] = [];
+        a['_lmTop5Write'] = (html: string, m: number, c: number, ap?: boolean) => {
+            unknownMass.push((html.replace(/<[^>]*>/g, ' ').match(/\[[~?\d]+\]/g) || []).join('') + '/' + m + '/' + c + '/' + !!ap);
+        };
+        for (const skins of [false, true]) {
+            settings['top5skins'] = skins;
+            a.top5 = [{ id: 8, nick: 'Y', x: 100, y: 0, mass: 1000, lbgpi: 0 }, { id: 'ovh:b', nick: 'B', x: 100, y: 0, mass: 1, lbgpi: 0, _lmMassUnknown: true }] as unknown as Row[];
+            app.displayTop5();
+        }
+        check('#255 (owner report 2026-12-15, real displayTop5, both styles): an Agarbot.ovh row of unknown mass shows [?], is not counted in the team total and makes it approximate; the other row and the player count as before',
+            unknownMass.join(';') === '[1000][?]/1000/2/true;[1000][?]/1000/2/true', unknownMass.join(';'));
         a['_lmTeamUnitsTick'] = stubTick;
         a['_lmTop5Write'] = write;
         a['_lmTeamUnits'] = [];
@@ -23913,6 +23926,39 @@ if (groups.on()) {
                 unver.st === '[No position]' && !unver.sum && tickDrop.status === 2 && !tickDrop.pos && tickDrop.st === '[No position]' &&
                 back.st === '[500]' && back.sum &&
                 newSel.id === 42 && newSel.status === 2 && ownExpiry === 0 && reSpell.id === 41 && reSpell.status === 2 && wasBack === 1,
+            info
+        };
+    });
+    /* #255 (owner report 2026-12-15, the Agarbot.ovh ? mass) and the #235 handoff (7734473565, clock set back): the real
+     * _lmTargetFeed and updateTeamPlayers. A teammate whose mass is unknown (row ?) shows no mass in the Team Target box
+     * (it showed [1], the list's placeholder); a known mass still shows. A teammate whose last update is dated after now
+     * leaves the list at the next tick (he stayed alive until the clock caught up); one dated a second ago stays, and his
+     * next position brings him back at once */
+    scen('#255 / #235 follow-ups: an Agarbot.ovh player of unknown mass shows no mass in Team Target (not [1]); after the clock was set back, a teammate whose last update is dated after now leaves the team list at the next tick, a fresh one stays, and his next position brings him back', () => {
+        const clock = { now: 900000 };
+        const s = make(clock);
+        const st = (): string => (s.node('#target-status').shown ? s.node('#target-status').html : '');
+        const o = s.mate('ovh:big', 'Big', true, 2000, 0, 1) as TgMate & { _lmMassUnknown?: boolean };
+        o._lmMassUnknown = true; o.updateTime = clock.now;
+        s.app.teamPlayers = [o];
+        s.app.setTarget('ovh:big');
+        const unknown = { status: s.app.targetStatus, st: st(), mass: s.app._lmTargetMass };
+        o._lmMassUnknown = false; o.mass = 59976;
+        s.app._lmTargetFeed(o);
+        const known = st();
+        const c = make(clock);
+        const late = c.mate(12, 'Late', true, 2000, 0, 500), ok = c.mate(13, 'Ok', true, 2000, 0, 400);
+        late.updateTime = clock.now + 60000; ok.updateTime = clock.now - 1000;
+        c.app.teamPlayers = [late, ok];
+        c.app.updateTeamPlayers();
+        const tick = { late: late.alive, ok: ok.alive, top5: ((c.app as unknown as { top5: Array<{ id: number }> }).top5).map((r) => r.id).join() };
+        c.app.readMessage(c.pos30(12, 2100, 0, 500));
+        c.app.updateTeamPlayers();
+        const back = { late: late.alive, top5: ((c.app as unknown as { top5: Array<{ id: number }> }).top5).map((r) => r.id).join() };
+        const info = { unknown, known, tick, back };
+        return {
+            ok: unknown.status === 1 && unknown.mass === null && !/\[1\]/.test(unknown.st) && known === '[59976]' &&
+                tick.late === false && tick.ok === true && tick.top5 === '13' && back.late === true && back.top5 === '12,13',
             info
         };
     });

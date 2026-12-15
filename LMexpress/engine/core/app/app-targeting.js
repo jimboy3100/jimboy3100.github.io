@@ -552,11 +552,13 @@
                 /* a life with no observed position yet (a PPv7 alive-only record, before or after a death that
                  * left the old coordinates) has none: nothing of an earlier life is used */
                 var seen = this._lmTgSeen(tp);
-                if (!seen) {
+                /* #255: an Agarbot.ovh mass that is not believable (the team list's ?) is no mass: none is shown, not its 1 */
+                var massKnown = seen && !tp._lmMassUnknown;
+                if (!seen)
                     this._lmTargetPos = null;
+                if (!massKnown)
                     this._lmTargetMass = null;
-                }
-                this.updateTarget(tp.nick, this._lmTargetSkinUrl(tp), seen ? tp.x : null, seen ? tp.y : null, seen ? tp.mass : null, tp.color, tp.lbgpi, typeof tp._lmPosAt === 'number' ? tp._lmPosAt : undefined);
+                this.updateTarget(tp.nick, this._lmTargetSkinUrl(tp), seen ? tp.x : null, seen ? tp.y : null, massKnown ? tp.mass : null, tp.color, tp.lbgpi, typeof tp._lmPosAt === 'number' ? tp._lmPosAt : undefined);
                 if (this._lmTargetPos) {
                     if (this.targetStatus !== 1)
                         this.setTargetStatus(1);

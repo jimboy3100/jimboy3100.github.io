@@ -3853,7 +3853,10 @@
                 /* positions arrive once per second: two lost updates (2 s) hid a live teammate */
                 /* an alive teammate has its updateTime (set with alive); a temporary (socket 3) one has none
                  * and leaves 6 s after its last update (lmTempTeammateExpired, team-panels.js) */
-                if (e.alive && (Date.now() - /** @type {number} */ ((e.updateTime) as number) >= 3000 || 0 === e.mass ||
+                /* #235 / #255 (clock set back, as R235-11 and R28): a last update dated after now is no fresh life either;
+                 * otherwise unchanged (an entry without updateTime, a temporary one, is left to lmTempTeammateExpired) */
+                var _lmUt = e.updateTime, _lmNow = Date.now();
+                if (e.alive && (_lmNow - /** @type {number} */ ((_lmUt) as number) >= 3000 || (typeof _lmUt === 'number' && _lmNow < _lmUt) || 0 === e.mass ||
                     (typeof lmTempTeammateExpired === 'function' && lmTempTeammateExpired(e, Date.now())))) {
                     e.alive = false;
                     /* #228 TT-R06: with targeting off too (it stays off; the point is not moved) */
