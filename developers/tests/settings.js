@@ -7564,7 +7564,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     const fire = (el) => { roList.filter((o) => o.on && o.el === el).forEach((o) => o.cb()); };
     const ectx = {
         ResizeObserver: FakeRO, edOff: function () { },
-        window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [], edAsk: 0, menuOpen: true, setTimeout: () => 0, clearTimeout: () => { },
+        window: { OgVer: '1' }, _lmmSrc: '', edLoading: false, edDirect: false, edTimer: 0, edWait: [], edAsk: 0, menuOpen: true, setTimeout: () => 0, clearTimeout: () => { },
         mk: () => { const s = { parentNode: null }; return s; },
         document: { head: { appendChild: (s) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; scripts.push(s); } } },
         shareToast: (kind, key) => { edToasts.push(kind + ':' + key); }
@@ -7688,7 +7688,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const okRuns = [], failRuns = [], loads = [];
         const win = { OgVer: '1' };
         const c = {
-            window: win, _lmmSrc: '', edLoading: false, edQueue: [], edFail: [],
+            window: win, _lmmSrc: '', edLoading: false, edDirect: false, edTimer: 0, edWait: [],
             mk: () => ({ parentNode: null }),
             document: { head: { appendChild: (s) => { s['parentNode'] = { removeChild: () => { s['parentNode'] = null; } }; sc.push(s); } } },
             setTimeout: (f, ms) => { timers.push({ f, ms, on: true }); return timers.length; },
@@ -7700,7 +7700,7 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         const load = (i) => { c['loadEditor'](() => { okRuns.push(i); }, () => { failRuns.push(i); }); };
         for (let i = 0; i < 200; i++)
             load(i);
-        const bounded = sc.length === 1 && c['edQueue'].length <= 8 && c['edFail'].length <= 8;
+        const bounded = sc.length === 1 && c['edWait'].length <= 8;
         sc[0]['onload']();
         const noExport = okRuns.length === 0 && failRuns.length >= 1 && failRuns.length <= 8 && failRuns[failRuns.length - 1] === 199;
         failRuns.length = 0;
@@ -7731,9 +7731,49 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
         if (pend)
             pend.fail();
         const loaderFail = J(failRuns) === J([402]) && J(loads) === J(['mobileEditor', 'mobileEditor']);
-        return { bounded, noExport, timedOut, noSecond, lateServes, viaLoader, loaderOk, loaderFail };
+        /* ROOT-REVIEW-03 (review 7720726168): the direct script never answers. The first request fails at its deadline;
+         * a later one gets a deadline of its own and fails at it (no second script); a late load serves only a request
+         * still waiting (never an expired one) and clears its deadline; a late error after a deadline fails the waiting
+         * one and lets the next request add a new script; 9 requests keep the newest 8, each success and failure together */
+        delete win['_lmLoader'];
+        win['LMMobileEditor'] = undefined;
+        okRuns.length = failRuns.length = 0;
+        /* (the deadline fired above by hand is spent) */
+        for (const t of timers)
+            t.on = false;
+        const live = () => timers.filter((t) => t.on && t.ms === 20000).length;
+        const fire = () => { const t = timers.filter((x) => x.on && x.ms === 20000); for (const x of t) {
+            x.on = false;
+            x.f();
+        } };
+        const sc0 = sc.length;
+        load(500);
+        fire();
+        load(501);
+        const second = live() === 1 && sc.length === sc0 + 1;
+        fire();
+        const secondFails = J(failRuns) === J([500, 501]) && sc.length === sc0 + 1 && live() === 0;
+        load(502);
+        win['LMMobileEditor'] = { ready: true };
+        sc[sc0]['onload']();
+        const lateCurrent = J(okRuns) === J([502]) && J(failRuns) === J([500, 501]) && live() === 0;
+        win['LMMobileEditor'] = undefined;
+        okRuns.length = failRuns.length = 0;
+        load(600);
+        fire();
+        load(601);
+        sc[sc0 + 1]['onerror']();
+        const lateError = J(failRuns) === J([600, 601]) && live() === 0 && !okRuns.length;
+        load(602);
+        const retried = sc.length === sc0 + 3;
+        failRuns.length = 0;
+        for (let i = 701; i <= 708; i++)
+            load(i);
+        sc[sc0 + 2]['onerror']();
+        const pairs = J(failRuns) === J([701, 702, 703, 704, 705, 706, 707, 708]) && !okRuns.length;
+        return { bounded, noExport, timedOut, noSecond, lateServes, viaLoader, loaderOk, loaderFail, second, secondFails, lateCurrent, lateError, retried, pairs };
     })();
-    check('#253 A3-04: the touch controls editor loads once through the shared loader, with at most 8 waiting requests, a 20 s deadline and its export checked', Object.values(a304).every(Boolean), J(a304));
+    check('#253 A3-04 / ROOT-REVIEW-03: the touch controls editor loads once through the shared loader, with at most 8 waiting requests (each success and failure together), a 20 s deadline for every waiting request (also one made after an earlier deadline while the direct script is on its way: no second script, a late load serves only current requests) and its export checked', Object.values(a304).every(Boolean), J(a304));
     /* UI198-R05: the section's buttons, lists and code box use the theme (menu text colour, ui-kit button / field
      * colours), not the fixed dark blue and white */
     const spCss = boot.slice(boot.indexOf("'#lm-sp{display:flex"), boot.indexOf("'.lm-jo{"));
