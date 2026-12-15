@@ -3886,6 +3886,54 @@ if (groups.on()) {
     clock += 16;
     M.draw(dr);
     check('mfx: 3 failed frames stop its drawing on that renderer (reported); a restored renderer draws it again (MFX-R12)', stoppedAt3 && staysStopped && batches.length === 1 && M.stats().drawStopped === false, J({ throws, staysStopped, b: batches.length }));
+    /* #243 review 7742527072 MFX-R22: a frame that fails (its batch, or its points while they are made) leaves none of
+     * its points to the next frame: after 1-2 failed batches, a failed point generation and the 3-failure stop with a
+     * restored renderer, the next batch has the frame's own points only, each once, and the pool does not grow */
+    const subm = [];
+    let failNext = 0;
+    const recBatch = (list) => {
+        if (failNext > 0) {
+            failNext--;
+            throw new Error('batch failed');
+        }
+        const seen = new Set();
+        let n = 0, dup = false;
+        for (const p of list) {
+            if (!p)
+                break;
+            if (seen.has(p))
+                dup = true;
+            seen.add(p);
+            n++;
+        }
+        subm.push({ n, dup });
+    };
+    const frame = () => { subm.length = 0; clock += 16; M.draw(dr); return subm.length === 1 ? subm[0] : null; };
+    dr.drawPixiRingsBatch = recBatch;
+    console.warn = () => { };
+    const r22 = {};
+    const base22 = frame(), pool22 = M._test.pool();
+    const same = (f) => !!f && !!base22 && f.n === base22.n && !f.dup;
+    failNext = 2;
+    frame();
+    frame();
+    r22['afterBatchFaults'] = same(frame());
+    const badUnit = { nick: 'Bad', getOwnPlayerCells() { throw new Error('cells failed'); } };
+    mbUnits.push(badUnit);
+    frame();
+    mbUnits.length = 0;
+    r22['afterPointFault'] = same(frame());
+    failNext = 3;
+    frame();
+    frame();
+    frame();
+    const stopped22 = M.stats().drawStopped === true;
+    dr._lmPixi = { rings: {} };
+    r22['afterRestore'] = stopped22 && same(frame());
+    r22['pool'] = M._test.pool() === pool22;
+    console.warn = warnOrig;
+    dr.drawPixiRingsBatch = okBatch;
+    check('mfx: a failed frame (its batch, its points or the 3-failure stop) leaves none of its points to the next one: that draws its own points once each, the pool the same (MFX-R22)', !!base22 && base22.n > 0 && Object.keys(r22).length === 4 && Object.values(r22).every(Boolean), J({ r22, base22, subm }));
     /* stop, start again: still one element, one source node; the radio's state all gone */
     M.stop();
     const afterStop = M._test.timers();
@@ -4410,6 +4458,46 @@ if (groups.on()) {
         fetchMode = 'ok';
         r21['stopped'] = M.state() === 'off' && timers.length === 0 && noListener();
         check('mfx: a station request that never answers fails at its 8 s deadline with or without an AbortController, its late answer or error changes nothing, the retry plays, and a stop with a request out leaves no timer (MFX-R21)', Object.keys(r21).length === 8 && Object.values(r21).every(Boolean), J({ r21, st: M.state(), aborts }));
+        /* MFX-R23: a Settings panel that cannot be drawn stops no step of the radio: a failed station still lets the
+         * media go and waits for its retry, a refused play still lets it go and waits for Play, a play still samples,
+         * a stop still ends all; once the panel can be drawn, the next change shows it */
+        const r23 = {};
+        const docF = g['document'];
+        const getById = docF.getElementById, mkEl = docF.createElement;
+        let panelBroken = true, panelRows = 0;
+        const panel = { get firstChild() { if (panelBroken)
+                throw new Error('panel gone'); return null; }, removeChild() { }, appendChild() { panelRows++; } };
+        docF.getElementById = (id) => id === 'lm-musicfx-panel' ? panel : null;
+        docF.createElement = () => ({ canPlayType: () => 'probably', appendChild() { }, addEventListener() { } });
+        console.warn = () => { };
+        const safe = (fn) => { try {
+            fn();
+        }
+        catch (e) {
+            r23['threw'] = false;
+        } };
+        const tryStart = () => { safe(() => M.start()); };
+        fetchMode = 'fail';
+        tryStart();
+        r23['retry'] = M.state() === 'retry' && T17().retry && elR.paused && elR.src === '';
+        safe(() => M.stop());
+        fetchMode = 'ok';
+        playMode = 'blocked';
+        tryStart();
+        playMode = 'ok';
+        r23['blocked'] = M.state() === 'blocked' && !T17().retry && elR.src === '' && noListener();
+        tryStart();
+        r23['plays'] = M.state() === 'playing' && T17().sampler && M.active;
+        safe(() => M.stop());
+        r23['stop'] = M.state() === 'off' && timers.length === 0 && noListener();
+        panelBroken = false;
+        M.start();
+        r23['redrawn'] = panelRows > 0 && M.state() === 'playing';
+        M.stop();
+        console.warn = warnOrig;
+        docF.getElementById = getById;
+        docF.createElement = mkEl;
+        check('mfx: a panel that cannot be drawn stops no step: a failed station retries with the media let go, a refused play waits for Play, a play samples, a stop ends all; the next change draws the panel (MFX-R23)', Object.keys(r23).length === 5 && Object.values(r23).every(Boolean), J({ r23, st: M.state() }));
     }
     /* stop while the station request is out: its answer plays nothing */
     fetchMode = 'defer';
@@ -4472,6 +4560,18 @@ if (groups.on()) {
     clock += 16;
     M.draw(dr);
     check('mfx: a teammate\'s effect is drawn on its visible cell only', M.stats().remotePoints > 0 && M.stats().remotePoints <= 2 && batches.length === 1, J(M.stats()));
+    /* MFX-R22 for a teammate's group: two failed batches leave none of their points to the next frame (one visible
+     * cell, the pulse look: 1 or 2 points) */
+    dr.drawPixiRingsBatch = recBatch;
+    console.warn = () => { };
+    const baseR = frame();
+    failNext = 2;
+    frame();
+    frame();
+    const afterR = frame();
+    console.warn = warnOrig;
+    dr.drawPixiRingsBatch = okBatch;
+    check('mfx: a teammate\'s failed frames leave none of their points to the next one (MFX-R22)', !!baseR && baseR.n > 0 && !!afterR && afterR.n > 0 && afterR.n <= 2 && !afterR.dup, J({ baseR, afterR }));
     /* #243 MFX-R07 / R08: which cells a sender's effect goes on. The points drawn for the teammates (Music FX itself is
      * off here, so every batch is a teammate's) after a tick has matched the nicks to the cells in view. */
     const shown = (cells) => {
