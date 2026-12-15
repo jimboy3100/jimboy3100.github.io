@@ -53,8 +53,9 @@
                 var cfgOrigin = null;
                 var skinRes = _lmSkinRes();
                 var resolverCache = LM._lmVanillaResolver();
-                /* 1. Direct HTTP/HTTPS skin URL */
-                if (g && typeof g === 'string' && (g.startsWith('http://') || g.startsWith('https://'))) {
+                /* 1. Direct HTTP/HTTPS skin URL (scheme in any case, as checkSkinURL and the skin
+                 * resolver read it: "HTTPS://" is a URL too, #270 VIS-R08) */
+                if (g && typeof g === 'string' && /^https?:\/\//i.test(g)) {
                     skinUrl = g;
                 }
                 /*

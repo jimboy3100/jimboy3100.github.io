@@ -3448,6 +3448,37 @@ async function runRest() {
                     team[0] === want[6] && team[1] === vid && explicit[0] === turkeyUrl && explicit[1] === turkeyUrl &&
                     noName === null && noVideoLoad && !!app.customSkinsCache[dogeUrl], { matrix, before, toggles, cellUrl, team, explicit, noName, noVideoLoad });
                 check('#270 VIS-01: teamboard and target portraits follow the cells\' choice (a video passed over for the name\'s skin, a relay picture only with Custom skins on) and write nothing derived into the row', portraitOk, { portraits, rowN: rowN.skinURL });
+                /* VIS-R07: a video under an opaque skin id (a custom entry, not an agar.io skin) on a flag name: the
+                 * id is passed over like a name's video and the name's flag shows; the matrix with the id registered
+                 * before (vanillaskins returns early, the name gets none) and after the name's flag was mapped; an
+                 * explicit official id (%doge) still wins over the flag */
+                const opaque = 'video_opaque_alias_270';
+                const skMap = app.customSkinsMap;
+                skMap[opaque] = vid;
+                world.vanillaskins('turkey', opaque, '#fa0000');
+                const flagUrl = world._lmNameVanillaSkin('turkey');
+                const opaqueM = rows.map((r) => at(r[0], r[1], r[2], 'turkey', '#fa0000', opaque));
+                const opaqueLate = 'video_opaque_late_270';
+                world.vanillaskins('turkey', opaqueLate, '#fa0000');
+                const lateBefore = at(true, false, true, 'turkey', '#fa0000', opaqueLate);
+                skMap[opaqueLate] = vid2;
+                const lateAfter = [at(true, false, true, 'turkey', '#fa0000', opaqueLate), at(true, true, true, 'turkey', '#fa0000', opaqueLate)];
+                const officialWins = at(true, false, true, 'turkey', '#fa0000', '%doge');
+                const fl = flagUrl ? flagUrl.key : 'none';
+                check('#270 VIS-R07: a video under an opaque skin id that is not shown falls back to the name\'s own flag (settings matrix, the id registered before and after the name\'s skin); an explicit official id still wins', JSON.stringify(opaqueM) === JSON.stringify([vid, fl, fl, fl, null, null]) && lateBefore === fl &&
+                    lateAfter.join() === [fl, vid2].join() && officialWins === dogeUrl, { fl, opaqueM, lateBefore, lateAfter, officialWins });
+                /* VIS-R08: a cell's own URL is a URL whatever the case of its scheme (as checkSkinURL reads it) */
+                const upper = ['HTTPS://v.example/ab.MP4?x=1', 'HTTPS://v.example/c.WebM#t', 'HTTPS://v.example/d.OGV'];
+                const lower = upper.map((u) => u.replace(/^https?/i, (s) => s.toLowerCase()));
+                const urlOn = upper.map((u) => at(true, true, true, 'NoVanillaNickname', '#aabbcc', u));
+                const urlLow = lower.map((u) => at(true, true, true, 'NoVanillaNickname', '#aabbcc', u));
+                const urlOff = upper.map((u) => at(true, false, true, 'NoVanillaNickname', '#aabbcc', u));
+                const pic = at(true, false, true, 'NoVanillaNickname', '#aabbcc', 'HTTPS://i.example/pic.png');
+                check('#270 VIS-R08: an upper-case HTTPS skin URL is the cell\'s own URL like the lower-case one (videos with Video skins on, none with them off and no name skin; a picture still shows)', urlOn.join() === lower.join() && urlLow.join() === lower.join() && urlOff.every((u) => u === null) &&
+                    pic === 'https://i.example/pic.png', { urlOn, urlLow, urlOff, pic });
+                ms['customSkins'] = true;
+                ms['vanillaSkins'] = true;
+                ms['videoSkins'] = false;
             }
         }
     }

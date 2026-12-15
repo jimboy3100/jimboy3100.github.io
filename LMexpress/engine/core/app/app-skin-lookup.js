@@ -706,7 +706,8 @@
                 if (typeof this._lmScheduleSkinRecovery === 'function')
                     this._lmScheduleSkinRecovery();
             }
-            var isUrlKey = !!(skinKey && typeof skinKey === 'string' && (skinKey.startsWith('http://') || skinKey.startsWith('https://')));
+            /* a URL in any scheme case, as checkSkinURL reads it ("HTTPS://" too, #270 VIS-R08) */
+            var isUrlKey = !!(skinKey && typeof skinKey === 'string' && /^https?:\/\//i.test(skinKey));
             /* the cell's own URL wins, even while it loads (no flash of another skin) */
             var ownUrl = useC && isUrlKey ? this._lmLkOk(this.checkSkinURL(skinKey)) : null;
             if (isUrlKey && !useC)
@@ -747,9 +748,9 @@
                 }
             }
             var serverSkinUrl = explicitKeyUrl || vanillaLookup;
-            /* only what is set for the name brings in the name's own skin (below), not the skin id */
-            if (!isUrlKey)
-                this._lmLkPassed = false;
+            /* a skin id whose Legend Mod skin was passed over (Custom skins off, a video with Video skins
+             * off) keeps _lmLkPassed, so the name's own agar.io skin still shows (#270 VIS-R07); an id that
+             * resolved to an agar.io skin (serverSkinUrl) wins and allows no name skin (allowNameVanilla) */
             /* A remote cell's explicit game skin is authoritative over generic relay/name aliases.
              * A deliberate teammate override needs an exact, unambiguous matching game identity;
              * our own profile URL remains first. Name-only cells retain the existing fallback. */
