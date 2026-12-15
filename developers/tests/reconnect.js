@@ -2112,13 +2112,15 @@ groups.on() && (() => {
         h.s.loggedIn = false;
         h.elemMap['gplusLogin'].listeners['click'][0]();
         h.gisPrompts[h.gisPrompts.length - 1]({ isSkippedMoment: () => true });
-        h.s.MultiPending = { unit: 'mb1' };
+        /* the waiting unit (a Spect: its login wait's owner, _lmLoginEnd, frees MultiPending) */
+        const waitingUnit = () => ({ _lmLoginEnd(_g) { h.s.MultiPending = null; return true; } });
+        h.s.MultiPending = waitingUnit();
         h.s._isUserManualLogout = true;
         h.s.logout();
         h.s._isUserManualLogout = false;
         gisCfg.callback({ credential: 'stale-fallback-after-logout' });
         check('GIS logout hides #lm-gis-btn, clears MultiPending, and blocks post-logout fallback credential', fbEl.style['display'] === 'none' && h.s.MultiPending === null && h.m.accessToken === null && h.s.loggedIn === false);
-        h.s.MultiPending = { unit: 'mb2' };
+        h.s.MultiPending = waitingUnit();
         h.m.logout();
         check('master.logout() directly clears window.MultiPending', h.s.MultiPending === null);
     }
@@ -4127,7 +4129,7 @@ groups.on() && (() => {
         g['LM'] = lm;
         vm.createContext(g);
         const wsDir = 'LMexpress/engine/core/world/';
-        vm.runInContext(block(rg, 'function lmSendViewBytes(') + '\n' + block(rg, 'function lmSendCipherSequence(') + '\n' +
+        vm.runInContext(testHelpers.actionPolicySource() + block(rg, 'function lmSendViewBytes(') + '\n' + block(rg, 'function lmSendCipherSequence(') + '\n' +
             _lmReadSource(wsDir + 'ws-actions.js') + '\n' + _lmReadSource(wsDir + 'ws-spawn.js') + '\n' + _lmReadSource('LMexpress/engine/core/protocols/agario.js'), g);
         let aim = true;
         Object.assign(lm, {
@@ -5803,6 +5805,7 @@ groups.on() && (() => {
         const dr = { getMultiboxFrame: () => null, setScale() { } };
         ctx['drawRender'] = dr;
         vm.createContext(ctx);
+        testHelpers.loadCoordSpaces(ctx);
         vm.runInContext('Object.assign(legendmod, {' + [wcu.symbol('translateX'), wcu.symbol('translateY'), pd.symbol('_lmOp17'), pd.symbol('_lmOp69'), lbS.symbol('_lmBuildLbGhostData')].join(',\n') + '});\n' +
             'Object.assign(application, {' + ['_applyAbsoluteVnr', '_retranslateAllOnFlip', '_getRotationMatrix', '_resetRotationVectorTable'].map((n) => pp.symbol(n))
             .concat([mmS.symbol('calculateMapSector'), hud.symbol('_lmTop5SectorHtml')]).join(',\n') + '});\n' +
@@ -5876,7 +5879,7 @@ groups.on() && (() => {
 groups.on() && (() => {
     const rd = (rel) => fs.readFileSync(path.join(root, rel), 'utf8').replace(/\r\n/g, '\n');
     const ppv7 = sourceAst.symbols(rd('LMexpress/engine/core/app/app-ppv7.js'), 'app-ppv7.js');
-    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
+    const body = ['sendPlayerPosition', 'updatevnr', 'setvnr', '_lmVnrFor', '_lmOriState', '_lmOriAsk', '_lmOriHanded', '_lmOriSend', '_lmOriCommit', '_lmRotateIconSync', '_lmQNeeds', '_lmShownBgpi', '_applyAbsoluteVnr', '_getRotationMatrix', '_resetRotationVectorTable',
         'updateTeamPlayers', 'readPpv7', 'updateTeamPlayerPosition', '_lmTeamSendOf', '_lmTeamSnapDrop', 'sendTeamPing', 'readWavePing', 'lmWaveStats', 'lmWaveSeen', 'lmWaveSenderIndex', 'checkPlayerID', 'lmTeamScale', 'lmWaveOffsetX', 'lmWaveOffsetY',
         'lmPingLabel', 'lmPingColor', 'addLmPing'].map((n) => ppv7.symbol('application/' + n)).join(',\n');
     /* the clock of every client (Date.now of the real code): a team tick is one second; a delivered packet
@@ -7161,7 +7164,111 @@ groups.on() && (() => {
     /* manual rotation lock and an established frame: nothing turns */
     dz('manualLock', dly([1000, 2000, 3000], secs(1, 8), 'manual'), '');
     dz('establishedLock', dly([1000, 2000, 3000], secs(1, 8), 'set'), '');
-    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing)', Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
+    /* ORI-R235-11 (review 7730801968): the clock goes back 60 s. A pending client (raw quadrant 0) and one teammate
+     * (quadrant 2: a turn) through the real readPpv7. ops per tick: p a position, q a quadrant record */
+    const rbRun = (pid, before, back) => {
+        const c = mk(pid, 0, 1000);
+        c.app.teamPlayers = [mate(pid + 1)];
+        const commitAt = [];
+        const step = (i, ops) => {
+            if (ops.indexOf('p') >= 0)
+                c.app.readPpv7([{ playerID: pid + 1, posX: 10, posY: 10, mass: 5000, alive: true }]);
+            if (ops.indexOf('q') >= 0)
+                c.app.readPpv7([{ playerID: pid + 1, quadrant: 2 }]);
+            if (ops.indexOf('t') < 0)
+                return;
+            c.lm.bgpi = 0;
+            const b = ori(c).commits;
+            c.app.updatevnr();
+            if (ori(c).commits !== b)
+                commitAt.push(i);
+        };
+        let i = 0;
+        for (const ops of before) {
+            clock.t += 1000;
+            step(++i, ops);
+        }
+        clock.t -= 60000;
+        for (const ops of back) {
+            step(++i, ops);
+            clock.t += 1000;
+        }
+        return { commitAt: commitAt.join(), flips: ori(c).flips, vnr: c.lm.vnr };
+    };
+    /* a position from before the clock went back is dated after now: no fresh life. Quadrant records with no new
+     * position count nothing: no turn (the founder fallback may set our own frame; before: its negative age passed,
+     * the records turned us at tick 4) */
+    z['rollbackNoPosition'] = (() => { const r = rbRun(730, ['pqt'], ['qt', 'qt', 'qt', 'qt', 'qt', 'qt']); return r.flips === 0 && r.vnr === 0 ? true : r; })();
+    /* control: positions come again after it: two records align once */
+    dz('rollbackWithPositions', rbRun(740, ['pqt'], ['pqt', 'pqt', 'pqt', 'pqt', 'pqt']), '4');
+    /* a record received before the clock went back and read by the first tick after it is dated after now: no fresh
+     * sample (before: dated now, one more record corroborated it: a commit at tick 6) */
+    dz('futureReceipt', rbRun(750, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pt', 'pt', 'pt']), '');
+    /* control: two records after it align once */
+    dz('futureReceiptThenTwo', rbRun(760, ['pqt', 'pqt', 'q'], ['pt', 'pqt', 'pqt', 'pt', 'pt']), '7');
+    /* the answer side (sendPlayerPosition) and _lmQNeeds: a teammate whose position is dated after now is not heard
+     * alive, so it gets no paced refresh of ours; heard again (a new position), it does */
+    z['rollbackAnswer'] = (() => {
+        const c = mk(770, 0, 1000);
+        c.lm.bgpi = 0;
+        c.lm.setrot = 1;
+        c.app._lmSentBgpi = 0;
+        const m = { id: 771, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1, updateTime: clock.t + 60000 };
+        c.app.teamPlayers = [m];
+        const sent = () => { clock.t += 1000; c.out.length = 0; c.app.sendPlayerPosition(); return c.out.filter((v2) => v2.getUint8(0) === 43).length; };
+        const future = [sent(), sent(), sent()];
+        m.updateTime = clock.t + 1000;
+        const heard = sent();
+        return future.join() === '0,0,0' && heard === 1 ? true : { future: future.join(), heard };
+    })();
+    /* ORI-R235-12: through the relay wrapper an opcode 43 goes to Agile only; while Agile is not ready the wrapper only
+     * caches it (canSendAgile false). Such a send is no ask of the budget and no answer of the pacing */
+    z['askAgileDown'] = (() => {
+        const { P, S, room } = unjoinedSpect(781, 782);
+        let up = false;
+        S.c.app.socket = { isFake: true, canSendAgile: () => up };
+        const o = ori(S.c);
+        const r0 = o.retries || 0;
+        const cachedOnly = (src, op) => src === S && op === 43 && !up;
+        for (let i = 0; i < 400; i++)
+            netTick(room, 0, undefined, cachedOnly);
+        const kept = (o.retries || 0) === r0 && o.flips === 0 && !o.joined;
+        up = true;
+        let mergedAt = -1;
+        for (let i = 1; i <= 60 && mergedAt < 0; i++) {
+            netTick(room, 0);
+            if (ori(S.c).why === 'merge')
+                mergedAt = i;
+        }
+        const spent = (o.retries || 0) - r0;
+        return kept && mergedAt > 0 && spent >= 1 && spent <= 4 && ori(S.c).flips === 1 && frame(S.c) === frame(P.c) && P.c.st.vnrChanges === 0 ? true :
+            { kept, retries: o.retries, mergedAt, spent, flips: ori(S.c).flips };
+    })();
+    z['answerAgileDown'] = (() => {
+        const c = mk(790, 0, 1000);
+        c.lm.bgpi = 0;
+        c.lm.setrot = 1;
+        let up = false;
+        c.app.socket = { isFake: true, canSendAgile: () => up };
+        c.app._lmSentBgpi = 0;
+        const m = { id: 791, alive: true, mass: 5000, lbgpi: 2, color: '#123456', _lmQSeq: 1 };
+        c.app.teamPlayers = [m];
+        const counts = [], frames = [];
+        for (let i = 0; i < 10; i++) {
+            if (i === 5)
+                up = true;
+            clock.t += 1000;
+            m.updateTime = clock.t;
+            c.out.length = 0;
+            c.app.sendPlayerPosition();
+            frames.push(c.out.filter((v2) => v2.getUint8(0) === 43).length);
+            counts.push(m._lmQAsk || 0);
+        }
+        /* down: the frame still goes to the wrapper (its cache) each tick, nothing is counted; up: counted */
+        return counts.slice(0, 5).join() === '0,0,0,0,0' && frames.slice(0, 5).join() === '1,1,1,1,1' && counts[5] === 1 && counts[9] >= 2 ? true :
+            { counts: counts.join(), frames: frames.join() };
+    })();
+    check('#235 review 7715998943: ORI-R235-08 a founder nobody joined merges into a lower relay id\'s frame only while no higher relay ids keep an established other frame (two of them, or one for 8 ticks); one higher id alone for fewer ticks is the documented tie-break exception; same-frame higher ids corroborate; three simultaneous founders end in one frame; ORI-R235-10 (review 7720646129) a held merge says why (pend conflict, also for higher ids in two frames with no lower one and with the asks spent; reference while our quadrant is unknown; cleared once merged); ORI-R235-09 a sample is dated by its record\'s arrival, not by the team tick that reads it (a delayed tick and one later record: no commit; two recent records: one; the 10 s cadence, also with a delayed tick, corroborates; manual and established locks turn nothing); ORI-R235-11 (review 7730801968) after the clock goes back a position dated after now is no fresh life (no turn on quadrant records alone, no paced answer) and a record received before it is no fresh sample, while new positions and records still align once; ORI-R235-12 an ask or answer that the relay wrapper only caches (Agile not ready) spends no budget and no pacing, and the asks then merge once', Object.keys(z).every((k) => z[k] === true), JSON.stringify(z));
 })();
 /* Team relay waves (app-ppv7.js readWavePing, the real code): a teammate's wave (opcode 45, a typed ping too)
  * is drawn in the live arena, not into the Practice arena or a replay. */
@@ -8137,6 +8244,24 @@ groups.on() && (() => {
     p3.getTheOppositeSocialToken.call(p3);
     const p2Offer = e.toasts.filter((t) => !!t.onclick);
     check('bhmbiso (LM-R01): P2 waiting for its saved account\'s sign-in click keeps its wait when P3\'s hello runs the old flow: P3 plays as guest, P2 is not spawned as a guest and its notice still signs it in', e.ctx['MultiPending'] === e.unit && e.log.join() === 'p3 spawn:hello' && p2Offer.length === 1 && [...e.timers.values()].some((t) => t.ms === 60000), JSON.stringify({ log: e.log, p2Waits: e.ctx['MultiPending'] === e.unit }));
+    /* #266 FX-MB-11: the 60 s bound is the login wait's own (_armMultiPendingTimeout .. _lmLoginRelease), not its
+     * socket's: P2's socket closing while it waits (Spect#clearAsyncState, part of every close and reconnect) leaves
+     * it running, so the wait ends at 60 s (MultiPending free for P1's login) however late the reconnect, with no
+     * guest spawn on the later socket. It was cleared with the socket and armed again only by the next connect().
+     * Fails on the old code (MultiPending still P2 after the 60 s). */
+    {
+        const sockSyms = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'spect', 'unit-socket.js'), 'utf8').replace(/\r\n/g, '\n'), 'unit-socket.js');
+        const w = scene({ p1: 'facebook' });
+        w.hello();
+        const waited = w.ctx['MultiPending'] === w.unit;
+        w.ctx['lmNetTick'] = { remove() { } };
+        const clear = vm.runInContext('({' + sockSyms.symbol('clearAsyncState') + '})', w.ctx);
+        Object.assign(w.unit, { _lmClearElStartupTimer() { }, _lmCancelAutoResp() { } });
+        clear.clearAsyncState.call(w.unit);
+        w.unit.connectionGeneration = 2;
+        w.expire();
+        check('#266 FX-MB-11: P2\'s socket closing while it waits for its login keeps the wait\'s 60 s bound: at 60 s the wait ends (MultiPending free), no guest spawn on the later socket', waited && w.ctx['MultiPending'] === null && w.log.join() === '', JSON.stringify({ waited, stillP2: w.ctx['MultiPending'] === w.unit, log: w.log }));
+    }
 })();
 /* mbacc: the saved multibox accounts in Settings > MultiBox (owner request 2026-12-09: "saved when someone
  * uses them, delete from there"). The real spect/mb-login.js and master-oauth.js. Every multibox login path of
@@ -8412,7 +8537,7 @@ groups.on() && (() => {
         legendmod: LM, spects: [], _lmHooks: { has: (n) => n === 'mapFlip', emit: (n, d) => { emits.push(n + (d.conn === LM ? ':' : '?') + +d.x + +d.y); } }
     };
     const wantEmits = [];
-    const flipper = new Function('window', 'lmMbCameraHoldFlip', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});')(flipWin, api.holdFlip);
+    const flipper = new Function('window', 'lmMbCameraHoldFlip', 'lmCoords', 'return ({' + app.symbol('_retranslateAllOnFlip') + '});')(flipWin, api.holdFlip, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', { window: flipWin }));
     const B0 = { x: -750, y: -650, size: 100, minX: -895, maxX: -645, minY: -780, maxY: -595, mainSeq: 4, slotEpoch: 6 };
     const same = (a, b) => !!a && a.x === b.x && a.y === b.y && a.size === b.size && a.minX === b.minX && a.maxX === b.maxX && a.minY === b.minY && a.maxY === b.maxY;
     const pairBad = [];
@@ -8471,8 +8596,8 @@ groups.on() && (() => {
     const noop = () => { };
     const closer = Object.assign({
         _multiPendingTimer: null, socket: null, clearAsyncState() { throw new Error('clearAsyncState'); },
-        flushCellsData: noop, _lmDropLooks: noop, resetConnectionState: noop, _lmUnitSync: noop, _lmTileSync: noop
-    }, new Function('window', 'lmSpectNextGen', 'return ({' + us.symbol('closeConnection') + '});')({ MultiPending: null }, () => 1));
+        flushCellsData: noop, _lmDropLooks: noop, resetConnectionState: noop, _lmUnitSync: noop, _lmTileSync: noop, _lmLoginRelease: noop
+    }, new Function('window', 'lmSpectNextGen', 'return ({' + us.symbol('closeConnection') + ',\n' + us.symbol('_lmDropSocket') + '});')({ MultiPending: null }, () => 1));
     closer.closedByUser = false;
     closer._lmCamLast = box();
     let threw = false;
@@ -10194,7 +10319,7 @@ groups.on() && (function miniMapConnectionViews() {
         let cur = node('A');
         const nA = cur;
         const LMw = { _isWorldSpectating: true, isLegendWorld: true, play: false, mapSize: 1000, viewX: 0, viewY: 0, mapMinX: -500, mapMaxX: 500, mapMinY: -500, mapMaxY: 500 };
-        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 });
+        const S = new Function('LM', 'document', 'ogario', 'defaultSettings', 'lmCoords', MM_GEOM + 'return ({' + appAst.symbol('_lmMmSpecPE') + ',\n' + appAst.symbol('_lmMmSpecClick') + '});')(LMw, { getElementById: () => cur }, { mapOffsetFixed: true, mapOffsetX: 500, mapOffsetY: 500 }, { miniMapWidth: 200, miniMapTop: 20 }, vm.runInNewContext(testHelpers.coordSpacesSource() + 'lmCoords', {}));
         S.miniMap = { getBoundingClientRect: () => ({ left: 100, top: 200, width: 200, height: 220 }) };
         S._lmMmSpecPE();
         const n = (m) => Object.keys(m.on).reduce((a, k) => a + m.on[k].length, 0);
@@ -14519,6 +14644,8 @@ groups.on() && (function teamRelayTransports() {
         }
         FakePc.all = [];
         const historyCalls = [];
+        /* V246-R19: the page's window listeners (pagehide, pageshow), fired by the test */
+        const winEv = new Map();
         const store = new Map();
         const invite = Buffer.from(JSON.stringify({ s: 'tok1', t: 'TAG', p: 'P1' })).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
         const win = {
@@ -14549,7 +14676,8 @@ groups.on() && (function teamRelayTransports() {
             },
             setTimeout: (fn, ms) => addTimer(fn, ms, false), clearTimeout: clearTimer,
             setInterval: (fn, ms) => addTimer(fn, ms, true), clearInterval: clearTimer,
-            addEventListener() { }, btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary'),
+            addEventListener(k, fn) { const l = winEv.get(k) || []; l.push(fn); winEv.set(k, l); },
+            btoa: (s) => Buffer.from(s, 'binary').toString('base64'), atob: (s) => Buffer.from(s, 'base64').toString('binary'),
             TextEncoder, TextDecoder, Promise, Math, JSON, Date, Set, Map, WeakSet, Uint8Array, DataView, ArrayBuffer, Error, Array, String, Number, Object, RegExp,
             encodeURIComponent, decodeURIComponent, unescape, escape, isFinite, console: { log() { }, warn() { } }
         };
@@ -15417,6 +15545,89 @@ groups.on() && (function teamRelayTransports() {
         gumMode = 'ok';
         click('vp-leave-room');
         check('#246 V246-R18: an unconfirmed listen keeps its confirmation deadline through a pending Mic press: a cancel before it still fails at the deadline, a cancel or a refusal after it fails at once (OFF sent, the listen retry joins again); repeated presses add no deadline; a late grant joins with its own and is confirmed', Object.keys(r18).length === 6 && Object.values(r18).every(Boolean), JSON.stringify({ r18, status: els.get('vp-status').textContent, mode: pm.mode, confirms: confirms() }));
+        /* V246-R19: leaving the page (pagehide) shows the room left, as Leave Room does; a page restored from the
+         * back-forward cache (pageshow, persisted) shows it again without the old error and joins or captures nothing */
+        const r19 = {};
+        const leftUi = () => els.get('vp-room').disabled === false && els.get('vp-join').disabled === false && els.get('vp-leave-room').disabled === true &&
+            els.get('vp-mic').disabled === true && els.get('vp-listen').disabled === true && els.get('vp-leave-voice').disabled === true && statusIs('stIdle');
+        const fireWin = (k, e) => { for (const fn of winEv.get(k) || [])
+            fn(e); };
+        const wH19 = joinAs('TAG', true);
+        click('vp-listen');
+        wH19.recv(rosterOf('h19', 1, [{ id: 'a0', mode: 'listen', nick: 'Alice' }, { id: 'b1', mode: 'speak', nick: 'Bob' }]));
+        await tick3();
+        const wsN19 = FakeWs.all.length, gum19 = gum;
+        r19['listening'] = pm.mode === 'listen' && statusIs('stListening') && els.get('vp-leave-room').disabled === false;
+        fireWin('pagehide', { persisted: true });
+        await tick3();
+        r19['pagehideLeft'] = leftUi() && pm.mode === 'off' && wH19.readyState === 3 && !pageApi.connected();
+        els.get('vp-error').textContent = 'stale';
+        fireWin('pageshow', { persisted: true });
+        await tick3();
+        r19['restoredIdle'] = leftUi() && els.get('vp-error').textContent === '' && FakeWs.all.length === wsN19 && gum === gum19 && pm.mode === 'off';
+        fireWin('pageshow', { persisted: false });
+        await tick3();
+        r19['firstShowNothing'] = leftUi() && FakeWs.all.length === wsN19;
+        const wJ19 = joinAs('TAG', true);
+        click('vp-listen');
+        r19['manualJoin'] = FakeWs.all.length === wsN19 + 1 && wJ19.sent.some((b) => is48(b, 1) && b[2] === 1);
+        click('vp-leave-room');
+        r19['ordinaryLeave'] = leftUi();
+        check('#246 V246-R19: pagehide leaves the room as Leave Room does (room form and Join enabled, Leave Room, Listen and Mic disabled, status idle, socket closed); a page restored from the back-forward cache shows the same without the old error and opens no socket or microphone; a manual join then works', Object.keys(r19).length === 6 && Object.values(r19).every(Boolean), JSON.stringify({ r19, status: els.get('vp-status').textContent }));
+        /* V246-R20: the listen retry budget (6) belongs to the room session: an exhausted budget is whole again after an
+         * explicit join of a new room, and after an explicit Listen press; a reconnect (an automatic re-entry) keeps it */
+        const r20 = {};
+        const failListen = async () => { fire(5000); await tick3(); };
+        const retryListen = async () => { fire(10000); await tick3(); };
+        const inactive = () => els.get('vp-error').textContent === 'site.voice.errInactive';
+        joinAs('TAG', true);
+        click('vp-listen');
+        let schedA = 0;
+        for (let i = 0; i < 6; i++) {
+            await failListen();
+            if (listenRetry())
+                schedA++;
+            await retryListen();
+        }
+        await failListen();
+        r20['exhaustedA'] = schedA === 6 && !listenRetry() && inactive() && pm.mode === 'off';
+        /* an explicit join of another room: a fresh budget */
+        joinAs('TAG2', true);
+        click('vp-listen');
+        await failListen();
+        r20['newRoomFresh'] = listenRetry() && !inactive();
+        let schedB = 1;
+        await retryListen();
+        for (let i = 0; i < 5; i++) {
+            await failListen();
+            if (listenRetry())
+                schedB++;
+            await retryListen();
+        }
+        await failListen();
+        r20['newRoomBounded'] = schedB === 6 && !listenRetry() && inactive();
+        /* an explicit Listen press in the same room after the budget ended: a fresh budget too */
+        click('vp-listen');
+        await failListen();
+        r20['pressFresh'] = listenRetry();
+        await retryListen();
+        /* a reconnect keeps the count: 2 used (press, then one more), the drop and the automatic resume do not reset it */
+        await failListen();
+        const wR20 = lastWs();
+        wR20.drop();
+        nextOneShot();
+        lastWs().open();
+        await tick3();
+        let schedC = 2;
+        for (let i = 0; i < 6; i++) {
+            await failListen();
+            if (listenRetry())
+                schedC++;
+            await retryListen();
+        }
+        r20['reconnectKeeps'] = lastWs() !== wR20 && schedC === 6 && inactive();
+        click('vp-leave-room');
+        check('#246 V246-R20: the listen retry budget (6) belongs to the room session: exhausted in room A, an explicit join of room B starts a whole budget again (bounded at 6), an explicit Listen press after it ended does too; a reconnect\'s automatic resume keeps the count (no endless retry)', Object.keys(r20).length === 5 && Object.values(r20).every(Boolean), JSON.stringify({ r20, schedA, schedB, schedC, error: els.get('vp-error').textContent, mode: pm.mode }));
         /* V246-R09: the rows are reconciled in place: a join adds one row, a leave removes only that one, a reorder
          * moves only the row out of place; a focused slider's row is never taken out */
         const wJ = joinAs('TAG', true);
@@ -20832,7 +21043,7 @@ groups.on() && (() => {
         b5Ctx['lmActiveUnit'] = () => ({ target: lm5, sock: lm5['socket'], gen: 1, life: 1, lifeGen: 1, focus: 1, alive: true, transport: 'main' });
         b5Ctx['window'] = b5Ctx;
         vm.createContext(b5Ctx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js'), b5Ctx);
         vm.runInContext(rd('LMexpress/engine/core/boot/core-init.js'), b5Ctx);
         const coreApi = b5Ctx['core'];
         const actObj = lm5;
@@ -20852,8 +21063,9 @@ groups.on() && (() => {
         };
         uCtx['window'] = uCtx;
         vm.createContext(uCtx);
+        testHelpers.loadActionPolicy(uCtx);
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
+        const protoMethods = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', '_lmMultiSplit', 'sendDoubleSplit', 'sendTripleSplit', 'sendQuadSplit', 'sendPlayerFreeze',
             '_lmAimForAct', '_lmAimLined', '_lmAimHeld']
             .map((m) => sourceAst.symbols(usSrc, 'unit-send.js').members(m)).join(',\n');
         const unit = vm.runInContext('({' + protoMethods + '})', uCtx);
@@ -21220,6 +21432,7 @@ groups.on() && (() => {
         pdCtx['legendmod'] = pdCtx['LM'] = pdLm;
         pdCtx['window'] = pdCtx;
         vm.createContext(pdCtx);
+        testHelpers.loadActionPolicy(pdCtx);
         vm.runInContext(pdJs + '\n' + aaJs, pdCtx);
         const lma = pdLm;
         lma._lmOp85(new DataView(new Uint8Array([85, 107, 101, 121, 0]).buffer));
@@ -21961,7 +22174,7 @@ groups.on() && (() => {
         sCtx['legendmod'] = lmS;
         sCtx['window'] = sCtx;
         vm.createContext(sCtx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js'), sCtx);
         const S = lmS;
         S.sendAction = (op) => { sent.push(op); return true; };
         const flush = () => { while (timers.length)
@@ -22005,7 +22218,7 @@ groups.on() && (() => {
         ctx['legendmod'] = c;
         ctx['window'] = ctx;
         vm.createContext(ctx);
-        vm.runInContext(rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
+        vm.runInContext(testHelpers.actionPolicySource() + rd('LMexpress/engine/core/world/ws-actions.js') + '\n' + rd('LMexpress/engine/core/world/ws-close.js'), ctx);
         const flush = () => { while (timers.length)
             timers.shift()(); };
         const normal = (op) => { sends.push(op); return true; };
@@ -22159,10 +22372,11 @@ groups.on() && (() => {
      * crazy split's intentional hold (no new aim packet, the action goes) */
     {
         const usSrc = rd('LMexpress/engine/spect/unit-send.js');
-        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
+        const names = ['sendEject', 'sendSplit', '_usesMultiSplitOpcodes', '_lmMultiSplit', 'sendDoubleSplit', '_lmAimForAct', '_lmAimLined', '_lmAimHeld', '_lmAimSend', '_lmCentreOk'];
         const uCtx = { console: quiet, Date, Math, Object, Array, Number, legendmod: { serverType: 'imsolo', pause: false, dance: false } };
         uCtx['window'] = uCtx;
         vm.createContext(uCtx);
+        testHelpers.loadActionPolicy(uCtx);
         /* the target the server holds (sendPosition's record): this socket, connection, life and key; none; another life */
         const sock = {};
         const held0 = {
@@ -22200,6 +22414,23 @@ groups.on() && (() => {
          * player's (ws-aim-auth.js heldAim): none sent, one of the previous life or of a replaced socket sends no action */
         const heldNone = runAll(true, 2, true, held0['none']), heldOldLife = runAll(true, 2, true, held0['oldLife']), heldOldSock = runAll(true, 2, true, held0['oldSocket']);
         check('#253 MB-A01: a unit\'s crazy split hold acts only on the target its own socket, connection and life sent (P1\'s rule); none, an older life or socket: no action, no aim packet', heldNone === 'false,false,false|' && heldOldLife === 'false,false,false|' && heldOldSock === 'false,false,false|' && held === 'true,true,true|17,21,28', JSON.stringify({ heldNone, heldOldLife, heldOldSock, held }));
+        /* #253 MB-A02: the aim send's synchronous callback replaces the socket, the connection, the life or the
+         * focus (switched to another player): the split or feed is not sent, as the main player's (sendPosition
+         * forAction); before, the unit's boolean let it go on the new socket, life or after the switch */
+        const swapIn = (change) => {
+            const out = [];
+            const u = mkUnit(true, 2, out);
+            const send = u.sendPosition;
+            u.sendPosition = (x) => { const r = send(x); change(u); return r; };
+            uCtx['lmMbPlayers'] = { focusSeq: 5 };
+            const r = [u.sendSplit(), u.sendEject()].join();
+            delete uCtx['lmMbPlayers'];
+            return r + '|' + out.join();
+        };
+        const mbA02 = [swapIn((u) => { u['socket'] = {}; }), swapIn((u) => { u['connectionGeneration'] = Number(u['connectionGeneration']) + 1; }),
+            swapIn((u) => { u['_lmLife'] = u['_lmCentreLife'] = Number(u['_lmLife']) + 1; }),
+            swapIn((u) => { u['protocolKey'] = Number(u['protocolKey']) + 1; }), swapIn(() => { uCtx['lmMbPlayers'].focusSeq++; }), swapIn(() => { })];
+        check('#253 MB-A02: a unit\'s split or feed goes only while its socket, connection, life, key and the focus stay those of the aim it just sent (P1\'s rule); unchanged: both go', mbA02.slice(0, 5).every((r) => r === 'false,false|16:1000,16:1000') && mbA02[5] === 'true,true|16:1000,17,16:1000,21', JSON.stringify(mbA02));
     }
     /* LM-B50 main: actual position and action senders, not a boolean aim mock. */
     {
@@ -22249,6 +22480,7 @@ groups.on() && (() => {
             };
             c['window'] = c;
             vm.createContext(c);
+            testHelpers.loadActionPolicy(c);
             vm.runInContext(aimSrc, c);
             vm.runInContext(actSrc, c);
             const action = (name) => lm[name].call(lm);
@@ -24225,6 +24457,7 @@ if (groups.on()) {
         let drawOk = false, drawInfo = null, r08Ok = false, r08Info = null, tt1525 = { ok: false, info: 'not run' };
         try {
             vm.createContext(hc);
+            testHelpers.loadCoordSpaces(hc);
             vm.runInContext(sourceAst.symbols(rdT('LMexpress/engine/core/multibox/mb-camera-hud.js'), 'mb-camera-hud.js').symbol('lmWorldToScreen'), hc);
             vm.runInContext(rdT('LMexpress/modules/hudhelpers.js'), hc);
             hc['document'] = { createElement: () => canvasEl };

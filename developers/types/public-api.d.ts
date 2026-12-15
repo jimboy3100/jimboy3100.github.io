@@ -233,6 +233,8 @@ interface LmOgarioWs {
     sendAltCmdNow?(data: ArrayBuffer): boolean;
     sendVoiceNow?(data: ArrayBuffer): boolean;
     canSendVoice?(): boolean;
+    /* #235 ORI-R235-12: the Agile connection is ready for an Agile-only frame (opcode 43): sent now, not only cached */
+    canSendAgile?(): boolean;
     ensureVoiceSocket?(): boolean;
     canSendChat?(): boolean;
     sendChatNow?(data: ArrayBuffer): boolean;
