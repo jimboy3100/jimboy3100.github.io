@@ -12221,6 +12221,72 @@ check('defaults: none of these dimmed, and every switch of the list is a real se
     check('#264 DCE-12a: the gamepad dead zone measurement is of one pad: another pad chosen measures again (no suggestion mixing both), no pad left ends it with "no pad"', !mixed && single && gone, J({ mixed, single, gone }));
 }
 {
+    const mkEl = (_t, _css, text) => {
+        const n = { id: '', textContent: text || '', style: { display: 'none' }, children: [], _ls: {},
+            appendChild(c) { n.children.push(c); return c; }, addEventListener(t, f) { (n._ls[t] = n._ls[t] || []).push(f); } };
+        return n;
+    };
+    const find = (n, id) => { if (n.id === id)
+        return n; for (const c of n.children) {
+        const f = find(c, id);
+        if (f)
+            return f;
+    } return null; };
+    /* an effect's answer, given at once (this check runs synchronously; the browser answers later, the same way) */
+    const answer = (ok, v) => ({ then(y, n) { if (ok)
+            y(v);
+        else
+            n(new Error('NotSupportedError')); } });
+    let res = {};
+    try {
+        const ui = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/modules/gamepad-ui.js'), 'utf8'), 'gamepad-ui.js');
+        const en = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/gamepad.js'), 'utf8'), 'gamepad.js');
+        let pads = [];
+        let played = 0;
+        const vc = { SLIDERS: [], TOGGLES: [], t: (k) => k, msgEl: null };
+        vm.createContext(vc);
+        /* dualRumble: the effect check rumble asks (absent before DCE-12b) */
+        let dual = '';
+        try {
+            dual = en.symbol('dualRumble');
+        }
+        catch (_eD) {
+            dual = '';
+        }
+        vm.runInContext(dual + '\n' + en.symbol('rumble') + '\n' + ui.symbol('note') + '\n' + ui.symbol('buildTuning'), vc);
+        const rumble = vc['rumble'];
+        Object.assign(vc, { el: mkEl, btn: (text) => mkEl('button', '', text),
+            G: () => ({ getOpts: () => ({}), setOpts() { }, resetOpts() { }, pads: () => pads, testRumble: (p, cb) => rumble(p, 250, 0.7, true, cb) }) });
+        const press = (list) => {
+            const msg = mkEl();
+            vc['msgEl'] = msg;
+            pads = list;
+            const w = vc['buildTuning']({ mc: '#fff' });
+            const b = find(w, 'lm-gp-vibrate');
+            (b ? b._ls['click'] || [] : []).forEach((f) => f());
+            return b ? (msg.style.display === '' ? msg.textContent : '') : 'no button';
+        };
+        const act = (ok, effects) => ({ vibrationActuator: { effects, playEffect: () => { played++; return answer(ok, 'complete'); } } });
+        res = {
+            allRejected: press([act(false), act(false)]),
+            oneWorked: press([act(false), act(true)]),
+            pulseFalse: press([{ hapticActuators: [{ pulse: () => answer(true, false) }] }]),
+            pulseTrue: press([{ hapticActuators: [{ pulse: () => answer(true, true) }] }]),
+            noApi: press([{}]),
+            noPad: press([])
+        };
+        const before = played;
+        res['notListed'] = press([act(true, ['trigger-rumble'])]);
+        res['notListedPlayed'] = played - before;
+        res['listed'] = press([act(true, ['dual-rumble', 'trigger-rumble'])]);
+    }
+    catch (eV) {
+        res = { error: String(eV) };
+    }
+    check('#264 DCE-12b: Test Vibration counts only a pad that played the rumble: every effect rejected (or a pulse answering false) says noVibration (it said nothing); one that played says nothing; a pad that lists no dual-rumble effect is not asked; no pad or no vibration API says it as before ' + J(res), res['allRejected'] === 'noVibration' && res['oneWorked'] === '' && res['pulseFalse'] === 'noVibration' && res['pulseTrue'] === '' &&
+        res['noApi'] === 'noVibration' && res['noPad'] === 'noVibration' && res['notListed'] === 'noVibration' && res['notListedPlayed'] === 0 && res['listed'] === '');
+}
+{
     /* MED-SETTINGS-RESET-PENDING: the real restoreSettings: a reset the storage or the sync stamp refused (nothing
      * reloads) saves the slider change that was waiting (it was dropped, also at pagehide); a reset that went keeps it off */
     const rsS = sourceAst.symbols(fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu.js'), 'utf8'), 'app-menu.js');
