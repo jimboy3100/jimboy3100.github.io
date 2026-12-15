@@ -379,6 +379,9 @@
     /** @type {LmGifEntry[]} */
     var queue: LmGifEntry[] = [];
     var running = 0, serial = 0, jobId = 0, bytesHeld = 0;
+    /* the canvas bytes each conversion reserved before its first canvas (#253 RES-06): set in settle,
+     * deleted exactly once when it is published, dropped or fails */
+    var converting = new Map<LmGifEntry, number>();
     var sweepTimer: number | null = null, worker: Worker | null = null, workerUrl = '', workerBroken = false, workerIdleAt = 0;
     /** @type {Map<number, (r: LmGifResult) => void>} */
     var waiting = new Map<number, (r: LmGifResult) => void>();
@@ -531,10 +534,17 @@
             done();
             return;
         }
+        /* #253 RES-06: the budget decides before the first canvas is made, as trim would after the
+         * last one. A result trim would park stays the static picture now, with no canvas made; an
+         * admitted one reserves its bytes until it is published or ends */
+        var S = r.size, t = lmClockMs();
+        if (!admits(e, S * S * 4 * r.frames.length, t)) { park(e, t); done(); return; }
+        converting.set(e, S * S * 4 * r.frames.length);
+        var finish = function () { converting.delete(e); done(); };
         /* the pixels go into canvases a few at a time (CONVERT_SLICE ms per slice) */
-        var made: LmAppSkinCanvas[] = [], S = r.size, i = 0;
+        var made: LmAppSkinCanvas[] = [], i = 0;
         function slice() {
-            if (entries.get(e.url) !== e) { done(); return; }
+            if (entries.get(e.url) !== e) { finish(); return; }
             var t0 = lmClockMs();
             try {
                 while (i < r.frames.length && lmClockMs() - t0 < CONVERT_SLICE) {
@@ -555,13 +565,14 @@
                 e.state = 2;
                 e.retryAt = lmClockMs() + RETRY_FAILED;
                 stats.failed++;
-                done();
+                finish();
                 return;
             }
             if (i < r.frames.length) {
                 setTimeout(slice, 16);
                 return;
             }
+            converting.delete(e);
             var ends: number[] = [], sum = 0;
             for (var k = 0; k < r.ms.length; k++) {
                 sum += r.ms[k] > 0 ? r.ms[k] : 100;
@@ -610,18 +621,36 @@
                 if (e !== keep && e.state === 1 && (!old || e.lastDraw < old.lastDraw)) old = e;
             }
             if (!old || t - old.lastDraw < ON_SCREEN) {
-                if (keep.state === 1) {
-                    bytesHeld -= keep.bytes;
-                    keep.state = 2;
-                    keep.frames = [];
-                    keep.keys = [];
-                    keep.retryAt = t + RETRY_FAILED;
-                    stats.freed++;
-                }
+                if (keep.state === 1) park(keep, t);
                 return;
             }
             free(old);
         }
+    }
+    /* keep stays its static picture (tried again after RETRY_FAILED): trim, and settle before any
+     * canvas is made (#253 RES-06) */
+    function park(keep: LmGifEntry, t: number) {
+        if (keep.state === 1) bytesHeld -= keep.bytes;
+        keep.state = 2;
+        keep.frames = [];
+        keep.keys = [];
+        keep.retryAt = t + RETRY_FAILED;
+        stats.freed++;
+    }
+    /* #253 RES-06: whether a result of bytes fits once trim has freed what it may: every other ready or
+     * converting animation not drawn within ON_SCREEN ms (the ones trim frees, least recently drawn first,
+     * stopping at the first one still playing). Converting ones count with their reserved bytes */
+    function admits(e: LmGifEntry, bytes: number, t: number) {
+        var need = bytesHeld + bytes, room = 0;
+        converting.forEach(function (b, c) {
+            if (c === e) return;
+            need += b;
+            if (t - c.lastDraw >= ON_SCREEN) room += b;
+        });
+        entries.forEach(function (o) {
+            if (o !== e && o.state === 1 && t - o.lastDraw >= ON_SCREEN) room += o.bytes;
+        });
+        return need - room <= BYTE_BUDGET;
     }
     function sweep() {
         var t = lmClockMs(), d = depth();
