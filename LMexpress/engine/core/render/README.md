@@ -216,7 +216,12 @@ The custom WebGL renderer (`initWebGL`, `gridGl`, the legacy cell, text and ring
   Nothing waits for it: a program drawn first is built by PixiJS as before (its job let go), a failed link
   is let go and PixiJS's own link reports it (`_lmPixiLinkWatch`); a lost context ends it, a restore starts
   it again, the teardown lets it go. With 3D Graphics on, the variants start linking there too
-  (`_lm3dMake`). `P.warmDone` keeps the counts. `glbatch.js --self-test` checks it.
+  (`_lm3dMake`). `P.warmDone` keeps the counts. The optional programs (the cell shadow pass, the 3D
+  variants) have their own link owner and are never collected by the warm-up, also when a restored context
+  finds their meshes in `P.parts`; a retired shadow pass's programs leave a warm-up that holds them
+  (`_lmPixiWarmOptional`, `_lmPixiWarmDrop`, #233 DLM-R11). A raw link that throws part way, or whose status
+  question throws, is a failed link whose shader and program handles are deleted once (#233 DLM-R12).
+  `glbatch.js --self-test` checks it.
 - The canvas backend (#74 B6; `renderBackend` `canvas`, `?renderer=canvas` or `=pixi-canvas`, the end
   of every chain, and every device without WebGL2: WebGL1 only or none): PixiJS's `CanvasRenderer` on a 2D context of its own canvas at glCanvas's place (`P.kind` and
   `P.backend` `canvas`). The Canvas2D painters draw the whole frame on `#canvas` in the Canvas2D order

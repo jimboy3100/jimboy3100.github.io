@@ -168,7 +168,8 @@
          * off the main thread (KHR_parallel_shader_compile, enabled here when the context has it).
          * The link is the context's own, not _lmPixiLinkWatch's (that one asks the status at once,
          * and a failure of an experimental program must not hand the renderer over). null: the
-         * context is lost; nothing is left behind then */
+         * context is lost, or a call threw after the shaders and program were made (DLM-R12: those
+         * are deleted here, so nothing is left behind either way) */
         _lmRawGlLinkStart(gl, vsSource, fsSource) {
             var par = !!gl.getExtension('KHR_parallel_shader_compile');
             var vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER), prog = gl.createProgram();
@@ -176,55 +177,73 @@
                 try { if (vs) gl.deleteShader(vs); if (fs) gl.deleteShader(fs); if (prog) gl.deleteProgram(prog); } catch (e) { }
                 return null;
             }
-            gl.shaderSource(vs, vsSource);
-            gl.compileShader(vs);
-            gl.shaderSource(fs, fsSource);
-            gl.compileShader(fs);
-            gl.attachShader(prog, vs);
-            gl.attachShader(prog, fs);
-            (Object.getPrototypeOf(gl) as WebGL2RenderingContext).linkProgram.call(gl, prog);
+            try {
+                gl.shaderSource(vs, vsSource);
+                gl.compileShader(vs);
+                gl.shaderSource(fs, fsSource);
+                gl.compileShader(fs);
+                gl.attachShader(prog, vs);
+                gl.attachShader(prog, fs);
+                (Object.getPrototypeOf(gl) as WebGL2RenderingContext).linkProgram.call(gl, prog);
+            } catch (e) {
+                this._lmRawGlLinkFree(gl, { prog: prog, vs: vs, fs: fs, par: par, sort: false });
+                return null;
+            }
             return { prog: prog, vs: vs, fs: fs, par: par, sort: !/^[ \t]*#[ \t]*version[ \t]+300[ \t]+es[ \t]*$/m.test(vsSource) };
         },
         /* where the link of job is: 0 still linking (asked without waiting; without the extension a
          * link is not asked before wait is set, and then the question waits for it), 1 linked (the
-         * shaders are let go, job.prog stays), -1 failed (all of job deleted, the log warned) */
+         * shaders are let go, job.prog stays), -1 failed (all of job deleted once, the log warned).
+         * DLM-R12: a status question that throws is a failed link (the job freed), never an exception
+         * for the caller; a job already freed stays failed */
         _lmRawGlLinkPoll(gl, job, wait) {
-            if (!job.vs || !job.fs) return job.prog ? 1 : -1;
-            if (job.par ? !gl.getProgramParameter(job.prog, 0x91B1 /* COMPLETION_STATUS_KHR */) : !wait) return 0;
-            var ok = !gl.isContextLost() && !!gl.getProgramParameter(job.prog, gl.LINK_STATUS);
-            if (ok && job.sort) {
-                /* #225: PixiJS's build of a program whose vertex source is not GLSL ES 3.00 binds its
-                 * attributes in name order and links it again (extractAttributesFromGlProgram), a link
-                 * _lmRawGlAdoptProgram makes do nothing: the same binding and link here, without
-                 * waiting (0: linking again) */
-                job.sort = false;
-                var names: string[] = [], n = gl.getProgramParameter(job.prog, gl.ACTIVE_ATTRIBUTES) as number;
-                for (var i = 0; i < n; i++) {
-                    var a = gl.getActiveAttrib(job.prog, i);
-                    if (a && a.name.indexOf('gl_') !== 0) names.push(a.name);
-                }
-                names.sort(function (x, y) { return x > y ? 1 : -1; });
-                for (i = 0; i < names.length; i++) gl.bindAttribLocation(job.prog, i, names[i]!);
-                (Object.getPrototypeOf(gl) as WebGL2RenderingContext).linkProgram.call(gl, job.prog);
-                return 0;
-            }
-            if (!ok) console.warn('[LegendMod WebGL] experimental program link failed: ' + String(gl.getProgramInfoLog(job.prog) || gl.getShaderInfoLog(job.fs) || gl.getShaderInfoLog(job.vs) || '').slice(0, 160));
+            if (job.gone) return -1;
+            if (!job.vs || !job.fs) return 1;
+            var ok = false;
             try {
-                if (ok) { gl.detachShader(job.prog, job.vs); gl.detachShader(job.prog, job.fs); }
+                if (job.par ? !gl.getProgramParameter(job.prog, 0x91B1 /* COMPLETION_STATUS_KHR */) : !wait) return 0;
+                ok = !gl.isContextLost() && !!gl.getProgramParameter(job.prog, gl.LINK_STATUS);
+                if (ok && job.sort) {
+                    /* #225: PixiJS's build of a program whose vertex source is not GLSL ES 3.00 binds its
+                     * attributes in name order and links it again (extractAttributesFromGlProgram), a link
+                     * _lmRawGlAdoptProgram makes do nothing: the same binding and link here, without
+                     * waiting (0: linking again) */
+                    job.sort = false;
+                    var names: string[] = [], n = gl.getProgramParameter(job.prog, gl.ACTIVE_ATTRIBUTES) as number;
+                    for (var i = 0; i < n; i++) {
+                        var a = gl.getActiveAttrib(job.prog, i);
+                        if (a && a.name.indexOf('gl_') !== 0) names.push(a.name);
+                    }
+                    names.sort(function (x, y) { return x > y ? 1 : -1; });
+                    for (i = 0; i < names.length; i++) gl.bindAttribLocation(job.prog, i, names[i]!);
+                    (Object.getPrototypeOf(gl) as WebGL2RenderingContext).linkProgram.call(gl, job.prog);
+                    return 0;
+                }
+                if (!ok) console.warn('[LegendMod WebGL] experimental program link failed: ' + String(gl.getProgramInfoLog(job.prog) || gl.getShaderInfoLog(job.fs) || gl.getShaderInfoLog(job.vs) || '').slice(0, 160));
+            } catch (e) {
+                ok = false;
+            }
+            if (!ok) {
+                this._lmRawGlLinkFree(gl, job);
+                return -1;
+            }
+            try {
+                gl.detachShader(job.prog, job.vs);
+                gl.detachShader(job.prog, job.fs);
                 gl.deleteShader(job.vs);
                 gl.deleteShader(job.fs);
-                if (!ok) gl.deleteProgram(job.prog);
             } catch (e) { }
             job.vs = job.fs = null;
-            return ok ? 1 : -1;
+            return 1;
         },
-        /* a link job let go before it was adopted (its program and shaders deleted) */
+        /* a link job let go before it was adopted (its program and shaders deleted, once: a job already
+         * freed, also by a failed _lmRawGlLinkPoll, is left alone) */
         _lmRawGlLinkFree(gl, job) {
-            try {
-                if (job.vs) gl.deleteShader(job.vs);
-                if (job.fs) gl.deleteShader(job.fs);
-                gl.deleteProgram(job.prog);
-            } catch (e) { }
+            if (job.gone) return;
+            job.gone = true;
+            try { if (job.vs) gl.deleteShader(job.vs); } catch (e) { }
+            try { if (job.fs) gl.deleteShader(job.fs); } catch (e) { }
+            try { gl.deleteProgram(job.prog); } catch (e) { }
             job.vs = job.fs = null;
         },
         /* #201: PixiJS takes prog, linked by _lmRawGlLinkStart from the same sources, as the program of

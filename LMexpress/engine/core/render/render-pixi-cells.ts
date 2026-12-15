@@ -4421,7 +4421,10 @@
                 }
                 P.rawGl = true;
             }
-            var rd = this._lmVariantReady(P, S);
+            /* (DLM-R12: an exception while asking or handing over is this optional pass's rejection, not the
+             * renderer's: the pass retires below unless the context is lost) */
+            var rd = -1;
+            try { rd = this._lmVariantReady(P, S); } catch (e) { rd = -1; }
             if (rd > 0) return true;
             if (rd < 0) {
                 /* (lost while linking is passing: linked again in the restored generation) */
@@ -4440,6 +4443,8 @@
             /* (no pass: a later generation may build one, _lmPixiShadowMake) */
             delete P.shPass;
             if (S.links && P.gl) this._lmVariantUnlink(S, P.gl);
+            /* (DLM-R11: a warm-up started before the pass existed or before this rule never keeps its programs) */
+            if (typeof this._lmPixiWarmDrop === 'function') this._lmPixiWarmDrop(P as unknown as LmPixiInitState, [S.prog, S.vProg]);
             var list: (LmPixiDestroyable | null | undefined)[] = [];
             var off = function (n: LmPixiCellMesh | LmPixiWorldContainer) {
                 try { if (n.parent) n.parent.removeChild(n); } catch (e) { }

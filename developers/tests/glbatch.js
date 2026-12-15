@@ -8854,6 +8854,164 @@ function shadowTxChecks(check) {
     const r10Ok = Object.keys(r10).length === 9 && Object.values(r10).every((v) => v === true);
     check('#233 DLM-R10 GPU effect pass ready only once both its programs are linked in this context generation: pending keeps the earlier rules, a rejected link retires the pass (each object once, renderer kept, no new attempt in the generation), a new generation links again, lost is passing, the virus picture program is handed over before its first quad, teardown lets pending links go', r10Ok, JSON.stringify(r10));
 }
+/* #233 DLM-R11 / DLM-R12: the real render-pixi-gl.js raw link helpers on a counting context, with the real
+ * warm-up (render-pixi-init.js) and shadow pass owner (render-pixi-cells.js).
+ * R12: a throw after the shaders and program were made (attachShader) deletes each of them once and starts
+ * nothing (null); a status question that throws, or a false LINK_STATUS, is a failed link with each handle
+ * deleted once (a later free deletes nothing more); through the shadow pass owner a throwing status question
+ * retires the pass for the generation instead of escaping, the first link's job freed too.
+ * R11: a restored context's warm-up never collects the shadow pass programs (they are in P.parts), only the
+ * required ones; a retired pass's programs leave a warm-up already holding them (not started, a started link
+ * let go once, never handed to PixiJS). */
+function optionalLinkChecks(check) {
+    const G = { ids: 0, handles: [], throwAt: '', calls: {}, linkOk: true, par: true };
+    const mk = (kind) => { const h = { id: ++G.ids, kind, deleted: 0 }; G.handles.push(h); return h; };
+    const hit = (name) => { G.calls[name] = (G.calls[name] || 0) + 1; if (G.throwAt === name + '#' + G.calls[name])
+        throw new Error('fake ' + name); };
+    class FakeGl {
+        constructor() {
+            this.VERTEX_SHADER = 1;
+            this.FRAGMENT_SHADER = 2;
+            this.LINK_STATUS = 3;
+            this.ACTIVE_ATTRIBUTES = 4;
+        }
+        getExtension() { return G.par ? {} : null; }
+        createShader() { return mk('shader'); }
+        createProgram() { return mk('program'); }
+        shaderSource() { hit('shaderSource'); }
+        compileShader() { hit('compileShader'); }
+        attachShader() { hit('attachShader'); }
+        detachShader() { }
+        linkProgram() { hit('linkProgram'); }
+        isContextLost() { return false; }
+        getProgramParameter(_p, k) { hit('getProgramParameter'); return k === 3 ? G.linkOk : true; }
+        getProgramInfoLog() { return ''; }
+        getShaderInfoLog() { return ''; }
+        deleteShader(h) { h.deleted++; }
+        deleteProgram(h) { h.deleted++; }
+    }
+    const reset = () => { G.ids = 0; G.handles.length = 0; G.throwAt = ''; G.calls = {}; G.linkOk = true; G.par = true; };
+    const each1 = () => G.handles.length > 0 && G.handles.every((h) => h.deleted === 1);
+    let keyN = 0;
+    class GlProgram {
+        constructor() {
+            this._key = ++keyN;
+            this.vertex = 'v';
+            this.fragment = 'f';
+            this.destroyed = false;
+        }
+        destroy() { this.destroyed = true; this.vertex = this.fragment = ''; }
+    }
+    const ms = { showCellShadows: true, virusGlow: false, cellContours: false, jellyPhisycs: false, cellPhysicsMode: 'classic', graphics3d: false };
+    const dObj = (o) => Object.assign({ destroyed: false, destroy() { this.destroyed = true; } }, o || {});
+    function Buffer() { return dObj(); }
+    function Geometry() { return dObj({ instanceCount: 1, buffers: [] }); }
+    function Shader(o) { return dObj({ glProgram: o['glProgram'], resources: o['resources'] }); }
+    function Mesh(o) { return dObj({ shader: o['shader'], geometry: o['geometry'], visible: true }); }
+    function Container() { return dObj({ addChild(c) { c.parent = this; }, removeChild(c) { c.parent = null; } }); }
+    function UniformGroup() { return { uniforms: { u_box: new Float32Array(4), u_z: 0 }, update() { } }; }
+    const PIXI = { Buffer, BufferUsage: { VERTEX: 32, COPY_DST: 8 }, Geometry, GlProgram, Shader, Mesh, Container, UniformGroup, State: { for2d: () => ({}) } };
+    const sb = {
+        drawRender: {}, legendmod: {}, defaultmapsettings: ms, defaultSettings: {}, PIXI, console: { warn() { }, log() { } },
+        lmMbShadowOn: () => false, lmMbShadowColor: () => null,
+        _lmMergeDescriptors: (t, s2) => Object.defineProperties(t, Object.getOwnPropertyDescriptors(s2))
+    };
+    sb['window'] = sb;
+    vm.createContext(sb);
+    for (const file of ['render-pixi-gl.js', 'render-pixi-cells.js', 'render-pixi-init.js'])
+        vm.runInContext(fs.readFileSync(path.join(root, 'LMexpress', 'engine', 'core', 'render', file), 'utf8'), sb, { filename: file });
+    const R = sb['drawRender'];
+    const call = (k, ...a) => R[k].apply(R, a);
+    const gl = new FakeGl();
+    const r = {};
+    /* R12: a throw at the first attach, after both shaders and the program were made */
+    reset();
+    G.throwAt = 'attachShader#1';
+    let started = 'threw';
+    try {
+        started = call('_lmRawGlLinkStart', gl, 'v', 'f');
+    }
+    catch (e) {
+        started = 'threw';
+    }
+    r['startThrow'] = started === null && G.handles.length === 3 && each1();
+    /* a status question that throws: failed, each handle deleted once, a later free deletes nothing more */
+    reset();
+    const j1 = call('_lmRawGlLinkStart', gl, 'v', 'f');
+    G.throwAt = 'getProgramParameter#1';
+    let p1 = 'threw';
+    try {
+        p1 = call('_lmRawGlLinkPoll', gl, j1, true);
+    }
+    catch (e) {
+        p1 = 'threw';
+    }
+    call('_lmRawGlLinkFree', gl, j1);
+    r['pollThrow'] = p1 === -1 && each1() && call('_lmRawGlLinkPoll', gl, j1, true) === -1;
+    /* an ordinary rejected link: the program deleted once (no second delete by the free after it) */
+    reset();
+    G.linkOk = false;
+    const j2 = call('_lmRawGlLinkStart', gl, 'v', 'f');
+    const p2 = call('_lmRawGlLinkPoll', gl, j2, true);
+    call('_lmRawGlLinkFree', gl, j2);
+    r['rejectOnce'] = p2 === -1 && each1();
+    /* a good link: shaders let go, the program kept */
+    reset();
+    const j3 = call('_lmRawGlLinkStart', gl, '#version 300 es\nv', 'f');
+    r['linked'] = call('_lmRawGlLinkPoll', gl, j3, true) === 1 && j3.prog.deleted === 0 && G.handles.filter((h) => h.kind === 'shader').every((h) => h.deleted === 1);
+    /* through the shadow pass owner: the second program's status question throws */
+    const parts = [];
+    const layer = { kids: [], addChild(c) { this.kids.push(c); c.parent = this; }, removeChild(c) { const i = this.kids.indexOf(c); if (i >= 0)
+            this.kids.splice(i, 1); c.parent = null; } };
+    const newP = () => ({ gl, lost: false, canvas: { width: 1600 }, cells: {}, fxDisc: dObj(), fxQuad: dObj(), parts: parts.splice(0), cellData: new Float32Array(0),
+        layers: { cells: layer, text: {}, bands: {} }, renderer: { shader: { _getProgramData() { } } } });
+    Object.assign(R, {
+        _lmGlGen: 2, scale: 1, canvasWidth: 1600, _lmShadowSeen: () => true, _lmPixiRemovedFiltersFree: () => { },
+        _lmGlslSoftDisc: () => ({ vs: '#version 300 es\nin vec2 a_gradA;\n gl_Position = vec4(clipPos.x, -clipPos.y, 0.0, 1.0);', fs: 'void main() {}' })
+    });
+    reset();
+    const P1 = newP();
+    R['_lmPixi'] = P1;
+    /* (#1/#2 the first program's completion and link status, #4 the second program's link status) */
+    G.throwAt = 'getProgramParameter#4';
+    let ready = 'threw';
+    try {
+        ready = call('_lmPixiShadowReady', true);
+    }
+    catch (e) {
+        ready = 'threw';
+    }
+    r['ownerThrow'] = ready === false && !('shPass' in P1) && P1['shBad'] === 2 && each1() && G.handles.length === 6;
+    /* R11: a restored context's warm-up with a built pass in P.parts: only the required program is collected */
+    reset();
+    layer.kids.length = 0;
+    const P2 = newP();
+    R['_lmPixi'] = P2;
+    G.linkOk = true;
+    G.par = true;
+    G.throwAt = 'getProgramParameter#99999';
+    /* (pending: the pass stays, its programs in P.parts by their meshes) */
+    G.calls = {};
+    const S2 = (call('_lmPixiShadowMake', P2) || null);
+    const req = new GlProgram();
+    P2['parts'].push({ shader: { glProgram: req } });
+    const coll = S2 ? call('_lmPixiWarmProgs', P2) : [];
+    r['warmExcludes'] = !!S2 && P2['parts'].length >= 2 && coll.indexOf(req) >= 0 && coll.indexOf(S2.prog) < 0 && coll.indexOf(S2.vProg) < 0;
+    /* a warm-up holding the pass's programs (one queued, one started): the retired pass's leave it */
+    if (S2) {
+        const started2 = call('_lmRawGlLinkStart', gl, 'v', 'f');
+        const reqJob = call('_lmRawGlLinkStart', gl, 'v', 'f');
+        P2['warm'] = { gen: 2, par: true, todo: [S2.prog, req], jobs: [{ gp: req, job: reqJob }, { gp: S2.vProg, job: started2 }], age: 0, started: 2, adopted: 0, built: 0, failed: 0 };
+        call('_lmPixiShadowRetire', P2, 2);
+        const W = P2['warm'];
+        r['warmDrop'] = W.todo.length === 1 && W.todo[0] === req && W.jobs.length === 1 && W.jobs[0].gp === req &&
+            started2.gone === true && started2.prog.deleted === 1 && !reqJob.gone && reqJob.prog.deleted === 0;
+    }
+    else
+        r['warmDrop'] = false;
+    const ok = Object.keys(r).length === 7 && Object.values(r).every((v) => v === true);
+    check('#233 DLM-R11/R12 optional program links: a throw after allocation starts nothing and deletes each handle once, a throwing status question or a rejected link deletes each handle once (no double free), the shadow owner retires on a throwing poll instead of escaping, the warm-up never collects the shadow programs and a retired pass\'s queued and started warm links leave it (started one freed once)', ok, JSON.stringify(r));
+}
 /* 2-frame skin sheets (owner 2026-12-15: "these skins that are 50% and 50% should interchange instead with
  * some effect", "every 1 minute"): the real render-pixi-cell-pack.js _lmSkinSheetClock and _lmSkinFrame.
  * Each frame shows 60 s; a switch fades the old frame out in 200 ms and the new one in over the next 200 ms
@@ -9425,6 +9583,12 @@ async function selfTest() {
     }
     catch (e) {
         check('#233 DLM-R08/R09 shadow pass checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
+    }
+    try {
+        optionalLinkChecks(check);
+    }
+    catch (e) {
+        check('#233 DLM-R11/R12 optional link checks ran', false, e instanceof Error ? e.stack || e.message : String(e));
     }
     try {
         gpuListChecks(check);

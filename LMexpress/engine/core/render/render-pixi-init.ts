@@ -1072,6 +1072,10 @@
          * own program: the warm-up takes the very objects the meshes and runs draw with */
         _lmPixiWarmProgs(P) {
             var X = window.PIXI as LmPixiApi, out: LmPixiWorldProgram[] = [], seen = new Set<number>();
+            /* DLM-R11: the optional programs have one link owner of their own (_lmVariantLink /
+             * _lmVariantReady): never collected here, also when a restored context finds their meshes in
+             * P.parts */
+            this._lmPixiWarmOptional(P).forEach(function (p) { seen.add(p._key); });
             function add(p: unknown) {
                 if (!p || typeof p !== 'object' || !X.GlProgram || !(p instanceof X.GlProgram) || seen.has(p._key)) return;
                 seen.add(p._key);
@@ -1164,6 +1168,33 @@
             P.warm = null;
             if (!W || !gl || this._lmRawGlLost(gl)) return;
             for (var i = 0; i < W.jobs.length; i++) this._lmRawGlLinkFree(gl, W.jobs[i]!.job);
+        },
+        /* DLM-R11: the programs whose links the optional owners keep (the cell shadow pass, Legend 3D's
+         * variants): the warm-up leaves them to those owners */
+        _lmPixiWarmOptional(P) {
+            var C = P as unknown as LmPixiCellState, out: LmPixiWorldProgram[] = [];
+            var S = C.shPass, T = C.lm3d;
+            if (S) { if (S.prog) out.push(S.prog); if (S.vProg) out.push(S.vProg); }
+            if (T) {
+                if (T.cell) out.push(T.cell.glProgram);
+                if (T.jelly) out.push(T.jelly.glProgram);
+                if (T.text) out.push(T.text.glProgram);
+                if (T.food) out.push(T.food);
+            }
+            return out;
+        },
+        /* DLM-R11: progs leave the warm-up (an optional pass retired): not started any more, a link already
+         * started for one let go, never handed to PixiJS */
+        _lmPixiWarmDrop(P, progs) {
+            var W = P.warm, gl = P.gl;
+            if (!W || !progs.length) return;
+            W.todo = W.todo.filter(function (gp) { return progs.indexOf(gp) < 0; });
+            for (var i = W.jobs.length - 1; i >= 0; i--) {
+                var L = W.jobs[i]!;
+                if (progs.indexOf(L.gp) < 0) continue;
+                W.jobs.splice(i, 1);
+                if (gl && !this._lmRawGlLost(gl)) this._lmRawGlLinkFree(gl, L.job);
+            }
         },
         /* An instance arena: one buffer and one geometry of a kind for the whole frame. The draws of
          * that kind whose number grows with the scene (the runs of the ordered mode, the label batches,
