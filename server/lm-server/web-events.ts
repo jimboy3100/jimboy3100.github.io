@@ -112,6 +112,12 @@ export function channelOf(host: string): string {
   return c.channel === 'ai' ? 'ai:' + c.provider : c.channel;
 }
 function dayOf(ms: number): string { return new Date(ms).toISOString().slice(0, 10); }
+/* WA-R12: a real calendar day, written canonically (2026-02-31 and 2026-13-40 are not) */
+function realDay(s: string): boolean {
+  if (!DAY_RE.test(s)) return false;
+  const ms = Date.parse(s + 'T00:00:00Z');
+  return Number.isFinite(ms) && dayOf(ms) === s;
+}
 function header(req: WebEventsRequest, name: string): string {
   const v = req.headers[name];
   return Array.isArray(v) ? String(v[0] || '') : String(v || '');
@@ -241,7 +247,7 @@ export function createWebEvents(opts: WebEventsOptions = {}) {
   function report(q: URLSearchParams): WebEventsResponse {
     const today = dayOf(now());
     const from = q.get('from') || today, to = q.get('to') || today;
-    if (!DAY_RE.test(from) || !DAY_RE.test(to) || from > to || Date.parse(to) - Date.parse(from) > (MAX_REPORT_DAYS - 1) * 86400000)
+    if (!realDay(from) || !realDay(to) || from > to || from > today || Date.parse(to) - Date.parse(from) > (MAX_REPORT_DAYS - 1) * 86400000)
       return { status: 400, body: { error: 'bad range' } };
     const totals = sum(from, to, 't|');
     const total = (ev: string): number => totals.get(ev) || 0;

@@ -766,6 +766,11 @@ const we = require(path.join(root, 'server/lm-server/web-events.js')) as WebEven
         JSON.stringify(r.sourceMedium.map((s) => s['source'] + '/' + s['medium']).sort()) === JSON.stringify(['discord/social', 'other/other']), { e: r.engagement, c: r.campaigns, sm: r.sourceMedium });
     check('report: a bad or longer than 12 month range is refused', req('GET', '/wa/v1/admin/report', '', auth, '1.1.1.1', 'from=2025-01-01&to=2026-12-14').status === 400 &&
         req('GET', '/wa/v1/admin/report', '', auth, '1.1.1.1', 'from=2026-12-14&to=2026-12-01').status === 400);
+    /* WA-R12 (review 7751745947): impossible days and future-only ranges are refused; a valid range without data is not */
+    const r12 = ['from=2026-02-31&to=2026-02-31', 'from=2026-13-40&to=2026-13-40', 'from=2026-12-01&to=2026-02-30', 'from=2027-01-01&to=2027-01-02', 'from=2024-02-29&to=2024-02-29', 'from=2026-12-01&to=2026-12-14']
+        .map((q) => req('GET', '/wa/v1/admin/report', '', auth, '1.1.1.1', q).status);
+    check('report (WA-R12): an impossible day or month and a future-only range answer 400; a leap day and a valid range without data 200',
+        r12.join() === '400,400,400,400,200,200', r12);
     /* rate limits */
     const statuses: number[] = [];
     for (let i = 0; i < 61; i++) statuses.push(req('POST', '/wa/v1/collect', batch({ p: '/' }, ['v10']), {}, '192.0.2.50').status);

@@ -318,11 +318,12 @@
             '<input id="legendSkinNameModal" class="form-control" placeholder="' + _sdEscHtml('lmx.sd.skinNamePh') + '" data-i18n-placeholder="lmx.sd.skinNamePh" style="width: 55%;" maxlength="15" required aria-required="true" autocomplete="off">' +
             /* the skin's border colour: the picker swatch and a HEX field always shown (a player's request 2026-12-15:
              * type an exact colour); both write the one value uploaded (#legendSkinColorModal). The picker owns only
-             * that value (its input option), and the generic HEX field of the pickers' popups stays out (data-lm-own-hex) */
+             * that value (its input option), and the generic HEX field of the pickers' popups stays out (data-lm-own-hex).
+             * #271 SC-R06: no maxlength, so a longer paste (#FF573380) is seen whole and refused, never cut to a colour */
             '<div class="input-group legendSkinColor-picker" data-lm-own-hex="1" style="width: 45%; display: flex;">' +
             '<input id="legendSkinColorModal" type="hidden" value="#FFFF00">' +
             '<span class="input-group-addon" style="cursor:pointer; background: ' + esc(t.pc) + '; border: 1px solid ' + esc(t.pc2) + '; border-radius:var(--lm-radius-s,4px);"><i style="background-color: #FFFF00;"></i></span>' +
-            '<input id="legendSkinColorHex" type="text" class="form-control" value="#FFFF00" maxlength="7" spellcheck="false" autocomplete="off" aria-describedby="legendSkinColorMsg" style="min-width: 0; font-family: monospace; text-transform: uppercase;">' +
+            '<input id="legendSkinColorHex" type="text" class="form-control" value="#FFFF00" spellcheck="false" autocomplete="off" aria-describedby="legendSkinColorMsg" style="min-width: 0; font-family: monospace; text-transform: uppercase;">' +
             '</div>' +
             '</div>' +
             '<label for="legendSkinColorHex" style="display: block; font-size: 11px; font-weight: 400; margin: -8px 0 0; color: ' + esc(t.tc2) + ';"><span data-i18n="lmx.sd.hexColor">' + _sdEscHtml('lmx.sd.hexColor') + '</span></label>' +
@@ -384,10 +385,12 @@
         };
         /* the one place the skin colour is set: the value uploaded, the preview border, the swatch and the HEX field. The
          * colour uploaded is shown as it is (black is #000001, application.skinMetaColorHex), with one line saying so */
+        var skinColorUsed = '#FFFF00';
         var skinColorSet = function (hex, fromField) {
             var want = hex.toUpperCase(), used = skinColorMeta(want);
             if (!used)
                 return;
+            skinColorUsed = used;
             $('#legendSkinColorModal').val(used);
             $('#legendCanvasModal').css('border-color', used);
             $('.legendSkinColor-picker .input-group-addon i').css('background-color', used);
@@ -402,6 +405,11 @@
         var skinColorTyping = false;
         var picker = $('.legendSkinColor-picker').colorpicker({ format: 'hex', input: '#legendSkinColorModal' }).on('changeColor.colorpicker', /** @param {{ color: { toHex(): string } }} e the colorpicker event */ function (e) {
             skinColorSet(e.color.toHex(), skinColorTyping);
+        }).on('hidePicker.colorpicker', function () {
+            /* #271 SC-R05: the plugin's hide() writes its own colour again (lowercase, black as #000000) without a
+             * changeColor: the value uploaded and the swatch go back to the colour in use; the field and its mark stay */
+            $('#legendSkinColorModal').val(skinColorUsed);
+            $('.legendSkinColor-picker .input-group-addon i').css('background-color', skinColorUsed);
         });
         /* typed HEX (#RGB or #RRGGBB, the # optional): a valid colour is used at once. One that is not valid stays in the
          * field as typed and marked (the last valid colour stays the one uploaded) until it is corrected or the picker
