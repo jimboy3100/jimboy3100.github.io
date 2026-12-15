@@ -39,7 +39,7 @@ const client = { note: () => null, reset: () => undefined, normalize: (s) => s, 
     vm.runInContext(['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames',
         'lmNoteErrorGroup', 'lmDebugReport', 'lmDebugReportMinimal'].map((s) => pr.symbol(s)).join('\n'), ctx);
     /* the store's room keeper (#264 DCE-01); absent in older sources */
-    for (const s of ['lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) {
+    for (const s of ['LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer']) {
         try {
             vm.runInContext(pr.symbol(s), ctx);
         }
@@ -331,7 +331,7 @@ function senderContext() {
     };
     ctx['window'] = ctx;
     vm.createContext(ctx);
-    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
+    const names = ['LM_ERROR_GROUPS_MAX', 'LM_FIRST_PARTY_HOSTS', 'lmNormalizeErrorText', 'lmErrorSource', 'lmErrorFrames', 'lmErrorGroupMemo', 'LM_ERROR_SAMPLES_MAX', 'LM_DIAG_EV_COUNT', 'LM_DIAG_EV_SECONDS', 'LM_DIAG_RECONNECT_EVIDENCE', 'LM_DIAG_EVIDENCE', 'LM_DIAG_EVIDENCE_SHAPE', 'lmDiagEvidence', 'lmErrorShape', 'lmErrorGroupSample', 'lmErrorGroupSettled', 'lmNoteErrorGroup', 'lmErrorGroupRank', 'lmErrorGroupAdd', 'LM_RESOURCE_CATEGORIES', 'lmResourceCategory', 'LM_DIAG_WHY', 'LM_DIAG_CTX_VALUE', 'LM_DIAG_CTX', 'lmDiagRole', 'lmDiagCtx', 'lmDiagProducer',
         'LM_ERROR_WIRE_PATH', 'lmErrorWirePath', 'lmErrorWireOf', 'LM_DIAG_CODES', 'lmDiagCode', 'LM_DIAG_ENDPOINT', 'LM_DIAG_CONSENT_KEY', 'LM_DIAG_INTERVAL_MS',
         'LM_DIAG_SOON_MS', 'LM_DIAG_MAX_BYTES', 'LM_DIAG_RETRIES', 'LM_DIAG_TIMEOUT_MS', 'lmDiagState', 'lmDiagRandom', 'lmDiagSettingOn', 'lmDiagEnv',
         'lmDiagCategory', 'lmDiagBoot', 'lmDiagBootFile', 'lmDiagBootNote', 'lmDiagBuild', 'lmDiagSettle', 'lmDiagSchedule', 'lmDiagSoon', 'lmDiagFlush', 'lmDiagLongTasks', 'lmDiagSetEnabled', 'lmDiagStop', 'lmDiagOtherTab'];
@@ -551,6 +551,132 @@ async function senderChecks(mod, DatabaseSync) {
     }
     catch (e) {
         check('#264 DCE-01 the 50-group store never starves', false, String(e));
+    }
+    /* #264 DCE-R01 (review 7730842692): groups dropped while all 50 kept ones are in flight, with no later fault: once
+     * the batch is settled the dropped count goes alone (no incident), the server takes it once, and then nothing more
+     * is sent; a batch with neither incidents nor a dropped count is still refused. Before: the count stayed unsent */
+    try {
+        const d = senderContext();
+        const tag = (i) => String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26) % 26);
+        d.run('lmDiagSetEnabled(true)');
+        for (let i = 0; i < 50; i++)
+            d.run('lmNoteErrorGroup("error", ' + JSON.stringify('held fault ' + tag(i)) + ', ' + JSON.stringify(lmF) + ', 10, "", "", Date.now())');
+        /* the batch of the 50 goes 5 s after the first first-party fault; it is answered before its 15 s timeout */
+        d.advance(5000);
+        const f1 = d.fetches[d.fetches.length - 1];
+        d.run('lmDiagCode("render.context-lost"); lmDiagCode("render.fallback")');
+        const droppedNow = Number(d.run('_lmErrorGroups.dropped'));
+        f1?.resolve(202);
+        await tick();
+        for (let k = 0; k < 70 && d.fetches[d.fetches.length - 1] === f1; k++)
+            d.advance(1000);
+        const f2 = d.fetches[d.fetches.length - 1];
+        const b2 = f2 && f2 !== f1 ? JSON.parse(f2.body) : null;
+        const dstore = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => d.clock });
+        const post = (body) => dstore.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.7' }).status;
+        const accepted = f2 ? post(f2.body) : 0;
+        f2?.resolve(202);
+        await tick();
+        const n2 = d.fetches.length;
+        d.advance(5 * 60000);
+        const env = { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' };
+        const nothing = mod.validateBatch(JSON.stringify({ v: 1, batchId: 'nothingnothing0001', session: 'sessionnothing01', build: '3.999', env, incidents: [], dropped: 0 }));
+        check('#264 DCE-R01 a dropped count with no later fault is sent alone once its batch is settled (no incident, accepted by the server), then nothing more; nothing at all is still refused', droppedNow === 2 && !!b2 && b2.incidents.length === 0 && b2.dropped === 2 && accepted === 202 && d.fetches.length === n2 && nothing === 'incidents', JSON.stringify({ droppedNow, b2, accepted, after: d.fetches.length - n2, nothing }));
+    }
+    catch (e) {
+        check('#264 DCE-R01 dropped-only batch', false, String(e));
+    }
+    /* #264 DCE-R02 (review 7730842692): two caller chains of one fault (same message and top frame, another second
+     * frame) through the real collector, the wire and the intake: one group with the exact count, each chain sent with
+     * its own occurrences, the server keeps the second as a variant; the same chain at another line is no new one; a
+     * later occurrence of the second chain after the ACK goes with its own frames. Before: the second chain was lost */
+    try {
+        const c = senderContext();
+        c.run('lmDiagSetEnabled(true)');
+        const aFile = 'https://www.legendmod.ml/LMexpress/a.js';
+        const chain = (second) => c.run('lmNoteErrorGroup("error", "boom", ' + JSON.stringify(aFile) + ', 10, ' +
+            JSON.stringify('Error: boom\n    at drawCells (' + aFile + ':10:5)\n    at ' + second) + ', "", Date.now())');
+        chain('frame (https://www.legendmod.ml/LMexpress/b.js:20:1)');
+        chain('tick (https://www.legendmod.ml/LMexpress/c.js:5:1)');
+        chain('tick (https://www.legendmod.ml/LMexpress/c.js:6:2)');
+        c.advance(5000);
+        const f = c.fetches[c.fetches.length - 1];
+        const b = f ? JSON.parse(f.body) : { incidents: [] };
+        const vs = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => c.clock });
+        const post = (body) => vs.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.8' }).status;
+        const st1 = f ? post(f.body) : 0;
+        f?.resolve(202);
+        await tick();
+        chain('tick (https://www.legendmod.ml/LMexpress/c.js:7:3)');
+        c.advance(60000);
+        const f2 = c.fetches[c.fetches.length - 1];
+        const b2 = f2 && f2 !== f ? JSON.parse(f2.body) : { incidents: [] };
+        const st2 = f2 && f2 !== f ? post(f2.body) : 0;
+        const id = mod.incidentId({ kind: 'error', cls: 'first', src: 'LMexpress/a.js', fn: 'drawCells', text: 'boom' });
+        const v = vs.view(id);
+        const wire = b.incidents.map((x) => (x.at || []).join(' > ') + ' n' + x.n);
+        check('#264 DCE-R02 a fault\'s two caller chains go through the real collector and wire each with its own count (2 + 1 = 3), the server keeps the other chain as a variant, the same chain at other lines is no new one, a later occurrence after the ACK keeps its chain', st1 === 202 && st2 === 202 && J(wire) === J(['LMexpress/a.js:10:5 drawCells > LMexpress/b.js:20:1 frame n1', 'LMexpress/a.js:10:5 drawCells > LMexpress/c.js:6:2 tick n2']) &&
+            b2.incidents.length === 1 && J((b2.incidents[0] || { at: [] }).at) === J(['LMexpress/a.js:10:5 drawCells', 'LMexpress/c.js:7:3 tick']) && (b2.incidents[0] || { n: 0 }).n === 1 &&
+            !!v && v.occurrences === 4 && (v.variants || []).length === 1 && J(((v.variants || [])[0] || { at: [] }).at) === J(['LMexpress/a.js:10:5 drawCells', 'LMexpress/c.js:6:2 tick']), JSON.stringify({ st1, st2, wire, b2: b2.incidents, occ: v && v.occurrences, variants: v && v.variants }));
+    }
+    catch (e) {
+        check('#264 DCE-R02 caller chains end to end', false, String(e));
+    }
+    /* #264 DCE-13 (owner escalation 7731245713): a Full Map reconnect give-up's evidence travels end to end: the
+     * collector keeps each distinct episode with its own count (fields outside the code's schema are never sent), the
+     * wire carries it, the intake checks it field by field against the registered schema, the server keeps the
+     * samples, and the incident view, the Monitor detail and the GitHub body show the same evidence with the
+     * registered code site; reports without evidence (older builds) are counted as such. The client's schema equals
+     * the server's. Before: a bare code, "not available" everywhere */
+    try {
+        const e = senderContext();
+        e.run('lmDiagSetEnabled(true)');
+        const evA = { obj: 'tile', close: 'abnormal', clean: 'no', phase: 'never-opened', tries: 9, max: 8, nRefused: 0, nNoOpen: 9, nOpen: 0, nWorld: 0, episodeS: 120, net: 'online', vis: 'visible', next: 'slow-retry', main: 'ok', tiles: 15, tilesOpen: 14 };
+        const evB = { obj: 'tile', close: 'normal', clean: 'yes', phase: 'world', tries: 9, max: 8, nRefused: 0, nNoOpen: 3, nOpen: 0, nWorld: 6, worldAgeS: 40, episodeS: 120, net: 'online', vis: 'visible', next: 'slow-retry', main: 'ok', tiles: 15, tilesOpen: 14 };
+        const code = (ev) => e.run('lmDiagCode("fullmap.reconnect-gave-up", undefined, undefined, ' + JSON.stringify(ev) + ')');
+        code(evA);
+        code(evA);
+        code(evB);
+        code({ obj: 'tile', bogus: 'x', close: 'wss://secret.example/room?t=1', tries: 1e9 });
+        e.advance(60000);
+        const f = e.fetches[e.fetches.length - 1];
+        const b = f ? JSON.parse(f.body) : { incidents: [] };
+        const sent = b.incidents.filter((x) => x.src === 'fullmap.reconnect-gave-up').map((x) => x.n + ':' + J(x.ev || null));
+        const es = mod.createDiagnostics(new DatabaseSync(':memory:'), { adminKey: 'k', now: () => e.clock });
+        const post = (body) => es.handle({ method: 'POST', path: '/diag/v1/report', query: new URLSearchParams(), headers: {}, body, ip: '203.0.113.6' }).status;
+        const st = f ? post(f.body) : 0;
+        const env = { browser: 'chrome', os: 'windows', device: 'desktop', renderer: 'webgl2' };
+        const batch = (incidents, id) => JSON.stringify({ v: 1, batchId: id, session: 'sessionevidence1', build: '3.7093', env, incidents });
+        const legacy = post(batch([{ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', n: 2 }], 'legacybatch000001'));
+        const refused = [
+            mod.validateBatch(batch([{ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', ev: { obj: 'tile', extra: 1 }, n: 1 }], 'refusedbatch00001')),
+            mod.validateBatch(batch([{ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', ev: { close: 'teapot' }, n: 1 }], 'refusedbatch00002')),
+            mod.validateBatch(batch([{ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', ev: { tries: 1000 }, n: 1 }], 'refusedbatch00003')),
+            mod.validateBatch(batch([{ kind: 'code', cls: 'code', src: 'render.fallback', ev: { obj: 'tile' }, n: 1 }], 'refusedbatch00004')),
+            mod.validateBatch(batch([{ kind: 'error', cls: 'first', src: 'LMexpress/a.js', text: 'x', ev: { obj: 'tile' }, n: 1 }], 'refusedbatch00005'))
+        ];
+        const id = mod.incidentId({ kind: 'code', cls: 'code', src: 'fullmap.reconnect-gave-up', fn: '', text: '' });
+        const v = es.view(id);
+        const gh = fakeGithub();
+        await es.handleAsync({ method: 'POST', path: '/diag/v1/admin/incidents/' + id + '/issue', query: new URLSearchParams(), headers: { 'x-lm-diag-admin': 'k' }, body: '', ip: 'admin' }, gh);
+        const body = (gh.issues[0] || { body: '' }).body;
+        const monitor = fs.readFileSync(path.join(root, 'lib/lm-monitor-bugs.ts'), 'utf8');
+        const serverSchema = mod.EVIDENCE || {};
+        const norm = (sc) => J(Object.keys(sc).sort().map((k) => [k, Object.keys(sc[k] || {}).map((f) => {
+                const r = (sc[k] || {})[f];
+                return [f, Array.isArray(r) && typeof r[0] === 'number' ? { min: r[0], max: r[1] } : r];
+            })]));
+        const clientSchema = JSON.parse(String(e.run('JSON.stringify(typeof LM_DIAG_EVIDENCE === "undefined" ? {} : LM_DIAG_EVIDENCE)')));
+        check('#264 DCE-13 a Full Map reconnect give-up\'s evidence goes end to end: each distinct episode with its own count (2 + 1 + 1), nothing outside the schema sent, checked field by field at the intake, kept per episode, shown with the registered code site in the view, the Monitor detail and the GitHub body; reports without evidence counted as partial; one schema on both sides', J(sent) === J(['2:' + J(evA), '1:' + J(evB), '1:' + J({ obj: 'tile' })]) && st === 202 && legacy === 202 && refused.every((r) => r === 'ev') &&
+            !!v && v.occurrences === 6 && v.evidenceState === 'partial' && v.evidenceMissing === 2 && J((v.evidence || []).map((s) => s.n)) === J([2, 1, 1]) &&
+            /unit-socket\.ts Spect#onclose/.test(v.producer || '') &&
+            body.indexOf('### Evidence of the failure (per distinct episode)') >= 0 && body.indexOf('2x, build 3.999') >= 0 &&
+            body.indexOf('close=abnormal, clean=no, phase=never-opened, tries=9, max=8') >= 0 && body.indexOf('worldAgeS=40 s') >= 0 && body.indexOf('Producer (registered code site, not a stack) | LMexpress/engine/spect/unit-socket.ts') >= 0 &&
+            body.indexOf('abnormal (clean: no) / 9 of 8 / slow-retry') >= 0 && body.indexOf('secret.example') < 0 &&
+            /t\('d\.evidence'/.test(monitor) && /i\.producer/.test(monitor) && Object.keys(serverSchema).length === 2 && norm(clientSchema) === norm(serverSchema), JSON.stringify({ flags: [/unit-socket\.ts Spect#onclose/.test(v && v.producer || ''), body.indexOf('### Evidence of the failure (per distinct episode)'), body.indexOf('2x, build 3.999'), body.indexOf('close=abnormal, clean=no, phase=never-opened, tries=9, max=8'), body.indexOf('worldAgeS=40 s'), body.indexOf('Producer (registered code site, not a stack) | LMexpress/engine/spect/unit-socket.ts'), body.indexOf('abnormal (clean: no) / 9 of 8 / slow-retry'), /t\('d\.evidence'/.test(monitor), /i\.producer/.test(monitor), Object.keys(serverSchema).length, norm(clientSchema) === norm(serverSchema)], evidence: body.slice(body.indexOf('### Where'), body.indexOf('### Builds')), sent, st, legacy, refused }));
+    }
+    catch (err) {
+        check('#264 DCE-13 Full Map reconnect evidence end to end', false, String(err));
     }
     /* codes: one list on both sides, offline-aware, accepted by the server, never a candidate */
     const clientCodes = JSON.parse(String(s.run('JSON.stringify(LM_DIAG_CODES)')));
