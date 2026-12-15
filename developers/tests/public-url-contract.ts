@@ -3318,7 +3318,7 @@ check('Legend Mod for Delta reports a player from the inputs of Delta\'s real me
     const src = readRepo('LMexpress/addons/LmAddonForDelta.user.js');
     const start = src.indexOf('// lm-delta-presence:start'), end = src.indexOf('// lm-delta-presence:end');
     assert(start >= 0 && end > start, 'the presence builder is marked');
-    assert.match(src, /\/\/ @version\s+1\.10\.5\n/);
+    assert.match(src, /\/\/ @version\s+1\.10\.6\n/);
     assert.match(src, /\/\/ @updateURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n\/\/ @downloadURL\s+https:\/\/jimboy3100\.github\.io\/LMexpress\/addons\/LmAddonForDelta\.user\.js\n/);
     // the monitor's DELTA badge marks a Delta player: the nick goes without a " (DM)" suffix
     assert(!src.includes('" (DM)"'), 'no (DM) suffix on the nick');
@@ -3944,6 +3944,12 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
     /* one tab: its own Delta app, document and timers; the storage map and the clock may be shared */
     const tab = (store: Map<string, string>, o: { failSet?: (k: string) => boolean; fetchJson?: (u: string) => Promise<unknown>; saveSession?: () => boolean; token?: () => string; connected?: boolean; download?: (name: string, data: string) => void } = {}) => {
         const doc = fakedom.makeDoc();
+        /* its window: the storage events another tab's writes fire here (#258 LDA-R37) */
+        const viewLs: Array<(e: unknown) => void> = [];
+        (doc as unknown as Record<string, unknown>)['defaultView'] = {
+            addEventListener: (t: string, f: (e: unknown) => void) => { if (t === 'storage') viewLs.push(f); },
+            removeEventListener: (t: string, f: (e: unknown) => void) => { const i = viewLs.indexOf(f); if (t === 'storage' && i >= 0) viewLs.splice(i, 1); }
+        };
         const server = Object.assign(emitter(), { ws: 'wss://live-arena-tab1abc.agar.io:443', connected: o.connected !== false });
         const unit = { mass: 0, cells: [] as unknown[] };
         const app = Object.assign(emitter(), { server, unitManager: { activeUnit: unit } });
@@ -3975,6 +3981,8 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         return {
             c, app, server, unit, session, fetches, opened, timers, doc,
             all, tick, flush,
+            storage: (key: string | null): void => { for (const f of viewLs.slice()) f({ key }); },
+            storageListeners: (): number => viewLs.length,
             text: (): string => all().map(e => e.textContent).join('\n'),
             button: (t: string): FE | undefined => all().find(e => e.tagName === 'BUTTON' && e.textContent === t),
             rows: (): number => all().filter(e => e.className === 'lm-cmp-item').length,
@@ -4108,6 +4116,98 @@ checkAsync('Legend Mod for Delta: Companion review cases LDA-R06..R29 (#258)', a
         b.life(444);
         a.life(555);
         assert.deepEqual(peaks(store).slice().sort((x, y) => x - y), [222, 333, 444, 555], 'the retry adds to what is stored now, once each');
+        a.c.stop(); b.c.stop();
+    });
+    /* review 7742552059 */
+    const recStored = (store: Map<string, string>): { g: number; off: boolean } => JSON.parse(store.get('LM_Delta_Stats_Gen') || '{"g":0,"off":false}') as { g: number; off: boolean };
+    await sub('R35 a recording change is stored whole or not at all, shown when not, and written again later', () => {
+        const store = new Map<string, string>();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats_Gen' }), b = tab(store);
+        a.c.ensure(); b.c.ensure();
+        b.unit.cells = [{}]; b.unit.mass = 100; b.app.emit('spawn');
+        clock.now += 1000; b.tick();
+        const box = recordBox(a);
+        const before = store.get('LM_Delta_Stats_Gen') ?? null, offBefore = store.get('LM_Delta_Stats_Off') ?? null;
+        fail = true;
+        box['checked'] = false; fire(box, 'change');
+        assert.equal(store.get('LM_Delta_Stats_Off') ?? null, offBefore, 'a switch whose generation could not be stored stores no part of it');
+        assert(a.text().includes('Stats could not be saved on this device'), 'the failed change is shown');
+        box['checked'] = true; fire(box, 'change');
+        fail = false;
+        assert.equal(store.get('LM_Delta_Stats_Gen') ?? null, before, 'the stored recording state is unchanged');
+        /* A's own running life is not stored after the failed change */
+        a.unit.cells = [{}]; a.unit.mass = 60; a.app.emit('spawn');
+        box['checked'] = false; fail = true; fire(box, 'change'); box['checked'] = true; fire(box, 'change'); fail = false;
+        clock.now += 1000; a.tick(); a.app.emit('death'); a.flush();
+        assert.deepEqual(peaks(store), [], 'the life running across the unsaved change is not stored');
+        /* another tab changes the state meanwhile; A's retry goes past it, never back */
+        const bBox = recordBox(b);
+        bBox['checked'] = false; fire(bBox, 'change'); bBox['checked'] = true; fire(bBox, 'change');
+        const gB = recStored(store).g;
+        b.unit.cells = [{}]; b.unit.mass = 999; b.app.emit('spawn');
+        clock.now += 1000; b.tick();
+        a.life(50);
+        const after = recStored(store);
+        assert(after.g > gB && after.off === false, 'the retry stores the change with a generation past the other tab\'s');
+        assert(!a.text().includes('Stats could not be saved on this device'), 'and the warning goes');
+        clock.now += 1000; b.app.emit('death'); b.flush();
+        assert.deepEqual(peaks(store), [50], 'the other tab\'s life running across the stored change is not stored; the life after it is');
+        /* a reload reads the one stored state */
+        const c = tab(store);
+        c.c.ensure(); c.life(70);
+        assert.deepEqual(peaks(store), [70, 50], 'a new tab records under the stored state');
+        a.c.stop(); b.c.stop(); c.c.stop();
+    });
+    await sub('R36 a clear made with the clock set back (or at the same time) still drops an unsaved life begun before it', () => {
+        for (const back of [10000, 0]) {
+            const store = new Map<string, string>();
+            let fail = false;
+            const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats' }), b = tab(store);
+            a.c.ensure(); b.c.ensure();
+            const t0 = clock.now;
+            fail = true; a.life(111); fail = false;
+            clock.now = t0 - back;
+            b.c.open('stats'); fire(b.button('Clear stats'), 'click'); b.c.close();
+            clock.now = t0 + 5000;
+            a.life(222);
+            assert.deepEqual(peaks(store), [222], 'the cleared unsaved life stays cleared (clock ' + back + ' ms back)');
+            a.c.stop(); b.c.stop();
+        }
+        /* a recording switch keeps an unsaved finished life (it is no clear) */
+        const store = new Map<string, string>();
+        let fail = false;
+        const a = tab(store, { failSet: k => fail && k === 'LM_Delta_Stats' }), b = tab(store);
+        a.c.ensure(); b.c.ensure();
+        fail = true; a.life(111); fail = false;
+        const bBox = recordBox(b);
+        bBox['checked'] = false; fire(bBox, 'change'); bBox['checked'] = true; fire(bBox, 'change');
+        a.life(222);
+        assert.deepEqual(peaks(store), [222, 111], 'a switch change does not drop a finished life');
+        a.c.stop(); b.c.stop();
+    });
+    await sub('R37 an open Stats view follows another tab\'s clear, life and switch; its listener goes with the window', () => {
+        const store = new Map<string, string>();
+        const a = tab(store), b = tab(store);
+        a.c.ensure(); b.c.ensure();
+        a.life(100);
+        a.c.open('stats');
+        assert(a.text().includes('Peak mass 100'), 'shown');
+        assert.equal(a.storageListeners(), 1, 'one storage listener while open');
+        b.c.open('stats'); fire(b.button('Clear stats'), 'click'); b.c.close();
+        a.storage('LM_Delta_Stats');
+        assert(!a.text().includes('Peak mass 100'), 'the cleared stats leave the open view');
+        b.life(300);
+        a.storage('LM_Delta_Stats');
+        assert(a.text().includes('Peak mass 300'), 'another tab\'s life shows');
+        const bBox = recordBox(b);
+        bBox['checked'] = false; fire(bBox, 'change'); b.c.close();
+        a.storage('LM_Delta_Stats_Gen');
+        const aBox = a.all().find(e => e.tagName === 'INPUT' && e.type === 'checkbox')!;
+        assert.equal(aBox['checked'], false, 'recording off in another tab shows');
+        a.storage('LM_Server_History');
+        a.c.close();
+        assert.equal(a.storageListeners(), 0, 'no listener after close');
         a.c.stop(); b.c.stop();
     });
     await sub('R10 a life ending after a Play click for another server stays with its server', () => {

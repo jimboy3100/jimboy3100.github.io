@@ -2085,6 +2085,7 @@ interface DrawRender {
     _lm3dShow(st: LmRoll3d): void;
     /* #252 L3D-I01: the frame's 3D bodies given up with its scene */
     _lm3dAbort(): void;
+    _lm3dFoodUnshown(): void;
     _lm3dInherit(piece: LmCell, parent: LmCell): void;
     _lm3dCells(max: number): Float32Array;
     _lm3dJelly(cap: number): Float32Array;

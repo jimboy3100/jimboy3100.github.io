@@ -11,7 +11,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   its owner steps `_lmConnResolve`, `_lmConnAccountSwitch`, `_lmConnResetOrientation`, `_lmConnResetLink`,
   `_lmConnResetServer`, the one socket binding `_lmConnAdopt` / `_lmConnBind` and post-connect step
   `_lmConnAfterSocket` (ARCH-A8), `_finishConnect`, `onOpen`), `ws-receive.js` (`onMessage`, `_lmSenpaWorldWalk`), `ws-lifecycle.js`
-  (`onError`, `onClose`, connection state `_lmConnTo` / `_lmConnIs`), `ws-replay.js`, `ws-close.js`
+  (`onError`, `onClose`, connection state `_lmConnTo` / `_lmConnIs`), `ws-replay.js` (the recording slot and
+  its live flag: the one hold `lmRecSuspend(why)` / `lmRecResume(hold, why)` that Practice and the replay modes
+  use; a resume gives them back only while no new slot was opened meanwhile), `ws-close.js`
   (`closeConnection`, `isSocketOpen`), `ws-actions.js` (`sendBuffer`, `sendMessage`, `sendAction`, the
   split and eject senders), `ws-spawn.js` (`sendNick`), `ws-aim-auth.js` (`sendPosition`, login tokens),
   `ws-codec.js` (`decompressMessage`, client key), `map-event.js` (`handleMapEvent`), `ws-packet-guard.js`
@@ -31,7 +33,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
     `_lmAccountResponseContext`), `unpackageMessage` (one switch over the message type that hands each
     message's field to its handler method, `_lmProto*`), `disconnectMessage` and the account responses
     (`_lmProtoLogin` (11), `_lmProtoDisconnect` (20), pong, configuration, settings, stats, friends,
-    `_lmProtoLeaguesInfo` (131), leagues pass, party, match history, daily challenges, server events);
+    `_lmProtoLeaguesInfo` (131), leagues pass, party, match history, daily challenges, server events), and the
+    one writer of the main connection's ping `_lmMainPingRecord(rtt, at, approx, jitter, samples)` (the agar.io
+    pong here, the Sigmally pong in `../protocols/sigmally.js`);
   - `proto-skins.js`: soft purchase (71), skin create (151) and delete (152);
   - `proto-arena.js`: `countPps`, compressed sub messages (`handleSubmessage`), safe area (66), arena
     phase (68) and `_lmProtoGameOver` (62).
@@ -117,7 +121,9 @@ build. Multibox units and Full Map tiles have their own parser in `../../spect.j
   frame step), `profiler-net.js` (`clientProfiler.net`, the role timing; loaded right before
   `profiler.js`), `frame-step.js` (`lmWorldFrameStep`: the part of each frame that draws nothing, called once
   a frame by `drawRender.renderFrame` before it draws: cell moves, camera and view box,
-  cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat lookup `lmWorldChatLookup`;
+  cursor, cell sort, multibox hide step, Dying Light, `compareCells`, the chat phase `lmWorldChatFrame` (the
+  bubbles' lookup `lmWorldChatLookup`, their anchors, the voice and typing marks; a failing phase leaves the
+  bubbles out of that frame and does not stop it);
   `gameModeChange` is sent by the game mode's writer `lmSetGameMode` in `world-state.js`, not per frame).
 - `el-teams.js` (loaded right after `../settings/theme-presets.js`): the Expanding Land Teams state of a
   connection `_lmElTeamsActive`, the label of a nickless guest's chat lines (`_lmElChatSender`,

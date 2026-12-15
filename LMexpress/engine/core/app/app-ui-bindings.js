@@ -451,8 +451,15 @@
                     var vGen = v.unit ? v.unit.connectionGeneration : -1;
                     line(L('game2.pacc.menu', [pName]), true);
                     line(badge.getAttribute('aria-label') || '');
-                    if (v.slot === 1)
+                    if (v.slot === 1) {
+                        /* #240 PACC-UI-02 (owner 2026-12-15): P1's main login starts here (the main menu has one Play
+                         * button and no sign-in panel): the game's own providers (spect/mb-login.js lmMbMainSignIn) */
+                        if (typeof lmMbMainSignInProviders === 'function')
+                            lmMbMainSignInProviders().forEach(function (prov) {
+                                button(L(prov === 'google' ? 'pack.signInWithGoogle' : prov === 'facebook' ? 'pack.signInWithFacebook' : 'game1.discord.signIn'), false, function () { closeAccMenu(); lmMbMainSignIn(prov); });
+                            });
                         line(L('game2.pacc.st.p1'));
+                    }
                     var choose = function (val, what) {
                         /* a player that plays this profile now (P2-P6): asked first, taken at its next login */
                         if (v.slot >= 2) {
@@ -486,7 +493,7 @@
                     var mine = getB(idx), mineId = mine && mine.k === 'acc' ? mine.id : '';
                     /* #240 owner 7686664473, review 7707592464: the menu offers the game's own login options. The saved
                      * accounts (Google / Facebook) sign in on Agar.io only (lmMbPaccLogin); on Expanding Land P1 signs in
-                     * with Google or Discord in the main menu: there the menu offers Automatic and Guest, says so, and a
+                     * with Google or Discord from its own badge (above): there the menu offers Automatic and Guest, says so, and a
                      * profile given an Agar.io account keeps it (no binding changed or read across games) until the user
                      * chooses. The account list and its add buttons stay on Agar.io and in Settings > MultiBox. */
                     var gameLm = typeof legendmod !== 'undefined' ? legendmod : null;

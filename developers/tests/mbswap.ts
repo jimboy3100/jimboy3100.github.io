@@ -8443,6 +8443,8 @@ if (groups.on()) {
         Date, Math, console: { warn() { }, error() { }, log() { } },
         lmMbPlayers: { ST: { RESPAWN_REQUESTED: 'respawn', CONNECTING: 'connect' }, isCurrent: () => true, unitCan: () => allowCan },
         lmSpectNextGen: () => 2,
+        /* the focus choice's steady clock (mb-players.js, #266 FX-MB-09) */
+        lmMbWantNow: () => Date.now(),
         _lmMergeDescriptors: (o: object, d: object) => Object.defineProperties(o, Object.getOwnPropertyDescriptors(d))
     };
     spCtx['window'] = spCtx;
@@ -9292,6 +9294,49 @@ if (groups.on()) {
             !!elM && autoGuest && /lmMbAccList\(\)/.test(elM[1] || '') && /game2\.mbAcc\.addGoogle/.test(elM[1] || '') && /game2\.pacc\.reauth/.test(elM[1] || ''));
     }
 
+    /* #240 PACC-UI-02 (owner 2026-12-15): one Play button in the main menu and no sign-in panel; P1 signs in from
+     * its profile badge's menu, which presses the main login's own entry points (#gplusLogin, master.facebookLogin,
+     * the Discord button): the game's providers (Agar.io Google + Facebook, Expanding Land Google + Discord), only
+     * while P1 is logged out, never while a Multibox player's sign-in popup is open */
+    {
+        type El = { id: string; clicks: number; click(): void };
+        const el = (id: string): El => ({ id, clicks: 0, click() { this.clicks++; } });
+        const uiOf = (s: ReturnType<typeof scene>, o: { loggedIn?: boolean; discord?: boolean; app?: boolean }) => {
+            const g = el('gplusLogin'), d = el('discord'), fb: unknown[][] = [];
+            const ids: Record<string, unknown> = { gplusLogin: g, helloContainer: { getAttribute: (a: string) => (a === 'data-logged-in' ? (o.loggedIn ? '1' : '0') : null) } };
+            if (o.app) ids['lm-android-hide-gplus'] = {};
+            s.ctx['document'] = { getElementById: (id: string) => ids[id] || null, querySelector: (q: string) => (o.discord && q === '#socialLoginContainer .btn-discord' ? d : null), addEventListener() { } };
+            (s.ctx['master'] as Record<string, unknown>)['facebookLogin'] = function (...a: unknown[]) { fb.push(a); };
+            return { g, d, fb, prov: () => s.fn<Fn<[], string[]>>('lmMbMainSignInProviders')().join(), go: (p: string) => s.fn<Fn<[string], boolean>>('lmMbMainSignIn')(p) };
+        };
+        const sA = scene([], null, Object.assign({}, p1));
+        const a = uiOf(sA, {});
+        const agarList = a.prov(), okG = a.go('google') && a.g.clicks === 1, okF = a.go('facebook') && a.fb.length === 1 && a.fb[0]!.length === 0;
+        const inList = uiOf(sA, { loggedIn: true }).prov();
+        const appList = uiOf(sA, { app: true }).prov();
+        sA.ctx['MultiPending'] = {};
+        const busy = uiOf(sA, {}), busyGo = busy.go('google');
+        const okBusy = busyGo === false && busy.g.clicks === 0 && sA.toasts.some((t) => /game2\.mbAcc\.busy/.test(t));
+        const sE = scene([], null, Object.assign({}, p1));
+        sE.lm['serverType'] = 'expandingland';
+        const e = uiOf(sE, { discord: true });
+        const elList = e.prov(), okD = e.go('discord') && e.d.clicks === 1 && e.fb.length === 0;
+        const elNoDiscord = uiOf(sE, {}).prov();
+        const page = fs.readFileSync(path.join(__dirname, '..', '..', 'play.html'), 'utf8');
+        const css = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'master.css'), 'utf8');
+        const uiSrc2 = fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'app', 'app-ui-bindings.js'), 'utf8');
+        const menuBtns = /<div class="form-group" id="agario-main-buttons">([\s\S]*?)<div id="settings"/.exec(page);
+        const mb = menuBtns ? menuBtns[1] || '' : '';
+        const okPage = (mb.match(/class="btn btn-play btn-primary/g) || []).length === 1 && /class="btn btn-play-guest[^"]*" hidden aria-hidden="true" tabindex="-1"/.test(mb) &&
+            mb.indexOf('btn-login-play') === -1 && /<div id="socialLoginContainer">/.test(mb) && /id="gplusLogin"/.test(mb) &&
+            /#socialLoginContainer \.btn-login,\.btn-play-guest\[hidden\] \{\s*display: none !important;/.test(css) &&
+            !/\[data-logged-in="0"\] \.btn-play[ ,{]/.test(css) && !/\[data-logged-in="0"\] \.btn-play-guest/.test(css);
+        const okMenu = /if \(v\.slot === 1\) \{[\s\S]{0,400}?lmMbMainSignInProviders\(\)\.forEach\([\s\S]{0,300}?closeAccMenu\(\);\s*lmMbMainSignIn\(prov\);/.test(uiSrc2);
+        const okLists = agarList === 'google,facebook' && inList === '' && appList === 'facebook' && elList === 'google,discord' && elNoDiscord === 'google';
+        check('#240 PACC-UI-02: one Play button in the main menu (Play as Guest kept hidden for the scripts that press it, no Login and Play, no visible sign-in panel: its entry points stay); P1\'s badge menu signs in with the game\'s providers (Agar.io Google + Facebook, Expanding Land Google + Discord) through those same entry points, only while P1 is logged out, no Google where the app hides it, and not while a Multibox player\'s popup is open',
+            okLists && okG && okF && okD && okBusy && okPage && okMenu, JSON.stringify({ agarList, inList, appList, elList, elNoDiscord, okG, okF, okD, okBusy, okPage, okMenu }));
+    }
+
     /* R04: another tab's choices are kept (read-modify-write per place) and read again on its storage event; a refresh answer after the choice changed is not used */
     const s9 = scene([acc('a', 1), acc('old', 2, Date.now() - 1000)], { v: 1, b: { '2': { k: 'acc', id: 'g:old' } } }, Object.assign({}, p1));
     const get9 = s9.fn<Fn<[number], { k: string; id?: string } | null>>('lmMbPaccGet');
@@ -9748,6 +9793,26 @@ if (groups.on()) {
     const outside = C.mapCircleClamp(LMc, 20000, -3000, on), r = Math.hypot(on.x - 5000, on.y + 3000), inside = C.mapCircleClamp(LMc, 5000, -3000, { x: 0, y: 0 });
     check('#253 ROOT-A09-07 / A09-04: Rotate Map\'s reflection of a cell and a point in all 4 turns of an off-origin map is the drawn flip and self-inverse (a velocity only changes sign); the map circle keeps a pan point on it',
         flipBad === 0 && outside && Math.abs(r - 6000) < 1e-9 && on.y === -3000 && !inside, JSON.stringify({ flipBad, outside, r, on, inside }));
+}
+/* #266 FX-MB-09: a focus choice's 25 s grace runs on the monotonic clock: a wall clock set forward or back during
+ * it neither ends it nor keeps it longer; the writers stamp with the same clock */
+{
+    let wall = 1.7e12, mono = 5000;
+    const gctx: Record<string, unknown> = { console, Math, Number, String, Object, Array, Map, Set, WeakMap, Error, Date: { now: () => wall }, performance: { now: () => mono } };
+    gctx['window'] = gctx;
+    vm.createContext(gctx);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', '..', 'LMexpress', 'engine', 'core', 'multibox', 'mb-players.js'), 'utf8'), gctx);
+    const grace = gctx['lmMbWantGrace'] as (p: unknown) => boolean;
+    const stamp = typeof gctx['lmMbWantNow'] === 'function' ? (gctx['lmMbWantNow'] as () => number)() : wall;
+    const u = { _lmWantFocusAt: stamp };
+    wall += 3600000; mono += 1000;
+    const forward = grace(u);
+    wall -= 7200000; mono += 1000;
+    const back = grace(u);
+    mono += 24000;
+    const over = grace(u);
+    check('#266 FX-MB-09: a focus choice keeps its grace when the wall clock jumps an hour forward or back, and ends 25 s after the choice',
+        forward && back && !over, JSON.stringify({ forward, back, over }));
 }
 
 groups.done();

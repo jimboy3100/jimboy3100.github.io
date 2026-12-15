@@ -639,7 +639,7 @@ async function runRest(): Promise<void> {
             _lmMergeDescriptors: (t: object, s: object) => object;
             Settings: Record<string, unknown>; drawRender: Record<string, unknown>; hotkeysSetup: Record<string, unknown>; core: Record<string, unknown>; ogario: Record<string, unknown>; defaultmapsettings: Record<string, unknown>;
             window?: unknown; self?: unknown;
-            application?: { generateStrictFooter(a: string, c: string): number[] };
+            application?: { generateStrictFooter(a: string, c: string): number[]; skinMetaColorInt?(c: string): number };
         } = {
             console, Object, Number, String, Array, TextEncoder, setInterval: () => 0,
             $: makeJq({}),
@@ -673,13 +673,38 @@ async function runRest(): Promise<void> {
         const fEsc = decodeFooter(ctx.application!.generateStrictFooter('A&B<c>"\'', '000000'));
         const fBad = decodeFooter(ctx.application!.generateStrictFooter('   ', 'zzzzzz'));
         check(
-            '#65 generateStrictFooter: preserves #000000 as 0, escapes XML entities, matches varint byte length',
+            '#65 generateStrictFooter: keeps #000000 black (#271: as 1), escapes XML entities, matches varint byte length',
             fOrd.tag === 18 && fOrd.len === fOrd.payloadLen && fOrd.xml.includes('<string>Normal</string>') && fOrd.xml.includes('<integer>14703104</integer>') &&
-            fBlk.len === fBlk.payloadLen && fBlk.xml.includes('<integer>0</integer>') &&
-            fEsc.len === fEsc.payloadLen && fEsc.xml.includes('<string>A&amp;B&lt;c&gt;&quot;&apos;</string>') && fEsc.xml.includes('<integer>0</integer>') &&
+            fBlk.len === fBlk.payloadLen && fBlk.xml.includes('<integer>1</integer>') &&
+            fEsc.len === fEsc.payloadLen && fEsc.xml.includes('<string>A&amp;B&lt;c&gt;&quot;&apos;</string>') && fEsc.xml.includes('<integer>1</integer>') &&
             fBad.len === fBad.payloadLen && fBad.xml.includes('<string>test</string>') && fBad.xml.includes('<integer>14703104</integer>'),
             { fOrd, fBlk, fEsc, fBad }
         );
+        /* #271: every metadata colour the uploader writes is read back by agar.io's desktop client, whose reader
+         * (agario/mc/agario.js addCustomSkin) runs Haxe Std.parseInt on the plist text and then on that number:
+         * for the number 0 (black) the second call threw and the skin never reached the skin list on PC. The
+         * reference client's own Std.parseInt and HxOverrides.cca are run here. */
+        {
+            const refClient = rd('agario/mc/agario.js');
+            const cca = /^HxOverrides\.cca = function\(s,index\) \{[\s\S]*?\n\};/m.exec(refClient);
+            const parseIntSrc = /^Std\.parseInt = function\(x\) \{[\s\S]*?\n\};/m.exec(refClient);
+            const hx: { HxOverrides: Record<string, unknown>; Std: Record<string, unknown> } = { HxOverrides: {}, Std: {} };
+            vm.createContext(hx);
+            if (cca && parseIntSrc) vm.runInContext(cca[0] + '\n' + parseIntSrc[0], hx, { filename: 'agario.js#Std.parseInt' });
+            const stdParseInt = hx.Std['parseInt'] as ((x: unknown) => number | null) | undefined;
+            /* the desktop client's reading of the <integer> text: null when it throws */
+            const officialRead = (text: string) => { try { return stdParseInt!(stdParseInt!(text)); } catch (e) { return null; } };
+            const metaColor = ctx.application!.skinMetaColorInt;
+            const samples: Array<[string, number]> = [['#000000', 1], ['#010101', 0x010101], ['#080808', 0x080808], ['#202020', 0x202020], ['#0000FF', 0x0000FF], ['#00FF00', 0x00FF00], ['#FF0000', 0xFF0000], ['#FFFF00', 0xFFFF00], ['#ffffff', 0xFFFFFF], ['E05A00', 0xE05A00], ['#FFF', 14703104], ['#12', 14703104], ['#GGGGGG', 14703104], ['#FF573300', 14703104], ['  ', 14703104]];
+            const got = typeof metaColor === 'function' ? samples.map(([hex]) => metaColor(hex)) : [];
+            check(
+                '#271 skin metadata colour: exact 0xRRGGBB of a full #RRGGBB, black written as 1, every written value read back by agar.io\'s desktop client (its reader threw on 0)',
+                !!stdParseInt && officialRead('0') === null && officialRead('16776960') === 0xFFFF00 &&
+                got.length === samples.length && samples.every(([, want], i) => got[i] === want) &&
+                got.every((v) => officialRead(String(v)) === v),
+                { readerFound: !!stdParseInt, zeroRead: stdParseInt ? officialRead('0') : 'no reader', got }
+            );
+        }
     }
 
     /* ═══ 5. #69 real shop-loader + shop-modal bootstrap cold-load gates (rapid clicks, reject/retry, room/auth change) ═══ */

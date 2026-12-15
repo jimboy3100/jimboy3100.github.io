@@ -100,7 +100,7 @@ if (typeof Spect === 'function') Spect.prototype.rejoin = function (this: Spect)
     this._lmIdleReq = this.connectionGeneration;
     this._lmDeadIdle = false;
     if (focused) {
-        this._lmWantFocusAt = Date.now();
+        this._lmWantFocusAt = lmMbWantNow();
         this._lmFocusOnSpawn = true;
     }
     this._lmUnitSync('respawn');

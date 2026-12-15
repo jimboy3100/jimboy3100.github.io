@@ -317,8 +317,10 @@
         let busy = false, again = false, failures = 0, timer = null, due = 0;
         let state = 'off', lastOk = 0, epoch = 0, failUser = '';
         /* LL-R34: the logins and scopes whose award pass reached the ledger's end on this page, and per batch the pass
-         * cursor its acknowledgement moves to (null: the pass then reaches the end) */
-        const passed = new Set();
+         * cursor its acknowledgement moves to (null: the pass then reaches the end). LL-R37: with the ledger's epoch then
+         * (LmDailyApi.epoch: it moves with every award committed or merged in on this page); a later epoch walks the
+         * ledger again, so an older award merged in after the pass is sent without a reload */
+        const passed = new Map();
         const passAfter = new Map();
         /* the nick published per login on this page */
         const published = new Map();
@@ -544,20 +546,26 @@
         function passTo(mk, next) {
             const x = readQueue(env.read(KEY_QUEUE));
             if (next === null) {
-                passed.add(mk);
+                passed.set(mk, ledgerEpoch());
                 delete x.pass[mk];
             }
             else
                 x.pass[mk] = next;
             env.write(KEY_QUEUE, x);
         }
+        function ledgerEpoch() {
+            const D = env.daily();
+            return D && typeof D.epoch === 'function' ? D.epoch() : 0;
+        }
         /* the awards to send: not acknowledged yet, committed after a re-enrolment. LL-R34: at most AWARD_PASS_PAGES page
          * reads a sync: the newest page first (a new award goes at once), then the pass on from its cursor, kept over a
          * reload, so every page load goes on where the last one stopped (no lifetime ceiling); LL-R08: a page with nothing
          * to send moves the cursor on at once, a page with awards only once their batch is acknowledged (next). At the
          * ledger's end the pass is done for this page load; the next page load walks the ledger again for an older award
-         * merged in meanwhile and sends only what was never acknowledged */
-        async function awardsFor(u, q) {
+         * merged in meanwhile and sends only what was never acknowledged. LL-R37: more: the read budget ran out on pages
+         * with nothing to send before the ledger's end (the caller goes on after a delay); valid: the same login and
+         * epoch still, checked after every read (nothing more is read or stored for a login that changed) */
+        async function awardsFor(u, q, valid) {
             const D = env.daily();
             const none = { scope: '', awards: [], ids: [], next: undefined };
             if (!D)
@@ -566,6 +574,9 @@
             if (!/^agario:[A-Za-z0-9_-]{1,64}$/.test(scope))
                 return none;
             const mk = u + '|' + scope, acked = new Set(q.acked[mk] || []), fresh = enrolment().fresh[u] || 0;
+            /* LL-R37: an award committed or merged in since the pass ended: walk again (only what was never acknowledged goes) */
+            if (passed.has(mk) && passed.get(mk) !== ledgerEpoch())
+                passed.delete(mk);
             const unsent = function (pg) {
                 const awards = [], ids = [];
                 for (const a of pg.awards) {
@@ -580,7 +591,7 @@
                 return { awards, ids };
             };
             const head = await D.history(null, AWARD_PAGE);
-            if (head.scope !== scope)
+            if (head.scope !== scope || !valid())
                 return none;
             const h = unsent(head), cursor = passed.has(mk) ? undefined : q.pass[mk] || null;
             /* no pass on this page any more (done), or new awards above the pass: the newest page's, the cursor stays */
@@ -595,7 +606,7 @@
             }
             for (let reads = 1; reads < AWARD_PASS_PAGES && before !== null; reads++) {
                 const pg = await D.history(before, AWARD_PAGE);
-                if (pg.scope !== scope)
+                if (pg.scope !== scope || !valid())
                     return none;
                 const x = unsent(pg);
                 if (x.awards.length)
@@ -603,13 +614,16 @@
                 passTo(mk, pg.next);
                 before = pg.next;
             }
-            return { scope, awards: [], ids: [], next: undefined };
+            /* LL-R37: the budget ran out before the ledger's end: not done, only nothing to send in this slice */
+            return { scope, awards: [], ids: [], next: undefined, more: before !== null };
         }
-        async function build(login, q) {
+        /* out.more (LL-R37): nothing to send now, but the award pass has pages left */
+        async function build(login, q, valid, out) {
             const u = hash(login.user), mine = q.items.filter(x => x.u === u);
             const ns = mine.length ? mine[0].ns : 'agario';
             const lv = mine.filter(x => x.ns === ns).slice(0, LIVES_PER_BATCH).map(x => x.l);
-            const aw = ns === 'agario' ? await awardsFor(u, q) : null;
+            const aw = ns === 'agario' ? await awardsFor(u, q, valid) : null;
+            out.more = !!(aw && aw.more);
             if (!lv.length && !(aw && aw.awards.length))
                 return null;
             const enrol = !!enrolment().enrol[u], batch = batchId(env.now());
@@ -675,15 +689,22 @@
                 let q = readQueue(env.read(KEY_QUEUE));
                 let p = q.pending && q.pending.u === u ? q.pending : null;
                 if (!p) {
-                    p = await build(login, q);
+                    const out = { more: false };
+                    p = await build(login, q, valid, out);
                     if (!valid())
                         return (end = ep === epoch ? 'moved' : 'cancelled');
                     /* nothing to send: the profile is published (not before a re-enrolment's first batch: the
-                     * server still keeps the deleted career's fence until that batch) */
+                     * server still keeps the deleted career's fence until that batch). LL-R37: an award pass with pages
+                     * left goes on after the delay (one bounded slice a delay, stopped by a login change, the switch
+                     * or the ledger's end) */
                     if (!p) {
                         state = 'idle';
                         if (!enrolment().enrol[u])
                             await publish(login, ep);
+                        if (out.more && valid()) {
+                            soon(SYNC_DELAY_MS);
+                            return (end = 'more');
+                        }
                         return (end = 'idle');
                     }
                     q = readQueue(env.read(KEY_QUEUE));

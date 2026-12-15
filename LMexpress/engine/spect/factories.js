@@ -123,7 +123,7 @@ if (typeof Spect === 'function')
         this._lmIdleReq = this.connectionGeneration;
         this._lmDeadIdle = false;
         if (focused) {
-            this._lmWantFocusAt = Date.now();
+            this._lmWantFocusAt = lmMbWantNow();
             this._lmFocusOnSpawn = true;
         }
         this._lmUnitSync('respawn');

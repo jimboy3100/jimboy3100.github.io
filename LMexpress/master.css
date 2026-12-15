@@ -11035,19 +11035,21 @@ form {
 	padding: 0 15px;
 }
 
-#helloContainer[data-logged-in="0"] #socialLoginContainer>.row {
-	margin-top: 7px;
+/* #240 PACC-UI-02 (owner 2026-12-15): one Play button in every state; P1 signs in from its profile badge's
+ * menu, which presses these hidden entry points (Google's own fallback button, #lm-gis-btn, still shows here) */
+#socialLoginContainer .btn-login,.btn-play-guest[hidden] {
+	display: none !important;
 }
 
 #helloContainer[data-logged-in="0"] .agario-exp-bar,#helloContainer[data-logged-in="0"] .progress-bar-star {
 	display: block;
 }
 
-#helloContainer[data-logged-in="0"] #agario-main-buttons .agario-profile,#helloContainer[data-logged-in="0"] .btn-logout,#helloContainer[data-logged-in="0"] .btn-play {
+#helloContainer[data-logged-in="0"] #agario-main-buttons .agario-profile,#helloContainer[data-logged-in="0"] .btn-logout {
 	display: none;
 }
 
-#helloContainer[data-logged-in="0"] .agario-panel-freecoins,#helloContainer[data-logged-in="0"] .agario-panel-gifting,#helloContainer[data-logged-in="0"] .agario-profile-panel,#helloContainer[data-logged-in="0"] .agario-shop-panel,#helloContainer[data-logged-in="0"] .btn-login-play,#helloContainer[data-logged-in="0"] .btn-play-guest {
+#helloContainer[data-logged-in="0"] .agario-panel-freecoins,#helloContainer[data-logged-in="0"] .agario-panel-gifting,#helloContainer[data-logged-in="0"] .agario-profile-panel,#helloContainer[data-logged-in="0"] .agario-shop-panel {
 	display: block;
 }
 

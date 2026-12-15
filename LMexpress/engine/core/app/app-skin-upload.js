@@ -18,9 +18,20 @@
             var v = (typeof value === 'number' && isFinite(value) && value >= 0) ? (value >>> 0) : 0;
             return encodeProtoVarint(v);
         },
-        generateStrictFooter(name, colorHex) {
+        /* The <integer> colour of a custom skin's metadata (0xRRGGBB, as agar.io's own editor writes it), the
+         * one writer for generateStrictFooter and uploadCustomSkin: a full #RRGGBB (the # optional), else
+         * orange #E05A00. Black is written as 1 (#000001): agar.io's desktop client reads the colour with
+         * Haxe Std.parseInt twice (agario/mc/agario.js addCustomSkin: Std.parseInt(obj.color) on the number
+         * its plist reader gave), and for the number 0 that call throws (HxOverrides.cca(0, 1): a number
+         * has no charCodeAt), so a skin with colour 0 never reached its skin list and was not shown on PC
+         * (#271). agar.io's editor never writes 0 (its darkest border is #C3C3C3). */
+        skinMetaColorInt(colorHex) {
             var hex = typeof colorHex === 'string' ? colorHex.trim().replace(/^#/, '') : '';
             var colorInt = /^[0-9a-fA-F]{6}$/.test(hex) ? parseInt(hex, 16) : 14703104;
+            return colorInt === 0 ? 1 : colorInt;
+        },
+        generateStrictFooter(name, colorHex) {
+            var colorInt = application.skinMetaColorInt(colorHex);
             const timestamp = 1766099274; // Matches your sniffer
             var rawName = typeof name === 'string' ? name.replace(/[^\x20-\x7E]/g, "").substring(0, 15) : "";
             if (rawName.trim() === "")
@@ -712,10 +723,7 @@
                 }
             }
             /* ── Build the plist meta XML ── */
-            var colorInt = parseInt((skinColorHex || "#FFFF00").replace("#", ""), 16);
-            if (!Number.isFinite(colorInt)) {
-                colorInt = 14703104;
-            }
+            var colorInt = application.skinMetaColorInt(skinColorHex || "#FFFF00");
             var safeName = _lmEscapeSkinXml(String(skinName || "My Skin")
                 .replace(/[^\x20-\x7E]/g, "")
                 .substring(0, 15));

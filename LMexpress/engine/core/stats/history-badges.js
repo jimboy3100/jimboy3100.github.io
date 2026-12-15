@@ -799,7 +799,7 @@ window._lmMatchHistoryServerReply = _lmMatchHistoryServerReply;
  * generation and its scope are still the current ones. */
 var _lmDcGen = 0;
 function _lmDcFresh() {
-    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, detailLive: null };
+    return { tab: 'today', day: 0, show: 'all', tier: 0, period: 'all', page: 0, hist: [], next: null, histScope: '', histPage: 0, detail: null, today: null, liveSig: '', shownEpoch: -1, painting: 0, host: '', detailLive: null };
 }
 var _lmDcView = _lmDcFresh();
 var _lmDcTabs = ['today', 'month', 'collection', 'history'];
@@ -1386,6 +1386,7 @@ function _lmDcPaint(gen, keep) {
                     _lmDcTick(true);
             });
         }
+        var host = G.reason();
         if (tab === 'today')
             return _lmDcTodayRead(G).then(function (r) {
                 if (!_lmDcCurrent(gen, G, scope) || r[0].scope !== scope || r[1].scope !== scope)
@@ -1406,6 +1407,7 @@ function _lmDcPaint(gen, keep) {
                  * reads the view again (the 15 s clock compares it) */
                 v.today = r[0];
                 v.liveSig = _lmDcLiveSig(r[0].state, r[0].live);
+                v.host = host;
                 v.shownEpoch = Math.min(r[1].epoch, typeof r[0].epoch === 'number' ? r[0].epoch : r[1].epoch);
                 show(_lmDcStats(r[1]) + _lmDcToday(G, r[0], r[1]));
             });
@@ -1537,7 +1539,7 @@ function _lmDcTicked() {
     if (document.hidden || v.painting || !d)
         return;
     var now = Date.now(), lv = G.daily.live();
-    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state || (!!lv && lv.joined) !== d.joined) {
+    if (now >= d.resetAt || G.daily.scope() !== d.scope || G.daily.epoch() !== v.shownEpoch || !!lv !== !!d.live || (lv ? lv.state : d.state) !== d.state || (!!lv && lv.joined) !== d.joined || (!lv && G.reason() !== v.host)) {
         _lmDcPaint(++_lmDcGen, true);
         return;
     }

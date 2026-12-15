@@ -1323,10 +1323,22 @@ function lmErrorGroupSample(g: LmErrorGroup, at: string[], ev: Record<string, st
     list.push(ns);
     return ns;
 }
-/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too */
+/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too. #254 BGI-R32:
+ * and its evidence too: the group's next occurrence brings its own frames or evidence and context (lmErrorGroupRebase) */
 function lmErrorGroupSettled(g: LmErrorGroup): void {
     g.sent = g.n;
     if (g.alt) for (var i = 0; i < g.alt.length; i++) { var s = g.alt[i]; if (s) s.sent = s.n; }
+    g.rebase = true;
+}
+/* #254 BGI-R32: the first occurrence of a settled group is its new first sample (the earlier ones and their other
+ * samples are all settled, so none of them is sent) */
+function lmErrorGroupRebase(g: LmErrorGroup, at: string[], ev: Record<string, string | number> | undefined, ctx: string): void {
+    g.rebase = false;
+    g.at = at;
+    if (ev) g.ev = ev; else delete g.ev;
+    g.ctx = ctx;
+    g.alt = [];
+    g.build = String(window.OgVer || '');
 }
 function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unknown, stack: unknown, tag: unknown, now: number, by?: string): LmErrorGroup | null {
     var store = window._lmErrorGroups;
@@ -1338,7 +1350,7 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var last = lmErrorGroupMemo.last;
     if (last && last.raw === raw) {
         var lg = store.byKey[last.key];
-        if (lg) { lg.n++; lg.last = now; if (last.alt) last.alt.n++; return lg; }
+        if (lg && !lg.rebase) { lg.n++; lg.last = now; if (last.alt) last.alt.n++; return lg; }
     }
     var cls: string, src: string, text: string, at: string[] = [], why = '';
     if (kind === 'resource') {
@@ -1365,6 +1377,8 @@ function lmNoteErrorGroup(kind: string, msg: unknown, file: unknown, line: unkno
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
     if (g) {
+        /* #254 BGI-R32: the first occurrence since the switch changed brings its own frames and context */
+        if (g.rebase) lmErrorGroupRebase(g, at, undefined, lmDiagCtx(by ? { by: by } : undefined));
         /* #264 DCE-R02: another caller chain of the same fault is a sample of its own (it was lost here) */
         var alt = lmErrorGroupSample(g, at, undefined);
         lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
@@ -1516,7 +1530,13 @@ function lmDiagCode(code: string, why?: string, extra?: Record<string, string>, 
         var ev = lmDiagEvidence(code, evidence);
         var g = store.byKey[key];
         /* #264 DCE-13: a repeat with evidence of another shape is a sample of its own (it was only counted) */
-        if (g) { g.n++; g.last = now; if (ev) lmErrorGroupSample(g, [], ev); return; }
+        if (g) {
+            g.n++; g.last = now;
+            /* #254 BGI-R32: the first occurrence since the switch changed brings its own evidence and context */
+            if (g.rebase) lmErrorGroupRebase(g, [], ev, lmDiagCtx(extra));
+            else if (ev) lmErrorGroupSample(g, [], ev);
+            return;
+        }
         var ng: LmErrorGroup = { key: key, kind: 'code', cls: 'code', src: code, text: '', at: [], build: String(window.OgVer || ''), first: now, last: now, n: 1 };
         if (w) ng.why = w;
         if (ev) ng.ev = ev;

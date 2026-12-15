@@ -1748,7 +1748,8 @@ function lmErrorGroupSample(g, at, ev) {
     list.push(ns);
     return ns;
 }
-/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too */
+/* every count of a group is done (a switch-off or switch-on: nothing of before is sent), its samples' too. #254 BGI-R32:
+ * and its evidence too: the group's next occurrence brings its own frames or evidence and context (lmErrorGroupRebase) */
 function lmErrorGroupSettled(g) {
     g.sent = g.n;
     if (g.alt)
@@ -1757,6 +1758,20 @@ function lmErrorGroupSettled(g) {
             if (s)
                 s.sent = s.n;
         }
+    g.rebase = true;
+}
+/* #254 BGI-R32: the first occurrence of a settled group is its new first sample (the earlier ones and their other
+ * samples are all settled, so none of them is sent) */
+function lmErrorGroupRebase(g, at, ev, ctx) {
+    g.rebase = false;
+    g.at = at;
+    if (ev)
+        g.ev = ev;
+    else
+        delete g.ev;
+    g.ctx = ctx;
+    g.alt = [];
+    g.build = String(window.OgVer || '');
 }
 function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var store = window._lmErrorGroups;
@@ -1768,7 +1783,7 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var last = lmErrorGroupMemo.last;
     if (last && last.raw === raw) {
         var lg = store.byKey[last.key];
-        if (lg) {
+        if (lg && !lg.rebase) {
             lg.n++;
             lg.last = now;
             if (last.alt)
@@ -1805,6 +1820,9 @@ function lmNoteErrorGroup(kind, msg, file, line, stack, tag, now, by) {
     var key = kind + '|' + cls + '|' + src + '|' + fn + '|' + text;
     var g = store.byKey[key];
     if (g) {
+        /* #254 BGI-R32: the first occurrence since the switch changed brings its own frames and context */
+        if (g.rebase)
+            lmErrorGroupRebase(g, at, undefined, lmDiagCtx(by ? { by: by } : undefined));
         /* #264 DCE-R02: another caller chain of the same fault is a sample of its own (it was lost here) */
         var alt = lmErrorGroupSample(g, at, undefined);
         lmErrorGroupMemo.last = { raw: raw, key: key, alt: alt };
@@ -1978,7 +1996,10 @@ function lmDiagCode(code, why, extra, evidence) {
         if (g) {
             g.n++;
             g.last = now;
-            if (ev)
+            /* #254 BGI-R32: the first occurrence since the switch changed brings its own evidence and context */
+            if (g.rebase)
+                lmErrorGroupRebase(g, [], ev, lmDiagCtx(extra));
+            else if (ev)
                 lmErrorGroupSample(g, [], ev);
             return;
         }
