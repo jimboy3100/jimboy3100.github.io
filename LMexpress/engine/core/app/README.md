@@ -141,4 +141,7 @@ Overview: [ARCHITECTURE.md](../../../../ARCHITECTURE.md).
 ## Verification
 
 `node developers/skins/build-registry.js --check`; the menu files (`app-menu*.js`) belong to the
-`settings` feature (`node developers/tools/verify.js settings`).
+`settings` feature (`node developers/tools/verify.js settings`). The files `reconnect.js` and `mbswap.js`
+run (team relay, party, targeting, life events, input actions, respawn, spectator controls, multibox,
+HUD, video skins, match results, server browser, team panels, captcha) are the `app` feature
+(`node developers/tools/verify.js app`).

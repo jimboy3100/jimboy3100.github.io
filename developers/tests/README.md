@@ -616,20 +616,20 @@ the link opens its source. "Chrome" tests run only with `verify.js --chrome` and
 | [live-trophies](live-trophies.ts) | live-trophies | Node | Live daily trophies (#143): the runtime (LMexpress/challenges/core/live.js), its ledger and the game |
 | [loader-contract](loader-contract.ts) | loaders | Node | The loaders and the game page play.html keep their mandatory script order and contracts. |
 | [malformed](malformed.ts) | world | Node | Malformed world updates on agar.io / Expanding Land / private servers (the normal parser): |
-| [mbswap](mbswap.ts) | multibox | Node | LMEvents 'multiboxSwap' for every change of the multibox unit you control, with the real code cut |
+| [mbswap](mbswap.ts) | multibox, hotkeys, app, render-loop | Node | LMEvents 'multiboxSwap' for every change of the multibox unit you control, with the real code cut |
 | [practice](practice.ts) | practice, vmglobal | Node | Practice arena: simulation physics, determinism, scoring, personal best storage, and the |
 | [public-media.test](public-media.test.cts) | public-site | Node | node:test, first case: load/unload are idempotent and preserve source |
 | [public-server-status.test](public-server-status.test.cts) | public-site | Node | node:test, first case: online, zero, optional fields, offline and malformed |
 | [public-theme.test](public-theme.test.cts) | public-site | Node | node:test, first case: website preference follows OS until explicitly selected |
 | [public-url-contract](public-url-contract.ts) | loaders | Node | Lightweight public URL regression tests; no Chrome or network required. |
-| [reconnect](reconnect.ts) | world | Node | Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js): |
+| [reconnect](reconnect.ts) | world, app | Node | Connection drops and replays (ogario/ogario.v4.js, ogario/ogario.v4.master.js): |
 | [release-bump.test](release-bump.test.cts) | release | Node | The version step (developers/tools/release.js --bump, build-release G5) on a temporary copy of this checkout |
 | [release-gate.test](release-gate.test.cts) | release | Node | The release gate (developers/tools/release.js --gate / --changelog, build-release G6), in temporary git |
 | [release-identity](release-identity.ts) | loaders | Node | Release identity check: the version strings of one release agree with each other. |
 | [replaystudio](replaystudio.ts) | replay, testhelpers | Node | Replay Studio logic: packet times, bookmarks, clip cutting, .lm files and library entries. |
 | [repo-integrity](repo-integrity.ts) | loaders, vendor | Node | Repository integrity: no reference to a file that is not on the site. |
 | [secrets](secrets.ts) | architecture | Node | Secret scanning: no credential is committed to the repository (SEC-11). |
-| [settings](settings.ts) | architecture, settings | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
+| [settings](settings.ts) | architecture, settings, hotkeys, render-loop | Node | Gameplay settings checks with the real code of ogario/ogario.v4.js: the settings schema |
 | [shopentry](shopentry.ts) | shop | Node | Regression tests for shop entry points & validation hardening: |
 | [thirdparty](thirdparty.ts) | thirdparty | Node | Third-party scripts are pinned (SEC-03). |
 | [trophy-jan04](trophy-jan04.ts) | live-trophies | Node | Focused January 4 candidate checks. Synthetic committed evidence, not a live accuracy claim. |

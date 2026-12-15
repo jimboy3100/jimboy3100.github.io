@@ -153,6 +153,9 @@ it does not need the retired custom WebGL renderer (#74 R). Its Node part withou
 `node developers/tests/glbatch.js --self-test` (seconds), also checks the skin arrays' size per device
 class, their layer reuse under a small budget and their remaking after a context restore, and the frame
 time (`_lmFrameClock`: even cell and camera steps under uneven callback starts, its clamps and fallbacks).
+The quick node tests that run the frame loop's own code (`render-2d-overlays.js` scheduler and tab return,
+`render-frame.js`, `render-el-map.js` spawn and death effects, `render-2d-borders-food.js`) are the
+`render-loop` feature: `mbswap.js` and `settings.js` (`node developers/tools/verify.js render-loop`).
 
 ## PixiJS (the game renderer)
 
