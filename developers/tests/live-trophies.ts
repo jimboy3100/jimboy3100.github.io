@@ -2718,21 +2718,62 @@ function sourceTests(): void {
     const mc = ui2.indexOf('stMostCells'), back = ui2.indexOf("!document.getElementById('lm-daily-challenges') && typeof window._lmLiveTrophiesProfile === 'function') window._lmLiveTrophiesProfile();", mc);
     check('S7b owner 12-13: the stats written again after the quiet logout and login of a server join make a missing Daily Challenges entry again while the stats are open',
         mc > 0 && back > mc && back - mc < 900 && ui2.lastIndexOf('(us.offsetWidth > 0 || us.offsetHeight > 0)', back) > mc);
-    /* owner 2026-12-13: logged out on official agar.io or Expanding Land only the account part at the top of the profile
-     * panel (its first .clearfix: login picture, name, skin picture, player information) is hidden, except the Daily
-     * Challenges entry (made as the Profile tab opens); the rest of the panel and every other server show everything */
+    /* owner 2026-12-13 / 2026-12-15: logged out on official agar.io or Expanding Land the Profiles tab shows no account data,
+     * only the Daily Challenges entry (made as the Profile tab opens); every other server shows everything */
     const mp = fs.readFileSync(path.join(root, 'LMexpress/engine/core/app/app-menu-panels.ts'), 'utf8');
     const tab = mp.indexOf("if ('menu-panel' === e && i.hasClass('profile-tab')) {"), made = mp.indexOf('window._lmLiveTrophiesProfile();', tab);
     const css = fs.readFileSync(path.join(root, 'LMexpress/css/ogario.v3.css'), 'utf8').replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
     const hideRules = css.match(/[^{}]*\[data-logged-in[^{}]*\{[^}]*display:\s*none[^}]*\}/g) || [];
     const wsc = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.ts'), 'utf8');
     const dom = (d: string): string => '#helloContainer:not([data-logged-in="1"])[data-account-domain="' + d + '"] #profile ';
-    check('S7c logged out on agar.io / Expanding Land: only the top account block of the profile panel hides (Daily Challenges stays, made as the tab opens); nothing else and no other server',
+    check('S7c logged out on agar.io / Expanding Land: one hiding rule keyed on the menu login state and the account domain ws-client marks on each connect; Daily Challenges is made as the tab opens',
         tab > 0 && made > tab && made - tab < 600 && hideRules.length === 1 &&
-        ['official', 'expandingland'].every(d => hideRules[0]!.indexOf(dom(d) + '.agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats)') >= 0 &&
-            hideRules[0]!.indexOf(dom(d) + '#user-stats > :not(#lm-daily-challenges)') >= 0) &&
-        hideRules[0]!.indexOf(':not(:first-child)') < 0 && (hideRules[0]!.match(/#helloContainer/g) || []).length === 4 &&
+        ['official', 'expandingland'].every(d => hideRules[0]!.indexOf(dom(d) + '#user-stats > :not(#lm-daily-challenges)') >= 0) &&
         /this\.serverType = r\.type;[\s\S]{0,600}setAttribute\('data-account-domain', r\.domain \|\| ''\)/.test(wsc), hideRules);
+    /* owner 2026-12-15 ("as not logged in I see logged in things on the Profiles tab"): the states one after another, each
+     * selector of the rule applied to the menu's attributes. Logged out: the Premium line, the top account block and all
+     * of the panel after it (level bar, quests, Leagues / Claim All, rewards and timers, potions) hide, Daily Challenges
+     * stays; a login shows everything again (never stuck hidden); another server hides nothing */
+    const HIDE = ['#profile > #lm-premium-mark', '#profile .agario-profile-panel:not(#exp-bar) > :not(:first-child)',
+        '#profile .agario-profile-panel:not(#exp-bar) > .clearfix:first-child > :not(#user-stats)', '#profile #user-stats > :not(#lm-daily-challenges)'];
+    const hiddenIn = (li: string | null, d: string): string[] => {
+        const out: string[] = [];
+        for (const sel of (hideRules[0] || '').slice(0, (hideRules[0] || '').indexOf('{')).split(',')) {
+            const m = /^\s*#helloContainer:not\(\[data-logged-in="1"\]\)\[data-account-domain="([a-z]+)"\]\s+(.+?)\s*$/.exec(sel);
+            if (!m) out.push('unparsed: ' + sel.trim());
+            else if (li !== '1' && d === m[1]) out.push(m[2]!);
+        }
+        return out;
+    };
+    const steps: [string, string | null, string, boolean][] = [['logged out on agar.io', '0', 'official', true], ['logged in', '1', 'official', false],
+        ['logged out again (attribute removed)', null, 'official', true], ['logged in on Expanding Land', '1', 'expandingland', false],
+        ['logged out on Expanding Land', '0', 'expandingland', true], ['another server', '0', '', false]];
+    const stepRes = steps.map(([name, li, d, hide]) => { const h = hiddenIn(li, d); return { name, ok: hide ? h.length === HIDE.length && HIDE.every(x => h.indexOf(x) >= 0) : !h.length, h }; });
+    check('S7e owner 12-15: logged out on agar.io / Expanding Land no account data shows (Premium line, top block, level bar, quests, Leagues / Claim All, rewards, potions), only Daily Challenges; logged in, or on another server, all of it shows',
+        stepRes.every(s => s.ok), stepRes.filter(s => !s.ok));
+    /* owner 12-15: the logout of a join to a server without accounts kept the old account's user object (name, coins, level,
+     * quests), shown again as logged in; it clears the account data as a plain logout and a domain crossing do, and only
+     * after that logs out; a same-domain reconnect keeps the account */
+    const wsJs = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/ws-client.js'), 'utf8');
+    const swAt = wsJs.indexOf('_lmConnAccountSwitch(t, r) {');
+    let swEnd = wsJs.indexOf('{', swAt), depth = 0;
+    for (; swEnd < wsJs.length; swEnd++) { const c = wsJs[swEnd]; if (c === '{') depth++; else if (c === '}' && --depth === 0) break; }
+    const swBody = swAt > 0 ? wsJs.slice(wsJs.indexOf('{', swAt) + 1, swEnd) : '';
+    const runSwitch = (r: { type: string; domain: string | null; host: string }): string[] => {
+        const calls: string[] = [];
+        const win = { agarioUID: '1234567890', master: null, _lmHooks: null, legendmod: null,
+            _clearAccountDomainRuntime: (d: unknown): void => { calls.push('reset:' + String(d)); },
+            logout: (): void => { calls.push('logout'); }, lmIdentitySet: (): void => { } };
+        const conn = { serverType: 'agario', _lmLastAccountDomain: 'official', _connectSeq: 1, _lmConnReq: 1, _lmConnIntent: (): object => ({}) };
+        const fn = vm.runInNewContext('(function (window, console, setTimeout, clearTimeout) { return function (t, r) {' + swBody + '}; })', {}) as
+            (w: object, c: object, st: () => number, ct: () => void) => (t: string, r: object) => unknown;
+        try { fn(win, { log: (): void => { } }, (): number => 1, (): void => { }).call(conn, 'wss://' + r.host, r); } catch (e) { calls.push('threw: ' + String(e)); }
+        return calls;
+    };
+    const swRes = [runSwitch({ type: 'private', domain: null, host: 'example.test' }), runSwitch({ type: 'expandingland', domain: 'expandingland', host: 'expanding.land' }),
+        runSwitch({ type: 'agario', domain: 'official', host: 'live-arena-1.agar.io' })];
+    check('S7f owner 12-15: leaving agar.io for a server without accounts clears the account data before its logout (as an account-domain switch does); a same-domain reconnect keeps it',
+        swBody.length > 0 && swRes[0]!.join() === 'reset:official,logout' && swRes[1]!.join() === 'reset:official,logout' && swRes[2]!.join() === '', swRes);
     /* owner 12-13: logged in after a server join, the Profile tab showed only Daily Challenges: the quiet logout set
      * data-logged-in="0" and the saved-token re-login never set it back; the server-confirmed login (type 11) sets it */
     const pa = fs.readFileSync(path.join(root, 'LMexpress/engine/core/world/proto-account.ts'), 'utf8');

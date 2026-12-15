@@ -580,8 +580,9 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
     }, true);
     /*
      * Clear account-domain runtime data without replacing the shared user
-     * object. This runs only when crossing between official Agar.io and
-     * Expanding Land. Same-domain reconnects keep their current account state.
+     * object. This runs on a plain logout, when crossing between official Agar.io and
+     * Expanding Land and when leaving them for a server without accounts (both log out).
+     * Same-domain reconnects keep their current account state.
      */
     /** @param {unknown} [previousDomain] */
     window._clearAccountDomainRuntime = function (previousDomain) {
@@ -1141,7 +1142,7 @@ if (/(^|\.)jimboy3100\.github\.io$|(^|\.)legendmod\.ml$|(^|\.)expanding\.land$/i
             }
             /* A manual logout kept legendmod.user (userId, coins, skins), so
              * checkUserLoggedIn()/checkUserUID() still said logged in. The server switch
-             * path runs this reset itself when it crosses account domains. */
+             * path (ws-client _lmConnAccountSwitch) runs this reset itself before its logout. */
             if (_lmPlainLogout && typeof window._clearAccountDomainRuntime === 'function') {
                 try {
                     window._clearAccountDomainRuntime('logout');

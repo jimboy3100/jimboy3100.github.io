@@ -301,12 +301,14 @@
                 ', reconnecting in 500ms'
             );
 
+            /* both reasons end the account's session, so both clear its data: the logout of a join to a server
+             * without accounts kept the old account's user object (name, coins, DNA, trophies, level, quests,
+             * potions), which the Profiles tab showed again as if logged in (owner 2026-12-15) */
+            if (typeof window._clearAccountDomainRuntime === 'function') {
+                window._clearAccountDomainRuntime(_previousDomain || 'logout');
+            }
             if (_crossingAccountDomain) {
-                if (typeof window._clearAccountDomainRuntime === 'function') {
-                    window._clearAccountDomainRuntime(
-                        _previousDomain
-                    );
-                } else {
+                if (typeof window._clearAccountDomainRuntime !== 'function') {
                     window.lmIdentitySet({ lastLeaguesResponse: null }, 'domain-change');
 
                     window.currentLeaguesResponse =
