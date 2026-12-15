@@ -244,8 +244,10 @@ function lmApUnitTick(u: Spect): boolean {
     if (!_apOn || !_apUnitOk(u)) return false;
     /* #249 AP249-F01: driving the unit you control is the #249 expansion, allowed only where automation is
      * (_apPartyPlace: a Practice run, the owner's Expanding Land servers); elsewhere the rule before #249
-     * holds: you steer the one you control, autoplay drives the others */
-    if (window.multiboxPlayerEnabled === u.number && !_apPartyPlace(window.legendmod)) return false;
+     * holds: you steer the one you control, autoplay drives the others. AP249-F07: the unit's own connection
+     * must be at that place too (_apUnitPlace): during a mode change, a reconnect or a retirement a unit still
+     * on another server or outside Practice is not driven while you control it (fail closed) */
+    if (window.multiboxPlayerEnabled === u.number && !_apUnitPlace(window.legendmod, u)) return false;
     if (typeof lmObsOfSource !== 'function') return false;
     var st = u._lmAp || (u._lmAp = _apNewState());
     var w = u._lmWorldAt || 0;
@@ -259,11 +261,14 @@ function lmApUnitTick(u: Spect): boolean {
     var fresh = st.gen !== u.connectionGeneration || st.life !== u._lmLife;
     if (!_apUnitTurn(u.number, st, fresh)) return true;
     st.worldAt = w;
-    _apUFood.length = _apUCells.length = 0;
-    var obs = lmObsOfSource(u.number);
-    if (obs) obs.forEach(_apSort);
+    /* AP249-F08: the whole unit's work is counted (the collection of its view too, not only the decision);
+     * AP249-F09: the lists are emptied and the Party scratch released on every exit, a throw in the
+     * collection included (the error goes on to the caller as before) */
     var t0 = performance.now();
     try {
+        _apUFood.length = _apUCells.length = 0;
+        var obs = lmObsOfSource(u.number);
+        if (obs) obs.forEach(_apSort);
         _apDecide(u, st, u.getOwnPlayerCells(), u.connectionGeneration, u._lmLife, _apUFood, _apUCells);
     } finally {
         /* the cells are the world's: no reference stays here between decisions */
@@ -285,12 +290,14 @@ function lmApUnitTick(u: Spect): boolean {
  * While all units fit (K >= the units), every unit decides at every world update, as before. A unit
  * whose turn has not come keeps its last aim (the server holds it) and decides at its turn on the
  * newest view (no queue, no catch-up). Once a window has spent the budget, no other unit decides in it
- * (a switch-on of many units included: they come in turn); only a new socket or life decides at once
- * (its first aim). The main player's decision (calcTarget) is not counted. A local policy bound, not a
+ * (a switch-on of many units included: they come in turn); only a new socket or life decides at once while the window
+ * has spent less than _AP_UNIT_FRESH_MS (AP249-F08: a burst of new lives comes in over the next windows)
+ * (its first aim). A unit's time is its whole entry: the collection of its view and its decision (AP249-F08). The
+ * main player's decision (calcTarget) is not counted (it runs once per main world update, outside this loop). A local policy bound, not a
  * live constant. _apWin the window's index, _apWinAt its start, _apWinSpent its decisions' time,
  * _apWinAsk the slots that asked in it, _apWinRing those of the last one, _apWinFrom where its turn
  * starts, _apWinK its K, _apUnitCost the average (ms). */
-var _AP_UNIT_BUDGET_MS = 8, _AP_UNIT_WIN_MS = 40;
+var _AP_UNIT_BUDGET_MS = 8, _AP_UNIT_WIN_MS = 40, _AP_UNIT_FRESH_MS = 2 * _AP_UNIT_BUDGET_MS;
 var _apWin = 0, _apWinAt = -Infinity, _apWinSpent = 0, _apWinAsk: number[] = [], _apWinRing: number[] = [], _apWinFrom = 0, _apWinK = Infinity, _apUnitCost = 0;
 /** @param {number} slot the unit's slot @param {LmApState} st its state @param {boolean} fresh a new
  * socket or life @returns {boolean} this unit decides now */
@@ -308,6 +315,10 @@ function _apUnitTurn(slot: number, st: LmApState, fresh: boolean): boolean {
         _apWinFrom = _apWinRing.length > _apWinK ? (_apWinFrom + _apWinK) % _apWinRing.length : 0;
     }
     if (_apWinAsk.indexOf(slot) < 0) _apWinAsk.push(slot);
+    /* AP249-F08: a new socket or life decides at once only while the window has spent less than _AP_UNIT_FRESH_MS
+     * (twice the budget): a burst of new lives (many units spawning or reconnecting together) comes in over the next
+     * windows, in slot order, at least one a window (each is fresh until it decided once) */
+    if (fresh && _apWinSpent >= _AP_UNIT_FRESH_MS) return false;
     if (!fresh) {
         if (_apWinSpent >= _AP_UNIT_BUDGET_MS) return false;
         if (_apWinRing.length > _apWinK) {
@@ -994,14 +1005,14 @@ function _apPartyTeam(u: Spect | null): number {
         if (_apParty.sig) _apPartyReset(performance.now());
         return 0;
     }
-    if (u && !_apPartyUnitPlace(LM, u.socket)) return 0;
+    if (u && !_apUnitPlace(LM, u)) return 0;
     if (LM.play) _apPartyAdd(1, '1:' + LM._connectSeq + ':' + LM._lmLife, LM.playerCells, !LM.pause);
     var sps = window.spects;
     if (sps) {
         for (var i = 0; i < sps.length; i++) {
             var s = sps[i];
             /* (_apUnitOk holds the whole ownership test: registry, removal, closed, socket, cells) */
-            if (s && s.number > 1 && _apUnitOk(s) && _apPartyUnitPlace(LM, s.socket)) {
+            if (s && s.number > 1 && _apUnitOk(s) && _apUnitPlace(LM, s)) {
                 _apPartyAdd(s.number, s.number + ':' + s.slotEpoch + ':' + s.connectionGeneration + ':' + s._lmLife,
                     s.getOwnPlayerCells(), typeof s._lmAimHeld !== 'function' || !s._lmAimHeld());
             }
@@ -1029,10 +1040,16 @@ function _apPartyTeam(u: Spect | null): number {
 function _apPartyPlace(LM: LmConnection): boolean {
     return _apPartyLocalSocket(LM.socket) || (typeof _isExpandingLandClient === 'function' && _isExpandingLandClient(LM));
 }
-/* a unit joins the team at the main player's place: in Practice only with its own Practice
- * stand-in socket; on Expanding Land (the units play on the main player's server) as before */
-function _apPartyUnitPlace(LM: LmConnection, socket: unknown): boolean {
-    return _apPartyLocalSocket(LM.socket) ? _apPartyLocalSocket(socket) : _apPartyPlace(LM);
+/* AP249-F07: a unit is at the main player's permitted place by its own connection, not by the main one's alone:
+ * in Practice its own Practice stand-in socket; on Expanding Land a socket that is no Practice stand-in, that
+ * identified itself as Expanding Land (_lmServerType, unit-socket.js connect and the server's own identification)
+ * and that was opened on the main connection's address (u.ws, set at each connect). A unit still on the server of
+ * before (a mode or server change, a reconnect not done yet) or a retired one fails, so it is not driven while you
+ * control it and is no Party teammate. */
+function _apUnitPlace(LM: LmConnection, u: Spect): boolean {
+    if (!LM || !u) return false;
+    if (_apPartyLocalSocket(LM.socket)) return _apPartyLocalSocket(u.socket);
+    return _apPartyPlace(LM) && !_apPartyLocalSocket(u.socket) && u._lmServerType === 'expandingland' && typeof LM.ws === 'string' && u.ws === LM.ws;
 }
 function _apPartyLocalSocket(socket: unknown): boolean {
     var sock = socket as { _lmPractice?: unknown } | null | undefined;

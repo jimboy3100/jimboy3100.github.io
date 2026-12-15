@@ -4066,19 +4066,22 @@
         _lm3dRoll(cell: LmCell): LmRoll3d {
             var st = cell._lm3d, f = this._jellyFrameId || 0, LM = window.legendmod;
             if (!st) st = cell._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
-                ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0 };
+                ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             /* the coordinate system the place is in: a Rotate Map flip (_lmCoordRev, the map's vnr) or
              * a Replay Studio start, seek or stop (_lmReplayEpoch) moves every cell without a move */
             var rev = LM ? (LM._lmCoordRev || 0) | 0 : 0, vnr = LM && Number.isFinite(LM.vnr) ? LM.vnr | 0 : 0, ep = window._lmReplayEpoch || 0;
-            /* (asked again in the same frame: the same object, life and coordinates, already stepped) */
-            if (st.f === f && st.id === cell.id && st.rev === rev && st.vnr === vnr && st.ep === ep) return st;
+            /* #252 L3D-R15: the world the turn belongs to (_lm3dWorld, the server address's key: every Multibox and Full
+             * Map copy of one world shares it); a retained object whose world changed starts again as a new life there */
+            var wk = this._lm3dWorld();
+            /* (asked again in the same frame: the same object, life, world and coordinates, already stepped) */
+            if (st.f === f && st.id === cell.id && st.rev === rev && st.vnr === vnr && st.ep === ep && st.wk === wk) return st;
             var now = LM && typeof LM._lmMoveT === 'number' ? LM._lmMoveT : Date.now();
             var x = cell.x, y = cell.y, r = cell.size, dt = (now - st.t) / 1000;
             /* #252 L3D-R10: a Replay Studio start, seek or stop starts the roll again from the life's
              * starting turn, as a new life: the turn shown at a seek point is the same whatever was
              * played before (another history, speed or frame rate); from there it rolls with the drawn
              * moves. (Not a reconstruction of the roll the recorded game had up to that point.) */
-            if (st.id !== cell.id || st.ep !== ep) {
+            if (st.id !== cell.id || st.ep !== ep || st.wk !== wk) {
                 st.qx = st.qy = st.qz = 0;
                 st.qw = 1;
                 st.b = f;
@@ -4118,11 +4121,13 @@
          * neighbouring ids give unrelated turns. An id that is not a finite number starts upright */
         _lm3dSeed(st: LmRoll3d, id: CellId | number): void {
             var n = +id;
+            /* (L3D-R15: the world of this start) */
+            st.wk = this._lm3dWorld();
             if (!Number.isFinite(n)) { st.ax = st.ay = st.az = 0; st.aw = 1; return; }
             /* #252 L3D-R11: the id within its server (the world key of _lm3dWorld): every connection to one
              * server (Multibox units, Full Map sources) shares its ids, so its copies agree; the same id on
              * another server is another life and gets another turn */
-            var h = ((Math.floor(n) % 4294967296) ^ this._lm3dWorld()) >>> 0, k = this._lm3dU || (this._lm3dU = [0, 0, 0]);
+            var h = ((Math.floor(n) % 4294967296) ^ st.wk) >>> 0, k = this._lm3dU || (this._lm3dU = [0, 0, 0]);
             for (var i = 0; i < 3; i++) {
                 h = (h + 0x9e3779b9) >>> 0;
                 var z = h;
@@ -4170,15 +4175,18 @@
          * place is taken at its next drawn frame, so the inheritance itself turns nothing */
         _lm3dInherit(piece: LmCell, parent: LmCell): void {
             if (!defaultmapsettings.graphics3d || !piece || !parent || piece === parent) return;
-            var ps = parent._lm3d, f = this._jellyFrameId || 0;
-            if (!ps || ps.id !== parent.id || ps.f < f - 2) return;
+            var ps = parent._lm3d, f = this._jellyFrameId || 0, ep = window._lmReplayEpoch || 0;
+            /* #252 L3D-R14: only a turn of the current replay epoch and world (the parent stepped since the last seek
+             * and world change); an older one is not carried into this epoch: the piece starts at its own turn */
+            if (!ps || ps.id !== parent.id || ps.f < f - 2 || ps.ep !== ep || ps.wk !== this._lm3dWorld()) return;
             var st = piece._lm3d;
             if (st && st.id === piece.id && f - st.b > 2) return;
             if (!st) st = piece._lm3d = { id: -1, f: -1, b: 0, t: 0, x: 0, y: 0, r: 0, rev: 0, vnr: 0, ep: 0, qx: 0, qy: 0, qz: 0, qw: 1, s: false, jr: 0, jf: -1, np: false,
-                ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0 };
+                ax: 0, ay: 0, az: 0, aw: 1, px: 0, py: 0, pz: 0, wk: 0 };
             if (st.id !== piece.id) { st.id = piece.id; st.f = -1; st.b = f; }
             /* (the turn belongs to this replay epoch: L3D-R10 starts it again only at the next seek) */
-            st.ep = window._lmReplayEpoch || 0;
+            st.ep = ep;
+            st.wk = ps.wk;
             /* (#252: the parent's starting turn too: the piece shows exactly the parent's turn) */
             st.qx = ps.qx; st.qy = ps.qy; st.qz = ps.qz; st.qw = ps.qw;
             st.ax = ps.ax; st.ay = ps.ay; st.az = ps.az; st.aw = ps.aw;

@@ -594,6 +594,8 @@ function perms(a) {
     const unitOf = (w, n, ownCells, seen) => {
         const u = {
             number: n, player: true, active: true, connectionGeneration: 3, _lmLife: 1, _lmWorldAt: 1, isFreeSpectate: false, held: false, own: ownCells, seen,
+            /* (an Expanding Land unit on the main address: it counts only where the main connection is there too) */
+            ws: 'wss://el.example.invalid', _lmServerType: 'expandingland', socket: { readyState: 1 },
             getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true,
             _lmAimHeld() { return this.held; }, _lmOwnsId: () => true,
             convertX: (x) => Math.round(x + 1000), convertY: (y) => Math.round(y + 1000),
@@ -634,11 +636,40 @@ function perms(a) {
     w.ctx['multiboxPlayerEnabled'] = 2;
     /* AP249-F01: on a server without permission (here agar.io) the unit you control is yours, as before #249 */
     const notHere = tick(w, u);
-    Object.assign(w.LM, { serverType: 'expandingland', isLegendWorld: true });
+    Object.assign(w.LM, { serverType: 'expandingland', isLegendWorld: true, ws: 'wss://el.example.invalid' });
     u._lmWorldAt++;
     const here = tick(w, u);
     check('AP249-F01 the unit you control is driven only where automation is allowed: not on agar.io (you steer it), on Expanding Land yes (one global switch)', notHere === 'false: ' && here === 'true: u2 aim 4200,1030; u2 act 17', notHere + ' | ' + here);
     Object.assign(w.LM, { serverType: 'agario', isLegendWorld: false });
+    /* AP249-F07 (review 7715941293): the unit you control is driven only when ITS OWN connection is at the permitted
+     * place: a Practice main connection with a unit whose socket is no Practice stand-in, an Expanding Land main
+     * connection with a unit still on another server, not identified as Expanding Land, or a Practice stand-in:
+     * not driven (fail closed); its own Expanding Land socket on the main address: driven */
+    {
+        const wx = world([own(0, 0, 200)], []);
+        const ux = unitOf(wx, 2, [own(3000, 0, 200)], [cell(3200, 30, 50, 'Prey')]);
+        wx.ctx['multiboxPlayerEnabled'] = 2;
+        const at = (lm, unit) => {
+            Object.assign(wx.LM, { serverType: 'agario', isLegendWorld: false, socket: { readyState: 1 }, ws: '' }, lm);
+            delete ux.socket;
+            delete ux.ws;
+            delete ux._lmServerType;
+            Object.assign(ux, unit);
+            ux._lmWorldAt++;
+            return tick(wx, ux);
+        };
+        const EL = { serverType: 'expandingland', isLegendWorld: true, ws: 'wss://el-a.example.invalid' };
+        const r = {
+            practiceMixed: at({ serverType: 'private', socket: { _lmPractice: true } }, { socket: { readyState: 1 } }),
+            practiceOwn: at({ serverType: 'private', socket: { _lmPractice: true } }, { socket: { _lmPractice: true } }),
+            elOtherServer: at(EL, { socket: {}, _lmServerType: 'expandingland', ws: 'wss://el-b.example.invalid' }),
+            elUnidentified: at(EL, { socket: {}, _lmServerType: null, ws: EL.ws }),
+            elStandIn: at(EL, { socket: { _lmPractice: true }, _lmServerType: 'expandingland', ws: EL.ws }),
+            elOwn: at(EL, { socket: {}, _lmServerType: 'expandingland', ws: EL.ws })
+        };
+        check('AP249-F07 the unit you control is driven only by its own permitted connection: Practice main with a non-Practice unit, Expanding Land main with a unit on another server, unidentified or a Practice stand-in: not driven; its own Practice or Expanding Land socket: driven', r.practiceMixed === 'false: ' && r.elOtherServer === 'false: ' && r.elUnidentified === 'false: ' && r.elStandIn === 'false: ' &&
+            /^true: u2 aim/.test(r.practiceOwn) && /^true: u2 aim/.test(r.elOwn), JSON.stringify(r));
+    }
     /* AP249-F02: a new socket (or life) whose first world update has the old timestamp decides at once */
     u.connectionGeneration++;
     w.ctx['multiboxPlayerEnabled'] = 0;
@@ -705,7 +736,7 @@ function perms(a) {
         const want = (u) => 'true: u' + u.number + ' aim ' + (-6000 + u.number * 800 + 1100) + ',4000';
         const next = () => units.map((u) => { u._lmWorldAt++; return tick(wm, u); });
         /* (taking control keeps a unit on autoplay where automation is allowed: Expanding Land, AP249-F01) */
-        Object.assign(wm.LM, { serverType: 'expandingland', isLegendWorld: true });
+        Object.assign(wm.LM, { serverType: 'expandingland', isLegendWorld: true, ws: 'wss://el.example.invalid' });
         const all = units.map((u) => tick(wm, u));
         check('#249 14 units P2-P15 on autoplay: each eats the food of its own view on its own socket', all.every((r, i) => r === want(units[i])), all.join(' | '));
         wm.ctx['multiboxPlayerEnabled'] = 9;
@@ -907,7 +938,7 @@ function perms(a) {
         const w = world([], []);
         w.LM.play = false;
         const server = opt.server || 'practice';
-        Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half }, server === 'el' ? { serverType: 'expandingland', isLegendWorld: true } : server === 'practice' ? { serverType: 'private', socket: { _lmPractice: true } } : { serverType: 'agario', isLegendWorld: false });
+        Object.assign(w.LM, { gameMode: mode, mapMinX: -sim.half, mapMinY: -sim.half, mapMaxX: sim.half, mapMaxY: sim.half }, server === 'el' ? { serverType: 'expandingland', isLegendWorld: true, ws: 'wss://el.example.invalid' } : server === 'practice' ? { serverType: 'private', socket: { _lmPractice: true } } : { serverType: 'agario', isLegendWorld: false });
         for (let i = 0; i < (opt.food === undefined ? 700 : opt.food); i++)
             PS.addCell(sim, PS.K_FOOD, null, (sim.rnd() * 2 - 1) * sim.half * 0.97, (sim.rnd() * 2 - 1) * sim.half * 0.97, 1);
         (opt.viruses || []).forEach(([x, y]) => PS.addCell(sim, PS.K_VIRUS, null, x, y, 100));
@@ -953,6 +984,7 @@ function perms(a) {
             p.my = s.y;
             const u = {
                 number: n, player: true, active: true, isFreeSpectate: false, connectionGeneration: 1, slotEpoch: 1, _lmLife: 1, _lmWorldAt: 0, socket: { _lmPractice: server === 'practice' }, p, own: [], seen: [], sent: [],
+                ...(server === 'el' ? { ws: 'wss://el.example.invalid', _lmServerType: 'expandingland' } : {}),
                 getOwnPlayerCells() { return this.own; }, transformReady: () => true, _lmCentreOk: () => true, _lmAimHeld: () => false, _lmOwnsId: () => true,
                 convertX: (x) => x, convertY: (y) => y,
                 sendPosition(x, y) { this.sent.push('aim'); p.mx = x; p.my = y; return true; },
@@ -1440,10 +1472,13 @@ function perms(a) {
             return { a, per, when };
         };
         const big = bud(53, 2, 60), K = 4, S = Math.ceil(53 / K);
-        const after = big.per.slice(3), gaps = [];
-        big.when.forEach((rs) => rs.forEach((x, i) => { if (i && rs[i - 1] >= 3)
+        /* (AP249-F08: the 53 new lives come in over their first windows, at most twice the budget each; the steady turn is
+         * measured from the window after the last of them first decided) */
+        const st0 = Math.max(...big.a.units.map((u) => Math.min(...(big.when.get(u.number) || [0])))) + 1;
+        const after = big.per.slice(st0), gaps = [];
+        big.when.forEach((rs) => rs.forEach((x, i) => { if (i && rs[i - 1] >= st0)
             gaps.push(x - rs[i - 1]); }));
-        const each = big.a.units.every((u) => (big.when.get(u.number) || []).filter((x) => x >= 3).length >= 3);
+        const each = big.a.units.every((u) => (big.when.get(u.number) || []).filter((x) => x >= st0).length >= 3);
         check('AP249-F05 53 units of 2 ms each: at most ' + K + ' decisions (8 ms) per 40 ms window, each unit in turn every ' + (S - 1) + ' or ' + S + ' windows (none twice before the others)', Math.max(...after.map((v) => v || 0)) <= K && each && Math.min(...gaps) >= S - 1 && Math.max(...gaps) <= S, JSON.stringify({ perWindow: after.slice(0, 20), gapMin: Math.min(...gaps), gapMax: Math.max(...gaps), each }));
         const small = bud(6, 1, 12);
         check('AP249-F05 6 units of 1 ms each fit the budget: every unit decides at every world update, as before', small.per.every((v) => v === 6), JSON.stringify(small.per));
@@ -1470,6 +1505,41 @@ function perms(a) {
         big.a.w.run('window.autoPlay = false;');
         const off = big.a.units.every((u) => { u._lmWorldAt++; return !big.a.unitTick(u); });
         check('AP249-F05 a new life decides at once in a full window; autoplay off stops all 53 at once', fresh && off, JSON.stringify({ fresh, off }));
+        /* AP249-F08 (review 7715941293): a unit's whole entry is counted (the collection of its view too, not only the
+         * decision), and a burst of new lives is bounded too (_AP_UNIT_FRESH_MS, twice the budget): 53 units starting
+         * together come in over the next windows in slot order, each once, none left out */
+        {
+            const fx = bud(8, 1, 0);
+            const obsF = fx.a.w.ctx['lmObsOfSource'];
+            fx.a.w.ctx['lmObsOfSource'] = (n) => { fx.a.w.clock.t += 3; return obsF(n); };
+            fx.a.w.clock.t += 40;
+            const t0 = fx.a.w.clock.t;
+            fx.a.units.forEach((u) => { u._lmWorldAt++; fx.a.unitTick(u); });
+            const elapsed = fx.a.w.clock.t - t0, spent = Number(fx.a.w.run('_apWinSpent')), admitted = fx.per[0] || 0;
+            const burst = bud(53, 2, 16);
+            const firstSeen = burst.a.units.map((u) => Math.min(...(burst.when.get(u.number) || [99])));
+            check('AP249-F08 a unit\'s time is its whole entry (3 ms collecting its view + 1 ms deciding: the window records what it took) and new lives stop at twice the budget (4 of 8 in the first window); 53 new lives at 2 ms: at most 8 decisions (16 ms) in any window, each life\'s first decision within 13 windows (at least 4 new lives a window beside the 8 ms of the others)', admitted === 4 && Math.abs(spent - elapsed) < 1e-9 && elapsed === 16 && Math.max(...burst.per.map((v) => v || 0)) <= 8 && Math.max(...firstSeen) <= 12 && firstSeen.every((x) => x >= 0), JSON.stringify({ admitted, spent, elapsed, burst: burst.per.slice(0, 16), lastFirst: Math.max(...firstSeen) }));
+        }
+        /* AP249-F09: a throw while a unit's view is collected (after a pellet was taken) leaves no reference in the
+         * scratch lists, releases the deciding unit, counts the time spent, and the error still reaches the caller */
+        {
+            const fx = bud(2, 1, 1);
+            const food = { id: 1, x: 0, y: 0, size: 5, isFood: true };
+            fx.a.w.ctx['lmObsOfSource'] = () => ({ forEach(cb) { cb(food); fx.a.w.clock.t += 2; throw new Error('collect'); } });
+            fx.a.w.clock.t += 40;
+            const u0 = fx.a.units[0];
+            u0._lmLife++;
+            u0._lmWorldAt++;
+            let thrown = '';
+            try {
+                fx.a.unitTick(u0);
+            }
+            catch (e) {
+                thrown = String(e.message);
+            }
+            const after = { thrown, food: fx.a.w.run('_apUFood.length'), cells: fx.a.w.run('_apUCells.length'), u: fx.a.w.run('_apU'), spent: fx.a.w.run('_apWinSpent') };
+            check('AP249-F09 a throw in the collection: the error reaches the caller, the scratch lists are empty, no unit is left deciding and the time is counted', after.thrown === 'collect' && after.food === 0 && after.cells === 0 && after.u === null && after.spent === 2, JSON.stringify(after));
+        }
     }
     /* AP249-F05: offline aggregate measurement (printed, not a pass mark: wall clock on a shared machine).
      * P2-P(n+1) units in :party, 4 pieces each, every unit sees the others, 150 pellets; every unit's
